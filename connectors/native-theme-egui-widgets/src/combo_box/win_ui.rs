@@ -6,6 +6,7 @@ use native_theme_egui::egui::{self, Event, FocusDirection, Id, Key, Modifiers};
 
 use super::items::{Done, Item, Move, place_of};
 use super::pop_up::{key_events, show_row, taken, whole_rows};
+use crate::field::{cursor_at_end, select_text};
 use crate::{keyboard, popups, spin_box};
 
 /// How many milliseconds after a letter the next one still belongs to its word (E57): a second.
@@ -288,10 +289,11 @@ pub(super) fn forget(ctx: &egui::Context, popup: Id) {
 /// Enter and Space take its row and close, not one still held since it opened the list; F4,
 /// Alt+Up, Alt+Down and Tab close and take nothing, and Tab goes on to the next control (E59,
 /// E103). A letter chooses the next row that begins with the word at once, the focus going to it,
-/// and Escape closes and brings back the row chosen as the list opened (E105). Ctrl with Enter or
-/// Space on the chosen row takes the choice away and leaves the list open, and on another one
-/// takes it and closes (E59); where the drop-down has no number for no row (`clears` false), it
-/// does nothing on the chosen one. Any other key does nothing.
+/// and Escape closes and brings back the row chosen as the list opened, where there was one and it
+/// is still among the rows (E105); held on it does nothing more (E120). Ctrl with Enter or Space on
+/// the chosen row takes the choice away and leaves the list open, and on another one takes it and
+/// closes (E59), not one still held since it opened the list; where the drop-down has no number for
+/// no row (`clears` false), it does nothing on the chosen one. Any other key does nothing.
 pub(super) fn open(
     ctx: &egui::Context,
     (id, popup): (Id, Id),
@@ -325,7 +327,7 @@ pub(super) fn open(
         match key {
             Key::Space if word.is_open(now) => {}
             Key::Enter | Key::Space if only_ctrl(held) && list.at == row => {
-                if clears {
+                if clears && !repeat {
                     row = None;
                 }
             }
@@ -338,8 +340,9 @@ pub(super) fn open(
             Key::F4 if held.is_none() => done.closed = true,
             Key::ArrowDown | Key::ArrowUp if only_alt(held) => done.closed = true,
             Key::Escape if held.is_none() => {
-                row = list.before.or(row.filter(|_| !clears));
+                row = list.before.or(row);
                 done.closed = true;
+                keyboard::use_up(ctx, id, key);
             }
             Key::Tab if held.is_none() || held.shift_only() => {
                 leaves = Some(held.shift);
@@ -442,7 +445,7 @@ pub(super) struct Edit {
     /// The row whose text the field takes.
     pub(super) row: Option<usize>,
     pub(super) closed: bool,
-    /// The field takes back the text the list opened with.
+    /// The field takes back its value ([`back`]).
     pub(super) back: bool,
     /// The focus goes on to the next control, by egui.
     pub(super) leaves: bool,
@@ -451,8 +454,8 @@ pub(super) struct Edit {
 /// What the keys of this pass do to the open list `popup` of an editable drop-down of `items`
 /// whose field holds `text`, its row `chosen`: Up and Down, with Alt too, and the page keys write
 /// the row they go to into the text; F4, Tab and Enter close with it, and an Enter on a text that
-/// is no row's goes on to the field; Escape closes and brings back the text of the opening (E59,
-/// E104). The function keys do nothing, and every other key is the field's.
+/// is no row's goes on to the field; Escape closes and brings back the field's value ([`back`],
+/// E121). The function keys do nothing, and every other key is the field's.
 pub(super) fn field_open(
     ctx: &egui::Context,
     popup: Id,
@@ -511,21 +514,44 @@ pub(super) fn field_open(
     edit
 }
 
-/// Where a text taken back at Escape is kept: for a field's id the one it had as it took the
-/// focus, or as Enter, a closing list, the wheel or the application gave it one (E58); for a
-/// list's the one it opened with.
+/// Where the value of a field is kept, the text Escape brings back, its list open or closed: the
+/// one it had as it took the focus, or as Enter, a closing list, the wheel or the application
+/// gave it one (E58, E121).
 fn back_key(id: Id) -> Id {
     id.with("native_theme_egui_widgets::combo_box::win_ui::back")
 }
 
-/// The text kept for `id` ([`keep_back`]).
+/// The value kept for the field `id` ([`keep_back`]).
 pub(super) fn back(ctx: &egui::Context, id: Id) -> Option<String> {
     ctx.data(|d| d.get_temp(back_key(id)))
 }
 
-/// Keeps `text` as the one `id` takes back ([`back`]).
-pub(super) fn keep_back(ctx: &egui::Context, id: Id, text: &str) {
+/// Keeps `text` as the value of the field `id` ([`back`]).
+fn keep_back(ctx: &egui::Context, id: Id, text: &str) {
     ctx.data_mut(|d| d.insert_temp(back_key(id), text.to_owned()));
+}
+
+/// Takes `text` as the value of the field `id`; one that is empty or of spaces is not taken, and
+/// the value's comes back in its place (E121).
+pub(super) fn take_text(ctx: &egui::Context, id: Id, text: &mut String) {
+    let blank = text.trim().is_empty();
+    match back(ctx, id).filter(|_| blank) {
+        Some(value) => *text = value,
+        None => keep_back(ctx, id, text),
+    }
+}
+
+/// Puts `new` in place of the `text` of the field `id`, all of it selected where it is another
+/// one than the one there, the case of the letters not counted; else the cursor stands behind it
+/// (E121).
+pub(super) fn write(ctx: &egui::Context, id: Id, text: &mut String, new: &str) {
+    let another = text.to_lowercase() != new.to_lowercase();
+    new.clone_into(text);
+    if another {
+        select_text(ctx, id, text);
+    } else {
+        cursor_at_end(ctx, id, text);
+    }
 }
 
 fn left_key(id: Id) -> Id {
@@ -549,10 +575,15 @@ pub(super) fn follow(ctx: &egui::Context, id: Id, text: &str) -> bool {
 }
 
 /// Whether the last of `events` that changes a field's text is a typed character, which alone
-/// completes it (windows.md E58, E123): an undo, a redo and a paste do not.
+/// completes it (windows.md E58, E123): an undo, a redo, a paste and what takes text out do not.
 pub(super) fn types(events: &[Event]) -> bool {
     let changes = |event: &&Event| match event {
-        Event::Text(_) | Event::Paste(_) => true,
+        Event::Text(_) | Event::Paste(_) | Event::Cut => true,
+        Event::Key {
+            key: Key::Backspace | Key::Delete,
+            pressed: true,
+            ..
+        } => true,
         Event::Key {
             key: Key::Z | Key::Y,
             pressed: true,
@@ -572,21 +603,22 @@ pub(super) fn reverted(ctx: &egui::Context, id: Id, text: &str) -> Option<String
     taken(ctx, |key, held| key == Key::Escape && held.is_none()).then_some(back)
 }
 
-/// Completes `text`, typed in this pass at the end of the field `id`, with the first enabled row
-/// of `items` that begins with it, the added part selected (E58).
+/// Completes `text`, in which a character was typed in this pass at any place of the field `id`,
+/// with the first row of `items` that begins with all of it, a disabled one too: the row's own
+/// letters stand there, selected from the cursor to the end (E58, E123).
 pub(super) fn complete(ctx: &egui::Context, id: Id, items: &[Item], text: &mut String) {
     let Some(mut state) = egui::text_edit::TextEditState::load(ctx, id) else {
         return;
     };
-    let typed = CCursor::end_of_str(text);
-    let at_end = state.cursor.char_range().is_some_and(|range| {
-        range.primary.index == typed.index && range.secondary.index == typed.index
-    });
-    if text.is_empty() || !at_end {
+    let Some(typed) = state.cursor.char_range().map(|range| range.primary) else {
+        return;
+    };
+    if text.trim().is_empty() {
         return;
     }
-    let begins = beginning(items, &folded(text));
-    let Some(item) = begins.first().and_then(|row| items.get(*row)) else {
+    let letters = folded(text);
+    let begins = |item: &&Item| folded(&item.text).starts_with(&letters);
+    let Some(item) = items.iter().find(begins) else {
         return;
     };
     text.clone_from(&item.text);

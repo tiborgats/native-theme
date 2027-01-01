@@ -688,15 +688,19 @@ egui_extras' own `TableBuilder::striped`.
   Alt+Up, Alt+Down and Tab close and choose none, a letter chooses at once, and
   Escape brings back the row the list opened with. An editable one opens by Down, Up
   and F4, completes what is typed with the first row that begins so, and in its open
-  list the keys write the row into the text, which F4, Tab and Enter keep and Escape
-  takes back. Ctrl with Enter or Space on the chosen row clears the choice of a
-  drop-down that may have none (`ComboBox::show_index_optional`, E59). An undo and a
-  paste complete nothing, and a text taken that is no row's leaves no row chosen. Not
+  list the keys write the row into the text, which F4, Tab and Enter keep; Escape
+  brings back the field's value, not what was typed and not taken before the list
+  opened, and an empty text is not taken, the value coming back (E121). Ctrl with Enter or Space on the chosen row clears the choice of a
+  drop-down that may have none (`ComboBox::show_index_optional`, E59). An undo, a
+  paste and a deletion complete nothing, a letter completes the text wherever the
+  cursor is, with a disabled row's too (E123), and a text taken that is no row's
+  leaves no row chosen. Not
   done: letters with an accent as those without (the width and the
   case of letters are not counted, as in WinUI). Chosen here: a page is the
   rows whole in view, and Home and End in an editable one's open list are the text's.
 - An open list under these three has the keyboard alone, as a menu has (below), and
-  the Escape that closes it closes nothing round it (GN-86.4). Where the rows are
+  the Escape that closes it closes nothing round it (GN-86.4); under WinUI's it does
+  nothing more until it is released, its repeats included (E120). Where the rows are
   the application's (`show_ui`), the arrows, Enter and Space among them are egui's.
 - A menu under them (`menu.interaction` `gtk_popover_menu`, GN-27, and `ns_menu`,
   F2I-11 and MENUS-4.7) has one highlighted row the pointer and the keys share,
@@ -717,9 +721,10 @@ egui_extras' own `TableBuilder::striped`.
 - However such a menu closes, by a row, a press outside or Escape, the focus goes
   back to the widget that had it before the click or the key that opened it, and
   where none had it, to the title or the button that opened it, but for AppKit's,
-  which takes no focus. A widget the row or the press gave the focus to keeps it. In
+  which takes no focus; what a context menu is of does not get it. A widget the row or the press gave the focus to keeps it. In
   a window without a `menu::BarTitle` or a `menu::ContextMenu` the first menu a click
-  opens finds the focus taken by egui already, and gives it to its button.
+  opens finds the focus taken by egui already, and gives it to its button, or to what
+  egui's own `Response::context_menu` is of, which has the same popup id.
 - An open menu under these three has the keyboard alone (GN-27, GN-84.8): a key
   its model does not read does nothing, and only Ctrl or Cmd with a letter goes on
   to the application; a text field in the menu has every key. A text field behind the

@@ -16,6 +16,7 @@ use super::{
     q_combo_box, qt_list_inside, qt_rows, rows_width, shown_height,
 };
 use crate::field::{Field, cursor_at_end};
+use crate::keyboard;
 use crate::keys;
 use crate::marks::{self, Arrow};
 use crate::parts::Parts;
@@ -51,9 +52,12 @@ impl ComboBox {
     /// Alt too, and F4 open it, a typed letter completes the text with the first row that begins
     /// so, the added part selected, which an undo and a paste do not, and Escape brings back the
     /// text the field took the focus with, or the one Enter, a row, the wheel or the application
-    /// gave it since (windows.md E58); a text taken that is no row's leaves no row chosen. In the
-    /// open list Up, Down and the page keys write their row into the text, F4, Tab and Enter close
-    /// with it, [`Edited::activated`] telling the Enter on a text that is no row's, and Escape brings back the text of the opening (E104, E106).
+    /// gave it since (windows.md E58), with the list open too, where what was typed before the
+    /// opening and not taken does not come back (E121); a text taken that is no row's leaves no row
+    /// chosen, and one that is empty or of spaces is not taken, the text before it coming back. In
+    /// the open list Up, Down and the page keys write their row into the text, F4, Tab and Enter
+    /// close with it, [`Edited::activated`] telling the Enter on a text that is no row's (E104,
+    /// E106). Another text written in place of the field's is selected (E121).
     /// [`Self::selected_text`], [`Self::selected_image`] and [`Self::truncate`] do nothing here.
     /// Without an atlas the field
     /// and the list are in egui's own look.
@@ -95,26 +99,29 @@ impl ComboBox {
         // under WinUI's model ([`win_ui`]): the Tab that closed the list, which takes the focus
         // on, and the text that Escape brings back
         let mut leaves = false;
+        if model == Some(PopUp::WinUi) && win_ui::follow(&ctx, id, text) {
+            chosen = chosen.filter(|_| of_a_row(text));
+        }
         if was_open && !enabled {
             egui::Popup::close_id(&ctx, popup);
         } else if was_open && model == Some(PopUp::WinUi) {
             let done = win_ui::field_open(&ctx, popup, &items, (chosen, text.as_str()));
             picked = done.row;
             leaves = done.leaves;
-            if let Some(back) = win_ui::back(&ctx, popup).filter(|_| done.back) {
-                *text = back;
-                cursor_at_end(&ctx, id, text);
+            if done.back {
+                keyboard::use_up(&ctx, id, egui::Key::Escape);
+            }
+            if let Some(back) = win_ui::back(&ctx, id).filter(|_| done.back) {
+                win_ui::write(&ctx, id, text, &back);
+                chosen = items.iter().position(|item| item.text == *text);
             }
             if done.closed {
                 egui::Popup::close_id(&ctx, popup);
             }
         } else if enabled && focused && model == Some(PopUp::WinUi) {
-            if win_ui::follow(&ctx, id, text) {
-                chosen = chosen.filter(|_| of_a_row(text));
-            }
             if let Some(back) = win_ui::reverted(&ctx, id, text) {
-                *text = back;
-                cursor_at_end(&ctx, id, text);
+                win_ui::write(&ctx, id, text, &back);
+                chosen = items.iter().position(|item| item.text == *text);
             }
             if win_ui::opens(&ctx, true) && !items.is_empty() {
                 egui::Popup::open_id(&ctx, popup);
@@ -126,7 +133,7 @@ impl ComboBox {
             let whose = if qt {
                 ListKeys::Qt
             } else {
-                ListKeys::AppKitField
+                ListKeys::AppKitField(text.as_str())
             };
             let done = open_keys(&ctx, popup, &items, chosen, whose);
             if qt {
@@ -152,9 +159,13 @@ impl ComboBox {
         }
         let take = |picked: Option<usize>, chosen: &mut Option<usize>, text: &mut String| {
             if let Some((row, item)) = picked.and_then(|row| Some((row, items.get(row)?))) {
-                text.clone_from(&item.text);
                 *chosen = Some(row);
-                cursor_at_end(&ctx, id, text);
+                if model == Some(PopUp::WinUi) {
+                    win_ui::write(&ctx, id, text, &item.text);
+                } else {
+                    text.clone_from(&item.text);
+                    cursor_at_end(&ctx, id, text);
+                }
             }
         };
         take(picked, &mut chosen, text);
@@ -225,8 +236,10 @@ impl ComboBox {
         if typed && *text != taken {
             win_ui::complete(&ctx, id, &items, text);
         }
-        if typed && let Some(row) = items.iter().position(|item| item.text == *text) {
-            chosen = Some(row);
+        if typed {
+            let row = items.iter().position(|item| item.text == *text);
+            // a typed text that is no row's leaves none chosen in the open list (E123)
+            chosen = row.or(chosen.filter(|_| !was_open));
         }
 
         if let Some(arrow) = arrow.filter(|_| enabled) {
@@ -314,10 +327,9 @@ impl ComboBox {
             forget_rows(&ctx, popup);
         }
         if model == Some(PopUp::WinUi) && !open {
-            win_ui::keep_back(&ctx, popup, text);
             // closed, a row is picked by the wheel alone, which is a choice as the list's (E61)
             if was_open || picked.is_some() || activated || !focused {
-                win_ui::keep_back(&ctx, id, text);
+                win_ui::take_text(&ctx, id, text);
                 // a text taken that is no row's leaves none chosen, as WinUI's custom value does
                 chosen = chosen.filter(|_| of_a_row(text));
             }

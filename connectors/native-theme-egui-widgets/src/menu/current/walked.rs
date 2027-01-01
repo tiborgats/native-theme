@@ -59,12 +59,26 @@ pub(super) fn own_keyboard(ui: &egui::Ui) {
 /// more in the pass; where the theme installed in `ctx` states one of these models.
 pub(in crate::menu) fn use_keys(ctx: &egui::Context) {
     if Model::in_ctx(ctx).is_some() {
-        ctx.input_mut(|i| {
-            for key in KEYS {
-                i.consume_key(egui::Modifiers::NONE, *key);
-            }
-        });
+        consume(ctx, KEYS);
     }
+}
+
+/// Takes the keys that act on the focused row out of the pass's input once that one is drawn: egui
+/// has given it their click, and its submenu is open or not. The menu of an application's own
+/// `egui::Popup::menu` has no end at which [`use_keys`] could take them.
+pub(in crate::menu) fn use_rows_keys(ctx: &egui::Context) {
+    if Model::in_ctx(ctx).is_some() {
+        consume(ctx, &[Key::ArrowRight, Key::Enter, Key::Space]);
+    }
+}
+
+/// Takes the presses of `keys` without a modifier out of this pass's input.
+fn consume(ctx: &egui::Context, keys: &[Key]) {
+    ctx.input_mut(|i| {
+        for key in keys {
+            i.consume_key(egui::Modifiers::NONE, *key);
+        }
+    });
 }
 
 /// The words of the rows of AppKit's menus that can be chosen, of a pass and of the one before,
@@ -96,8 +110,8 @@ pub(in crate::menu) fn say(ctx: &egui::Context, menu: Id, row: Id, words: String
 }
 
 /// The keys of this pass in `menu` under `model` that egui's menus lack, taken once a pass by its
-/// first row that can be chosen. Escape closes the menus, as egui's does; in WinUI's submenu it
-/// closes that one alone (E52). AppKit's Down stays on the last row (F2I-11.1, MENUS-4.7), and so does
+/// first row that can be chosen; those it acts on are used. Escape closes the menus, as egui's
+/// does; in WinUI's submenu it closes that one alone (E52). AppKit's Down stays on the last row (F2I-11.1, MENUS-4.7), and so does
 /// Up on the first; a letter goes to the first row that begins with it (F2I-11.2), under the
 /// others to the row whose mnemonic it is. WinUI's Enter and Space run a row at their release
 /// ([`run_at_release`]). Left on a row of a menu no row opened does nothing, where egui's gives
@@ -121,10 +135,18 @@ pub(super) fn keys(ui: &egui::Ui, menu: Id, model: Model, now: u64) {
     let focused = ui.memory(|m| m.focused());
     let at = focused.and_then(|id| rows.iter().position(|row| row.row == id));
     let elsewhere = focused.is_some_and(|id| drawn.row(id).is_some());
+    // a text field in the menu that takes the key keeps the focus at it
+    if deepest && (focused.is_none() || at.is_some()) && pressed(ui, Key::Escape) {
+        consume(ctx, &[Key::Escape]);
+        ui.close();
+        return;
+    }
     if at.is_none() && (elsewhere || !deepest) {
         return;
     }
-    let dropped = keyboard::dropped(ctx);
+    let events = keyboard::events(ctx);
+    let taken_out = events.iter().filter(|(_, left)| !left);
+    let dropped: Vec<Event> = taken_out.map(|(event, _)| event.clone()).collect();
     if let Some(at) = at {
         for (key, stays) in [
             (Key::ArrowUp, model == Model::AppKit && at == 0),
@@ -159,12 +181,16 @@ pub(super) fn keys(ui: &egui::Ui, menu: Id, model: Model, now: u64) {
         if let Some(row) = row {
             ctx.data_mut(|d| d.insert_temp(left_at_key(menu), row.row));
         }
-        run_at_release(ui, row, &dropped);
+        run_at_release(ui, row, &events);
     }
     if model == Model::AppKit {
         letters(ctx, menu, &dropped);
     } else if deepest {
         mnemonics(ui, menu, focused.filter(|_| at.is_some()), &dropped);
+    }
+    if at.is_some() {
+        // egui moves the focus by the direction it has read of them
+        consume(ctx, &[Key::ArrowDown, Key::ArrowUp, Key::ArrowLeft]);
     }
 }
 
@@ -227,15 +253,14 @@ fn held(ctx: &egui::Context) -> Option<(Id, Key)> {
 
 /// WinUI's Enter and Space on the focused `row` of a menu: one that opens a submenu is opened at
 /// the press, as egui opens it; any other is held down by it and runs at its release, a further
-/// press of another key between the two calling it off (E51). `dropped` are the keys of this pass
-/// the menu does not read.
-fn run_at_release(ui: &egui::Ui, row: Option<Row>, dropped: &[Event]) {
+/// press of another key between the two calling it off (E51). `events` are the pass's in the order
+/// they came ([`keyboard::events`]).
+fn run_at_release(ui: &egui::Ui, row: Option<Row>, events: &[(Event, bool)]) {
     let ctx = ui.ctx();
     let on = row.filter(|row| !row.submenu).map(|row| row.row);
     let mut holds = held(ctx);
-    let events = ui.input(|i| i.events.clone());
     let mut runs = false;
-    for event in dropped.iter().chain(&events) {
+    for (event, _) in events {
         let Event::Key {
             key,
             pressed,

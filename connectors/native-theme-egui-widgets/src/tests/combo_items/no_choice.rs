@@ -57,6 +57,50 @@ fn ctrl_enter_takes_win_uis_choice_away() {
     }
 }
 
+/// Ctrl+Enter held on after it opened WinUI's list takes no choice away; released and pressed
+/// again it does. Were its repeats read, or not told from a press, the first would.
+#[test]
+fn a_held_ctrl_enter_takes_no_choice_away() {
+    let mut list = optional(WIN_UI, Some(1));
+    for _ in 0..5 {
+        list.press_with(Key::Enter, Modifiers::CTRL);
+        assert_eq!((list.choice, list.is_open()), (Some(Some(1)), true));
+    }
+    let _ = list.release(Key::Enter);
+    list.press_with(Key::Enter, Modifiers::CTRL);
+    assert_eq!((list.choice, list.is_open()), (Some(None), true));
+    // held on, it chooses nothing either
+    list.press_with(Key::Enter, Modifiers::CTRL);
+    assert_eq!((list.choice, list.is_open()), (Some(None), true));
+}
+
+/// Escape in WinUI's open list leaves the row a letter chose where none was chosen as it opened,
+/// and where that one is no longer among the rows (E105). Were the choice taken away there, each
+/// would end with none.
+#[test]
+fn escape_keeps_the_letters_row_where_none_is_to_come_back() {
+    for (before, letter, removed, want) in [
+        (None, "b", None, 1),
+        (None, "b", Some(0), 0),
+        (Some(0), "c", Some(0), 2),
+    ] {
+        let case = format!("{before:?}, {letter:?}, {removed:?}");
+        let mut list = optional(WIN_UI, before);
+        list.press(Key::F4);
+        rest(&mut list);
+        list.letter(letter);
+        if let Some(row) = removed {
+            let _ = list.rows.remove(row);
+            list.choice = Some(Some(want));
+        }
+        rest(&mut list);
+        assert!(list.is_open(), "{case}");
+        list.press(Key::Escape);
+        let left = (list.choice, list.is_open());
+        assert_eq!(left, (Some(Some(want)), false), "{case}");
+    }
+}
+
 /// With no row chosen the drop-down shows the application's text, and under each model its keys
 /// choose a row from there and it shows the row's. Were none a row's number, Down would choose
 /// nothing.

@@ -227,6 +227,32 @@ fn a_win_ui_menus_row_runs_at_the_keys_release() {
     }
 }
 
+/// Any key pressed after Enter calls the row off, one the menu does not read in the same pass and
+/// one that does nothing in the menu, and one pressed before it does not (E51). Were the keys
+/// taken out of the input counted before the others, X would come before Enter and "Open" run;
+/// were Left used before it is heard, the same.
+#[test]
+fn a_key_after_enter_calls_a_win_ui_row_off() {
+    let press = |key| event(key, true, egui::Modifiers::NONE);
+    for (passes, runs) in [
+        (vec![vec![press(Key::Enter), press(Key::X)]], false),
+        (vec![vec![press(Key::X), press(Key::Enter)]], true),
+        (
+            vec![vec![press(Key::Enter)], vec![press(Key::ArrowLeft)]],
+            false,
+        ),
+    ] {
+        let bar = Bar::new(&model("win_ui_menu_flyout"));
+        bar.open(0);
+        let case = format!("{passes:?}");
+        for events in passes {
+            let _ = bar.step(events);
+        }
+        release(&bar, Key::Enter);
+        assert_eq!(bar.ran.borrow().len(), usize::from(runs), "{case}");
+    }
+}
+
 /// WinUI's bar (windows.md E55): a title opens at the press and stays open at its release, where
 /// egui's opens at the release; on a focused title Left and Right go round the titles and Down
 /// opens; in the open menu they open the next title's, but not on the row of a submenu.

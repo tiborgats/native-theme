@@ -129,7 +129,7 @@ impl PopUp {
 
     /// What the drop-down `id` does as its open list closed in this pass: the focus the list had
     /// comes back to it, and the Escape that closed it is used, so that it closes nothing round
-    /// it.
+    /// it; held on, under WinUI's model it does nothing until its release (E120).
     pub(super) fn closed(self, ctx: &egui::Context, id: egui::Id) {
         let popup = super::popup_id(id);
         win_ui::forget(ctx, popup);
@@ -141,7 +141,10 @@ impl PopUp {
         if ctx.memory(|m| m.focused()).is_none_or(inside) {
             ctx.memory_mut(|m| m.request_focus(id));
         }
-        let _ = taken(ctx, |key, held| key == Key::Escape && held.is_none());
+        let by_escape = taken(ctx, |key, held| key == Key::Escape && held.is_none());
+        if by_escape && self == Self::WinUi {
+            keyboard::use_up(ctx, id, Key::Escape);
+        }
     }
 }
 

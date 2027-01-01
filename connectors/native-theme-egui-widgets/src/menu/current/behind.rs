@@ -15,6 +15,9 @@ struct Behind {
     /// What had it while no popup was open, and before the press that may open one: at its click
     /// egui takes the focus from it, before the menu shows.
     last: Option<Id>,
+    /// The widget of the last click, where that was the secondary button's or a long touch: the
+    /// popup of its id is then egui's context menu of it, and not one it opened as a button.
+    context: Option<Id>,
     menu: Option<Open>,
 }
 
@@ -57,9 +60,19 @@ pub(in crate::menu) fn watch(ctx: &egui::Context) {
 
 /// At the start of a pass: what has the focus while no popup is open. Not while a button is down
 /// or in the pass it is released in, but in the one it is pressed in, whose widgets are still to
-/// take the focus away.
+/// take the focus away. And whose context menu a click of this pass asks for.
 pub(super) fn begin(ctx: &egui::Context) {
     let mut behind = Behind::of(ctx);
+    let clicked = ctx.viewport(|viewport| {
+        let (pointer, widgets) = (&viewport.input.pointer, &viewport.interact_widgets);
+        let secondary = widgets.clicked.filter(|_| pointer.secondary_clicked());
+        let context = widgets.long_touched.or(secondary);
+        (context.is_some() || pointer.any_click()).then_some(context)
+    });
+    if let Some(context) = clicked {
+        behind.context = context;
+        behind.keep(ctx);
+    }
     if behind.menu.is_some() || popups::any_open(ctx) {
         return;
     }
@@ -111,8 +124,10 @@ pub(super) fn to_titles(ctx: &egui::Context) {
 }
 
 /// The button `menu` is the popup of (`egui::Popup::default_response_id` of its response), as this
-/// pass or the one before laid it.
+/// pass or the one before laid it; `None` for the widget whose context menu it is
+/// (`egui::Response::context_menu`), which has the same id.
 pub(super) fn opener(ctx: &egui::Context, menu: Id) -> Option<Id> {
+    let context = Behind::of(ctx).context;
     ctx.viewport(|viewport| {
         [&viewport.this_pass, &viewport.prev_pass]
             .into_iter()
@@ -123,6 +138,7 @@ pub(super) fn opener(ctx: &egui::Context, menu: Id) -> Option<Id> {
             })
             .map(|widget| widget.id)
     })
+    .filter(|id| context != Some(*id))
 }
 
 /// At the end of a pass: gives the focus back where the window's menu has closed and the focus is

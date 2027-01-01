@@ -84,6 +84,47 @@ fn enter_keeps_the_text_typed_over_an_open_app_kit_list() {
     }
 }
 
+/// A text an input method put into AppKit's field, or the application, while a row of the open list
+/// was current leaves none: Enter keeps the text. A key that comes after a letter in one pass still
+/// moves. Were the row chosen alone asked, which is none before and after, "Apple" would take the
+/// text's place.
+#[test]
+fn a_text_put_in_leaves_no_row_of_an_app_kit_list_current() {
+    let typed = || {
+        let mut field = combo(APP_KIT, true).focused();
+        field.press(Key::ArrowDown);
+        rest(&mut field);
+        field.letter("xyz");
+        field.frame(idle());
+        field
+    };
+    for by_application in [false, true] {
+        let mut field = typed();
+        field.press(Key::ArrowDown);
+        field.frame(idle());
+        if by_application {
+            field.text = "foo".to_owned();
+            field.frame(idle());
+        } else {
+            let composed = egui::ImeEvent::Commit("\u{e9}".to_owned());
+            field.frame(egui::RawInput {
+                events: vec![egui::Event::Ime(composed)],
+                ..idle()
+            });
+        }
+        let want = field.text.clone();
+        assert!(by_application || want.contains('\u{e9}'), "{want}");
+        field.press(Key::Enter);
+        assert_eq!((field.text.as_str(), field.is_open()), (&*want, false));
+    }
+    let mut field = typed();
+    let mut events = vec![egui::Event::Text("w".to_owned())];
+    events.extend(pressed(Key::ArrowDown).events);
+    field.frame(egui::RawInput { events, ..idle() });
+    field.press(Key::Enter);
+    assert_eq!(field.text, "Apple", "Down after a letter");
+}
+
 /// A row the wheel chose on WinUI's closed field, and a text the application gave it, are the
 /// value Escape brings back. Were the text kept as the focus came alone, Escape would bring
 /// "Banana" back.
@@ -103,6 +144,64 @@ fn escape_brings_back_the_value_of_a_win_ui_field() {
     assert_eq!(field.text, "x");
     field.press(Key::Escape);
     assert_eq!(field.text, "Cherry", "typed");
+}
+
+/// Escape in the open list of WinUI's field brings back the value, not what was typed and not
+/// taken before the list opened (E121): the one it took the focus with, and a text Enter took. The
+/// text is selected, so that the next letter takes its place. Were the text of the opening brought
+/// back, "xyz" would be; were the cursor put behind the value, the letter would stand there.
+#[test]
+fn escape_in_the_open_list_brings_back_the_value() {
+    for taken in [None, Some("foo")] {
+        let mut field = combo(WIN_UI, true).focused();
+        if let Some(taken) = taken {
+            type_over(&mut field, taken);
+            field.press(Key::Enter);
+        }
+        let want = taken.unwrap_or("Banana");
+        type_over(&mut field, "xyz");
+        field.press(Key::F4);
+        rest(&mut field);
+        assert!(field.is_open() && field.text == "xyz", "{want}");
+        field.press(Key::Escape);
+        assert_eq!((field.text.as_str(), field.is_open()), (want, false));
+        field.letter("x");
+        assert_eq!(field.text, "x", "{want}: a letter");
+    }
+}
+
+/// An empty text and one of spaces are not taken, by Enter or as the focus leaves: the value
+/// comes back (E121); an empty one the application gave is the value. Were they taken, the field
+/// would stay empty.
+#[test]
+fn an_empty_text_is_not_taken() {
+    for typed in ["", "  "] {
+        for by_enter in [true, false] {
+            let mut field = combo(WIN_UI, true).focused();
+            type_over(&mut field, "x");
+            field.press(Key::Backspace);
+            if !typed.is_empty() {
+                field.letter(typed);
+            }
+            assert_eq!(field.text, typed);
+            if by_enter {
+                field.press(Key::Enter);
+            } else {
+                field.ctx.memory_mut(|m| m.surrender_focus(field.id));
+                field.frame(idle());
+            }
+            assert_eq!(field.text, "Banana", "{typed:?}, Enter: {by_enter}");
+        }
+    }
+    for focused in [true, false] {
+        let mut field = combo(WIN_UI, true);
+        if focused {
+            field = field.focused();
+        }
+        field.text.clear();
+        rest(&mut field);
+        assert_eq!(field.text, "", "the application's, focused: {focused}");
+    }
 }
 
 /// Only what is typed is completed: an undo brings back the text before it and a paste stays as
@@ -136,6 +235,64 @@ fn an_undo_and_a_paste_complete_nothing() {
         field.frame(egui::RawInput { events, ..idle() });
         assert_eq!(field.text, "Bl", "{case}");
     }
+}
+
+/// A letter and a key that takes text out in one pass complete nothing (E123). Were the deletions
+/// not counted, "B" would become "Banana".
+#[test]
+fn a_deletion_completes_nothing() {
+    let press = |key, modifiers| egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    };
+    let (none, shift) = (Modifiers::NONE, Modifiers::SHIFT);
+    for deletion in [
+        vec![press(Key::Backspace, none)],
+        vec![press(Key::ArrowLeft, none), press(Key::Delete, none)],
+        vec![press(Key::ArrowLeft, shift), egui::Event::Cut],
+    ] {
+        let mut field = combo(WIN_UI, true).focused();
+        field.press_with(Key::A, Modifiers::COMMAND);
+        let case = format!("{deletion:?}");
+        let mut events = vec![egui::Event::Text("Bl".to_owned())];
+        events.extend(deletion);
+        field.frame(egui::RawInput { events, ..idle() });
+        assert_eq!(field.text, "B", "{case}");
+    }
+}
+
+/// A letter typed anywhere in the text completes all of it, from the cursor on selected, with a
+/// disabled row's text too; in the open list one that begins no row leaves none chosen, and Down
+/// then goes to the first (E123). Were the end alone asked, "Blue" would stay; were the chosen row
+/// kept, Down would write "Blueberry".
+#[test]
+fn a_letter_completes_from_the_cursor() {
+    let mut field = combo(WIN_UI, true).focused();
+    field.press_with(Key::A, Modifiers::COMMAND);
+    field.frame(egui::RawInput {
+        events: vec![egui::Event::Paste("lue".to_owned())],
+        ..idle()
+    });
+    field.press(Key::Home);
+    field.letter("B");
+    assert_eq!(field.text, "Blueberry");
+    field.letter("x");
+    assert_eq!(field.text, "Bx", "from the cursor on");
+
+    let mut field = combo(WIN_UI, true).focused();
+    field.rows[3] = Item::from("Cherry").enabled(false);
+    type_over(&mut field, "c");
+    assert_eq!(field.text, "Cherry", "a disabled row");
+
+    let mut field = combo(WIN_UI, true).focused();
+    field.press(Key::F4);
+    rest(&mut field);
+    type_over(&mut field, "xyz");
+    field.press(Key::ArrowDown);
+    assert_eq!(field.text, "Apple", "from no row");
 }
 
 /// A text taken that is no row's leaves no row chosen: a notch then chooses the first one, and the

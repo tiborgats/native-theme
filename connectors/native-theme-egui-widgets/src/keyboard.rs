@@ -40,6 +40,10 @@ struct View {
     owner: Option<Owner>,
     /// The events taken out of the pass's input, each with how many left in it came before.
     dropped: Vec<(usize, Event)>,
+    /// The keys held since a press that was taken out, which are not among egui's.
+    down: Vec<Key>,
+    /// The key that is still held after it closed a popup of the widget ([`use_up`]).
+    held: Option<(Id, Key)>,
 }
 
 /// The plugin that takes the keys out of a viewport's input, registered by the first popup that
@@ -54,11 +58,24 @@ impl egui::Plugin for Keyboard {
         "native-theme-egui-widgets::keyboard"
     }
 
+    fn on_begin_pass(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx();
+        // the release of a key that is used up is left to egui, which keeps the keys held by it
+        if let Some(view) = self.views.get_mut(&ctx.viewport_id())
+            && let Some((_, key)) = view.held
+            && take_release(ctx, key)
+        {
+            view.held = None;
+        }
+    }
+
     fn on_end_pass(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx();
         let Some(view) = self.views.get_mut(&ctx.viewport_id()) else {
             return;
         };
+        let held = view.held;
+        view.held = held.filter(|(id, _)| ctx.memory(|m| m.focused()) == Some(*id));
         if !crate::popups::any_open(ctx) {
             view.owner = None;
         }
@@ -78,11 +95,45 @@ impl egui::Plugin for Keyboard {
         };
     }
 
-    fn input_hook(&mut self, _: &egui::Context, input: &mut egui::RawInput) {
+    fn input_hook(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
         let Some(view) = self.views.get_mut(&input.viewport_id) else {
             return;
         };
         view.dropped.clear();
+        if !input.focused {
+            view.held = None;
+            view.down.clear();
+        }
+        // egui marks a repeat after this, from the presses it is given alone
+        let mut held = ctx.input_for(input.viewport_id, |i| i.keys_down.clone());
+        held.extend(&view.down);
+        for event in &mut input.events {
+            let Event::Key {
+                key,
+                pressed,
+                repeat,
+                ..
+            } = event
+            else {
+                continue;
+            };
+            if *pressed {
+                *repeat = !held.insert(*key);
+            } else {
+                held.remove(key);
+                view.down.retain(|down| down != key);
+            }
+        }
+        if let Some((_, used_up)) = view.held {
+            let mut held = true;
+            input.events.retain(|event| match event {
+                Event::Key { key, pressed, .. } if *key == used_up => {
+                    held &= *pressed;
+                    !held
+                }
+                _ => true,
+            });
+        }
         let Some(owner) = view.owner.take() else {
             return;
         };
@@ -96,6 +147,11 @@ impl egui::Plugin for Keyboard {
             if goes_on(&event, keys) || typed_in && is_a_fields(&event) {
                 input.events.push(event);
             } else {
+                if let Event::Key { key, .. } = &event
+                    && !view.down.contains(key)
+                {
+                    view.down.push(*key);
+                }
                 view.dropped.push((input.events.len(), event));
             }
         }
@@ -210,6 +266,33 @@ fn own_with(
     }
 }
 
+/// Takes every further press of `key`, which closed a popup of the widget `id` in this pass, out of
+/// the input until its release, which is taken too, or until the widget or the window loses the
+/// focus.
+pub(crate) fn use_up(ctx: &egui::Context, id: Id, key: Key) {
+    // a press taken out before the pass is not among egui's held keys
+    if !ctx.input(|i| i.key_down(key)) && take_release(ctx, key) {
+        return;
+    }
+    let viewport = ctx.viewport_id();
+    let keyboard = ctx.plugin_or_default::<Keyboard>();
+    let mut keyboard = keyboard.lock();
+    keyboard.views.entry(viewport).or_default().held = Some((id, key));
+}
+
+/// Takes the first release of `key` out of this pass's input; whether there was one.
+fn take_release(ctx: &egui::Context, key: Key) -> bool {
+    ctx.input_mut(|i| {
+        let released =
+            |event: &Event| matches!(event, Event::Key { key: k, pressed: false, .. } if *k == key);
+        let at = i.events.iter().position(released);
+        if let Some(at) = at {
+            let _ = i.events.remove(at);
+        }
+        at.is_some()
+    })
+}
+
 /// The keys and the text taken out of this pass's input, for the popup that has the keyboard;
 /// given once.
 pub(crate) fn dropped(ctx: &egui::Context) -> Vec<Event> {
@@ -220,24 +303,46 @@ pub(crate) fn dropped(ctx: &egui::Context) -> Vec<Event> {
 /// [`dropped`], and the events `take` answers `true` for, which are taken out of this pass's input
 /// too, in the order they came.
 pub(crate) fn heard(ctx: &egui::Context, take: impl Fn(&Event) -> bool) -> Vec<Event> {
-    let mut dropped = placed(ctx).into_iter().peekable();
     let mut events = Vec::new();
+    in_order(ctx, |event, left| {
+        let hears = !left || take(event);
+        if hears {
+            events.push(event.clone());
+        }
+        hears
+    });
+    events
+}
+
+/// The events of this pass in the order they came, each with whether it is left in the input,
+/// where it stays; the others are given once, as [`dropped`] gives them.
+pub(crate) fn events(ctx: &egui::Context) -> Vec<(Event, bool)> {
+    let mut events = Vec::new();
+    in_order(ctx, |event, left| {
+        events.push((event.clone(), left));
+        false
+    });
+    events
+}
+
+/// Gives `answer` the events of this pass in the order they came, those taken out of the input
+/// ([`dropped`], given once) among those left in it (`true`), of which it takes the ones it answers
+/// `true` for. It is called under the context's lock, which it must not ask for again.
+pub(crate) fn in_order(ctx: &egui::Context, mut answer: impl FnMut(&Event, bool) -> bool) {
+    let mut dropped = placed(ctx).into_iter().peekable();
     let mut place = 0;
     ctx.input_mut(|i| {
         i.events.retain(|event| {
             while let Some((_, before)) = dropped.next_if(|(at, _)| *at <= place) {
-                events.push(before);
+                answer(&before, false);
             }
             place += 1;
-            let taken = take(event);
-            if taken {
-                events.push(event.clone());
-            }
-            !taken
+            !answer(event, true)
         });
     });
-    events.extend(dropped.map(|(_, event)| event));
-    events
+    for (_, event) in dropped {
+        answer(&event, false);
+    }
 }
 
 /// The events taken out of this pass's input, with their places; given once.

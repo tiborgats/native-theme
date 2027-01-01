@@ -42,6 +42,8 @@ struct Window {
     button: RefCell<Option<egui::Response>>,
     behind: Cell<[Option<Id>; 3]>,
     label: Cell<egui::Rect>,
+    /// A label whose context menu is egui's own, of one row.
+    plain: Cell<egui::Rect>,
     /// The point a key asks the label's menu at in the next pass alone.
     asked: Cell<Option<Pos2>>,
     words: RefCell<String>,
@@ -56,6 +58,16 @@ fn model(name: &str, (opens, closes): (Option<u32>, Option<u32>)) -> NtTheme {
         r.timings.menu_hover_open_ms = opens;
         r.timings.menu_hover_close_ms = closes;
     })
+}
+
+fn release(key: Key) -> Event {
+    Event::Key {
+        key,
+        physical_key: None,
+        pressed: false,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }
 }
 
 impl Window {
@@ -73,6 +85,7 @@ impl Window {
             button: RefCell::default(),
             behind: Cell::default(),
             label: Cell::new(egui::Rect::NOTHING),
+            plain: Cell::new(egui::Rect::NOTHING),
             asked: Cell::default(),
             words: RefCell::default(),
             left: RefCell::default(),
@@ -138,6 +151,9 @@ impl Window {
                 self.row(ui, "Undo");
                 self.row(ui, "Redo");
             });
+            let plain = ui.add(egui::Label::new("another").sense(egui::Sense::click()));
+            self.plain.set(plain.rect);
+            let _ = plain.context_menu(|ui| self.row(ui, "Inspect"));
             // in each pass: egui runs a second one, without events, where a popup opens
             let pressed = |event: &Event| match event {
                 Event::Key {
@@ -161,13 +177,7 @@ impl Window {
     /// A press of `key` and its release, each settled.
     fn key(&self, key: Key) -> egui::FullOutput {
         let _ = self.settle(pressed(key).events);
-        self.settle(vec![Event::Key {
-            key,
-            physical_key: None,
-            pressed: false,
-            repeat: false,
-            modifiers: Modifiers::NONE,
-        }])
+        self.settle(vec![release(key)])
     }
 
     fn click(&self, at: Pos2, button: PointerButton) {
@@ -336,8 +346,8 @@ fn a_menu_opens_at_its_first_row_over_all_but_a_field() {
 
 /// A button that opens an egui popup menu has the focus after it, where no widget had it (GN-27:
 /// the toggle that opened it), opened by a click and closed by Escape or by a click on a row; an
-/// AppKit menu gives it to none, and a context menu not to what it is of. Only a bar's title was
-/// found before.
+/// AppKit menu gives it to none, and a context menu, egui's own too, not to what it is of. Only a
+/// bar's title was found before; were egui's told by its id alone, its label would have the focus.
 #[test]
 fn a_menu_gives_the_focus_to_the_button_that_opened_it() -> TestResult {
     for name in MODELS {
@@ -360,6 +370,19 @@ fn a_menu_gives_the_focus_to_the_button_that_opened_it() -> TestResult {
         assert_eq!(window.shown(), ["Undo", "Redo"], "{name}");
         window.click(window.at("Redo")?, PointerButton::Primary);
         assert_eq!(window.focused(), None, "{name}: a context menu");
+
+        for by_key in [true, false] {
+            let window = Window::new(name);
+            window.click(window.plain.get().center(), PointerButton::Secondary);
+            assert_eq!(window.shown(), ["Inspect"], "{name}");
+            if by_key {
+                let _ = window.key(Key::Escape);
+            } else {
+                window.click(window.at("Inspect")?, PointerButton::Primary);
+            }
+            assert_eq!(window.shown(), Vec::<&str>::new(), "{name}");
+            assert_eq!(window.focused(), None, "{name}: egui's, a key: {by_key}");
+        }
     }
     Ok(())
 }
@@ -510,10 +533,24 @@ fn a_win_ui_bar_from_right_to_left() {
 
 /// The keys a menu uses are out of the pass's input once it is drawn: the Enter that opens it or
 /// a submenu, the arrow that moves in it. Left there, a widget laid after the menu and the
-/// application act on them too.
+/// application act on them too. The menu in an egui popup of the application's uses them as well,
+/// which no end of it could take them at.
 #[test]
-fn a_menu_uses_up_its_keys() {
+fn a_menu_uses_up_its_keys() -> TestResult {
     for name in MODELS {
+        let window = Window::new(name);
+        let button = window.button.borrow().clone().ok_or("no button")?;
+        for last in [Key::Enter, Key::Space, Key::Escape] {
+            window.click(button.rect.center(), PointerButton::Primary);
+            for key in [Key::ArrowDown, Key::ArrowUp, Key::ArrowRight, last] {
+                assert_eq!(window.shown(), ["Copy", "Paste"], "{name}: {key:?}");
+                let _ = window.step(pressed(key).events);
+                assert!(window.left.borrow().is_empty(), "{name}: popup, {key:?}");
+                let _ = window.settle(vec![release(key)]);
+            }
+            assert_eq!(window.shown(), Vec::<&str>::new(), "{name}: {last:?}");
+        }
+
         let window = Window::new(name);
         window
             .ctx
@@ -528,4 +565,5 @@ fn a_menu_uses_up_its_keys() {
         let _ = window.step(pressed(Key::ArrowRight).events);
         assert!(window.left.borrow().is_empty(), "{name}: Right");
     }
+    Ok(())
 }
