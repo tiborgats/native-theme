@@ -41,6 +41,16 @@ impl Blend for f32 {
     }
 }
 
+/// The fill and the line by [`Look::mixed`], everything else the look's it
+/// goes to; held to the two where a curve overshoots.
+impl Blend for Look {
+    fn blend(&self, to: &Self, t: f32) -> Self {
+        let t = t.clamp(0.0, 1.0);
+        let both = [(self.clone(), 1.0 - t), (to.clone(), t)];
+        to.clone().mixed(&both, &both)
+    }
+}
+
 /// As Breeze mixes the two colours of a fade, which K199 reads
 /// premultiplied (the clamp and the transparent result where
 /// the mixed alpha is not above 0 were read in KDE's code, not measured:

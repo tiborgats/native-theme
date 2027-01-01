@@ -1428,7 +1428,10 @@ let controls: Column<'_, Message> = column![
   handle in iced's own colour where the theme states none, the groove and the
   handle as wide as the theme states them in each of these states (a bar
   that widens under the pointer grows from the area's edge, by the part's
-  `transition`, and moves no content), beside the
+  `transition`, and moves no content), the handle in the middle of the groove
+  or, in a floating bar as wide off the bar as under the pointer
+  (windows-11's), as far from the area's edge as it is there, a floating
+  groove going to its state's look by its `transition`, beside the
   content or, under
   `scrollbar.overlay_mode`, over it while the pointer is there, or, where
   the theme states both `scrollbar.reveal` and
@@ -1437,7 +1440,8 @@ let controls: Column<'_, Message> = column![
   last moved over the area (`ScrollOrPointer`); a bar that shows stays while
   the pointer is on it or holds its handle. `view` is
   `NONE` where the area itself holds the keyboard focus (a list),
-  `UNFOCUSED_VIEW` otherwise. A press on the handle holds it, a press on the
+  `UNFOCUSED_VIEW` otherwise. A press on the handle holds it, in a floating
+  bar one beside it too, at any place across the bar; a press on the
   groove moves the handle's middle there and holds it; where
   `layout.scroll_chaining` is `Some(true)` the wheel goes on to the area
   round it as soon as the inner one stops moving. `width`, `height`, `id`
