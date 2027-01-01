@@ -3054,7 +3054,7 @@ fn the_eight_accents_paint_what_app_kit_does() {
 }
 
 /// On macOS 15 the accented parts are gradients of each accent's own
-/// (fits-accents.md, 3.2), within 3 of 255 of the rows read: the default
+/// (fits-accents.md, 3.2), within 2 of 255 of the rows read: the default
 /// button and the check box at rest and pressed, the switch at rest, pressed
 /// and disabled (MAC-50.3, macos-run-e-accents.toml, `macos-15`, `column`);
 /// graphite's in dark is a translucent white (MAC-50.5). An opaque gradient
@@ -3062,43 +3062,59 @@ fn the_eight_accents_paint_what_app_kit_does() {
 /// the tables each is the flat accent.
 #[test]
 fn monterey_s_accents_are_gradients() {
-    // Per part its fourth row from the top and from the bottom, one column per accent.
-    let light: [[[u32; 8]; 2]; 7] = [
+    // Per part its outermost row read whole from the top, the one above its middle and the
+    // outermost from the bottom, one column per accent.
+    let light: [[[u32; 8]; 3]; 7] = [
         [
             [
-                0x8c8c8c, 0xe1393e, 0xf7811a, 0xf2bd1d, 0x57b938, 0x258fff, 0xad35af, 0xee65a3,
+                0x8d8d8d, 0xe13b41, 0xf7821d, 0xf2bd20, 0x59b93b, 0x2790ff, 0xad37b0, 0xed66a4,
             ],
             [
-                0x7e7e7e, 0xdc1d25, 0xf66f00, 0xf0b300, 0x40ae1e, 0x067dff, 0xa118a5, 0xeb4e98,
+                0x868686, 0xde2b31, 0xf6780b, 0xf1b80e, 0x4cb32b, 0x1687fe, 0xa727aa, 0xec5a9d,
+            ],
+            [
+                0x7d7d7d, 0xdb1b20, 0xf56e00, 0xf0b300, 0x3dad1a, 0x037bfe, 0xa016a3, 0xea4d95,
             ],
         ],
         [
             [
-                0x787878, 0xcd252a, 0xe36d06, 0xdfa908, 0x43a424, 0x117beb, 0x99219b, 0xda518f,
+                0x797979, 0xcd272d, 0xe36e09, 0xdea90c, 0x45a527, 0x137cea, 0x9a239c, 0xd95290,
             ],
             [
-                0x6a6a6a, 0xca161c, 0xe26400, 0xdda500, 0x369e17, 0x0069ec, 0x931197, 0xd84488,
-            ],
-        ],
-        [
-            [
-                0x898989, 0xdf3339, 0xf67d14, 0xf1ba17, 0x52b633, 0x1e8bff, 0xaa2ead, 0xec60a1,
+                0x727272, 0xca171d, 0xe26400, 0xdda400, 0x389f17, 0x0273ea, 0x931396, 0xd84689,
             ],
             [
-                0x818181, 0xde242a, 0xf77403, 0xf1b605, 0x46b124, 0x0e82ff, 0xa51fa7, 0xec549a,
+                0x696969, 0xca161a, 0xe16500, 0xdda500, 0x359f15, 0x0067ea, 0x931195, 0xd74487,
             ],
         ],
         [
             [
-                0x757575, 0xcb1f25, 0xe26900, 0xdda603, 0x3ea21f, 0x0a77eb, 0x961a99, 0xd84c8d,
+                0x8c8c8c, 0xe0383e, 0xf77f1a, 0xf2bb1d, 0x57b738, 0x248eff, 0xac33af, 0xed63a3,
             ],
             [
-                0x6d6d6d, 0xcb161c, 0xe36400, 0xdea500, 0x379f16, 0x016eeb, 0x941296, 0xd84588,
+                0x868686, 0xdf2e34, 0xf67a0e, 0xf1b911, 0x4db52e, 0x1888ff, 0xa829ab, 0xec5c9f,
+            ],
+            [
+                0x7f7f7f, 0xdd1e25, 0xf66f00, 0xf1b300, 0x41ae1f, 0x087eff, 0xa219a5, 0xec4f98,
             ],
         ],
         [
             [
-                0x7e7e7e, 0xdc1c23, 0xf66e00, 0xf0b300, 0x3fad1d, 0x067dff, 0xa117a4, 0xeb4e97,
+                0x787878, 0xcd242a, 0xe36b06, 0xdea709, 0x43a324, 0x107aeb, 0x981f9b, 0xd94f8f,
+            ],
+            [
+                0x727272, 0xcb1a20, 0xe26600, 0xdda500, 0x39a01a, 0x0474eb, 0x941597, 0xd8488b,
+            ],
+            [
+                0x6b6b6b, 0xcb151b, 0xe36400, 0xdea400, 0x379e16, 0x016aeb, 0x941196, 0xd84488,
+            ],
+        ],
+        [
+            [
+                0x7d7d7d, 0xdb1b21, 0xf56e00, 0xefb200, 0x3fac1b, 0x057cfd, 0xa016a2, 0xea4d94,
+            ],
+            [
+                0x838383, 0xde282f, 0xf67608, 0xf1b70b, 0x49b228, 0x1284ff, 0xa523a9, 0xeb579c,
             ],
             [
                 0x8a8a8a, 0xe0353b, 0xf77e17, 0xf2bb19, 0x55b735, 0x218dfe, 0xab31ae, 0xed61a1,
@@ -3106,7 +3122,10 @@ fn monterey_s_accents_are_gradients() {
         ],
         [
             [
-                0x6a6a6a, 0xca151b, 0xe26400, 0xdda500, 0x369e16, 0x0069eb, 0x941196, 0xd84488,
+                0x696969, 0xc9151a, 0xe16400, 0xdca400, 0x369d15, 0x0168e9, 0x931194, 0xd74486,
+            ],
+            [
+                0x6f6f6f, 0xca161c, 0xe26300, 0xdda400, 0x369e16, 0x0070eb, 0x921196, 0xd84489,
             ],
             [
                 0x767676, 0xcc2127, 0xe26a03, 0xdea705, 0x41a321, 0x0d79ea, 0x971d9a, 0xd94d8e,
@@ -3114,49 +3133,67 @@ fn monterey_s_accents_are_gradients() {
         ],
         [
             [
-                0x7e7e7e, 0xdd1c24, 0xf57000, 0xf1b300, 0x40ad1e, 0x067eff, 0xa118a5, 0xeb4e97,
+                0x7d7d7d, 0xdd1c22, 0xf66e00, 0xf2b400, 0x3ead1c, 0x047cfd, 0xa116a3, 0xeb4e95,
+            ],
+            [
+                0x838383, 0xdd282e, 0xf57608, 0xf1b70a, 0x48b128, 0x1283ff, 0xa524a9, 0xeb589b,
             ],
             [
                 0x898989, 0xe1363c, 0xf78018, 0xf1bb1a, 0x56b736, 0x228dff, 0xab32ad, 0xed62a1,
             ],
         ],
     ];
-    let dark: [[[u32; 8]; 2]; 7] = [
+    let dark: [[[u32; 8]; 3]; 7] = [
         [
             [
-                0xffffff, 0xed4043, 0xf37300, 0xe8af04, 0x4bb12c, 0x187ae3, 0xcb2ec9, 0xe44b90,
+                0xffffff, 0xee4044, 0xf47300, 0xeab004, 0x4bb22c, 0x177ae4, 0xcc2ecb, 0xe64b91,
             ],
             [
-                0xffffff, 0xd93a3f, 0xde6800, 0xd4a005, 0x45a12a, 0x156fd1, 0xb92ab9, 0xd14485,
+                0xffffff, 0xe33d40, 0xe86d00, 0xdea703, 0x48a92a, 0x1675d9, 0xc22bc1, 0xdb478a,
+            ],
+            [
+                0xffffff, 0xd63a3d, 0xdb6800, 0xd29f03, 0x44a028, 0x156ecd, 0xb72ab6, 0xce4482,
             ],
         ],
         [
             [
-                0xffffff, 0xfd4f55, 0xff7c00, 0xf7ba11, 0x5cc03a, 0x257bf2, 0xd73bd8, 0xf459a2,
+                0xffffff, 0xfd4e55, 0xff7c00, 0xf8ba11, 0x5cc03a, 0x247bf3, 0xd73bd9, 0xf559a2,
             ],
             [
-                0xffffff, 0xf14850, 0xf67500, 0xecb00f, 0x55b536, 0x2073e9, 0xcd36d0, 0xe8539a,
-            ],
-        ],
-        [
-            [
-                0xffffff, 0xe83e42, 0xee7000, 0xe3ab03, 0x49ad2b, 0x1666e0, 0xc62cc6, 0xdf498d,
+                0xffffff, 0xf74b52, 0xfc7800, 0xf1b40f, 0x58ba37, 0x2277ed, 0xd238d3, 0xee559d,
             ],
             [
-                0xffffff, 0xdd3c3f, 0xe36b00, 0xd9a304, 0x46a52a, 0x1662d5, 0xbe2bbc, 0xd64687,
+                0xffffff, 0xef484e, 0xf57500, 0xeab00d, 0x54b535, 0x2073e6, 0xcb36cd, 0xe75398,
             ],
         ],
         [
             [
-                0xffffff, 0xfa4c53, 0xff7900, 0xf4b70f, 0x59bd38, 0x2278f1, 0xd439d7, 0xf157a0,
+                0xffffff, 0xec3f43, 0xf27100, 0xe8ae04, 0x4baf2c, 0x1768e4, 0xca2dc9, 0xe44a90,
             ],
             [
-                0xffffff, 0xf54a50, 0xfa7700, 0xefb30e, 0x57b836, 0x2175eb, 0xd037d2, 0xec549c,
+                0xffffff, 0xe43e41, 0xe96f00, 0xdfa904, 0x48aa2b, 0x1665dc, 0xc32cc2, 0xdc488b,
+            ],
+            [
+                0xffffff, 0xd93a3e, 0xdf6800, 0xd5a004, 0x45a129, 0x1660d1, 0xba29b9, 0xd24484,
             ],
         ],
         [
             [
-                0xffffff, 0xd83a3e, 0xdd6800, 0xd39f04, 0x45a029, 0x155fd0, 0xb929b8, 0xd04484,
+                0xffffff, 0xfc4d55, 0xff7b00, 0xf7b811, 0x5bbe3a, 0x247af3, 0xd73ad9, 0xf458a2,
+            ],
+            [
+                0xffffff, 0xf84c53, 0xfd7900, 0xf3b610, 0x59bc38, 0x2278ef, 0xd339d5, 0xef579f,
+            ],
+            [
+                0xffffff, 0xf24850, 0xf77500, 0xecb00e, 0x56b536, 0x2173e8, 0xce36cf, 0xe9529a,
+            ],
+        ],
+        [
+            [
+                0xffffff, 0xd73a3d, 0xdc6700, 0xd39e03, 0x449f28, 0x155fce, 0xb829b6, 0xcf4382,
+            ],
+            [
+                0xffffff, 0xdf3c40, 0xe56c00, 0xdba504, 0x47a72b, 0x1663d8, 0xbf2bbf, 0xd84789,
             ],
             [
                 0xffffff, 0xea3e42, 0xf07000, 0xe5ac03, 0x4aae2b, 0x1667e1, 0xc82cc7, 0xe2498e,
@@ -3164,7 +3201,10 @@ fn monterey_s_accents_are_gradients() {
         ],
         [
             [
-                0xffffff, 0xf0484f, 0xf57400, 0xebaf0e, 0x55b535, 0x2073e7, 0xcc35ce, 0xe85299,
+                0xffffff, 0xf0484e, 0xf67400, 0xebaf0d, 0x55b535, 0x2072e6, 0xcc36cd, 0xe85298,
+            ],
+            [
+                0xffffff, 0xf54b52, 0xfa7700, 0xefb310, 0x58b938, 0x2276ec, 0xd038d3, 0xec559d,
             ],
             [
                 0xffffff, 0xfb4c53, 0xff7a00, 0xf6b70e, 0x5abd38, 0x2279f1, 0xd538d7, 0xf356a0,
@@ -3172,7 +3212,10 @@ fn monterey_s_accents_are_gradients() {
         ],
         [
             [
-                0xffffff, 0xd73a3e, 0xdd6800, 0xd39f06, 0x46a12a, 0x1660cf, 0xb92ab7, 0xd14483,
+                0xffffff, 0xd73a3e, 0xdd6800, 0xd39f04, 0x46a128, 0x1660cf, 0xb92ab7, 0xcf4483,
+            ],
+            [
+                0xffffff, 0xdf3c40, 0xe56c00, 0xdba504, 0x48a72a, 0x1664d9, 0xbf2cbf, 0xd74689,
             ],
             [
                 0xffffff, 0xeb3e42, 0xf17000, 0xe5ad02, 0x4aad2a, 0x1668e1, 0xc92cc7, 0xe14a8d,
@@ -3189,43 +3232,42 @@ fn monterey_s_accents_are_gradients() {
             let button = |query| theme.button.body(query).fill;
             let check = |state: WidgetState| theme.checkbox.indicator(state).fill;
             let track = |state: WidgetState| theme.switch.track(state).fill;
-            // Each part's height, the row read in it, and its alpha, graphite's in dark second.
+            // Each part's height, the middles of the rows read in it, and its alpha, graphite's
+            // in dark second.
+            let push = (20.0, [1.5, 9.5, 18.5]);
+            let square = (14.0, [2.5, 6.5, 11.5]);
+            let slot = (22.0, [3.5, 10.5, 17.5]);
             let parts = [
-                (button(ButtonQuery::primary()), 20.0, 3.5, [0xff, 0x80]),
+                (button(ButtonQuery::primary()), push, [0xff, 0x80]),
                 (
                     button(ButtonQuery::primary().state(pressed)),
-                    20.0,
-                    3.5,
+                    push,
                     [0xff, 0x9e],
                 ),
-                (check(checked), 14.0, 4.5, [0xff, 0x80]),
-                (check(checked | pressed), 14.0, 4.5, [0xff, 0x9e]),
-                (track(checked), 22.0, 4.5, [0xff, 0x80]),
-                (track(checked | pressed), 22.0, 4.5, [0xff, 0x9e]),
-                (
-                    track(checked | WidgetState::DISABLED),
-                    22.0,
-                    4.5,
-                    [0x80, 0x40],
-                ),
+                (check(checked), square, [0xff, 0x80]),
+                (check(checked | pressed), square, [0xff, 0x9e]),
+                (track(checked), slot, [0xff, 0x80]),
+                (track(checked | pressed), slot, [0xff, 0x9e]),
+                (track(checked | WidgetState::DISABLED), slot, [0x80, 0x40]),
             ];
             let translucent = usize::from(scheme == Scheme::Dark && column == 0);
-            for (part, ((paint, height, row, alphas), ends)) in
+            for (part, ((paint, (height, rows), alphas), reads)) in
                 parts.into_iter().zip(&readings).enumerate()
             {
                 let alpha: u32 = alphas[translucent];
-                for (y, end) in [row, height - row].into_iter().zip(ends) {
-                    let got = color_at(&paint, y / height);
-                    let want = (end[column] << 8) | alpha;
+                let want = |read: &[u32; 8]| (read[column] << 8) | alpha;
+                for (y, read) in rows.into_iter().zip(reads) {
+                    let (got, want) = (color_at(&paint, y / height), want(read));
                     assert!(
-                        within(got, want, 3),
+                        within(got, want, 2),
                         "{scheme:?} {accent:06x}, part {part}, at {y}: {got:?} against {want:08x}"
                     );
                 }
-                let middle = paint.fallback_color();
+                // The middle lies half a row under the row read.
+                let (middle, want) = (paint.fallback_color(), want(&reads[1]));
                 assert!(
-                    middle.is_some() || alpha != 0xff,
-                    "{scheme:?} {accent:06x}, part {part}"
+                    within(middle, want, 3) || alpha != 0xff,
+                    "{scheme:?} {accent:06x}, part {part}, middle: {middle:?} against {want:08x}"
                 );
             }
         }
