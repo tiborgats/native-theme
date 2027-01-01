@@ -30404,8 +30404,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "window.caption_button.rules[5].caption_button"
-value = { transition = { duration_ms = 0, delay_ms = 0, timing = "linear" }, fades = "none" }
-source = "kde-more.md K1127 (measured, probe Q55, the private virtual KWin: in all 288 series, hover in, leave, press and release off, every frame equals the series' final look; no fade with [KDE] AnimationDurationFactor=4 or breezerc AnimationsEnabled=true, AnimationsDuration=1000 either): the minimize button at rest, no transition and no fade, so its hover and press looks come in the next frame (core round 78)"
+value = { transition = { duration_ms = 0, delay_ms = 0, timing = "linear" }, fades = "none", stroke = "none" }
+source = "kde-more.md K1127 (measured, probe Q55, the private virtual KWin: in all 288 series, hover in, leave, press and release off, every frame equals the series' final look; no fade with [KDE] AnimationDurationFactor=4 or breezerc AnimationsEnabled=true, AnimationsDuration=1000 either): the minimize button at rest, no transition and no fade, so its hover and press looks come in the next frame (core round 78); K1124, K1128: no outline"
 
 [[entry]]
 row = "KDE K1127"
@@ -30413,8 +30413,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "window.caption_button.rules[6].caption_button"
-value = { transition = { duration_ms = 0, delay_ms = 0, timing = "linear" }, fades = "none" }
-source = "kde-more.md K1127 (measured, probe Q55, the private virtual KWin: in all 288 series, hover in, leave, press and release off, every frame equals the series' final look; no fade with [KDE] AnimationDurationFactor=4 or breezerc AnimationsEnabled=true, AnimationsDuration=1000 either): the maximize button at rest, no transition and no fade, so its hover and press looks come in the next frame (core round 78)"
+value = { transition = { duration_ms = 0, delay_ms = 0, timing = "linear" }, fades = "none", stroke = "none" }
+source = "kde-more.md K1127 (measured, probe Q55, the private virtual KWin: in all 288 series, hover in, leave, press and release off, every frame equals the series' final look; no fade with [KDE] AnimationDurationFactor=4 or breezerc AnimationsEnabled=true, AnimationsDuration=1000 either): the maximize button at rest, no transition and no fade, so its hover and press looks come in the next frame (core round 78); K1124, K1128: no outline"
 
 [[entry]]
 row = "KDE K1127"
@@ -30422,8 +30422,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "window.caption_button.rules[7].caption_button"
-value = { transition = { duration_ms = 0, delay_ms = 0, timing = "linear" }, fades = "none" }
-source = "kde-more.md K1127 (measured, probe Q55, the private virtual KWin: in all 288 series, hover in, leave, press and release off, every frame equals the series' final look; no fade with [KDE] AnimationDurationFactor=4 or breezerc AnimationsEnabled=true, AnimationsDuration=1000 either): the restore button at rest, no transition and no fade, so its hover and press looks come in the next frame (core round 78)"
+value = { transition = { duration_ms = 0, delay_ms = 0, timing = "linear" }, fades = "none", stroke = "none" }
+source = "kde-more.md K1127 (measured, probe Q55, the private virtual KWin: in all 288 series, hover in, leave, press and release off, every frame equals the series' final look; no fade with [KDE] AnimationDurationFactor=4 or breezerc AnimationsEnabled=true, AnimationsDuration=1000 either): the restore button at rest, no transition and no fade, so its hover and press looks come in the next frame (core round 78); K1124, K1128: no outline"
 
 [[entry]]
 row = "KDE K1127"
@@ -30431,8 +30431,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "window.caption_button.rules[8].caption_button"
-value = { transition = { duration_ms = 0, delay_ms = 0, timing = "linear" }, fades = "none" }
-source = "kde-more.md K1127 (measured, probe Q55, the private virtual KWin: in all 288 series, hover in, leave, press and release off, every frame equals the series' final look; no fade with [KDE] AnimationDurationFactor=4 or breezerc AnimationsEnabled=true, AnimationsDuration=1000 either): the close button at rest, no transition and no fade, so its hover and press looks come in the next frame (core round 78)"
+value = { transition = { duration_ms = 0, delay_ms = 0, timing = "linear" }, fades = "none", stroke = "none" }
+source = "kde-more.md K1127 (measured, probe Q55, the private virtual KWin: in all 288 series, hover in, leave, press and release off, every frame equals the series' final look; no fade with [KDE] AnimationDurationFactor=4 or breezerc AnimationsEnabled=true, AnimationsDuration=1000 either): the close button at rest, no transition and no fade, so its hover and press looks come in the next frame (core round 78); K1124, K1128: no outline"
 
 [[entry]]
 row = "KDE K1125"
@@ -30659,8 +30659,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "window.caption_button.rules[5].caption_button"
-value = { transition = { duration_ms = 0, delay_ms = 0, timing = "linear" }, fades = "none" }
-source = "kde-more.md K1127 (measured, probe Q55, the private virtual KWin: in all 288 series, hover in, leave, press and release off, every frame equals the series' final look; no fade with [KDE] AnimationDurationFactor=4 or breezerc AnimationsEnabled=true, AnimationsDuration=1000 either): the minimize button at rest, no transition and no fade, so its hover and press looks come in the next frame (core round 78)"
+value = { transition = { duration_ms = 0, delay_ms = 0, timing = "linear" }, fades = "none", stroke = "none" }
+source = "kde-more.md K1127 (measured, probe Q55, the private virtual KWin: in all 288 series, hover in, leave, press and release off, every frame equals the series' final look; no fade with [KDE] AnimationDurationFactor=4 or breezerc AnimationsEnabled=true, AnimationsDuration=1000 either): the minimize button at rest, no transition and no fade, so its hover and press looks come in the next frame (core round 78); K1124, K1128: no outline"
 
 [[entry]]
 row = "KDE K1127"
@@ -30668,8 +30668,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "window.caption_button.rules[6].caption_button"
-value = { transition = { duration_ms = 0, delay_ms = 0, timing = "linear" }, fades = "none" }
-source = "kde-more.md K1127 (measured, probe Q55, the private virtual KWin: in all 288 series, hover in, leave, press and release off, every frame equals the series' final look; no fade with [KDE] AnimationDurationFactor=4 or breezerc AnimationsEnabled=true, AnimationsDuration=1000 either): the maximize button at rest, no transition and no fade, so its hover and press looks come in the next frame (core round 78)"
+value = { transition = { duration_ms = 0, delay_ms = 0, timing = "linear" }, fades = "none", stroke = "none" }
+source = "kde-more.md K1127 (measured, probe Q55, the private virtual KWin: in all 288 series, hover in, leave, press and release off, every frame equals the series' final look; no fade with [KDE] AnimationDurationFactor=4 or breezerc AnimationsEnabled=true, AnimationsDuration=1000 either): the maximize button at rest, no transition and no fade, so its hover and press looks come in the next frame (core round 78); K1124, K1128: no outline"
 
 [[entry]]
 row = "KDE K1127"
@@ -30677,8 +30677,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "window.caption_button.rules[7].caption_button"
-value = { transition = { duration_ms = 0, delay_ms = 0, timing = "linear" }, fades = "none" }
-source = "kde-more.md K1127 (measured, probe Q55, the private virtual KWin: in all 288 series, hover in, leave, press and release off, every frame equals the series' final look; no fade with [KDE] AnimationDurationFactor=4 or breezerc AnimationsEnabled=true, AnimationsDuration=1000 either): the restore button at rest, no transition and no fade, so its hover and press looks come in the next frame (core round 78)"
+value = { transition = { duration_ms = 0, delay_ms = 0, timing = "linear" }, fades = "none", stroke = "none" }
+source = "kde-more.md K1127 (measured, probe Q55, the private virtual KWin: in all 288 series, hover in, leave, press and release off, every frame equals the series' final look; no fade with [KDE] AnimationDurationFactor=4 or breezerc AnimationsEnabled=true, AnimationsDuration=1000 either): the restore button at rest, no transition and no fade, so its hover and press looks come in the next frame (core round 78); K1124, K1128: no outline"
 
 [[entry]]
 row = "KDE K1127"
@@ -30686,8 +30686,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "window.caption_button.rules[8].caption_button"
-value = { transition = { duration_ms = 0, delay_ms = 0, timing = "linear" }, fades = "none" }
-source = "kde-more.md K1127 (measured, probe Q55, the private virtual KWin: in all 288 series, hover in, leave, press and release off, every frame equals the series' final look; no fade with [KDE] AnimationDurationFactor=4 or breezerc AnimationsEnabled=true, AnimationsDuration=1000 either): the close button at rest, no transition and no fade, so its hover and press looks come in the next frame (core round 78)"
+value = { transition = { duration_ms = 0, delay_ms = 0, timing = "linear" }, fades = "none", stroke = "none" }
+source = "kde-more.md K1127 (measured, probe Q55, the private virtual KWin: in all 288 series, hover in, leave, press and release off, every frame equals the series' final look; no fade with [KDE] AnimationDurationFactor=4 or breezerc AnimationsEnabled=true, AnimationsDuration=1000 either): the close button at rest, no transition and no fade, so its hover and press looks come in the next frame (core round 78); K1124, K1128: no outline"
 
 [[entry]]
 row = "KDE K1125"

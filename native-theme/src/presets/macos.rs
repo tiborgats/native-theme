@@ -4577,16 +4577,19 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         raster_rule: None,
     };
     // macos.md 79, measured/macos.md R3: AppKit's spinner has spokes and no ring, and no source
-    // shows text on a solid status colour, so the crate's defaults, unstated.
+    // shows text on a solid status colour, so the crate's defaults, unstated; the text chosen for a
+    // palette's colour is stated.
     let mut unstated = Unstated::default();
-    for value in [
-        RequiredValue::SpinnerStrokeWidth,
-        RequiredValue::StatusForeground(StatusKind::Error),
-        RequiredValue::StatusForeground(StatusKind::Warning),
-        RequiredValue::StatusForeground(StatusKind::Success),
-        RequiredValue::StatusForeground(StatusKind::Information),
-    ] {
-        unstated.insert(value);
+    unstated.insert(RequiredValue::SpinnerStrokeWidth);
+    if inputs.palette.is_none() {
+        for kind in [
+            StatusKind::Error,
+            StatusKind::Warning,
+            StatusKind::Success,
+            StatusKind::Information,
+        ] {
+            unstated.insert(RequiredValue::StatusForeground(kind));
+        }
     }
     let menu = menu(c, g, &paints, &colors, &typography, fonts.menu, units);
     let mut combo_box = combo_box(c, g, &colors, &typography, &layout, &menu, ctx.direction);

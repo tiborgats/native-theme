@@ -2656,9 +2656,9 @@ fn only_the_single_line_field_states_its_text_s_box() {
             let theme = Theme::preset(*preset).resolve(&ThemeContext::light());
             assert_eq!(theme.input.text_box_height, None, "{preset:?}");
             let baseline = theme.input.placeholder(WidgetState::NONE).centre_baseline;
-            // windows-rows.md W-122
-            let windows = *preset == Preset::Windows11;
-            assert_eq!(baseline.is_some(), windows, "{preset:?}");
+            // gnome-rows.md GN-91.1, windows-rows.md W-122, macos-rows.md MAC-60.6
+            let desktop = !matches!(preset, Preset::Ios13 | Preset::Material3);
+            assert_eq!(baseline.is_some(), desktop, "{preset:?}");
             assert_eq!(theme.text_area.text_box_height, None, "{preset:?}");
         }
     }
@@ -5386,6 +5386,10 @@ fn right_to_left_is_left_to_right_mirrored() {
             assert_eq!(rtl.tab.bar(query), padded(ltr.tab.bar(query)), "{scheme:?}");
         }
         assert_ne!(rtl.tab, ltr.tab, "{scheme:?}");
+        // kde-more.md K341: a tab's close button keeps its room on the label's side.
+        let close = |theme: &ResolvedTheme| theme.tab.close_button(WidgetState::NONE).margin;
+        assert_ne!(close(&rtl), close(&ltr), "{scheme:?}");
+        assert_eq!(close(&rtl), physical_edges(close(&ltr), Direction::Rtl));
         // kde-more.md K1283: an unselected end tab's round corner is at its bar's end: a tab's
         // upper left corner right to left is its upper right one left to right, alone in its bar
         // and selected too; nothing else of it differs.
@@ -5465,6 +5469,7 @@ fn right_to_left_is_left_to_right_mirrored() {
         rest.window.caption_button = rtl.window.caption_button.clone();
         rest.tab.bar = rtl.tab.bar.clone();
         rest.tab.tab = rtl.tab.tab.clone();
+        rest.tab.close_button = rtl.tab.close_button.clone();
         rest.expander = rtl.expander.clone();
         rest.context = rtl.context.clone();
         rest.checkbox = rtl.checkbox.clone();
@@ -6841,7 +6846,7 @@ fn a_palette_states_its_roles_and_their_widgets() {
     ] {
         assert_eq!(status.fill, fill);
         assert_eq!(status.foreground, p.text_on(fill, text), "{kind:?}");
-        assert!(!theme.states(RequiredValue::StatusForeground(kind)));
+        assert!(theme.states(RequiredValue::StatusForeground(kind)));
         assert_eq!(status.origin, RoleOrigin::Custom);
     }
     let text = |style: TextStyle| style.color;
@@ -13968,7 +13973,7 @@ fn rich_text_s_blocks_stand_one_margin_apart() {
 /// Probe Q36 (kde-more.md K803, K806 to K808): kde-breeze states that a read-only field draws no
 /// caret, that a line of both directions marks the caret with Qt's flag, that a text field keeps
 /// its caret solid while typed in and a text area shows it at each press; of the other presets
-/// adwaita alone states two of them, its own.
+/// adwaita states two of them and macOS' the first, their own.
 #[test]
 fn the_caret_beyond_its_blink_is_qt_s() {
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
@@ -13989,11 +13994,13 @@ fn the_caret_beyond_its_blink_is_qt_s() {
             let theme = Theme::preset(preset).resolve_current();
             // GNOME's: gnome-rows.md GN-34, GN-74
             let gnome = preset == Preset::Adwaita;
-            assert_eq!(
-                theme.caret.shown_in_read_only,
-                gnome.then_some(true),
-                "{preset:?}"
-            );
+            let shown = match preset {
+                Preset::Adwaita => Some(true),
+                // macos-rows.md MAC-60.11
+                Preset::MacosMonterey | Preset::MacosTahoe | Preset::MacosGoldenGate => Some(false),
+                _ => None,
+            };
+            assert_eq!(theme.caret.shown_in_read_only, shown, "{preset:?}");
             assert_eq!(theme.caret.direction_mark, None, "{preset:?}");
             assert_eq!(
                 theme.input.caret_typing,

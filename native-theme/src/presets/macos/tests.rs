@@ -239,12 +239,13 @@ fn macos_15_s_knob_shows_the_window_and_not_the_track() {
             WidgetState::DISABLED,
         ];
         for (state, layer) in states.into_iter().zip(read) {
-            let want = srgb8(layer).composite_over(window).to_srgb8();
+            let want = window.map(|window| srgb8(layer).composite_over(window).to_srgb8());
+            assert!(want.is_some(), "{scheme:?} {contrast:?}");
             for on in [WidgetState::NONE, WidgetState::CHECKED] {
                 let knob = solid(&theme.switch.thumb(state | on).fill);
                 assert_eq!(
                     knob.map(|knob| knob.to_srgb8()),
-                    Some(want),
+                    want,
                     "{scheme:?} {contrast:?} {state:?} {on:?}"
                 );
             }
@@ -2891,7 +2892,7 @@ fn a_palette_states_its_roles() {
         ] {
             assert_eq!(status.fill, fill, "{preset:?} {scheme:?}");
             assert_eq!(status.foreground, p.text_on(fill, foreground));
-            assert!(!theme.states(RequiredValue::StatusForeground(kind)));
+            assert!(theme.states(RequiredValue::StatusForeground(kind)));
             assert_eq!(status.origin, RoleOrigin::Custom);
         }
         assert_eq!(colors.disabled_text, c.disabled_text);
@@ -5653,7 +5654,8 @@ fn the_fills_measured_on_the_default_accent_drop_under_another() {
 /// The selected tab: on macos-tahoe its fill measured on the default accent
 /// stands under that accent and drops to the accent's fill under another,
 /// given explicitly or by a palette; on macos-monterey and macos-golden-gate,
-/// off the accent, the measured fill and label stand under every accent.
+/// off the accent, the measured fill and label stand under every accent; a
+/// palette's are `a_palette_letters_the_menu_the_tabs_and_the_destructive_button`'s.
 #[test]
 fn the_selected_tab_s_fill_follows_the_accent_where_it_is_drawn_on_it() {
     let selected = WidgetState::SELECTED;
@@ -5688,7 +5690,7 @@ fn the_selected_tab_s_fill_follows_the_accent_where_it_is_drawn_on_it() {
             _ => {
                 let measured = c.tab_selected_off_accent;
                 assert!(measured.is_some(), "{preset:?} {scheme:?}");
-                for (how, other) in [("alone", &alone), ("explicit", &red), ("palette", &palette)] {
+                for (how, other) in [("alone", &alone), ("explicit", &red)] {
                     assert_eq!(
                         solid(&other.tab.tab(selected).fill)
                             .zip(Some(other.tab.label(selected).color)),

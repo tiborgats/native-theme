@@ -716,8 +716,9 @@ fn windows_11_states_what_it_has_read_of_the_new_widgets() {
 }
 
 /// What macOS' presets have read of the five new widgets and the calendar (measured/macos.md A16,
-/// A17; measured/macos-rows.md MAC-CTL-6.1, 7.1, 13.1, 13.2), and that they state nothing else of
-/// them: a property one of them gains here without a row fails.
+/// A17; macos.md 96; measured/macos-rows.md MAC-CTL-6.1, 7.1, 13.1, 13.2, MAC-60.6, 60.7, 60.20,
+/// 60.21, 60.23), and that they state nothing else of them: a property one of them gains here
+/// without a row fails.
 #[test]
 fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
     use crate::geometry::{Corners, Stroke, StrokeAlign};
@@ -751,6 +752,10 @@ fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
         ),
     ];
     let frame = PartStated::FILL | PartStated::STROKE | PartStated::CORNERS;
+    let padding = PartStated::PADDING_TOP
+        | PartStated::PADDING_RIGHT
+        | PartStated::PADDING_BOTTOM
+        | PartStated::PADDING_LEFT;
     for (preset, schemes) in rows {
         for ((ctx, text, muted), (box_fill, box_line, box_radius, tag_fill)) in [
             (ThemeContext::light(), 0x0000_00d8, 0x0000_007f),
@@ -765,7 +770,10 @@ fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
 
                 let group_box = theme.group_box.parts(state);
                 let container = &group_box.container;
-                assert_eq!(container.stated, frame, "{at}");
+                let box_stated = frame | PartStated::SHADOWS | padding;
+                assert_eq!(container.stated, box_stated, "{at}");
+                assert_eq!(container.shadows, None, "{at}");
+                assert_eq!(container.padding, Edges::all(5.0), "{at}");
                 assert_eq!(container.fill, Paint::Solid(srgb8(box_fill)), "{at}");
                 // the line's own pixels, the fill ends at its inner edge
                 let line = box_line.map_or(Stroke::None, |line| {
@@ -773,8 +781,16 @@ fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
                 });
                 assert_eq!(container.stroke, line, "{at}");
                 assert_eq!(container.corners, Corners::uniform(box_radius), "{at}");
-                assert_eq!(group_box.title, TextStyle::default(), "{at}");
+                let mut title = TextStyle::default();
+                title.color = srgb8(text);
+                title.stated = TextStated::COLOR;
+                assert_eq!(group_box.title, title, "{at}");
 
+                let font = TextStated::FAMILY
+                    | TextStated::SIZE_PX
+                    | TextStated::WEIGHT
+                    | TextStated::STYLE
+                    | TextStated::COLOR;
                 let tag = theme.tag.parts(state);
                 let container = &tag.container;
                 assert_eq!(container.stated, frame, "{at}");
@@ -783,14 +799,19 @@ fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
                 assert_eq!(container.corners, Corners::uniform(4.0), "{at}");
                 assert_eq!(container.min_size, [None, Some(15.0)], "{at}");
                 assert_eq!(container.max_size, [None; 2], "{at}");
-                assert_eq!(tag.label.stated, TextStated::COLOR, "{at}");
+                assert_eq!(tag.label.stated, font, "{at}");
                 assert_eq!(tag.label.color, srgb8(text), "{at}");
+                assert_eq!(tag.label.centre_baseline, Some(4.5), "{at}");
 
                 let breadcrumb = theme.breadcrumb.parts(state);
-                assert_eq!(breadcrumb.container, PartStyle::default(), "{at}");
-                assert_eq!(breadcrumb.item, PartStyle::default(), "{at}");
-                assert_eq!(breadcrumb.item_label.stated, TextStated::COLOR, "{at}");
+                let mut nothing = PartStyle::default();
+                nothing.stated = frame | PartStated::SHADOWS | padding;
+                assert_eq!(breadcrumb.item, nothing, "{at}");
+                nothing.min_size = [None, Some(22.0)];
+                assert_eq!(breadcrumb.container, nothing, "{at}");
+                assert_eq!(breadcrumb.item_label.stated, font, "{at}");
                 assert_eq!(breadcrumb.item_label.color, srgb8(muted), "{at}");
+                assert_eq!(breadcrumb.item_label.centre_baseline, Some(5.0), "{at}");
             }
             let at = format!("{preset:?} {:?}", ctx.scheme);
             assert_eq!(theme.group_box.title_align, None, "{at}");
@@ -809,7 +830,8 @@ fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
 
 /// Design run 6's additions (C1 to C6): a preset other than `kde-breeze` and `adwaita` states none
 /// of them but what `windows-11` has read: its three exits (windows.md E18, E74, E75), a dialog that
-/// may reach the window's edge (E141) and its fonts' baselines (windows-rows.md W-122).
+/// may reach the window's edge (E141) and its fonts' baselines (windows-rows.md W-122), and the
+/// macOS presets' baselines (macos-rows.md MAC-60.6).
 #[test]
 fn design_run_6_s_additions_are_unstated_in_the_other_presets() {
     use crate::motion::Timing;
@@ -844,8 +866,9 @@ fn design_run_6_s_additions_are_unstated_in_the_other_presets() {
             assert_eq!(theme.dialog.width_from_content, None, "{at}");
             assert_eq!(theme.spinner.fade, None, "{at}");
             let fonts = &theme.typography;
-            assert_eq!(fonts.body.centre_baseline.is_some(), windows, "{at}");
-            assert_eq!(fonts.monospace.centre_baseline.is_some(), windows, "{at}");
+            let desktop = !matches!(preset, Preset::Ios13 | Preset::Material3);
+            assert_eq!(fonts.body.centre_baseline.is_some(), desktop, "{at}");
+            assert_eq!(fonts.monospace.centre_baseline.is_some(), desktop, "{at}");
         }
     }
 }

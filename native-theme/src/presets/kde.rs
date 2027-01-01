@@ -7968,17 +7968,20 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         icon_sizes.as_ref().and_then(pick).unwrap_or(preset)
     };
     // S §2.1: the spinner's ring (kde.md D21, D22, U59, U60) and the text on a solid status colour
-    // (kde-more.md K121): KDE states none, so the crate's defaults, unstated.
+    // (kde-more.md K121): KDE states none, so the crate's defaults, unstated; the text chosen for a
+    // palette's colour is stated.
     let mut unstated = Unstated::default();
-    for value in [
-        RequiredValue::SpinnerStrokeWidth,
-        RequiredValue::SpinnerMinDiameter,
-        RequiredValue::StatusForeground(StatusKind::Error),
-        RequiredValue::StatusForeground(StatusKind::Warning),
-        RequiredValue::StatusForeground(StatusKind::Success),
-        RequiredValue::StatusForeground(StatusKind::Information),
-    ] {
-        unstated.insert(value);
+    unstated.insert(RequiredValue::SpinnerStrokeWidth);
+    unstated.insert(RequiredValue::SpinnerMinDiameter);
+    if palette.is_none() {
+        for kind in [
+            StatusKind::Error,
+            StatusKind::Warning,
+            StatusKind::Success,
+            StatusKind::Information,
+        ] {
+            unstated.insert(RequiredValue::StatusForeground(kind));
+        }
     }
     ResolvedTheme {
         name: Arc::from(Preset::KdeBreeze.display_name()),
