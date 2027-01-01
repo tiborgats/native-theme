@@ -2895,6 +2895,8 @@ pub(crate) struct SidebarSample {
     /// Its height, which a Sidebar needs, its items being a list that takes
     /// the height it is given (sidebar/mod.rs, `RenderOnce for Sidebar`).
     pub height: Rems,
+    /// The window's width, which a theme's width may be a part of.
+    pub window_width: Pixels,
 }
 
 /// A `Sidebar` sample (showcase-layout S5): its header above its items, collapsed to
@@ -2910,6 +2912,7 @@ pub(crate) fn sidebar(ui: &Entity<InfoRegistry>, cx: &App, sample: SidebarSample
         items,
         set,
         height,
+        window_width,
     } = sample;
     let items = items
         .into_iter()
@@ -2935,7 +2938,7 @@ pub(crate) fn sidebar(ui: &Entity<InfoRegistry>, cx: &App, sample: SidebarSample
             .header(div().min_w_0().truncate().child(header))
             .children(items),
         cx,
-        native_theme_gpui::geometry::sidebar,
+        |r| native_theme_gpui::geometry::sidebar(r, window_width),
         "sidebar",
         &mut sidebar_info,
     )

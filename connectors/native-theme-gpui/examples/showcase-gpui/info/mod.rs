@@ -453,7 +453,7 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "sidebar",
-        "sidebar.width as the Sidebar's expanded width, in logical pixels; where the theme states none, the refinement sets none, and the Sidebar keeps upstream's DEFAULT_WIDTH (gpui-component/sidebar/mod.rs, RenderOnce for Sidebar)",
+        "sidebar.width as the Sidebar's expanded width, in logical pixels: a fixed width, or the stated part of the window's width within its bounds; where the theme states none, the refinement sets none, and the Sidebar keeps upstream's DEFAULT_WIDTH (gpui-component/sidebar/mod.rs, RenderOnce for Sidebar)",
     ),
     (
         "accordion_title",
@@ -697,7 +697,7 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
 pub fn native_info<W: Styled>(
     w: W,
     cx: &App,
-    build: fn(&native_theme::ResolvedTheme) -> Mapped<StyleRefinement>,
+    build: impl FnOnce(&native_theme::ResolvedTheme) -> Mapped<StyleRefinement>,
     name: &'static str,
     info: &mut WidgetInfo,
 ) -> W {
@@ -712,7 +712,7 @@ pub fn native_info<W: Styled>(
 /// `apply` ran, naming no builder.
 pub fn native_value<T>(
     cx: &App,
-    build: fn(&native_theme::ResolvedTheme) -> Mapped<T>,
+    build: impl FnOnce(&native_theme::ResolvedTheme) -> Mapped<T>,
     name: &'static str,
     info: &mut WidgetInfo,
 ) -> Option<T> {
@@ -725,7 +725,7 @@ pub fn native_value<T>(
 /// ([`Built::record`]).
 pub fn built<T>(
     cx: &App,
-    build: fn(&native_theme::ResolvedTheme) -> Mapped<T>,
+    build: impl FnOnce(&native_theme::ResolvedTheme) -> Mapped<T>,
     name: &'static str,
 ) -> Built<T> {
     Built {

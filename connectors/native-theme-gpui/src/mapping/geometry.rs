@@ -635,14 +635,6 @@ builders! {
     /// [`widgets::Tag`](crate::widgets::Tag); a tag that tells a status is
     /// [`status_tag`]'s.
     tag -> StyleRefinement;
-    /// `Sidebar` (sidebar/mod.rs, `Styled for Sidebar`): its width,
-    /// `sidebar.width`, in logical pixels, the one unit it unfolds to with
-    /// an animation (`sidebar_expanded_width`); empty where the theme states
-    /// none. Its fill, text and the line on the edge towards the content
-    /// come through the theme's tokens; its items' sizes are fixed inside
-    /// it, and [`widgets::Sidebar`](crate::widgets::Sidebar) draws the
-    /// theme's.
-    sidebar -> StyleRefinement;
     /// For `AccordionItem::title_style` (`accordion.rs`,
     /// `AccordionItem::title_style`, applied after the row's own `py` and
     /// `px` by `refine_style`): `expander.header(NONE).min_size[1]` as the
@@ -1115,6 +1107,18 @@ pub fn status_tag(r: &ResolvedTheme, kind: StatusKind) -> Mapped<StyleRefinement
 /// [`title_bar`]'s signature stays, and an active bar takes nothing more.
 pub fn title_bar_inactive(r: &ResolvedTheme, inactive: &ResolvedTheme) -> Mapped<StyleRefinement> {
     builders::title_bar_inactive(r, inactive)
+}
+
+/// `Sidebar` (sidebar/mod.rs, `Styled for Sidebar`) in a window
+/// `window_width` wide (`Window::viewport_size`): its width, `sidebar.width`,
+/// a fixed one or the theme's part of the window's within its bounds, in
+/// logical pixels, the one unit it unfolds to with an animation
+/// (`sidebar_expanded_width`); empty where the theme states none. Its fill,
+/// text and the line on the edge towards the content come through the
+/// theme's tokens; its items' sizes are fixed inside it, and
+/// [`widgets::Sidebar`](crate::widgets::Sidebar) draws the theme's.
+pub fn sidebar(r: &ResolvedTheme, window_width: Pixels) -> Mapped<StyleRefinement> {
+    builders::sidebar(r, window_width)
 }
 
 /// The homes of `r`'s title bar the theme leaves unstated, where the
@@ -2082,6 +2086,8 @@ mod tests {
                 title_bar_inactive(&r, &inactive),
                 builders::title_bar_inactive(&r, &inactive)
             );
+            let window = gpui::px(1280.0);
+            assert_eq!(sidebar(&r, window), builders::sidebar(&r, window));
             assert_eq!(title_bar_unmapped(&r), builders::title_bar_unmapped(&r));
             assert_eq!(
                 title_bar_inactive_unmapped(&inactive),
@@ -2133,6 +2139,7 @@ mod tests {
             names = compared;
         }
         names.extend([
+            "sidebar",
             "status_tag",
             "title_bar_inactive",
             "title_bar_unmapped",

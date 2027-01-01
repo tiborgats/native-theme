@@ -132,7 +132,11 @@ impl Showcase {
     /// The connector's Sidebar, under its heading; nothing without the
     /// theme-drawn widgets.
     #[cfg(feature = "widgets")]
-    fn native_sidebar_sample(&self, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
+    fn native_sidebar_sample(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<gpui::AnyElement> {
         let ui = &self.info_ui;
         let showcase = cx.entity().downgrade();
         let on_choose = move |ix: usize, _: &mut Window, cx: &mut gpui::App| {
@@ -143,9 +147,10 @@ impl Showcase {
                 })
                 .ok();
         };
+        let in_window = f32::from(window.viewport_size().width);
         let width = match crate::support::resolved(cx).and_then(|r| r.sidebar.width) {
-            Some(native_theme::SidebarWidth::Fixed(width)) => px(width),
-            _ => NATIVE_SIDEBAR_WIDTH,
+            Some(width) => px(width.in_window(in_window)),
+            None => NATIVE_SIDEBAR_WIDTH,
         };
         vec![
             demo::heading(
@@ -173,7 +178,7 @@ impl Showcase {
 
     /// Without the theme-drawn widgets there is none to show.
     #[cfg(not(feature = "widgets"))]
-    fn native_sidebar_sample(&self, _: &mut Context<Self>) -> Vec<gpui::AnyElement> {
+    fn native_sidebar_sample(&self, _: &Window, _: &mut Context<Self>) -> Vec<gpui::AnyElement> {
         Vec::new()
     }
 
@@ -305,7 +310,7 @@ impl Showcase {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + InteractiveElement {
-        let native_sidebar = self.native_sidebar_sample(cx);
+        let native_sidebar = self.native_sidebar_sample(window, cx);
         let disabled = self.disabled_samples(window, cx);
         let reorder = self.reorder_sample(cx);
         let dock = self.dock_sample(cx);
@@ -457,6 +462,7 @@ impl Showcase {
                                     ),
                                     set: self.icon_set_label().into(),
                                     height: SIDEBAR_HEIGHT,
+                                    window_width: window.viewport_size().width,
                                 },
                             )
                         }),

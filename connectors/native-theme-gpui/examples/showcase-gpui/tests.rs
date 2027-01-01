@@ -13829,11 +13829,12 @@ fn the_native_sidebar_is_as_wide_as_the_theme_states(cx: &mut TestAppContext) {
     for preset in ["kde-breeze", "adwaita", "windows-11"] {
         use_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Layout);
-        let width = cx.update(|_, cx| crate::support::resolved(cx).and_then(|r| r.sidebar.width));
-        let width = match width {
-            Some(native_theme::SidebarWidth::Fixed(width)) => Some(width),
-            _ => None,
-        };
+        let width = cx.update(|window, cx| {
+            let in_window = f32::from(window.viewport_size().width);
+            crate::support::resolved(cx)
+                .and_then(|r| r.sidebar.width)
+                .map(|width| width.in_window(in_window))
+        });
         stated += usize::from(width.is_some());
         assert_eq!(
             bounds_of(&mut cx, crate::LAYOUT_NATIVE_SIDEBAR).size.width,

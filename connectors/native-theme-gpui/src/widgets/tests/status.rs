@@ -380,7 +380,7 @@ fn component_tags_take_the_themes_tag_and_badge(cx: &mut TestAppContext) {
     for style in [
         crate::geometry::tag(&bare),
         crate::geometry::status_tag(&bare, StatusKind::Error),
-        crate::geometry::sidebar(&bare),
+        crate::geometry::sidebar(&bare, px(1000.)),
     ] {
         assert_eq!(style, Ok(none.clone()));
     }
@@ -2060,7 +2060,7 @@ fn the_sidebar_is_300_wide_and_folds_as_before(cx: &mut TestAppContext) {
     use gpui_component::sidebar::{Sidebar as Upstream, SidebarMenu, SidebarMenuItem};
     for (ctx, colour) in schemes().into_iter().zip([0xc6c8c9ff, 0x4c4e51ff]) {
         let r = kde(&ctx);
-        let style = crate::geometry::sidebar(&r);
+        let style = crate::geometry::sidebar(&r, px(1000.));
         assert!(style.is_ok());
         let cx = window_with_preset_resolved(
             cx,
@@ -2329,16 +2329,17 @@ fn without_a_drawable_panel_the_sidebar_is_components(cx: &mut TestAppContext) {
     settle(cx);
     assert!(cx.debug_bounds("side").is_none(), "none of ours is drawn");
     let button = cx.update(|_, cx| cx.theme().sidebar);
-    let width = cx.update(|window, _| {
+    let (width, window_width) = cx.update(|window, _| {
         let scale = window.scale_factor();
-        scene_read::scene_quads(window)
+        let width = scene_read::scene_quads(window)
             .iter()
             .find(|q| q.background.as_solid().is_some_and(|c| same(c, button)))
-            .map(|q| px(q.bounds.size.width.0 / scale))
+            .map(|q| px(q.bounds.size.width.0 / scale));
+        (width, f32::from(window.viewport_size().width))
     });
     let want = match r.sidebar.width {
-        Some(native_theme::SidebarWidth::Fixed(width)) => px(width),
-        _ => SIDEBAR_WIDTH,
+        Some(width) => px(width.in_window(window_width)),
+        None => SIDEBAR_WIDTH,
     };
     assert_eq!(width, Some(want));
     // Its first item lies under its 12 px inset.

@@ -128,7 +128,8 @@ struct Section {
 
 /// A panel of items at a window's side: `sidebar.container` in a
 /// [`PartFrame`], its line on the edge towards the content alone, or on the
-/// sides the theme states one by one, `sidebar.width` wide unless the
+/// sides the theme states one by one, `sidebar.width` wide, a fixed width or
+/// a part of the window's within bounds, unless the
 /// application sets a width, and as high as its place;
 /// items that pass its height scroll inside its padding, the scroll bar at
 /// the panel's edge.
@@ -261,7 +262,7 @@ impl Sidebar {
         self
     }
 
-    fn fallback(self, cx: &App) -> AnyElement {
+    fn fallback(self, window: &Window, cx: &App) -> AnyElement {
         use gpui_component::sidebar::{
             Sidebar as Upstream, SidebarGroup, SidebarMenu, SidebarMenuItem,
         };
@@ -306,7 +307,7 @@ impl Sidebar {
             }
         });
         let width = ThemeSource::of(cx)
-            .and_then(|t| t.look(crate::geometry::sidebar))
+            .and_then(|t| t.look(|r| crate::geometry::sidebar(r, window.viewport_size().width)))
             .unwrap_or_default();
         Upstream::new(self.id)
             .side(self.side)
@@ -534,7 +535,7 @@ struct Look {
     /// gaps between them and the panel's padding are gpui-component's where
     /// unstated ([`ROW_HEIGHT`], [`ROW_PADDING`], [`PANEL_PADDING`]).
     own_rows: bool,
-    width: Option<Pixels>,
+    width: Option<native_theme::SidebarWidth>,
     /// `None` where the theme leaves it unstated ([`ROW_GAP`] in rows of
     /// gpui-component's sizes, else none).
     gap: Option<Pixels>,
@@ -598,7 +599,7 @@ impl Look {
         Ok(Self {
             container,
             own_rows: s.item(WidgetState::NONE).stated.is_empty(),
-            width: s.width.and_then(super::length),
+            width: s.width,
             gap: s.item_gap.and_then(super::length),
             header,
             faded: state.contains(WidgetState::DISABLED).then(|| Dim::of(r)),
@@ -934,8 +935,12 @@ impl RenderOnce for Sidebar {
         let rtl = LayoutDirection::global(cx).is_rtl();
         let look = ThemeSource::of(cx).and_then(|t| t.look(|r| Look::of(r, self.side, rtl, state)));
         let Some(mut look) = look else {
-            return self.fallback(cx);
+            return self.fallback(window, cx);
         };
+        let in_window = f32::from(window.viewport_size().width);
+        let width = look
+            .width
+            .and_then(|width| super::length(width.in_window(in_window)));
         if look.container.stated.is_empty() {
             let left = (self.side == Side::Right) != rtl;
             let opacity = look.faded.and_then(|dim| dim.at(state));
@@ -948,7 +953,7 @@ impl RenderOnce for Sidebar {
             px(0.)
         });
         let Ok(panel) = PartFrame::new(&look.container, "sidebar.container") else {
-            return self.fallback(cx);
+            return self.fallback(window, cx);
         };
         // The panel holds its line's width, and the scrolled items its
         // padding inside that, so the scroll bar stands at the panel's edge.
@@ -1234,7 +1239,7 @@ impl RenderOnce for Sidebar {
             .flex()
             .flex_none()
             .h_full()
-            .w(look.width.unwrap_or(SIDEBAR_WIDTH))
+            .w(width.unwrap_or(SIDEBAR_WIDTH))
             .child(
                 panel
                     .flex_1()

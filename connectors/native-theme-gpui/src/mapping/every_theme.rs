@@ -263,7 +263,6 @@ fn failures(
             toolbar_button_checked,
             group_box,
             tag,
-            sidebar,
             default_button_rest,
             list_item_selected,
             link,
@@ -278,6 +277,12 @@ fn failures(
         label,
         "geometry::title_bar_inactive",
         super::geometry::title_bar_inactive(r, inactive)
+    );
+    succeeds!(
+        run,
+        label,
+        "geometry::sidebar",
+        super::geometry::sidebar(r, gpui::px(1280.0))
     );
     succeeds!(
         run,
