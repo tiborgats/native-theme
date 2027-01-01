@@ -351,7 +351,8 @@ let controls: Column<'_, Message> = column![
   `NumberField::fault` reports it (`NumberFieldFault::Separator`), as the
   egui connector's spin box does. Where the theme states
   `input.interaction`, Escape is left to what is round it, as Qt's spin box
-  leaves it (K270): the text, the number and the focus stay, and a `Dialog`
+  (K270) and GTK's (GN-23) keep the focus at it: the text, the number and
+  the focus stay, and a `Dialog`
   round it closes at the first press, the number typed or stepped to
   already sent.
 - `widgets::number_arrows` (feature `iced_aw`) — for an application that has
@@ -1030,7 +1031,10 @@ let controls: Column<'_, Message> = column![
   (the area), `QLineEdit` (kde-breeze), both leave Escape to their parent,
   as Qt's text fields do (elsewhere Escape is iced's own): the field keeps the focus,
   its text, caret and selection, and a `Dialog` round it closes at the first
-  press, where iced's give up the focus. Their builders
+  press, where iced's give up the focus. The field does so under `GtkEntry`
+  and `NsTextField` too, whose platforms keep the focus at Escape (GN-23,
+  F2I-1.7); under `NsTextField` Home and End move no caret (F2I-1.1), and Up
+  and Down move it to the text's start and end (F2I-1.5). Their builders
   pass through to iced's; an application that gives the area a highlighter of
   its own uses iced's `TextEditor` in `styles::text_editor` instead.
 - `widgets::focus_next_by_tab` / `widgets::focus_previous_by_tab` — Tab's

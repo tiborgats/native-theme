@@ -19,6 +19,28 @@ struct Steps {
     selects: bool,
 }
 
+/// Escape in a focused field leaves the number and the focus and goes
+/// on, under GTK's model and AppKit's as under Qt's (GN-23, F2I-1.7);
+/// iced's own field would give up the focus and keep the key.
+#[test]
+fn escape_keeps_the_focus_in_the_field() -> TestResult {
+    for interaction in [
+        InputInteraction::QLineEdit,
+        InputInteraction::GtkEntry,
+        InputInteraction::NsTextField,
+    ] {
+        let mut r = adwaita();
+        r.input.interaction = Some(interaction);
+        let mut app = App::new(&r, 50, 0..=100, |field| field.width(100.0))?;
+        app.window.focus(ID);
+        let escape = app.key(Named::Escape)?;
+        assert!(!escape.captured, "{interaction:?}: the key goes on");
+        assert_eq!(app.shown().0, "50", "{interaction:?}");
+        assert!(app.focused(), "{interaction:?}: the focus");
+    }
+    Ok(())
+}
+
 /// GTK's spin button steps by Up, Down and the page keys without a
 /// modifier alone (GN-23, GN-83.21), by one at a press on its button, which
 /// gives the text the focus, and by one a notch whatever is held; Qt's as
