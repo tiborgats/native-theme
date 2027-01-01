@@ -1249,6 +1249,23 @@ const MONO_LINE_HEIGHT: f32 = 1.162;
 // at 12, 14, 20, 28 and 68 px (windows.md D2, W-41); so `text_scale.caption.line_height` and the
 // other entries' too (measured/windows.md R12), at a text scale of 150 % as well (W-43)
 const LINE_HEIGHT: f32 = 1.3301;
+// how far below its line's middle the baseline of the Segoe UI faces stands, over the size: an
+// ascent of 2210 and a descent of 514 in 2048 units, so (2210 - 514) / 2 / 2048 (windows-rows.md
+// W-122)
+const SEGOE_CENTRE_BASELINE: f32 = 0.414_062_5;
+// the same of Cascadia Mono's: an ascent of 1900 and a descent of 480 in 2048 units
+// (windows-rows.md W-122)
+const MONO_CENTRE_BASELINE: f32 = 0.346_679_7;
+// the families of Segoe UI whose faces all have that ascent and descent (windows-rows.md W-94)
+const SEGOE_FAMILIES: [&str; 5] = [
+    "Segoe UI",
+    "Segoe UI Variable",
+    "Segoe UI Variable Text",
+    "Segoe UI Variable Display",
+    "Segoe UI Variable Small",
+];
+// two lines are twice one: nothing between them (windows-rows.md W-61, W-122)
+const LINE_GAP: f32 = 0.0;
 // `text_scale.caption.size`: CaptionTextBlockFontSize 12px, 9pt at 96 DPI
 // (TextBlock_themeresources.xaml:3, :20 at microsoft-ui-xaml 2.5.1)
 const CAPTION_SIZE_PT: f32 = 9.0;
@@ -2660,7 +2677,8 @@ impl<'a> SystemFonts<'a> {
 
 /// `base` with the system's font `os` laid over it, where given: each of
 /// its family, size, weight and style that `os` states replaces `base`'s,
-/// as 0.7.2 merges a reader's font over the preset's (`Theme::merge`).
+/// as 0.7.2 merges a reader's font over the preset's (`Theme::merge`), and the
+/// text stands on the baseline of the face it then has ([`on_its_baseline`]).
 fn laid_over(base: TextStyle, os: Option<&OsFont>, units: FontUnits) -> TextStyle {
     let mut font = base;
     let Some(os) = os else {
@@ -2679,7 +2697,8 @@ fn laid_over(base: TextStyle, os: Option<&OsFont>, units: FontUnits) -> TextStyl
     if let Some(style) = os.style {
         font.style = style;
     }
-    font
+    let family = font.family.clone();
+    on_its_baseline(font, &family)
 }
 
 /// The marks: the check box's check, its mixed bar and the arrow of a
@@ -2860,10 +2879,28 @@ fn font_px(size: FontSize, units: FontUnits) -> f32 {
     winui_font_px(size.to_logical_px(units.dpi), units.text_scale)
 }
 
+/// `text` with where its line's baseline stands below the line's middle and
+/// with what lies between two lines, both of the face of `family`, which an
+/// entry of the text scale does not hold itself. Neither is known, and so
+/// neither stated, for a family whose ascent and descent no row gives.
+fn on_its_baseline(mut text: TextStyle, family: &str) -> TextStyle {
+    let share = if SEGOE_FAMILIES.contains(&family) {
+        Some(SEGOE_CENTRE_BASELINE)
+    } else if family == MONO_FAMILY {
+        Some(MONO_CENTRE_BASELINE)
+    } else {
+        None
+    };
+    text.centre_baseline = share.map(|share| share * text.size_px);
+    text.line_gap = share.map(|_| LINE_GAP);
+    text
+}
+
 /// A font as 0.7.2 resolves it: its family, size, weight and normal style
-/// stated (`src/resolve/validate_helpers.rs`, `require_font`), in `color`.
+/// stated (`src/resolve/validate_helpers.rs`, `require_font`), in `color`,
+/// on its face's baseline ([`on_its_baseline`]).
 fn font(family: &str, size: FontSize, weight: u16, color: Color, units: FontUnits) -> TextStyle {
-    TextStyle {
+    let text = TextStyle {
         family: Arc::from(family),
         size_px: font_px(size, units),
         defined_size: Some(size),
@@ -2876,22 +2913,26 @@ fn font(family: &str, size: FontSize, weight: u16, color: Color, units: FontUnit
             | TextStated::STYLE
             | TextStated::COLOR,
         ..TextStyle::default()
-    }
+    };
+    on_its_baseline(text, family)
 }
 
 /// A text-scale entry as 0.7.2 resolves it: its size, weight and line height
 /// stated, nothing else (0.7.2's `TextScaleEntry`); the line is
-/// [`LINE_HEIGHT`] times the size as scaled.
-fn text_scale_entry(size: FontSize, weight: u16, units: FontUnits) -> TextStyle {
+/// [`LINE_HEIGHT`] times the size as scaled, on the baseline of the face of
+/// `family`, the UI font's, in which the entry is drawn
+/// ([`on_its_baseline`]).
+fn text_scale_entry(size: FontSize, weight: u16, family: &str, units: FontUnits) -> TextStyle {
     let size_px = font_px(size, units);
-    TextStyle {
+    let text = TextStyle {
         size_px,
         defined_size: Some(size),
         weight,
         line_height: LINE_HEIGHT * size_px,
         stated: TextStated::SIZE_PX | TextStated::WEIGHT | TextStated::LINE_HEIGHT,
         ..TextStyle::default()
-    }
+    };
+    on_its_baseline(text, family)
 }
 
 /// The text styles. The fonts' colour is the window's foreground (0.7.2:
@@ -2937,15 +2978,18 @@ fn typography(text: Color, system: Option<&SystemOverrides>, text_scale: f32) ->
     monospace.line_height = MONO_LINE_HEIGHT * monospace.size_px;
     monospace.stated |= TextStated::LINE_HEIGHT;
     let caption_weight = body.weight;
+    let family = body.family.clone();
     Typography {
         display: Some(text_scale_entry(
             FontSize::Pt(DISPLAY_SIZE_PT),
             DISPLAY_WEIGHT,
+            &family,
             units,
         )),
         title1: Some(text_scale_entry(
             FontSize::Pt(TITLE1_SIZE_PT),
             TITLE1_WEIGHT,
+            &family,
             units,
         )),
         title2: None,
@@ -2954,6 +2998,7 @@ fn typography(text: Color, system: Option<&SystemOverrides>, text_scale: f32) ->
         headline: Some(text_scale_entry(
             FontSize::Pt(HEADLINE_SIZE_PT),
             HEADLINE_WEIGHT,
+            &family,
             units,
         )),
         body,
@@ -2962,6 +3007,7 @@ fn typography(text: Color, system: Option<&SystemOverrides>, text_scale: f32) ->
         caption: Some(text_scale_entry(
             FontSize::Pt(CAPTION_SIZE_PT),
             caption_weight,
+            &family,
             units,
         )),
         monospace,
@@ -3157,11 +3203,13 @@ fn label(body: &TextStyle, color: Option<Color>) -> TextStyle {
     label
 }
 
-/// `label` at the size `size`, which it keeps as its `defined_size`.
+/// `label` at the size `size`, which it keeps as its `defined_size`, on its
+/// baseline there ([`on_its_baseline`]).
 fn sized(mut label: TextStyle, size: FontSize, units: FontUnits) -> TextStyle {
     label.size_px = font_px(size, units);
     label.defined_size = Some(size);
-    label
+    let family = label.family.clone();
+    on_its_baseline(label, &family)
 }
 
 /// The push button: `ControlFillColorDefault` in the elevation border's
@@ -4648,6 +4696,13 @@ fn input(
         .base([TextProp::Color(
             hc.window_text.unwrap_or(c.window_foreground_muted),
         )])
+        // It is drawn in the box's own font, so on the text's baseline (windows-rows.md W-122).
+        .base(
+            typography
+                .body
+                .centre_baseline
+                .map(TextProp::CentreBaseline),
+        )
         .build();
     let mut input = InputWidget::new(
         WidgetOrigin::Native,

@@ -60584,6 +60584,420 @@ value = "none"
 source = "measured/windows-rows.md W-53: no line between two segments"
 
 [[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "typography.body.centre_baseline"
+value = 5.796875
+source = "measured/windows-rows.md W-122: (2210 - 514) / 2 of 2048 units at 14 px"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "typography.body.centre_baseline"
+value = 5.796875
+source = "measured/windows-rows.md W-122: (2210 - 514) / 2 of 2048 units at 14 px"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "typography.body.line_gap"
+value = 0.0
+source = "measured/windows-rows.md W-122: two lines are twice one"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "typography.body.line_gap"
+value = 0.0
+source = "measured/windows-rows.md W-122: two lines are twice one"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "typography.caption.centre_baseline"
+value = 4.96875
+source = "measured/windows-rows.md W-122: (2210 - 514) / 2 of 2048 units at 12 px"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "typography.caption.centre_baseline"
+value = 4.96875
+source = "measured/windows-rows.md W-122: (2210 - 514) / 2 of 2048 units at 12 px"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "typography.caption.line_gap"
+value = 0.0
+source = "measured/windows-rows.md W-122: two lines are twice one"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "typography.caption.line_gap"
+value = 0.0
+source = "measured/windows-rows.md W-122: two lines are twice one"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "typography.headline.centre_baseline"
+value = 8.28125
+source = "measured/windows-rows.md W-122: (2210 - 514) / 2 of 2048 units at 20 px"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "typography.headline.centre_baseline"
+value = 8.28125
+source = "measured/windows-rows.md W-122: (2210 - 514) / 2 of 2048 units at 20 px"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "typography.headline.line_gap"
+value = 0.0
+source = "measured/windows-rows.md W-122: two lines are twice one"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "typography.headline.line_gap"
+value = 0.0
+source = "measured/windows-rows.md W-122: two lines are twice one"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "button.label(NONE).centre_baseline"
+value = 5.796875
+source = "measured/windows-rows.md W-122: (2210 - 514) / 2 of 2048 units at 14 px"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "button.label(NONE).centre_baseline"
+value = 5.796875
+source = "measured/windows-rows.md W-122: (2210 - 514) / 2 of 2048 units at 14 px"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "button.label(NONE).line_gap"
+value = 0.0
+source = "measured/windows-rows.md W-122: two lines are twice one"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "button.label(NONE).line_gap"
+value = 0.0
+source = "measured/windows-rows.md W-122: two lines are twice one"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "checkbox.label(NONE).centre_baseline"
+value = 5.796875
+source = "measured/windows-rows.md W-122: (2210 - 514) / 2 of 2048 units at 14 px"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.label(NONE).centre_baseline"
+value = 5.796875
+source = "measured/windows-rows.md W-122: (2210 - 514) / 2 of 2048 units at 14 px"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "checkbox.label(NONE).line_gap"
+value = 0.0
+source = "measured/windows-rows.md W-122: two lines are twice one"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.label(NONE).line_gap"
+value = 0.0
+source = "measured/windows-rows.md W-122: two lines are twice one"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "input.text(NONE).centre_baseline"
+value = 5.796875
+source = "measured/windows-rows.md W-122: (2210 - 514) / 2 of 2048 units at 14 px"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "input.text(NONE).centre_baseline"
+value = 5.796875
+source = "measured/windows-rows.md W-122: (2210 - 514) / 2 of 2048 units at 14 px"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "input.text(NONE).line_gap"
+value = 0.0
+source = "measured/windows-rows.md W-122: two lines are twice one"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "input.text(NONE).line_gap"
+value = 0.0
+source = "measured/windows-rows.md W-122: two lines are twice one"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.item_label(NONE).centre_baseline"
+value = 5.796875
+source = "measured/windows-rows.md W-122: (2210 - 514) / 2 of 2048 units at 14 px"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.item_label(NONE).centre_baseline"
+value = 5.796875
+source = "measured/windows-rows.md W-122: (2210 - 514) / 2 of 2048 units at 14 px"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/windows-rows.md W-122: two lines are twice one"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/windows-rows.md W-122: two lines are twice one"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.item_label(NONE).centre_baseline"
+value = 5.796875
+source = "measured/windows-rows.md W-122: (2210 - 514) / 2 of 2048 units at 14 px"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.item_label(NONE).centre_baseline"
+value = 5.796875
+source = "measured/windows-rows.md W-122: (2210 - 514) / 2 of 2048 units at 14 px"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/windows-rows.md W-122: two lines are twice one"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/windows-rows.md W-122: two lines are twice one"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.label(NONE).centre_baseline"
+value = 4.96875
+source = "measured/windows-rows.md W-122: (2210 - 514) / 2 of 2048 units at 12 px"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.label(NONE).centre_baseline"
+value = 4.96875
+source = "measured/windows-rows.md W-122: (2210 - 514) / 2 of 2048 units at 12 px"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.label(NONE).line_gap"
+value = 0.0
+source = "measured/windows-rows.md W-122: two lines are twice one"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.label(NONE).line_gap"
+value = 0.0
+source = "measured/windows-rows.md W-122: two lines are twice one"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tooltip.text.centre_baseline"
+value = 4.96875
+source = "measured/windows-rows.md W-122: (2210 - 514) / 2 of 2048 units at 12 px"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tooltip.text.centre_baseline"
+value = 4.96875
+source = "measured/windows-rows.md W-122: (2210 - 514) / 2 of 2048 units at 12 px"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tooltip.text.line_gap"
+value = 0.0
+source = "measured/windows-rows.md W-122: two lines are twice one"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tooltip.text.line_gap"
+value = 0.0
+source = "measured/windows-rows.md W-122: two lines are twice one"
+
+[[entry]]
+row = "Windows U9"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "typography.monospace.centre_baseline"
+value = 4.853515625
+source = "measured/windows-rows.md W-122: (1900 - 480) / 2 of 2048 units at 14 px"
+
+[[entry]]
+row = "Windows U9"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "typography.monospace.centre_baseline"
+value = 4.853515625
+source = "measured/windows-rows.md W-122: (1900 - 480) / 2 of 2048 units at 14 px"
+
+[[entry]]
+row = "Windows U9"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "typography.monospace.line_gap"
+value = 0.0
+source = "measured/windows-rows.md W-122: two lines are twice one"
+
+[[entry]]
+row = "Windows U9"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "typography.monospace.line_gap"
+value = 0.0
+source = "measured/windows-rows.md W-122: two lines are twice one"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "input.placeholder(NONE).centre_baseline"
+value = 5.796875
+source = "measured/windows-rows.md W-122: the text's own font and size"
+
+[[entry]]
+row = "Windows D1"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "input.placeholder(NONE).centre_baseline"
+value = 5.796875
+source = "measured/windows-rows.md W-122: the text's own font and size"
+
+[[entry]]
 row = "backlog 31"
 release = "0.8.4"
 preset = "kde-breeze"

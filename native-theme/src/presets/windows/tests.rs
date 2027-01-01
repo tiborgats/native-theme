@@ -834,6 +834,65 @@ fn at_150_percent_each_text_is_as_large_as_winuis() -> TestResult {
     Ok(())
 }
 
+/// A text stands on the baseline of its face, as far below its line's middle
+/// as the face's ascent and descent put it, at every size, and nothing lies
+/// between two of its lines (windows-rows.md W-122): the pictures show the
+/// baseline 5.8 below the middle at 14 px. Without it each toolkit would
+/// centre the text its own way.
+#[test]
+fn a_text_stands_on_its_faces_baseline() -> TestResult {
+    let near = |got: Option<f32>, want: f32| got.is_some_and(|got| (got - want).abs() < 1e-3);
+    for theme in both_schemes() {
+        let caption = theme.typography.caption.clone().ok_or("no caption")?;
+        let headline = theme.typography.headline.clone().ok_or("no headline")?;
+        for (name, text, below) in [
+            ("body", theme.typography.body.clone(), 5.797),
+            ("monospace", theme.typography.monospace.clone(), 4.854),
+            ("caption", caption, 4.969),
+            ("headline", headline, 8.281),
+            (
+                "button",
+                theme.button.label(ButtonQuery::new(WidgetState::NONE)),
+                5.797,
+            ),
+            ("tooltip", theme.tooltip.text.clone(), 4.969),
+            (
+                "menu shortcut",
+                theme.menu.shortcut(StyleQuery::default()),
+                4.969,
+            ),
+        ] {
+            let got = text.centre_baseline;
+            assert!(near(got, below), "{name}: {got:?}, not {below}");
+            assert_eq!(text.line_gap, Some(0.0), "{name}");
+        }
+    }
+    Ok(())
+}
+
+/// The baseline follows the system's font: a family whose ascent and descent
+/// no row gives states neither it nor the gap, rather than Segoe UI's.
+#[test]
+fn a_face_no_row_measures_states_no_baseline() {
+    let body = |family: &str| {
+        let font = OsFont {
+            family: Some(Arc::from(family)),
+            ..OsFont::default()
+        };
+        let body = Theme::preset(Preset::Windows11)
+            .with_system_overrides(SystemOverrides {
+                ui_font: Some(font),
+                ..SystemOverrides::default()
+            })
+            .resolve(&ThemeContext::light())
+            .typography
+            .body;
+        (body.centre_baseline, body.line_gap)
+    };
+    assert_eq!(body("Segoe UI Variable Text"), (Some(5.796_875), Some(0.0)));
+    assert_eq!(body("Comic Sans MS"), (None, None));
+}
+
 /// With *Animation effects* off every change between states ends at once
 /// (windows.md E101): `MotionPreference::Reduced`, which the reader gives for
 /// it, collapses the exits as `None` does. The preset states no motion token
