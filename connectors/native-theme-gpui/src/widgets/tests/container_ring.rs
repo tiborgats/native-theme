@@ -226,11 +226,11 @@ fn an_indicators_ring_stays_where_it_is(cx: &mut TestAppContext) {
 }
 
 /// The global ring's offset at the sides moves it there alone, round any
-/// control: a switch's track. Without it the ring is as far out on every
-/// side.
+/// control: the track of a switch which states no ring of its own. Without
+/// it the ring is as far out on every side.
 #[gpui::test]
 fn the_global_rings_sides_have_their_own_offset(cx: &mut TestAppContext) {
-    let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let mut r = preset_resolved(Preset::Material3, &ThemeContext::light());
     r.focus_ring = two_offsets().as_ref().clone();
     let cx = window_with_preset_resolved(
         cx,

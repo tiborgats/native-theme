@@ -1844,11 +1844,12 @@ fn right_to_left_a_selected_row_stays_under_the_keys(cx: &mut TestAppContext) {
     a_selected_row_stays(cx, true);
 }
 
-/// K256: right to left Home in a table that selects columns and not rows,
-/// with nothing selected, goes to the application's first column, at the
-/// right.
+/// K256, K1182: right to left in a table that selects columns and not rows,
+/// with nothing selected, the focus makes the application's first column,
+/// at the right, current and selects nothing (K271 (1)); Home stays there,
+/// End selects the last column, at the left, and Home from it the first.
 #[gpui::test]
-fn right_to_left_home_with_nothing_selected_goes_to_the_first_column(cx: &mut TestAppContext) {
+fn right_to_left_home_and_end_select_the_columns_at_the_ends(cx: &mut TestAppContext) {
     let held = Held::default();
     let cx = mirror_window(cx, Room::placed(400.), held.clone());
     let state = state_of(&held);
@@ -1859,13 +1860,20 @@ fn right_to_left_home_with_nothing_selected_goes_to_the_first_column(cx: &mut Te
         })
     });
     focus_table(cx, &held);
-    cx.simulate_keystrokes("home");
-    redraw(cx);
-    assert_eq!(
-        current_column(cx, &held),
-        Some(0),
-        "right to left, nothing selected, Home: the column"
-    );
+    for (key, current, selected) in [("home", 0, None), ("end", 2, Some(2)), ("home", 0, Some(0))] {
+        cx.simulate_keystrokes(key);
+        redraw(cx);
+        assert_eq!(
+            mirrors_current(cx, &held),
+            Some((0, current)),
+            "{key}: the current cell"
+        );
+        assert_eq!(
+            current_column(cx, &held),
+            selected,
+            "{key}: the selected column"
+        );
+    }
 }
 
 /// The mirror's current cell, by the application's column.

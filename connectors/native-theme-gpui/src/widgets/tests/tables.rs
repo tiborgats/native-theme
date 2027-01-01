@@ -297,6 +297,8 @@ struct PartedOptions {
     header_row_height: Option<Pixels>,
     borderless: bool,
     boxed_head: bool,
+    /// Whether the header row is [`TableParts::header`]'s.
+    header_part: bool,
     covered: bool,
     /// Where given, the weight each header's text is laid in, as a probe in
     /// it reads it.
@@ -324,6 +326,19 @@ impl TableDelegate for Parted {
         match self.options.paddings {
             Some(paddings) => column.paddings(paddings),
             None => column,
+        }
+    }
+
+    fn render_header(
+        &mut self,
+        _: &mut Window,
+        _: &mut gpui::Context<TableState<Self>>,
+    ) -> gpui::Stateful<gpui::Div> {
+        let header = div().id("header");
+        if self.options.header_part {
+            self.parts.header(header)
+        } else {
+            header
         }
     }
 
@@ -715,6 +730,7 @@ fn in_a_table_layer_the_headers_foot_is_the_themes_line(cx: &mut TestAppContext)
     for layered in [false, true] {
         let options = PartedOptions {
             borderless: true,
+            header_part: true,
             ..PartedOptions::default()
         };
         let (r, cx) = parted_window_in(cx, |_| {}, options, layered);

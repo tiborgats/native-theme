@@ -79,7 +79,13 @@ fn an_end_tabs_fill_takes_the_corners_of_its_place(cx: &mut TestAppContext) {
                 .into_any_element()
         }),
     );
+    // Away from the first tab, which the window opens under, and past the
+    // fade of its hovered fill.
     cx.simulate_mouse_move(point(px(500.), px(400.)), None, Modifiers::default());
+    redraw(cx);
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(200));
+    cx.update(|window, cx| window.simulate_next_frame(cx));
     redraw(cx);
     for (tab, want) in [
         ("one", [radius, 0.0]),
