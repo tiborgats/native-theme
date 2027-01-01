@@ -29,7 +29,7 @@ use crate::button::in_icon_square;
 use crate::fade::outer_fade;
 use crate::indicator::{Outline, line_inset, under_line};
 use crate::radio_button::EGUI_DOT_DIVISOR;
-use crate::{keys, look, marks, popups, reads, scope, text};
+use crate::{fade, keys, look, marks, popups, reads, scope, text};
 
 mod current;
 pub(crate) mod mnemonic;
@@ -2087,9 +2087,10 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
         let icon = menu.submenu_arrow(q);
         let color = reads::icon(&icon);
         let stated = color != reads::icon(&menu.submenu_arrow(NONE));
+        let beside = fade::beside_label(r, q, alpha, text_color, |q| menu.submenu_arrow(q));
         Arrow {
             side: icon_size(&icon).unwrap_or(ui.spacing().icon_width),
-            color: color.map(|color| dim(stated, color)),
+            color: beside.or(color.map(|color| dim(stated, color))),
             width: icon_pen(&icon).unwrap_or(own_pen),
             mark: menu
                 .submenu_arrow_shape
