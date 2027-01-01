@@ -23683,10 +23683,12 @@ impl ThemeSketch {
 
 /// The geometry of the [`ThemeSketch`] painted last, and that sketch.
 ///
-/// iced's wgpu renderer shows a cached geometry and leaves a live one
-/// (`canvas::Frame::into_geometry`) out of the window, where the tiny-skia
-/// renderer shows both (seen in iced 0.14.0 on OpenGL), so the sketch is
-/// painted through a [`canvas::Cache`], as iced's `qr_code` is.
+/// Seen in iced 0.14.0 on OpenGL: painted live (`canvas::Frame::into_geometry`)
+/// the sketch was missing from the window under the wgpu renderer and there
+/// under the tiny-skia one, while the clock of `iced_aw`'s time picker, which
+/// is cached, was there under wgpu. So the sketch is painted through a
+/// [`canvas::Cache`], as iced's `qr_code` is. Why the live one was missing is
+/// not known, and the cached sketch has not been seen under wgpu yet.
 #[derive(Default)]
 struct PaintedSketch {
     cache: canvas::Cache,
