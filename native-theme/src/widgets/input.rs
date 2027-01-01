@@ -73,8 +73,11 @@ pub enum StepButtons {
     /// One above the other, the increment at the top (KDE, kde-more.md
     /// K161).
     Column,
-    /// Beside each other, the decrement before the increment in the reading
-    /// direction (GNOME, gnome.md E22).
+    /// Beside each other, touching, the decrement before the increment in the
+    /// reading direction, their glyphs a minus and a plus in place of the
+    /// arrows (GNOME, gnome.md E22, gnome-rows.md GN-39). Each button is
+    /// [`InputWidget::step_button`]'s, whose line between the two stands on
+    /// the edge they share.
     Row,
 }
 
@@ -207,6 +210,42 @@ pub enum InputInteraction {
     /// Not settled: Command+A, which selected nothing in a program without a
     /// main menu (F2I-1.6, F2I-2.5).
     NsTextField,
+    /// WinUI 3's `TextBox` and its `NumberBox`, as the source of WinUI 2.7.2
+    /// has them (windows.md):
+    ///
+    /// * **The number box's keys** (E62): Up and Down step by its small
+    ///   change, 1 by default, Page Up and Page Down by its large change, 10
+    ///   by default, at the press and again while held, with Ctrl too. What
+    ///   was typed is read first. A step stops at the range's ends, unless
+    ///   the application has it wrap.
+    /// * **After a step** (E63) the caret stands at the text's end, nothing
+    ///   selected.
+    /// * **Enter and Escape in a number box** (E64) act at the key's release
+    ///   and are taken: Enter reads the text, Escape brings back the value's
+    ///   text. Leaving the box reads the text too; what is no number is
+    ///   replaced by the value, and an empty text is no value.
+    /// * **The focus** (E64), by key or by pointer, selects a number box's
+    ///   whole text.
+    /// * **The step buttons** (E65): a click steps by the small change; a
+    ///   held button steps again after
+    ///   [`UiTimings::spin_repeat_delay_ms`](crate::UiTimings::spin_repeat_delay_ms)
+    ///   and then every
+    ///   [`UiTimings::spin_repeat_interval_ms`](crate::UiTimings::spin_repeat_interval_ms),
+    ///   not while the pointer is off it. At an end of the range its button
+    ///   is disabled.
+    /// * **The number box's wheel** (E66): one small change an event,
+    ///   whatever its size, and only while the box has the focus; else it
+    ///   scrolls what is round it. [`InputWidget::wheel_steps`], which steps
+    ///   without the focus, does not state it.
+    /// * **A text box's keys** (E67): Ctrl+C and Ctrl+Insert copy, Ctrl+X
+    ///   and Shift+Delete cut, Ctrl+V and Shift+Insert paste, Ctrl+A selects
+    ///   all, Ctrl+Z undoes and Ctrl+Y does again.
+    ///
+    /// Not read, as the system's own edit control does it, whose source is
+    /// not public: a text box's Escape (E67) and what Tab into a text box
+    /// selects (E68). Not read either: Shift with the number box's keys,
+    /// Ctrl with its buttons.
+    WinUiTextBox,
 }
 
 /// A single-line text field (`input`) or a multi-line one (`text_area`).
@@ -226,7 +265,8 @@ pub struct InputWidget {
     /// field's trailing edge, its width and its height, in logical pixels,
     /// each button's arrow centred in it; `None` where no source states it
     /// (the toolkit's own layout). Under [`StepButtons::Row`] the three are
-    /// the row's distance, one button's width and one button's height.
+    /// the row's distance, one button's width and one button's height, the
+    /// glyph centred in it.
     pub step_column: Option<[f32; 3]>,
     /// How a number field's step buttons stand; `None` where no source
     /// states it: a connector then draws [`step_column`](Self::step_column),
@@ -298,6 +338,7 @@ pub struct InputWidget {
     pub(crate) placeholder: TextRules<Option<InputVariant>>,
     pub(crate) helper_text: TextRules<Option<InputVariant>>,
     pub(crate) step_arrow: IconRules<Option<InputVariant>>,
+    pub(crate) step_button: PartRules<Option<InputVariant>>,
 }
 
 /// The parts of a text input for one query.
@@ -312,8 +353,10 @@ pub struct InputParts {
     pub placeholder: TextStyle,
     /// The helper text beside the field.
     pub helper_text: TextStyle,
-    /// The arrow of a number field's step button.
+    /// The arrow, or the minus or plus, of a number field's step button.
     pub step_arrow: IconStyle,
+    /// The box of a number field's step button.
+    pub step_button: PartStyle,
 }
 
 impl InputWidget {
@@ -342,6 +385,7 @@ impl InputWidget {
             placeholder,
             helper_text,
             step_arrow: unstated_icon(),
+            step_button: unstated_part(),
         }
     }
 
@@ -388,14 +432,26 @@ impl InputWidget {
         self.helper_text.eval(&query.into())
     }
 
-    /// The style for `query` of the arrow on one of a number field's step
-    /// buttons: `HOVER` and `PRESSED` with the pointer on that button, not
-    /// elsewhere on the field; `DISABLED` where the field is disabled or the
-    /// value is at the bound that button steps towards. Where it states no
-    /// colour, the arrow takes the field's text colour.
+    /// The style for `query` of the glyph on one of a number field's step
+    /// buttons, an arrow under [`StepButtons::Column`] and a minus or a plus
+    /// under [`StepButtons::Row`]: `HOVER` and `PRESSED` with the pointer on
+    /// that button, not elsewhere on the field; `DISABLED` where the field is
+    /// disabled or the value is at the bound that button steps towards. Where
+    /// it states no colour, the glyph takes the field's text colour.
     #[must_use]
     pub fn step_arrow(&self, query: impl Into<InputQuery>) -> IconStyle {
         self.step_arrow.eval(&query.into())
+    }
+
+    /// The style for `query` of the box of one of a number field's step
+    /// buttons, asked with the flags of its [`step_arrow`](Self::step_arrow):
+    /// its `fill`, and its line, whose start side from left to right is the
+    /// left one and mirrored from right to left. Its size is
+    /// [`step_column`](Self::step_column)'s. A button whose box states
+    /// neither has its glyph alone, over the field.
+    #[must_use]
+    pub fn step_button(&self, query: impl Into<InputQuery>) -> PartStyle {
+        self.step_button.eval(&query.into())
     }
 
     /// Every part's style for `query`.
@@ -408,6 +464,7 @@ impl InputWidget {
             placeholder: self.placeholder.eval(&query),
             helper_text: self.helper_text.eval(&query),
             step_arrow: self.step_arrow.eval(&query),
+            step_button: self.step_button.eval(&query),
         }
     }
 }
