@@ -59,6 +59,8 @@ struct Picks {
     parts: TableParts,
     mode: Option<(SelectionMode, SelectionUnit)>,
     rows: usize,
+    /// The disabled rows.
+    off: Vec<usize>,
     told: Rc<RefCell<Vec<Vec<(usize, usize)>>>>,
     menus: Rc<RefCell<Vec<KeyMenu>>>,
     /// Where the Menu key opens a context menu round the place, if any.
@@ -77,6 +79,10 @@ impl TableSource for Picks {
     fn column(&self, col_ix: usize, _: &App) -> Column {
         let width = WIDTHS.get(col_ix).copied().unwrap_or_default();
         Column::new(format!("c{col_ix}"), format!("Column {col_ix}")).width(px(width))
+    }
+
+    fn row_disabled(&self, row_ix: usize, _: &App) -> bool {
+        self.off.contains(&row_ix)
     }
 
     fn selection_mode(&self, _: &App) -> Option<(SelectionMode, SelectionUnit)> {
@@ -208,6 +214,7 @@ fn picks_window_with(
                     parts: source_parts,
                     mode,
                     rows: ROWS,
+                    off: Vec::new(),
                     told,
                     menus,
                     slot: source_slot,
@@ -485,6 +492,50 @@ fn a_column_table_selects_columns(base: &mut TestAppContext) {
     assert_eq!(current_of(cx, &state), Some((1, 1)));
     assert_eq!(picked_columns(cx, &state), [1], "Down");
     assert_eq!(own_selection(cx, &state), TableSelection::None);
+}
+
+/// `rows` disabled in the table from now on.
+fn disable(cx: &mut VisualTestContext, state: &PicksState, rows: &[usize]) {
+    let rows = rows.to_vec();
+    cx.update(|_, cx| {
+        state.update(cx, |table, cx| {
+            table.delegate_mut().source_mut().off = rows;
+            cx.notify();
+        });
+    });
+    redraw(cx);
+}
+
+/// A left click on a row's vertical header, by its debug selector.
+fn click_row_head(cx: &mut VisualTestContext, name: &'static str) {
+    let at = centre(bounds(cx, name));
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    redraw(cx);
+}
+
+/// KQ-77.8 (K1265) in a table selecting cells: a press on a row's vertical
+/// header makes its first cell current and selects its cells; one on a
+/// disabled row's makes its first cell current and leaves nothing
+/// selected, and Down goes to the next row. Without the disabled row's
+/// press let through to its header, (5, 1) would stay current and
+/// selected.
+#[gpui::test]
+fn a_vertical_header_press_makes_its_first_cell_current(base: &mut TestAppContext) {
+    let mode = Some((SelectionMode::Extended, SelectionUnit::Items));
+    let (cx, state, _) = picks_window(base, mode, false);
+    disable(cx, &state, &[0]);
+    click_row_head(cx, "native-row-header-3");
+    assert_eq!(current_of(cx, &state), Some((3, 0)));
+    assert_eq!(picked(cx, &state), [(3, 0), (3, 1), (3, 2)], "row 3's");
+    click(cx, (5, 1), Modifiers::none());
+    assert_eq!(picked(cx, &state), [(5, 1)]);
+    click_row_head(cx, "native-row-header-0");
+    assert_eq!(current_of(cx, &state), Some((0, 0)), "the disabled row");
+    assert!(picked(cx, &state).is_empty(), "nothing selected");
+    key(cx, "down");
+    assert_eq!(current_of(cx, &state), Some((1, 0)), "Down");
+    assert_eq!(picked(cx, &state), [(1, 0)], "Down");
 }
 
 /// KQ-65.3 (K1184), `NoSelection`: the keys, a click, Space, Ctrl+A and a
