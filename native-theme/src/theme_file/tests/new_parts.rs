@@ -17,9 +17,9 @@ use crate::query::CalendarDay;
 use crate::style::{PartStyle, TextStated};
 use crate::typography::MnemonicUnderline;
 use crate::widgets::{
-    ArcMotion, ArcTurns, ButtonFocus, CaretTyping, IndeterminateMotion, IndeterminateSegment,
+    ArcMotion, ArcTurns, CaretTyping, IndeterminateMotion, IndeterminateSegment,
     ProgressLabelLayout, ResolvedTheme, RowCheckPlacement, ScrollbarReveal, SidebarWidth,
-    SpinnerSpokes, StepButtons,
+    SpinnerSpokes, StepButtons, ToolbarButtonFocus,
 };
 
 /// `patch` over ios-13, after a check that `file` reads as `patch` and that `patch`, written as a
@@ -839,9 +839,9 @@ a_field_is_read_back! {
 a_field_is_read_back! {
     /// `toolbar.button_focus`; the room beside a label states none.
     a_toolbar_button_s_focus_is_read_back:
-    toolbar.button_focus = ButtonFocus::TabAndClick;
+    toolbar.button_focus = ToolbarButtonFocus::TabAndClick;
     ThemePatch::new().widget_rules(
-        WidgetPatchMap::new().toolbar(ToolbarPatch::new().button_focus(ButtonFocus::TabAndClick)),
+        WidgetPatchMap::new().toolbar(ToolbarPatch::new().button_focus(ToolbarButtonFocus::TabAndClick)),
     );
     "[widgets.toolbar]\nbutton_focus = \"tab_and_click\"\n";
     "[widgets.toolbar]\nbutton_label_spaces = 3.0\n"

@@ -306,7 +306,6 @@ use crate::widgets::{
     BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, DateTablePlacement, GroupBoxWidget,
     MessageWidget, RichTextLayout, RichTextWidget, TagWidget,
 };
-use crate::widgets::{ButtonFocus, SidebarWidth, StepButtons};
 use crate::widgets::{
     ButtonInteraction, CalendarInteraction, DialogInteraction, DotReveal, ScrollbarInteraction,
     SlideFill, SliderInteraction, TabInteraction, TabLayout, ToolbarLayout, TooltipDismissal,
@@ -331,6 +330,7 @@ use crate::widgets::{
     InputWidget, LinkWidget, ProgressBarWidget, ProgressStripes, RowEdge, SelectedEdgeFill,
     SeparatorWidget, SliderWidget, SpinnerKind, SpinnerWidget, SplitterWidget,
 };
+use crate::widgets::{SidebarWidth, StepButtons, ToolbarButtonFocus};
 use crate::window::{
     CaptionButtonKind, CaptionLayout, EdgeFlags, TiledFrame, ToolsAreaPlacement, WindowChrome,
     WindowIconRule,
@@ -14207,7 +14207,7 @@ fn toolbar(
     // (qtoolbarlayout.cpp `QToolBarLayout::createItem` at qtbase v6.12.1; ktoolbar.cpp at kxmlgui
     // v6.33.0). Kirigami's tool buttons do take the focus (qquickabstractbutton.cpp at qtdeclarative
     // v6.12.1): the toolkits differ, the preset follows Qt Widgets (S §3.1).
-    toolbar.button_focus = Some(ButtonFocus::Never);
+    toolbar.button_focus = Some(ToolbarButtonFocus::Never);
     toolbar.button_label_spaces = Some(TOOLBAR_BUTTON_LABEL_SPACES);
     // `toolbar.item_centring`: kde-more.md K266 (measured, scales 1 and 2): a lower item centred
     // in its row, the odd spare pixel below it (29 at y 8 in the row of 34 from y 6; 33 at y 6;

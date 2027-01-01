@@ -2186,7 +2186,10 @@ fn every_new_key_reads_and_applies() -> TestResult {
             5
         ))
     );
-    assert_eq!(resolved.toolbar.button_focus, Some(crate::ButtonFocus::Tab));
+    assert_eq!(
+        resolved.toolbar.button_focus,
+        Some(crate::ToolbarButtonFocus::Tab)
+    );
     assert_eq!(resolved.toolbar.button_label_spaces, Some(3.0));
     assert_eq!(
         resolved

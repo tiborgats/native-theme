@@ -2933,7 +2933,7 @@ fn the_controls_answer_as_app_kit_s() {
         for field in [&theme.input, &theme.text_area] {
             assert_eq!(field.interaction, Some(InputInteraction::NsTextField));
         }
-        assert_eq!(theme.toolbar.button_focus, Some(ButtonFocus::Never));
+        assert_eq!(theme.toolbar.button_focus, Some(ToolbarButtonFocus::Never));
         let underline = theme.typography.mnemonic_underline;
         assert_eq!(
             underline,

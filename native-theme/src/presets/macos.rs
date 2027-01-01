@@ -290,10 +290,10 @@ use crate::style::{
 };
 use crate::typography::{Antialiasing, MnemonicUnderline, TextRendering, Typography};
 use crate::widgets::{
-    BadgeWidget, BreadcrumbWidget, ButtonFocus, CalendarWidget, ComboBoxInteraction,
-    GroupBoxWidget, IndeterminateMotion, InputInteraction, ListInteraction, MenuInteraction,
-    MessageWidget, RichTextWidget, SidebarInteraction, SidebarWidth, SpinnerKind, SpinnerSpokes,
-    TagWidget,
+    BadgeWidget, BreadcrumbWidget, CalendarWidget, ComboBoxInteraction, GroupBoxWidget,
+    IndeterminateMotion, InputInteraction, ListInteraction, MenuInteraction, MessageWidget,
+    RichTextWidget, SidebarInteraction, SidebarWidth, SpinnerKind, SpinnerSpokes, TagWidget,
+    ToolbarButtonFocus,
 };
 use crate::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
@@ -8213,9 +8213,9 @@ fn toolbar(
     // focus where it is (measured, measured/macos-rows.md MAC-30.1, F2F-2.1)
     let full_keyboard_access = system.and_then(|s| s.full_keyboard_access) == Some(true);
     toolbar.button_focus = Some(if full_keyboard_access {
-        ButtonFocus::Tab
+        ToolbarButtonFocus::Tab
     } else {
-        ButtonFocus::Never
+        ToolbarButtonFocus::Never
     });
     toolbar
 }

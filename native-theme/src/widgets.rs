@@ -112,7 +112,7 @@ pub use status_bar::StatusBarWidget;
 pub use switch::{SlideFill, SwitchParts, SwitchWidget};
 pub use tab::{TabInteraction, TabLayout, TabParts, TabWidget};
 pub use tag::{TagParts, TagWidget};
-pub use toolbar::{ButtonFocus, ToolbarLayout, ToolbarParts, ToolbarWidget};
+pub use toolbar::{ToolbarButtonFocus, ToolbarLayout, ToolbarParts, ToolbarWidget};
 
 /// A part rule set that states nothing: an empty base style, no rule.
 fn unstated_part<M>() -> PartRules<M> {

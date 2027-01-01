@@ -47,8 +47,8 @@ use super::style::{
 };
 use super::typography::{MnemonicLinePlacement, MnemonicUnderline, TextMetrics, Typography};
 use super::widgets::{
-    ArcMotion, ButtonFocus, IndeterminateMotion, RowCheckPlacement, ScrollbarReveal, SidebarWidth,
-    SpinnerSpokes, StepButtons,
+    ArcMotion, IndeterminateMotion, RowCheckPlacement, ScrollbarReveal, SidebarWidth,
+    SpinnerSpokes, StepButtons, ToolbarButtonFocus,
 };
 use super::widgets::{
     BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, CaretTyping, ComboBoxInteraction,
@@ -1548,7 +1548,7 @@ widget_patch! {
         set {}
         opt {
             item_gap: f32 => size,
-            button_focus: ButtonFocus => none,
+            button_focus: ToolbarButtonFocus => none,
             button_label_spaces: f32 => size,
             item_centring: WholePixelCentring => none,
             layout: ToolbarLayout => none,
@@ -2101,7 +2101,7 @@ finite_without_numbers!(
     char,
     TabLayout,
     ToolbarLayout,
-    ButtonFocus,
+    ToolbarButtonFocus,
     DragRule,
     TooltipReshowFrom,
     TooltipCharTime,

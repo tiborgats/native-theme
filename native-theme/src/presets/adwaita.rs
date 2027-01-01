@@ -219,10 +219,10 @@ use crate::typography::{
     Antialiasing, FontHinting, MnemonicUnderline, TextCoverage, TextRendering, Typography,
 };
 use crate::widgets::{
-    ArcMotion, ArcTurns, ButtonFocus, ButtonInteraction, CaretTyping, ComboBoxInteraction,
-    IndeterminateMotion, InputInteraction, ListInteraction, MenuInteraction, ProgressLabelLayout,
-    RowCheckPlacement, ScrollbarReveal, SidebarInteraction, SidebarWidth, SpinnerKind, StepButtons,
-    TooltipDismissal,
+    ArcMotion, ArcTurns, ButtonInteraction, CaretTyping, ComboBoxInteraction, IndeterminateMotion,
+    InputInteraction, ListInteraction, MenuInteraction, ProgressLabelLayout, RowCheckPlacement,
+    ScrollbarReveal, SidebarInteraction, SidebarWidth, SpinnerKind, StepButtons,
+    ToolbarButtonFocus, TooltipDismissal,
 };
 use crate::widgets::{
     BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, RichTextWidget,
@@ -5793,7 +5793,7 @@ fn toolbar(
     toolbar.text_button_as_push_button = Some(true);
     // `toolbar.button_focus`: measured/gnome.md 4c; gnome-rows.md GN-83.18 (measured): a header
     // bar's buttons are stops of Tab, and a click focuses them too
-    toolbar.button_focus = Some(ButtonFocus::TabAndClick);
+    toolbar.button_focus = Some(ToolbarButtonFocus::TabAndClick);
     toolbar
 }
 
@@ -6411,9 +6411,9 @@ fn combo_box(
         .build();
     combo_box.item_label =
         RuleBuilder::new(self::label(&typography.body, Some(c.window_foreground))).build();
-    // `combo_box.item_check`, `combo_box.item_check_placement`: gnome-rows.md GN-83.6 (measured): the
-    // chosen row's check at the row's end, 12 x 10, the check box's path (GN-17), in the text's
-    // colour
+    // `combo_box.item_check`, `combo_box.item_check_placement`: gnome-rows.md GN-83.6 (measured):
+    // the chosen row's check at the row's end, 12 x 10, the check box's path (GN-17), in the
+    // text's colour
     combo_box.item_check = RuleBuilder::new(check_icon())
         .base([IconProp::Color(c.window_foreground)])
         .build();

@@ -757,7 +757,10 @@ fn the_widgets_answer_as_gtk_s() {
     assert_eq!(theme.input.interaction, Some(InputInteraction::GtkEntry));
     assert_eq!(theme.dialog.interaction, None);
     assert_eq!(theme.calendar.interaction, None);
-    assert_eq!(theme.toolbar.button_focus, Some(ButtonFocus::TabAndClick));
+    assert_eq!(
+        theme.toolbar.button_focus,
+        Some(ToolbarButtonFocus::TabAndClick)
+    );
     assert_eq!(theme.menu.shortcut_gap, Some(12.0));
     assert_eq!(theme.dialog.title_close_gap, Some(6.0));
     assert_eq!(

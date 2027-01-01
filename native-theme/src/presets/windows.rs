@@ -270,11 +270,12 @@ use crate::widgets::{
     IndeterminateMotion, IndeterminateSegment, MessageWidget, RichTextWidget, TagWidget,
 };
 use crate::widgets::{
-    ButtonFocus, ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget,
-    ExpanderWidget, InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuWidget, PopoverWidget,
+    ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
+    InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuWidget, PopoverWidget,
     ProgressBarWidget, RadioWidget, ResolvedTheme, ScrollbarWidget, SegmentedControlWidget,
     SeparatorWidget, SidebarWidget, SidebarWidth, SliderWidget, SpinnerWidget, SplitterWidget,
-    StatusBarWidget, SwitchWidget, TabWidget, ToolbarWidget, TooltipWidget, WidgetOrigin,
+    StatusBarWidget, SwitchWidget, TabWidget, ToolbarButtonFocus, ToolbarWidget, TooltipWidget,
+    WidgetOrigin,
 };
 use crate::widgets::{
     ComboBoxInteraction, InputInteraction, ListInteraction, MenuInteraction, ScrollbarReveal,
@@ -1887,7 +1888,7 @@ const TOOLBAR_SEPARATOR_WIDTH: f32 = 1.0;
 const TOOLBAR_SEPARATOR_MARGIN: Edges = Edges::symmetric(8.0, 2.0);
 const TOOLBAR_SEPARATOR_CORNER_RADIUS: f32 = 0.5;
 // an app bar button is a Tab stop and leaves the focus where it is on a press (windows-rows.md W-67)
-const TOOLBAR_BUTTON_FOCUS: ButtonFocus = ButtonFocus::Tab;
+const TOOLBAR_BUTTON_FOCUS: ToolbarButtonFocus = ToolbarButtonFocus::Tab;
 // `toolbar.border.corner_radius`: windows.md U35
 const TOOLBAR_CORNER_RADIUS: f32 = 0.0;
 // `toolbar.border.line_width`: platform-facts.md §2.13 border.line_width, border.corner_radius: 0

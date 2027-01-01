@@ -10241,7 +10241,7 @@ fn the_helper_text_is_the_window_s_inactive_text() {
 #[test]
 fn the_small_fields_are_kde_s() {
     for (theme, stripe) in both_schemes().iter().zip([0xbadc_efff, 0x294d_61ff]) {
-        assert_eq!(theme.toolbar.button_focus, Some(ButtonFocus::Never));
+        assert_eq!(theme.toolbar.button_focus, Some(ToolbarButtonFocus::Never));
         assert_eq!(theme.timings.menu_hover_close_ms, Some(300));
         assert_eq!(theme.timings.drag_rule, Some(DragRule::Manhattan));
         assert_eq!(theme.combo_box.list_enter_reaches_parent, Some(true));
