@@ -3594,7 +3594,7 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "marks.check"
-value = { lines = [[[0.25, 0.5], [0.4375, 0.6875], [0.78125, 0.34375]]], round_ends = false }
+value = { lines = [[[0.25, 0.5], [0.4375, 0.6875], [0.78125, 0.34375]]], round = false }
 source = "kde-more.md K36: one open line through (4, 8), (7, 11), (12.5, 5.5) in the 16 px box, square ends, mitred (breezehelper.cpp renderCheckBox; qpen.cpp default cap); / 16 (computed)"
 
 [[entry]]
@@ -3603,7 +3603,7 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "marks.check"
-value = { lines = [[[0.25, 0.5], [0.4375, 0.6875], [0.78125, 0.34375]]], round_ends = false }
+value = { lines = [[[0.25, 0.5], [0.4375, 0.6875], [0.78125, 0.34375]]], round = false }
 source = "kde-more.md K36: one open line through (4, 8), (7, 11), (12.5, 5.5) in the 16 px box, square ends, mitred (breezehelper.cpp renderCheckBox; qpen.cpp default cap); / 16 (computed)"
 
 [[entry]]
@@ -3756,7 +3756,7 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "marks.arrow"
-value = { lines = [[[0.05, 0.35], [0.5, 0.8], [0.95, 0.35]]], round_ends = false }
+value = { lines = [[[0.05, 0.35], [0.5, 0.8], [0.95, 0.35]]], round = false }
 source = "kde-more.md K42: down (0.5, 3.5), (5, 8), (9.5, 3.5) in a square of 10, pen 1.001, square ends, mitred (breezehelper.cpp renderArrow); / 10 (computed)"
 
 [[entry]]
@@ -3765,7 +3765,7 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "marks.arrow"
-value = { lines = [[[0.05, 0.35], [0.5, 0.8], [0.95, 0.35]]], round_ends = false }
+value = { lines = [[[0.05, 0.35], [0.5, 0.8], [0.95, 0.35]]], round = false }
 source = "kde-more.md K42: down (0.5, 3.5), (5, 8), (9.5, 3.5) in a square of 10, pen 1.001, square ends, mitred (breezehelper.cpp renderArrow); / 10 (computed)"
 
 [[entry]]

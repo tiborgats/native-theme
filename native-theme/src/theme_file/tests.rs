@@ -1260,7 +1260,7 @@ scroll_chaining = false
 overscroll = true
 
 [marks]
-check = { lines = [[[0.25, 0.5], [0.4, 0.65], [0.75, 0.3]]], round_ends = false }
+check = { lines = [[[0.25, 0.5], [0.4, 0.65], [0.75, 0.3]]], round = false }
 mixed = { boxes = [[0.25, 0.45, 0.5, 0.1]], corner_radius = 0.0 }
 
 [timings]
@@ -1962,7 +1962,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
         resolved.marks.check,
         Some(MarkShape::Lines {
             lines: Arc::from([Arc::from([[0.25, 0.5], [0.4, 0.65], [0.75, 0.3]])]),
-            round_ends: false,
+            round: false,
         })
     );
     assert_eq!(
@@ -2499,7 +2499,7 @@ fn the_new_keys_are_checked() -> TestResult {
             "marks.mixed.boxes[0][2]",
         ),
         (
-            "[marks]\ncheck = { lines = [[[0.0, 0.0], [0.5, nan]]], round_ends = true }",
+            "[marks]\ncheck = { lines = [[[0.0, 0.0], [0.5, nan]]], round = true }",
             "marks.check.lines[0][1][1]",
         ),
         (
@@ -2704,7 +2704,7 @@ fn the_new_sections_refuse_what_they_do_not_hold() -> TestResult {
         "[timings]\nspin_repeat_delay_ms = -500",
         "[widgets.calendar]\nyear_bevel = { light = \"#ff0000\", mid = \"#00ff00\", line_width = 1.0, mid_width = 2.0 }",
         "[timings]\ntooltip_reshow_delay_ms = 20.5",
-        "[marks]\ncheck = { lines = [[[0.0, 0.0], [1.0, 1.0]]], round_ends = true, width = 2.0 }",
+        "[marks]\ncheck = { lines = [[[0.0, 0.0], [1.0, 1.0]]], round = true, width = 2.0 }",
         "[marks]\ncheck = { lines = [[[0.0, 0.0], [1.0, 1.0]]] }",
         "[marks]\nmixed = { boxes = [[0.0, 0.0, 1.0, 1.0]] }",
         "[[widgets.checkbox.rules]]\ncontainer.gap = 4.0",

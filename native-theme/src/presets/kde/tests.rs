@@ -7668,10 +7668,9 @@ fn the_focus_rings_the_indicator_and_the_handle() {
 fn breeze_s_marks_and_menu_checks() {
     for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
         let lines = |shape: &Option<MarkShape>| match shape {
-            Some(MarkShape::Lines { lines, round_ends }) => Some((
-                lines.iter().map(|l| l.to_vec()).collect::<Vec<_>>(),
-                *round_ends,
-            )),
+            Some(MarkShape::Lines { lines, round }) => {
+                Some((lines.iter().map(|l| l.to_vec()).collect::<Vec<_>>(), *round))
+            }
             _ => None,
         };
         assert_eq!(

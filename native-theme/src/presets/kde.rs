@@ -8177,7 +8177,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
 fn marks() -> Marks {
     let line = |points: &[[f32; 2]]| MarkShape::Lines {
         lines: Arc::from([Arc::from(points)]),
-        round_ends: false,
+        round: false,
     };
     Marks {
         check: Some(line(&CHECK_MARK_LINE)),

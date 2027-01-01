@@ -1,7 +1,7 @@
 """The model's `MarkShape::Lines` drawn exactly, for fit_marks.py: one open line of any number of points, its corners
 mitred, its ends round, or square and half the width beyond the last point. The outline is one polygon; coverage.py
-gives its area in each pixel. With `round_corners`, which the model does not have, the corners are round too: it
-shows how much of a difference is the mitre's."""
+gives its area in each pixel. With `round_corners` the corners are round too. The model's `round` is both or neither;
+round ends with mitred corners show how much of a difference is the mitre's."""
 
 import numpy as np
 
