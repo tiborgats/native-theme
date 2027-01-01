@@ -754,11 +754,12 @@ let controls: Column<'_, Message> = column![
   pointer and the keys meet are the whole panel's from the first frame.
   Each menu fades in over `menu.panel`'s transition and out over
   `menu.exit_transition`, taking no input on its way out.
-- Where the theme states `timings.menu_linger_ms`, the menus of
-  `widgets::menu::bar` and `widgets::menu::context` and the list of
+- Where the theme states `timings.menu_linger_ms`, a menu of
+  `widgets::menu::bar` and of `widgets::menu::context` and the list of
   `widgets::DropDown` stay that long after a click ran a row, from the next
   frame on, and take no key, no second click and no move of the pointer
-  until they go. The row runs at the release. A key that runs a row closes
+  until they go; the menu's open submenus go at once, though the row was
+  one of theirs. The row runs at the release. A key that runs a row closes
   them at once, as does every other closing; the list of
   `widgets::ComboBox`, a text field's, and the menu of `panel` in an
   application's own bar do not wait.
@@ -1510,7 +1511,8 @@ let controls: Column<'_, Message> = column![
   value at the pointer and holding it, the arrows move it by `single_step`
   (`step` where unset), Home and End to its ends, and the page keys and the
   wheel nothing. Under `NsSlider` Tab alone focuses it, Right, alone or with
-  Option, then raises a horizontal one by 5 % of the range and Page Up and Page Down go to its ends; the
+  Option, then raises a horizontal one by 5 % of the range and Page Up and
+  Page Down go to its ends; the
   rest is iced's own. Under `GtkScale` (adwaita, GN-93.1 to GN-93.3) Tab and a
   press of any of the three buttons focus it, the press's focus showing its
   ring only where a key was pressed last before it. The arrows, `+` and `-` move it

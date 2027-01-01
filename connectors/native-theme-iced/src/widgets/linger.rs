@@ -1,8 +1,8 @@
 //! The time an open menu, and the open list of a drop-down that is no text
 //! field, stays after a click ran one of its items
-//! (`timings.menu_linger_ms`): the item has run, and until the time is over
-//! no key, no second click and no move of the pointer reaches the panel or
-//! what lies under it.
+//! (`timings.menu_linger_ms`), its open submenus gone at once: the item has
+//! run, and until the time is over no key, no second click and no move of
+//! the pointer reaches the panel or what lies under it.
 
 use std::time::Duration;
 

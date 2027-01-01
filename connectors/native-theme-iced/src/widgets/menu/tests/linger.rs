@@ -76,6 +76,76 @@ fn a_menu_stays_after_a_click() -> TestResult {
     Ok(())
 }
 
+/// The open menus of `window`, a bar's or a context menu and its submenus:
+/// each one's rows, outermost first.
+fn rows_of(window: &mut Window<'_>, bar: bool) -> Vec<Vec<Rectangle>> {
+    if bar {
+        open(window).into_iter().map(|menu| menu.rows).collect()
+    } else {
+        (context_menus(window).into_iter())
+            .map(|(_, rows)| rows)
+            .collect()
+    }
+}
+
+/// A click on a submenu's row runs it once and closes the submenus with its
+/// release, one below another too; the first menu alone stays its 118 ms
+/// (macos-rows.md MAC-60.32). Were the wait the menus', all three would be
+/// open after the release.
+#[test]
+fn an_open_submenu_goes_at_once_after_a_click() -> TestResult {
+    use native_theme::MenuInteraction::{GtkPopoverMenu, QMenu, WinUiMenuFlyout};
+    let rules = [QMenu, WinUiMenuFlyout, GtkPopoverMenu].map(Some);
+    for (bar, rule) in [true, false]
+        .into_iter()
+        .flat_map(|bar| rules.into_iter().chain([None]).map(move |rule| (bar, rule)))
+    {
+        let says = format!("bar {bar}, {rule:?}");
+        let mut r = kde();
+        r.menu.interaction = rule;
+        r.timings.menu_linger_ms = Some(118);
+        let row = |label: &str| Entry::new(&r, label).on_press_maybe(Some(()));
+        let older = Entry::new(&r, "Older").submenu(vec![row("Three"), row("Four")]);
+        let recent = Entry::new(&r, "Recent").submenu(vec![row("One"), older]);
+        let entries = vec![row("Open"), recent];
+        let mut window = if bar {
+            let mut window = bar_of(&r, entries)?;
+            let file = *titles(&window).first().ok_or("no title")?;
+            let _ = click(&mut window, file.center());
+            window
+        } else {
+            let mut window = context_window_of(&r, entries)?;
+            right_click(&mut window, Point::new(100.0, 80.0));
+            window
+        };
+        for depth in [0, 1] {
+            let _ = shot(&mut window, mouse::Cursor::Unavailable);
+            let menus = rows_of(&mut window, bar);
+            let opener = menus.get(depth).and_then(|rows| rows.get(1));
+            let on = opener.ok_or("no row that opens a submenu")?.center();
+            assert_eq!(click(&mut window, on), 0, "{says}: it only opens");
+        }
+        let _ = shot(&mut window, mouse::Cursor::Unavailable);
+        let menus = rows_of(&mut window, bar);
+        assert_eq!(menus.len(), 3, "{says}: the submenus are open");
+        let four = menus.get(2).and_then(|rows| rows.get(1));
+        let on = four.ok_or("no row in the last submenu")?.center();
+        let _ = shot(&mut window, at(on));
+        assert_eq!(click(&mut window, on), 1, "{says}: run at the release");
+        let menus = rows_of(&mut window, bar);
+        assert_eq!(menus.len(), 1, "{says}: the first menu alone stays");
+        let start = Instant::now();
+        for (ms, left) in [(0, 1), (117, 1), (119, 0)] {
+            let now = start + Duration::from_millis(ms);
+            let redraw = Event::Window(window::Event::RedrawRequested(now));
+            let _ = send(&mut window, redraw, at(on));
+            let menus = rows_of(&mut window, bar);
+            assert_eq!(menus.len(), left, "{says}: at {ms} ms");
+        }
+    }
+    Ok(())
+}
+
 /// A key that runs a row closes the menu at once: the wait is a click's.
 /// Were every row run to wait, it would stay.
 #[test]

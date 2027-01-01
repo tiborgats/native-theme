@@ -399,8 +399,9 @@ pub(crate) struct MenuLook {
     rings: [Option<crate::RingLook>; 2],
     /// What a menu and a submenu come and go by ([`Motions`]).
     comings: [Comings; 2],
-    /// `timings.menu_linger_ms`: how long the menus stay after a click ran a
-    /// row; none where unstated.
+    /// `timings.menu_linger_ms`: how long the first menu stays after a click
+    /// ran a row, its own or an open submenu's, which goes at once; none
+    /// where unstated.
     linger: Option<Duration>,
 }
 
@@ -3388,7 +3389,7 @@ struct Wait {
     returns: bool,
     /// How far the open menus have come, and those closed have gone.
     motions: Motions,
-    /// A click ran a row, and the menus stay a while
+    /// A click ran a row, and the first menu stays a while
     /// ([`MenuLook::linger`]).
     linger: Linger,
 }
@@ -4464,8 +4465,24 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         acted
     }
 
+    /// Starts the wait a click leaves ([`MenuLook::linger`]): the title's
+    /// menu stays, and the submenus go at once, closed by the pointer as
+    /// [`Self::close_deepest`] closes one, which closes those below it too.
+    fn linger(
+        &mut self,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        if self.close_deepest(1, layout, renderer, clipboard, shell) {
+            self.wait.keyed = None;
+        }
+        self.wait.linger.begin(shell);
+    }
+
     /// Triggers the row at `at` as [`Self::trigger`] does, by a click: the
-    /// menus stay `timings.menu_linger_ms` where the theme states it.
+    /// title's menu stays `timings.menu_linger_ms` where the theme states it.
     /// Whether it published.
     fn click(
         &mut self,
@@ -4481,7 +4498,7 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         }
         let acted = self.publish(at, layout, renderer, clipboard, shell);
         if acted {
-            self.wait.linger.begin(shell);
+            self.linger(layout, renderer, clipboard, shell);
             shell.capture_event();
         }
         acted
@@ -5388,7 +5405,7 @@ where
             std::mem::take(&mut record.acted)
         };
         if acted && self.look.linger.is_some() {
-            self.wait.linger.begin(shell);
+            self.linger(layout, renderer, clipboard, shell);
         } else if acted && self.wait.returns {
             self.close_all(layout, cursor, renderer, clipboard, shell);
         } else if acted || release == Release::Close {
@@ -6806,6 +6823,15 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
         acted
     }
 
+    /// [`Delayed::linger`].
+    fn linger(&mut self, shell: &mut Shell<'_, Message>) {
+        if !self.wait.branches.is_empty() {
+            self.close_to(0, shell);
+            self.wait.keyed = None;
+        }
+        self.wait.linger.begin(shell);
+    }
+
     /// [`Delayed::click`].
     fn click(
         &mut self,
@@ -6821,7 +6847,7 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
         }
         let acted = self.publish(at, layout, renderer, clipboard, shell);
         if acted {
-            self.wait.linger.begin(shell);
+            self.linger(shell);
             shell.capture_event();
         }
         acted
@@ -7438,7 +7464,7 @@ where
         };
         // A finger's tap, at whose end `iced_aw` leaves its menu open.
         if acted && !left_release && self.look.linger.is_some() {
-            self.wait.linger.begin(shell);
+            self.linger(shell);
         } else if acted {
             self.close_all(layout, cursor, renderer, clipboard, shell);
         } else if (left_release && !on_branch)
