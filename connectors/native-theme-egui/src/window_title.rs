@@ -1,6 +1,7 @@
 //! The place of a window's title along its title bar (`window.title_place`), which egui's
 //! `Window` centres between its two buttons (`egui-0.38.1/src/containers/window.rs`, `title_ui`).
 
+use egui::collapsing_header::CollapsingState;
 use egui::{Align2, Atom, AtomKind, Atoms, Color32, ContainerAtom, RichText, Vec2};
 use native_theme::{Direction, ResolvedTheme, TitleAlign};
 
@@ -8,7 +9,8 @@ use native_theme::{Direction, ResolvedTheme, TitleAlign};
 /// it (`window.title_place`): at the leading end of the room between egui's two buttons or at
 /// the trailing one, in the theme's reading direction, or as egui itself has it, in the middle;
 /// egui's own where the theme states none. A title longer than that room is cut there, an
-/// ellipsis at its end, as egui's own. The window's id and its accessible name stay those of
+/// ellipsis at its end, as egui's own, and a collapsed window is as wide as its title and
+/// buttons. The window's id and its accessible name stay those of
 /// `title`.
 ///
 /// Not for a window made with `Window::auto_sized`, which is as wide as its contents: the title
@@ -42,7 +44,15 @@ pub fn window_title(r: &ResolvedTheme, title: impl Into<RichText>) -> Atoms<'sta
     // as wide as the room egui leaves the title, so that nothing is left to its two growing
     // atoms, the title at one end of it
     let placed = AtomKind::closure(move |ui, args| {
-        let room = Vec2::new(args.available_size.x, 0.0);
+        // egui keeps whether the window is collapsed under this id, its area's being its layer's
+        // (`Window::show_dyn`); collapsed it is as wide as its title bar's contents
+        let collapsing = CollapsingState::load(ui.ctx(), ui.layer_id().id.with("collapsing"));
+        let collapsed = collapsing.is_some_and(|state| state.openness(ui.ctx()) <= 0.0);
+        let room = if collapsed {
+            Vec2::ZERO
+        } else {
+            Vec2::new(args.available_size.x, 0.0)
+        };
         let mut title = ContainerAtom::new(title)
             .wrap_mode(args.wrap_mode)
             .fallback_font(args.fallback_font.clone())

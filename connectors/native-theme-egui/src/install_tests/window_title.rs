@@ -103,6 +103,57 @@ fn a_silent_theme_leaves_the_title_to_egui() -> TestResult {
     Ok(())
 }
 
+/// The width of a window 300 wide titled "Title" once collapsed, `own` handing the title to egui
+/// as it is.
+fn collapsed(r: &ResolvedTheme, own: bool) -> Result<f32, Box<dyn std::error::Error>> {
+    use egui::collapsing_header::CollapsingState;
+    let ctx = egui::Context::default();
+    theme_atlas(&patched(Preset::KdeBreeze, "")?)?.install(&ctx);
+    ctx.set_theme(egui::Theme::Light);
+    let mut window = None;
+    for n in 0..60_u8 {
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0))),
+            time: Some(0.05 * f64::from(n)),
+            ..Default::default()
+        };
+        let _ = pass(&ctx, input, |ui| {
+            let title = if own {
+                egui::Atoms::new("Title")
+            } else {
+                crate::window_title(r, "Title")
+            };
+            window = egui::Window::new(title)
+                .default_width(300.0)
+                .show(ui.ctx(), |ui| ui.set_min_size(vec2(280.0, 50.0)))
+                .map(|shown| (shown.response.rect.width(), shown.response.layer_id.id));
+        });
+        if n == 5 {
+            let (open, id) = window.ok_or("no window")?;
+            assert!(open > 270.0, "{open}");
+            let state = CollapsingState::load(&ctx, id.with("collapsing"));
+            let mut state = state.ok_or("no state")?;
+            state.set_open(false);
+            state.store(&ctx);
+        }
+    }
+    Ok(window.ok_or("no window")?.0)
+}
+
+/// A collapsed window is as wide as its title and its button, as egui's own but for the one gap
+/// more of the unseen atom that names it; filling the room there is, the placed title would
+/// keep it as wide as it was open.
+#[test]
+fn a_collapsed_window_is_as_wide_as_its_placed_title() -> TestResult {
+    for place in ["start", "end"] {
+        let r = placed(Some(place), Direction::Ltr)?;
+        let (own, placed) = (collapsed(&r, true)?, collapsed(&r, false)?);
+        assert!(own < 200.0, "the case: {own}");
+        assert!((placed - own).abs() < 20.0, "{place}: {placed}, {own}");
+    }
+    Ok(())
+}
+
 /// A title longer than its room is cut there and the window as wide as with a short one; each
 /// title still makes a window of its own, named by it. With the placed text alone among the
 /// title's atoms every window without an id would be the same one, without a name.
