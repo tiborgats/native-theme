@@ -170,6 +170,14 @@ fn widget_failures(r: &ResolvedTheme, check: &mut impl FnMut(&str, Result<(), cr
         "widgets::pane_grid_lines",
         crate::widgets::pane_grid_lines(r, grid).map(drop),
     );
+    let grid: iced_widget::PaneGrid<'_, (), iced_core::Theme, ()> =
+        iced_widget::PaneGrid::new(&panes, |_, _, _| {
+            iced_widget::pane_grid::Content::new(iced_widget::Space::new())
+        });
+    check(
+        "widgets::pane_grid_splits",
+        crate::widgets::pane_grid_splits(r, &panes, Some(0.0), grid).map(drop),
+    );
     check("styles::pane", styles::pane(r).map(drop));
 
     check("styles::button", styles::button(r).map(drop));

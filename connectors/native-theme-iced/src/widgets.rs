@@ -31,6 +31,7 @@ mod drop_down;
 mod frames;
 mod gray;
 mod group_box;
+mod least;
 mod list;
 mod main_window;
 mod mark;
@@ -47,6 +48,7 @@ mod mnemonic;
 mod number_field;
 mod pane_drag;
 mod pane_grab;
+mod pane_grip;
 mod popover;
 mod progress_bar;
 #[cfg(feature = "markdown")]
@@ -112,6 +114,7 @@ pub use drop_down::{DropDown, drop_down_rows_unmapped};
 #[cfg(feature = "iced_aw")]
 pub use frames::{labeled_frame, slide_bar};
 pub use group_box::{group_box, group_box_checkable, group_box_mnemonic};
+pub use least::box_at_least;
 pub use list::List;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use list::{list_look, row_states as list_row_states};
@@ -130,6 +133,7 @@ pub(crate) use mnemonic::{
 };
 pub use number_field::{FieldNumber, NumberField, NumberFieldFault};
 pub use pane_grab::pane_grid_leeway;
+pub use pane_grip::pane_grid_splits;
 pub use popover::{AnchoredPopover, Popover, popover};
 pub use progress_bar::ProgressBar;
 #[cfg(all(test, feature = "iced_aw"))]
@@ -231,7 +235,21 @@ where
     Message: 'a,
     Renderer: iced_core::Renderer + 'a,
 {
-    let grid: Element<'a, Message, Theme, Renderer> = grid.spacing(r.splitter.divider_width).into();
+    lines_between(r, grid, |grid| grid)
+}
+
+/// [`pane_grid_lines`] with what `wrap` puts round the grid itself, whose
+/// layout `wrap`'s widget is handed.
+fn lines_between<'a, Message, Renderer>(
+    r: &ResolvedTheme,
+    grid: PaneGrid<'a, Message, Theme, Renderer>,
+    wrap: impl FnOnce(Element<'a, Message, Theme, Renderer>) -> Element<'a, Message, Theme, Renderer>,
+) -> Mapped<Element<'a, Message, Theme, Renderer>>
+where
+    Message: 'a,
+    Renderer: iced_core::Renderer + 'a,
+{
+    let grid = wrap(grid.spacing(r.splitter.divider_width).into());
     let grid = match r.timings.drag_threshold_px {
         Some(threshold) => Element::new(pane_drag::DragAfter {
             content: grid,

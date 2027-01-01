@@ -63,7 +63,7 @@
 
 use iced_core::border::Radius;
 use iced_core::theme::Theme;
-use iced_core::{Padding, Shadow, Vector};
+use iced_core::{Background, Padding, Shadow, Vector};
 use native_theme::{
     ButtonQuery, IconStated, Orientation, Paint, PartStated, PartStyle, ResolvedTheme, StatusKind,
     Stroke, StyleQuery, TextStated, TextStyle, WidgetState, WindowState,
@@ -75,7 +75,7 @@ use super::borders::{
 };
 use super::{
     Mapped, Unmapped, border_stroke, bottom_side, fill, fill_of, padding_of, state_fill_of,
-    state_text_color, stated, text_color_of, to_color,
+    state_text_color, state_text_color_of, stated, text_color_of, to_color,
 };
 use crate::toolkit::styles::{
     self as old, ButtonSource, CheckFills, CheckboxSource, CheckedBorders, CheckedStates,
@@ -84,6 +84,7 @@ use crate::toolkit::styles::{
     SwitchEdges, SwitchSource, ToolbarButtonSource, ToolbarLabels, ToolbarOutline,
 };
 pub use crate::toolkit::styles::{SegmentPosition, composite_over};
+use shown::{ButtonShown, CheckShown, FieldShown, Shown, other_gradient};
 
 /// A part's fill, where stated, as the state's whole fill (spec §6, step
 /// 2): its colour as [`fill`] reads it, or, for a stated `Paint::None`, no
@@ -135,7 +136,10 @@ fn button_source(r: &ResolvedTheme) -> Mapped<ButtonSource> {
         &b.label(WidgetState::CHECKED),
         "button.label(CHECKED).color",
     )?;
+    let [checked_off, checked_rest] = ButtonShown::toggle_parts(r);
     Ok(ButtonSource {
+        other_disabled_gradient: other_gradient(&b.body(WidgetState::DISABLED), &rest),
+        other_checked_disabled_gradient: other_gradient(&checked_off, &checked_rest),
         background: fill_of(&rest, "button.body(NONE).fill")?,
         hover_background: state_layer(&hover, "button.body(HOVER).fill")?,
         active_background: state_layer(&pressed, "button.body(PRESSED).fill")?,
@@ -588,7 +592,7 @@ pub fn button(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
 > {
-    Ok(old::button_from(&button_source(r)?))
+    Ok(ButtonShown::plain(r).with(old::button_from(&button_source(r)?)))
 }
 
 /// The platform's own toggle button, for `button(..).style(..)`: [`button`]
@@ -633,7 +637,12 @@ pub fn button_toggle(
         checked_borders: checked_borders(r)?,
         ..button_source(r)?
     };
-    Ok(old::button_toggle_from(&source, checked))
+    let shown = if checked {
+        ButtonShown::toggle(r)
+    } else {
+        ButtonShown::plain(r)
+    };
+    Ok(shown.with(old::button_toggle_from(&source, checked)))
 }
 
 /// A toolbar's button, for `button(..).style(..)`: in the toolbar's states
@@ -722,11 +731,8 @@ pub(crate) fn toolbar_button_undimmed(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
 > {
-    Ok(old::toolbar_button_from(
-        &button_source(r)?,
-        &toolbar_button_source(r)?,
-        checked,
-    ))
+    let style = old::toolbar_button_from(&button_source(r)?, &toolbar_button_source(r)?, checked);
+    Ok(ButtonShown::tool(r, checked).with(style))
 }
 
 /// The platform's own primary button, for `button(..).style(..)`.
@@ -760,7 +766,7 @@ pub fn button_primary(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
 > {
-    Ok(old::button_primary_from(&button_source(r)?))
+    Ok(ButtonShown::primary(r).with(old::button_primary_from(&button_source(r)?)))
 }
 
 /// The platform's own default button, the one Enter activates in a dialog, for
@@ -781,7 +787,7 @@ pub fn button_default(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
 > {
-    Ok(old::button_default_from(&button_source(r)?))
+    Ok(ButtonShown::of_default(r).with(old::button_default_from(&button_source(r)?)))
 }
 
 /// The platform's own destructive button, for `button(..).style(..)`.
@@ -1157,7 +1163,7 @@ pub fn button_flat(
             "button.body(PRESSED; variant=Flat).stroke.width",
         ),
     )?;
-    Ok(move |theme: &Theme, status: Status| {
+    let style = move |theme: &Theme, status: Status| {
         let rest = iced_widget::button::text(theme, Status::Active);
         let own = iced_widget::button::text(theme, status);
         let (fill, stated_label, edge) = match status {
@@ -1212,7 +1218,8 @@ pub fn button_flat(
             border,
             ..unchecked
         }
-    })
+    };
+    Ok(ButtonShown::flat(r, checked).with(style))
 }
 
 /// [`LinkSource`] of the 0.8.0 model.
@@ -1274,6 +1281,7 @@ macro_rules! input_source {
         let i = &r.$w;
         let rest = i.field(WidgetState::NONE);
         Ok::<InputSource, Unmapped>(InputSource {
+            other_disabled_gradient: other_gradient(&i.field(WidgetState::DISABLED), &rest),
             background: fill_of(&rest, concat!($home, ".field(NONE).fill"))?,
             hover_background: state_fill_of(
                 &i.field(WidgetState::HOVER),
@@ -1345,7 +1353,22 @@ pub fn text_input(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::text_input::Status) -> iced_widget::text_input::Style + Clone + use<>,
 > {
-    Ok(old::text_input_from(&text_input_source(r)?))
+    let style = old::text_input_from(&text_input_source(r)?);
+    let shown = FieldShown::of(&r.input);
+    Ok(move |theme: &Theme, status| {
+        use iced_widget::text_input::Status;
+        let fill = match status {
+            Status::Active => &shown.rest,
+            Status::Hovered => &shown.hovered,
+            Status::Focused { .. } => &shown.focused,
+            Status::Disabled => &shown.disabled,
+        };
+        let style = style(theme, status);
+        iced_widget::text_input::Style {
+            background: fill.in_place_of(style.background),
+            ..style
+        }
+    })
 }
 
 /// [`InputSource`] of the 0.8.0 model's text field.
@@ -1376,7 +1399,22 @@ pub fn text_editor(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::text_editor::Status) -> iced_widget::text_editor::Style + Clone + use<>,
 > {
-    Ok(old::text_editor_from(&text_area_source(r)?))
+    let style = old::text_editor_from(&text_area_source(r)?);
+    let shown = FieldShown::of(&r.text_area);
+    Ok(move |theme: &Theme, status| {
+        use iced_widget::text_editor::Status;
+        let fill = match status {
+            Status::Active => &shown.rest,
+            Status::Hovered => &shown.hovered,
+            Status::Focused { .. } => &shown.focused,
+            Status::Disabled => &shown.disabled,
+        };
+        let style = style(theme, status);
+        iced_widget::text_editor::Style {
+            background: fill.in_place_of(style.background),
+            ..style
+        }
+    })
 }
 
 /// [`InputSource`] of the 0.8.0 model's text area.
@@ -1548,7 +1586,25 @@ pub fn checkbox_over(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::checkbox::Status) -> iced_widget::checkbox::Style + Clone + use<>,
 > {
-    Ok(old::checkbox_from(&checkbox_source(r)?, backdrop))
+    let style = old::checkbox_from(&checkbox_source(r)?, backdrop);
+    let shown = CheckShown::of(
+        |query: StyleQuery| r.checkbox.indicator(query),
+        WidgetState::HOVER,
+        (backdrop, r.checkbox.disabled_opacity),
+    );
+    Ok(move |theme: &Theme, status| {
+        use iced_widget::checkbox::Status;
+        let fill = match status {
+            Status::Active { is_checked } => shown.at_rest(is_checked),
+            Status::Hovered { is_checked } => shown.over(is_checked),
+            Status::Disabled { is_checked } => shown.off(is_checked),
+        };
+        let style = style(theme, status);
+        iced_widget::checkbox::Style {
+            background: fill.in_place_of(style.background),
+            ..style
+        }
+    })
 }
 
 /// The platform's own radio button, for `radio(..).style(..)`: the radio's
@@ -1579,7 +1635,24 @@ pub fn radio(
 ) -> Mapped<impl Fn(&Theme, iced_widget::radio::Status) -> iced_widget::radio::Style + Clone + use<>>
 {
     let (fills, dot, label, width) = radio_source(r)?;
-    Ok(old::radio_from(fills, dot, label, width))
+    let style = old::radio_from(fills, dot, label, width);
+    let shown = CheckShown::of(
+        |query: StyleQuery| r.radio.indicator(query),
+        WidgetState::HOVER,
+        (iced_core::Color::TRANSPARENT, None),
+    );
+    Ok(move |theme: &Theme, status| {
+        use iced_widget::radio::Status;
+        let fill = match status {
+            Status::Active { is_selected } => shown.at_rest(is_selected),
+            Status::Hovered { is_selected } => shown.over(is_selected),
+        };
+        let style = style(theme, status);
+        iced_widget::radio::Style {
+            background: fill.in_place_of(style.background),
+            ..style
+        }
+    })
 }
 
 /// What [`radio`] hands [`old::radio_from`]: the circle's fills and
@@ -1807,7 +1880,39 @@ pub fn toggler_over(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::toggler::Status) -> iced_widget::toggler::Style + Clone + use<>,
 > {
-    Ok(old::toggler_from(&switch_source(r)?, backdrop))
+    let style = old::toggler_from(&switch_source(r)?, backdrop);
+    Ok(shown_toggler(r, backdrop, WidgetState::HOVER, style))
+}
+
+/// `style`, a toggler's over `backdrop`, with the gradients `switch.track`
+/// states, `over` the state it draws as iced's hovered one.
+fn shown_toggler<F>(
+    r: &ResolvedTheme,
+    backdrop: iced_core::Color,
+    over: WidgetState,
+    style: F,
+) -> impl Fn(&Theme, iced_widget::toggler::Status) -> iced_widget::toggler::Style + Clone + use<F>
+where
+    F: Fn(&Theme, iced_widget::toggler::Status) -> iced_widget::toggler::Style + Clone,
+{
+    use iced_widget::toggler::Status;
+    let shown = CheckShown::of(
+        |query: StyleQuery| r.switch.track(query),
+        over,
+        (backdrop, r.switch.disabled_opacity),
+    );
+    move |theme: &Theme, status| {
+        let fill = match status {
+            Status::Active { is_toggled } => shown.at_rest(is_toggled),
+            Status::Hovered { is_toggled } => shown.over(is_toggled),
+            Status::Disabled { is_toggled } => shown.off(is_toggled),
+        };
+        let style = style(theme, status);
+        iced_widget::toggler::Style {
+            background: fill.in_place_of(style.background),
+            ..style
+        }
+    }
 }
 
 /// [`toggler_over`] of a switch that is also in the states `also`, its
@@ -1825,7 +1930,8 @@ pub(crate) fn toggler_with(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::toggler::Status) -> iced_widget::toggler::Style + Clone + use<>,
 > {
-    Ok(old::toggler_from(&switch_source_with(r, also)?, backdrop))
+    let style = old::toggler_from(&switch_source_with(r, also)?, backdrop);
+    Ok(shown_toggler(r, backdrop, WidgetState::HOVER, style))
 }
 
 /// [`toggler_over`]'s look of a pressed switch, on and off (the `bool`),
@@ -1875,6 +1981,7 @@ pub(crate) fn toggler_pressed_over(
     source.hovered_checked_background = checked.or(source.hovered_checked_background);
     source.hovered_unchecked_background = unchecked.or(source.hovered_unchecked_background);
     let style = old::toggler_from(&source, backdrop);
+    let style = shown_toggler(r, backdrop, pressed, style);
     Ok(move |theme: &Theme, is_toggled: bool| {
         let by_pressed = if is_toggled { stated.1 } else { stated.0 };
         style(
@@ -1990,7 +2097,15 @@ fn shadow(part: &PartStyle) -> Option<Shadow> {
 pub fn menu(
     r: &ResolvedTheme,
 ) -> Mapped<impl Fn(&Theme) -> iced_widget::overlay::menu::Style + Clone + use<>> {
-    Ok(old::menu_from(&menu_source(r)?))
+    let style = old::menu_from(&menu_source(r)?);
+    let shown = Shown::of(&r.menu.panel(WidgetState::NONE));
+    Ok(move |theme: &Theme| {
+        let style = style(theme);
+        iced_widget::overlay::menu::Style {
+            background: shown.in_place_of(style.background),
+            ..style
+        }
+    })
 }
 
 /// [`MenuSource`] of the 0.8.0 model.
@@ -2303,6 +2418,11 @@ pub(crate) fn disabled_segment_labels(r: &ResolvedTheme) -> [Option<iced_core::C
     })
 }
 
+/// The flags of a segment the pointer holds: it lies over the segment it
+/// presses, so both hold, and core's rules say which of the two states'
+/// fills shows.
+pub(crate) const HELD: WidgetState = WidgetState::HOVER.union(WidgetState::PRESSED);
+
 /// [`SegmentedSource`] of the 0.8.0 model. The line between two segments
 /// is the separator part's fill (spec §5, notes to the table: a separator
 /// part is the line itself), and where the theme states none, the
@@ -2311,9 +2431,13 @@ pub(crate) fn disabled_segment_labels(r: &ResolvedTheme) -> [Option<iced_core::C
 /// outline is stated as none, or left unstated, iced's own container's,
 /// which draws none. The group fill, the labels, the outline and the
 /// selected segment's fill at rest are each iced's own where the theme
-/// leaves them unstated (spec §10, rule 0).
+/// leaves them unstated (spec §10, rule 0). A held segment's fill is that of
+/// [`HELD`], its label there the one the theme states for `PRESSED`.
 fn segmented_source(r: &ResolvedTheme) -> Mapped<SegmentedSource> {
     let s = &r.segmented_control;
+    let held_label = |selected: WidgetState| {
+        state_text_color_of(&s.label(asking(selected | HELD, WidgetState::PRESSED)))
+    };
     let track = s.track(WidgetState::NONE);
     let segment = s.segment(WidgetState::NONE);
     let separator = s.separator(WidgetState::NONE);
@@ -2339,6 +2463,11 @@ fn segmented_source(r: &ResolvedTheme) -> Mapped<SegmentedSource> {
             &s.segment(WidgetState::SELECTED),
             "segmented_control.segment(SELECTED).fill",
         )?,
+        active_pressed_background: fill_of(
+            &s.segment(WidgetState::SELECTED | HELD),
+            "segmented_control.segment(HOVER|PRESSED|SELECTED).fill",
+        )?,
+        active_pressed_text_color: held_label(WidgetState::SELECTED),
         active_text_color: text_color_of(&s.label(WidgetState::SELECTED)),
         hover_background: state_layer(
             &s.segment(WidgetState::HOVER),
@@ -2346,10 +2475,11 @@ fn segmented_source(r: &ResolvedTheme) -> Mapped<SegmentedSource> {
         )?
         .map(Layer::as_given),
         pressed_background: state_layer(
-            &s.segment(WidgetState::PRESSED),
-            "segmented_control.segment(PRESSED).fill",
+            &s.segment(HELD),
+            "segmented_control.segment(HOVER|PRESSED).fill",
         )?
         .map(Layer::as_given),
+        pressed_label: held_label(WidgetState::NONE),
         disabled_opacity: s.disabled_opacity,
         disabled_labels,
         shadow: shadow(&track),
@@ -2417,7 +2547,18 @@ pub fn segmented_control(
     r: &ResolvedTheme,
     disabled: bool,
 ) -> Mapped<impl Fn(&Theme) -> iced_widget::container::Style + Clone + use<>> {
-    Ok(old::segmented_control_from(&segmented_source(r)?, disabled))
+    let source = segmented_source(r)?;
+    let fade = old::SegmentedFade::of(&source, disabled);
+    let track = r.segmented_control.track(WidgetState::NONE);
+    let shown = Shown::of(&track).mapped(|color| fade.over_ground(color));
+    let style = old::segmented_control_from(&source, disabled);
+    Ok(move |theme: &Theme| {
+        let style = style(theme);
+        iced_widget::container::Style {
+            background: style.background.map(|fill| shown.in_place_of(fill)),
+            ..style
+        }
+    })
 }
 
 /// The line between two segments of the platform's own segmented control,
@@ -2446,6 +2587,43 @@ pub fn segment_separator(
     Ok(old::segment_separator_from(&segmented_source(r)?, disabled))
 }
 
+/// The separators' colour in each of `states`, the flags of the two segments
+/// beside one and the control's `DISABLED`, as [`segment_separator`] draws
+/// it at rest; `None` where there is none. A disabled one that is the
+/// enabled one's is faded with the control, another is as stated.
+///
+/// # Errors
+///
+/// As [`segment_separator`].
+pub(crate) fn segment_separators(
+    r: &ResolvedTheme,
+    states: &[WidgetState],
+) -> Mapped<Vec<Option<iced_core::Color>>> {
+    let mut source = segmented_source(r)?;
+    let unstated = source.separator;
+    let own = |state: WidgetState| {
+        let part = r.segmented_control.separator(state);
+        if part.stated.contains(PartStated::FILL) {
+            fill(&part, "segmented_control.separator(..).fill").map(Some)
+        } else {
+            Ok(unstated)
+        }
+    };
+    (states.iter())
+        .map(|state| {
+            let color = own(*state)?;
+            let enabled = state.difference(WidgetState::DISABLED);
+            let fades = state.contains(WidgetState::DISABLED) && color == own(enabled)?;
+            source.separator = color;
+            let drawn = old::segment_separator_from(&source, fades)(&Theme::Light).background;
+            Ok(drawn.and_then(|background| match background {
+                Background::Color(color) => Some(color).filter(|color| color.a > 0.0),
+                Background::Gradient(_) => None,
+            }))
+        })
+        .collect()
+}
+
 /// One segment of the platform's own segmented control, for
 /// `button(..).style(..)` inside the container [`segmented_control`] styles.
 ///
@@ -2468,9 +2646,14 @@ pub fn segment_separator(
 /// the border's colour and width are iced's own for a button,
 /// `button::Style::default()`'s none, and so are `shadow` and `snap`.
 ///
-/// A hovered or pressed segment's fill where
-/// the theme states one for the state, else no fill: iced's own for a
-/// segment, `button::Style::default()`, changes nothing between statuses.
+/// A hovered segment's fill where the theme states one for `HOVER`, else no
+/// fill: iced's own for a segment, `button::Style::default()`, changes
+/// nothing between statuses. A pressed one lies under the pointer that holds
+/// it: its fill is that of `HOVER` with `PRESSED`, so a theme that states no
+/// pressed fill keeps the hovered one, and its label the one the theme
+/// states for `PRESSED`, else the one at rest. The selected segment's fill
+/// is that of `SELECTED`, pressed that of `HOVER` and `PRESSED` with it, and
+/// its label is taken in the same way.
 ///
 /// # Errors
 ///
@@ -2486,7 +2669,9 @@ pub fn segment(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
 > {
-    Ok(old::segment_from(&segmented_source(r)?, selected, position))
+    let source = segmented_source(r)?;
+    let shown = ButtonShown::segment(r, selected, old::SegmentedFade::of(&source, true));
+    Ok(shown.with(old::segment_from(&source, selected, position)))
 }
 
 /// What tells a disabled label of `r` from an enabled one, `label` its style
@@ -3186,6 +3371,7 @@ pub fn application(
 
 #[cfg(feature = "iced_aw")]
 pub mod aw;
+pub(crate) mod shown;
 
 #[cfg(test)]
 mod tests;

@@ -51,6 +51,7 @@
 
 #[cfg(feature = "widgets")]
 pub(crate) mod borders;
+pub(crate) mod ramp;
 #[cfg(feature = "widgets")]
 pub mod styles;
 
@@ -150,7 +151,9 @@ pub(crate) fn fill_color(part: &PartStyle) -> Option<IcedColor> {
     match &part.fill {
         Paint::None => Some(IcedColor::TRANSPARENT),
         Paint::Solid(c) => Some(to_color(*c)),
-        paint @ Paint::Complex(_) => paint.fallback_color().map(to_color),
+        paint @ Paint::Complex(_) => ramp::Ramp::of(paint)
+            .map(|ramp| ramp.middle())
+            .or_else(|| paint.fallback_color().map(to_color)),
     }
 }
 
@@ -158,13 +161,16 @@ pub(crate) fn fill_color(part: &PartStyle) -> Option<IcedColor> {
 /// stated: iced's own there (spec §10, rule 0). A fill stated as none is
 /// transparent, and a layered paint gives its fallback colour (spec §10,
 /// rule 2: each solid layer its colour, each material its fallback, the
-/// topmost opaque one).
+/// topmost opaque one). Layers that come to one linear gradient give the
+/// colour halfway along it: the crate's widgets and the styles the README
+/// names under *Limits* draw the gradient itself.
 ///
 /// # Errors
 ///
 /// [`Unmapped`] at `home` where the fill is stated as layers that are all
-/// gradients, which have no single colour for iced to paint (spec §10,
-/// rule 4), never iced's own in their place.
+/// gradients and come to no one linear gradient, which have no single
+/// colour for iced to paint (spec §10, rule 4), never iced's own in their
+/// place.
 pub fn fill_of(part: &PartStyle, home: &'static str) -> Mapped<Option<IcedColor>> {
     if part.stated.contains(PartStated::FILL) {
         fill(part, home).map(Some)
@@ -180,8 +186,7 @@ pub fn fill_of(part: &PartStyle, home: &'static str) -> Mapped<Option<IcedColor>
 ///
 /// # Errors
 ///
-/// [`Unmapped`] at `home` where the fill is stated as layers that are all
-/// gradients (spec §10, rule 4).
+/// As [`fill_of`].
 pub fn state_fill_of(part: &PartStyle, home: &'static str) -> Mapped<Option<IcedColor>> {
     if part.from_state.contains(PartStated::FILL) {
         fill(part, home).map(Some)
@@ -1460,8 +1465,9 @@ where
     Message: Clone + 'a,
     Renderer: iced_core::Renderer + 'a,
 {
+    let look = switch_look(r);
     Ok(crate::switch_from(
-        (switch_look(r), switch_slide(r)),
+        (look, switch_slide(r)),
         crate::SwitchStyles {
             own: Box::new(styles::toggler_over(r, backdrop)?),
             focused: Box::new(styles::toggler_with(
@@ -1480,6 +1486,7 @@ where
                 backdrop,
                 WidgetState::HOVER,
             )?),
+            thumb: crate::switch_thumb::ThumbShadows::of(r, look.thumb_diameter)?,
         },
         is_toggled,
         on_toggle,

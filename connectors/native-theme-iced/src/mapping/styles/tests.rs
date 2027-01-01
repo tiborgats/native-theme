@@ -751,13 +751,15 @@ fn a_solid_over_a_material_is_drawn_in_the_topmost_opaque_layer() -> TestResult 
     Ok(())
 }
 
-/// Layers that are all gradients have no single colour: a style iced
-/// draws in one colour reports them `Unmapped` at their home (spec §10,
-/// rule 4), never iced's own fill in their place.
+/// Layers that are all gradients and no one linear gradient, here a radial
+/// one, have no single colour: a style iced draws in one colour reports them
+/// `Unmapped` at their home (spec §10, rule 4), never iced's own fill in
+/// their place.
 #[test]
 fn an_all_gradient_fill_is_unmapped() -> TestResult {
-    let gradient = Paint::layers(vec![PaintLayer::LinearGradient {
-        angle_deg: 90.0,
+    let gradient = Paint::layers(vec![PaintLayer::RadialGradient {
+        center: [0.5, 0.5],
+        radius: 0.5,
         stops: Arc::from(vec![
             GradientStop {
                 offset: 0.0,
@@ -803,6 +805,62 @@ fn an_all_gradient_fill_is_unmapped() -> TestResult {
         super::toolbar(&r).err(),
         Some(super::super::Unmapped("toolbar.bar(NONE).fill"))
     );
+    Ok(())
+}
+
+/// One linear gradient, macOS 15's blue default button's (fits-accents.md
+/// G1), reaches iced's own button, check box, radio button and toggler as
+/// iced's gradient at its angle and stops, and the flat fill of a state that
+/// states one stays flat. Without [`super::shown`] each had the gradient's
+/// middle colour.
+#[test]
+fn a_linear_gradient_reaches_iceds_own_widgets() -> TestResult {
+    use iced_widget::{button, checkbox, radio, toggler};
+    let (top, foot) = (
+        Color::from_srgb8(0x2c, 0x93, 0xff, 255),
+        Color::from_srgb8(0x00, 0x79, 0xff, 255),
+    );
+    let fill = PartPatch::new().fill(Paint::layers(vec![PaintLayer::LinearGradient {
+        angle_deg: 180.0,
+        stops: Arc::from(
+            [(0.0, top), (1.0, foot)].map(|(offset, color)| GradientStop { offset, color }),
+        ),
+        blend: Default::default(),
+    }]));
+    let on = WidgetState::CHECKED;
+    let patch = ThemePatch::new()
+        .button(
+            ButtonRule::new()
+                .states(WidgetState::DEFAULT)
+                .body(fill.clone()),
+        )
+        .checkbox(CheckboxRule::new().states(on).indicator(fill.clone()))
+        .radio(RadioRule::new().states(on).indicator(fill.clone()))
+        .switch(SwitchRule::new().states(on).track(fill));
+    let r = Theme::preset(Preset::Adwaita)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    let theme = to_theme(&r)?;
+    let drawn = [
+        super::button_default(&r)?(&theme, button::Status::Active)
+            .background
+            .ok_or("no fill")?,
+        super::checkbox(&r)?(&theme, checkbox::Status::Active { is_checked: true }).background,
+        super::radio(&r)?(&theme, radio::Status::Active { is_selected: true }).background,
+        super::toggler(&r)?(&theme, toggler::Status::Active { is_toggled: true }).background,
+    ];
+    for background in drawn {
+        let Background::Gradient(iced_core::Gradient::Linear(linear)) = background else {
+            return Err(format!("{background:?} is no gradient").into());
+        };
+        assert!((linear.angle.0 - std::f32::consts::PI).abs() < 1e-6);
+        let stops: Vec<_> = (linear.stops.iter().flatten())
+            .map(|stop| (stop.offset, stop.color))
+            .collect();
+        assert_eq!(stops, [(0.0, to_color(top)), (1.0, to_color(foot))]);
+    }
+    let off = super::checkbox(&r)?(&theme, checkbox::Status::Active { is_checked: false });
+    assert!(matches!(off.background, Background::Color(_)));
     Ok(())
 }
 
@@ -1949,8 +2007,9 @@ fn the_segmented_track_and_the_expander_frame_cast_their_first_outset_shadow() -
 
 /// A press the theme states no fill or stroke for is as `in_state` gives
 /// it, not the hovered look: the button's fill at rest (iced's secondary
-/// button does not change it pressed) and an expander header's, no fill for
-/// a segment, and the slider thumb's stroke at rest.
+/// button does not change it pressed) and an expander header's, and the
+/// slider thumb's stroke at rest. A held segment alone is hovered too
+/// ([`super::HELD`]), and keeps the hovered fill.
 #[test]
 fn an_unstated_press_is_not_the_hovered_look() -> TestResult {
     use iced_widget::button::Status;
@@ -2001,8 +2060,8 @@ fn an_unstated_press_is_not_the_hovered_look() -> TestResult {
             "{preset:?}"
         );
         assert_eq!(
-            segment(&theme, Status::Pressed).background,
-            None,
+            background_color(segment(&theme, Status::Pressed).background),
+            Some(to_color(LABEL)),
             "{preset:?}"
         );
         let header = super::expander(&r)?;

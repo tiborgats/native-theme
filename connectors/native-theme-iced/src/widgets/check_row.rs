@@ -521,6 +521,7 @@ where
                 0.0,
                 (&paint.look, None),
             );
+            paint.look.paint_bar(renderer, bounds, look.rtl);
         }
         let color = paint.map_or(style.text_color, |paint| {
             paint.label(style.text_color, true)

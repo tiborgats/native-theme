@@ -11,6 +11,7 @@ use native_theme::{
 
 use super::mark::MarkPaint;
 use crate::opacity::{ink, undone};
+use crate::paint::bar::Bar;
 use crate::paint::{Look, paint_part};
 use crate::styles::{composite_over, faint_label, keeps_chosen_label};
 use crate::toolkit::styles::{Faint, faded, faded_as_one};
@@ -69,6 +70,31 @@ pub(crate) struct RowLook {
     pub(crate) corners: bool,
     /// The label's colour, where its text style states one.
     text: Option<Color>,
+    /// The bar at its start, where it has one.
+    bar: Option<Bar>,
+}
+
+/// The bar at the start of a row asked with `state` of a widget asked with
+/// `always` beside its own flags, `part` its style by state at `home`; in a
+/// disabled widget at [`part_opacity`]'s.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] at `home` where the painter cannot draw it.
+pub(crate) fn selection_bar(
+    r: &ResolvedTheme,
+    always: WidgetState,
+    state: WidgetState,
+    part: impl Fn(WidgetState) -> PartStyle,
+    home: &'static str,
+) -> Mapped<Option<Bar>> {
+    match Bar::of(&part(state | always), home)? {
+        Some(bar) => {
+            let opacity = part_opacity(r, always, state, part, home)?;
+            Ok(Some(bar.at_opacity(opacity)))
+        }
+        None => Ok(None),
+    }
 }
 
 impl RowLook {
@@ -95,7 +121,33 @@ impl RowLook {
             ],
             corners: part.stated.contains(PartStated::CORNERS),
             text: label.and_then(text_color_of),
+            bar: None,
         })
+    }
+
+    /// This row with `bar` at its start ([`selection_bar`]).
+    pub(crate) fn with_bar(self, bar: Option<Bar>) -> Self {
+        Self { bar, ..self }
+    }
+
+    /// Whether the row has a bar at its start.
+    pub(crate) fn has_bar(&self) -> bool {
+        self.bar.is_some()
+    }
+
+    /// Draws the bar at the start of `row`, where it has one, in its
+    /// highlight ([`Self::highlight_box`]), at the right from right to left
+    /// (`rtl`): over the highlight, so after every layer that is drawn in
+    /// ([`over_the_parts`]).
+    pub(crate) fn paint_bar<Renderer: iced_core::Renderer>(
+        &self,
+        renderer: &mut Renderer,
+        row: Rectangle,
+        rtl: bool,
+    ) {
+        if let Some(bar) = &self.bar {
+            bar.paint(renderer, bar.beside(self.highlight_box(row), rtl));
+        }
     }
 
     /// This row's highlight drawn at `opacity` ([`part_opacity`]).
@@ -1136,6 +1188,9 @@ impl<P: text::Paragraph> Label<P> {
         self.shown.content()
     }
 }
+
+#[cfg(test)]
+mod bar_tests;
 
 #[cfg(test)]
 mod tests;

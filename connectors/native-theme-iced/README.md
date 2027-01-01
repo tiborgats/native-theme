@@ -24,7 +24,7 @@ palette.
    `tab_flares`, `Spinner`) cover details iced cannot express in `Style`.
 
 A value the theme may leave unstated, or state in a form iced cannot draw
-(gradient-only fills, concentric corners),
+(a fill of two gradients or a radial one, concentric corners),
 comes back as `Mapped<T>`: `Ok(value)`, or `Err(Unmapped)` whose `home()`
 names the theme property (such as `button.body(NONE).stroke.width`). Where the
 theme states nothing for a value iced has a default of its own for, iced's
@@ -292,17 +292,25 @@ let controls: Column<'_, Message> = column![
   `button.interaction` `QAbstractButton` (a click, Space and Select choose
   it, at the release; elsewhere a left press chooses it at once, no key
   does and no segment is a Tab stop, as iced's buttons; Enter, Return and the arrow keys are left to the application),
+  drawn pressed while it is held, whatever the theme's interaction (the
+  pointer over it, so in the fill of `HOVER` with `PRESSED` and in the label
+  the theme states for `PRESSED`; where it states no pressed fill, as
+  ios-13, the hovered one stays),
   laid from the right where the theme's direction is
   right to left. Where the theme states `segmented_control.segment_gap`,
   each segment draws `segmented_control.segment` at its position and
   state, the neighbours the gap apart (KDE's -1: one shared line), the
   highlighted ones over the others, at least as wide as high where
-  `segment_at_least_square` says so; else it is the control
-  `segmented_control`, `segment` and `segment_separator` style. Only this
-  widget draws a segment's own line, its shadow and its focused look.
+  `segment_at_least_square` says so, over the track where one is stated;
+  else it is the control `segmented_control` and `segment` style. Only this
+  widget draws a segment's own line, its shadow and its focused look, the
+  separator as the states of the two segments beside it state it, in its own
+  height, and the line along a segment's bottom
+  (`segmented_control.indicator`).
 - `widgets::mark` (`Turn`) / `widgets::expander_arrow` — a theme mark
   (`marks.check`, `marks.mixed`, `marks.arrow`) written as an SVG from its
-  points, sharp at every scale; the expander's disclosure arrow, turned by
+  points, sharp at every scale; the expander's disclosure arrow, its own
+  shape where the theme states one (`expander.arrow_shape`), turned by
   `expander.arrow_side` and coloured as `expander.arrow` states it at rest,
   open (`OPEN`) and, where the application says the header is hovered,
   under the pointer (the renderer's own chevron where the theme states no arrow).
@@ -520,6 +528,12 @@ let controls: Column<'_, Message> = column![
   after the controls under it. Another toolkit's disabled widget
   is passed over or focused as iced's operations meet it; an application's
   own Alt shortcut never joins a tie, iced keeping no list of them.
+- The box behind the arrow of `widgets::DropDown` and `widgets::ComboBox`
+  (`combo_box.arrow_area`), where the theme states one, stands in the middle
+  of the arrow's column, the arrow in its middle; a drop-down's arrow is of
+  `combo_box.chevron_shape` where stated, an editable combo box's always of
+  `marks.arrow`. iced's own `PickList` draws neither: `pick_list_handle` is a
+  glyph.
 - `widgets::DropDown::swatches` — a colour combo box: each option with a
   colour is a box of it, in the field and in its row, where and as round as
   `combo_box.swatch` states. Its rows then take a list's highlight at rest,
@@ -551,6 +565,13 @@ let controls: Column<'_, Message> = column![
   `combo_box.list`'s transition (`menu.panel`'s in a theme without a list)
   and out over `combo_box.list_exit_transition`, taking no input on its way
   out.
+- The bar at the start of a chosen row, where the theme states one
+  (`list.selection_indicator`, `sidebar.selection_indicator`,
+  `combo_box.selection_indicator`), is drawn over the row's highlight by
+  `widgets::List`, `widgets::CheckRow`, `widgets::SideBar`, `widgets::Table`
+  (in the row's first cell) and the open list of `widgets::DropDown` and
+  `widgets::ComboBox` (on the field's choice, wherever the keys are), at the
+  right from right to left.
 - `widgets::drop_down_rows_unmapped` — where the theme states
   `combo_box.list`, the rows of that list are `combo_box.item` and
   `combo_box.item_label` alone, no list view's (K862); this names what
@@ -614,8 +635,9 @@ let controls: Column<'_, Message> = column![
   rules give it), the selected tab's top corners, the indicator line of
   every tab whose `tab.indicator` states one for its own state (adwaita's
   hovered and pressed unselected tabs too, GN-78), cut from the same
-  outline, and its outward corners, the tabs `tab.item_gap`
-  apart and at least
+  outline, and its outward corners, the line between two tabs where
+  `tab.separator` states one for the states of both, the tabs
+  `tab.item_gap` apart and at least
   `tab.tab(NONE).min_size`, inside the bar's line and padding, the line
   open under the selected tab (kde-breeze: the line under the tabs, the
   first tab 1 in, K813, K814). A bar with no pages under it (`alone`) outlines
@@ -945,6 +967,13 @@ let controls: Column<'_, Message> = column![
   window's fill, so the line shows in the gaps alone.
   `widgets::pane_grid_leeway` is the leeway for the grid's `on_resize`
   where the theme states `splitter.grab_width`.
+- `widgets::pane_grid_splits` — the same with the mark in the middle of each
+  split where the theme states one (`splitter.grip`), by the split's state.
+  It takes the grid's `State` and the leeway its `on_resize` took, which
+  iced's `PaneGrid` keeps to itself; without a leeway the marks are the
+  disabled ones. The marks are drawn in a layer over the grid, so they lie
+  over a pane while it is dragged too: `PaneGrid` draws that pane in a layer
+  of its own and tells the application alone (`on_drag`) that it is dragged.
 - `widgets::match_highlighted` — a text with every occurrence of a searched
   word, in either case, on `colors.find_highlight`, the letters in their own
   colour (K71); plain where the theme states no such colour.
@@ -1140,7 +1169,9 @@ let controls: Column<'_, Message> = column![
   `QAbstractButton` it is a Tab stop and a press of any button toggles it and Space and Enter toggle
   it at the key's press, as KDE's `KCollapsibleGroupBox` was read to (not
   measured), elsewhere a left press alone and no key; ringed by `expander.header(FOCUSED)`'s focus where
-  the theme states one, else the theme's `focus_ring`.
+  the theme states one, else the theme's `focus_ring`. Where the theme states
+  a box round the arrow (`expander.arrow_button`), the arrow stands in its
+  middle, the box drawn in the header's state at its margin from the edge.
 - `widgets::own_colors_icon` / `text_icon` — an SVG icon alone, in its own
   colours or in the text colour round it.
 - From right to left (`ThemeContext::direction`) each widget of the crate is
@@ -1157,7 +1188,8 @@ let controls: Column<'_, Message> = column![
 - `widgets::Slider` (`TickSide`) — a horizontal or vertical slider whose
   groove, filled part, handle and tick marks are drawn as `slider.*` states
   them at rest, hovered (the handle while the pointer is over the handle),
-  pressed, focused and disabled, with the handle's shadow and focus ring.
+  pressed, focused and disabled, with the handle's shadow and focus ring and
+  the dot in its middle where the theme states one (`slider.thumb_dot`).
   Where the theme states `slider.interaction` `QSlider`
   (kde-breeze, K918 to K921) Tab focuses it and a press of any button too,
   the arrows move it by the single step (from right to left Left raises it,
@@ -1296,7 +1328,8 @@ let controls: Column<'_, Message> = column![
   size and `dialog.window_margin` from the window's edges; each area has its
   own padding, counted from the panel's outer edge where
   `dialog.header_footer_from_outer_edge` says so and else from its line's
-  inner edge, and `dialog.area_line` parts them while the content scrolls.
+  inner edge, and `dialog.area_line` parts them while the content scrolls;
+  `dialog.button_row`'s fill, where stated, lies under the buttons' area.
   It comes in by `dialog.entrance`, a `ScaleFade` growing from
   `dialog.entrance_scale` by its curve, and leaves the same way back over
   `dialog.exit_transition` (`Dialog::open(false)`). While it is there the
@@ -1408,6 +1441,10 @@ let controls: Column<'_, Message> = column![
   included), fill, stroke and corners as the theme states them, and its text
   colour; pad the content by the part's padding (`padding_of`) to keep it
   off the stroke.
+- `widgets::box_at_least` — any widget laid out at least as wide and as high
+  as a `min_size`, its own box grown to it: iced's `PickList` at
+  `combo_box.field(NONE).min_size` and its `ProgressBar` at
+  `progress_bar.track(NONE).min_size`, which have no setter for a least size.
 - `window_scale` / `window_scale_ruled` / `window_scale_ruled_at` / `window_scale_changes` — hand the part painter the
   window's scale, which it draws shadows on. Wrap each window's `view` in
   `window_scale`, with the scale `iced::window::scale_factor` gives times the
@@ -2149,16 +2186,41 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   a large rounded part at a high scale) its fill, shadow and line each fade
   on their own, and the fill shows under the line and through the shadow.
   No preset states an inner shadow.
-- **Strokes, corners, fills, shadows:** `Border` holds one colour and width
+- **Strokes, corners, fills, shadows:** what the crate's own widgets and
+  `part_box` paint keeps, where the window's scale is stated
+  (`window_scale`), each side of a stroke in its own width and colour round
+  the corners, two sides meeting on the line from the box's corner to the
+  inner one; a fill of one linear gradient, with plain layers under and over
+  it; and the continuous corner (`CornerCurve::Continuous`): each physical
+  pixel one colour, the same on `wgpu` and `tiny-skia`. A gradient that runs
+  neither straight across nor straight down is iced's own, whose line is as
+  long as the larger of the box's two sides seen along it where CSS's is as
+  long as both (on a square at 45 degrees half as long), its corners
+  circular. In a tree not wrapped
+  they draw the gradient's colour halfway along, the stroke as below and the
+  circular corner. Under Qt's raster rule (kde-breeze) a stroke whose fourth
+  side differs is drawn in the other three's colour by Qt's pen.
+  `[toolkit]` On iced's own widgets (`styles::*`) `Border` holds one colour,
+  one width and circular corners (iced_core 0.14.0 `src/border.rs`)
   (a per-side stroke of one width whose sides are solid, at least three of them
   one colour, is drawn uniform in that colour via `Stroke::prevailing`; any
   other, a line on one edge among them, is drawn as no line, a border 0 wide
   with the stated corners, and never fails the theme; `styles::toolbar`
   draws a stroke of one line all round, or one a per-side stroke reduces to
   so, as its container's border and no rule under the bar, and of any other
-  per-side stroke the rule under the bar is its bottom side). Continuous (squircle) corners render circular; concentric
-  radii return `Unmapped`. Layered fills use their fallback solid colour
-  (gradient-only fills return `Unmapped`). On iced's own widgets (`styles::*`)
+  per-side stroke the rule under the bar is its bottom side), and a continuous
+  corner is circular there. Concentric radii return `Unmapped` everywhere.
+  The styles of iced's button (the plain, default, primary, checked, flat and
+  toolbar's one and a segment), check box, radio button, toggler, text field,
+  text area and drop-down menu, of a segmented control's track and of
+  `iced_aw`'s menus hand iced a fill's linear gradient of up to the 8 stops
+  iced holds, which `wgpu`
+  draws with noise of its own (iced_wgpu 0.14.0
+  `src/shader/quad/gradient.wgsl`), a slanting one along iced's shorter line
+  as above; every other style gives its colour
+  halfway along. Other layered fills use their fallback solid colour, and
+  gradients that come to no one linear gradient (two of them, a radial one)
+  return `Unmapped`. On iced's own widgets
   `Shadow` supports one outset layer without spread (inset and additional
   layers are dropped), and `iced_aw`'s card has none. Borders are
   pre-composited for `wgpu`'s fill clipping; on `tiny-skia`, translucent
@@ -2241,8 +2303,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   report, since iced gives a widget's drawing no way to report (KDE's
   window shadow, K6, is drawn up to a scale of 3, its other shadows up to
   7 and beyond). An opacity other than 1 returns `Unmapped` from
-  `part_box`. A per-side line that does not reduce to one line all round
-  is drawn, by `part_box` and every widget of the crate, where its drawn
+  `part_box`. In a tree not wrapped in `window_scale` a per-side line that
+  does not reduce to one line all round is drawn, by `part_box` and every widget of the crate, where its drawn
   sides meet no rounded corner, or run on round each they meet in one width
   and one colour over an opaque fill (kde-breeze's selected tab, three
   sides and two round corners). Any other is not drawn: the fill, the
@@ -2374,7 +2436,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   of its own with a 2 px line at its foot, a fixed height with no setting,
   where KDE's line is the font's underline thickness, at least 1 px.
   `focus_ring` supports `Ring` indicators only
-  (`Fill`/`Underline` return `Unmapped`), and draws a ring one width and
+  (`Fill`/`Underline` return `Unmapped`; the heavier line under WinUI's
+  focused field is no focus mark but `input.field(FOCUSED)`'s own stroke,
+  which `widgets::TextField` and the crate's other fields draw side by side,
+  and iced's own `TextInput` as one line all round), and draws a ring one width and
   colour all round: a per-side ring stroke that `Stroke::prevailing` does not
   reduce, a line on one edge among them, is drawn all round in its widest
   painted side's width and colour, which `focus_ring_width` gives too.
@@ -2553,7 +2618,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `TabBar` draws the selected tab under the pointer as an unselected one
   (its `Hovered` status), and a tab's border all round or not at all, so
   kde-breeze's selected tab has none there; `widgets::TabBar` draws both;
-  iced's menu `Style` has one radius for both the popup and its highlighted row, and
+  `[toolkit]` iced's menu `Style` has one radius for both the popup and its
+  highlighted row (`overlay::menu::Style::border`), so `styles::menu` gives
+  the row's where the theme states it, else the menu panel's, and never the
+  popover's; `widgets::DropDown` and `widgets::ComboBox` round the two apart,
+  the panel in the popover's corners where the menu states none;
   `iced_aw` draws a menu's highlight outline only under `DrawPath::Backdrop`;
   neither iced's nor `iced_aw`'s menu style has a shortcut, a disabled
   label, a separator or a bar title's colour: the rows of `widgets::menu`
@@ -2596,8 +2665,12 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   premultiplied pixels as straight ones, and in the connector's widgets where
   no `widgets::window_scale` states the scale, under which they draw such an
   icon as an image of its pixels (`widgets::own_colors_icon` alone); and
-  minimum widths have no receiver on iced's own `PickList` or
-  `ProgressBar` (`widgets::ProgressBar` keeps the stated one).
+  iced's own `PickList` and `ProgressBar` have no setter for a least size, so
+  they keep the platform's only inside `widgets::box_at_least`
+  (`widgets::DropDown` and `widgets::ProgressBar` keep it by themselves), and
+  `[toolkit]` `iced_aw`'s `TabBar` keeps none for a tab, whose height is its
+  label's and whose `tab_width` is a fixed extent (`widgets::TabBar` keeps
+  both).
   iced's `PickList` and `ComboBox` lay their menu's rows out at an infinite
   width, so a long label runs under the arrow and out of the menu uncut, and
   paint the first and last highlighted rows over the menu's line; the

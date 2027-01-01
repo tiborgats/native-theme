@@ -40,6 +40,7 @@ use native_theme::{PartStated, PartStyle, ResolvedTheme, StatusKind, WidgetState
 
 use super::super::borders::{line_or_none, part_radii, state_line, stroke_width};
 use super::super::{Mapped, fill_of, state_fill_of, state_text_color, text_color_of, to_color};
+use super::shown::Shown;
 use super::{radius_or_iced, shadow};
 use crate::toolkit::styles::Line;
 use crate::toolkit::styles::aw::{
@@ -185,7 +186,15 @@ pub(super) fn card_source(r: &ResolvedTheme) -> Mapped<CardSource> {
 pub fn menu(
     r: &ResolvedTheme,
 ) -> Mapped<impl Fn(&Theme, Status) -> iced_aw::style::menu_bar::Style + Clone + use<>> {
-    Ok(old::menu_from(&menu_source(r)?))
+    let style = old::menu_from(&menu_source(r)?);
+    let shown = Shown::of(&r.menu.panel(WidgetState::NONE));
+    Ok(move |theme: &Theme, status| {
+        let style = style(theme, status);
+        iced_aw::style::menu_bar::Style {
+            menu_background: shown.in_place_of(style.menu_background),
+            ..style
+        }
+    })
 }
 
 /// [`MenuSource`] of the 0.8.0 model.

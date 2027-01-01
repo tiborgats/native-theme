@@ -38,7 +38,7 @@ use super::checkbox::{
     Control, IndicatorFades, ToggleLook, draw_indicator, fade_needs_window, toggle_look,
 };
 use super::drop_down::bounding::{advance, natural_width, whole_advance};
-use super::drop_down::in_panel_corners;
+use super::drop_down::{in_panel_corners, menu_panel};
 use super::mark::{MarkPaint, Turn, Written};
 use super::marked::{Marks, Place, TextLook};
 #[cfg(test)]
@@ -47,9 +47,11 @@ use super::mnemonic::mnemonic_key;
 use super::row::{Dim, menu_row_height, part_opacity, pointed};
 use super::scroll::reaches_disabled;
 use super::text_field::{state_mut, state_of};
+use crate::mapping::styles::shown::Shown;
 use crate::opacity::ink;
+use crate::paint::form::Form;
 use crate::paint::{Look, PenAt, paint_iced_shadow, paint_part, pen_drawn};
-use crate::toolkit::styles::{composite_over, flat_label, in_state};
+use crate::toolkit::styles::{composite_over, flat_label, in_state, painted};
 use crate::{Mapped, padding_of, radius_of, state_fill_of, state_text_color_of, text_color_of};
 use branches::{Branch, Build, Since, Waited, branch_place};
 use scrolled::{Scroll, ScrolledRows, Scrollers};
@@ -327,6 +329,12 @@ pub(crate) struct MenuLook {
     /// How far inside the panel's edge its line's centre lies, where the
     /// theme states it (`PartStyle::stroke_inset`).
     panel_inset: Option<f32>,
+    /// What the panel's line and corners are where iced's border has no form
+    /// for them.
+    panel_form: Form,
+    /// The panel's fill where it is a gradient, which that style's source
+    /// holds the middle colour of.
+    panel_shown: Shown,
     /// What `iced_aw`'s style reads from the theme: a menu paints its
     /// panel's fill and line as that style gives them ([`paint_panel`]).
     source: crate::toolkit::styles::aw::MenuSource,
@@ -582,6 +590,8 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
             &m.panel(WidgetState::NONE),
             "menu.panel(NONE).stroke_inset",
         )?,
+        panel_form: Form::of(&menu_panel(r)),
+        panel_shown: Shown::of(&m.panel(WidgetState::NONE)),
         source,
         submenu_offset: m.submenu_offset,
         rtl,
@@ -897,12 +907,13 @@ fn paint_panel<Renderer: iced_core::Renderer>(
         crate::toolkit::styles::aw::menu_from(&look.source)(theme, iced_aw::style::Status::Active);
     let shadows = (look.shadow.as_ref()).map_or_else(|| Arc::from([]), Look::shadows);
     let drawn = Look::of_style(
-        Some(style.menu_background),
+        Some(look.panel_shown.in_place_of(style.menu_background)),
         style.menu_border,
         shadows,
         crate::LineAlign::Inside,
     )
-    .with_inset(look.panel_inset);
+    .with_inset(look.panel_inset)
+    .with_form(&look.panel_form, painted(Some(style.menu_background)));
     let own = Some(style.menu_shadow).filter(|own| look.shadow.is_none() && own.color.a > 0.0);
     let reach = crate::paint::painted_bounds(window, &drawn);
     let reach = own.map_or(reach, |own| {

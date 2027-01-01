@@ -7,7 +7,7 @@ use iced_core::{InputMethod, clipboard, window};
 use iced_test::runtime::user_interface::{Cache, State as UiState, UserInterface};
 use iced_widget::{column, container, text};
 use native_theme::{
-    DialogEntranceStyle, MotionPreference, Preset, Theme as Model, ThemeContext, Timing,
+    DialogEntranceStyle, MotionPreference, Paint, Preset, Theme as Model, ThemeContext, Timing,
 };
 
 use super::*;
@@ -820,6 +820,68 @@ fn area_line_only_while_the_content_scrolls() -> TestResult {
         assert_eq!(lines, usize::from(scrolls), "under the header at {height}");
     }
     Ok(())
+}
+
+/// The fill the theme states for the button row (WinUI's command space) is
+/// laid over the panel's, inside its line, from where the footer begins to
+/// the panel's foot; above it, and where none is stated, the panel's shows.
+#[test]
+fn the_button_rows_fill_reaches_the_panels_foot() -> TestResult {
+    let red = native_theme::Color::rgb(1.0, 0.0, 0.0);
+    for stated in [false, true] {
+        let mut r = kde();
+        assert!(!r.dialog.button_row.stated.contains(PartStated::FILL));
+        if stated {
+            r.dialog.button_row.fill = Paint::solid(red);
+            r.dialog.button_row.stated |= PartStated::FILL;
+        }
+        let panel_fill = panel_fill(&r)?;
+        let row = if stated { [255, 0, 0] } else { panel_fill };
+        let mut stage = Stage::settled(App::new(r, Content::Box(200.0, 60.0)))?;
+        let (at, ok) = (panel(&mut stage)?, stage.bounds("ok")?);
+        // The footer begins 8 above the buttons; the panel's line is 1.
+        let (x, top, foot) = (at.center_x(), ok.y - 8.0, at.y + at.height);
+        assert_eq!(stage.px(x, top - 1.0), panel_fill, "{stated}: above it");
+        assert_eq!(stage.px(x, top), row, "{stated}: its first row");
+        assert_eq!(stage.px(x, foot - 2.0), row, "{stated}: its last row");
+        assert_ne!(stage.px(x, foot - 1.0), [255, 0, 0], "{stated}: the line");
+        assert_eq!(stage.px(at.x + 1.0, top), row, "{stated}: its first column");
+        assert_ne!(stage.px(at.x, top), [255, 0, 0], "{stated}: the line");
+        // A round corner's pixel inside the line stays clear of the fill.
+        assert_ne!(stage.px(at.x, foot - 1.0), [255, 0, 0], "{stated}");
+    }
+    Ok(())
+}
+
+/// At 1.5 a panel from 100.5 to 400.5 is drawn on the pixels 151 to 601,
+/// its line of 1 two of them: the button row and the area lines run from
+/// 153 to 599. Inset by the line as stated they began on 152, over it.
+#[test]
+fn what_lies_within_the_panels_line_starts_past_its_pixels() {
+    let panel = Rectangle {
+        x: 100.5,
+        y: 50.0,
+        width: 300.0,
+        height: 200.0,
+    };
+    let edges = |within: Rectangle, scale: f32| {
+        [
+            within.x,
+            within.y,
+            within.x + within.width,
+            within.y + within.height,
+        ]
+        .map(|edge| edge * scale)
+    };
+    let within = crate::scale::with_scale(Some(1.5), || within_line(panel, 1.0));
+    for (edge, want) in edges(within, 1.5)
+        .into_iter()
+        .zip([153.0, 77.0, 599.0, 373.0])
+    {
+        assert!((edge - want).abs() < 1e-3, "{within:?}: {edge}, not {want}");
+    }
+    let unstated = edges(within_line(panel, 1.0), 1.0);
+    assert_eq!(unstated, [101.5, 51.0, 399.5, 249.0]);
 }
 
 /// Between two device pixels, at 1.25 and 1.5, the line above the footer is

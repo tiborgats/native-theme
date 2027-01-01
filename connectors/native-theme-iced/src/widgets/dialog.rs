@@ -16,8 +16,8 @@ use iced_widget::Space;
 use native_theme::icons::IconSet;
 use native_theme::{
     DialogButtonAlign, DialogButtonRole, DialogButtonShares, DialogDefaultButton,
-    DialogInteraction, Direction, Edges, OverlayDialogPlacement, ResolvedTheme, Stroke,
-    WidgetState,
+    DialogInteraction, Direction, Edges, OverlayDialogPlacement, PartStated, PartStyle,
+    ResolvedTheme, Stroke, WidgetState,
 };
 
 use super::appear::{Appear, Comings};
@@ -29,6 +29,7 @@ use super::text_field::state_of;
 use super::text_line::TextLine;
 use crate::mapping::{line_width, padding_inside};
 use crate::opacity::{ink, with_opacity};
+use crate::paint::pixels::{whole_box, whole_length};
 use crate::paint::{Look, paint_part};
 use crate::{Mapped, Unmapped, text_color_of, to_color};
 
@@ -50,6 +51,9 @@ use stand::{Stand, Start};
 pub(crate) struct DialogLook {
     /// The panel, its text the body's colour.
     panel: Look,
+    /// The fill of the footer over the panel's, `dialog.button_row`, its
+    /// lower corners those of the panel's inside.
+    button_row: Option<Look>,
     /// What covers the window behind it (`colors.scrim`).
     scrim: Option<Color>,
     /// `dialog.area_line`: its width and colour.
@@ -270,12 +274,24 @@ impl Paddings {
     }
 }
 
+/// The box within a line `line` wide along the inside of `panel`'s edge, as
+/// the painter draws the two ([`whole_box`], [`whole_length`]).
+fn within_line(panel: Rectangle, line: f32) -> Rectangle {
+    let (panel, line) = (whole_box(panel), whole_length(line));
+    Rectangle {
+        x: panel.x + line,
+        y: panel.y + line,
+        width: panel.width - line - line,
+        height: panel.height - line - line,
+    }
+}
+
 /// The [`DialogLook`] of `r`.
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where `dialog.panel` or `dialog.area_line` states a value
-/// the painter cannot draw, and under `dialog.interaction` `QDialog` where
+/// [`Unmapped`] where `dialog.panel`, `dialog.button_row` or
+/// `dialog.area_line` states a value the painter cannot draw, and under `dialog.interaction` `QDialog` where
 /// `window.tools_area` does ([`super::main_window::tools_line`]).
 pub(crate) fn dialog_look(r: &ResolvedTheme) -> Mapped<DialogLook> {
     let d = &r.dialog;
@@ -284,8 +300,23 @@ pub(crate) fn dialog_look(r: &ResolvedTheme) -> Mapped<DialogLook> {
         None | Some(Stroke::None) => None,
         Some(_) => return Err(Unmapped("dialog.area_line")),
     };
+    let panel = Look::of(&d.panel, "dialog.panel", Some(&d.body))?;
+    let button_row = if d.button_row.stated.contains(PartStated::FILL) {
+        // The curve is the panel's, the line and the shadows its own alone.
+        let mut row = PartStyle::default();
+        row.fill = d.button_row.fill.clone();
+        row.corners = d.panel.corners;
+        row.stated = PartStated::FILL | (d.panel.stated & PartStated::CORNERS);
+        let line = line_width(&d.panel);
+        let [_, _, right, left] = panel.radii().map(|radius| (radius - line).max(0.0));
+        let row = Look::of(&row, "dialog.button_row", None)?;
+        Some(row.with_radii([0.0, 0.0, right, left]))
+    } else {
+        None
+    };
     Ok(DialogLook {
-        panel: Look::of(&d.panel, "dialog.panel", Some(&d.body))?,
+        panel,
+        button_row,
         scrim: r.colors.scrim.map(to_color),
         area_line,
         paddings: Paddings::of(r),
@@ -1112,6 +1143,27 @@ where
         ))
     }
 
+    /// Draws the panel at `panel` and the footer's fill in it.
+    fn paint_panel(&self, renderer: &mut Renderer, panel: Layout<'_>) {
+        let bounds = panel.bounds();
+        paint_part(renderer, bounds, &self.look.panel);
+        let row = self.look.button_row.as_ref().filter(|_| self.has_footer);
+        if let (Some(row), Some(footer)) = (row, panel.children().nth(2)) {
+            let has_header = self.has_title || self.has_close;
+            let [_, _, below] = self.look.paddings.laid(has_header, true);
+            let within = within_line(bounds, self.look.paddings.line);
+            let top = footer.bounds().y - below.top;
+            let inside = Rectangle {
+                y: top,
+                height: within.y + within.height - top,
+                ..within
+            };
+            if inside.width > 0.0 && inside.height > 0.0 {
+                paint_part(renderer, inside, row);
+            }
+        }
+    }
+
     /// The lines under the header and above the footer of `panel` while its
     /// content scrolls.
     fn area_lines(&self, panel: Layout<'_>) -> Vec<(Rectangle, Color)> {
@@ -1126,13 +1178,13 @@ where
         }
         let has_header = self.has_title || self.has_close;
         let [_, around, below] = self.look.paddings.laid(has_header, self.has_footer);
-        let (bounds, body) = (panel.bounds(), body.bounds());
-        let edge = self.look.paddings.line;
+        let within = within_line(panel.bounds(), self.look.paddings.line);
+        let body = body.bounds();
         let line = |y: f32| Rectangle {
-            x: bounds.x + edge,
             y,
-            width: (bounds.width - edge - edge).max(0.0),
+            width: within.width.max(0.0),
             height: width,
+            ..within
         };
         let under = has_header.then(|| line(body.y - around.top - width));
         let over = (self.has_footer).then(|| line(footer.bounds().y - below.top));
@@ -1621,10 +1673,10 @@ where
                     // where the theme states its placement (K412, K269 (3)).
                     if self.look.kirigami {
                         crate::scale::with_scene_graph(|| {
-                            paint_part(renderer, bounds, &self.look.panel);
+                            self.paint_panel(renderer, panel);
                         });
                     } else {
-                        paint_part(renderer, bounds, &self.look.panel);
+                        self.paint_panel(renderer, panel);
                     }
                     // A `QDialog`'s own paint: the line on its row 0, under
                     // its children (K950); on a rounded panel, between its

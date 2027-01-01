@@ -795,9 +795,10 @@ pub(crate) fn expander_turn(r: &ResolvedTheme, expanded: bool) -> Turn {
 }
 
 /// An expander's disclosure arrow, for the header a consumer draws in
-/// [`crate::styles::expander`]: `marks.arrow` in `expander.arrow`'s size,
-/// stroke and colour ([`mark`]), asked with `OPEN` where `expanded` and with
-/// `HOVER` where `hovered`,
+/// [`crate::styles::expander`]: `expander.arrow_shape`, `marks.arrow` where
+/// the theme states none, in `expander.arrow`'s size, stroke and colour
+/// ([`mark`]), asked with `OPEN` where `expanded` and with `HOVER` where
+/// `hovered`,
 /// turned by `expander.arrow_side` ([`Turn`]: leading, right collapsed and
 /// down expanded; trailing, down collapsed and up expanded). Its colour,
 /// where the arrow states none, is the text colour handed down, inside the
@@ -807,7 +808,7 @@ pub(crate) fn expander_turn(r: &ResolvedTheme, expanded: bool) -> Turn {
 /// no opacity, in `colors.disabled_text`. In iced's own button, which tells
 /// it no status, a stated colour stays the one at rest.
 ///
-/// Where `marks.arrow` is unstated, or [`mark`] cannot draw it, the arrow
+/// Where both are unstated, or [`mark`] cannot draw the shape, the arrow
 /// is the renderer's own chevron for the turn (the icon font's
 /// `SCROLL_RIGHT_ICON`, `SCROLL_LEFT_ICON`, `SCROLL_DOWN_ICON`,
 /// `SCROLL_UP_ICON`), at the
@@ -842,7 +843,8 @@ where
     let state = in_state(expanded, WidgetState::OPEN) | in_state(hovered, WidgetState::HOVER);
     let style = r.expander.arrow(state);
     let turn = expander_turn(r, expanded);
-    if let Some(shape) = &r.marks.arrow
+    let shape = r.expander.arrow_shape.as_ref().or(r.marks.arrow.as_ref());
+    if let Some(shape) = shape
         && let Ok(mark) = Written::of(shape, &style, turn)
     {
         return Ok(Element::new(MarkLeaf {

@@ -25,17 +25,22 @@ use super::caret_flag::{
     line_caret_flag, qt_wrap_press, visual_lines,
 };
 use super::text_field::{
-    FieldFades, TextLook, field_rings, field_state, field_status, state_mut, state_of, text_look,
+    BoxLine, FieldFades, TextLook, area_lines, field_rings, field_state, field_status, frame_look,
+    state_mut, state_of, text_look,
 };
 use crate::fade::Fades;
 use crate::focus_ring::{FocusRing, RingLook};
 use crate::opacity::ink;
+use crate::paint::paint_part;
 use crate::toolkit::styles::{InputSource, text_editor_from};
 use crate::{Mapped, RingHomes};
 
 /// iced's own text editor padding, 5 on every side (iced_widget 0.14.2
 /// `src/text_editor.rs`, `TextEditor::new`).
 const ICED_EDITOR_PADDING: f32 = 5.0;
+
+/// A style function of iced's text editor.
+type AreaStyle = Rc<dyn Fn(&Theme, Status) -> text_editor::Style>;
 
 /// A moment in iced's own blink at which it hides its caret: 750 ms after
 /// the clock's start, the middle of the hidden half of its 500 ms on, 500
@@ -698,6 +703,8 @@ where
     editor: Option<TextEditor<'a, Paint, Message, Theme, Renderer>>,
     content: &'a Content<Renderer>,
     source: Rc<InputSource>,
+    /// [`crate::styles::text_editor`]'s, the frame's.
+    style: AreaStyle,
     look: TextLook,
     enabled: bool,
     /// Whether the editor's style is asked for the disabled look: `!enabled`,
@@ -709,6 +716,9 @@ where
     selection: Rc<Cell<Option<Color>>>,
     /// The line's fades.
     fades: FieldFades,
+    /// The area's frame, drawn under iced's editor, where iced's fill and
+    /// border cannot hold it ([`area_lines`]).
+    frame: Option<Box<[BoxLine; 5]>>,
     ring: Option<RingLook>,
     key_ring: Option<RingLook>,
     /// `text_area.caret_typing`; iced's own where `None`.
@@ -760,7 +770,8 @@ where
         let selection = Rc::new(Cell::new(None));
         let fades = FieldFades::text_area(r);
         let faded = fades.faded();
-        let style = text_editor_from(&source);
+        let style: AreaStyle = Rc::new(crate::styles::text_editor(r)?);
+        let frame_style = Rc::clone(&style);
         let shown_disabled = Rc::new(Cell::new(true));
         let disabled = Rc::clone(&shown_disabled);
         let fill = Rc::clone(&selection);
@@ -859,12 +870,14 @@ where
             editor: Some(editor),
             content,
             source,
+            style: frame_style,
             look,
             enabled: false,
             shown_disabled,
             padding: Padding::new(ICED_EDITOR_PADDING),
             selection,
             fades,
+            frame: area_lines(r)?.map(Box::new),
             ring,
             key_ring,
             typing: r.text_area.caret_typing,
@@ -2017,14 +2030,21 @@ where
         let caret_color = self.look.caret.scale_alpha(opacity);
         self.selection
             .set((!state.window).then_some(self.look.unfocused_background));
-        self.fades.draw(
-            &state.fades,
-            state.shown.unwrap_or(WidgetState::DISABLED),
-            |x| {
-                let own = text_editor_from(&self.source)(theme, editor_status(x));
-                (own.background, own.border)
-            },
-        );
+        let at = state.shown.unwrap_or(WidgetState::DISABLED);
+        let own = |x| {
+            let own = (self.style)(theme, editor_status(x));
+            (own.background, own.border)
+        };
+        match &self.frame {
+            Some(lines) => {
+                let look = frame_look(&self.fades, lines, &state.fades, at, own);
+                crate::scale::with_widget(layout.bounds(), || {
+                    paint_part(renderer, layout.bounds(), &look);
+                });
+                self.fades.drawn_under();
+            }
+            None => self.fades.draw(&state.fades, at, own),
+        }
         Widget::draw(
             editor, child, renderer, theme, style, layout, cursor, viewport,
         );
