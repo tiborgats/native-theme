@@ -397,11 +397,150 @@ fn windowss_item_runs_where_the_press_began(base: &mut TestAppContext) {
         cx.debug_bounds("native-menu-panel-0").is_some(),
         "still open"
     );
+    let beside = point(px(900.), px(700.));
+    cx.simulate_mouse_move(bravo, None, Modifiers::none());
+    cx.simulate_mouse_down(bravo, MouseButton::Left, Modifiers::none());
+    redraw(cx);
+    cx.simulate_mouse_move(beside, Some(MouseButton::Left), Modifiers::none());
+    redraw(cx);
+    cx.simulate_mouse_up(beside, MouseButton::Left, Modifiers::none());
+    later(cx, 1000);
+    assert_eq!(opened.ran.get(), None, "let go beside the menu");
+    assert!(
+        cx.debug_bounds("native-menu-panel-0").is_some(),
+        "open after it"
+    );
     cx.simulate_mouse_move(bravo, None, Modifiers::none());
     cx.simulate_mouse_down(bravo, MouseButton::Left, Modifiers::none());
     redraw(cx);
     cx.simulate_mouse_up(bravo, MouseButton::Left, Modifiers::none());
     assert_eq!(opened.ran.get(), Some(BRAVO));
+}
+
+/// The fill kde-breeze light gives a menu's row under the pointer.
+fn hover_fill() -> gpui::Hsla {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    crate::fill_of(
+        &r.menu.item(native_theme::WidgetState::HOVER),
+        "menu.item(HOVER)",
+    )
+    .ok()
+    .flatten()
+    .expect("kde-breeze states it")
+}
+
+/// Whether the row at `selector` is drawn lit.
+fn is_drawn_lit(cx: &mut VisualTestContext, selector: &'static str) -> bool {
+    let row = bounds(cx, selector);
+    super::fades::filled(cx, row, hover_fill())
+}
+
+/// E53, E54: Windows' menu draws the row under the pointer lit, and its
+/// current one only once a key moved it; then both are.
+#[gpui::test]
+fn windowss_menu_lights_two_rows(base: &mut TestAppContext) {
+    let (cx, opened) = menu_window(base, |r| r.menu.interaction = Some(WINUI));
+    let drawn = |cx: &mut VisualTestContext| {
+        later(cx, 1000);
+        [
+            "native-menu-row-0-0",
+            "native-menu-row-0-2",
+            "native-menu-row-0-4",
+        ]
+        .map(|row| is_drawn_lit(cx, row))
+    };
+    assert_eq!(lit(cx, &opened).0, Some(ALPHA), "precondition");
+    assert_eq!(drawn(cx), [false; 3], "opened by no key");
+    let last = centre(bounds(cx, "native-menu-row-0-4"));
+    cx.simulate_mouse_move(last, None, Modifiers::none());
+    assert_eq!(drawn(cx), [false, false, true], "the pointer's");
+    activate_key(cx, "down");
+    assert_eq!(drawn(cx), [false, true, true], "and the keys'");
+}
+
+/// E53: Windows' menu shows its first row current where a key opened it, a
+/// context menu by Shift+F10 or a view's Menu key, a button's by Enter, and
+/// shows none where the pointer did.
+#[gpui::test]
+fn windowss_menu_shows_the_row_a_key_opened_it_on(base: &mut TestAppContext) {
+    use crate::widgets::{Button, KeyMenu, KeyMenuSlot};
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum By {
+        RightPress,
+        ShiftF10,
+        MenuKey { ends_at: bool },
+        ButtonPress,
+        ButtonEnter,
+    }
+    for (by, shows) in [
+        (By::RightPress, false),
+        (By::ShiftF10, true),
+        (By::MenuKey { ends_at: false }, true),
+        (By::MenuKey { ends_at: true }, true),
+        (By::ButtonPress, false),
+        (By::ButtonEnter, true),
+    ] {
+        let mut base = base.clone();
+        let slot = KeyMenuSlot::new();
+        let page = base.update(|cx| cx.focus_handle());
+        let (kept, focus) = (slot.clone(), page.clone());
+        let cx = window_with_resolved(
+            &mut base,
+            Preset::KdeBreeze,
+            ThemeContext::light(),
+            |r| r.menu.interaction = Some(WINUI),
+            Box::new(move |_, _| {
+                div()
+                    .child(
+                        Button::new("b")
+                            .label("B")
+                            .menu(|b| b.item(MenuItem::new("Cut"))),
+                    )
+                    .child(
+                        div()
+                            .w(px(200.))
+                            .h(px(200.))
+                            .debug_selector(|| "page".into())
+                            .track_focus(&focus)
+                            .native_context_menu(|b| b.item(MenuItem::new("Cut")))
+                            .key_menu(&kept),
+                    )
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        let at = centre(bounds(cx, "page"));
+        match by {
+            By::RightPress => {
+                cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::none());
+                cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::none());
+            }
+            By::ShiftF10 => {
+                cx.update(|window, cx| page.focus(window, cx));
+                redraw(cx);
+                cx.dispatch_action(gpui_component::menu::ShowContextMenu);
+            }
+            By::MenuKey { ends_at } => {
+                let item = None;
+                let menu = KeyMenu { at, item, ends_at };
+                assert!(cx.update(|window, cx| slot.open(menu, window, cx)));
+            }
+            By::ButtonPress => {
+                let button = point(px(6.), px(6.));
+                cx.simulate_mouse_down(button, MouseButton::Left, Modifiers::none());
+                cx.simulate_mouse_up(button, MouseButton::Left, Modifiers::none());
+            }
+            By::ButtonEnter => {
+                focus_next(cx);
+                redraw(cx);
+                activate_key(cx, "enter");
+            }
+        }
+        // The pointer away from the row.
+        cx.simulate_mouse_move(point(px(900.), px(700.)), None, Modifiers::none());
+        later(cx, 1000);
+        assert_eq!(is_drawn_lit(cx, "native-menu-row-0-0"), shows, "{by:?}");
+    }
 }
 
 /// E55: in Windows' bar Right goes to the next title's menu, round the ends;

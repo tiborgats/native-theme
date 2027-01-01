@@ -1967,7 +1967,10 @@ fn navigation(
     let opens = menu.clone();
     // The press that closes the open menu is no press to open it.
     let button = button.when(!menu.is_open(), |button| {
-        button.on_click(move |_, window, cx| opens.toggle(None, window, cx))
+        button.on_click(move |event, window, cx| {
+            let by_key = matches!(event, gpui::ClickEvent::Keyboard(_));
+            opens.toggle(None, by_key, window, cx);
+        })
     });
     let month = div()
         .flex_none()

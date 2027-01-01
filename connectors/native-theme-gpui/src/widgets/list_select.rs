@@ -99,7 +99,7 @@ pub struct RowSelection {
     waits: u64,
     /// Whether the focus went to a menu opened from the view under WinUI 3's
     /// rules, from which it comes back to the row that had it, not to the
-    /// selected one (windows.md E119).
+    /// selected one (windows.md E125).
     returns: bool,
 }
 
@@ -206,7 +206,7 @@ impl RowSelection {
     /// does, as in gpui-component's `List`. The focus coming to WinUI 3's
     /// goes to the selected row where one row is selected alone, else to the
     /// one that had it last, else to the first enabled one, with Shift+Tab
-    /// too, and selects nothing (windows.md E41, E107, E119); `holds` is
+    /// too, and selects nothing (windows.md E41, E107, E125); `holds` is
     /// whether the view has the
     /// focus, in a window in the background too, which brings none back. The
     /// letters typed are over where the focus leaves.

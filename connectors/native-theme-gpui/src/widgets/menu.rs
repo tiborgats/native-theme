@@ -4814,9 +4814,10 @@ impl KeyMenuSlot {
         };
         if menu.ends_at {
             let at = gpui::point(window.mouse_position().x, menu.at.y);
-            open_context(&state, &build, at, Opened::Pointer, window, cx);
+            open_context(&state, &build, at, (Opened::Pointer, true), window, cx);
         } else {
-            open_context(&state, &build, menu.at, Opened::KeyStart, window, cx);
+            let opened = (Opened::KeyStart, true);
+            open_context(&state, &build, menu.at, opened, window, cx);
         }
         true
     }
@@ -4963,12 +4964,13 @@ impl<E: IntoElement + 'static> IntoElement for NativeContextMenu<E> {
     }
 }
 
-/// Opens `build`'s menu at `at`, placed as `opened` says, kept in `state`.
+/// Opens `build`'s menu at `at`, placed as `opened` says, kept in `state`;
+/// `by_key` where a key opened it.
 fn open_context(
     state: &Entity<ContextState>,
     build: &Build,
     at: Point<Pixels>,
-    opened: Opened,
+    (opened, by_key): (Opened, bool),
     window: &mut Window,
     cx: &mut App,
 ) {
@@ -4977,7 +4979,7 @@ fn open_context(
             state.leaving.add(open.menu, open.place, cx);
         }
     };
-    let (menu, dismissed) = opened_for(state, build, closed, window, cx);
+    let (menu, dismissed) = opened_for(state, build, by_key, closed, window, cx);
     menu.update(cx, |menu, _| menu.pressed_open = true);
     state.update(cx, |state, cx| {
         state.menu = Some(OpenContext {
@@ -4990,18 +4992,21 @@ fn open_context(
 }
 
 /// Opens `build`'s menu for the element that keeps it in `state`, which
-/// `closed` puts among the vanishing when it closes. The state holds the
-/// menu, so what
+/// `closed` puts among the vanishing when it closes; the current row of one
+/// opened `by_key` shows under WinUI 3's rules (windows.md E53). The state
+/// holds the menu, so what
 /// hears it close holds the state weakly: an element gone with its menu open
 /// leaves neither behind.
 fn opened_for<S: 'static>(
     state: &Entity<S>,
     build: &Build,
+    by_key: bool,
     closed: fn(&mut S, &App),
     window: &mut Window,
     cx: &mut App,
 ) -> (Entity<Menu>, Subscription) {
     let menu = Menu::build(window, cx, |b| build(b));
+    menu.update(cx, |menu, _| menu.keyed = by_key);
     let held = state.downgrade();
     let dismissed = window.subscribe(&menu, cx, move |_, _: &DismissEvent, _, cx| {
         if let Some(state) = held.upgrade() {
@@ -5056,7 +5061,7 @@ impl<E: IntoElement + 'static> RenderOnce for NativeContextMenu<E> {
                         &pointer_state,
                         &by_pointer,
                         event.position,
-                        Opened::Pointer,
+                        (Opened::Pointer, false),
                         window,
                         cx,
                     );
@@ -5066,7 +5071,8 @@ impl<E: IntoElement + 'static> RenderOnce for NativeContextMenu<E> {
                 move |_: &gpui_component::menu::ShowContextMenu, window, cx| {
                     if let Some(on) = bounds.get() {
                         let at = if rtl { on.top_right() } else { on.origin };
-                        open_context(&key_state, &by_key, at, Opened::Corner, window, cx);
+                        let opened = (Opened::Corner, true);
+                        open_context(&key_state, &by_key, at, opened, window, cx);
                     }
                 },
             )
@@ -5153,9 +5159,15 @@ impl ButtonMenu {
     }
 
     /// Opens the menu, `focus` focused first where the button takes the
-    /// focus at a press; closes the one open in this frame, which a press
-    /// outside it has closed already.
-    pub(super) fn toggle(&self, focus: Option<&FocusHandle>, window: &mut Window, cx: &mut App) {
+    /// focus at a press, `by_key` where a key does; closes the one open in
+    /// this frame, which a press outside it has closed already.
+    pub(super) fn toggle(
+        &self,
+        focus: Option<&FocusHandle>,
+        by_key: bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
         if let Some(menu) = &self.open {
             menu.update(cx, |menu, cx| menu.dismiss(window, cx));
             return;
@@ -5168,7 +5180,7 @@ impl ButtonMenu {
                 state.leaving.add(menu, (), cx);
             }
         };
-        let menu = opened_for(&self.state, &self.build, closed, window, cx);
+        let menu = opened_for(&self.state, &self.build, by_key, closed, window, cx);
         self.state.update(cx, |state, cx| {
             state.menu = Some(menu);
             cx.notify();
@@ -5195,7 +5207,7 @@ impl ButtonMenu {
                 } else {
                     cx.stop_propagation();
                 }
-                by_pointer.toggle(focus.as_ref(), window, cx);
+                by_pointer.toggle(focus.as_ref(), false, window, cx);
             })
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 let key = &event.keystroke;
@@ -5203,7 +5215,7 @@ impl ButtonMenu {
                     window.prevent_default();
                     cx.stop_propagation();
                     if !event.is_held {
-                        by_key.toggle(None, window, cx);
+                        by_key.toggle(None, true, window, cx);
                     }
                 }
             })
@@ -5218,7 +5230,8 @@ impl ButtonMenu {
         let menu = self.clone();
         move |event, window, cx| {
             if !matches!(event, ClickEvent::Mouse(_)) {
-                menu.toggle(focus.as_ref(), window, cx);
+                let by_key = matches!(event, ClickEvent::Keyboard(_));
+                menu.toggle(focus.as_ref(), by_key, window, cx);
             }
         }
     }

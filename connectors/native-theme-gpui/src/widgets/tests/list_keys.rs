@@ -519,7 +519,7 @@ fn windowss_multiple_rows(base: &mut TestAppContext) {
 
 /// E40: the right button's row has the focus with a context menu open over
 /// it, which keeps the keys, left to right and right to left, and the focus
-/// comes back to that row, not to the selected one (E119).
+/// comes back to that row, not to the selected one (E125).
 #[gpui::test]
 fn windowss_right_button_under_a_menu(base: &mut TestAppContext) {
     for direction in [
