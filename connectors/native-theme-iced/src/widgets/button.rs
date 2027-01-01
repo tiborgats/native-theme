@@ -592,10 +592,15 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
             focus_line,
             align: line_align_of(&body, homes.body)?,
             inset: crate::paint::stroke_inset_of(&body, homes.body)?,
-            form: if kind == ButtonKind::Link {
-                Form::default()
-            } else {
-                Form::of(&body)
+            form: match source {
+                _ if kind == ButtonKind::Link => Form::default(),
+                Source::Button(..) if flags.contains(WidgetState::DISABLED) => {
+                    let on = flags.difference(WidgetState::DISABLED);
+                    let rest = Form::of(&source.body(r, on, WidgetState::NONE));
+                    Form::of(&body).dimmed(&rest, r.button.disabled_opacity)
+                }
+                // A tool bar's is faded whole ([`ButtonLook::body_dim`]).
+                Source::Button(..) | Source::Toolbar => Form::of(&body),
             },
             icon: MarkPaint::of(&source.icon(r, flags)),
         })
@@ -2191,5 +2196,7 @@ where
     }
 }
 
+#[cfg(test)]
+mod sides_tests;
 #[cfg(test)]
 mod tests;

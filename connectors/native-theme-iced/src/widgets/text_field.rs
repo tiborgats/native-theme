@@ -312,9 +312,10 @@ impl BoxLine {
         self.form.is_plain() && !self.ramped && self.shadows.is_empty()
     }
 
-    /// This frame, a disabled field's, its shadows at the field's `opacity`
-    /// where they are `rest`'s, the enabled one's.
+    /// This frame, a disabled field's, its line and its shadows at the
+    /// field's `opacity` where they are `rest`'s, the enabled one's.
     fn dimmed(mut self, rest: &Self, opacity: Option<f32>) -> Self {
+        self.form = self.form.dimmed(&rest.form, opacity);
         if let Some(opacity) = opacity.filter(|o| o.is_finite() && *o < 1.0)
             && self.shadows == rest.shadows
         {

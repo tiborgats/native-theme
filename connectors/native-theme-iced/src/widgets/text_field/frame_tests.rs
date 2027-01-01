@@ -77,6 +77,56 @@ fn a_fields_heavier_bottom_line_is_drawn() -> TestResult {
     Ok(())
 }
 
+/// The bottom line of its own of a disabled field, which the theme states
+/// no other line for, fades with the field. It was drawn at full strength.
+#[test]
+fn a_disabled_fields_sides_fade_with_it() -> TestResult {
+    let side = |width, color| StrokeSide {
+        width,
+        paint: Paint::Solid(color),
+    };
+    let blue = native_theme::Color::new(0.0, 0.0, 1.0, 1.0);
+    let thin = side(1.0, native_theme::Color::new(0.0, 1.0, 0.0, 1.0));
+    let stroke = Stroke::sides(
+        thin.clone(),
+        thin.clone(),
+        side(2.0, blue),
+        thin,
+        StrokeAlign::Inside,
+    );
+    let white = Paint::Solid(native_theme::Color::WHITE);
+    let part = PartPatch::new().fill(white).stroke(stroke);
+    let mut r = patched(&InputRule::new().field(part));
+    r.input.disabled_opacity = Some(0.5);
+    let field: TextField<'_, (), iced::Renderer> = TextField::new(&r, "", "")?;
+    let bounds = Rectangle::new(Point::new(10.0, 10.0), Size::new(150.0, 30.0));
+    let foot = |state: WidgetState| {
+        let look = box_look(
+            &field.style,
+            &field.fades,
+            &field.aligns,
+            &Theme::Light,
+            &Fades::default(),
+            state,
+        );
+        let mut recorder = crate::paint::tests::Recorder::default();
+        crate::scale::with_scale(Some(1.0), || paint_part(&mut recorder, bounds, &look));
+        let at = Point::new(85.5, 39.5);
+        (recorder.0.iter())
+            .rev()
+            .find(|(quad, _)| quad.bounds.contains(at))
+            .and_then(|(_, fill)| match fill {
+                Background::Color(color) => Some(color.a),
+                Background::Gradient(_) => None,
+            })
+            .ok_or("no line")
+    };
+    assert_eq!(foot(WidgetState::NONE)?, 1.0);
+    let off = foot(WidgetState::DISABLED)?;
+    assert!((off - 0.5).abs() < 1.0 / 255.0, "{off}");
+    Ok(())
+}
+
 /// A field's and an area's gradient runs from its first colour at the top
 /// to its last at the foot. Both were filled in the colour halfway along.
 #[test]

@@ -22,7 +22,7 @@ use crate::opacity::ink;
 use crate::paint::form::Form;
 use crate::paint::{Look, paint_part};
 use crate::toolkit::styles::{SegmentPosition, painted};
-use crate::{LineAlign, Mapped, RingHomes, part_ring_look, text_color_of};
+use crate::{LineAlign, Mapped, RingHomes, part_ring_look, text_color_of, to_color};
 
 mod lines;
 mod parts;
@@ -405,8 +405,8 @@ pub struct Segmented<'a, Message, Renderer> {
 struct Today<'a> {
     track: [BoxStyle<'a>; 2],
     /// What the track's line and corners are where iced's border has no
-    /// form for them.
-    form: Form,
+    /// form for them, enabled and disabled.
+    forms: [Form; 2],
     parts: Parts,
     segments: Vec<SegmentStyle<'a>>,
 }
@@ -446,12 +446,15 @@ where
                         .map(|style| Box::new(style) as SegmentStyle<'a>)
                 })
                 .collect::<Mapped<Vec<_>>>()?;
+            let form = Form::of(&r.segmented_control.track(WidgetState::NONE));
+            let window = r.colors.window.background.map(to_color);
+            let off = (form.clone()).dimmed_over(window, r.segmented_control.disabled_opacity);
             Some(Today {
                 track: [
                     boxed(crate::styles::segmented_control(r, false)?),
                     boxed(crate::styles::segmented_control(r, true)?),
                 ],
-                form: Form::of(&r.segmented_control.track(WidgetState::NONE)),
+                forms: [form, off],
                 parts: Parts::of(r)?,
                 segments,
             })
@@ -968,9 +971,11 @@ where
                 }
             }
             (None, Some(today)) => {
-                if let Some(track) = today.track.get(disabled) {
+                if let Some((track, form)) =
+                    (today.track.get(disabled)).zip(today.forms.get(disabled))
+                {
                     let shadows = today.parts.track_shadows(!self.enabled);
-                    let look = track_look(&track(theme), shadows, &today.form);
+                    let look = track_look(&track(theme), shadows, form);
                     crate::scale::with_widget(layout.bounds(), || {
                         paint_part(renderer, layout.bounds(), &look);
                     });

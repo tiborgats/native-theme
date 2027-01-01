@@ -753,6 +753,69 @@ fn todays_track_keeps_its_gradient() -> TestResult {
     Ok(())
 }
 
+/// The bottom line of its own of today's track fades over the window with a
+/// disabled control, as its fill does. It was drawn at full strength where
+/// it is wider than the others, and in their colour where it is not.
+#[test]
+fn todays_disabled_track_fades_its_sides() -> TestResult {
+    use crate::toolkit::styles::faded_as_one;
+    use native_theme::{
+        Paint, PartPatch, SegmentedControlRule, StrokeAlign, StrokeSide, ThemePatch,
+    };
+    let blue = native_theme::Color::new(0.0, 0.0, 1.0, 1.0);
+    let side = |width, color| StrokeSide {
+        width,
+        paint: Paint::Solid(color),
+    };
+    let thin = side(1.0, native_theme::Color::new(0.0, 1.0, 0.0, 1.0));
+    for bottom in [2.0, 1.0] {
+        let stroke = Stroke::sides(
+            thin.clone(),
+            thin.clone(),
+            side(bottom, blue),
+            thin.clone(),
+            StrokeAlign::Inside,
+        );
+        let track = PartPatch::new()
+            .fill(Paint::Solid(native_theme::Color::WHITE))
+            .stroke(stroke);
+        let patch = ThemePatch::new().segmented_control(SegmentedControlRule::new().track(track));
+        let mut r = native_theme::Theme::preset(Preset::Adwaita)
+            .with_patch(patch)
+            .resolve(&ThemeContext::light());
+        r.segmented_control.disabled_opacity = Some(0.5);
+        let window = r
+            .colors
+            .window
+            .background
+            .map(to_color)
+            .ok_or("no window")?;
+        let form = Form::of(&r.segmented_control.track(WidgetState::NONE))
+            .dimmed_over(Some(window), Some(0.5));
+        let style = crate::styles::segmented_control(&r, true)?(&iced_core::Theme::Light);
+        let look = track_look(&style, Arc::from([]), &form);
+        let bounds = Rectangle::new(Point::new(10.0, 10.0), Size::new(80.0, 30.0));
+        let mut recorder = crate::paint::tests::Recorder::default();
+        crate::scale::with_scale(Some(1.0), || paint_part(&mut recorder, bounds, &look));
+        let want = faded_as_one(window, window, to_color(blue), 0.5);
+        let at = Point::new(50.5, 39.5);
+        let foot = (recorder.0.iter())
+            .rev()
+            .find(|(quad, _)| quad.bounds.contains(at))
+            .and_then(|(_, fill)| match fill {
+                iced_core::Background::Color(color) => Some(*color),
+                iced_core::Background::Gradient(_) => None,
+            })
+            .ok_or("no line")?;
+        let apart = [foot.r - want.r, foot.g - want.g, foot.b - want.b];
+        assert!(
+            apart.iter().all(|d| d.abs() < 1.0 / 255.0) && foot.a == 1.0,
+            "{bottom}: {foot:?}, not {want:?}"
+        );
+    }
+    Ok(())
+}
+
 /// Today's track draws every shadow layer of `segmented_control.track` as
 /// stated, of which iced's `Shadow` holds the first outer one without its
 /// spread: under every preset, light and dark, and under adwaita given an

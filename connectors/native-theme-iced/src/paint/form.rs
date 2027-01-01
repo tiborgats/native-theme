@@ -5,6 +5,8 @@
 //! and on `tiny-skia`; where it is not, as their stand-ins: the gradient's
 //! middle colour, the line [`Stroke::prevailing`] gives, the circular corner.
 
+use std::sync::Arc;
+
 use iced_core::{Border, Color, Rectangle};
 use native_theme::{CornerCurve, PartStated, PartStyle, ShadowLayer, Stroke};
 
@@ -13,12 +15,13 @@ use super::{
     Lines, Look, band, cut_cells, grown, laid_over, lines, mix_lines, on_device, on_item, physical,
     quad, rgba, shadows_on, sides_of, under_line,
 };
-use crate::Mapped;
+use crate::mapping::fill_color;
 use crate::mapping::ramp::Ramp;
 use crate::opacity::ink;
 use crate::scale::device_scale;
 use crate::shadow::{self, Cells, Formed, Over, Shade, Shape};
-use crate::toolkit::styles::{Line, faded_as_one};
+use crate::toolkit::styles::{Line, composite_over, faded, faded_as_one};
+use crate::{LineAlign, Mapped};
 
 /// The form of a part's line and corners ([`Form::of`]), for a look a style
 /// function gives, whose border holds neither.
@@ -32,6 +35,66 @@ pub(crate) struct Form {
     stand_in: Option<(Line, f32)>,
     /// Whether the corners follow the continuous curve.
     continuous: bool,
+    /// The fill as stated; `None` where the part states none.
+    fill: Option<Color>,
+    /// How the style function fades it, a disabled part's.
+    dim: Option<Dimmed>,
+}
+
+/// How a style function fades a disabled part.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Dimmed {
+    opacity: f32,
+    /// Whether the line is the one at rest, which fades; another is drawn
+    /// as stated.
+    line: bool,
+    /// The colour under the widget where the style fades it as one over
+    /// that; `None` where it lets the ground through.
+    ground: Option<Color>,
+}
+
+impl Dimmed {
+    /// A `side` of the line as the style fades it on a part it fills in
+    /// `fill`, the fill as stated or faded with the line: with a faded
+    /// fill, the two as one (`old::disabled_border`), the fill ending at
+    /// the line's inner edge as it does under iced's border.
+    fn side(&self, side: Line, fill: Color, as_stated: bool) -> Line {
+        let opacity = self.opacity;
+        if let Some(ground) = self.ground {
+            let opaque = Color {
+                a: 1.0,
+                ..side.color
+            };
+            let color = Color {
+                a: side.color.a,
+                ..faded_as_one(ground, ground, opaque, opacity)
+            };
+            return Line { color, ..side };
+        }
+        if as_stated || opacity <= 0.0 {
+            return Line {
+                color: faded(side.color, opacity),
+                ..side
+            };
+        }
+        let whole = Color {
+            a: (fill.a / opacity).min(1.0),
+            ..fill
+        };
+        Line {
+            color: faded(side.over(whole), opacity),
+            align: LineAlign::Outside,
+            ..side
+        }
+    }
+}
+
+/// Whether `a` and `b` are one colour to the nearest step of 255 a pixel
+/// holds.
+fn same(a: Color, b: Color) -> bool {
+    [a.r - b.r, a.g - b.g, a.b - b.b, a.a - b.a]
+        .iter()
+        .all(|apart| apart.abs() < 0.5 / 255.0)
 }
 
 impl Form {
@@ -58,7 +121,83 @@ impl Form {
             sides,
             stand_in,
             continuous: is_continuous(part),
+            fill: fill_color(part),
+            dim: None,
         }
+    }
+
+    /// This form, a disabled part's, as the style functions of iced's
+    /// button and fields fade it by `opacity`: its line where it is
+    /// `rest`'s, the enabled part's.
+    pub(crate) fn dimmed(self, rest: &Self, opacity: Option<f32>) -> Self {
+        let line = self.sides == rest.sides && self.stand_in == rest.stand_in;
+        self.dimmed_by(opacity, line, None)
+    }
+
+    /// This form faded by `opacity` as one with its part over `ground`, as
+    /// the segmented control's style fades its track.
+    pub(crate) fn dimmed_over(self, ground: Option<Color>, opacity: Option<f32>) -> Self {
+        match ground {
+            Some(_) => self.dimmed_by(opacity, true, ground),
+            None => self,
+        }
+    }
+
+    fn dimmed_by(self, opacity: Option<f32>, line: bool, ground: Option<Color>) -> Self {
+        let opacity = opacity.filter(|opacity| opacity.is_finite() && *opacity < 1.0);
+        Self {
+            dim: opacity.map(|opacity| Dimmed {
+                opacity,
+                line,
+                ground,
+            }),
+            ..self
+        }
+    }
+
+    /// The line as stated, each side as the style fades it on a part it
+    /// fills in `fill`.
+    fn sides_on(&self, fill: Color) -> Option<Lines> {
+        let sides = self.sides.clone()?;
+        let Some(dim) = self.dim.filter(|dim| dim.line) else {
+            return Some(sides);
+        };
+        let as_stated = self.fill == Some(fill);
+        let (widths, colors, align) = sides_of(&sides);
+        let side = |color: Color| {
+            let side = Line {
+                color,
+                align,
+                drawn: true,
+            };
+            dim.side(side, fill, as_stated)
+        };
+        let laid = side(Color::BLACK).align;
+        Some(Lines::Sides {
+            widths,
+            colors: colors.map(|color| color.map(|color| side(color).color)),
+            align: laid,
+        })
+    }
+
+    /// Whether iced's border, of `width` in `color` on a part its style
+    /// fills in `fill`, is the line that stands for the sides, as stated or
+    /// faded.
+    fn stands_for(
+        &self,
+        (line, stated): (Line, f32),
+        (width, color): (f32, Color),
+        fill: Color,
+    ) -> bool {
+        let over = |color: Color| match self.dim.and_then(|dim| dim.ground) {
+            Some(ground) => composite_over(color, ground),
+            None => color,
+        };
+        let drawn = |line: Line| same(over(line.over(fill)), over(color));
+        line.width(stated) == width
+            && (drawn(line)
+                || (self.dim)
+                    .is_some_and(|dim| drawn(dim.side(line, fill, self.fill == Some(fill)))))
     }
 
     /// Whether iced's border holds it: one line all round, or none, and
@@ -98,18 +237,18 @@ impl Look {
     /// This look, a style function's answer, in the `form` of the part it is
     /// drawn for: its sides where the style's line is the one `form` has
     /// iced's border draw for them, over `fill`, the colour the style
-    /// composited it over; another line, a class's or a faded one, stays the
-    /// style's own.
+    /// composited it over, each faded as the style fades a disabled part's
+    /// line; another line, a class's, stays the style's own.
     pub(crate) fn with_form(self, form: &Form, fill: Color) -> Self {
-        let own = match (&form.stand_in, &self.line) {
-            (Some((line, stated)), Some(Lines::Uniform { width, color, .. })) => {
-                line.width(*stated) == *width && line.over(fill) == *color
+        let own = match (form.stand_in, &self.line) {
+            (Some(line), Some(Lines::Uniform { width, color, .. })) => {
+                form.stands_for(line, (*width, *color), fill)
             }
             (None, None) => true,
             _ => false,
         };
         Self {
-            sides: form.sides.clone().filter(|_| own),
+            sides: form.sides_on(fill).filter(|_| own),
             continuous: form.continuous,
             ..self
         }
