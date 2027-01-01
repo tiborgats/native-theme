@@ -15005,11 +15005,15 @@ fn a_tab_dragged_past_another_takes_its_place(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_middle_click_closes_a_dock_tab_and_the_button_opens_it_again(cx: &mut TestAppContext) {
     use crate::demo::dock_kit::{CENTRE_PANELS, DOCK_RESTORE};
+    use gpui_component::dock::DockPlacement;
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     show(&mut cx, &showcase, Page::Layout);
     draw(&mut cx);
-    let centre =
-        |cx: &mut VisualTestContext| read(cx, &showcase, |this, cx| this.dock_kit.centre_names(cx));
+    let centre = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            this.dock_kit.names(DockPlacement::Center, cx)
+        })
+    };
     assert_eq!(centre(&mut cx), CENTRE_PANELS, "at the start");
     let third = bounds_of(&mut cx, "dock-tab-2").center();
     let none = Modifiers::default();
@@ -15027,6 +15031,55 @@ fn a_middle_click_closes_a_dock_tab_and_the_button_opens_it_again(cx: &mut TestA
     );
     click(&mut cx, DOCK_RESTORE);
     assert_eq!(centre(&mut cx), CENTRE_PANELS, "after {DOCK_RESTORE}");
+}
+
+/// A panel dragged from the centre into the bottom dock, and one dragged the
+/// other way, are each back in the region they started in, and there alone,
+/// after the button above the Layout page's DockArea. A button that fills
+/// the centre alone leaves the first in both and loses the second.
+#[gpui::test]
+fn the_button_puts_panels_dragged_between_regions_back_once(cx: &mut TestAppContext) {
+    use crate::demo::dock_kit::{
+        BOTTOM_PANELS, CENTRE_PANELS, DOCK_RESTORE, LEFT_PANEL, RIGHT_PANEL,
+    };
+    use gpui_component::dock::DockPlacement::{Bottom, Center, Left, Right};
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Layout);
+    draw(&mut cx);
+    let panels = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            [Center, Left, Right, Bottom].map(|region| this.dock_kit.names(region, cx))
+        })
+    };
+    let start = [
+        CENTRE_PANELS.to_vec(),
+        vec![LEFT_PANEL],
+        vec![RIGHT_PANEL],
+        BOTTOM_PANELS.to_vec(),
+    ];
+    assert_eq!(panels(&mut cx), start, "at the start");
+    cx.update(|window, cx| {
+        showcase.update(cx, |this, cx| {
+            this.dock_kit
+                .move_panel("Colours", [Center, Bottom], window, cx);
+            this.dock_kit
+                .move_panel("Terminal", [Bottom, Center], window, cx);
+        });
+    });
+    cx.run_until_parked();
+    draw(&mut cx);
+    let [centre, .., bottom] = panels(&mut cx);
+    assert!(
+        centre.contains(&"Terminal") && !centre.contains(&"Colours"),
+        "the centre after the drags: {centre:?}"
+    );
+    assert_eq!(
+        bottom,
+        ["Problems", "Colours"],
+        "the bottom dock after the drags"
+    );
+    click(&mut cx, DOCK_RESTORE);
+    assert_eq!(panels(&mut cx), start, "after {DOCK_RESTORE}");
 }
 
 /// The two switches above the Layout page's DockArea reach the area: one
