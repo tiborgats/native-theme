@@ -35,8 +35,9 @@ use crate::{fade, focus_line, keys, layers, look, marks, reads, scope, text};
 /// Where the theme states how the box changes between its states (`checkbox.indicator`'s
 /// transition or fades, `checked_fill_alpha`, `hover_line_over`), egui's box is made transparent
 /// too and the box painted here, in the passes [`FlagFades::indicator_passes`] gives: the mark is
-/// drawn along and fades in as the box is checked, the half-checked squares stand at the change's
-/// end, and an unchecked box has no mark while its fill leaves.
+/// drawn along and fades in as the box is checked, the half-checked squares standing at the
+/// change's end, where the theme states `checkbox.check_reveal` `DrawnAlong`, and is whole at
+/// once elsewhere; an unchecked box has no mark while its fill leaves.
 ///
 /// Where `checkbox.container` states a padding or a least size, the box and the label stand in
 /// it, as high as the label's stated line and the padding at least, the box a whole number of
@@ -497,7 +498,9 @@ fn add_box(
         layers::paint_outer(ui, &now, casting);
         drawn.paint(ui.painter(), outline, &now, look);
         layers::paint_inner(ui, &now, casting);
-        on_its_way = drawn.check;
+        // a mark with no stated reveal is whole at once, as egui's own is
+        on_its_way =
+            (drawn.check).filter(|_| checkbox.check_reveal == Some(MarkReveal::DrawnAlong));
     }
     let mut pen = style.check_stroke;
     if let Some(c) = on_its_way {
@@ -511,9 +514,8 @@ fn add_box(
         // where the theme states `checkbox.check_reveal` `DrawnAlong`, a line mark is drawn
         // along by `c` pens of its length as it fades in, so the pen of 2 draws it whole by
         // half-way (kde-more.md K178: at 67 ms the whole mark at 0.50, at 50 ms 0.30 up to x 8);
-        // one of boxes stands at the end only (K178); elsewhere the whole mark fades in
-        let along = checkbox.check_reveal == Some(MarkReveal::DrawnAlong);
-        let mark = match on_its_way.filter(|_| along) {
+        // one of boxes stands at the end only (K178)
+        let mark = match on_its_way {
             None => Some(mark.clone()),
             Some(c) => marks::along(mark, (c * pen.width).min(1.0)),
         };
