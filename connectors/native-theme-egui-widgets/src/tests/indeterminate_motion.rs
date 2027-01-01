@@ -1,6 +1,6 @@
-//! The busy progress bar whose fill moves as the theme states (`progress_bar.busy_motion`):
-//! GNOME's block (gnome-black-box.md GN-84.17), macOS 26's growing fill (MAC-49.1) and Windows'
-//! two segments (windows.md E69).
+//! The busy progress bar whose fill moves as the theme states
+//! (`progress_bar.indeterminate_motion`): GNOME's block (gnome-black-box.md GN-84.17), macOS 26's
+//! growing fill (MAC-49.1) and Windows' two segments (windows.md E69).
 
 use super::busy::repaint_delay;
 use super::pixels::Picture;
@@ -19,9 +19,10 @@ const BLUE: egui::Color32 = egui::Color32::BLUE;
 const COLOURS: &str = "[[widgets.progress_bar.rules]]\nstates = []\n\
     fill.fill = \"#ff0000\"\ntrack.fill = \"#0000ff\"\n";
 
-const SLIDE: &str = "indeterminate_period_ms = 3100\nbusy_motion = { slide = { length = 0.2 } }\n";
-const GROW: &str = "indeterminate_period_ms = 1900\nbusy_motion = \"grow_shrink\"\n";
-const SEGMENTS: &str = "indeterminate_period_ms = 2000\nbusy_motion = { segments = [\
+const SLIDE: &str =
+    "indeterminate_period_ms = 3100\nindeterminate_motion = { slide = { length = 0.2 } }\n";
+const GROW: &str = "indeterminate_period_ms = 1900\nindeterminate_motion = \"grow_shrink\"\n";
+const SEGMENTS: &str = "indeterminate_period_ms = 2000\nindeterminate_motion = { segments = [\
     { length = 0.4, from = -0.4, to = 1.2, start_ms = 0, end_ms = 1500, \
     timing = { cubic_bezier = [0.4, 0.0, 0.6, 1.0] } }, \
     { length = 0.6, from = -0.9, to = 0.996, start_ms = 750, end_ms = 2000, \
@@ -131,7 +132,7 @@ fn segments_lie_on_a_groove_only_where_it_has_a_fill() -> TestResult {
 /// its corners 1 round at most.
 #[test]
 fn a_short_piece_stays_in_the_bars_round_end() -> TestResult {
-    let segment = "indeterminate_period_ms = 1000\nbusy_motion = { segments = [\
+    let segment = "indeterminate_period_ms = 1000\nindeterminate_motion = { segments = [\
         { length = 0.5, from = -0.5, to = 1.0, start_ms = 0, end_ms = 1000, \
         timing = \"linear\" }] }\n";
     for (motion, time, at_start) in [
@@ -169,7 +170,7 @@ fn a_short_piece_stays_in_the_bars_round_end() -> TestResult {
 /// starts, not before. Without the code a frame is asked for at once, again and again.
 #[test]
 fn a_bar_between_two_segments_sleeps_until_the_next() -> TestResult {
-    let motion = "indeterminate_period_ms = 2000\nbusy_motion = { segments = [\
+    let motion = "indeterminate_period_ms = 2000\nindeterminate_motion = { segments = [\
         { length = 0.5, from = 0.0, to = 0.5, start_ms = 0, end_ms = 500, timing = \"linear\" }, \
         { length = 0.5, from = 0.0, to = 0.5, start_ms = 1000, end_ms = 1500, \
         timing = \"linear\" }] }\n";
@@ -198,7 +199,7 @@ fn a_bar_between_two_segments_sleeps_until_the_next() -> TestResult {
 fn the_fill_stands_still_as_the_stripes_do() -> TestResult {
     let ignores = format!("{SLIDE}indeterminate_ignores_motion = true\n");
     let heeds = format!("{SLIDE}indeterminate_ignores_motion = false\n");
-    let no_time = "indeterminate_period_ms = 0\nbusy_motion = \"grow_shrink\"\n";
+    let no_time = "indeterminate_period_ms = 0\nindeterminate_motion = \"grow_shrink\"\n";
     for (motion, preference, moves) in [
         (heeds.as_str(), MotionPreference::Full, true),
         (heeds.as_str(), MotionPreference::Reduced, false),
@@ -227,14 +228,14 @@ fn the_fill_stands_still_as_the_stripes_do() -> TestResult {
 /// states none; a motion that can be drawn is not noted. Without the code nothing says so.
 #[test]
 fn a_motion_that_cannot_be_drawn_is_noted() -> TestResult {
-    let home = Note::unmapped("progress_bar.busy_motion");
+    let home = Note::unmapped("progress_bar.indeterminate_motion");
     let notes = |theme: &NtTheme| {
         let mut notes = Vec::new();
         crate::progress_bar::noted(&light(theme), &mut notes);
         notes
     };
     let plain = theme("").with_transform(|r| r.progress_bar.indeterminate_period_ms = None);
-    let timeless = theme("busy_motion = \"grow_shrink\"\n")
+    let timeless = theme("indeterminate_motion = \"grow_shrink\"\n")
         .with_transform(|r| r.progress_bar.indeterminate_period_ms = None);
     assert_eq!(notes(&timeless), vec![home]);
     for motion in [SLIDE, GROW, SEGMENTS] {

@@ -6072,15 +6072,15 @@ verdict  = "unmappable"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: ProgressBar (docs/archive/todo_egui-widgets-spec.md §4.9)"
 
-["progress_bar.busy_motion"]
+["progress_bar.indeterminate_motion"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2 has no busy bar; how the busy bar's fill moves from the bar's leading edge: a block, a fill that grows and shrinks, or segments (ProgressBarWidget::busy_spans), in place of the stripes; one that cannot be drawn is noted (fills_unmapped)"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no busy bar; how the busy bar's fill moves from the bar's leading edge: a block, a fill that grows and shrinks, or segments (ProgressBarWidget::indeterminate_spans), in place of the stripes; one that cannot be drawn is noted (fills_unmapped)"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: ProgressBar::busy (progress_bar/moving); egui's pulses its fill and turns an arc"
 
 ["progress_bar.indeterminate_period_ms"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2 has no busy bar; the time one pair of the busy bar's bands takes to pass (K56: 800), and one cycle of progress_bar.busy_motion; unstated, the bands stand still; 0 stands still and is noted (fills_unmapped)"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no busy bar; the time one pair of the busy bar's bands takes to pass (K56: 800), and one cycle of progress_bar.indeterminate_motion; unstated, the bands stand still; 0 stands still and is noted (fills_unmapped)"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: ProgressBar::busy (the 0.8.3 spec's E21); egui's busy animation has its own clock (time.cos())"
 
