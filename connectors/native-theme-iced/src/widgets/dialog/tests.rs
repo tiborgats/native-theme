@@ -13,6 +13,8 @@ use crate::widgets::drop_down::tests::{held_key, key_event, not_static_noto_sans
 use crate::widgets::text_field::tests::{TestResult, assert_between, kde, renderer};
 use crate::widgets::{ButtonKind, DropDown, TextArea, TextField};
 
+mod areas;
+
 type View<'a> = Element<'a, Msg, Theme, iced::Renderer>;
 
 #[derive(Clone, Debug, PartialEq)]

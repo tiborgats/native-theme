@@ -176,12 +176,13 @@ struct Paddings {
     /// The panel's own with its line, and the line.
     panel: Padding,
     line: f32,
-    /// The header's and the footer's, where the theme states both: each
-    /// from the panel's outer edge, its line inside it, as Kirigami lays
-    /// them (kde-more.md K255: the close button's box 8 from the outer top
-    /// and right, the header 8 + 34 + 9 = 51 high; the footer 50 high, its
-    /// buttons' boxes 8 above the outer bottom and 8 in from the outer
-    /// right edge).
+    /// The header's and the footer's, where the theme states both, each
+    /// from the panel's outer edge. Where the theme counts them from there
+    /// (`dialog.header_footer_from_outer_edge`, Kirigami: kde-more.md K255:
+    /// the close button's box 8 from the outer top and right, the header
+    /// 8 + 34 + 9 = 51 high; the footer 50 high, its buttons' boxes 8 above
+    /// the outer bottom and 8 in from the outer right edge) as stated, else
+    /// with the panel's line on the sides that lie on it.
     ends: Option<(Padding, Padding)>,
     /// The room between two of the three where one padding goes round all:
     /// `layout.widget_gap`.
@@ -197,17 +198,23 @@ impl Paddings {
         let d = &r.dialog;
         let line = line_width(&d.panel);
         let rtl = r.context.direction == Direction::Rtl;
-        let inside = |own: &Edges| {
+        // The line counts at the sides and at the area's outer end.
+        let past = if d.header_footer_from_outer_edge == Some(true) {
+            0.0
+        } else {
+            line
+        };
+        let inside = |own: &Edges, above: f32, below: f32| {
             let (left, right) = if rtl {
                 (own.right, own.left)
             } else {
                 (own.left, own.right)
             };
             Padding {
-                top: own.top,
-                right,
-                bottom: own.bottom,
-                left,
+                top: own.top + above,
+                right: right + past,
+                bottom: own.bottom + below,
+                left: left + past,
             }
         };
         Self {
@@ -215,7 +222,7 @@ impl Paddings {
             line,
             ends: (d.header_padding.as_ref())
                 .zip(d.footer_padding.as_ref())
-                .map(|(header, footer)| (inside(header), inside(footer))),
+                .map(|(header, footer)| (inside(header, past, 0.0), inside(footer, 0.0, past))),
             gap: r.layout.widget_gap.unwrap_or_default(),
             title_close: d
                 .title_close_gap
@@ -338,7 +345,9 @@ pub fn dialog_button_icon(r: &ResolvedTheme, accept: bool) -> Mapped<Option<svg:
 /// A dialog over `base`, the window it belongs to: the window dimmed by
 /// `colors.scrim`, over it `dialog.panel` in the middle with a title, the
 /// content, which scrolls where it has no room, and a row of buttons.
-/// The panel stands half the room it leaves in from each edge; where the
+/// The panel stands half the room it leaves in from each edge, where the
+/// theme states `dialog.placement` `Centered` and where it states no place,
+/// as iced has no dialog and so no place of its own; where the
 /// theme states Kirigami's placement (`layout.overlay_dialog_placement`,
 /// kde-breeze's) in whole pixels, the half rounded up, in the window's
 /// overlay as KDE holds it below scale 1, its fill on the device pixels Qt
