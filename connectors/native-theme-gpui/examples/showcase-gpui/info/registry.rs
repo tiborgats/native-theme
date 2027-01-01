@@ -177,6 +177,10 @@ pub struct InfoRegistry {
     /// not where its parent stretches it. The tests read it.
     #[cfg(test)]
     pub widget_bounds: HashMap<ElementId, Bounds<Pixels>>,
+    /// The info each target was last laid out with
+    /// ([`InfoRegistry::targets_drawn`]).
+    #[cfg(test)]
+    infos: HashMap<ElementId, Rc<WidgetInfo>>,
 }
 
 /// The targets whose widget's own box a test measures
@@ -235,6 +239,23 @@ impl InfoRegistry {
     #[cfg(feature = "widgets")]
     pub fn record_frame(&mut self, id: &'static str, bounds: Bounds<Pixels>) {
         self.framed.insert(id, bounds);
+    }
+    /// Every target the last frame drew, where it was last laid out and the
+    /// info it was laid out with, in the order of their ids: every info of a
+    /// page at once, where `shown` has one and wants the pointer on it.
+    #[cfg(test)]
+    pub fn targets_drawn(&self) -> Vec<(String, Bounds<Pixels>, Rc<WidgetInfo>)> {
+        let mut targets: Vec<_> = self
+            .bounds
+            .iter()
+            .filter(|(_, record)| record.drawn())
+            .filter_map(|(id, record)| {
+                let info = self.infos.get(id)?;
+                Some((id.to_string(), record.bounds, info.clone()))
+            })
+            .collect();
+        targets.sort_by(|a, b| a.0.cmp(&b.0));
+        targets
     }
     /// Every element of the list the last frame drew, and where: where it
     /// last recorded, which inside a scroll area GPUI Fast composites is
@@ -333,6 +354,7 @@ impl InfoRegistry {
             if self.recorded_twice(previous, &presence, || Twice::Target(id.to_string())) {
                 self.drawn_twice.insert(id.to_string());
             }
+            self.infos.insert(id.clone(), info.clone());
         }
         self.bounds.insert(
             id,
