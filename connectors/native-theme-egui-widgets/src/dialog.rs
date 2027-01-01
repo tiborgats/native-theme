@@ -48,7 +48,8 @@ use width::{Needs, Width};
 /// panel's outer edge, the panel's line inside them on their end and sides, where
 /// `dialog.header_footer_from_outer_edge` is `Some(true)`, as Kirigami lays them (kde-more.md
 /// K255), else from the line's inner edge,
-/// the body `dialog.panel`'s, whose lower side is not applied above a footer; else one
+/// the body `dialog.panel`'s, its lower side above the footer's upper one, and without a title
+/// or a footer at least that area's outer side there (`DialogWidget::content_padding`); else one
 /// `dialog.panel` padding goes round the whole. The title is in `dialog.title`, cut off with an
 /// ellipsis `dialog.title_close_gap` before the close button where the theme states it (K833),
 /// else egui's item spacing before it; after it stands the close button, a tool button in
@@ -663,7 +664,10 @@ enum Footer {
 #[derive(Clone, Copy, Debug, Default)]
 struct Areas {
     header: egui::Margin,
+    /// The body's between a header and a footer.
     body: egui::Margin,
+    /// The body's in a dialog with neither; each end of it stands where that end's area is missing.
+    alone: egui::Margin,
     footer: egui::Margin,
     /// Whether each area has a padding of its own.
     split: bool,
@@ -711,7 +715,8 @@ impl Areas {
             let sides = [p.top, p.right, p.bottom, p.left];
             to_margin(egui::Margin::ZERO, sides.map(Some))
         };
-        let panel = native_theme_egui::padding_of(&d.panel);
+        let body =
+            |header, footer| to_margin(egui::Margin::ZERO, d.content_padding(header, footer));
         let (mut header, mut footer) = (margin(header), margin(footer));
         if d.header_footer_from_outer_edge == Some(true) {
             header = from_outer_edge(header, line, End::Top);
@@ -719,7 +724,8 @@ impl Areas {
         }
         Self {
             header,
-            body: to_margin(egui::Margin::ZERO, panel),
+            body: body(true, true),
+            alone: body(false, false),
             footer: under_line(footer),
             split: true,
             ..one
@@ -1387,10 +1393,13 @@ impl Panel<'_> {
         }
 
         let mut body_margin = areas.body;
-        // a footer that adds nothing has no padding, and the body then keeps its own below it
+        if header.is_none() {
+            body_margin.top = areas.alone.top;
+        }
+        // a footer that adds nothing has no padding, and the body then ends the dialog
         let has_footer = self.kept.footer != Footer::None;
-        if has_footer {
-            body_margin.bottom = 0;
+        if !has_footer {
+            body_margin.bottom = areas.alone.bottom;
         }
         let below = match self.kept.footer {
             Footer::High(height) => Some(height + gap),

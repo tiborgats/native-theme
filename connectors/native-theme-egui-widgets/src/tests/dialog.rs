@@ -738,24 +738,61 @@ fn a_dialog_without_buttons_has_no_footer() -> TestResult {
     Ok(())
 }
 
+/// The body keeps its own padding over the footer, as far from the buttons as each platform has it
+/// (gnome-rows.md GN-92.18, macos-rows.md F2D-2.3, windows-rows.md W-39 with its line, kde-more.md
+/// K136, whose button's box is 1 round its frame), and without a title or a footer it stands as
+/// far in there as the panel's ends are. Without the body's own over a footer, adwaita's were 12
+/// and windows-11's 25.
+#[test]
+fn the_body_keeps_its_own_padding_over_the_footer() -> TestResult {
+    for (preset, apart, [top, bottom]) in [
+        (Preset::KdeBreeze, 9.0, [8.0, 8.0]),
+        (Preset::Adwaita, 21.0, [32.0, 24.0]),
+        (Preset::MacosTahoe, 16.0, [20.0, 16.0]),
+        (Preset::Windows11, 49.0, [24.0, 24.0]),
+    ] {
+        let theme = NtTheme::preset(preset);
+        let mut stage = Stage::of(&theme);
+        let yes = stage.settled().button("Yes")?;
+        let gap = yes.top() - stage.body_at.get().bottom();
+        assert!(close_to(gap, apart), "{preset:?}: {gap}, not {apart}");
+
+        stage.title = None;
+        stage.closes = false;
+        stage.footer = false;
+        // high enough to be over every theme's least height
+        stage.body.y = 300.0;
+        let panel = stage.settled().place()?;
+        let body = stage.body_at.get();
+        let line = native_theme_egui::stroke_width_of(&light(&theme).dialog.panel)
+            .ok_or(format!("{preset:?} states no line"))?;
+        let ends = [body.top() - panel.top(), panel.bottom() - body.bottom()];
+        for (got, own) in ends.into_iter().zip([top, bottom]) {
+            assert!(close_to(got, own + line), "{preset:?}: {got}, not {own}");
+        }
+    }
+    Ok(())
+}
+
 /// Where the theme states no padding of the header and the footer, `dialog.panel`'s goes round
 /// the whole dialog once.
 #[test]
 fn without_area_paddings_one_goes_round_the_whole() -> TestResult {
-    let theme = NtTheme::preset(Preset::Windows11);
+    let theme = NtTheme::preset(Preset::Material3);
     let r = light(&theme);
     assert_eq!(r.dialog.header_padding.zip(r.dialog.footer_padding), None);
     let stage = Stage::of(&theme);
     let shown = stage.settled();
     let (panel, body) = (shown.place()?, stage.body_at.get());
-    let mut frame = egui::Margin::ZERO;
+    let mut frame = egui::Frame::NONE;
     let _ = stage.ctx.run_ui(at(9.0), |ui| {
-        frame = ui
-            .native_frame(native_theme_egui::Surface::Dialog)
-            .inner_margin;
+        frame = ui.native_frame(native_theme_egui::Surface::Dialog);
     });
-    let line = native_theme_egui::stroke_width_of(&r.dialog.panel).ok_or("no line")?;
-    let left = f32::from(frame.left) + line;
+    assert_eq!(
+        Some(f32::from(frame.inner_margin.left)),
+        r.dialog.content_padding(true, true)[3]
+    );
+    let left = f32::from(frame.inner_margin.left) + frame.stroke.width;
     assert!(
         close_to(body.left(), panel.left() + left),
         "{body:?} {panel:?}"
