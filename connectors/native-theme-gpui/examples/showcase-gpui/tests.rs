@@ -5522,6 +5522,9 @@ fn the_expander_and_the_card_take_the_themes_sizes(cx: &mut TestAppContext) {
 #[gpui::test]
 fn adwaitas_segmented_control_and_expander_are_drawn_as_stated(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    // A hovered segment's fill comes at once, not over the theme's transition
+    // from none at rest.
+    without_motion(&mut cx);
     use_preset(&mut cx, &showcase, "adwaita");
     let mut faults = Vec::new();
     for mode in [AppColorMode::Light, AppColorMode::Dark] {
@@ -5696,43 +5699,121 @@ fn adwaitas_segmented_control_and_expander_are_drawn_as_stated(cx: &mut TestAppC
 }
 
 /// What gpui draws where the theme leaves them unstated (0.8.0 spec §10, rule 0):
-/// windows-11 states no `segmented_control.track(NONE)` padding (kde-breeze
-/// states 0 since kde-more.md K18), so the
+/// material-3 states no `segmented_control.track(NONE)` padding, so the
 /// first segment lies upstream's 4 px in from the track's left border and
 /// none below its top one, as upstream's segmented `TabBar` pads its tabs
 /// (tab/tab_bar.rs, `TabBar::render`), and no `expander.container(NONE)`
 /// fill, so the expander item is filled with upstream's `accordion`, as
 /// its `AccordionItem` fills itself (accordion.rs, `RenderOnce for
-/// AccordionItem`): read from the drawn layout and the scene's quads.
-/// windows-11 frames each item on its own (`expander.frame_enabled`).
-/// Its page is taller than [`WINDOW_SIZE`] at its sizes, the expander past
-/// the pane's bottom edge and so not painted there; it is read in
-/// [`TALL_WINDOW`].
+/// AccordionItem`): read from the drawn layout and the scene's quads, each
+/// item framed on its own, `expander.frame_enabled` set to true. The
+/// expander may lie past the bottom edge of a pane of [`WINDOW_SIZE`] and
+/// so not be painted there; it is read in [`TALL_WINDOW`].
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn an_unstated_track_padding_and_expander_fill_are_upstreams(cx: &mut TestAppContext) {
-    unstated_track_padding_and_expander_fill(cx, "windows-11", Some(true));
+    unstated_track_padding_and_expander_fill(cx, Some(true));
 }
 
-/// [`an_unstated_track_padding_and_expander_fill_are_upstreams`] where the
-/// theme states no `expander.frame_enabled` either, so the items share
-/// upstream's one frame (`native_expander`'s shared frame): material-3.
+/// [`an_unstated_track_padding_and_expander_fill_are_upstreams`] where
+/// `expander.frame_enabled` is unstated too, so the items share upstream's
+/// one frame (`native_expander`'s shared frame).
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn an_unstated_expander_fill_is_upstreams_in_a_shared_frame(cx: &mut TestAppContext) {
-    unstated_track_padding_and_expander_fill(cx, "material-3", None);
+    unstated_track_padding_and_expander_fill(cx, None);
 }
 
-/// The two tests above under `preset`, its expander's `frame_enabled`
-/// stated as `frame_enabled`.
+/// windows-11 states that its segmented control's track has no padding and
+/// its expander's frame no fill (windows.md E133, E141): the first segment
+/// lies against the track's line, and nothing in upstream's `accordion`
+/// colour fills an item.
 #[cfg(feature = "widgets")]
-fn unstated_track_padding_and_expander_fill(
-    cx: &mut TestAppContext,
-    preset: &'static str,
-    frame_enabled: Option<bool>,
-) {
+#[gpui::test]
+fn a_track_and_an_expander_frame_stated_empty_are_drawn_so(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
-    use_light_preset(&mut cx, &showcase, preset);
+    use_light_preset(&mut cx, &showcase, "windows-11");
+    show(&mut cx, &showcase, Page::Basic);
+    draw(&mut cx);
+    let looks = read(&mut cx, &showcase, |_, cx| {
+        crate::support::value(cx, |r| {
+            (
+                crate::demo::SegmentedLook::of(r),
+                native_theme_gpui::widgets::ExpanderLook::of(r).ok(),
+            )
+        })
+    });
+    assert!(
+        looks
+            .as_ref()
+            .is_some_and(|(_, expander)| expander.is_some()),
+        "no 0.8.0 theme is installed, or its expander does not map"
+    );
+    let Some((segmented, Some(expander))) = looks else {
+        return;
+    };
+    assert_eq!(
+        segmented.track_padding,
+        [Some(0.0); 4],
+        "the case this covers"
+    );
+    assert!(
+        expander.fill.is_some_and(|fill| fill.is_transparent()),
+        "windows-11 does not state that its expander's frame has no fill: {:?}",
+        expander.fill
+    );
+    let drawn = read(&mut cx, &showcase, |this, cx| {
+        this.info_ui.read(cx).layout_drawn()
+    });
+    let (control, day, item) = (
+        drawn.get("basic.segmented.control").copied(),
+        drawn.get("basic.segmented.day").copied(),
+        drawn.get("basic.expander.details").copied(),
+    );
+    assert!(
+        control.is_some() && day.is_some() && item.is_some(),
+        "the segmented control or the expander item is not drawn: {drawn:?}"
+    );
+    let (Some(control), Some(day), Some(item)) = (control, day, item) else {
+        return;
+    };
+    let line = px(segmented.frame_width().unwrap_or_default());
+    assert_eq!(
+        (day.left() - control.left(), day.top() - control.top()),
+        (line, line),
+        "{day:?} in {control:?}"
+    );
+    let accordion = read(&mut cx, &showcase, |_, cx| Theme::global(cx).accordion);
+    let inside = cx.update(|window, _| {
+        let item = item.scale(window.scale_factor());
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| q.background.as_solid() == Some(accordion))
+            .map(|q| q.bounds)
+            .filter(|fill| fill.intersect(&item) == *fill)
+            .collect::<Vec<_>>()
+    });
+    assert!(
+        inside.is_empty(),
+        "the expander item at {item:?} is filled with accordion {accordion:?}: {inside:?}"
+    );
+}
+
+/// The two tests of what is unstated above under material-3, whose unstated
+/// `expander.frame_enabled` is set to `frame_enabled`.
+#[cfg(feature = "widgets")]
+fn unstated_track_padding_and_expander_fill(cx: &mut TestAppContext, frame_enabled: Option<bool>) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_light_preset(&mut cx, &showcase, "material-3");
+    let r = theme(&mut cx, &showcase);
+    assert!(
+        r.as_ref()
+            .is_some_and(|r| r.expander.frame_enabled.is_none()),
+        "material-3 is not installed, or states expander.frame_enabled"
+    );
+    let Some(mut r) = r else { return };
+    r.expander.frame_enabled = frame_enabled;
+    install_next(&mut cx, &r);
     show(&mut cx, &showcase, Page::Basic);
     draw(&mut cx);
     let looks = read(&mut cx, &showcase, |_, cx| {
@@ -9593,40 +9674,55 @@ fn the_layout_dump_records_a_controls_frame_inside_its_margin(cx: &mut TestAppCo
 }
 
 /// The status bar's panel toggle draws its icon at `icons.sizes.small` where
-/// the button states no icon size (adwaita), not at the Button's 1 rem.
+/// the button states no icon size (material-3), not at the Button's 1 rem,
+/// and at the button's own where it states one (adwaita, gnome-rows.md
+/// GN-38).
 #[gpui::test]
 fn the_panel_toggles_icon_is_the_small_icon_size(cx: &mut TestAppContext) {
+    use native_theme::{ButtonQuery, IconStated};
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
-    use_preset(&mut cx, &showcase, "adwaita");
-    draw(&mut cx);
-    let r = theme(&mut cx, &showcase);
-    assert!(r.is_some(), "no 0.8.0 theme is installed");
-    let Some(r) = r else { return };
-    let small = r.icons.sizes.small;
-    assert!(small.is_some(), "adwaita states icons.sizes.small");
-    let drawn = read(&mut cx, &showcase, |this, cx| {
-        this.info_ui
-            .read(cx)
-            .layout_drawn()
-            .get("chrome.status_bar.toggle.icon")
-            .copied()
-    });
-    assert_eq!(
-        drawn.map(|b| (f32::from(b.size.width), f32::from(b.size.height))),
-        small.map(|s| (s, s)),
-        "the toggle's icon is not icons.sizes.small square"
-    );
-    #[cfg(feature = "widgets")]
-    if let Some(small) = small {
-        let info = settle_on(&mut cx, &showcase, CHROME_SIDE_PANEL_TOGGLE);
-        let line = info
-            .as_ref()
-            .and_then(|info| note_of(&info.config, "icon size"));
-        let want = format!("{}px, icons.sizes.small:", crate::info::px_text(small));
-        assert!(
-            line.is_some_and(|text| text.starts_with(&want)),
-            "the toggle's icon size line does not start with {want:?}: {line:?}"
+    for (preset, states) in [("material-3", false), ("adwaita", true)] {
+        use_preset(&mut cx, &showcase, preset);
+        draw(&mut cx);
+        let r = theme(&mut cx, &showcase);
+        assert!(r.is_some(), "{preset}: no 0.8.0 theme is installed");
+        let Some(r) = r else { return };
+        let own = r.button.icon(ButtonQuery::flat());
+        assert_eq!(
+            own.stated.contains(IconStated::SIZE),
+            states,
+            "{preset}: button.icon.size"
         );
+        let (size, home) = if states {
+            (Some(own.size), "button.icon.size,")
+        } else {
+            (r.icons.sizes.small, "icons.sizes.small:")
+        };
+        assert!(size.is_some(), "{preset} states icons.sizes.small");
+        let drawn = read(&mut cx, &showcase, |this, cx| {
+            this.info_ui
+                .read(cx)
+                .layout_drawn()
+                .get("chrome.status_bar.toggle.icon")
+                .copied()
+        });
+        assert_eq!(
+            drawn.map(|b| (f32::from(b.size.width), f32::from(b.size.height))),
+            size.map(|s| (s, s)),
+            "{preset}: the toggle's icon is not {home} square"
+        );
+        #[cfg(feature = "widgets")]
+        if let Some(size) = size {
+            let info = settle_on(&mut cx, &showcase, CHROME_SIDE_PANEL_TOGGLE);
+            let line = info
+                .as_ref()
+                .and_then(|info| note_of(&info.config, "icon size"));
+            let want = format!("{}px, {home}", crate::info::px_text(size));
+            assert!(
+                line.is_some_and(|text| text.starts_with(&want)),
+                "{preset}: the toggle's icon size line does not start with {want:?}: {line:?}"
+            );
+        }
     }
 }
 
@@ -22665,12 +22761,17 @@ fn a_menu_title_takes_the_bars_fills_and_padding(cx: &mut TestAppContext) {
 /// for `menu_bar.item(OPEN)`; hovered and closed, `HOVER`'s; the padding
 /// `menu_bar.item(NONE)`'s. Under ios-13 light, whose menu bar states no
 /// item look, gpui-component's own ghost Button's: `accent` under the
-/// pointer, `secondary_active` open (0.8.0 spec §10 rule 0). The text is
-/// read in the connector's own tests (`a_titles_text_follows_its_fill`).
+/// pointer, `secondary_active` open (0.8.0 spec §10 rule 0), which is the
+/// pressed flat button's fill: ios-13 states none, and it is patched to one
+/// that is seen. The text is read in the connector's own tests
+/// (`a_titles_text_follows_its_fill`).
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn a_menu_title_takes_the_bars_fills_and_padding(cx: &mut TestAppContext) {
-    use native_theme::{Edges, MenuBarRule, Paint, PartPatch, ThemePatch, WidgetState};
+    use native_theme::{
+        ButtonRule, ButtonVariant, Color, Edges, MenuBarRule, Paint, PartPatch, ThemePatch,
+        WidgetState,
+    };
     use native_theme_gpui::padding_of;
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     let r = install_patched_breeze(&mut cx, &showcase, Page::Basic, |r| {
@@ -22739,16 +22840,32 @@ fn a_menu_title_takes_the_bars_fills_and_padding(cx: &mut TestAppContext) {
     use_light_preset(&mut cx, &showcase, "ios-13");
     let a = theme(&mut cx, &showcase);
     assert!(
-        a.is_some_and(
-            |a| drawn_state_fill(&a.menu_bar.item(WidgetState::HOVER)).is_none()
-                && drawn_state_fill(&a.menu_bar.item(WidgetState::OPEN)).is_none()
-        ),
+        a.as_ref()
+            .is_some_and(
+                |a| drawn_state_fill(&a.menu_bar.item(WidgetState::HOVER)).is_none()
+                    && drawn_state_fill(&a.menu_bar.item(WidgetState::OPEN)).is_none()
+            ),
         "ios-13 light now states a menu-bar item fill, which this test needs unstated"
     );
+    let Some(mut a) = a else { return };
+    a.apply_patch(
+        &ThemePatch::new().button(
+            ButtonRule::new()
+                .variant(ButtonVariant::Flat)
+                .states(WidgetState::PRESSED)
+                .body(PartPatch::new().fill(Paint::Solid(Color::rgb(1.0, 0.0, 0.0)))),
+        ),
+    );
+    install_next(&mut cx, &a);
     let own = cx.update(|_, cx| {
         let t = Theme::global(cx);
         (Some(t.accent), Some(t.secondary_active))
     });
+    assert_eq!(
+        own.1.map(|c| c.a),
+        Some(1.0),
+        "gpui-component's selected ghost Button is not in the patched fill"
+    );
     let at = bounds_of(&mut cx, closed).center();
     hover(&mut cx, at);
     draw(&mut cx);
@@ -23432,8 +23549,8 @@ fn the_theme_menu_has_breezes_geometry(cx: &mut TestAppContext) {
 /// under kde-breeze light, the header's two lines (#23262933) and the first
 /// row's line (#c4c8cc); under material-3, which states no header separator,
 /// the header's lines in `list.grid_color` too; under adwaita, which states
-/// no header separator and `list.grid_shown` false, no line at all
-/// (gnome-black-box.md GN-49).
+/// a transparent header separator (gnome-rows.md GN-91.3) and
+/// `list.grid_shown` false, no line at all (gnome-black-box.md GN-49).
 #[gpui::test]
 fn the_table_headers_separators_take_their_colour(cx: &mut TestAppContext) {
     use native_theme::WidgetState;
@@ -23449,11 +23566,17 @@ fn the_table_headers_separators_take_their_colour(cx: &mut TestAppContext) {
         let grid = crate::info::stated(r.list.grid_color);
         let header_line = drawn_fill(&r.list.header_separator(WidgetState::NONE));
         assert_eq!(
-            header_line.is_some(),
-            preset == "kde-breeze",
-            "{preset}: list.header_separator(NONE).fill is stated by kde-breeze alone"
+            header_line.map(|line| line.is_transparent()),
+            match preset {
+                "kde-breeze" => Some(false),
+                "adwaita" => Some(true),
+                _ => None,
+            },
+            "{preset}: list.header_separator(NONE).fill"
         );
-        let line = header_line.unwrap_or(grid);
+        let line = header_line
+            .filter(|line| !line.is_transparent())
+            .unwrap_or(grid);
         hover(&mut cx, point(px(1200.), px(8900.)));
         draw(&mut cx);
         let filled = |cx: &mut VisualTestContext, selector: &'static str, colour: gpui::Hsla| {
@@ -36223,7 +36346,8 @@ fn a_switchs_info_reads_its_label_at_its_own_homes() {
 /// (and of `ThumbOutline::of` faded with it), under the home and the
 /// line the Look reads it at, the hover at `slider.thumb(HOVER).fill` where
 /// a rule states it and the thumb at rest where not; the rail and thumb
-/// lines print the Look's sizes at their homes.
+/// lines print the Look's sizes at their homes, and a line the whole
+/// slider's least thickness on its axis where the theme states one.
 #[cfg(feature = "widgets")]
 #[test]
 fn a_theme_drawn_sliders_info_prints_its_look() {
@@ -36233,6 +36357,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
     let len = |length: Pixels| format!("{}px", px_text(f32::from(length)));
     let says = |text: Option<&str>, part: &str| text.is_some_and(|text| text.contains(part));
     let mut wrong = Vec::new();
+    let mut least_seen = false;
     let mut triggers = [false; 2];
     for (name, r, _) in every_next_variant() {
         let Some(ground) = r.colors.window.background.map(stated) else {
@@ -36342,13 +36467,26 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
             ],
             &["focus ring"],
         ));
+        // The ring the theme states for the whole slider, else the thumb's.
+        let whole = r.slider.container(WidgetState::FOCUSED);
+        let (ringed, homes) = if whole.stated.contains(native_theme::PartStated::FOCUS) {
+            (
+                whole,
+                native_theme_gpui::widgets::RingHomes::SLIDER_CONTAINER,
+            )
+        } else {
+            (
+                r.slider.thumb(WidgetState::FOCUSED),
+                native_theme_gpui::widgets::RingHomes::SLIDER,
+            )
+        };
         wrong.extend(ring_findings(
             &format!("{name}: the Slider"),
             &info,
             &r,
             true,
-            &r.slider.thumb(WidgetState::FOCUSED),
-            native_theme_gpui::widgets::RingHomes::SLIDER,
+            &ringed,
+            homes,
         ));
         for (what, home, length) in [
             ("rail", "slider.track(NONE).min_size[1]", look.track_height),
@@ -36359,6 +36497,25 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                 wrong.push(format!(
                     "{name}: the Slider's {what} line does not print {home}, {}: {line:?}",
                     len(length)
+                ));
+            }
+        }
+        for (vertical, orientation, side) in [
+            (false, native_theme::Orientation::Horizontal, 1),
+            (true, native_theme::Orientation::Vertical, 0),
+        ] {
+            let at = native_theme::StyleQuery::new(WidgetState::NONE).orientation(orientation);
+            let least = r.slider.container(at).min_size[side];
+            least_seen |= least.is_some();
+            let info = inputs::native_slider(&r, vertical, false);
+            let line = note_of(&info.config, "least thickness");
+            let home = format!("slider.container(NONE).min_size[{side}]");
+            let printed = least.map_or(line.is_none(), |least| {
+                says(line, &home) && says(line, &len(px(least)))
+            });
+            if !printed {
+                wrong.push(format!(
+                    "{name}, vertical {vertical}: the Slider's least thickness is {least:?}: {line:?}"
                 ));
             }
         }
@@ -36374,8 +36531,8 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                 &format!("{name}, focus_ring.trigger {trigger:?}: the Slider"),
                 &inputs::native_slider(&r, false, false),
                 &r,
-                &r.slider.thumb(WidgetState::FOCUSED),
-                native_theme_gpui::widgets::RingHomes::SLIDER,
+                &ringed,
+                homes,
                 "on any focus: the theme states no trigger, and gpui-component's own slider rings its end thumb on any focus",
             );
             wrong.extend(found);
@@ -36387,6 +36544,10 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
         "{} of the theme-drawn sliders' infos print another value than the Look the widget draws from:\n  {}",
         wrong.len(),
         wrong.join("\n  ")
+    );
+    assert!(
+        least_seen,
+        "no bundled preset states a slider's least thickness, so its line went unread"
     );
     assert_eq!(
         triggers, [true; 2],

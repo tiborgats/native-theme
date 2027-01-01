@@ -239,7 +239,7 @@ pub(super) fn table_bars(info: WidgetInfo, styled: bool, framed: bool) -> Widget
         "native_theme_gpui::widgets::ScrollBars round the table, which with no native theme installed are gpui-base's own Scrollbar over the table (native-theme-gpui/widgets/scroll_bar.rs, ScrollBars)"
     });
     if framed {
-        info.config("keyboard focus", "its frame's: list.container(FOCUSED)'s line where the theme states one for it, and its focus indicator; where it states neither, focus_ring round the frame while the focus followed a key (native-theme-gpui/widgets/view_frame.rs, ViewFrame); gpui-component's own, `ring` round the table, is turned off (table/data_table.rs, DataTable::focus_ring)")
+        info.config("keyboard focus", "its frame's: list.container(FOCUSED)'s line where the theme states one for it, and its focus indicator; where it states neither, and no focus of list.row's own, which its current row then has, focus_ring round the frame while the focus followed a key (native-theme-gpui/widgets/view_frame.rs, ViewFrame); gpui-component's own, `ring` round the table, is turned off (table/data_table.rs, DataTable::focus_ring)")
     } else {
         info.config("keyboard focus", "a focused DataTable takes `ring` while the last input was a key press, so a click alone shows none of it, an arrow key after the click does, and a mouse move takes it away: its edge in `ring`, with the focus ring outside it where the theme's focus_ring is on (gpui-component/styled.rs:395-455, focus_style); DataTable::new turns it on (table/data_table.rs:138, 318-325)")
     }
@@ -1416,6 +1416,15 @@ fn view_frame(info: WidgetInfo, r: &NtTheme, parts: bool) -> WidgetInfo {
 pub fn list(rows: usize, native: Option<&NtTheme>) -> WidgetInfo {
     let info = list_fill(WidgetInfo::new("List").variant("selectable"), native, true);
     let info = match native {
+        // The view knows its current row, which the connector's rows ring.
+        Some(r) if cfg!(feature = "widgets") && r.list.interaction.is_some() => {
+            let row = r.list.row(native_theme::WidgetState::FOCUSED);
+            if row.stated.contains(native_theme::PartStated::FOCUS) {
+                info.config("focus ring", "list.row(FOCUSED).focus round the current row, none where the theme states none for it, in place of focus_ring round the frame (native-theme-gpui/widgets/list_row.rs, ListRow)")
+            } else {
+                info
+            }
+        }
         Some(r) => super::own_ring_not_drawn(
             info,
             &r.list.row(native_theme::WidgetState::FOCUSED),
@@ -1576,8 +1585,8 @@ pub fn list_row(
 #[cfg(feature = "widgets")]
 /// The claims of a disabled row of an enabled `view`, drawn by `drawn_in`,
 /// under `r`, in a view without the focus where `unfocused`: its label, and
-/// under the pointer, where the theme states `list.interaction`, its
-/// highlight and label, asked with `DISABLED`, never `SELECTED`
+/// under the pointer, where the theme states `list.interaction`
+/// `QtItemView`, its highlight and label, asked with `DISABLED`, never `SELECTED`
 /// (kde-more.md K275 (1)); its ground the view's; the keys and presses
 /// pass it over.
 fn disabled_row_claims(

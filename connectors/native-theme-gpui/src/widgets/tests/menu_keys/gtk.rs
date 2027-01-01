@@ -574,6 +574,9 @@ fn gnomes_lost_release_of_a_title_runs_nothing(base: &mut TestAppContext) {
                     .item(MenuItem::new("Quit").on_click(move |_, _| noted.set(noted.get() + 1)))
             })
         });
+        // Only an active window can be told that it no longer is.
+        cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
         let title = centre(bounds(cx, "native-menu-title-0"));
         cx.simulate_mouse_move(title, None, Modifiers::none());
         cx.simulate_mouse_down(title, MouseButton::Left, Modifiers::none());

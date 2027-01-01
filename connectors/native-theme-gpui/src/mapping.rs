@@ -251,6 +251,15 @@ fn drawn_line(part: &PartStyle) -> Option<(f32, Hsla)> {
     stroke_color_of(part).map(|color| (width, color))
 }
 
+/// gpui-component's `input` token: the line of a text field
+/// ([`drawn_line`]), else the window's border. `None` where the theme states
+/// neither.
+pub(crate) fn input_color(r: &ResolvedTheme) -> Option<Hsla> {
+    drawn_line(&r.input.field(WidgetState::NONE))
+        .map(|(_, color)| color)
+        .or(r.colors.window.border.map(hsla))
+}
+
 /// A part's line as a builder sets it on gpui's border of one colour, its
 /// width and its colour, the colour read at `home` ([`stroke_color`]);
 /// `None` where the theme states no stroke, or a per-side stroke
@@ -922,7 +931,7 @@ pub(crate) fn widget_colors(r: &ResolvedTheme) -> Mapped<WidgetColors> {
         )?,
         selection: hsla(r.colors.text_selection.background),
         link: text_color(&link.label(WidgetState::NONE), "link.label(NONE).color")?,
-        input: line(&r.input.field(WidgetState::NONE), border),
+        input: stated(input_color(r), "colors.window.border")?,
         sidebar: fill(&sidebar, "sidebar.container(NONE).fill")?,
         sidebar_fg: text_color(
             &r.sidebar.item_label(WidgetState::NONE),

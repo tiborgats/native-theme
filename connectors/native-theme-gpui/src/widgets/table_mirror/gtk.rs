@@ -195,6 +195,7 @@ impl<S: TableSource> TableMirror<S> {
         let act = mirror.with_current(|current| {
             current.key_skipping(key, view, |row| source.row_disabled(row, cx))
         });
+        Self::key_moved(table, from);
         let CurrentAct::Select(row, _) = act else {
             return false;
         };

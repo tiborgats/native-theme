@@ -14,6 +14,7 @@ use super::*;
 
 mod at_press;
 mod gtk;
+mod row_ring;
 
 gpui::actions!(native_list_keys_test, [Bound, ToList]);
 

@@ -8105,8 +8105,13 @@ impl DataTableLook {
 #[cfg(not(feature = "widgets"))]
 fn table_bordered(cx: &App, table_info: &mut WidgetInfo) -> bool {
     use native_theme_gpui::geometry;
-    let build = geometry::data_table_bordered;
-    info::native_value(cx, build, "data_table_bordered", table_info).unwrap_or(true)
+    info::native_value(
+        cx,
+        geometry::data_table_bordered,
+        "data_table_bordered",
+        table_info,
+    )
+    .unwrap_or(true)
 }
 
 /// The connector's frame round `table`, a `DataTable` over `state` without
@@ -16367,8 +16372,8 @@ struct TableLook<'a> {
     /// none round a hovered row.
     hover_edge: Option<(Hsla, Pixels)>,
     /// Whether the pointer lights the cell under it alone, as KDE's table
-    /// does (kde-more.md K217), where the theme states `list.interaction`;
-    /// elsewhere the row, which a click selects.
+    /// does (kde-more.md K217), where the theme states `list.interaction`
+    /// `QtItemView`; elsewhere the row, which a click selects.
     lights_cells: bool,
     /// The selected row's fill and text ([`selection_pair`]).
     selected: (Hsla, Hsla),

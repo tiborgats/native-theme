@@ -802,7 +802,8 @@ fn focus_seen(
     window: &mut Window,
     cx: &mut App,
 ) -> Option<bool> {
-    focus_seen_pressed(key, focused, false, window, cx)
+    let (_, seen) = focus_kept(key, focused, false, window, cx);
+    seen
 }
 
 /// [`focus_seen`] for a control whose press gives it the focus: one that was
@@ -815,6 +816,18 @@ fn focus_seen_pressed(
     window: &mut Window,
     cx: &mut App,
 ) -> Option<bool> {
+    let (_, seen) = focus_kept(key, focused, after_key, window, cx);
+    seen
+}
+
+/// [`focus_seen_pressed`], with the state that keeps the answer.
+fn focus_kept(
+    key: impl Into<ElementId>,
+    focused: bool,
+    after_key: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> (gpui::Entity<FocusVisible>, Option<bool>) {
     let state = window.use_keyed_state(key, cx, |window, cx| {
         regained_focus_by_no_key(window, cx, |seen: &mut FocusVisible| {
             seen.keyboard = false;
@@ -834,7 +847,7 @@ fn focus_seen_pressed(
     if seen != last {
         state.update(cx, |stored, _| *stored = seen);
     }
-    focused.then_some(seen.keyboard)
+    (state, focused.then_some(seen.keyboard))
 }
 
 /// The state flag of a focus that followed a key press (`by_key`):
@@ -906,15 +919,21 @@ fn regained_focus_by_no_key<T: 'static>(
     no_key: fn(&mut T),
 ) {
     cx.observe_window_activation(window, move |state, window, cx| {
-        let keyboard_only = ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
-            r.focus_ring.trigger == Some(FocusTrigger::KeyboardOnly)
-        });
-        if window.is_window_active() && keyboard_only {
+        if gives_back_by_no_key(window, cx) {
             no_key(state);
             cx.notify();
         }
     })
     .detach();
+}
+
+/// Whether the window, whose activation changed, gives the focus back as no
+/// key's ([`regained_focus_by_no_key`]).
+fn gives_back_by_no_key(window: &Window, cx: &App) -> bool {
+    window.is_window_active()
+        && ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
+            r.focus_ring.trigger == Some(FocusTrigger::KeyboardOnly)
+        })
 }
 
 /// One colour of a control faded as one widget over `ground`, the colour
@@ -1921,3 +1940,8 @@ pub use mnemonic::mnemonic_line_unmapped;
 mod mnemonic_line;
 
 pub use mnemonic_line::mnemonic_line_root;
+
+// The focus rings round a whole slider, a view's row and a side bar's item.
+mod part_rings;
+
+pub use part_rings::part_rings_unmapped;

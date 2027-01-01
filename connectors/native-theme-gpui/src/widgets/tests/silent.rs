@@ -180,12 +180,7 @@ const SILENT: &[(&str, &str, &[Preset], &str)] = &[
     ),
     ("tooltip.panel", "shadow", &[Preset::Ios13], "SURFACES"),
     ("dialog.panel", "shadow", BARE, "SURFACES"),
-    (
-        "card.container",
-        "shadow",
-        MACOS_AND_BARE,
-        "SURFACES, as the sheet",
-    ),
+    ("card.container", "shadow", BARE, "SURFACES, as the sheet"),
     (
         "calendar.popup",
         "fill",
@@ -203,24 +198,19 @@ const SILENT: &[(&str, &str, &[Preset], &str)] = &[
     (
         "list.highlight, hovered",
         "corners",
-        &[Preset::Adwaita, Preset::Material3, Preset::Ios13],
+        BARE,
         "a day's: layout.corner_radius; a drop-down's row's: 4 px less",
     ),
     (
         "list.highlight, selected",
         "corners",
-        &[Preset::Adwaita, Preset::Material3, Preset::Ios13],
+        BARE,
         "as the hovered one's",
     ),
     (
         "list.header_separator",
         "fill",
-        &[
-            Preset::Adwaita,
-            Preset::Windows11,
-            Preset::Material3,
-            Preset::Ios13,
-        ],
+        &[Preset::Windows11, Preset::Material3, Preset::Ios13],
         "list.grid_color, none where list.grid_shown is false",
     ),
     (
@@ -238,13 +228,13 @@ const SILENT: &[(&str, &str, &[Preset], &str)] = &[
     (
         "sidebar.item, hovered",
         "corners",
-        MACOS_AND_BARE,
+        BARE,
         "layout.corner_radius",
     ),
     (
         "sidebar.item, selected",
         "corners",
-        MACOS_AND_BARE,
+        BARE,
         "as the hovered one's",
     ),
     (
@@ -1016,6 +1006,8 @@ const LINELESS: &[&str] = &[
     "Adwaita Light",
     "MacosGoldenGate Dark",
     "MacosGoldenGate Light",
+    "MacosMonterey Dark",
+    "MacosMonterey Light",
     "MacosTahoe Dark",
     "MacosTahoe Light",
     "Material3 Dark",
@@ -1585,12 +1577,14 @@ fn table(cx: &mut TestAppContext, theme: &ResolvedTheme) -> VisualTestContext {
 /// Where the theme states no line between the titles, one of
 /// `table_row_border` ends the first title and one of `border` runs under
 /// the header, as gpui-component's table draws them (`table/state.rs`);
-/// adwaita, which shows no grid (`list.grid_shown`, GN-49), has neither.
+/// adwaita, which states the one between the titles transparent (GN-91.3)
+/// and shows no grid (`list.grid_shown`, GN-49), has neither.
 #[gpui::test]
 fn a_header_without_a_stated_line_has_components(cx: &mut TestAppContext) {
     let mut faults = Vec::new();
     for (name, preset, theme) in themes(OTHERS) {
-        if !unstated(&theme.list.header_separator(NONE), "fill") {
+        let want = preset != Preset::Adwaita;
+        if want && !unstated(&theme.list.header_separator(NONE), "fill") {
             continue;
         }
         let mut cx = table(cx, &theme);
@@ -1614,7 +1608,6 @@ fn a_header_without_a_stated_line_has_components(cx: &mut TestAppContext) {
                 && close(b.size.height, px(1.))
                 && close(b.size.width, head.size.width)
         });
-        let want = preset != Preset::Adwaita;
         if between != want {
             faults.push(format!("{name}: a line between the titles: {between}"));
         }
@@ -1658,7 +1651,7 @@ fn an_unsorted_title_shows_that_it_sorts(cx: &mut TestAppContext) {
 
 /// A scroll handle without stated corners is rounded by
 /// `layout.corner_radius`, and keeps as far from the groove's ends as from
-/// its sides, at either end of its way, as gpui-base's
+/// its side at the view's edge, at either end of its way, as gpui-base's
 /// (`gpui-base/src/scrollbar.rs`, `ThumbGeometry`).
 #[gpui::test]
 fn a_scroll_handle_without_stated_corners_is_rounded_and_inset(cx: &mut TestAppContext) {
@@ -1692,7 +1685,7 @@ fn a_scroll_handle_without_stated_corners_is_rounded_and_inset(cx: &mut TestAppC
                 faults.push(format!("{what}: no bar"));
                 continue;
             };
-            let beside = f32::from(thumb.left() - track.left());
+            let beside = f32::from(track.right() - thumb.right());
             let beyond = f32::from(match end {
                 "top" => thumb.top() - track.top(),
                 _ => track.bottom() - thumb.bottom(),
@@ -1975,7 +1968,8 @@ fn radius_in(
 /// A menu's row under the pointer is rounded as gpui-component's, 0.25 rem
 /// inside the panel's corners (`menu/popup_menu.rs`, `concentric_radius`),
 /// and a side bar's chosen item by the theme's radius (`sidebar/menu.rs`),
-/// where the theme states no corners of theirs.
+/// where the theme states no corners of theirs; macOS's item by its own
+/// (MAC-60.14, MAC-CTL-12.1).
 #[gpui::test]
 fn a_menus_row_and_a_side_bars_item_are_rounded_as_components(cx: &mut TestAppContext) {
     let mut faults = Vec::new();
@@ -1997,7 +1991,10 @@ fn a_menus_row_and_a_side_bars_item_are_rounded_as_components(cx: &mut TestAppCo
             faults.push(format!("{name}, a row: want {own}, drawn {radius:?}"));
         }
     }
-    for (name, _, theme) in themes(MACOS_AND_BARE) {
+    for (name, preset, theme) in themes(MACOS_AND_BARE) {
+        let chosen = theme.sidebar.item(SELECTED);
+        let silent = unstated(&chosen, "corners");
+        assert_eq!(silent, BARE.contains(&preset), "precondition: {name}");
         let mut shown = window(
             cx,
             &theme,
@@ -2010,8 +2007,11 @@ fn a_menus_row_and_a_side_bars_item_are_rounded_as_components(cx: &mut TestAppCo
             faults.push(format!("{name}: no item"));
             continue;
         };
-        let own = shown.update(|_, cx| f32::from(cx.theme().radius));
-        let radius = radius_in(&mut shown, &theme.sidebar.item(SELECTED), item);
+        let own = match crate::radius_of(&chosen) {
+            Some(stated) => stated,
+            None => shown.update(|_, cx| f32::from(cx.theme().radius)),
+        };
+        let radius = radius_in(&mut shown, &chosen, item);
         if !radius.is_some_and(|(radius, most)| near(radius, own.min(most))) {
             faults.push(format!("{name}, an item: want {own}, drawn {radius:?}"));
         }
@@ -2079,10 +2079,11 @@ fn a_calendar_without_stated_parts_is_components(cx: &mut TestAppContext) {
 // ---------------------------------------------------------------------------
 
 /// A step button whose `input.step_arrow` states no colour is lettered in
-/// `button.label`'s and filled under the pointer with the field's line's
-/// colour at 0.4, pressed at 0.6, as gpui-component's
-/// (`input/number_input.rs`, `button_hover` and `button_active`), whose
-/// `input` the field's line is. The presets letter a button and a field
+/// `button.label`'s and filled under the pointer with `input` at 0.4,
+/// pressed at 0.6, as gpui-component's (`input/number_input.rs`,
+/// `button_hover` and `button_active`), whose `input` is the field's line,
+/// and the window's border where that has a colour a side
+/// (macos-monterey's in the dark). The presets letter a button and a field
 /// alike, so each is made to letter its button red. adwaita states both
 /// (gnome.md E22).
 #[gpui::test]
@@ -2099,10 +2100,8 @@ fn a_step_button_without_a_stated_arrow_is_components(base: &mut TestAppContext)
         if arrow.stated.contains(native_theme::IconStated::COLOR) {
             faults.push(format!("{name}: the arrow's colour is stated"));
         }
-        let line = crate::stroke_color_of(&theme.input.field(NONE));
-        let label = crate::text_color_of(&theme.button.label(NONE));
-        let (Some(line), Some(label)) = (line, label) else {
-            faults.push(format!("{name}: no line or label colour"));
+        let Some(label) = crate::text_color_of(&theme.button.label(NONE)) else {
+            faults.push(format!("{name}: no label colour"));
             continue;
         };
         let inks = crate::widgets::text_field::step_inks(&theme);
@@ -2123,6 +2122,7 @@ fn a_step_button_without_a_stated_arrow_is_components(base: &mut TestAppContext)
                     .into_any_element()
             }),
         );
+        let line = cx.update(|_, cx| cx.theme().input);
         for selector in ["native-step-up", "native-step-down"] {
             let Some(step) = cx.debug_bounds(selector) else {
                 faults.push(format!("{name}: no {selector}"));

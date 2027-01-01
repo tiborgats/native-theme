@@ -11,6 +11,7 @@ use gpui_component::table::{Column, TableSelection, TableState};
 use super::*;
 
 mod gtk;
+mod row_ring;
 
 /// The columns' widths, by the application's index.
 const WIDTHS: [f32; 3] = [120., 90., 60.];
@@ -1079,6 +1080,35 @@ fn the_menu_key_opens_the_places_context_menu(base: &mut TestAppContext) {
         *seen.passed.borrow(),
         ["f10"],
         "the Menu key is the table's, Shift+F10 goes on"
+    );
+}
+
+/// kde-more.md K1300: while the context menu a right press opened is open
+/// Ctrl+A is the menu's, which does nothing with it, the rows selected as
+/// before and the menu open; after Escape, with no click between, it selects
+/// every row.
+#[gpui::test]
+fn control_a_is_an_open_menu_s_and_the_table_s_once_it_closed(base: &mut TestAppContext) {
+    let mode = Some((SelectionMode::Extended, SelectionUnit::Rows));
+    let (cx, state, _) = picks_window_with(base, mode, false, Some(KeyMenuSlot::new()));
+    press_cell(cx, (2, 1), MouseButton::Right, Modifiers::none());
+    super::menu::faded_in(cx);
+    assert!(menu_panel(cx).is_some(), "the right press opened no menu");
+    let before = picked_rows(cx, &state);
+    assert!(before.len() < ROWS, "precondition: {before:?}");
+    key(cx, "ctrl-a");
+    assert!(menu_panel(cx).is_some(), "Ctrl+A closed the menu");
+    assert_eq!(picked_rows(cx, &state), before, "behind the menu");
+    activate_key(cx, "escape");
+    redraw(cx);
+    redraw(cx);
+    assert!(menu_panel(cx).is_none(), "Escape left the menu open");
+    assert_eq!(picked_rows(cx, &state), before, "not kept for later");
+    key(cx, "ctrl-a");
+    assert_eq!(
+        picked_rows(cx, &state),
+        (0..ROWS).collect::<Vec<_>>(),
+        "the menu closed"
     );
 }
 

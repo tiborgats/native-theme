@@ -14,7 +14,7 @@ const OTHER: &str = "TableKeysOther";
 
 /// A [`gnome_window`]'s table, what stands before it, and the rows it told
 /// activated.
-struct Drawn {
+pub(super) struct Drawn {
     state: PicksState,
     other: FocusHandle,
     opened: Rc<RefCell<Vec<usize>>>,
@@ -39,14 +39,18 @@ pub(super) fn rows_window_with<'a>(
     off: &'static [usize],
     edit: impl FnOnce(&mut native_theme::ResolvedTheme),
 ) -> (&'a mut VisualTestContext, Drawn) {
-    cx.update(|cx| {
-        cx.bind_keys([
-            gpui::KeyBinding::new("tab", ToTable, Some(OTHER)),
-            gpui::KeyBinding::new("shift-tab", ToTable, Some(OTHER)),
-            gpui::KeyBinding::new("secondary-tab", ToTable, Some(OTHER)),
-            gpui::KeyBinding::new("secondary-shift-tab", ToTable, Some(OTHER)),
-        ]);
-    });
+    rows_window_high(cx, mode, off, 480., edit)
+}
+
+/// [`rows_window_with`], the table in a box `high`.
+pub(super) fn rows_window_high<'a>(
+    cx: &'a mut TestAppContext,
+    mode: Option<(SelectionMode, SelectionUnit)>,
+    off: &'static [usize],
+    high: f32,
+    edit: impl FnOnce(&mut native_theme::ResolvedTheme),
+) -> (&'a mut VisualTestContext, Drawn) {
+    cx.update(|cx| bind_tabs(cx, &ToTable, OTHER));
     let held: Rc<RefCell<Option<(PicksState, FocusHandle)>>> = Rc::default();
     let kept = held.clone();
     let cx = window_with_resolved(
@@ -91,7 +95,7 @@ pub(super) fn rows_window_with<'a>(
                 .child(
                     div()
                         .w(px(400.))
-                        .h(px(480.))
+                        .h(px(high))
                         .child(TablePlace::new(&state, &parts, table, cx)),
                 )
                 .into_any_element()
@@ -215,7 +219,7 @@ const ONE_KEYS: &[Case] = &[
 fn gnomes_keys_in_a_table(base: &mut TestAppContext) {
     for (mode, cases) in [(SEVERAL, SEVERAL_KEYS), (ONE, ONE_KEYS), (None, ONE_KEYS)] {
         for &(keys, current, selected, row) in cases {
-            let mut base = base.clone();
+            let mut base = base.new_app();
             let (cx, table) = gnome_window(&mut base, mode, &[]);
             click(cx, (2, 1), Modifiers::none());
             key(cx, keys);
@@ -295,7 +299,7 @@ fn gnomes_lost_release_in_a_table(base: &mut TestAppContext) {
 #[gpui::test]
 fn gnomes_dead_presses_in_a_table(base: &mut TestAppContext) {
     for mode in [SEVERAL, None] {
-        let mut base = base.clone();
+        let mut base = base.new_app();
         let (cx, table) = gnome_window(&mut base, mode, &[4]);
         click(cx, (3, 0), Modifiers::none());
         focus_other(cx, &table);
@@ -383,7 +387,7 @@ fn a_table_chooses_when_the_theme_says(base: &mut TestAppContext) {
     ] {
         for at_press in [true, false] {
             let what = format!("{interaction:?}, {mode:?}, {at_press}");
-            let mut base = base.clone();
+            let mut base = base.new_app();
             let (cx, table) = rows_window_with(&mut base, mode, &[], |r| {
                 r.list.interaction = Some(interaction);
                 r.list.selects_at_press = Some(at_press);
@@ -413,7 +417,7 @@ fn a_table_chooses_when_the_theme_says(base: &mut TestAppContext) {
 /// with Control alone turns the row over.
 #[gpui::test]
 fn other_tables_are_not_gnomes(base: &mut TestAppContext) {
-    let mut app = base.clone();
+    let mut app = base.new_app();
     let cells = Some((SelectionMode::Extended, SelectionUnit::Items));
     let (cx, table) = gnome_window(&mut app, cells, &[]);
     click(cx, (2, 1), Modifiers::none());

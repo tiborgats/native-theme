@@ -11,14 +11,7 @@ fn gnome<'a>(
     mode: SelectionMode,
     off: &'static [usize],
 ) -> (&'a mut VisualTestContext, Drawn) {
-    cx.update(|cx| {
-        cx.bind_keys([
-            gpui::KeyBinding::new("tab", ToList, Some(OTHER_KEYS)),
-            gpui::KeyBinding::new("shift-tab", ToList, Some(OTHER_KEYS)),
-            gpui::KeyBinding::new("secondary-tab", ToList, Some(OTHER_KEYS)),
-            gpui::KeyBinding::new("secondary-shift-tab", ToList, Some(OTHER_KEYS)),
-        ]);
-    });
+    cx.update(|cx| bind_tabs(cx, &ToList, OTHER_KEYS));
     list_window_in(cx, mode, Some(With::Disabled(off)), |r| {
         r.list.interaction = Some(GTK);
     })
@@ -62,12 +55,35 @@ fn gnomes_keys_activate(base: &mut TestAppContext) {
         ("secondary-down secondary-enter", vec![]),
         ("secondary-down shift-enter", vec![]),
     ] {
-        let mut base = base.clone();
+        let mut base = base.new_app();
         let (cx, list) = gnome(&mut base, SelectionMode::Single, &[]);
         click(cx, 1, Modifiers::none(), true);
         list.confirmed.borrow_mut().clear();
         press(cx, keys);
         assert_eq!(*list.confirmed.borrow(), confirmed, "{keys}");
+    }
+}
+
+/// An application that calls `gpui_component::init` once, as its docs say,
+/// has the lists' keys in every window it opens: the List's own binding
+/// confirms at Control with Enter, and at a repeat of Enter.
+#[gpui::test]
+fn one_init_serves_every_window(base: &mut TestAppContext) {
+    base.update(|cx| {
+        gpui_component::init(cx);
+        cx.set_global(Started);
+    });
+    for window in ["first", "second", "third"] {
+        let mut base = base.clone();
+        let (cx, list) = gnome(&mut base, SelectionMode::Single, &[]);
+        click(cx, 1, Modifiers::none(), true);
+        list.confirmed.borrow_mut().clear();
+        press(cx, "secondary-enter");
+        key_down(cx, "enter", true);
+        cx.run_until_parked();
+        assert!(list.confirmed.borrow().is_empty(), "the {window} window");
+        press(cx, "enter");
+        assert_eq!(*list.confirmed.borrow(), [Some(1)], "the {window} window");
     }
 }
 
@@ -78,7 +94,7 @@ fn gnomes_keys_activate(base: &mut TestAppContext) {
 #[gpui::test]
 fn gnomes_held_enter_confirms_once(base: &mut TestAppContext) {
     for mode in [SelectionMode::Single, SelectionMode::Extended] {
-        let mut base = base.clone();
+        let mut base = base.new_app();
         let (cx, list) = gnome(&mut base, mode, &[]);
         click(cx, 2, Modifiers::none(), true);
         list.confirmed.borrow_mut().clear();
@@ -118,7 +134,7 @@ fn gnomes_tab_leaves_at_an_end(base: &mut TestAppContext) {
             ("home", "secondary-tab", true),
             ("end", "secondary-shift-tab", true),
         ] {
-            let mut base = base.clone();
+            let mut base = base.new_app();
             let (cx, list) = gnome(&mut base, mode, &[]);
             click(cx, 1, Modifiers::none(), true);
             press(cx, to);
@@ -157,7 +173,7 @@ fn gnomes_tab_into_a_list(base: &mut TestAppContext) {
         (Extended, true, "shift-tab", 11, &[2]),
     ];
     for (mode, clicked, key, current, selected) in cases {
-        let mut base = base.clone();
+        let mut base = base.new_app();
         let (cx, list) = gnome(&mut base, mode, &[]);
         if clicked {
             click(cx, 2, Modifiers::none(), true);
@@ -187,7 +203,7 @@ fn gnomes_focus_at_a_press(base: &mut TestAppContext) {
         (SelectionMode::Single, true),
         (SelectionMode::Extended, false),
     ] {
-        let mut base = base.clone();
+        let mut base = base.new_app();
         let (cx, list) = gnome(&mut base, mode, &[]);
         click(cx, 1, Modifiers::none(), true);
         focus_other(cx, &list);
@@ -213,7 +229,7 @@ fn gnomes_dragged_press(base: &mut TestAppContext) {
         (SelectionMode::Extended, true, 3),
         (SelectionMode::Extended, false, 3),
     ] {
-        let mut base = base.clone();
+        let mut base = base.new_app();
         let (cx, list) = gnome(&mut base, mode, &[]);
         click(cx, 1, Modifiers::none(), true);
         list.confirmed.borrow_mut().clear();
@@ -252,7 +268,7 @@ fn gnomes_lost_release_selects_nothing(base: &mut TestAppContext) {
         redraw(cx);
     };
     for pressed in [true, false] {
-        let mut base = base.clone();
+        let mut base = base.new_app();
         let (cx, list) = gnome(&mut base, SelectionMode::Extended, &[]);
         let beside = centre(bounds(cx, OTHER));
         click(cx, 1, Modifiers::none(), true);
@@ -296,7 +312,7 @@ fn gnomes_lost_release_selects_nothing(base: &mut TestAppContext) {
 fn gnomes_other_buttons(base: &mut TestAppContext) {
     for mode in [SelectionMode::Single, SelectionMode::Extended] {
         for button in [MouseButton::Right, MouseButton::Middle] {
-            let mut base = base.clone();
+            let mut base = base.new_app();
             let (cx, list) = gnome(&mut base, mode, &[]);
             click(cx, 1, Modifiers::none(), true);
             focus_other(cx, &list);
@@ -317,7 +333,7 @@ fn gnomes_other_buttons(base: &mut TestAppContext) {
 #[gpui::test]
 fn gnomes_disabled_rows(base: &mut TestAppContext) {
     for mode in [SelectionMode::Single, SelectionMode::Extended] {
-        let mut base = base.clone();
+        let mut base = base.new_app();
         let (cx, list) = gnome(&mut base, mode, &[0, 3, 11]);
         click(cx, 2, Modifiers::none(), true);
         press(cx, "down");
@@ -397,7 +413,7 @@ fn gnomes_several_rows(base: &mut TestAppContext) {
     // GTK has one mode that selects several, which both are.
     for mode in [SelectionMode::Extended, SelectionMode::Multi] {
         for &(keys, current, selected, row) in SEVERAL {
-            let mut base = base.clone();
+            let mut base = base.new_app();
             let (cx, list) = gnome(&mut base, mode, &[]);
             click(cx, 2, Modifiers::none(), true);
             press(cx, keys);
@@ -460,7 +476,7 @@ fn gnomes_modified_click_in_a_list_of_one(base: &mut TestAppContext) {
     for modifiers in [control, Modifiers::shift(), both] {
         for at_press in [false, true] {
             for row in [3, 5] {
-                let mut base = base.clone();
+                let mut base = base.new_app();
                 let (cx, list) = list_window(&mut base, SelectionMode::Single, |r| {
                     r.list.interaction = Some(GTK);
                     r.list.selects_at_press = Some(at_press);
@@ -533,7 +549,7 @@ fn gnomes_tree_opens_and_closes(base: &mut TestAppContext) {
         (Rtl, "shift-left shift-right", 2),
         (Rtl, "secondary-space", 4),
     ] {
-        let mut base = base.clone();
+        let mut base = base.new_app();
         base.update(|cx| direction.set_global(cx));
         let (cx, outline) = outline_window(&mut base, GTK);
         press(cx, keys);
@@ -562,7 +578,7 @@ fn gnomes_trees_rows(base: &mut TestAppContext) {
         ("secondary-shift-a", 0, 0),
         ("tab", 1, 0),
     ] {
-        let mut base = base.clone();
+        let mut base = base.new_app();
         let (cx, outline) = outline_window(&mut base, GTK);
         press(cx, keys);
         assert_eq!(
@@ -585,7 +601,7 @@ fn gnomes_tree_of_several_adds_a_row(base: &mut TestAppContext) {
         ("secondary-down shift-space shift-space", vec![0, 1]),
         ("secondary-down shift-space secondary-space", vec![0]),
     ] {
-        let mut base = base.clone();
+        let mut base = base.new_app();
         let (cx, outline) = outline_window_of(&mut base, SelectionMode::Extended, |r| {
             r.list.interaction = Some(GTK);
         });
@@ -599,7 +615,7 @@ fn gnomes_tree_of_several_adds_a_row(base: &mut TestAppContext) {
 #[gpui::test]
 fn gnomes_list_of_one_leaves_shift_and_space(base: &mut TestAppContext) {
     for keys in ["shift-space", "secondary-shift-space"] {
-        let mut base = base.clone();
+        let mut base = base.new_app();
         let (cx, list) = gnome(&mut base, SelectionMode::Single, &[]);
         click(cx, 1, Modifiers::none(), true);
         list.confirmed.borrow_mut().clear();
@@ -619,7 +635,7 @@ fn kdes_list_and_tree_keep_their_own(base: &mut TestAppContext) {
         ("secondary-down shift-down", 4, vec![3, 4]),
         ("space", 2, vec![2]),
     ] {
-        let mut base = base.clone();
+        let mut base = base.new_app();
         let (cx, list) = list_window(&mut base, SelectionMode::Extended, |_| {});
         click(cx, 2, Modifiers::none(), false);
         assert_eq!(rows_of(cx, &list).1, [2], "at the press");

@@ -530,33 +530,41 @@ fn within_line(
     })
 }
 
-/// The paddings of `dialog`'s content between a title's row and buttons and
-/// of its content with neither (`DialogWidget::content_padding`), each
-/// unstated side gpui-component's 16 px, and how deep the panel's line lies
-/// inside its edge.
-fn panel_sides(dialog: &DialogWidget) -> Mapped<[Edges<f32>; 3]> {
-    const HOME: &str = "dialog.panel.padding";
-    let side = |v: Option<f32>| length(v.unwrap_or(UPSTREAM_PADDING), HOME);
-    let sides = |[top, right, bottom, left]: [Option<f32>; 4]| -> Mapped<Edges<f32>> {
-        Ok(Edges {
-            top: side(top)?,
-            right: side(right)?,
-            bottom: side(bottom)?,
-            left: side(left)?,
-        })
-    };
-    let [top, right, bottom, left] =
-        bands_inside(&dialog.panel, HOME).map(Option::unwrap_or_default);
-    let bands = Edges {
+/// A panel's stated padding at `home`, each unstated side gpui-component's
+/// 16 px.
+fn padding_sides(
+    [top, right, bottom, left]: [Option<f32>; 4],
+    home: &'static str,
+) -> Mapped<Edges<f32>> {
+    let side = |v: Option<f32>| length(v.unwrap_or(UPSTREAM_PADDING), home);
+    Ok(Edges {
+        top: side(top)?,
+        right: side(right)?,
+        bottom: side(bottom)?,
+        left: side(left)?,
+    })
+}
+
+/// How deep `part`'s line lies inside its edge.
+fn line_bands(part: &PartStyle, home: &'static str) -> Edges<f32> {
+    let [top, right, bottom, left] = bands_inside(part, home).map(Option::unwrap_or_default);
+    Edges {
         top,
         right,
         bottom,
         left,
-    };
+    }
+}
+
+/// The paddings of `dialog`'s content between a title's row and buttons and
+/// of its content with neither (`DialogWidget::content_padding`), and how
+/// deep the panel's line lies inside its edge.
+fn panel_sides(dialog: &DialogWidget) -> Mapped<[Edges<f32>; 3]> {
+    const HOME: &str = "dialog.panel.padding";
     Ok([
-        sides(dialog.content_padding(true, true))?,
-        sides(dialog.content_padding(false, false))?,
-        bands,
+        padding_sides(dialog.content_padding(true, true), HOME)?,
+        padding_sides(dialog.content_padding(false, false), HOME)?,
+        line_bands(&dialog.panel, HOME),
     ])
 }
 

@@ -192,7 +192,8 @@ pub(super) fn row_bar(r: &ResolvedTheme, query: ListQuery) -> Mapped<Option<Spot
         })
     };
     let parts = if query.state.contains(WidgetState::DISABLED) {
-        FrameParts::inert(query.state, r.list.interaction.is_some(), part)
+        let answers = Toolkit::list(r) == Some(Toolkit::Qt);
+        FrameParts::inert(query.state, answers, part)
     } else {
         FrameParts::pointed(query.state, part)
     };
@@ -342,6 +343,13 @@ pub(super) fn margin_of(part: &PartStyle) -> [f32; 4] {
 ///   `FOCUS_VISIBLE`. A disabled current row, never selected, takes it
 ///   with `DISABLED` too (kde-more.md K275 (5)); a disabled view's rows
 ///   take none.
+/// - Over all of it, the focus ring the theme states for `list.row`, round
+///   the row's rectangle by its own offset, on the same current row: where
+///   its trigger is the keyboard, once a key made the row current or gave
+///   its view the focus, until a press on a row or, where the theme gives
+///   the focus back as no key's, the window made active again. A
+///   [`super::SelectRow`] and a [`super::SelectingTree`]'s row ask their
+///   view; another keeps the answer itself while it is drawn and current.
 ///
 /// In a view without the focus ([`ListRow::view_focused`]) the row is drawn
 /// at its state with `UNFOCUSED_VIEW`, as Qt draws a view's rows from the
@@ -383,6 +391,8 @@ pub struct ListRow {
     neighbours: (bool, bool),
     alternate: bool,
     current: bool,
+    /// Whether the view's focus shows as a key's, where its view tells.
+    by_key: Option<bool>,
     unfocused: bool,
     disabled: bool,
     view_disabled: bool,
@@ -408,6 +418,7 @@ impl ListRow {
             neighbours: (false, false),
             alternate: false,
             current: false,
+            by_key: None,
             unfocused: false,
             disabled: false,
             view_disabled: false,
@@ -478,10 +489,18 @@ impl ListRow {
 
     /// Marks the row its view's current one, the one the keys act on, which
     /// in a view with the focus takes `list.item_focus`'s frame, as KDE
-    /// rings a focused view's current, unselected item (kde-more.md K267).
+    /// rings a focused view's current, unselected item (kde-more.md K267),
+    /// and `list.row`'s focus ring where the theme states one.
     #[must_use]
     pub fn current(mut self, current: bool) -> Self {
         self.current = current;
+        self
+    }
+
+    /// Whether the focus of the row's view shows as a key's, which the view
+    /// keeps ([`super::part_rings::RowFocus`]).
+    pub(super) fn by_key(mut self, by_key: bool) -> Self {
+        self.by_key = Some(by_key);
         self
     }
 
@@ -658,6 +677,22 @@ impl RenderOnce for ListRow {
             state |= WidgetState::DISABLED;
         }
         let query = ListQuery::new(state).alternate(self.alternate);
+        let current = self.current && !self.unfocused && !self.view_disabled;
+        // Its own answer, where its view keeps none: a press on it clears it,
+        // and a window in the background, whose view is drawn without the
+        // focus, leaves it.
+        let (kept, seen) = match self.by_key {
+            Some(by_key) => (None, current.then_some(by_key)),
+            None if super::part_rings::row_has_ring(query, cx) => {
+                let key = (self.id.clone(), "row-focus-visible");
+                let away = self.current && !self.view_disabled && !window.is_window_active();
+                let (kept, seen) = super::focus_kept(key, current || away, false, window, cx);
+                let seen = seen.filter(|_| current);
+                (Some(kept).filter(|_| seen == Some(true)), seen)
+            }
+            None => (None, None),
+        };
+        let ring = super::part_rings::row_ring(&self.id, query, seen, window, cx);
         let Some(source) = ThemeSource::of(cx) else {
             return self.fallback();
         };
@@ -808,10 +843,7 @@ impl RenderOnce for ListRow {
                     part.stated
                         .intersects(PartStated::FILL | PartStated::STROKE)
                 };
-                self.current
-                    && !self.unfocused
-                    && !self.view_disabled
-                    && (drawn(&parts.rest) || drawn(&parts.hovered) || drawn(&parts.pressed))
+                current && (drawn(&parts.rest) || drawn(&parts.hovered) || drawn(&parts.pressed))
             });
         // In a row with an icon the box begins the row's leading padding
         // before the text, the icon outside it; where a padding is a
@@ -1008,6 +1040,15 @@ impl RenderOnce for ListRow {
             .children(check)
             .children(icon)
             .child(label)
+            .when_some(ring, |row, ring| ring.draw(row, window))
+            .when_some(kept, |row, kept| {
+                row.capture_any_mouse_down(move |_, _, cx| {
+                    kept.update(cx, |seen, cx| {
+                        seen.keyboard = false;
+                        cx.notify();
+                    });
+                })
+            })
             .into_any_element()
     }
 }

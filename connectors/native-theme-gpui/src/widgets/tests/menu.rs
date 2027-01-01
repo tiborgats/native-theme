@@ -509,8 +509,8 @@ fn a_menu_without_shortcuts_takes_its_own_trailing_padding(cx: &mut TestAppConte
         crate::stroke_sides(&r.menu.item(WidgetState::NONE), "menu.item")
             .ok()
             .flatten()
-            .is_none(),
-        "precondition: no line round the item"
+            .is_some_and(|sides| sides.iter().all(Option::is_none)),
+        "precondition: no line round the item (K1290)"
     );
     cx.update(|cx| {
         let binding = gpui::KeyBinding::load("ctrl-o", Box::new(Ping), None, false, None, cx);

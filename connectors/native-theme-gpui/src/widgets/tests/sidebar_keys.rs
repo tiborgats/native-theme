@@ -9,6 +9,7 @@ use super::*;
 
 mod at_press;
 mod gtk;
+mod item_ring;
 
 gpui::actions!(native_sidebar_keys_test, [Bound]);
 

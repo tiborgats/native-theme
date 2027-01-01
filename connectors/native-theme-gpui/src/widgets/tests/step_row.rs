@@ -170,10 +170,14 @@ fn a_row_without_a_stated_place_is_as_high_as_the_field(cx: &mut TestAppContext)
 /// A box is filled as the theme states it, in its disabled fill where the
 /// value stands at the button's bound, for the field's own state and for the
 /// application's; its line stands at the start side alone, the left one or,
-/// right to left, the right one. Without the reader nothing is painted there.
+/// right to left, the right one. Both fade with the button there, adwaita's
+/// at 0.3 (gnome-rows.md GN-89.31). Without the reader nothing is painted
+/// there.
 #[gpui::test]
 fn a_step_buttons_box_is_the_themes(cx: &mut TestAppContext) {
     let r = in_a_row(Some(PLACE), boxed());
+    let fade = r.input.step_button(WidgetState::DISABLED).opacity;
+    assert_eq!(fade, 0.3, "precondition: GN-89.31");
     for (rtl, spin) in [(false, true), (false, false), (true, true)] {
         let direction = if rtl {
             LayoutDirection::Rtl
@@ -184,12 +188,12 @@ fn a_step_buttons_box_is_the_themes(cx: &mut TestAppContext) {
         let (cx, _) = drawn(cx, &r, spin);
         let case = format!("rtl {rtl}, spin {spin}");
         // At 5 of 0 to 5 the increment is at its bound.
-        for (button, fill) in [(UP, OFF), (DOWN, FILL)] {
+        for (button, fill, by) in [(UP, OFF, fade), (DOWN, FILL, 1.0)] {
             let at = bounds(cx, button);
             let filled = |q: &gpui::Quad| {
                 q.background
                     .as_solid()
-                    .is_some_and(|c| rgba8(c) == rgba8(crate::hsla(fill)))
+                    .is_some_and(|c| same(c, crate::hsla(fill).opacity(by)))
             };
             assert!(
                 quads_on(cx, at).iter().any(filled),
@@ -201,7 +205,7 @@ fn a_step_buttons_box_is_the_themes(cx: &mut TestAppContext) {
                 .filter(|q| {
                     q.background
                         .as_solid()
-                        .is_some_and(|c| rgba8(c) == rgba8(crate::hsla(LINE)))
+                        .is_some_and(|c| same(c, crate::hsla(LINE).opacity(by)))
                 })
                 .collect();
             assert!(!lines.is_empty(), "{case}: {button} has its line");

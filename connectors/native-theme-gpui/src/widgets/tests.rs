@@ -70,6 +70,7 @@ mod off_place;
 mod overlay;
 mod pagination;
 mod painted_groove;
+mod part_rings;
 
 mod date_field;
 mod dimmed;
@@ -4328,14 +4329,14 @@ fn without_a_native_theme_a_slider_passes_on_its_label_and_disabled_state(cx: &m
 
 /// M6-27: `focus_ring(false)` keeps a focused switch's track free of the
 /// ring: told to, the focused track draws the theme's ring
-/// ([`FocusRing::draw`], kde-breeze's across the track's edge, from 1 px
-/// inside it to 1 px outside), and told not to, none.
+/// ([`FocusRing::draw`], material-3's, outside the track's edge), and told
+/// not to, none.
 #[gpui::test]
 fn a_switch_told_not_to_draws_no_focus_ring(cx: &mut TestAppContext) {
     for (focus_ring, drawn) in [(true, true), (false, false)] {
         let cx = window_with(
             cx,
-            Some((Preset::KdeBreeze, ThemeContext::light())),
+            Some((Preset::Material3, ThemeContext::light())),
             Box::new(move |_, _| Switch::new("s").focus_ring(focus_ring).into_any_element()),
         );
         a_key_that_moves_no_focus(cx);
@@ -4358,8 +4359,20 @@ fn a_key_that_moves_no_focus(cx: &mut VisualTestContext) {
     assert_eq!(before, after, "the key moved the focus");
 }
 
+/// A preset whose theme rings the control `name` for keyboard focus only:
+/// kde-breeze, but material-3 for the Switch, whose lines alone show the
+/// focus under kde-breeze (kde-more.md K1294).
+fn ringing(name: &str) -> Preset {
+    if name == "switch" {
+        Preset::Material3
+    } else {
+        Preset::KdeBreeze
+    }
+}
+
 /// A focused Checkbox, Radio, Switch and Slider each draw the theme's ring
-/// (C-06) after a key press: kde-breeze's, as the theme says keyboard only,
+/// (C-06) after a key press: kde-breeze's (the Switch material-3's,
+/// [`ringing`]), as the theme says keyboard only,
 /// across the control's edge, from 1 px inside it to 1 px outside; adwaita's,
 /// whose ring states no trigger, so the check box, the radio and the switch
 /// ring for a focus that followed a key press only (`OwnTrigger`),
@@ -4367,7 +4380,7 @@ fn a_key_that_moves_no_focus(cx: &mut VisualTestContext) {
 #[gpui::test]
 fn every_focused_control_draws_the_ring(cx: &mut TestAppContext) {
     type Build = Box<dyn Fn() -> AnyElement>;
-    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
+    for adwaita in [false, true] {
         let controls: [(&str, Build); 3] = [
             (
                 "checkbox",
@@ -4380,6 +4393,11 @@ fn every_focused_control_draws_the_ring(cx: &mut TestAppContext) {
             ("switch", Box::new(|| Switch::new("s").into_any_element())),
         ];
         for (name, build) in controls {
+            let preset = if adwaita {
+                Preset::Adwaita
+            } else {
+                ringing(name)
+            };
             let cx = window_with(
                 cx,
                 Some((preset, ThemeContext::light())),
@@ -4439,8 +4457,9 @@ fn d4_slider_state(cx: &mut TestAppContext) -> Entity<SliderState> {
 }
 
 /// D4: under kde-breeze, which says the platform shows its ring for keyboard
-/// focus only, a Checkbox, a Switch and a Slider the program focuses with no
-/// key before draw no ring. The same theme with `focus_ring.trigger` and the
+/// focus only, a Checkbox and a Slider the program focuses with no key before
+/// draw no ring, nor does a Switch under material-3, which says the same
+/// ([`ringing`]). The same theme with `focus_ring.trigger` and the
 /// slider handle's own band's trigger unset
 /// takes the trigger of gpui-component's own control (`OwnTrigger`): the
 /// Checkbox and the Switch ring a focus that followed a key press only
@@ -4450,18 +4469,20 @@ fn d4_slider_state(cx: &mut TestAppContext) -> Entity<SliderState> {
 fn a_control_focused_without_a_key_shows_no_ring_where_the_theme_says_keyboard_only(
     cx: &mut TestAppContext,
 ) {
-    assert_eq!(
-        preset_resolved(Preset::KdeBreeze, &ThemeContext::light())
-            .focus_ring
-            .trigger,
-        Some(FocusTrigger::KeyboardOnly)
-    );
+    for preset in [Preset::KdeBreeze, Preset::Material3] {
+        assert_eq!(
+            preset_resolved(preset, &ThemeContext::light())
+                .focus_ring
+                .trigger,
+            Some(FocusTrigger::KeyboardOnly)
+        );
+    }
     for unset in [false, true] {
         let state = d4_slider_state(cx);
         for (name, build) in d4_controls(&state) {
             let cx = window_with_resolved(
                 cx,
-                Preset::KdeBreeze,
+                ringing(name),
                 ThemeContext::light(),
                 |r| {
                     if unset {
@@ -4515,7 +4536,7 @@ fn a_control_focused_without_a_key_shows_no_ring_where_the_theme_says_keyboard_o
 fn the_ring_outlasts_a_mouse_move_and_ends_with_the_focus(cx: &mut TestAppContext) {
     let state = d4_slider_state(cx);
     for (name, build) in d4_controls(&state) {
-        let cx = window_with(cx, Some((Preset::KdeBreeze, ThemeContext::light())), build);
+        let cx = window_with(cx, Some((ringing(name), ThemeContext::light())), build);
         a_key_that_moves_no_focus(cx);
         focus_next(cx);
         redraw(cx);
@@ -5368,7 +5389,8 @@ fn a_disabled_slider_is_inert(cx: &mut TestAppContext) {
 /// one alone; a hover or focus colour unset (a rule for no state restating
 /// the stroke at rest clears the preset's state rules) is the rest one; a
 /// width of 0, or a stroke stated as none, draws no band in any state;
-/// adwaita states no stroke at rest, so the thumb keeps gpui-component's
+/// adwaita states none (GN-43: its edge is a shadow), so no band is drawn
+/// there; material-3 states no stroke, so its thumb keeps gpui-component's
 /// ring.
 #[test]
 fn a_thumb_outline_follows_the_theme() -> crate::Mapped<()> {
@@ -5431,8 +5453,13 @@ fn a_thumb_outline_follows_the_theme() -> crate::Mapped<()> {
             "{stroke:?} draws no band"
         );
     }
-    let adw = preset_resolved(Preset::Adwaita, &ThemeContext::light());
-    assert_eq!(ThumbOutline::of(&adw, false), Ok(None));
+    let adwaita = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert_eq!(
+        band(ThumbOutline::of(&adwaita, false)?),
+        Some((px(0.), None, None, None))
+    );
+    let material = preset_resolved(Preset::Material3, &ThemeContext::light());
+    assert_eq!(ThumbOutline::of(&material, false), Ok(None));
     Ok(())
 }
 
@@ -6944,6 +6971,24 @@ fn focused_is(cx: &mut VisualTestContext, handle: &gpui::FocusHandle) -> bool {
     cx.update(|window, cx| window.focused(cx).as_ref() == Some(handle))
 }
 
+/// Tab and Shift+Tab, alone and with the secondary modifier, bound to
+/// `action` where the focus is in `context`, as the keymap loads a key: it
+/// reads `secondary` for the host, which `KeyBinding::new` does not know.
+fn bind_tabs(cx: &mut gpui::App, action: &dyn gpui::Action, context: &str) {
+    let context = gpui::KeyBindingContextPredicate::parse(context)
+        .ok()
+        .map(Rc::new);
+    assert!(context.is_some(), "the context is read");
+    let keys = ["tab", "shift-tab", "secondary-tab", "secondary-shift-tab"];
+    let load = |keys| {
+        let (action, context) = (action.boxed_clone(), context.clone());
+        gpui::KeyBinding::load(keys, action, context, false, None, cx).ok()
+    };
+    let bindings: Vec<_> = keys.into_iter().filter_map(load).collect();
+    assert_eq!(bindings.len(), 4, "the keys are read");
+    cx.bind_keys(bindings);
+}
+
 /// The pointer moved onto the centre of `selector` and its left button
 /// pressed there.
 fn press(cx: &mut VisualTestContext, selector: &'static str) -> gpui::Point<Pixels> {
@@ -8208,6 +8253,12 @@ fn window_with_next<'a>(
     window_with_preset_resolved(cx, &r, build)
 }
 
+/// The application called `gpui_component::init` itself, which the windows
+/// of a test then leave out.
+struct Started;
+
+impl gpui::Global for Started {}
+
 /// A window drawing `build` under the 0.8.0 theme `r`, installed through
 /// `crate::apply`.
 fn window_with_preset_resolved<'a>(
@@ -8216,7 +8267,9 @@ fn window_with_preset_resolved<'a>(
     build: Build,
 ) -> &'a mut VisualTestContext {
     let applied = cx.update(|cx| {
-        gpui_component::init(cx);
+        if !cx.has_global::<Started>() {
+            gpui_component::init(cx);
+        }
         crate::apply(r, cx)
     });
     assert_eq!(applied, Ok(()), "the theme maps");
@@ -8925,12 +8978,14 @@ fn a_tab_ring_is_drawn_in_its_stated_corners(cx: &mut TestAppContext) {
 /// measured mark), not in the label's disabled colour, and a radio button's
 /// dot likewise; a theme that states none (macos-monterey dark, patched) gets
 /// gpui-component's own disabled mark, the checked mark at half its opacity
-/// (0.8.0 spec §10, rule 0).
+/// (0.8.0 spec §10, rule 0). macOS 27 draws mark and label alike in dark
+/// (measured/macos-rows.md MAC-57.38), so which home the mark follows is told
+/// by a colour laid over its own.
 #[test]
 fn a_disabled_mark_is_read_at_its_own_home() -> crate::Mapped<()> {
     use native_theme::{
-        CheckboxRule, IconPatch, IconStated, Preset, Theme as NtTheme, ThemeContext, ThemePatch,
-        WidgetState,
+        CheckboxRule, Color, IconPatch, IconStated, Preset, Theme as NtTheme, ThemeContext,
+        ThemePatch, WidgetState,
     };
     let disabled = WidgetState::DISABLED | WidgetState::CHECKED;
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
@@ -8944,7 +8999,18 @@ fn a_disabled_mark_is_read_at_its_own_home() -> crate::Mapped<()> {
             let stated = crate::hsla(r.checkbox.checkmark(disabled).color);
             let look = CheckboxLook::of(&r, true, true)?;
             assert_eq!(look.mark, stated, "{preset:?} {ctx:?}");
-            assert_ne!(look.mark, look.label, "{preset:?} {ctx:?}");
+            let apart = Color::rgb(1.0, 0.0, 0.0);
+            let mut other = r.clone();
+            other.apply_patch(
+                &ThemePatch::new().checkbox(
+                    CheckboxRule::new()
+                        .states(WidgetState::DISABLED)
+                        .checkmark(IconPatch::new().color(apart)),
+                ),
+            );
+            let moved = CheckboxLook::of(&other, true, true)?;
+            assert_eq!(moved.mark, crate::hsla(apart), "{preset:?} {ctx:?}");
+            assert_eq!(moved.label, look.label, "{preset:?} {ctx:?}");
         }
         let kde = NtTheme::preset(Preset::KdeBreeze).resolve(&ctx);
         let dot = crate::fill(&kde.radio.dot(disabled), "radio.dot(DISABLED|CHECKED).fill")?;
