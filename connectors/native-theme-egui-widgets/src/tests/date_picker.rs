@@ -3349,6 +3349,36 @@ fn days_that_cannot_be_chosen_do_not_stop_the_calendar() -> TestResult {
     Ok(())
 }
 
+thread_local! {
+    /// The context [`choosable_may_ask_the_context`]'s picker asks, a [`Change`] holding none.
+    static ASKED: std::cell::RefCell<Option<egui::Context>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The application's `choosable` may ask the context it draws in: Enter asks it for the day with
+/// egui's input free. Asked from inside the input's closure, the key's pass never ended.
+#[test]
+fn choosable_may_ask_the_context() {
+    let asks: Change = |picker| {
+        picker.choosable(|day| {
+            let asked = ASKED.with_borrow(|ctx| ctx.as_ref().map(|ctx| ctx.input(|i| i.time)));
+            asked.is_some() && day != TODAY
+        })
+    };
+    let ctx = installed_still(&breeze());
+    ASKED.set(Some(ctx.clone()));
+    let mut picker = Picker::of(ctx, TODAY, asks);
+    picker.frame(pressed(egui::Key::Enter), asks);
+    picker.rest(asks);
+    assert!(picker.is_open(), "today cannot be chosen");
+    picker.frame(pressed(egui::Key::ArrowDown), asks);
+    picker.rest(asks);
+    picker.frame(pressed(egui::Key::Enter), asks);
+    picker.rest(asks);
+    ASKED.set(None);
+    assert!(!picker.is_open());
+    assert_eq!(picker.date, date(2026, 12, 22));
+}
+
 /// A day that cannot be chosen keeps its text's colour, a Sunday's and another month's too, on
 /// `calendar.refused_day_fill` in the chosen day's shape, under the pointer on the hovered one
 /// (kde-more.md K236); a press leaves the calendar open and the date as it was. A theme that

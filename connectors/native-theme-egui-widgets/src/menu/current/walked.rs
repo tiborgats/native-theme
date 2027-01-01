@@ -220,7 +220,9 @@ fn held_key(ctx: &egui::Context) -> Id {
 
 /// The row WinUI's Enter or Space holds down.
 fn held(ctx: &egui::Context) -> Option<(Id, Key)> {
-    ctx.data(|d| d.get_temp::<(Id, Key)>(held_key(ctx)))
+    // asked before the closure: it holds the context's lock, which the key's viewport takes too
+    let key = held_key(ctx);
+    ctx.data(|d| d.get_temp::<(Id, Key)>(key))
 }
 
 /// WinUI's Enter and Space on the focused `row` of a menu: one that opens a submenu is opened at
@@ -262,11 +264,12 @@ fn run_at_release(ui: &egui::Ui, row: Option<Row>, dropped: &[Event]) {
             ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
         }
     }
+    let kept = held_key(ctx);
     ctx.data_mut(|d| match holds {
         Some(held) => {
-            d.insert_temp(held_key(ctx), held);
+            d.insert_temp(kept, held);
         }
-        None => d.remove::<(Id, Key)>(held_key(ctx)),
+        None => d.remove::<(Id, Key)>(kept),
     });
     if runs {
         // egui clicks the focused row at it
@@ -302,8 +305,9 @@ pub(super) fn opened(ui: &egui::Ui, (menu, id): (Id, Id), model: Model, now: u64
     if last.is_some_and(|last| last.saturating_add(1) >= now) {
         return false;
     }
+    let held = held_key(ctx);
     ctx.data_mut(|d| {
-        d.remove::<(Id, Key)>(held_key(ctx));
+        d.remove::<(Id, Key)>(held);
         d.remove::<Id>(left_at_key(menu));
     });
     let focused = ui.memory(|m| m.focused());
@@ -318,7 +322,8 @@ pub(super) fn opened(ui: &egui::Ui, (menu, id): (Id, Id), model: Model, now: u64
         let before = focused
             .filter(|id| drawn.row(*id).is_none() && !drawn.title(*id))
             .or_else(title);
-        ctx.data_mut(|d| d.insert_temp(before_key(ctx), before));
+        let key = before_key(ctx);
+        ctx.data_mut(|d| d.insert_temp(key, before));
     }
     let takes = match model {
         Model::Gtk => !submenu,
