@@ -1731,6 +1731,56 @@ fn corners_of_an_editable_one(cx: &mut TestAppContext, of_the_plain: bool) {
     assert_eq!(round, [13.0; 4], "the ring, 2 out");
 }
 
+/// GN-94.1: the box behind an editable one's arrow has a line on the side of
+/// the text alone where `combo_box.edit_arrow_button` states it there, as high
+/// as the box and over its fill. A line taken for one round the box would lie
+/// on its other sides too, or nowhere.
+#[gpui::test]
+fn an_editable_arrows_line_lies_on_the_texts_side(cx: &mut TestAppContext) {
+    use native_theme::{
+        Color, ComboBoxRule, Corners, Paint, PartPatch, Stroke, StrokeAlign, StrokeSide, ThemePatch,
+    };
+    let [behind, line] = [0.8, 0.2].map(|red| Color::new(red, 0.1, 0.1, 1.0));
+    let left = StrokeSide {
+        width: 1.0,
+        paint: Paint::Solid(line),
+    };
+    let none = StrokeSide::default;
+    let sides = Stroke::sides(none(), none(), none(), left, StrokeAlign::Inside);
+    let part = PartPatch::new()
+        .fill(Paint::Solid(behind))
+        .stroke(sides)
+        .corners(Corners::uniform(0.0))
+        .min_size([Some(24.0), None])
+        .max_size([Some(24.0), None]);
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    r.apply_patch(&ThemePatch::new().combo_box(ComboBoxRule::new().edit_arrow_button(part)));
+    let (cx, _) = edit_window_under(cx, &r);
+    settle(cx);
+    let places = |cx: &mut VisualTestContext, colour| {
+        cx.update(|window, _| {
+            let scale = window.scale_factor();
+            scene_quads(window)
+                .into_iter()
+                .filter(|quad| {
+                    let drawn = quad.background.as_solid();
+                    drawn.is_some_and(|c| same(c, crate::to_hsla(colour)))
+                })
+                .map(|quad| {
+                    let (at, size) = (quad.bounds.origin, quad.bounds.size);
+                    [at.x.0, at.y.0, size.width.0, size.height.0].map(|side| side / scale)
+                })
+                .collect::<Vec<_>>()
+        })
+    };
+    let fill = places(cx, behind);
+    assert_eq!(fill.len(), 1, "one box: {fill:?}");
+    for [x, y, width, height] in fill {
+        assert_eq!(width, 24.0, "precondition");
+        assert_eq!(places(cx, line), [[x, y, 1.0, height]]);
+    }
+}
+
 /// GN-92.28: behind the arrow of adwaita's editable one there is nothing at
 /// rest, its stated fill under the pointer, and the pressed one from the press
 /// for as long as the list is open, wherever the pointer is.

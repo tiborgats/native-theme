@@ -351,6 +351,8 @@ pub(crate) struct Fading {
     line: Line,
     group: Option<Group>,
     holds_hover: bool,
+    /// Whether the pointer on it changes nothing ([`Fading::inert`]).
+    inert: bool,
 }
 
 /// The properties whose looks are summed; every other changes at once.
@@ -378,7 +380,17 @@ impl Fading {
             line: Line::Part,
             group: None,
             holds_hover: false,
+            inert: false,
         })
+    }
+
+    /// Of a disabled part that answers no pointer; `None` where no fade the
+    /// theme states follows `DISABLED`: the part is then disabled at once.
+    pub(crate) fn inert(mut self) -> Option<Self> {
+        let off = WidgetState::DISABLED;
+        let follows = self.runs.fades().iter().any(|f| f.flags.contains(off));
+        self.inert = true;
+        follows.then_some(self)
     }
 
     /// A scroll bar handle's, whose line stands `idle_line_weight`
@@ -441,6 +453,11 @@ impl Fading {
         window: &mut Window,
         cx: &mut App,
     ) -> Look {
+        let pointer = if self.inert {
+            WidgetState::NONE
+        } else {
+            pointer
+        };
         let state = followed(self.state, pointer, self.holds_hover);
         if let Some(group) = &self.group {
             group.turn(window, cx);

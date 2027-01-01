@@ -1388,7 +1388,25 @@ impl Button {
         } else {
             "button.body"
         };
-        let frame = if inert {
+        let shown = if held {
+            query.state | WidgetState::PRESSED
+        } else {
+            query.state
+        };
+        let part = move |r: &ResolvedTheme, s| dim.part(s, |s| body_at(r, query.state(s), kind));
+        let fading = Fading::of(r, shown, part);
+        let fading = if inert {
+            fading.and_then(Fading::inert).filter(|_| self.disabled)
+        } else {
+            fading
+        };
+        let frame = if inert && fading.is_some() {
+            PartFrame::answering(
+                (self.id.clone(), "body"),
+                &FrameParts::inert(query.state, false, |s| part(r, s)),
+                home,
+            )
+        } else if inert {
             PartFrame::new(&look.body.rest, home)
         } else if held {
             PartFrame::answering(
@@ -1408,13 +1426,6 @@ impl Button {
         } else {
             frame
         };
-        let shown = if held {
-            query.state | WidgetState::PRESSED
-        } else {
-            query.state
-        };
-        let part = move |r: &ResolvedTheme, s| body_at(r, query.state(s), kind);
-        let fading = (!inert).then(|| Fading::of(r, shown, part)).flatten();
         let frame = frame.fading(fading);
         let at = resting.state;
         let variant = self.variant;

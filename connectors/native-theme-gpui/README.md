@@ -1271,9 +1271,7 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   windows-rows.md W-127). In
   GNOME's `EditableDropDown` a typed text is no row's, also where it is a
   row's title, and a text the application sets is the row's of that title.
-  Its arrow's fills change at once, where adwaita's theme states 200 ms, and
-  the line between the arrow and the text, which the theme does not state, is
-  not drawn. A
+  Its arrow's fills change at once, where adwaita's theme states 200 ms. A
   key of a closed control that was not measured does what it does where the
   theme states nothing; an open menu or list keeps it, an application's
   shortcut alone going on. Only the keys of Windows' and GNOME's menus, the
@@ -1418,7 +1416,9 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
 - **Fades by state:** where a theme states a part's `fades`, each following
   some of the part's states with a progress of its own, the widgets mix its
   fill, line, opacity and shadows, a tab's and a check label's focus line and
-  a step arrow's and an editable combo box's arrow's colour. A part that
+  a step arrow's and an editable combo box's arrow's colour; a fade that
+  follows `DISABLED` is drawn of a button and a segment, any other part being
+  disabled at once. A part that
   states fades, an empty list too, does not read its `transition`: a fade of
   any other property, or of a part the widgets draw by its `transition`
   alone, is a change at once, and `widgets::fades_unmapped` names each.

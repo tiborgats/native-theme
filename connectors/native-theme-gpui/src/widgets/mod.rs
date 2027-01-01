@@ -1878,8 +1878,8 @@ pub fn entrance_scales_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped
 /// part drawn by its `transition` alone, such as a menu title. Where a theme
 /// states fades for a part its `transition` is not read, so what is named
 /// changes at once, and so does all of a part that states an empty list,
-/// which is drawn as stated and not named. Of the presets only `kde-breeze`
-/// states fades, and every one is drawn: empty under each of them.
+/// which is drawn as stated and not named. Of the presets `kde-breeze` and
+/// `windows-11` state fades, and every one is drawn: empty under each of them.
 #[must_use]
 pub fn fades_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
     use native_theme::{ButtonQuery, FlagFade, IconStated, PartStated};
@@ -1934,7 +1934,7 @@ pub fn fades_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
         (
             "segmented_control.segment.fades",
             r.segmented_control.segment(REST),
-            none,
+            look,
         ),
         (
             "tab.tab.fades",

@@ -15,11 +15,12 @@ use gpui::{
 use gpui_base::{Toggle, ToggleGroup};
 use gpui_component::ActiveTheme as _;
 use native_theme::{
-    CornerRadius, Corners, Direction, PartStated, PartStyle, Stroke, StyleQuery, WidgetState,
+    CornerRadius, Corners, Direction, GroupPosition, PartStated, PartStyle, ResolvedTheme, Stroke,
+    StyleQuery, WidgetState,
 };
 
 use super::dim::Dim;
-use super::frame::{FramePointer, Place, Spot};
+use super::frame::{Fading, FramePointer, Place, Spot};
 use super::{
     FrameLook, FrameParts, OwnTrigger, Part, PartBounds, PartFrame, RingHomes, ThemeSource,
     focus_seen,
@@ -251,6 +252,25 @@ impl SegmentedControl {
     }
 }
 
+/// The segment `r` states at `state` and `at` in the row, rounded by `corners`
+/// where it states none; `bare`, without its line: the control has one
+/// outline, its own.
+fn segment_at(
+    r: &ResolvedTheme,
+    state: WidgetState,
+    at: GroupPosition,
+    corners: [f32; 4],
+    bare: bool,
+) -> PartStyle {
+    let mut part = r
+        .segmented_control
+        .segment(StyleQuery::new(state).position(at));
+    if bare {
+        part.stroke = Stroke::None;
+    }
+    with_corners(part, corners)
+}
+
 /// `part` with `corners` where it states none.
 fn with_corners(mut part: PartStyle, corners: [f32; 4]) -> PartStyle {
     if !part.stated.contains(PartStated::CORNERS) {
@@ -275,6 +295,9 @@ struct Drawn {
     parts: FrameParts,
     /// The looks while Space holds it down ([`FrameParts::held`]).
     held: FrameParts,
+    /// The fades the theme states for it, followed in place of the looks'
+    /// transition.
+    fading: Option<Fading>,
     /// The line along its foot, `segmented_control.indicator`, where the
     /// theme states one.
     foot: Mapped<Option<Spot>>,
@@ -393,15 +416,23 @@ impl RenderOnce for SegmentedControl {
             .map(|(ix, &state)| {
                 let corners = look.segment_corners(f32::from(radius), ix, count, rem);
                 let at = position(ix, count);
-                let stated = |s: WidgetState| {
-                    let mut part = r.segmented_control.segment(StyleQuery::new(s).position(at));
-                    // One outline: the control's own, where it has one.
-                    if look.frame.is_some_and(|(_, width)| width > 0.0) {
-                        part.stroke = Stroke::None;
-                    }
-                    with_corners(part, corners)
-                };
+                let bare = look.frame.is_some_and(|(_, width)| width > 0.0);
+                let stated = |s: WidgetState| segment_at(r, s, at, corners, bare);
                 let part = |s: WidgetState| dim.part(s, stated);
+                let down = holds.get(ix).is_some_and(|(_, held)| *held);
+                let now = if down {
+                    state | WidgetState::PRESSED
+                } else {
+                    state
+                };
+                let fading = Fading::of(r, now, move |r, s| {
+                    dim.part(s, |s| segment_at(r, s, at, corners, bare))
+                });
+                let fading = if state.contains(WidgetState::DISABLED) && !qt {
+                    fading.and_then(Fading::inert)
+                } else {
+                    fading
+                };
                 let own_text = |s: WidgetState| {
                     if s.contains(WidgetState::SELECTED) {
                         look.selected_text.unwrap_or(t.tab_active_foreground)
@@ -429,7 +460,7 @@ impl RenderOnce for SegmentedControl {
                 };
                 let foot = if state.contains(WidgetState::DISABLED) && !qt {
                     FrameParts::inert(state, false, foot)
-                } else if holds.get(ix).is_some_and(|(_, held)| *held) {
+                } else if down {
                     FrameParts::held(state, foot)
                 } else {
                     FrameParts::of(state, foot)
@@ -446,6 +477,7 @@ impl RenderOnce for SegmentedControl {
                 Drawn {
                     parts,
                     held,
+                    fading,
                     foot,
                     line,
                     text,
@@ -485,6 +517,7 @@ impl RenderOnce for SegmentedControl {
                     _ => PartFrame::answering(id, &d.parts, home),
                 }
                 .and_then(PartFrame::off_its_place)
+                .map(|frame| frame.fading(d.fading.clone()))
             })
             .collect();
         let track = with_corners(
