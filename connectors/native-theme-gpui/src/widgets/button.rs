@@ -976,7 +976,10 @@ impl Button {
 
     /// A toolbar's button: `toolbar.button*` in place of `button.*`. Where
     /// the theme states it no padding, it has the push button's,
-    /// `button.body`'s, with an icon alone too.
+    /// `button.body`'s, with an icon alone too. Where the theme states
+    /// `toolbar.image_button_width`, one showing its icon alone is that wide,
+    /// the icon in its middle, and wider only where the icon asks for more
+    /// inside its line (macos-rows.md MAC-60.59).
     #[must_use]
     pub fn toolbar(mut self) -> Self {
         self.toolbar = true;
@@ -1341,6 +1344,18 @@ impl Button {
             }
             count => count,
         };
+        // `toolbar.image_button_width`, a width of 0 or more, of a toolbar's
+        // button showing its icon, or its spinner, alone.
+        let image_alone = toolbar
+            && self.label.is_none()
+            && self.square.is_none()
+            && (self.icon.is_some() || self.loading);
+        let image_width = match r.toolbar.image_button_width.filter(|_| image_alone) {
+            Some(width) if !(width.is_finite() && width >= 0.0) => {
+                return Err(self.fallback(menu));
+            }
+            width => width,
+        };
         let inert = self.disabled || self.loading;
         let (qt, gtk) = (qbutton(cx), gtk_button(cx));
         // Down while its menu is open (K1080).
@@ -1634,6 +1649,12 @@ impl Button {
             }
         };
         let [top, right, bottom, left] = crate::padding_of(&rest);
+        // `toolbar.image_button_width` counts no padding beside the icon: the
+        // button is at least as wide as the icon inside its line.
+        let [right, left] = match image_width {
+            Some(_) => [Some(0.0); 2],
+            None => [right, left],
+        };
         let [top, right, bottom, left] = [
             inside(top, 0),
             inside(right, 1),
@@ -1690,6 +1711,10 @@ impl Button {
             None => frame,
         };
         let least = rest.min_size[0].filter(|_| labelled || toolbar);
+        let least = match (least, image_width) {
+            (Some(least), Some(width)) => Some(least.max(width)),
+            (least, width) => least.or(width),
+        };
         let frame = if narrows {
             div()
                 .flex()
@@ -1749,7 +1774,7 @@ impl Button {
             // An icon alone takes no least width, as Breeze gives one to a
             // push button with text only; a toolbar's button takes its stated
             // one with an icon alone too (gnome-black-box.md GN-51: an image
-            // button 34 x 34).
+            // button 34 x 34), and so `toolbar.image_button_width`.
             .when_some(least.filter(|_| !narrows), |base, w| {
                 base.min_w(px(w + margin_left + margin_right))
             })
