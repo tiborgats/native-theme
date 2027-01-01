@@ -19,7 +19,6 @@
 
 use super::translucent::{self, TranslucentLook, lit_ends, lit_top};
 use super::{ContrastEdges, ControlEdge, FieldEdge, PanelRim, SchemeColors, panel_shadow, srgb8};
-use crate::geometry::StrokeAlign;
 
 /// What the three presets share in light, laid over `normal`.
 const fn light(normal: SchemeColors) -> SchemeColors {
@@ -200,7 +199,6 @@ pub(super) const MONTEREY_LIGHT: SchemeColors = {
                     bottom: srgb8(0x0000_00a8),
                 },
                 disabled: None,
-                align: StrokeAlign::Outside,
             }),
             // (measured, measured/macos-rows.md MAC-CTC-2.3), the lower lines as above
             switch: Some(FieldEdge {
@@ -213,10 +211,10 @@ pub(super) const MONTEREY_LIGHT: SchemeColors = {
                 side: srgb8(0x0000_0073),
                 bottom: srgb8(0x0000_0073),
             }),
-            // (measured, measured/macos-rows.md MAC-CTC-4.3)
+            // (measured, measured/macos-rows.md MAC-CTC-4.3); at its ends the groove's own fill
             progress_bar: Some(FieldEdge {
                 top: srgb8(0x0000_0046),
-                side: srgb8(0x0000_0000),
+                side: srgb8(0x0000_0026),
                 bottom: srgb8(0x0000_0046),
             }),
         },
@@ -281,7 +279,6 @@ pub(super) const MONTEREY_DARK: SchemeColors = {
             control: Some(ControlEdge {
                 rest: FieldEdge::all(srgb8(0xffff_ffa6)),
                 disabled: None,
-                align: StrokeAlign::Outside,
             }),
             // read at the top
             switch: Some(FieldEdge::all(srgb8(0xffff_ff8d))),
@@ -292,7 +289,7 @@ pub(super) const MONTEREY_DARK: SchemeColors = {
             }),
             progress_bar: Some(FieldEdge {
                 top: srgb8(0xffff_ff46),
-                side: srgb8(0xffff_ff00),
+                side: srgb8(0xffff_ff26),
                 bottom: srgb8(0xffff_ff46),
             }),
         },
@@ -350,7 +347,6 @@ pub(super) const TAHOE_LIGHT: SchemeColors = {
             control: Some(ControlEdge {
                 rest: FieldEdge::all(srgb8(0x0000_00d2)),
                 disabled: Some(FieldEdge::all(srgb8(0x0000_006a))),
-                align: StrokeAlign::Inside,
             }),
             // (measured, measured/macos-rows.md MAC-CTC-3.4), the lower line, not read, the sides'
             switch: Some(FieldEdge {
@@ -386,7 +382,6 @@ pub(super) const TAHOE_LIGHT: SchemeColors = {
         toolbar_button_edge: Some(ControlEdge {
             rest: FieldEdge::all(srgb8(0x0d0d_0dff)),
             disabled: None,
-            align: StrokeAlign::Inside,
         }),
         menu_rim,
         popover_rim,
@@ -422,7 +417,6 @@ pub(super) const TAHOE_DARK: SchemeColors = {
             control: Some(ControlEdge {
                 rest: FieldEdge::all(srgb8(0xffff_ffd3)),
                 disabled: Some(FieldEdge::all(srgb8(0xffff_ff6a))),
-                align: StrokeAlign::Inside,
             }),
             switch: Some(FieldEdge::all(srgb8(0xf3f3_f3e2))),
             slider_thumb: Some(FieldEdge::all(srgb8(0xffff_fff2))),
@@ -442,7 +436,6 @@ pub(super) const TAHOE_DARK: SchemeColors = {
         toolbar_button_edge: Some(ControlEdge {
             rest: FieldEdge::all(srgb8(0xe8e8_e8ff)),
             disabled: None,
-            align: StrokeAlign::Inside,
         }),
         menu_rim,
         popover_rim,
@@ -498,7 +491,6 @@ pub(super) const GOLDEN_GATE_LIGHT: SchemeColors = SchemeColors {
             bottom: srgb8(0xeaea_eaff),
         },
         disabled: None,
-        align: StrokeAlign::Outside,
     }),
     translucent: TranslucentLook {
         // (measured, measured/macos-rows.md MAC-58.15)

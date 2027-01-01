@@ -373,7 +373,8 @@ struct SchemeColors {
     /// rest one.
     on_accent_pressed: Option<Color>,
     input_background: Color,
-    /// The text field's edge.
+    /// The text field's edge: up to macOS 15 its frame's outermost pixel, from
+    /// macOS 26 one pixel outside its frame (macos.md 103, 105).
     input_edge: FieldEdge,
     /// The disabled text field's edge; `None` where it is the enabled one.
     input_disabled_edge: Option<FieldEdge>,
@@ -604,7 +605,8 @@ const fn panel_shadow(line: f32, alpha: f32, blur: f32, down: f32) -> Shadow {
     ]
 }
 
-/// The colours of a control's or a panel's line, side by side.
+/// The colours of a control's or a panel's line, side by side: each is the
+/// pixel read at the edge, the fill that AppKit draws there included.
 #[derive(Clone, Copy)]
 struct FieldEdge {
     top: Color,
@@ -636,10 +638,17 @@ impl FieldEdge {
         }
     }
 
-    /// The line `width` wide in these colours, as `align` lays it.
-    fn stroke(self, width: f32, align: StrokeAlign) -> PartProp {
+    /// The line `width` wide in these colours. The part's fill ends at its
+    /// inner edge: under it, it would count twice. Where no side shows, the
+    /// fill runs to the part's edge.
+    fn stroke(self, width: f32) -> PartProp {
         let Self { top, side, bottom } = self;
         if top == side && side == bottom {
+            let align = if side.a > 0.0 {
+                StrokeAlign::Outside
+            } else {
+                StrokeAlign::Inside
+            };
             return PartProp::Stroke(Stroke::uniform_aligned(width, side, align));
         }
         let line = |color| StrokeSide {
@@ -651,7 +660,7 @@ impl FieldEdge {
             line(side),
             line(bottom),
             line(side),
-            align,
+            StrokeAlign::Outside,
         ))
     }
 }
@@ -662,18 +671,17 @@ struct ControlEdge {
     rest: FieldEdge,
     /// Disabled; `None` where it is the rest one.
     disabled: Option<FieldEdge>,
-    align: StrokeAlign,
 }
 
 impl ControlEdge {
     /// The line at rest.
     fn stroke(self) -> PartProp {
-        self.rest.stroke(1.0, self.align)
+        self.rest.stroke(1.0)
     }
 
     /// The line of a disabled control.
     fn disabled_stroke(self) -> PartProp {
-        self.disabled.unwrap_or(self.rest).stroke(1.0, self.align)
+        self.disabled.unwrap_or(self.rest).stroke(1.0)
     }
 }
 
@@ -683,11 +691,11 @@ impl ControlEdge {
 struct ContrastEdges {
     /// The push button's and the pop-up button's.
     control: Option<ControlEdge>,
-    /// The switch's while it is off, inside its track; disabled, none.
+    /// The switch's while it is off; disabled, none.
     switch: Option<FieldEdge>,
-    /// The slider's knob's, inside it.
+    /// The slider's knob's.
     slider_thumb: Option<FieldEdge>,
-    /// The progress bar's groove's, inside it.
+    /// The progress bar's groove's.
     progress_bar: Option<FieldEdge>,
 }
 
@@ -708,7 +716,10 @@ enum PanelRim {
     Absent,
     /// No row gives it: it is not stated.
     Unread,
+    /// The pixels read there.
     Line(FieldEdge),
+    /// A palette's border, a line of its own over the panel's fill.
+    Palette(Color),
 }
 
 impl PanelRim {
@@ -717,7 +728,8 @@ impl PanelRim {
         match self {
             Self::Absent => Some(PartProp::Stroke(Stroke::None)),
             Self::Unread => None,
-            Self::Line(edge) => Some(edge.stroke(1.0, StrokeAlign::Inside)),
+            Self::Line(edge) => Some(edge.stroke(1.0)),
+            Self::Palette(color) => Some(PartProp::Stroke(Stroke::uniform(1.0, color))),
         }
     }
 }
@@ -2644,7 +2656,6 @@ const GOLDEN_GATE_LIGHT: SchemeColors = SchemeColors {
             bottom: srgb8(0xeaea_eaff),
         },
         disabled: None,
-        align: StrokeAlign::Outside,
     }),
     // `toolbar.button_label.color`, `toolbar.button_icon.color` at rest, hovered and pressed:
     // #000000; disabled #aeaeae and #adadad (measured, measured/macos-rows.md MAC-57.19)
@@ -2743,7 +2754,6 @@ const GOLDEN_GATE_DARK: SchemeColors = SchemeColors {
             bottom: srgb8(0x0000_0000),
         },
         disabled: None,
-        align: StrokeAlign::Outside,
     }),
     // `toolbar.button_label.color`, `toolbar.button_icon.color` at rest, hovered and pressed:
     // #ffffff; disabled #747474 both (measured, measured/macos-rows.md MAC-57.19)
@@ -2891,8 +2901,6 @@ struct Generation {
     /// where it was not fitted.
     arrow_mark: Option<[[f32; 2]; 3]>,
     input_corner_radius: f32,
-    /// Where the field's line lies to its fill.
-    input_edge_align: StrokeAlign,
     input_focus_ring_width: f32,
     input_focus_ring_offset: f32,
     input_padding_vertical: f32,
@@ -3231,8 +3239,6 @@ const MONTEREY: Generation = Generation {
     arrow_mark: None,
     // `input.field.corners`: square (measured, macos.md 45)
     input_corner_radius: 0.0,
-    // `input.field.stroke.align`: the line is the field's outermost pixel (measured, macos.md 103)
-    input_edge_align: StrokeAlign::Inside,
     // The text field's own focus ring, which its mouse-down brings: 4 px wide, from 2 px inside
     // the field's frame to 2 px outside it (offsets -2 … 1), on every side (measured, os-probe run
     // 45231684209, macOS 15, `*.pressed.text_field` `around_*`)
@@ -3697,9 +3703,6 @@ const TAHOE: Generation = Generation {
     arrow_mark: Some([[0.102, 0.298], [0.501, 0.702], [0.898, 0.298]]),
     // `input.field.corners`: 6 (measured, macos.md 106)
     input_corner_radius: 6.0,
-    // `input.field.stroke.align`: the line lies one pixel outside the field's frame (measured,
-    // macos.md 105)
-    input_edge_align: StrokeAlign::Outside,
     // The text field's own focus ring, which its mouse-down brings: 4 px wide, from 1 px inside
     // the field's frame to 3 px outside it (offsets -1 … 2), on every side (measured, os-probe runs
     // 45231684209 and 45252258079, macOS 26, `*.pressed.text_field` `around_*`)
@@ -4567,7 +4570,6 @@ fn show_button_shapes(c: &mut SchemeColors) {
         c.toolbar_button_edge = Some(ControlEdge {
             rest: FieldEdge::all(color),
             disabled: None,
-            align: StrokeAlign::Inside,
         });
     }
 }
@@ -4706,6 +4708,7 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, ctx: &ThemeContext, expli
     c.background = p.window_bg;
     c.menu_background = p.window_bg;
     c.title_inactive = None;
+    // beside the field's fill, where the one read lies
     c.input_edge = FieldEdge::all(p.border);
     c.input_disabled_edge = None;
     for rim in [
@@ -4716,8 +4719,8 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, ctx: &ThemeContext, expli
         &mut c.popover_rim,
         &mut c.dialog_rim,
     ] {
-        if let PanelRim::Line(edge) = rim {
-            *edge = edge.recoloured(p.border);
+        if let PanelRim::Line(_) = rim {
+            *rim = PanelRim::Palette(p.border);
         }
     }
     c.tab_selected_edge = c.tab_selected_edge.map(|edge| edge.recoloured(p.border));
@@ -5482,7 +5485,7 @@ fn indicator(
     edges: IndicatorEdges,
 ) -> RuleBuilder<PartStyle, PartProp> {
     let size = Some(g.checkbox_indicator_width);
-    let line = |edge: FieldEdge| edge.stroke(layout.border_width, StrokeAlign::Inside);
+    let line = |edge: FieldEdge| edge.stroke(layout.border_width);
     let unchecked = PartProp::Fill(accents::gradient(c.checkbox_unchecked, None));
     // Hovered, the edge as at rest (os-probe run 45198750893, macOS 15 and 26,
     // `*.hovered.checkbox_off` and `…checkbox_on` differ from the normal capture in 0 pixels);
@@ -6197,11 +6200,11 @@ fn input(
     };
     // A text view's disabled look was not read.
     let disabled_fill = c.input_disabled.filter(|_| single_line);
-    let edge = c.input_edge.stroke(layout.border_width, g.input_edge_align);
+    let edge = c.input_edge.stroke(layout.border_width);
     let disabled_edge = c
         .input_disabled_edge
         .filter(|_| single_line)
-        .map(|edge| edge.stroke(layout.border_width, g.input_edge_align));
+        .map(|edge| edge.stroke(layout.border_width));
     let min_height = single_line.then_some(g.input_min_height);
     // The ring of the field's mouse-down, in the focus ring's colour: measured L #0066f57f,
     // D #1aabff7f on both generations, within 2 levels of keyboardFocusIndicatorColor (os-probe
@@ -6396,11 +6399,7 @@ fn slider(
     let thumb = square(
         RuleBuilder::new(PartStyle::default())
             .base(rest_thumb.map(fill))
-            .base(
-                c.contrast_edges
-                    .slider_thumb
-                    .map(|edge| edge.stroke(1.0, StrokeAlign::Inside)),
-            ),
+            .base(c.contrast_edges.slider_thumb.map(|edge| edge.stroke(1.0))),
         g.slider_thumb_diameter,
     )
     .rules(
@@ -6451,9 +6450,7 @@ fn progress_bar(c: &SchemeColors, g: &Generation, paints: &AccentPaints) -> Prog
             fill(c.progress_bar_track),
             c.contrast_edges
                 .progress_bar
-                .map_or(PartProp::Stroke(Stroke::None), |edge| {
-                    edge.stroke(1.0, StrokeAlign::Inside)
-                }),
+                .map_or(PartProp::Stroke(Stroke::None), |edge| edge.stroke(1.0)),
             // `progress_bar.track.corners`: half the height, 3 and 4 (measured,
             // measured/macos-rows.md MAC-CTL-9.1, 9.2)
             PartProp::Corners(Corners::uniform(g.progress_bar_track_height / 2.0)),
@@ -6751,8 +6748,7 @@ fn tab(
         .rules(
             c.tab_selected_edge
                 .map(|_| RuleSelector::on(WidgetState::SELECTED)),
-            c.tab_selected_edge
-                .map(|edge| edge.stroke(1.0, StrokeAlign::Outside)),
+            c.tab_selected_edge.map(|edge| edge.stroke(1.0)),
         )
         // Under Increase Contrast, the line of what holds the accent.
         .rules(
@@ -7148,9 +7144,7 @@ fn switch(
     let edge = c.contrast_edges.switch;
     let track = RuleBuilder::new(PartStyle::default()).base([
         fill(c.switch_unchecked),
-        edge.map_or(no_stroke.clone(), |edge| {
-            edge.stroke(1.0, StrokeAlign::Inside)
-        }),
+        edge.map_or(no_stroke.clone(), |edge| edge.stroke(1.0)),
         PartProp::Corners(Corners::uniform(g.switch_track_radius)),
         PartProp::MinSize(size),
         PartProp::MaxSize(size),
@@ -7617,7 +7611,7 @@ fn segmented_control(
     let segment_edge = c
         .segmented_rim
         .map_or(PartProp::Stroke(Stroke::None), |rim| {
-            rim.stroke(layout.border_width, StrokeAlign::Inside)
+            rim.stroke(layout.border_width)
         });
     let separator = RuleBuilder::new(PartStyle::default())
         .base([
@@ -7755,7 +7749,8 @@ fn box_frame(
     roles: &ColorRoles,
 ) -> RuleBuilder<PartStyle, PartProp> {
     let stroke = match (c.card_border, g.card_border_width) {
-        (Some(color), Some(width)) => Stroke::uniform(width, color),
+        // its edge's pixels, the fill under them included
+        (Some(color), Some(width)) => Stroke::uniform_aligned(width, color, StrokeAlign::Outside),
         _ => Stroke::None,
     };
     RuleBuilder::new(PartStyle::default()).base([

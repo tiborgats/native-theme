@@ -202,14 +202,9 @@ fn the_text_field_s_line_halves_when_disabled() {
         ),
     ] {
         let theme = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
-        let align = if preset == Preset::MacosMonterey {
-            StrokeAlign::Inside
-        } else {
-            StrokeAlign::Outside
-        };
         for (state, colors) in [(WidgetState::NONE, rest), (WidgetState::DISABLED, disabled)] {
             let [top, side, bottom] = colors.map(srgb8);
-            let line = FieldEdge { top, side, bottom }.stroke(1.0, align);
+            let line = FieldEdge { top, side, bottom }.stroke(1.0);
             let field = theme.input.field(state);
             assert_eq!(PartProp::Stroke(field.stroke), line, "{preset:?} {state:?}");
         }
@@ -243,7 +238,7 @@ fn the_segmented_control_has_its_line_and_separators_in_both_schemes() {
         let control = &theme.segmented_control;
         let line = line.map_or(PartProp::Stroke(Stroke::None), |[top, side, bottom]| {
             let [top, side, bottom] = [top, side, bottom].map(srgb8);
-            FieldEdge { top, side, bottom }.stroke(1.0, StrokeAlign::Inside)
+            FieldEdge { top, side, bottom }.stroke(1.0)
         });
         let track = control.track(WidgetState::NONE);
         assert_eq!(PartProp::Stroke(track.stroke), line, "{preset:?}");
@@ -694,10 +689,10 @@ fn the_dark_panels_have_a_light_line_inside_their_edge() {
             line(side),
             line(bottom),
             line(side),
-            StrokeAlign::Inside,
+            StrokeAlign::Outside,
         )
     };
-    let even = |line: u32| Stroke::uniform(1.0, hex(line));
+    let even = |line: u32| Stroke::uniform_aligned(1.0, hex(line), StrokeAlign::Outside);
     for (preset, scheme) in every_scheme() {
         let ctx = ThemeContext::default().with_scheme(scheme);
         let [active, inactive] = [true, false].map(|active| {
@@ -725,7 +720,7 @@ fn the_dark_panels_have_a_light_line_inside_their_edge() {
         }
         let tooltip = match scheme {
             Scheme::Light => Stroke::None,
-            Scheme::Dark => Stroke::uniform(1.0, hex(0x565656)),
+            Scheme::Dark => even(0x565656),
         };
         assert_eq!(
             active.tooltip.panel.stroke, tooltip,
@@ -4023,6 +4018,216 @@ fn line_colours(stroke: &Stroke) -> [Option<Color>; 3] {
     }
 }
 
+/// What a part shows over `backdrop` in the first pixel inside its top, its
+/// left side and its bottom: its line over the fill where the fill runs under
+/// it, else its line alone.
+fn edge_pixels(style: &PartStyle, backdrop: Color) -> [Option<Color>; 3] {
+    let align = match &style.stroke {
+        Stroke::None => None,
+        Stroke::Uniform { align, .. } => Some(*align),
+        Stroke::Complex(line) => Some(line.align),
+    };
+    let under = match align {
+        Some(StrokeAlign::Inside) => solid(&style.fill).map(|fill| fill.composite_over(backdrop)),
+        Some(StrokeAlign::Outside) => Some(backdrop),
+        _ => None,
+    };
+    line_colours(&style.stroke).map(|line| Some(line?.composite_over(under?)))
+}
+
+/// At its edge a part shows the pixel that was read there, over black as over
+/// white, at both contrast levels: the rows give the layer's pixels, which
+/// hold the fill already. Drawn over the fill, macOS 15's menu in light had an
+/// edge of alpha 0xf4 where 0xcc was read, and its progress bar under Increase
+/// Contrast 0x62 where 0x46 was.
+#[test]
+fn a_part_s_edge_shows_the_pixels_read() {
+    const NONE: WidgetState = WidgetState::NONE;
+    const DISABLED: WidgetState = WidgetState::DISABLED;
+    type Part = fn(&ResolvedTheme) -> PartStyle;
+    let menu: Part = |theme| theme.menu.panel(NONE);
+    let popover: Part = |theme| theme.popover.panel.clone();
+    let alert: Part = |theme| theme.dialog.panel.clone();
+    let field: Part = |theme| theme.input.field(NONE);
+    let field_disabled: Part = |theme| theme.input.field(DISABLED);
+    let box_off: Part = |theme| theme.checkbox.indicator(NONE);
+    let box_disabled: Part = |theme| theme.checkbox.indicator(DISABLED);
+    let circle_held: Part = |theme| theme.radio.indicator(WidgetState::PRESSED);
+    let segments: Part = |theme| theme.segmented_control.track(NONE);
+    let group: Part = |theme| theme.group_box.container(NONE);
+    let button: Part = |theme| theme.button.body(ButtonQuery::new(NONE));
+    let button_disabled: Part = |theme| theme.button.body(ButtonQuery::new(DISABLED));
+    let switch: Part = |theme| theme.switch.track(NONE);
+    let knob: Part = |theme| theme.slider.thumb(NONE);
+    let groove: Part = |theme| theme.progress_bar.track(NONE);
+    let [monterey, tahoe, golden_gate] = PRESETS;
+    let (normal, more) = (Contrast::Normal, Contrast::Increased);
+    let (light, dark) = (Scheme::Light, Scheme::Dark);
+    for (row, preset, scheme, contrast, part, want) in [
+        // The top, the side and the bottom.
+        ("MENUS-1.2", monterey, light, normal, menu, [0xdcdc_dccc; 3]),
+        ("RUNA-1.2", monterey, dark, normal, menu, [0x6060_60c8; 3]),
+        ("MENUS-1.2", tahoe, light, normal, menu, [0xffff_ffd7; 3]),
+        (
+            "MAC-58.13",
+            golden_gate,
+            light,
+            normal,
+            menu,
+            [0xffff_ffab, 0xf3f3_f395, 0xffff_ffab],
+        ),
+        (
+            "RUNA-1.10",
+            monterey,
+            light,
+            normal,
+            alert,
+            [0xe9e9_e9c4, 0xe0e0_e0af, 0xe0e0_e0af],
+        ),
+        (
+            "MAC-58.4",
+            golden_gate,
+            dark,
+            normal,
+            popover,
+            [0x7b7b_7bb7, 0x4d4d_4daf, 0x7b7b_7bb7],
+        ),
+        (
+            "macos.md 104",
+            monterey,
+            dark,
+            normal,
+            field,
+            [0xa0a0_a03b, 0xe6e6_e61e, 0xffff_ff42],
+        ),
+        (
+            "MAC-CTL-4.1",
+            monterey,
+            light,
+            normal,
+            field_disabled,
+            [0x0000_0005, 0x0000_0005, 0x0000_001b],
+        ),
+        (
+            "MAC-57.3",
+            golden_gate,
+            light,
+            normal,
+            field,
+            [0x0000_0014; 3],
+        ),
+        (
+            "os-probe run 45345116763",
+            monterey,
+            light,
+            normal,
+            box_disabled,
+            [0xbbbb_bb80, 0xd1d1_d180, 0xd1d1_d180],
+        ),
+        (
+            "os-probe run 45345116763",
+            monterey,
+            light,
+            normal,
+            circle_held,
+            [0xc5c5_c5f8; 3],
+        ),
+        (
+            "macos.md 107",
+            monterey,
+            light,
+            normal,
+            segments,
+            [0x0000_0018; 3],
+        ),
+        (
+            "MAC-CTL-13.1",
+            monterey,
+            dark,
+            normal,
+            group,
+            [0xffff_ff26; 3],
+        ),
+        (
+            "MAC-CTC-2.1",
+            monterey,
+            light,
+            more,
+            button,
+            [0x0000_007e, 0x0000_00a8, 0x0000_00a8],
+        ),
+        (
+            "MAC-CTC-2.2",
+            monterey,
+            dark,
+            more,
+            box_off,
+            [0xffff_ffbc; 3],
+        ),
+        (
+            "MAC-CTC-2.3",
+            monterey,
+            light,
+            more,
+            switch,
+            [0x0000_00af, 0x0000_00df, 0x0000_00df],
+        ),
+        (
+            "MAC-CTC-2.3",
+            monterey,
+            dark,
+            more,
+            knob,
+            [0xffff_ff9e, 0xffff_ff6f, 0xffff_ff6f],
+        ),
+        (
+            "MAC-CTC-4.3",
+            monterey,
+            light,
+            more,
+            groove,
+            [0x0000_0046, 0x0000_0026, 0x0000_0046],
+        ),
+        (
+            "RUNA-1.2",
+            monterey,
+            dark,
+            more,
+            menu,
+            [0xcbcb_cbeb, 0xcccc_ccea, 0xcccc_ccea],
+        ),
+        (
+            "MAC-57.27",
+            tahoe,
+            light,
+            more,
+            button_disabled,
+            [0x0000_006a; 3],
+        ),
+        ("MAC-57.27", tahoe, dark, more, segments, [0xffff_ffd3; 3]),
+        ("MAC-57.27", tahoe, light, more, box_off, [0x0000_00f9; 3]),
+        (
+            "MAC-58.15",
+            golden_gate,
+            dark,
+            more,
+            menu,
+            [0x7070_70f1, 0x4e4e_4ef0, 0x7070_70f1],
+        ),
+    ] {
+        let ctx = ThemeContext::default()
+            .with_scheme(scheme)
+            .with_contrast(contrast)
+            .with_backdrop_blur(true);
+        let style = part(&Theme::preset(preset).resolve(&ctx));
+        for backdrop in [hex(0x000000), hex(0xffffff)] {
+            let read = want.map(|pixel| Some(srgb8(pixel).composite_over(backdrop).to_srgb8()));
+            let shown = edge_pixels(&style, backdrop).map(|pixel| pixel.map(Color::to_srgb8));
+            assert_eq!(shown, read, "{row}: {preset:?} {scheme:?} {contrast:?}");
+        }
+    }
+}
+
 /// Under Increase Contrast the roles are the colours AppKit then reports
 /// (the OS probe's `increase-contrast-on/probe.toml`), an accent, a selection
 /// and a focus ring of their own among them, and the two fits worked out from
@@ -4354,9 +4559,10 @@ fn the_shapes_of_toolbar_buttons_outline_macos_15_s() {
                 .button(WidgetState::NONE)
                 .stroke
         });
+        let line = |line: u32| Stroke::uniform_aligned(1.0, hex(line), StrokeAlign::Outside);
         let want = match (preset, scheme) {
-            (Preset::MacosMonterey, Scheme::Light) => Stroke::uniform(1.0, hex(0xdfdfdf)),
-            (Preset::MacosMonterey, Scheme::Dark) => Stroke::uniform(1.0, hex(0x414141)),
+            (Preset::MacosMonterey, Scheme::Light) => line(0xdfdfdf),
+            (Preset::MacosMonterey, Scheme::Dark) => line(0x414141),
             _ => plain,
         };
         assert_eq!(shapes, want, "{preset:?} {scheme:?}");
