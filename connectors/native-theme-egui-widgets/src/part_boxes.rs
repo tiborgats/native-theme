@@ -6,7 +6,7 @@
 
 use native_theme_egui::egui;
 use native_theme_egui::egui::epaint::RectShape;
-use native_theme_egui::native_theme::{PartStated, PartStyle, Stroke};
+use native_theme_egui::native_theme::{Color, Paint, PartStated, PartStyle, Stroke, StrokeSide};
 use native_theme_egui::{Pixels, part_box, states_more, stroke_color_over};
 
 use crate::reads;
@@ -28,11 +28,38 @@ fn fade_of(stated: egui::Color32, painted: egui::Color32) -> Option<f32> {
     (fade > 0.0 && fade < 1.0 && near(stated.gamma_multiply(fade))).then_some(fade)
 }
 
+/// `stroke`, whose sides but one have one line ([`Stroke::prevailing`]), with that line in the
+/// colour `painted`, which has taken the fade `fade`, and the one side as it is stated; `None`
+/// where every side has one line.
+fn recoloured(stroke: &Stroke, painted: egui::Color32, fade: f32) -> Option<Stroke> {
+    let (Stroke::Complex(sides), Stroke::Uniform { color, .. }) = (stroke, stroke.prevailing())
+    else {
+        return None;
+    };
+    let shared = Paint::Solid(color);
+    let all = [&sides.top, &sides.right, &sides.bottom, &sides.left];
+    if fade <= 0.0 || all.iter().all(|side| side.paint == shared) {
+        return None;
+    }
+    let [r, g, b, a] = painted.to_srgba_unmultiplied();
+    let painted = Paint::Solid(Color::from_srgb8(r, g, b, a).mul_alpha(1.0 / fade));
+    let [top, right, bottom, left] = all.map(|side| StrokeSide {
+        width: side.width,
+        paint: if side.paint == shared {
+            painted.clone()
+        } else {
+            side.paint.clone()
+        },
+    });
+    Some(Stroke::sides(top, right, bottom, left, sides.align))
+}
+
 /// `painted`, the rectangle of `part`'s box with its stroke inside, as `part` states it; `None`
 /// where it states no more than the rectangle holds. A fill or a line in other colours than the
 /// part's, the application's, a mix of two states on the way from the one to the other, or a
-/// disabled look mixed with the ground, is kept as painted, on the part's corners. The stated
-/// colours fade as the painted ones have, by `opacity` where neither is the part's.
+/// disabled look mixed with the ground, is kept as painted, on the part's corners; a side the
+/// part states in a colour of its own keeps that beside such a line of the stated width. The
+/// stated colours fade as the painted ones have, by `opacity` where neither is the part's.
 pub(crate) fn shape(
     painted: &RectShape,
     part: &PartStyle,
@@ -65,7 +92,12 @@ pub(crate) fn shape(
         kept |= PartStated::FILL;
     }
     if lined.is_none() && !sided {
-        kept |= PartStated::STROKE;
+        // the sides of one line in the colour painted, a side of its own in its own
+        let as_wide = stated.filter(|(_, width)| (width - painted.stroke.width).abs() < 1.0e-3);
+        match as_wide.and_then(|_| recoloured(&part.stroke, painted.stroke.color, fade)) {
+            Some(stroke) => part.stroke = stroke,
+            None => kept |= PartStated::STROKE,
+        }
     }
     part.stated = part.stated.difference(kept);
     let mut painted = painted.clone();

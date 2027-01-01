@@ -108,6 +108,54 @@ fn a_parts_gradient_runs_over_its_box() -> Result<(), String> {
     Ok(())
 }
 
+/// On the way from rest to hover a button whose lower side has a colour of its own keeps it there,
+/// while the other three sides pass from the one look's colour to the other's. The lower side took
+/// the others' mixed colour until the way was over.
+#[test]
+fn a_side_of_its_own_stays_while_the_look_changes() {
+    use super::motion::{Scene, enter};
+    let stroke = |shared: &str| {
+        let side = |color: &str| format!("{{ width = 2.0, paint = \"{color}\" }}");
+        let (shared, own) = (side(shared), side("#ff00fe"));
+        format!(
+            "body.fill = \"#ffffff\"\nbody.stroke = {{ top = {shared}, right = {shared}, \
+             bottom = {own}, left = {shared} }}\n"
+        )
+    };
+    let patch = format!(
+        "[[widgets.button.rules]]\nstates = []\n{}body.transition = {{ duration_ms = 200, \
+         delay_ms = 0, timing = \"linear\" }}\n\
+         body.fades = [{{ flags = [\"hover\"], unless = [], properties = [\"fill\", \"stroke\"], \
+         drawn = \"both\", transition = {{ duration_ms = 200, delay_ms = 0, \
+         timing = \"linear\" }} }}]\n\
+         [[widgets.button.rules]]\nstates = [\"hover\"]\n{}",
+        stroke("#404040"),
+        stroke("#c0c0c0")
+    );
+    let theme = patched_theme(Preset::Windows11, &patch);
+    let mut scene = Scene::new(&theme, |ui: &mut egui::Ui| ui.add(Button::new("Button")));
+    let centre = scene.at(-900.0, vec![]).1.rect.center();
+    let mut ends = |ms, events| {
+        let (out, button) = scene.at(ms, events);
+        let picture = Picture::of(&scene.ctx, out.shapes);
+        let rect = button.rect;
+        [rect.top().round() + 0.5, rect.bottom().round() - 0.5]
+            .map(|y| picture.at(egui::Color32::WHITE, egui::pos2(centre.x, y)))
+    };
+    let own = egui::Color32::from_rgb(255, 0, 254);
+    for (ms, events, shared) in [
+        (-500.0, vec![], 0x40),
+        (0.0, enter(centre), 0x40),
+        (100.0, vec![], 0x80),
+        (400.0, vec![], 0xc0),
+    ] {
+        let [top, bottom] = ends(ms, events);
+        assert!(apart(bottom, own) <= 2, "{ms}: {bottom:?} below");
+        let want = egui::Color32::from_gray(shared);
+        assert!(apart(top, want) <= 3, "{ms}: {top:?} above");
+    }
+}
+
 /// A check box and a radio button cast the layers their indicator states (macOS 15's dark check
 /// box, fits.md S22, here stronger and lower to be read on one pixel), and under a theme that
 /// states none, macos-tahoe, nothing lies round them: the pixel 2.5 points below the box is the
