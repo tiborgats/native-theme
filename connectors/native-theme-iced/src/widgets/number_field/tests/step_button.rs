@@ -111,6 +111,42 @@ fn a_step_button_has_the_stated_box() -> TestResult {
     Ok(())
 }
 
+/// A box goes from white to the red it has under the pointer by
+/// `input.step_button`'s transition, 100 ms, and asks for frames only until
+/// it is there; the other button stays white. At once, it would be red at
+/// the first frame.
+#[test]
+fn a_box_goes_along_its_transition() -> TestResult {
+    let mut r = crate::widgets::text_field::tests::reddened(
+        Preset::KdeBreeze,
+        WidgetState::HOVER,
+        |patch, states, part| patch.input(InputRule::new().states(states).step_button(part)),
+    );
+    r.input.step_buttons = Some(StepButtons::Row {
+        inset: 2.0,
+        button_width: 33.0,
+        button_height: 28.0,
+    });
+    let mut app = App::new(&r, 5, 0..=100, |field| field.width(140.0))?;
+    let [up, down] = app.arrows();
+    for (ms, cursor, share, runs) in [
+        (0, NONE, 1.0, false),
+        (1000, over(up), 1.0, true),
+        (1050, over(up), 0.5, true),
+        (1200, over(up), 0.0, false),
+    ] {
+        let handled = app.at(ms, cursor)?;
+        let want = Color::from_rgb(1.0, share, share);
+        let got = at(&mut app, up, 4.0, 4.0);
+        assert!(near(got, want, 2.0), "{ms}: {got:?}, not {want:?}");
+        assert!(near(at(&mut app, down, 4.0, 4.0), Color::WHITE, 2.0));
+        if share < 1.0 {
+            assert_eq!(handled.redraw, runs, "{ms}");
+        }
+    }
+    Ok(())
+}
+
 /// A box that fills the field's end stays inside its round corner.
 #[test]
 fn a_box_keeps_inside_the_field_s_corner() -> TestResult {

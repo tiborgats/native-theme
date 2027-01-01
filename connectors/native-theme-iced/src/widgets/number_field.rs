@@ -17,10 +17,9 @@ use native_theme::{Direction, IconStated, ResolvedTheme, WidgetState};
 pub use self::numbers::FieldNumber;
 use self::numbers::{Numbers, Reading};
 use super::row::over_the_parts;
-use super::steps::{StepArrows, StepColumn, letter_color};
+use super::steps::{StepArrows, StepColumn, StepFade, letter_color};
 use super::text_field::{TextField, input_of, state_mut, state_of};
 use crate::Mapped;
-use crate::fade::Fades;
 use crate::focus_ring::FocusRing;
 use crate::opacity::ink;
 
@@ -90,7 +89,9 @@ const ICED_AW_WIDTH: f32 = 127.0;
 /// renderer's default font in place of the arrows. Where the theme states
 /// `input.step_button` each button's box has its fill and its line under
 /// the glyph, inside the field's own line and corners, a line stated by
-/// sides mirrored from right to left; its look changes at once. Where an
+/// sides mirrored from right to left; it goes from one state's look to the
+/// next's by the fades `input.step_button` states, else by its transition.
+/// Where an
 /// arrow or a box that cannot step looks as at rest but for its opacity,
 /// that opacity is the button's own, and in a disabled field
 /// `input.disabled_opacity` comes over it, which stands alone where the
@@ -563,7 +564,7 @@ struct State<P: text::Paragraph> {
     secondary: Option<usize>,
     /// What the last redraw request showed of the two arrows.
     shown: Option<[WidgetState; 2]>,
-    arrows: [Fades; 2],
+    arrows: [StepFade; 2],
     /// The range's ends, as wide as the field is made.
     ends: [paragraph::Plain<P>; 2],
 }
@@ -1534,10 +1535,10 @@ where
         let text = ink(self.field.text_color(theme));
         let arrows = &self.look.arrows;
         let (off, bounds) = (!self.enabled, layout.bounds());
-        let cornered = arrows.draw_boxes(renderer, buttons, shown, off, bounds, *viewport);
+        let fades = &state.arrows;
+        let cornered = arrows.draw_boxes(renderer, buttons, fades, shown, off, bounds, *viewport);
         over_the_parts(renderer, cornered, *viewport, |renderer| {
             if arrows.has_glyphs() {
-                let fades = &state.arrows;
                 arrows.draw(renderer, buttons, fades, shown, off, text, *viewport);
                 return;
             }
@@ -1547,8 +1548,7 @@ where
                     .unwrap_or_else(|| self.text_size(renderer)),
             );
             let icons = [Renderer::SCROLL_UP_ICON, Renderer::SCROLL_DOWN_ICON];
-            for (((icon, button), shown), fades) in
-                icons.iter().zip(buttons).zip(shown).zip(&state.arrows)
+            for (((icon, button), shown), fades) in icons.iter().zip(buttons).zip(shown).zip(fades)
             {
                 let color = letter_color(arrows.paint(fades, shown, off, text), text);
                 renderer.fill_text(

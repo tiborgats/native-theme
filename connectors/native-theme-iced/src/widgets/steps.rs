@@ -9,7 +9,7 @@ use native_theme::{Direction, IconStated, IconStyle, ResolvedTheme, StepButtons,
 
 use self::boxes::StepBoxes;
 use super::mark::{MarkPaint, Turn, Written, faded_paint};
-use crate::fade::{Fades, FlagRuns};
+use crate::fade::{Fades, FlagRuns, PartFade};
 use crate::opacity::ink;
 use crate::{Mapped, text_color_of};
 
@@ -189,6 +189,14 @@ pub(crate) fn step_arrows(r: &ResolvedTheme) -> Option<[Written; 2]> {
 /// beside each other (`input.step_buttons` `Row`).
 const SIGNS: [&str; 2] = ["+", "\u{2212}"];
 
+/// What a step button keeps of its change: its arrow's fades and its box's
+/// way.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct StepFade {
+    arrow: Fades,
+    boxed: PartFade,
+}
+
 /// The two step buttons' arrows, or their plus and minus, the increase
 /// button's first, each in its own state's colour by its own fades.
 pub(crate) struct StepArrows {
@@ -206,12 +214,12 @@ pub(crate) struct StepArrows {
     boxes: Option<StepBoxes>,
 }
 
-/// The step buttons' boxes of `r` ([`StepBoxes`]), for the contract's walk.
+/// The step buttons' boxes of `r` ([`StepBoxes`]), for the contract's walk
+/// and for their motion's.
 ///
 /// # Errors
 ///
 /// As [`StepArrows::of`].
-#[cfg(all(test, feature = "iced_aw"))]
 pub(crate) fn step_boxes(r: &ResolvedTheme) -> Mapped<impl std::fmt::Debug> {
     StepBoxes::of(r)
 }
@@ -240,20 +248,22 @@ impl StepArrows {
         })
     }
 
-    /// Paints the boxes of `buttons` at `states` in the field at `field`,
-    /// disabled where `off`. Whether their glyphs need a layer made after
-    /// them ([`super::row::over_the_parts`]).
+    /// Paints the boxes of `buttons` at `states`, on their way there by
+    /// `fades`, in the field at `field`, disabled where `off`. Whether their
+    /// glyphs need a layer made after them ([`super::row::over_the_parts`]).
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn draw_boxes<Renderer: iced_core::Renderer>(
         &self,
         renderer: &mut Renderer,
         buttons: [Rectangle; 2],
+        fades: &[StepFade; 2],
         states: [WidgetState; 2],
         off: bool,
         field: Rectangle,
         clip: Rectangle,
     ) -> bool {
         (self.boxes.as_ref())
-            .is_some_and(|boxes| boxes.draw(renderer, buttons, states, off, field, clip))
+            .is_some_and(|boxes| boxes.draw(renderer, buttons, fades, states, off, field, clip))
     }
 
     /// The size `renderer` draws the signs at.
@@ -272,31 +282,32 @@ impl StepArrows {
     /// asking for the next one while a fade runs.
     pub(crate) fn frame<Message>(
         &self,
-        fades: &mut [Fades; 2],
+        fades: &mut [StepFade; 2],
         states: [WidgetState; 2],
         now: Instant,
         shell: &mut Shell<'_, Message>,
     ) {
-        if let Some(runs) = &self.fades {
-            for (fades, state) in fades.iter_mut().zip(states) {
-                if fades.frame(runs, state, now).1 {
-                    shell.request_redraw();
-                }
+        let moves = self.boxes.as_ref().and_then(|boxes| boxes.moves.as_ref());
+        for (fade, state) in fades.iter_mut().zip(states) {
+            let arrow =
+                (self.fades.as_ref()).is_some_and(|runs| fade.arrow.frame(runs, state, now).1);
+            if fade.boxed.frame(moves, state, now) || arrow {
+                shell.request_redraw();
             }
         }
     }
 
     /// The paint of the arrow of a button at `state`, in a disabled field
-    /// where `off`, its progress in `fades`, in `text` where the theme states
+    /// where `off`, its progress in `fade`, in `text` where the theme states
     /// no colour for it.
     pub(crate) fn paint(
         &self,
-        fades: &Fades,
+        fade: &StepFade,
         state: WidgetState,
         off: bool,
         text: Color,
     ) -> MarkPaint {
-        faded_paint(self.fades.as_ref(), fades, state, text, |x| {
+        faded_paint(self.fades.as_ref(), &fade.arrow, state, text, |x| {
             self.paints.at(x, off)
         })
     }
@@ -308,7 +319,7 @@ impl StepArrows {
         &self,
         renderer: &mut Renderer,
         buttons: [Rectangle; 2],
-        fades: &[Fades; 2],
+        fades: &[StepFade; 2],
         states: [WidgetState; 2],
         off: bool,
         text: Color,

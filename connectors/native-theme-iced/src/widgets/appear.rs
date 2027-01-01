@@ -334,6 +334,7 @@ fn read_motions(r: &ResolvedTheme) {
     let _ = super::text_field::FieldFades::input(r);
     let _ = super::text_field::FieldFades::text_area(r);
     let _ = super::steps::step_arrow_fades(r);
+    let _ = super::steps::step_boxes(r);
     let _ = crate::mapping::switch_slide(r);
     let _ = crate::mapping::switch_rings(r);
     let _ = crate::ring_look(r, 0.0);
@@ -484,14 +485,7 @@ const POINTERS: [WidgetState; 3] = [WidgetState::NONE, WidgetState::HOVER, Widge
 /// a radio button's dot ([`RADIO_DOT`]), a message's box
 /// ([`MESSAGE_KINDS`]) and the parts only `iced_aw`'s widgets draw, read
 /// beside them.
-const STILL_PARTS: [((&str, &str), Part); 36] = [
-    (
-        (
-            "input.step_button(NONE).transition",
-            "input.step_button(NONE).fades",
-        ),
-        |r, s| r.input.step_button(s),
-    ),
+const STILL_PARTS: [((&str, &str), Part); 35] = [
     (
         (
             "card.container(NONE).transition",
@@ -1121,11 +1115,11 @@ mod tests {
 
     /// A part whose look goes along its transition names none, nor a fade of
     /// its fill: a segment of a segmented control, a drop-down's field and
-    /// its rows, a list's, a table's and a side bar's rows. Without the code
-    /// each is named.
+    /// its rows, a list's, a table's and a side bar's rows, a number field's
+    /// step buttons. Without the code each is named.
     #[test]
     fn a_part_that_moves_names_neither() {
-        use native_theme::{ListRule, SegmentedControlRule, SidebarRule};
+        use native_theme::{InputRule, ListRule, SegmentedControlRule, SidebarRule};
         let moving = |p: &dyn Fn() -> PartPatch| {
             let rows = ListRule::new().row(p()).highlight(p()).item_focus(p());
             patched(
@@ -1133,6 +1127,7 @@ mod tests {
                     .segmented_control(SegmentedControlRule::new().segment(p()))
                     .combo_box(ComboBoxRule::new().field(p()).item(p()))
                     .list(rows)
+                    .input(InputRule::new().step_button(p()))
                     .sidebar(SidebarRule::new().item(p()).item_focus(p())),
             )
         };
