@@ -3827,10 +3827,215 @@ fn a_palette_s_scroll_bar_lies_on_its_view_towards_its_text() {
     }
 }
 
+/// Under a palette the grooves, the knobs, the slider's ticks, the fills of a
+/// box that are not in the accent and the selections without the focus are the
+/// view's background as far towards the text as AppKit's, at AppKit's alphas,
+/// such a selection under the palette's text. Kept, AppKit's black and white
+/// layers and greys lay on a ground of another colour. Under Increase Contrast
+/// they stay as measured.
+#[test]
+fn a_palette_s_grooves_knobs_and_boxes_are_its_own() {
+    use WidgetState as S;
+    type Looks = Vec<(&'static str, Option<Color>)>;
+    let looks = |theme: &ResolvedTheme| -> Looks {
+        let (slider, switch, check) = (&theme.slider, &theme.switch, &theme.checkbox);
+        let colors = &theme.colors;
+        let off = |state| color_at(&check.indicator(state).fill, 1.0);
+        vec![
+            ("slider's groove", solid(&slider.track(S::NONE).fill)),
+            ("tick", solid(&slider.tick(S::NONE).fill)),
+            ("slider's knob", solid(&slider.thumb(S::NONE).fill)),
+            ("slider's knob held", solid(&slider.thumb(S::PRESSED).fill)),
+            (
+                "slider's filled part disabled",
+                solid(&slider.active_track(S::DISABLED).fill),
+            ),
+            (
+                "progress bar's groove",
+                solid(&theme.progress_bar.track(S::NONE).fill),
+            ),
+            ("switch off", solid(&switch.track(S::NONE).fill)),
+            ("switch off held", solid(&switch.track(S::PRESSED).fill)),
+            (
+                "switch off disabled",
+                solid(&switch.track(S::DISABLED).fill),
+            ),
+            ("switch's knob", solid(&switch.thumb(S::NONE).fill)),
+            ("switch's knob held", solid(&switch.thumb(S::PRESSED).fill)),
+            (
+                "switch's knob disabled",
+                solid(&switch.thumb(S::DISABLED).fill),
+            ),
+            ("box's top", color_at(&check.indicator(S::NONE).fill, 0.0)),
+            ("box's foot", off(S::NONE)),
+            ("box held", off(S::PRESSED)),
+            ("box disabled", off(S::DISABLED)),
+            ("selection", colors.selection.unfocused_background),
+            ("text selection", colors.text_selection.unfocused_background),
+        ]
+    };
+    // Where the generation draws a disabled control's parts in layers of their own.
+    let disabled = |theme: &ResolvedTheme| {
+        let on = S::DISABLED | S::CHECKED;
+        [
+            solid(&theme.slider.track(S::DISABLED).fill),
+            solid(&theme.slider.thumb(S::DISABLED).fill),
+            solid(&theme.checkbox.indicator(on).fill),
+            solid(&theme.radio.indicator(on).fill),
+            Some(theme.checkbox.checkmark(on).color),
+            solid(&theme.radio.dot(on).fill),
+        ]
+    };
+    for (preset, scheme) in every_scheme() {
+        let at = format!("{preset:?} {scheme:?}");
+        let p = distinct_palette(scheme);
+        // In the order of `looks`, each from AppKit's own colour, the view's #ffffff or #1e1e1e and
+        // the text's #000000d8 or #ffffffd8 to the palette's #faf5f0 and #201810.
+        let filled = match (preset, scheme) {
+            (Preset::MacosMonterey, _) => 0x0000_0000,
+            (Preset::MacosGoldenGate, Scheme::Light) => 0x2018_100f,
+            (Preset::MacosGoldenGate, Scheme::Dark) => 0x2018_100a,
+            (_, Scheme::Light) => 0x2018_1008,
+            (_, Scheme::Dark) => 0x2018_1007,
+        };
+        let want: [u32; 18] = match (preset, scheme) {
+            (Preset::MacosMonterey, Scheme::Light) => [
+                0x2018_100d,
+                0x2018_1026,
+                0xfaf5_f0ff,
+                0xebe6_e0ff,
+                filled,
+                0x2018_100d,
+                0x2018_101a,
+                0x2018_1029,
+                0x2018_1007,
+                0xfaf5_f0ff,
+                0xebe6_e0ff,
+                0xf1ec_e7ff,
+                0xfaf5_f0ff,
+                0xfaf5_f0ff,
+                0xede8_e3ff,
+                0xfaf5_f080,
+                0xd7d1_ccff,
+                0xd7d1_ccff,
+            ],
+            (Preset::MacosMonterey, Scheme::Dark) => [
+                0x2018_101a,
+                0x2018_1033,
+                0x2018_1080,
+                0x2018_109e,
+                filled,
+                0x2018_101a,
+                0x2018_101a,
+                0x2018_1029,
+                0x2018_1007,
+                0x332b_23ff,
+                0x2018_10ff,
+                0xa9a3_9dff,
+                0x2018_1021,
+                0x2018_1049,
+                0x2018_105c,
+                0x2018_1015,
+                0xccc7_c1ff,
+                0xccc7_c1ff,
+            ],
+            (_, Scheme::Light) => [
+                0x2018_1019,
+                0x2018_1042,
+                0xfaf5_f0ff,
+                0xfaf5_f0ff,
+                filled,
+                0x2018_100f,
+                0x2018_1019,
+                0x2018_1032,
+                0x2018_100d,
+                0xfaf5_f0ff,
+                0xfaf5_f0ff,
+                0xfaf5_f0ff,
+                0x2018_1019,
+                0x2018_1019,
+                0x2018_1030,
+                0x2018_100d,
+                0xd7d1_ccff,
+                0xd7d1_ccff,
+            ],
+            (_, Scheme::Dark) => [
+                0x2018_1019,
+                0x2018_103f,
+                0x2018_10d9,
+                0x2018_10d9,
+                filled,
+                0x2018_1014,
+                0x2018_1019,
+                0x2018_1031,
+                0x2018_100d,
+                0x2018_10d9,
+                0x2018_10d9,
+                0x2018_10d9,
+                0x2018_1019,
+                0x2018_1019,
+                0x2018_1030,
+                0x2018_100d,
+                0xccc7_c1ff,
+                0xccc7_c1ff,
+            ],
+        };
+        let recoloured = Theme::preset(preset).with_palette(p.clone());
+        let ctx = ThemeContext::default().with_scheme(scheme);
+        let theme = recoloured.resolve(&ctx);
+        for ((name, got), want) in looks(&theme).into_iter().zip(want) {
+            // Nothing is laid over the groove where the two were read as one: no colour shows.
+            let clear = want == 0 && got.is_some_and(|got| got.a == 0.0);
+            assert!(clear || within(got, want, 1), "{at} {name}: {got:?}");
+        }
+        let [groove, knob, boxed, circle, mark, dot] = disabled(&theme);
+        if preset == Preset::MacosMonterey {
+            let want = match scheme {
+                Scheme::Light => [0x2018_1007, 0xfaf5_f080, 0xfaf5_f080],
+                Scheme::Dark => [0x2018_100d, 0x2018_1020, 0x2018_1021],
+            };
+            for (got, want) in [groove, knob, boxed].into_iter().zip(want) {
+                assert!(within(got, want, 1), "{at} disabled: {got:?}");
+            }
+        }
+        if preset == Preset::MacosTahoe {
+            // The box is on the accent, its mark AppKit's.
+            let plain = disabled(&Theme::preset(preset).resolve(&ctx));
+            assert_eq!([mark, dot], [plain[4], plain[5]], "{at}");
+        } else {
+            let (fill, ink) = match (preset, scheme) {
+                (Preset::MacosMonterey, Scheme::Light) => (0xfaf5_f080, 0x2018_1040),
+                (Preset::MacosMonterey, Scheme::Dark) => (0x2018_1021, 0x2018_1040),
+                (_, Scheme::Light) => (0x2018_1013, 0x2018_1042),
+                (_, Scheme::Dark) => (0x2018_1013, 0x2018_103f),
+            };
+            for (got, want) in [(boxed, fill), (circle, fill), (mark, ink), (dot, ink)] {
+                assert!(within(got, want, 1), "{at} on and disabled: {got:?}");
+            }
+        }
+        let colors = &theme.colors;
+        for got in [
+            colors.selection.unfocused_foreground,
+            colors.text_selection.unfocused_foreground,
+        ] {
+            assert_eq!(got, Some(p.foreground), "{at}");
+        }
+
+        // Under Increase Contrast a knob without a colour of its own is the view's, as before.
+        let ctx = ctx.with_contrast(Contrast::Increased);
+        let kept = |theme: &ResolvedTheme| -> Looks {
+            let mut kept = looks(theme);
+            kept.retain(|(name, _)| !name.starts_with("slider's knob"));
+            kept
+        };
+        let plain = Theme::preset(preset).resolve(&ctx);
+        assert_eq!(kept(&recoloured.resolve(&ctx)), kept(&plain), "{at}");
+    }
+}
+
 /// The widgets the preset draws in a colour a slot replaces take the slot's
-/// colour; the check box's and the switch's fills, the grooves, the outlines
-/// of their own, the disabled text, the unfocused selection and the grid's
-/// lines keep the preset's.
+/// colour; the outlines of their own, the disabled text, the spinner, the
+/// shadow and the grid's lines keep the preset's.
 #[test]
 fn a_palette_recolours_what_it_states_and_nothing_else() {
     for (preset, scheme) in every_scheme() {
@@ -3938,20 +4143,11 @@ fn a_palette_recolours_what_it_states_and_nothing_else() {
         }
         let unchanged = |t: &ResolvedTheme| {
             [
-                solid(&t.checkbox.indicator(WidgetState::PRESSED).fill),
                 stroke_color(&t.radio.indicator(none).stroke),
-                solid(&t.switch.track(none).fill),
-                solid(&t.switch.track(WidgetState::DISABLED).fill),
-                solid(&t.switch.thumb(none).fill),
-                solid(&t.slider.track(none).fill),
-                solid(&t.progress_bar.track(none).fill),
-                solid(&t.slider.active_track(WidgetState::DISABLED).fill),
                 Some(t.list.grid_color),
                 Some(t.spinner.color),
                 Some(t.colors.disabled_text),
                 Some(t.colors.shadow),
-                t.colors.selection.unfocused_background,
-                t.colors.selection.unfocused_foreground,
             ]
         };
         assert_eq!(
@@ -4042,20 +4238,16 @@ fn an_explicit_accent_replaces_the_palette_s_accent_slots() {
             colors.text_selection.foreground,
             c.text_selection_foreground
         );
-        assert_eq!(
+        let unfocused = |theme: &ResolvedTheme| {
+            let colors = &theme.colors;
             [
                 colors.selection.unfocused_background,
                 colors.selection.unfocused_foreground,
                 colors.text_selection.unfocused_background,
                 colors.text_selection.unfocused_foreground,
-            ],
-            [
-                Some(c.selection_inactive_background),
-                Some(c.selection_inactive_foreground),
-                Some(c.text_selection_inactive_background),
-                Some(c.text_selection_inactive_foreground),
             ]
-        );
+        };
+        assert_eq!(unfocused(&theme), unfocused(&palette_only));
         assert_eq!(colors.caret, p.caret);
         assert_eq!(colors.link, p.link);
         assert_eq!(colors.info, palette_only.colors.info);
