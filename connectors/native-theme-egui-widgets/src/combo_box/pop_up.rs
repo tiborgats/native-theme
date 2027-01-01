@@ -4,7 +4,7 @@
 //! click too, as egui's do.
 
 use native_theme_egui::ThemeAtlas;
-use native_theme_egui::egui::{self, Key, PointerButton};
+use native_theme_egui::egui::{self, Key};
 use native_theme_egui::native_theme::{ComboBoxInteraction, ResolvedTheme};
 
 use super::items::row_has_focus;
@@ -45,35 +45,11 @@ impl PopUp {
         down && self == Self::AppKit
     }
 
-    /// Opens the list `popup` of the drop-down whose button egui laid as `last` in the pass the
-    /// left button goes down on it under AppKit's model (MENUS-5.1), and keeps it open at that
-    /// button's release, a click, at which egui turns it over. `open`: whether it was open as the
-    /// pass began.
-    pub(super) fn press(
-        self,
-        ctx: &egui::Context,
-        popup: egui::Id,
-        last: Option<&egui::Response>,
-        open: bool,
-    ) {
-        let Some(last) = last.filter(|_| self == Self::AppKit) else {
-            return;
-        };
-        let key = popup.with("native_theme_egui_widgets::combo_box::pressed open");
-        let clicked = last.clicked_by(PointerButton::Primary);
-        let (pressed, released) =
-            ctx.input(|i| (i.pointer.primary_pressed(), i.pointer.any_released()));
-        if !open && pressed && !clicked && last.is_pointer_button_down_on() {
-            egui::Popup::open_id(ctx, popup);
-            ctx.data_mut(|d| d.insert_temp(key, true));
-        } else if released {
-            let by_press = ctx.data_mut(|d| d.remove_temp::<bool>(key)).is_some();
-            if by_press && open && clicked {
-                // egui's `ComboBox` turns the list over at the click: shut here, it opens again
-                egui::Popup::close_id(ctx, popup);
-                // and draws its button shut in this pass
-                ctx.request_discard("a drop-down's list kept open at the release of its press");
-            }
+    /// Opens the list `popup` of the drop-down whose button egui laid as `last` at the left
+    /// button's press on it under AppKit's model (MENUS-5.1, [`crate::popups::open_at_press`]).
+    pub(super) fn press(self, ctx: &egui::Context, popup: egui::Id, last: Option<&egui::Response>) {
+        if let Some(last) = last.filter(|_| self == Self::AppKit) {
+            crate::popups::open_at_press(ctx, popup, last);
         }
     }
 }

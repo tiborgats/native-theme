@@ -244,6 +244,7 @@ mod field;
 mod focus_line;
 mod highlight;
 mod indicator;
+mod keyboard;
 mod keys;
 mod layers;
 mod look;

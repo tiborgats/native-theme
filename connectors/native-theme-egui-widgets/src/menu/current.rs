@@ -17,7 +17,7 @@ use super::mnemonic::{self, MenuMove};
 
 mod walked;
 
-pub(super) use walked::{Model, say};
+pub(super) use walked::{Model, give_back, say, use_escape};
 
 /// A row of a menu, as the last two passes drew it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -169,8 +169,9 @@ fn swapped_key() -> Id {
 /// Left as Right and Right as Left, so that Left opens a submenu and Right closes it (K246).
 ///
 /// `model` says whose menu it is where it is not Qt's: GTK's and AppKit's have the one row too,
-/// which the pointer's move carries along (GN-84.7, MENUS-4.7), and their own keys
-/// ([`walked::keys`]).
+/// which the pointer's move carries along (GN-84.7, MENUS-4.7), GTK's until it comes to another
+/// row, so that a menu's first row stays lit under a pointer that only stirs; WinUI's pointer
+/// lights a row and moves no focus ([`walked::look`]). Each has its own keys ([`walked::keys`]).
 pub(super) fn state(
     ui: &egui::Ui,
     id: Id,
@@ -193,11 +194,14 @@ pub(super) fn state(
             submenu,
         });
     });
+    if model.is_some() {
+        walked::own_keyboard(ui);
+    }
     if !ui.is_sizing_pass() {
         let asked = first_time(ctx, menu, now);
         match model {
             None if asked => menu_keys(ui, menu, now),
-            Some(model) if asked => walked::keys(ui, menu, model),
+            Some(model) if asked => walked::keys(ui, menu, model, now),
             _ => {}
         }
         if model.is_none() && ui.memory(|m| m.has_focus(id)) && pressed(ui, Key::Space) {
@@ -205,10 +209,14 @@ pub(super) fn state(
             ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Space));
         }
     }
-    if !ui.is_sizing_pass()
-        && (first(ctx, menu) || (model == Some(Model::Gtk) && walked::opened(ui, menu, now)))
-    {
-        ctx.memory_mut(|m| m.request_focus(id));
+    if !ui.is_sizing_pass() {
+        let opened = model.is_some_and(|model| walked::opened(ui, (menu, id), model, now));
+        if first(ctx, menu) || opened {
+            ctx.memory_mut(|m| m.request_focus(id));
+        }
+    }
+    if model == Some(Model::WinUi) {
+        return walked::look(ctx, id, state);
     }
     let hovered = state.contains(WidgetState::HOVER);
     let moved = ui.input(|i| i.pointer.delta() != egui::Vec2::ZERO);
@@ -216,7 +224,7 @@ pub(super) fn state(
         if rtl && model.is_none() {
             swap_sides(ui, now);
         }
-        if moved && !hovered && pointer_in(ui) {
+        if moved && !hovered && model != Some(Model::Gtk) && pointer_in(ui) {
             ctx.memory_mut(|m| m.surrender_focus(id));
             return state.difference(focus);
         }
@@ -319,18 +327,38 @@ fn menu_keys(ui: &egui::Ui, menu: Id, now: u64) {
         mnemonic_moves(ui, moved, menu);
         return;
     }
+    if deepest && pressed(ui, Key::Escape) {
+        close_submenu(ui, &drawn, menu, now);
+    }
+}
+
+/// Closes `menu` alone at this pass's Escape where a row of another menu opened it, that row
+/// taking the focus, the key used.
+fn close_submenu(ui: &egui::Ui, drawn: &Drawn, menu: Id, now: u64) {
+    let ctx = ui.ctx();
     let parent = drawn
         .rows
         .iter()
         .chain(&drawn.last_rows)
         .find(|row| row.submenu && EguiSubMenu::id_from_widget_id(row.row) == menu)
         .copied();
-    if let Some(parent) = parent.filter(|_| deepest && pressed(ui, Key::Escape)) {
+    if let Some(parent) = parent {
         ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape));
         MenuState::from_id(ctx, parent.menu, |state| state.open_item = None);
         ctx.data_mut(|d| d.insert_temp(closed_key(menu), now));
         ctx.memory_mut(|m| m.request_focus(parent.row));
         ctx.request_repaint();
+    }
+}
+
+/// A press of Enter.
+fn enter() -> egui::Event {
+    egui::Event::Key {
+        key: Key::Enter,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
     }
 }
 
@@ -353,15 +381,7 @@ fn mnemonic_moves(ui: &egui::Ui, moved: MenuMove, menu: Id) {
     ctx.memory_mut(|m| m.request_focus(row));
     if enter {
         mnemonic::set_moved(ctx, row);
-        ui.input_mut(|i| {
-            i.events.push(egui::Event::Key {
-                key: Key::Enter,
-                physical_key: None,
-                pressed: true,
-                repeat: false,
-                modifiers: egui::Modifiers::NONE,
-            });
-        });
+        ui.input_mut(|i| i.events.push(enter()));
     }
     ctx.request_repaint();
 }
@@ -656,8 +676,9 @@ impl Bar {
     /// (K246): it goes to the next menu unless the row of a submenu has the focus, at any depth;
     /// the other way from a row of the menu itself. With the focus on a title of a bar, or on
     /// nothing, both go where no submenu is open. `None` for any other focus, as a text field's
-    /// in the menu.
-    pub(super) fn way(ui: &egui::Ui, popup: Id, rtl: bool) -> Option<Way> {
+    /// in the menu. Where the keys `stay` at the row of a submenu neither leaves it (windows.md
+    /// E52, E55).
+    pub(super) fn way(ui: &egui::Ui, popup: Id, rtl: bool, stay: bool) -> Option<Way> {
         let ctx = ui.ctx();
         let way = if pressed(ui, Key::ArrowRight) {
             Way::Right
@@ -679,7 +700,7 @@ impl Bar {
             } else {
                 row.menu == popup
             };
-            depth && !(row.submenu && way == into)
+            depth && !(row.submenu && (stay || way == into))
         };
         goes.then_some(way)
     }
@@ -868,6 +889,36 @@ impl Bar {
         {
             ui.memory_mut(|m| m.request_focus(before));
         }
+    }
+
+    /// The keys of a title of WinUI's closed bar, `title` its response of the pass before, where
+    /// it has the focus: Down opens its menu, as egui opens it at Enter and Space; Left and Right
+    /// give the focus to the title at that side, round the bar's ends (windows.md E55).
+    pub(super) fn win_ui_keys(self, ui: &egui::Ui, title: &egui::Response) {
+        let ctx = ui.ctx();
+        if !title.has_focus() || crate::popups::any_open(ctx) {
+            return;
+        }
+        let popup = egui::Popup::default_response_id(title);
+        if pressed(ui, Key::ArrowDown) {
+            ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::ArrowDown));
+            self.open(ui, popup);
+        } else if let Some(way) = Self::take_arrow(ui) {
+            let titles = self.titles(ui, way);
+            let after = titles.iter().skip_while(|(id, ..)| *id != popup).nth(1);
+            let drawn = Drawn::of(ctx);
+            let next = after.or(titles.first()).and_then(|(next, ..)| {
+                let titles = drawn.titles.iter().chain(&drawn.last_titles);
+                titles.copied().find(|id| id.with("popup") == *next)
+            });
+            if let Some(next) = next {
+                ctx.memory_mut(|m| m.request_focus(next));
+                ctx.request_repaint();
+            }
+        } else {
+            return;
+        }
+        ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
     }
 
     /// Left or Right of this pass, with no modifier, taken from the pass's input, so that the

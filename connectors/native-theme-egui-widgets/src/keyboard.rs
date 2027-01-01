@@ -1,0 +1,213 @@
+//! Whose the keyboard is while a menu or a drop-down's list is open under a model of GTK, AppKit
+//! or WinUI: the popup's alone (GN-27 and GN-84.8 have the focus in it). A key its model does not
+//! read does nothing, and reaches neither the popup nor what lies behind it; an application's
+//! shortcut, Ctrl or Cmd with a letter, goes on. egui hands every widget and the application one
+//! input, so the keys are taken out of it before the pass, and kept for the popup
+//! ([`dropped`]), which reads a letter of them, or an arrow while the focus is on what opened it.
+
+use std::collections::HashMap;
+
+use native_theme_egui::egui::{self, Event, Id, Key, LayerId, Modifiers, ViewportId};
+
+/// The popups of a viewport that have its keyboard, as a pass drew them.
+#[derive(Debug)]
+struct Owner {
+    layers: Vec<LayerId>,
+    /// The widget that keeps the focus for the popup's rows, as a drop-down does.
+    holder: Option<Id>,
+    /// The keys their model reads, without a modifier.
+    keys: &'static [Key],
+    focus: Focus,
+}
+
+/// Where the focus was as the pass ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Focus {
+    /// On a row of the popups, or on the widget that keeps it for them.
+    Row,
+    /// On a field in the popups that is typed in, whose the keys are then.
+    Field,
+    /// On nothing, or on a widget behind them.
+    Behind,
+}
+
+#[derive(Debug, Default)]
+struct View {
+    owner: Option<Owner>,
+    dropped: Vec<Event>,
+}
+
+/// The plugin that takes the keys out of a viewport's input, registered by the first popup that
+/// has them ([`own`]).
+#[derive(Debug, Default)]
+struct Keyboard {
+    views: HashMap<ViewportId, View>,
+}
+
+impl egui::Plugin for Keyboard {
+    fn debug_name(&self) -> &'static str {
+        "native-theme-egui-widgets::keyboard"
+    }
+
+    fn on_end_pass(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx();
+        let Some(view) = self.views.get_mut(&ctx.viewport_id()) else {
+            return;
+        };
+        if !crate::popups::any_open(ctx) {
+            view.owner = None;
+        }
+        let Some(owner) = &mut view.owner else {
+            return;
+        };
+        let focused = ctx
+            .memory(|m| m.focused())
+            .and_then(|id| ctx.read_response(id));
+        owner.focus = match focused {
+            Some(r) if Some(r.id) == owner.holder => Focus::Row,
+            Some(r) if !owner.layers.contains(&r.layer_id) => Focus::Behind,
+            Some(r) if r.sense.senses_drag() => Focus::Field,
+            Some(_) => Focus::Row,
+            None => Focus::Behind,
+        };
+    }
+
+    fn input_hook(&mut self, _: &egui::Context, input: &mut egui::RawInput) {
+        let Some(view) = self.views.get_mut(&input.viewport_id) else {
+            return;
+        };
+        view.dropped.clear();
+        let Some(owner) = view.owner.take() else {
+            return;
+        };
+        let keys = match owner.focus {
+            Focus::Field => return,
+            Focus::Row => owner.keys,
+            Focus::Behind => &[Key::Escape],
+        };
+        let events = std::mem::take(&mut input.events);
+        let (kept, dropped) = events.into_iter().partition(|event| goes_on(event, keys));
+        input.events = kept;
+        view.dropped = dropped;
+    }
+}
+
+/// Whether `event` is left in the input while a popup that reads `keys` has the keyboard: a
+/// release and a modifier pressed alone are.
+fn goes_on(event: &Event, keys: &[Key]) -> bool {
+    match event {
+        Event::Key {
+            key,
+            pressed: true,
+            modifiers,
+            ..
+        } => {
+            is_modifier(*key)
+                || (!modifiers.any() && keys.contains(key))
+                || is_shortcut(*key, *modifiers)
+        }
+        Event::Text(_) => false,
+        _ => true,
+    }
+}
+
+/// Ctrl or Cmd with a letter.
+fn is_shortcut(key: Key, modifiers: Modifiers) -> bool {
+    let mut name = key.name().chars();
+    let letter = name.next().is_some_and(|c| c.is_ascii_alphabetic()) && name.next().is_none();
+    letter && (modifiers.ctrl || modifiers.command || modifiers.mac_cmd)
+}
+
+/// egui's keys of the modifiers, and the locks, which egui-winit sends as presses too.
+fn is_modifier(key: Key) -> bool {
+    matches!(
+        key,
+        Key::ShiftLeft
+            | Key::ShiftRight
+            | Key::ControlLeft
+            | Key::ControlRight
+            | Key::AltLeft
+            | Key::AltRight
+            | Key::SuperLeft
+            | Key::SuperRight
+            | Key::CapsLock
+            | Key::NumLock
+    )
+}
+
+/// Gives the popup shown in this pass on `layer` the keyboard of the next one, its model reading
+/// `keys`, with the widget that keeps the focus for its rows where one does. A menu and the
+/// submenus opened from it have it together.
+pub(crate) fn own(ctx: &egui::Context, layer: LayerId, holder: Option<Id>, keys: &'static [Key]) {
+    let keyboard = ctx.plugin_or_default::<Keyboard>();
+    let mut keyboard = keyboard.lock();
+    let view = keyboard.views.entry(ctx.viewport_id()).or_default();
+    let owner = view.owner.get_or_insert(Owner {
+        layers: Vec::new(),
+        holder,
+        keys,
+        focus: Focus::Behind,
+    });
+    (owner.holder, owner.keys) = (holder, keys);
+    if !owner.layers.contains(&layer) {
+        owner.layers.push(layer);
+    }
+}
+
+/// The keys and the text taken out of this pass's input, for the popup that has the keyboard;
+/// given once.
+pub(crate) fn dropped(ctx: &egui::Context) -> Vec<Event> {
+    let viewport = ctx.viewport_id();
+    ctx.with_plugin(|keyboard: &mut Keyboard| {
+        keyboard
+            .views
+            .get_mut(&viewport)
+            .map(|view| std::mem::take(&mut view.dropped))
+    })
+    .flatten()
+    .unwrap_or_default()
+}
+
+/// Whether `events` hold a press of `key` without a modifier.
+pub(crate) fn presses(events: &[Event], key: Key) -> bool {
+    events.iter().any(|event| {
+        matches!(
+            event,
+            Event::Key { key: k, pressed: true, modifiers, .. } if *k == key && !modifiers.any()
+        )
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A press of a key the popup reads goes to it, one with a modifier and any other key do
+    /// not; a shortcut, a release and a modifier alone go on.
+    #[test]
+    fn a_key_the_popup_does_not_read_is_taken() {
+        let press = |key, pressed, modifiers| Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers,
+        };
+        let none = Modifiers::NONE;
+        for (event, goes) in [
+            (press(Key::ArrowDown, true, none), true),
+            (press(Key::ArrowDown, true, Modifiers::SHIFT), false),
+            (press(Key::ArrowDown, true, Modifiers::CTRL), false),
+            (press(Key::Home, true, none), false),
+            (press(Key::Home, false, none), true),
+            (press(Key::S, true, none), false),
+            (press(Key::S, true, Modifiers::CTRL), true),
+            (press(Key::S, true, Modifiers::ALT), false),
+            (press(Key::AltLeft, true, Modifiers::ALT), true),
+            (Event::Text("s".to_owned()), false),
+            (Event::PointerGone, true),
+        ] {
+            assert_eq!(goes_on(&event, &[Key::ArrowDown]), goes, "{event:?}");
+        }
+    }
+}

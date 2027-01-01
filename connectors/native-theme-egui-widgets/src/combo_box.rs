@@ -544,7 +544,7 @@ impl ComboBox {
                     if !open && focused && model.opens(&ctx) {
                         egui::Popup::open_id(&ctx, popup);
                     }
-                    model.press(&ctx, popup, ctx.read_response(button_id).as_ref(), open);
+                    model.press(&ctx, popup, ctx.read_response(button_id).as_ref());
                 }
                 let on_a_row = open && items::row_has_focus(&ctx, popup_id(button_id));
                 let mut list_bars = None;
