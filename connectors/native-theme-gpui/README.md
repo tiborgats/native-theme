@@ -110,9 +110,9 @@ scheme last so both schemes are cached for `Theme::change`):
 
 ```rust,no_run
 use gpui_kit::{App, AppContext as _, WindowOptions};
-use native_theme_gpui::apply;
 use native_theme_gpui::icons::{ThemeIcons, WidgetIcons};
 use native_theme_gpui::native_theme::{Scheme, Theme};
+use native_theme_gpui::{apply, display_backend};
 # use gpui_kit::{Context, IntoElement, Render, Window, div};
 # struct MyView;
 # impl Render for MyView {
@@ -123,7 +123,8 @@ use native_theme_gpui::native_theme::{Scheme, Theme};
 
 fn install(icons: &WidgetIcons, cx: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     let theme = Theme::from_system_or_default();
-    let os = theme.context().clone();
+    let mut os = theme.context().clone();
+    os.display_backend = display_backend(cx);
     let light = theme.resolve(&os.clone().with_scheme(Scheme::Light));
     let dark = theme.resolve(&os.clone().with_scheme(Scheme::Dark));
     let (other, shown) = if os.scheme == Scheme::Dark {
@@ -192,11 +193,12 @@ and `gpui_component::…`.
 ### Bundled preset (light + dark)
 
 ```rust,no_run
-use native_theme_gpui::apply;
 use native_theme_gpui::native_theme::{Preset, Scheme, Theme};
+use native_theme_gpui::{apply, display_backend};
 
 # fn f(cx: &mut gpui_kit::App) -> Result<(), Box<dyn std::error::Error>> {
-let os = Theme::from_system_or_default().context().clone();
+let mut os = Theme::from_system_or_default().context().clone();
+os.display_backend = display_backend(cx);
 let theme = Theme::preset(Preset::Adwaita);
 apply(&theme.resolve(&os.clone().with_scheme(Scheme::Light)), cx)?;
 apply(&theme.resolve(&os.with_scheme(Scheme::Dark)), cx)?;
@@ -357,7 +359,8 @@ stated side once the editor's own padding at `Size::Medium`, the
 `Textarea`'s default, is taken off (10 across, 8 down); a stated side below it
 stays the editor's. For a `Textarea` sized `with_size(Size::XSmall)`, as
 `widgets::TextField::area` sizes it, use `text_area_xsmall`, which takes off
-that size's 4 across and 0 down instead. To fix its height, call
+that size's 4 across and 0 down instead; `TextField::area` also draws a side
+stated below 4 where it is stated. To fix its height, call
 `Styled::h(area, height)` after the builder, fully qualified (`area.h(..)` is
 `Textarea::h`, which upstream applies before the refinement).
 
@@ -483,7 +486,7 @@ gpui-component's where the theme's cannot be seen:
 | `Tooltip`, `hosted_tooltip` | `tooltip.panel` drawn by a `PartFrame` with `tooltip.text` in it, for gpui's `.tooltip()`; `hosted_tooltip(element, text, window, cx)` gives any element with an id one at the theme's times (`timings.tooltip_*`), fading in and out as stated, the innermost control's under the pointer, its text as the element's description unless `aria_description` is called after it, and `Button::tooltip` uses it |
 | `h_resizable`, `v_resizable`, `splitter_handle`, `DockSkin` | `splitter.handle` at rest, under the pointer and held, `splitter.divider_width` thick, in gpui-base's resize handles and a dock's splits |
 | `Expander`, `ExpanderItem` | `expander.*` on gpui-base's accordion parts: the title row `expander.header` at rest, hovered and pressed, at least its stated height and growing with its text, its padding, the arrow `marks.arrow` at `expander.arrow` on its `arrow_side`, `arrow_gap` from the title, the content `content_indent` in, each item framed, all in one frame or none by `frame_enabled`, a title row rounded where it meets the frame's corners; each title row a Tab stop that Space and Enter turn, as KDE's `KCollapsibleGroupBox`, ringed by `expander.header(FOCUSED).focus` where stated (`ExpanderLook::ring_unmapped` names it where not); `disabled` as a whole, but for what its items hold |
-| `ScrollBar`, `ScrollBars`, `scroll_area`, `WheelChain` | `scrollbar.track` and `scrollbar.thumb` per orientation and state (the track's line per side, the handle's pen and corners, the pointer on the bar, a view without the focus), the handle at its full share and at least `min_thumb_length`, a strip beside the content where the bar does not float, `layout.overscroll` and `layout.scroll_chaining`; told its view by `of_view`, a bar is drawn focused with it and a press on the bar gives the view the focus; `disabled` with its view |
+| `ScrollBar`, `ScrollBars`, `scroll_area`, `WheelChain` | `scrollbar.track` and `scrollbar.thumb` per orientation and state (the track's line per side, the handle's pen and corners, the pointer on the bar, a view without the focus), the widths of both by state, gone to over the part's `transition`, the handle at its full share and at least `min_thumb_length`, a strip beside the content where the bar does not float, `layout.overscroll` and `layout.scroll_chaining`; told its view by `of_view`, a bar is drawn focused with it and a press on the bar gives the view the focus; `disabled` with its view |
 | `diff_sized` | gpui-component's `Diff` with its code at `typography.monospace`'s size, which the `Diff` alone multiplies by the window's rem over 16; its headers and line numbers are then as large as gpui-component draws them at a rem of 16 px |
 | `TableSource`, `TableMirror`, `TableCx`, `TablePlace` | A `DataTable`'s columns laid from the right right to left: the application's table asked by its own columns, a column resized from its left edge (under `list.header_line_placement` `AliasedClipped` by the pointer's rounded places in the header, K1118), the widths, the selection and the sort kept across a change of direction, the table at the room's right with `list.header_rest` and its separator in the header's empty area (kde-more.md K246, K256); in a place, a table that selects cells or rows keeps a current cell, moved by the keys and Tab, framed in `list.item_focus`, its disabled rows (`TableSource::row_disabled`) stepped over and drawn disabled (K271, K273 to K277) |
 | `CurrentItem`, `CurrentKey`, `CurrentView`, `CurrentAct` | A view's current item apart from its selection, as a Qt view keeps its current index: made current by the focus, a choice and the keys, kept when its selection is cleared, disabled rows stepped over (`CurrentItem::key_skipping`), rows inserted and removed followed (`CurrentItem::inserted`, `CurrentItem::removed_skipping`) (kde-more.md K271, K273 to K277) |
@@ -616,7 +619,7 @@ What the handle leaves as it is:
 | `material-icons`, `lucide-icons` | yes | Bundled Material Symbols and Lucide sets |
 | `system-icons` | yes | Platform icons (freedesktop, SF Symbols, Segoe Fluent; implies `material-icons`) |
 | `svg-rasterize` | yes | In-process SVG rasterization (`resvg`) and `icons::WidgetIcons` |
-| `system-fonts` | yes | Platform font substitution (`fontconfig` on Linux) |
+| `system-fonts` | yes | Platform font substitution (`fontconfig` on Linux); the bold faces of a variable interface font for official GPUI on Linux |
 | `gpui-pre` | yes | Builds on official GPUI (`gpui` 0.3.0); the feature keeps the name gpui-kit gives it |
 | `gpui-fast` | no | GPUI Fast (`gpui-fast` 0.1.25) is the engine; with the default features off here and on gpui-kit, a desktop build holds no official GPUI engine crate |
 | `native` | no | OS theme readers (`Theme::from_system`) |
@@ -669,6 +672,34 @@ up, and GPUI picks the raster size (`icons::to_image_source` documents it).
   dialog or sheet, which stays modal; `contrast` selects the theme's own
   raised-contrast colours where its preset or the system states them.
   Re-resolve and re-`apply` whenever a setting changes.
+- **Font families:** `font_family(&family)` gives the name GPUI draws a stated
+  family by, as `apply` and the builders ask it: on macOS GPUI's names of the
+  system fonts for "SF Pro" and "SF Mono"; on Windows "Segoe UI Variable
+  Text", DirectWrite's name of the text design, for "Segoe UI Variable"; and
+  with feature `system-fonts` the family the platform substitutes for one the
+  system lacks. Name a family to GPUI yourself through it.
+- **Bold text in a variable font on Linux:** official GPUI draws a font file
+  with a weight axis, as GNOME's Adwaita Sans is, at its default weight alone.
+  With feature `system-fonts`, `apply` makes the weight 700 and those the
+  theme's typography states from the file of the interface's family, once
+  each, and hands them to GPUI (`TextSystem::add_fonts`), where that family
+  has no bold face of its own. gpui-component's medium text (500) is then drawn
+  in the regular face, as before, and its semibold (600) in the bold one. The
+  outlines carry no hints; the kerning, the glyphs a font puts in the place of
+  others by weight (`GSUB`'s feature variations) and its metrics that change
+  by weight (`MVAR`) stay the default weight's; italic text and other families
+  are drawn as GPUI draws them. A letter the family
+  lacks (Arabic or Chinese in Adwaita Sans) is looked for in the text's own
+  weight, as GPUI does beside every bold face: a family that has no face of
+  that weight is passed over for another that has the letter, and a fallback
+  font with a weight axis is laid out at that weight and drawn at its default
+  one, so its letters can stand too far apart. GPUI Fast draws the weights
+  itself.
+- **X11 or Wayland:** `display_backend(cx)` names what GPUI draws its windows
+  through on Linux, for the context's `display_backend`, as the quick start
+  sets it. GNOME gives a program on X11, Xwayland in a Wayland session too, a
+  font size that holds its text scale already; told the backend, the theme
+  does not apply that scale twice. `None` headless and on the other systems.
 - **Display scale:** `Theme::from_system()` cannot know the window's scale,
   so an application that builds its context sets it from the window it
   draws in, `ctx.with_display_scale(window.scale_factor())`, and resolves
@@ -710,12 +741,14 @@ For theme data (accent, palette, `ThemePatch`), layer it on `Theme` before
 resolving so it survives mode switches and reaches all builders:
 
 ```rust,no_run
-use native_theme_gpui::apply;
 use native_theme_gpui::native_theme::{Color, Theme};
+use native_theme_gpui::{apply, display_backend};
 
 # fn f(cx: &mut gpui_kit::App) -> Result<(), Box<dyn std::error::Error>> {
 let theme = Theme::from_system()?.with_accent(Color::from_hex("#ff6600")?);
-apply(&theme.resolve_current(), cx)?;
+let mut os = theme.context().clone();
+os.display_backend = display_backend(cx);
+apply(&theme.resolve(&os), cx)?;
 # Ok(())
 # }
 ```
@@ -740,7 +773,7 @@ native-theme-gpui = { version = "0.8", features = ["native", "watch"] }
 ```rust,no_run
 use native_theme_gpui::native_theme::Theme;
 use native_theme_gpui::native_theme::watch::ThemeSubscription;
-use native_theme_gpui::{apply, on_theme_change};
+use native_theme_gpui::{apply, display_backend, on_theme_change};
 
 struct MyView {
     _theme_watcher: Option<ThemeSubscription>, // stops watching when dropped
@@ -749,7 +782,9 @@ struct MyView {
 # fn f(window: &mut gpui_kit::Window, cx: &mut gpui_kit::Context<MyView>) {
 let _theme_watcher = on_theme_change(window, cx, |_event, _window, cx| {
     if let Ok(theme) = Theme::from_system() {
-        let _ = apply(&theme.resolve_current(), cx);
+        let mut os = theme.context().clone();
+        os.display_backend = display_backend(cx);
+        let _ = apply(&theme.resolve(&os), cx);
     }
 })
 .ok();
@@ -1684,10 +1719,11 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   application without `widgets`, they keep upstream's look whatever the
   theme states. A `Textarea` pads its text by its `Size`'s editor padding
   inside the root (`Size::Medium`, upstream's default, 10 across and 8 down);
-  sized `Size::XSmall`, as `widgets::TextField::area` sizes it, that is 4
-  across and 0 down, and a stated side below it (adwaita's 0 across) stays
-  the editor's there as well (`geometry::text_area`, at `Size::Medium`, and
-  `geometry::text_area_xsmall`). An `Input` halves the
+  sized `Size::XSmall` that is 4 across and 0 down, and a stated side below
+  it (adwaita's 0 across) stays the editor's there as well
+  (`geometry::text_area`, at `Size::Medium`, and
+  `geometry::text_area_xsmall`); `widgets::TextField::area` draws it as
+  stated. An `Input` halves the
   alpha of a disabled field's text and placeholder (gpui-base 1.2.0
   `input/base/element.rs`), and rings a focused field in `ring` as *Focus
   look* says; `widgets::TextField` hands that text at twice its alpha and

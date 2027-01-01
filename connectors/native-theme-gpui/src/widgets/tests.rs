@@ -24,6 +24,7 @@ use super::*;
 mod scene_read;
 use scene_read::{part_quads, scene_quads};
 
+mod area_edge;
 mod busy;
 mod button;
 mod caret;
@@ -69,6 +70,7 @@ mod ring_fade;
 mod ring_timeout;
 mod root_text;
 mod rounding;
+mod scroll_bar_width;
 mod scroll_bars;
 #[cfg(feature = "gpui-fast")]
 mod scroll_layers;

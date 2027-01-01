@@ -17,8 +17,8 @@ use gpui::{App, Window};
 /// theme again with the entry point the application used
 /// ([`Theme::from_system()`](native_theme::Theme::from_system), or
 /// [`Theme::from_system_with_preset`](native_theme::Theme::from_system_with_preset)
-/// for a pinned preset), resolve it
-/// ([`Theme::resolve_current`](native_theme::Theme::resolve_current))
+/// for a pinned preset), resolve it in its own context with
+/// [`display_backend`](crate::display_backend)'s answer
 /// and [`apply`](crate::apply) it: the reader's detection values (dark
 /// mode, the icon theme, the accessibility preferences) stay cached until the
 /// caches are cleared.
@@ -42,7 +42,9 @@ use gpui::{App, Window};
 /// let watcher = native_theme_gpui::on_theme_change(window, cx, |_event, _window, cx| {
 ///     native_theme_gpui::native_theme::detect::invalidate_caches();
 ///     if let Ok(theme) = native_theme_gpui::native_theme::Theme::from_system() {
-///         if let Err(unmapped) = native_theme_gpui::apply(&theme.resolve_current(), cx) {
+///         let mut os = theme.context().clone();
+///         os.display_backend = native_theme_gpui::display_backend(cx);
+///         if let Err(unmapped) = native_theme_gpui::apply(&theme.resolve(&os), cx) {
 ///             eprintln!("the OS theme was not installed: {unmapped}");
 ///         }
 ///     }

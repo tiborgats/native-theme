@@ -6330,6 +6330,7 @@ dependencies = [
  "raw-window-handle",
  "serde_json",
  "toml 1.2.3+spec-1.1.0",
+ "ttf-parser",
  "unicode-bidi",
 ]
 

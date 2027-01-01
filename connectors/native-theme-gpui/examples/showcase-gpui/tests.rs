@@ -14460,7 +14460,7 @@ fn the_diff_samples_file_is_the_decorated_one() {
         .collect();
     assert_eq!(
         headers,
-        ["@@ -1,12 +1,19 @@"],
+        ["@@ -1,12 +1,20 @@"],
         "the Diff sample is not the one hunk the decorated line is counted in"
     );
     let start = headers
