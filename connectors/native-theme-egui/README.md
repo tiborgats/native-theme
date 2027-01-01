@@ -1148,8 +1148,9 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   true it jumps there as where it is false (KDE's).
 - **The title of an egui `Window`:** egui centres it between its two buttons and
   takes no place for it; `window_title` gives the title as contents that fill
-  that room, the text at the end `window.title_place` names. An
-  `auto_sized` window's stays in the middle: it has no width to place it in.
+  that room, the text at the end `window.title_place` names. Not
+  for an `auto_sized` window, which is as wide as its contents: the title would
+  take all the width there is.
 - **The window's title bar:** the window system draws it (eframe's
   `ViewportBuilder::with_decorations(true)`), and egui hands it light or dark
   alone (`ViewportCommand::SetTheme`, `Options::sync_window_theme`), not the
