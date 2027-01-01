@@ -23546,6 +23546,7 @@ const QR_PAYLOAD: &str = "https://github.com/tiborgats/native-theme";
 /// program is built, which `view` does once per frame. `canvas` has no value
 /// of its own for any of them, so a part whose value the theme leaves
 /// unstated is not drawn ([`ThemeSketch::from_next`]).
+#[derive(Clone, Copy, PartialEq)]
 struct ThemeSketch {
     surface: Option<Color>,
     outline: Color,
@@ -23576,21 +23577,9 @@ impl ThemeSketch {
             dot_diameter: r.icons.sizes.large,
         }
     }
-}
 
-impl<Message> canvas::Program<Message> for ThemeSketch {
-    type State = ();
-
-    fn draw(
-        &self,
-        _state: &Self::State,
-        renderer: &iced::Renderer,
-        _theme: &Theme,
-        bounds: iced::Rectangle,
-        _cursor: iced::mouse::Cursor,
-    ) -> Vec<canvas::Geometry> {
-        let mut frame = canvas::Frame::new(renderer, bounds.size());
-
+    /// Paints the sketch over `frame`.
+    fn paint(&self, frame: &mut canvas::Frame) {
         let panel = match self.corner_radius {
             Some(radius) => {
                 canvas::Path::rounded_rectangle(iced::Point::ORIGIN, frame.size(), radius.into())
@@ -23625,8 +23614,41 @@ impl<Message> canvas::Program<Message> for ThemeSketch {
         if let Some(diameter) = self.dot_diameter {
             frame.fill(&canvas::Path::circle(center, diameter / 2.0), self.accent);
         }
+    }
+}
 
-        vec![frame.into_geometry()]
+/// The geometry of the [`ThemeSketch`] painted last, and that sketch.
+///
+/// iced's wgpu renderer shows a cached geometry and leaves a live one
+/// (`canvas::Frame::into_geometry`) out of the window, where the tiny-skia
+/// renderer shows both (seen in iced 0.14.0 on OpenGL), so the sketch is
+/// painted through a [`canvas::Cache`], as iced's `qr_code` is.
+#[derive(Default)]
+struct PaintedSketch {
+    cache: canvas::Cache,
+    sketch: std::cell::Cell<Option<ThemeSketch>>,
+}
+
+impl<Message> canvas::Program<Message> for ThemeSketch {
+    type State = PaintedSketch;
+
+    fn draw(
+        &self,
+        state: &Self::State,
+        renderer: &iced::Renderer,
+        _theme: &Theme,
+        bounds: iced::Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Vec<canvas::Geometry> {
+        // Another theme's sketch is another drawing.
+        if state.sketch.replace(Some(*self)) != Some(*self) {
+            state.cache.clear();
+        }
+        vec![
+            state
+                .cache
+                .draw(renderer, bounds.size(), |frame| self.paint(frame)),
+        ]
     }
 }
 
@@ -52512,6 +52534,54 @@ mod tests {
         ui.draw(renderer, theme, &style, iced::mouse::Cursor::Unavailable);
         let size = Size::new(WINDOW_SIZE.0 as u32, WINDOW_SIZE.1 as u32);
         renderer.screenshot(size, 1.0, theme.palette().background)
+    }
+
+    /// The Graphics page's sketch follows a change of the theme although its
+    /// geometry is kept between frames ([`PaintedSketch`]): built again over
+    /// the widget state of the theme before, its dot is the new theme's
+    /// accent. Kept without a look at the sketch, it would stay in the first
+    /// theme's.
+    #[test]
+    fn the_kept_sketch_is_painted_again_under_another_theme() {
+        use iced::advanced::renderer::Headless;
+        const WIDE: u32 = 280;
+        const HIGH: u32 = 120;
+        let mut renderer = headless();
+        let mut cache = iced_test::runtime::user_interface::Cache::default();
+        for preset in ["kde-breeze", "adwaita", "kde-breeze"] {
+            let state = loaded(preset, false);
+            let theme = theme(&state);
+            let sketch = ThemeSketch::from_next(state.shown());
+            let accent = sketch.accent.into_rgba8();
+            let content: Element<'_, Message> = canvas(sketch)
+                .width(Length::Fixed(WIDE as f32))
+                .height(Length::Fixed(HIGH as f32))
+                .into();
+            let mut ui = UserInterface::build(
+                content,
+                Size::new(WIDE as f32, HIGH as f32),
+                cache,
+                &mut renderer,
+            );
+            let style = iced::advanced::renderer::Style {
+                text_color: theme.palette().text,
+            };
+            ui.draw(
+                &mut renderer,
+                &theme,
+                &style,
+                iced::mouse::Cursor::Unavailable,
+            );
+            let pixels =
+                renderer.screenshot(Size::new(WIDE, HIGH), 1.0, theme.palette().background);
+            let centre = ((HIGH / 2 * WIDE + WIDE / 2) * 4) as usize;
+            let dot = &pixels[centre..centre + 4];
+            assert!(
+                dot.iter().zip(accent).all(|(a, b)| a.abs_diff(b) <= 1),
+                "{preset}: the dot is {dot:?}, the accent {accent:?}"
+            );
+            cache = ui.into_cache();
+        }
     }
 
     /// The "Custom…" colour row opens a picker and leaves the row chosen
