@@ -28,20 +28,22 @@ use super::row::{
     part_opacity,
 };
 use super::scroll::{
-    Scroll, ScrollLook, offset_of, operate_disabled, reaches_disabled, scroll_with, take_operated,
-    unfocus_disabled,
+    Scroll, ScrollLook, asked, offset_of, operate_disabled, reaches_disabled, scroll_with,
+    take_operated, unfocus_disabled,
 };
 use super::selection::{
     Anchor, Change, Selection, is_select_all, key_change, key_modifiers, leaves_to_release,
     press_change,
 };
 use super::text_field::{state_mut, state_of};
-use crate::fade::{Fades, FlagRuns, MIXED, faded_look};
+use crate::fade::{PartFade, PartMoves};
 use crate::focus_ring::Focus;
 use crate::opacity::ink;
 use crate::paint::{Look, paint_part};
+use layers::{LayerFades, LayerMoves, ShownRow, focus_place_of, frame_state, place_of, row_state};
 use rule::{Act, Laid, Led, Rule};
 
+pub(crate) mod layers;
 pub(crate) mod rule;
 
 /// The homes of the row part `$part` in the states a row is read in, in
@@ -980,14 +982,15 @@ pub(crate) const FRAME: [WidgetState; 4] = [
 pub(crate) struct FrameLook {
     /// By [`FRAME`]: at rest, under the pointer, with the focus, and both.
     pub(crate) looks: [Look; 4],
-    /// The frame's fades, where the theme states them.
-    runs: Option<FlagRuns>,
+    /// How the frame goes from one of them to the next.
+    moves: Option<PartMoves>,
 }
 
 impl FrameLook {
     /// The frame of `r` in the states of [`FRAME`], each asked with `always`
-    /// beside it, the part `part` gives for each, at `homes`, with its fades
-    /// at `fades`; dimmed in a disabled view as [`part_opacity`] says.
+    /// beside it, the part `part` gives for each, at `homes`, with its
+    /// transition and its fades at `motion`; dimmed in a disabled view as
+    /// [`part_opacity`] says.
     ///
     /// # Errors
     ///
@@ -997,7 +1000,7 @@ impl FrameLook {
         r: &ResolvedTheme,
         always: WidgetState,
         homes: [&'static str; 4],
-        fades: &'static str,
+        motion: (&'static str, &'static str),
         part: impl Fn(WidgetState) -> native_theme::PartStyle,
     ) -> crate::Mapped<Self> {
         let [rest, hovered, focused, both] = homes;
@@ -1013,7 +1016,7 @@ impl FrameLook {
                 look(s2, focused)?,
                 look(s3, both)?,
             ],
-            runs: FlagRuns::of(r, part(s0 | always).stated_fades(), fades, MIXED),
+            moves: PartMoves::of(r, motion, FRAME, |state| part(state | always)),
         })
     }
 
@@ -1024,44 +1027,39 @@ impl FrameLook {
     }
 
     /// The frame at `now` of a view with the focus or not, the pointer over
-    /// it or not: its fades turned, the next frame asked for while one is
-    /// drawn.
+    /// it or not: `way` taken on, the next frame asked for while it runs.
     pub(crate) fn frame<Message>(
         &self,
-        fades: &mut Fades,
+        way: &mut PartFade,
         (focused, over): (bool, bool),
         now: Instant,
         shell: &mut Shell<'_, Message>,
     ) {
-        if let Some(runs) = &self.runs
-            && fades.frame(runs, frame_state(focused, over), now).1
-        {
+        if way.frame(self.moves.as_ref(), view_frame_state(focused, over), now) {
             shell.request_redraw();
         }
     }
 
     /// The frame of a view with the focus or not, the pointer over it or
-    /// not, drawn by `fades`.
-    pub(crate) fn look(&self, fades: &Fades, focused: bool, over: bool) -> Look {
-        faded_look(
-            self.runs.as_ref(),
-            fades,
-            frame_state(focused, over),
-            |state| {
-                FRAME
-                    .iter()
-                    .zip(&self.looks)
-                    .find_map(|(at, look)| (*at == state).then_some(look))
-                    .unwrap_or_else(|| self.rest())
-                    .clone()
-            },
-        )
+    /// not, as `way` shows it.
+    pub(crate) fn look(&self, way: &PartFade, focused: bool, over: bool) -> Look {
+        let look = |state| {
+            FRAME
+                .iter()
+                .zip(&self.looks)
+                .find_map(|(at, look)| (*at == state).then_some(look))
+                .unwrap_or_else(|| self.rest())
+                .clone()
+        };
+        let state = view_frame_state(focused, over);
+        way.look(self.moves.as_ref(), state, &look)
+            .unwrap_or_else(|| look(state))
     }
 }
 
 /// The state of [`FRAME`] of a view with the focus or not, the pointer over
 /// it or not.
-fn frame_state(focused: bool, over: bool) -> WidgetState {
+fn view_frame_state(focused: bool, over: bool) -> WidgetState {
     let [rest, hovered, held, both] = FRAME;
     match (focused, over) {
         (false, false) => rest,
@@ -1320,6 +1318,8 @@ pub(crate) struct RowsLook {
     /// asked with `DISABLED` too; empty in a view that never holds the
     /// focus.
     pub(crate) focus: Vec<Option<RowLook>>,
+    /// How a row goes from one state's look to the next's.
+    pub(crate) moves: LayerMoves,
     /// The room between a row's edge and its content.
     pub(crate) content: Padding,
     /// A row's least height, where stated.
@@ -1590,6 +1590,34 @@ struct View {
     keys: Option<Vec<u64>>,
 }
 
+impl View {
+    /// The flag of every row: `UNFOCUSED_VIEW` in a view that does not hold
+    /// the focus.
+    fn flag(&self) -> WidgetState {
+        unfocused_flag(self.focused.get())
+    }
+}
+
+/// The flag of a row of a view that holds the focus where `focused`, an
+/// entry of [`VIEW`].
+pub(crate) fn unfocused_flag(focused: bool) -> WidgetState {
+    if focused {
+        WidgetState::NONE
+    } else {
+        WidgetState::UNFOCUSED_VIEW
+    }
+}
+
+/// The flags of the current row of a view that holds the focus, which a key
+/// gave it where `key`, an entry of [`FOCUS`].
+pub(crate) fn focus_flags(key: bool) -> WidgetState {
+    if key {
+        WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE
+    } else {
+        WidgetState::FOCUSED
+    }
+}
+
 /// The view as drawn: the frame, its focus and keys, round the scroll area
 /// of its [`Rows`].
 struct Panel<'a, Message, Renderer> {
@@ -1616,7 +1644,7 @@ struct Panel<'a, Message, Renderer> {
 struct State {
     focus: Focus,
     over: bool,
-    fades: Fades,
+    frame: PartFade,
     current: Current,
     led: Led,
     /// A side bar's chosen row whose selection Ctrl+Space or a Ctrl+click
@@ -1830,6 +1858,15 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
         }
     }
 
+    /// [`Self::current`] of a view that holds the focus in `state`, and
+    /// whether a key gave it: the row whose frame is drawn.
+    fn current_shown(&self, state: &State) -> Option<(usize, bool)> {
+        if !(state.focus.field && state.focus.window) {
+            return None;
+        }
+        Some((self.current(state)?, state.focus.by_key))
+    }
+
     /// The row the rows' ring lies round in `state` ([`RowRing::row`]), with
     /// its key where the rows have keys.
     fn ringed(&self, state: &State) -> Option<(usize, Option<u64>)> {
@@ -1960,7 +1997,7 @@ where
         tree::State::new(State {
             focus: Focus::default(),
             over: false,
-            fades: Fades::default(),
+            frame: PartFade::default(),
             current: Current::default(),
             led: Led::default(),
             deselected: None,
@@ -2114,6 +2151,9 @@ where
         self.view
             .focused
             .set(state.focus.field && state.focus.window);
+        if let Event::Window(window::Event::RedrawRequested(_)) = event {
+            self.view.current.set(self.current_shown(state));
+        }
         self.view.hit.set(false);
         self.view.pressed_row.set(None);
         self.view.toggled.set(None);
@@ -2541,7 +2581,7 @@ where
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.ringed = self.ringed(state);
             let shown = (focus.field && focus.window, over);
-            self.look.frame.frame(&mut state.fades, shown, *now, shell);
+            self.look.frame.frame(&mut state.frame, shown, *now, shell);
             match (self.look.double_click, self.look.reveal_wait) {
                 (Some(interval), wait) => {
                     // Where no wait follows a press, the frames still tell
@@ -2618,15 +2658,11 @@ where
         let bounds = layout.bounds();
         let focused = state.focus.field && state.focus.window;
         self.view.focused.set(focused);
-        self.view.current.set(
-            self.current(state)
-                .filter(|_| focused)
-                .map(|row| (row, state.focus.by_key)),
-        );
+        self.view.current.set(self.current_shown(state));
         self.view
             .deselected
             .set(state.deselected.is_some() && state.deselected == self.selected);
-        let frame_look = look.frame.look(&state.fades, focused, state.over);
+        let frame_look = look.frame.look(&state.frame, focused, state.over);
         self.view.ground.set(
             frame_look
                 .fill()
@@ -2709,7 +2745,8 @@ struct Rows<'a, Message, Renderer> {
 }
 
 /// The rows' own state: the row the pointer holds pressed, with its key
-/// where the rows have keys, and what was shown at the last redraw.
+/// where the rows have keys, what was shown at the last redraw, and the
+/// rows' changes of look under way.
 struct RowsState {
     pressed: Option<usize>,
     pressed_key: Option<u64>,
@@ -2717,6 +2754,17 @@ struct RowsState {
     /// selection its release on that row turns off.
     toggles: Option<usize>,
     shown: Option<Shown>,
+    fades: LayerFades,
+    /// The rows [`Self::fades`] are of ([`same_rows`]).
+    of: Option<(usize, u64)>,
+}
+
+/// What tells `count` rows of `keys` from others: their count, and the keys
+/// in their order where they have any.
+pub(crate) fn same_rows(count: usize, keys: Option<&[u64]>) -> (usize, u64) {
+    let mut hasher = DefaultHasher::new();
+    keys.hash(&mut hasher);
+    (count, hasher.finish())
 }
 
 /// What a redraw showed: the row hovered, the row pressed.
@@ -2776,6 +2824,39 @@ impl<Message, Renderer> Rows<'_, Message, Renderer> {
         let view = usize::from(!self.view.focused.get());
         let (look, selected) = self.look_of(i);
         look.rows.get(index_of(selected, pointer, view)?)
+    }
+
+    /// The state row `i` is drawn in, as [`Self::row_paint`] and
+    /// [`Self::focus_frame`] take it, and its changes of look.
+    fn shown_row(&self, state: &RowsState, i: usize, hovered: Option<usize>) -> ShownRow<'_> {
+        let pointer = self.pointer_on(state, i, hovered);
+        let (look, selected) = self.look_of(i);
+        let off = !self.enabled || is_disabled(&self.view.disabled, i);
+        let always = asked(!off);
+        let row = row_state(selected, pointer, always, look.qt);
+        let current = self.view.current.get().filter(|(current, _)| *current == i);
+        ShownRow {
+            index: i,
+            state: row | self.view.flag(),
+            focus: frame_state(row, always, current.map(|(_, key)| key)),
+            moves: &look.moves,
+        }
+    }
+
+    /// The look of a row in `state`.
+    fn look_in(&self, state: WidgetState) -> &RowsLook {
+        if state.contains(WidgetState::DISABLED) {
+            &self.off
+        } else {
+            &self.look
+        }
+    }
+
+    /// What tells these rows from others, where they change their looks by
+    /// more than a step.
+    fn same(&self) -> Option<(usize, u64)> {
+        (self.look.moves.any() || self.off.moves.any())
+            .then(|| same_rows(self.rows.len(), self.view.keys.as_deref()))
     }
 
     /// Chooses row `i`, which a press or the release that ends one fell on:
@@ -2860,6 +2941,8 @@ where
             pressed_key: None,
             toggles: None,
             shown: None,
+            fades: LayerFades::default(),
+            of: self.same(),
         })
     }
 
@@ -2887,6 +2970,11 @@ where
             state.pressed = (state.pressed).and_then(|i| pressed_among((i, key), keys, count));
             state.toggles = state.toggles.and(state.pressed);
             state.shown = None;
+            let of = self.same();
+            if of != state.of {
+                state.fades.clear();
+                state.of = of;
+            }
         }
     }
 
@@ -3174,8 +3262,20 @@ where
             hovered: self.row_at(layout, cursor),
             pressed: state.pressed,
         };
-        if let Event::Window(window::Event::RedrawRequested(_)) = event {
+        if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.shown = Some(shown);
+            if self.look.moves.any() || self.off.moves.any() {
+                let rows: Vec<ShownRow<'_>> = (layout.children().take(self.rows.len()).enumerate())
+                    .filter(|(_, row)| row.bounds().intersection(viewport).is_some())
+                    .map(|(i, _)| self.shown_row(state, i, shown.hovered))
+                    .collect();
+                let rest = self.view.flag();
+                if state.fades.frame(rest, &rows, *now) {
+                    shell.request_redraw();
+                }
+            } else {
+                state.fades.clear();
+            }
         } else if state.shown.is_some_and(|last| last != shown) {
             shell.request_redraw();
         }
@@ -3218,15 +3318,20 @@ where
             if bounds.intersection(&clip).is_none() {
                 continue;
             }
-            if let Some(under) = &paint.under {
+            let way = state.fades.way(
+                self.shown_row(state, i, hovered),
+                |state| self.look_in(state).rows.get(place_of(state)?),
+                |state| (self.look_in(state).focus.get(focus_place_of(state)?)?).as_ref(),
+            );
+            let (under, highlight) = way.parts(paint);
+            if let Some(under) = under {
                 under.paint(renderer, bounds, clip, frame, look.inner_radius);
             }
             // Over the frame's fill where nothing lies under the row's
             // highlight, which Qt lays over it ([`crate::scale::with_ground`]),
             // a highlight with corners of its own: one fitted to the frame's
             // round corners may reach past its fill.
-            let ground =
-                (self.view.ground.get()).filter(|_| paint.under.is_none() && paint.look.corners);
+            let ground = (self.view.ground.get()).filter(|_| under.is_none() && highlight.corners);
             crate::scale::with_ground(ground, || {
                 paint_list_row(
                     renderer,
@@ -3234,7 +3339,7 @@ where
                     clip,
                     frame,
                     look.inner_radius,
-                    (&paint.look, None),
+                    (highlight, None),
                 );
             });
             let color = paint.ink(style.text_color);
@@ -3266,7 +3371,8 @@ where
                         clip,
                     );
                 }
-                if let Some(focus) = self.focus_frame(state, i, hovered) {
+                let focus = (way.focus.as_ref()).or_else(|| self.focus_frame(state, i, hovered));
+                if let Some(focus) = focus {
                     let item = label.map_or(bounds, |label| {
                         item_box(
                             bounds,

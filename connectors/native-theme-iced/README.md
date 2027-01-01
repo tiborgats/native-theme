@@ -21,7 +21,7 @@ palette.
    `styles::*` supplies exact per-widget colours/borders/radii, metric helpers
    (`button_padding`, `font_size`, `control_line_height`, …) supply sizing, and
    helper widgets (`switch`, `radio`, `focus_ring`, `tab_indicator`,
-   `tab_flares`, `Spinner`) cover details iced cannot express in `Style`.
+   `tab_flares`, `tab_selected_line`, `Spinner`) cover details iced cannot express in `Style`.
 
 A value the theme may leave unstated, or state in a form iced cannot draw
 (a fill of two gradients or a radial one, concentric corners),
@@ -298,11 +298,13 @@ let controls: Column<'_, Message> = column![
   indicator's lines are laid one over the other where the theme says so
   (`checked_fill_alpha`, `hover_line_over`), the hover line and the
   label's line fading as the theme's fades state. Toggled, the checked fill
-  and line fade by the indicator's transition, a radio button's dot growing
-  and fading with them where the theme states `radio.dot_reveal`
-  `BreezeGrow` (K179), else whole or gone from the first frame, and the
-  mixed mark standing at their end; on and mixed change at once into each
-  other.
+  and line fade by the indicator's transition, as they do under the pointer,
+  pressed and focused where the theme states no fades of it, the mixed mark
+  standing at their end; on and mixed change at once into each other. A radio
+  button's dot grows and fades with them where the theme states
+  `radio.dot_reveal` `BreezeGrow` (K179); else it is whole or gone from the
+  first frame, and goes from one state's size and look to the next's by its
+  own transition (Windows 11's grows under the pointer).
 - `widgets::radio_group` — radio buttons in any layout as one group for the
   arrows, where the theme states `button.interaction` `GtkButton`: Down and
   Right go from the focused button to the next one and choose it, Up and Left
@@ -617,8 +619,10 @@ let controls: Column<'_, Message> = column![
   `marks.arrow`. Where the theme states `combo_box.edit_arrow_button`
   (windows-11, W-129; adwaita, GN-92.28) an editable box has that one instead:
   as wide as it states, its margin from the field's edges, filled as stated for
-  the pointer on the arrow, a press there and the open list, each at once, the
-  arrow staying where it is. iced's own `PickList` draws neither: `pick_list_handle` is a
+  the pointer on the arrow, a press there and the open list, going from one to
+  the other along its stated fades or transition, the arrow staying where it is
+  and drawn as `combo_box.edit_chevron` states it pressed and with the focus.
+  iced's own `PickList` draws neither: `pick_list_handle` is a
   glyph.
 - `widgets::DropDown::swatches` — a colour combo box: each option with a
   colour is a box of it, in the field and in its row, where and as round as
@@ -737,6 +741,16 @@ let controls: Column<'_, Message> = column![
   and padding stand in for it, and then `list.row` leave a side without
   padding too (then iced's button padding there).
   Empty under every preset.
+- The parts that change along the theme's motion: where the theme was resolved
+  for full motion and states `fades` or a `transition` of a part, its fill and
+  its line go from one state's to the next's along them in a button, a text
+  field, a check box, a radio button and a switch, and in a drop-down's field
+  and rows, a menu's rows and its bar's titles, a segment, an expander's header
+  and the box round its arrow, the rows and the frame of a list, a table and a
+  side bar, a table's headers, a tab, its indicator and the scroll buttons, a
+  slider's groove, filled part, handle and dot, a radio button's dot, a scroll
+  bar's groove and handle, a number field's step buttons and a splitter's line under `widgets::pane_grid_splits`. A part at rest asks
+  for no frame.
 - `widgets::transitions_unmapped` — the theme's transitions the widgets do
   not draw, by their names, for an application that reports what it can't
   draw: one whose timing's parameters draw no curve (a piece's of
@@ -788,6 +802,10 @@ let controls: Column<'_, Message> = column![
   goes).
 - `tab_indicator` / `tab_indicator_line` & `tab_flares` — draws active tab
   indicators and WinUI 3 outward folder-tab bottom corners.
+- `tab_selected_line` — the selected tab's line over an `iced_aw` `TabBar` or
+  `Tabs` in `styles::aw::tab_bar`, whose one border has no place for it: the
+  indicator (adwaita, kde-breeze, material-3) and an outline on some of the
+  tab's sides alone (kde-breeze, windows-11).
 - `widgets::TabBar` — a tab bar drawn as `tab.*` states it: the bar's fill,
   each tab in its state (the selected one under the pointer as the theme's
   rules give it), the selected tab's top corners, the indicator line of
@@ -1481,9 +1499,9 @@ let controls: Column<'_, Message> = column![
   `transition`, and moves no content), the handle as far from the area's edge
   as `scrollbar.thumb`'s margin on that side says in each of them (the right
   one, the left one from right to left, the bottom one of a flat bar), in the
-  middle of the groove where the theme states none, a floating
-  groove going to its state's look by its `transition`, beside the
-  content or, under
+  middle of the groove where the theme states none, the groove and the
+  handle going to their state's look by their `fades`, else their
+  `transition`, beside the content or, under
   `scrollbar.overlay_mode`, over it while the pointer is there, or, where
   the theme states both `scrollbar.reveal` and
   `timings.scrollbar_auto_hide_ms`, that long after the content last moved
@@ -2020,7 +2038,7 @@ leaking each distinct family once and reusing it.
 
 | Feature | Default | Enables |
 |---|---|---|
-| `widgets` | yes | `styles`, padding/size helpers, the `widgets` module and helper widgets (`switch`, `radio`, `focus_ring`, `tab_indicator`, `tab_flares`, `pick_list_handle`); implies `svg-rasterize`, which draws an icon in its own colours and turns it to its grey or lightens it |
+| `widgets` | yes | `styles`, padding/size helpers, the `widgets` module and helper widgets (`switch`, `radio`, `focus_ring`, `tab_indicator`, `tab_flares`, `tab_selected_line`, `pick_list_handle`); implies `svg-rasterize`, which draws an icon in its own colours and turns it to its grey or lightens it |
 | `spinner` | yes | `Spinner` widget (implies `widgets`) |
 | `iced_aw` | no | `styles::aw` for `iced_aw` widgets (implies `widgets`) |
 | `markdown` | yes | `widgets::RichText`, iced's Markdown in the theme's `rich_text` (implies `widgets` and `system-fonts`; `iced_widget/markdown`) |
@@ -2476,37 +2494,27 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `Dialog::open(false)`, is gone at once.
 - **Menus come and go at once:** `iced_aw` 0.14.1 draws a menu's panel whole
   in the first frame and no more in the one that closes it, so
-  `menu.panel`'s transition and `menu.exit_transition` are not drawn.
+  `menu.panel`'s transition and `menu.exit_transition` are not drawn. A new
+  view while a menu is closed makes its title anew, and one while a submenu is
+  closed the row that opens it: the fade of either then ends at once.
 - **The theme's motion tokens:** `motion_tokens` reach nothing: iced 0.14's
   theme carries colours alone, and iced's own widgets change their looks at
   once. This crate's widgets take each part's own transition.
-- **Parts drawn without motion:** a widget or a style here changes these
-  parts' looks at once, and draws none of their `transition` and `fades`:
-  a combo box's field, rows and arrow and the box behind an editable one's
-  arrow, a menu's panel, items, separators, scrollers, icons, submenu arrows and scroller arrows, a menu bar's bar
-  and items, a segmented control's track, segments and separators, an
-  expander's frame, header and arrow, a list's rows, highlight, focus
-  frame, check and icons, a table's rows, highlight, focus frame, header
-  line, header rest and sort arrow, a side bar's items, focus frame and
-  icons, a check box's mark, a button's icon, a tool button's icon, a tab
-  bar's bar, indicator, scroll buttons and scroll arrows, a slider's
-  groove, fill and ticks, a scroll bar's and a progress bar's groove, a
-  switch's track whose fill follows the thumb (`switch.slide_fill`), a splitter's handle, a card, a group box, a dialog's
-  panel, a link's box, a tool bar, a status bar, rich text's code blocks,
-  bullets and quotes, a number field's step buttons' boxes, a message's box
-  (`styles::container_status`'s
-  success, warning and danger), the window's frame and its tools area, and
-  with `iced_aw` the date picker's panel (`calendar.popup`) and a badge. A
-  radio button's dot is one too, but where the theme states
-  `radio.dot_reveal` `BreezeGrow` and the dot's transition is its
-  indicator's: it then grows and fades by that transition (kde-breeze).
-  Where the theme was resolved for full motion
-  `widgets::transitions_unmapped` names such a transition (kde-breeze: the
-  segment's 100 ms, K34, the menu's panel's, `menu.exit_transition` and,
-  with `iced_aw`, the date picker panel's, K859; adwaita: that of
-  the box behind an editable combo box's arrow too) and
-  `widgets::fades_unmapped` such fades; under less motion a connector
-  animates nothing, and neither names them.
+- **Parts drawn without motion:** with `iced_aw` the date picker's panel
+  (`calendar.popup`, kde-breeze's 150 ms), which `iced_aw` draws whole in its
+  first frame, and kde-breeze's box in a `widgets::CheckRow` and in a menu's
+  row, of which no measurement says whether Breeze moves it as it does a check
+  box's. A part that no bundled preset
+  moves (a badge, a card, a separator, an icon of most kinds, …) changes at
+  once under a theme that states a motion of it. Where the theme was resolved
+  for full motion `widgets::transitions_unmapped` names such a transition
+  (kde-breeze: the menu's panel's, `menu.exit_transition` and, with
+  `iced_aw`, the date picker panel's, K859) and `widgets::fades_unmapped`
+  such fades; under less motion a connector animates nothing, and neither
+  names them. In a part that does move, the label, the icons and the corners
+  change at once, and so does a splitter's line under
+  `widgets::pane_grid_splits` whose `splitter.handle` states a translucent
+  fill, as iced's own line would show through the one on its way.
 - **A fading part with an inner shadow:** iced 0.14 has no opacity for a
   group of primitives, so a part fading with an inner shadow is laid as one
   picture of its fill, shadow and line at full strength, faded once, only
@@ -2830,10 +2838,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   emptied under `NumberField::on_clear` knows that it is empty by its own
   state alone: one that a view makes anew shows the number the application
   gives it.
-- **Accents in the letters typed on Windows:** under `WinUiComboBox` a letter
-  finds the rows that begin with it in either case and width, but not those
-  that begin with it under an accent, which WinUI finds too (E57): the crate
-  has no table of them.
+- **A language's own letters typed on Windows:** under `WinUiComboBox` a typed
+  letter finds the rows that begin with it under any accent
+  (`native_theme::win_ui_search_key`), in every language. Windows keeps a
+  letter apart where the user's language has it as one of its own (E149), so
+  in Hungarian "o" finds "ó" there but not "ö", which it finds here too.
 - **Keys and timers under a theme that states no interaction model:**
   the widgets iced has no counterpart of, `widgets::List`,
   `widgets::Table`, the side bar and `widgets::NumberField`, run a

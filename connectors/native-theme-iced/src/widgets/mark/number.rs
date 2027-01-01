@@ -20,9 +20,9 @@ use native_theme::{ResolvedTheme, WidgetState};
 use num_traits::{Bounded, Num, NumAssignOps};
 
 use super::super::row::over_the_parts;
-use super::super::steps::{StepArrows, StepColumn, StepPaints, letter_color};
+use super::super::steps::{StepArrows, StepColumn, StepFade, StepPaints, letter_color};
 use super::super::text_field::{FieldFades, field_state, field_status, state_mut, state_of};
-use crate::fade::Fades;
+use crate::fade::PartFade;
 
 /// The step buttons' style where their letters stay: no fill of their own
 /// and the letters in the arrows' colour at rest and disabled, of a disabled
@@ -113,8 +113,8 @@ struct State {
     held: Option<usize>,
     /// What the last redraw request showed.
     shown: Option<Shown>,
-    line: Fades,
-    arrows: [Fades; 2],
+    line: PartFade,
+    arrows: [StepFade; 2],
 }
 
 impl<Message, Renderer> NumberArrows<'_, Message, Renderer>
@@ -362,13 +362,14 @@ where
         if let Some(buttons) = Self::buttons(layout) {
             let states = shown.buttons;
             let bounds = layout.bounds();
+            let fades = &state.arrows;
             let cornered =
-                (self.arrows).draw_boxes(renderer, buttons, states, off, bounds, *viewport);
+                (self.arrows).draw_boxes(renderer, buttons, fades, states, off, bounds, *viewport);
             over_the_parts(renderer, cornered, *viewport, |renderer| {
                 self.arrows.draw(
                     renderer,
                     buttons,
-                    &state.arrows,
+                    fades,
                     states,
                     off,
                     style.text_color,
@@ -413,8 +414,8 @@ where
 /// comes over that in a disabled input, and stands alone where the theme
 /// states no opacity (gnome-rows.md GN-89.31).
 /// The buttons have the fill and the line of `input.step_button` where the
-/// theme states them, a disabled one faded as its arrow, else none of their
-/// own. They stand as `input.step_buttons` says
+/// theme states them, a disabled one faded as its arrow, each state's reached
+/// by that part's fades, else by its transition; else none of their own. They stand as `input.step_buttons` says
 /// where the theme states it, a long number cut where they start, else in
 /// iced_aw's own places; from right to left they stand at the field's left.
 /// Under `Column` they are one above the other, under `Row` beside each

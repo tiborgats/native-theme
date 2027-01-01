@@ -34,7 +34,7 @@ use super::mark::MarkPaint;
 use super::mnemonic::{Disabled, MnemonicLine, Spot, owner, publishes};
 use super::row::{Dim, part_opacity};
 use super::text_field::{state_mut, state_of};
-use crate::fade::{Fades, FlagRuns, MIXED, faded_look};
+use crate::fade::{PartFade, PartMoves};
 use crate::focus_ring::{Focus, RingLook, Stays, UnderlineLook, lines_stay, rings_stay, text_box};
 use crate::mapping::borders::{line_or_none, stroke_width};
 use crate::opacity::ink;
@@ -45,6 +45,18 @@ use crate::{LineAlign, Mapped, RingHomes, part_ring_look};
 
 /// A style function of iced's button.
 type StyleFn<'a> = Box<dyn Fn(&Theme, Status) -> Style + 'a>;
+
+/// A menu title's style function, told whether the title's menu is open.
+type OpenStyleFn<'a> = Box<dyn Fn(&Theme, Status, bool) -> Style + 'a>;
+
+/// What a menu's title on its way from one look to the next is drawn by:
+/// whether its menu is open, and its style with it open or not; and what it
+/// calls where it asks for the next frame, which the bar's open menus drop.
+pub(crate) struct Opens<'a> {
+    pub(crate) is: Box<dyn Fn() -> bool + 'a>,
+    pub(crate) style: OpenStyleFn<'a>,
+    pub(crate) moves_on: Box<dyn Fn() + 'a>,
+}
 
 /// What a [`Button`] is: which of the crate's style functions draws it and
 /// which part of the theme it reads beside them.
@@ -116,7 +128,8 @@ struct Homes {
     shadows: &'static str,
     focus_color: &'static str,
     focus_width: &'static str,
-    fades: &'static str,
+    /// The body's transition and its fades.
+    motion: (&'static str, &'static str),
     /// The body's margin at rest: top, right, bottom, left.
     margin: [&'static str; 4],
 }
@@ -192,14 +205,34 @@ impl ButtonKind {
             shadows,
             focus_color,
             focus_width,
-            fades: match self {
-                Self::Plain | Self::Success | Self::Warning => "button.body(NONE).fades",
-                Self::Primary => "button.body(NONE; variant=Primary).fades",
-                Self::Default => "button.body(DEFAULT).fades",
-                Self::Flat => "button.body(NONE; variant=Flat).fades",
-                Self::Danger => "button.body(NONE; variant=Destructive).fades",
-                Self::Link => "button.body(NONE; variant=Link).fades",
-                Self::Toolbar => "toolbar.button(NONE).fades",
+            motion: match self {
+                Self::Plain | Self::Success | Self::Warning => {
+                    ("button.body(NONE).transition", "button.body(NONE).fades")
+                }
+                Self::Primary => (
+                    "button.body(NONE; variant=Primary).transition",
+                    "button.body(NONE; variant=Primary).fades",
+                ),
+                Self::Default => (
+                    "button.body(DEFAULT).transition",
+                    "button.body(DEFAULT).fades",
+                ),
+                Self::Flat => (
+                    "button.body(NONE; variant=Flat).transition",
+                    "button.body(NONE; variant=Flat).fades",
+                ),
+                Self::Danger => (
+                    "button.body(NONE; variant=Destructive).transition",
+                    "button.body(NONE; variant=Destructive).fades",
+                ),
+                Self::Link => (
+                    "button.body(NONE; variant=Link).transition",
+                    "button.body(NONE; variant=Link).fades",
+                ),
+                Self::Toolbar => (
+                    "toolbar.button(NONE).transition",
+                    "toolbar.button(NONE).fades",
+                ),
             },
             margin: match self {
                 Self::Plain | Self::Success | Self::Warning => [
@@ -338,8 +371,8 @@ pub(crate) struct ButtonLook {
     /// The line under the title an expander's header shows its focus by,
     /// in place of a ring, where the theme states one.
     pub(crate) underline: Option<UnderlineLook>,
-    /// The body's fades, where the theme states them.
-    pub(crate) fades: Option<FlagRuns>,
+    /// How the body goes from one state's look to the next's; `None` at once.
+    pub(crate) moves: Option<PartMoves>,
     /// Whether the theme states `button.interaction` `QAbstractButton`:
     /// the keys press the button, and a press of the pointer gives it the
     /// focus, as above (K177). Else it answers as iced's own `button`: the
@@ -384,7 +417,7 @@ impl ButtonLook {
             space_at_release: false,
             acts_at_press: false,
             underline: None,
-            fades: None,
+            moves: None,
             qt: false,
             gtk: false,
         }
@@ -626,6 +659,23 @@ pub(crate) fn margin_of(part: &PartStyle, homes: [&'static str; 4]) -> Mapped<Pa
     })
 }
 
+/// How the header of an expander of `r` goes from one state's look to the
+/// next's.
+fn header_moves(r: &ResolvedTheme) -> Option<PartMoves> {
+    let homes = (
+        "expander.header(NONE).transition",
+        "expander.header(NONE).fades",
+    );
+    PartMoves::of(r, homes, body_states(), |state| r.expander.header(state))
+}
+
+/// Reads the motion of an expander's header of `r` and of the box round its
+/// arrow, for [`super::transitions_unmapped`].
+pub(super) fn read_header_motion(r: &ResolvedTheme) {
+    let _ = header_moves(r);
+    let _ = ArrowBox::of(r);
+}
+
 /// What [`Button::expander_header`] reads of `r` beside its style function,
 /// for the contract's walk: the focus's rings and underline, a disabled and
 /// a pressed header's arrow, each closed and open, and the arrow's box.
@@ -754,17 +804,24 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
         space_at_release: true,
         acts_at_press: false,
         underline: None,
-        fades: FlagRuns::of(
-            r,
-            source
-                .body(r, WidgetState::NONE, WidgetState::NONE)
-                .stated_fades(),
-            homes.fades,
-            MIXED,
-        ),
+        moves: PartMoves::of(r, homes.motion, body_states(), |state| {
+            source.body(r, state, WidgetState::NONE)
+        }),
         qt: states_qt_buttons(r),
         gtk: states_gtk_buttons(r),
     })
+}
+
+/// A focus that followed a key, as a body's state has it.
+const FOCUS: WidgetState = WidgetState::FOCUSED.union(WidgetState::FOCUS_VISIBLE);
+
+/// The states a body can be in ([`ButtonWidget::flags`]).
+fn body_states() -> impl Iterator<Item = WidgetState> {
+    let pointed = [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED];
+    pointed
+        .into_iter()
+        .flat_map(|state| [state, state | FOCUS])
+        .chain([WidgetState::DISABLED])
 }
 
 /// Whether `r` states `button.interaction` `QAbstractButton`: Qt's keys
@@ -1095,6 +1152,8 @@ pub struct Button<'a, Message, Renderer> {
     /// (`toolbar.text_button_as_push_button`): its tool button's form,
     /// which an icon given it brings back ([`Self::icon`]).
     tool: Option<Box<KindForm<'a>>>,
+    /// Set on a menu's title whose body has a way to go ([`Self::going`]).
+    opens: Option<Opens<'a>>,
 }
 
 impl<'a, Message, Renderer> Button<'a, Message, Renderer>
@@ -1203,6 +1262,7 @@ where
             qt: super::drop_down::bounding::qt_metrics(r),
             accepting: false,
             tool,
+            opens: None,
         })
     }
 }
@@ -1362,7 +1422,17 @@ where
             qt: false,
             accepting: false,
             tool: None,
+            opens: None,
         }
+    }
+
+    /// This button of [`Self::of_style`], a menu's title, its body going by
+    /// `moves` from one of the looks `opens` gives to the next, each with the
+    /// menu open or not.
+    pub(crate) fn going(mut self, moves: PartMoves, opens: Opens<'a>) -> Self {
+        self.look.moves = Some(moves);
+        self.opens = Some(opens);
+        self
     }
 
     /// The header of the platform's own expander, drawn by `style` (the
@@ -1387,7 +1457,9 @@ where
     /// `expander.arrow(PRESSED)`'s colour, where a rule states one.
     /// Where the theme states `expander.arrow_button`'s size, `arrow` stands
     /// in the middle of that box, drawn in the header's state, its margin
-    /// on the arrow's side in place of the padding there.
+    /// on the arrow's side in place of the padding there. The header and that
+    /// box go from one state's look to the next's each by the fades its part
+    /// states, else by its transition.
     ///
     /// # Errors
     ///
@@ -1454,6 +1526,7 @@ where
         button.look.underline = underline;
         button.look.takes_focus = true;
         button.look.acts_at_press = true;
+        button.look.moves = header_moves(r);
         button.look.qt = states_qt_buttons(r);
         button.gap = gap;
         button.rtl = r.context.direction == native_theme::Direction::Rtl;
@@ -1634,6 +1707,8 @@ struct ButtonWidget<'a, Message, Renderer> {
     /// a label after an icon laid in that box as Qt lays the two
     /// ([`beside::BesideIcon`]).
     centres_label: bool,
+    /// [`Button::opens`].
+    opens: Option<Opens<'a>>,
 }
 
 /// The button's own state: pressed, its focus, and the status at the last
@@ -1649,8 +1724,10 @@ struct State {
     mnemonic: Option<MnemonicEffect>,
     focus: Focus,
     status: Option<Status>,
-    /// The body's fades.
-    fades: Fades,
+    /// The body's way to its state's look, and that of the box round an
+    /// expander header's arrow.
+    fade: PartFade,
+    arrow_fade: PartFade,
 }
 
 /// The body of a button drawn by `style` with `look`, checked where
@@ -1714,10 +1791,14 @@ fn status_of(state: WidgetState) -> Status {
 
 impl<Message, Renderer> ButtonWidget<'_, Message, Renderer> {
     /// The body's state in `status` with `focus`: `FOCUS_VISIBLE` while the
-    /// focus followed a key, as its line shows.
+    /// focus followed a key, as its line shows; of a menu's title with a way
+    /// to go whose menu is open `OPEN` alone, as it is drawn then.
     fn flags(&self, status: Status, focus: Focus) -> WidgetState {
         let state = match status {
             Status::Disabled => return WidgetState::DISABLED,
+            _ if (self.opens.as_ref()).is_some_and(|opens| (opens.is)()) => {
+                return WidgetState::OPEN;
+            }
             Status::Active => WidgetState::NONE,
             Status::Hovered => WidgetState::HOVER,
             Status::Pressed => WidgetState::PRESSED,
@@ -1731,7 +1812,15 @@ impl<Message, Renderer> ButtonWidget<'_, Message, Renderer> {
 
     /// The body at `state` ([`body_look`]).
     fn body(&self, theme: &Theme, state: WidgetState) -> Look {
-        body_look(&self.style, &self.look, self.checked, theme, state)
+        match &self.opens {
+            Some(opens) if !state.contains(WidgetState::DISABLED) => {
+                let open = state.contains(WidgetState::OPEN);
+                let style: StyleFn<'_> =
+                    Box::new(move |theme, status| (opens.style)(theme, status, open));
+                body_look(&style, &self.look, self.checked, theme, state)
+            }
+            _ => body_look(&self.style, &self.look, self.checked, theme, state),
+        }
     }
 
     /// Whether the button is a Tab stop and takes the focus: enabled, of a
@@ -1778,7 +1867,8 @@ where
             mnemonic: None,
             focus: Focus::default(),
             status: None,
-            fades: Fades::default(),
+            fade: PartFade::default(),
+            arrow_fade: PartFade::default(),
         })
     }
 
@@ -2065,11 +2155,13 @@ where
             {
                 shell.publish(message.clone());
             }
-            if let Some(runs) = &self.look.fades {
-                let flags = self.flags(status, state.focus);
-                let (_, running) = state.fades.frame(runs, flags, *now);
-                if running {
-                    shell.request_redraw();
+            let flags = self.flags(status, state.focus);
+            let around = (self.arrow_box.as_ref()).and_then(|(around, _)| around.moves.as_ref());
+            let arrow = state.arrow_fade.frame(around, flags, *now);
+            if state.fade.frame(self.look.moves.as_ref(), flags, *now) || arrow {
+                shell.request_redraw();
+                if let Some(opens) = &self.opens {
+                    (opens.moves_on)();
                 }
             }
         } else if state.status.is_some_and(|last| last != status) || state.focus != before {
@@ -2079,8 +2171,8 @@ where
 
     /// The body through the part painter: the style function's fill and
     /// line in the status, the line for `FOCUS_VISIBLE` while the focus
-    /// followed a key, both by the body's fades where the theme states
-    /// them, the state's shadows under it; then the content, its
+    /// followed a key, both on their way there by the body's fades or its
+    /// transition, the state's shadows under it; then the content, its
     /// text in the style's label colour and the icon in the state's paint;
     /// then the focus ring over all of it, round the drawn corners.
     fn draw(
@@ -2106,18 +2198,13 @@ where
             ..state.focus
         };
         let bounds = layout.bounds().shrink(self.margin);
-        crate::scale::with_widget(layout.bounds(), || {
-            paint_part(
-                renderer,
-                bounds,
-                &faded_look(
-                    self.look.fades.as_ref(),
-                    &state.fades,
-                    self.flags(status, focus),
-                    |flags| self.body(theme, flags),
-                ),
-            );
-        });
+        let flags = self.flags(status, focus);
+        let body = (state.fade)
+            .look(self.look.moves.as_ref(), flags, |flags| {
+                self.body(theme, flags)
+            })
+            .unwrap_or_else(|| self.body(theme, flags));
+        crate::scale::with_widget(layout.bounds(), || paint_part(renderer, bounds, &body));
         let over = matches!(status, Status::Hovered | Status::Pressed);
         let [at_rest, when_over] = self.own_colors;
         let own_colors = if over { when_over } else { at_rest };
@@ -2134,7 +2221,7 @@ where
             if let Some((around, at)) = &self.arrow_box
                 && let Some(arrow) = content.children().nth(*at)
             {
-                around.paint(renderer, arrow.bounds(), self.flags(status, focus));
+                around.paint(renderer, arrow.bounds(), flags, &state.arrow_fade);
             }
             let draw = |renderer: &mut Renderer| {
                 self.content.as_widget().draw(
@@ -2370,6 +2457,7 @@ where
             expanded: button.expanded,
             mnemonic: button.mnemonic,
             centres_label,
+            opens: button.opens,
         })
     }
 }

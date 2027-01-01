@@ -19,6 +19,7 @@ use super::button::is_gtk_key;
 use super::checkbox::is_click_key;
 use super::paint_margin::PaintMargin;
 use super::text_field::{state_mut, state_of};
+use crate::fade::{PartFade, PartMoves};
 use crate::focus_ring::{Focus, RingLook, rings_stay};
 use crate::mapping::styles::HELD;
 use crate::opacity::ink;
@@ -187,6 +188,9 @@ pub(crate) struct SegmentedLook {
     /// `None`, and the control is today's: a track and the segments
     /// `styles::segment` draws.
     pub(crate) own: Option<OwnSegments>,
+    /// How a segment goes from one state's look to the next's, by
+    /// [`POSITIONS`]; `None` at once.
+    moves: [Option<PartMoves>; 4],
     /// How far a segment's box is drawn from the sides of its place, as
     /// [`OwnSegments::states`] are ordered.
     margins: [Vec<PaintMargin>; 4],
@@ -233,7 +237,8 @@ pub(crate) struct SegmentedLook {
 /// outline and the separators' width. The segment's padding is its stated
 /// sides, plus its line where the segments draw their own, iced's button
 /// padding where unstated; the ring of `segmented_control.segment` at
-/// `FOCUSED` and at `FOCUS_VISIBLE` ([`part_ring_look`]).
+/// `FOCUSED` and at `FOCUS_VISIBLE` ([`part_ring_look`]); the segment's fades
+/// or its transition ([`PartMoves::of`]).
 ///
 /// # Errors
 ///
@@ -350,8 +355,20 @@ pub(crate) fn segmented_look(r: &ResolvedTheme) -> Mapped<SegmentedLook> {
             ring(position, WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE)?,
         ))
     };
+    let moves = |position: GroupPosition| {
+        PartMoves::of(
+            r,
+            (
+                "segmented_control.segment(NONE).transition",
+                "segmented_control.segment(NONE).fades",
+            ),
+            table_states().into_iter().map(|(flags, _)| flags),
+            |flags| sc.segment(StyleQuery::new(flags).position(position)),
+        )
+    };
     Ok(SegmentedLook {
         own,
+        moves: POSITIONS.map(moves),
         margins: POSITIONS.map(|position| {
             (table_states().into_iter())
                 .map(|(flags, _)| StyleQuery::new(flags).position(position))
@@ -447,7 +464,10 @@ fn track_look(
 /// segments, and along a segment's bottom the
 /// `segmented_control.indicator` of its state. A segment is at least `segment(NONE).min_size`, and, where
 /// `segment_at_least_square` is `Some(true)`, at least as wide as it is
-/// high; every segment is as high as the highest. A focused segment shows
+/// high; every segment is as high as the highest. A segment whose state
+/// changes goes to the new one's fill and line by the fades
+/// `segmented_control.segment` states, else by its transition; its label is
+/// in the new one's colour at once. A focused segment shows
 /// the ring of `segmented_control.segment(FOCUSED)`'s focus indicator,
 /// where the theme states one, else the theme's `focus_ring`.
 ///
@@ -465,14 +485,46 @@ pub struct Segmented<'a, Message, Renderer> {
 }
 
 /// The style functions of today's control: the track, enabled and disabled,
-/// and each segment's; what of the two these do not hold.
+/// and each segment's, not chosen and chosen; what of the two these do not
+/// hold.
 struct Today<'a> {
     track: [BoxStyle<'a>; 2],
     /// What the track's line and corners are where iced's border has no
     /// form for them, enabled and disabled.
     forms: [Form; 2],
     parts: Parts,
-    segments: Vec<SegmentStyle<'a>>,
+    segments: Vec<[SegmentStyle<'a>; 2]>,
+}
+
+impl Today<'_> {
+    /// Segment `i` in the state `flags`: its look and its label's colour.
+    fn segment(&self, theme: &Theme, i: usize, flags: WidgetState) -> Option<(Look, Color)> {
+        let status = if flags.contains(WidgetState::DISABLED) {
+            Status::Disabled
+        } else if flags.contains(WidgetState::PRESSED) {
+            Status::Pressed
+        } else if flags.contains(WidgetState::HOVER) {
+            Status::Hovered
+        } else {
+            Status::Active
+        };
+        let [plain, selected] = self.segments.get(i)?;
+        let chosen = flags.contains(WidgetState::SELECTED);
+        let drawn = if chosen {
+            selected(theme, status)
+        } else {
+            plain(theme, status)
+        };
+        // A segment's style hands no line (`segment_from`): where a line
+        // would lie changes nothing.
+        let look = Look::of_style(
+            drawn.background,
+            drawn.border,
+            Arc::from([]),
+            LineAlign::Inside,
+        );
+        Some((self.parts.edged(look, chosen, status), drawn.text_color))
+    }
 }
 
 impl<'a, Message, Renderer> Segmented<'a, Message, Renderer>
@@ -506,8 +558,10 @@ where
                     } else {
                         i
                     };
-                    crate::styles::segment(r, i == selected, SegmentPosition::of(physical, count))
-                        .map(|style| Box::new(style) as SegmentStyle<'a>)
+                    let at = SegmentPosition::of(physical, count);
+                    let plain: SegmentStyle<'a> = Box::new(crate::styles::segment(r, false, at)?);
+                    let chosen: SegmentStyle<'a> = Box::new(crate::styles::segment(r, true, at)?);
+                    Ok([plain, chosen])
                 })
                 .collect::<Mapped<Vec<_>>>()?;
             let form = Form::of(&r.segmented_control.track(WidgetState::NONE));
@@ -553,10 +607,12 @@ where
     }
 }
 
-/// The control's own state: each segment's focus, the segment the pointer
-/// and the key hold pressed, and each segment's state at the last redraw.
+/// The control's own state: each segment's focus and its change of look, the
+/// segment the pointer and the key hold pressed, and each segment's state at
+/// the last redraw.
 struct State {
     focus: Vec<Focus>,
+    fades: Vec<PartFade>,
     pressed: Option<usize>,
     key_held: Option<usize>,
     shown: Option<Vec<WidgetState>>,
@@ -621,6 +677,12 @@ impl<Message, Renderer> Segmented<'_, Message, Renderer> {
                 flags
             })
             .collect()
+    }
+
+    /// How segment `i` changes its look.
+    fn moves_of(&self, i: usize) -> Option<&PartMoves> {
+        let position = position_index(position_of(i, self.labels.len()));
+        self.look.moves.get(position)?.as_ref()
     }
 
     /// The segments' boxes laid out round labels of `labels`' sizes: each
@@ -699,6 +761,7 @@ where
     fn state(&self) -> tree::State {
         tree::State::new(State {
             focus: vec![Focus::default(); self.labels.len()],
+            fades: vec![PartFade::default(); self.labels.len()],
             pressed: None,
             key_held: None,
             shown: None,
@@ -714,6 +777,12 @@ where
         let count = self.labels.len();
         if let Some(state) = state_mut::<State>(tree) {
             state.focus.resize(count, Focus::default());
+            if state.fades.len() != count {
+                // The segments may stand at other places now: each is in its
+                // state at once.
+                state.fades.clear();
+                state.fades.resize(count, PartFade::default());
+            }
             state.pressed = state.pressed.filter(|i| *i < count);
             state.key_held = state.key_held.filter(|i| *i < count);
             state.shown = None;
@@ -1009,7 +1078,14 @@ where
             for focus in &mut state.focus {
                 focus.come_and_go(event, &stays, shell);
             }
-            if let Event::Window(window::Event::RedrawRequested(_)) = event {
+            if let Event::Window(window::Event::RedrawRequested(now)) = event {
+                let mut runs = false;
+                for (i, (fade, flags)) in state.fades.iter_mut().zip(&flags).enumerate() {
+                    runs |= fade.frame(self.moves_of(i), *flags, *now);
+                }
+                if runs {
+                    shell.request_redraw();
+                }
                 state.shown = Some(flags);
             } else if changed || state.shown.as_ref().is_some_and(|shown| *shown != flags) {
                 shell.request_redraw();
@@ -1077,6 +1153,10 @@ where
         let drawn_in = |i: usize, bounds: &Rectangle| {
             margin_of(i).map_or(*bounds, |margin| margin.inside(*bounds))
         };
+        // Segment `i`'s look on its way to its state's, `look` by state.
+        let on_its_way = |i: usize, flags: WidgetState, look: &dyn Fn(WidgetState) -> Look| {
+            (state.fades.get(i)).and_then(|fade| fade.look(self.moves_of(i), flags, look))
+        };
         match (&self.look.own, &self.today) {
             (Some(own), _) => {
                 if let Some(track) = own.track.as_ref().and_then(|track| track.get(disabled)) {
@@ -1099,21 +1179,21 @@ where
                     let (Some(bounds), Some(f)) = (segments.get(i), flags.get(i)) else {
                         continue;
                     };
-                    let position = position_index(position_of(i, count));
-                    let Some(look) = own
-                        .states
-                        .get(position)
-                        .zip(index_of(*f))
-                        .and_then(|(states, at)| states.get(at))
-                    else {
+                    let states = own.states.get(position_index(position_of(i, count)));
+                    let at = |f| index_of(f).and_then(|at| states?.get(at));
+                    let Some(segment) = at(*f) else {
                         continue;
                     };
-                    paint_part(renderer, drawn_in(i, bounds), &look.look);
+                    let way = on_its_way(i, *f, &|f| {
+                        at(f).map_or_else(|| segment.look.clone(), |there| there.look.clone())
+                    });
+                    let look = way.as_ref().unwrap_or(&segment.look);
+                    paint_part(renderer, drawn_in(i, bounds), look);
                     if let Some(r) = radii.get_mut(i) {
-                        *r = look.look.radii();
+                        *r = look.radii();
                     }
                     indicator(renderer, i);
-                    draw_label(renderer, i, look.label.map_or(style.text_color, ink));
+                    draw_label(renderer, i, segment.label.map_or(style.text_color, ink));
                 }
                 if thin {
                     separators(renderer);
@@ -1136,34 +1216,22 @@ where
                 let reaches = |i: &usize| margin_of(*i).is_some_and(|m| m.reaches_out());
                 let (over, under): (Vec<usize>, Vec<usize>) = (0..count).partition(reaches);
                 for i in under.into_iter().chain(over) {
-                    let Some(bounds) = segments.get(i) else {
+                    let (Some(bounds), Some(f)) = (segments.get(i), flags.get(i)) else {
                         continue;
                     };
-                    let status = match flags.get(i) {
-                        Some(f) if f.contains(WidgetState::DISABLED) => Status::Disabled,
-                        Some(f) if f.contains(WidgetState::PRESSED) => Status::Pressed,
-                        Some(f) if f.contains(WidgetState::HOVER) => Status::Hovered,
-                        _ => Status::Active,
-                    };
-                    let Some(segment) = today.segments.get(i) else {
+                    let Some((look, label)) = today.segment(theme, i, *f) else {
                         continue;
                     };
-                    let drawn = segment(theme, status);
-                    // A segment's style hands no line (`segment_from`):
-                    // where a line would lie changes nothing.
-                    let look = Look::of_style(
-                        drawn.background,
-                        drawn.border,
-                        Arc::from([]),
-                        LineAlign::Inside,
-                    );
-                    let look = today.parts.edged(look, i == self.selected, status);
+                    let way = on_its_way(i, *f, &|f| {
+                        (today.segment(theme, i, f)).map_or_else(|| look.clone(), |(look, _)| look)
+                    });
+                    let look = way.as_ref().unwrap_or(&look);
                     if let Some(r) = radii.get_mut(i) {
                         *r = look.radii();
                     }
-                    paint_part(renderer, drawn_in(i, bounds), &look);
+                    paint_part(renderer, drawn_in(i, bounds), look);
                     indicator(renderer, i);
-                    draw_label(renderer, i, ink(drawn.text_color));
+                    draw_label(renderer, i, ink(label));
                 }
                 if thin {
                     separators(renderer);

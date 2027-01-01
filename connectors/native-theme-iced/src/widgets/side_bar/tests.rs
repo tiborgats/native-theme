@@ -1577,6 +1577,36 @@ fn the_current_row_is_framed_where_it_is_unselected() -> TestResult {
     Ok(())
 }
 
+/// A side bar's rows go along their item's transition. Without the code the
+/// row under the pointer is red in its first frame.
+#[test]
+fn the_rows_go_along_their_transition() -> TestResult {
+    use crate::widgets::text_field::tests::{Timed, assert_between, reddened};
+
+    let hover = WidgetState::HOVER;
+    let r = reddened(Preset::KdeBreeze, hover, |patch, states, part| {
+        patch.sidebar(native_theme::SidebarRule::new().states(states).item(part))
+    });
+    let rows = LABELS.iter().map(|t| ListRow::new(label(t))).collect();
+    let bar = SideBar::new(&r, rows, 0, |_| ())?;
+    let mut t = Timed::new(bar.into(), SIZE)?;
+    let row = nodes(&t.window).1.get(1).ok_or("no row")?.bounds();
+    // Near the row's end, off its label.
+    let inside = ((row.x + row.width) as u32 - 8, row.center_y() as u32);
+    let over = at(row.center());
+    let (white, red) = ([255; 3], [255, 0, 0]);
+    for (ms, part) in [(100, 0.0), (150, 0.5), (200, 1.0)] {
+        assert_between(
+            t.at(ms, over).px(inside),
+            white,
+            red,
+            part,
+            &format!("{ms}"),
+        );
+    }
+    Ok(())
+}
+
 /// The focus rectangle's line in kde-breeze dark (K267, K278: #23262a), and
 /// on a disabled row (K275 (5): #222528).
 const FOCUS_LINE: Color = Color::from_rgb8(0x23, 0x26, 0x2a);

@@ -1971,11 +1971,75 @@ where
     Message: 'a,
     Renderer: iced_core::Renderer + 'a,
 {
-    Ok(crate::tab_flares_with(
-        tab_flares_look(r, true)?,
-        tabs,
-        selected,
-    ))
+    let look = tab_flares_look(r, true)?.map(crate::tab_flares::OverTab::Flares);
+    Ok(crate::tabs_under(look, tabs, selected))
+}
+
+/// What [`tab_selected_line`] draws; `None` where the theme states nothing
+/// for it.
+#[cfg(feature = "widgets")]
+pub(crate) fn tab_selected_line_look(
+    r: &ResolvedTheme,
+) -> Mapped<Option<crate::tab_flares::LineLook>> {
+    let tab = r.tab.tab(WidgetState::SELECTED);
+    let sided = tab.stated.contains(PartStated::STROKE)
+        && matches!(tab.stroke, Stroke::Complex(_))
+        && matches!(border_stroke(&tab.stroke), Stroke::None);
+    let outline = if sided {
+        let mut line_alone = tab;
+        line_alone.fill = Paint::None;
+        line_alone.shadows = None;
+        Some(crate::paint::Look::of(
+            &line_alone,
+            "tab.tab(SELECTED).stroke",
+            None,
+        )?)
+    } else {
+        None
+    };
+    let indicator = tab_indicator_look(r, true)?;
+    Ok((outline.is_some() || indicator.is_some())
+        .then_some(crate::tab_flares::LineLook { outline, indicator }))
+}
+
+/// `tabs`, a row of tabs another widget draws by a style function, with the
+/// selected tab's line drawn over it as the theme states it: the indicator
+/// ([`tab_indicator_line`]'s), and the outline (`tab.tab(SELECTED).stroke`)
+/// where it is on some of the tab's sides, as kde-breeze's and windows-11's
+/// is, open to the page, which iced's `Border` of one width all round cannot
+/// draw and `styles::aw::tab_bar` draws as none. `tabs` as it is where the
+/// theme states neither: macos-tahoe's selected tab has its fill alone.
+///
+/// `selected` is the layout path from `tabs` to the selected tab, as
+/// [`tab_flares`] takes it: `&[i]` for the `i`-th tab of an `iced_aw`
+/// `TabBar`, `&[0, i]` for an `iced_aw` `Tabs` with its bar on top. Like it
+/// the wrapper keeps the state and the place of `tabs`, and inside a
+/// scrollable it wraps its row. Where the theme states flares too, wrap the
+/// result in [`tab_flares`], which then draws them over the outline's foot.
+///
+/// The line stays while the pointer is on the selected tab. A row whose
+/// tabs draw their line themselves ([`tab_indicator`], `widgets::TabBar`)
+/// needs none of this.
+///
+/// Requires the `widgets` feature (on by default).
+///
+/// # Errors
+///
+/// [`Unmapped`] where the theme states the line or its corners in a form
+/// iced cannot draw.
+#[cfg(feature = "widgets")]
+pub fn tab_selected_line<'a, Message, Renderer>(
+    r: &ResolvedTheme,
+    tabs: impl Into<iced_core::Element<'a, Message, iced_core::Theme, Renderer>>,
+    selected: &[usize],
+) -> Mapped<iced_core::Element<'a, Message, iced_core::Theme, Renderer>>
+where
+    Message: 'a,
+    Renderer: iced_core::Renderer + 'a,
+{
+    let look =
+        tab_selected_line_look(r)?.map(|look| crate::tab_flares::OverTab::Line(Box::new(look)));
+    Ok(crate::tabs_under(look, tabs, selected))
 }
 
 /// A focus ring's stroke (`focus_ring.stroke`, or its `inner_stroke` at

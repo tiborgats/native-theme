@@ -584,6 +584,100 @@ fn a_hovered_cell_is_drawn_as_probe_q2_reads_it() -> TestResult {
     Ok(())
 }
 
+/// A table's cells go along their highlight's transition: under adwaita the
+/// whole row the pointer comes to, the part beside its last column too, and
+/// under kde-breeze its cell alone. Without the code they change in the
+/// frame of the pointer's move.
+#[test]
+fn the_cells_go_along_their_transition() -> TestResult {
+    use crate::widgets::text_field::tests::reddened;
+
+    let hover = WidgetState::HOVER;
+    for preset in [Preset::Adwaita, Preset::KdeBreeze] {
+        let r = reddened(preset, hover, |patch, states, part| {
+            patch.list(ListRule::new().states(states).highlight(part))
+        });
+        let swatch = || Element::new(Swatch(16.0));
+        let columns = (0..2)
+            .map(|_| Column::new(swatch()).width(Length::Fixed(80.0)))
+            .collect();
+        let rows = (0..3).map(|_| vec![swatch(), swatch()]).collect();
+        let table: Table<'_, (), iced::Renderer> =
+            Table::new(&r, columns, rows, None, |_| ())?.stripes(false);
+        let mut t = Timed::new(table.into(), SIZE)?;
+        let (_, _, rows) = nodes(&t.window);
+        let [first, second] = [0, 1].map(|c| rows.get(1).and_then(|row| row.get(c)).copied());
+        let (first, second) = (first.ok_or("no cell")?, second.ok_or("no cell")?);
+        let inside = |cell: Rectangle| ((cell.x + 60.0) as u32, cell.center_y() as u32);
+        let beside = (
+            (second.x + second.width + 40.0) as u32,
+            second.center_y() as u32,
+        );
+        let over = at(Point::new(first.x + 60.0, first.center_y()));
+        let (white, red) = ([255; 3], [255, 0, 0]);
+        for (ms, part) in [(100, 0.0), (150, 0.5), (200, 1.0), (1000, 1.0)] {
+            let shown = t.at(ms, over);
+            let what = format!("{preset:?} at {ms}");
+            assert_between(shown.px(inside(first)), white, red, part, &what);
+            let row = if r.list.interaction == Some(native_theme::ListInteraction::QtItemView) {
+                0.0
+            } else {
+                part
+            };
+            assert_between(shown.px(inside(second)), white, red, row, &what);
+            if r.list.rows_end_at_last_column != Some(true) {
+                assert_between(shown.px(beside), white, red, row, &what);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The header the pointer comes to goes along its transition, the other one
+/// resting, and so does the frame round the table. Without the code each
+/// changes in the frame of the pointer's move, and no list names it.
+#[test]
+fn a_header_and_the_frame_go_along_their_transition() -> TestResult {
+    use crate::widgets::text_field::tests::reddened;
+
+    let hover = WidgetState::HOVER;
+    let header = reddened(Preset::Adwaita, hover, |patch, states, part| {
+        patch.list(ListRule::new().states(states).header(part))
+    });
+    let frame = reddened(Preset::Adwaita, hover, |patch, states, part| {
+        patch.list(ListRule::new().states(states).container(part))
+    });
+    let (white, red) = ([255; 3], [255, 0, 0]);
+    let steps = [(1000, 0.0), (1050, 0.5), (1200, 1.0)];
+    let pixel = |point: Point| (point.x as u32, point.y as u32);
+
+    let mut t = followed(&header)?;
+    let (_, headers, _) = nodes(&t.window);
+    let [a, b] = headers.as_slice() else {
+        return Err("two headers".into());
+    };
+    // Above the titles.
+    let [a, b] = [a, b].map(|header| Point::new(header.center_x(), header.y + 2.0));
+    assert_eq!(t.at(0, mouse::Cursor::Unavailable).px(pixel(a)), white);
+    for (ms, share) in steps {
+        let shown = t.at(ms, at(a));
+        let what = format!("the header at {ms}");
+        assert_between(shown.px(pixel(a)), white, red, share, &what);
+        assert_eq!(shown.px(pixel(b)), white, "the other at {ms}");
+        assert_eq!(shown.redraw, share < 1.0, "{what}");
+    }
+
+    let mut t = followed(&frame)?;
+    // Below the one row.
+    let inside = Point::new(20.0, 90.0);
+    assert_eq!(t.at(0, mouse::Cursor::Unavailable).px(pixel(inside)), white);
+    for (ms, share) in steps {
+        let shown = t.at(ms, at(inside));
+        assert_between(shown.px(pixel(inside)), white, red, share, "the frame");
+    }
+    Ok(())
+}
+
 /// Over all presets the pointer lights what a press there selects, the row,
 /// the column or, where it selects nothing, nothing, but where the theme
 /// states how the view behaves (kde-breeze, K217) the cell alone; over a
@@ -6046,6 +6140,54 @@ fn a_disabled_tables_titles_are_dimmed_once() -> TestResult {
             assert_dimmed_once((&window, &shot), (past, title), paint, &what)?;
         }
     }
+    Ok(())
+}
+
+/// The header of a disabled table under adwaita, in its container's colour,
+/// is dimmed once with it: over a black window the header, its rest beyond
+/// the last section and the container below the rows are one colour, the
+/// view's at `colors.disabled_opacity`, and the title is the enabled one's
+/// at that opacity. Drawn at the opacity over the dimmed container, the
+/// header showed the view's at three quarters.
+#[test]
+fn a_disabled_tables_header_is_dimmed_once() -> TestResult {
+    let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.colors.window.background = Some(native_theme::Color::rgb(0.0, 0.0, 0.0));
+    let dim = r.colors.disabled_opacity;
+    let off = q(WidgetState::DISABLED);
+    let fill = |part| crate::fill_of(&part, "fill").map_err(|e| format!("{e:?}"));
+    let header = fill(r.list.header(off))?.ok_or("no header fill")?;
+    assert_eq!(fill(r.list.container(off))?, Some(header), "the preset's");
+    let title = text_color_of(&r.list.header_label(off)).ok_or("no title colour")?;
+    let column = Column::new(El::new(Swatch(16.0))).width(Length::Fixed(80.0));
+    let rows = vec![vec![label("A")]];
+    let table = Table::new(&r, vec![column], rows, None, |_| ())?
+        .height(Length::Fixed(150.0))
+        .enabled(false);
+    let page = iced_widget::container(Element::from(table))
+        .width(SIZE.width)
+        .height(SIZE.height)
+        .style(|_: &Theme| iced_widget::container::background(Color::BLACK));
+    let mut window = Window::new(page.into(), SIZE)?;
+    let layout = Layout::new(&window.node);
+    let table = layout.children().next().ok_or("no table")?;
+    let bounds = table.bounds();
+    let section = table.children().next().ok_or("no header")?;
+    let at_title = section.children().next().ok_or("no title")?.bounds();
+    let section = section.bounds();
+    let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+    let want = over(Color::BLACK, header.scale_alpha(dim));
+    for (what, x, y) in [
+        ("the header", at_title.x + 24.0, section.center_y()),
+        ("its rest", bounds.x + 150.0, section.center_y()),
+        ("the container", bounds.x + 30.0, bounds.y + 130.0),
+    ] {
+        let got = px(&window, &shot, x, y);
+        assert!(near(got, want, 1.0), "{what}: {got:?}, not {want:?}");
+    }
+    let want = over(Color::BLACK, over(header, title).scale_alpha(dim));
+    let got = px(&window, &shot, at_title.center_x(), at_title.center_y());
+    assert!(near(got, want, 1.0), "the title: {got:?}, not {want:?}");
     Ok(())
 }
 

@@ -6,7 +6,12 @@
 
 use iced_core::Shell;
 
-use super::winui::folded;
+/// `text` as the box compares it with a whole text, without the case of its
+/// letters: their accents and their width tell two texts apart, where the
+/// search of a text's beginning passes over them (windows.md E149).
+fn folded(text: &str) -> String {
+    text.chars().flat_map(char::to_lowercase).collect()
+}
 
 /// A row whose text was written into the field.
 #[derive(Clone, Debug, PartialEq, Eq)]

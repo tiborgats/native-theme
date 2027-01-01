@@ -23,14 +23,14 @@ use super::drop_down::rule::Rule;
 use super::drop_down::winui::{self, OnClosed};
 use super::drop_down::{
     DropDownLook, ListKeys, ListOverlay, ListState, Swatches, draw_arrow, drop_down_look, field_in,
-    field_margin, moved, row_for_key, text_size,
+    field_margin, focus_flags, moved, row_for_key, text_size,
 };
 use super::mark::faded_paint;
 use super::text_field::{
     ICED_FIELD_RADIUS, TextField, input_of, state_mut, state_of, theme_text_line,
 };
 use crate::Mapped;
-use crate::fade::Fades;
+use crate::fade::{Fades, PartFade};
 use crate::focus_ring::{Focus, FocusRing, RingLook, Side, rings_stay};
 use crate::opacity::ink;
 
@@ -61,8 +61,11 @@ mod tests;
 /// the rest while the text has it, and there is none while the list is open.
 /// Behind the arrow stands `combo_box.edit_arrow_button` where the theme states
 /// it (windows-11, under the pointer and pressed, windows-rows.md W-129;
-/// adwaita, these and while the list is open, GN-92.28), its look of each
-/// state at once, else `combo_box.arrow_button`.
+/// adwaita, these and while the list is open, GN-92.28), its fill and its
+/// line going to the next state's by its fades, else by its transition; else
+/// `combo_box.arrow_button`, its look of each state at once. The arrow has
+/// `combo_box.edit_chevron`'s look with the pointer on its column, pressed
+/// there and with the focus in the box.
 ///
 /// It shows the rows the application passes and filters nothing: an
 /// application that filters passes the rows that match the text
@@ -425,8 +428,8 @@ struct State<P: text::Paragraph> {
     draft: Draft,
     /// The text typed last under GTK's rule, while it is the box's.
     typed: Option<TypedText>,
-    /// Whether the left button went down on the arrow's column, where its
-    /// release opens the list.
+    /// Whether the left button went down on the arrow's column and is held:
+    /// where the theme's rule says so its release opens the list.
     pressed: bool,
     /// Where the box has the focus beside its field, under GTK's rule.
     beside: Beside,
@@ -434,6 +437,11 @@ struct State<P: text::Paragraph> {
     on_column: bool,
     /// The arrow's fades.
     arrow: Fades,
+    /// The change of the box behind it.
+    end: PartFade,
+    /// The focus of the whole box, in its text or on its arrow, as the arrow
+    /// shows it.
+    focus: Focus,
     /// The focus of the text's part and of the arrow's, as their rings show
     /// it ([`PartRings`]).
     rings: [Focus; 2],
@@ -483,14 +491,28 @@ where
         self.font.unwrap_or_else(|| renderer.default_font())
     }
 
-    /// The arrow's state, the pointer on its column or not.
-    fn arrow_state(&self, on_column: bool) -> WidgetState {
+    /// The arrow's state: `HOVER` with the pointer on its column, `PRESSED`
+    /// too while it is pressed there, and the box's focus.
+    fn arrow_state(&self, state: &State<Renderer::Paragraph>) -> WidgetState {
         if !self.enabled {
-            WidgetState::DISABLED
-        } else if on_column {
-            WidgetState::HOVER
+            return WidgetState::DISABLED;
+        }
+        let pointer = match (state.on_column, state.pressed) {
+            (false, _) => WidgetState::NONE,
+            (true, false) => WidgetState::HOVER,
+            (true, true) => WidgetState::HOVER | WidgetState::PRESSED,
+        };
+        pointer | focus_flags(state.focus)
+    }
+
+    /// The state of the box behind the arrow: the arrow's, with `OPEN` while
+    /// the list is open.
+    fn end_state(&self, state: &State<Renderer::Paragraph>) -> WidgetState {
+        let arrow = self.arrow_state(state);
+        if state.list.open && self.enabled {
+            arrow | WidgetState::OPEN
         } else {
-            WidgetState::NONE
+            arrow
         }
     }
 
@@ -736,18 +758,24 @@ where
         true
     }
 
-    /// Gives the rings of both parts the focus as it is in the combo box's
-    /// `tree`: in the text, on the arrow, in the open list none.
-    fn learn_rings(&self, tree: &mut Tree) {
+    /// Gives the arrow and the rings of both parts the focus as it is in the
+    /// combo box's `tree`: in the text, on the arrow, in the open list none.
+    fn learn_focus(&self, tree: &mut Tree) {
         let in_text = field_focused::<Renderer::Paragraph>(tree);
         let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) else {
             return;
         };
+        let on_arrow = state.beside == Beside::Arrow;
+        if in_text || on_arrow {
+            state.focus.focus();
+        } else {
+            state.focus.unfocus();
+        }
         if self.parts.is_none() {
             state.rings = [Focus::default(); 2];
             return;
         }
-        let held = [in_text, state.beside == Beside::Arrow];
+        let held = [in_text, on_arrow];
         for (focus, held) in state.rings.iter_mut().zip(held) {
             if held {
                 focus.focus();
@@ -757,17 +785,26 @@ where
         }
     }
 
-    /// Takes in `event` for the rings of both parts, as [`FocusRing`] does
-    /// for the one round a whole widget; what it does to the focus the next
-    /// event or frame takes in.
-    fn run_rings(&self, tree: &mut Tree, event: &Event, shell: &mut Shell<'_, Message>) {
-        let before = state_of::<State<Renderer::Paragraph>>(tree).map(|state| state.rings);
-        self.learn_rings(tree);
-        let (Some(parts), Some(before), Some(state)) = (
-            &self.parts,
-            before,
-            state_mut::<State<Renderer::Paragraph>>(tree),
-        ) else {
+    /// Takes in `event` for the arrow's focus and the rings of both parts, as
+    /// [`FocusRing`] does for the one round a whole widget; what it does to
+    /// the focus the next event or frame takes in.
+    fn run_focus(&self, tree: &mut Tree, event: &Event, shell: &mut Shell<'_, Message>) {
+        let before = state_of::<State<Renderer::Paragraph>>(tree)
+            .map(|state| (state.rings, focus_flags(state.focus)));
+        self.learn_focus(tree);
+        let (Some((before, flags)), Some(state)) =
+            (before, state_mut::<State<Renderer::Paragraph>>(tree))
+        else {
+            return;
+        };
+        state.focus.see(event, &[], shell);
+        if let Event::Window(event) = event {
+            state.focus.window_event(event);
+        }
+        if focus_flags(state.focus) != flags {
+            shell.request_redraw();
+        }
+        let Some(parts) = &self.parts else {
             return;
         };
         let rings = state.rings.iter_mut().zip(before);
@@ -849,6 +886,8 @@ where
             beside: Beside::default(),
             on_column: false,
             arrow: Fades::default(),
+            end: PartFade::default(),
+            focus: Focus::default(),
             rings: [Focus::default(); 2],
         })
     }
@@ -926,7 +965,7 @@ where
             let arrow = self.look.edit_column_in(layout.bounds(), size);
             operation.focusable(None, arrow, &mut state.beside);
         }
-        self.learn_rings(tree);
+        self.learn_focus(tree);
     }
 
     fn update(
@@ -955,17 +994,21 @@ where
             state.list.last_key.hear(event);
         }
         self.settle(tree, Some(&mut *shell));
-        self.run_rings(tree, event, shell);
+        self.run_focus(tree, event, shell);
         if let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) {
             if state.on_column != on_column {
                 state.on_column = on_column;
                 shell.request_redraw();
             }
-            if let Event::Window(window::Event::RedrawRequested(now)) = event
-                && let Some(runs) = &self.look.edit_fades
-                && state.arrow.frame(runs, self.arrow_state(on_column), *now).1
-            {
-                shell.request_redraw();
+            if let Event::Window(window::Event::RedrawRequested(now)) = event {
+                let shown = self.arrow_state(state);
+                let fades = (self.look.edit_fades.as_ref())
+                    .is_some_and(|runs| state.arrow.frame(runs, shown, *now).1);
+                let end = self.end_state(state);
+                let moves = self.look.edit_end_moves.as_ref();
+                if state.end.frame(moves, end, *now) || fades {
+                    shell.request_redraw();
+                }
             }
             if !self.enabled && state.list.open {
                 state.list.close();
@@ -1002,18 +1045,22 @@ where
                     state.beside = Beside::Arrow;
                     // Its ring shows where a key was pressed last before the
                     // press (GN-92.28).
-                    if let Some(pressed) = key_before.filter(|_| self.parts.is_some()) {
-                        let [_, arrow] = &mut state.rings;
-                        arrow.focus_after_key(pressed);
+                    if let Some(pressed) = key_before {
+                        state.focus.focus_after_key(pressed);
+                        if self.parts.is_some() {
+                            let [_, arrow] = &mut state.rings;
+                            arrow.focus_after_key(pressed);
+                        }
                     }
                 }
+                state.pressed = true;
                 // Qt's column closes an open list; iced's field keeps it.
-                if at_release {
-                    state.pressed = true;
-                } else if !state.list.open {
-                    self.open(state, renderer);
-                } else if !self.look.edit_follows_the_focus() {
-                    state.list.close();
+                if !at_release {
+                    if !state.list.open {
+                        self.open(state, renderer);
+                    } else if !self.look.edit_follows_the_focus() {
+                        state.list.close();
+                    }
                 }
             }
             shell.invalidate_layout();
@@ -1026,12 +1073,15 @@ where
             Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
                 | Event::Touch(touch::Event::FingerLifted { .. })
         );
+        let mut lets_go = false;
         if (released || matches!(event, Event::Touch(touch::Event::FingerLost { .. })))
             && let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree)
             && std::mem::take(&mut state.pressed)
-            && released
-            && on_column
         {
+            shell.request_redraw();
+            lets_go = released && on_column && at_release;
+        }
+        if lets_go {
             if rule == Some(Rule::Win)
                 && let Some(input) = input_in::<Renderer::Paragraph>(tree)
             {
@@ -1290,22 +1340,14 @@ where
         let Some(state) = state_of::<State<Renderer::Paragraph>>(tree) else {
             return;
         };
-        let [rest, hover, disabled] = self.look.edit_arrow;
+        let shown = self.arrow_state(state);
         let color = self.field.text_color(theme);
         let paint = faded_paint(
             self.look.edit_fades.as_ref(),
             &state.arrow,
-            self.arrow_state(state.on_column),
+            shown,
             color,
-            |x| {
-                if x.contains(WidgetState::DISABLED) {
-                    disabled
-                } else if x.contains(WidgetState::HOVER) {
-                    hover
-                } else {
-                    rest
-                }
-            },
+            |x| *self.look.edit_arrow.at(x),
         );
         let size = match self.look.text_size {
             Some(size) => size,
@@ -1313,19 +1355,8 @@ where
         };
         let bounds = layout.bounds();
         let arrow = self.look.edit_column_in(bounds, size);
-        let in_text = field_focused::<Renderer::Paragraph>(tree);
-        let end = if self.enabled {
-            let [closed, open] = &self.look.edit_end;
-            let [away, focused] = if state.list.open { open } else { closed };
-            let [rest, hover, pressed] = if in_text { focused } else { away };
-            match (state.on_column, state.pressed) {
-                (false, _) => rest,
-                (true, false) => hover,
-                (true, true) => pressed,
-            }
-        } else {
-            &self.look.edit_end_off
-        };
+        let end_state = self.end_state(state);
+        let end = self.look.edit_end_at(end_state);
         let [rest, hover, disabled] = &self.look.edit_button;
         let button = match (self.enabled, state.on_column) {
             (false, _) => disabled,
@@ -1334,7 +1365,15 @@ where
         };
         let column = match (end, button) {
             (Some(end), _) => {
-                end.paint(renderer, bounds, arrow, self.look.rtl);
+                let moves = self.look.edit_end_moves.as_ref();
+                let way = state
+                    .end
+                    .look(moves, end_state, |x| match self.look.edit_end_at(x) {
+                        Some(other) => other.look().clone(),
+                        None => end.look().clone().cleared(),
+                    });
+                let look = way.as_ref().unwrap_or_else(|| end.look());
+                end.paint(renderer, bounds, arrow, self.look.rtl, look);
                 arrow
             }
             (None, Some(button)) => button.paint(renderer, arrow),

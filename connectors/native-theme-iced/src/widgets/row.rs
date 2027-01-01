@@ -10,6 +10,7 @@ use native_theme::{
 };
 
 use super::mark::MarkPaint;
+use crate::fade::{PartFades, PartMoves};
 use crate::opacity::{ink, undone};
 use crate::paint::bar::Bar;
 use crate::paint::{Look, paint_part};
@@ -158,6 +159,19 @@ impl RowLook {
         }
     }
 
+    /// Whether the highlight draws anything.
+    pub(crate) fn draws(&self) -> bool {
+        self.look.draws()
+    }
+
+    /// The highlight alone, as a part that fills its box.
+    pub(crate) fn fitted(self) -> Fitted {
+        Fitted {
+            look: self.look,
+            corners: self.corners,
+        }
+    }
+
     /// The label's colour, where its style states one.
     pub(crate) fn text(&self) -> Option<Color> {
         self.text
@@ -204,6 +218,66 @@ impl RowLook {
         inset.width = inset.width.max(0.0);
         inset.height = inset.height.max(0.0);
         inset
+    }
+}
+
+/// How the rows of a view change their highlights, or another part of theirs,
+/// from one state's look to the next's.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct RowMoves {
+    moves: PartMoves,
+    /// A row whose highlight draws something: its box and its corners are
+    /// those of a highlight on its way to one that draws nothing, which has
+    /// none of its own.
+    shape: RowLook,
+}
+
+impl RowMoves {
+    /// The changes of the rows `part`, by state, in `states`, its transition
+    /// and its fades stated at `homes` ([`PartMoves::of`]), `look` the row
+    /// drawn in a state, none where nothing is; `None` where each change is
+    /// at once, and where no state draws anything.
+    pub(crate) fn of(
+        r: &ResolvedTheme,
+        homes: (&'static str, &'static str),
+        states: &[WidgetState],
+        part: impl Fn(WidgetState) -> PartStyle,
+        look: impl Fn(WidgetState) -> Option<RowLook>,
+    ) -> Option<Self> {
+        let moves = PartMoves::of(r, homes, states.iter().copied(), part)?;
+        let drawn = |state: &WidgetState| look(*state).filter(|row| row.look.draws());
+        let shape = states.iter().find_map(drawn)?;
+        Some(Self { moves, shape })
+    }
+
+    /// The changes alone, as [`PartFades::frame`] takes them.
+    pub(crate) fn moves(&self) -> &PartMoves {
+        &self.moves
+    }
+
+    /// Row `index` at `state` with its highlight on its way as `fades` has
+    /// it, `look` the row drawn in a state, none where nothing is; `None`
+    /// where it stands.
+    pub(crate) fn between(
+        &self,
+        fades: &PartFades,
+        (index, state): (usize, WidgetState),
+        look: impl Fn(WidgetState) -> Option<RowLook>,
+    ) -> Option<RowLook> {
+        let shape = &self.shape;
+        let way = fades.look(index, Some(&self.moves), state, |state| match look(state) {
+            Some(row) => row.look,
+            None => shape.look.clone().cleared(),
+        })?;
+        Some(match look(state) {
+            Some(row) if row.look.draws() => RowLook { look: way, ..row },
+            row => RowLook {
+                look: way.in_shape_of(&shape.look),
+                margin: shape.margin,
+                corners: shape.corners,
+                ..row.unwrap_or_else(|| shape.clone())
+            },
+        })
     }
 }
 
@@ -998,6 +1072,17 @@ impl Fitted {
         Self {
             look: self.look.at_opacity(opacity),
             ..self
+        }
+    }
+
+    /// This part as a row's highlight with no margin ([`RowMoves`]).
+    pub(crate) fn as_row(&self) -> RowLook {
+        RowLook {
+            look: self.look.clone(),
+            margin: [None; 4],
+            corners: self.corners,
+            text: None,
+            bar: None,
         }
     }
 

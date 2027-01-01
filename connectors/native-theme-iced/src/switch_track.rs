@@ -10,7 +10,7 @@ use iced_core::{Background, Color};
 use iced_widget::toggler::Style;
 use native_theme::{PartStyle, ResolvedTheme, WidgetState};
 
-use crate::fade::{Blend, Fade, Motion};
+use crate::fade::{Blend, Fade, Motion, Shares};
 use crate::mapping::ramp::Ramp;
 
 /// A state the track has a look of, off and on.
@@ -132,34 +132,11 @@ impl FaceMotions {
     }
 }
 
-/// The looks a track shows at once, each a face off or on, with its share:
-/// all above 0 and 1 together.
-#[derive(Clone, Debug, PartialEq)]
-struct Shares(Vec<((Face, bool), f32)>);
-
-impl Blend for Shares {
-    /// Held to the two looks where a curve passes its end, as no share can
-    /// be below 0.
-    fn blend(&self, to: &Self, t: f32) -> Self {
-        let t = t.clamp(0.0, 1.0);
-        let mut shares: Vec<_> = (self.0.iter())
-            .map(|(look, share)| (*look, share * (1.0 - t)))
-            .collect();
-        for (look, share) in &to.0 {
-            match shares.iter_mut().find(|(own, _)| own == look) {
-                Some((_, own)) => *own += share * t,
-                None => shares.push((*look, share * t)),
-            }
-        }
-        shares.retain(|(_, share)| *share > 0.0);
-        Self(shares)
-    }
-}
-
 /// What a switch's tree keeps of its track, or of its thumb's fill, made at
 /// the first frame.
 pub(crate) struct Fading {
-    fade: Fade<Shares>,
+    /// Between faces, each off or on.
+    fade: Fade<Shares<(Face, bool)>>,
     /// What the last frame showed it go to, and that frame's time.
     shown: ((Face, bool), Instant),
 }
@@ -167,7 +144,7 @@ pub(crate) struct Fading {
 impl Fading {
     pub(crate) fn new(look: (Face, bool), now: Instant) -> Self {
         Self {
-            fade: Fade::new(Shares(vec![(look, 1.0)]), now),
+            fade: Fade::new(Shares::whole(look), now),
             shown: (look, now),
         }
     }
@@ -175,8 +152,7 @@ impl Fading {
     /// The frame at `now` of a part in `look`: set off towards it from what
     /// it shows. Whether it changes after it.
     pub(crate) fn go(&mut self, look: (Face, bool), motions: &FaceMotions, now: Instant) -> bool {
-        self.fade
-            .go(Shares(vec![(look, 1.0)]), motions.to(look), now);
+        self.fade.go(Shares::whole(look), motions.to(look), now);
         self.shown = (look, now);
         self.fade.is_running(now)
     }

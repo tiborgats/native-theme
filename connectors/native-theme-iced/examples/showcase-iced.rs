@@ -24491,7 +24491,9 @@ impl ThemeSketch {
 /// under the tiny-skia one, while the clock of `iced_aw`'s time picker, which
 /// is cached, was there under wgpu. So the sketch is painted through a
 /// [`canvas::Cache`], as iced's `qr_code` is. Why the live one was missing is
-/// not known, and the cached sketch has not been seen under wgpu yet.
+/// not known: iced_wgpu 0.14.0 prepares, clips and draws both alike
+/// (`src/triangle.rs`), and the clock stood in an overlay, not on a scrolled
+/// page. The cached sketch has not been seen under wgpu yet.
 #[derive(Default)]
 struct PaintedSketch {
     cache: canvas::Cache,
@@ -26080,6 +26082,13 @@ fn aw_tab_bar_info(state: &State) -> String {
                  (aw_tab_padding); iced_aw's own 5 on a side it leaves unstated \
                  (widget/tab_bar.rs:41)",
             ),
+            (
+                "selected line",
+                "where the theme states them, tab.indicator(SELECTED) and a \
+                 tab.tab(SELECTED).stroke on some of the tab's sides alone, which \
+                 iced_aw's one border cannot draw: native_theme_iced::tab_selected_line \
+                 draws both over each bar",
+            ),
             ("outward corners", outward.as_str()),
         ],
         &[(
@@ -27075,7 +27084,8 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
     let tab_label = next.tab.label(WidgetState::NONE);
     let tab_font = measured_font(&tab_label);
     // Built where it is drawn, and again where the connector cannot map the
-    // open tab's flares, as `native_theme_iced::tab_flares` takes the bar.
+    // open tab's line or its flares, as `native_theme_iced::tab_flares` takes
+    // the bar.
     let build_tab_bar = || {
         let tab_bar = TabBar::new(Message::AwTabBarSelected)
             .push(0usize, TabLabel::Text(AW_TAB_BAR_LABELS[0].to_string()))
@@ -27163,10 +27173,14 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
     let room = flare_room(next);
     let flared =
         |bar: Element<'a, Message>| container(bar).padding(Padding::ZERO.left(room).right(room));
-    let tab_bar = native_theme_iced::tab_flares(next, build_tab_bar(), &[state.aw_tab_bar_active])
-        .unwrap_or_else(|_| build_tab_bar());
-    let tabs = native_theme_iced::tab_flares(next, build_tabs(), &[0, state.aw_tabs_active])
-        .unwrap_or_else(|_| build_tabs());
+    // The open tab's line under its flares.
+    let marked = |bar: Element<'a, Message>, open: &[usize]| {
+        native_theme_iced::tab_selected_line(next, bar, open)
+            .and_then(|bar| native_theme_iced::tab_flares(next, bar, open))
+    };
+    let tab_bar =
+        marked(build_tab_bar(), &[state.aw_tab_bar_active]).unwrap_or_else(|_| build_tab_bar());
+    let tabs = marked(build_tabs(), &[0, state.aw_tabs_active]).unwrap_or_else(|_| build_tabs());
     let tab_demo = hoverable(
         UnlistedKey::AwTabBar,
         column![
@@ -46742,11 +46756,11 @@ mod tests {
                 };
                 // The tab's outer left edge, its fill's being the open tab's
                 // stroke width in.
-                let line = native_theme_iced::stroke_width_of(
-                    &state.shown().tab.tab(WidgetState::SELECTED),
-                )
-                .ok_or("windows-11 states no tab.tab(SELECTED).stroke")?;
-                let x0 = mid_left as f32 / scale - line;
+                let Stroke::Complex(line) = state.shown().tab.tab(WidgetState::SELECTED).stroke
+                else {
+                    return Err("windows-11 states no open tab.tab(SELECTED).stroke".to_owned());
+                };
+                let x0 = mid_left as f32 / scale - line.left.width;
                 let room = ((x0 - 3.5) * scale).floor() as u32;
                 assert!(
                     is(&image, room, mid_y, bar_fill),
@@ -47138,6 +47152,53 @@ mod tests {
             match merged_layers::moved_clips(&mut renderer, size) {
                 Ok(moved) if moved.is_empty() => {}
                 found => faults.push(format!("{preset} dark={dark}: {found:?}")),
+            }
+        }
+        assert!(faults.is_empty(), "{faults:#?}");
+    }
+
+    /// The Graphics page's Canvas was empty in the pictures, which wgpu drew:
+    /// under every preset, light and dark, no layer of the page is merged
+    /// under another layer's clip, which would cut what it holds away, and
+    /// the Canvas shows its dot in the accent, drawn by the renderer
+    /// `ICED_TEST_BACKEND` names.
+    #[test]
+    fn the_graphics_page_shows_its_canvas() {
+        let mut faults = Vec::new();
+        for (preset, dark) in every_preset_in_both_modes() {
+            let mut state = basic_installed(preset, dark);
+            state.active_tab = Tab::Graphics;
+            let mut renderer = match merged_layers::software() {
+                Ok(renderer) => renderer,
+                Err(error) => panic!("{error}"),
+            };
+            {
+                let mut ui = operable(&state, Default::default(), &mut renderer);
+                let _ = drawn(&mut ui, &mut renderer, &theme(&state));
+                let size = Size::new(WINDOW_SIZE.0, WINDOW_SIZE.1);
+                match merged_layers::moved_clips(&mut renderer, size) {
+                    Ok(moved) if moved.is_empty() => {}
+                    found => faults.push(format!("{preset} dark={dark}: {found:?}")),
+                }
+            }
+            let sketch = ThemeSketch::from_next(state.shown());
+            if sketch.dot_diameter.is_none() {
+                continue;
+            }
+            let accent = sketch.accent.into_rgba8();
+            let size = Size::new(WINDOW_SIZE.0, 2000.0);
+            let mut probed = None;
+            let (image, _, scale) = frame_after(&state, view(&state), size, |ui| {
+                probed = Some(probe_bounds(ui, probes::GRAPHICS_CANVAS));
+            });
+            let dot = probed.and_then(|canvas| {
+                let (x, y) = (canvas.center_x() * scale, canvas.center_y() * scale);
+                image.get_pixel_checked(x as u32, y as u32)
+            });
+            let shown =
+                dot.is_some_and(|dot| dot.0.iter().zip(accent).all(|(a, b)| a.abs_diff(b) <= 1));
+            if !shown {
+                faults.push(format!("{preset} dark={dark}: {dot:?}, not {accent:?}"));
             }
         }
         assert!(faults.is_empty(), "{faults:#?}");

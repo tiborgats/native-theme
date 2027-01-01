@@ -18,7 +18,9 @@ use super::checkbox::{
 use super::list::{AW_ROW_PADDING, list_look};
 use super::marked::TextLook;
 use super::row::paint_list_row;
-use super::rows::{RowPaint, index_of};
+use super::rows::layers::{LayerFades, LayerMoves, ShownRow, frame_state, place_of, row_state};
+use super::rows::{RowPaint, index_of, unfocused_flag};
+use super::scroll::asked;
 use super::text_field::{state_mut, state_of};
 use super::text_line::TextLine;
 use crate::Mapped;
@@ -227,6 +229,11 @@ struct CheckLook {
     rows: Vec<RowPaint>,
     /// A disabled row's.
     disabled: Vec<RowPaint>,
+    /// How an enabled row and a disabled one go from one state's look to the
+    /// next's.
+    moves: [LayerMoves; 2],
+    /// [`super::rows::RowsLook::qt`].
+    qt: bool,
     toggle: ToggleLook,
     text: TextLook,
     /// `list.row(NONE)`'s least height where stated.
@@ -247,10 +254,13 @@ impl CheckLook {
         let row = r.list.row(WidgetState::NONE);
         let toggle = toggle_look(r, Control::Checkbox)?;
         fade_needs_window(&toggle)?;
+        let (on, off) = (list_look(r, true)?, list_look(r, false)?);
         Ok(Some(Self {
             place,
-            rows: list_look(r, true)?.rows,
-            disabled: list_look(r, false)?.rows,
+            rows: on.rows,
+            disabled: off.rows,
+            moves: [on.moves, off.moves],
+            qt: on.qt,
             toggle,
             text: TextLook::of(r, &r.list.item_label(WidgetState::NONE)),
             least: row.min_size[1].filter(|h| h.is_finite() && *h > 0.0),
@@ -313,6 +323,14 @@ struct RowState {
     window_inactive: bool,
 }
 
+/// What a row keeps in its tree: its state and its changes of look under
+/// way.
+#[derive(Debug, Default)]
+struct Kept {
+    row: RowState,
+    fades: LayerFades,
+}
+
 /// The flags a row is drawn in: its view's index in
 /// [`super::rows::VIEW`], the view lacking the focus where it does not
 /// hold it or its window is in the background.
@@ -341,6 +359,25 @@ impl<Message> Parts<'_, Message> {
         let selected = self.enabled && self.selected;
         let view = view_index(self.view_focused, state.window_inactive);
         rows.get(index_of(selected, pointer_index(state, over), view)?)
+    }
+
+    /// The state of [`Self::paint`], and how the row goes to it.
+    fn shown<'l>(&self, look: &'l CheckLook, state: &RowState, over: bool) -> ShownRow<'l> {
+        let [on, off] = &look.moves;
+        let always = asked(self.enabled);
+        let pointer = pointer_index(state, over);
+        let row = row_state(self.enabled && self.selected, pointer, always, look.qt);
+        ShownRow {
+            index: 0,
+            state: row | self.view_flag(state),
+            focus: frame_state(row, always, None),
+            moves: if self.enabled { on } else { off },
+        }
+    }
+
+    /// The flag of the row's view.
+    fn view_flag(&self, state: &RowState) -> WidgetState {
+        unfocused_flag(view_index(self.view_focused, state.window_inactive) == 0)
     }
 
     /// The box's state: checked or not, disabled where the row is, else
@@ -389,11 +426,11 @@ where
     Renderer: text::Renderer<Font = iced_core::Font> + svg::Renderer,
 {
     fn tag(&self) -> tree::Tag {
-        tree::Tag::of::<RowState>()
+        tree::Tag::of::<Kept>()
     }
 
     fn state(&self) -> tree::State {
-        tree::State::new(RowState::default())
+        tree::State::new(Kept::default())
     }
 
     fn size(&self) -> Size<Length> {
@@ -430,7 +467,7 @@ where
         let bounds = layout.bounds();
         let on_box = cursor.is_over(self.look.box_at(bounds));
         let over = cursor.is_over(bounds);
-        let Some(state) = state_mut::<RowState>(tree) else {
+        let Some(Kept { row: state, fades }) = state_mut::<Kept>(tree) else {
             return;
         };
         let before = *state;
@@ -465,6 +502,12 @@ where
                 }
                 state.box_pressed = false;
                 state.row_pressed = false;
+            }
+            Event::Window(window::Event::RedrawRequested(now)) => {
+                let shown = self.row.shown(&self.look, state, over);
+                if fades.frame(self.row.view_flag(state), &[shown], *now) {
+                    shell.request_redraw();
+                }
             }
             _ => {}
         }
@@ -503,24 +546,29 @@ where
             return;
         };
         let look = &*self.look;
-        let state = state_of::<RowState>(tree).copied().unwrap_or_default();
+        let Some(Kept { row: state, fades }) = state_of::<Kept>(tree) else {
+            return;
+        };
         let over = cursor.is_over(bounds);
         let row = &self.row;
-        let paint = row.paint(look, &state, over);
+        let paint = row.paint(look, state, over);
+        let way = fades.way(
+            row.shown(look, state, over),
+            |state| {
+                let off = state.contains(WidgetState::DISABLED);
+                let rows = if off { &look.disabled } else { &look.rows };
+                rows.get(place_of(state)?)
+            },
+            |_| None,
+        );
         // The row stands in no frame of the crate's: its highlight is
         // fitted to none, and none is dimmed with its label.
         if let Some(paint) = paint {
-            if let Some(under) = &paint.under {
+            let (under, highlight) = way.parts(paint);
+            if let Some(under) = under {
                 under.paint(renderer, bounds, *viewport, bounds, 0.0);
             }
-            paint_list_row(
-                renderer,
-                bounds,
-                *viewport,
-                bounds,
-                0.0,
-                (&paint.look, None),
-            );
+            paint_list_row(renderer, bounds, *viewport, bounds, 0.0, (highlight, None));
             paint.look.paint_bar(renderer, bounds, look.rtl);
         }
         let color = paint.map_or(style.text_color, |paint| {

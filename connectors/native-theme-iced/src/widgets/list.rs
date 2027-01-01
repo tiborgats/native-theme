@@ -9,7 +9,8 @@ use native_theme::{Direction, PartStated, ResolvedTheme, WidgetState};
 
 use super::mark::MarkPaint;
 use super::part_rings::{RowRing, view_rings};
-use super::row::{Dim, Fitted, RowLook, part_opacity, pointed, selection_bar};
+use super::row::{Dim, Fitted, RowLook, RowMoves, part_opacity, pointed, selection_bar};
+use super::rows::layers::{LayerMoves, focus_place_of, frame_states, place_of, view_states};
 use super::rows::rule::Rule;
 use super::rows::{
     FOCUS, FOCUS_STATES, FrameLook, Keys, ListRow, RowPaint, RowsLook, RowsView, STATES, VIEW,
@@ -158,9 +159,12 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
             super::rows::row_homes!("list.highlight", "|DISABLED"),
         )
     };
-    let fades = "list.container(NONE).fades";
+    let motion = (
+        "list.container(NONE).transition",
+        "list.container(NONE).fades",
+    );
     let container = |flags| l.container(pointed(flags, qt));
-    let frame = FrameLook::of(r, always, frame_homes, fades, container)?;
+    let frame = FrameLook::of(r, always, frame_homes, motion, container)?;
     let (inset, inner_radius) =
         frame_room(&l.container(WidgetState::NONE), "list.container(NONE)")?;
     let [radius, _, _, _] = frame.rest().radii();
@@ -207,6 +211,37 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
         .zip(focus_homes)
         .map(|(flags, home)| focus_frame(&l.item_focus(at(flags)), home))
         .collect::<Mapped<Vec<_>>>()?;
+    let states = view_states(always, qt);
+    let painted = |state| -> Option<&RowPaint> { rows.get(place_of(state)?) };
+    let moves = LayerMoves {
+        under: RowMoves::of(
+            r,
+            ("list.row(NONE).transition", "list.row(NONE).fades"),
+            &states,
+            |state| l.row(state),
+            |state| painted(state)?.under.as_ref().map(Fitted::as_row),
+        ),
+        highlight: RowMoves::of(
+            r,
+            (
+                "list.highlight(NONE).transition",
+                "list.highlight(NONE).fades",
+            ),
+            &states,
+            |state| l.highlight(state),
+            |state| Some(painted(state)?.look.clone()),
+        ),
+        focus: RowMoves::of(
+            r,
+            (
+                "list.item_focus(NONE).transition",
+                "list.item_focus(NONE).fades",
+            ),
+            &frame_states(always, qt),
+            |state| l.item_focus(state),
+            |state| focus.get(focus_place_of(state)?)?.clone(),
+        ),
+    };
     let row = l.row(WidgetState::NONE);
     // The rows have a current one where the theme states the view's keys.
     let row_ring = if qt || rule.is_some() {
@@ -222,6 +257,7 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
         inner_radius,
         rows,
         focus,
+        moves,
         content: crate::padding_with(&row, 0.0, Padding::new(AW_ROW_PADDING)),
         min_height: row.min_size[1],
         icon_x: l.icon_inset,

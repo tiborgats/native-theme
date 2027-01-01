@@ -721,7 +721,8 @@ fn the_handle_fades_on_its_three_flags() -> TestResult {
             let now = later + std::time::Duration::from_millis(ms);
             let _ = fades.frame(&part.runs, to.0.thumb_state(to.1), now);
         }
-        to.0.thumb(bar, to.1, &fades).ok_or("no handle")
+        let ways = (&fades, &PartFade::default());
+        to.0.thumb(bar, to.1, ways).ok_or("no handle")
     };
     let close = |got: Option<Color>, want: native_theme::Color, what: &str| {
         let got = got.map(|c| [c.r, c.g, c.b, c.a]);

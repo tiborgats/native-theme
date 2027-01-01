@@ -109,7 +109,7 @@ fn a_disabled_fields_sides_fade_with_it() -> TestResult {
             &field.fades,
             &field.aligns,
             &Theme::Light,
-            &Fades::default(),
+            &PartFade::default(),
             state,
         );
         let mut recorder = crate::paint::tests::Recorder::default();

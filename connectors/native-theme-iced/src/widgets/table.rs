@@ -26,9 +26,13 @@ use super::list::{focus_states, frame_room, row_states as cell_row_states, row_u
 use super::mark::{Chevron, MarkPaint, Turn, Unwritten, Written};
 use super::part_rings::{Rings, RowRing, view_rings, view_stays};
 use super::row::{
-    Dim, Fitted, RowLook, at_a_frames_corner, edge_rows, fill_inside, inside, line_opacity,
-    off_the_line, on_device_rows, over_the_parts, paint_cell, paint_row, part_opacity, pointed,
-    selection_bar,
+    Dim, Fitted, RowLook, RowMoves, at_a_frames_corner, edge_rows, fill_inside, inside,
+    line_opacity, off_the_line, on_device_rows, over_the_parts, paint_cell, paint_row,
+    part_opacity, pointed, selection_bar,
+};
+use super::rows::layers::{
+    LayerFades, LayerMoves, RowWay, ShownRow, focus_place_of, frame_state, frame_states, place_of,
+    row_state, view_states,
 };
 use super::rows::rule::{self, Act, Laid, Led, Rule};
 use super::rows::{
@@ -36,7 +40,8 @@ use super::rows::{
     VIEW, Waited, chooses, distinct, double_ends_the_wait, ends_a_wait, focus_frame, focus_homes,
     focus_index, index_of, is_control_space, is_disabled, is_press, is_release, is_right_press,
     is_space, keeps_press, keeps_release, key_at, key_move, key_of, moved_to, paint_ring,
-    pairing_button, pressed_among, reveal_wait, scrolls, span_of, toggled, view_key,
+    pairing_button, pressed_among, reveal_wait, same_rows, scrolls, span_of, toggled,
+    unfocused_flag, view_key,
 };
 use super::scroll::{
     DISABLED_VIEW, Scroll, ScrollLook, asked, offset_of, operate_disabled, reaches_disabled,
@@ -48,7 +53,9 @@ use super::selection::{
 };
 use super::text_field::{state_mut, state_of};
 use super::text_line::TextLine;
-use crate::fade::{FadedPart, Fades, MIXED, frame_parts};
+use crate::fade::{
+    FadedPart, Fades, MIXED, PartFade, PartFades, PartMoves, ShownPart, frame_parts,
+};
 use crate::focus_ring::Focus;
 use crate::opacity::ink;
 use crate::paint::{Look, PenAt, paint_part, pen_drawn, thin_pen};
@@ -444,18 +451,27 @@ pub(crate) fn header_states() -> Vec<(WidgetState, String)> {
 /// The index in [`TableLook::cells`] of a cell of an alternate row or not,
 /// selected or not, in the pointer's state `pointer` and the view's `view`.
 fn cell_index(alternate: bool, selected: bool, pointer: usize, view: usize) -> Option<usize> {
+    alternate_place(alternate, STATES, index_of(selected, pointer, view)?)
+}
+
+/// The place of an alternate row's look or not in a table of `states` looks
+/// of a plain row and then as many of an alternate one, `place` its place
+/// among its own.
+fn alternate_place(alternate: bool, states: usize, place: usize) -> Option<usize> {
     usize::from(alternate)
-        .checked_mul(STATES)?
-        .checked_add(index_of(selected, pointer, view)?)
+        .checked_mul(states)?
+        .checked_add(place)
 }
 
 /// The index in [`TableLook::focus`] of the frame of a current cell of an
 /// alternate row or not, selected or not, in the pointer's state `pointer`,
 /// in a table a key gave the focus to where `key`.
 fn cell_focus_index(alternate: bool, selected: bool, pointer: usize, key: bool) -> Option<usize> {
-    usize::from(alternate)
-        .checked_mul(FOCUS_STATES)?
-        .checked_add(focus_index(selected, pointer, key)?)
+    alternate_place(
+        alternate,
+        FOCUS_STATES,
+        focus_index(selected, pointer, key)?,
+    )
 }
 
 /// The index in [`TableLook::headers`] of a header over a selected cell or
@@ -488,6 +504,15 @@ pub(crate) struct SortArrows {
     pub(crate) descending: Written,
 }
 
+impl TableLook {
+    /// A header in `state` ([`header_state`]).
+    fn header_at(&self, state: WidgetState) -> Option<&HeaderPaint> {
+        let pointer = HEADER_POINTER.iter().rposition(|at| state.contains(*at))?;
+        let selected = state.contains(WidgetState::SELECTED);
+        self.headers.get(header_index(selected, pointer)?)
+    }
+}
+
 /// What a [`Table`] reads of the theme, once ([`table_look`]).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TableLook {
@@ -508,6 +533,8 @@ pub(crate) struct TableLook {
     /// table's look, which draws a disabled row of an enabled table, asked
     /// with `DISABLED` too.
     pub(crate) focus: Vec<Option<RowLook>>,
+    /// How a cell goes from one state's look to the next's.
+    moves: LayerMoves,
     /// `list.row(NONE)`'s padding, [`ICED_CELL_PADDING`] on a side it leaves
     /// unstated.
     pub(crate) content: Padding,
@@ -543,6 +570,8 @@ pub(crate) struct TableLook {
     pub(crate) headers: Vec<HeaderPaint>,
     /// The headers' fades, where the theme states them.
     header_fades: Option<FadedPart>,
+    /// How a header that states none goes from one look to the next.
+    header_moves: Option<PartMoves>,
     /// The room between a header's edge and its title: `list.header(NONE)`'s
     /// padding, on a side it leaves unstated `list.row(NONE)`'s, else
     /// [`ICED_CELL_PADDING`], plus its line on each side.
@@ -673,7 +702,10 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         r,
         always,
         frame_homes,
-        "list.container(NONE; table).fades",
+        (
+            "list.container(NONE; table).transition",
+            "list.container(NONE; table).fades",
+        ),
         |flags| l.container(q(pointed(flags, qt))),
     )?;
     let (inset, inner_radius) = frame_room(
@@ -763,6 +795,66 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
                 })
         })
         .collect::<Mapped<Vec<_>>>()?;
+    // Each part by its plain rows' transition and fades; an alternate row's
+    // alone may be the one that draws something.
+    let either = |state, looks: &dyn Fn(bool, WidgetState) -> Option<RowLook>| {
+        let drawn = |row: &RowLook| row.draws();
+        let [plain, alternate] = [false, true].map(|alternate| looks(alternate, state));
+        plain.filter(drawn).or(alternate)
+    };
+    let painted = |alternate, state| -> Option<&RowPaint> {
+        cells.get(alternate_place(alternate, STATES, place_of(state)?)?)
+    };
+    let states = view_states(always, qt);
+    let moves = LayerMoves {
+        under: RowMoves::of(
+            r,
+            (
+                "list.row(NONE; table).transition",
+                "list.row(NONE; table).fades",
+            ),
+            &states,
+            |state| l.row(q(state)),
+            |state| {
+                either(state, &|alternate, state| {
+                    painted(alternate, state)?
+                        .under
+                        .as_ref()
+                        .map(Fitted::as_row)
+                })
+            },
+        ),
+        highlight: RowMoves::of(
+            r,
+            (
+                "list.highlight(NONE; table).transition",
+                "list.highlight(NONE; table).fades",
+            ),
+            &states,
+            |state| l.highlight(q(state)),
+            |state| {
+                either(state, &|alternate, state| {
+                    Some(painted(alternate, state)?.look.clone())
+                })
+            },
+        ),
+        focus: RowMoves::of(
+            r,
+            (
+                "list.item_focus(NONE; table).transition",
+                "list.item_focus(NONE; table).fades",
+            ),
+            &frame_states(always, qt),
+            |state| l.item_focus(q(state)),
+            |state| {
+                either(state, &|alternate, state| {
+                    let place = focus_place_of(state)?;
+                    let place = alternate_place(alternate, FOCUS_STATES, place)?;
+                    focus.get(place)?.clone()
+                })
+            },
+        ),
+    };
     let separator = |state, home| fill_of(&l.header_separator(q(state)), home);
     let grid_at = |state| header_grid(l, q(state)).map(crate::to_color);
     let line_at = |state, home| Ok(separator(state, home)?.or_else(|| grid_at(state)));
@@ -773,17 +865,44 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
     let header_part = |state| l.header(q(state));
     let header_label = |state| l.header_label(q(state));
     let header_dim = Dim::of(r, always, header_label, |state| l.sort_arrow(q(state)));
+    // Over an opaque container that is dimmed itself a header is dimmed as
+    // one with it, over what lies under both.
+    let covers = |part: &PartStyle| -> Mapped<bool> {
+        Ok(fill_of(part, "a table's disabled part")?.is_some_and(|fill| fill.a >= 1.0))
+    };
+    let dimmed_under = frame.rest().opacity() < 1.0 && covers(&l.container(q(always)))?;
+    let backdrop = (r.colors.window.background)
+        .map(crate::to_color)
+        .filter(|_| dimmed_under);
+    let header_at = |look: Look, dim: f32| match backdrop {
+        Some(backdrop) => look.faded_in_group(backdrop, dim),
+        None => look.at_opacity(dim),
+    };
+    let header_fitted = |part: &PartStyle, home: &'static str, dim: f32| -> Mapped<Fitted> {
+        let Fitted { look, corners } = Fitted::of(part, home)?;
+        let look = header_at(look, dim);
+        Ok(Fitted { look, corners })
+    };
     let headers = header_states()
         .into_iter()
         .zip(header_homes.into_iter().zip(separator_homes))
         .map(|((flags, _), (home, separator_home))| {
             let dim = part_opacity(r, always, flags, header_part, home)?;
             let flags = at(flags);
+            let part = header_part(flags);
+            // What lies on a header that hides the container is faded over
+            // what the header is.
+            let hides = backdrop.is_some() && dim < 1.0 && covers(&part)?;
+            let under = |state: WidgetState| {
+                if hides {
+                    PartStyle::default()
+                } else {
+                    l.container(q(state & off))
+                }
+            };
             Ok(HeaderPaint {
-                part: Fitted::of(&header_part(flags), home)?.at_opacity(dim),
-                dim: header_dim.on(r, flags, |state| {
-                    [l.container(q(state & off)), header_part(state)]
-                }),
+                part: header_fitted(&part, home, dim)?,
+                dim: header_dim.on(r, flags, |state| [under(state), header_part(state)]),
                 text: text_color_of(&l.header_label(q(flags))),
                 arrow: MarkPaint::of(&l.sort_arrow(q(flags))),
                 line: line_at(flags, separator_home)?.map(|line| line.scale_alpha(line_dim)),
@@ -876,6 +995,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         inner_radius,
         cells,
         focus,
+        moves,
         content: crate::padding_with(&row, 0.0, ICED_CELL_PADDING),
         min_height: row.min_size[1],
         grid: match (l.grid_shown, l.grid_width) {
@@ -902,9 +1022,15 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
                 let home = "list.header(..; table)";
                 let dim = part_opacity(r, always, flags, header_part, home)?;
                 let look = Look::of(&header_part(at(flags)), home, None)?;
-                Ok(look.at_opacity(dim))
+                Ok(header_at(look, dim))
             },
         )?,
+        header_moves: PartMoves::by_transition(
+            r,
+            "list.header(NONE; table).transition",
+            header_states().into_iter().map(|(flags, _)| flags),
+            |flags| header_part(at(flags)),
+        ),
         header_padding: Padding {
             top: stated.top + line_top,
             right: stated.right + line_right,
@@ -925,7 +1051,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         },
         rest_line,
         header_foot,
-        rest: Fitted::of(&beside_the_header(always), rest_home)?.at_opacity(beside_dim),
+        rest: header_fitted(&beside_the_header(always), rest_home, beside_dim)?,
         arrows,
         own_arrow: own_size
             .filter(|size| size.is_finite() && *size > 0.0)
@@ -2007,8 +2133,10 @@ struct State {
     pressed: Option<usize>,
     scrolled: f32,
     shown: Option<(Option<usize>, Option<usize>)>,
-    frame: Fades,
+    frame: PartFade,
     headers: Vec<Fades>,
+    /// The headers' ways by their transition.
+    header_ways: PartFades,
     current: Current,
     led: Led,
     column: usize,
@@ -2402,6 +2530,17 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
         Some((row, state.column.min(last)))
     }
 
+    /// [`Self::current`] of a table that holds the focus in `state`, its row
+    /// and its column, and whether a key gave it: the cell whose frame is
+    /// drawn.
+    fn current_shown(&self, state: &State) -> Option<(usize, usize, bool)> {
+        if !(state.focus.field && state.focus.window) {
+            return None;
+        }
+        let (row, column) = self.current(state)?;
+        Some((row, column, state.focus.by_key))
+    }
+
     /// The row the rows' ring lies round in `state` ([`RowRing::row`]), with
     /// its key where the rows have keys.
     fn ringed(&self, state: &State) -> Option<(usize, Option<u64>)> {
@@ -2550,8 +2689,9 @@ where
             pressed: None,
             scrolled: 0.0,
             shown: None,
-            frame: Fades::default(),
+            frame: PartFade::default(),
             headers: Vec::new(),
+            header_ways: PartFades::default(),
             current: Current::default(),
             led: Led::default(),
             column: 0,
@@ -2848,6 +2988,9 @@ where
         self.shared
             .focused
             .set(state.focus.field && state.focus.window);
+        if let Event::Window(window::Event::RedrawRequested(_)) = event {
+            self.shared.current.set(self.current_shown(state));
+        }
         self.shared.hit.set(false);
         self.shared.released_cell.set(None);
         self.shared.focused_cell.set(None);
@@ -3338,12 +3481,23 @@ where
                 // A theme that states no interval ends a wait another started.
                 (None, _) => state.current.unwait(),
             }
-            if let Some(part) = &self.look.header_fades {
+            let (fades, moves) = (&self.look.header_fades, self.look.header_moves.as_ref());
+            if fades.is_some() || moves.is_some() {
                 let states: Vec<WidgetState> = (0..count)
                     .map(|i| header_state(self.has_selection(i), state.header_pointer(i, hovered)))
                     .collect();
-                state.headers.resize_with(count, Fades::default);
-                if frame_parts(&mut state.headers, &part.runs, &states, *now) {
+                if let Some(part) = fades {
+                    state.headers.resize_with(count, Fades::default);
+                    if frame_parts(&mut state.headers, &part.runs, &states, *now) {
+                        shell.request_redraw();
+                    }
+                }
+                let parts = (states.iter().enumerate()).map(|(index, state)| ShownPart {
+                    index,
+                    state: *state,
+                    moves,
+                });
+                if state.header_ways.frame(WidgetState::NONE, parts, *now) {
                     shell.request_redraw();
                 }
             }
@@ -3418,11 +3572,7 @@ where
         let bounds = layout.bounds();
         let focused = state.focus.field && state.focus.window;
         self.shared.focused.set(focused);
-        self.shared.current.set(
-            self.current(state)
-                .filter(|_| focused)
-                .map(|(row, column)| (row, column, state.focus.by_key)),
-        );
+        self.shared.current.set(self.current_shown(state));
         crate::scale::with_widget(bounds, || {
             paint_part(
                 renderer,
@@ -3528,17 +3678,23 @@ where
                             continue;
                         };
                         let section = node.bounds();
-                        let part = match (&look.header_fades, state.headers.get(i)) {
-                            (Some(part), Some(fades)) => &Fitted {
-                                look: part.look(
-                                    fades,
-                                    header_state(selected, pointer),
-                                    &paint.part.look,
-                                ),
-                                corners: paint.part.corners,
-                            },
-                            _ => &paint.part,
+                        let flags = header_state(selected, pointer);
+                        let way = match (&look.header_fades, state.headers.get(i)) {
+                            (Some(part), Some(fades)) => {
+                                Some(part.look(fades, flags, &paint.part.look))
+                            }
+                            _ => {
+                                let moves = look.header_moves.as_ref();
+                                (state.header_ways).look(i, moves, flags, |flags| {
+                                    look.header_at(flags).unwrap_or(paint).part.look.clone()
+                                })
+                            }
                         };
+                        let way = way.map(|look| Fitted {
+                            look,
+                            corners: paint.part.corners,
+                        });
+                        let part = way.as_ref().unwrap_or(&paint.part);
                         let shift = one_right;
                         let drawn = Rectangle {
                             x: section.x + shift,
@@ -3788,13 +3944,16 @@ type CellAt = (usize, usize);
 
 /// The body's own state: the cell the pointer holds pressed, with its row's
 /// key where the rows have keys, the chosen row a Control press fell on,
-/// whose choice its release on that row clears, and what was shown at the
-/// last redraw.
+/// whose choice its release on that row clears, what was shown at the last
+/// redraw, and the cells' changes of look under way.
 struct BodyState {
     pressed: Option<(usize, usize)>,
     pressed_key: Option<u64>,
     toggles: Option<usize>,
     shown: Option<(Option<CellAt>, Option<CellAt>)>,
+    fades: LayerFades,
+    /// The cells [`Self::fades`] are of ([`same_rows`]).
+    of: Option<(usize, u64)>,
 }
 
 impl<Message, Renderer> Body<'_, Message, Renderer> {
@@ -3850,6 +4009,110 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
             .filter(|(row, _)| !is_disabled(&self.shared.disabled, *row))
     }
 
+    /// The pointer's state on `cell` in `state`, an index into [`POINTER`],
+    /// with the pointer over the cell `hovered`.
+    fn pointer_on(&self, state: &BodyState, hovered: Option<CellAt>, cell: CellAt) -> usize {
+        let look = &*self.look;
+        let lit = |from: Option<CellAt>| {
+            from.is_some_and(|from| {
+                if look.lights_cell {
+                    from == cell
+                } else {
+                    !is_disabled(&self.shared.disabled, from.0) && self.mode.joins(from, cell)
+                }
+            })
+        };
+        match (lit(hovered), state.pressed) {
+            (true, None) => 1,
+            // What is held and chosen at its release is at rest.
+            _ if look.selects_at_press == Some(false) => 0,
+            (true, pressed) if lit(pressed) => 2,
+            _ => 0,
+        }
+    }
+
+    /// The pointer's state on the part of row `row` beside its last column,
+    /// which is lit with the row alone.
+    fn pointer_beside(&self, state: &BodyState, hovered: Option<CellAt>, row: usize) -> usize {
+        if !self.look.lights_cell && matches!(self.mode, Mode::One | Mode::Rows(_)) {
+            self.pointer_on(state, hovered, (row, 0))
+        } else {
+            0
+        }
+    }
+
+    /// Whether the part of row `row` beside its last column is drawn chosen:
+    /// with the row alone.
+    fn chosen_beside(&self, row: usize) -> bool {
+        !matches!(self.mode, Mode::Columns(..)) && self.selects((row, 0))
+    }
+
+    /// Whether `cell` is drawn chosen, by its row, or by its column (K1182),
+    /// a disabled row's never (K275 (1)).
+    fn selects(&self, cell: CellAt) -> bool {
+        !is_disabled(&self.shared.disabled, cell.0) && self.mode.selects(self.selected, cell)
+    }
+
+    /// The state `cell` is drawn in and its changes of look, or that of the
+    /// part of its row beside its last column, whose column is
+    /// [`Self::columns`].
+    fn shown_cell(&self, state: &BodyState, hovered: Option<CellAt>, cell: CellAt) -> ShownRow<'_> {
+        let (row, column) = cell;
+        let beside = column >= self.columns;
+        let (chosen, pointer) = if beside {
+            let pointer = self.pointer_beside(state, hovered, row);
+            (self.chosen_beside(row), pointer)
+        } else {
+            (self.selects(cell), self.pointer_on(state, hovered, cell))
+        };
+        let off = is_disabled(&self.shared.disabled, row);
+        let look = if off { &*self.off } else { &*self.look };
+        let always = asked(self.shared.enabled && !off);
+        let flags = row_state(chosen, pointer, always, look.qt);
+        let current =
+            (self.shared.current.get()).filter(|(row, column, _)| (*row, *column) == cell);
+        ShownRow {
+            index: row
+                .saturating_mul(self.columns.saturating_add(1))
+                .saturating_add(column),
+            state: flags | unfocused_flag(self.shared.focused.get()),
+            focus: frame_state(flags, always, current.map(|(_, _, key)| key)),
+            moves: &look.moves,
+        }
+    }
+
+    /// The parts of `cell`, or of the part of its row beside its last
+    /// column, on their way ([`Self::shown_cell`]).
+    fn way(&self, state: &BodyState, hovered: Option<CellAt>, cell: CellAt) -> RowWay {
+        let alternate = self.stripes && cell.0 % 2 == 1;
+        let look = |state: WidgetState| {
+            if state.contains(WidgetState::DISABLED) {
+                &*self.off
+            } else {
+                &*self.look
+            }
+        };
+        state.fades.way(
+            self.shown_cell(state, hovered, cell),
+            |state| {
+                let place = alternate_place(alternate, STATES, place_of(state)?)?;
+                look(state).cells.get(place)
+            },
+            |state| {
+                let place = alternate_place(alternate, FOCUS_STATES, focus_place_of(state)?)?;
+                look(state).focus.get(place)?.as_ref()
+            },
+        )
+    }
+
+    /// What tells these cells from others, where they change their looks by
+    /// more than a step.
+    fn same(&self) -> Option<(usize, u64)> {
+        let (cells, keys) = (self.rows.len(), self.shared.keys.as_deref());
+        (self.look.moves.any() || self.off.moves.any())
+            .then(|| same_rows(cells.saturating_mul(self.columns), keys))
+    }
+
     /// The box of the cell laid out at `cell`: inside its grid lines, the
     /// line at its foot and, where `far` (the line at its far edge is
     /// drawn), that line.
@@ -3877,7 +4140,7 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
             .then(|| Rectangle::new(Point::new(from, last.y), Size::new(to - from, last.height)))
     }
 
-    /// A cell's row's own part (a stripe) and its highlight in `paint` on
+    /// A cell's row's own part (a stripe), `under`, and its highlight on
     /// `inside`, inside the view `clip` and the frame's inside `frame`. With
     /// no grid drawn, under Qt's raster rule (`layout.raster_rule`,
     /// [`crate::scale::qt_raster`]) above scale 1 on the device rows
@@ -3895,7 +4158,7 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
         renderer: &mut Renderer,
         inside: Rectangle,
         (clip, frame): (Rectangle, Rectangle),
-        paint: &RowPaint,
+        (under, highlight): (Option<&Fitted>, &RowLook),
         chosen: Option<Chosen>,
     ) -> bool
     where
@@ -3909,10 +4172,10 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
         } else {
             inside
         };
-        if let Some(under) = &paint.under {
+        if let Some(under) = under {
             under.paint(renderer, laid, clip, frame, look.inner_radius);
         }
-        paint_cell(renderer, laid, clip, frame, look.inner_radius, &paint.look);
+        paint_cell(renderer, laid, clip, frame, look.inner_radius, highlight);
         let cornered = at_a_frames_corner(laid, clip, frame, look.inner_radius);
         if let (Some(chosen), true, Some(view)) = (chosen, edges, clip.intersection(&frame)) {
             let rows = edge_rows(inside, view, scale, |edge, cover| {
@@ -3927,7 +4190,7 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
         cornered
     }
 
-    /// The part of a row beside its last column, `rest`, drawn in `paint`,
+    /// The part of a row beside its last column, `rest`, drawn in `parts`,
     /// its cells' at rest or, in a row the pointer lights whole, its lit
     /// cells' ([`Self::paint_cell_parts`], a selected row's in the state
     /// `chosen`), then the grid's line at its foot, inside the view `clip`
@@ -3937,7 +4200,7 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
         renderer: &mut Renderer,
         rest: Rectangle,
         (clip, frame): (Rectangle, Rectangle),
-        paint: &RowPaint,
+        parts: (Option<&Fitted>, &RowLook),
         chosen: Option<Chosen>,
     ) where
         Renderer: iced_core::Renderer,
@@ -3948,7 +4211,7 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
             height: (rest.height - line).max(0.0),
             ..rest
         };
-        let cornered = self.paint_cell_parts(renderer, inside, (clip, frame), paint, chosen);
+        let cornered = self.paint_cell_parts(renderer, inside, (clip, frame), parts, chosen);
         if let Some(line) = self.grid.foot {
             let foot = Rectangle::new(
                 Point::new(rest.x, rest.y + rest.height - line),
@@ -3976,6 +4239,8 @@ where
             pressed_key: None,
             toggles: None,
             shown: None,
+            fades: LayerFades::default(),
+            of: self.same(),
         })
     }
 
@@ -3995,6 +4260,11 @@ where
                 .and_then(|(r, c)| pressed_among((r, key), keys, count).map(|r| (r, c)));
             state.toggles = state.toggles.and(state.pressed.map(|(r, _)| r));
             state.shown = None;
+            let of = self.same();
+            if of != state.of {
+                state.fades.clear();
+                state.of = of;
+            }
         }
     }
 
@@ -4261,8 +4531,21 @@ where
             }
         }
         let shown = (hovered, state.pressed);
-        if let Event::Window(window::Event::RedrawRequested(_)) = event {
+        if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.shown = Some(shown);
+            if self.look.moves.any() || self.off.moves.any() {
+                let cells: Vec<ShownRow<'_>> = (layout.children().enumerate())
+                    .filter(|(_, row)| row.bounds().intersection(viewport).is_some())
+                    .flat_map(|(r, _)| (0..=self.columns).map(move |c| (r, c)))
+                    .map(|cell| self.shown_cell(state, hovered, cell))
+                    .collect();
+                let rest = unfocused_flag(self.shared.focused.get());
+                if state.fades.frame(rest, &cells, *now) {
+                    shell.request_redraw();
+                }
+            } else {
+                state.fades.clear();
+            }
         } else if state.shown.is_some_and(|last| last != shown) {
             shell.request_redraw();
         }
@@ -4292,22 +4575,6 @@ where
         let hovered = self.cell_at(layout, cursor);
         let view = usize::from(!self.shared.focused.get());
         let current = self.shared.current.get();
-        let lit = |from: Option<CellAt>, cell: CellAt| {
-            from.is_some_and(|from| {
-                if look.lights_cell {
-                    from == cell
-                } else {
-                    !is_disabled(&self.shared.disabled, from.0) && self.mode.joins(from, cell)
-                }
-            })
-        };
-        let pointer_on = |cell: CellAt| match (lit(hovered, cell), state.pressed) {
-            (true, None) => 1,
-            // What is held and chosen at its release is at rest.
-            _ if look.selects_at_press == Some(false) => 0,
-            (true, pressed) if lit(pressed, cell) => 2,
-            _ => 0,
-        };
         let mut children = tree.children.iter();
         for (r, (row, node)) in self.rows.iter().zip(layout.children()).enumerate() {
             let shown = node.bounds().intersection(&clip).is_some();
@@ -4316,11 +4583,8 @@ where
             // (K275 (1)).
             let off = is_disabled(&self.shared.disabled, r);
             let row_look = if off { &*self.off } else { look };
-            // A cell selected by its row, or by its column (K1182).
-            let selects = |c: usize| !off && self.mode.selects(self.selected, (r, c));
-            // The part of the row beside its last column: chosen with the
-            // row alone.
-            let chosen = !matches!(self.mode, Mode::Columns(..)) && selects(0);
+            // The part of the row beside its last column.
+            let chosen = self.chosen_beside(r);
             let cells_look = &row_look.cells;
             let mut cells = row.iter();
             let last = node.children().count().saturating_sub(1);
@@ -4332,12 +4596,12 @@ where
             let mut lines = Vec::new();
             let mut lines_cornered = false;
             for (c, column) in node.children().enumerate() {
-                let chosen = selects(c);
+                let chosen = self.selects((r, c));
                 let content = cells.next().and_then(|cell| Some((cell, children.next()?)));
                 if !shown {
                     continue;
                 }
-                let pointer = pointer_on((r, c));
+                let pointer = self.pointer_on(state, hovered, (r, c));
                 let Some(paint) =
                     cell_index(alternate, chosen, pointer, view).and_then(|i| cells_look.get(i))
                 else {
@@ -4346,18 +4610,22 @@ where
                 let cell = column.bounds();
                 let lined = c != last || look.line_after_last;
                 let inside = self.cell_box(cell, lined);
-                let selected = chosen.then_some(Chosen {
+                let way = self.way(state, hovered, (r, c));
+                let parts = way.parts(paint);
+                // The edge rows are the selected look's as it stands.
+                let selected = (chosen && way.highlight.is_none()).then_some(Chosen {
                     alternate,
                     pointer,
                     view,
                 });
                 let cornered =
-                    self.paint_cell_parts(renderer, inside, (clip, frame), paint, selected);
+                    self.paint_cell_parts(renderer, inside, (clip, frame), parts, selected);
                 let content = content.zip(column.children().next());
                 let focus = current
                     .filter(|(row, at, _)| (*row, *at) == (r, c))
                     .and_then(|(_, _, key)| cell_focus_index(alternate, chosen, pointer, key))
                     .and_then(|i| row_look.focus.get(i)?.as_ref());
+                let focus = way.focus.as_ref().or(focus);
                 let far = self.grid.side.filter(|_| lined).map(|line| {
                     let side = if look.rtl {
                         cell.x
@@ -4436,20 +4704,17 @@ where
                 .filter(|_| shown && look.rows_across)
                 .and_then(|cell| self.rest_of_row(cell.bounds(), frame));
             // It is lit with the row alone too.
-            let pointer = if !look.lights_cell && matches!(self.mode, Mode::One | Mode::Rows(_)) {
-                pointer_on((r, 0))
-            } else {
-                0
-            };
+            let pointer = self.pointer_beside(state, hovered, r);
             let paint =
                 cell_index(alternate, chosen, pointer, view).and_then(|i| cells_look.get(i));
             if let (Some(rest), Some(paint)) = (rest, paint) {
-                let selected = chosen.then_some(Chosen {
+                let way = self.way(state, hovered, (r, self.columns));
+                let selected = (chosen && way.highlight.is_none()).then_some(Chosen {
                     alternate,
                     pointer,
                     view,
                 });
-                self.draw_rest(renderer, rest, (clip, frame), paint, selected);
+                self.draw_rest(renderer, rest, (clip, frame), way.parts(paint), selected);
             }
             if !lines.is_empty() {
                 over_the_parts(renderer, lines_cornered, clip, |renderer| {

@@ -2119,3 +2119,111 @@ fn a_groove_with_no_stated_corners_has_round_ends() -> TestResult {
     );
     Ok(())
 }
+
+/// A slider pressed while its groove fades to the hovered one's red stays on
+/// its way from the enabled groove's white, which the fade mixes at `PRESSED`
+/// without `HOVER`. Read as a state of no enabled slider, the disabled one's
+/// blue is mixed in.
+#[test]
+fn a_press_in_a_fade_keeps_the_enabled_groove() -> TestResult {
+    use native_theme::{Color as Shade, FadeDrawn, FlagFade, Timing, Transition};
+
+    let even = Transition {
+        duration_ms: 100,
+        delay_ms: 0,
+        timing: Timing::Linear,
+    };
+    let fade = FlagFade::new(
+        WidgetState::HOVER,
+        WidgetState::NONE,
+        PartStated::FILL,
+        FadeDrawn::Both,
+        even,
+    );
+    let rule = |states: WidgetState, r, g, b| {
+        let part = PartPatch::new()
+            .fill(Paint::Solid(Shade::rgb(r, g, b)))
+            .fades(Some([fade].into()));
+        SliderRule::new().states(states).track(part)
+    };
+    let patch = ThemePatch::new()
+        .slider(rule(WidgetState::NONE, 1.0, 1.0, 1.0))
+        .slider(rule(WidgetState::HOVER, 1.0, 0.0, 0.0))
+        .slider(rule(WidgetState::DISABLED, 0.0, 0.0, 1.0));
+    let r = native_theme::Theme::preset(Preset::Adwaita)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light().with_motion(MotionPreference::Full));
+    let seen = Rc::new(Cell::new(5.0));
+    let mut timed = Timed::new(framed(slider(&r, 5.0, &seen)?), WIDE)?;
+    let centre = bounds(&timed.window).ok_or("no slider")?.center();
+    let over = mouse::Cursor::Available(centre);
+    let groove = (centre.x as u32 + 70, centre.y as u32);
+    let (white, red) = ([255; 3], [255, 0, 0]);
+    let _ = timed.at(0, mouse::Cursor::Unavailable);
+    assert_between(timed.at(1000, over).px(groove), white, red, 0.0, "hovered");
+    let press = mouse::Event::ButtonPressed(mouse::Button::Left);
+    let _ = timed.window.event(Event::Mouse(press), over);
+    assert_between(timed.at(1050, over).px(groove), white, red, 0.5, "pressed");
+    Ok(())
+}
+
+/// The groove past the value, the filled part, the handle and its dot each go
+/// from white to the red of the hovered one by its transition, 100 ms, and
+/// the dot, 6 wide at rest and 16 hovered, to its size with it. At once, each
+/// is red at the first frame, and the dot at its last size.
+#[test]
+fn the_parts_go_along_their_transitions() -> TestResult {
+    use crate::widgets::text_field::tests::reddened;
+
+    let hover = WidgetState::HOVER;
+    let of = |part: fn(SliderRule, PartPatch) -> SliderRule| {
+        reddened(Preset::Adwaita, hover, |patch, states, red| {
+            patch.slider(part(SliderRule::new().states(states), red))
+        })
+    };
+    let track = of(SliderRule::track);
+    let active_track = of(SliderRule::active_track);
+    let thumb = of(SliderRule::thumb);
+    let dot = reddened(Preset::Adwaita, hover, |patch, states, red| {
+        let size = if states == hover { 16.0 } else { 6.0 };
+        let red = red.min_size([Some(size); 2]);
+        patch.slider(SliderRule::new().states(states).thumb_dot(red))
+    });
+    let (away, white, red) = (mouse::Cursor::Unavailable, [255; 3], [255, 0, 0]);
+    for (r, off, what) in [
+        (&track, 70.0, "the groove"),
+        (&active_track, -70.0, "the filled part"),
+        (&thumb, 0.0, "the handle"),
+        (&dot, 0.0, "the dot"),
+    ] {
+        let seen = Rc::new(Cell::new(5.0));
+        let mut timed = Timed::new(framed(slider(r, 5.0, &seen)?), WIDE)?;
+        let centre = bounds(&timed.window).ok_or("no slider")?.center();
+        let over = mouse::Cursor::Available(centre);
+        let at = ((centre.x + off) as u32, centre.y as u32);
+        for (ms, cursor, share, runs) in [
+            (0, away, 0.0, false),
+            (1000, over, 0.0, true),
+            (1050, over, 0.5, true),
+            (1200, over, 1.0, false),
+        ] {
+            let frame = timed.at(ms, cursor);
+            let what = format!("{what}, {ms}");
+            assert_between(frame.px(at), white, red, share, &what);
+            assert_eq!(frame.redraw, runs, "{what}");
+        }
+    }
+    let seen = Rc::new(Cell::new(5.0));
+    let mut timed = Timed::new(framed(slider(&dot, 5.0, &seen)?), WIDE)?;
+    let centre = bounds(&timed.window).ok_or("no slider")?.center();
+    let over = mouse::Cursor::Available(centre);
+    let (x, y) = (centre.x as u32, centre.y as u32);
+    let _ = timed.at(0, away);
+    let _ = timed.at(1000, over);
+    let half = timed.at(1050, over);
+    let middle = half.px((x, y));
+    assert_eq!(half.px((x + 3, y)), middle, "within 11");
+    assert_ne!(half.px((x + 6, y)), middle, "past 11");
+    assert_eq!(timed.at(1200, over).px((x + 6, y)), red, "within 16");
+    Ok(())
+}

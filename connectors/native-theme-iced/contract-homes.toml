@@ -2816,6 +2816,11 @@ moves = [
   { row = "crate::widgets::ComboBox (arrow)" },
 ]
 
+[homes."combo_box.edit_chevron(PRESSED|FOCUS_VISIBLE).color"]
+moves = [
+  { row = "crate::widgets::ComboBox (arrow)" },
+]
+
 [homes."combo_box.edit_focus.stroke.color"]
 moves = [
   { row = "crate::widgets::ComboBox (ring)", except = ["macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "macos-golden-gate/light", "macos-golden-gate/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
@@ -9532,7 +9537,7 @@ homes = ["combo_box.edit_arrow_button(HOVER).fill", "combo_box.edit_arrow_button
 homes = ["combo_box.edit_arrow_focus.stroke.color"]
 
 [rows."crate::widgets::ComboBox (arrow)"]
-homes = ["combo_box.edit_chevron(DISABLED).color", "combo_box.edit_chevron(HOVER).color", "combo_box.edit_chevron(NONE).color"]
+homes = ["combo_box.edit_chevron(DISABLED).color", "combo_box.edit_chevron(HOVER).color", "combo_box.edit_chevron(NONE).color", "combo_box.edit_chevron(PRESSED|FOCUS_VISIBLE).color"]
 
 [rows."crate::widgets::ComboBox (ring)"]
 homes = ["combo_box.edit_focus.stroke.color"]

@@ -14,7 +14,8 @@ use native_theme::{
 use super::list::{focus_states, frame_room};
 use super::mark::MarkPaint;
 use super::part_rings::{RowRing, view_rings};
-use super::row::{Dim, RowLook, part_opacity, pointed, selection_bar};
+use super::row::{Dim, RowLook, RowMoves, part_opacity, pointed, selection_bar};
+use super::rows::layers::{LayerMoves, focus_place_of, frame_states, place_of, view_states};
 use super::rows::rule::Rule;
 use super::rows::{
     FrameLook, Keys, ListRow, POINTER, RowPaint, RowsLook, RowsView, STATES, VIEW, focus_frame,
@@ -129,10 +130,13 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
             super::rows::row_homes!("sidebar.item", "|DISABLED"),
         )
     };
-    let fades = "sidebar.container(NONE).fades";
+    let motion = (
+        "sidebar.container(NONE).transition",
+        "sidebar.container(NONE).fades",
+    );
     let rtl = r.context.direction == Direction::Rtl;
     let container = |flags| edged(s.container(pointed(flags, qt)), rtl);
-    let frame = FrameLook::of(r, always, frame_homes, fades, container)?;
+    let frame = FrameLook::of(r, always, frame_homes, motion, container)?;
     // The rows keep the room of the line as stated, on every side it has one.
     let rest = s.container(WidgetState::NONE);
     let (inset, _) = frame_room(&rest, "sidebar.container(NONE)")?;
@@ -174,6 +178,35 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
         .zip(focus_homes)
         .map(|(flags, home)| focus_frame(&s.item_focus(at(flags)), home))
         .collect::<Mapped<Vec<_>>>()?;
+    // A pressed row is read without the pointer's flag.
+    let read = |state: WidgetState| {
+        if state.contains(WidgetState::PRESSED) {
+            state.difference(WidgetState::HOVER)
+        } else {
+            state
+        }
+    };
+    let painted = |state| -> Option<&RowPaint> { rows.get(place_of(state)?) };
+    let moves = LayerMoves {
+        under: None,
+        highlight: RowMoves::of(
+            r,
+            ("sidebar.item(NONE).transition", "sidebar.item(NONE).fades"),
+            &view_states(always, qt),
+            |state| s.item(read(state)),
+            |state| Some(painted(state)?.look.clone()),
+        ),
+        focus: RowMoves::of(
+            r,
+            (
+                "sidebar.item_focus(NONE).transition",
+                "sidebar.item_focus(NONE).fades",
+            ),
+            &frame_states(always, qt),
+            |state| s.item_focus(read(state)),
+            |state| focus.get(focus_place_of(state)?)?.clone(),
+        ),
+    };
     let item = s.item(WidgetState::NONE);
     let side = |bit: PartStated, v: f32| if item.stated.contains(bit) { v } else { 0.0 };
     let m = &item.margin;
@@ -209,6 +242,7 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
             inner_radius,
             rows,
             focus,
+            moves,
             content: Padding {
                 top: margin.top + padding.top,
                 right: margin.right + padding.right,

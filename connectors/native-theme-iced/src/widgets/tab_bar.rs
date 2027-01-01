@@ -9,8 +9,8 @@ use iced_core::time::{Duration, Instant};
 use iced_core::widget::operation::Focusable as _;
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
-    Background, Clipboard, Color, Element, Event, Length, Padding, Point, Rectangle, Shell, Size,
-    Theme, Vector, image, keyboard, mouse, overlay, svg, touch, window,
+    Background, Border, Clipboard, Color, Element, Event, Length, Padding, Point, Rectangle, Shell,
+    Size, Theme, Vector, image, keyboard, mouse, overlay, svg, touch, window,
 };
 use iced_widget::button;
 use native_theme::{
@@ -28,7 +28,7 @@ use super::paint_margin::PaintMargin;
 use super::row::{Dim, line_opacity, part_opacity, pointed};
 use super::scroll::{asked, reaches_disabled};
 use super::text_field::{state_mut, state_of};
-use crate::fade::{FadedPart, Fades, MIXED, faded_focus, frame_parts};
+use crate::fade::{FadedPart, Fades, MIXED, PartFade, PartMoves, faded_focus, frame_parts};
 use crate::focus_ring::{
     Focus, RingLook, Stays, UnderlineLook, lines_stay, rings_stay, text_box, weighted,
 };
@@ -177,6 +177,11 @@ pub(crate) struct TabBarLook {
     pub(crate) tabs: Vec<TabLook>,
     /// The tabs' fades, where the theme states them.
     fades: Option<FadedPart>,
+    /// How a tab goes from one state's look to the next's by its transition,
+    /// where the theme states no fades, and how its indicator's line does;
+    /// `None` at once.
+    tab_moves: Option<PartMoves>,
+    line_moves: Option<PartMoves>,
     /// [`Self::tabs`] and [`Self::fades`] of a bar standing alone
     /// ([`TabBar::alone`]) where the theme states no stroke for a tab: each
     /// in the line of `iced_aw`'s own `TabBar` ([`aw_lined`]).
@@ -266,9 +271,55 @@ pub(crate) struct ScrollButtons {
     /// In each state of [`SCROLL_STATES`]: `tab.scroll_button`, and
     /// `tab.scroll_arrow`'s paint and its size where stated.
     pub(crate) states: Vec<(Look, MarkPaint, Option<f32>)>,
+    /// How a button goes from one state's look to the next's; `None` at once.
+    moves: Option<PartMoves>,
+}
+
+impl ScrollButtons {
+    /// A button's look in `state`, one of [`SCROLL_STATES`].
+    fn look(&self, state: WidgetState) -> Option<&Look> {
+        let at = SCROLL_STATES.iter().position(|one| *one == state)?;
+        self.states.get(at).map(|(look, ..)| look)
+    }
 }
 
 impl TabBarLook {
+    /// What a tab draws in `state`, made of the flags of [`tab_states`].
+    fn tab_in(&self, state: WidgetState) -> Option<&TabLook> {
+        let at = |table: [WidgetState; 3]| {
+            (table.iter().rposition(|flags| state.contains(*flags))).unwrap_or_default()
+        };
+        let selected = state.contains(WidgetState::SELECTED);
+        self.tabs.get(index_of(selected, at(POINTER), at(FOCUS))?)
+    }
+
+    /// The indicator line of a tab in `state` on its way there by `fade`,
+    /// one that goes as thick as it was; the state's own where it is there.
+    fn line_in(&self, fade: &PartFade, state: WidgetState) -> Option<IndicatorLook> {
+        let line = |state| self.tab_in(state).and_then(|tab| tab.indicator);
+        let filled = |state| {
+            let fill = line(state).map(|line| Background::Color(line.color));
+            Look::of_style(
+                fill,
+                Border::default(),
+                Arc::from([]),
+                crate::LineAlign::Inside,
+            )
+        };
+        match fade.look(self.line_moves.as_ref(), state, filled) {
+            Some(way) => {
+                let shape = line(state)
+                    .or_else(|| line(state | WidgetState::SELECTED))
+                    .or_else(|| line(WidgetState::HOVER))?;
+                Some(IndicatorLook {
+                    color: way.fill()?,
+                    ..shape
+                })
+            }
+            None => line(state),
+        }
+    }
+
     /// The width of a tab whose label is `label` wide: the label, rounded
     /// up to a whole pixel where `whole_pixels`, inside the padding, at
     /// least the least width where stated.
@@ -405,6 +456,15 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
         )?;
         Ok((states, fades))
     };
+    let flags = || tab_states().into_iter().map(|(flags, _)| flags);
+    let tab_moves = PartMoves::by_transition(r, "tab.tab(NONE).transition", flags(), |state| {
+        t.tab(shown(state))
+    });
+    let line_homes = (
+        "tab.indicator(NONE).transition",
+        "tab.indicator(NONE).fades",
+    );
+    let line_moves = PartMoves::of(r, line_homes, flags(), |state| t.indicator(shown(state)));
     let (tabs, fades) = tabs_of(false)?;
     let lines = tab_states().into_iter().map(|(flags, _)| flags);
     let alone_tabs = if lineless(lines, |state| t.tab(state)) {
@@ -502,7 +562,18 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
                     ))
                 })
                 .collect::<Mapped<Vec<_>>>()?;
-            Some(ScrollButtons { width, states })
+            let homes = (
+                "tab.scroll_button(NONE).transition",
+                "tab.scroll_button(NONE).fades",
+            );
+            let moves = PartMoves::of(r, homes, SCROLL_STATES, |state| {
+                t.scroll_button(shown(state))
+            });
+            Some(ScrollButtons {
+                width,
+                states,
+                moves,
+            })
         }
         _ => None,
     };
@@ -520,6 +591,8 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
         as_high_as_tabs,
         tabs,
         fades,
+        tab_moves,
+        line_moves,
         alone_tabs,
         padding: crate::padding_with_sides(
             &t.tab(WidgetState::NONE),
@@ -748,7 +821,10 @@ fn reveal_start(
 /// bottom the theme states none for ([`Self::page_line`]), and curves out
 /// into the bar at both feet where it states
 /// `tab.active_outward_corner_radius`, the strip keeping that room free at
-/// both ends. A tab is at least `tab.tab(NONE).min_size`, every tab as high
+/// both ends. A tab, its indicator and a scroll button go from one state's
+/// look to the next's each by the fades its part states, else by its
+/// transition; a label is in the next one's colour at once, and so are the
+/// flares. A tab is at least `tab.tab(NONE).min_size`, every tab as high
 /// as the highest, `tab.item_gap` apart. The tabs and the trailing element
 /// stand inside `tab.bar(NONE)`'s line and padding, and the bar's bottom
 /// line is open under a selected tab open to its page (kde-breeze: the
@@ -1067,6 +1143,10 @@ struct State {
     view: Rectangle,
     shown: Option<Shown>,
     fades: Vec<Fades>,
+    /// Each tab's way by its transition and its indicator's.
+    ways: Vec<[PartFade; 2]>,
+    /// The way of the scroll button back and of the one forward.
+    button_ways: [PartFade; 2],
     natural: NaturalWidths,
     mnemonic: Option<(usize, MnemonicEffect)>,
     buttons: Option<[Rectangle; 2]>,
@@ -1334,6 +1414,61 @@ impl<Message, Renderer> TabBar<'_, Message, Renderer> {
             .get(index_of(i == self.selected, pointer, focus)?)
     }
 
+    /// The state, one of [`SCROLL_STATES`], of the scroll button `ahead`
+    /// (else the one back) with the pointer over the button `over`.
+    fn button_state(&self, state: &State, ahead: bool, over: Option<bool>) -> WidgetState {
+        let [rest, hovered, pressed, off] = SCROLL_STATES;
+        if !self.enabled || self.at_the_end(state, ahead) {
+            off
+        } else if state.scrolling == Some(ahead)
+            && (over == Some(ahead) || self.look().gtk_notebook)
+        {
+            // GTK's notebook keeps a held button's pressed look while the
+            // pointer is off it (GN-82b).
+            pressed
+        } else if over == Some(ahead) && state.scrolling.is_none() {
+            hovered
+        } else {
+            rest
+        }
+    }
+
+    /// The frame at `now` of the tabs, their indicators and the scroll
+    /// buttons by their transitions, the pointer over tab `hovered` or the
+    /// scroll button `over`: whether one of them still changes after it.
+    fn frame_ways(
+        &self,
+        state: &mut State,
+        hovered: Option<usize>,
+        over: Option<bool>,
+        now: Instant,
+    ) -> bool {
+        let look = self.look();
+        let mut runs = false;
+        let moves = [look.tab_moves.as_ref(), look.line_moves.as_ref()];
+        if moves.iter().any(Option::is_some) {
+            let mut ways = std::mem::take(&mut state.ways);
+            ways.resize_with(self.labels.len(), Default::default);
+            for (i, ways) in ways.iter_mut().enumerate() {
+                let flags = self.tab_state(state, i, hovered);
+                for (way, moves) in ways.iter_mut().zip(moves) {
+                    runs |= way.frame(moves, flags, now);
+                }
+            }
+            state.ways = ways;
+        } else {
+            state.ways.clear();
+        }
+        let moves = (look.notebook.as_ref()).and_then(|notebook| notebook.moves.as_ref());
+        for ahead in [false, true] {
+            let flags = self.button_state(state, ahead, over);
+            let [back, forward] = &mut state.button_ways;
+            let way = if ahead { forward } else { back };
+            runs |= way.frame(moves, flags, now);
+        }
+        runs
+    }
+
     /// The flags of tab `i` in `state`, with the pointer over tab `hovered`.
     fn tab_state(&self, state: &State, i: usize, hovered: Option<usize>) -> WidgetState {
         let (pointer, focus) = self.tab_indices(state, i, hovered);
@@ -1387,6 +1522,8 @@ where
             view: Rectangle::default(),
             shown: None,
             fades: Vec::new(),
+            ways: Vec::new(),
+            button_ways: Default::default(),
             natural: NaturalWidths::default(),
             mnemonic: None,
             buttons: None,
@@ -1411,6 +1548,14 @@ where
         if let Some(state) = state_mut::<State>(tree) {
             state.pressed = state.pressed.filter(|i| *i < count);
             state.shown = None;
+            // The tabs may stand at other places now: each is in its state
+            // at once.
+            if state.ways.len() != count {
+                state.ways.clear();
+            }
+            if state.fades.len() != count {
+                state.fades.clear();
+            }
         }
     }
 
@@ -1949,6 +2094,9 @@ where
                     shell.request_redraw();
                 }
             }
+            if self.frame_ways(state, hit, at_button, *now) {
+                shell.request_redraw();
+            }
         } else if state.focus != before || state.shown.is_some_and(|last| last != shown) {
             shell.request_redraw();
         }
@@ -2028,14 +2176,19 @@ where
                     }
                 };
                 let drawn = tab.margin.inside(bounds);
-                let layered = match (&look.fades, state.fades.get(i)) {
-                    (Some(part), Some(fades)) => {
-                        let flags = self.tab_state(state, i, hovered);
-                        let faded = part.look(fades, flags, &tab.look);
-                        paint_part_layered(renderer, drawn, &faded, clip)
-                    }
-                    _ => paint_part_layered(renderer, drawn, &tab.look, clip),
+                let flags = self.tab_state(state, i, hovered);
+                let ways = state.ways.get(i);
+                let way = match (&look.fades, state.fades.get(i)) {
+                    (Some(part), Some(fades)) => Some(part.look(fades, flags, &tab.look)),
+                    _ => ways.and_then(|[way, _]| {
+                        way.look(look.tab_moves.as_ref(), flags, |state| {
+                            look.tab_in(state).unwrap_or(tab).look.clone()
+                        })
+                    }),
                 };
+                let shown = way.as_ref().unwrap_or(&tab.look);
+                let layered = paint_part_layered(renderer, drawn, shown, clip);
+                let line = ways.map_or(tab.indicator, |[_, way]| look.line_in(way, flags));
                 let over = |renderer: &mut Renderer| {
                     if let (Some(label), Some(child), Some(placed), Some(content)) = (
                         self.labels.get(i),
@@ -2059,7 +2212,7 @@ where
                             );
                         });
                     }
-                    if let Some(line) = tab.indicator {
+                    if let Some(line) = line {
                         line.draw(renderer, bounds, &clip);
                     }
                 };
@@ -2175,23 +2328,18 @@ where
             // ends goes to the layer before it, under the tabs.
             renderer.with_layer(*viewport, |renderer| {
                 for (ahead, bounds) in [(false, back), (true, forward)] {
-                    let index = if !self.enabled || self.at_the_end(state, ahead) {
-                        3
-                    } else if state.scrolling == Some(ahead)
-                        && (over == Some(ahead) || look.gtk_notebook)
-                    {
-                        // GTK's notebook keeps a held button's pressed look
-                        // while the pointer is off it (GN-82b).
-                        2
-                    } else if over == Some(ahead) && state.scrolling.is_none() {
-                        1
-                    } else {
-                        0
-                    };
-                    let Some((part, paint, size)) = notebook.states.get(index) else {
+                    let flags = self.button_state(state, ahead, over);
+                    let index = SCROLL_STATES.iter().position(|one| *one == flags);
+                    let Some((part, paint, size)) = index.and_then(|at| notebook.states.get(at))
+                    else {
                         continue;
                     };
-                    paint_part(renderer, bounds, part);
+                    let [back, forward] = &state.button_ways;
+                    let way = if ahead { forward } else { back };
+                    let way = way.look(notebook.moves.as_ref(), flags, |state| {
+                        notebook.look(state).unwrap_or(part).clone()
+                    });
+                    paint_part(renderer, bounds, way.as_ref().unwrap_or(part));
                     // Each arrow points to its own end, in both directions.
                     let [left, right] = &self.arrows;
                     let icon = if ahead == look.rtl { left } else { right };
