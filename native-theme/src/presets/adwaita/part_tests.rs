@@ -345,11 +345,9 @@ fn the_statuses_have_a_colour_for_text() {
     }
 }
 
-/// The caret is a bar (GN-34) and a dialog has a close button at its header's end (GN-56,
-/// GN-83.13). Unstated, each toolkit chose.
+/// The caret is a bar (GN-34). Unstated, each toolkit chose.
 #[test]
-fn the_caret_is_a_bar_and_a_dialog_has_a_close_button() {
+fn the_caret_is_a_bar() {
     let theme = at(&ThemeContext::light());
     assert_eq!(theme.caret.shape, Some(CaretShape::Bar));
-    assert_eq!(theme.dialog.close_button, Some(true));
 }

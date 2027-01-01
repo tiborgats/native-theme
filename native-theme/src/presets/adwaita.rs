@@ -6047,9 +6047,6 @@ fn dialog(
     );
     dialog.entrance_scale = Some(DIALOG_ENTRANCE_SCALE);
     dialog.entrance_distance = Some(DIALOG_ENTRANCE_DISTANCE);
-    // `dialog.close_button`: gnome-rows.md GN-56, GN-83.13 (measured): an AdwDialog has one at its
-    // header's end
-    dialog.close_button = Some(true);
     dialog.entrance_transition = Some(transition(DIALOG_ENTRANCE_TRANSITION, motion));
     dialog.exit_transition = Some(transition(DIALOG_EXIT_TRANSITION, motion));
     // `dialog.placement`: gnome-rows.md GN-14 (measured): in the middle of its window

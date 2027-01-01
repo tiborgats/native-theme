@@ -61964,24 +61964,6 @@ value = 20.533333
 source = "measured/gnome-rows.md GN-91.2: 1.4 times the size, 20.533"
 
 [[entry]]
-row = "GNOME E133"
-release = "0.8.4"
-preset = "adwaita"
-scheme = "light"
-at = "dialog.close_button"
-value = true
-source = "measured/gnome-rows.md GN-83.13, GN-56: at the header's end"
-
-[[entry]]
-row = "GNOME E133"
-release = "0.8.4"
-preset = "adwaita"
-scheme = "dark"
-at = "dialog.close_button"
-value = true
-source = "measured/gnome-rows.md GN-83.13, GN-56: at the header's end"
-
-[[entry]]
 row = "GNOME E132"
 release = "0.8.4"
 preset = "adwaita"

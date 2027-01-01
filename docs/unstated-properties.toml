@@ -771,6 +771,12 @@ reason = "an alert has one room round its texts and its buttons, panel.padding, 
 
 [[reason]]
 presets = ["adwaita"]
+properties = ["dialog.close_button"]
+row = "measured/gnome-rows.md GN-56; gnome.md E133"
+reason = "the preset's dialog is an alert, whose only buttons are its answers; the close button is an AdwDialog's"
+
+[[reason]]
+presets = ["adwaita"]
 properties = ["dialog.window_margin"]
 row = "gnome.md 2.44"
 reason = "it grows with the window, from 20 to 120 px above and below: no one number is it"
