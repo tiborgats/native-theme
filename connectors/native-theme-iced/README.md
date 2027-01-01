@@ -314,7 +314,8 @@ let controls: Column<'_, Message> = column![
   laid from the right where the theme's direction is
   right to left. Where the theme states `segmented_control.segment_gap`,
   each segment draws `segmented_control.segment` at its position and
-  state, the neighbours the gap apart (KDE's -1: one shared line), the
+  state (`DISABLED` with `HOVER` for a disabled one under the pointer),
+  the neighbours the gap apart (KDE's -1: one shared line), the
   highlighted ones over the others, at least as wide as high where
   `segment_at_least_square` says so, over the track where one is stated;
   else it is the control `segmented_control` and `segment` style. In both a

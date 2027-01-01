@@ -9,6 +9,7 @@ use crate::paint::{Look, paint_part_at, rounded_or, shadows_of};
 use crate::{LineAlign, Mapped};
 
 /// The layers of `switch.thumb`, off and on, enabled and disabled.
+#[derive(Debug)]
 pub(crate) struct ThumbShadows([[Arc<[ShadowLayer]>; 2]; 2]);
 
 impl ThumbShadows {
