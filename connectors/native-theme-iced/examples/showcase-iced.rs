@@ -113,6 +113,8 @@ use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
+#[path = "showcase-iced/painted_image.rs"]
+mod painted_image;
 #[path = "showcase-iced/submenu_arrow.rs"]
 mod submenu_arrow;
 
@@ -5526,16 +5528,20 @@ struct ChromeIcons {
     /// where stated.
     arrows: [Option<IconData>; 2],
     /// Whether they are an OS icon theme's, drawn in their own colours;
-    /// otherwise a bundled set's, drawn in their label's colour.
+    /// otherwise a set of one colour, drawn in their label's: a bundled
+    /// set's, or the glyphs of SF Symbols and Segoe Fluent, which the system
+    /// draws as pixels ([`painted_image`]).
     system: bool,
 }
 
 /// Load the chrome's icons from `choice`, as `load_all_icons` loads the Icons
 /// page's, each at the size it is drawn at in a window of `scale`
 /// ([`looked_up_at`]): a freedesktop theme's recoloured where they are
-/// symbolic, a freedesktop, SF Symbols or Segoe Fluent icon in the installed
-/// 0.8.0 theme's `colors.window.foreground`; where it is unstated, each in
-/// the colour its loader gives it.
+/// symbolic, in the installed 0.8.0 theme's `colors.window.foreground`; where
+/// it is unstated, each in the colour its loader gives it. An SF Symbol and a
+/// Segoe Fluent glyph are loaded opaque, as their place gives them their
+/// colour ([`recoloured_icon`]), and a translucent one here would fade them
+/// twice.
 fn load_chrome_icons(
     choice: &IconSetChoice,
     r: &native_theme::ResolvedTheme,
@@ -5552,6 +5558,7 @@ fn load_chrome_icons(
         .window
         .foreground
         .map(|c| native_theme::Color::new(c.r, c.g, c.b, c.a));
+    let opaque = fg.map(|c| native_theme::Color { a: 1.0, ..c });
     let freedesktop = |loader: FreedesktopLoader<'_>, size: Option<u32>| {
         let loader = loader
             .scheme_colors(IconColors::from_theme(r))
@@ -5579,8 +5586,8 @@ fn load_chrome_icons(
         IconSet::Freedesktop => freedesktop(FreedesktopLoader::new(role), size),
         IconSet::Material => MaterialLoader::new(role).load(),
         IconSet::Lucide => LucideLoader::new(role).load(),
-        IconSet::SfSymbols => load_sf_symbol(role, size, fg),
-        IconSet::SegoeFluent => load_segoe_glyph(role, size, fg),
+        IconSet::SfSymbols => load_sf_symbol(role, size, opaque),
+        IconSet::SegoeFluent => load_segoe_glyph(role, size, opaque),
         _ => None,
     };
     ChromeIcons {
@@ -5610,15 +5617,12 @@ fn load_chrome_icons(
                 .then_some(arrow.size);
             by_role(role, looked_up_at(size, scale))
         }),
-        system: matches!(
-            set,
-            IconSet::Freedesktop | IconSet::SfSymbols | IconSet::SegoeFluent
-        ),
+        system: set == IconSet::Freedesktop,
     }
 }
 
-/// `icon` at `size`: an OS theme's in its own colours, a bundled set's in
-/// `color`, its label's colour. Where `size` is `None` (a theme that states
+/// `icon` at `size`: an OS theme's in its own colours (`system`), any other
+/// set's in `color`, its label's colour. Where `size` is `None` (a theme that states
 /// none), iced's own: the svg or image's `Length::Shrink`, its own size.
 fn chrome_icon<'a>(
     icon: &IconData,
@@ -5629,8 +5633,9 @@ fn chrome_icon<'a>(
     recoloured_icon(icon, size, (!system).then_some(color))
 }
 
-/// `icon` at `size`, as [`chrome_icon`] draws it: an svg in `recolour`
-/// where given, in its own colours where `None`.
+/// `icon` at `size`, as [`chrome_icon`] draws it: in `recolour` where given,
+/// an image's pixels painted in it ([`painted_image`]), in its own colours
+/// where `None`.
 fn recoloured_icon<'a>(
     icon: &IconData,
     size: Option<f32>,
@@ -5640,8 +5645,11 @@ fn recoloured_icon<'a>(
     match icon {
         IconData::Svg(_) => native_theme_iced::icons::to_svg_handle(icon, recolour)
             .map(|handle| own_colors_icon(handle, size)),
-        IconData::Rgba { .. } => native_theme_iced::icons::to_image_handle(icon)
-            .map(|handle| iced::widget::image(handle).width(side).height(side).into()),
+        IconData::Rgba(_) => {
+            let painted = recolour.and_then(|color| painted_image::painted(icon, color));
+            native_theme_iced::icons::to_image_handle(painted.as_ref().unwrap_or(icon))
+                .map(|handle| iced::widget::image(handle).width(side).height(side).into())
+        }
         _ => None,
     }
 }
@@ -5715,7 +5723,7 @@ fn greys_disabled_tool(r: &native_theme::ResolvedTheme) -> bool {
         && icon.rendering_mode == native_theme::IconRenderingMode::Grayscale
 }
 
-/// The one colour [`icon_button`] draws an OS icon theme's svg icon in on a
+/// The one colour [`icon_button`] draws an OS icon theme's icon in on a
 /// disabled tool button, over every colour of its own, as gpui draws an
 /// `Icon` in its one colour: `toolbar.button_icon(DISABLED).color` where a
 /// rule states it for `DISABLED`, else `toolbar.button_label(DISABLED).color`
@@ -5751,7 +5759,7 @@ fn disabled_tool_tint(r: &native_theme::ResolvedTheme) -> Option<Color> {
 /// (`svg::Style::color`, iced_widget 0.14.2 `src/svg.rs`), which keeps each
 /// pixel's coverage and takes `color` for every colour of its own, and at
 /// `color`'s alpha as its opacity, as the renderers drop the filter's; an
-/// image as [`chrome_icon`] draws it, which takes no colour.
+/// image's pixels painted in it likewise ([`painted_image`]).
 fn tinted_icon<'a>(
     icon: &IconData,
     size: Option<f32>,
@@ -5769,7 +5777,7 @@ fn tinted_icon<'a>(
                 })
                 .into()
         }),
-        _ => recoloured_icon(icon, size, None),
+        _ => recoloured_icon(icon, size, Some(color)),
     }
 }
 
@@ -10278,10 +10286,11 @@ fn drawing_route(
 /// in the label `native_theme_iced::styles::toolbar_button` gives the
 /// button in each status, `checked` or not ([`tool_button_widget`]), so the
 /// route names the rows of the export's `styles::toolbar_button.text_color`
-/// the home moves, or that the icon stands in for the label; where `icon` is an
-/// image, which takes no tint, [`IMAGE_FOR_LABEL`]; where the theme states
-/// the icon's own colour (`icon_stated`, [`tool_icon_stated`]), that the
-/// icon stands in for the label in that colour. `None` for a home that is
+/// the home moves, or that the icon stands in for the label; where `icon` is
+/// an image, painted as it loads ([`tool_icon_colour`]), the rows at rest
+/// alone; where the theme states the icon's own colour (`icon_stated`,
+/// [`tool_icon_stated`]), that the icon stands in for the label in that
+/// colour. `None` for a home that is
 /// no label colour, or that the element or the export does not list.
 fn tool_icon_route(
     element: &ShowcaseElement,
@@ -10307,11 +10316,14 @@ fn tool_icon_route(
     if os_icon {
         return Some(OS_ICON_COLOURS.to_owned());
     }
-    if matches!(icon, IconData::Rgba { .. }) {
-        return Some(IMAGE_FOR_LABEL.to_owned());
-    }
+    let image = matches!(icon, IconData::Rgba(_));
     if icon_stated {
-        return Some(ICON_IN_ITS_OWN_COLOUR.to_owned());
+        let own = if image {
+            IMAGE_IN_ITS_OWN_COLOUR
+        } else {
+            ICON_IN_ITS_OWN_COLOUR
+        };
+        return Some(own.to_owned());
     }
     let export = contract_homes()?;
     let installed = installed.filter(|label| export.combinations.iter().any(|c| c == label));
@@ -10321,10 +10333,17 @@ fn tool_icon_route(
     let label = Drawing::only(
         &["styles::toolbar_button.text_color"],
         if checked { &["(true, "] } else { &["(false, "] },
-        &["Disabled"],
+        if image {
+            &["Disabled", "Hovered", "Pressed"]
+        } else {
+            &["Disabled"]
+        },
     );
     let route = drawing_route(export, home, &label, installed);
     Some(match route.strip_prefix("iced: ") {
+        Some(rows) if image => {
+            format!("tool_icon_colour: the icon, an image, painted in the label's colour: {rows}")
+        }
         Some(rows) => format!("widgets::Button: the icon in the label's colour: {rows}"),
         None if route.starts_with("not drawn here") => ICON_FOR_LABEL.to_owned(),
         None => route,
@@ -10338,13 +10357,24 @@ const ICON_IN_ITS_OWN_COLOUR: &str = "not drawn: the set's icon stands in for th
      drawn in the colour the theme states for the icon, toolbar.button_icon(<state>).color \
      (widgets::Button)";
 
+/// [`ICON_IN_ITS_OWN_COLOUR`] of an icon that is an image, painted once
+/// ([`tool_icon_colour`], [`disabled_tool_icon_colour`]).
+const IMAGE_IN_ITS_OWN_COLOUR: &str = "not drawn: the set's icon, an image, stands in for the \
+     label, painted as it loads in the colour the theme states for the icon, \
+     toolbar.button_icon(<state>).color (painted_image)";
+
 /// The route of a tool button's icon colour home `home` where its button
-/// shows `icon`, an OS icon theme's (`os_icon`) keeping its own colours,
-/// an image or no icon taking no colour ([`untinted_icon_route`]). `None`
+/// shows `icon`, an OS icon theme's (`os_icon`) keeping its own colours and
+/// no icon taking none ([`untinted_icon_route`]); an image in the one colour
+/// it is painted in, `checked` or not ([`tool_icon_colour`]). `None`
 /// for a home that is no icon colour, and for a bundled set's svg, which
 /// the connector's `widgets::Button` draws in each state's colour
 /// ([`tool_button_widget`]) and the export routes.
-fn tool_icon_colour_route(home: &str, icon: Option<&IconData>, os_icon: bool) -> Option<String> {
+fn tool_icon_colour_route(
+    home: &str,
+    icon: Option<&IconData>,
+    (checked, os_icon): (bool, bool),
+) -> Option<String> {
     if !matches!(
         home,
         "toolbar.button_icon(NONE).color"
@@ -10356,33 +10386,44 @@ fn tool_icon_colour_route(home: &str, icon: Option<&IconData>, os_icon: bool) ->
     ) {
         return None;
     }
-    untinted_icon_route(icon, os_icon).map(str::to_owned)
+    let route = match untinted_icon_route(icon, os_icon) {
+        Some(route) => route,
+        None if !matches!(icon, Some(IconData::Rgba(_))) => return None,
+        None => match (home, checked) {
+            ("toolbar.button_icon(NONE).color", false)
+            | ("toolbar.button_icon(CHECKED).color", true) => IMAGE_IN_THE_ICON_COLOUR,
+            _ => {
+                "not reachable: iced draws an image in the one colour it is painted in, in every \
+                 status (tool_icon_colour)"
+            }
+        },
+    };
+    Some(route.to_owned())
 }
+
+/// The route of a tool button's icon colour where its icon is an image of a
+/// set of one colour ([`ChromeIcons::system`]), painted as it loads.
+const IMAGE_IN_THE_ICON_COLOUR: &str = "tool_icon_colour: the icon, an image, painted in it as it \
+     loads (painted_image)";
 
 /// The route of a tool button's icon colour home where its icon takes no
 /// colour as it loads: an OS icon theme's icon (`os_icon`), which keeps its
-/// own; no icon, the set having none for the button; an image. `None` where
-/// `icon` is an svg of a bundled set, which loads in a colour.
+/// own; no icon, the set having none for the button. `None` where `icon` is
+/// a set's of one colour, which loads in a colour.
 fn untinted_icon_route(icon: Option<&IconData>, os_icon: bool) -> Option<&'static str> {
     match icon {
-        _ if os_icon && icon.is_some() => Some(OS_ICON_COLOURS),
         None => Some("not drawn: the button shows its label, the icon set having no icon for it"),
-        Some(IconData::Rgba { .. }) => Some(
-            "not drawn: the icon is an image, which takes no tint (iced_widget 0.14.2 \
-             src/image.rs)",
-        ),
-        Some(_) => None,
+        Some(_) => os_icon.then_some(OS_ICON_COLOURS),
     }
 }
 
 /// The route of the home `home` of Save, the disabled tool button
 /// ([`DISABLED_TOOL`]), or of its icon, as `state` draws it on `installed`
 /// ([`colour_home_route`]): its icon's colour as [`disabled_tool_icon_colour`]
-/// loads it, or the enabled one's in its greys ([`greys_disabled_tool`]); its label colours and the opacity that fades the label, which
-/// the icon takes where it shows and no rule states its disabled colour,
-/// and which the icon stands in for where one does, an image icon taking
-/// none ([`IMAGE_FOR_LABEL`]); the two colours no
-/// iced style reads. `None` for any other home, which the export or
+/// loads it, or the enabled one's in its greys ([`greys_disabled_tool`]); its
+/// label colours and the opacity that fades the label, which the icon takes
+/// where it shows and no rule states its disabled colour, and which the icon
+/// stands in for where one does; the two colours no iced style reads. `None` for any other home, which the export or
 /// [`button_home_route`] routes.
 fn disabled_tool_route(
     state: &State,
@@ -10399,10 +10440,10 @@ fn disabled_tool_route(
         .button_icon(WidgetState::DISABLED)
         .from_state
         .contains(IconStated::COLOR);
-    // An OS icon theme's svg icon drawn in the disabled colour the theme
-    // states ([`disabled_tool_tint`]).
-    let os_tinted =
-        os_icon && matches!(icon, Some(IconData::Svg(_))) && disabled_tool_tint(r).is_some();
+    // An OS icon theme's icon drawn in the disabled colour the theme states
+    // ([`disabled_tool_tint`]).
+    let os_tinted = os_icon && icon.is_some() && disabled_tool_tint(r).is_some();
+    let image = matches!(icon, Some(IconData::Rgba(_)));
     // The icon's picture on the enabled button in its greys
     // ([`greys_disabled_tool`]).
     let greyed = matches!(icon, Some(IconData::Svg(_))) && greys_disabled_tool(r);
@@ -10437,6 +10478,10 @@ fn disabled_tool_route(
              button.disabled_opacity, not by colors.disabled_opacity"
         }
         "toolbar.button_icon(DISABLED).color" if os_tinted => OS_DISABLED_TINT,
+        "toolbar.button_icon(DISABLED).color" if image && !os_icon => {
+            "disabled_tool_icon_colour: the icon, an image, painted in it as it loads, where a \
+             rule states it for DISABLED (painted_image)"
+        }
         // A bundled set's svg: the connector's `widgets::Button` draws it,
         // which the export routes.
         "toolbar.button_icon(DISABLED).color" => untinted_icon_route(icon, os_icon)?,
@@ -10458,12 +10503,17 @@ fn disabled_tool_route(
                  disabled colour a rule states for DISABLED (disabled_tool_tint)"
             } else if os_icon {
                 OS_ICON_COLOURS
-            } else if matches!(icon, Some(IconData::Rgba { .. })) {
-                IMAGE_FOR_LABEL
+            } else if stated && image {
+                IMAGE_IN_ITS_OWN_COLOUR
             } else if stated {
                 "not drawn: the set's icon stands in for the label, drawn in \
                  toolbar.button_icon(DISABLED).color, which a rule states for DISABLED \
                  (widgets::Button)"
+            } else if home == "button.disabled_opacity" && image {
+                "disabled_tool_icon_colour: the icon, an image, painted in the label \
+                 native_theme_iced::styles::toolbar_button gives the button in the Disabled status: the \
+                 label at rest faded by button.disabled_opacity where no rule states \
+                 toolbar.button_label(DISABLED).color, iced's own fade where unstated"
             } else if home == "button.disabled_opacity" {
                 "widgets::Button: the icon in the label \
                  native_theme_iced::styles::toolbar_button gives the button in the Disabled status: the \
@@ -10474,6 +10524,10 @@ fn disabled_tool_route(
                 let button = elements::element(DISABLED_TOOL).unwrap_or(element);
                 let route = colour_home_route(button, home, Shown::of(state), installed)?;
                 return Some(match route.strip_prefix("iced: ") {
+                    Some(rows) if image => format!(
+                        "disabled_tool_icon_colour: the icon, an image, painted in the label's \
+                         colour: {rows}"
+                    ),
                     Some(rows) => {
                         format!("widgets::Button: the icon in the label's colour: {rows}")
                     }
@@ -10504,12 +10558,6 @@ const FLAT_ICON_IN_ITS_OWN_COLOUR: &str = "not drawn: the set's icon stands in f
      loaded in the colour the theme states for the icon, button.icon(<state>;variant=Flat).color \
      (icon_colour)";
 
-/// The route of a button's label colour where it shows the set's icon in
-/// the label's place and that icon is an image, which [`recoloured_icon`]
-/// draws in its own colours, whatever colour the theme states.
-const IMAGE_FOR_LABEL: &str = "not drawn: the set's icon, an image, stands in for the label and \
-     takes no tint (recoloured_icon; iced_widget 0.14.2 src/image.rs)";
-
 /// Whether `home` is a label colour of the plain button's that a flat
 /// button's route maps onto its flat variant's ([`ghost_route`]).
 fn flat_label_home(home: &str) -> bool {
@@ -10522,30 +10570,14 @@ fn flat_label_home(home: &str) -> bool {
     )
 }
 
-/// [`ghost_route`] of a flat button that shows `icon` in its label's place,
-/// or its label where `None`, an OS icon theme's (`os_icon`) keeping its own
-/// colours: a label colour home of a bundled set's image icon is
-/// [`IMAGE_FOR_LABEL`], as no tint reaches it.
-fn flat_route(
-    r: &native_theme::ResolvedTheme,
-    home: &str,
-    selected: bool,
-    (icon, os_icon): (Option<&IconData>, bool),
-) -> String {
-    if !os_icon && flat_label_home(home) && matches!(icon, Some(IconData::Rgba { .. })) {
-        return IMAGE_FOR_LABEL.to_owned();
-    }
-    ghost_route(r, home, selected, icon.is_some(), os_icon)
-}
-
 /// The route of a flat button's colour where its icon is an OS icon
 /// theme's, which keeps the colours its loader gives it.
 const OS_ICON_COLOURS: &str = "not drawn: an OS icon theme's icon keeps the colours it loads in";
 
-/// The route of the disabled colour an OS icon theme's svg icon on Save, the
+/// The route of the disabled colour an OS icon theme's icon on Save, the
 /// disabled tool button, is drawn in ([`disabled_tool_tint`]).
 const OS_DISABLED_TINT: &str = "disabled_tool_tint: the OS icon theme's icon drawn in one colour \
-     over its own by iced's colour filter (svg::Style::color), \
+     over its own, an svg by iced's colour filter (svg::Style::color), an image painted in it, \
      toolbar.button_icon(DISABLED).color where a rule states it for DISABLED, else \
      toolbar.button_label(DISABLED).color where a rule states it (icon_button)";
 
@@ -11091,7 +11123,7 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
         return Some(copy_route(r, home));
     }
     if colour && flat {
-        return Some(flat_route(r, home, selected, (icon, os_icon)));
+        return Some(ghost_route(r, home, selected, icon.is_some(), os_icon));
     }
     let rest_tool = r.toolbar.button(WidgetState::NONE);
     if let Some(side) = home.strip_prefix("button.body(NONE).padding.") {
@@ -11316,17 +11348,6 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
             if flat && own_icon.is_none() =>
         {
             no_icon.as_str()
-        }
-        "button.icon(NONE; variant=Flat).color"
-        | "button.icon(CHECKED; variant=Flat).color"
-        | "button.icon(HOVER|CHECKED; variant=Flat).color"
-        | "button.icon(PRESSED|CHECKED; variant=Flat).color"
-        | "button.icon(HOVER; variant=Flat).color"
-        | "button.icon(PRESSED; variant=Flat).color"
-            if flat && matches!(own_icon, Some(IconData::Rgba { .. })) =>
-        {
-            "not drawn: the icon is an image, which takes no tint (iced_widget 0.14.2 \
-             src/image.rs)"
         }
         "button.icon(HOVER|CHECKED; variant=Flat).color"
         | "button.icon(PRESSED|CHECKED; variant=Flat).color"
@@ -13990,7 +14011,7 @@ fn iced_route(state: &State, element: &ShowcaseElement, home: &str) -> String {
         && let Some(line) = tool_icon_colour_route(
             home,
             ghost_icon(state, button_id),
-            state.chrome_icons.system,
+            (checked, state.chrome_icons.system),
         )
     {
         return line;
@@ -28670,19 +28691,83 @@ mod tests {
     }
 
     // -----------------------------------------------------------------------
-    // a_raster_icon_in_the_labels_place_takes_no_tint
+    // a_raster_icon_is_painted_in_its_places_colour
     // -----------------------------------------------------------------------
 
-    /// A tool button's or a flat button's label colour home, where an image
-    /// icon stands in for the label, routes to [`IMAGE_FOR_LABEL`]: an image
-    /// takes no tint ([`recoloured_icon`]), so neither the label nor a stated
-    /// icon colour reaches it; a symbolic (svg) icon keeps its routes, and an
-    /// OS icon theme's keeps [`OS_ICON_COLOURS`]. So do the label homes of
-    /// Save, the disabled tool button ([`disabled_tool_route`]). Over
-    /// kde-breeze light.
+    /// An icon made of pixels, as an SF Symbol and a Segoe Fluent glyph are,
+    /// takes one colour at its own coverage, the colour's alpha in it: half
+    /// covered pixels stay half covered. An svg is no image. Painted over its
+    /// coverage the icon would be a filled square; faded by nothing, a
+    /// translucent label's would stand out from it.
     #[test]
-    fn a_raster_icon_in_the_labels_place_takes_no_tint() {
-        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    fn a_painted_image_keeps_its_coverage() {
+        let pixels = vec![9, 9, 9, 255, 9, 9, 9, 128, 200, 9, 9, 0];
+        let image = IconData::rgba(3, 1, pixels);
+        let painted = |alpha| {
+            let colour = Color::from_rgba8(0x13, 0x57, 0x9b, alpha);
+            image
+                .as_ref()
+                .and_then(|image| painted_image::painted(image, colour))
+                .map(|icon| icon.bytes().to_vec())
+        };
+        let want = |covers: [u8; 3]| {
+            Some(
+                covers
+                    .into_iter()
+                    .flat_map(|cover| [0x13, 0x57, 0x9b, cover])
+                    .collect::<Vec<u8>>(),
+            )
+        };
+        assert_eq!(painted(1.0), want([255, 128, 0]));
+        assert_eq!(painted(0.5), want([128, 64, 0]));
+        let svg = IconData::Svg(Cow::Borrowed(b"<svg/>".as_slice()));
+        assert!(painted_image::painted(&svg, Color::BLACK).is_none());
+    }
+
+    /// An image icon of a set of one colour is drawn in its place's colour:
+    /// on the Basic page a black folder in the window's text, and Copy's in
+    /// the tool button's icon colour, #13579b stated at each. iced's image
+    /// widget would show them black, unreadable on a dark theme.
+    #[test]
+    fn an_image_icon_is_drawn_in_its_places_colour() -> Result<(), String> {
+        let mark = native_theme::Color::from_srgb8(0x13, 0x57, 0x9b, 0xff);
+        let black = IconData::rgba(24, 24, [0, 0, 0, 255].repeat(24 * 24))
+            .ok_or("a 24x24 RGBA image is not built")?;
+        let mut state = page_state("kde-breeze", Tab::Basic);
+        let theirs = themes(&state);
+        let colour = home_toml("toolbar.button_icon(NONE).color", "#13579b")?;
+        patched(&mut state, &theirs, &colour)?;
+        splice_next(&mut state, |r| {
+            r.colors.window.foreground = Some(mark);
+        });
+        state.chrome_icons.system = false;
+        state.chrome_icons.copy = Some(black.clone());
+        state.chrome_icons.folders = std::array::from_fn(|_| Some(black.clone()));
+        let (image, rects, scale) =
+            frame_of(&state, view(&state), Size::new(WINDOW_SIZE.0, 2000.0));
+        for id in ["basic.icons.large", "basic.icons.copy.icon"] {
+            let icon = rects.get(id).ok_or_else(|| format!("{id} is not drawn"))?;
+            let (inked, of) = inked_in(&image, *icon, scale, mark);
+            if inked * 2 < of {
+                return Err(format!(
+                    "{inked} of {id}'s {of} pixels are #13579b, not half"
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// The colour homes of a tool button whose image icon stands in for its
+    /// label are routed as the icon is painted, once as it loads: the label's
+    /// own on the rows at rest alone, or not drawn where the theme states the
+    /// icon's colour ([`IMAGE_IN_ITS_OWN_COLOUR`]); the icon's for the state
+    /// it loads in and no other. An OS icon theme's keeps
+    /// [`OS_ICON_COLOURS`], a symbolic (svg) icon its routes. So do the
+    /// homes of Save, the disabled tool button ([`disabled_tool_route`]).
+    /// Over kde-breeze light, and Save under adwaita as well, which greys no
+    /// icon.
+    #[test]
+    fn a_raster_icon_is_painted_in_its_places_colour() {
         let image = IconData::rgba(1, 1, vec![0, 0, 0, 255]);
         let Some(image) = image else {
             panic!("a 1x1 RGBA image is not built");
@@ -28691,18 +28776,54 @@ mod tests {
         let Some(copy) = elements::element("basic.icons.copy") else {
             panic!("basic.icons.copy is not listed");
         };
-        for stated in [false, true] {
-            assert_eq!(
-                tool_icon_route(
-                    copy,
-                    ("toolbar.button_label(HOVER).color", &image),
-                    (false, false),
-                    (stated, None),
-                )
-                .as_deref(),
-                Some(IMAGE_FOR_LABEL),
-                "a tool button's image icon, the icon colour stated: {stated}"
+        let label = |home: &str, os_icon: bool, stated: bool| {
+            tool_icon_route(copy, (home, &image), (false, os_icon), (stated, None))
+                .unwrap_or_default()
+        };
+        let rest = label("toolbar.button_label(NONE).color", false, false);
+        assert!(
+            rest.starts_with("tool_icon_colour: ") && !rest.contains("Hovered"),
+            "the label at rest: {rest}"
+        );
+        assert_eq!(
+            label("toolbar.button_label(HOVER).color", false, false),
+            ICON_FOR_LABEL
+        );
+        assert_eq!(
+            label("toolbar.button_label(NONE).color", false, true),
+            IMAGE_IN_ITS_OWN_COLOUR
+        );
+        assert_eq!(
+            label("toolbar.button_label(NONE).color", true, false),
+            OS_ICON_COLOURS
+        );
+        for checked in [false, true] {
+            let own = |home: &str| {
+                tool_icon_colour_route(home, Some(&image), (checked, false)).unwrap_or_default()
+            };
+            for (home, loads) in [
+                ("toolbar.button_icon(NONE).color", !checked),
+                ("toolbar.button_icon(CHECKED).color", checked),
+                ("toolbar.button_icon(HOVER).color", false),
+            ] {
+                let route = own(home);
+                assert_eq!(
+                    route == IMAGE_IN_THE_ICON_COLOUR,
+                    loads,
+                    "{home}, checked: {checked}: {route}"
+                );
+                assert_eq!(
+                    route.starts_with("not reachable"),
+                    !loads,
+                    "{home}, checked: {checked}: {route}"
+                );
+            }
+            let svg = tool_icon_colour_route(
+                "toolbar.button_icon(NONE).color",
+                Some(&symbolic),
+                (checked, false),
             );
+            assert_eq!(svg, None, "the export routes a bundled set's svg");
         }
         assert_eq!(
             tool_icon_route(
@@ -28714,46 +28835,29 @@ mod tests {
             .as_deref(),
             Some(ICON_IN_ITS_OWN_COLOUR)
         );
-        for home in [
-            "button.label(NONE).color",
-            "button.label(HOVER).color",
-            "button.label(PRESSED).color",
-            "button.label(CHECKED).color",
-        ] {
-            for selected in [false, true] {
-                assert_eq!(
-                    flat_route(&r, home, selected, (Some(&image), false)),
-                    IMAGE_FOR_LABEL,
-                    "a flat button's image icon, {home}, selected: {selected}"
-                );
-                assert_eq!(
-                    flat_route(&r, home, selected, (Some(&symbolic), false)),
-                    ghost_route(&r, home, selected, true, false),
-                    "a flat button's symbolic icon, {home}, selected: {selected}"
-                );
-            }
-        }
-        assert_eq!(
-            flat_route(&r, "button.label(NONE).color", false, (Some(&image), true)),
-            OS_ICON_COLOURS
-        );
         let save = elements::element(DISABLED_TOOL);
         assert!(save.is_some(), "{DISABLED_TOOL} is not listed");
         let Some(save) = save else { return };
-        let mut state = loaded("kde-breeze", false);
-        state.chrome_icons.system = false;
-        for (icon, image_icon) in [(&image, true), (&symbolic, false)] {
-            state.chrome_icons.save = Some(icon.clone());
+        for preset in ["kde-breeze", "adwaita"] {
+            let mut state = loaded(preset, false);
+            state.chrome_icons.system = false;
+            state.chrome_icons.save = Some(image.clone());
+            let route =
+                |home: &str| disabled_tool_route(&state, save, home, None).unwrap_or_default();
+            let own = route("toolbar.button_icon(DISABLED).color");
+            assert!(
+                own.starts_with("disabled_tool_icon_colour: "),
+                "{preset}: Save's image icon: {own}"
+            );
             for home in [
                 "toolbar.button_label(NONE).color",
                 "toolbar.button_label(DISABLED).color",
                 "button.disabled_opacity",
             ] {
-                let route = disabled_tool_route(&state, save, home, None);
-                assert_eq!(
-                    route.as_deref() == Some(IMAGE_FOR_LABEL),
-                    image_icon,
-                    "Save's icon, an image: {image_icon}, {home}: {route:?}"
+                let route = route(home);
+                assert!(
+                    !route.is_empty() && !route.contains("widgets::Button"),
+                    "{preset}: Save's image icon, {home}: {route}"
                 );
             }
         }
