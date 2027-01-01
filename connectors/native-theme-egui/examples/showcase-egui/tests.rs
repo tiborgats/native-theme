@@ -771,10 +771,12 @@ fn the_column_count_holds_the_segmented_control() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
-/// The Basic page under the presets that hold 0.8.2's values, windows-11 and macos-tahoe, laid
-/// as 0.8.2 laid it where the theme states no home of its own for a size: a toolbar icon button
-/// its icon in the push button's padding with no line, a check box row and a radio button row no
-/// higher than the indicator or the label's line, the table's header a row where it states no
+/// The Basic page under windows-11 and macos-tahoe, laid by each size's own home and, where the
+/// theme states none, by its second one: a toolbar icon button its icon in the toolbar button's
+/// padding, or the push button's where the toolbar states none (macos-tahoe), with no line, at
+/// least `toolbar.button(NONE).min_size` (windows-11: 36 high); a check box row and a radio
+/// button row no higher than the indicator, the label's line or the container's stated height
+/// (windows-11: 32); the table's header a row where it states no
 /// height, and the grid a separator's line in `list.grid_color` under the header and between the
 /// columns, in the header and in the rows.
 #[test]
@@ -789,15 +791,20 @@ fn the_windows_and_macos_presets_keep_their_second_homes() -> Result<(), String>
         let r = r.ok_or_else(|| format!("{preset} is not installed"))?;
         let size = |id: &str| place_of(&harness, id).size();
         let icon = r.toolbar.button_icon(NtState::NONE).size;
-        let [top, _, _, left] = native_theme_egui::padding_of(&r.button.body(NtState::NONE));
-        let top = top.ok_or("no push button padding above")?;
-        let left = left.ok_or("no push button padding at the side")?;
+        let tool = r.toolbar.button(NtState::NONE);
+        let padded = [&tool, &r.button.body(NtState::NONE)].map(native_theme_egui::padding_of);
+        let stated = padded.iter().find(|p| p.iter().any(Option::is_some));
+        let Some([Some(top), _, _, Some(left)]) = stated else {
+            return Err(format!("{preset}: no button padding above and at the side"));
+        };
+        let [least_x, least_y] = tool.min_size.map(Option::unwrap_or_default);
         for id in ["basic.icons.copy", "basic.icons.edit", "basic.icons.save"] {
             // a set the build bundles, or the buttons show their labels
             if !cfg!(feature = "material-icons") {
                 continue;
             }
             let want = egui::vec2(icon + 2.0 * left, icon + 2.0 * top);
+            let want = want.max(egui::vec2(least_x, least_y));
             if (size(id) - want).length() > 0.1 {
                 wrong.push(format!(
                     "{preset}: {id} {:?} in place of {want:?}",
@@ -805,18 +812,24 @@ fn the_windows_and_macos_presets_keep_their_second_homes() -> Result<(), String>
                 ));
             }
         }
-        for (id, indicator) in [
+        for (id, indicator, container) in [
             (
                 "basic.checkboxes.checked",
                 r.checkbox.indicator(NtState::NONE),
+                r.checkbox.container(NtState::NONE),
             ),
-            ("basic.radios.option_a", r.radio.indicator(NtState::NONE)),
+            (
+                "basic.radios.option_a",
+                r.radio.indicator(NtState::NONE),
+                r.radio.container(NtState::NONE),
+            ),
         ] {
             let label = size(&format!("{id}.label")).y;
             let least = indicator.min_size[1].ok_or("no stated indicator")?;
-            if (size(id).y - label.max(least)).abs() > 0.1 {
+            let row = container.min_size[1].unwrap_or_default();
+            if (size(id).y - label.max(least).max(row)).abs() > 0.1 {
                 wrong.push(format!(
-                    "{preset}: {id} {} high, its label {label}, its indicator {least}",
+                    "{preset}: {id} {} high, its label {label}, its indicator {least}, its row {row}",
                     size(id).y
                 ));
             }
@@ -1422,10 +1435,11 @@ fn a_press_on_the_side_bars_scroll_bar_focuses_it() -> Result<(), String> {
 /// kde-breeze, which states a tool button margin, its frame 32 high round the 22 px icon, its box
 /// 34 (kde-more.md K149), centred in the row, not stretched to it (K266), 8 below the row's top
 /// and 8 above its bottom, the 7 the box leaves and the margin's 1; under windows-11,
-/// material-3 and macos-monterey, which state none, its own height, the icon, the push button's
-/// stated padding above and the scope's resting border at each side, as egui frames a button, centred in the
-/// row, the odd point below as under kde-breeze (K266; the same rule as gpui's tool bar now
-/// centres by, for every preset until 0.8.4 measures the other platforms), not the row's height.
+/// material-3 and macos-monterey its own height, the icon, the tool button's stated padding
+/// above, or the push button's where the tool bar states none, and the scope's resting border at
+/// each side, as egui frames a button, at least `toolbar.button(NONE).min_size`'s where stated
+/// (`demo::tool_least_size`: windows-11's 36, macos-monterey's 22), centred in the
+/// row, not the row's height.
 #[test]
 fn a_showcase_toolbar_button_keeps_its_tool_margins_height() -> Result<(), String> {
     use native_theme_egui::{Role, RoleVariant};
@@ -1437,10 +1451,14 @@ fn a_showcase_toolbar_button_keeps_its_tool_margins_height() -> Result<(), Strin
             .resolved(egui::Theme::Light)
             .ok_or("no 0.8.0 theme installed")?;
         let size = crate::demo::tool_icon_size(Some(r)).ok_or("no toolbar icon size")?;
+        let tool = r.toolbar.button(native_theme::WidgetState::NONE);
         let body = r.button.body(native_theme::WidgetState::NONE);
-        let [Some(padding), ..] = native_theme_egui::padding_of(&body) else {
-            return Err(format!("{preset} states no push button padding above"));
+        let padded = [&tool, &body].map(native_theme_egui::padding_of);
+        let Some([Some(padding), ..]) = padded.iter().find(|p| p.iter().any(Option::is_some))
+        else {
+            return Err(format!("{preset} states no button padding above"));
         };
+        let least = tool.min_size[1].unwrap_or_default();
         let sized = egui::load::SizedTexture::new(egui::TextureId::User(3), [size, size]);
         let icon = || egui::Image::from_texture(sized);
         let ctx = egui::Context::default();
@@ -1459,6 +1477,7 @@ fn a_showcase_toolbar_button_keeps_its_tool_margins_height() -> Result<(), Strin
                     crate::demo::scoped(&mut reg, ui, Role::Toolbar, variant, "bar", |ui| {
                         let border = ui.visuals().widgets.inactive.bg_stroke.width;
                         framed = size + 2.0 * (padding.round() + (-border).round() + border);
+                        framed = framed.max(least);
                         ui.spacing_mut().interact_size.y = row;
                         let bar = ui.horizontal(|ui| {
                             let own = in_tool_margin(ui, |ui| {
@@ -1467,7 +1486,8 @@ fn a_showcase_toolbar_button_keeps_its_tool_margins_height() -> Result<(), Strin
                                 } else {
                                     crate::demo::disabled_toolbar_button(ui, Some(r));
                                 }
-                                ui.add(egui::Button::new(icon()).frame_when_inactive(false))
+                                let button = egui::Button::new(icon()).frame_when_inactive(false);
+                                ui.add(crate::demo::tool_least_size(button, Some(r)))
                             });
                             let tool = ui.add(Button::new(icon()).kind(ButtonKind::Tool));
                             (own.rect, tool.rect)
