@@ -388,6 +388,92 @@ fn windowss_wheel_chooses_while_the_box_has_the_focus(base: &mut TestAppContext)
     }
 }
 
+/// E61, E122: in a page that scrolls, the wheel over the box, plain or
+/// editable, chooses while it has the focus, and with its list open does
+/// nothing, over the list neither past its end; the page scrolls under a box
+/// without the focus alone.
+#[gpui::test]
+fn windowss_wheel_scrolls_nothing_outside(base: &mut TestAppContext) {
+    use gpui::StatefulInteractiveElement as _;
+    /// The place of the wheel, and whether the box has the focus and its list
+    /// is open.
+    const CASES: [(&str, bool, bool); 4] = [
+        ("box", false, false),
+        ("box", true, false),
+        ("box", true, true),
+        ("native-drop-row-0-2", true, true),
+    ];
+    for (editable, (over, has_focus, open)) in [false, true]
+        .into_iter()
+        .flat_map(|e| CASES.map(|c| (e, c)))
+    {
+        let mut base = base.clone();
+        let page = gpui::ScrollHandle::new();
+        let held: Rc<RefCell<Option<State>>> = Rc::default();
+        let (tracked, kept) = (page.clone(), held.clone());
+        let cx = window_with_resolved(
+            &mut base,
+            Preset::KdeBreeze,
+            ThemeContext::light(),
+            winui,
+            Box::new(move |window, cx| {
+                let state = window.use_keyed_state("state", cx, |window, cx| {
+                    let rows = NAMES.map(|title| Item {
+                        title: title.into(),
+                        off: false,
+                    });
+                    let chosen = vec![IndexPath::default().row(4)];
+                    DropDownState::new(SearchableVec::new(rows.to_vec()), chosen, window, cx)
+                });
+                let input = window.use_keyed_state("input", cx, |window, cx| {
+                    gpui_component::input::InputState::new(window, cx).default_value("Elementary")
+                });
+                *kept.borrow_mut() = Some(state.clone());
+                let dd = if editable {
+                    EditableDropDown::new(&state, &input)
+                        .id("box")
+                        .into_any_element()
+                } else {
+                    DropDown::new(&state).id("box").into_any_element()
+                };
+                div()
+                    .id("page")
+                    .size_full()
+                    .overflow_y_scroll()
+                    .track_scroll(&tracked)
+                    .child(div().h(px(5000.)).child(div().w(px(190.)).child(dd)))
+                    .into_any_element()
+            }),
+        );
+        settle(cx);
+        let state = held.borrow().clone().expect("drawn");
+        if has_focus {
+            cx.update(|window, cx| state.focus_handle(cx).focus(window, cx));
+            settle(cx);
+        }
+        if open {
+            press(cx, "f4");
+        }
+        let at = centre(bounds(cx, over));
+        for _ in 0..4 {
+            cx.simulate_event(gpui::ScrollEvent {
+                position: at,
+                delta: gpui::ScrollDelta::Lines(point(0., -3.)),
+                modifiers: Modifiers::default(),
+                touch_phase: gpui::TouchPhase::Moved,
+                source: gpui::ScrollSource::Pointer,
+            });
+            settle(cx);
+        }
+        let case = format!("editable {editable}, over {over}, open {open}");
+        let chosen = cx.update(|_, cx| state.read(cx).selected_index().map(|ix| ix.row));
+        let steps = if has_focus && !open { 4 } else { 0 };
+        assert_eq!(chosen, Some(4 + steps), "{case}");
+        let scrolled = page.offset().y < px(0.);
+        assert_eq!(scrolled, !has_focus, "{case}: the page");
+    }
+}
+
 /// E60: the pointer lights the row it is on and leaves the current one, which
 /// Enter takes; the click takes its own.
 #[gpui::test]

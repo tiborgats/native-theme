@@ -1141,10 +1141,14 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             .is_some_and(|item| item.title().to_lowercase().starts_with(text))
     }
 
-    /// The wheel turned over WinUI 3's focused closed box: a notch down
-    /// chooses the next enabled row, one up the row before (windows.md E61),
-    /// the parts of a notch adding up as a number field's.
+    /// The wheel turned over WinUI 3's focused box, plain or editable: closed,
+    /// a notch down chooses the next enabled row, one up the row before
+    /// (windows.md E61, E122), the parts of a notch adding up as a number
+    /// field's; open, or of a multiple choice, it does nothing.
     fn wheel(&mut self, event: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.open || self.multiple {
+            return;
+        }
         let whole = super::number_field::whole_notches(&mut self.wheel, event);
         for _ in 0..whole.unsigned_abs() {
             self.step(whole < 0, window, cx);
@@ -2915,7 +2919,8 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
         let room = theme.and_then(|r| RowsRoom::of(r, false, rtl));
         let width =
             room.and_then(|room| DropDownState::sized(&state, room, placeholder, window, cx));
-        let turned = winui && focused && !open && !multiple;
+        // The open list has the focus in the box's stead.
+        let turned = winui && (open || focused && !multiple);
         div()
             .relative()
             .when_some(width, |d, width| d.w(width))
@@ -2986,7 +2991,8 @@ fn wheel_steps<D: SearchableListDelegate>(
 ///   which has no such control, or unstated, every key is the text's. On the
 ///   open list, as [`DropDown`]'s. Where it is WinUI 3's (windows.md E58,
 ///   E60, E104, E106) Up, Down, with Alt or without, and F4 open the list,
-///   and the arrow does at the release; the text keeps the focus, and what is
+///   and the arrow does at the release; the wheel over it, while it has the
+///   focus, chooses as a [`DropDown`]'s (E122); the text keeps the focus, and what is
 ///   typed in it is completed to the first row that begins so, what follows
 ///   the caret selected, and what is taken out of it is not (E123); on the
 ///   open list Up, Down and the page keys write the row they move to into the
@@ -3289,6 +3295,9 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
             .when_some(width, |d, width| d.w(width))
             .refine_style(&style)
             .child(trigger)
+            .when(winui && (open || focused), |d| {
+                d.child(wheel_steps(state.clone()).absolute().inset_0())
+            })
             .children(panel)
     }
 }
