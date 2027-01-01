@@ -332,7 +332,7 @@ unstated (a scheme colour the reader could not read), with nothing in their plac
 
 Single-line controls (`button`, `input`, `select`, `combobox`, `menu_item`,
 `list_item`) take the theme's stated height at `text_scale <= 1.0` and grow
-around scaled text when `text_scale > 1.0`. A button's, a field's and a combo
+around scaled text when `text_scale > 1.0`, a button at every scale. A button's, a field's and a combo
 box's is a least height: where the theme states the text's line, the vertical
 padding and the stroke, and they come to more, that sum is the height (KDE's
 field, 28 at least, is 32 at its 10 pt font). A text is laid at the line its

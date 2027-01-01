@@ -165,10 +165,9 @@ pub(crate) struct ButtonFrame {
     pub(crate) line_height: f32,
     /// The label's stated line height ([`line_height_of`]).
     pub(crate) line: Option<f32>,
-    pub(crate) text_scale: f32,
     /// The least width, `None` where the theme states none.
     pub(crate) min_width: Option<f32>,
-    /// The stated height, `None` where the theme states none.
+    /// The least height, `None` where the theme states none.
     pub(crate) min_height: Option<f32>,
     pub(crate) padding: [Option<f32>; 4],
     pub(crate) radius: f32,
@@ -180,8 +179,10 @@ pub(crate) struct ButtonFrame {
     pub(crate) margin: [Option<f32>; 4],
 }
 
-/// [`crate::geometry::button`] of `b`. Where the theme states no height
-/// but states a vertical padding side, the height is automatic, so layout
+/// [`crate::geometry::button`] of `b`. A stated height is the button's
+/// least (`PartStyle::min_size`), as `widgets::Button` and the other
+/// connectors draw it. Where the theme states one or a vertical padding
+/// side, the height is automatic, so layout
 /// grows the button around its label's line, that padding and its border:
 /// upstream fixes a `Size::Medium` Button's height (`h_8`, button/button.rs,
 /// `RenderOnce for Button`) and pads it at the sides alone (`px_2p5`), so a
@@ -189,16 +190,12 @@ pub(crate) struct ButtonFrame {
 /// drawn. The margin lies round the frame, so the button's box is the frame
 /// and the margin.
 pub(crate) fn button_from(b: &ButtonFrame) -> StyleRefinement {
-    let r = height_rule(
-        line_height_of(StyleRefinement::default(), b.line, b.line_height),
-        b.min_height,
-        b.text_scale,
-    );
+    let r = line_height_of(StyleRefinement::default(), b.line, b.line_height);
     let [top, _, bottom, _] = b.padding;
-    let r = if b.min_height.is_none() && (top.is_some() || bottom.is_some()) {
-        r.h_auto()
-    } else {
-        r
+    let r = match b.min_height {
+        Some(h) => r.min_h(px(h)).h_auto(),
+        None if top.is_some() || bottom.is_some() => r.h_auto(),
+        None => r,
     };
     let r = match b.min_width {
         Some(w) => r.min_w(px(w)),
@@ -1299,28 +1296,29 @@ mod tests {
             let label = r.button.label(WidgetState::NONE);
             let out = crate::geometry::button(&r)?;
             let [top, _, bottom, _] = crate::padding_of(&body);
-            let grows = body.min_size[1].is_none() && (top.is_some() || bottom.is_some());
+            let least = body.min_size[1];
+            let padded = top.is_some() || bottom.is_some();
             *stated
                 .0
                 .entry(("button".to_owned(), "vertical padding with no height"))
-                .or_default() += usize::from(grows);
-            if grows {
-                // No stated height but a stated top or bottom padding: an
-                // automatic height, so the padding is drawn (`button_from`).
-                assert_eq!(
-                    out.text.line_height,
-                    line_box(&r, &label),
-                    "{at}: the label's line box"
-                );
-                assert_eq!(
-                    out.size.height,
-                    Some(Length::Auto),
-                    "{at}: automatic height"
-                );
-                assert_eq!(out.min_size.height, None, "{at}: no stated minimum");
-            } else {
-                stated.height(&out, (&r, &label), body.min_size[1], s, "button");
-            }
+                .or_default() += usize::from(least.is_none() && padded);
+            *stated
+                .0
+                .entry(("button".to_owned(), "least height"))
+                .or_default() += usize::from(least.is_some());
+            assert_eq!(
+                out.text.line_height,
+                line_box(&r, &label),
+                "{at}: the label's line box"
+            );
+            // A stated height is the least one at every text scale, and the
+            // button grows round its line and padding (backlog 5637).
+            assert_eq!(out.min_size.height, least.and_then(len), "{at} x{s}: least");
+            assert_eq!(
+                out.size.height,
+                (least.is_some() || padded).then_some(Length::Auto),
+                "{at} x{s}: automatic height"
+            );
             assert_eq!(
                 out.min_size.width,
                 len(crate::stated(
@@ -3935,7 +3933,6 @@ mod tests {
         let button = button_from(&ButtonFrame {
             line_height: lh,
             line: font.line,
-            text_scale: 1.0,
             min_width: None,
             min_height: None,
             padding: [None; 4],
@@ -4035,7 +4032,6 @@ mod tests {
                 button_from(&ButtonFrame {
                     line_height: lh,
                     line: font.line,
-                    text_scale: 1.0,
                     min_width: Some(1.0),
                     min_height: None,
                     padding: sides,
@@ -4311,7 +4307,7 @@ mod tests {
 
     /// At s <= 1 the stated height is exact; above 1 it is a floor and the
     /// height is laid out. The boundary is exactly 1. windows-11 states a
-    /// button height (kde-breeze leaves it to the toolkit).
+    /// drop-down's height.
     #[test]
     fn the_height_rule_switches_above_a_text_scale_of_one() -> Mapped<()> {
         for (s, laid_out) in [(0.5, false), (1.0, false), (1.01, true), (2.0, true)] {
@@ -4319,10 +4315,10 @@ mod tests {
                 .resolve(&ThemeContext::light().with_text_scale(s));
             assert_eq!(r.context.text_scale, s, "the resolved text scale");
             assert!(
-                r.button.body(WidgetState::NONE).min_size[1].is_some(),
-                "windows-11 no longer states a button height; pick another preset"
+                r.combo_box.field(WidgetState::NONE).min_size[1].is_some(),
+                "windows-11 no longer states a drop-down's height; pick another preset"
             );
-            let out = crate::geometry::button(&r)?;
+            let out = crate::geometry::select(&r)?;
             assert_eq!(
                 out.size.height == Some(Length::Auto),
                 laid_out,
