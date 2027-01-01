@@ -2664,8 +2664,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   chooses at its release, where GTK's list box forgets it (GN-89.9). Enter on
   a row has no message of its own. In a `bar`'s menu cut to its window under
   `GtkPopoverMenu`, Home, End and the page keys do nothing, as `iced_aw`
-  keeps its scroll to itself; a `context` menu scrolls by them. A bar's title
-  takes the focus from the widget that holds it only under `window_scale`.
+  keeps its scroll to itself; a `context` menu scrolls by them. A bar takes
+  the focus from the widget that holds it, as F10 is pressed or a menu opens,
+  only under `window_scale`.
   Each radio button of a `widgets::radio_group` is a Tab stop of its own, a
   radio button outside one takes no arrow, and a switch's thumb does not
   follow the pointer that drags it.

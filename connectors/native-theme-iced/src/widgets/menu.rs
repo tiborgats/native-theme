@@ -2485,8 +2485,9 @@ fn title_style(
 /// highlight alone going. A row runs at the release of any button that was
 /// pressed on it, or on the title that opened the menu. Escape closes every
 /// menu and, as a row that ran, gives the title the focus; F10 gives it to
-/// the first. From the widget that held it the title takes it under a
-/// [`crate::window_scale`] alone; without one that widget keeps its own.
+/// the first. The widget that held it loses it at F10 and as a menu opens,
+/// under a [`crate::window_scale`] alone: without one that widget keeps it.
+/// One the application gives the focus as a row runs keeps it.
 ///
 /// From right to left the first title is the rightmost and the rows are
 /// mirrored, a submenu's arrow pointing left. `iced_aw` opens a menu and
@@ -3138,9 +3139,6 @@ struct Wait {
     /// Under `WinUiMenuFlyout` and `GtkPopoverMenu`, the title that has the
     /// keyboard focus with no menu open (E55, GN-89.23).
     at: Option<usize>,
-    /// Under `GtkPopoverMenu`, that title is to take the focus from another
-    /// widget at the next event ([`Self::take_focus`]).
-    takes: bool,
     /// Left or Right came to that title, which has no entries (E116), from
     /// an open menu while another widget holds the focus: the title has the
     /// keys until one it does not take gives them back.
@@ -3372,7 +3370,8 @@ where
     /// held it at the last key press the bar took ([`Wait::others`], KQ-W-4,
     /// K634: the bar takes no focus from a line edit; without a
     /// [`crate::window_scale`] round the window the bar cannot know and
-    /// takes it). `iced_aw` opens a title
+    /// takes it); GTK's takes it from that widget where no menu was open
+    /// ([`Wait::take_focus`]). `iced_aw` opens a title
     /// at a click alone, so the bar is handed the pointer off itself, which
     /// closes its menus, and a click on `target` (iced_aw 0.14.1
     /// `MenuBar::update`), its messages none of the application's.
@@ -3424,7 +3423,8 @@ where
         }
         shell.invalidate_layout();
         shell.request_redraw();
-        self.open.set(Some(target));
+        let opens = self.open.replace(Some(target)).is_none();
+        let gtk = self.look.as_deref().is_some_and(gtk::is_rule);
         let current = self
             .keys
             .get(target)
@@ -3442,6 +3442,9 @@ where
                 returns: wait.returns || wait.at.is_some(),
                 ..wait.kept()
             };
+            if gtk && opens {
+                wait.take_focus();
+            }
         }
     }
 
@@ -3684,13 +3687,10 @@ where
         if !self.enabled && !reaches_disabled(event) {
             return;
         }
-        if let Some(wait) = state_mut::<Wait>(tree) {
-            let takes = wait.take_focus();
-            if let Some(held) = crate::scale::focus_held().filter(|_| !takes) {
-                wait.others = held;
-                if held && !wait.lent && wait.at.take().is_some() {
-                    shell.request_redraw();
-                }
+        if let (Some(held), Some(wait)) = (crate::scale::focus_held(), state_mut::<Wait>(tree)) {
+            wait.others = held;
+            if held && !wait.lent && wait.at.take().is_some() {
+                shell.request_redraw();
             }
         }
         if let Some(target) = state_mut::<Wait>(tree).and_then(|wait| wait.switch.take()) {
@@ -3886,6 +3886,9 @@ where
                 };
                 if let Some(title) = back {
                     wait.return_to(title, gtk);
+                }
+                if gtk && was.is_none() {
+                    wait.take_focus();
                 }
             }
             shell.request_redraw();

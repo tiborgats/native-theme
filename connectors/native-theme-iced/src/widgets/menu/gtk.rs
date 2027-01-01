@@ -313,12 +313,13 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
 }
 
 impl Wait {
-    /// Gives the title at `title` the keyboard focus, taking it from the
-    /// widget that holds it at the next event ([`Self::take_focus`]).
+    /// Gives the title at `title` the keyboard focus. The other widgets lost
+    /// it as the bar was given it ([`Self::take_focus`]): one the application
+    /// gave it since has it, and the title none from the next key on
+    /// ([`crate::scale::focus_held`]).
     pub(super) fn take_title(&mut self, title: usize) {
         self.at = Some(title);
         self.lent = false;
-        self.takes = true;
     }
 
     /// Gives the title at `title` the focus as its menu closes, as GTK does
@@ -331,14 +332,11 @@ impl Wait {
         }
     }
 
-    /// Takes the focus from the widget that holds it where a title was given
-    /// it ([`Self::take_title`]): whether it did.
-    pub(super) fn take_focus(&mut self) -> bool {
-        let takes = std::mem::take(&mut self.takes);
-        if takes {
-            crate::scale::take_focus();
-            self.others = false;
-        }
-        takes
+    /// Takes the focus from the widget that holds it, as GTK's bar does where
+    /// a title is given it (GN-89.22) or a menu opens; to be called while the
+    /// bar takes an event ([`crate::scale::take_focus`]).
+    pub(super) fn take_focus(&mut self) {
+        crate::scale::take_focus();
+        self.others = false;
     }
 }

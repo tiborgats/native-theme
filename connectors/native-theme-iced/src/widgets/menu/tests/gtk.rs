@@ -401,25 +401,55 @@ fn right_to_left_right_goes_to_the_next_title() -> TestResult {
     Ok(())
 }
 
+/// A bar of File and View of GTK's over a text field that has the focus.
+fn over_a_field() -> Result<Window<'static>, Box<dyn std::error::Error>> {
+    let mut r = kde();
+    r.menu.interaction = Some(MenuInteraction::GtkPopoverMenu);
+    let menus = vec![("&File", rows(&r)), ("&View", rows(&r))];
+    let field = iced_widget::text_input("", "abc")
+        .id(widget::Id::new("field"))
+        .on_input(|_| ())
+        .width(200.0);
+    let column = iced_widget::column![mnemonic_bar(&r, menus)?, field].spacing(40.0);
+    let element = crate::window_scale(Some(1.0), framed(column, None));
+    let mut window = Window::new(element, SIZE)?;
+    window.focus("field");
+    assert!(window.focused().is_some(), "precondition");
+    Ok(window)
+}
+
+/// A field the application gives the focus as it answers a row that ran,
+/// which iced does before the next redraw, keeps it, and the next key is the
+/// field's. Did the title take the focus at that redraw, "Find" could not
+/// give it to its field.
+#[test]
+fn a_field_focused_by_a_row_that_ran_keeps_the_focus() -> TestResult {
+    let mut window = over_a_field()?;
+    let _ = typed_at(&mut window, letter("f", Modifiers::ALT), AWAY);
+    assert_eq!(open_title(&window)?, Some(0), "Alt+F");
+    assert!(window.focused().is_none(), "the open menu has the focus");
+    let enter = key_event(iced_core::keyboard::Key::Named(Named::Enter), None, false);
+    assert_eq!(send_told(&mut window, enter, at(AWAY)).1, 1, "New ran");
+    window.focus("field");
+    let now = iced_core::time::Instant::now();
+    let redraw = Event::Window(window::Event::RedrawRequested(now));
+    let _ = send(&mut window, redraw, at(AWAY));
+    let field = Some(widget::Id::new("field"));
+    assert_eq!(window.focused(), field, "after the redraw");
+    let _ = key_at(&mut window, Named::ArrowRight, AWAY);
+    assert_eq!(window.focused(), field, "after a key");
+    assert_eq!(focused_title(&window)?, None, "the title");
+    Ok(())
+}
+
 /// A title given the focus takes it from a text field that held it, by F10
 /// and as its menu closes at Escape (GN-89.22, GN-89.24). Did the field keep
 /// it, Right would move the field's caret and take the focus off the title.
 #[test]
 fn a_title_takes_the_focus_from_a_field() -> TestResult {
-    let mut r = kde();
-    r.menu.interaction = Some(MenuInteraction::GtkPopoverMenu);
     for by_f10 in [true, false] {
         let what = format!("by F10 {by_f10}");
-        let menus = vec![("&File", rows(&r)), ("&View", rows(&r))];
-        let field = iced_widget::text_input("", "abc")
-            .id(widget::Id::new("field"))
-            .on_input(|_| ())
-            .width(200.0);
-        let column = iced_widget::column![mnemonic_bar(&r, menus)?, field].spacing(40.0);
-        let element = crate::window_scale(Some(1.0), framed(column, None));
-        let mut window = Window::new(element, SIZE)?;
-        window.focus("field");
-        assert!(window.focused().is_some(), "{what}: precondition");
+        let mut window = over_a_field()?;
         if by_f10 {
             let _ = key_at(&mut window, Named::F10, AWAY);
         } else {

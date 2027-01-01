@@ -302,7 +302,7 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
     /// left, round at the ends, and opens its menu; one without entries
     /// opens nothing and has the focus (E55, E116), from which Left and Right
     /// go on also where another widget held it ([`Wait::lent`]), which under
-    /// GTK's rule the title takes it from.
+    /// GTK's rule lost it as the menu opened.
     pub(super) fn next_title(
         &mut self,
         right: bool,
@@ -479,7 +479,7 @@ impl<Message, Renderer: iced_core::Renderer> Titles<'_, Message, Renderer> {
             };
             if wait.at.is_none() {
                 wait.take_title(first);
-                let _took = wait.take_focus();
+                wait.take_focus();
                 shell.request_redraw();
             }
             shell.capture_event();
