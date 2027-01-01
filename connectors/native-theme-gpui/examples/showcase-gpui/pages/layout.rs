@@ -371,7 +371,7 @@ impl Showcase {
                     DemoButton {
                         id,
                         label,
-                        kind: ButtonKind::Default,
+                        kind: ButtonKind::Bordered,
                         state: ButtonState::Idle,
                         icon: None,
                     },
@@ -510,7 +510,7 @@ impl Showcase {
                                 DemoButton {
                                     id: "layout-group-box-action-a",
                                     label: "Action A",
-                                    kind: ButtonKind::Default,
+                                    kind: ButtonKind::Bordered,
                                     state: ButtonState::Idle,
                                     icon: None,
                                 },

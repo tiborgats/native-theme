@@ -32784,12 +32784,44 @@ fn the_checked_toggles_info_claims_the_edge_it_is_drawn_with() {
                 None,
                 Some(&r),
             ),
+            &t,
             Some(&r),
         );
         assert_eq!(
             claim_as(&info, "border, hovered or pressed"),
             None,
             "{name}: the toggle that is on claims a hovered edge a selected Button does not take: {info:?}"
+        );
+        // One fill and one text, a selected Button's: with the claims of the
+        // Button at rest left in, the fill is its `button` and there are
+        // three more, hovered and pressed.
+        let roles: Vec<&str> = info
+            .colors
+            .iter()
+            .map(|c| c.role)
+            .filter(|role| !role.contains("border") && !role.contains("edge"))
+            .collect();
+        assert!(
+            roles.len() == 2 && roles.contains(&"bg") && roles.contains(&"text"),
+            "{name}: the toggle that is on claims other colours than its fill and its text: {roles:?}"
+        );
+        let fill = native_theme_gpui::geometry::button_checked(&r)
+            .ok()
+            .and_then(|_| {
+                native_theme_gpui::state_fill_of(
+                    &r.button.body(WidgetState::CHECKED),
+                    "button.body(CHECKED).fill",
+                )
+                .ok()
+                .flatten()
+            });
+        assert_eq!(
+            claim_as(&info, "bg"),
+            Some(match fill {
+                Some(fill) => ("button.body(CHECKED).fill", fill),
+                None => ("button_active", t.button_active),
+            }),
+            "{name}: {info:?}"
         );
         if native_theme_gpui::geometry::button(&r).is_err()
             || !stroke_width_of(&body).is_some_and(|width| width > 0.0)

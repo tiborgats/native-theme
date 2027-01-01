@@ -9553,9 +9553,10 @@ pub(crate) fn message_scroller(
         .debug_selector(move || id.into())
 }
 
-/// The Default Button reading `label`, refined by `geometry::button`, that
-/// hands `on_click` its click; under a native theme the theme-drawn
-/// Standard `widgets::Button`. `about` is its info's "click" line.
+/// The platform's standard Button ([`ButtonKind::Bordered`]) reading
+/// `label`, refined by `geometry::button`, that hands `on_click` its click;
+/// under a native theme the theme-drawn Standard `widgets::Button`. `about`
+/// is its info's "click" line.
 pub(crate) fn action_button(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -9564,22 +9565,39 @@ pub(crate) fn action_button(
     about: &'static str,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
+    action_button_of(ui, cx, ButtonKind::Bordered, id, label, about, on_click)
+}
+
+/// [`action_button`] of `kind`.
+fn action_button_of(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    kind: ButtonKind,
+    id: &'static str,
+    label: &'static str,
+    about: &'static str,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
     #[cfg(feature = "widgets")]
-    if let Some(r) = resolved(cx) {
+    if let (Some(r), Some(variant)) = (resolved(cx), kind.native()) {
         let drawn_as = info::buttons::NativeButton {
-            query: native_theme::ButtonQuery::default(),
+            query: native_theme::ButtonQuery::from(variant),
             toolbar: false,
             icon: false,
             loading: false,
         };
-        let button = widgets::Button::new(id).label(label).on_click(on_click);
+        let button = widgets::Button::new(id)
+            .label(label)
+            .variant(variant)
+            .on_click(on_click);
         return theme_drawn_button(ui, r, id, button, drawn_as, |info| {
             info.instance("click", about)
         });
     }
+    let kind = kind.built(cx);
     let mut button_info = info::buttons::button(
         cx.theme(),
-        ButtonKind::Default,
+        kind,
         ButtonState::Idle,
         false,
         false,
@@ -9587,20 +9605,15 @@ pub(crate) fn action_button(
         button_theme(cx),
     )
     .instance("click", about);
-    let button = labelled(
-        ui,
+    let button = native_info(
+        kind.apply(Button::new(id), cx),
         cx,
-        native_info(
-            Button::new(id),
-            cx,
-            native_theme_gpui::geometry::button,
-            "button",
-            &mut button_info,
-        ),
-        id,
-        label,
-    )
-    .on_click(on_click);
+        native_theme_gpui::geometry::button,
+        "button",
+        &mut button_info,
+    );
+    let button = kind.at_rest(button, cx, &mut button_info);
+    let button = labelled(ui, cx, button, id, label).on_click(on_click);
     // `InfoExt::info` by path: `ButtonVariants::info` picks the Info variant.
     InfoExt::info(button, ui, id, button_info).debug_selector(move || id.into())
 }
@@ -12640,7 +12653,7 @@ impl Overlay {
     pub(crate) fn button_kind(self) -> ButtonKind {
         match self {
             Self::AlertDialog => ButtonKind::Danger,
-            Self::Dialog | Self::Sheet(_) => ButtonKind::Default,
+            Self::Dialog | Self::Sheet(_) => ButtonKind::Bordered,
         }
     }
 }
@@ -12679,8 +12692,8 @@ pub(crate) fn overlay_button(
     overlay: Overlay,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let mut button_info = info::overlays::trigger(cx.theme(), overlay, button_theme(cx));
-    let kind = overlay.button_kind();
+    let kind = overlay.button_kind().built(cx);
+    let mut button_info = info::overlays::trigger(cx.theme(), overlay, kind, button_theme(cx));
     let button = native_info(
         kind.apply(Button::new(id), cx),
         cx,
@@ -14897,6 +14910,7 @@ fn checked_button(
             None,
             button_theme(cx),
         ),
+        cx.theme(),
         button_theme(cx),
     );
     let button = native_info(

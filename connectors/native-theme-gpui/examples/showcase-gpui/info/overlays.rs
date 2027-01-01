@@ -27,10 +27,15 @@ use crate::support::{drawn_fill, drawn_state_fill};
 /// The page's Button that opens `overlay`, refined by `geometry::button`
 /// from `native` where given; its geometry line is recorded by
 /// `native_info` where `demo::overlay_button` applies the builder.
-pub fn trigger(t: &Theme, overlay: Overlay, native: Option<&NtTheme>) -> WidgetInfo {
+pub fn trigger(
+    t: &Theme,
+    overlay: Overlay,
+    kind: ButtonKind,
+    native: Option<&NtTheme>,
+) -> WidgetInfo {
     buttons::button(
         t,
-        overlay.button_kind(),
+        kind,
         ButtonState::Idle,
         false,
         false,

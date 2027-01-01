@@ -422,6 +422,51 @@ fn edge(t: &Theme, kind: ButtonKind, native: Option<&NtTheme>) -> Vec<ColorClaim
     rest.into_iter().chain(hovered).collect()
 }
 
+/// `info`, [`button`]'s for a Default Button at rest under `native`, with the
+/// one fill and the one text colour a selected Button paints in every state,
+/// in place of those at rest, hovered and pressed: `button.body(CHECKED).fill`
+/// and `button.label(CHECKED).color` where a rule states each and
+/// `native_theme_gpui::geometry::button_checked` applies, else upstream's
+/// selected fill and the text at rest (gpui-component/button/button.rs,
+/// ButtonVariant::selected).
+fn selected_look(mut info: WidgetInfo, t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
+    let applied = native.filter(|r| native_theme_gpui::geometry::button_checked(r).is_ok());
+    let fill = applied.and_then(|r| {
+        state_fill_of(
+            &r.button.body(WidgetState::CHECKED),
+            "button.body(CHECKED).fill",
+        )
+        .ok()
+        .flatten()
+    });
+    let text = applied.and_then(|r| state_text_color_of(&r.button.label(WidgetState::CHECKED)));
+    info.colors
+        .retain(|c| c.role.starts_with("border") || (c.role == "text" && text.is_none()));
+    let info = info.color(match fill {
+        Some(fill) => claim(
+            "bg",
+            "button.body(CHECKED).fill",
+            fill,
+            "native-theme-gpui/mapping/builders.rs:125",
+        ),
+        None => claim(
+            "bg",
+            "button_active",
+            t.button_active,
+            "gpui-component/button/button.rs:1439",
+        ),
+    });
+    match text {
+        Some(text) => info.color(claim(
+            "text",
+            "button.label(CHECKED).color",
+            text,
+            "native-theme-gpui/mapping/builders.rs:122",
+        )),
+        None => info,
+    }
+}
+
 /// `info`, [`button`]'s for a Default Button at rest under `native`, made the
 /// toggle that is on (`demo::toggle_button`): a selected Button, refined by
 /// `native_theme_gpui::geometry::button_checked` where it applies. Its edge claims and
@@ -431,8 +476,10 @@ fn edge(t: &Theme, kind: ButtonKind, native: Option<&NtTheme>) -> Vec<ColorClaim
 /// rest. A selected Button takes no hover style, and no press style but the
 /// caller's `Button::active_style`, which the showcase gives none
 /// (gpui-component/button/button.rs, RenderOnce for Button), so no hovered
-/// or pressed edge is claimed.
-pub(crate) fn checked_toggle(mut info: WidgetInfo, native: Option<&NtTheme>) -> WidgetInfo {
+/// or pressed edge is claimed. Its fill and its text are a selected Button's
+/// ([`selected_look`]).
+pub(crate) fn checked_toggle(info: WidgetInfo, t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
+    let mut info = selected_look(info, t, native);
     let Some(r) = native else {
         return info;
     };
