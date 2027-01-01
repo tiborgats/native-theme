@@ -51920,6 +51920,60 @@ value = 22.0
 source = "gnome.md E7: measured/gnome-rows.md GN-83.7: 1 x 22 in the 3 px gap"
 
 [[entry]]
+row = "GNOME E7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "segmented_control.separator(SELECTED).fill"
+value = "none"
+source = "gnome.md E7: measured/gnome-rows.md GN-83.7: hidden on both sides of a selected, a hovered and a pressed toggle"
+
+[[entry]]
+row = "GNOME E7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "segmented_control.separator(HOVER).fill"
+value = "none"
+source = "gnome.md E7: measured/gnome-rows.md GN-83.7: hidden on both sides of a selected, a hovered and a pressed toggle"
+
+[[entry]]
+row = "GNOME E7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "segmented_control.separator(PRESSED).fill"
+value = "none"
+source = "gnome.md E7: measured/gnome-rows.md GN-83.7: hidden on both sides of a selected, a hovered and a pressed toggle"
+
+[[entry]]
+row = "GNOME E7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "segmented_control.separator(SELECTED).fill"
+value = "none"
+source = "gnome.md E7: measured/gnome-rows.md GN-83.7: hidden on both sides of a selected, a hovered and a pressed toggle"
+
+[[entry]]
+row = "GNOME E7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "segmented_control.separator(HOVER).fill"
+value = "none"
+source = "gnome.md E7: measured/gnome-rows.md GN-83.7: hidden on both sides of a selected, a hovered and a pressed toggle"
+
+[[entry]]
+row = "GNOME E7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "segmented_control.separator(PRESSED).fill"
+value = "none"
+source = "gnome.md E7: measured/gnome-rows.md GN-83.7: hidden on both sides of a selected, a hovered and a pressed toggle"
+
+[[entry]]
 row = "GNOME E12"
 release = "0.8.4"
 preset = "adwaita"

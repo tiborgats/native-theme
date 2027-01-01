@@ -381,7 +381,9 @@ fn a_drop_down_s_chosen_row_has_no_fill() {
 }
 
 /// A selected toggle has its two shadows, a disabled one none; the toggles stand 3 apart round a
-/// line of 1 x 22 (gnome.md E6 to E8; GN-83.7).
+/// line of 1 x 22, which is not drawn beside a selected, a hovered or a pressed toggle
+/// (gnome.md E6 to E8; GN-83.7), nor beside a disabled selected one (the sheet's
+/// `toggle_group__disabled`): stated alike in every state it stood at a selected toggle's sides.
 #[test]
 fn a_disabled_toggle_has_no_shadow() {
     for theme in both_schemes() {
@@ -393,8 +395,19 @@ fn a_disabled_toggle_has_no_shadow() {
         );
         assert_eq!(segment(selected | WidgetState::DISABLED).shadows, None);
         assert_eq!(segment(WidgetState::NONE).shadows, None);
-        let line = theme.segmented_control.separator(WidgetState::NONE);
+        let separator = |state: WidgetState| theme.segmented_control.separator(state);
+        let line = separator(WidgetState::NONE);
         assert_eq!(line.min_size, [Some(1.0), Some(22.0)]);
+        assert_ne!(line.fill, Paint::None);
+        assert_eq!(separator(WidgetState::DISABLED), line);
+        for beside in [
+            selected,
+            selected | WidgetState::DISABLED,
+            WidgetState::HOVER,
+            WidgetState::HOVER | WidgetState::PRESSED,
+        ] {
+            assert_eq!(separator(beside).fill, Paint::None, "{beside:?}");
+        }
         assert_eq!(theme.segmented_control.segment_gap, Some(3.0));
     }
 }

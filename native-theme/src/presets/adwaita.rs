@@ -5450,7 +5450,10 @@ fn segmented_control(
     // The line between toggles: AdwToggleGroup's `> separator` (_toggle-group.scss:141-159 at
     // libadwaita 1.10.0) draws GtkSeparator's `background: $border_color` (_misc.scss:21-22), the
     // splitter's line (currentColor at --border-opacity, `splitter_line`); a separator the group
-    // marks `.hidden` draws nothing (_toggle-group.scss:152-154), which the model has no state for.
+    // marks `.hidden` draws nothing (_toggle-group.scss:152-154). It is asked for with the states of
+    // both its neighbours: gnome.md E7; gnome-rows.md GN-83.7 (measured): none on either side of a
+    // selected, a hovered and a pressed toggle, and none beside a selected one in a disabled group
+    // (the sheet's `toggle_group__disabled`).
     let separator_size = [
         Some(SEGMENT_SEPARATOR_WIDTH),
         Some(SEGMENT_SEPARATOR_HEIGHT),
@@ -5461,6 +5464,14 @@ fn segmented_control(
             PartProp::MinSize(separator_size),
             PartProp::MaxSize(separator_size),
         ])
+        .rules(
+            [
+                RuleSelector::on(WidgetState::SELECTED),
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
+            ],
+            [PartProp::Fill(Paint::None)],
+        )
         .build();
     let mut segmented = SegmentedControlWidget::new(
         WidgetOrigin::Native,
