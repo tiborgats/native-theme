@@ -232,7 +232,9 @@ pub(crate) struct SwitchSlide {
     /// The motion to a state, off or on: at rest, hovered and disabled.
     pub(crate) motions: [[Option<fade::Motion>; 2]; 3],
     /// The track's own motions.
-    pub(crate) track: switch_track::TrackMotions,
+    pub(crate) track: switch_track::FaceMotions,
+    /// Its thumb's fill's own motions.
+    pub(crate) thumb: switch_track::FaceMotions,
     /// Right to left: off is the right end.
     pub(crate) rtl: bool,
     /// The thumb's distance from the track's end it stands at
@@ -288,7 +290,8 @@ where
     })
 }
 
-/// The style a [`SwitchBox`] is coloured by: [`styles::toggler_over()`]'s.
+/// The style a [`SwitchBox`] is coloured by: [`styles::toggler_over()`]'s
+/// with a thumb the theme states no hovered fill for in its fill at rest.
 #[cfg(feature = "widgets")]
 type SwitchStyle<'a> = Box<
     dyn Fn(&iced_core::Theme, iced_widget::toggler::Status) -> iced_widget::toggler::Style + 'a,
@@ -351,7 +354,8 @@ struct SwitchState {
     /// does not tell.
     last_status: Option<(iced_widget::toggler::Status, bool)>,
     thumb: Option<SwitchThumb>,
-    track: Option<switch_track::Track>,
+    track: Option<switch_track::Fading>,
+    thumb_fill: Option<switch_track::Fading>,
 }
 
 /// A press of the pointer on a switch of GTK's.
@@ -612,6 +616,7 @@ where
             last_status: None,
             thumb: None,
             track: None,
+            thumb_fill: None,
         })
     }
 
@@ -816,11 +821,11 @@ where
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.last_status = Some(shown);
             let face = self.face(Some(&*state), cursor.is_over(bounds));
-            let blends = state
-                .track
-                .get_or_insert_with(|| switch_track::Track::new(face, *now))
-                .go(face, &self.slide.track, *now);
-            if self.slide(state, status, *now) || blends {
+            let start = || switch_track::Fading::new(face, *now);
+            let track = (state.track.get_or_insert_with(start)).go(face, &self.slide.track, *now);
+            let thumb =
+                (state.thumb_fill.get_or_insert_with(start)).go(face, &self.slide.thumb, *now);
+            if self.slide(state, status, *now) || track || thumb {
                 shell.request_redraw();
             }
         } else if state.last_status.is_some_and(|last| last != shown)
@@ -858,7 +863,6 @@ where
         cursor: iced_core::mouse::Cursor,
         _viewport: &iced_core::Rectangle,
     ) {
-        use iced_widget::toggler::Status;
         let bounds = layout.bounds();
         let focus = widgets::state_of::<SwitchState>(tree).map(|state| focus_ring::Focus {
             field: state.focus.field && self.on_toggle.is_some(),
@@ -869,13 +873,6 @@ where
         let (track, thumb) = match sliding {
             Some(position) => self.parts(bounds, position),
             None => self.parts(bounds, self.end()),
-        };
-        let style = if self.on_toggle.is_none() && cursor.is_over(bounds) {
-            &self.styles.pointed
-        } else if focus.is_some_and(|focus| focus.field && focus.window && focus.by_key) {
-            &self.styles.focused
-        } else {
-            &self.styles.own
         };
         let state = widgets::state_of::<SwitchState>(tree);
         let shown = self.face(state, cursor.is_over(bounds));
@@ -889,20 +886,18 @@ where
             t.background_border_color = line;
             t.background_border_width = width;
         }
-        // Held, the thumb takes its pressed foreground; else the Active or
-        // the Disabled one, as iced's toggler draws one thumb in every
-        // enabled status, and its line its own status'.
-        let thumb_fill = match shown.0 {
-            switch_track::Face::Pressed | switch_track::Face::PressedHovered => t.foreground,
-            _ => {
-                let status = if self.on_toggle.is_some() {
-                    Status::Active { is_toggled }
-                } else {
-                    Status::Disabled { is_toggled }
-                };
-                style(theme, status).foreground
-            }
-        };
+        let thumb_fill = state
+            .and_then(|state| state.thumb_fill.as_ref())
+            .and_then(|thumb| {
+                thumb.between(shown, |look| {
+                    let style = self.look(theme, look);
+                    iced_widget::toggler::Style {
+                        background: style.foreground,
+                        ..style
+                    }
+                })
+            })
+            .map_or(t.foreground, |(fill, ..)| fill);
         let radius = t.border_radius.unwrap_or(self.round);
         let line = iced_core::Border {
             color: t.background_border_color,

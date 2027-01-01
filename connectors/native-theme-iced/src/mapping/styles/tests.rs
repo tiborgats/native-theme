@@ -2530,17 +2530,21 @@ fn a_pressed_switchs_thumb_is_the_stated_one() -> TestResult {
 }
 
 /// A pressed switch whose theme states no fill for a pressed thumb has the
-/// thumb at rest, held by the pointer and by a key, also where the theme
-/// states a hovered one. Without the code it is the hovered one, and where
-/// the theme states none, toggled, iced's hovered one of half the alpha.
+/// thumb at rest, held by the pointer and by a key, but the hovered one,
+/// where the theme states it, under the pointer. Without the code a held one
+/// is at rest where the theme states it hovered, and where the theme states
+/// neither, toggled, iced's hovered one of half the alpha.
 #[test]
 fn a_pressed_thumb_the_theme_states_no_fill_for_is_the_one_at_rest() -> TestResult {
     use iced_widget::toggler::Status;
     let fill = |color| PartPatch::new().fill(Paint::Solid(color));
-    let hovered = SwitchRule::new()
+    let rule = SwitchRule::new()
         .states(WidgetState::HOVER)
         .thumb(fill(LABEL));
-    for patch in [ThemePatch::new(), ThemePatch::new().switch(hovered)] {
+    for (patch, hovered) in [
+        (ThemePatch::new(), None),
+        (ThemePatch::new().switch(rule), Some(to_color(LABEL).into())),
+    ] {
         for scheme in [ThemeContext::light(), ThemeContext::dark()] {
             let r = Theme::preset(Preset::KdeBreeze)
                 .with_patch(patch.clone())
@@ -2550,9 +2554,11 @@ fn a_pressed_thumb_the_theme_states_no_fill_for_is_the_one_at_rest() -> TestResu
             for also in [WidgetState::HOVER, WidgetState::FOCUS_VISIBLE] {
                 let held = super::toggler_pressed_over(&r, IcedColor::WHITE, also)?;
                 for is_toggled in [false, true] {
+                    let rest = at_rest(&theme, Status::Active { is_toggled }).foreground;
+                    let pointed = hovered.filter(|_| also == WidgetState::HOVER);
                     assert_eq!(
                         held(&theme, is_toggled).foreground,
-                        at_rest(&theme, Status::Active { is_toggled }).foreground,
+                        pointed.unwrap_or(rest),
                         "{:?}, {also:?}, {is_toggled}",
                         r.context.scheme
                     );

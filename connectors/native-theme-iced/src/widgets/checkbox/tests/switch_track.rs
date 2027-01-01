@@ -186,20 +186,72 @@ fn a_thumb_passes_its_end_where_its_curve_does() -> TestResult {
 /// the state's own transition read the press would fade.
 #[test]
 fn a_press_is_at_once_where_the_theme_says_so() {
-    use crate::switch_track::{Face, TrackMotions};
+    use crate::switch_track::{Face, FaceMotions};
     for preset in [
         Preset::MacosMonterey,
         Preset::MacosTahoe,
         Preset::MacosGoldenGate,
     ] {
         let r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
-        let motions = TrackMotions::of(&r);
+        let motions = FaceMotions::of_track(&r);
         for on in [false, true] {
             assert_eq!(motions.to((Face::PressedHovered, on)), None, "{preset:?}");
             assert!(motions.to((Face::Hovered, on)).is_some(), "{preset:?}");
             assert!(motions.to((Face::Rest, on)).is_some(), "{preset:?}");
         }
     }
+}
+
+/// The thumb's fill goes evenly to the hovered one in `switch.thumb`'s stated
+/// 200 ms, and to the one on while the thumb slides, each frame asked for
+/// until the last and none after it; at once under less motion, and where
+/// the checked fill follows the thumb. Without the code it changes in the
+/// first frame.
+#[test]
+fn a_thumbs_fill_goes_by_its_own_transition() -> TestResult {
+    const ON_THUMB: [u8; 3] = [0, 255, 0];
+    let none = mouse::Cursor::Unavailable;
+    let fill = |r, g, b| PartPatch::new().fill(Paint::solid(ModelColor::rgb(r, g, b)));
+    let rule = |states, thumb| SwitchRule::new().states(states).thumb(thumb);
+    let themed = |motion| {
+        let rest = fill(1.0, 1.0, 1.0).transition(Some(Transition {
+            duration_ms: 200,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        }));
+        let more = ThemePatch::new()
+            .switch(rule(WidgetState::NONE, rest))
+            .switch(rule(WidgetState::HOVER, fill(0.0, 0.0, 1.0)))
+            .switch(rule(WidgetState::CHECKED, fill(0.0, 1.0, 0.0)));
+        blending_with(None, motion, more)
+    };
+    let r = themed(MotionPreference::Full);
+    let mut t = Timed::new(switch(&r, false)?, SIZE)?;
+    let [_, off, on] = places(&t, &r)?;
+    let over = mouse::Cursor::Available(Point::new(off.0 as f32, off.1 as f32));
+    for (ms, part) in [(0, 0.0), (50, 0.25), (100, 0.5), (200, 1.0)] {
+        let frame = t.at(ms, over);
+        assert_between(frame.px(off), [255; 3], HOVERED, part, &format!("{ms} ms"));
+        assert_eq!(frame.redraw, ms < 200, "{ms} ms");
+    }
+    let _ = t.at(1000, none);
+    assert_between(t.at(2000, none).px(off), [255; 3], HOVERED, 0.0, "back");
+    t.window.rebuild(switch(&r, true)?);
+    let middle = (off.0.midpoint(on.0), off.1);
+    for (ms, at, part) in [(0, off, 0.0), (100, middle, 0.5), (200, on, 1.0)] {
+        let what = format!("toggled, {ms} ms");
+        let frame = t.at(3000 + ms, none);
+        assert_between(frame.px(at), [255; 3], ON_THUMB, part, &what);
+        assert_eq!(frame.redraw, ms < 200, "{what}");
+    }
+    let mut follows = r;
+    follows.switch.slide_fill = Some(SlideFill::BreezeTrack);
+    for r in [themed(MotionPreference::Reduced), follows] {
+        let mut t = Timed::new(switch(&r, false)?, SIZE)?;
+        assert_eq!(t.at(0, over).px(off), HOVERED, "at once");
+        assert!(!t.redraw, "no frame for it");
+    }
+    Ok(())
 }
 
 /// The pointer leaving on the way turns the track round from where it

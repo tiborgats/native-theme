@@ -2021,10 +2021,20 @@ where
     }
 }
 
-/// [`toggler_over`] of a switch that is also in the states `also`, its
-/// track's and its thumb's lines theirs: `FOCUS_VISIBLE` while it shows the
-/// keyboard's focus, `HOVER` while it is disabled under the pointer, which
-/// iced's status does not tell.
+/// The fill `switch.thumb` states for an enabled switch off and on in
+/// `state`, every state that holds: the one at rest where no rule states one
+/// for them; `None` where none is stated at all.
+fn thumb_fills(r: &ResolvedTheme, state: WidgetState) -> Mapped<[Option<iced_core::Color>; 2]> {
+    let at = |state| fill_of(&r.switch.thumb(state), "switch.thumb(..).fill");
+    Ok([at(state)?, at(state | WidgetState::CHECKED)?])
+}
+
+/// [`toggler_over`] as [`crate::switch()`] draws it, of a switch that is also
+/// in the states `also`, its track's and its thumb's lines theirs:
+/// `FOCUS_VISIBLE` while it shows the keyboard's focus, `HOVER` while it is
+/// disabled under the pointer, which iced's status does not tell. Its thumb
+/// under the pointer is as the theme states it ([`thumb_fills`]), never
+/// iced's own hovered one.
 ///
 /// # Errors
 ///
@@ -2036,20 +2046,28 @@ pub(crate) fn toggler_with(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::toggler::Status) -> iced_widget::toggler::Style + Clone + use<>,
 > {
-    let style = old::toggler_from(&switch_source_with(r, also)?, backdrop);
+    let mut source = switch_source_with(r, also)?;
+    [source.hovered_unchecked_thumb, source.hovered_thumb] =
+        thumb_fills(r, also | WidgetState::HOVER)?;
+    // A disabled thumb's fill is compared with the one at rest, which the
+    // pointer on it does not change.
+    if !also.contains(WidgetState::HOVER) {
+        [source.unchecked_thumb_background, source.thumb_background] = thumb_fills(r, also)?;
+    }
+    let style = old::toggler_from(&source, backdrop);
     Ok(shown_toggler(r, backdrop, WidgetState::HOVER, style))
 }
 
 /// [`toggler_over`]'s look of a pressed switch, on and off (the `bool`),
 /// `also` in `HOVER` under the pointer, or in `FOCUS_VISIBLE` where Space
-/// holds it with the pointer away: the track and the thumb as
-/// `switch.track(PRESSED)` and `switch.thumb(PRESSED)` state them, with
-/// `HOVER` only under the pointer (Breeze draws a hover look only for the
-/// pointer, all-lanes item 8a), their lines as they are pressed in `also`.
-/// Where the theme states no fill for a pressed track, it is the hovered one
-/// under the pointer and the one at rest away from it; where it states none
-/// for a pressed thumb, the one at rest, which [`crate::switch()`] draws in
-/// every other enabled state.
+/// holds it with the pointer away: the track as `switch.track(PRESSED)`
+/// states it, with `HOVER` only under the pointer (Breeze draws a hover look
+/// only for the pointer, all-lanes item 8a), the thumb's fill
+/// ([`thumb_fills`]) and both lines as they are pressed in `also`. Where the
+/// theme states no fill for a pressed track, it is the hovered one under the
+/// pointer and the one at rest away from it; a thumb the theme states none
+/// for is the hovered one under the pointer where that is stated, else the
+/// one at rest.
 ///
 /// # Errors
 ///
@@ -2085,34 +2103,13 @@ pub(crate) fn toggler_pressed_over(
         |p| layer(p, "switch.track(PRESSED).fill"),
     )?
     .map(Layer::as_given);
-    let checked_thumb = flagged(
-        &s.thumb(pressed),
-        &s.thumb(asking(at | WidgetState::CHECKED, pressed)),
-        PartStated::FILL,
-        |p| layer(p, "switch.thumb(PRESSED|CHECKED).fill"),
-    )?
-    .map(Layer::as_given);
-    let unchecked_thumb = flagged(
-        &s.thumb(pressed),
-        &s.thumb(asking(at, pressed)),
-        PartStated::FILL,
-        |p| layer(p, "switch.thumb(PRESSED).fill"),
-    )?
-    .map(Layer::as_given);
-    let stated = (
-        unchecked.is_some() || unchecked_thumb.is_some(),
-        checked.is_some() || checked_thumb.is_some(),
-    );
-    // Away from the pointer a pressed switch that states its thumb alone
-    // keeps the track at rest.
-    if !pointed {
-        source.hovered_checked_background = source.checked_background;
-        source.hovered_unchecked_background = source.unchecked_background;
-    }
+    let stated = (unchecked.is_some(), checked.is_some());
     source.hovered_checked_background = checked.or(source.hovered_checked_background);
     source.hovered_unchecked_background = unchecked.or(source.hovered_unchecked_background);
-    source.hovered_thumb = checked_thumb.or(source.thumb_background);
-    source.hovered_unchecked_thumb = unchecked_thumb.or(source.unchecked_thumb_background);
+    // The same whether the track takes the hovered status or the one at rest.
+    let [off, on] = thumb_fills(r, pressed | also)?;
+    [source.unchecked_thumb_background, source.thumb_background] = [off, on];
+    [source.hovered_unchecked_thumb, source.hovered_thumb] = [off, on];
     let style = old::toggler_from(&source, backdrop);
     let style = shown_toggler(r, backdrop, at, style);
     Ok(move |theme: &Theme, is_toggled: bool| {

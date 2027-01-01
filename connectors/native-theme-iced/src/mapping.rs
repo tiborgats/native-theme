@@ -1394,10 +1394,12 @@ fn switch_look_of(
 /// [`styles::toggler`] for its status: `Hovered` under the pointer,
 /// `Disabled` without `on_toggle`, `Active` otherwise; held under the
 /// pointer, its track is drawn as `switch.track(PRESSED)` states it, or
-/// `PRESSED` with `CHECKED` while it is on, where the theme states that. The
-/// thumb takes the
-/// toggler's foreground for `Active` or `Disabled`, as the toggler's own
-/// thumb does in every state. The track takes its `border_radius`; the thumb
+/// `PRESSED` with `CHECKED` while it is on, where the theme states that. An
+/// enabled thumb is filled as `switch.thumb` states it for every state that
+/// holds (`HOVER` under the pointer, `PRESSED` while it is held, `CHECKED`
+/// while it is on), in its fill at rest where the theme states none for
+/// them, where iced's own toggler halves the alpha of a hovered one that is
+/// on. The track takes its `border_radius`; the thumb
 /// is round, as gpui's and egui's switches draw it, where iced's toggler
 /// gives it the track's radius (`toggler.rs:435`, `:461`), and
 /// qqc2-desktop-style's 18 handle on its 12 track is `Math.floor(width / 2)`
@@ -1427,7 +1429,8 @@ fn switch_look_of(
 /// holds while it slides the unchecked fill, over it the
 /// checked one from the off end to the thumb's far edge, and the line of the
 /// state it goes to; elsewhere the track's fill and line go to their new look
-/// in every state by `switch.track`'s `transition`. Nothing else fades. A
+/// in every state by `switch.track`'s `transition`, and the thumb's fill by
+/// `switch.thumb`'s. Nothing else fades. A
 /// change is at once where its
 /// transition is unstated, the part states its `fades` (its transition is
 /// then not read) or the theme is resolved for less motion. From right to
@@ -1479,7 +1482,7 @@ where
     Ok(crate::switch_from(
         (look, switch_slide(r)),
         crate::SwitchStyles {
-            own: Box::new(styles::toggler_over(r, backdrop)?),
+            own: Box::new(styles::toggler_with(r, backdrop, WidgetState::NONE)?),
             focused: Box::new(styles::toggler_with(
                 r,
                 backdrop,
@@ -1511,8 +1514,7 @@ where
 pub(crate) fn switch_slide(r: &ResolvedTheme) -> crate::SwitchSlide {
     let motion = |state: WidgetState| {
         let thumb = r.switch.thumb(state);
-        let homes = ("switch.thumb.transition", "switch.thumb.fades");
-        crate::fade::Motion::of_part(r, &thumb, homes)
+        crate::fade::Motion::of_part(r, &thumb, crate::switch_track::THUMB_HOMES)
     };
     let each = |state: WidgetState| [motion(state), motion(state | WidgetState::CHECKED)];
     crate::SwitchSlide {
@@ -1521,7 +1523,8 @@ pub(crate) fn switch_slide(r: &ResolvedTheme) -> crate::SwitchSlide {
             each(WidgetState::HOVER),
             each(WidgetState::DISABLED),
         ],
-        track: crate::switch_track::TrackMotions::of(r),
+        track: crate::switch_track::FaceMotions::of_track(r),
+        thumb: crate::switch_track::FaceMotions::of_thumb(r),
         rtl: r.context.direction == native_theme::Direction::Rtl,
         inset: r.switch.thumb_inset,
         breeze_fill: matches!(

@@ -18852,11 +18852,18 @@ fn switch_info(state: &State) -> String {
         "Switch (native_theme_iced::switch)",
         &toggler_paints(state),
         &config,
-        &[(
-            "widget",
-            "iced's toggler lays its track out 2 x its height (toggler.rs:287): \
-             a widget of the connector's instead, in styles::toggler's colours",
-        )],
+        &[
+            (
+                "widget",
+                "iced's toggler lays its track out 2 x its height (toggler.rs:287): \
+                 a widget of the connector's instead, in styles::toggler's colours",
+            ),
+            (
+                "thumb by state",
+                "switch.thumb(state).fill of every state that holds (HOVER, PRESSED, CHECKED), \
+                 the one at rest where no rule states one, by switch.thumb's transition",
+            ),
+        ],
     )
 }
 

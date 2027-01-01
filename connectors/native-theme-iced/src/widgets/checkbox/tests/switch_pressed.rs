@@ -132,11 +132,16 @@ fn thumb_held(
             mouse::Cursor::Available(b.center()),
         )
     };
-    let before = t.at(0, cursor).px(middle);
+    // Each after the thumb's transition, whose first frame is `from`.
+    let settled = |t: &mut Timed<'_>, from: u64| {
+        let _ = t.at(from, cursor);
+        t.at(from + 1000, cursor).px(middle)
+    };
+    let before = settled(&mut t, 0);
     let _ = t.window.event(press, cursor);
-    let held = t.at(10, cursor).px(middle);
+    let held = settled(&mut t, 2000);
     let _ = t.window.event(release, cursor);
-    Ok([before, held, t.at(20, cursor).px(middle)])
+    Ok([before, held, settled(&mut t, 4000)])
 }
 
 /// Held by the pointer and by Space the thumb is filled as
@@ -171,6 +176,40 @@ fn a_held_switchs_thumb_is_filled_as_stated() -> TestResult {
         let [before, held, after] = thumb_held(&macos, on, false)?;
         assert_between(held, [0xf0; 3], [0xf0; 3], 1.0, "held");
         assert_eq!([before, after], [[255; 3]; 2], "on {on}");
+    }
+    Ok(())
+}
+
+/// Under the pointer, held or not, the thumb is filled as
+/// `switch.thumb(HOVER)` states it where the theme states none pressed:
+/// adwaita's dark one, off, white where it is #d2d2d2 at rest; away from it,
+/// held by Space too, as at rest. Without the code it is at rest throughout.
+#[test]
+fn a_thumb_under_the_pointer_is_filled_as_stated() -> TestResult {
+    let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::dark());
+    assert_eq!(thumb_held(&adwaita, false, true)?, [[0xd2; 3]; 3], "away");
+    assert_eq!(thumb_held(&adwaita, false, false)?, [[255; 3]; 3], "under");
+    for by_key in [false, true] {
+        assert_eq!(thumb_held(&adwaita, true, by_key)?, [[255; 3]; 3], "on");
+    }
+    let rule = |states, [r, g, b]: [u8; 3]| {
+        let channel = |v: u8| f32::from(v) / 255.0;
+        let color = ModelColor::rgb(channel(r), channel(g), channel(b));
+        let fill = PartPatch::new().fill(Paint::solid(color));
+        SwitchRule::new().states(states).thumb(fill)
+    };
+    let (hover, checked) = (WidgetState::HOVER, WidgetState::CHECKED);
+    let patch = ThemePatch::new()
+        .switch(rule(WidgetState::NONE, OFF))
+        .switch(rule(checked, ON))
+        .switch(rule(hover, HOVERED))
+        .switch(rule(hover | checked, PRESSED_ON));
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    for (on, rest, hovered) in [(false, OFF, HOVERED), (true, ON, PRESSED_ON)] {
+        assert_eq!(thumb_held(&r, on, false)?, [hovered; 3], "on {on}, under");
+        assert_eq!(thumb_held(&r, on, true)?, [rest; 3], "on {on}, by a key");
     }
     Ok(())
 }
