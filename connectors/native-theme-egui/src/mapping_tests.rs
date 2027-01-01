@@ -213,10 +213,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 464, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 498, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1116,
+        1150,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -536,11 +536,11 @@ fn verdict_totals_match_the_specification() {
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
         [29, 3, 52, 20],
-        [8, 76, 53, 73],
-        [15, 142, 46, 84],
-        [3, 86, 47, 73],
-        [5, 30, 28, 65],
-        [0, 98, 39, 41],
+        [8, 76, 53, 91],
+        [15, 142, 46, 88],
+        [3, 86, 47, 78],
+        [5, 30, 29, 67],
+        [0, 98, 39, 45],
     ];
     assert_eq!(expected.len(), GROUPS.len());
     for ((title, _), (group, want)) in GROUPS.iter().zip(expected.iter().enumerate()) {
@@ -552,7 +552,7 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(247));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(280));
     assert_eq!(tags.get("egui-limited").copied(), Some(107));
     assert_eq!(
         tags.get("source-void").copied(),
@@ -1589,8 +1589,11 @@ const HOMES: &[&str] = &[
 /// groove is painted in, derived, and unmappable a drop-down row's icon, a number field's two
 /// buttons in a row, where a dialog, a title's menu and a drop-down's list stand, a menu's own
 /// marks (widgets-crate), where a window's title stands, a side bar's width, a search match, a
-/// misspelled word, a tooltip's glide and the mark on a splitter's handle (egui-limited). Each
-/// row has no `leaf` and notes why.
+/// misspelled word, a tooltip's glide and the mark on a splitter's handle (egui-limited); and the
+/// thirty-four of 0.8.4's unit B2: what shows a scroll bar, derived, and unmappable
+/// (widgets-crate) a dialog's own buttons, their row and its texts' place, a menu's and a
+/// drop-down row's mark, a drop-down's greatest height, a spinner's greatest size and its line's,
+/// and the margins a tab's and a segment's box is drawn by. Each row has no `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
     "button.body(DISABLED).stroke.width",
@@ -2103,4 +2106,43 @@ const MODEL_ONLY: &[&str] = &[
     "splitter.grip(NONE).fill",
     "splitter.grip(NONE).min_size[0]",
     "splitter.grip(NONE).min_size[1]",
+    // 0.8.4, B2: a dialog's own buttons, their row and where its texts stand
+    "dialog.button(NONE).corners",
+    "dialog.button(NONE).fill",
+    "dialog.button(NONE).min_size[0]",
+    "dialog.button(NONE).min_size[1]",
+    "dialog.button(NONE).padding.bottom",
+    "dialog.button(NONE).padding.left",
+    "dialog.button(NONE).padding.right",
+    "dialog.button(NONE).padding.top",
+    "dialog.button(NONE).shadows",
+    "dialog.button(NONE).stroke.color",
+    "dialog.button(NONE).stroke.width",
+    "dialog.button_row_most",
+    "dialog.button_row_shares",
+    "dialog.button_stack_gap",
+    "dialog.text_align",
+    // a menu's mark that stands alone, and the chosen row's of a drop-down, with its list's height
+    "menu.check(NONE).color",
+    "menu.check(NONE).size",
+    "menu.check(NONE).stroke_width",
+    "combo_box.item_check(NONE).color",
+    "combo_box.item_check(NONE).size",
+    "combo_box.item_check(NONE).stroke_width",
+    "combo_box.item_check_place",
+    "combo_box.list(NONE).max_size[1]",
+    // what shows a bar over the content
+    "scrollbar.reveal",
+    // a spinner's greatest size and its line's
+    "spinner.max_diameter",
+    "spinner.stroke_scales",
+    // where a tab's and a segment's box is drawn
+    "segmented_control.segment(NONE).margin.bottom",
+    "segmented_control.segment(NONE).margin.left",
+    "segmented_control.segment(NONE).margin.right",
+    "segmented_control.segment(NONE).margin.top",
+    "tab.tab(NONE).margin.bottom",
+    "tab.tab(NONE).margin.left",
+    "tab.tab(NONE).margin.right",
+    "tab.tab(NONE).margin.top",
 ];

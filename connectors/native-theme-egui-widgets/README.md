@@ -593,6 +593,9 @@ egui_extras' own `TableBuilder::striped`.
 - `dialog.text_align` aligns all a dialog's body holds: egui lays the body by
   one layout and does not tell a text from another widget in it. An application
   that wants a field or a check box at the start lays it in a layout of its own.
+  For the same reason `StartWithBody` takes whatever the body holds for a body
+  text: a title over an application's own control alone stands at the start,
+  where macOS centres it.
 - egui lays the open list of a plain drop-down at least as wide as the
   drop-down: where `combo_box.list`'s side margins make it narrower, the list
   is as wide as the drop-down and begins at its side. The editable one's list
