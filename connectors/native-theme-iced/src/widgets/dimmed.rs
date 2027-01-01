@@ -1433,7 +1433,7 @@ fn a_disabled_widget_does_not_light_up_under_the_pointer() -> TestResult {
             ("dark", ThemeContext::dark()),
         ] {
             let r = theme(preset, &ctx);
-            if r.list.interaction.is_some() {
+            if r.list.interaction == Some(native_theme::ListInteraction::QtItemView) {
                 continue;
             }
             for (widget, make) in &cases {

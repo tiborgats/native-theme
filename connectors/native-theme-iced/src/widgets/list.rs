@@ -9,6 +9,7 @@ use native_theme::{Direction, PartStated, ResolvedTheme, WidgetState};
 
 use super::mark::MarkPaint;
 use super::row::{Dim, Fitted, RowLook, part_opacity, pointed};
+use super::rows::rule::Rule;
 use super::rows::{
     FOCUS, FOCUS_STATES, FrameLook, Keys, ListRow, RowPaint, RowsLook, RowsView, STATES, VIEW,
     focus_frame, focus_homes,
@@ -137,7 +138,12 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
     let l = &r.list;
     let always = asked(enabled);
     let off = WidgetState::DISABLED;
-    let at = |flags: WidgetState| pointed(flags | always, l.interaction.is_some());
+    let qt = matches!(
+        l.interaction,
+        Some(native_theme::ListInteraction::QtItemView)
+    );
+    let rule = Rule::of_list(l.interaction);
+    let at = |flags: WidgetState| pointed(flags | always, qt);
     let (frame_homes, row_homes, highlight_homes) = if enabled {
         (
             FRAME_HOMES,
@@ -152,7 +158,7 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
         )
     };
     let fades = "list.container(NONE).fades";
-    let container = |flags| l.container(pointed(flags, l.interaction.is_some()));
+    let container = |flags| l.container(pointed(flags, qt));
     let frame = FrameLook::of(r, always, frame_homes, fades, container)?;
     let (inset, inner_radius) =
         frame_room(&l.container(WidgetState::NONE), "list.container(NONE)")?;
@@ -199,10 +205,6 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
         .collect::<Mapped<Vec<_>>>()?;
     let row = l.row(WidgetState::NONE);
     let ring = |flags: WidgetState| part_ring_look(r, &l.container(flags), RingHomes::LIST, radius);
-    let qt = matches!(
-        l.interaction,
-        Some(native_theme::ListInteraction::QtItemView)
-    );
     let (double_click, double_distance) = super::rows::pairing(r, qt);
     Ok(RowsLook {
         frame,
@@ -226,9 +228,11 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
         rtl: r.context.direction == Direction::Rtl,
         keys: Keys::List,
         qt,
+        rule,
+        press_focuses: l.takes_focus_at_press != Some(false),
         double_click,
         double_distance,
-        reveal_wait: super::rows::reveal_wait(r, qt),
+        reveal_wait: super::rows::reveal_wait(r, qt || rule.is_some_and(Rule::waits)),
     })
 }
 
@@ -333,6 +337,18 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// (K274 (7), K275 (2); KDE's list does nothing there, a defect not
 /// copied).
 ///
+/// Those are the keys and presses of `list.interaction` `QtItemView`. Under
+/// `GtkListBox` (gnome-rows.md GN-29, GN-83.22) a row is chosen at the
+/// release of a press on it, a part-shown one then shown whole; Up, Down,
+/// with Shift too, Home, End and the page keys choose as above; Ctrl+Up and
+/// Ctrl+Down move the current row alone, which Space then chooses. Under
+/// `NsTableView` (macos-rows.md F2I-3.1 to F2I-3.4, MAC-48.1) Up and Down
+/// choose, End shows the last row and keeps the choice, letters choose the
+/// first row whose text begins with them, and a part-shown row pressed is
+/// shown whole after `UiTimings::row_reveal_wait_ms` where the theme gives
+/// it. Any other key goes on. Where `list.takes_focus_at_press` is `false`
+/// a press chooses and gives no focus.
+///
 /// The list fills the width it is given; its height is `height()`, the
 /// rows' by default.
 pub struct List<'a, Message, Renderer> {
@@ -403,8 +419,8 @@ where
     /// each part it draws, the frame, the rows, their highlights, labels and
     /// icons and the scroll bars, with `DISABLED` too, its chosen row with
     /// `SELECTED` as ever, and what is under the pointer with `HOVER` only
-    /// where the theme states how it behaves (`list.interaction`, the
-    /// handles by `scrollbar.interaction`: kde-breeze); it
+    /// where the theme says it behaves as Qt's (`list.interaction`
+    /// `QtItemView`, the handles by `scrollbar.interaction`: kde-breeze); it
     /// chooses nothing, does not scroll and is no Tab stop, nor is a control
     /// in it, also where its current row is removed ([`ListRow::key`]; not
     /// measured).
@@ -484,8 +500,13 @@ where
     /// dropped and the others found again by their keys, where they differ
     /// from `rows` (K1262). Not measured: Shift+Space and Ctrl+Shift+Space,
     /// which do nothing; the anchor after the application changes the
-    /// selection, kept. Under `list.interaction` other than `QtItemView`
-    /// the keys are not the list's and every press selects its row alone.
+    /// selection, kept. Under `NsTableView` a press with Shift selects the
+    /// range from the row pressed before and one with Command (Control off
+    /// macOS) adds its row (macos-rows.md F2I-3.4), and a key selects its
+    /// row alone; under `GtkListBox`, whose several rows are not measured,
+    /// a click and a moving key select their row alone and Space adds the
+    /// current one; where no `list.interaction` is stated the keys are not
+    /// the list's and every press selects its row alone.
     #[must_use]
     pub fn selection(
         mut self,

@@ -648,11 +648,13 @@ let controls: Column<'_, Message> = column![
   label `sidebar.icon_text_gap` after it, section headings between the rows
   (`section`), `sidebar.width` wide where stated. Where the theme states
   `sidebar.interaction` `KPageView` (kde-breeze), the keys, presses, pairing
-  and wait below are KDE's page list's; elsewhere a left press or a finger
+  and wait below are KDE's page list's; under `GtkListBox` and
+  `NsOutlineView` they are GTK's and AppKit's, as of a `List` below;
+  elsewhere a left press or a finger
   on a row chooses it, two pair as iced's own click, and no key is bound
   (Limits). A press chooses a row and
   takes the focus, as a press on its scroll bar does where the theme
-  states `sidebar.interaction` (K212; elsewhere a press on the bar takes
+  states `KPageView` (K212; elsewhere a press on the bar takes
   no focus, as on iced's `Scrollable`); a right or middle
   press as a list's, as KDE's page list's (K300, K467): it chooses the
   row and goes on to what is round the bar (the middle one's going on: not
@@ -693,7 +695,15 @@ let controls: Column<'_, Message> = column![
   named by code current and unselected, K311).
 - `widgets::List` (`ListRow`) — where the theme states `list.interaction`
   `QtItemView` (kde-breeze), its keys, presses, pairing, current row and wait
-  below, and the table's, are KDE's views'; elsewhere a left press or a
+  below, and the table's, are KDE's views'. Under `GtkListBox` a row is
+  chosen at the click's release and a part-shown one shown whole at once;
+  Up, Down, Home, End and the page keys choose, Ctrl+Up and Ctrl+Down move
+  the current row alone and Space chooses it. Under `NsTableView` Up, Down
+  and the letters a row begins with choose, End scrolls alone, Shift and
+  Command with a click select several, and a part-shown row pressed is
+  shown whole after `row_reveal_wait_ms`, where stated. Any other key goes
+  on. `list.takes_focus_at_press` `false` lets a press choose without the
+  focus. Elsewhere a left press or a
   finger on a row chooses it, two pair as iced's own click, the current row
   is the chosen one and no key is bound (Limits). A list view as `list.*` states it: the
   frame `list.container`, its line turning `FOCUSED`'s with the focus and
@@ -759,7 +769,7 @@ let controls: Column<'_, Message> = column![
   Control, K290); a list's Control with Down, Up, Home, End and the page
   keys chooses as without (K277, K290). A press
   chooses a row and takes the focus, and where the theme states
-  `list.interaction` a press on the scroll bar takes the focus too, as on
+  `QtItemView` a press on the scroll bar takes the focus too, as on
   a Qt view (K212; the table's likewise); Up, Down, Home, End, Page Up and Page
   Down move the selection from the current row and scroll it into view
   (a row taller than the view, here and in a side bar and a drop-down's
@@ -777,15 +787,15 @@ let controls: Column<'_, Message> = column![
   choose its row (K271, K274), passing over a disabled row's cells; a wrap
   onto a disabled row leaves Tab to what is round the table (K275, K277).
   The pointer lights a table's one cell under it where the theme states
-  `list.interaction` (`kde-breeze`, K217), else all a press there selects,
+  `QtItemView` (`kde-breeze`, K217), else all a press there selects,
   its row or its column, and nothing in a table that selects nothing.
   A row with an icon on a theme that states no
   icon size or gap is reported (`Unmapped`), not drawn at a size of ours.
   A row `ListRow::enabled(false)` disables (a table's, `Table::disabled_rows`)
   keeps the view's ground, with no line of its own, its parts asked with
   `DISABLED`, never `SELECTED`, `HOVER` under the pointer (a table's on
-  the hovered cell alone) where the theme states how the view behaves
-  (`list.interaction`, `sidebar.interaction`: `kde-breeze`) and none
+  the hovered cell alone) where the theme says the view behaves as Qt's
+  (`QtItemView`, `KPageView`: `kde-breeze`) and none
   elsewhere, the grid round it the view's (K275); a press on it chooses
   nothing and keeps the current row; Up and Down pass over it, and Home,
   End, the page keys and a table's Control with Home and End stop at the
@@ -898,9 +908,9 @@ let controls: Column<'_, Message> = column![
 - `TabBar`, `SideBar`, `List` and `Table` each have `enabled(false)`: every
   part, the scroll bars, the table's headers and its grid among them, is
   drawn as the theme states it with `DISABLED`, the chosen row or tab too,
-  what is under the pointer with `HOVER` only where the theme states how it
-  behaves (`list.interaction`, `sidebar.interaction`,
-  `scrollbar.interaction`, `tab.interaction` `QTabBar`: `kde-breeze`); the
+  what is under the pointer with `HOVER` only where the theme says it
+  behaves as Qt's (`list.interaction` `QtItemView`, `sidebar.interaction`
+  `KPageView`, `scrollbar.interaction`, `tab.interaction` `QTabBar`: `kde-breeze`); the
   view takes no press, no key and no turn of the wheel, and is no Tab stop,
   nor is a control in it. A label a theme letters
   disabled as enabled is dimmed by `colors.disabled_opacity`, and where that
@@ -2156,6 +2166,15 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   focus, the window's own included (K1009); a button's, a radio
   button's and a slider's stays, as their behaviour after the window's
   reactivation is not measured.
+- **A press that leaves the focus:** where `list.takes_focus_at_press` is
+  `false` a list and a table take no focus at a press, but a text field
+  that holds it still lets it go: iced's `TextInput` drops its focus at any
+  press beside it, whatever the press falls on.
+- **Keys no reading gives on GNOME and macOS:** under `GtkListBox`,
+  `NsTableView`, `NsOutlineView`, `GtkPopoverMenu` and `NsMenu` a key the
+  platform was not read with goes on to the window; the time after which
+  AppKit's typed letters begin anew is not read either, so a letter begins
+  anew where no row goes on with it, or after another key or a press.
 - **Keys and timers under a theme that states no interaction model:**
   the widgets iced has no counterpart of, `widgets::List`,
   `widgets::Table`, the side bar and `widgets::NumberField`, run KDE's
@@ -2240,8 +2259,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   the list. KDE counts the interval from the press; the connector counts
   from the first frame iced draws after the press, as iced's mouse events
   carry no time, and tells a double click by a frame it draws at the
-  interval's end. Where the theme states `list.interaction` or
-  `sidebar.interaction`, presses pair as Qt pairs them, whatever they fall
+  interval's end. Where the theme states `list.interaction` `QtItemView` or
+  `sidebar.interaction` `KPageView`, presses pair as Qt pairs them, whatever they fall
   on (probe Q11): a press of the same button as the last press anywhere,
   less than the interval after it and within the theme's
   `timings.double_click_distance_px` of it along each axis (kde-breeze's

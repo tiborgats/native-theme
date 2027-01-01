@@ -19,6 +19,8 @@ use crate::widgets::text_field::tests::{
     assert_focus_fades_from_the_hovered_line, kde, lined,
 };
 
+mod rule;
+
 const SIZE: Size = Size::new(300.0, 200.0);
 const ID: &str = "table";
 
@@ -592,7 +594,7 @@ fn the_pointer_lights_what_a_press_selects() -> TestResult {
     for preset in Preset::ALL {
         for context in [ThemeContext::light(), ThemeContext::dark()] {
             let r = native_theme::Theme::preset(*preset).resolve(&context);
-            let alone = r.list.interaction.is_some();
+            let alone = r.list.interaction == Some(native_theme::ListInteraction::QtItemView);
             // A preset may state no look for a hovered row.
             let state = WidgetState::HOVER | WidgetState::UNFOCUSED_VIEW;
             let drawn = fill(&r.list.highlight(q(state))).is_ok_and(|color| color.a > 0.0);

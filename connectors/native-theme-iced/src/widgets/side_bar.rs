@@ -14,6 +14,7 @@ use native_theme::{
 use super::list::{focus_states, frame_room};
 use super::mark::MarkPaint;
 use super::row::{Dim, RowLook, part_opacity, pointed};
+use super::rows::rule::Rule;
 use super::rows::{
     FrameLook, Keys, ListRow, POINTER, RowPaint, RowsLook, RowsView, STATES, VIEW, focus_frame,
     focus_homes,
@@ -112,7 +113,12 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
     let s = &r.sidebar;
     let always = asked(enabled);
     let off = WidgetState::DISABLED;
-    let at = |flags: WidgetState| pointed(flags | always, s.interaction.is_some());
+    let qt = matches!(
+        s.interaction,
+        Some(native_theme::SidebarInteraction::KPageView)
+    );
+    let rule = Rule::of_side_bar(s.interaction);
+    let at = |flags: WidgetState| pointed(flags | always, qt);
     let (frame_homes, item_homes) = if enabled {
         (FRAME_HOMES, super::rows::row_homes!("sidebar.item", ""))
     } else {
@@ -123,7 +129,7 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
     };
     let fades = "sidebar.container(NONE).fades";
     let rtl = r.context.direction == Direction::Rtl;
-    let container = |flags| edged(s.container(pointed(flags, s.interaction.is_some())), rtl);
+    let container = |flags| edged(s.container(pointed(flags, qt)), rtl);
     let frame = FrameLook::of(r, always, frame_homes, fades, container)?;
     // The rows keep the room of the line as stated, on every side it has one.
     let rest = s.container(WidgetState::NONE);
@@ -184,10 +190,6 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
     };
     let ring =
         |flags: WidgetState| part_ring_look(r, &s.container(flags), RingHomes::SIDEBAR, radius);
-    let qt = matches!(
-        s.interaction,
-        Some(native_theme::SidebarInteraction::KPageView)
-    );
     let (double_click, double_distance) = super::rows::pairing(r, qt);
     Ok(SideBarLook {
         view: RowsLook {
@@ -221,9 +223,11 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
             rtl,
             keys: Keys::SideBar,
             qt,
+            rule,
+            press_focuses: true,
             double_click,
             double_distance,
-            reveal_wait: super::rows::reveal_wait(r, qt),
+            reveal_wait: super::rows::reveal_wait(r, qt || rule.is_some_and(Rule::waits)),
         },
         margin,
         padding,
@@ -326,6 +330,12 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 /// the start (from the start the frame not measured: KDE's page list makes
 /// a disabled item named by code current and unselected, K311).
 ///
+/// Those are the keys and presses of `sidebar.interaction` `KPageView`.
+/// Under `GtkListBox` they are a [`super::List`]'s under its `GtkListBox`,
+/// Return and Ctrl+Space choosing the current row too (gnome-rows.md
+/// GN-83.19; Tab leaves the side bar, as an `AdwSidebar`'s does), and under
+/// `NsOutlineView` a list's under `NsTableView`.
+///
 /// A section header is the caller's element, laid like a row without an
 /// icon, in `sidebar.section_header(NONE)`'s colour where the theme states
 /// one, else `sidebar.item_label(NONE)`'s; it takes no pointer and no
@@ -389,9 +399,9 @@ where
     /// the section headers and the scroll bars, with `DISABLED` too, its
     /// chosen row with `SELECTED` (but where Ctrl+Space or a press with
     /// Control left it unselected) as ever, and what is under the pointer
-    /// with `HOVER` only where the theme states how it behaves
-    /// (`sidebar.interaction`, the handles by `scrollbar.interaction`:
-    /// kde-breeze); it chooses nothing, does not scroll and is no Tab
+    /// with `HOVER` only where the theme says it behaves as Qt's
+    /// (`sidebar.interaction` `KPageView`, the handles by
+    /// `scrollbar.interaction`: kde-breeze); it chooses nothing, does not scroll and is no Tab
     /// stop, nor is a control in it.
     #[must_use]
     pub fn enabled(mut self, enabled: bool) -> Self {

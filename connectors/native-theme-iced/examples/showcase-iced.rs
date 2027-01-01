@@ -23309,7 +23309,7 @@ fn disabled_row_table_info(state: &State) -> String {
     let query = |flags: WidgetState| native_theme::ListQuery::new(flags).variant(list_kind(true));
     let label = |flags: WidgetState| native_theme_iced::text_color_of(&l.item_label(query(flags)));
     let off = WidgetState::DISABLED;
-    let lit = l.interaction.is_some();
+    let lit = l.interaction == Some(native_theme::ListInteraction::QtItemView);
     let colours: Vec<Paint> = [
         toggle_paint(
             "text",
@@ -24660,15 +24660,21 @@ fn group_box_info(state: &State) -> String {
 }
 
 /// What the card beside the Extra page's side bar says of a press and the
-/// keys, which `widgets::SideBar` binds where `sidebar.interaction` names
-/// them.
+/// keys, which `widgets::SideBar` binds as `sidebar.interaction` names them.
 fn side_bar_keys(r: &native_theme::ResolvedTheme) -> &'static str {
-    if r.sidebar.interaction.is_some() {
-        "A press on a row chooses it and gives the side bar the focus; Up, Down, Home and End \
-         then choose and scroll it into view."
-    } else {
-        "A press on a row chooses it and gives the side bar the focus; the theme names no keys \
-         for it, and none is bound."
+    match r.sidebar.interaction {
+        Some(native_theme::SidebarInteraction::NsOutlineView) => {
+            "A press on a row chooses it and gives the side bar the focus; Up, Down and the \
+             letters a row begins with then choose and scroll it into view."
+        }
+        Some(_) => {
+            "A press on a row chooses it and gives the side bar the focus; Up, Down, Home and \
+             End then choose and scroll it into view."
+        }
+        None => {
+            "A press on a row chooses it and gives the side bar the focus; the theme names no \
+             keys for it, and none is bound."
+        }
     }
 }
 
@@ -38285,7 +38291,7 @@ mod tests {
             );
             assert_eq!(
                 info.contains("list.highlight(HOVER|DISABLED).fill"),
-                state.shown().list.interaction.is_some(),
+                state.shown().list.interaction == Some(native_theme::ListInteraction::QtItemView),
                 "{}: {info}",
                 preset.as_str()
             );

@@ -40,9 +40,9 @@ pub(super) fn menu_row_height(height: [Option<f32>; 2], content: f32, scale: f32
 }
 
 /// `state` as a part is asked with it: a disabled part takes the pointer's
-/// flags only where the theme says how its kind behaves (`behaves`, its
-/// widget's `interaction` stated: kde-breeze, whose disabled rows light up
-/// under the pointer); elsewhere the rules for `HOVER` and `PRESSED`, stated
+/// flags only where its kind behaves as Qt's (`behaves`, by its widget's
+/// `interaction`: kde-breeze, whose disabled rows light up under the
+/// pointer); elsewhere the rules for `HOVER` and `PRESSED`, stated
 /// for the parts that answer, would light up one that does not.
 pub(crate) fn pointed(state: WidgetState, behaves: bool) -> WidgetState {
     if behaves || !state.contains(WidgetState::DISABLED) {
