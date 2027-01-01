@@ -11,6 +11,8 @@ use native_theme::{
 
 use super::*;
 
+mod on_the_indicator;
+
 /// A ring 2 wide in [`OUTER`] with a second one 1 wide in [`INNER`] inside
 /// it, 1 out above and below and 5 out at the sides, shown after a key.
 fn two_offsets() -> Arc<FocusIndicator> {
