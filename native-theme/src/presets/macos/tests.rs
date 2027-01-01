@@ -2614,6 +2614,48 @@ fn a_palette_recolours_what_it_states_and_nothing_else() {
     }
 }
 
+/// The lines just inside the panels' edges take the palette's border on every
+/// side, in the key window and in another; where the preset draws none or
+/// states none, the palette brings none. They kept the Mac's greys, light
+/// lines round a palette's panels.
+#[test]
+fn a_palette_s_border_is_the_panels_line_inside_their_edge() {
+    let rims = |theme: &ResolvedTheme| {
+        let panels = [
+            theme.window.frame(WindowState::default()),
+            theme.tooltip.panel.clone(),
+            theme.menu.panel(WidgetState::NONE),
+            theme.popover.panel.clone(),
+            theme.dialog.panel.clone(),
+        ];
+        panels.map(|panel| (panel.stated.contains(PartStated::STROKE), panel.stroke))
+    };
+    for (preset, scheme) in every_scheme() {
+        let p = distinct_palette(scheme);
+        let line = Stroke::uniform_aligned(1.0, p.border, StrokeAlign::Inside);
+        // The window's, the tooltip's, the menu's, the popover's and the alert's.
+        let drawn = match (preset, scheme) {
+            (Preset::MacosMonterey, Scheme::Light) => [false; 5],
+            (Preset::MacosMonterey, Scheme::Dark) => [true, true, false, false, false],
+            (_, Scheme::Light) => [false, false, true, true, true],
+            (_, Scheme::Dark) => [true; 5],
+        };
+        for active in [true, false] {
+            let ctx = ThemeContext::default()
+                .with_scheme(scheme)
+                .with_window_active(active);
+            let plain = rims(&Theme::preset(preset).resolve(&ctx));
+            let under = rims(&Theme::preset(preset).with_palette(p.clone()).resolve(&ctx));
+            for (part, (plain, under)) in plain.into_iter().zip(under).enumerate() {
+                let at = format!("{preset:?} {scheme:?} active {active}, part {part}");
+                assert_eq!(under.0, plain.0, "{at}");
+                let want = if drawn[part] { &line } else { &Stroke::None };
+                assert_eq!(&under.1, want, "{at}");
+            }
+        }
+    }
+}
+
 /// An explicit accent over a palette replaces the palette's accent, its
 /// text and its selection, whose texts are then white or black by their
 /// contrast and the preset's in the text selection; every other slot of the
@@ -3320,6 +3362,53 @@ fn the_marks_on_the_accent_are_app_kit_s_white() {
             let dot = solid(&theme.radio.dot(state).fill);
             assert_eq!(dot, Some(want), "{preset:?} {scheme:?} {state:?}");
         }
+    }
+}
+
+/// The system's own text on the selection (`alternateSelectedControlTextColor`)
+/// replaces that white only where it is another colour: AppKit reports
+/// #ffffff there while it letters macOS 15's dark controls in its weaker
+/// white. Kept always, a system's other colour would not show; replaced
+/// always, every dark Mac would have marks too bright.
+#[test]
+fn the_system_s_own_text_on_the_selection_letters_the_accent() {
+    let none = WidgetState::NONE;
+    let (checked, pressed) = (WidgetState::CHECKED, WidgetState::PRESSED);
+    for (preset, scheme) in every_scheme() {
+        let ctx = ThemeContext::default().with_scheme(scheme);
+        let read = |text: Color| {
+            let selection = crate::reader::OsSelectionColors::new(None, Some(text), None, None);
+            let colors = OsColors {
+                selection: Some(selection),
+                ..OsColors::default()
+            };
+            let system = SystemOverrides {
+                color_schemes: vec![((scheme, Contrast::Normal), colors)],
+                ..SystemOverrides::default()
+            };
+            let theme = Theme::preset(preset)
+                .with_system_overrides(system)
+                .resolve(&ctx);
+            let label = |state| {
+                theme
+                    .button
+                    .label(ButtonQuery::primary().state(state))
+                    .color
+            };
+            [
+                theme.checkbox.checkmark(checked).color,
+                label(none),
+                label(pressed),
+            ]
+        };
+        let [rest, held] = [false, true].map(|held| white_on_accent(preset, scheme, held));
+        assert_eq!(
+            read(Color::WHITE),
+            [rest, rest, held],
+            "{preset:?} {scheme:?}"
+        );
+        let other = hex(0x123456);
+        assert_eq!(read(other), [other; 3], "{preset:?} {scheme:?}");
     }
 }
 
