@@ -241,6 +241,9 @@ pub(crate) struct Width {
     motion: Option<Motion>,
 }
 
+/// [`BarLook::thicknesses`].
+type Thicknesses = ([Width; 4], [Width; 4], [Option<Width>; 4]);
+
 /// What one scroll bar draws, read once from the theme ([`scroll_look`]).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct BarLook {
@@ -263,8 +266,12 @@ pub(crate) struct BarLook {
     pub(crate) handles: [Width; 4],
     /// How far the handle stands from the groove's side at the area's edge
     /// ([`handle_margin`]) by [`POINTER`]'s index, gone to by the handle's
-    /// motion.
-    pub(crate) margins: [Width; 4],
+    /// motion; `None` where the theme states no such margin, the handle then
+    /// in the middle ([`Self::middle`]).
+    pub(crate) margins: [Option<Width>; 4],
+    /// How much further the middle of what the groove's line leaves of it is
+    /// from the area's edge than the groove's own middle.
+    lean: f32,
 }
 
 impl BarLook {
@@ -273,16 +280,32 @@ impl BarLook {
     pub(crate) fn at_rest(&self) -> [f32; 3] {
         let ([groove, ..], [handle, ..], [margin, ..]) =
             (&self.grooves, &self.handles, &self.margins);
-        [groove.across, handle.across, margin.across]
+        let middle = self.middle(groove.across, handle.across);
+        let margin = margin.map_or(middle, |margin| margin.across);
+        [groove.across, handle.across, margin]
     }
 
-    /// [`Self::at_rest`]'s three with the pointer's index into [`POINTER`].
+    /// [`Self::at_rest`]'s three with the pointer's index into [`POINTER`],
+    /// the third, where the theme states none, at once.
     fn widths(&self, pointer: usize) -> Option<[Width; 3]> {
-        Some([
-            *self.grooves.get(pointer)?,
-            *self.handles.get(pointer)?,
-            *self.margins.get(pointer)?,
-        ])
+        let (groove, handle) = (*self.grooves.get(pointer)?, *self.handles.get(pointer)?);
+        let margin = self.margins.get(pointer)?.unwrap_or(Width {
+            across: self.middle(groove.across, handle.across),
+            motion: None,
+        });
+        Some([groove, handle, margin])
+    }
+
+    /// How far from the area's edge a handle `handle` thick stands in the
+    /// middle of what the groove's line leaves of a groove `groove` thick.
+    fn middle(&self, groove: f32, handle: f32) -> f32 {
+        (groove - handle) / 2.0 + self.lean
+    }
+
+    /// What its glides go between: the groove's thickness, the handle's and
+    /// the handle's margin in every state.
+    fn thicknesses(&self) -> Thicknesses {
+        (self.grooves, self.handles, self.margins)
     }
 
     /// Where the groove of a bar, `vertical` or not, is painted of its
@@ -354,6 +377,14 @@ impl ScrollLook {
     fn at_rest(&self) -> [[f32; 3]; 2] {
         let [vertical, horizontal] = &*self.bars;
         [vertical.at_rest(), horizontal.at_rest()]
+    }
+
+    /// [`BarLook::thicknesses`] of each bar, the vertical one's first, and
+    /// the view they are for: others for the same view are another theme's.
+    fn glided(&self) -> (WidgetState, bool, [Thicknesses; 2]) {
+        let [vertical, horizontal] = &*self.bars;
+        let bars = [vertical.thicknesses(), horizontal.thicknesses()];
+        (self.view, self.disabled, bars)
     }
 
     /// The state of a handle with the pointer's index into [`POINTER`].
@@ -599,26 +630,21 @@ fn scroll_look_with(
             [0.0; 2]
         };
         let direction = r.context.direction;
-        let at_edge = if vertical && direction == Direction::Rtl {
-            before
+        let lean = if vertical && direction == Direction::Rtl {
+            (before - after) / 2.0
         } else {
-            after
+            (after - before) / 2.0
         };
-        let margin = |flags: WidgetState, groove: &Width, handle: &Width| {
+        let margin = |flags: WidgetState, handle: &Width| {
             let stated = handle_margin(&s.thumb(q(view | flags)), vertical, direction);
-            let room = groove.across - before - after - handle.across;
-            Width {
-                across: stated.unwrap_or(at_edge + room / 2.0),
-                ..*handle
-            }
+            stated.map(|across| Width { across, ..*handle })
         };
-        let ([g_off, g_beside, g_on, g_held], [h_off, h_beside, h_on, h_held]) =
-            (&grooves, &handles);
+        let [h_off, h_beside, h_on, h_held] = &handles;
         let margins = [
-            margin(POINTER[0], g_off, h_off),
-            margin(POINTER[1], g_beside, h_beside),
-            margin(POINTER[2], g_on, h_on),
-            margin(POINTER[3], g_held, h_held),
+            margin(POINTER[0], h_off),
+            margin(POINTER[1], h_beside),
+            margin(POINTER[2], h_on),
+            margin(POINTER[3], h_held),
         ];
         let fades = match other.map(|look| &*look.bars) {
             Some([of, _]) if vertical => of.fades.clone(),
@@ -650,6 +676,7 @@ fn scroll_look_with(
             ends: end_margins(&s.track(q(WidgetState::NONE)), vertical)?,
             handles,
             margins,
+            lean,
         })
     };
     if !(s.min_thumb_length.is_finite() && s.min_thumb_length >= 0.0) {
@@ -967,6 +994,9 @@ struct State {
     /// from the area's edge on their way to the pointer's
     /// ([`BarLook::widths`]), the vertical bar's first.
     glides: [Option<[Fade<f32>; 3]>; 2],
+    /// What the glides go between, of the look at the last frame, and the
+    /// view that look is for ([`ScrollLook::glided`]).
+    glided: Option<(WidgetState, bool, [Thicknesses; 2])>,
     /// Those three at the last frame: what the bars are drawn in and answer
     /// the pointer by.
     widths: Option<[[f32; 3]; 2]>,
@@ -1691,6 +1721,16 @@ where
                     }
                 }
             }
+            // Another theme's bar is as thick as that theme states it at
+            // once: a glide goes between two states, not two themes.
+            let (view, disabled, bars) = self.look.glided();
+            if let Some((of, was_disabled, last)) = state.glided
+                && (of, was_disabled) == (view, disabled)
+                && last != bars
+            {
+                state.glides = [None, None];
+            }
+            state.glided = Some((view, disabled, bars));
             let mut widths = look.at_rest();
             let drawn = state.glides.iter_mut().zip(&mut widths);
             for ((bar, (glides, widths)), at) in look.bars.iter().zip(drawn).zip(pointer.0) {
@@ -1699,10 +1739,17 @@ where
                 };
                 let glides =
                     glides.get_or_insert_with(|| asked.map(|asked| Fade::new(asked.across, *now)));
-                for ((glide, asked), width) in glides.iter_mut().zip(asked).zip(widths) {
+                for ((glide, asked), width) in glides.iter_mut().zip(asked).zip(widths.iter_mut()) {
                     glide.go(asked.across, asked.motion, *now);
                     glide.request_frames(*now, shell);
                     *width = glide.look(*now);
+                }
+                // With no margin stated the handle is in the middle of the
+                // bar as thick as the two are now, each on its own way.
+                if let Some(None) = bar.margins.get(at) {
+                    let ([_, _, glide], [groove, handle, margin]) = (glides, widths);
+                    *margin = bar.middle(*groove, *handle);
+                    *glide = Fade::new(*margin, *now);
                 }
             }
             state.widths = Some(widths);
