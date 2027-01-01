@@ -1812,9 +1812,11 @@ where
     fn as_open(&self, layout: Layout<'_>) -> Open<'_> {
         let shown = layout.children().next().map(|area| area.bounds().height);
         let row = self.heights.height(1);
+        // GTK's page is one row less than the list shows whole (GN-86.2).
+        let kept = usize::from(self.rule == Some(Rule::Gtk));
         let page = shown
             .filter(|_| row > 0.0)
-            .map(|shown| (shown / row) as usize);
+            .map(|shown| ((shown / row) as usize).saturating_sub(kept));
         Open {
             texts: self.texts,
             current: self.current.get(),

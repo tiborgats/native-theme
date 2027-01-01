@@ -67,7 +67,8 @@ pub(crate) struct Open<'a> {
     pub(crate) pointed: Option<usize>,
     /// The box's chosen row.
     pub(crate) selected: Option<usize>,
-    /// The rows a page key moves by: as many as the list shows whole.
+    /// The rows a page key moves by, at least one: as many as the list shows
+    /// whole, under GTK's rule one less.
     pub(crate) page: usize,
     pub(crate) keys: ListKeys,
 }
