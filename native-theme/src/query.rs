@@ -41,7 +41,9 @@ pub struct ThemeContext {
     /// `1.0`).
     pub text_scale: f32,
     /// The text scale the X11 session's font size (`Xft.dpi`) holds already;
-    /// `None` (the default) where it holds none or this is not known. A
+    /// `None` (the default) where it holds none. A reader that cannot tell
+    /// gives its whole `text_scale`, so that none is applied on X11, and
+    /// reports it ([`Theme::diagnostics`](crate::Theme::diagnostics)). A
     /// toolkit whose window stands on X11 takes its scale from that font
     /// size, so resolution then divides [`text_scale`](Self::text_scale) by
     /// this one, and the text is not scaled twice: where

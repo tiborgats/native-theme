@@ -61,21 +61,22 @@ fn by_file(content: io::Result<String>) -> (ThemeContext, Option<DiagnosticEntry
 /// context's scale was 1.0 on all four.
 #[test]
 fn each_desktop_s_setting_is_its_text_scale() {
-    for (desktop, value, scale, held) in [
-        (LinuxDesktop::Cinnamon, "1.5", 1.5, None),
-        (LinuxDesktop::Cinnamon, "0.5", 0.5, None),
-        (LinuxDesktop::Cinnamon, "3.0", 3.0, None),
-        (LinuxDesktop::Cinnamon, "1.0", 1.0, None),
-        (LinuxDesktop::Mate, "120.0", 1.25, Some(1.25)),
-        (LinuxDesktop::Mate, "96.0", 1.0, Some(1.0)),
-        (LinuxDesktop::Xfce, "144", 1.5, Some(1.5)),
-        (LinuxDesktop::Xfce, "96", 1.0, Some(1.0)),
-        (LinuxDesktop::Xfce, "48", 0.5, Some(0.5)),
-        (LinuxDesktop::Xfce, "384", 4.0, Some(4.0)),
+    for (desktop, value, scale) in [
+        (LinuxDesktop::Cinnamon, "1.0", 1.0),
+        (LinuxDesktop::Mate, "120.0", 1.25),
+        (LinuxDesktop::Mate, "96.0", 1.0),
+        (LinuxDesktop::Xfce, "144", 1.5),
+        (LinuxDesktop::Xfce, "96", 1.0),
+        (LinuxDesktop::Xfce, "48", 0.5),
+        (LinuxDesktop::Xfce, "384", 4.0),
     ] {
         let (context, diagnostic) = by_command(desktop, prints(value));
         assert_eq!(context.text_scale, scale, "{desktop:?} {value}");
-        assert_eq!(context.x11_font_text_scale, held, "{desktop:?} {value}");
+        assert_eq!(
+            context.x11_font_text_scale,
+            Some(scale),
+            "{desktop:?} {value}"
+        );
         assert_eq!(diagnostic, None, "{desktop:?} {value}");
     }
     let session = "[General]\ndpi=48\n\n[Font]\nantialias=true\ndpi=144\nhinting=true\n";
@@ -83,6 +84,25 @@ fn each_desktop_s_setting_is_its_text_scale() {
     assert_eq!(context.text_scale, 1.5);
     assert_eq!(context.x11_font_text_scale, Some(1.5));
     assert_eq!(diagnostic, None);
+}
+
+/// Whether Cinnamon's X11 font size holds its factor is not known (E43): the factor is the text scale,
+/// none of it is applied on X11, and the theme says so. Applied there, a font size that holds it would
+/// scale the text twice, 2.25 times for 1.5, where it was right before the factor was read.
+#[test]
+fn a_scale_the_x11_font_may_hold_is_not_applied_on_x11_and_reported() {
+    for (value, scale) in [("1.5", 1.5), ("0.5", 0.5), ("3.0", 3.0)] {
+        let (context, diagnostic) = by_command(LinuxDesktop::Cinnamon, prints(value));
+        assert_eq!(context.text_scale, scale, "{value}");
+        assert_eq!(context.x11_font_text_scale, Some(scale), "{value}");
+        let message = diagnostic.map(|diagnostic| diagnostic.message);
+        assert!(
+            message.as_ref().is_some_and(|message| message
+                .contains(&format!("text-scaling-factor`: a text scale of {scale}"))
+                && message.ends_with("; it is not applied to a window on X11")),
+            "{message:?}"
+        );
+    }
 }
 
 /// Each desktop's own tool is run, with the arguments that print its key, and LXQt's own file is read.
@@ -153,20 +173,20 @@ fn another_desktop_is_asked_nothing() {
 
 /// On X11 the toolkit's own scale holds a font resolution already, so no text is scaled twice: in an
 /// X11 session, where no backend is told, and where the program tells it, in any session. Cinnamon's
-/// factor is applied there too, as no source says that the font size holds it (E43).
+/// factor is not applied there either, as it may be held (E43).
 #[test]
-fn a_font_resolution_is_not_applied_again_on_x11() {
+fn a_text_scale_is_not_applied_again_on_x11() {
     let read = [
-        (by_command(LinuxDesktop::Cinnamon, prints("1.5")).0, 1.5),
-        (by_command(LinuxDesktop::Mate, prints("144.0")).0, 1.0),
-        (by_command(LinuxDesktop::Xfce, prints("144")).0, 1.0),
-        (by_file(Ok("[Font]\ndpi=144\n".to_owned())).0, 1.0),
+        by_command(LinuxDesktop::Cinnamon, prints("1.5")).0,
+        by_command(LinuxDesktop::Mate, prints("144.0")).0,
+        by_command(LinuxDesktop::Xfce, prints("144")).0,
+        by_file(Ok("[Font]\ndpi=144\n".to_owned())).0,
     ];
-    for (context, on_x11) in read {
+    for context in read {
         for (backend, session, applied) in [
-            (None, "x11", on_x11),
+            (None, "x11", 1.0),
             (None, "wayland", 1.5),
-            (Some(DisplayBackend::X11), "wayland", on_x11),
+            (Some(DisplayBackend::X11), "wayland", 1.0),
             (Some(DisplayBackend::Wayland), "x11", 1.5),
         ] {
             let mut context = context.clone();
