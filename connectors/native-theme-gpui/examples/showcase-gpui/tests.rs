@@ -7785,6 +7785,38 @@ fn the_sidebar_samples_icons_fit_their_items(cx: &mut TestAppContext) {
     }
 }
 
+/// The Data page's declarative Table ends in a `TableFooter`, filled with
+/// the colour its info claims, and a `TableCaption` below it, each
+/// reporting itself.
+#[gpui::test]
+fn the_declarative_table_has_a_footer_and_a_caption(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Data);
+    let row = bounds_of(&mut cx, "data-table-declarative-row-2");
+    let footer = bounds_of(&mut cx, "data-table-declarative-footer");
+    let caption = bounds_of(&mut cx, "data-table-declarative-caption");
+    assert!(
+        row.bottom() <= footer.top() && footer.bottom() <= caption.top(),
+        "the last row {row:?}, the footer {footer:?} and the caption {caption:?} do not follow one another"
+    );
+    let fill = cx.update(|_, cx| gpui_component::ActiveTheme::theme(cx).table_foot);
+    assert!(
+        !quads_filled_in(&mut cx, "data-table-declarative-footer", fill).is_empty(),
+        "the footer is not filled {fill:?}"
+    );
+    for (id, widget) in [
+        ("data-table-declarative-footer", "TableFooter"),
+        ("data-table-declarative-caption", "TableCaption"),
+    ] {
+        let info = settle_on(&mut cx, &showcase, id);
+        assert!(
+            info.as_ref().is_some_and(|info| info.title() == widget),
+            "the pointer on {id} shows {info:?}"
+        );
+    }
+}
+
 /// The Layout page's Sidebar samples have a `SidebarHeader` above their
 /// items and a `SidebarFooter` below them, expanded and in the rail, and
 /// every item has its room between the two.

@@ -141,7 +141,7 @@ impl Showcase {
                 ui,
                 cx,
                 "data-heading-table-declarative",
-                "Table (declarative)",
+                "Table (declarative, with a footer and a caption)",
             ))
             .child(demo::table(
                 ui,
@@ -154,7 +154,10 @@ impl Showcase {
                     ["font", "typography.body.family"],
                     ["row text", "list.item_label(NONE)"],
                 ],
-                None,
+                demo::TableMore::Ends {
+                    foot: ["fields", "3"],
+                    caption: "Where the theme states them",
+                },
             ))
             .child(demo::heading(
                 ui,

@@ -617,6 +617,49 @@ pub fn table_row(t: &Theme, first: bool, cells: &str) -> WidgetInfo {
     info.instance("cells", cells.to_string())
 }
 
+/// The declarative `Table`'s `TableFooter`, its one row reading `cells`.
+pub fn table_footer(t: &Theme, cells: &str) -> WidgetInfo {
+    WidgetInfo::new("TableFooter")
+        .color(claim(
+            "footer bg",
+            "table_foot",
+            t.table_foot,
+            "gpui-component/table/table.rs:428",
+        ))
+        .color(claim(
+            "footer text",
+            "table_foot_foreground",
+            t.table_foot_foreground,
+            "gpui-component/table/table.rs:429",
+        ))
+        .color(claim(
+            "top border",
+            "table_row_border",
+            t.table_row_border,
+            "gpui-component/table/table.rs:431",
+        ))
+        .instance("cells", cells.to_string())
+}
+
+/// The declarative `Table`'s `TableCaption`, reading `caption`.
+pub fn table_caption(t: &Theme, caption: &str) -> WidgetInfo {
+    WidgetInfo::new("TableCaption")
+        .color(claim(
+            "bg, the table's",
+            "table",
+            t.table,
+            "gpui-component/table/table.rs:135",
+        ))
+        .color(claim(
+            "text",
+            "muted_foreground",
+            t.muted_foreground,
+            "gpui-component/table/table.rs:775",
+        ))
+        .not_themeable("text", "text_sm, centred: rems, so the platform's font, and settable, a TableCaption applying the caller's refinement last; native-theme states no caption of a table (table/table.rs, RenderOnce for TableCaption)")
+        .instance("text", caption.to_string())
+}
+
 /// The Basic page's table frame the showcase draws as the installed 0.8.0
 /// theme `r` states a list (`demo::files_table`), holding a header and
 /// `rows` body rows; `native_theme_gpui::geometry::list` frames and fills it, whose line

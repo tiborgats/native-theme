@@ -106,8 +106,8 @@ use gpui_component::{
     switch::Switch,
     tab::{Tab, TabBar},
     table::{
-        DataTable, Table, TableBody, TableCell, TableDelegate, TableHead, TableHeader, TableRow,
-        TableState,
+        DataTable, Table, TableBody, TableCaption, TableCell, TableDelegate, TableFooter,
+        TableHead, TableHeader, TableRow, TableState,
     },
     tag::{Tag, TagVariant},
     text::{TextView, TextViewStyle},
@@ -8174,11 +8174,24 @@ impl<E: ChildElement + 'static> RenderOnce for Reported<E> {
     }
 }
 
+/// What a [`table`] has beyond its header and its body.
+pub(crate) enum TableMore {
+    /// A `TableFooter` reading `foot` and a `TableCaption` reading `caption`
+    /// below it.
+    Ends {
+        foot: [&'static str; 2],
+        caption: &'static str,
+    },
+    /// Nothing: it stands in for the showcase's own table, as the installed
+    /// theme states no value gpui can take at the home given
+    /// ([`files_table`]), which its info names.
+    StandIn(Option<&'static str>),
+}
+
 /// A declarative `Table` named `label`, refined by `native_theme_gpui::geometry::table`:
-/// a header reading `head` above a body row for each of `rows`. The header
-/// and every body row report themselves; where it stands in for the
-/// showcase's own table, `unthemed` is the home the installed theme states
-/// no value gpui can take at ([`files_table`]), which its info names.
+/// a header reading `head` above a body row for each of `rows`, and what
+/// `more` adds. The header, every body row, the footer and the caption
+/// report themselves.
 pub(crate) fn table(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -8186,11 +8199,11 @@ pub(crate) fn table(
     label: &'static str,
     head: [&'static str; 2],
     rows: &[[&'static str; 2]],
-    unthemed: Option<&'static str>,
+    more: TableMore,
 ) -> Stateful<Div> {
     let t = cx.theme();
     let mut table_info = info::data::table(t, rows.len());
-    if let Some(home) = unthemed {
+    if let TableMore::StandIn(Some(home)) = more {
         table_info = table_info.instance(
             "drawn by",
             format!("gpui-component's own Table: the theme states no value gpui can take at {home}, which the showcase's own table needs (0.8.0 spec §10, rule 0)"),
@@ -8221,7 +8234,25 @@ pub(crate) fn table(
                 info::data::table_row(t, ix == 0, &cells.join(", ")),
             ))
         });
-    table.child(header).child(body).info(ui, id, table_info)
+    let table = table.child(header).child(body);
+    let table = match more {
+        TableMore::StandIn(_) => table,
+        TableMore::Ends { foot, caption } => table
+            .child(Reported::new(
+                TableFooter::new()
+                    .child(TableRow::new().children(foot.map(|c| TableCell::new().child(c)))),
+                ui,
+                format!("{id}-footer"),
+                info::data::table_footer(t, &foot.join(", ")),
+            ))
+            .child(Reported::new(
+                TableCaption::new().child(caption),
+                ui,
+                format!("{id}-caption"),
+                info::data::table_caption(t, caption),
+            )),
+    };
+    table.info(ui, id, table_info)
 }
 
 /// One `Pagination` of the Data page. `id` is its info's id and its debug
@@ -16174,7 +16205,8 @@ pub(crate) fn files_table(
         unthemed => {
             let [(first, _), (second, _)] = head;
             let home = unthemed.and_then(|(_, look)| look.err());
-            return table(ui, cx, id, "Files", [first, second], rows, home);
+            let more = TableMore::StandIn(home);
+            return table(ui, cx, id, "Files", [first, second], rows, more);
         }
     };
     let own = Size::default().table_cell_padding();
