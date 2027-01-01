@@ -208,6 +208,44 @@ fn stacked_buttons_have_a_row_each(cx: &mut TestAppContext) {
     }
 }
 
+/// Two dialogs open at once each keep their own row's shape: the lower
+/// one's buttons stay stacked, frame after frame, over them one whose row
+/// has room. With one state for both the lower one's were stacked in every
+/// other frame alone.
+#[gpui::test]
+fn two_open_dialogs_stack_their_own_rows(cx: &mut TestAppContext) {
+    let mut r = kde();
+    r.dialog.button_row_stacks = Some(true);
+    let (_, narrow) = natural(cx, &r, 40.);
+    install(cx, &r);
+    let (mut cx, _) = root_window(cx, size(px(narrow), px(700.)));
+    let cx = &mut cx;
+    open(cx, |dialog| {
+        dialog.title("Lower").child("Body").role_buttons([
+            (Role::Accept, DialogButton::new("OK")),
+            (Role::Reject, DialogButton::new("Cancel")),
+            (
+                Role::Reset,
+                DialogButton::new("Restore all of the defaults"),
+            ),
+        ])
+    });
+    open(cx, |dialog| {
+        dialog
+            .title("Upper")
+            .child("Body")
+            .role_buttons([(Role::Accept, DialogButton::new("OK"))])
+    });
+    settle(cx);
+    assert!(shown(cx, "native-dialog-1"), "precondition: both are open");
+    for frame in 0..4 {
+        let (cancel, reset) = (bounds(cx, BUTTONS[1]), bounds(cx, BUTTONS[2]));
+        let apart = cancel.bottom() <= reset.top() || reset.bottom() <= cancel.top();
+        assert!(apart, "frame {frame}: {cancel:?}, {reset:?}");
+        later(cx, 16);
+    }
+}
+
 /// The title ends `dialog.title_close_gap` before the close button's box
 /// (kde-breeze, K833: 4), in either reading direction; where the theme
 /// states none the two boxes touch, as before.

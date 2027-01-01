@@ -1553,6 +1553,7 @@ impl DialogLayer {
 
         let rules = DialogRules::of(cx);
         let panel = Panel {
+            key: key.clone(),
             look: &look,
             dialog,
             accept,
@@ -1764,6 +1765,8 @@ pub(super) fn within(window: Size<Pixels>, edge: &Edges<Pixels>) -> Size<Pixels>
 /// A dialog's panel: its frame with the title's row, the body and the
 /// buttons' row.
 struct Panel<'a> {
+    /// The id of the element it is put in.
+    key: gpui::ElementId,
     look: &'a DialogLook,
     dialog: Dialog,
     accept: Act,
@@ -2006,7 +2009,14 @@ impl Panel<'_> {
                 .flex_none()
                 .flex()
                 .flex_row_dir(cx)
-                .child(button_row::laid(buttons, (narrow, align), gap, window, cx))
+                .child(button_row::laid(
+                    &self.key,
+                    buttons,
+                    (narrow, align),
+                    gap,
+                    window,
+                    cx,
+                ))
                 .children(line("native-dialog-footer-line").map(|line| line.top_0()))
         });
 

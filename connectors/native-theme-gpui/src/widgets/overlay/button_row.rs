@@ -3,7 +3,7 @@
 //! `dialog.button_row_shares`).
 
 use gpui::{
-    AnyElement, App, Div, ParentElement as _, Pixels, Styled as _, Window, div,
+    AnyElement, App, Div, ElementId, ParentElement as _, Pixels, Styled as _, Window, div,
     prelude::FluentBuilder as _, px, relative,
 };
 use gpui_base::{LayoutDirection, LogicalStyledExt as _};
@@ -38,8 +38,10 @@ impl Narrow {
 
 /// `buttons`, `gap` apart at the end of the footer `align` names in the
 /// reading direction: the trailing end where unstated, and for an end this
-/// crate does not know; as `narrow` says where they have no room.
+/// crate does not know; as `narrow` says where they have no room. `dialog`
+/// is the id of theirs, which two dialogs open at once tell apart by.
 pub(super) fn laid(
+    dialog: &ElementId,
     buttons: Vec<AnyElement>,
     (narrow, align): (Narrow, Option<DialogButtonAlign>),
     gap: Pixels,
@@ -75,21 +77,24 @@ pub(super) fn laid(
                         .child(button)
                 }))
         }
-        Narrow::Stacked => stacked(buttons, (align, gap), row, window, cx),
+        Narrow::Stacked => stacked(dialog, buttons, (align, gap), row, window, cx),
     }
 }
 
 /// `buttons` in `row` and, where the frame before had no room for them
 /// there, one under another.
 fn stacked(
+    dialog: &ElementId,
     buttons: Vec<AnyElement>,
     (align, gap): (Option<DialogButtonAlign>, Pixels),
     row: Div,
     window: &mut Window,
     cx: &mut App,
 ) -> Div {
-    // How wide the one row would be, while it has no room.
-    let over = window.use_keyed_state("native-dialog-button-rows", cx, |_, _| None::<Pixels>);
+    // How wide the one row would be, while it has no room. The dialog's own
+    // element, whose id would set its state apart, is not made yet.
+    let key = (dialog.clone(), "button-rows");
+    let over = window.use_keyed_state(key, cx, |_, _| None::<Pixels>);
     let wide = *over.read(cx);
     let count = buttons.len();
     let rtl = LayoutDirection::global(cx).is_rtl();
