@@ -95,7 +95,9 @@ use step_box::StepBox;
 ///   lays its text in the theme's font.
 /// * **A press beside the text:** in the frame's line or padding, puts the
 ///   caret at the place in the text nearest to the pointer, and a drag from
-///   there selects from it, where component's field gives the focus alone.
+///   there selects from it, where component's field gives the focus alone. In
+///   a text area it goes on scrolling while the pointer rests past the top or
+///   the bottom, as gpui-base's own drag does and as fast.
 /// * **Selected text:** one decoration over the selection, in
 ///   `colors.text_selection.foreground`, beside the application's own
 ///   ([`TextField::decorations`]): the state holds one list. A masked field
@@ -2373,14 +2375,11 @@ fn layered<S: press::Pressed>(
             caret::restart(clock, cx);
         }
     };
-    let anchor = window
-        .use_keyed_state((id.clone(), "press"), cx, |_, _| press::Anchor::default())
-        .read(cx)
-        .clone();
+    let drag = window.use_keyed_state((id.clone(), "press"), cx, |_, _| press::Drag::default());
     if off {
-        anchor.set(None);
+        drag.update(cx, |drag, _| drag.end());
     }
-    let beside = room.map(|room| press::area(state, room, anchor, menu_press));
+    let beside = room.map(|room| press::area(state, room, drag, menu_press));
     let state = state.clone();
     let (apart, area) = edit.map_or((None, None), |arrow| (arrow.apart, arrow.area));
     let editor = canvas(

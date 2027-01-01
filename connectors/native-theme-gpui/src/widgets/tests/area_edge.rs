@@ -73,7 +73,7 @@ fn laid(
 }
 
 /// `preset`'s light theme, its text area's padding patched to `padding`.
-fn padded(preset: Preset, padding: Edges) -> ResolvedTheme {
+pub(super) fn padded(preset: Preset, padding: Edges) -> ResolvedTheme {
     let mut r = preset_resolved(preset, &ThemeContext::light());
     r.apply_patch(
         &ThemePatch::new().text_area(InputRule::new().field(PartPatch::new().padding(padding))),

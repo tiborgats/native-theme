@@ -1,7 +1,10 @@
 //! A press in the room round a text field's text, and a drag from there.
 
+use std::time::Duration;
+
 use gpui::MouseButton;
-use gpui_component::input::{Input, InputState};
+use gpui_component::StyledExt as _;
+use gpui_component::input::{Input, InputState, Textarea, TextareaState};
 
 use super::*;
 use crate::widgets::TextField;
@@ -203,6 +206,86 @@ fn a_drag_past_the_field_scrolls_a_long_text(cx: &mut TestAppContext) {
     cx.simulate_mouse_move(point(field.left() - px(60.), middle), button, none);
     redraw(cx);
     assert!(scrolled(cx) >= far + px(60.), "back");
+}
+
+/// A drag begun in a text area's padding and resting past its foot goes on
+/// scrolling and selecting, at gpui-base's own speed for one begun in the
+/// text, until the button comes up; back past its top it goes on the other
+/// way. Scrolled by the pointer's moves alone it would stand still here.
+#[gpui::test]
+fn a_drag_resting_past_an_area_goes_on_scrolling(cx: &mut TestAppContext) {
+    let r = super::area_edge::padded(
+        Preset::KdeBreeze,
+        native_theme::Edges::new(0., 10., 0., 10.),
+    );
+    let refined = crate::geometry::text_area_xsmall(&r).expect("the theme maps");
+    let held: Rc<RefCell<Option<Entity<TextareaState>>>> = Rc::default();
+    let kept = held.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |window, cx| {
+            let state = window.use_keyed_state("area-state", cx, |window, cx| {
+                TextareaState::new(window, cx).default_value("line\n".repeat(200))
+            });
+            *kept.borrow_mut() = Some(state.clone());
+            let area = Textarea::new(&state).refine_style(&refined).h(px(80.));
+            div()
+                .w(px(200.))
+                .debug_selector(|| FIELD.into())
+                .child(TextField::area(&state, area))
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let state = held.borrow().clone().expect("the field was built");
+    let field = bounds(cx, FIELD);
+    let (button, none) = (MouseButton::Left, Modifiers::default());
+    let read = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            let s = state.read(cx);
+            (f32::from(s.scroll_offset().y), s.selected_range())
+        })
+    };
+    // Ten steps of gpui-base's 16 ms.
+    let rest = |cx: &mut VisualTestContext| {
+        for _ in 0..10 {
+            cx.executor().advance_clock(Duration::from_millis(16));
+            cx.run_until_parked();
+            redraw(cx);
+        }
+    };
+    cx.simulate_mouse_down(point(field.left() + px(3.), centre(field).y), button, none);
+    redraw(cx);
+    let from = read(cx).1.start;
+    let past = point(centre(field).x, field.bottom() + px(20.));
+    cx.simulate_mouse_move(past, button, none);
+    cx.run_until_parked();
+    redraw(cx);
+    let (before, chosen) = read(cx);
+    rest(cx);
+    let (after, longer) = read(cx);
+    let seen = cx.update(|_, cx| state.read(cx).input_bounds());
+    let step = gpui_base::AutoScroll::compute_delta(past.y, seen).expect("past the foot");
+    let gone = before - after;
+    assert!(
+        (gone - 10. * f32::from(step)).abs() < 0.5,
+        "{gone} in ten steps of {step:?}"
+    );
+    assert_eq!(longer.start, from, "from the press on");
+    assert!(longer.end > chosen.end, "{chosen:?}, {longer:?}");
+
+    cx.simulate_mouse_move(point(centre(field).x, field.top() - px(20.)), button, none);
+    redraw(cx);
+    rest(cx);
+    let back = read(cx).0;
+    assert!(back > after, "back up: {after} to {back}");
+
+    cx.simulate_mouse_up(past, button, none);
+    redraw(cx);
+    let let_go = read(cx);
+    rest(cx);
+    assert_eq!(read(cx), let_go, "after the release");
 }
 
 /// A press on the frame's edge gives the field the focus and puts the caret

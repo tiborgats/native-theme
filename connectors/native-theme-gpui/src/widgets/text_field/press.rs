@@ -6,18 +6,62 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, Entity, Focusable, HitboxBehavior, IntoElement as _, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Styled as _, WeakEntity, Window,
-    canvas, px,
+    AnyElement, App, Bounds, Context, Entity, Focusable, HitboxBehavior, IntoElement as _,
+    MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point,
+    Styled as _, WeakEntity, Window, canvas, px,
 };
-use gpui_base::GlobalState;
 use gpui_base::input::{InputBaseState, InputModeKind};
+use gpui_base::{AutoScroll, GlobalState};
 
 use super::FieldState;
 
-/// The place in the text a drag begun beside it selects from, while the
-/// button is down.
-pub(super) type Anchor = Rc<Cell<Option<usize>>>;
+/// A drag begun beside a field's text.
+pub(super) struct Drag<S> {
+    /// The field and the place in its text the drag selects from, while the
+    /// button is down.
+    from: Option<(WeakEntity<S>, usize)>,
+    /// Scrolls a text area while the pointer rests past its edge or near it,
+    /// as gpui-base's own drag, begun in the text, does, and as fast. No
+    /// platform's own speed is measured.
+    scroll: AutoScroll,
+}
+
+impl<S> Default for Drag<S> {
+    fn default() -> Self {
+        Self {
+            from: None,
+            scroll: AutoScroll::default(),
+        }
+    }
+}
+
+impl<S: Pressed> Drag<S> {
+    /// The button is up, or the field disabled.
+    pub(super) fn end(&mut self) {
+        self.from = None;
+        self.scroll.stop();
+    }
+
+    fn held(&self) -> Option<(Entity<S>, usize)> {
+        let (state, from) = self.from.as_ref()?;
+        state.upgrade().map(|state| (state, *from))
+    }
+
+    /// The pointer is at `to`, the button down.
+    fn reach(&mut self, to: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((state, from)) = self.held() else {
+            return;
+        };
+        let speed = state.update(cx, |s, cx| s.drag(from, to, window, cx));
+        self.scroll.last_drag_position = Some(to);
+        self.scroll.set(speed, cx, |down, drag: &mut Self, cx| {
+            let held = drag.held().zip(drag.scroll.last_drag_position);
+            if let Some(((state, from), to)) = held {
+                state.update(cx, |s, cx| s.drag_on(from, to, down, cx));
+            }
+        });
+    }
+}
 
 /// The padding at a field's left and its right side, `None` at the one where
 /// a control of the field's lies that does not stop its press.
@@ -57,13 +101,23 @@ pub(super) trait Pressed: FieldState {
         cx: &mut gpui::Context<Self>,
     ) -> Option<usize>;
     /// Selects from `anchor` to the place in the text nearest to `to`, where
-    /// the caret goes, while the field has the focus; the text scrolls as
-    /// far as `to` lies outside its box.
+    /// the caret goes, while the field has the focus; the text scrolls across
+    /// as far as `to` lies outside its box. How far a text area is to scroll
+    /// down at each step while the pointer rests there.
     fn drag(
         &mut self,
         anchor: usize,
         to: Point<Pixels>,
         window: &mut Window,
+        cx: &mut gpui::Context<Self>,
+    ) -> Option<Pixels>;
+    /// The text scrolled `down`, selects from `anchor` to the place in it
+    /// nearest to `to`.
+    fn drag_on(
+        &mut self,
+        anchor: usize,
+        to: Point<Pixels>,
+        down: Pixels,
         cx: &mut gpui::Context<Self>,
     );
     /// Gives the field the focus and puts the caret at the place in the text
@@ -110,23 +164,29 @@ where
         to: Point<Pixels>,
         window: &mut Window,
         cx: &mut gpui::Context<Self>,
-    ) {
+    ) -> Option<Pixels> {
         if !self.focus_handle(cx).is_focused(window) {
-            return;
+            return None;
         }
-        let (head, _) = self.index_for_mouse_position(to);
         let (at, seen) = (self.scroll_offset(), self.input_bounds());
-        self.set_selected_range_with_direction(
-            anchor.min(head)..anchor.max(head),
-            head < anchor,
-            cx,
-        );
-        // Setting the range scrolls to its anchor.
-        let past = gpui::point(
-            outside(to.x, seen.left(), seen.right()),
-            outside(to.y, seen.top(), seen.bottom()),
-        );
-        self.set_scroll_offset(at - past, cx);
+        let past = gpui::point(outside(to.x, seen.left(), seen.right()), px(0.0));
+        select(self, anchor, to, at - past, cx);
+        if self.is_single_line() {
+            return None;
+        }
+        AutoScroll::compute_delta(to.y, seen)
+    }
+
+    fn drag_on(
+        &mut self,
+        anchor: usize,
+        to: Point<Pixels>,
+        down: Pixels,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        self.scroll_by_y_f64(-f64::from(f32::from(down)), cx);
+        let at = self.scroll_offset();
+        select(self, anchor, to, at, cx);
     }
 
     fn press_for_menu(
@@ -147,6 +207,21 @@ where
     fn open_menu(&mut self, window: &mut Window, cx: &mut gpui::Context<Self>) -> bool {
         self.show_context_menu(window, cx)
     }
+}
+
+/// Selects in `field` from `anchor` to the place nearest to `to`, where the
+/// caret goes, and leaves it scrolled to `at`: setting the range alone
+/// scrolls to its anchor.
+fn select<M: InputModeKind>(
+    field: &mut InputBaseState<M>,
+    anchor: usize,
+    to: Point<Pixels>,
+    at: Point<Pixels>,
+    cx: &mut Context<InputBaseState<M>>,
+) {
+    let (head, _) = field.index_for_mouse_position(to);
+    field.set_selected_range_with_direction(anchor.min(head)..anchor.max(head), head < anchor, cx);
+    field.set_scroll_offset(at, cx);
 }
 
 /// How far `at` lies outside `low` to `high`, negative below `low`.
@@ -190,7 +265,7 @@ fn beside(
 /// puts the caret at the place in the text nearest to the pointer, as
 /// `QLineEdit` and the platforms' own fields do, where gpui-component's
 /// field gives the focus alone and the frame's line nothing. A drag from
-/// there selects from that place, kept in `anchor`, as gpui-base's own does
+/// there selects from that place, kept in `drag`, as gpui-base's own does
 /// from a press in the text; the page's text selection begins none. With
 /// Shift, and from the second click of a row, the caret stays where it is. A
 /// press of the right button there, and on a prefix or a suffix too, opens
@@ -204,7 +279,7 @@ fn beside(
 pub(super) fn area<S: Pressed>(
     state: &Entity<S>,
     room: Room,
-    anchor: Anchor,
+    drag: Entity<Drag<S>>,
     menu: MenuPress,
 ) -> AnyElement {
     let state: WeakEntity<S> = state.downgrade();
@@ -214,7 +289,7 @@ pub(super) fn area<S: Pressed>(
         },
         move |_, hitbox, window, _| {
             window.on_mouse_event({
-                let (state, anchor) = (state.clone(), anchor.clone());
+                let (state, drag) = (state.clone(), drag.clone());
                 let (hitbox, menu) = (hitbox.clone(), menu.clone());
                 move |event: &MouseDownEvent, phase, window, cx| {
                     let left = event.button == MouseButton::Left;
@@ -236,24 +311,37 @@ pub(super) fn area<S: Pressed>(
                         menu.down.set(Some(event.position));
                     } else {
                         let place = left && event.click_count == 1 && !event.modifiers.shift;
-                        anchor.set(state.update(cx, |s, cx| s.press(at, place, window, cx)));
+                        let from = state.update(cx, |s, cx| s.press(at, place, window, cx));
+                        drag.update(cx, |drag, _| {
+                            drag.from = from.map(|from| (state.downgrade(), from));
+                        });
                     }
                     GlobalState::suppress_text_selection(cx);
                     window.prevent_default();
                 }
             });
             window.on_mouse_event({
-                let (state, anchor) = (state.clone(), anchor.clone());
+                let drag = drag.clone();
                 move |event: &MouseMoveEvent, phase, window, cx| {
                     if !phase.capture() {
                         return;
                     }
-                    if event.pressed_button != Some(MouseButton::Left) {
-                        anchor.set(None);
-                        return;
-                    }
-                    if let Some((from, state)) = anchor.get().zip(state.upgrade()) {
-                        state.update(cx, |s, cx| s.drag(from, event.position, window, cx));
+                    drag.update(cx, |drag, cx| {
+                        if event.pressed_button == Some(MouseButton::Left) {
+                            drag.reach(event.position, window, cx);
+                        } else {
+                            drag.end();
+                        }
+                    });
+                }
+            });
+            // Where the pointer leaves the window its button may come up
+            // unheard.
+            window.on_mouse_event({
+                let drag = drag.clone();
+                move |_: &MouseExitEvent, phase, _, cx| {
+                    if phase.capture() {
+                        drag.update(cx, |drag, _| drag.scroll.stop());
                     }
                 }
             });
@@ -262,7 +350,7 @@ pub(super) fn area<S: Pressed>(
                     return;
                 }
                 match event.button {
-                    MouseButton::Left => anchor.set(None),
+                    MouseButton::Left => drag.update(cx, |drag, _| drag.end()),
                     MouseButton::Right => {
                         let at = menu.down.take().filter(|_| hitbox.is_hovered(window));
                         let Some((at, state)) = at.zip(state.upgrade()) else {
