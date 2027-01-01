@@ -390,6 +390,9 @@ fn icon_at(r: &ResolvedTheme, query: ButtonQuery, kind: Kind) -> native_theme::I
 struct Kind {
     /// The toolbar's, `toolbar.*`, not `button.*`.
     toolbar: bool,
+    /// One that shows a text, whose line in a toolbar is
+    /// `toolbar.text_button_stroke` where `toolbar.button` states none.
+    titled: bool,
     /// One of a dialog's button row, `dialog.button` over `button.body`.
     dialog: bool,
     /// gpui-component's colours, of a variant the theme has no rule for.
@@ -402,6 +405,7 @@ impl Kind {
         let kit = if toolbar { None } else { Kit::of(r, variant) };
         Self {
             toolbar,
+            titled: false,
             dialog: false,
             kit,
         }
@@ -410,7 +414,8 @@ impl Kind {
 
 /// The body at `query` as it is drawn, the theme's ([`stated_body_at`]) with
 /// what stands where it states none: a toolbar's button has the push
-/// button's padding and corners, `button.body(NONE)`'s, side by side; one
+/// button's padding and corners, `button.body(NONE)`'s, side by side, and
+/// where it shows a text `toolbar.text_button_stroke`'s line; one
 /// that is on, in a look no rule fills for `CHECKED`, has gpui-component's
 /// own selected fill ([`crate::mapping::selected_fill`]), under the pointer
 /// and pressed too, as a selected Button answers neither there
@@ -422,6 +427,7 @@ impl Kind {
 fn body_at(r: &ResolvedTheme, query: ButtonQuery, kind: Kind) -> PartStyle {
     let Kind {
         toolbar,
+        titled,
         dialog,
         kit,
     } = kind;
@@ -431,6 +437,13 @@ fn body_at(r: &ResolvedTheme, query: ButtonQuery, kind: Kind) -> PartStyle {
     }
     if toolbar {
         padded_and_rounded_as(&mut part, &r.button.body(WidgetState::NONE));
+        if titled
+            && !part.stated.contains(PartStated::STROKE)
+            && let Some(line) = &r.toolbar.text_button_stroke
+        {
+            part.stroke = line.clone();
+            part.stated |= PartStated::STROKE;
+        }
     }
     let variant = query.variant.variant;
     let flat = toolbar || variant == ButtonVariant::Flat;
@@ -729,6 +742,7 @@ pub(super) fn icon_button_height(
     let query = ButtonQuery::default();
     let plain = Kind {
         toolbar,
+        titled: false,
         dialog: false,
         kit: None,
     };
@@ -1314,6 +1328,7 @@ impl Button {
             RingHomes::BUTTON
         };
         let kind = Kind {
+            titled: self.label.is_some(),
             dialog: self.dialog,
             ..Kind::of(r, self.variant, toolbar)
         };

@@ -2547,6 +2547,12 @@ fn native_button_size(r: &NtTheme, query: ButtonQuery, toolbar: bool) -> String 
         ),
         _ => format!("no line added: {home}(NONE) draws none"),
     };
+    let line = match &r.toolbar.text_button_stroke {
+        Some(_) if toolbar && !framed.stated.contains(PartStated::STROKE) => format!(
+            "{line}; with a text shown the line is toolbar.text_button_stroke in every state toolbar.button states none for, added likewise"
+        ),
+        _ => line,
+    };
     let height = match rest.min_size[1] {
         Some(h) => format!("at least {}px, {home}({at}).min_size[1]", px_text(h)),
         None if top.is_some() || bottom.is_some() => {
