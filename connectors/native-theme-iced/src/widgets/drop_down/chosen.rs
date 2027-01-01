@@ -71,15 +71,16 @@ impl CheckLook {
         }
     }
 
-    /// Draws the mark of the chosen `row`, its content inside `pad`, in the
-    /// state at [`ROW`]'s index `at` and, where the theme states no colour,
-    /// in the row's text's, `text`.
+    /// Draws the mark of the chosen `row`, whose `item`, the row inside the
+    /// item's margin, a column's inset counts from, as a menu's does; the
+    /// row's content inside `pad`; in the state at [`ROW`]'s index `at` and,
+    /// where the theme states no colour, in the row's text's, `text`.
     pub(super) fn draw<Renderer: svg::Renderer>(
         &self,
         renderer: &mut Renderer,
-        (row, pad): (Rectangle, Padding),
-        at: usize,
-        text: Color,
+        (row, item): (Rectangle, Rectangle),
+        pad: Padding,
+        (at, text): (usize, Color),
         rtl: bool,
         clip: Rectangle,
     ) {
@@ -89,8 +90,8 @@ impl CheckLook {
         let (left, right) = (row.x, row.x + row.width);
         let half = mark.size / 2.0;
         let x = match (self.place, rtl) {
-            (RowCheckPlace::Leading { inset, .. }, false) => left + inset + half,
-            (RowCheckPlace::Leading { inset, .. }, true) => right - inset - half,
+            (RowCheckPlace::Leading { inset, .. }, false) => item.x + inset + half,
+            (RowCheckPlace::Leading { inset, .. }, true) => item.x + item.width - inset - half,
             (_, false) => right - pad.right - half,
             (_, true) => left + pad.left + half,
         };

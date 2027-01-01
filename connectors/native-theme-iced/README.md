@@ -536,7 +536,7 @@ let controls: Column<'_, Message> = column![
   `combo_box.max_rows` rows, and scrolls past the lower of the two. Where
   `combo_box.item_check_place` is stated the row whose choice the field shows
   has `marks.check` in `combo_box.item_check`'s look, whichever row the
-  pointer or the keys are on: in a column before every row's icon and text,
+  pointer or the keys are on: in a column before every row's icon and text, its inset from the item's box as in a menu,
   or after the chosen row's text, which is then shortened before it. A
   colour combo box's own rows (`combo_box.swatch`) have none.
 - Enter and Return on the open list of `widgets::DropDown` and

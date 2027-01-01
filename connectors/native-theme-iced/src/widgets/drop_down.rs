@@ -1462,8 +1462,10 @@ where
                 && self.selected == Some(index)
             {
                 let content = row_text_padding(self.look, None, index);
+                let [rest, _, _] = &self.look.rows;
+                let boxes = (row, rest.highlight_box(row));
                 let (state, rtl) = (self.state_of_row(index), self.look.rtl);
-                check.draw(renderer, (row, content), state, color, rtl, *viewport);
+                check.draw(renderer, boxes, content, (state, color), rtl, *viewport);
             }
             if !self.swatches.is_texted(index) {
                 continue;

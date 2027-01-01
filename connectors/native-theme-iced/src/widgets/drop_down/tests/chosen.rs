@@ -108,6 +108,33 @@ fn the_chosen_rows_mark_stands_in_its_column() -> TestResult {
     Ok(())
 }
 
+/// A list whose items state a margin, 5 at the left and 3 at the right:
+/// the mark's column counts from the item's box, as a menu's does, so the
+/// mark stands 13 from the row's left edge, and 11 from its right one from
+/// right to left. Without the margin it stands 8 from either.
+#[test]
+fn the_marks_column_counts_from_the_items_box() -> TestResult {
+    let all = options(3);
+    let place = RowCheckPlace::Leading {
+        inset: 8.0,
+        room: 30.0,
+    };
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let mut r = marked(place, direction);
+        let item = PartPatch::new().margin(Edges::new(0.0, 3.0, 0.0, 5.0));
+        r.apply_patch(&ThemePatch::new().combo_box(ComboBoxRule::new().item(item)));
+        let margin = r.combo_box.item(WidgetState::NONE).margin;
+        assert_eq!((margin.left, margin.right), (5.0, 3.0), "{direction:?}");
+        let (shot, area) = open_second(&r, &all, None)?;
+        let first = match direction {
+            Direction::Rtl => area.width as u32 - 21,
+            _ => 13,
+        };
+        assert_eq!(reds(&shot, area, 46.0), (Some(first), 10), "{direction:?}");
+    }
+    Ok(())
+}
+
 /// A mark after the text ends at the chosen row's trailing padding, and the
 /// other rows' texts stand as without one; stated without a colour it is in
 /// the row's text colour. Without the reader nothing is red.
