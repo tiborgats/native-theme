@@ -953,19 +953,22 @@ fn apply_accessibility_keeps_the_stored_next_variant(cx: &mut TestAppContext) {
     }
 }
 
-/// kde-breeze, adwaita and macos-monterey, light, the last without its
-/// tooltip's times: a theme that states `timings.tooltip_show_ms`, a second
-/// that states another, and one that states none.
+/// kde-breeze, adwaita and macos-monterey, light, the last two without their
+/// tool tip's way from control to control and the last without its delay: a
+/// theme that states `timings.tooltip_show_ms`, a second that states another
+/// and nothing beside it, and one that states none.
 fn tooltip_delay_themes() -> [ResolvedTheme; 3] {
     let light = ThemeContext::light();
-    let (breeze, adwaita, mut monterey) = (
+    let (breeze, mut adwaita, mut monterey) = (
         resolved(Preset::KdeBreeze, &light),
         resolved(Preset::Adwaita, &light),
         resolved(Preset::MacosMonterey, &light),
     );
     assert_eq!(breeze.timings.tooltip_show_ms, Some(700), "precondition");
     assert_eq!(adwaita.timings.tooltip_show_ms, Some(500), "precondition");
+    adwaita.tooltip.glides = None;
     monterey.timings.tooltip_show_ms = None;
+    monterey.tooltip.glides = None;
     [breeze, adwaita, monterey]
 }
 
@@ -985,7 +988,7 @@ fn breezes_tooltip() -> gpui_base::TooltipDefaults {
 
 /// GPUI Kit 0.7.3 spec §7.4: the theme's delay becomes the application-wide
 /// `TooltipDefaults` show delay; the grace period and the move transition,
-/// which Adwaita does not state, stay gpui-base's.
+/// which the theme here does not state, stay gpui-base's.
 #[gpui::test]
 fn a_stated_tooltip_delay_is_installed(cx: &mut TestAppContext) {
     let [_, adwaita, _] = tooltip_delay_themes();
