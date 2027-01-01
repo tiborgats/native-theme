@@ -368,8 +368,8 @@ fn the_arrow_column_is_each_themes(cx: &mut TestAppContext) {
 
 /// The open list is `combo_box.list` (K131, K2, K132): its fill and line,
 /// touching the field's lower edge and 1 px wider at each side (its side
-/// margins), ten rows of eleven 30 high from the panel's outer edge;
-/// `popover.panel` where a theme states no list.
+/// margins), ten rows of eleven, the first 31 high and the others 30 (K982),
+/// from the panel's outer edge; `popover.panel` where a theme states no list.
 #[gpui::test]
 fn the_open_list_is_the_list_part(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
@@ -403,9 +403,11 @@ fn the_open_list_is_the_list_part(cx: &mut TestAppContext) {
         "the side margins"
     );
     let row = bounds(v, "native-drop-row-0-0");
-    assert_eq!(f32::from(row.size.height), 30.0, "K132: rows 30 high");
+    assert_eq!(f32::from(row.size.height), 31.0, "K982: the first row");
+    let second = bounds(v, "native-drop-row-0-1");
+    assert_eq!(f32::from(second.size.height), 30.0, "K132: rows 30 high");
     assert_eq!(row.origin.x, panel.origin.x, "rows from the outer edge");
-    assert_eq!(f32::from(panel.size.height), 300.0, "ten rows of eleven");
+    assert_eq!(f32::from(panel.size.height), 301.0, "ten rows of eleven");
 
     let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
     assert!(r.combo_box.list(WidgetState::NONE).stated.is_empty());
