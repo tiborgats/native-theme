@@ -4592,6 +4592,7 @@
     "item_centring": null,
     "layout": null,
     "menu_arrow_room": null,
+    "image_button_width": null,
     "text_button_as_push_button": null,
     "bar": {
       "base": {

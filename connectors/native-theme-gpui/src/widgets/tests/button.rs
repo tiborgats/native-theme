@@ -1361,6 +1361,95 @@ fn an_icon_tool_button_is_at_least_its_stated_size(base: &mut TestAppContext) {
     }
 }
 
+/// `build` drawn at the start of a row under `r`, its box and its icon's.
+fn tool_box(
+    base: &TestAppContext,
+    r: &native_theme::ResolvedTheme,
+    build: fn() -> Button,
+) -> (Bounds<Pixels>, Bounds<Pixels>) {
+    let mut app = base.clone();
+    let cx = window_with_preset_resolved(
+        &mut app,
+        r,
+        Box::new(move |_, _| div().flex().items_start().child(build()).into_any_element()),
+    );
+    redraw(cx);
+    (bounds(cx, "t"), bounds(cx, "t-icon"))
+}
+
+/// A toolbar's button showing an icon alone.
+fn icon_tool() -> Button {
+    Button::new("t")
+        .toolbar()
+        .icon(gpui_component::IconName::Close)
+        .accessibility_label("T")
+}
+
+/// `toolbar.image_button_width` (macos-rows.md MAC-60.59): a toolbar's
+/// button showing its icon alone, or its spinner, is 36 square under
+/// macos-golden-gate and 40 wide under macos-monterey, the icon in its
+/// middle; its 12 and 7 a side, which stand beside a title, made it 46 and
+/// 34. Under macos-tahoe and kde-breeze, which state no such width, the
+/// padding round the icon holds: 20 and 8 a side, 36, and K149's 34.
+#[gpui::test]
+fn a_tool_button_of_an_icon_alone_has_its_stated_width(base: &mut TestAppContext) {
+    let builds: [fn() -> Button; 2] = [icon_tool, || icon_tool().loading(true)];
+    for (preset, stated, want, high) in [
+        (Preset::MacosGoldenGate, Some(36.0), 36.0, Some(36.0)),
+        (Preset::MacosMonterey, Some(40.0), 40.0, None),
+        (Preset::MacosTahoe, None, 36.0, Some(36.0)),
+        (Preset::KdeBreeze, None, 34.0, Some(34.0)),
+    ] {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = preset_resolved(preset, &ctx);
+            assert_eq!(r.toolbar.image_button_width, stated, "{preset:?}");
+            for build in builds {
+                let (b, icon) = tool_box(base, &r, build);
+                assert_eq!(b.size.width, px(want), "{preset:?}: the width");
+                if let Some(high) = high {
+                    assert_eq!(b.size.height, px(high), "{preset:?}: the height");
+                }
+                assert_eq!(
+                    icon.left() - b.left(),
+                    b.right() - icon.right(),
+                    "{preset:?}: the icon in the middle"
+                );
+            }
+        }
+    }
+}
+
+/// A width stated for a toolbar's button of an icon alone never cuts the
+/// icon: one 50 wide makes the button 52 under macos-golden-gate, its line 1
+/// on either side of it, and 50 under macos-monterey, which draws no line.
+#[gpui::test]
+fn a_tool_button_is_as_wide_as_a_wide_icon_asks(base: &mut TestAppContext) {
+    for (preset, want) in [
+        (Preset::MacosGoldenGate, 52.0),
+        (Preset::MacosMonterey, 50.0),
+    ] {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        let (b, icon) = tool_box(base, &r, || icon_tool().icon_sized(px(50.)));
+        assert_eq!(icon.size.width, px(50.), "{preset:?}: the icon");
+        assert_eq!(b.size.width, px(want), "{preset:?}: the button");
+    }
+}
+
+/// `toolbar.image_button_width` is the width of an icon alone: with a label
+/// beside it the button is as wide as with none stated.
+#[gpui::test]
+fn a_labelled_tool_button_keeps_its_padding(base: &mut TestAppContext) {
+    for preset in [Preset::MacosGoldenGate, Preset::MacosMonterey] {
+        let stated = preset_resolved(preset, &ThemeContext::light());
+        let mut unstated = stated.clone();
+        unstated.toolbar.image_button_width = None;
+        let labelled = || icon_tool().label("Reply to all");
+        let [with, without] =
+            [&stated, &unstated].map(|r| tool_box(base, r, labelled).0.size.width);
+        assert_eq!(with, without, "{preset:?}");
+    }
+}
+
 /// K266: in gpui-component's `Toolbar` refined by `geometry::toolbar`, under
 /// kde-breeze with Noto Sans at 9, 10, 10.5, 11, 12, 13.5 and 14 pt, a
 /// text-only tool button is the text line + 12 high (29, 30, 32, 33, 34,

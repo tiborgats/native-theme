@@ -2569,8 +2569,15 @@ fn native_button_size(r: &NtTheme, query: ButtonQuery, toolbar: bool) -> String 
         ),
         None => String::new(),
     };
+    let image = match r.toolbar.image_button_width.filter(|_| toolbar) {
+        Some(w) => format!(
+            "; with an icon alone at least {}px wide, toolbar.image_button_width, the icon in its middle with no padding beside it counted",
+            px_text(w)
+        ),
+        None => String::new(),
+    };
     format!(
-        "padding {padding}; {line}; height {height}{width}{across}{corners} (native-theme-gpui/widgets/button.rs, Button::built)"
+        "padding {padding}; {line}; height {height}{width}{image}{across}{corners} (native-theme-gpui/widgets/button.rs, Button::built)"
     )
 }
 

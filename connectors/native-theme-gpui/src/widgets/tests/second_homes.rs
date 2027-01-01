@@ -203,8 +203,8 @@ fn a_drop_downs_list_keeps_gpui_components_padding(cx: &mut TestAppContext) {
     }
 }
 
-/// The presets that state no padding of a toolbar's button nor of a menu
-/// bar's title.
+/// The presets that state no padding above or below a toolbar's button, nor
+/// any of a menu bar's title.
 const SILENT: &[Preset] = &[
     Preset::MacosMonterey,
     Preset::MacosTahoe,
@@ -264,16 +264,20 @@ pub(super) fn roomless() -> Vec<(Preset, ResolvedTheme)> {
 }
 
 /// A toolbar's button with an icon is its icon in the push button's
-/// padding, rounded by its corners, where the theme states none of
-/// `toolbar.button`, and at least as high as the theme states one: 72 x 44
-/// round material-3's 24 px icon, 36 high under macos-tahoe. The padding lies
-/// inside the tool button's own line, which macos-golden-gate alone states
-/// (measured/macos-rows.md MAC-57.17).
+/// padding, rounded by its corners, on each side where the theme states none
+/// of `toolbar.button`, and at least as high as the theme states one: 72 x 44
+/// round material-3's 24 px icon, 36 x 36 under macos-tahoe, whose 8 to the
+/// left and right are the tool button's own. The padding lies inside the tool
+/// button's own line, which macos-golden-gate alone states
+/// (measured/macos-rows.md MAC-57.17); beside the icon it counts only where
+/// the theme states no `toolbar.image_button_width` (MAC-60.59).
 #[gpui::test]
 fn a_tool_button_is_padded_and_rounded_as_a_push_button(cx: &mut TestAppContext) {
     for (at, r) in themes(SILENT) {
         let tool = r.toolbar.button(WidgetState::NONE);
-        assert_eq!(crate::padding_of(&tool), [None; 4], "precondition: {at}");
+        let own = crate::padding_of(&tool);
+        let [above, _, below, _] = own;
+        assert_eq!([above, below], [None; 2], "precondition: {at}");
         let push = r.button.body(WidgetState::NONE);
         let look = ButtonLook::of(&r, ButtonQuery::default(), true).expect("the button maps");
         let rounded = if tool.stated.contains(PartStated::CORNERS) {
@@ -310,15 +314,17 @@ fn a_tool_button_is_padded_and_rounded_as_a_push_button(cx: &mut TestAppContext)
         );
         let line = line.unwrap_or_default();
         let [top, right, bottom, left]: [f32; 4] =
-            std::array::from_fn(|side| sides(&push)[side] + line[side]);
+            std::array::from_fn(|side| own[side].unwrap_or(sides(&push)[side]) + line[side]);
         let size = bounds(cx, "tool").size;
         let least = px(tool.min_size[1].unwrap_or_default());
         let want = gpui::size(
-            icon + px(left + right),
+            r.toolbar
+                .image_button_width
+                .map_or(icon + px(left + right), px),
             (icon + px(top + bottom)).max(least),
         );
         assert_eq!(size, want, "{at}");
-        let known = [("MacosTahoe", 44., 36.), ("Material3", 72., 44.)]
+        let known = [("MacosTahoe", 36., 36.), ("Material3", 72., 44.)]
             .into_iter()
             .find(|(preset, _, _)| at.starts_with(preset));
         if let Some((_, w, h)) = known {

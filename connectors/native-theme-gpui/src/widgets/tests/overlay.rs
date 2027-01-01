@@ -3266,6 +3266,54 @@ fn a_sheet_is_square_at_the_windows_edge(base: &mut TestAppContext) {
     }
 }
 
+/// A sheet lies over the window's content, and no colour of it shows through:
+/// its fill is macOS' card, a few hundredths of ink, over the window's
+/// background, opaque; drawn as the card alone it would be seen through.
+#[gpui::test]
+fn a_sheet_hides_the_window_s_content_under_it(base: &mut TestAppContext) {
+    for preset in [
+        Preset::MacosMonterey,
+        Preset::MacosTahoe,
+        Preset::MacosGoldenGate,
+    ] {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let what = format!("{preset:?}, {:?}", ctx.scheme);
+            let r = preset_resolved(preset, &ctx);
+            let card = crate::fill(&r.card.container(WidgetState::NONE), "fill").ok();
+            let window = r.colors.window.background.map(crate::hsla);
+            assert!(card.is_some_and(|card| card.a < 1.0), "{what}: {card:?}");
+            assert!(window.is_some_and(|fill| fill.a >= 1.0), "{what}");
+            let want = window
+                .zip(card)
+                .map(|(window, card)| crate::colors::over(window, card));
+            let mut app = TestAppContext::build(base.dispatcher.clone(), None);
+            let (mut cx, _page) = themed(&mut app, &r);
+            let opened = open_sheet_of(&mut cx, gpui_base::Placement::Right, |sheet| {
+                sheet.child(body(40.))
+            });
+            assert_eq!(opened, Shown::Ours, "{what}");
+            let sheet = bounds(&mut cx, "native-sheet");
+            let near = |a: Pixels, b: Pixels| (a - b).abs() <= px(4.);
+            let grounds: Vec<Hsla> = fills(&mut cx)
+                .into_iter()
+                .filter(|(b, _)| {
+                    near(b.size.width, sheet.size.width)
+                        && near(b.size.height, sheet.size.height)
+                        && sheet.contains(&b.center())
+                })
+                .map(|(_, colour)| colour)
+                .collect();
+            let bytes = crate::colors::hsla_to_hex;
+            assert!(
+                grounds
+                    .iter()
+                    .any(|ground| ground.a >= 1.0 && Some(bytes(*ground)) == want.map(bytes)),
+                "{what}: {grounds:?}, not {want:?}"
+            );
+        }
+    }
+}
+
 /// Without a `Root` nothing is shown, and each says so; closing does
 /// nothing.
 #[gpui::test]
