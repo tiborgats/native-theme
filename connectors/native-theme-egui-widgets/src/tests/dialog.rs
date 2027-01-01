@@ -808,6 +808,55 @@ fn a_tall_body_scrolls_between_two_lines() -> TestResult {
     Ok(())
 }
 
+/// GN-92.11: where `dialog.area_line_placement` is `FooterOverMore` the line stands on the last
+/// row above the footer while the body has more below, at its top and in its middle, and is gone
+/// at its end; none under the header.
+#[test]
+fn the_line_above_the_footer_goes_at_the_bodys_end() -> TestResult {
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[widgets.dialog]\narea_line_placement = \"footer_over_more\"\n",
+    );
+    let color = egui::Color32::from_rgb(0xc2, 0xc5, 0xc9);
+    let mut stage = Stage::of(&theme);
+    stage.body.y = 900.0;
+    let first = stage.settled();
+    let over = first.place()?.center();
+    for (ms, by, more) in [
+        (0.0, 0.0, true),
+        (2000.0, -100.0, true),
+        (4000.0, -5000.0, false),
+    ] {
+        let wheel = egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, by),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let _ = stage.pass(ms, enter(over));
+        let _ = stage.pass(ms + 20.0, vec![wheel]);
+        // the wheel's way runs out over some passes
+        for i in 2..60 {
+            let _ = stage.pass(ms + 20.0 * f64::from(i), vec![]);
+        }
+        let shown = stage.pass(ms + 1500.0, vec![]);
+        let drawn: Vec<egui::Rect> = rects(&shown.out)
+            .into_iter()
+            .filter(|r| r.fill == color)
+            .map(|r| r.rect)
+            .collect();
+        assert_eq!(drawn.len(), usize::from(more), "{by}: {drawn:?}");
+        for line in &drawn {
+            let yes = shown.button("Yes")?;
+            // the footer's padding to the button's box, its frame 1 inside (K261)
+            assert!(close_to(line.bottom(), yes.top() - 9.0), "{line:?} {yes:?}");
+            assert!(close_to(line.height(), 1.0), "{line:?}");
+        }
+    }
+    Ok(())
+}
+
 /// K189: the panel keeps 8 from the edges of a window smaller than its content, and its body
 /// scrolls; the scrim still covers the whole window.
 #[test]

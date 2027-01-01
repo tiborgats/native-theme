@@ -12,10 +12,10 @@ use native_theme_egui::icons::{
     IconContext, IconKey, custom_icon_to_image, custom_icon_to_image_in,
 };
 use native_theme_egui::native_theme::{
-    DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogButtonShares,
-    DialogDefaultButton, DialogEntranceStyle, DialogInteraction, DialogTextAlign,
-    DialogTitlePlacement, Direction, Edges, IconStated, IconStyle, OverlayDialogPlacement,
-    PartStated, ResolvedTheme, Stroke, TextStated, WidgetState,
+    DialogAreaLinePlacement, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
+    DialogButtonShares, DialogDefaultButton, DialogEntranceStyle, DialogInteraction,
+    DialogTextAlign, DialogTitlePlacement, Direction, Edges, IconStated, IconStyle,
+    OverlayDialogPlacement, PartStated, ResolvedTheme, Stroke, TextStated, WidgetState,
 };
 use native_theme_egui::{
     IconProvider, IconRole, IconSet, Motion, NativeThemeUiExt as _, Note, Role, RoleVariant,
@@ -57,7 +57,8 @@ use width::{Needs, Width};
 /// beside it is centred in the button's box, where the theme states `dialog.title_placement`
 /// `RoundedHalfUp` on whole points with the odd point above, as Kirigami's (K269), elsewhere by
 /// egui's own centring. While the body scrolls, `dialog.area_line` is drawn under the header
-/// and above the footer.
+/// and above the footer; where `dialog.area_line_placement` is `FooterOverMore`, above the footer
+/// alone, while more of the body lies below.
 ///
 /// **Size.** `dialog.panel`'s least and greatest size, and at most the window less
 /// `dialog.window_margin` on each side. With `dialog.width_from_content` `Some(true)` it is as
@@ -666,6 +667,8 @@ struct Areas {
     /// Whether each area has a padding of its own.
     split: bool,
     line: Option<egui::Stroke>,
+    /// Whether the line stands above the footer alone, while more of the body lies below.
+    over_more: bool,
     close: bool,
     rtl: bool,
     /// Where the title and the body's text stand, `dialog.text_align`.
@@ -684,6 +687,7 @@ impl Areas {
         };
         let one = Self {
             line: area_line,
+            over_more: d.area_line_placement == Some(DialogAreaLinePlacement::FooterOverMore),
             close: d.close_button == Some(true),
             rtl: r.context.direction == Direction::Rtl,
             text: d.text_align,
@@ -1485,10 +1489,22 @@ impl Panel<'_> {
         }
         let needs = title_wide.map_or(needs, |title| needs.max(title));
         let wide = needs.max(foot_wide);
-        let scrolls = self.scroll_body && scrolled.content_size.y > scrolled.inner_rect.height();
+        let way = scrolled.content_size.y - scrolled.inner_rect.height();
+        let scrolls = self.scroll_body
+            && if areas.over_more {
+                // under half a device pixel below the edge is none
+                way - scrolled.state.clamped_offset().y >= 0.5 / ui.pixels_per_point()
+            } else {
+                way > 0.0
+            };
         if let Some(line) = areas.line.filter(|_| scrolls) {
-            let under = header.map(|header| header.bottom() - line.width);
-            let above = has_footer.then_some(foot_rect.top());
+            // over the footer's first rows, or on the last ones above it (gnome-rows.md GN-92.11)
+            let (under, rise) = if areas.over_more {
+                (None, line.width)
+            } else {
+                (header.map(|header| header.bottom() - line.width), 0.0)
+            };
+            let above = has_footer.then_some(foot_rect.top() - rise);
             for top in under.into_iter().chain(above) {
                 let rows = top..=top + line.width;
                 let rect = egui::Rect::from_x_y_ranges(ui.min_rect().x_range(), rows);
