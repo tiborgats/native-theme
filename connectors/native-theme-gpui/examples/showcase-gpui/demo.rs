@@ -6743,21 +6743,6 @@ pub(crate) fn input_groups(
         &mut groups_info,
     );
     frame.padding = StyleRefinement::default().padding;
-    // The platform's fills: upstream fills a group in a dark theme alone,
-    // with its border's colour at 0.3 (input/group.rs, GroupAppearance::new).
-    match resolved(cx).map(|r| native_theme_gpui::geometry::input_fill(r, false)) {
-        Some(Ok(fill)) => {
-            groups_info = groups_info.geometry("input_fill");
-            frame = frame.refine_style(&fill);
-        }
-        Some(Err(unstated)) => groups_info = groups_info.unmapped("input_fill", unstated),
-        None => {}
-    }
-    let textarea_fill =
-        resolved(cx).and_then(|r| drawn_fill(&r.text_area.field(WidgetState::NONE)));
-    if textarea_fill.is_some() {
-        groups_info = groups_info.config("textarea group's fill", "text_area.field(NONE).fill");
-    }
     // `InputGroupButton::new` is a ghost button that upstream repaints,
     // inside a group, with a hover of `theme.muted` (`input/group.rs:573-630`):
     // a grey that under Breeze is barely distinguishable from the field,
@@ -6791,6 +6776,13 @@ pub(crate) fn input_groups(
             show_message(Severity::Success, "Copied", value, window, cx);
         }
     });
+    // Upstream fills a group in a dark theme alone, with its border's colour
+    // at 0.3 (input/group.rs, GroupAppearance::new).
+    let textarea_fill =
+        resolved(cx).and_then(|r| drawn_fill(&r.text_area.field(WidgetState::NONE)));
+    if textarea_fill.is_some() {
+        groups_info = groups_info.config("textarea group's fill", "text_area.field(NONE).fill");
+    }
     with_gap(v_flex(), gap)
         .w(width)
         .child(

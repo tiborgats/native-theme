@@ -3,12 +3,11 @@
 
 use super::*;
 
-/// The two single-line `InputGroup`s are filled as the theme states a field
-/// and the textarea's as it states a text area, in light and in dark. Without
-/// it none was filled in light, and in dark each with the border's colour at
-/// 0.3.
+/// The textarea's `InputGroup`, the last of the sample's three, is filled as
+/// the theme states a text area, in light and in dark. Without it it had no
+/// fill in light, and in dark the border's colour at 0.3.
 #[gpui::test]
-fn the_input_groups_are_filled_as_the_themes_fields(cx: &mut TestAppContext) {
+fn the_textarea_group_has_the_text_areas_fill(cx: &mut TestAppContext) {
     use native_theme::WidgetState;
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     without_motion(&mut cx);
@@ -18,25 +17,22 @@ fn the_input_groups_are_filled_as_the_themes_fields(cx: &mut TestAppContext) {
         cx.run_until_parked();
         show(&mut cx, &showcase, Page::Inputs);
         pass_transitions(&mut cx);
-        let stated = theme(&mut cx, &showcase).and_then(|r| {
-            Some((
-                drawn_fill(&r.input.field(WidgetState::NONE))?,
-                drawn_fill(&r.text_area.field(WidgetState::NONE))?,
-            ))
-        });
-        let Some((field, area)) = stated else {
-            panic!("adwaita states no field's or no text area's fill, so this proves nothing");
-        };
-        let filled: Vec<_> = quads_inside(&mut cx, "inputs-input-groups")
+        let stated = theme(&mut cx, &showcase)
+            .and_then(|r| drawn_fill(&r.text_area.field(WidgetState::NONE)));
+        assert!(
+            stated.is_some(),
+            "adwaita states no text area's fill, so this proves nothing"
+        );
+        let sample = bounds_of(&mut cx, "inputs-input-groups");
+        let bottom = cx.update(|window, _| sample.scale(window.scale_factor()).bottom());
+        let drawn: Vec<_> = quads_inside(&mut cx, "inputs-input-groups")
             .into_iter()
-            .filter_map(|q| q.background.as_solid())
+            .filter(|q| (q.bounds.bottom().0 - bottom.0).abs() <= 1.0)
+            .map(|q| q.background.as_solid())
             .collect();
-        let of = |fill| filled.iter().filter(|&&shown| shown == fill).count();
-        let (fields, areas) = if field == area { (3, 3) } else { (2, 1) };
-        assert_eq!(
-            [of(field), of(area)],
-            [fields, areas],
-            "{mode:?}: {filled:?}"
+        assert!(
+            drawn.contains(&stated),
+            "{mode:?}: filled {drawn:?}, not {stated:?}"
         );
     }
 }
