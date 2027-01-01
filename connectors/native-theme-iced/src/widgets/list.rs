@@ -338,10 +338,17 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// copied).
 ///
 /// Those are the keys and presses of `list.interaction` `QtItemView`. Under
-/// `GtkListBox` (gnome-rows.md GN-29, GN-83.22) a row is chosen at the
-/// release of a press on it, a part-shown one then shown whole; Up, Down,
-/// with Shift too, Home, End and the page keys choose as above; Ctrl+Up and
-/// Ctrl+Down move the current row alone, which Space then chooses. Under
+/// `GtkListBox` (gnome-rows.md GN-29, GN-83.22, GN-89.1 to GN-89.9) the
+/// release of a click chooses its row, shows it whole and gives the focus,
+/// the press not, and none once the pointer has left the row pressed; Up,
+/// Down, Home, End and the page keys choose, with Shift too, and with
+/// Control move the current row alone; Space and Enter choose it, Enter's
+/// activation having no message, and Ctrl+Space turns its choice over; Tab
+/// and Shift+Tab choose the next row and the one before, and from the last
+/// and the first go on, as Ctrl+Tab does; into the list Tab goes to the
+/// chosen row, with none chosen to the first, which is then chosen, and
+/// Shift+Tab to the last. GTK gives a disabled row the choice, and forgets a
+/// press held longer than the double-click time: neither is copied. Under
 /// `NsTableView` (macos-rows.md F2I-3.1 to F2I-3.4, MAC-48.1) Up and Down
 /// choose, End shows the last row and keeps the choice, letters choose the
 /// first row whose text begins with them, and a part-shown row pressed is
@@ -514,9 +521,15 @@ where
     /// selection, kept. Under `NsTableView` a press with Shift selects the
     /// range from the row pressed before and one with Command (Control off
     /// macOS) adds its row (macos-rows.md F2I-3.4), and a key selects its
-    /// row alone; under `GtkListBox`, whose several rows are not measured,
-    /// a click and a moving key select their row alone and Space adds the
-    /// current one; under `WinUiListView`, as in WinUI's mode Extended
+    /// row alone; under `GtkListBox` the list is a `GtkListView` that selects
+    /// several (gnome-rows.md GN-89.2 to GN-89.9): a press gives its row the
+    /// focus and its release, wherever it is, selects it alone, with Control
+    /// turns it over, with Shift selects the range from the anchor alone and
+    /// with both beside the rest; a moving key selects its row alone, with
+    /// Shift the range, with Control moves the current row alone; Space and
+    /// Ctrl+Space turn the current row over, Ctrl+A selects every row and
+    /// Ctrl+Shift+A none, Tab and Shift+Tab move the current row alone, and
+    /// Enter goes on; under `WinUiListView`, as in WinUI's mode Extended
     /// (windows.md E43), a click, a moving key and Space select their row
     /// alone, Shift with a click, a moving key, Space or Enter the range from
     /// the anchor alone, or with Control beside the rest, Control with a click or Space

@@ -331,11 +331,15 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 /// a disabled item named by code current and unselected, K311).
 ///
 /// Those are the keys and presses of `sidebar.interaction` `KPageView`.
-/// Under `GtkListBox` they are a [`super::List`]'s under its `GtkListBox`,
-/// Return and Ctrl+Space choosing the current row too (gnome-rows.md
-/// GN-83.19; Tab leaves the side bar, as an `AdwSidebar`'s does), and under
-/// `NsOutlineView` a list's under `NsTableView`. Under `WinUiNavigationView`
-/// (windows.md E45 to E49) Up, Down, Home and End move the current row
+/// Under `GtkListBox` they are an `AdwSidebar`'s (gnome-rows.md GN-83.19,
+/// GN-89.13, GN-89.14): a [`super::List`]'s under its `GtkListBox`, but
+/// Ctrl+Space chooses the current row too, Tab and Shift+Tab leave the side
+/// bar, and Down and Page Down on the last row and Up and Page Up on the
+/// first give the focus to the next control and the one before, the choice
+/// staying, where a [`crate::window_scale`] lies round the window, and else
+/// go on; the Menu key and Shift+F10 open the context menu round the side
+/// bar at the chosen row. Under `NsOutlineView` they are a list's under
+/// `NsTableView`. Under `WinUiNavigationView` (windows.md E45 to E49) Up, Down, Home and End move the current row
 /// alone, the page staying; Enter and Space choose it, not again while
 /// held; the release of a click chooses its row and gives the focus; the
 /// focus, gone and come back, is on the chosen row, and with none chosen on

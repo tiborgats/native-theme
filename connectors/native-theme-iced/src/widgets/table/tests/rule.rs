@@ -48,12 +48,14 @@ fn cell(window: &Window<'_>) -> Option<(Option<usize>, usize)> {
 
 /// Keys in turn after a click on row 2's second cell, the application
 /// keeping row 1 chosen: what each sends and the row it leaves current,
-/// the column kept (GN-29, F2I-3.1, F2I-3.3, windows.md E36, E38, E39).
+/// the column kept (GN-29, GN-89.2 to GN-89.7, F2I-3.1, F2I-3.3, windows.md
+/// E36, E38, E39); GTK's are its column view's, whose Tab chooses nothing and
+/// whose Enter goes on.
 /// Without the rules no key
 /// would be taken, as where no interaction is stated.
 #[test]
 fn a_tables_keys_are_the_lists() -> TestResult {
-    use Named::{ArrowDown, ArrowUp, End, Home, Space, Tab};
+    use Named::{ArrowDown, ArrowUp, End, Enter, Home, Space, Tab};
     type Case = (Event, Option<usize>, usize, bool);
     let key = |named, modifiers| held_key(keyboard::Key::Named(named), None, false, modifiers);
     let plain = |named| key(named, Modifiers::empty());
@@ -69,7 +71,12 @@ fn a_tables_keys_are_the_lists() -> TestResult {
         (plain(End), Some(4), 4, true),
         (plain(ArrowUp), Some(3), 3, true),
         (typed("a"), None, 3, false),
-        (plain(Tab), None, 3, false),
+        (key(Tab, Modifiers::CTRL), None, 3, false),
+        (plain(Enter), None, 3, false),
+        (plain(Tab), None, 4, true),
+        (plain(Tab), None, 4, false),
+        (key(Tab, Modifiers::SHIFT), None, 3, true),
+        (key(Space, Modifiers::CTRL), Some(3), 3, true),
     ];
     let ns: Vec<Case> = vec![
         (plain(ArrowDown), Some(3), 3, true),
@@ -137,7 +144,7 @@ fn a_tables_keys_are_the_lists() -> TestResult {
 /// pressed alone, a right press gives it at once and chooses nothing,
 /// Control with a click clears the one choice, and Shift+F10's press and the
 /// Menu key's release ask for the menu in the current cell. GTK's gives the
-/// focus at the press and reads none of the others. Each is the table's own
+/// focus at the press (gnome-rows.md GN-89.8) and does none of the others. Each is the table's own
 /// code, which the list's tests do not reach.
 #[test]
 fn a_tables_presses_are_winuis_lists() -> TestResult {

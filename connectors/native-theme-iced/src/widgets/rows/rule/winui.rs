@@ -9,7 +9,7 @@ use iced_core::{Event, Rectangle};
 use super::{Act, Laid, Rule};
 use crate::scale::WHOLE;
 use crate::widgets::rows::{Keys, Move, enabled_target, is_disabled, key_move};
-use crate::widgets::selection::is_select_all;
+use crate::widgets::selection::{Change, is_select_all};
 
 /// What `event` does in a view under `rule` whose rows lie as `laid` says,
 /// the row at `from` current.
@@ -31,7 +31,7 @@ pub(super) fn act(
     };
     let side_bar = rule == Rule::WinSideBar;
     if !side_bar && laid.several && is_select_all(event) {
-        return Act::AllOrNone;
+        return Act::Every(Change::AllOrNone);
     }
     let keyboard::Key::Named(named) = *key else {
         return Act::PassOn;

@@ -151,6 +151,7 @@ pub(crate) use steps::{StepColors, StepColumn};
 pub use tab_bar::TabBar;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use tab_bar::{tab_bar_look, tab_states};
+pub(crate) use tab_moves::tab_from;
 pub use tab_moves::{focus_next_by_tab, focus_previous_by_tab};
 pub use table::{Column, Sort, Table};
 #[cfg(all(test, feature = "iced_aw"))]

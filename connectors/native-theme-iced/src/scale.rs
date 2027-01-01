@@ -73,6 +73,20 @@ thread_local! {
     /// the context menu round it to set when that menu closes
     /// ([`menu_key_closing`]).
     static MENU_KEY_CLOSING: RefCell<Option<Rc<Cell<bool>>>> = const { RefCell::new(None) };
+    /// Which way a widget that takes the key press now asks the focus to go
+    /// on from it ([`leave_focus`]).
+    static LEAVES: Cell<Option<bool>> = const { Cell::new(None) };
+}
+
+/// Asks the innermost [`window_scale`] to give the focus to the control
+/// after the one that takes the key press now, where `next`, else to the
+/// one before it, as Tab and Shift+Tab do; nothing where none is round it,
+/// a widget of iced's having no way to move the focus to another: the key
+/// then goes on to the application.
+pub(crate) fn leave_focus(next: bool) {
+    if focus_held().is_some() {
+        LEAVES.with(|leaves| leaves.set(Some(next)));
+    }
 }
 
 /// Whether `event` is a press of the Menu key (iced's `Named::ContextMenu`),
@@ -1290,7 +1304,7 @@ where
                 return;
             }
         }
-        let mut content = (&mut self.content, tree);
+        let mut content = (&mut self.content, &mut *tree);
         let left = one_focus(
             &mut content,
             event,
@@ -1306,6 +1320,15 @@ where
             },
         );
         if left {
+            shell.request_redraw();
+        }
+        if let Some(next) = LEAVES.with(Cell::take)
+            && !shell.is_event_captured()
+        {
+            crate::widgets::tab_from(next, |operation| {
+                self.operate(tree, layout, renderer, operation);
+            });
+            shell.capture_event();
             shell.request_redraw();
         }
     }
