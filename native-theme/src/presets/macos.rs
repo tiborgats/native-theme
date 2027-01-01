@@ -27,8 +27,8 @@
 //! and bar the preset fills with it (the menu bar's, the toolbar's, the
 //! status bar's) and the menu's panel, whose measured composite is the
 //! window's material;
-//! the tabs take their measured fills, [`SchemeColors::tab_fill`] and
-//! [`SchemeColors::tab_selected_off_accent`]; `view_bg` is `controlBackgroundColor`, the view's
+//! the tabs at rest keep their measured fill, [`SchemeColors::tab_fill`];
+//! `view_bg` is `controlBackgroundColor`, the view's
 //! background (`defaults.surface_color`), so also the list's
 //! (`list.background_color`, the same colour) with its header, which AppKit
 //! draws in the table's fill, and its alternate rows, the text field's, the
@@ -39,12 +39,14 @@
 //! (`sidebar.font.color`, `labelColor`) and the tooltip's text, the text
 //! of the controls, of the list's header and, at the preset's alpha, of the
 //! placeholder, and the text of the eight surfaces (§7: one text colour); `foreground_muted` is
-//! `secondaryLabelColor`, so the path control's items; `border` is
+//! `secondaryLabelColor`, so the path control's items, and a menu's
+//! shortcuts and headings; `border` is
 //! `separatorColor`, so every outline drawn in the
 //! default border, the text field's line (not where Increase Contrast draws a
 //! stronger one) and the separator; `link` is `linkColor`; `caret` is
 //! `textInsertionPointColor`; `error`, `warning`, `success` and `info` are
-//! the status fills; `accent` is written as given as an explicit accent is
+//! the status fills, `error` the destructive button's label and tint too;
+//! `accent` is written as given as an explicit accent is
 //! (below), and `accent_fg` is the text on it; `selection_bg` and
 //! `selection_fg` are the selection's, which the text selection takes, and
 //! the hovered menu item's text is the selection's text, as it is drawn on
@@ -52,12 +54,16 @@
 //! `divider` states its role alone; `header_bg` is the title bar's, in every
 //! window; `surface_bg` states the card's, the dialog's and
 //! the popover's, so their panels, and is the button's and the pop-up
-//! button's (spec §5, "Accent and gradients"). Every other colour keeps the
+//! button's (spec §5, "Accent and gradients"), and, as far towards the text
+//! as AppKit's are, a pressed tab's and segment's and a selected one's that is
+//! not in the accent, but under Increase Contrast, where they keep their own.
+//! Every other colour keeps the
 //! value of the layers below: the check box's and the switch's fills, the
-//! grooves (the progress bar's, the segmented control's), the tabs, the
-//! toolbar's buttons, the destructive button's own fill, the outlines of
+//! grooves (the progress bar's, the segmented control's), the tabs at rest, the
+//! toolbar's buttons, the outlines of
 //! their own, the disabled text, the grid's lines, the title bar's buttons,
-//! the unfocused selection, the status colours' text, the scrim, the search
+//! the unfocused selection, the status colours' text where it is readable
+//! ([`Palette::text_on`]), the scrim, the search
 //! match and the spelling mark.
 //!
 //! The accent's role is the accent as AppKit reports it (the system's, a
@@ -441,6 +447,9 @@ struct SchemeColors {
     /// The highlighted item's fill where a palette states it; `None` where
     /// it is the accent's ([`AccentPaints::menu_row`]).
     menu_hover: Option<Color>,
+    /// The shortcuts' and the sections' headings' text where a palette states
+    /// it; `None` where it is a disabled item's.
+    menu_quiet_foreground: Option<Color>,
     /// The highlighted item's fill, measured on the default accent, where it
     /// is another than the accent's; `None` where it is not or another accent
     /// is laid over ([`drop_accent_measurements`]).
@@ -983,6 +992,7 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // `menu.hover_text_color`: platform-facts.md: selectedMenuItemTextColor, probe
     menu_hover_foreground: srgb8(0xffff_ffff),
     menu_hover: None,
+    menu_quiet_foreground: None,
     menu_row: None,
     // `tab.tab.fill`: an unselected tab at rest, black at alpha 13/255 (measured, os-probe run
     // 45252258079, macOS 15, Reduce Transparency off, `*.normal.tab` `fill`)
@@ -1455,6 +1465,7 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `menu.hover_text_color`: platform-facts.md: selectedMenuItemTextColor, probe
     menu_hover_foreground: srgb8(0xffff_ffff),
     menu_hover: None,
+    menu_quiet_foreground: None,
     menu_row: None,
     // `tab.tab.fill`: an unselected tab at rest, white at alpha 13/255 (measured, os-probe run
     // 45252258079, macOS 15, Reduce Transparency off, `*.normal.tab` `fill`)
@@ -1932,6 +1943,7 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // `menu.hover_text_color`: platform-facts.md: selectedMenuItemTextColor, probe
     menu_hover_foreground: srgb8(0xffff_ffff),
     menu_hover: None,
+    menu_quiet_foreground: None,
     // `menu.item(HOVER).fill`: #0064e1, Reduce Transparency on, on the default accent (measured,
     // measured/macos-rows.md MAC-58.16)
     menu_row: Some(srgb8(0x0064_e1ff)),
@@ -2373,6 +2385,7 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // `menu.hover_text_color`: platform-facts.md: selectedMenuItemTextColor, probe
     menu_hover_foreground: srgb8(0xffff_ffff),
     menu_hover: None,
+    menu_quiet_foreground: None,
     // `menu.item(HOVER).fill`: #0052d2, Reduce Transparency on, on the default accent (measured,
     // measured/macos-rows.md MAC-58.16)
     menu_row: Some(srgb8(0x0052_d2ff)),
@@ -4693,6 +4706,11 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
     set(&mut c.list_grid, os.grid);
 }
 
+/// The alpha of the destructive button's tint in the colour of its label.
+// `button.body.fill`, the destructive button's: alpha 64/255 (derived, measured/macos-rows.md
+// MAC-58.11)
+const DESTRUCTIVE_TINT_ALPHA: f32 = 64.0 / 255.0;
+
 /// Lays the palette `p` over `c`: each slot whose AppKit colour has its name
 /// replaces that colour and the widget colours the preset takes from it, as
 /// the module documentation lists; the caret is the palette's; the accent's
@@ -4705,9 +4723,14 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
 /// contrast goes before the palette's line; and the title keeps its text in a
 /// window that is not key. The controls take the palette's surfaces and its text, in looks
 /// the preset's measured ones give: a pressed or alternate fill moves as far
-/// towards the text as the preset's ([`share_to_text`]), a disabled one
+/// towards the text as the preset's ([`share_to_text`]), and so do a pressed
+/// tab's and segment's and a selected one's that is not in the accent, each
+/// from the button's fill; a disabled one
 /// keeps its part of the alpha ([`dimmed`]), and the placeholder and the
-/// borderless button's label are the text at the preset's alphas. The slots
+/// borderless button's label are the text at the preset's alphas. The
+/// destructive button's label is the palette's `error`, which at macOS 26's
+/// alpha is its tint ([`DESTRUCTIVE_TINT_ALPHA`]), and a menu's shortcuts and
+/// headings take the muted text. The slots
 /// that state only their roles are read by [`roles`].
 fn lay_palette_over(c: &mut SchemeColors, p: &Palette, ctx: &ThemeContext, explicit_accent: bool) {
     let text = p.foreground;
@@ -4722,11 +4745,30 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, ctx: &ThemeContext, expli
     );
     let row_share = share_to_text(c.list_background, c.list_alternate, c.foreground, c.surface);
     let moved = |surface: Color, share| surface.mix_srgb(text.composite_over(surface), share);
+    // Under Increase Contrast the tabs and the segments keep the looks measured there, whose text
+    // stands on fills of their own.
+    if c.contrast_edges.control.is_none() {
+        let (rest, own_text, ground) = (c.button_background, c.foreground, c.background);
+        let look = |fill| moved(p.surface_bg, share_to_text(rest, fill, own_text, ground));
+        c.tab_pressed = look(c.tab_pressed);
+        c.tab_selected_off_accent = c
+            .tab_selected_off_accent
+            .map(|(selected, _)| (look(selected), text));
+        c.segment_pressed = look(c.segment_pressed);
+        c.segmented_active = c
+            .segmented_active
+            .map(|(selected, pressed)| (look(selected), look(pressed)));
+        c.segmented_active_foreground = c.segmented_active_foreground.map(|_| text);
+    }
     c.button_disabled = dimmed(p.surface_bg, c.button_background, c.button_disabled);
     c.button_background = p.surface_bg;
     c.button_pressed = button_share.map(|share| moved(p.surface_bg, share));
     c.button_foreground = text;
     c.button_pressed_foreground = None;
+    c.button_destructive_foreground = p.error;
+    c.button_destructive = c
+        .button_destructive
+        .map(|_| p.error.mul_alpha(DESTRUCTIVE_TINT_ALPHA));
     c.button_flat_foreground = c.button_flat_foreground.map(|(rest, pressed, disabled)| {
         (
             text.with_alpha(rest.a),
@@ -4752,6 +4794,7 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, ctx: &ThemeContext, expli
     c.list_alternate = moved(p.view_bg, row_share);
     c.background = p.window_bg;
     c.menu_background = p.window_bg;
+    c.menu_quiet_foreground = Some(p.foreground_muted);
     c.title_inactive = None;
     if c.contrast_edges.control.is_none() {
         lay_border_over(c, p.border);
@@ -6622,7 +6665,7 @@ fn spinner(c: &SchemeColors, g: &Generation) -> SpinnerWidget {
 /// `defaults.font` where unstated) with the system's menu font `os` laid over
 /// it, hovered in its own colour, the disabled text when disabled
 /// (`defaults.disabled_text_color`), which a shortcut and a section's heading
-/// take too; icons at their size; marks, and no boxes, for checked items;
+/// take too, or a palette's muted text; icons at their size; marks, and no boxes, for checked items;
 /// separators in the default border colour (`menu.separator_color`:
 /// `defaults.border.color` where unstated) or their own
 /// ([`SchemeColors::menu_separator`]); a submenu beside its item, with
@@ -6676,14 +6719,16 @@ fn menu(
     let icon = RuleBuilder::new(IconStyle::default())
         .base([IconProp::Size(g.menu_icon_size)])
         .build();
+    let quiet = c.menu_quiet_foreground.unwrap_or(roles.disabled_text);
     // `menu.shortcut.color`: disabledControlTextColor at rest (measured, measured/macos.md A5,
     // measured/macos-rows.md MENUS-4.1); on the hovered item it was not read
     let shortcut = RuleBuilder::new(TextStyle::default())
-        .rules(
-            [
-                RuleSelector::on(WidgetState::NONE).except(WidgetState::HOVER),
-                RuleSelector::on(WidgetState::DISABLED),
-            ],
+        .rule(
+            RuleSelector::on(WidgetState::NONE).except(WidgetState::HOVER),
+            [TextProp::Color(quiet)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
             // `menu.disabled_text_color`: platform-facts.md (§2.6, §2.1.3)
             [TextProp::Color(roles.disabled_text)],
         )
@@ -6733,8 +6778,7 @@ fn menu(
     menu.submenu_offset = Some(MENU_SUBMENU_OFFSET);
     // `menu.section_label.color`: a disabled item's (measured, macos.md E31); its size and weight
     // are not known
-    menu.section_label
-        .apply(&TextProp::Color(roles.disabled_text));
+    menu.section_label.apply(&TextProp::Color(quiet));
     // `menu.interaction`: NSMenu's keys and presses (measured, measured/macos-rows.md F2I-11.1)
     menu.interaction = Some(MenuInteraction::NsMenu);
     menu

@@ -2775,6 +2775,110 @@ fn a_palette_s_surfaces_are_the_controls() {
     }
 }
 
+/// Under a palette a menu's shortcut and heading take its muted text, the
+/// destructive button its red, at a quarter as the tint from macOS 26 on, and a
+/// tab's and a segment's pressed or selected fill lies as far from the surface
+/// towards the text as the preset's from its button's fill. Kept, AppKit's
+/// quarter-strength white and its greys would letter and fill another theme's
+/// grounds. Under Increase Contrast the fills keep the looks measured there.
+#[test]
+fn a_palette_letters_the_menu_the_tabs_and_the_destructive_button() {
+    let none = WidgetState::NONE;
+    let (pressed, selected) = (WidgetState::PRESSED, WidgetState::SELECTED);
+    for (preset, scheme) in every_scheme() {
+        let p = distinct_palette(scheme);
+        let ctx = ThemeContext::default().with_scheme(scheme);
+        let theme = Theme::preset(preset).with_palette(p.clone()).resolve(&ctx);
+        let at = format!("{preset:?} {scheme:?}");
+        assert_eq!(theme.menu.shortcut(none).color, p.foreground_muted, "{at}");
+        assert_eq!(
+            theme.menu.shortcut(WidgetState::DISABLED).color,
+            theme.colors.disabled_text,
+            "{at}"
+        );
+        assert_eq!(theme.menu.section_label.color, p.foreground_muted, "{at}");
+        let destructive = theme.button.parts(ButtonQuery::destructive());
+        assert_eq!(destructive.label.color, p.error, "{at}");
+        let tint = match preset {
+            Preset::MacosMonterey => p.surface_bg.to_srgb8(),
+            _ => [0xc0, 0x00, 0x20, 0x40],
+        };
+        assert_eq!(
+            solid(&destructive.body.fill).map(Color::to_srgb8),
+            Some(tint),
+            "{at}"
+        );
+        let tab = |state| solid(&theme.tab.tab(state).fill);
+        let segment = |state| solid(&theme.segmented_control.segment(state).fill);
+        // The pressed tab and segment, the selected tab, the selected segment at rest and pressed;
+        // `None` where the selected one is in the accent.
+        let (pressed_tab, pressed_segment, tab_on, segment_on) = match (preset, scheme) {
+            (Preset::MacosMonterey, Scheme::Light) => (
+                0xdae1_d9ff,
+                0xdae1_d9ff,
+                Some(0xe8f0_e8ff),
+                Some((0xe8f0_e8ff, 0xdae1_d9ff)),
+            ),
+            (Preset::MacosMonterey, Scheme::Dark) => (
+                0xbabf_b7ff,
+                0xbabf_b7ff,
+                Some(0xdce3_dbff),
+                Some((0xd6dc_d4ff, 0xbabf_b7ff)),
+            ),
+            (Preset::MacosGoldenGate, Scheme::Light) => {
+                (0xdfe6_deff, 0xc2c7_bfff, Some(0xe8f0_e8ff), None)
+            }
+            (Preset::MacosGoldenGate, Scheme::Dark) => {
+                (0xe8f0_e8ff, 0xc2c7_bfff, Some(0xd2d9_d1ff), None)
+            }
+            _ => (0xbdc1_b9ff, 0xbdc1_b9ff, None, None),
+        };
+        for (name, got, want) in [
+            ("pressed tab", tab(pressed), Some(pressed_tab)),
+            ("pressed segment", segment(pressed), Some(pressed_segment)),
+            ("selected tab", tab(selected), tab_on),
+            (
+                "selected segment",
+                segment(selected),
+                segment_on.map(|(rest, _)| rest),
+            ),
+            (
+                "pressed selected segment",
+                segment(pressed | selected),
+                segment_on.map(|(_, pressed)| pressed),
+            ),
+        ] {
+            if let Some(want) = want {
+                assert!(within(got, want, 1), "{at} {name}: {got:?}");
+            }
+        }
+        for (name, label, own) in [
+            ("tab", theme.tab.label(selected).color, tab_on.is_some()),
+            (
+                "segment",
+                theme.segmented_control.label(selected).color,
+                segment_on.is_some(),
+            ),
+        ] {
+            let want = if own { p.foreground } else { p.accent_fg };
+            assert_eq!(label, want, "{at} selected {name}");
+        }
+
+        let ctx = ctx.with_contrast(Contrast::Increased);
+        let fills = |theme: &ResolvedTheme| {
+            [
+                solid(&theme.tab.tab(pressed).fill),
+                solid(&theme.segmented_control.segment(pressed).fill),
+            ]
+        };
+        assert_eq!(
+            fills(&Theme::preset(preset).with_palette(p).resolve(&ctx)),
+            fills(&Theme::preset(preset).resolve(&ctx)),
+            "{at}"
+        );
+    }
+}
+
 /// The widgets the preset draws in a colour a slot replaces take the slot's
 /// colour; the check box's and the switch's fills, the grooves, the outlines
 /// of their own, the disabled text, the unfocused selection and the grid's
