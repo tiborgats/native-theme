@@ -78,6 +78,7 @@
 
 mod accessors;
 mod atlas;
+mod caret;
 mod caret_typing;
 #[cfg(test)]
 mod compat;
@@ -118,10 +119,11 @@ pub mod widgets;
 pub use accessors::DefaultButton;
 pub use atlas::Note;
 pub use atlas::{Builder, ThemeAtlas};
+pub use caret::caret_blink_from;
 pub use ext::{NativeThemeUiExt, menu_bar_modifier, role_modifier};
 pub use fades::{Blend, FlagFades, Motion, fade, fade_from};
 pub use mapping::*;
-pub use plugin::{focus_by_key, register_focus_shape, ring_as_editable_combo_box};
+pub use plugin::{focus_by_key, focus_in_time, register_focus_shape, ring_as_editable_combo_box};
 pub use popups::{
     consume_outside_press, context_menu_place, context_menu_place_by_key, draw_layer_at,
     place_popup, register_popup,

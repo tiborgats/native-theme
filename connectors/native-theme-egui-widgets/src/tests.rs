@@ -30,6 +30,7 @@ use crate::switch::Switch;
 
 mod busy;
 mod button;
+mod caret_fade;
 mod combo_color;
 mod combo_first_row;
 mod combo_items;
@@ -100,6 +101,7 @@ mod text_rows;
 mod ticks;
 #[cfg(feature = "tables")]
 mod title_click;
+mod whole_ring;
 
 // ---- harness ----------------------------------------------------------------------------------
 

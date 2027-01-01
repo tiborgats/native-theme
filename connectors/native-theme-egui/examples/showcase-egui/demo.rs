@@ -3233,7 +3233,8 @@ pub(crate) fn text_box(tab: egui::Rect, size: egui::Vec2, pixels_per_point: f32)
 /// A tab's focus line ([`TabLook::focus`]) under its label, its colour by the tab's `fades`
 /// ([`tab_fades`]): under the label's text box in the tab ([`text_box`]), the label's advance
 /// by its text line ([`text_line`], else the line egui lays it in), the line's device rectangle
-/// `native_theme_egui::focus_underline_rect`'s (`FocusKind::Underline`).
+/// `native_theme_egui::focus_underline_rect`'s (`FocusKind::Underline`); gone at once past the
+/// time the theme gives it (`native_theme_egui::focus_in_time`).
 fn tab_focus_line(
     ui: &egui::Ui,
     look: &TabLook,
@@ -3258,6 +3259,9 @@ fn tab_focus_line(
         return;
     };
     if color == egui::Color32::TRANSPARENT {
+        return;
+    }
+    if tab.has_focus() && !native_theme_egui::focus_in_time(ui.ctx(), tab.id, line.timeout_ms) {
         return;
     }
     let galley = egui::WidgetText::from((look.label)(ui, label)).into_galley(

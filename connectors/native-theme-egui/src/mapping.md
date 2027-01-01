@@ -10,7 +10,7 @@ The window manager draws the title bar and the frame: `ThemeContext::decoration_
 
 | group | homes | DIRECT | SCOPED | DERIVED | UNMAPPABLE |
 |---|---:|---:|---:|---:|---:|
-| Foundation (`colors`, `typography`, `rich_text`, `layout`, `focus_ring`, `icons`, `caret`, `timings`, `motion_tokens`, `marks`) | 102 | 29 | 3 | 51 | 19 |
+| Foundation (`colors`, `typography`, `rich_text`, `layout`, `focus_ring`, `icons`, `caret`, `timings`, `motion_tokens`, `marks`) | 102 | 29 | 3 | 52 | 18 |
 | Surfaces (window, dialog, popover, card, group box, tooltip, menu, menu bar) | 198 | 8 | 76 | 53 | 61 |
 | Buttons (button, link, switch, checkbox, radio, segmented control) | 287 | 15 | 142 | 46 | 84 |
 | Inputs (input, text area, combo box, list) | 196 | 3 | 86 | 47 | 60 |
@@ -28,7 +28,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 2
 |---|---|---|---|---|
 | `caret.blink_off_ms` | `input.caret_blink_off` | DERIVED | `visuals.text_cursor.blink` (when: a change between two stated values above 0 holds it at true); `visuals.text_cursor.off_duration`; `visuals.text_cursor.on_duration` (when: unstated, it leaves the whole blink to egui, caret.blink_on_ms's duration included) | probe `0` |
 | `caret.blink_on_ms` | `input.caret_blink_on` | DERIVED | `visuals.text_cursor.on_duration` (when: caret.blink_off_ms is stated; a theme that states no blink leaves egui's own) |  |
-| `caret.blink_timeout_ms` | `input.caret_blink_timeout` | UNMAPPABLE |  | `egui-limited`: egui: a time-out after which TextCursorStyle stops blinking, the caret shown |
+| `caret.blink_timeout_ms` | `input.caret_blink_timeout` | DERIVED | → T14(b) | no egui field: the install plugin draws the blink of a focused text field and ends it after that time, the caret shown |
 | `caret.width` | — (a home of the 0.8.0 model alone) | DIRECT | `visuals.text_cursor.stroke.width` | a home of the 0.8.0 model alone: 0.7.2's \[input\] states no caret width; a width that is no length above 0 keeps egui's own and is reported (the 0.8.3 spec's E15) |
 | `colors.accent.fill` | `defaults.accent_color` | UNMAPPABLE |  | `egui-limited`: egui: an accent field in Visuals |
 | `colors.accent.foreground` | `defaults.accent_text_color` | UNMAPPABLE |  | `egui-limited`: egui: an accent field in Visuals |

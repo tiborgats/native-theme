@@ -51,9 +51,9 @@ sinks   = [{ path = "visuals.text_cursor.on_duration", when = "caret.blink_off_m
 
 ["caret.blink_timeout_ms"]
 leaf    = "input.caret_blink_timeout"
-verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "egui: a time-out after which TextCursorStyle stops blinking, the caret shown"
+verdict   = "derived"
+tested_by = "T14(b)"
+note      = "no egui field: the install plugin draws the blink of a focused text field and ends it after that time, the caret shown"
 
 ["caret.width"]
 verdict = "direct"

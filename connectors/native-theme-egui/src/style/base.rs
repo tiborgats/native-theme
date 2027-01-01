@@ -520,8 +520,8 @@ pub(crate) fn base_style_from(
         v.code.text_color = Some(to_color32(c));
     }
     // the caret's blink, the theme's milliseconds as egui's seconds; a theme that states no blink
-    // keeps egui's own whole, and egui has no time-out, so `caret.blink_timeout_ms` has no sink
-    // (the caret blink's rationale, B5)
+    // keeps egui's own whole; `caret.blink_timeout_ms` and `caret.fade_ms`, for which egui has no
+    // field, are the install plugin's (`crate::caret`)
     if let Some(off) = src.blink_off_ms {
         v.text_cursor.blink = off != 0;
         v.text_cursor.off_duration = (f64::from(off) / 1000.0) as f32;

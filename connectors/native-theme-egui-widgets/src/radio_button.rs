@@ -40,7 +40,9 @@ pub(crate) const EGUI_DOT_DIVISOR: f32 = 3.0;
 /// stand in it, as high as the label's stated line and the padding at least; else
 /// they are laid out by egui's `RadioButton`, which has no such room. A focus line
 /// under the label (`radio.container`'s `FocusKind::Underline`) is painted here
-/// too, cut to the widget's rectangle, by the fades that part states. From right to left
+/// too, cut to the widget's rectangle, by the fades that part states; a ring stated on it
+/// (`FocusKind::Ring`) is the connector's, round the whole widget in place of the circle's
+/// (`radio.indicator`'s). From right to left
 /// (`ThemeContext::direction`) the whole is mirrored, the circle at the right of its label
 /// (kde-more.md K246).
 ///
@@ -210,7 +212,7 @@ fn add_circle(
                     .circle_filled(dot.center(), radius, own.fg_stroke.color);
             }
         }
-        store(ui, &response, parts, r);
+        store(ui, (&response, checked), parts, r);
         return response;
     }
     if room.is_none() {
@@ -256,16 +258,23 @@ fn add_circle(
         _ => {}
     }
     let parts = radio_parts(ui, &response, (checked, room), (label, down));
-    store(ui, &response, parts, r);
+    store(ui, (&response, checked), parts, r);
     response
 }
 
-/// Keeps `parts` as the radio button's that answered with `response`, mirrored in it where the
-/// theme `r` reads from right to left, as its shapes will be.
-fn store(ui: &egui::Ui, response: &egui::Response, mut parts: Parts, r: &NtResolvedTheme) {
+/// Keeps `parts` as the radio button's that answered with `response`, `checked` or not, mirrored
+/// in it where the theme `r` reads from right to left, as its shapes will be.
+fn store(
+    ui: &egui::Ui,
+    (response, checked): (&egui::Response, bool),
+    mut parts: Parts,
+    r: &NtResolvedTheme,
+) {
     if r.context.direction == Direction::Rtl {
+        let indicator = |state: WidgetState| r.radio.indicator(state);
+        let ringed = contained::rings_indicator(ui.ctx(), response.id, checked, indicator);
         // the connector's ring goes round the circle where it is now painted
-        if let Some(circle) = parts.get("indicator") {
+        if let Some(circle) = parts.get("indicator").filter(|_| ringed) {
             let ppp = ui.ctx().pixels_per_point();
             let by = crate::parts::across(circle, response.rect, ppp);
             let ring = circle.translate(egui::vec2(by, 0.0));

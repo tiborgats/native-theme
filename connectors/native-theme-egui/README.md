@@ -47,7 +47,7 @@ or the API reference on docs.rs):
 | `window.frame(normal)` corners and shadow | `visuals.{window_corner_radius,window_shadow}` |
 | `colors.window.border` at `layout.border_width`, `layout.corner_radius_lg` | `visuals.{window_stroke,menu_corner_radius}` |
 | `menu.panel(NONE)` shadow (else `popover.panel`'s), where `layout.shadow_enabled` | `visuals.popup_shadow` |
-| `input.field`, `colors.caret`, `caret.{width,blink_*}` | `visuals.text_edit_bg_color`, `visuals.text_cursor` |
+| `input.field`, `colors.caret`, `caret.{width,blink_*,fade_ms}` | `visuals.text_edit_bg_color`, `visuals.text_cursor`; where the theme states a fade or a time-out of the blink, the install plugin draws the blink of the focused text field |
 | `typography.rendering.hinting` | `visuals.text_options.font_hinting` (off for `None`; the others are egui's one way of it, see [Limits](#limits)) |
 | `typography.composition_underline` | both strokes of `visuals.ime_composition` |
 | `scrollbar.{track,thumb}` | `spacing.scroll`, thumb fills; the rest by `ui.native_scroll`, see [Scroll bars](#scroll-bars) |
@@ -952,7 +952,8 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   without bound. It is no note, as it depends on the box drawn, not on the
   theme alone.
 - **Focus rings:** the plugin strokes the ring outward from the widget's edge
-  grown by its offset, and a second ring inward where the theme states
+  grown by its offset (`offset_sides` at the left and right, where the theme
+  states one), and a second ring inward where the theme states
   `inner_stroke`. For the global ring (`focus_ring`), a `Fill` or `Underline`
   kind, a second ring stated per side and concentric corners make `to_theme`
   fail with `Unmapped`; a ring stated per side is drawn as no ring. A widget
@@ -962,7 +963,18 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   (`FocusKind::Underline`) of `expander.header`, `checkbox.container` and
   `radio.container` is no ring: the `Expander`, `CheckBox` and `RadioButton` of
   `native-theme-egui-widgets` draw it, egui's own `CollapsingHeader`,
-  `Checkbox` and `RadioButton` do not. The parts:
+  `Checkbox` and `RadioButton` do not. A `FocusKind::Ring` stated on
+  `checkbox.container` or `radio.container` goes round the whole widget, its
+  label included, beside the ring the indicator states; where it states no corners
+  of its own, the container's grow by the offset. A container that states no
+  focus, a line or a fill, beside an indicator that states nothing of a focus,
+  has no ring, the global one neither; the fill is a `Note::Unmapped`. Where a
+  ring states a time
+  (`timeout_ms`), it goes that long after the last key press since the widget
+  has the focus, however the focus came, and is back at the next one; after a
+  click with no key since, it stays. A
+  focus line (`FocusKind::Underline`) goes and comes back by the same rule; a
+  widget of your own asks `focus_in_time` for it. The parts:
 
   | Role | Part |
   |---|---|
@@ -994,6 +1006,20 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   `combo_box.edit_focus` where the theme states it, else `combo_box.field`'s
   ring, once its scope's `Ui` is passed to `ring_as_editable_combo_box`, as
   `native-theme-egui-widgets`' editable `ComboBox` does (K948).
+- **The caret's blink:** egui paints the caret or leaves it out, for ever. Where
+  the theme states a fade (`caret.fade_ms`, read beside both blink times) or a
+  time-out (`caret.blink_timeout_ms`), the plugin draws the blink of the
+  focused `egui::TextEdit` itself: in the window's base styles and in the role
+  scopes `text_cursor.on_duration` is then infinite while the field has the
+  focus, and the caret's opacity is set at the end of the pass, with a repaint
+  asked for at its next change alone and none after the time-out. A
+  `text_cursor` with `blink` off, or with times of the application's own, in
+  the base style or in a style given to `native_set_style_with_ring`, is left
+  to egui; one changed on a `Ui` inside a role's scope is not seen: a caret in
+  another stroke than the scope's is then shown without a blink. In a menu or
+  a popup styled by `role_modifier` egui's own clock goes on beside the fade,
+  after the time-out too. A field with a clock of its own hands the plugin the start
+  of its blink with `caret_blink_from`.
 - **Tables:** inside `native_scope(Role::List, …)` a `TableBuilder` (and an
   `egui_table` table, which reads the same style) draws the header's fill, the
   line under it, the column lines and the row's padding from the theme. To

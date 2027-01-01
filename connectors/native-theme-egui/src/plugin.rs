@@ -22,6 +22,8 @@ pub(crate) struct FocusRingSource {
     pub color: Option<Rgba>,
     pub width: Read<f32>,
     pub offset: Read<f32>,
+    /// The offset at the left and right edges, where the theme states one of its own.
+    pub sides: Read<f32>,
     pub keyboard_only: bool,
     /// The second ring inside the first, its colour and width, where the theme states one.
     pub inner: Option<(Rgba, (f32, &'static str))>,
@@ -30,6 +32,11 @@ pub(crate) struct FocusRingSource {
     pub corners: Option<RingCorners>,
     /// The corners' home, which a note names where they are not finite.
     pub corners_path: &'static str,
+    /// The corners of the whole control and their home, where the ring is stated on the part
+    /// that holds the indicator and the label (`checkbox.container`, `radio.container`).
+    pub around: Option<(RingCorners, &'static str)>,
+    /// How long the ring stays after the last key press, where the theme states it.
+    pub timeout_ms: Option<u32>,
 }
 
 /// The ring a role's part states of its own (`PartStyle.focus`, 0.8.0 spec §2 `FocusIndicator`),
@@ -49,6 +56,9 @@ pub(crate) enum PartRing {
 pub(crate) struct PartRings {
     pub(crate) pointer: PartRing,
     pub(crate) keyboard: PartRing,
+    /// The ring the part that holds a check box's or a radio button's indicator and its label
+    /// states, drawn round the whole control beside the indicator's, in the same order.
+    pub(crate) whole: [Option<FocusRing>; 2],
 }
 
 impl PartRings {
@@ -56,6 +66,20 @@ impl PartRings {
     pub(crate) const fn get(self, by_key: bool) -> PartRing {
         if by_key { self.keyboard } else { self.pointer }
     }
+
+    /// The ring round the whole control, likewise.
+    const fn whole(self, by_key: bool) -> Option<FocusRing> {
+        let [pointer, keyboard] = self.whole;
+        if by_key { keyboard } else { pointer }
+    }
+}
+
+/// What a role states of its own rings in one variant for one kind of focus: its part's
+/// ([`PartRings::get`]), and the one round the whole control ([`PartRings::whole`]).
+#[derive(Default)]
+pub(crate) struct RoleRingSource {
+    pub(crate) part: PartRingSource,
+    pub(crate) whole: Option<FocusRingSource>,
 }
 
 /// What a role's part states of its own ring, as the 0.8.0 model's reads give it: nothing,
@@ -91,8 +115,9 @@ enum Indicator {
     Circle,
 }
 
-/// What the ring reads of a styled `Ui`: its style's active corner radius, the rings its role's
-/// part states of its own, and the indicator that part is, with `spacing.icon_width`, its width.
+/// What the plugin reads of a styled `Ui`: for the ring its style's active corner radius, the
+/// rings its role's part states of its own, and the indicator that part is, with
+/// `spacing.icon_width`, its width; for a text field's blink its style's caret.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ScopeLook {
     radius: CornerRadius,
@@ -101,6 +126,8 @@ pub(crate) struct ScopeLook {
     slider: Option<CornerRadius>,
     rings: PartRings,
     indicator: Option<(Indicator, f32)>,
+    /// The caret of a text field in it ([`crate::caret::end_pass`]).
+    cursor: egui::style::TextCursorStyle,
 }
 
 impl ScopeLook {
@@ -123,6 +150,7 @@ impl ScopeLook {
                 .then_some(base.visuals.widgets.active.corner_radius),
             rings,
             indicator: indicator.map(|kind| (kind, style.spacing.icon_width)),
+            cursor: style.visuals.text_cursor,
         }
     }
 
@@ -141,6 +169,7 @@ impl ScopeLook {
             slider: None,
             rings: PartRings::default(),
             indicator: None,
+            cursor: style.visuals.text_cursor,
         }
     }
 }
@@ -154,7 +183,7 @@ pub(crate) enum RingCorners {
     Pill,
 }
 
-/// Spec §6.18: the ring from its colour, width and offset. A non-finite width or offset is
+/// Spec §6.18: the ring from its colour, width and offsets. A non-finite width or offset is
 /// egui's own value — no ring — with a `Note::ValueSanitised` per leaf, and so is one the theme
 /// states none of; a stated zero width is no ring and no note, as a zero width is no band in
 /// gpui's `focus_band_on` (`connectors/native-theme-gpui/src/colors.rs`). The offset is kept
@@ -164,7 +193,7 @@ pub(crate) fn build_focus_ring_from(
     notes: &mut Vec<Note>,
 ) -> Option<FocusRing> {
     let mut finite = true;
-    for (v, path) in [src.width, src.offset].into_iter().flatten() {
+    for (v, path) in [src.width, src.offset, src.sides].into_iter().flatten() {
         if !v.is_finite() {
             push_note(notes, Note::ValueSanitised { path });
             finite = false;
@@ -187,25 +216,39 @@ pub(crate) fn build_focus_ring_from(
     });
     // the stated corners are the ring's rect's, the line the offset places (0.8.0 spec §2,
     // `FocusIndicator`), laid at whole points on that rect ([`ring_corners`])
-    let corners = match src.corners {
-        Some(RingCorners::Radii(radii)) if radii.iter().any(|r| !r.is_finite()) => {
-            push_note(
-                notes,
-                Note::ValueSanitised {
-                    path: src.corners_path,
-                },
-            );
-            None
-        }
-        stated => stated,
-    };
+    let corners = src
+        .corners
+        .and_then(|corners| finite_corners(corners, src.corners_path, notes));
+    // a control whose own corners are not finite has square ones, as egui's zero
+    let around = src.around.map(|(corners, path)| {
+        finite_corners(corners, path, notes).unwrap_or(RingCorners::Radii([0.0; 4]))
+    });
     Some(FocusRing {
         stroke: egui::Stroke::new(width, to_color32(color)),
         offset,
+        sides: src.sides.map_or(offset, |(sides, _)| sides),
         keyboard_only: src.keyboard_only,
         inner,
         corners,
+        around,
+        timeout: src.timeout_ms.map(|ms| f64::from(ms) / 1000.0),
     })
+}
+
+/// `corners`, whose home is `path`, where every radius is finite; else none and a
+/// [`Note::ValueSanitised`].
+fn finite_corners(
+    corners: RingCorners,
+    path: &'static str,
+    notes: &mut Vec<Note>,
+) -> Option<RingCorners> {
+    if let RingCorners::Radii(radii) = corners
+        && radii.iter().any(|r| !r.is_finite())
+    {
+        push_note(notes, Note::ValueSanitised { path });
+        return None;
+    }
+    Some(corners)
 }
 
 /// The one temporary `Context` data entry per viewport holding this pass's scope records and
@@ -234,6 +277,8 @@ pub(crate) struct FocusEntry {
     pub(crate) entering: Vec<egui::LayerId>,
     /// The popups to land on KDE's place on X11 ([`crate::place_popup`]).
     pub(crate) placing: Vec<crate::popups::place::Asked>,
+    /// The text field whose blink a caller's clock starts, and when ([`crate::caret_blink_from`]).
+    pub(crate) caret: Option<(Id, f64)>,
 }
 
 impl FocusEntry {
@@ -254,6 +299,7 @@ impl FocusEntry {
             self.looks.clear();
             self.entering.clear();
             self.placing.clear();
+            self.caret = None;
             self.pass_nr = pass_nr;
         }
     }
@@ -610,19 +656,7 @@ pub(crate) fn cap_text_sizes(
             let style = ctx.style_of(theme);
             if exceeds_cap(&style, cap) {
                 let next = capped(Arc::clone(&style), Some(cap));
-                ctx.set_style_of(theme, Arc::clone(&next));
-                if let Some(record) = base_record(ctx, theme)
-                    && Arc::ptr_eq(&record.set, &style)
-                {
-                    keep_base_record(
-                        ctx,
-                        theme,
-                        BaseRecord {
-                            set: next,
-                            ..record
-                        },
-                    );
-                }
+                replace_base(ctx, theme, &style, next);
             }
         }
     }
@@ -664,6 +698,60 @@ fn base_record(ctx: &Context, theme: egui::Theme) -> Option<BaseRecord> {
 
 fn keep_base_record(ctx: &Context, theme: egui::Theme, record: BaseRecord) {
     ctx.data_mut(|data| data.insert_temp(base_record_key(theme), record));
+}
+
+/// Set `theme`'s base style, `style`, to `next`, made from it: where `style` is the atlas's own,
+/// `next` is recorded as such in its place.
+fn replace_base(
+    ctx: &Context,
+    theme: egui::Theme,
+    style: &Arc<egui::Style>,
+    next: Arc<egui::Style>,
+) {
+    ctx.set_style_of(theme, Arc::clone(&next));
+    if let Some(record) = base_record(ctx, theme)
+        && Arc::ptr_eq(&record.set, style)
+    {
+        keep_base_record(
+            ctx,
+            theme,
+            BaseRecord {
+                set: next,
+                ..record
+            },
+        );
+    }
+}
+
+/// Both base styles while the blink of the focused text field of the pass's window is the
+/// plugin's (`held`, [`crate::caret`]): each that blinks by the times of the atlas's own, for a
+/// window `active` or not, shows its caret for an endless time ([`crate::caret::shown`]), and
+/// `own` keeps the time it had. Else each that still shows it so has its time back. A style the
+/// application gave other times, or a steady caret, is never touched.
+fn hold_caret(
+    ctx: &Context,
+    atlas: Option<&ThemeAtlas>,
+    (held, active): (bool, bool),
+    own: &mut [Option<f32>; 2],
+) {
+    for (theme, own) in [egui::Theme::Dark, egui::Theme::Light].into_iter().zip(own) {
+        let style = ctx.style_of(theme);
+        let cursor = style.visuals.text_cursor;
+        let times = (cursor.on_duration, cursor.off_duration);
+        if let Some(atlas) = atlas.filter(|_| held) {
+            let base = atlas.scheme_in(theme, active).base.visuals.text_cursor;
+            if cursor.blink && times == (base.on_duration, base.off_duration) {
+                *own = Some(cursor.on_duration);
+                replace_base(ctx, theme, &style, crate::caret::shown(&style));
+            }
+        } else if let Some(on) = own.take()
+            && cursor.on_duration.is_infinite()
+        {
+            let mut next = egui::Style::clone(&style);
+            next.visuals.text_cursor.on_duration = on;
+            replace_base(ctx, theme, &style, Arc::new(next));
+        }
+    }
 }
 
 /// Set `theme`'s base style to the base of the atlas's pair for an active window or for one
@@ -725,7 +813,7 @@ pub(crate) fn cap_at_install(ctx: &Context, atlas: &ThemeAtlas) {
 }
 
 /// What one viewport's focus followed (D4): its inputs' kinds and its focused widget.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct FocusOrigin {
     /// The last key or pointer event of its input was a key press.
     key_last: bool,
@@ -744,6 +832,9 @@ pub(crate) struct FocusOrigin {
     /// K1010), set before each [`FocusOrigin::read`]; under no rule stated, the focus keeps its
     /// answer, as egui moves no focus then.
     resets_on_activation: bool,
+    /// The time of the last key press since that widget has the focus, the one that brought it
+    /// counted; `None` where it has had none ([`FocusOrigin::last_key`]).
+    key_at: Option<f64>,
 }
 
 impl FocusOrigin {
@@ -800,6 +891,7 @@ impl FocusOrigin {
                 egui::Event::WindowFocused(true) if self.resets_on_activation => {
                     self.key_last = false;
                     self.by_key = false;
+                    self.key_at = None;
                 }
                 _ => {}
             }
@@ -819,8 +911,22 @@ impl FocusOrigin {
         if focused != self.focused {
             self.focused = focused;
             self.by_key = self.key_moved();
+            if !self.by_key {
+                self.key_at = None;
+            }
         }
         self.by_key
+    }
+
+    /// When a key was last pressed since the settled widget ([`FocusOrigin::settle`], called
+    /// first) has the focus, this pass at `now` and the key that brought the focus counted, by
+    /// the rule of [`FocusOrigin::read`]: a modifier alone is no key; `None` where none was, as
+    /// after a click alone. A ring's time (`FocusIndicator::timeout_ms`) runs from it.
+    fn last_key(&mut self, now: f64) -> Option<f64> {
+        if self.key_now {
+            self.key_at = Some(now);
+        }
+        self.key_at
     }
 
     /// Whether a focus that moves in this pass follows a key, as [`FocusOrigin::settle`]
@@ -837,6 +943,17 @@ impl FocusOrigin {
             self.by_key
         } else {
             self.key_moved()
+        }
+    }
+
+    /// When a key was last pressed since `id` has the focus, asked in a pass at `now` before its
+    /// end: what [`FocusOrigin::last_key`] gives there. Stores nothing.
+    fn last_key_for(&self, id: egui::Id, now: f64) -> Option<f64> {
+        if self.key_now {
+            Some(now)
+        } else {
+            self.key_at
+                .filter(|_| self.focused == Some(id) || self.key_moved())
         }
     }
 }
@@ -859,6 +976,38 @@ pub fn focus_by_key(ctx: &Context, id: Id) -> bool {
     }) == Some(true)
 }
 
+/// Whether the focus indicator of widget `id`, which has the focus, is still shown by the time
+/// its theme gives it, `timeout_ms` (`FocusIndicator::timeout_ms`), as the install plugin decides
+/// it for the focus ring: gone that long after the last key press since the widget has the focus,
+/// back at the next one; with no key since, as after a click alone, and with no time stated, it
+/// stays. Within its time one repaint is asked for, at the moment it goes. `true` without the
+/// install plugin. A widget that draws an indicator of its own, a line under its label say
+/// ([`crate::focus_underline_of`]), asks it in each pass it would draw it in; call it from widget
+/// code, never from inside a plugin's hook.
+#[must_use]
+pub fn focus_in_time(ctx: &Context, id: Id, timeout_ms: Option<u32>) -> bool {
+    let Some(timeout_ms) = timeout_ms else {
+        return true;
+    };
+    let (viewport, now) = (ctx.viewport_id(), ctx.input(|i| i.time));
+    let last_key = ctx
+        .with_plugin(|plugin: &mut NativeThemePlugin| {
+            plugin
+                .focus_origin
+                .get(&viewport)
+                .and_then(|origin| origin.last_key_for(id, now))
+        })
+        .flatten();
+    let Some(last_key) = last_key else {
+        return true;
+    };
+    let left = last_key + f64::from(timeout_ms) / 1000.0 - now;
+    if left > 0.0 {
+        ctx.request_repaint_after_secs(left as f32);
+    }
+    left > 0.0
+}
+
 /// The install plugin of spec §10.3: the OS colour scheme where the integration reports none, the
 /// title bar that follows it, the focus ring of spec §6.18 and the text-size cap of M7-04
 /// ([`ThemeAtlas::text_size_cap`]). It holds no theme data — every hook
@@ -867,8 +1016,8 @@ pub fn focus_by_key(ctx: &Context, id: Id) -> bool {
 /// `egui/src/plugin.rs:206-210`) — only its own bookkeeping: which viewports' input it filled
 /// this pass, the last window theme it sent per viewport, what each viewport's focus followed
 /// ([`FocusOrigin`]), the cap inputs of each pass in progress, whether it has adopted the
-/// focus entries written before it was registered, and the click limit it set aside for the
-/// pass in progress.
+/// focus entries written before it was registered, the click limit it set aside for the pass in
+/// progress, and the clock of each viewport's caret it draws ([`crate::caret`]).
 #[derive(Default)]
 pub(crate) struct NativeThemePlugin {
     /// Per viewport whose input this plugin saw, whether it filled the scheme in its latest
@@ -902,6 +1051,12 @@ pub(crate) struct NativeThemePlugin {
     /// Per viewport, the text field whose focus egui lets go of at an Escape in the pass's
     /// input, given back to it before the pass's widgets run (`on_begin_pass`, K264).
     escaped: egui::ViewportIdMap<Id>,
+    /// Per viewport, the clock of its focused text field's caret while the theme states a fade
+    /// or a time-out of its blink, which this plugin then draws ([`crate::caret`]).
+    carets: egui::ViewportIdMap<crate::caret::CaretClock>,
+    /// The shown time of each base style's caret, dark then light, as [`hold_caret`] found it
+    /// before it made it endless.
+    caret_times: [Option<f32>; 2],
     /// The font provider `setup` registered, kept here so that an install after the
     /// application reset egui's memory, where the `Context`'s data no longer holds it, hands
     /// its names to the provider egui asks ([`crate::fonts::ThemeFonts::of`]).
@@ -965,11 +1120,13 @@ impl NativeThemePlugin {
             self.popups.remove(viewport);
             self.placed.remove(viewport);
             self.escaped.remove(viewport);
+            self.carets.remove(viewport);
         }
         ctx.data_mut(|data| {
             for viewport in closed {
                 data.remove::<FocusEntry>(focus_key_of(viewport));
                 data.remove::<Id>(field_key_of(viewport));
+                data.remove::<bool>(crate::caret::held_key_of(viewport));
             }
         });
     }
@@ -1216,8 +1373,11 @@ impl egui::plugin::Plugin for NativeThemePlugin {
     /// a pass before); else `on_begin_pass` gives it back (K264, [`mark_focused_field`]). The
     /// focus is read as egui's memory holds it, that of the last pass it ran.
     ///
-    /// Last, the base styles become the pair of the window the pass is for, active where its
+    /// Then the base styles become the pair of the window the pass is for, active where its
     /// `RawInput::focused` holds (E9), where they are still the atlas's own.
+    ///
+    /// Last, while the blink of that window's focused text field is the plugin's, the base
+    /// styles show their caret for an endless time ([`hold_caret`]).
     fn input_hook(&mut self, ctx: &Context, input: &mut egui::RawInput) {
         let atlas = ThemeAtlas::from_ctx(ctx);
         let filled = match (
@@ -1303,10 +1463,21 @@ impl egui::plugin::Plugin for NativeThemePlugin {
                 self.escaped.remove(&input.viewport_id);
             }
         }
-        if let Some(atlas) = atlas {
-            cap_text_sizes(ctx, &atlas, max_texture_side, pixels_per_point);
-            follow_window(ctx, &atlas, input.focused);
+        if let Some(atlas) = &atlas {
+            cap_text_sizes(ctx, atlas, max_texture_side, pixels_per_point);
+            follow_window(ctx, atlas, input.focused);
         }
+        let held = self.carets.contains_key(&input.viewport_id);
+        ctx.data_mut(|data| {
+            let key = crate::caret::held_key_of(input.viewport_id);
+            if held {
+                data.insert_temp(key, true);
+            } else {
+                data.remove::<bool>(key);
+            }
+        });
+        let window = (held, input.focused);
+        hold_caret(ctx, atlas.as_ref(), window, &mut self.caret_times);
     }
 
     /// A zoom set during the last pass takes effect inside `begin_pass`
@@ -1452,11 +1623,13 @@ impl egui::plugin::Plugin for NativeThemePlugin {
             );
         }
         self.passes.pop();
-        if let (Some(&(_, max_texture_side, pixels_per_point, focused)), Some(atlas)) =
+        if let (Some(&(viewport, max_texture_side, pixels_per_point, focused)), Some(atlas)) =
             (self.passes.last(), ThemeAtlas::from_ctx(ctx))
         {
             cap_text_sizes(ctx, &atlas, max_texture_side, pixels_per_point);
             follow_window(ctx, &atlas, focused);
+            let window = (self.carets.contains_key(&viewport), focused);
+            hold_caret(ctx, Some(&atlas), window, &mut self.caret_times);
         }
         let filled = &self.filled;
         let (sync, follows_os) = ctx.options(|o| {
@@ -1510,13 +1683,20 @@ impl egui::plugin::Plugin for NativeThemePlugin {
     }
 
     fn on_end_pass(&mut self, ui: &mut egui::Ui) {
-        let by_key = self
+        let (focused, now) = (ui.ctx().memory(|m| m.focused()), ui.input(|i| i.time));
+        let (by_key, last_key) = self
             .focus_origin
             .get_mut(&ui.ctx().viewport_id())
-            .is_some_and(|o| o.settle(ui.ctx().memory(|m| m.focused())));
-        paint_focus_ring(ui, by_key);
-        // after the ring, which is in a popup's layer where the focus is
+            .map_or((false, None), |o| (o.settle(focused), o.last_key(now)));
+        paint_focus_ring(ui, by_key, last_key);
+        // after the ring, which is in a popup's layer where the focus is, and the caret of a
+        // text field there
         let ctx = ui.ctx();
+        let mut clock = self.carets.remove(&ctx.viewport_id());
+        crate::caret::end_pass(ui, &mut clock);
+        if let Some(clock) = clock {
+            self.carets.insert(ctx.viewport_id(), clock);
+        }
         let (pass_nr, key) = (ctx.cumulative_pass_nr(), focus_key(ctx));
         let (recorded, looks, entering, placing) = ctx.data_mut(|data| {
             let Some(mut entry) = data.remove_temp::<FocusEntry>(key) else {
@@ -1622,6 +1802,31 @@ fn innermost_scope(
     })
 }
 
+/// The current viewport's entry as the pass ending wrote it, empty where it wrote none.
+fn entry_now(ctx: &Context) -> FocusEntry {
+    let pass_nr = ctx.cumulative_pass_nr();
+    let key = focus_key(ctx);
+    // `get_temp` clones both lists, once per pass while a widget has the focus: a read by
+    // reference measured no gain above the run-to-run spread with 1000 scopes in a pass (M7-03).
+    ctx.data(|data| data.get_temp::<FocusEntry>(key))
+        .filter(|entry| entry.pass_nr == pass_nr)
+        .unwrap_or_default()
+}
+
+/// What the caret of the focused text field `widget` reads at the end of a pass whose root `Ui`
+/// is `ui`: when a caller's own clock started its blink ([`crate::caret_blink_from`]), and the
+/// caret of the innermost scope's style, else of the root's.
+pub(crate) fn caret_look(
+    ui: &egui::Ui,
+    widget: &egui::WidgetRect,
+) -> (Option<f64>, egui::style::TextCursorStyle) {
+    let entry = entry_now(ui.ctx());
+    let from = entry.caret.filter(|(id, _)| *id == widget.id);
+    let cursor = innermost_scope(ui.ctx(), &entry, widget)
+        .map_or(ui.visuals().text_cursor, |look| look.cursor);
+    (from.map(|(_, started)| started), cursor)
+}
+
 /// Where egui drew the indicator `kind`, `width` across, in `widget`, and its corners: of the
 /// shapes of the widget's layer, the leftmost square of that side with no image in it (a circle
 /// for a radio button) whose centre lies in the widget at its middle height. `Checkbox` and
@@ -1677,8 +1882,15 @@ fn indicator_of(
 /// the base style's look, `button.body`'s (`Role::Button`, `Normal`), and so its ring. Either is
 /// shown as its own trigger says, round the shape registered for the widget
 /// ([`register_focus_shape`]), else round the widget; a part's own ring round the box of a check
-/// box and the circle of a radio button ([`indicator_of`]).
-fn paint_focus_ring(ui: &egui::Ui, by_key: bool) {
+/// box and the circle of a radio button ([`indicator_of`]). The ring their `container` states
+/// ([`PartRings::whole`]) goes round the whole widget, whatever shape is registered but for
+/// `Rect::NOTHING`, and is drawn beside that one, each by its own trigger and time.
+///
+/// Where the theme gives the ring a time ([`FocusRing::timeout`]), it is gone that long after
+/// `last_key`, the last key press since the widget has the focus, and back at the next one,
+/// however the focus came; with no key since, as after a click alone, it stays (the 0.8.4 spec,
+/// §2.1, gnome-black-box.md GN-32). One repaint is asked for, at the moment it goes.
+fn paint_focus_ring(ui: &egui::Ui, by_key: bool, last_key: Option<f64>) {
     let ctx = ui.ctx();
     let Some(atlas) = ThemeAtlas::from_ctx(ctx) else {
         return;
@@ -1693,14 +1905,7 @@ fn paint_focus_ring(ui: &egui::Ui, by_key: bool) {
     let Some(widget) = ctx.viewport(|v| v.this_pass.widgets.get(id).copied()) else {
         return;
     };
-    let pass_nr = ctx.cumulative_pass_nr();
-    let key = focus_key(ctx);
-    // `get_temp` clones both lists, once per pass while a widget has the focus: a read by
-    // reference measured no gain above the run-to-run spread with 1000 scopes in a pass (M7-03).
-    let entry = ctx
-        .data(|data| data.get_temp::<FocusEntry>(key))
-        .filter(|entry| entry.pass_nr == pass_nr)
-        .unwrap_or_default();
+    let entry = entry_now(ctx);
     let scope = innermost_scope(ctx, &entry, &widget);
     let rings = scope.map_or_else(
         || {
@@ -1714,47 +1919,69 @@ fn paint_focus_ring(ui: &egui::Ui, by_key: bool) {
         PartRing::Own(ring) => (ring, scope.and_then(|look| look.indicator)),
         PartRing::Global => (atlas.focus_ring(theme).copied(), None),
     };
-    let Some(ring) = ring else {
-        return;
-    };
-    if ring.keyboard_only && !by_key {
-        return; // the theme says keyboard only, and this focus did not follow a key (D4)
+    let shape = entry
+        .shapes
+        .iter()
+        .find(|(shape_id, _, _)| *shape_id == id)
+        .map(|(_, rect, radius)| (*rect, *radius));
+    if shape.is_some_and(|(rect, _)| rect == Rect::NOTHING) {
+        return; // no ring of any kind
     }
-    let mut shown = widget.interact_rect;
-    let (edge, radius) = match entry.shapes.iter().find(|(shape_id, _, _)| *shape_id == id) {
-        Some((_, rect, radius)) => {
-            // the shape may stand where the widget did not yet: a knob a key has just moved
-            if let Some(parent) =
-                ctx.viewport(|v| v.this_pass.widgets.get(widget.parent_id).copied())
-            {
-                shown = shown.union(parent.interact_rect);
-            }
-            (*rect, *radius)
+    let now = ctx.input(|i| i.time);
+    // the indicator's first: its place is read from the shapes painted so far
+    for ring in [ring, rings.whole(by_key)].into_iter().flatten() {
+        if ring.keyboard_only && !by_key {
+            continue; // the theme says keyboard only, and this focus did not follow a key (D4)
         }
-        None => indicator
-            .and_then(|indicator| indicator_of(ctx, &widget, indicator))
-            .unwrap_or_else(|| {
-                let base = ui.style().visuals.widgets.active.corner_radius;
-                (
-                    widget.rect,
-                    scope.map_or(base, |look| look.corners(&widget)),
-                )
-            }),
-    };
-    let rect = edge.expand(ring.offset);
-    if !rect.is_positive() {
-        return; // no ring (`Rect::NOTHING`), or an inset larger than the widget
-    }
-    let corners = ring.corners.map_or_else(
-        || grow(radius, ring.offset, edge),
-        |c| ring_corners(c, rect),
-    );
-    let clip = shown.expand((ring.offset + ring.stroke.width).max(0.0));
-    let painter = ctx.layer_painter(widget.layer_id).with_clip_rect(clip);
-    painter.rect_stroke(rect, corners, ring.stroke, StrokeKind::Outside);
-    // the second ring inside the first, its outer edge the first's inner edge
-    if let Some(inner) = ring.inner {
-        painter.rect_stroke(rect, corners, inner, StrokeKind::Inside);
+        let left = ring
+            .timeout
+            .zip(last_key)
+            .map(|(timeout, at)| at + timeout - now);
+        if left.is_some_and(|left| left <= 0.0) {
+            continue; // no key for the ring's time
+        }
+        let mut shown = widget.interact_rect;
+        let (edge, radius) = match (ring.around, shape) {
+            (Some(corners), _) => (widget.rect, ring_corners(corners, widget.rect)),
+            (None, Some(shape)) => {
+                // the shape may stand where the widget did not yet: a knob a key has just moved
+                if let Some(parent) =
+                    ctx.viewport(|v| v.this_pass.widgets.get(widget.parent_id).copied())
+                {
+                    shown = shown.union(parent.interact_rect);
+                }
+                shape
+            }
+            (None, None) => indicator
+                .and_then(|indicator| indicator_of(ctx, &widget, indicator))
+                .unwrap_or_else(|| {
+                    let base = ui.style().visuals.widgets.active.corner_radius;
+                    (
+                        widget.rect,
+                        scope.map_or(base, |look| look.corners(&widget)),
+                    )
+                }),
+        };
+        let offsets = egui::vec2(ring.sides, ring.offset);
+        let rect = edge.expand2(offsets);
+        if !rect.is_positive() {
+            continue; // an inset larger than the widget
+        }
+        if let Some(left) = left {
+            ctx.request_repaint_after_secs(left as f32);
+        }
+        let corners = ring.corners.map_or_else(
+            || grow(radius, ring.offset, edge),
+            |c| ring_corners(c, rect),
+        );
+        let reach = offsets + egui::Vec2::splat(ring.stroke.width);
+        let clip = shown.expand2(reach.max(egui::Vec2::ZERO));
+        let painter = ctx.layer_painter(widget.layer_id).with_clip_rect(clip);
+        painter.rect_stroke(rect, corners, ring.stroke, StrokeKind::Outside);
+        // the second ring inside the first, its outer edge the first's inner edge
+        if let Some(inner) = ring.inner {
+            painter.rect_stroke(rect, corners, inner, StrokeKind::Inside);
+        }
     }
 }
 
@@ -1830,6 +2057,29 @@ mod tests {
             notes,
             vec![Note::ValueSanitised {
                 path: "focus_ring.offset"
+            }]
+        );
+        Ok(())
+    }
+
+    /// The offset at the sides is the theme's where it states one, the one offset where it states
+    /// none; a non-finite one is no ring, noted at its home.
+    #[test]
+    fn a_stated_offset_of_the_sides_is_the_ring_s() -> TestResult {
+        let mut notes = Vec::new();
+        let mut theme = theme_with(2.0, 3.0)?;
+        for (stated, sides) in [(None, 3.0), (Some(7.0), 7.0), (Some(-1.0), -1.0)] {
+            theme.focus_ring.offset_sides = stated;
+            let ring = build_focus_ring(&theme, &mut notes)?.ok_or("a ring")?;
+            assert_eq!((ring.offset, ring.sides), (3.0, sides), "{stated:?}");
+        }
+        assert!(notes.is_empty());
+        theme.focus_ring.offset_sides = Some(f32::NAN);
+        assert!(build_focus_ring(&theme, &mut notes)?.is_none());
+        assert_eq!(
+            notes,
+            vec![Note::ValueSanitised {
+                path: "focus_ring.offset_sides"
             }]
         );
         Ok(())
@@ -2182,6 +2432,28 @@ mod tests {
         assert!(!origin.settle(None));
         origin.read(&[]);
         assert!(!origin.settle(widget("requested")));
+    }
+
+    /// A ring's time runs from the last key since the widget has the focus: the one that brought
+    /// it, a pass late too, and any after it, whatever brought the focus; a click takes the
+    /// focus with no key yet, though one came before it. Were the keys before the click counted,
+    /// the clicked field's ring would go 3 s after them.
+    #[test]
+    fn focus_origin_the_last_key_since_the_focus_came() {
+        let mut origin = FocusOrigin::default();
+        let mut pass = |events: &[egui::Event], focused, now| {
+            origin.read(events);
+            let _ = origin.settle(widget(focused));
+            origin.last_key(now)
+        };
+        assert_eq!(pass(&[key(egui::Key::Tab)], "a", 1.0), Some(1.0));
+        assert_eq!(pass(&[shift_tab()], "a", 2.0), Some(2.0));
+        assert_eq!(pass(&[], "b", 2.5), Some(2.0), "moved a pass late");
+        assert_eq!(pass(&[], "b", 3.0), Some(2.0));
+        assert_eq!(pass(&[moved(), button(true)], "field", 4.0), None);
+        assert_eq!(pass(&[], "field", 5.0), None, "a click alone");
+        assert_eq!(pass(&[key(egui::Key::A)], "field", 6.0), Some(6.0));
+        assert_eq!(pass(&[], "field", 7.0), Some(6.0), "typed after it");
     }
 
     /// Decision 4: a modifier key pressed alone is no key, Caps Lock and Num Lock included.
