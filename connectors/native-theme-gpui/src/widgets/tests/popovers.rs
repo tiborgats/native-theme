@@ -19,7 +19,7 @@ fn popover_window(
     patch: PopoverPatch,
     anchor: gpui::Anchor,
 ) -> &mut VisualTestContext {
-    let patch = ThemePatch::new().widgets(WidgetPatchMap::new().popover(patch));
+    let patch = ThemePatch::new().widget_rules(WidgetPatchMap::new().popover(patch));
     let cx = window_with_resolved(
         cx,
         Preset::Adwaita,
@@ -167,7 +167,7 @@ fn a_popover_inside_a_popover_keeps_it_open(cx: &mut TestAppContext) {
                 .into_any_element()
         }
     };
-    let patch = ThemePatch::new().widgets(WidgetPatchMap::new().popover(gnome_arrow()));
+    let patch = ThemePatch::new().widget_rules(WidgetPatchMap::new().popover(gnome_arrow()));
     let cx = window_with_resolved(
         cx,
         Preset::Adwaita,

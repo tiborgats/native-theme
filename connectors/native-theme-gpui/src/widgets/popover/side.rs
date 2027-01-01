@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use gpui::{
     Anchor, AnyElement, App, Axis, Bounds, Edges, Element, ElementId, GlobalElementId,
-    InspectorElementId, IntoElement, LayoutId, Pixels, Size, Window, px,
+    InspectorElementId, LayoutId, Pixels, Size, Window, px,
 };
 use gpui_base::Placement;
 
@@ -176,14 +176,6 @@ impl Element for Sided {
             self.place.painted.set(true);
             self.panel.paint(window, cx);
         }
-    }
-}
-
-impl IntoElement for Sided {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
     }
 }
 

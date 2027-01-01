@@ -103,8 +103,10 @@ impl Look {
                     pressed,
                 ]
             },
+            // A token may state its colour alone; its font is the body's.
             font: LabelFont::of(
-                &r.tag.label(WidgetState::NONE),
+                &r.typography
+                    .over_body(Some(&r.tag.label(WidgetState::NONE))),
                 r.typography.line_height_multiplier,
                 "tag.label",
             )?,

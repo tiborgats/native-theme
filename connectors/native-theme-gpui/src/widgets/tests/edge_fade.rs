@@ -103,8 +103,8 @@ pub(super) fn foot_fades_into(cx: &mut VisualTestContext, ground: gpui::Hsla) ->
 pub(super) fn faded_kde() -> (native_theme::ResolvedTheme, gpui::Hsla) {
     let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
     r.layout.scroll_edge_fade = Some(true);
-    let window = crate::hsla(r.colors.window.background);
-    (r, window)
+    let window = r.colors.window.background.expect("kde-breeze states it");
+    (r, crate::hsla(window))
 }
 
 /// The items of a sidebar and the rows of a menu fade into the panel they

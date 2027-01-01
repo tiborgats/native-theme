@@ -1359,8 +1359,9 @@ impl TabBar {
     /// tab into view too; where the press focuses the tab, the strip has
     /// scrolled to it by the time the handler runs, and on a click with no
     /// handler. Under `tab.interaction` `QTabBar` the handler runs at the press,
-    /// before any focus moves, and a press on a bar that has no focus focuses
-    /// nothing (kde-more.md K1009), so there a click with no handler reveals
+    /// after the press gave the tab the focus and before the strip has
+    /// scrolled; a press on a bar that has no focus focuses nothing
+    /// (kde-more.md K1009), so there a click with no handler reveals
     /// nothing. A
     /// reveal the handler asks for itself still replaces the bar's, and a
     /// handler that reorders or removes tabs reveals whichever tab is then at
@@ -1611,8 +1612,13 @@ impl RenderOnce for TabBar {
         // `QTabBar` keeps its current tab visible (not measured); a change
         // of the strip's width does so from the frame that lays it out
         // (`width_probe`). The focus moved to a tab in the same frame
-        // scrolls to that tab after it. A swap under a drag scrolls nothing.
+        // scrolls to that tab after it. A swap under a drag scrolls nothing,
+        // and neither does the tab a press revealed already before it told
+        // the handler, which may have asked for another.
         let selected = self.selected;
+        let revealed =
+            window.use_keyed_state(format!("{}-revealed", self.id), cx, |_, _| None::<usize>);
+        let told = revealed.update(cx, |revealed, _| revealed.take());
         let current = window.use_keyed_state(format!("{}-current", self.id), cx, |_, _| None);
         let shown = Shown {
             selected,
@@ -1623,15 +1629,20 @@ impl RenderOnce for TabBar {
             labels: self.tabs.iter().map(|tab| tab.label.clone()).collect(),
         };
         if current.read(cx).as_ref() != Some(&shown) {
+            let known = told == Some(selected)
+                && current
+                    .read(cx)
+                    .as_ref()
+                    .is_some_and(|was| was.labels == shown.labels);
             current.update(cx, |v, _| *v = Some(shown));
-            if !self.wrap && selected < self.tabs.len() && dragged.is_none() {
+            if !self.wrap && selected < self.tabs.len() && dragged.is_none() && !known {
                 scroll.scroll_to_item(selected);
             }
         }
         let last = window.use_keyed_state(format!("{}-focused", self.id), cx, |_, _| None::<usize>);
         if *last.read(cx) != focused {
             last.update(cx, |v, _| *v = focused);
-            if let Some(ix) = focused.filter(|_| dragged.is_none()) {
+            if let Some(ix) = focused.filter(|_| dragged.is_none() && told != focused) {
                 scroll.scroll_to_item(ix);
             }
         }
@@ -1981,7 +1992,7 @@ impl RenderOnce for TabBar {
                 let number = numbers.get(ix).copied().unwrap_or(ix);
                 let pressed = by_press.then(|| {
                     let moving = movable.then(|| moving.clone());
-                    (moving, on_click.clone(), scroll.clone())
+                    (moving, on_click.clone(), scroll.clone(), revealed.clone())
                 });
                 let is_selected = ix == selected;
                 // A selected tab that curves out at its feet has no bottom edge,
@@ -2327,8 +2338,10 @@ impl RenderOnce for TabBar {
                     // (kde-more.md K976, K1175) and, in a movable bar, the
                     // press a drag may start from (`drag::follow`), in the
                     // capture phase: gpui-base's `Tab` ends the press's
-                    // bubble.
-                    .when_some(pressed, |tab, (moving, on_click, scroll)| {
+                    // bubble. The handler is told once the press is
+                    // through, the tab then focused where the press
+                    // focuses it.
+                    .when_some(pressed, |tab, (moving, on_click, scroll, revealed)| {
                         tab.capture_any_mouse_down(move |event, window, cx| {
                             if event.button != gpui::MouseButton::Left {
                                 return;
@@ -2338,10 +2351,11 @@ impl RenderOnce for TabBar {
                                 moving.update(cx, |moving, _| moving.press(ix, at));
                                 cx.notify(view);
                             }
-                            if let Some(on_click) = on_click.as_ref().filter(|_| !is_selected) {
+                            if let Some(on_click) = on_click.clone().filter(|_| !is_selected) {
                                 scroll.scroll_to_item(ix);
+                                revealed.update(cx, |revealed, _| *revealed = Some(ix));
                                 cx.notify(view);
-                                on_click(&ix, window, cx);
+                                window.defer(cx, move |window, cx| on_click(&ix, window, cx));
                             }
                         })
                     })

@@ -1,5 +1,6 @@
 //! The mark in the middle of a splitter's handle (`splitter.grip`).
 
+use gpui::size;
 use native_theme::Corners;
 
 use super::*;

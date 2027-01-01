@@ -33,7 +33,7 @@ fn gnome() -> DialogPatch {
 }
 
 fn theme(patch: DialogPatch) -> ResolvedTheme {
-    let patch = ThemePatch::new().widgets(WidgetPatchMap::new().dialog(patch));
+    let patch = ThemePatch::new().widget_rules(WidgetPatchMap::new().dialog(patch));
     let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
     r.apply_patch(&patch);
     r

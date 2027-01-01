@@ -868,7 +868,7 @@ pub(crate) fn link(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     Ok(geometry::link_from(
         &uncoloured_font(&label, "link.label(NONE)")?,
         line_height(r),
-        fill(&l.container(WidgetState::NONE), "link.container(NONE).fill")?,
+        fill_of(&l.container(WidgetState::NONE), "link.container(NONE).fill")?,
         underlined,
     ))
 }
@@ -1439,7 +1439,17 @@ pub(crate) fn tag(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
         "tag.container(NONE).fill",
         "tag.container(NONE).stroke.color",
     )?;
-    lettered(r, style, &r.tag.label(WidgetState::NONE), "tag.label(NONE)")
+    let label = r.tag.label(WidgetState::NONE);
+    if label.stated.is_empty() {
+        return Ok(style);
+    }
+    // A token may state its colour alone; its font is the body's.
+    lettered(
+        r,
+        style,
+        &r.typography.over_body(Some(&label)),
+        "tag.label(NONE)",
+    )
 }
 
 /// [`super::geometry::status_tag`].

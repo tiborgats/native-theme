@@ -1506,7 +1506,11 @@ impl RenderOnce for ScrollArea {
             .and_then(|t| {
                 t.look(|r| {
                     let fades = r.layout.scroll_edge_fade == Some(true);
-                    Ok(fades.then(|| crate::hsla(r.colors.window.background)))
+                    Ok(r.colors
+                        .window
+                        .background
+                        .filter(|_| fades)
+                        .map(crate::hsla))
                 })
             })
             .flatten()

@@ -25,7 +25,9 @@ fn pointing() -> ResolvedTheme {
     };
     let patch = PopoverPatch::new().arrow(arrow).exit_transition(out);
     let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
-    r.apply_patch(&ThemePatch::new().widgets(native_theme::WidgetPatchMap::new().popover(patch)));
+    r.apply_patch(
+        &ThemePatch::new().widget_rules(native_theme::WidgetPatchMap::new().popover(patch)),
+    );
     r
 }
 

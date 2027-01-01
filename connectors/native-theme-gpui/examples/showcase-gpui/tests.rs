@@ -15643,7 +15643,7 @@ fn the_overlays_popover_is_the_themes_and_reports_itself(cx: &mut TestAppContext
     ] {
         let installed = install_patched_breeze(&mut cx, &showcase, Page::Overlays, |_| {
             let arrow = PopoverPatch::new().arrow(PartPatch::new().min_size(size));
-            Some(ThemePatch::new().widgets(WidgetPatchMap::new().popover(arrow)))
+            Some(ThemePatch::new().widget_rules(WidgetPatchMap::new().popover(arrow)))
         });
         assert!(installed.is_some(), "the patched theme did not install");
         draw(&mut cx);

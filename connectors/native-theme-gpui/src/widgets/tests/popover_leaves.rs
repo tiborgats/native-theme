@@ -37,7 +37,9 @@ fn fading() -> ResolvedTheme {
         .panel(PartPatch::new().transition(Some(linear(200))))
         .exit_transition(linear(200));
     let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
-    r.apply_patch(&ThemePatch::new().widgets(native_theme::WidgetPatchMap::new().popover(patch)));
+    r.apply_patch(
+        &ThemePatch::new().widget_rules(native_theme::WidgetPatchMap::new().popover(patch)),
+    );
     r
 }
 
@@ -45,7 +47,7 @@ fn fading() -> ResolvedTheme {
 /// content scrolls, a second control, and under where the popover opens a
 /// field that counts the presses it gets.
 fn page<'a>(cx: &'a mut TestAppContext, r: &ResolvedTheme) -> (&'a mut VisualTestContext, Page) {
-    let mut handle = || cx.update(|cx| cx.focus_handle().tab_stop(true));
+    let handle = || cx.update(|cx| cx.focus_handle().tab_stop(true));
     let page = Page {
         before: handle(),
         after: handle(),
@@ -516,7 +518,9 @@ fn a_popover_turns_round_between_two_unlike_motions(cx: &mut TestAppContext) {
         timing: Timing::CubicBezier(0.42, 0., 1., 1.),
     };
     let patch = PopoverPatch::new().exit_transition(out);
-    r.apply_patch(&ThemePatch::new().widgets(native_theme::WidgetPatchMap::new().popover(patch)));
+    r.apply_patch(
+        &ThemePatch::new().widget_rules(native_theme::WidgetPatchMap::new().popover(patch)),
+    );
     let (cx, _page) = page(cx, &r);
     let trigger = bounds(cx, "trigger").center();
     click(cx, trigger);

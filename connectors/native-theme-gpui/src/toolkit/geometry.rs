@@ -1048,15 +1048,20 @@ pub(crate) fn list_item_selected_from(text: Hsla) -> StyleRefinement {
     StyleRefinement::default().text_color(text)
 }
 
-/// [`crate::geometry::link`] of the font `font`, the fill `background`, and whether the link
-/// is underlined at rest.
+/// [`crate::geometry::link`] of the font `font`, the fill `background`, none
+/// where unstated, as gpui-component's, and whether the link is underlined at
+/// rest.
 pub(crate) fn link_from(
     font: &Font<'_>,
     line_height: f32,
-    background: Hsla,
+    background: Option<Hsla>,
     underlined: bool,
 ) -> StyleRefinement {
-    let r = text(StyleRefinement::default(), font, line_height).bg(background);
+    let r = text(StyleRefinement::default(), font, line_height);
+    let r = match background {
+        Some(background) => r.bg(background),
+        None => r,
+    };
     if underlined { r } else { r.text_decoration_0() }
 }
 
@@ -2899,13 +2904,11 @@ mod tests {
             assert_next_text(&out, &r, &label, &at);
             assert_eq!(
                 out.background,
-                Some(
-                    crate::fill(
-                        &r.link.container(WidgetState::NONE),
-                        "link.container(NONE).fill"
-                    )?
-                    .into()
-                ),
+                crate::fill_of(
+                    &r.link.container(WidgetState::NONE),
+                    "link.container(NONE).fill"
+                )?
+                .map(Into::into),
                 "{at}: fill"
             );
             let underlined = label.decoration.kind == DecorationKind::Underline;
