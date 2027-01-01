@@ -71,23 +71,40 @@ impl Ring {
             paint(self.colour, self.width, window);
             return;
         }
-        // A device pixel more on each side: a path's anti-aliased rim.
-        let rim = 1.0 / scale;
-        let outer = moved(snapped(line_box, scale), [Some(rim); 4]);
-        let widths = self
-            .own
-            .map(|own| own.map(|(_, width)| snapped_stroke(width, scale) + rim));
-        let rest = moved(outer, widths.map(|width| width.map(|width| -width)));
-        let bands = side_bands(outer, widths)
-            .into_iter()
-            .zip(self.own)
-            .filter_map(|(band, own)| band.zip(own))
-            .chain([(rest, (self.colour, self.width))]);
-        for (band, (colour, width)) in bands {
+        for (band, (colour, width)) in self.bands(line_box, scale) {
             window.with_content_mask(Some(device_mask(band, scale)), |window| {
                 paint(colour, width, window);
             });
         }
+    }
+
+    /// The boxes [`Ring::each`] draws the lines in, each with its line's
+    /// colour and width: the sides' of their own, and the rest's. In a box
+    /// with no room for two opposite ones the top or the left one is whole.
+    fn bands(&self, line_box: Bounds<Pixels>, scale: f32) -> Vec<(Bounds<Pixels>, (Hsla, f32))> {
+        // A device pixel more on each side: a path's anti-aliased rim.
+        let rim = 1.0 / scale;
+        let outer = moved(snapped(line_box, scale), [Some(rim); 4]);
+        let [top, right, bottom, left] = self
+            .own
+            .map(|own| own.map(|(_, width)| snapped_stroke(width, scale) + rim));
+        let [l, t, r, b] = sides_of(outer);
+        let beside = |width: Option<f32>, across: f32, first: Option<f32>| {
+            width.map(|width| width.min((across - first.unwrap_or_default()).max(0.0)))
+        };
+        let widths = [
+            top,
+            beside(right, r - l, left),
+            beside(bottom, b - t, top),
+            left,
+        ];
+        let rest = moved(outer, widths.map(|width| width.map(|width| -width)));
+        side_bands(outer, widths)
+            .into_iter()
+            .zip(self.own)
+            .filter_map(|(band, own)| band.zip(own))
+            .chain([(rest, (self.colour, self.width))])
+            .collect()
     }
 }
 
@@ -164,6 +181,41 @@ mod tests {
         let mut open = sides([PALE; 4]);
         open[2] = None;
         assert_eq!(Ring::of(&open), None);
+    }
+
+    /// In a box from 1 to 4 device pixels high, and as wide, whose top and
+    /// bottom or left and right sides have lines of their own, each device
+    /// pixel is in one line's mask. Uncut, the two bands of a box 1 high
+    /// both held its row, a translucent line laid twice.
+    #[test]
+    fn no_pixel_of_a_thin_box_is_in_two_bands() {
+        let own = Some((DARK, 1.0));
+        for own in [[own, None, own, None], [None, own, None, own]] {
+            let ring = Ring {
+                colour: PALE,
+                width: 1.0,
+                own,
+            };
+            for scale in [1.0_f32, 1.25, 2.0] {
+                for side in 1..=4_u8 {
+                    let to = (f32::from(side) + 3.0) / scale;
+                    let line_box = from_sides(3.0 / scale, 3.0 / scale, to, to);
+                    let masks: Vec<_> = ring
+                        .bands(line_box, scale)
+                        .into_iter()
+                        .map(|(band, _)| sides_of(device_mask(band, scale).bounds))
+                        .collect();
+                    let middle = |pixel: u8| (f32::from(pixel) + 3.5) / scale;
+                    for (x, y) in (0..side).flat_map(|x| (0..side).map(move |y| (x, y))) {
+                        let (x, y) = (middle(x), middle(y));
+                        let held = masks
+                            .iter()
+                            .filter(|[l, t, r, b]| *l < x && x < *r && *t < y && y < *b);
+                        assert_eq!(held.count(), 1, "{side} x {scale}: {x}, {y}: {masks:?}");
+                    }
+                }
+            }
+        }
     }
 
     /// The mask's edges lie inside the band's device pixels at a scale
