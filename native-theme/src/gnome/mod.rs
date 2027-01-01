@@ -271,13 +271,19 @@ pub(crate) fn gnome_data(
     session_type: Option<String>,
     mut gsetting: impl FnMut(&str, &str) -> Option<String>,
 ) -> GnomePortalData {
+    let flag = |value: Option<String>| value.and_then(|s| s.parse::<bool>().ok());
+    // First of all: the reads share one deadline, and a slow bus that spends it costs the keys
+    // after it; whoever set high contrast may not be able to read the theme without it.
+    let gsettings_high_contrast = flag(gsetting(
+        "org.gnome.desktop.a11y.interface",
+        "high-contrast",
+    ));
     let portal_dark = scheme.map(|scheme| matches!(scheme, ColorScheme::PreferDark));
     let is_dark = crate::detect::color_scheme_is_dark(portal_dark, &mut gsetting).unwrap_or(false);
     let reduce_motion = crate::detect::gnome_reduce_motion(
         reduced_motion.map(portal_reduces_motion),
         &mut gsetting,
     );
-    let flag = |value: Option<String>| value.and_then(|s| s.parse::<bool>().ok());
     let within = |value: Option<String>, range: std::ops::RangeInclusive<u32>| {
         value
             .and_then(|s| s.parse::<u32>().ok())
@@ -336,10 +342,7 @@ pub(crate) fn gnome_data(
             gsetting("org.gnome.desktop.peripherals.mouse", "drag-threshold"),
             0..=2_147_483_647,
         ),
-        gsettings_high_contrast: flag(gsetting(
-            "org.gnome.desktop.a11y.interface",
-            "high-contrast",
-        )),
+        gsettings_high_contrast,
         show_status_shapes: flag(gsetting(
             "org.gnome.desktop.a11y.interface",
             "show-status-shapes",
@@ -758,6 +761,19 @@ mod tests {
             assert_eq!(keys.len(), reads, "a key read twice");
             assert_eq!(read.icon_theme.as_deref(), Some("Papirus"));
         }
+    }
+
+    /// The reads share one deadline: a bus so slow that the first key spends
+    /// it still gives high contrast. With that key read later the theme would
+    /// be the normal one.
+    #[test]
+    fn high_contrast_is_read_before_the_deadline_is_spent() {
+        let mut reads = 0_u32;
+        let read = data(None, Contrast::NoPreference, |_, key| {
+            reads += 1;
+            (reads == 1 && key == "high-contrast").then(|| "true".to_string())
+        });
+        assert!(effective_high_contrast(&read));
     }
 
     /// Reduced motion is the portal's, else gsettings' `enable-animations`
