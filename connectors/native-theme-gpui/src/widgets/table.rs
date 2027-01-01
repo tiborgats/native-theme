@@ -19,7 +19,7 @@ use gpui_component::{ActiveTheme as _, h_flex};
 use super::frame::round_half_toward_zero;
 use super::menu::PassedPress;
 use super::reveal_wait::ended_by_keys;
-use super::table_mirror::{GnomeRoom, Strip, TableMirror, TableSource, strip_width};
+use super::table_mirror::{AppKitRoom, GnomeRoom, Strip, TableMirror, TableSource, strip_width};
 use super::table_parts::{EmptyArea, TableParts};
 use super::{CurrentAct, CurrentKey, PartFrame, SelectMove};
 
@@ -288,6 +288,19 @@ impl Element for Layered {
 /// off the last one leaves the table, with Control at once. A column's
 /// header selects nothing, and component's own `multiple` mode is not used.
 ///
+/// Under macOS' lists (`list.interaction` `NsTableView`) such a table answers
+/// as a [`super::SelectingList`] of its rows (macos-rows.md F2I-3, MAC-48.1),
+/// with no row current by the focus alone: Up, Down and Home select the row
+/// they reach, End scrolls to the end, the letters typed select the first
+/// row whose text begins with them ([`super::TableSource::cell_text`] of the
+/// first column, else [`super::TableSource::row_label`]), and a row pressed
+/// while in view in part is scrolled whole after the theme's wait. Where the
+/// source's mode selects several, Shift with Up, Down or a press selects the
+/// range, a press with Command turns its row over and Command+A selects
+/// every row; where it names no mode, component answers those. Left and
+/// Right, which no row reads, are component's, and Page Up and Page Down
+/// move by a page and select as component's, over the disabled rows.
+///
 /// Where the theme says when a left press chooses (`list.selects_at_press`),
 /// at once or at the release over the same row, that goes before each of
 /// these moments; component's table then chooses the row of a plain press at
@@ -295,8 +308,9 @@ impl Element for Layered {
 ///
 /// The keys and presses below are a Qt item view's, taken where the theme
 /// states it (`list.interaction` `QtItemView`, `kde-breeze`, K267); under
-/// any other theme, and in a table of cells or columns under GNOME's, which
-/// has no such view, the room claims no key, no cell is current, and
+/// any other theme, and in a table of cells or columns under GNOME's and
+/// macOS', which have no such view, the room claims no key, no cell is
+/// current, and
 /// component's `DataTable` answers the keys and presses itself, but for a
 /// key that goes to a disabled row, which goes on to the next enabled one,
 /// and a press on one, which gives the table the focus alone.
@@ -364,6 +378,8 @@ pub struct TablePlace {
     stepped: Option<OnStep>,
     /// What a key and a press do where the table answers as GNOME's rows.
     gnome: Option<GnomeRoom>,
+    /// What they do where the table answers as macOS' rows.
+    appkit: Option<AppKitRoom>,
 }
 
 /// What a key ([`TableMirror::key`]) and a press in a [`TablePlace`]'s room
@@ -432,11 +448,15 @@ impl TablePlace {
         // GNOME's for a table of rows, as its column view.
         let named = table_state.delegate().source().selection_mode(cx);
         let gnome = parts.gtk_view() && TableMirror::of_rows(table_state, named);
-        // The selection the mirror keeps itself, under those two alone
+        // macOS' for such a table, its lists being tables too.
+        let appkit = parts.appkit_view() && TableMirror::of_rows(table_state, named);
+        let held = qt || gnome || appkit;
+        // The selection the mirror keeps itself, under those three alone
         // (`TableSource::selection_mode`).
-        let owned = named.filter(|_| qt || gnome);
+        let owned = named.filter(|_| held);
         table_state.delegate().own(owned);
         table_state.delegate().hold_gnome(gnome);
+        table_state.delegate().hold_appkit(appkit);
         // The current cell's keys stand in for component's, whatever the
         // table selects.
         let current = qt.then(|| {
@@ -488,7 +508,7 @@ impl TablePlace {
                 beside: cx.focus_handle(),
             }
         });
-        if qt || gnome {
+        if held {
             TableMirror::follow_selection(table_state, cx);
         } else {
             TableMirror::let_go(table_state);
@@ -553,7 +573,9 @@ impl TablePlace {
             focus: table_state.focus_handle(cx),
             current,
             gnome: gnome.then(|| GnomeRoom::of(state)),
-            stepped: (!qt && !gnome).then(|| {
+            appkit: appkit
+                .then(|| AppKitRoom::of(state, table_state.focus_handle(cx), owned.is_some())),
+            stepped: (!held).then(|| {
                 let keyed = state.downgrade();
                 let stepped: OnStep = Rc::new(move |key, cx: &mut App| {
                     keyed
@@ -904,6 +926,7 @@ impl RenderOnce for TablePlace {
             current,
             stepped,
             gnome,
+            appkit,
         } = self;
         super::keys::claim(cx);
         unstripped(cx);
@@ -1023,6 +1046,11 @@ impl RenderOnce for TablePlace {
             .bg(theme.tokens.table)
             .when_some(ground, |empty, ground| empty.bg(ground))
             .child(div().w_full().h(header).child(empty));
+        // What hears the table drawn, where a press may start a wait.
+        let drawn = current
+            .as_ref()
+            .map(|current| current.drawn.clone())
+            .or_else(|| appkit.as_ref().map(AppKitRoom::drawn));
         let boxed = div()
             .debug_selector(|| "native-table-place-box".into())
             .h_full()
@@ -1034,10 +1062,9 @@ impl RenderOnce for TablePlace {
                 }
             })
             .child(table)
-            .children(current.as_ref().map(|current| {
+            .children(drawn.map(|drawn| {
                 // Painted after the table, whose layout has then clamped
                 // its scroll.
-                let drawn = current.drawn.clone();
                 canvas(
                     |_, _, _| {},
                     move |_, (), window, cx| drawn(window.scale_factor(), cx),
@@ -1065,6 +1092,7 @@ impl RenderOnce for TablePlace {
             })
             .when_some(stepped, stepping_keys)
             .when_some(gnome, |room, rows| rows.answering(room, window, cx))
+            .when_some(appkit, |room, rows| rows.answering(room, window, cx))
             .size_full()
             .map(|room| {
                 if !placed {

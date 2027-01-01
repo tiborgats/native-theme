@@ -176,6 +176,32 @@ impl RowSelection {
         }
     }
 
+    /// The rows of a table that answers by a list's rules, whose mirror
+    /// keeps the current cell `current`, the selection and the letters typed
+    /// itself, for one change ([`RowSelection::asked`],
+    /// [`RowSelection::letter`], [`RowSelection::pressed`]); the cell's
+    /// column is left out.
+    pub(super) fn of_table(
+        mut current: CurrentItem,
+        selection: ItemSelection,
+        letters: TypedLetters,
+    ) -> Self {
+        if let Some((row, _)) = current.get() {
+            current.chosen(row, 0);
+        }
+        Self {
+            current,
+            selection,
+            letters,
+            ..Self::default()
+        }
+    }
+
+    /// What [`RowSelection::of_table`] was given, as it is now.
+    pub(super) fn into_table(self) -> (CurrentItem, ItemSelection, TypedLetters) {
+        (self.current, self.selection, self.letters)
+    }
+
     /// The selection mode.
     #[must_use]
     pub fn mode(&self) -> SelectionMode {
@@ -361,7 +387,7 @@ impl RowSelection {
     /// as [`RowSelection::key`]'s: the letters typed before it are over, and
     /// so is a wait to scroll a row whole. A scroll to the end is the view's.
     /// `page_row` is where a page key of [`RowAsk::Go`] goes.
-    fn asked(
+    pub(super) fn asked(
         &mut self,
         ask: RowAsk,
         view: (usize, usize),
@@ -493,7 +519,7 @@ impl RowSelection {
     /// `letter` typed in a view of the rows `texts`, `None` for a disabled
     /// one: the row it chooses ([`TypedLetters::typed`]), now current and
     /// selected as by a key.
-    fn letter(&mut self, letter: &str, texts: &[Option<SharedString>]) -> Option<usize> {
+    pub(super) fn letter(&mut self, letter: &str, texts: &[Option<SharedString>]) -> Option<usize> {
         self.wait.end();
         let row = self.letters.typed(letter, texts)?;
         let disabled = |row: usize| texts.get(row).is_some_and(Option::is_none);
@@ -1035,7 +1061,7 @@ pub(super) fn page_row(
 /// The row shown after the key `ask` did `act` in a view of `rows` rows:
 /// the one the current row moved to, or where the view alone scrolls the
 /// last one that way. Whether the view took the key.
-fn shown_after(ask: RowAsk, act: RowKeyAct, rows: usize) -> (Option<usize>, bool) {
+pub(super) fn shown_after(ask: RowAsk, act: RowKeyAct, rows: usize) -> (Option<usize>, bool) {
     let last = rows.checked_sub(1);
     match (act, ask) {
         (RowKeyAct::Moved(row), _) => (Some(row), true),
@@ -1095,7 +1121,7 @@ fn key_menu(
 
 /// What a key pressed in a list or a tree asks of its [`RowSelection`].
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum RowStroke {
+pub(super) enum RowStroke {
     /// What a key asks of the rows ([`RowSelection::asked`]).
     Ask(RowAsk),
     /// A letter typed ([`RowSelection::letter`]).
@@ -1129,7 +1155,7 @@ fn list_has_focus(focus: &FocusHandle, window: &Window, cx: &App) -> bool {
 /// the page keys alone are the rows', the others the text's. `None` for a
 /// key the view does not take, the Menu key under every toolkit but Qt's
 /// among them (not measured).
-fn row_stroke(
+pub(super) fn row_stroke(
     event: &KeyDownEvent,
     focused: bool,
     list: bool,

@@ -447,6 +447,9 @@ pub(super) struct TableLook {
     /// `list.interaction` stated `GtkListBox`: the table's keys and presses
     /// as a `GtkColumnView`'s.
     gtk_view: bool,
+    /// `list.interaction` stated `NsTableView`: those of a table of rows as
+    /// that one's.
+    appkit_view: bool,
     /// The list's datums, where it states a selected row's edge tints
     /// (`list.selected_edge_fills`), which [`EdgeTints`] looks up.
     edges: Option<Rc<native_theme::ListWidget>>,
@@ -723,6 +726,7 @@ impl TableLook {
             },
             qt_item_view: l.interaction == Some(ListInteraction::QtItemView),
             gtk_view: l.interaction == Some(ListInteraction::GtkListBox),
+            appkit_view: l.interaction == Some(ListInteraction::NsTableView),
             edges: l.selected_edge_fills.is_some().then(|| Rc::new(l.clone())),
         })
     }
@@ -994,8 +998,8 @@ impl TableParts {
 
     /// Whether the theme states the table's keys and current cell as a Qt
     /// item view's (`list.interaction` `QtItemView`); where it states
-    /// neither these nor GNOME's ([`TableParts::gtk_view`]), component's
-    /// `DataTable` takes the keys.
+    /// neither these nor GNOME's ([`TableParts::gtk_view`]) nor macOS'
+    /// ([`TableParts::appkit_view`]), component's `DataTable` takes the keys.
     pub(super) fn qt_item_view(&self) -> bool {
         self.look().is_some_and(|look| look.qt_item_view)
     }
@@ -1004,6 +1008,12 @@ impl TableParts {
     /// `GtkListBox`), as whose `GtkColumnView` a table of rows answers.
     pub(super) fn gtk_view(&self) -> bool {
         self.look().is_some_and(|look| look.gtk_view)
+    }
+
+    /// Whether the theme states macOS' lists (`list.interaction`
+    /// `NsTableView`), as which a table of rows answers.
+    pub(super) fn appkit_view(&self) -> bool {
+        self.look().is_some_and(|look| look.appkit_view)
     }
 
     /// The header row's height given ([`TableParts::header_row_height`]).

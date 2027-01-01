@@ -10,13 +10,14 @@ use crate::widgets::tests::part_rings::{
 
 /// One ring, 3 in and 2 wide, round the whole row, its lower line too: of
 /// Windows' table, which is component's, the first row once Tab gave it the
-/// focus, then the one a key selected; of KDE's and GNOME's the row of the
-/// current cell. None after a press. Without the row's own ring read no
-/// table shows one, the view stating none.
+/// focus, then the one a key selected; of macOS' the same; of KDE's and
+/// GNOME's the row of the current cell. None after a press. Without the
+/// row's own ring read no table shows one, the view stating none.
 #[gpui::test]
 fn the_row_a_tables_keys_are_at_has_its_ring(base: &mut TestAppContext) {
     for toolkit in [
         ListInteraction::WinUiListView,
+        ListInteraction::NsTableView,
         ListInteraction::QtItemView,
         ListInteraction::GtkListBox,
     ] {
@@ -39,7 +40,8 @@ fn the_row_a_tables_keys_are_at_has_its_ring(base: &mut TestAppContext) {
             );
         };
         assert_eq!(rings(cx).len(), 0, "{toolkit:?}: before the focus");
-        if toolkit == ListInteraction::WinUiListView {
+        let first = [ListInteraction::WinUiListView, ListInteraction::NsTableView];
+        if first.contains(&toolkit) {
             // What stands before the table, then the table by Tab.
             focus_next(cx);
             cx.simulate_keystrokes("tab");
@@ -260,6 +262,7 @@ fn a_table_in_no_place_hovers_its_selected_row_as_one(cx: &mut TestAppContext) {
 fn a_rows_ring_is_kept_with_its_table(base: &mut TestAppContext) {
     for toolkit in [
         ListInteraction::WinUiListView,
+        ListInteraction::NsTableView,
         ListInteraction::QtItemView,
         ListInteraction::GtkListBox,
     ] {

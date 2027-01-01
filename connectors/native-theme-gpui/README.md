@@ -1263,11 +1263,13 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   alone, a new word after a second, and neither case, accents nor width are
   told apart (E149), in no language: Windows keeps the letters a user's
   language has as its own apart, as Hungarian's ö from o. A `TableMirror` table
-  that selects rows answers under GNOME's as a `GtkColumnView`; every other
-  table keeps gpui-component's keys under all three: GTK's column view selects
-  rows alone, WinUI has no table with columns (windows.md E102), and macOS'
-  keys were measured in a list (macos-rows.md F2I-3), not in a table with
-  columns.
+  that selects rows answers under GNOME's as a `GtkColumnView` and under
+  macOS's as the list, both an `NSTableView` (macos-rows.md F2I-3, MAC-48.1):
+  the letters go by the first column's text, Left, Right and the page keys,
+  which no row reads, do as gpui-component's, and so do Shift and Command in a
+  table whose source names no selection mode. Every other table keeps
+  gpui-component's keys under all three: GTK's column view and macOS' table
+  select rows alone, and WinUI has no table with columns (windows.md E102).
 - **Where the GNOME rules are not GTK's:** a list of one selectable row
   follows `GtkListBox`, one of several, a tree and a table of rows
   `GtkListView` and `GtkColumnView`. A disabled row is passed over by the

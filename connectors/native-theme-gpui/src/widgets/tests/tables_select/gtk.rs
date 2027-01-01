@@ -15,7 +15,7 @@ const OTHER: &str = "TableKeysOther";
 /// A [`gnome_window`]'s table, what stands before it, and the rows it told
 /// activated.
 pub(super) struct Drawn {
-    state: PicksState,
+    pub(super) state: PicksState,
     other: FocusHandle,
     opened: Rc<RefCell<Vec<usize>>>,
 }
@@ -23,7 +23,7 @@ pub(super) struct Drawn {
 /// A window of [`Picks`] in `mode`, `off` disabled, its lists answering by
 /// `interaction`, after something else that Tab gives the table the focus
 /// from; the table has the focus, and no row was clicked.
-fn rows_window<'a>(
+pub(super) fn rows_window<'a>(
     cx: &'a mut TestAppContext,
     mode: Option<(SelectionMode, SelectionUnit)>,
     off: &'static [usize],
@@ -133,14 +133,14 @@ fn gnome_window<'a>(
     rows_window(cx, mode, off, ListInteraction::GtkListBox)
 }
 
-const SEVERAL: Option<(SelectionMode, SelectionUnit)> =
+pub(super) const SEVERAL: Option<(SelectionMode, SelectionUnit)> =
     Some((SelectionMode::Extended, SelectionUnit::Rows));
-const ONE: Option<(SelectionMode, SelectionUnit)> =
+pub(super) const ONE: Option<(SelectionMode, SelectionUnit)> =
     Some((SelectionMode::Single, SelectionUnit::Rows));
 
 /// The current row and the selected ones, the mirror's or, where its source
 /// names no mode, component's.
-fn rows_of(cx: &mut VisualTestContext, table: &Drawn) -> (Option<usize>, Vec<usize>) {
+pub(super) fn rows_of(cx: &mut VisualTestContext, table: &Drawn) -> (Option<usize>, Vec<usize>) {
     redraw(cx);
     let current = current_of(cx, &table.state).map(|(row, _)| row);
     let own = match own_selection(cx, &table.state) {
@@ -150,11 +150,11 @@ fn rows_of(cx: &mut VisualTestContext, table: &Drawn) -> (Option<usize>, Vec<usi
     (current, own)
 }
 
-fn other_focused(cx: &mut VisualTestContext, table: &Drawn) -> bool {
+pub(super) fn other_focused(cx: &mut VisualTestContext, table: &Drawn) -> bool {
     cx.update(|window, _| table.other.is_focused(window))
 }
 
-fn focus_other(cx: &mut VisualTestContext, table: &Drawn) {
+pub(super) fn focus_other(cx: &mut VisualTestContext, table: &Drawn) {
     cx.update(|window, cx| table.other.focus(window, cx));
     redraw(cx);
 }
@@ -163,7 +163,7 @@ fn focus_other(cx: &mut VisualTestContext, table: &Drawn) {
 /// the fact row. Without GNOME's rules component's table answers, which
 /// keeps one row, moves no focus alone and knows no Space.
 type Case = (&'static str, usize, &'static [usize], &'static str);
-const ALL: &[usize] = &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+pub(super) const ALL: &[usize] = &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 
 const SEVERAL_KEYS: &[Case] = &[
     ("down", 3, &[3], "GN-89.1"),
@@ -384,6 +384,7 @@ fn a_table_chooses_when_the_theme_says(base: &mut TestAppContext) {
         (ListInteraction::QtItemView, None),
         (ListInteraction::GtkListBox, SEVERAL),
         (ListInteraction::GtkListBox, None),
+        (ListInteraction::NsTableView, SEVERAL),
         (ListInteraction::NsTableView, None),
     ] {
         for at_press in [true, false] {

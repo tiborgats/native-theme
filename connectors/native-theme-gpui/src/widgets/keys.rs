@@ -249,6 +249,16 @@ pub(super) const TABLE_SELECTS: &str = "NativeTableKeys NativeTableSelects Nativ
 /// (gnome-rows.md GN-89.1 to GN-89.7).
 pub(super) const TABLE_GNOME: &str = "NativeTableKeys NativeGtkRows";
 
+/// What holds a table of rows under macOS' rules ([`super::TablePlace`]),
+/// which hears the keys its rows answer (macos-rows.md F2I-3) and those that
+/// page by them; Left and Right stay gpui-component's.
+pub(super) const TABLE_MAC: &str = "NativeMacRows";
+
+/// What holds such a table whose mirror keeps the selection itself: it hears
+/// Up and Down with Shift and Command with A too, by which gpui-component's
+/// own selects several.
+pub(super) const TABLE_MAC_SELECTS: &str = "NativeMacRows NativeMacSelects";
+
 /// What holds a list over a [`super::SelectingListDelegate`]
 /// ([`super::SelectingList`]), or a tree that selects as one
 /// ([`super::SelectingTree`]): Qt's opens no menu at Shift+F10
@@ -270,7 +280,7 @@ pub(super) fn item_rows(toolkit: Toolkit) -> &'static str {
 /// 1.2.0), and those that move a list's or a tree's one selected row or
 /// select several its own way (`list/list.rs`, `init`; gpui-base `tree.rs`,
 /// `init`).
-const SELECTING_VIEWS: [(&str, &[&str]); 9] = [
+const SELECTING_VIEWS: [(&str, &[&str]); 11] = [
     // No view, but macOS's text field ([`MAC_FIELD`]).
     ("NativeMacField > Input", &["home", "end"]),
     // No view, but the number field's text field ([`SPIN_STEPS`]).
@@ -332,6 +342,14 @@ const SELECTING_VIEWS: [(&str, &[&str]); 9] = [
             "enter",
             "secondary-a",
         ],
+    ),
+    (
+        "NativeMacRows > DataTable",
+        &["up", "down", "home", "end", "pageup", "pagedown"],
+    ),
+    (
+        "NativeMacSelects > DataTable",
+        &["shift-up", "shift-down", "secondary-a"],
     ),
 ];
 const ROW_KEYS: &[&str] = &[

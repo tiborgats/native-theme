@@ -30,6 +30,7 @@
 use std::cell::Cell;
 use std::ops::Range;
 use std::rc::Rc;
+use std::time::Duration;
 
 use gpui::{
     AnyElement, App, AppContext as _, Background, Bounds, Context, Div, DragMoveEvent, Edges,
@@ -47,14 +48,16 @@ use gpui_component::table::{
 use gpui_component::{ActiveTheme as _, Icon, IconName, Sizable as _, Size, h_flex};
 use native_theme::WidgetState;
 
+mod appkit;
 mod gtk;
 
+pub(super) use appkit::AppKitRoom;
 pub(super) use gtk::GnomeRoom;
 
 use super::interaction::Toolkit;
-use super::list_select::selects_at_press;
+use super::list_select::{reveal_left, selects_at_press};
 use super::part_rings::RowFocus;
-use super::reveal_wait::{RevealWait, reveal_wait};
+use super::reveal_wait::RevealWait;
 use super::{
     CurrentAct, CurrentKey, CurrentView, HeaderSection, ItemSelection, KeyMenuPlace, SelectMove,
     SelectPress, SelectionMode, SelectionUnit,
@@ -253,8 +256,9 @@ pub trait TableSource: Sized + 'static {
     /// [`SelectionUnit::Rows`] under GNOME's lists (`GtkListBox`), by the
     /// rules of GTK's column view ([`super::TablePlace`]), which has one
     /// mode that selects several: `Extended` and `Multi` are both that one,
-    /// and `Contiguous` holds one range. Elsewhere the table is component's,
-    /// which selects as its flags say.
+    /// and `Contiguous` holds one range; and under macOS' (`NsTableView`), by
+    /// the rules of a [`super::SelectingList`] there. Elsewhere the table is
+    /// component's, which selects as its flags say.
     fn selection_mode(&self, cx: &App) -> Option<(SelectionMode, SelectionUnit)> {
         None
     }
@@ -372,7 +376,10 @@ pub trait TableSource: Sized + 'static {
     ) {
     }
 
-    /// A cell's text, for copying.
+    /// A cell's text, for copying. The first column's is also the row's for
+    /// the letters typed in a table of rows under macOS' rules
+    /// ([`super::TablePlace`]), where it is empty [`TableSource::row_label`]
+    /// is.
     fn cell_text(&self, row_ix: usize, col_ix: usize, cx: &App) -> String {
         String::new()
     }
@@ -600,6 +607,8 @@ pub struct TableMirror<S: TableSource> {
     menu_given: bool,
     /// What GNOME's rules keep, where the table answers by them.
     rows: gtk::GnomeRows,
+    /// What macOS' rules keep, where the table answers by them.
+    list_rows: appkit::AppKitRows,
 }
 
 /// component's flags of what a table selects, as the application set them.
@@ -728,6 +737,7 @@ impl<S: TableSource> TableMirror<S> {
             view: Rc::default(),
             menu_given: false,
             rows: gtk::GnomeRows::default(),
+            list_rows: appkit::AppKitRows::default(),
         }
     }
 
@@ -1039,8 +1049,9 @@ impl<S: TableSource> TableMirror<S> {
             presses.last = None;
         }
         mirror.presses.set(presses);
-        // GNOME's row selected under a widget's press is not measured.
-        let Some((row, col)) = reached.filter(|_| kept && !mirror.gnome()) else {
+        // GNOME's and macOS' row under a widget's press is not measured.
+        let measured = !(mirror.gnome() || mirror.appkit());
+        let Some((row, col)) = reached.filter(|_| kept && measured) else {
             return;
         };
         if mirror.source.row_disabled(row, cx)
@@ -1162,16 +1173,22 @@ impl<S: TableSource> TableMirror<S> {
         Some(gpui::point(table.horizontal_scroll_handle.offset().x, down))
     }
 
-    /// Starts the wait after a press on a row anew ([`reveal_wait`]), at
-    /// whose end the current cell is scrolled into view
-    /// ([`TableMirror::wait_ended`]); none where the theme states none.
-    fn start_wait(table: &mut TableState<Self>, cx: &mut TableCx<'_, S>) {
-        let Some(length) = reveal_wait(cx) else {
+    /// Starts the wait after a press on a row, `held` ago, anew under
+    /// `toolkit`'s rules ([`reveal_left`]), at whose end the current cell is
+    /// scrolled into view ([`TableMirror::wait_ended`]); none where the theme
+    /// states none.
+    fn start_wait(
+        table: &mut TableState<Self>,
+        toolkit: Toolkit,
+        held: Duration,
+        cx: &mut TableCx<'_, S>,
+    ) {
+        let Some(length) = reveal_left(toolkit, held, cx) else {
             table.delegate_mut().wait.end();
             return;
         };
         let at = Self::offsets(table);
-        let which = table.delegate_mut().wait.begin(Toolkit::Qt, at);
+        let which = table.delegate_mut().wait.begin(toolkit, at);
         cx.spawn(async move |table, cx| {
             cx.background_executor().timer(length).await;
             // An error is a table gone, and its wait with it.
@@ -1191,7 +1208,8 @@ impl<S: TableSource> TableMirror<S> {
 
     /// The end of the wait `which` a press started: the least whole rows that
     /// show the cell then current, its column too, nothing where it is in view
-    /// or none is current (kde-more.md K348, K303, K362).
+    /// or none is current (kde-more.md K348, K303, K362); under macOS' rules
+    /// its row alone (macos-rows.md MAC-48.1).
     fn wait_ended(table: &mut TableState<Self>, which: u64, cx: &mut TableCx<'_, S>) {
         if !table.delegate_mut().wait.over(which) {
             return;
@@ -1199,8 +1217,10 @@ impl<S: TableSource> TableMirror<S> {
         let Some((row, col)) = table.delegate().current.get().get() else {
             return;
         };
-        let laid = table.delegate().column_at(col, cx);
-        table.scroll_to_col(laid, cx);
+        if !table.delegate().appkit() {
+            let laid = table.delegate().column_at(col, cx);
+            table.scroll_to_col(laid, cx);
+        }
         Self::reveal(table, row, cx);
         cx.notify();
     }
@@ -1217,9 +1237,11 @@ impl<S: TableSource> TableMirror<S> {
     /// A change of the rows: the wait a press started goes on, and the
     /// scroll the change makes (the removal's own, the rows' new end) is
     /// taken as where the next frame stands (kde-more.md K362: rows
-    /// inserted or removed during the wait do not end it).
+    /// inserted or removed during the wait do not end it); macOS' ends
+    /// ([`RevealWait::rows_changed`]), and the letters typed are over.
     fn rows_changed(table: &mut TableState<Self>) {
         table.delegate().gnome_rows_changed();
+        table.delegate().forget_letters();
         // Nor does a press that waits for its release.
         let mut presses = table.delegate().presses.get();
         presses.waits = None;
@@ -1604,6 +1626,9 @@ impl<S: TableSource> TableMirror<S> {
         if mirror.gnome() {
             return Self::gnome_pressed(table, (row, col), (press, double), window, cx);
         }
+        if mirror.appkit() {
+            return Self::appkit_pressed(table, (row, col), (press, double), window, cx);
+        }
         if mirror.source.row_disabled(row, cx) {
             table.focus_handle(cx).focus(window, cx);
             return true;
@@ -1660,9 +1685,13 @@ impl<S: TableSource> TableMirror<S> {
         window: &Window,
         cx: &mut TableCx<'_, S>,
     ) {
+        if table.delegate().appkit() {
+            Self::appkit_chosen(table, (row, col), press, window, cx);
+            return;
+        }
         if table.delegate().owned.get().is_some() {
             Self::owned_pressed(table, (row, col), press, window, cx);
-            Self::start_wait(table, cx);
+            Self::start_wait(table, Toolkit::Qt, Duration::ZERO, cx);
             return;
         }
         let selects = Self::selects(table);
@@ -1695,7 +1724,7 @@ impl<S: TableSource> TableMirror<S> {
         } else {
             Self::choose_unit(table, row, col, cx);
         }
-        Self::start_wait(table, cx);
+        Self::start_wait(table, Toolkit::Qt, Duration::ZERO, cx);
     }
 
     /// Whether component's selection in `table`, of `columns` columns, is
@@ -1760,8 +1789,9 @@ impl<S: TableSource> TableMirror<S> {
         cx: &mut TableCx<'_, S>,
     ) {
         let mirror = table.delegate();
-        // GTK's column title selects nothing.
-        if mirror.gnome() {
+        // GTK's column title selects nothing; what one of macOS' rows does
+        // is not measured.
+        if mirror.gnome() || mirror.appkit() {
             return;
         }
         let rows = mirror.source.rows_count(cx);
@@ -1923,6 +1953,9 @@ impl<S: TableSource> TableMirror<S> {
                 _ => Some((r, 0)),
             },
             TableSelection::Cell(r, c) => Some((r, mirror.mapped(c, count))),
+            // A column chosen in a table of macOS' rows, by component's Left
+            // and Right or its header, moves no row.
+            TableSelection::Column(_) if mirror.appkit() => None,
             TableSelection::Column(c) => Some((0, mirror.mapped(c, count))),
             TableSelection::None => None,
         };
@@ -2439,6 +2472,7 @@ impl<S: TableSource> TableMirror<S> {
         mirror.wait.end();
         mirror.own(None);
         mirror.hold_gnome(false);
+        mirror.hold_appkit(false);
         mirror.place(false);
         mirror.show_strip(None);
         mirror.select_cells(false);
@@ -2610,10 +2644,12 @@ impl<S: TableSource> TableMirror<S> {
     /// The row the keys of the focused table are at, disabled or not: the
     /// current cell's row where the mirror moves one, else the row
     /// component's table selected, or the selected cell's; with none
-    /// selected the first enabled one, which its keys choose first.
+    /// selected, and with none current under macOS' rules, whose focus makes
+    /// none so, the first enabled one, which its keys choose first.
     fn focus_row(&self, cx: &App) -> Option<usize> {
-        if self.held.get() {
-            return self.current.get().get().map(|(row, _)| row);
+        let current = self.current.get().get().map(|(row, _)| row);
+        if self.held.get() && (current.is_some() || !self.appkit()) {
+            return current;
         }
         match self.drawn_selection() {
             TableSelection::Row(row) | TableSelection::Cell(row, _) => Some(row),
@@ -3193,7 +3229,11 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         if let Some(row) = self.gnome_tabbed_into(window, cx) {
             cx.defer_in(window, move |table, _, cx| Self::reveal(table, row, cx));
         }
-        let held = self.held.get();
+        // macOS' focus makes no row current, as in a list.
+        let held = self.held.get() && !self.appkit();
+        if !self.focused {
+            self.forget_letters();
+        }
         let source = &self.source;
         self.with_current(|current| {
             current.seen_skipping(held && self.focused, rows, |row| {

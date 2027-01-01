@@ -45,8 +45,8 @@ impl<S: TableSource> TableMirror<S> {
         self.rows.holds.get()
     }
 
-    /// Whether `table` answers as GNOME's rows where the theme states them,
-    /// `named` the mode and the unit its source names: whether it selects
+    /// Whether `table` answers as GNOME's or macOS' rows where the theme
+    /// states them, `named` the mode and the unit its source names: whether it selects
     /// rows, by the application's own flags where the source names none.
     pub(in super::super) fn of_rows(
         table: &TableState<Self>,

@@ -706,6 +706,12 @@ impl PressSeen {
         }
     }
 
+    /// How long ago it was pressed at `now`, of the clock
+    /// [`PressSeen::new`] was given.
+    pub(super) fn ago(self, now: std::time::Instant) -> std::time::Duration {
+        now.saturating_duration_since(self.at)
+    }
+
     /// Whether it pairs with the press before it ([`PressSeen::new`]): Qt's
     /// double-click press, which is a double click on the first press's
     /// item ([`PressSeen::doubled`]) and a first press on another.

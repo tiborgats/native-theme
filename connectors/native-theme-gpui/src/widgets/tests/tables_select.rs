@@ -11,6 +11,7 @@ use gpui_component::table::{Column, TableSelection, TableState};
 
 use super::*;
 
+mod appkit;
 mod gtk;
 mod row_ring;
 
@@ -37,6 +38,13 @@ const ROW_NAMES: [&str; ROWS] = [
     "pick-row-9",
     "pick-row-10",
     "pick-row-11",
+];
+
+/// The texts of the first column's cells, by which the letters typed find a
+/// row.
+const WORDS: [&str; ROWS] = [
+    "alpha", "bravo", "beta", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india",
+    "juliett", "kilo",
 ];
 
 /// The debug selectors of the cells' contents, by row and the application's
@@ -95,6 +103,11 @@ impl TableSource for Picks {
 
     fn selection_mode(&self, _: &App) -> Option<(SelectionMode, SelectionUnit)> {
         self.mode
+    }
+
+    fn cell_text(&self, row_ix: usize, col_ix: usize, _: &App) -> String {
+        let word = WORDS.get(row_ix).filter(|_| col_ix == 0);
+        word.map(|word| (*word).to_owned()).unwrap_or_default()
     }
 
     fn selection_changed(&mut self, selection: &ItemSelection, _: &mut TableCx<'_, Self>) {
