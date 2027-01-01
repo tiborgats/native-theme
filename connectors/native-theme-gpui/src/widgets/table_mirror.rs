@@ -886,8 +886,10 @@ impl<S: TableSource> TableMirror<S> {
     /// with the press before it anywhere in the table or not
     /// ([`super::current_item::PressSeen::new`]), which then tells whether
     /// a press on a cell makes a double click ([`TableMirror::cell_pressed`]).
+    /// A press before it whose release lay over no cell is over.
     pub(super) fn pressed(&self, event: &gpui::MouseDownEvent, cx: &App) {
         self.with_current(super::CurrentItem::pressed);
+        self.change_selection(ItemSelection::press_starts);
         let last = self.presses.get().last;
         self.presses.set(Presses {
             last: Some(super::current_item::PressSeen::new(

@@ -597,6 +597,13 @@ impl ItemSelection {
         }
     }
 
+    /// A new press anywhere in the view, before an item takes it: a press
+    /// whose release lay over no item, which [`ItemSelection::released`]
+    /// did not hear, is over.
+    pub(super) fn press_starts(&mut self) {
+        self.pending = None;
+    }
+
     /// A release of `button` over the item at `at`: it ends the press on a
     /// selected item ([`ItemSelection::pressed`]), dropping the others where
     /// it lies on that item, and under `Single` unselecting the item a

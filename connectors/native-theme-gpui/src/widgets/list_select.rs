@@ -245,9 +245,11 @@ impl RowSelection {
 
     /// A press anywhere in the view, of any button, before a row takes it
     /// ([`CurrentItem::pressed`]): with no current row, none is made current
-    /// until the focus leaves, unless the press lands on an enabled row.
+    /// until the focus leaves, unless the press lands on an enabled row. A
+    /// press before it whose release lay over no row is over.
     pub fn pressed_anywhere(&mut self) {
         self.current.pressed();
+        self.selection.press_starts();
     }
 
     /// The press `event` anywhere in the view, before a row takes it
@@ -1576,6 +1578,19 @@ mod tests {
         s.released(1, MouseButton::Left);
         assert_eq!(s.rows(), [1]);
         assert_eq!(s.current(), Some(1));
+    }
+
+    /// A press on a selected row whose release lay over no row is over at
+    /// the next press, here on no row: the release over the selected row
+    /// then drops nothing.
+    #[test]
+    fn a_release_off_the_rows_ends_the_press_before_it() {
+        let mut s = clicked(SelectionMode::Extended, 1);
+        s.pressed(3, press(MouseButton::Left, false, true), Some(0), &none);
+        s.pressed(1, left(), Some(0), &none);
+        s.pressed_anywhere();
+        s.released(1, MouseButton::Left);
+        assert_eq!(s.rows(), [1, 3]);
     }
 
     /// K274 (6): a press on a disabled row changes neither the current row

@@ -430,6 +430,28 @@ fn a_press_inside_the_selection_drops_the_rest_at_its_release(base: &mut TestApp
     assert_eq!(picked_rows(cx, &state), [3], "at the release");
 }
 
+/// A press on a selected row whose release lay outside the table is over at
+/// the next press, here on a disabled row, which changes nothing: that
+/// press's release over the selected row drops nothing. Without the code the
+/// first press, still waiting for its release, would drop row 5.
+#[gpui::test]
+fn a_release_outside_ends_the_press_before_it(base: &mut TestAppContext) {
+    let mode = Some((SelectionMode::Extended, SelectionUnit::Rows));
+    let (cx, state, _) = picks_window(base, mode, false);
+    disable(cx, &state, &[7]);
+    click(cx, (3, 0), Modifiers::none());
+    click(cx, (5, 0), Modifiers::control());
+    let [inside, off] = [(3, 1), (7, 1)].map(|(row, col)| centre(bounds(cx, CELL_NAMES[row][col])));
+    let left = MouseButton::Left;
+    cx.simulate_mouse_down(inside, left, Modifiers::none());
+    cx.simulate_mouse_up(gpui::point(px(900.), px(700.)), left, Modifiers::none());
+    redraw(cx);
+    assert_eq!(picked_rows(cx, &state), [3, 5], "released outside");
+    cx.simulate_mouse_down(off, left, Modifiers::none());
+    cx.simulate_mouse_up(inside, left, Modifiers::none());
+    assert_eq!(picked_rows(cx, &state), [3, 5], "released over row 3");
+}
+
 /// KQ-78.1 (K1273), `MultiSelection`: each click turns its row over, the
 /// keys move the current row alone, Shift with them too, and Space and
 /// Ctrl+Space turn the current row over.
