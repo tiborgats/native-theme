@@ -1141,11 +1141,12 @@ fn row(
                 let first = text::next_shape(ui);
                 let words = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
                 let words = words.map(|r| r.segmented_control.label(state));
-                let response = text::settled(ui, words.as_ref(), |ui| {
+                let mut response = text::settled(ui, words.as_ref(), |ui| {
                     text::pens_centred(ui, |ui| ui.add(button))
                 });
                 if let Some(r) = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx())) {
                     keys::focus_at_press(&response, r);
+                    let _ = keys::click_let_go(&mut response, r, false);
                 }
                 ui.visuals_mut().widgets = kept;
                 if let Some(look) = &look {

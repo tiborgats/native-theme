@@ -788,6 +788,7 @@ impl egui::Widget for Button<'_> {
                     if !tool || r.toolbar.button_focus == Some(ButtonFocus::TabAndClick) {
                         keys::focus_at_press(&response, r);
                     }
+                    let _ = keys::click_let_go(&mut response, r, false);
                     let visuals = ui.style().interact_selectable(&response, on);
                     let rect = response.rect.expand(visuals.expansion);
                     slot.fill(ui, &look.body, layers::Drawn::boxed(rect, &visuals));

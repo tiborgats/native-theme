@@ -109,6 +109,107 @@ fn a_press_gives_the_focus_to_all_but_the_switch() -> TestResult {
     Ok(())
 }
 
+/// The primary button acts at its release over the control its press began on, dragged off it and
+/// back too, and neither let go beside it nor begun there nor by another button (GN-89.25); under
+/// a theme that states none egui counts no click once the pointer has gone. A switch that was
+/// dragged to its side stays as it was, which GTK's own slide decides. Were the release left to
+/// egui, no control would act after the way off and back.
+#[test]
+fn a_release_over_the_pressed_control_acts_wherever_the_pointer_went() -> TestResult {
+    use Which::{Check, Push, Radio, Segments, Switch};
+    use egui::PointerButton::{Middle, Primary, Secondary};
+    let gnome = patched_theme(Preset::Adwaita, GTK_KEYS);
+    let silent = NtTheme::preset(Preset::Ios13);
+    let (down, side) = (egui::vec2(0.0, 200.0), egui::vec2(200.0, 0.0));
+    let here = egui::Vec2::ZERO;
+    for which in [Push, Check, Radio, Switch, Segments] {
+        for (name, theme, by, [from, between, to], want) in [
+            ("GNOME", &gnome, Primary, [here, down, here], true),
+            (
+                "GNOME",
+                &gnome,
+                Primary,
+                [here, side, here],
+                which != Switch,
+            ),
+            ("GNOME", &gnome, Primary, [here, here, here], true),
+            ("GNOME", &gnome, Primary, [here, down, down], false),
+            ("GNOME", &gnome, Primary, [down, down, here], false),
+            ("GNOME", &gnome, Secondary, [here, down, here], false),
+            ("GNOME", &gnome, Middle, [here, down, here], false),
+            ("none", &silent, Primary, [here, down, here], false),
+            ("none", &silent, Primary, [here, here, here], true),
+        ] {
+            let ctx = installed(theme);
+            let (mut on, mut chosen) = (false, 1);
+            let mut add = |ui: &mut egui::Ui| which.add(ui, &mut on, &mut chosen);
+            let rect = run(&ctx, idle(), &mut add)?.response.rect;
+            let pos = rect.left_center() + egui::vec2(8.0, 0.0);
+            let press = |at, pressed| egui::RawInput {
+                events: vec![egui::Event::PointerButton {
+                    pos: at,
+                    button: by,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+                ..idle()
+            };
+            let mut acted = false;
+            for input in [
+                moved(pos + from),
+                press(pos + from, true),
+                moved(pos + between),
+                idle(),
+                moved(pos + to),
+                press(pos + to, false),
+                idle(),
+            ] {
+                let response = run(&ctx, input, &mut add)?.response;
+                acted |= response.clicked() || response.changed();
+            }
+            let case = format!("{name}: {which:?}, {by:?}, {from:?} {between:?} {to:?}");
+            assert_eq!(acted, want, "{case}");
+            let held = matches!(which, Check | Switch) && want;
+            assert_eq!(on, held, "{case}, its value");
+            let segment = if which == Segments && want { 0 } else { 1 };
+            assert_eq!(chosen, segment, "{case}, its segment");
+        }
+    }
+    Ok(())
+}
+
+/// A press whose control is not laid while it is held acts on it no more, as a row of a menu that
+/// closed meanwhile. Were the press kept until the release, the button would be clicked as it
+/// comes back.
+#[test]
+fn a_press_ends_with_the_control_it_was_on() -> TestResult {
+    let ctx = installed(&patched_theme(Preset::Adwaita, GTK_KEYS));
+    let mut clicked = false;
+    let mut shown = |input: egui::RawInput, shows: bool| {
+        let mut rect = None;
+        let _ = pass(&ctx, input, |ui| {
+            if shows {
+                let response = ui.add(Button::new("OK"));
+                clicked |= response.clicked();
+                rect = Some(response.rect);
+            }
+        });
+        rect
+    };
+    let rect = shown(idle(), true).ok_or("no button")?;
+    let (at, out) = (rect.center(), rect.center() + egui::vec2(0.0, 200.0));
+    let _ = shown(moved(at), true);
+    let _ = shown(pointer(at, true), true);
+    let _ = shown(moved(out), true);
+    let _ = shown(idle(), false);
+    let _ = shown(idle(), false);
+    let _ = shown(moved(at), true);
+    let _ = shown(idle(), true);
+    let _ = shown(pointer(at, false), true);
+    assert!(!clicked);
+    Ok(())
+}
+
 /// The arrows of a group of radio buttons move the focus and choose under GTK's model, a disabled
 /// one passed over (GN-89.26); under KDE's they choose nothing, as egui moves the focus alone.
 #[test]

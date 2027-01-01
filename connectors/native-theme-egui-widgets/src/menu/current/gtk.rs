@@ -8,6 +8,7 @@ use native_theme_egui::egui::{self, Event, FocusDirection, Id, Key, PointerButto
 use native_theme_egui::native_theme::WidgetState;
 
 use super::walked::Model;
+use crate::keys;
 
 /// Where the last of `keys` that moves the current row moves it beside Down and Up, which are
 /// egui's: Ctrl with one of them as the arrow alone, Tab down and Shift+Tab up.
@@ -76,22 +77,11 @@ pub(in crate::menu) fn let_go(response: &mut egui::Response) {
     if Model::in_ctx(&ctx) != Some(Model::Gtk) {
         return;
     }
-    let key = response
-        .id
-        .with("native_theme_egui_widgets::menu::pressed on");
-    let (pressed, released) = ctx.input(|i| (i.pointer.any_pressed(), i.pointer.any_released()));
-    if pressed {
-        let began = response.enabled() && response.is_pointer_button_down_on();
-        ctx.data_mut(|d| d.insert_temp(key, began));
-    }
-    if !released {
-        return;
-    }
-    let began = ctx.data_mut(|d| d.remove_temp::<bool>(key)) == Some(true);
+    let over = keys::let_go(response, keys::Buttons::Any).is_some() && response.contains_pointer();
     let other = [PointerButton::Secondary, PointerButton::Middle]
         .into_iter()
         .any(|button| response.clicked_by(button));
-    if !response.clicked() && (other || began && response.contains_pointer()) {
+    if !response.clicked() && (other || over) {
         response.flags.set(Flags::FAKE_PRIMARY_CLICKED, true);
     }
 }

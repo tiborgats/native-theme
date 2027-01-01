@@ -246,6 +246,41 @@ fn a_list_views_press_takes_the_focus_and_enter_activates() -> TestResult {
     Ok(())
 }
 
+/// GN-89.9: in a list of several selectable rows the pressed row is selected at the release
+/// wherever that is, and told as clicked; the other buttons select nothing. Were the release
+/// left to egui, which counts no click once the pointer has gone, the row 1 would stay selected.
+#[test]
+fn a_list_view_selects_the_pressed_row_wherever_it_is_let_go() -> TestResult {
+    use egui::PointerButton::{Middle, Primary, Secondary};
+    for (which, way, want) in [
+        (Primary, vec![Some(7)], 4),
+        (Primary, vec![None], 4),
+        (Primary, vec![None, Some(4)], 4),
+        (Secondary, vec![Some(7)], 1),
+        (Middle, vec![None], 1),
+    ] {
+        let window = Window::new(GTK, Some(Selection::Rows), HIGH);
+        window.click(1, egui::Modifiers::NONE)?;
+        let mut at = centre(&window, 4)?;
+        window.settle(button(at, which, true));
+        for to in &way {
+            at = match to {
+                Some(row) => centre(&window, *row)?,
+                None => egui::pos2(-50.0, 20.0),
+            };
+            window.settle(moved(at));
+        }
+        assert_eq!(window.selected(), [1], "{which:?} {way:?}, held");
+        window.pass(button(at, which, false));
+        let clicked = window.out.borrow().clicked.map(|(row, _)| row);
+        let told = (want == 4).then_some(4);
+        assert_eq!(clicked, told, "{which:?} {way:?}, the click");
+        window.settle(idle());
+        assert_eq!(window.selected(), [want], "{which:?} {way:?}");
+    }
+    Ok(())
+}
+
 /// GN-89.7: the first Tab into a list of several selectable rows goes to its first row and
 /// selects nothing, and Shift+Tab back to the row that had the focus. Were no row current, Enter
 /// would activate none and Down go to the first.

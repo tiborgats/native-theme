@@ -6144,7 +6144,7 @@ impl Rows<'_> {
                 self.look.by_press.set(Some((index, button, chose)));
             }
             if !disabled {
-                self.walked_press(index, &response, button);
+                self.walked_press(index, &mut response, button);
             }
             OnRow {
                 held,

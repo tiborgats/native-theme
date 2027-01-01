@@ -4,7 +4,7 @@
 use native_theme_egui::egui::{self, Event, Id, PointerButton};
 
 use crate::row_walk::{self, Did, Typed, Walk};
-use crate::views;
+use crate::{keys, views};
 
 use super::{Cursor, Rows, Selection, select};
 
@@ -166,6 +166,8 @@ impl Rows<'_> {
     /// the theme states it ([`row_walk::at_release`]), and gives the view the focus there where
     /// the theme states nothing of it; a row shown in part is then shown whole, at once under
     /// GTK's (GN-83.22) and WinUI's (E42), after the theme's wait under AppKit's (MAC-48.1).
+    /// In a `GtkListView` the release is that row's wherever it comes (GN-89.9), egui's own click
+    /// elsewhere.
     /// Under WinUI's the right button's release makes the row current and gives it the focus too,
     /// and chooses nothing (E40). Under GTK's the left button alone gives the focus, in a `GtkListView` at its press, which makes
     /// the row current, in a `GtkListBox` at its release, which activates the row too (GN-89.8,
@@ -173,12 +175,19 @@ impl Rows<'_> {
     pub(super) fn walked_press(
         &self,
         index: usize,
-        response: &egui::Response,
+        response: &mut egui::Response,
         pressed: Option<PointerButton>,
     ) {
         let look = self.look;
         let ctx = self.painter.ctx();
-        let clicked = response.clicked_by(PointerButton::Primary);
+        let let_go = look.walk == Some(Walk::GtkView)
+            && keys::let_go(response, keys::Buttons::Primary).is_some();
+        let clicked = let_go || response.clicked_by(PointerButton::Primary);
+        if let_go && !response.clicked() {
+            response
+                .flags
+                .set(egui::response::Flags::FAKE_PRIMARY_CLICKED, true);
+        }
         let chose = if look.at_release {
             clicked
         } else {

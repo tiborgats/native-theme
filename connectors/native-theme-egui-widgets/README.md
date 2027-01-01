@@ -778,12 +778,16 @@ egui_extras' own `TableBuilder::striped`.
   states them.
 - Where the theme states `button.interaction` `gtk_button`, Space and Enter act at
   their press, once while held, on a button, a check box, a radio button, a switch and
-  a segmented control, and the pointer at its release, its press giving the focus to
-  all but the switch; Right, Down, Left and Up on a radio button of a
+  a segmented control, and the pointer at its release over the control it was pressed
+  on, wherever it went between, its press giving the focus to all but the switch; in a
+  list of several rows and a table the pressed row is selected at the release wherever
+  that is (GN-89.9); a touch, and a press that moves a window, keep egui's own click.
+  Right, Down, Left and Up on a radio button of a
   `RadioButton::group` go to the one beside it and choose it, and in a segmented
   control Left and Right move the focus alone (GN-89.25, GN-89.26). Not measured, and
   chosen here: at a group's ends the focus stays, and from right to left Right goes to
-  the one before. A switch is not dragged here, where GTK's is.
+  the one before. A switch is not dragged here, where GTK's is: a press that went to
+  its side changes nothing.
 - A button's Space and Escape (K177, K178) are Qt's only where the theme
   states `button.interaction` `q_abstract_button`; a dialog's Enter,
   Ctrl+Enter and Shift+Enter and its first stop only where it states

@@ -15,9 +15,10 @@
 //!
 //! All of it only where the theme states `button.interaction` `QAbstractButton` (kde-breeze).
 //! Where it states `GtkButton` (adwaita, gnome-rows.md GN-89.25, GN-89.26), Space and Enter click
-//! the focused widget at their press, as egui does, a repeat of a held key clicks nothing, and a
-//! press of the pointer gives the focus ([`focus_at_press`]). Where it states none, and with no
-//! atlas, a widget's keys are egui's own.
+//! the focused widget at their press, as egui does, a repeat of a held key clicks nothing, a
+//! press of the pointer gives the focus ([`focus_at_press`]), and its release over the widget
+//! clicks it wherever the pointer went between ([`click_let_go`]). Where it states none, and with
+//! no atlas, a widget's keys are egui's own.
 
 use native_theme_egui::native_theme::{ButtonInteraction, ResolvedTheme};
 use native_theme_egui::{ThemeAtlas, egui};
@@ -259,6 +260,102 @@ pub(crate) fn focus_at_press(response: &egui::Response, r: &ResolvedTheme) {
     if on_it && response.ctx.input(|i| i.pointer.primary_pressed()) {
         response.request_focus();
     }
+}
+
+/// The control a button of the pointer went down on, followed until it is let go ([`let_go`]).
+#[derive(Clone, Copy, Debug)]
+struct Down {
+    id: egui::Id,
+    /// The last pass that laid the control: one it was not laid in ends the press.
+    pass: u64,
+    /// Where across the window the press began.
+    from: Option<f32>,
+    /// Whether the pointer has gone further across since than egui's click does.
+    sideways: bool,
+}
+
+/// Which buttons of the pointer act on a control.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Buttons {
+    Primary,
+    Any,
+}
+
+/// How the press of a control ended.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct LetGo {
+    sideways: bool,
+}
+
+/// Whether one of the `buttons` is let go in this pass, wherever that is, whose press began on the
+/// enabled control of `response`, however long it was held and wherever the pointer went between;
+/// egui's own click is short and in its place. None where the press moved something else, as a
+/// window egui moves by its content, and none at a touch, whose drag scrolls. Asked once in each
+/// pass that lays the control, under GTK's models alone (GN-89.9, GN-89.20, GN-89.25).
+pub(crate) fn let_go(response: &egui::Response, buttons: Buttons) -> Option<LetGo> {
+    let ctx = &response.ctx;
+    let most = ctx.options(|o| o.input_options.max_click_dist);
+    let (pressed, released, touched, x) = ctx.input(|i| {
+        let pointer = &i.pointer;
+        let (pressed, released) = match buttons {
+            Buttons::Primary => (pointer.primary_pressed(), pointer.primary_released()),
+            Buttons::Any => (pointer.any_pressed(), pointer.any_released()),
+        };
+        let x = pointer.latest_pos().map(|pos| pos.x);
+        (pressed, released, i.any_touches(), x)
+    });
+    let now = ctx.cumulative_pass_nr();
+    let key = egui::Id::unique(("native_theme_egui_widgets::keys::down", ctx.viewport_id()));
+    let own = ctx
+        .data(|d| d.get_temp::<Down>(key))
+        .filter(|down| down.id == response.id);
+    if pressed || released && own.is_some() {
+        let on_it = pressed && !touched && response.enabled();
+        if on_it && response.is_pointer_button_down_on() {
+            let down = Down {
+                id: response.id,
+                pass: now,
+                from: x,
+                sideways: false,
+            };
+            ctx.data_mut(|d| d.insert_temp(key, down));
+        } else if own.is_some() {
+            ctx.data_mut(|d| d.remove::<Down>(key));
+        }
+    }
+    let mut down = own.filter(|down| !pressed && down.pass.saturating_add(1) >= now)?;
+    down.pass = now;
+    down.sideways |= down
+        .from
+        .zip(x)
+        .is_some_and(|(from, x)| (x - from).abs() > most);
+    if !released {
+        ctx.data_mut(|d| d.insert_temp(key, down));
+        return None;
+    }
+    let moved = ctx.drag_stopped_id().filter(|id| *id != response.id);
+    (moved.is_none() && response.enabled()).then_some(LetGo {
+        sideways: down.sideways,
+    })
+}
+
+/// Clicks the control of `response` where the theme states GTK's buttons and the primary button
+/// is let go over it after a press on it that egui counts no click of ([`let_go`]; GN-89.25);
+/// whether it did. A control that `slides` with the pointer, as GTK's switch, is not clicked by a
+/// press that went to its side.
+pub(crate) fn click_let_go(response: &mut egui::Response, r: &ResolvedTheme, slides: bool) -> bool {
+    if r.button.interaction != Some(ButtonInteraction::GtkButton) {
+        return false;
+    }
+    let over = let_go(response, Buttons::Primary)
+        .is_some_and(|ended| response.contains_pointer() && !(slides && ended.sideways));
+    let clicks = over && !response.clicked();
+    if clicks {
+        response
+            .flags
+            .set(egui::response::Flags::FAKE_PRIMARY_CLICKED, true);
+    }
+    clicks
 }
 
 /// What the theme installed in `ctx` states of its buttons' keys (`button.interaction`); with none

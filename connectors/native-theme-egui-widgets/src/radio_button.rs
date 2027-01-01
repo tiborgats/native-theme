@@ -500,6 +500,7 @@ impl egui::Widget for RadioButton {
                     marked.underline_clipped(ui, r, (first, galley));
                 }
                 keys::focus_at_press(&response, r);
+                let _ = keys::click_let_go(&mut response, r, false);
                 let by_letter = effect == Some(MnemonicEffect::CheckAndFocus) && response.enabled();
                 if by_letter || gone_to {
                     // checked as a click checks it: the application reads `clicked` (K618)

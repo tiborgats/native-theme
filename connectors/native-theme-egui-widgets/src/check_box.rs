@@ -224,7 +224,12 @@ impl egui::Widget for CheckBox<'_> {
                         (&painted, marked.as_ref()),
                     );
                     keys::focus_at_press(&response, r);
-                    if toggled {
+                    let let_go = keys::click_let_go(&mut response, r, false);
+                    if let_go {
+                        *checked = !*checked;
+                        ui.ctx().request_repaint();
+                    }
+                    if toggled || let_go {
                         response.mark_changed();
                     }
                     if let Some(marked) = &marked {
