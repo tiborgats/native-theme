@@ -377,14 +377,12 @@ fn a_tooltip_without_motion_comes_and_goes_at_once(cx: &mut TestAppContext) {
     }
 }
 
-/// A key, the wheel and a change of focus or of window take it away and end
-/// the short delay, as a press does.
+/// The wheel and a change of focus take it away and end the short delay, as
+/// a press does.
 #[gpui::test]
-fn a_key_the_wheel_and_the_focus_take_it_away(cx: &mut TestAppContext) {
+fn the_wheel_and_the_focus_take_it_away(cx: &mut TestAppContext) {
     type Act = fn(&mut VisualTestContext, &Entity<Page>);
-    let acts: [(&str, Act); 4] = [
-        ("another window", |cx, _| cx.deactivate_window()),
-        ("a key", |cx, _| activate_key(cx, "x")),
+    let acts: [(&str, Act); 2] = [
         ("the wheel", |cx, _| {
             let position = bounds(cx, "a").center();
             cx.simulate_event(ScrollEvent {
@@ -411,6 +409,152 @@ fn a_key_the_wheel_and_the_focus_take_it_away(cx: &mut TestAppContext) {
         point_at(cx, "b");
         assert!(!stands_in(cx, 699), "{what}: the whole delay on the next");
         assert!(stands_in(cx, 1), "{what}");
+    }
+}
+
+/// Shift alone, pressed and released.
+fn shift(cx: &mut VisualTestContext) {
+    cx.simulate_modifiers_change(Modifiers::shift());
+    cx.simulate_modifiers_change(Modifiers::default());
+}
+
+const KEYS: [(&str, fn(&mut VisualTestContext)); 3] = [
+    ("a letter", |cx| activate_key(cx, "x")),
+    ("Escape", |cx| activate_key(cx, "escape")),
+    ("Shift alone", shift),
+];
+
+/// K930, K931: under `QToolTip` a key leaves a shown tooltip and ends the
+/// short delay; where the theme states no dismissal it takes it away.
+/// Without the reader of `tooltip.dismissal` it goes under both.
+#[gpui::test]
+fn a_key_leaves_a_q_tool_tip_and_ends_the_short_delay(cx: &mut TestAppContext) {
+    for stated in [true, false] {
+        for (what, press) in KEYS {
+            let mut r = kde();
+            assert_eq!(
+                r.tooltip.dismissal,
+                Some(native_theme::TooltipDismissal::QToolTip)
+            );
+            if !stated {
+                r.tooltip.dismissal = None;
+            }
+            let mut app = cx.new_app();
+            let (mut cx, _) = hosted(&mut app, &r);
+            let cx = &mut cx;
+            rested(cx, "a");
+            assert!(stands_in(cx, 500));
+            press(cx);
+            redraw(cx);
+            assert_eq!(stands_in(cx, 0), stated, "{what}");
+            assert_eq!(vanishes(cx), !stated, "{what}");
+            assert_eq!(stands_in(cx, 500), stated, "{what}: later");
+            point_at(cx, "b");
+            assert!(!stands_in(cx, 699), "{what}: the whole delay on the next");
+            assert!(stands_in(cx, 1), "{what}");
+        }
+    }
+}
+
+/// K1284: under `QToolTip` a key pressed before the tooltip came cancels it,
+/// Shift alone, held still, too; it comes the whole delay after the pointer
+/// has moved. Without the reader the move inside the control brings none.
+#[gpui::test]
+fn a_key_cancels_a_q_tool_tip_to_come_until_the_pointer_moves(cx: &mut TestAppContext) {
+    let held: fn(&mut VisualTestContext) = |cx| cx.simulate_modifiers_change(Modifiers::shift());
+    for (what, press) in KEYS.into_iter().chain([("Shift held", held)]) {
+        let mut app = cx.new_app();
+        let (mut cx, _) = hosted(&mut app, &kde());
+        let cx = &mut cx;
+        point_at(cx, "a");
+        assert!(!stands_in(cx, 400));
+        press(cx);
+        assert!(!stands_in(cx, 300), "{what}: not at its time");
+        assert!(!stands_in(cx, 5000), "{what}: nor later");
+        let at = bounds(cx, "a").center() + point(px(3.), px(0.));
+        cx.simulate_mouse_move(at, None, Modifiers::default());
+        assert!(!stands_in(cx, 699), "{what}: the whole delay");
+        assert!(stands_in(cx, 1), "{what}: after the move");
+    }
+}
+
+/// K974, K1063: under `QToolTip` a tooltip the window's going inactive took
+/// away stays away as the window comes back with the pointer at rest, and
+/// comes the whole delay after the first move, soon after the last one was
+/// shown too; a move in the inactive window shows none and stands in for no
+/// later one. So does one whose control the pointer reached meanwhile.
+/// Without the reader the move inside the control brings none, and the
+/// control reached meanwhile shows its own in the inactive window.
+#[gpui::test]
+fn after_the_window_was_inactive_a_q_tool_tip_waits_for_a_move(cx: &mut TestAppContext) {
+    for came_meanwhile in [false, true] {
+        for rest in [300, 5000] {
+            let mut app = cx.new_app();
+            let (mut cx, _) = hosted(&mut app, &kde());
+            let cx = &mut cx;
+            let at = bounds(cx, "a").center();
+            let move_by = |cx: &mut VisualTestContext, by: f32| {
+                cx.simulate_mouse_move(at + point(px(by), px(0.)), None, Modifiers::default());
+            };
+            rested(cx, if came_meanwhile { "b" } else { "a" });
+            cx.deactivate_window();
+            redraw(cx);
+            assert!(!stands_in(cx, 0) && vanishes(cx), "it goes, fading");
+            move_by(cx, 3.);
+            assert!(!stands_in(cx, rest), "in the inactive window");
+            cx.update(|window, _| window.activate_window());
+            cx.run_until_parked();
+            assert!(!stands_in(cx, rest), "at rest in the active one");
+            move_by(cx, 4.);
+            assert!(!stands_in(cx, 699), "the whole delay");
+            assert!(stands_in(cx, 1), "after the move");
+        }
+    }
+}
+
+/// The click or the wheel on a control that comes as its window becomes the
+/// active one keeps the tooltip away until the pointer has left the control,
+/// whether the window hears of it first or of its being active. Without the
+/// press kept through the activation the next small move brought the
+/// tooltip up over the control just clicked.
+#[gpui::test]
+fn the_click_that_activates_the_window_brings_no_tooltip(cx: &mut TestAppContext) {
+    let press: fn(&mut VisualTestContext) = |cx| {
+        let at = bounds(cx, "a").center();
+        cx.simulate_click(at, Modifiers::default());
+    };
+    let wheel: fn(&mut VisualTestContext) = |cx| {
+        let position = bounds(cx, "a").center();
+        cx.simulate_event(ScrollEvent {
+            position,
+            delta: ScrollDelta::Pixels(point(px(0.), px(-10.))),
+            ..Default::default()
+        });
+    };
+    for (what, act) in [("the click", press), ("the wheel", wheel)] {
+        for first in [true, false] {
+            let mut app = cx.new_app();
+            let (mut cx, _) = hosted(&mut app, &kde());
+            let cx = &mut cx;
+            rested(cx, "a");
+            cx.deactivate_window();
+            wait(cx, 3000);
+            if first {
+                act(cx);
+            }
+            cx.update(|window, _| window.activate_window());
+            cx.run_until_parked();
+            if !first {
+                act(cx);
+            }
+            let at = bounds(cx, "a").center() + point(px(3.), px(0.));
+            cx.simulate_mouse_move(at, None, Modifiers::default());
+            assert!(!stands_in(cx, 5000), "{what}, {first}: after a move");
+            point_away(cx);
+            point_at(cx, "a");
+            assert!(!stands_in(cx, 699), "{what}, {first}");
+            assert!(stands_in(cx, 1), "{what}, {first}: come back");
+        }
     }
 }
 

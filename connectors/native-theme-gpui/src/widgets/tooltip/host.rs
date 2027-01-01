@@ -13,6 +13,7 @@ use gpui::{
     Styled as _, Subscription, Task, WeakEntity, WeakFocusHandle, Window, canvas, deferred, div,
 };
 use gpui_base::{TooltipDefaults, TooltipOverlay, TooltipPositioner, TooltipRequest};
+use native_theme::TooltipDismissal;
 
 use super::Tooltip;
 use crate::millis;
@@ -123,6 +124,14 @@ fn stay(text: &str, cx: &App) -> Option<Duration> {
     Some(millis(plain.saturating_add(more)))
 }
 
+/// Whether `tooltip.dismissal` states `QToolTip`'s.
+fn as_q_tool_tip(cx: &App) -> bool {
+    matches!(
+        ThemeSource::of(cx),
+        Some(ThemeSource::Next(r)) if r.tooltip.dismissal == Some(TooltipDismissal::QToolTip)
+    )
+}
+
 impl Times {
     fn of(cx: &App) -> Self {
         let defaults = TooltipDefaults::global(cx);
@@ -165,6 +174,13 @@ pub(crate) struct Tips {
     /// The control pressed last and where it is, which shows no tooltip
     /// until the pointer has left it.
     pressed: Option<(GlobalElementId, Bounds<Pixels>)>,
+    /// Whether the window went inactive and has not come back since.
+    inactive: bool,
+    /// Under [`TooltipDismissal::QToolTip`], where the pointer was as the
+    /// window went inactive or came back, or as a key cancelled a tooltip
+    /// still to come: none comes until it has moved from there in the active
+    /// window (K974, K1063, K1284).
+    unmoved: Option<Point<Pixels>>,
     shown: Option<Standing>,
     /// When a tooltip was shown last; `None` once a press, a key, the wheel
     /// or a change of focus has ended the time in which the next comes
@@ -193,10 +209,10 @@ impl Tips {
             if window.window_handle() == own
                 && let Some(tips) = tips.upgrade()
             {
-                tips.update(cx, |tips, cx| tips.dismiss(cx));
+                tips.update(cx, |tips, cx| tips.key(window, cx));
             }
         });
-        let active = cx.observe_window_activation(window, |tips, _, cx| tips.dismiss(cx));
+        let active = cx.observe_window_activation(window, Self::turned);
         let gone = Rc::new(Gone::default());
         let heard = gone.clone();
         let looks = cx.spawn_in(window, async move |tips, cx| {
@@ -214,6 +230,8 @@ impl Tips {
             over: Vec::new(),
             on: None,
             pressed: None,
+            inactive: false,
+            unmoved: None,
             shown: None,
             last: None,
             leaving: Vec::new(),
@@ -283,10 +301,11 @@ impl Tips {
 
     /// Shows `trigger`'s tooltip after the delay that is due.
     fn await_tip(&mut self, trigger: Trigger, window: &mut Window, cx: &mut Context<Self>) {
-        if self
-            .pressed
-            .as_ref()
-            .is_some_and(|(id, _)| *id == trigger.id)
+        if self.unmoved.is_some()
+            || self
+                .pressed
+                .as_ref()
+                .is_some_and(|(id, _)| *id == trigger.id)
         {
             return;
         }
@@ -310,9 +329,18 @@ impl Tips {
         };
         let moves = self.shown.is_some() && soon.is_some();
         self.take_down(!moves, cx);
+        let held = window.modifiers();
         self.waiting = Some(Self::later(
             soon.unwrap_or(times.show),
-            move |tips, window, cx| tips.show(trigger, moves, window, cx),
+            move |tips, window, cx| {
+                // A modifier pressed meanwhile and held still, whose release
+                // gpui has yet to tell as a key.
+                if as_q_tool_tip(cx) && !window.modifiers().is_subset_of(&held) {
+                    tips.key(window, cx);
+                } else {
+                    tips.show(trigger, moves, window, cx);
+                }
+            },
             window,
             cx,
         ));
@@ -368,6 +396,30 @@ impl Tips {
         self.take_down(true, cx);
     }
 
+    /// A key, a modifier alone too, which gpui tells at its release. It
+    /// leaves a shown `QToolTip` (K930), ends the shorter delay (K931), and
+    /// cancels one still to come until the pointer has moved (K1284).
+    fn key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !as_q_tool_tip(cx) {
+            self.dismiss(cx);
+            return;
+        }
+        self.last = None;
+        if self.waiting.take().is_some() {
+            self.unmoved = Some(window.mouse_position());
+        }
+    }
+
+    /// The window went inactive or came back.
+    fn turned(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.dismiss(cx);
+        self.inactive = !window.is_window_active();
+        self.unmoved = as_q_tool_tip(cx).then(|| window.mouse_position());
+        if self.inactive && self.unmoved.is_some() {
+            self.pressed = None;
+        }
+    }
+
     /// Takes away the tooltip of a control that moved from where it was, or
     /// that the window no longer draws.
     fn check_place(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -383,8 +435,22 @@ impl Tips {
     }
 
     /// The pointer came to `at`.
-    fn moved(&mut self, at: Point<Pixels>) {
+    fn moved(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         self.pressed.take_if(|(_, control)| !control.contains(&at));
+        if !self.inactive && self.unmoved.take_if(|rest| *rest != at).is_some() {
+            self.on = None;
+            cx.defer_in(window, Self::follow);
+        }
+    }
+
+    /// The wheel. One turned over a control while the window is, or has just
+    /// been, inactive keeps its tooltip away as a press does.
+    fn wheeled(&mut self, cx: &mut Context<Self>) {
+        if self.unmoved.is_some() {
+            self.pressed(cx);
+        } else {
+            self.dismiss(cx);
+        }
     }
 
     /// A press anywhere.
@@ -454,11 +520,11 @@ impl Element for Heard {
         cx: &mut App,
     ) {
         let (moved, pressed, turned) = (self.tips.clone(), self.tips.clone(), self.tips.clone());
-        window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+        window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
             if phase == DispatchPhase::Capture
                 && let Some(tips) = moved.upgrade()
             {
-                tips.update(cx, |tips, _| tips.moved(event.position));
+                tips.update(cx, |tips, cx| tips.moved(event.position, window, cx));
             }
         });
         window.on_mouse_event(move |_: &MouseDownEvent, phase, _, cx| {
@@ -472,7 +538,7 @@ impl Element for Heard {
             if phase == DispatchPhase::Capture
                 && let Some(tips) = turned.upgrade()
             {
-                tips.update(cx, Tips::dismiss);
+                tips.update(cx, Tips::wheeled);
             }
         });
         self.surface.paint(window, cx);
@@ -556,10 +622,13 @@ fn tips(window: &Window, cx: &App) -> Option<Entity<Tips>> {
 /// `tooltip_linger_ms` after the pointer has left, and `tooltip_hide_ms` at
 /// most, a long text longer by `tooltip_hide_per_char`; a press, a key, the
 /// wheel or a change of focus or of window takes it away and ends the shorter
-/// delay. It fades in over `tooltip.panel`'s `transition` and out over
-/// `tooltip.exit_transition`, and goes from one control to the
-/// next without either. Where the theme states no time, gpui-base's
-/// `TooltipDefaults` hold.
+/// delay. Where `tooltip.dismissal` is `QToolTip` (kde-breeze), a key leaves
+/// a shown one and ends the shorter delay alone; none comes in an inactive
+/// window, and after one was inactive, or a key was pressed before the
+/// tooltip came, none before the pointer has moved. It fades in over
+/// `tooltip.panel`'s `transition` and out over `tooltip.exit_transition`,
+/// and goes from one control to the next without either. Where the theme
+/// states no time, gpui-base's `TooltipDefaults` hold.
 ///
 /// That needs a `gpui_component::Root` opened after the first
 /// [`apply`](crate::apply), as the theme's dialogs do
