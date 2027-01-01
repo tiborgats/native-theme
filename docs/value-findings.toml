@@ -37707,10 +37707,6 @@ reason = "menu.section: the model's section has a line to the item's end, which 
 row = "macOS E45"
 reason = "no line under composed text: the field, a decoration, has no form for none; the text's own fill has no field"
 
-[[not_taken]]
-row = "macOS E48"
-reason = "switch: the tracks of the other sizes are read, their knobs are not"
-
 [[entry]]
 row = "macOS 6"
 release = "0.8.4"
@@ -42694,6 +42690,10 @@ scheme = "dark"
 at = "combo_box.chevron(NONE).color"
 value = "#ffffffd8"
 source = "os-probe run 53052267363, macos-15 accents, blue, darkAqua, popup_arrow_cell, normal and highlighted: white at alpha 217 to 218 over the gradient, as labelColor reads in the buttons of run 41006842699, stated 216"
+
+[[not_taken]]
+row = "macOS E48"
+reason = "switch on macos-tahoe: the tracks of the other sizes are read, their knobs are not (macos-monterey's are, and are stated)"
 
 # native-theme 0.8.4, unit A1: the icon of a row of a combo box's open list (K1282, K993)
 
