@@ -246,6 +246,50 @@ fn a_popover_grows_out_of_its_arrows_tip() -> TestResult {
     Ok(())
 }
 
+/// A popover opened again on its way back into its arrow's tip grows on from the size and the
+/// opacity it has there, above egui's own fade of a popup that appears, to its size. Without the
+/// code it starts again from the theme's size and from nothing.
+#[test]
+fn a_popover_opened_again_on_its_way_out_grows_on() -> TestResult {
+    for first in [0.0_f32, 0.5] {
+        let r = growing(MotionPreference::Full, Some(first));
+        let ctx = Context::default();
+        crate::to_theme(&r, &r, &r, &r)?.install(&ctx);
+        ctx.set_theme(egui::Theme::Light);
+        for n in 0..4 {
+            pass(&ctx, f64::from(n) * STEP_MS, |_| {});
+        }
+        let popover = |ui: &mut egui::Ui| tipped(ui, Role::Popover, true);
+        pass(&ctx, 1000.0, popover);
+        let (_, rest) = pass(&ctx, 2000.0, popover).rects(MARK)[0];
+        pass(&ctx, 2010.0, |_| {});
+        pass(&ctx, 2050.0, |_| {});
+        // the pass egui measures it in, its picture still there, and the one it is drawn in: 55
+        // of its 100 ms out
+        pass(&ctx, 2060.0, popover);
+        let left = 0.45_f32;
+        let size = first + (1.0 - first) * left;
+        let (seen, at) = pass(&ctx, 2065.0, popover).rects(MARK)[0];
+        let times = at.width() / 20.0;
+        assert!(seen > left - 0.01 && times > size - 1e-3, "{first}: {at:?}");
+        // half a frame of 10 ms on, 50 of the 266 ms in
+        let gone = 0.484_669;
+        let drawn = pass(&ctx, 2105.0, popover);
+        let (seen, at) = drawn.rects(MARK)[0];
+        let want = size + (1.0 - size) * gone;
+        let times = at.width() / 20.0;
+        assert!((times - want).abs() < 1e-3, "{first}: {times}, not {want}");
+        let off = at.center() - (TIP + (rest.center() - TIP) * want);
+        assert!(off.length() < 0.02, "{first}: {off} off");
+        let opacity = left + (1.0 - left) * gone;
+        assert!((seen - opacity).abs() < 0.015, "{first}: {seen}");
+        assert!(drawn.repaint, "{first}: on its way");
+        let (seen, at) = pass(&ctx, 2500.0, popover).rects(MARK)[0];
+        assert_eq!((seen, at), (1.0, rest), "{first}: it stands");
+    }
+    Ok(())
+}
+
 /// The bounds of the red mesh among `drawn`'s shapes, in its own space, and the clip it is seen
 /// through, in the window's.
 fn red_mesh(drawn: &Pass) -> Option<(Rect, Rect)> {

@@ -225,23 +225,41 @@ fn popover_scale(r: &ResolvedTheme) -> Mapped<Option<f32>> {
     }
 }
 
+/// How large, of its own size, and how opaque a popover is drawn.
+#[derive(Clone, Copy, Debug)]
+struct Stand {
+    size: f32,
+    opacity: f32,
+}
+
 /// How a popover is drawn as it grows out of its arrow's tip.
 #[derive(Clone, Copy, Debug)]
 struct Growth {
     tip: Pos2,
-    /// The size it grows from.
+    /// The size it grows from and goes back to.
     first: f32,
-    /// The size it was last drawn at.
-    size: f32,
+    /// How it stood on its way out where it was opened again there: it grows on from that.
+    turned: Option<Stand>,
+    /// How it was last drawn.
+    now: Stand,
 }
 
 impl Growth {
     /// What draws it at `size` in place of the size it is drawn at, which then is that one; `None`
     /// where either is no size above 0, as out of a tip it starts from nothing.
     fn to(&mut self, size: f32) -> Option<TSTransform> {
-        let times = size / self.size;
-        self.size = size;
+        let times = size / self.now.size;
+        self.now.size = size;
         (times.is_finite() && times > 0.0).then(|| grown(Some((self.tip, times)), Vec2::ZERO))
+    }
+
+    /// How it stands where its way out has `gone` so far.
+    fn leaving(&self, gone: f32) -> Stand {
+        let left = 1.0 - gone;
+        Stand {
+            size: self.first + (self.now.size - self.first) * left,
+            opacity: self.now.opacity * left.clamp(0.0, 1.0),
+        }
     }
 }
 
@@ -364,7 +382,7 @@ struct Picture {
     shapes: Vec<ClippedShape>,
     /// How it vanishes.
     exit: Motion,
-    /// The size it was painted at, where it goes back into its arrow's tip.
+    /// How it was painted, where it goes back into its arrow's tip.
     growth: Option<Growth>,
 }
 
@@ -414,6 +432,20 @@ impl Popups {
             .collect()
     }
 
+    /// How the popover of `layer`, its arrow's tip at `tip`, stood on its way out into that tip
+    /// where it was opened again there ([`Growth::turned`]): kept while it is shown, and in the
+    /// pass it is opened in read at `now` from its picture.
+    fn turned(&self, layer: LayerId, tip: Pos2, now: f64) -> Option<Stand> {
+        let of = |picture: &Picture| picture.growth.filter(|_| picture.layer == layer);
+        if let Some(growth) = self.shown.iter().find_map(of) {
+            return growth.turned;
+        }
+        self.leaving.iter().find_map(|(picture, since)| {
+            let growth = of(picture).filter(|growth| growth.tip == tip)?;
+            Some(growth.leaving(picture.exit.gone(ms_between(*since, now))))
+        })
+    }
+
     /// The end of a pass: the popups it showed, `recorded` ([`register_popup`]) and the
     /// tooltips, appear over their part's transition; those the last pass showed and this one
     /// does not vanish over theirs, as a picture of what they last painted, which takes no
@@ -421,7 +453,8 @@ impl Popups {
     /// `tips` ([`grow_popup_from`]) grows out of it and goes back into it on the way. The next
     /// frame is asked for while one of them changes.
     ///
-    /// A popup open again is drawn afresh, its picture dropped; and a tooltip that closes while
+    /// A popup open again is drawn afresh, its picture dropped, a popover on its way back into its
+    /// arrow's tip from the size and the opacity it has there; and a tooltip that closes while
     /// another opens does not fade: it goes from one widget to the next (kde-more.md K97). The
     /// pictures are dropped where the installed atlas, the fonts or the scale have changed since
     /// they were taken: their glyphs and icons are no longer where they point.
@@ -487,14 +520,28 @@ impl Popups {
                 .map(|(&(_, tip), first)| Growth {
                     tip,
                     first,
-                    size: 1.0,
+                    turned: self.turned(layer, tip, now),
+                    now: Stand {
+                        size: 1.0,
+                        opacity: 1.0,
+                    },
                 });
-            if let Some((entrance, age)) = entrance.zip(age_of(ctx, layer, now))
-                && let Some(gone) = appear(ctx, layer, entrance, age)
-                && let Some(growth) = &mut growth
-                && let Some(size) = growth.to(growth.first + (1.0 - growth.first) * gone)
-            {
-                ctx.transform_layer_shapes_after_rounding(layer, size);
+            if let Some((entrance, age)) = entrance.zip(age_of(ctx, layer, now)) {
+                let turned = growth.and_then(|growth| growth.turned);
+                let from = turned.map(|stand| stand.opacity);
+                let (gone, opacity) = appear(ctx, layer, (entrance, from), age);
+                if let Some(growth) = &mut growth {
+                    growth.now.opacity = opacity;
+                    let from = match turned {
+                        Some(stand) => stand.size,
+                        None => growth.first,
+                    };
+                    if let Some(gone) = gone
+                        && let Some(size) = growth.to(from + (1.0 - from) * gone)
+                    {
+                        ctx.transform_layer_shapes_after_rounding(layer, size);
+                    }
+                }
             }
             self.leaving.retain(|(picture, _)| picture.layer != layer);
             if let Some(exit) = exit {
@@ -530,7 +577,7 @@ impl Popups {
             let gone = picture.exit.gone(ms_between(*since, now));
             let opacity = (1.0 - gone).clamp(0.0, 1.0);
             let size = picture.growth.and_then(|mut growth| {
-                let to = growth.first + (growth.size - growth.first) * (1.0 - gone);
+                let to = growth.leaving(gone).size;
                 growth.to(to)
             });
             ctx.graphics_mut(|graphics| {
@@ -591,7 +638,7 @@ pub(crate) fn enter(ctx: &Context, layers: Vec<LayerId>) {
             continue;
         };
         if let Some(fades) = fades {
-            let _: Option<f32> = appear(ctx, layer, fades, age);
+            let _: (Option<f32>, f32) = appear(ctx, layer, (fades, None), age);
         }
         if let Some(gone) = moves.and_then(|moves| gone_by(ctx, moves, age)) {
             let offset = Vec2::new(0.0, (1.0 - gone.clamp(0.0, 1.0)) * rise);
@@ -625,21 +672,35 @@ fn gone_by(ctx: &Context, motion: Motion, age: f64) -> Option<f32> {
 /// `layer`, an area's that appeared `age` milliseconds ago ([`age_of`]), at the opacity
 /// `entrance` gives it where that is below egui's own, which its shapes already have: egui's
 /// `Area` fades it in by `quadratic_out` over `Style::animation_time`
-/// (`egui-0.38.0/src/containers/area.rs`, `Prepared::content_ui`). How far `entrance` has gone,
-/// as [`gone_by`] says.
-fn appear(ctx: &Context, layer: LayerId, entrance: Motion, age: f64) -> Option<f32> {
-    let gone = gone_by(ctx, entrance, age)?;
+/// (`egui-0.38.0/src/containers/area.rs`, `Prepared::content_ui`). One that was `turned` round at
+/// an opacity on its way out goes on from there, also where that is above egui's, its shapes'
+/// colours raised again, in the steps of their 8 bits. How far `entrance` has gone, as
+/// [`gone_by`] says, and the opacity it is drawn at.
+fn appear(
+    ctx: &Context,
+    layer: LayerId,
+    (entrance, turned): (Motion, Option<f32>),
+    age: f64,
+) -> (Option<f32>, f32) {
+    let gone = gone_by(ctx, entrance, age);
     let animation_time = f64::from(Arc::clone(&ctx.global_style()).animation_time) * 1000.0;
     let egui_s = if animation_time > 0.0 {
         egui::emath::easing::quadratic_out((age / animation_time).min(1.0) as f32)
     } else {
         1.0
     };
-    let wanted = gone.clamp(0.0, 1.0);
-    if egui_s > 0.0 && wanted < egui_s {
-        dim_layer(ctx, layer, ShapeIdx(0), wanted / egui_s);
+    let wanted = match (gone.map(|gone| gone.clamp(0.0, 1.0)), turned) {
+        (Some(gone), Some(from)) => from + (1.0 - from) * gone,
+        (Some(gone), None) => gone.min(egui_s),
+        // arrived
+        (None, Some(_)) => 1.0,
+        (None, None) => egui_s,
+    };
+    if egui_s <= 0.0 || wanted == egui_s {
+        return (gone, egui_s);
     }
-    Some(gone)
+    dim_layer(ctx, layer, ShapeIdx(0), wanted / egui_s);
+    (gone, wanted)
 }
 
 #[cfg(test)]
