@@ -175,13 +175,14 @@ pub enum FrameLook {
 /// its alignment, which says where the fill ends: under the whole line at
 /// `Inside`, at its centre line at `Center`, at its inner edge at
 /// `Outside`. One narrower than a device pixel is drawn one device pixel
-/// wide at its share of it. One colour on all four sides is gpui's border;
-/// any other line is one quad per side that draws one (L28). Beside a round
-/// corner a line of one width on all four sides is gpui's border too, in the
-/// colour its left and right or its top and bottom side share, and a side of
-/// another colour (Windows' darker lower edge) is that colour on its own
-/// edge alone; of a stroke of other sides the prevailing line is drawn, or
-/// the part is [`Unmapped`] where it has none. A fill in linear gradients is
+/// wide at its share of it. One line on all four sides is gpui's border;
+/// any other is one quad per side that draws one (L28). Beside a round
+/// corner a line on all four sides is gpui's border too, the one its left
+/// and right or its top and bottom side share, and a side of another colour
+/// or width (Windows' darker lower edge, a focused field's thicker one) is
+/// its own on its own edge alone; of a stroke of other sides the prevailing
+/// line is drawn, or the part is [`Unmapped`] where it has none. A fill in
+/// linear gradients is
 /// gpui's gradient between each two of their stops, laid over the layers
 /// below; one with more than two stops only where it runs along a side. A
 /// continuous corner (`CornerCurve::Continuous`) is a path of its own, its
@@ -368,7 +369,7 @@ impl PartFrame {
     /// draw: a fill in gradients alone one of which is not drawn (a radial
     /// one, a blend mode, a slant of three stops), a side in gradients
     /// alone, a concentric corner, a round corner beside sides of
-    /// different colours that make no line round the box and have no
+    /// different lines that make none round the box and have no
     /// prevailing one ([`Stroke::prevailing`]), an opacity that is not
     /// finite, or an outer shadow whose numbers are not finite or whose mesh
     /// passes its bound round an empty box at scale 1 (8 MiB, as iced's
@@ -1300,11 +1301,11 @@ impl Look {
     }
 
     /// The line as one round the box; `None` for one drawn side by side: no
-    /// [`Ring`], or one of several colours on a square box, whose sides are
+    /// [`Ring`], or one of several lines on a square box, whose sides are
     /// a quad each.
     fn ring(&self) -> Option<Ring> {
         let round = self.radii.iter().any(|radius| *radius > 0.0);
-        Ring::of(&self.sides).filter(|ring| round || ring.of_one_colour())
+        Ring::of(&self.sides).filter(|ring| round || ring.of_one_line())
     }
 
     /// Paints the look on the part's edge `bounds`, faded by its opacity
@@ -1384,22 +1385,26 @@ impl Look {
                 !matches!(self.align, StrokeAlign::Center | StrokeAlign::Outside);
             let of_its_corners = self.fill_radii.is_none() && self.gradients.is_empty();
             let of_one_colour = of_its_corners
-                && ring.of_one_colour()
+                && ring.of_one_line()
                 && self.fill == Some(colour)
                 && colour.a >= 1.0
                 && width * scale >= 1.0;
-            let width = if of_one_colour { 0.0 } else { width };
+            let widths = if of_one_colour {
+                [0.0; 4]
+            } else {
+                ring.widths()
+            };
             let background = if of_its_corners && (ends_at_the_edge || of_one_colour) {
                 self.fill.map(faded).unwrap_or_default()
             } else {
                 self.paint_fill(bounds, Some(radii), &faded, window);
                 gpui::transparent_black()
             };
-            ring.each(line_box, scale, window, |colour, window| {
+            ring.each(line_box, scale, window, |colour, width, window| {
                 window.paint_quad(
                     gpui::fill(line_box, background)
                         .corner_radii(corners(line_radii))
-                        .border_widths(edges([width; 4]))
+                        .border_widths(edges(widths))
                         .border_color(faded(pixel_share(colour, width, scale))),
                 );
             });
@@ -1499,7 +1504,9 @@ impl Look {
             Some(fill) => crate::colors::over(ground, faded(fill)),
             None => ground,
         };
-        let line = self.ring().filter(|ring| ring.width > 0.0);
+        let line = self
+            .ring()
+            .filter(|ring| ring.widths().iter().any(|width| *width > 0.0));
         let by = self.line_offsets();
         let (line_box, line_radii) = (moved(bounds, by), adjusted(radii, by));
         // The ring reaches this far out of the line's box, so its inner
@@ -1507,8 +1514,8 @@ impl Look {
         // wider as the line, whose inner edge is then its own.
         let out = line_radii.iter().copied().fold(1.0_f32, f32::max) + 1.0;
         let across = match line {
-            Some(ring) => out + ring.width,
-            None => out,
+            Some(ring) => ring.widths().map(|width| out + width),
+            None => [out; 4],
         };
         let [l, t, r, b] = sides_of(bounds);
         let [line_l, line_t, line_r, line_b] = sides_of(line_box);
@@ -1534,16 +1541,16 @@ impl Look {
                 window.paint_quad(
                     gpui::fill(ring, gpui::transparent_black())
                         .corner_radii(corners(line_radii.map(|radius| radius + out)))
-                        .border_widths(edges([across; 4]))
+                        .border_widths(edges(across))
                         .border_color(ground),
                 );
                 if let Some(line) = line {
-                    line.each(line_box, scale, window, |colour, window| {
-                        let colour = faded(pixel_share(colour, line.width, scale));
+                    line.each(line_box, scale, window, |colour, width, window| {
+                        let colour = faded(pixel_share(colour, width, scale));
                         window.paint_quad(
                             gpui::fill(line_box, gpui::transparent_black())
                                 .corner_radii(corners(line_radii))
-                                .border_widths(edges([line.width; 4]))
+                                .border_widths(edges(line.widths()))
                                 .border_color(crate::colors::over(under, colour)),
                         );
                     });

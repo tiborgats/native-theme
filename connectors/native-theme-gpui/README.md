@@ -1457,10 +1457,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   and its fill ends where the line's alignment says (under the whole line, at
   its centre line or at its inner edge), and a per-side stroke is a quad per
   side, each in its own colour; beside a round corner, where all four sides
-  have one width and the left and the right, or the top and the bottom one,
-  share a colour, that colour is the corners' and a side of another
-  (Windows' darker bottom edge on its round buttons, combo boxes and text
-  fields) is drawn on its own edge, as high as the line. Of other sides it
+  have a line and the left and the right, or the top and the bottom one,
+  share theirs, that line is the corners' and a side of another colour or
+  width (Windows' darker bottom edge on its round buttons, combo boxes and
+  text fields) is drawn on its own edge, as high as it is wide. Of other sides it
   draws the prevailing line there (`Stroke::prevailing`) where they reduce
   to one, and reports the part `Unmapped` where they do not.
   Every other painter, every widget gpui-component draws, fills a part under

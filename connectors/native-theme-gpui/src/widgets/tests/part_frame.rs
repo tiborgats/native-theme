@@ -490,6 +490,84 @@ fn a_side_of_its_own_colour_beside_round_corners_is_drawn_on_its_edge(cx: &mut T
     assert_eq!(blue, (bottom - line, bottom), "the bottom's, on its edge");
 }
 
+/// The device rows, from the box's top, of each line painted in `colour` by
+/// gpui's border, and the widths of the border.
+fn bordered_rows(cx: &mut VisualTestContext, colour: Color) -> Vec<([f32; 2], [f32; 4])> {
+    let b = bounds(cx, "frame");
+    cx.update(|window, _| {
+        let top = b.scale(window.scale_factor()).top().0;
+        scene_quads(window)
+            .iter()
+            .filter(|q| q.border_color == crate::hsla(colour) && q.border_widths.top.0 > 0.0)
+            .map(|q| {
+                let shown = q.bounds.intersect(&q.content_mask.bounds);
+                let w = q.border_widths;
+                (
+                    [shown.top().0 - top, shown.bottom().0 - top],
+                    [w.top, w.right, w.bottom, w.left].map(|width| width.0),
+                )
+            })
+            .collect()
+    })
+}
+
+/// Beside a round corner a bottom side twice as thick in a colour of its
+/// own, WinUI's focused field's (L28), keeps both: the `RED` line ends where
+/// the `BLUE` one begins, 2 wide on the box's lower edge, at each scale on
+/// whole device pixels; beside a continuous corner too, where each is a
+/// path. Without its own width the prevailing line alone was drawn, 1 wide
+/// and `RED` on all four sides.
+#[gpui::test]
+fn a_side_of_its_own_width_beside_round_corners_keeps_it(cx: &mut TestAppContext) {
+    let part = rounded_with_one_odd_side(2, 2.0, Paint::Solid(BLUE));
+    let round = part.clone();
+    let cx = frame_window(cx, move || {
+        PartFrame::new(&round, "test.part").expect("maps")
+    });
+    for (scale, thin, thick, high) in [
+        (1.0, 1.0, 2.0, 40.0),
+        (1.25, 1.0, 2.0, 50.0),
+        (1.5, 1.0, 3.0, 60.0),
+        (2.0, 2.0, 4.0, 80.0),
+    ] {
+        cx.simulate_scale_factor_change(scale);
+        repaint(cx);
+        let widths = [thin, thin, thick, thin];
+        let red = bordered_rows(cx, RED);
+        assert!(
+            red.iter()
+                .any(|(rows, own)| rows[1] == high - thick && *own == widths),
+            "x {scale}: the three sides' line {red:?}"
+        );
+        let blue = bordered_rows(cx, BLUE);
+        assert!(
+            !blue.is_empty()
+                && blue
+                    .iter()
+                    .all(|(rows, own)| *rows == [high - thick, high] && *own == widths),
+            "x {scale}: the bottom's {blue:?}"
+        );
+    }
+
+    let mut curved = part;
+    curved.corners.curve = native_theme::CornerCurve::Continuous;
+    let mut app = cx.cx.clone();
+    let cx = frame_window(&mut app, move || {
+        PartFrame::new(&curved, "test.part").expect("maps")
+    });
+    crate::widgets::frame::take_paths();
+    repaint(cx);
+    let paths = crate::widgets::frame::take_paths();
+    let of = |colour: Color, stroked: bool| {
+        paths
+            .iter()
+            .filter(|(_, width, c)| width.is_some() == stroked && *c == crate::hsla(colour))
+            .count()
+    };
+    assert_eq!((of(RED, true), of(BLUE, false)), (1, 1), "{paths:?}");
+    assert_eq!(of(BLUE, true), 0, "the bottom's is no stroke of 1");
+}
+
 /// A part filled as `paint`, 8 round, its corners on `curve`.
 fn painted(paint: Paint, curve: native_theme::CornerCurve) -> PartStyle {
     let mut part = filled(WHITE);
