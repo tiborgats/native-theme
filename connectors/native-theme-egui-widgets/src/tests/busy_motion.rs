@@ -197,11 +197,12 @@ fn a_bar_between_two_segments_sleeps_until_the_next() -> TestResult {
 #[test]
 fn the_fill_stands_still_as_the_stripes_do() -> TestResult {
     let ignores = format!("{SLIDE}indeterminate_ignores_motion = true\n");
+    let heeds = format!("{SLIDE}indeterminate_ignores_motion = false\n");
     let no_time = "indeterminate_period_ms = 0\nbusy_motion = \"grow_shrink\"\n";
     for (motion, preference, moves) in [
-        (SLIDE, MotionPreference::Full, true),
-        (SLIDE, MotionPreference::Reduced, false),
-        (SLIDE, MotionPreference::None, false),
+        (heeds.as_str(), MotionPreference::Full, true),
+        (heeds.as_str(), MotionPreference::Reduced, false),
+        (heeds.as_str(), MotionPreference::None, false),
         (ignores.as_str(), MotionPreference::Reduced, true),
         (ignores.as_str(), MotionPreference::None, true),
         (no_time, MotionPreference::Full, false),

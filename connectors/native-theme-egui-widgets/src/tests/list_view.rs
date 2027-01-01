@@ -596,7 +596,12 @@ fn a_hovered_row_cut_by_the_view_is_outlined_as_the_whole_row() -> TestResult {
             wrong.push(format!("{at:?}: {got:?}, not {want:?}"));
         }
     }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(
+        wrong.is_empty(),
+        "{} wrong, the row {row:?}, cut {now:?}: {:?}",
+        wrong.len(),
+        wrong.first().zip(wrong.last())
+    );
     let x = row.center().x;
     let inner = whole.at(black, egui::pos2(x, row.center().y));
     let lined = |edge: f32| {

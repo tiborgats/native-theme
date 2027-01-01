@@ -3496,13 +3496,31 @@ fn grown(r: &ResolvedTheme, stated: f32, line: f32, padding: f32, rule: f32) -> 
     stated.max(line.ceil() + padding + rule)
 }
 
+/// The height a line of text lettered `label` takes in the table's scope `ui`: the theme's
+/// `line_height` where stated, else its line box as egui lays a galley, in whole pixels, and no
+/// lower than its font's own row. egui_extras lays a row lower than its contents as high as its
+/// rectangle, and the next one below the contents, with the ground between the two (adwaita's
+/// 17.73, its galley 18).
+fn laid_line(ui: &egui::Ui, r: &ResolvedTheme, label: &TextStyle) -> f32 {
+    use egui::emath::GuiRounding as _;
+    let line = line_box(r, label);
+    if label.stated.contains(TextStated::LINE_HEIGHT) || !line.is_finite() {
+        return line;
+    }
+    let font = egui::FontSelection::Default.resolve(ui.style());
+    let row = ui.fonts_mut(|f| f.row_height(&font));
+    line.max(row)
+        .round_to_pixels(ui.pixels_per_point())
+        .round_ui()
+}
+
 /// The inner height of a row of `part` lettered `label`, under it a line `rule` wide, in the
 /// table's scope `ui`: the part's stated least height grown to hold its line ([`grown`]), less
-/// the cell margin above and below and the line; else the label's line box with the part's
-/// padding (the margin's where unstated), less the margin, the line below it (kde-breeze's
-/// header: 6 + 18 + 5, its line 1, kde.md B22); egui's own row, `interact_size.y`,
-/// where that is not finite. With it, how much it falls short of 0, which the row is taller than
-/// stated by (0 where it does not).
+/// the cell margin above and below and the line; else the label's line as egui lays it
+/// ([`laid_line`]) with the part's padding (the margin's where unstated), less the margin, the
+/// line below it (kde-breeze's header: 6 + 18 + 5, its line 1, kde.md B22); egui's own row,
+/// `interact_size.y`, where that is not finite. With it, how much it falls short of 0, which the
+/// row is taller than stated by (0 where it does not).
 fn inner_height(
     ui: &egui::Ui,
     r: &ResolvedTheme,
@@ -3517,7 +3535,7 @@ fn inner_height(
     let padding = pt.unwrap_or(top) + pb.unwrap_or(bottom);
     let height = match part.min_size[1] {
         Some(stated) => grown(r, stated, line, padding, rule) - top - bottom - rule,
-        None => line + padding - top - bottom,
+        None => laid_line(ui, r, label) + padding - top - bottom,
     };
     match scope::length(height) {
         Some(inner) => (inner, (inner - height).max(0.0)),

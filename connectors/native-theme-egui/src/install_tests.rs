@@ -4428,6 +4428,11 @@ mod t13_accessibility {
     /// padding above and below, at least 20 (kde-more.md K824; `style::roles::check_row`), the
     /// `Role::ComboBox` cells' `combo_height` and the `Role::ComboBoxList` cells'
     /// `interact_size.y`, which count a list's rows of Body text (`style::roles::list_row`), the
+    /// `Role::Input` cells' vertical `button_padding`, at least half of what the text's line
+    /// leaves of the field's least height, and their `interact_size.y`, at least a spaced line
+    /// and that padding (`style::roles::field_height`), the `Role::Slider` cells' vertical
+    /// `button_padding`, which gives the box of the slider's number the push button's least
+    /// height round its text (`style::roles::slider`), the
     /// width of the lines under composed text, which is the field's text's underline
     /// (`style::base::compose_lines`), a tooltip's greatest width, which adwaita states in digits
     /// of its text, the caret's width, which adwaita counts from the line's height
@@ -4448,13 +4453,15 @@ mod t13_accessibility {
                     location,
                     Location::Cell(_, Role::Menu | Role::List | Role::Expander | Role::Tab, _)
                 );
+                // the padding fills a least height the theme states round the text's own line
+                let is_field = matches!(location, Location::Cell(_, Role::Input | Role::Slider, _));
                 let is_frame = matches!(location, Location::Frame(..));
                 let is_list_rows = match location {
                     Location::Cell(_, Role::ComboBox, _) => path == "spacing.combo_height",
                     Location::Cell(_, Role::ComboBoxList, _) => path == "spacing.interact_size.y",
                     Location::Cell(
                         _,
-                        Role::Tab | Role::Expander | Role::Checkbox | Role::Radio,
+                        Role::Tab | Role::Expander | Role::Checkbox | Role::Radio | Role::Input,
                         _,
                     ) => path == "spacing.interact_size.y",
                     _ => false,
@@ -4475,7 +4482,7 @@ mod t13_accessibility {
                             || (is_slider
                                 && path.starts_with("visuals.widgets.")
                                 && path.ends_with(".expansion"))
-                            || (is_row && path == "spacing.button_padding.y"));
+                            || ((is_row || is_field) && path == "spacing.button_padding.y"));
                 assert!(allowed, "{key} {location:?}: scaling moved `{path}`");
             }
         }
@@ -5892,10 +5899,8 @@ fn e6_a_resting_field_keeps_the_platform_padding_either_way() -> TestResult {
 /// `StyleProvider<TextEditStyle>`); an unstated `text_area` side is `input_margin`'s; and the
 /// mean of a stated pair of `input_margin`'s sides is the cell's component, spec §5's pair rule
 /// (`convert::button_padding_outside`), each narrowed to a whole point as egui narrows a margin
-/// (`Margin::from(f32)`, `epaint-0.37.0/src/margin.rs`): the half-point stroke width of
-/// macos-monterey's and macos-tahoe's input field beside their stated sides leaves the
-/// component on a half point, and windows-11's top and bottom, 6 / 7 with the stroke, leave
-/// their mean there. Two cells differ from the accessor: where the theme's lines differ from side
+/// (`Margin::from(f32)`, `epaint-0.37.0/src/margin.rs`): windows-11's top and bottom, 6 / 7
+/// with the stroke, leave their mean on a half point. Two cells differ from the accessor: where the theme's lines differ from side
 /// to side (macos-monterey's dark field) the accessor has each side's own and the cell none; and
 /// the cell's vertical padding is the larger where the theme's is less than half of what the text
 /// leaves of the least height, by which [`crate::input_frame`] raises the accessor's.

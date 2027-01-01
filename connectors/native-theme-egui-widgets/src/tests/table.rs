@@ -606,6 +606,77 @@ fn the_rows_and_the_header_are_the_stated_heights() -> TestResult {
     Ok(())
 }
 
+/// Rows lettered in the theme's own line stand edge to edge at 1, 1.25 and 2, and a stated height
+/// is kept (windows-11's 40). Were a row as high as adwaita's line box alone, 17.73, its galley,
+/// 18 high, would run over it and the next row would start 0.27 below its edge.
+#[test]
+fn the_rows_stand_edge_to_edge_at_every_scale() -> TestResult {
+    let mut lines = 0;
+    for preset in [
+        Preset::Adwaita,
+        Preset::Windows11,
+        Preset::KdeBreeze,
+        Preset::Material3,
+    ] {
+        let theme = NtTheme::preset(preset);
+        let r = light(&theme);
+        let label = r.list.item_label(q(S::NONE, false));
+        let line = if label
+            .stated
+            .contains(native_theme_egui::native_theme::TextStated::LINE_HEIGHT)
+        {
+            label.line_height
+        } else {
+            label.size_px * r.typography.line_height_multiplier
+        };
+        lines += usize::from(line.fract() != 0.0);
+        let stated = r.list.row(q(S::NONE, false)).min_size[1];
+        for ppp in [1.0, 1.25, 2.0] {
+            let ctx = installed(&theme);
+            ctx.set_pixels_per_point(ppp);
+            let mut rows: Vec<egui::Rect> = Vec::new();
+            let mut rule = 0.0;
+            for _ in 0..3 {
+                rows.clear();
+                let _ = pass(&ctx, idle(), |ui| {
+                    Table::new(ui).show(|builder, look| {
+                        builder.column(Column::exact(80.0)).body(|mut body| {
+                            rule = body.ui_mut().visuals().table.row_stroke.width;
+                            let drawn = look.body(&mut body);
+                            body.rows(look.row_height(), 4, |row| {
+                                let response = drawn.row(row, false, |row| {
+                                    row.col(|ui| {
+                                        let words = egui::RichText::new("row");
+                                        ui.label(words.line_height(Some(line)));
+                                    });
+                                });
+                                rows.push(response.rect);
+                            });
+                        });
+                    });
+                });
+            }
+            assert_eq!(rows.len(), 4, "{preset:?} at {ppp}");
+            for pair in rows.windows(2) {
+                let (bottom, top) = (pair[0].bottom(), pair[1].top());
+                assert!(
+                    (top - bottom - rule).abs() < 1e-3,
+                    "{preset:?} at {ppp}: a row ends at {bottom}, the next begins at {top}, the line {rule}"
+                );
+                if let Some(stated) = stated {
+                    let high = top - pair[0].top();
+                    assert!(
+                        (high - stated).abs() < 1e-3,
+                        "{preset:?} at {ppp}: {high}, stated {stated}"
+                    );
+                }
+            }
+        }
+    }
+    assert!(lines > 0, "the case this covers: a line of no whole height");
+    Ok(())
+}
+
 /// A header the theme states neither a height nor a padding for is a row, as in 0.8.2: windows-11
 /// states a row's 40 alone, and the title's cell is as high as a row's.
 #[test]

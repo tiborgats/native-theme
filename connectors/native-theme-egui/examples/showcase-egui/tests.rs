@@ -16099,9 +16099,9 @@ fn at_a_fractional_scale_the_flares_sit_on_the_tabs_pixel_grid() -> Result<(), S
 }
 
 /// The lines a theme states at the tabs are drawn: `tab.separator`'s between the first two tabs of
-/// each of the three bars, one each, and `tab.bar`'s lower one along the Basic page's bar, which
-/// stands alone in a layout windows-11 does not state, beside the selected tab and its flare and
-/// not under them. Without the calls no rectangle has either colour there.
+/// each of the three bars, one each, and `tab.bar`'s lower one along each, in the last row of its
+/// tabs, laid in no way windows-11 states, beside the selected tab and its flare and not under
+/// them (windows-rows.md W-89). Without the calls no rectangle has either colour there.
 #[test]
 fn the_tab_bars_draw_the_themes_lines() -> Result<(), String> {
     const BETWEEN: egui::Color32 = egui::Color32::from_rgb(255, 0, 254);
@@ -16149,25 +16149,29 @@ fn the_tab_bars_draw_the_themes_lines() -> Result<(), String> {
             near(line.width(), 1.0) && near(line.height(), 16.0),
             "{line:?}"
         );
+        let bar = element_rect(&harness, bar_id)?;
+        let one = selected_tab_box(&harness, one_id)?;
+        let under: Vec<_> = filled(UNDER)
+            .into_iter()
+            .filter(|line| bar.expand(1.0).contains_rect(*line))
+            .collect();
+        // from the flare's foot, its radius of 4 less the outline of 1 out of the tab's box (W-89)
+        let open = one.x_range().expand(3.0);
+        assert!(
+            under.iter().any(|line| near(line.left(), open.max)),
+            "{bar_id}: {under:?} in {bar:?} beside {one:?}"
+        );
+        // the tabs' last row, on the pixels their bottom edge is rounded to
+        let last = two.bottom().round();
+        assert!(
+            under.iter().all(|line| {
+                (line.right() <= open.min + 1e-3 || line.left() >= open.max - 1e-3)
+                    && near(line.top(), last - 1.0)
+                    && near(line.bottom(), last)
+            }),
+            "{bar_id}: {under:?} under {one:?}, or not in the last row of {two:?}"
+        );
     }
-    let bar = element_rect(&harness, "basic.tabs.bar")?;
-    let one = selected_tab_box(&harness, "basic.tabs.one")?;
-    let under: Vec<_> = filled(UNDER)
-        .into_iter()
-        .filter(|line| bar.expand(1.0).contains_rect(*line))
-        .collect();
-    // from the flare's foot, its radius of 4 less the outline of 1 out of the tab's box (W-89)
-    let open = one.x_range().expand(3.0);
-    assert!(
-        under.iter().any(|line| near(line.left(), open.max)),
-        "{under:?} in {bar:?} beside {one:?}"
-    );
-    assert!(
-        under
-            .iter()
-            .all(|line| { line.right() <= open.min + 1e-3 || line.left() >= open.max - 1e-3 }),
-        "{under:?} under {one:?}"
-    );
     Ok(())
 }
 
@@ -21621,7 +21625,8 @@ fn the_text_pages_link_inside_a_text_is_no_tab_stop() -> Result<(), String> {
 }
 
 /// A theme that states the tab bar's stroke but no `tab.layout`: the rule under the page tabs is
-/// the stroke's bottom side, in the rule's own row, as the theme states it.
+/// the stroke's bottom side, in the last row of the tabs (windows-rows.md W-89), and the page
+/// begins right under it.
 #[test]
 fn a_stated_bar_stroke_with_no_layout_is_the_rule() -> Result<(), String> {
     on_big_stack(stated_bar_stroke_with_no_layout)
@@ -21649,12 +21654,19 @@ fn stated_bar_stroke_with_no_layout() -> Result<(), String> {
         (rule.height() - line.width).abs() < 0.01,
         "the rule as thick as the line: {rule:?}"
     );
+    let bar = place_of(&harness, "chrome.page_tabs");
+    let tab = place_of(&harness, "chrome.page_tabs.buttons");
+    assert!(
+        near(rule.bottom(), bar.bottom()) && near(rule.bottom(), tab.bottom()),
+        "the rule in the last row of {tab:?} in {bar:?}: {rule:?}"
+    );
+    // painted on the pixels the bar's box is rounded to
+    let row = egui::emath::GuiRounding::round_to_pixels(rule, harness.ctx.pixels_per_point());
     let drawn = flat_shapes(&harness).iter().any(|s| {
         matches!(s, egui::Shape::Rect(drawn)
-            if drawn.fill == line.color && rule.expand(1e-3).contains_rect(drawn.rect)
-                && drawn.rect.width() > 0.0)
+            if drawn.fill == line.color && near_rect(drawn.rect, row))
     });
-    assert!(drawn, "the line drawn in {:?} in {rule:?}", line.color);
+    assert!(drawn, "the line drawn in {:?} in {row:?}", line.color);
     Ok(())
 }
 

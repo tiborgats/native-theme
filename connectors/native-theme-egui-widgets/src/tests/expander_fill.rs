@@ -4,13 +4,23 @@ use super::*;
 
 use native_theme_egui::native_theme::WidgetState as S;
 
-/// The fill painted over an expander's header, as large as it, in the last of the passes fed
-/// `inputs`; `None` where no rectangle but a transparent one is.
+/// The first of [`header_fills`]; `None` where there is none.
 fn header_fill(
     theme: &NtTheme,
     enabled: bool,
     inputs: impl Fn(egui::Pos2) -> Vec<egui::RawInput>,
 ) -> Option<egui::Color32> {
+    header_fills(theme, enabled, inputs).first().copied()
+}
+
+/// The fills painted over a closed expander's header, each as large as it and not transparent, in
+/// their order, in the last of the passes fed `inputs`: its card's, where that has one, and its
+/// own.
+fn header_fills(
+    theme: &NtTheme,
+    enabled: bool,
+    inputs: impl Fn(egui::Pos2) -> Vec<egui::RawInput>,
+) -> Vec<egui::Color32> {
     let ctx = installed_still(theme);
     let show = |ui: &mut egui::Ui| {
         Expander::new("Details")
@@ -24,8 +34,9 @@ fn header_fill(
     }
     rects(&out)
         .iter()
-        .find(|b| b.rect == header.rect && b.fill != egui::Color32::TRANSPARENT)
+        .filter(|b| b.rect == header.rect && b.fill != egui::Color32::TRANSPARENT)
         .map(|b| b.fill)
+        .collect()
 }
 
 /// Where a theme fills the resting header its fill lies under the title at rest, hovered,
@@ -66,20 +77,25 @@ fn the_headers_fill_is_drawn_at_rest_and_in_every_state() -> TestResult {
 }
 
 /// A theme that fills no resting header draws none there: kde-breeze's, and adwaita's row on its
-/// card, whose hovered fill stays the one its rule states.
+/// card, the card's own fill alone, whose hovered fill stays the one its rule states.
 #[test]
 fn a_header_without_a_fill_has_none_at_rest() -> TestResult {
-    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
-        let rest = header_fill(&NtTheme::preset(preset), true, |_| vec![idle()]);
-        assert_eq!(rest, None, "{preset:?}");
-    }
+    let kde = NtTheme::preset(Preset::KdeBreeze);
+    assert_eq!(header_fills(&kde, true, |_| vec![idle()]), vec![]);
     let theme = NtTheme::preset(Preset::Adwaita);
+    let container = light(&theme).expander.container(S::NONE);
+    let card = native_theme_egui::fill_of(&container, "expander.container(NONE).fill")
+        .ok()
+        .flatten()
+        .ok_or("adwaita states no card fill")?;
+    let rest = header_fills(&theme, true, |_| vec![idle()]);
+    assert_eq!(rest, vec![card], "adwaita");
     let part = light(&theme).expander.header(S::HOVER);
     let want = native_theme_egui::fill_of(&part, "expander.header(HOVER).fill")
         .ok()
         .flatten()
         .ok_or("adwaita states no hovered fill")?;
-    let hover = header_fill(&theme, true, |p| vec![moved(p), moved(p)]);
-    assert_eq!(hover, Some(want));
+    let hover = header_fills(&theme, true, |p| vec![moved(p), moved(p)]);
+    assert_eq!(hover, vec![card, want]);
     Ok(())
 }
