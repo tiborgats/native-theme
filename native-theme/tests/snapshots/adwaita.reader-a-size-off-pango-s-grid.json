@@ -736,7 +736,7 @@
     "icon_text_gap": 6.0,
     "disabled_opacity": 0.5,
     "even_label_box": null,
-    "interaction": null,
+    "interaction": "gtk_button",
     "body": {
       "exclusive": [
         [
