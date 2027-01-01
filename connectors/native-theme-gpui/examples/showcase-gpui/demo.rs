@@ -94,7 +94,9 @@ use gpui_component::{
     },
     sheet::Sheet,
     shimmer::ShimmerText,
-    sidebar::{Sidebar, SidebarItem, SidebarMenuItem, SidebarToggleButton},
+    sidebar::{
+        Sidebar, SidebarFooter, SidebarHeader, SidebarItem, SidebarMenuItem, SidebarToggleButton,
+    },
     skeleton::Skeleton,
     slider::{Slider, SliderState},
     speech::{SpeechButton, SpeechIndicator, SpeechState, SpeechWaveform},
@@ -2926,8 +2928,10 @@ pub(crate) struct SidebarSample {
     pub id: &'static str,
     /// Whether it is collapsed to its icon rail.
     pub collapsed: bool,
-    /// The text its header reads.
+    /// The text its `SidebarHeader` reads.
     pub header: &'static str,
+    /// The text its `SidebarFooter` reads, in the rail its first letter.
+    pub footer: &'static str,
     /// Its items, as `(id, label, icon, drawn)`: `drawn` is `icon` as the
     /// chosen icon theme gives it. The first is active.
     pub items: [(&'static str, &'static str, IconName, ChromeIcon); 3],
@@ -2938,8 +2942,9 @@ pub(crate) struct SidebarSample {
     pub height: Rems,
 }
 
-/// A `Sidebar` sample (showcase-layout S5): its header above its items, collapsed to
-/// its icon rail where the sample says so. Its width expanded is
+/// A `Sidebar` sample (showcase-layout S5): its items between its header and its
+/// footer, collapsed to its icon rail where the sample says so; the texts of the
+/// two are tagged `{id}-header` and `{id}-footer`. Its width expanded is
 /// `geometry::sidebar`'s, where the theme states one, else upstream's
 /// default, and collapsed upstream's fixed rail (sidebar/mod.rs,
 /// `DEFAULT_WIDTH` and `COLLAPSED_WIDTH`).
@@ -2948,6 +2953,7 @@ pub(crate) fn sidebar(ui: &Entity<InfoRegistry>, cx: &App, sample: SidebarSample
         id,
         collapsed,
         header,
+        footer,
         items,
         set,
         height,
@@ -2969,11 +2975,28 @@ pub(crate) fn sidebar(ui: &Entity<InfoRegistry>, cx: &App, sample: SidebarSample
     // Plain text, not a Label: `Label::render` sets `foreground` on its own
     // element (label.rs:244), which would hide the sidebar_foreground the
     // Sidebar gives its content.
-    let mut sidebar_info = info::layout::sidebar(cx.theme(), collapsed, header);
+    let mut sidebar_info = info::layout::sidebar(cx.theme(), collapsed, header, footer);
+    let end = |text: &'static str| div().min_w_0().truncate().child(text);
+    let shown_footer = if collapsed {
+        footer.get(..1).unwrap_or(footer)
+    } else {
+        footer
+    };
     native_info(
         Sidebar::new(id)
             .collapsed(collapsed)
-            .header(div().min_w_0().truncate().child(header))
+            // In the rail the header is without its own side padding, which
+            // would leave its text a third of the width; a SidebarFooter's
+            // cannot be taken away, so there it reads an initial.
+            .header(
+                SidebarHeader::new()
+                    .when(collapsed, |slot| slot.px_0())
+                    .child(end(header).debug_selector(move || format!("{id}-header"))),
+            )
+            .footer(
+                SidebarFooter::new()
+                    .child(end(shown_footer).debug_selector(move || format!("{id}-footer"))),
+            )
             .children(items),
         cx,
         native_theme_gpui::geometry::sidebar,

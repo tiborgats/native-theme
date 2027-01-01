@@ -7785,6 +7785,45 @@ fn the_sidebar_samples_icons_fit_their_items(cx: &mut TestAppContext) {
     }
 }
 
+/// The Layout page's Sidebar samples have a `SidebarHeader` above their
+/// items and a `SidebarFooter` below them, expanded and in the rail, and
+/// every item has its room between the two.
+#[gpui::test]
+fn the_sidebar_samples_have_a_header_and_a_footer(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Layout);
+    let [first, _, last] = LAYOUT_SIDEBAR_ITEMS;
+    for (sample, header, footer, first, last) in [
+        (
+            LAYOUT_SIDEBAR_EXPANDED,
+            "layout-sidebar-expanded-header",
+            "layout-sidebar-expanded-footer",
+            first.2,
+            last.2,
+        ),
+        (
+            LAYOUT_SIDEBAR_COLLAPSED,
+            "layout-sidebar-collapsed-header",
+            "layout-sidebar-collapsed-footer",
+            first.3,
+            last.3,
+        ),
+    ] {
+        let sample = bounds_of(&mut cx, sample);
+        let (header, footer) = (bounds_of(&mut cx, header), bounds_of(&mut cx, footer));
+        let (first, last) = (bounds_of(&mut cx, first), bounds_of(&mut cx, last));
+        assert!(
+            sample.top() < header.top()
+                && header.bottom() <= first.top()
+                && last.bottom() <= footer.top()
+                && footer.bottom() < sample.bottom()
+                && footer.right() <= sample.right(),
+            "in {sample:?} the header is at {header:?}, the items from {first:?} to {last:?}, the footer at {footer:?}"
+        );
+    }
+}
+
 /// A Layout page Sidebar item drawn without its icon, then with it, then
 /// without again, under presets of different text sizes, is laid out and
 /// drawn each time: GPUI Fast 0.1.7 reclaimed the row's earlier nodes with

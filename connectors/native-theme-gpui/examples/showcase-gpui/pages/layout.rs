@@ -76,11 +76,21 @@ const SPACING_BUTTONS: [(&str, &str); 3] = [
 /// The Sidebar samples' header text.
 const SIDEBAR_HEADER: &str = "Workspace";
 
-/// The Sidebar samples' height. A Sidebar lays its items out as a list,
-/// which takes the height it is given (sidebar/mod.rs, `RenderOnce for
-/// Sidebar`), so a sample needs one. The model states none, so this is the
-/// showcase's own: room for the header and the three items, in rems, so it
-/// grows with the text as the rows do (`h_7`, sidebar/menu.rs:1001).
+/// The Sidebar samples' footer text, a user's name.
+const SIDEBAR_FOOTER: &str = "Dana";
+
+/// The height of gpui-component's Sidebar samples, [`SIDEBAR_HEIGHT`] with
+/// room for a footer and for the padding a `SidebarHeader` and a
+/// `SidebarFooter` take round their text (`p_2`, sidebar/header.rs and
+/// sidebar/footer.rs), the showcase's own as well.
+const SIDEBAR_FOOTED_HEIGHT: Rems = rems(16.);
+
+/// The height of the connector's own Sidebar sample. A Sidebar lays its
+/// items out as a list, which takes the height it is given (sidebar/mod.rs,
+/// `RenderOnce for Sidebar`), so a sample needs one. The model states none,
+/// so this is the showcase's own: room for the header and the three items,
+/// in rems, so it grows with the text as the rows do (`h_7`,
+/// sidebar/menu.rs:1001).
 const SIDEBAR_HEIGHT: Rems = rems(12.);
 
 /// How wide the connector's Sidebar sample is where the theme states no
@@ -445,6 +455,7 @@ impl Showcase {
                                     id,
                                     collapsed,
                                     header: SIDEBAR_HEADER,
+                                    footer: SIDEBAR_FOOTER,
                                     items: LAYOUT_SIDEBAR_ITEMS.map(
                                         |(label, icon, first, second)| {
                                             let item = if id == LAYOUT_SIDEBAR_EXPANDED {
@@ -456,7 +467,7 @@ impl Showcase {
                                         },
                                     ),
                                     set: self.icon_set_label().into(),
-                                    height: SIDEBAR_HEIGHT,
+                                    height: SIDEBAR_FOOTED_HEIGHT,
                                 },
                             )
                         }),

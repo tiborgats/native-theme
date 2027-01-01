@@ -2770,8 +2770,9 @@ pub fn grid_layout(t: &Theme) -> WidgetInfo {
 }
 
 /// One of the Layout page's `Sidebar` samples (showcase-layout S5), `collapsed` to its
-/// icon rail or expanded, its header reading `header`.
-pub fn sidebar(t: &Theme, collapsed: bool, header: &str) -> WidgetInfo {
+/// icon rail or expanded, its header reading `header` and its footer
+/// `footer`.
+pub fn sidebar(t: &Theme, collapsed: bool, header: &str, footer: &str) -> WidgetInfo {
     let info = WidgetInfo::new("Sidebar")
         .variant(if collapsed { "collapsed" } else { "expanded" })
         .color(claim(
@@ -2792,6 +2793,22 @@ pub fn sidebar(t: &Theme, collapsed: bool, header: &str) -> WidgetInfo {
             t.sidebar_border,
             "gpui-component/sidebar/mod.rs:459",
         ))
+        .color(claim(
+            "header and footer, hover bg",
+            "sidebar_accent",
+            t.sidebar_accent,
+            "gpui-component/sidebar/header.rs:94",
+        ))
+        .color(claim(
+            "header and footer, hover text",
+            "sidebar_accent_foreground",
+            t.sidebar_accent_foreground,
+            "gpui-component/sidebar/header.rs:95",
+        ))
+        .config(
+            "header and footer, border-radius",
+            format!("radius: {}px", t.radius.as_f32()),
+        )
         .not_themeable(
             "width",
             "collapsed, its fixed icon rail (sidebar/mod.rs, COLLAPSED_WIDTH); expanded, its default width (sidebar/mod.rs, DEFAULT_WIDTH) where geometry::sidebar sets none. sidebar.container(NONE).min_size[0] is read nowhere",
@@ -2807,10 +2824,14 @@ pub fn sidebar(t: &Theme, collapsed: bool, header: &str) -> WidgetInfo {
         .instance(
             "header",
             if collapsed {
-                format!("{header}, as plain text truncated with an ellipsis to the rail's width: upstream draws the header in the rail too, padded pt_2 and px_2 (sidebar/mod.rs, RenderOnce for Sidebar)")
+                format!("{header}, a SidebarHeader, its text truncated with an ellipsis to the rail's width: upstream draws the header in the rail too, padded pt_2 and px_2 (sidebar/mod.rs, RenderOnce for Sidebar), and the showcase drops the SidebarHeader's own side padding there")
             } else {
-                format!("{header}, as plain text in the slot upstream pads with pt_3 and px_3 (sidebar/mod.rs, RenderOnce for Sidebar)")
+                format!("{header}, a SidebarHeader, padded p_2, in the slot upstream pads with pt_3 and px_3 (sidebar/header.rs; sidebar/mod.rs, RenderOnce for Sidebar)")
             },
+        )
+        .instance(
+            "footer",
+            format!("{footer}, in the rail its first letter, a SidebarFooter, whose p_2 no caller can change, below the items, in the slot upstream pads with pb_3 and px_3, or with pt_2 and px_2 as well in the rail (sidebar/footer.rs; sidebar/mod.rs, RenderOnce for Sidebar)"),
         )
         .instance(
             "height",
