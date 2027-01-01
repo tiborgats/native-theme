@@ -229,8 +229,10 @@ pub enum ButtonInteraction {
     /// * **The pointer**: a left press gives the control the focus, whose ring
     ///   does not show, and acts at the release over the control.
     /// * **A group of radio buttons** (`RadioButtons`) is one Tab stop, at the
-    ///   chosen one. The arrows move the focus and choose, with Ctrl they move
-    ///   the focus alone; at either end they do not go round.
+    ///   chosen one. Down and Up move the focus to the next and the previous
+    ///   button, Right and Left to the one that lies there, none in a single
+    ///   column, and choose it; with Ctrl they move the focus alone. At either
+    ///   end they do not go round.
     /// * **Radio buttons by themselves** (`RadioButton`s of one `GroupName` or
     ///   one parent, outside such a group): the four arrows move the focus
     ///   among them, round the ends, and choose nothing.
