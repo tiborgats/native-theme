@@ -18,6 +18,7 @@ mod mesh;
 mod motion;
 mod passes;
 mod ring;
+mod spot;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -41,6 +42,7 @@ use motion::mix;
 pub(crate) use motion::{Fade, Motion};
 pub(crate) use passes::Passes;
 use ring::{Ring, device_mask};
+pub(crate) use spot::{Place, Spot};
 
 use crate::{Mapped, StrokeSides, Unmapped};
 
