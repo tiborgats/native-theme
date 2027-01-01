@@ -67,9 +67,6 @@ struct Part {
     covers: Option<Ground>,
     /// The part a label or a mark stands on.
     on: Option<Body>,
-    /// Whether the widget paints a shadow in the part's colour too, in many
-    /// shares of it ([`a_disabled_expanders_shadow_is_dimmed`]).
-    shaded: bool,
 }
 
 /// The part a label stands on: its fill, and the fills of the widget's own
@@ -90,7 +87,6 @@ const fn part(name: &'static str, kind: Kind, look: Look) -> Part {
         dim: |r| Some(r.colors.disabled_opacity),
         covers: None,
         on: None,
-        shaded: false,
     }
 }
 
@@ -117,13 +113,6 @@ impl Part {
     const fn on(self, fill: Look, under: &'static [Look]) -> Self {
         Self {
             on: Some(Body { fill, under }),
-            ..self
-        }
-    }
-
-    const fn shaded(self) -> Self {
-        Self {
-            shaded: true,
             ..self
         }
     }
@@ -186,10 +175,6 @@ impl Part {
             for colour in std::iter::once(off).chain(wrong) {
                 *colour = laid_over(ground, *colour);
             }
-        }
-        // Some share of the shadow may equal either.
-        if self.shaded {
-            colours.wrong.clear();
         }
         Some(colours)
     }
@@ -300,6 +285,13 @@ fn unruled(
     }
 }
 
+/// Whether the theme states a destructive button another look than the
+/// standard one's (adwaita, GN-38).
+fn destructive_ruled(r: &ResolvedTheme) -> bool {
+    let (own, standard) = (ButtonQuery::destructive(), ButtonQuery::default());
+    r.button.body(own) != r.button.body(standard) || r.button.label(own) != r.button.label(standard)
+}
+
 /// A square of a colour of its own, no theme's.
 fn picture() -> AnyElement {
     div()
@@ -353,11 +345,17 @@ const PLAIN_BODY: Look = |r, s| fill_at(r.button.body(s));
 const PRIMARY_BODY: Look = |r, s| fill_at(r.button.body(ButtonQuery::primary().state(s)));
 const DESTRUCTIVE_BODY: Look = |r, s| {
     let body = |s| fill_at(r.button.body(ButtonQuery::destructive().state(s)));
-    unruled(s, body, r.colors.error.fill)
+    match destructive_ruled(r) {
+        true => body(s),
+        false => unruled(s, body, r.colors.error.fill),
+    }
 };
 const DESTRUCTIVE_LABEL: Look = |r, s| {
     let label = |s| text_at(r.button.label(ButtonQuery::destructive().state(s)));
-    unruled(s, label, r.colors.error.foreground)
+    match destructive_ruled(r) {
+        true => label(s),
+        false => unruled(s, label, r.colors.error.foreground),
+    }
 };
 const FLAT_BODY: Look = |r, s| fill_at(r.button.body(ButtonQuery::flat().state(s)));
 const FIELD: Look = |r, s| fill_at(r.input.field(s));
@@ -421,9 +419,11 @@ fn drop_down(off: bool, chosen: bool, window: &mut Window, cx: &mut App) -> AnyE
         .into_any_element()
 }
 
+/// The line between the two that are not chosen is the one seen: adwaita
+/// states none beside the chosen one.
 fn segments(off: bool, _: &mut Window, _: &mut App) -> AnyElement {
     SegmentedControl::new("s")
-        .segments(["One", "Two"])
+        .segments(["One", "Two", "Six"])
         .selected(0)
         .disabled(off)
         .into_any_element()
@@ -660,8 +660,10 @@ const CASES: &[Case] = &[
             part("text", Kind::Ink, |r, s| text_at(r.input.text(s)))
                 .on(FIELD, &[])
                 .dim(INPUT),
+            // A row's plus and minus are svgs, which no scene shows.
             part("step arrows", Kind::Ink, |r, s| {
-                icon_at(r.input.step_arrow(s))
+                let row = r.input.step_buttons == Some(native_theme::StepButtons::Row);
+                icon_at(r.input.step_arrow(s)).filter(|_| !row)
             })
             .on(FIELD, &[])
             .dim(INPUT),
@@ -846,8 +848,7 @@ const CASES: &[Case] = &[
             part("line", Kind::Quad, |r, s| {
                 let framed = r.expander.frame_enabled != Some(false);
                 line_at(r.expander.container(s)).filter(|_| framed)
-            })
-            .shaded(),
+            }),
             part("title", Kind::Ink, |r, s| {
                 text_at(r.expander.header_label(s))
             }),
@@ -1290,9 +1291,11 @@ fn a_disabled_widget_keeps_no_undimmed_colour(cx: &mut TestAppContext) {
             // colour alone.
             let own = gpui::rgb(PICTURE).into();
             let cell = |s| text_at(theme.list.item_label(table(s)));
+            let tool = |s| icon_at(theme.toolbar.button_icon(CHECKED | s));
             let theirs = match case.widget {
                 "link" => linked_picture(&theme, NONE).is_none(),
                 "table" => cell(OFF) != cell(NONE),
+                "checked tool button" => tool(OFF) != tool(NONE),
                 _ => false,
             }
             .then_some(own);
@@ -1304,14 +1307,16 @@ fn a_disabled_widget_keeps_no_undimmed_colour(cx: &mut TestAppContext) {
                 .filter_map(|part| Some(part.colours(&theme)?.off))
                 .chain(theirs)
                 .collect();
-            // A shadow, painted in many shares of the line's colour.
-            let shade = case
-                .parts
-                .iter()
-                .filter(|part| part.shaded)
-                .find_map(|part| Some(part.colours(&theme)?.off));
+            // A shadow is painted in many shares of its colour, some of the
+            // dimmed one's the same as some of the enabled one's
+            // (`a_disabled_expanders_shadow_is_dimmed`).
+            let shades = match case.widget {
+                "expander" => shades(&theme.expander.container(NONE)),
+                "scroll bar" => shades(&theme.scrollbar.thumb(upright(NONE))),
+                _ => Vec::new(),
+            };
             for (kind, colour) in off {
-                if shade.is_some_and(|line| same(colour.alpha(line.a), line)) {
+                if kind == Kind::Quad && shades.iter().any(|shade| in_shade(colour, *shade)) {
                     continue;
                 }
                 let kept = on.iter().any(|(k, c)| *k == kind && same(*c, colour));
@@ -1327,7 +1332,18 @@ fn a_disabled_widget_keeps_no_undimmed_colour(cx: &mut TestAppContext) {
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
-/// The shadow of a disabled expander's frame is dimmed with its line: at its
+/// The colours `part` states its shadows in.
+fn shades(part: &PartStyle) -> Vec<Hsla> {
+    let layers = part.shadows.iter().flat_map(|layers| layers.iter());
+    layers.map(|layer| crate::hsla(layer.color)).collect()
+}
+
+/// Whether `colour` is some share of `shade`.
+fn in_shade(colour: Hsla, shade: Hsla) -> bool {
+    same(colour.alpha(shade.a), shade)
+}
+
+/// The shadow of a disabled expander's frame is dimmed with it: at its
 /// densest it is half of the enabled one's.
 #[gpui::test]
 fn a_disabled_expanders_shadow_is_dimmed(cx: &mut TestAppContext) {
@@ -1339,12 +1355,13 @@ fn a_disabled_expanders_shadow_is_dimmed(cx: &mut TestAppContext) {
     };
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
         let r = preset_resolved(Preset::Adwaita, &ctx);
-        let line = line_at(r.expander.container(NONE)).expect("adwaita states the line");
+        let shades = shades(&r.expander.container(NONE));
+        assert!(!shades.is_empty(), "adwaita states the shadow");
         let densest = |off: bool| -> f32 {
-            let line = line.opacity(if off { 0.5 } else { 1.0 });
             let scene = drawn(cx, &r, draw, off).into_iter();
             scene
-                .filter(|(_, c)| same(c.alpha(line.a), line) && !same(*c, line))
+                .filter(|(kind, _)| *kind == Kind::Quad)
+                .filter(|(_, c)| shades.iter().any(|shade| in_shade(*c, *shade)))
                 .map(|(_, c)| c.a)
                 .fold(0.0, f32::max)
         };
@@ -1359,8 +1376,9 @@ fn a_disabled_expanders_shadow_is_dimmed(cx: &mut TestAppContext) {
     }
 }
 
-/// A disabled segment of an enabled control is dimmed, its neighbours, the
-/// track and the lines are not.
+/// A disabled segment of an enabled control is lettered in the colour the
+/// theme states a disabled one (gnome.md E8: at 0.3), its neighbours, the
+/// track and the lines are not dimmed.
 #[gpui::test]
 fn one_disabled_segment_is_dimmed_alone(cx: &mut TestAppContext) {
     let draw: Draw = |off, _, _| {
@@ -1371,7 +1389,9 @@ fn one_disabled_segment_is_dimmed_alone(cx: &mut TestAppContext) {
     };
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
         let r = preset_resolved(Preset::Adwaita, &ctx);
-        let label = text_at(r.segmented_control.label(NONE)).expect("a label's colour");
+        let [label, off] = [NONE, OFF]
+            .map(|state| text_at(r.segmented_control.label(state)).expect("a label's colour"));
+        assert!(!same(off, label), "precondition: a disabled colour");
         let track = fill_at(r.segmented_control.track(NONE)).expect("a track's fill");
         let scene = drawn(cx, &r, draw, true);
         let count = |kind: Kind, want: Hsla| {
@@ -1385,7 +1405,7 @@ fn one_disabled_segment_is_dimmed_alone(cx: &mut TestAppContext) {
             let chosen = text_at(r.segmented_control.label(SELECTED));
             let chosen = chosen.expect("the chosen label's colour");
             assert_eq!(count(Kind::Ink, chosen), 3, "{:?}: One", ctx.scheme);
-            let two = count(Kind::Ink, label.opacity(0.5));
+            let two = count(Kind::Ink, off);
             assert_eq!(two, 3, "{:?}: Two", ctx.scheme);
         }
     }
@@ -2162,8 +2182,12 @@ fn a_disabled_chosen_part_takes_the_disabled_text_where_it_is_read(cx: &mut Test
                 };
                 // The breadcrumb's bar is enabled, and so its arrows, whose
                 // colour kde-breeze's last label has.
-                let arrows = case.widget == "breadcrumb item" && preset == Preset::KdeBreeze;
-                if arrows || !part.undimmed(&r, part.state) {
+                let bar = case.widget == "breadcrumb item";
+                let arrows = bar && preset == Preset::KdeBreeze;
+                // A path whose letters have no stated font (macos) is
+                // gpui-component's own.
+                let stock = crate::label_font_unmapped(&(part.label)(&r, part.state), "").is_some();
+                if arrows || bar && stock || !part.undimmed(&r, part.state) {
                     continue;
                 }
                 let own = part.keeps(&r);
@@ -2200,7 +2224,9 @@ fn a_disabled_chosen_part_takes_the_disabled_text_where_it_is_read(cx: &mut Test
 /// opacity, or where it states neither (material-3, windows-11, macos) by
 /// `colors.disabled_text`, but for a chosen part's label on whose fill that
 /// could hardly be read
-/// (`a_disabled_chosen_part_takes_the_disabled_text_where_it_is_read`).
+/// (`a_disabled_chosen_part_takes_the_disabled_text_where_it_is_read`), and
+/// for windows-11's on the accent in light, white enabled and disabled, where
+/// the fill tells (windows.md X11, `TextOnAccentFillColorDisabled`).
 #[cfg(feature = "gpui-fast")]
 #[gpui::test]
 fn no_disabled_widget_is_lettered_as_the_enabled_one(cx: &mut TestAppContext) {
@@ -2210,12 +2236,20 @@ fn no_disabled_widget_is_lettered_as_the_enabled_one(cx: &mut TestAppContext) {
             let mut r = preset_resolved(preset, &ctx);
             r.typography.line_height_multiplier = 1.5;
             for case in CASES {
-                // Its bar is enabled, and so its arrows: the labels alone,
-                // whose colour kde-breeze's arrows have.
-                let bar = case.widget == "breadcrumb item";
-                if bar && preset == Preset::KdeBreeze {
+                let white = preset == Preset::Windows11
+                    && !r.is_dark()
+                    && ["checked button", "primary button"].contains(&case.widget);
+                if white {
+                    let [on, off] = [NONE, OFF].map(|state| match case.widget {
+                        "primary button" => PRIMARY_BODY(&r, state),
+                        _ => PLAIN_BODY(&r, CHECKED | state),
+                    });
+                    assert_ne!(on, off, "{}: no fill tells it", case.widget);
                     continue;
                 }
+                // Its bar is enabled, and so its arrows, in the labels'
+                // colour: the labels alone, each of three letters.
+                let bar = case.widget == "breadcrumb item";
                 let inks = case.parts.iter().filter(|part| part.kind == Kind::Ink);
                 let inks: Vec<Colours> = inks.filter_map(|part| part.colours(&r)).collect();
                 // What a disabled part of an enabled widget (a page bar's
@@ -2232,7 +2266,10 @@ fn no_disabled_widget_is_lettered_as_the_enabled_one(cx: &mut TestAppContext) {
                     inks.map(|(_, colour)| colour).collect::<Vec<_>>()
                 });
                 let among = |colours: &[Hsla], c: Hsla| colours.iter().any(|x| same(*x, c));
+                let count =
+                    |colours: &[Hsla], c: Hsla| colours.iter().filter(|x| same(**x, c)).count();
                 let labels: Vec<Hsla> = inks.iter().map(|c| c.on).collect();
+                let lettered = |c: Hsla| count(&off, c) + 3 * count(&labels, c) > count(&on, c);
                 // A chosen part keeps its label where the disabled text could
                 // hardly be read; the other labels beside it are told still.
                 let alone = case.widget == "list row";
@@ -2243,7 +2280,7 @@ fn no_disabled_widget_is_lettered_as_the_enabled_one(cx: &mut TestAppContext) {
                 let mut kept: Vec<String> = on
                     .iter()
                     .filter(|on| among(&off, **on) && !among(&dimmed, **on))
-                    .filter(|on| !bar || among(&labels, **on))
+                    .filter(|on| !bar || among(&labels, **on) && lettered(**on))
                     .filter(|on| !on_fill.is_some_and(|label| same(label, **on)))
                     .map(|on| hex(*on))
                     .collect();
@@ -2448,14 +2485,14 @@ fn no_disabled_arrow_is_as_dark_as_an_enabled_one(cx: &mut TestAppContext) {
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
-/// Under a theme that dims by no opacity (windows-11), a label colour a rule
+/// Under a theme that dims by no opacity (material-3), a label colour a rule
 /// states for `DISABLED` with another state is the theme's own and stays; a
 /// colour of another state's rule that leaves `DISABLED` out gives the
 /// resting one again, which is no disabled look, and so does no rule.
 #[test]
 fn a_label_ruled_with_disabled_and_another_state_is_the_themes() {
     use native_theme::{Color, SidebarRule, TextPatch, TextStated, ThemePatch};
-    let mut r = preset_resolved(Preset::Windows11, &ThemeContext::light());
+    let mut r = preset_resolved(Preset::Material3, &ThemeContext::light());
     let own = Color::from_srgb8(0x12, 0x34, 0x56, 0xff);
     let lit = Color::from_srgb8(0x65, 0x43, 0x21, 0xff);
     let label = |r: &ResolvedTheme, state: WidgetState| {

@@ -755,6 +755,10 @@ mod shadows {
         silent: &'static [Preset],
     }
 
+    /// The presets that leave the shadow of a popover, a menu and a dialog
+    /// unstated.
+    const SILENT: &[Preset] = &[Preset::Material3, Preset::Ios13];
+
     const SURFACES: &[Surface] = &[
         Surface {
             name: "menu",
@@ -762,7 +766,7 @@ mod shadows {
             inner: "native-menu-row-0-0",
             layers: POPOVER,
             ink: Ink::Theme,
-            silent: OTHERS,
+            silent: SILENT,
         },
         Surface {
             name: "drop-down",
@@ -770,7 +774,7 @@ mod shadows {
             inner: "native-drop-down-rows",
             layers: POPOVER,
             ink: Ink::Component,
-            silent: OTHERS,
+            silent: SILENT,
         },
         Surface {
             name: "tooltip",
@@ -778,14 +782,7 @@ mod shadows {
             inner: "native-tooltip-text",
             layers: TOOLTIP,
             ink: Ink::Theme,
-            silent: &[
-                Preset::Adwaita,
-                Preset::MacosMonterey,
-                Preset::MacosTahoe,
-                Preset::MacosGoldenGate,
-                Preset::Windows11,
-                Preset::Ios13,
-            ],
+            silent: &[Preset::Ios13],
         },
         Surface {
             name: "toast",
@@ -793,7 +790,7 @@ mod shadows {
             inner: "native-toast",
             layers: TOAST,
             ink: Ink::Component,
-            silent: OTHERS,
+            silent: SILENT,
         },
         Surface {
             name: "dialog",
@@ -801,7 +798,7 @@ mod shadows {
             inner: "native-dialog-title",
             layers: MODAL,
             ink: Ink::Component,
-            silent: OTHERS,
+            silent: SILENT,
         },
         Surface {
             name: "sheet",
@@ -810,7 +807,6 @@ mod shadows {
             layers: MODAL,
             ink: Ink::Component,
             silent: &[
-                Preset::Adwaita,
                 Preset::MacosMonterey,
                 Preset::MacosTahoe,
                 Preset::MacosGoldenGate,
@@ -901,10 +897,12 @@ mod shadows {
             if share < 1.0 {
                 let panel = Bounds::new(point(px(40.), px(40.)), size(px(100.), px(60.)));
                 let (below, under) = super::super::cast::cut_shadow(&mut cx, panel);
-                let left = below.map(|alpha| alpha / want.a);
+                // A pixel lies within two tenths of a step of 255 of its
+                // quad's colour (`frame/mesh.rs`, `MERGE`).
+                let left = 0.877 * want.a;
                 assert!(
-                    left.is_some_and(|left| (left - 0.877).abs() < 0.01),
-                    "at {share}: {below:?} below the panel, {left:?} of the whole"
+                    below.is_some_and(|below| (below - left).abs() < 0.2 / 255.0),
+                    "at {share}: {below:?} below the panel, not {left}"
                 );
                 assert!(!under && cast.is_empty(), "at {share}: under the panel");
                 continue;

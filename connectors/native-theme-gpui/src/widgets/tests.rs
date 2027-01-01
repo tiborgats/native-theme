@@ -1694,9 +1694,15 @@ fn the_tab_bar_outlines_only_the_selected_tab(cx: &mut TestAppContext) {
         cx.update(|window, _| {
             let b = b.scale(window.scale_factor());
             let quads = part_quads(window);
+            // The indicator is the tab's own shape cut to its rows, and
+            // GPUI Fast's scene is not in paint order.
             let fill = quads
                 .iter()
-                .find(|q| q.bounds == b && !q.background.is_transparent())
+                .find(|q| {
+                    q.bounds == b
+                        && !q.background.is_transparent()
+                        && q.content_mask.bounds.contains(&b.center())
+                })
                 .and_then(|q| q.background.as_solid());
             let edge = quads
                 .iter()

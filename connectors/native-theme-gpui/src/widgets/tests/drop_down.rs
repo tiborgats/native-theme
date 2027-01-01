@@ -1967,6 +1967,8 @@ fn an_editable_fields_arrow_is_coloured_as_a_plain_ones(cx: &mut TestAppContext)
             }
             told += 1;
             r.marks.arrow = kde.marks.arrow.clone();
+            // macos-monterey's plain one is a pair of chevrons of its own.
+            r.combo_box.chevron_shape = None;
             r.apply_patch(&patch);
             for (off, over) in [(false, false), (false, true), (true, false)] {
                 let inks = |name: &'static str, build: Build| {
