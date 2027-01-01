@@ -1429,7 +1429,8 @@ fn list_group(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &
 /// toolbar's scope, its items the scope's `item_spacing.x` apart (`toolbar.item_gap`, else the
 /// connector's `layout.widget_gap`, else egui's own), each a toolbar button
 /// ([`demo::toolbar_button`]: filled at rest where `toolbar.button(NONE).fill` is stated; at
-/// least `toolbar.button(NONE).min_size` where stated, [`demo::tool_least_size`]), and
+/// least `toolbar.button(NONE).min_size` where stated, and with its icon
+/// `toolbar.image_button_width` wide where that is, [`demo::tool_least_size`]), and
 /// one showing its label alone the widgets crate's tool button, a push button, where the theme
 /// draws such a button so ([`demo::text_tool_pushed`]), which Widget Info records as one
 /// (`demo::Registry::pushed_tool_last`), Edit's colours while on the On toggle's
@@ -1525,7 +1526,8 @@ fn icon_buttons(
                                             }
                                             None => Button::new(label),
                                         };
-                                        let r = ui.add(demo::tool_least_size(button, r));
+                                        let button = demo::tool_least_size(ui, button, r, drawn);
+                                        let r = ui.add(button);
                                         r.widget_info(|| {
                                             egui::WidgetInfo::labeled(
                                                 egui::Role::Button,
@@ -1699,7 +1701,8 @@ fn icon_buttons(
                                 }
                                 None => Button::new("Save"),
                             };
-                            let r = ui.add_enabled(false, demo::tool_least_size(button, r));
+                            let button = demo::tool_least_size(ui, button, r, drawn);
+                            let r = ui.add_enabled(false, button);
                             r.widget_info(|| {
                                 egui::WidgetInfo::labeled(egui::Role::Button, false, "Save")
                             });

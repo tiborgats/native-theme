@@ -2533,17 +2533,30 @@ pub(crate) fn toolbar_button(ui: &mut egui::Ui, r: Option<&native_theme::Resolve
 /// of the installed 0.8.0 theme `r` each way it states one (adwaita's image button 34 x 34,
 /// gnome-black-box.md GN-51), as the widgets crate's tool button takes it; where it states none,
 /// and without an installed 0.8.0 theme, egui's own, none (`egui::Button::new`'s `min_size`).
+/// One that shows its icon alone (`icon_alone`) is at least `toolbar.image_button_width` wide where
+/// the theme states it, the padding of `ui`, the button's own, then its resting line alone beside
+/// the icon, as the widgets crate's tool button lays one (macos-rows.md MAC-60.59).
 pub(crate) fn tool_least_size<'a>(
+    ui: &mut egui::Ui,
     button: egui::Button<'a>,
     r: Option<&native_theme::ResolvedTheme>,
+    icon_alone: bool,
 ) -> egui::Button<'a> {
     let stated = |v: Option<f32>| v.filter(|v| v.is_finite() && *v > 0.0);
-    let least = r.map(|r| {
-        r.toolbar
-            .button(native_theme::WidgetState::NONE)
-            .min_size
-            .map(stated)
-    });
+    let rest = r.map(|r| r.toolbar.button(native_theme::WidgetState::NONE));
+    let least = rest.as_ref().map(|rest| rest.min_size.map(stated));
+    let image = r
+        .filter(|_| icon_alone)
+        .and_then(|r| stated(r.toolbar.image_button_width));
+    let least = match (rest, image) {
+        (Some(rest), Some(image)) => {
+            let [_, right, _, left] = native_theme_egui::edge_strokes_of(&rest);
+            let drawn = [right, left].into_iter().flatten();
+            ui.spacing_mut().button_padding.x = drawn.map(|line| line.width).fold(0.0, f32::max);
+            least.map(|[width, height]| [Some(width.map_or(image, |w| w.max(image))), height])
+        }
+        _ => least,
+    };
     match least {
         None | Some([None, None]) => button,
         Some([width, height]) => {
