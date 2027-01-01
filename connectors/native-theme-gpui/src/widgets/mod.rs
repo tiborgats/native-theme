@@ -802,14 +802,29 @@ fn focus_seen(
     window: &mut Window,
     cx: &mut App,
 ) -> Option<bool> {
-    let (_, seen) = focus_kept(key, focused, window, cx);
+    let (_, seen) = focus_kept(key, focused, false, window, cx);
     seen
 }
 
-/// [`focus_seen`], with the state that keeps the answer.
+/// [`focus_seen`] for a control whose press gives it the focus: one that was
+/// pressed since its last render with a key as the input before
+/// (`after_key`) has the focus as by that key.
+fn focus_seen_pressed(
+    key: impl Into<ElementId>,
+    focused: bool,
+    after_key: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<bool> {
+    let (_, seen) = focus_kept(key, focused, after_key, window, cx);
+    seen
+}
+
+/// [`focus_seen_pressed`], with the state that keeps the answer.
 fn focus_kept(
     key: impl Into<ElementId>,
     focused: bool,
+    after_key: bool,
     window: &mut Window,
     cx: &mut App,
 ) -> (gpui::Entity<FocusVisible>, Option<bool>) {
@@ -821,7 +836,9 @@ fn focus_kept(
     });
     let last = *state.read(cx);
     let mut seen = last;
-    if focused && !last.focused {
+    if focused && after_key {
+        seen.keyboard = true;
+    } else if focused && !last.focused {
         seen.keyboard = window.last_input_was_keyboard();
     } else if !focused {
         seen.keyboard = false;
@@ -1936,6 +1953,9 @@ mod ring_stay;
 
 // How a focus ring comes and goes (`FocusIndicator::transition` and `exit_transition`).
 mod ring_fade;
+
+// A focus ring round a part of its control (`combo_box.edit_arrow_focus`).
+mod ring_part;
 
 pub(crate) use ring_stay::hear_presses;
 

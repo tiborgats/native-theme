@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use gpui::{ScrollDelta, ScrollEvent, StatefulInteractiveElement as _, size};
-use native_theme::ResolvedTheme;
+use native_theme::{ResolvedTheme, TooltipDismissal};
 
 use super::overlay::{fill_on, fills, shown};
 use super::*;
@@ -477,17 +477,15 @@ const KEYS: [(&str, fn(&mut VisualTestContext)); 3] = [
 ];
 
 /// K930, K931: under `QToolTip` a key leaves a shown tooltip and ends the
-/// short delay; where the theme states no dismissal it takes it away.
-/// Without the reader of `tooltip.dismissal` it goes under both.
+/// short delay; where the theme states no dismissal it takes it away, and the
+/// short delay goes on: it ended there too. Without the reader of
+/// `tooltip.dismissal` it goes under both.
 #[gpui::test]
 fn a_key_leaves_a_q_tool_tip_and_ends_the_short_delay(cx: &mut TestAppContext) {
     for stated in [true, false] {
         for (what, press) in KEYS {
             let mut r = kde();
-            assert_eq!(
-                r.tooltip.dismissal,
-                Some(native_theme::TooltipDismissal::QToolTip)
-            );
+            assert_eq!(r.tooltip.dismissal, Some(TooltipDismissal::QToolTip));
             if !stated {
                 r.tooltip.dismissal = None;
             }
@@ -502,7 +500,8 @@ fn a_key_leaves_a_q_tool_tip_and_ends_the_short_delay(cx: &mut TestAppContext) {
             assert_eq!(vanishes(cx), !stated, "{what}");
             assert_eq!(stands_in(cx, 500), stated, "{what}: later");
             point_at(cx, "b");
-            assert!(!stands_in(cx, 699), "{what}: the whole delay on the next");
+            let next = if stated { 700 } else { 20 };
+            assert!(!stands_in(cx, next - 1), "{what}: {next} ms on the next");
             assert!(stands_in(cx, 1), "{what}");
         }
     }
@@ -739,43 +738,271 @@ fn a_tooltip_to_come_does_not(cx: &mut TestAppContext) {
 
 /// The wheel is heard over an area that scrolls, which keeps it from what
 /// lies round it.
+///
+/// The next one waits the whole delay under `QToolTip` alone. WinUI's goes as
+/// its control moves, and not with the wheel (W-125).
 #[gpui::test]
 fn the_wheel_over_a_scroll_area_takes_it_away(cx: &mut TestAppContext) {
-    let handle = gpui::ScrollHandle::new();
-    let tracked = handle.clone();
-    let build: Build = Box::new(move |window, cx| {
-        let rows =
+    for (r, next) in [
+        (kde(), 700),
+        (closed_by(TooltipDismissal::GtkTooltip), 20),
+        (closed_by(TooltipDismissal::WinUiToolTip), 20),
+    ] {
+        let rule = r.tooltip.dismissal;
+        let handle = gpui::ScrollHandle::new();
+        let tracked = handle.clone();
+        let build: Build = Box::new(move |window, cx| {
+            let rows = div().h(px(800.)).child(hosted_tooltip(
+                control("a", 120., 30.),
+                "Saves",
+                window,
+                cx,
+            ));
             div()
-                .h(px(800.))
-                .child(hosted_tooltip(control("a", 120., 30.), "Saves", window, cx));
-        div()
-            .flex()
-            .pt(px(60.))
-            .gap(px(40.))
-            .child(
-                div()
-                    .size(px(200.))
-                    .child(crate::widgets::scroll_area("area", &tracked, rows)),
-            )
-            .child(hosted_tooltip(control("b", 120., 30.), "Opens", window, cx))
-            .into_any_element()
-    });
-    let mut cx = hosted_in(cx, &kde(), build);
-    let cx = &mut cx;
-    rested(cx, "a");
-    assert!(stands_in(cx, 1000));
+                .flex()
+                .pt(px(60.))
+                .gap(px(40.))
+                .child(
+                    div()
+                        .size(px(200.))
+                        .child(crate::widgets::scroll_area("area", &tracked, rows)),
+                )
+                .child(hosted_tooltip(control("b", 120., 30.), "Opens", window, cx))
+                .into_any_element()
+        });
+        let mut app = cx.new_app();
+        let mut cx = hosted_in(&mut app, &r, build);
+        let cx = &mut cx;
+        rested(cx, "a");
+        assert!(stands_in(cx, 1000));
+        let position = bounds(cx, "a").center();
+        cx.simulate_event(ScrollEvent {
+            position,
+            delta: ScrollDelta::Pixels(point(px(0.), px(-10.))),
+            ..Default::default()
+        });
+        assert!(handle.offset().y < px(0.), "the area scrolled");
+        redraw(cx);
+        assert!(!stands_in(cx, 0), "{rule:?}: taken away");
+        point_at(cx, "b");
+        assert!(!stands_in(cx, next - 1), "{rule:?}: the next one");
+        assert!(stands_in(cx, 1), "{rule:?}");
+    }
+}
+
+/// kde-breeze's times under another platform's `tooltip.dismissal`, the
+/// shorter delay counted from the closing as both others count it.
+fn closed_by(rule: TooltipDismissal) -> ResolvedTheme {
+    let mut r = kde();
+    r.tooltip.dismissal = Some(rule);
+    r.timings.tooltip_reshow_from = Some(native_theme::TooltipReshowFrom::Closed);
+    r
+}
+
+fn press_a(cx: &mut VisualTestContext, button: gpui::MouseButton) {
+    let at = bounds(cx, "a").center();
+    cx.simulate_mouse_down(at, button, Modifiers::default());
+    cx.simulate_mouse_up(at, button, Modifiers::default());
+}
+
+/// A step of the wheel over `a`, where nothing scrolls.
+fn turn(cx: &mut VisualTestContext) {
     let position = bounds(cx, "a").center();
     cx.simulate_event(ScrollEvent {
         position,
         delta: ScrollDelta::Pixels(point(px(0.), px(-10.))),
         ..Default::default()
     });
-    assert!(handle.offset().y < px(0.), "the area scrolled");
+}
+
+/// The pointer `by` from the middle of `a`, which is 120 wide.
+fn point_on_a(cx: &mut VisualTestContext, by: f32) {
+    let at = bounds(cx, "a").center() + point(px(by), px(0.));
+    cx.simulate_mouse_move(at, None, Modifiers::default());
+}
+
+type Act = fn(&mut VisualTestContext);
+
+/// GN-92.19, GN-92.20: under `GtkTooltip` a press of either button, a key and
+/// the wheel close it; at rest none comes, and after the pointer's next move on
+/// the same control its own comes back, soon within the time that counts from
+/// the closing and after the whole delay beyond it; the neighbour's comes soon
+/// too. Without the rule the control had to be left, and each ended that time.
+#[gpui::test]
+fn gtk_s_tooltip_comes_back_at_the_next_move(cx: &mut TestAppContext) {
+    let acts: [(&str, Act); 6] = [
+        ("the left button", |cx| press_a(cx, gpui::MouseButton::Left)),
+        ("the right button", |cx| {
+            press_a(cx, gpui::MouseButton::Right);
+        }),
+        ("a letter", |cx| activate_key(cx, "x")),
+        ("Escape", |cx| activate_key(cx, "escape")),
+        ("Shift alone", shift),
+        ("the wheel", turn),
+    ];
+    for (what, act) in acts {
+        for (rest, back) in [(500, 20), (2500, 700)] {
+            let mut app = cx.new_app();
+            let (mut cx, _) = hosted(&mut app, &closed_by(TooltipDismissal::GtkTooltip));
+            let cx = &mut cx;
+            rested(cx, "a");
+            // Longer than the 2000 ms would have run from its showing.
+            assert!(stands_in(cx, 3000));
+            act(cx);
+            redraw(cx);
+            assert!(!stands_in(cx, 0), "{what}");
+            assert!(!stands_in(cx, rest), "{what}: at rest");
+            point_on_a(cx, 8.);
+            assert!(!stands_in(cx, back - 1), "{what}, {rest}: on the same");
+            assert!(stands_in(cx, 1), "{what}, {rest}: on the same");
+
+            act(cx);
+            redraw(cx);
+            assert!(!stands_in(cx, 0), "{what}: once more");
+            point_at(cx, "b");
+            assert!(!stands_in(cx, 19), "{what}: the neighbour's");
+            assert!(stands_in(cx, 1), "{what}: the neighbour's");
+        }
+    }
+}
+
+/// GN-92.19: a modifier closes GTK's tooltip at its press, as any key, and its
+/// release closes nothing. gpui tells a modifier as a key at the release alone.
+#[gpui::test]
+fn gtk_s_tooltip_goes_at_a_modifier_s_press(cx: &mut TestAppContext) {
+    let (mut cx, page) = hosted(cx, &closed_by(TooltipDismissal::GtkTooltip));
+    let cx = &mut cx;
+    let focus = page.read_with(cx, |page, _| page.focus.clone());
+    cx.update(|window, cx| focus.focus(window, cx));
     redraw(cx);
-    assert!(!stands_in(cx, 0), "taken away");
+    rested(cx, "a");
+    cx.simulate_modifiers_change(Modifiers::shift());
+    redraw(cx);
+    assert!(!stands_in(cx, 0), "at the press");
+    point_on_a(cx, 8.);
+    assert!(stands_in(cx, 20));
+    cx.simulate_modifiers_change(Modifiers::default());
+    redraw(cx);
+    assert!(stands_in(cx, 0), "the release closes nothing");
+}
+
+/// GN-92.21: under `GtkTooltip` the window's loss of the focus leaves the
+/// tooltip, and the neighbour's comes soon in the window without it.
+#[gpui::test]
+fn gtk_s_tooltip_stays_as_the_window_loses_the_focus(cx: &mut TestAppContext) {
+    let (mut cx, _) = hosted(cx, &closed_by(TooltipDismissal::GtkTooltip));
+    let cx = &mut cx;
+    rested(cx, "a");
+    cx.deactivate_window();
+    // gpui asks the platform for the pointer as a window's being active
+    // changes, and the test platform has it at the origin.
+    point_at(cx, "a");
+    assert!(stands_in(cx, 1000));
     point_at(cx, "b");
-    assert!(!stands_in(cx, 699), "the whole delay on the next");
+    assert!(!stands_in(cx, 19));
     assert!(stands_in(cx, 1));
+}
+
+/// W-125, W-126: under `WinUiToolTip` the left button's press and Ctrl alone
+/// close it, and none comes before the pointer has left the control; the
+/// neighbour's comes soon. The right button, any other key and the wheel
+/// where nothing scrolls leave it.
+#[gpui::test]
+fn winui_s_tooltip_goes_with_a_press_and_ctrl(cx: &mut TestAppContext) {
+    let leaving: [(&str, Act); 5] = [
+        ("the right button", |cx| {
+            press_a(cx, gpui::MouseButton::Right);
+        }),
+        ("a letter", |cx| activate_key(cx, "x")),
+        ("Escape", |cx| activate_key(cx, "escape")),
+        ("Shift alone", shift),
+        ("the wheel", turn),
+    ];
+    for (what, act) in leaving {
+        let mut app = cx.new_app();
+        let (mut cx, _) = hosted(&mut app, &closed_by(TooltipDismissal::WinUiToolTip));
+        let cx = &mut cx;
+        rested(cx, "a");
+        act(cx);
+        redraw(cx);
+        assert!(stands_in(cx, 1000), "{what}");
+    }
+    let closing: [(&str, Act); 2] = [
+        ("the left button", |cx| press_a(cx, gpui::MouseButton::Left)),
+        ("Ctrl alone", |cx| {
+            cx.simulate_modifiers_change(Modifiers::control());
+            cx.simulate_modifiers_change(Modifiers::default());
+        }),
+    ];
+    for (what, act) in closing {
+        let mut app = cx.new_app();
+        let (mut cx, _) = hosted(&mut app, &closed_by(TooltipDismissal::WinUiToolTip));
+        let cx = &mut cx;
+        rested(cx, "a");
+        assert!(stands_in(cx, 3000));
+        act(cx);
+        redraw(cx);
+        assert!(!stands_in(cx, 0), "{what}");
+        point_at(cx, "b");
+        assert!(!stands_in(cx, 19), "{what}: the neighbour's");
+        assert!(stands_in(cx, 1), "{what}: the neighbour's");
+        point_at(cx, "a");
+        assert!(stands_in(cx, 20), "{what}: back on it");
+        act(cx);
+        point_on_a(cx, 8.);
+        assert!(!stands_in(cx, 5000), "{what}: not left");
+        point_away(cx);
+        point_at(cx, "a");
+        assert!(!stands_in(cx, 699), "{what}: come back");
+        assert!(stands_in(cx, 1), "{what}: come back");
+    }
+}
+
+/// W-125: WinUI's tooltip goes as its control loses the focus, to another
+/// control or with the window's, and stays where the control has none.
+#[gpui::test]
+fn winui_s_tooltip_goes_with_its_control_s_focus(cx: &mut TestAppContext) {
+    for focused in [true, false] {
+        for window_too in [true, false] {
+            let what = format!("focused {focused}, the window {window_too}");
+            let mut app = cx.new_app();
+            let handles = app.update(|cx| [(); 3].map(|()| cx.focus_handle()));
+            let [a, b, c] = handles.clone();
+            let build: Build = Box::new(move |window, cx| {
+                let one = control("a", 120., 30.).track_focus(&a);
+                let two = control("b", 120., 30.).track_focus(&b);
+                div()
+                    .flex()
+                    .pt(px(60.))
+                    .gap(px(40.))
+                    .child(hosted_tooltip(one, "Saves", window, cx))
+                    .child(hosted_tooltip(two, "Opens", window, cx))
+                    .child(control("c", 120., 30.).track_focus(&c))
+                    .into_any_element()
+            });
+            let rule = closed_by(TooltipDismissal::WinUiToolTip);
+            let mut cx = hosted_in(&mut app, &rule, build);
+            let cx = &mut cx;
+            let [a, b, c] = handles;
+            let first = if focused { a } else { b };
+            cx.update(|window, cx| first.focus(window, cx));
+            redraw(cx);
+            rested(cx, "a");
+            if window_too {
+                cx.deactivate_window();
+                point_at(cx, "a");
+            } else {
+                cx.update(|window, cx| c.focus(window, cx));
+            }
+            redraw(cx);
+            assert_eq!(stands_in(cx, 100), !focused, "{what}");
+            point_on_a(cx, 8.);
+            assert_eq!(stands_in(cx, 1000), !focused, "{what}: after a move");
+            point_at(cx, "b");
+            assert!(!stands_in(cx, 19), "{what}: the neighbour's");
+            assert!(stands_in(cx, 1), "{what}: the neighbour's");
+        }
+    }
 }
 
 /// A button with a tooltip in a row with one: the innermost under the
@@ -812,6 +1039,128 @@ fn the_innermost_control_shows_its_tooltip(cx: &mut TestAppContext) {
     cx.simulate_mouse_move(on_row, None, Modifiers::default());
     assert!(stands_in(cx, 20));
     assert_eq!(wide(cx), rows, "the row first");
+}
+
+/// W-126: after a press under `WinUiToolTip` the row round the button gets its
+/// own tooltip at the pointer's next move on the button, soon as after any
+/// closing, and after Ctrl alone none comes. Without `Tips::forget` the button
+/// stays the innermost and the row's never comes.
+#[gpui::test]
+fn winui_s_row_takes_over_from_its_pressed_button(cx: &mut TestAppContext) {
+    for pressed in [true, false] {
+        let build: Build = Box::new(|window, cx| {
+            let button = hosted_tooltip(control("button", 60., 30.), "Button", window, cx);
+            let row = control("row", 400., 30.).child(button);
+            div()
+                .pt(px(60.))
+                .child(hosted_tooltip(row, "The row's longer text", window, cx))
+                .into_any_element()
+        });
+        let mut app = cx.new_app();
+        let rule = closed_by(TooltipDismissal::WinUiToolTip);
+        let mut cx = hosted_in(&mut app, &rule, build);
+        let cx = &mut cx;
+        let at = bounds(cx, "button").center();
+        rested(cx, "button");
+        let buttons = bounds(cx, "native-tooltip-text").size.width;
+        if pressed {
+            cx.simulate_mouse_down(at, gpui::MouseButton::Left, Modifiers::default());
+            cx.simulate_mouse_up(at, gpui::MouseButton::Left, Modifiers::default());
+        } else {
+            cx.simulate_modifiers_change(Modifiers::control());
+            cx.simulate_modifiers_change(Modifiers::default());
+        }
+        redraw(cx);
+        assert!(!stands_in(cx, 1000), "pressed {pressed}: at rest");
+        cx.simulate_mouse_move(at + point(px(8.), px(0.)), None, Modifiers::default());
+        assert!(!stands_in(cx, 19), "pressed {pressed}");
+        assert_eq!(stands_in(cx, 1), pressed, "the row's");
+        if pressed {
+            assert!(bounds(cx, "native-tooltip-text").size.width > buttons);
+        } else {
+            assert!(!stands_in(cx, 5000), "Ctrl keeps the button");
+        }
+    }
+}
+
+/// W-125: WinUI's tooltip goes as the wheel moves its control, where only the
+/// area is drawn again. On GPUI Fast the `Root` is not, and from the second
+/// step in a row on the content is moved without being drawn: without
+/// `Tips::wheeled`'s look at the next frame it stands on.
+#[gpui::test]
+fn winui_s_tooltip_goes_as_the_wheel_moves_its_control(cx: &mut TestAppContext) {
+    for steps in [1, 3] {
+        let handle = gpui::ScrollHandle::new();
+        let tracked = handle.clone();
+        let build: Build = Box::new(move |window, cx| {
+            let tall = hosted_tooltip(control("a", 120., 400.), "Saves", window, cx);
+            let rows = div().h(px(800.)).child(tall);
+            div()
+                .size(px(200.))
+                .child(crate::widgets::scroll_area("area", &tracked, rows))
+                .into_any_element()
+        });
+        let mut app = cx.new_app();
+        let rule = closed_by(TooltipDismissal::WinUiToolTip);
+        let mut cx = hosted_in(&mut app, &rule, build);
+        let cx = &mut cx;
+        let position = point(px(40.), px(100.));
+        let step = |cx: &mut VisualTestContext| {
+            cx.simulate_event(ScrollEvent {
+                position,
+                delta: ScrollDelta::Pixels(point(px(0.), px(-10.))),
+                ..Default::default()
+            });
+            cx.run_until_parked();
+        };
+        for _ in 1..steps {
+            step(cx);
+        }
+        cx.simulate_mouse_move(position, None, Modifiers::default());
+        assert!(stands_in(cx, 700), "{steps}");
+        let before = handle.offset().y;
+        step(cx);
+        assert!(handle.offset().y < before, "{steps}: the area scrolled");
+        assert!(!shown(cx, "native-tooltip"), "{steps}");
+    }
+}
+
+/// A modifier let go in another window is not told here: GTK's tooltip goes at
+/// its next press all the same. Without the reset in `Tips::turned` the
+/// modifier counts as held still and the tooltip stays.
+#[gpui::test]
+fn a_modifier_let_go_in_another_window_is_pressed_anew(cx: &mut TestAppContext) {
+    let (mut cx, page) = hosted(cx, &closed_by(TooltipDismissal::GtkTooltip));
+    let cx = &mut cx;
+    let focus = page.read_with(cx, |page, _| page.focus.clone());
+    cx.update(|window, cx| focus.focus(window, cx));
+    redraw(cx);
+    cx.simulate_modifiers_change(Modifiers::shift());
+    cx.deactivate_window();
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    rested(cx, "a");
+    cx.simulate_modifiers_change(Modifiers::shift());
+    redraw(cx);
+    assert!(!stands_in(cx, 0), "at the press");
+}
+
+/// Where the theme states no `tooltip.dismissal` a change of focus takes the
+/// tooltip away and leaves the shorter delay, which `QToolTip` alone ends.
+#[gpui::test]
+fn the_focus_leaves_the_short_delay_where_nothing_is_stated(cx: &mut TestAppContext) {
+    let mut r = kde();
+    r.tooltip.dismissal = None;
+    let (mut cx, page) = hosted(cx, &r);
+    let cx = &mut cx;
+    rested(cx, "a");
+    let focus = page.read_with(cx, |page, _| page.focus.clone());
+    cx.update(|window, cx| focus.focus(window, cx));
+    redraw(cx);
+    assert!(!stands_in(cx, 0), "gone");
+    point_at(cx, "b");
+    assert!(!stands_in(cx, 19));
+    assert!(stands_in(cx, 1), "the neighbour's comes soon");
 }
 
 /// What a screen reader hears: the tooltip as one, and its text as the

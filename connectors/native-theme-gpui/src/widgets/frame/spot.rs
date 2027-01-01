@@ -21,6 +21,8 @@ pub(crate) enum Place {
     /// Its margin's lower side from the lower edge, in the middle of the
     /// width.
     Foot,
+    /// As [`Start`](Self::Start), at the trailing edge.
+    End,
 }
 
 /// One look of a [`Spot`].
@@ -80,8 +82,11 @@ impl Shown {
         let [width, height] = self.size;
         let (across, down) = match place {
             Place::Middle => (At::Middle, At::Middle),
-            Place::Start if rtl => (At::End, At::of(above, below)),
-            Place::Start => (At::Start, At::of(above, below)),
+            Place::Start | Place::End => {
+                let trailing = (place == Place::End) != rtl;
+                let across = if trailing { At::End } else { At::Start };
+                (across, At::of(above, below))
+            }
             Place::Foot => (At::Middle, At::End),
         };
         let (left, right) = across.within([left, right], [before, after], width, scale);
@@ -406,6 +411,17 @@ mod tests {
             placed(bar, from_left, Place::Start, true),
             [107.0, 32.0, 110.0, 48.0],
             "the left side's margin is the left one's"
+        );
+        let box_ = ([Some(30.0), None], [Some(4.0); 4]);
+        assert_eq!(
+            placed(box_.0, box_.1, Place::End, false),
+            [76.0, 24.0, 106.0, 56.0],
+            "W-129: 30 wide, 4 from the top, the end and the bottom"
+        );
+        assert_eq!(
+            placed(box_.0, box_.1, Place::End, true),
+            [14.0, 24.0, 44.0, 56.0],
+            "from right to left at the left"
         );
         let held = [Some(6.0), None, Some(6.0), None];
         assert_eq!(
