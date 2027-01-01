@@ -44567,6 +44567,7 @@ at = "combo_box.item_icon(SELECTED).color"
 value = "unstated"
 source = "kde-more.md K1282 and K993 (measured): every row but a disabled one, current and hovered too, draws QIcon's Normal pixmap, unchanged"
 
+
 # 0.8.4, unit G1: GNOME's colours and states (gnome.md parts 1 to 3 and *Measured in December 2026*,
 # measured/gnome.md)
 
@@ -46970,3 +46971,131 @@ at = "SystemOverrides::menu_hover_open_ms"
 value = "MenuShowDelay, a whole number of milliseconds from 0; anything else is reported and states nothing"
 source = "windows.md E22; W-5 and W-47"
 test = "src/windows.rs::the_menu_delay_is_a_number_of_milliseconds"
+
+# native-theme 0.8.4, unit A1: the icon of a row of a combo box's open list (K1282, K993)
+
+[[entry]]
+row = "KDE K1282"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.item_icon_text_gap"
+value = 6.0
+source = "kde-more.md K1282 (measured, probe Q79, plain and editable, light and dark, 1 and 2): the icon's box 16 x 16 at 3 from the row's left, the text's pen at 25, 22 further right than in a row without an icon, so 6 between the box and the text"
+
+[[entry]]
+row = "KDE K1282"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.item_icon_room"
+value = 2.0
+source = "kde-more.md K1282 (measured, probe Q79): a row with a 16 px icon 32 high, the first 33, where rows without one are 30 and 31; the line 18, above the icon's 16, and the row's padding 6 + 6 leave 2, K154's Qt rule for a list's row; another icon size or font size not measured"
+
+[[entry]]
+row = "KDE K1282"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.item_icon(DISABLED).opacity"
+value = 0.5
+source = "kde-more.md K1282 and K993 (measured, probes Q79 and Q44): a disabled row, the pointer on it or not, draws QIcon's Disabled pixmap, for a theme's icon K224's look: the icon's alpha halved"
+
+[[entry]]
+row = "KDE K1282"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.item_icon(DISABLED).rendering_mode"
+value = "grayscale"
+source = "kde-more.md K1282 and K993 (measured, probes Q79 and Q44): a disabled row, the pointer on it or not, draws QIcon's Disabled pixmap, for a theme's icon K224's look: each colour's grey"
+
+[[entry]]
+row = "KDE K1282"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.item_icon(DISABLED).color"
+value = "#252525"
+source = "kde-more.md K1282 and K993 (measured, probes Q79 and Q44): a disabled row, the pointer on it or not, draws QIcon's Disabled pixmap, for a theme's icon K224's look: the grey of the enabled window text, 37 and 252 (drawn #242424 and #fdfdfd, within 1 of it)"
+
+[[entry]]
+row = "KDE K1282"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.item_icon(NONE).color"
+value = "unstated"
+source = "kde-more.md K1282 and K993 (measured): every row but a disabled one, current and hovered too, draws QIcon's Normal pixmap, unchanged"
+
+[[entry]]
+row = "KDE K1282"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.item_icon(SELECTED).color"
+value = "unstated"
+source = "kde-more.md K1282 and K993 (measured): every row but a disabled one, current and hovered too, draws QIcon's Normal pixmap, unchanged"
+
+[[entry]]
+row = "KDE K1282"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.item_icon_text_gap"
+value = 6.0
+source = "kde-more.md K1282 (measured, probe Q79, plain and editable, light and dark, 1 and 2): the icon's box 16 x 16 at 3 from the row's left, the text's pen at 25, 22 further right than in a row without an icon, so 6 between the box and the text"
+
+[[entry]]
+row = "KDE K1282"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.item_icon_room"
+value = 2.0
+source = "kde-more.md K1282 (measured, probe Q79): a row with a 16 px icon 32 high, the first 33, where rows without one are 30 and 31; the line 18, above the icon's 16, and the row's padding 6 + 6 leave 2, K154's Qt rule for a list's row; another icon size or font size not measured"
+
+[[entry]]
+row = "KDE K1282"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.item_icon(DISABLED).opacity"
+value = 0.5
+source = "kde-more.md K1282 and K993 (measured, probes Q79 and Q44): a disabled row, the pointer on it or not, draws QIcon's Disabled pixmap, for a theme's icon K224's look: the icon's alpha halved"
+
+[[entry]]
+row = "KDE K1282"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.item_icon(DISABLED).rendering_mode"
+value = "grayscale"
+source = "kde-more.md K1282 and K993 (measured, probes Q79 and Q44): a disabled row, the pointer on it or not, draws QIcon's Disabled pixmap, for a theme's icon K224's look: each colour's grey"
+
+[[entry]]
+row = "KDE K1282"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.item_icon(DISABLED).color"
+value = "#fcfcfc"
+source = "kde-more.md K1282 and K993 (measured, probes Q79 and Q44): a disabled row, the pointer on it or not, draws QIcon's Disabled pixmap, for a theme's icon K224's look: the grey of the enabled window text, 37 and 252 (drawn #242424 and #fdfdfd, within 1 of it)"
+
+[[entry]]
+row = "KDE K1282"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.item_icon(NONE).color"
+value = "unstated"
+source = "kde-more.md K1282 and K993 (measured): every row but a disabled one, current and hovered too, draws QIcon's Normal pixmap, unchanged"
+
+[[entry]]
+row = "KDE K1282"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.item_icon(SELECTED).color"
+value = "unstated"
+source = "kde-more.md K1282 and K993 (measured): every row but a disabled one, current and hovered too, draws QIcon's Normal pixmap, unchanged"

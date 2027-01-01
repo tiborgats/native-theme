@@ -179,7 +179,7 @@ use crate::query::{
     WidgetState,
 };
 use crate::reader::{OsFont, SystemOverrides};
-use crate::required::Unstated;
+use crate::required::{RequiredValue, Unstated};
 use crate::roles::{
     AccentColors, ColorRoles, RoleOrigin, SelectionColors, StatusColors, SurfaceColors,
 };
@@ -231,7 +231,6 @@ struct SchemeColors {
     accent_foreground: Color,
     link: Color,
     link_hover: Color,
-    shadow: Color,
     error: Color,
     /// libadwaita's standalone colour of the error ([`standalone`]): the
     /// destructive button's.
@@ -346,9 +345,6 @@ const LIGHT: SchemeColors = SchemeColors {
     // `link.hover_text_color`: gnome.md 1.4: HSL(from $link_color h calc(s * 1.1) calc(l * 1.1))
     // (_links.scss:11-13 at libadwaita 1.10.0); gnome-rows.md GN-59 (measured): #006adb
     link_hover: srgb8(0x006a_dbff),
-    // `defaults.shadow_color`: ❓ platform-facts.md (§2.1.3): no source for #00000018 at
-    // libadwaita 1.10.0 (docs/todo.md, "Presets: colours with no reproducible source")
-    shadow: srgb8(0x0000_0018),
     // `defaults.danger_color`: platform-facts.md (§2.1.4): destructive_bg_color @red_3 #e01b24
     // (libadwaita 1.10.0 _colors.scss:12, _palette.scss:23)
     error: srgb8(0xe01b_24ff),
@@ -518,8 +514,6 @@ const DARK: SchemeColors = SchemeColors {
     // `link.hover_text_color`: gnome.md 1.4: HSL(from $link_color h calc(s * 1.1) calc(l * 1.1))
     // (_links.scss:11-13 at libadwaita 1.10.0); gnome-rows.md GN-59 (measured): #ccedff
     link_hover: srgb8(0xcced_ffff),
-    // `defaults.shadow_color`: 0.7.2 adwaita.toml (uncited)
-    shadow: srgb8(0x0000_0040),
     // `defaults.danger_color`: destructive_bg_color @red_4 #c01c28 (libadwaita 1.10.0
     // _colors.scss:83, _palette.scss:24)
     error: srgb8(0xc01c_28ff),
@@ -691,13 +685,19 @@ const MONO_SIZE_PT: f32 = 11.0;
 const MONO_WEIGHT: u16 = 400;
 
 /// The line height, a multiple of the font size.
-// `defaults.line_height`: 0.7.2 adwaita.toml (uncited)
+// `defaults.line_height`: gnome.md 1.11, choice (a): Adwaita Sans's own box, which the CSS value
+// `normal` takes: (1984 + 494 + 0) / 2048 = 1.20996 (adwaita-fonts 51.0)
 const LINE_HEIGHT: f32 = 1.21;
 
-/// The caption's size, in points; its weight is the UI font's (0.7.2's
-/// `resolve_text_scale_entry`).
-// `text_scale.caption.size`: 0.7.2 adwaita.toml (uncited)
-const CAPTION_SIZE_PT: f32 = 9.0;
+/// The monospace font's line height, a multiple of its size.
+// `typography.monospace.line_height`: gnome.md 3.20: Adwaita Mono's own box, (965 + 285) / 1000
+// (adwaita-fonts 51.0)
+const MONO_LINE_HEIGHT: f32 = 1.25;
+
+/// The caption's line height, a multiple of its size.
+// `typography.caption.line_height`: gnome.md 3.20: .caption { line-height: 140% } (libadwaita
+// 1.10.0 _labels.scss:69-73)
+const CAPTION_LINE_HEIGHT: f32 = 1.4;
 
 /// The section heading's weight; its size is the UI font's (0.7.2's
 /// `resolve_text_scale_entry`).
@@ -705,18 +705,10 @@ const CAPTION_SIZE_PT: f32 = 9.0;
 // _labels.scss:55-57), the preferences group's title (adw-preferences-group.ui:26)
 const HEADLINE_WEIGHT: u16 = 700;
 
-/// The dialog title's text style's size, in points.
-// `text_scale.dialog_title.size`: 0.7.2 adwaita.toml (uncited)
-const TITLE1_SIZE_PT: f32 = 15.0;
-
 /// The dialog title's text style's weight.
 // `text_scale.dialog_title.weight`: .title-2 { font-weight: 800 } (libadwaita 1.10.0
 // _labels.scss:40-43), the alert dialog's heading (adw-alert-dialog.ui:46)
 const TITLE1_WEIGHT: u16 = 800;
-
-/// The display style's size, in points.
-// `text_scale.display.size`: 0.7.2 adwaita.toml (uncited)
-const DISPLAY_SIZE_PT: f32 = 20.0;
 
 /// The display style's weight.
 // `text_scale.display.weight`: .title-1 { font-weight: 800 } (libadwaita 1.10.0
@@ -1046,29 +1038,25 @@ const ICON_SMALL: f32 = 16.0;
 // _common.scss:38-41)
 const ICON_LARGE: f32 = 32.0;
 
-/// A dialog icon's size.
-// `defaults.icon_sizes.dialog`: 0.7.2 adwaita.toml (uncited)
-const ICON_DIALOG: f32 = 22.0;
-
-/// A panel icon's size.
-// `defaults.icon_sizes.panel`: 0.7.2 adwaita.toml (uncited)
-const ICON_PANEL: f32 = 20.0;
-
 /// The gap between widgets.
-// `layout.widget_gap`: 0.7.2 adwaita.toml (uncited)
+// `layout.widget_gap`: gnome.md 2.14, choice (a): a preferences group's border-spacing 6px
+// (libadwaita 1.10.0 _preferences.scss:7-9)
 const WIDGET_GAP: f32 = 6.0;
 
 /// A container's margin.
-// `layout.container_margin`: 0.7.2 adwaita.toml (uncited)
+// `layout.container_margin`: gnome.md 2.15, choice (a): a preferences page's margin 24px 12px, its
+// sides' (libadwaita 1.10.0 _preferences.scss:1-3)
 const CONTAINER_MARGIN: f32 = 12.0;
 
 /// A window's margin.
-// `layout.window_margin`: 0.7.2 adwaita.toml (uncited)
+// `layout.window_margin`: gnome.md 2.15, choice (a): a preferences page's margin 24px 12px, its
+// sides' (libadwaita 1.10.0 _preferences.scss:1-3)
 const WINDOW_MARGIN: f32 = 12.0;
 
 /// The gap between sections.
-// `layout.section_gap`: 0.7.2 adwaita.toml (uncited)
-const SECTION_GAP: f32 = 18.0;
+// `layout.section_gap`: gnome.md 2.16, choice (a): border-spacing 24px between preferences groups
+// (libadwaita 1.10.0 _preferences.scss:1-3)
+const SECTION_GAP: f32 = 24.0;
 
 /// The delay before a tooltip shows.
 // `tooltip.show_delay`: platform-facts.md (§2.7): GTK HOVER_TIMEOUT 500 (gtktooltip.c:71-73)
@@ -1586,11 +1574,6 @@ const DIALOG_PADDING_BOTTOM: f32 = 24.0;
 // `dialog.border.corner_radius`: 0.7.2 adwaita.toml (uncited)
 const DIALOG_CORNER_RADIUS: f32 = 18.0;
 
-/// The dialog title's size, in points.
-// `dialog.title_font.size`, `dialog.title_font.defined_size`: platform-facts.md (§2.22): .title-2,
-// ≈15pt ExtraBold
-const DIALOG_TITLE_SIZE_PT: f32 = 15.0;
-
 /// The dialog title's weight.
 // `dialog.title_font.weight`: the alert dialog's heading is .title-2 (libadwaita 1.10.0
 // adw-alert-dialog.ui:46), { font-weight: 800 } (_labels.scss:40-43)
@@ -1742,17 +1725,18 @@ fn layer_of(c: Color, alpha: f32) -> Color {
 }
 
 /// libadwaita's `.caption`: 82 % of the base font, platform-facts.md
-/// (§1.4.1), the size of `typography.caption` under the system's UI font (spec
-/// §8, "The GNOME part").
+/// (§1.4.1), the size of `typography.caption`.
+// gnome.md 1.12: 9.02 pt of 11 (libadwaita 1.10.0 _labels.scss:71)
 const CAPTION_FACTOR: f32 = 0.82;
 
 /// libadwaita's `.title-2`: 136 % of the base font, platform-facts.md
-/// (§1.4.1), the size of `typography.title1` and of the dialog's title under
-/// the system's UI font.
+/// (§1.4.1), the size of `typography.title1` and of the dialog's title.
+// gnome.md 1.12: 14.96 pt of 11 (libadwaita 1.10.0 _labels.scss:42; adw-alert-dialog.ui:46)
 const TITLE_2_FACTOR: f32 = 1.36;
 
 /// libadwaita's `.title-1`: 181 % of the base font, platform-facts.md
-/// (§1.4.1), the size of `typography.display` under the system's UI font.
+/// (§1.4.1), the size of `typography.display`.
+// gnome.md 1.12: 19.91 pt of 11 (libadwaita 1.10.0 _labels.scss:37)
 const TITLE_1_FACTOR: f32 = 1.81;
 
 /// `size` times `factor`, in `size`'s unit.
@@ -1761,13 +1745,6 @@ fn scaled(size: FontSize, factor: f32) -> FontSize {
         FontSize::Pt(v) => FontSize::Pt(v * factor),
         FontSize::Px(v) => FontSize::Px(v * factor),
     }
-}
-
-/// A title's size: the system's UI font size `ui_size` times `factor`, in
-/// its unit, where given, else the preset's `preset_pt` points (spec §8,
-/// "The GNOME part"; 0.7.2's `gnome::apply_type_scale`).
-fn title_size(ui_size: Option<FontSize>, factor: f32, preset_pt: f32) -> FontSize {
-    ui_size.map_or(FontSize::Pt(preset_pt), |size| scaled(size, factor))
 }
 
 /// Lays the system's accent `accent` over the scheme's colours `c` for
@@ -1922,6 +1899,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         overlay_dialog_placement: None,
         raster_rule: None,
     };
+    let mut unstated = Unstated::default();
+    unstated.insert(RequiredValue::ShadowColor);
     ResolvedTheme {
         name: Arc::from(Preset::Adwaita.display_name()),
         preset: Preset::Adwaita,
@@ -1936,8 +1915,10 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 Some(ICON_TOOLBAR),
                 Some(ICON_SMALL),
                 Some(ICON_LARGE),
-                Some(ICON_DIALOG),
-                Some(ICON_PANEL),
+                // `defaults.icon_sizes.dialog`, `panel`: gnome.md 1.13: GTK has the sizes normal
+                // and large alone (GTK 4.24.1 gtk/gtkenums.h:216-238)
+                None,
+                None,
             ),
             follows_scheme: None,
         },
@@ -2001,7 +1982,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         },
         elevations: Arc::from([]),
         marks: Marks::default(),
-        unstated: Unstated::default(),
+        unstated,
         button: button(c, &colors, &typography, &layout),
         checkbox: checkbox(c, &colors, &typography),
         radio: radio(c, &colors, &typography),
@@ -2049,7 +2030,10 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             &typography,
             dialog_title(
                 &typography,
-                title_size(ui_size, TITLE_2_FACTOR, DIALOG_TITLE_SIZE_PT),
+                scaled(
+                    ui_size.unwrap_or(FontSize::Pt(FONT_SIZE_PT)),
+                    TITLE_2_FACTOR,
+                ),
                 units,
             ),
             &layout,
@@ -2185,7 +2169,9 @@ fn roles(
         // 0.7.2: `link.visited_text_color` is `defaults.link_color` where unstated.
         link_visited: None,
         disabled_text: c.window_foreground,
-        shadow: c.shadow,
+        // `defaults.shadow_color`: gnome.md 1.9: libadwaita has no single shadow colour, each part
+        // states its own shadows; the crate's default, left unstated by `resolve`.
+        shadow: RequiredValue::DEFAULT_SHADOW,
         disabled_opacity: match contrast {
             Contrast::High => DISABLED_OPACITY_HIGH,
             Contrast::Normal | Contrast::Increased => DISABLED_OPACITY,
@@ -2217,16 +2203,12 @@ fn font_px(size: FontSize, units: FontUnits) -> f32 {
     linear_font_px(size, units.dpi, units.text_scale, None)
 }
 
-/// The line height of a style of `size`, in logical pixels: the multiplier
+/// The line height of a style of `size`, in logical pixels: `multiplier`
 /// times the size, in its unit, converted at the font DPI (0.7.2's
 /// `resolve_text_scale_entry`, `src/resolve/inheritance.rs`, then its
 /// conversion in `validate`; spec §4, `Typography`), times the text scale.
-fn line_height_px(size: FontSize, units: FontUnits) -> f32 {
-    let size = match size {
-        FontSize::Pt(v) => FontSize::Pt(LINE_HEIGHT * v),
-        FontSize::Px(v) => FontSize::Px(LINE_HEIGHT * v),
-    };
-    font_px(size, units)
+fn line_height_px(size: FontSize, multiplier: f32, units: FontUnits) -> f32 {
+    font_px(scaled(size, multiplier), units)
 }
 
 /// A font as 0.7.2 resolves it: its family, size, weight and normal style
@@ -2249,13 +2231,14 @@ fn font(family: &str, size: FontSize, weight: u16, color: Color, units: FontUnit
 }
 
 /// A text-scale entry as 0.7.2 resolves it: its size, weight and line height
-/// stated, nothing else (0.7.2's `TextScaleEntry`).
-fn text_scale_entry(size: FontSize, weight: u16, units: FontUnits) -> TextStyle {
+/// (`line_height` times the size) stated, nothing else (0.7.2's
+/// `TextScaleEntry`).
+fn text_scale_entry(size: FontSize, weight: u16, line_height: f32, units: FontUnits) -> TextStyle {
     TextStyle {
         size_px: font_px(size, units),
         defined_size: Some(size),
         weight,
-        line_height: line_height_px(size, units),
+        line_height: line_height_px(size, line_height, units),
         stated: TextStated::SIZE_PX | TextStated::WEIGHT | TextStated::LINE_HEIGHT,
         ..TextStyle::default()
     }
@@ -2276,10 +2259,10 @@ fn text_scale_entry(size: FontSize, weight: u16, units: FontUnits) -> TextStyle 
 /// The system's fonts in `system` are laid over the preset's (spec §8, "The
 /// GNOME part"; 0.7.2's `gnome::build_gnome_variant_pure`, merged over the
 /// preset): the UI font over the body, and with it what takes the body's
-/// size or weight; the monospace font over the monospace style. Where the UI
-/// font's size is given, the caption, `title1` and `display` are that size
-/// times [`CAPTION_FACTOR`], [`TITLE_2_FACTOR`] and [`TITLE_1_FACTOR`], in its
-/// unit, their weights the preset's ([`title_size`]).
+/// size or weight; the monospace font over the monospace style. The caption,
+/// `title1` and `display` are the UI font's size times [`CAPTION_FACTOR`],
+/// [`TITLE_2_FACTOR`] and [`TITLE_1_FACTOR`], in its unit, their weights the
+/// preset's.
 fn typography(c: &SchemeColors, system: Option<&SystemOverrides>, text_scale: f32) -> Typography {
     let dpi = system.and_then(|s| s.font_dpi).unwrap_or(FONT_DPI);
     let units = FontUnits { dpi, text_scale };
@@ -2298,10 +2281,8 @@ fn typography(c: &SchemeColors, system: Option<&SystemOverrides>, text_scale: f3
         ui,
         units,
     );
-    body.line_height = line_height_px(body_size, units);
+    body.line_height = line_height_px(body_size, LINE_HEIGHT, units);
     body.stated |= TextStated::LINE_HEIGHT;
-    // The monospace font's line height, which no source states: the multiplier times its size
-    // (spec §4, `Typography`: `body` and `monospace` follow a slot's rule).
     let mono = system.and_then(|s| s.monospace_font.as_ref());
     let mono_size = mono
         .and_then(|f| f.size)
@@ -2317,26 +2298,34 @@ fn typography(c: &SchemeColors, system: Option<&SystemOverrides>, text_scale: f3
         mono,
         units,
     );
-    monospace.line_height = line_height_px(mono_size, units);
+    monospace.line_height = line_height_px(mono_size, MONO_LINE_HEIGHT, units);
     monospace.stated |= TextStated::LINE_HEIGHT;
     Typography {
         display: Some(text_scale_entry(
-            title_size(ui_size, TITLE_1_FACTOR, DISPLAY_SIZE_PT),
+            scaled(body_size, TITLE_1_FACTOR),
             DISPLAY_WEIGHT,
+            LINE_HEIGHT,
             units,
         )),
         title1: Some(text_scale_entry(
-            title_size(ui_size, TITLE_2_FACTOR, TITLE1_SIZE_PT),
+            scaled(body_size, TITLE_2_FACTOR),
             TITLE1_WEIGHT,
+            LINE_HEIGHT,
             units,
         )),
         title2: None,
         title3: None,
         title4: None,
-        headline: Some(text_scale_entry(body_size, HEADLINE_WEIGHT, units)),
+        headline: Some(text_scale_entry(
+            body_size,
+            HEADLINE_WEIGHT,
+            LINE_HEIGHT,
+            units,
+        )),
         caption: Some(text_scale_entry(
-            title_size(ui_size, CAPTION_FACTOR, CAPTION_SIZE_PT),
+            scaled(body_size, CAPTION_FACTOR),
             body.weight,
+            CAPTION_LINE_HEIGHT,
             units,
         )),
         body,
@@ -4126,8 +4115,7 @@ fn switch_label(c: &SchemeColors, typography: &Typography) -> RuleSet<TextStyle,
         .build()
 }
 
-/// The dialog's title: the UI font at `size` (the preset's, or derived from
-/// the system's UI font, [`title_size`]) and its own weight (0.7.2:
+/// The dialog's title: the UI font at `size` and its own weight (0.7.2:
 /// `dialog.title_font` is `defaults.font` where unstated).
 fn dialog_title(typography: &Typography, size: FontSize, units: FontUnits) -> TextStyle {
     let mut title = label(&typography.body, None);

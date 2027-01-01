@@ -319,6 +319,13 @@ fn read_font_group_family(language: &str) -> Result<String, String> {
         .map_err(|e| format!("LanguageFontGroup({language}).UITextFont.FontFamily failed: {e}"))
 }
 
+/// The family of the system's own UI font for the application's first language
+/// ([`read_font_group_family`]); `None` where Windows gives none.
+#[cfg(all(target_os = "windows", feature = "windows", feature = "system-fonts"))]
+pub(crate) fn system_ui_font_family() -> Option<String> {
+    read_font_group_family(&read_language()).ok()
+}
+
 /// Read a system metric in logical pixels, the unit of every length in the
 /// model.
 ///

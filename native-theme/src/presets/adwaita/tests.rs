@@ -1557,7 +1557,7 @@ fn a_palette_states_its_roles() {
             assert_eq!(status.foreground, foreground, "{scheme:?}");
             assert_eq!(status.origin, RoleOrigin::Custom, "{scheme:?}");
         }
-        assert_eq!(colors.shadow, c.shadow);
+        assert!(!theme.states(RequiredValue::ShadowColor), "{scheme:?}");
         assert_eq!(theme.name.as_ref(), "distinct");
     }
 }
