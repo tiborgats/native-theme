@@ -292,7 +292,7 @@ fn the_user_defaults_reach_their_settings() {
         let read = overrides(Absent, Number(value));
         assert_eq!(
             read.text_rendering,
-            Some(TextRendering::new(None, None, None, Some(on))),
+            Some(TextRendering::new(None, None, None, Some(on), None)),
             "{value}"
         );
         assert!(read.diagnostics.is_empty(), "{value}");

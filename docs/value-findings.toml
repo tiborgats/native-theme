@@ -66652,3 +66652,3805 @@ reason = "the rim of macos-tahoe's toolbar button (MAC-51.3): it follows what li
 [[not_taken]]
 row = "limits L199"
 reason = "the line round a pressed segment of macos-monterey (MAC-51.2): a raised bezel whose top, bottom and left columns change apart, two rows deep at the top; the sides are the separators', and no one stroke holds it"
+
+# ---------------------------------------------------------------------------
+# 0.8.4, unit A4: what the macOS presets left unstated
+# ---------------------------------------------------------------------------
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "typography.body.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "typography.body.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "typography.body.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "typography.body.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "typography.body.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "typography.body.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "typography.body.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "typography.body.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "typography.body.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "typography.body.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "typography.body.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "typography.body.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "typography.monospace.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "typography.monospace.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "typography.monospace.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "typography.monospace.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "typography.monospace.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "typography.monospace.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "typography.monospace.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "typography.monospace.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "typography.monospace.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "typography.monospace.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "typography.monospace.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "typography.monospace.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "typography.headline.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "typography.headline.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "typography.headline.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "typography.headline.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "typography.headline.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "typography.headline.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "typography.headline.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "typography.headline.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "typography.headline.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "typography.headline.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "typography.headline.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "typography.headline.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "typography.caption.centre_baseline"
+value = 3.5
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "typography.caption.centre_baseline"
+value = 3.5
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "typography.caption.centre_baseline"
+value = 3.5
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "typography.caption.centre_baseline"
+value = 3.5
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "typography.caption.centre_baseline"
+value = 3.5
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "typography.caption.centre_baseline"
+value = 3.5
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "typography.caption.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "typography.caption.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "typography.caption.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "typography.caption.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "typography.caption.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "typography.caption.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "typography.title1.centre_baseline"
+value = 8.0
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "typography.title1.centre_baseline"
+value = 8.0
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "typography.title1.centre_baseline"
+value = 8.0
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "typography.title1.centre_baseline"
+value = 8.0
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "typography.title1.centre_baseline"
+value = 8.0
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "typography.title1.centre_baseline"
+value = 8.0
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "typography.title1.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "typography.title1.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "typography.title1.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "typography.title1.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "typography.title1.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "typography.title1.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "button.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "button.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "button.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "button.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "button.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "button.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "button.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "button.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "button.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "button.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "button.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "button.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "checkbox.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "checkbox.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "checkbox.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "checkbox.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "checkbox.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "checkbox.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "checkbox.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "checkbox.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "checkbox.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "checkbox.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "checkbox.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "checkbox.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "radio.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "radio.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "radio.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "radio.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "radio.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "radio.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "radio.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "radio.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "radio.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "radio.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "radio.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "radio.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "list.item_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "list.item_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "list.item_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "list.item_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "list.item_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.item_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "list.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "list.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "list.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "list.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "list.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "sidebar.item_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "sidebar.item_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "sidebar.item_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "sidebar.item_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "sidebar.item_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "sidebar.item_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "sidebar.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "sidebar.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "sidebar.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "sidebar.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "sidebar.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "sidebar.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "text_area.text(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "text_area.text(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "text_area.text(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "text_area.text(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "text_area.text(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "text_area.text(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "text_area.text(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "text_area.text(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "text_area.text(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "text_area.text(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "text_area.text(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "text_area.text(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "text_area.placeholder(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "text_area.placeholder(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "text_area.placeholder(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "text_area.placeholder(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "text_area.placeholder(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "text_area.placeholder(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "text_area.placeholder(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "text_area.placeholder(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "text_area.placeholder(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "text_area.placeholder(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "text_area.placeholder(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "text_area.placeholder(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "link.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "link.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "link.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "link.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "link.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "link.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "link.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "link.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "link.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "link.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "link.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "link.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.item_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.item_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.item_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.item_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.item_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.item_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "menu.item_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "menu.item_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "menu.item_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "menu.item_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "menu.item_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "menu.item_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "menu.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "menu.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "menu.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "menu.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "menu.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "menu.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "menu.shortcut(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "menu.shortcut(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "menu.shortcut(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "menu.shortcut(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "menu.shortcut(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "menu.shortcut(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "menu.shortcut(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "menu.shortcut(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "menu.shortcut(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "menu.shortcut(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "menu.shortcut(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "menu.shortcut(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "popover.text.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "popover.text.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "popover.text.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "popover.text.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "popover.text.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "popover.text.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "popover.text.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "popover.text.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "popover.text.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "popover.text.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "popover.text.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "popover.text.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "status_bar.label.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "status_bar.label.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "status_bar.label.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "status_bar.label.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "status_bar.label.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "status_bar.label.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "status_bar.label.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "status_bar.label.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "status_bar.label.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "status_bar.label.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "status_bar.label.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "status_bar.label.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.title.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.title.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.title.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.title.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "dialog.title.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "dialog.title.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.title.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.title.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.title.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.title.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "dialog.title.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "dialog.title.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "switch.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "switch.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "expander.header_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "expander.header_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "expander.header_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "expander.header_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "expander.header_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "expander.header_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "expander.header_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "expander.header_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "expander.header_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "expander.header_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "expander.header_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "expander.header_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "breadcrumb.item_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "breadcrumb.item_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "breadcrumb.item_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "breadcrumb.item_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "breadcrumb.item_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "breadcrumb.item_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "breadcrumb.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "breadcrumb.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "breadcrumb.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "breadcrumb.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "breadcrumb.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "breadcrumb.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "list.header_label(NONE).centre_baseline"
+value = 4.0
+source = "measured/macos-rows.md MAC-60.8: 11 pt"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "list.header_label(NONE).centre_baseline"
+value = 4.0
+source = "measured/macos-rows.md MAC-60.8: 11 pt"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "list.header_label(NONE).centre_baseline"
+value = 4.0
+source = "measured/macos-rows.md MAC-60.8: 11 pt"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "list.header_label(NONE).centre_baseline"
+value = 4.0
+source = "measured/macos-rows.md MAC-60.8: 11 pt"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "list.header_label(NONE).centre_baseline"
+value = 4.0
+source = "measured/macos-rows.md MAC-60.8: 11 pt"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.header_label(NONE).centre_baseline"
+value = 4.0
+source = "measured/macos-rows.md MAC-60.8: 11 pt"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "list.header_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "list.header_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "list.header_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "list.header_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "list.header_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.header_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "tooltip.text.centre_baseline"
+value = 4.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "tooltip.text.centre_baseline"
+value = 4.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "tooltip.text.centre_baseline"
+value = 4.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "tooltip.text.centre_baseline"
+value = 4.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tooltip.text.centre_baseline"
+value = 4.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tooltip.text.centre_baseline"
+value = 4.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "tooltip.text.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "tooltip.text.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "tooltip.text.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "tooltip.text.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tooltip.text.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tooltip.text.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.body.centre_baseline"
+value = 4.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.body.centre_baseline"
+value = 4.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.body.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.body.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "dialog.body.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "dialog.body.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.body.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.body.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.body.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.body.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "dialog.body.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "dialog.body.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "segmented_control.label(NONE).centre_baseline"
+value = 4.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "segmented_control.label(NONE).centre_baseline"
+value = 4.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "segmented_control.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "segmented_control.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "segmented_control.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "segmented_control.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "segmented_control.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "segmented_control.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "segmented_control.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "segmented_control.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "segmented_control.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "segmented_control.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "tab.label(NONE).centre_baseline"
+value = 4.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "tab.label(NONE).centre_baseline"
+value = 4.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "tab.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "tab.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tab.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tab.label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "tab.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "tab.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "tab.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "tab.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tab.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tab.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "toolbar.button_label(NONE).centre_baseline"
+value = 4.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "toolbar.button_label(NONE).centre_baseline"
+value = 4.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "toolbar.button_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "toolbar.button_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "toolbar.button_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "toolbar.button_label(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "toolbar.button_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "toolbar.button_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "toolbar.button_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "toolbar.button_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "toolbar.button_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "toolbar.button_label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "window.title(normal).centre_baseline"
+value = 4.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "window.title(normal).centre_baseline"
+value = 4.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "window.title(normal).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "window.title(normal).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "window.title(normal).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "window.title(normal).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "window.title(normal).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "window.title(normal).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "window.title(normal).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "window.title(normal).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "window.title(normal).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "window.title(normal).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "input.text(NONE).centre_baseline"
+value = 4.5
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "input.text(NONE).centre_baseline"
+value = 4.5
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "input.text(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "input.text(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "input.text(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "input.text(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "input.text(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "input.text(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "input.text(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "input.text(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "input.text(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "input.text(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "input.placeholder(NONE).centre_baseline"
+value = 4.5
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "input.placeholder(NONE).centre_baseline"
+value = 4.5
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "input.placeholder(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "input.placeholder(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "input.placeholder(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "input.placeholder(NONE).centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "input.placeholder(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "input.placeholder(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "input.placeholder(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "input.placeholder(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "input.placeholder(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "input.placeholder(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "menu.section_label.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "menu.section_label.centre_baseline"
+value = 5.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "menu.section_label.centre_baseline"
+value = 6.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "menu.section_label.centre_baseline"
+value = 6.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "menu.section_label.centre_baseline"
+value = 6.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "menu.section_label.centre_baseline"
+value = 6.0
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "menu.section_label.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "menu.section_label.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "menu.section_label.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "menu.section_label.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "menu.section_label.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "menu.section_label.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "tag.label(NONE).centre_baseline"
+value = 4.5
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "tag.label(NONE).centre_baseline"
+value = 4.5
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "tag.label(NONE).centre_baseline"
+value = 4.5
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "tag.label(NONE).centre_baseline"
+value = 4.5
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tag.label(NONE).centre_baseline"
+value = 4.5
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tag.label(NONE).centre_baseline"
+value = 4.5
+source = "measured/macos-rows.md MAC-60.6, MAC-60.7"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "tag.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "tag.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "tag.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "tag.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tag.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tag.label(NONE).line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "list.header_label(NONE).size_px"
+value = 11.0
+source = "measured/macos-rows.md MAC-60.8"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "list.header_label(NONE).size_px"
+value = 11.0
+source = "measured/macos-rows.md MAC-60.8"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "list.header_label(NONE).size_px"
+value = 11.0
+source = "measured/macos-rows.md MAC-60.8"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "list.header_label(NONE).size_px"
+value = 11.0
+source = "measured/macos-rows.md MAC-60.8"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "list.header_label(NONE).size_px"
+value = 11.0
+source = "measured/macos-rows.md MAC-60.8"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.header_label(NONE).size_px"
+value = 11.0
+source = "measured/macos-rows.md MAC-60.8"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "list.selects_at_press"
+value = true
+source = "measured/macos-rows.md MAC-57.22 (26), MAC-60.3 (15): selected at the mouse-down"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "list.selects_at_press"
+value = true
+source = "measured/macos-rows.md MAC-57.22 (26), MAC-60.3 (15): selected at the mouse-down"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "list.selects_at_press"
+value = true
+source = "measured/macos-rows.md MAC-57.22 (26), MAC-60.3 (15): selected at the mouse-down"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "list.selects_at_press"
+value = true
+source = "measured/macos-rows.md MAC-57.22 (26), MAC-60.3 (15): selected at the mouse-down"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "sidebar.selects_at_press"
+value = true
+source = "measured/macos-rows.md MAC-57.22 (26), MAC-60.3 (15): selected at the mouse-down"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "sidebar.selects_at_press"
+value = true
+source = "measured/macos-rows.md MAC-57.22 (26), MAC-60.3 (15): selected at the mouse-down"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "sidebar.selects_at_press"
+value = true
+source = "measured/macos-rows.md MAC-57.22 (26), MAC-60.3 (15): selected at the mouse-down"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "sidebar.selects_at_press"
+value = true
+source = "measured/macos-rows.md MAC-57.22 (26), MAC-60.3 (15): selected at the mouse-down"

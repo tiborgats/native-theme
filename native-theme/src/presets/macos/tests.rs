@@ -5456,15 +5456,107 @@ fn a_pressed_list_row_s_label_is_the_selection_s_where_the_press_selects() {
     }
 }
 
+/// Every text stands on the baseline AppKit draws it on, and several lines
+/// follow with nothing between them (MAC-60.6, MAC-60.7): at 13 pt the line of
+/// 16 has its baseline 13 down, so 5 below its middle; macOS 15 sets the texts
+/// of its bars one higher, its fields' half a pixel and every token's too.
+/// Unstated, each toolkit centres the text by its own rule.
+#[test]
+fn every_text_stands_on_app_kit_s_baseline() {
+    let none = WidgetState::NONE;
+    for (preset, theme) in every_theme() {
+        let monterey = preset == Preset::MacosMonterey;
+        let bar = if monterey { 4.0 } else { 5.0 };
+        let text = &theme.typography;
+        let input = InputQuery::new(none);
+        let field = if monterey { 4.5 } else { 5.0 };
+        let heading = if monterey { 5.0 } else { 6.0 };
+        let list = ListQuery::new(none);
+        let entry = |style: &Option<TextStyle>| style.clone().unwrap_or_default();
+        let window_title = theme.window.title(WindowState::default());
+        let texts = [
+            ("body", text.body.clone(), 5.0),
+            ("monospace", text.monospace.clone(), 5.0),
+            ("headline", entry(&text.headline), 5.0),
+            ("caption", entry(&text.caption), 3.5),
+            ("title1", entry(&text.title1), 8.0),
+            ("button", theme.button.label(ButtonQuery::new(none)), 5.0),
+            ("row", theme.list.item_label(list), 5.0),
+            ("header", theme.list.header_label(list), 4.0),
+            ("tooltip", theme.tooltip.text.clone(), 4.0),
+            ("field", theme.input.text(input), field),
+            ("placeholder", theme.input.placeholder(input), field),
+            ("menu item", theme.menu.item_label(none), 5.0),
+            ("shortcut", theme.menu.shortcut(none), 5.0),
+            ("heading", theme.menu.section_label.clone(), heading),
+            ("window title", window_title, bar),
+            ("tab", theme.tab.label(none), bar),
+            ("segment", theme.segmented_control.label(none), bar),
+            ("toolbar button", theme.toolbar.button_label(none), bar),
+            ("token", theme.tag.label(none), 4.5),
+            ("path item", theme.breadcrumb.item_label(none), 5.0),
+        ];
+        for (name, style, baseline) in texts {
+            assert_eq!(style.centre_baseline, Some(baseline), "{preset:?} {name}");
+            assert_eq!(style.line_gap, Some(0.0), "{preset:?} {name}");
+        }
+        // The large title's line was read 31 and 32 high.
+        assert_eq!(entry(&text.display).centre_baseline, None, "{preset:?}");
+    }
+}
+
+/// The baselines are the system font's: a system that names another family
+/// for its UI font has none of them, nor has a size that was not read.
+#[test]
+fn a_font_of_another_face_or_size_has_no_baseline_of_app_kit_s() {
+    let system = |family: &str, size| SystemOverrides {
+        ui_font: Some(OsFont {
+            family: Some(Arc::from(family)),
+            size: Some(FontSize::Pt(size)),
+            ..OsFont::default()
+        }),
+        ..SystemOverrides::default()
+    };
+    let ctx = ThemeContext::default();
+    for (family, size, baseline) in [
+        (".AppleSystemUIFont", 13.0, Some(5.0)),
+        ("Avenir Next", 13.0, None),
+        (".AppleSystemUIFont", 14.0, None),
+    ] {
+        let theme = Theme::preset(Preset::MacosTahoe)
+            .with_system_overrides(system(family, size))
+            .resolve(&ctx);
+        let body = &theme.typography.body;
+        assert_eq!(body.centre_baseline, baseline, "{family} {size}");
+        assert_eq!(body.line_gap, baseline.map(|_| 0.0), "{family} {size}");
+        let segment = theme.segmented_control.label(WidgetState::NONE);
+        assert_eq!(segment.centre_baseline, baseline, "{family} {size}");
+    }
+}
+
+/// A column's title is 11 pt in a table whose rows' labels are 13 (MAC-60.8);
+/// without the size of its own it would be drawn as large as they are.
+#[test]
+fn a_column_s_title_is_smaller_than_the_rows_labels() {
+    for (preset, theme) in every_theme() {
+        let list = ListQuery::new(WidgetState::NONE);
+        let header = theme.list.header_label(list);
+        assert_eq!(header.size_px, 11.0, "{preset:?}");
+        assert_eq!(header.defined_size, Some(FontSize::Pt(11.0)), "{preset:?}");
+        assert_eq!(theme.list.item_label(list).size_px, 13.0, "{preset:?}");
+    }
+}
+
 /// On macOS 27 nothing of a list's or a sidebar's row changes while it is
 /// held down; it is selected after the click (MAC-57.22). Up to macOS 26 the
-/// mouse-down selects it, which the presets say by stating nothing.
+/// mouse-down selects it (MAC-57.22, MAC-60.3); unstated, a toolkit that
+/// selects at the release would keep doing so.
 #[test]
 fn golden_gate_s_held_row_is_as_at_rest() {
     let (none, pressed) = (WidgetState::NONE, WidgetState::PRESSED);
     for (preset, theme) in every_theme() {
         let golden_gate = preset == Preset::MacosGoldenGate;
-        let want = golden_gate.then_some(false);
+        let want = Some(!golden_gate);
         assert_eq!(theme.list.selects_at_press, want, "{preset:?}");
         assert_eq!(theme.sidebar.selects_at_press, want, "{preset:?}");
         if !golden_gate {

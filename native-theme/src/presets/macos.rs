@@ -235,6 +235,7 @@ use std::sync::Arc;
 
 use crate::IconSet;
 use crate::color::Color;
+use crate::fonts::{is_macos_system_mono_family, is_macos_system_ui_family};
 use crate::geometry::{Corners, Edges, ShadowLayer, Stroke, StrokeAlign, StrokeSide};
 use crate::icons::{IconSizes, IconThemeSpec};
 use crate::layout::{
@@ -2957,6 +2958,15 @@ struct Generation {
     tooltip_max_width: f32,
     tooltip_font_size_pt: f32,
     title_bar_font_weight: u16,
+    /// How far below the middle of a segment, a tab, a toolbar button and the
+    /// title bar the baseline of its text lies.
+    bar_baseline: f32,
+    /// How far below the middle of a text field the baseline of its text
+    /// lies.
+    input_baseline: f32,
+    /// How far below the middle of its row the baseline of a menu's heading
+    /// lies.
+    menu_heading_baseline: f32,
     /// The plain window's title bar.
     title_bar_height: f32,
     /// Where the title stands in the plain window's title bar.
@@ -3323,6 +3333,12 @@ const MONTEREY: Generation = Generation {
     // `window.title_bar_font.weight`: platform-facts.md (§2.2): titleBarFontOfSize:, bold (probe;
     // macos.md 72)
     title_bar_font_weight: 700,
+    // `segmented_control.label`, `tab.label`, `toolbar.button_label`, `window.title`, baseline: 4,
+    // one pixel above the font's 5; `input.text`: 4.5, in a field 21 high; `menu.section_label`: 5
+    // (measured, measured/macos-rows.md MAC-60.7)
+    bar_baseline: 4.0,
+    input_baseline: 4.5,
+    menu_heading_baseline: 5.0,
     // `window.title_bar.min_size`: 28 (measured, measured/macos-rows.md F2W-1.1)
     title_bar_height: 28.0,
     // `window.title_place`: centred (measured, macos.md E14, measured/macos-rows.md F2W-3.1)
@@ -3786,6 +3802,12 @@ const TAHOE: Generation = Generation {
     // `window.title_bar_font.weight`: platform-facts.md (§2.2): titleBarFontOfSize:, weight trait
     // 0.4 (probe)
     title_bar_font_weight: 700,
+    // `segmented_control.label`, `tab.label`, `toolbar.button_label`, `window.title`, `input.text`,
+    // baseline: 5, the font's own; `menu.section_label`: 6 (measured, measured/macos-rows.md
+    // MAC-60.7)
+    bar_baseline: 5.0,
+    input_baseline: 5.0,
+    menu_heading_baseline: 6.0,
     // `window.title_bar.min_size`: 32 (measured, measured/macos-rows.md F2W-1.2)
     title_bar_height: 32.0,
     // `window.title_place`: after the three buttons (measured, macos.md E14,
@@ -4059,6 +4081,28 @@ const HEADLINE_LINE_PT: f32 = 16.0;
 const TITLE1_LINE_PT: f32 = 26.0;
 const LARGE_TITLE_LINE_PT: f32 = 32.0;
 
+/// The lines AppKit sets its UI font and its monospaced font in, each as the
+/// font's size, the baseline below the line's top and the line's height;
+/// several lines follow with nothing between them (measured,
+/// measured/macos-rows.md MAC-60.6). A line of 26 was read 31 and 32 high, so
+/// it is not among them.
+const FONT_LINES: [(f32, f32, f32); 4] = [
+    (10.0, 10.0, 13.0),
+    (11.0, 11.0, 14.0),
+    (13.0, 13.0, 16.0),
+    (22.0, 21.0, 26.0),
+];
+
+/// How the family names AppKit reports for its own fonts begin:
+/// `.AppleSystemUIFont`, and `.AppleSystemUIFontMonospaced`
+/// (platform-facts.md (§1.1.1)).
+const APPKIT_FAMILY: &str = ".AppleSystemUIFont";
+
+/// How far below the middle of a token its text's baseline lies, in every
+/// generation: 4.5, half a pixel above its font's (measured,
+/// measured/macos-rows.md MAC-60.7).
+const TAG_BASELINE: f32 = 4.5;
+
 /// How long a caret shows and how long it is gone, half of each of its two
 /// fades in either: 650 and 350 of 1000 ms, with no end of the blinking
 /// (macos.md 31; measured/macos.md A19, A20; MAC-22.1).
@@ -4120,6 +4164,10 @@ const LIST_LABEL_INSET: f32 = 8.0;
 
 /// The space above and below a row's 16 pt line in its 24 (macos.md 60).
 const LIST_PADDING_VERTICAL: f32 = 4.0;
+
+/// The size of a column's title in a table's header, in points: 11
+/// (measured, measured/macos-rows.md MAC-60.8).
+const LIST_HEADER_FONT_PT: f32 = 11.0;
 
 /// The line between two sections of a table's header: 1 wide, 16 high, 6
 /// below the header's top (macos.md E18; MAC-CTL-11.1).
@@ -4445,23 +4493,26 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
                 .and_then(|s| s.overlay_scrollbars)
                 .unwrap_or(g.scrollbar_overlay),
         ),
-        list: list(c, g, &colors, &typography),
+        list: list(c, g, &colors, &typography, units),
         tooltip: tooltip(c, g, &typography, fonts.tooltip, units),
         window: window(
             c,
             g,
-            laid_over(
-                resized(
-                    label(
-                        &typography.body,
-                        title_bar_foreground.or(colors.window.foreground),
+            standing(
+                laid_over(
+                    resized(
+                        label(
+                            &typography.body,
+                            title_bar_foreground.or(colors.window.foreground),
+                        ),
+                        None,
+                        g.title_bar_font_weight,
+                        units,
                     ),
-                    None,
-                    g.title_bar_font_weight,
+                    fonts.title_bar,
                     units,
                 ),
-                fonts.title_bar,
-                units,
+                g.bar_baseline,
             ),
             &layout,
             ctx,
@@ -4497,9 +4548,9 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         group_box: group_box(c, g, &colors),
         // AppKit has no message bar and no badge of its own (macos.md E32, E33).
         message: MessageWidget::unstated(WidgetOrigin::Native),
-        tag: tag(c),
+        tag: tag(c, &typography),
         badge: BadgeWidget::unstated(WidgetOrigin::Native),
-        breadcrumb: breadcrumb(&colors),
+        breadcrumb: breadcrumb(&colors, &typography),
         // The graphical date picker's cells were not read (measured/macos-rows.md MAC-CTL-8.1).
         calendar: CalendarWidget::unstated(WidgetOrigin::Native),
         // Backlog 5481: not read for this platform yet.
@@ -4965,7 +5016,40 @@ fn laid_over(base: TextStyle, os: Option<&OsFont>, units: FontUnits) -> TextStyl
     if let Some(style) = os.style {
         font.style = style;
     }
-    font
+    on_its_line(font)
+}
+
+/// `text` with the baseline and the line gap AppKit gives its own fonts at
+/// its size ([`FONT_LINES`]); with neither where the face is another or the
+/// size was not read.
+fn on_its_line(mut text: TextStyle) -> TextStyle {
+    let of_appkit = is_macos_system_ui_family(&text.family)
+        || is_macos_system_mono_family(&text.family)
+        || text.family.starts_with(APPKIT_FAMILY);
+    let line = FONT_LINES
+        .into_iter()
+        .filter(|_| of_appkit && text.style == FontStyle::Normal)
+        .find(|(size, ..)| (size - text.size_px).abs() < f32::EPSILON);
+    text.centre_baseline = line.map(|(_, baseline, height)| baseline - height / 2.0);
+    text.line_gap = line.map(|_| 0.0);
+    text
+}
+
+/// `text` with its baseline `baseline` below the middle of its box, where
+/// AppKit places its line apart from the middle; unstated where the font's
+/// own is.
+fn standing(mut text: TextStyle, baseline: f32) -> TextStyle {
+    text.centre_baseline = text.centre_baseline.and(Some(baseline));
+    text
+}
+
+/// The baseline and the line gap `text` states, for a part that states
+/// nothing else of the font it is lettered in.
+fn line_props(text: &TextStyle) -> impl Iterator<Item = TextProp> + use<> {
+    text.centre_baseline
+        .map(TextProp::CentreBaseline)
+        .into_iter()
+        .chain(text.line_gap.map(TextProp::LineGap))
 }
 
 /// `text` at the size `size`, where given, and the weight `weight`: a
@@ -4982,7 +5066,7 @@ fn resized(
         text.defined_size = Some(size);
     }
     text.weight = weight;
-    text
+    on_its_line(text)
 }
 
 /// How a font size becomes logical pixels: the font DPI and the text scale
@@ -5038,19 +5122,29 @@ fn font(
         font.color = color;
         font.stated |= TextStated::COLOR;
     }
-    font
+    on_its_line(font)
 }
 
-/// A text-scale entry as 0.7.2 resolves it: its size, weight and line height
-/// (`line_pt`, in points as the size) stated, nothing else (0.7.2's
-/// `TextScaleEntry`).
-fn text_scale_entry(size_pt: f32, weight: u16, line_pt: f32, units: FontUnits) -> TextStyle {
+/// A text-scale entry of the UI font `body` as 0.7.2 resolves it: its size,
+/// weight and line height (`line_pt`, in points as the size) stated, nothing
+/// else (0.7.2's `TextScaleEntry`), and the baseline and the line gap of the
+/// UI font at that size.
+fn text_scale_entry(
+    body: &TextStyle,
+    size_pt: f32,
+    weight: u16,
+    line_pt: f32,
+    units: FontUnits,
+) -> TextStyle {
     let size = FontSize::Pt(size_pt);
+    let set = resized(body.clone(), Some(size), weight, units);
     TextStyle {
         size_px: font_px(size, units),
         defined_size: Some(size),
         weight,
         line_height: font_px(FontSize::Pt(line_pt), units),
+        centre_baseline: set.centre_baseline,
+        line_gap: set.line_gap,
         stated: TextStated::SIZE_PX | TextStated::WEIGHT | TextStated::LINE_HEIGHT,
         ..TextStyle::default()
     }
@@ -5100,26 +5194,30 @@ fn typography(
         units,
     );
     monospace.stated |= TextStated::LINE_HEIGHT;
-    let entry = |size, weight, line| Some(text_scale_entry(size, weight, line, units));
+    let entry = |size, weight, line| Some(text_scale_entry(&body, size, weight, line, units));
+    let display = entry(g.display_size_pt, g.display_weight, LARGE_TITLE_LINE_PT);
+    let title1 = entry(
+        g.dialog_title_size_pt,
+        g.dialog_title_weight,
+        TITLE1_LINE_PT,
+    );
+    let headline = entry(
+        g.section_heading_size_pt,
+        g.section_heading_weight,
+        HEADLINE_LINE_PT,
+    );
+    let caption = entry(g.caption_size_pt, g.caption_weight, CAPTION_LINE_PT);
     Typography {
-        display: entry(g.display_size_pt, g.display_weight, LARGE_TITLE_LINE_PT),
-        title1: entry(
-            g.dialog_title_size_pt,
-            g.dialog_title_weight,
-            TITLE1_LINE_PT,
-        ),
+        display,
+        title1,
         title2: None,
         title3: None,
         title4: None,
-        headline: entry(
-            g.section_heading_size_pt,
-            g.section_heading_weight,
-            HEADLINE_LINE_PT,
-        ),
+        headline,
         body,
         callout: None,
         subheadline: None,
-        caption: entry(g.caption_size_pt, g.caption_weight, CAPTION_LINE_PT),
+        caption,
         monospace,
         line_height_multiplier: LINE_HEIGHT,
         fallbacks: Arc::from([]),
@@ -5828,6 +5926,7 @@ fn list(
     g: &Generation,
     roles: &ColorRoles,
     typography: &Typography,
+    units: FontUnits,
 ) -> ListWidget {
     let container = RuleBuilder::new(PartStyle::default())
         .base([fill(c.list_background)])
@@ -5937,8 +6036,15 @@ fn list(
             PartProp::MinSize([None, Some(g.list_header_height)]),
         ])
         .build();
-    let header_label =
-        RuleBuilder::new(label(&typography.body, Some(c.list_header_foreground))).build();
+    // `list.header_label`, size: 11, where the rows' labels are 13 (measured,
+    // measured/macos-rows.md MAC-60.8)
+    let header_label = RuleBuilder::new(resized(
+        label(&typography.body, Some(c.list_header_foreground)),
+        Some(FontSize::Pt(LIST_HEADER_FONT_PT)),
+        typography.body.weight,
+        units,
+    ))
+    .build();
     let header_separator = RuleBuilder::new(PartStyle::default())
         .base([
             fill(c.list_header_separator),
@@ -5980,7 +6086,7 @@ fn list(
     // measured/macos-rows.md F2I-3.1, F2F-2.3)
     list.interaction = Some(ListInteraction::NsTableView);
     list.takes_focus_at_press = Some(true);
-    list.selects_at_press = (!g.row_selected_at_press).then_some(false);
+    list.selects_at_press = Some(g.row_selected_at_press);
     list
 }
 
@@ -6371,7 +6477,14 @@ fn input(
         .build();
     // Hovered and pressed, the text as at rest (`*.hovered.text_field` differs in 0 pixels; the
     // pressed field's label within 1 level of the rest one, run 45231684209).
-    let text = RuleBuilder::new(label(&typography.body, Some(c.input_foreground)))
+    let text = label(&typography.body, Some(c.input_foreground));
+    let text = if single_line {
+        standing(text, g.input_baseline)
+    } else {
+        text
+    };
+    let line = line_props(&text);
+    let text = RuleBuilder::new(text)
         .rules(
             [WidgetState::HOVER, WidgetState::PRESSED]
                 .map(|state| RuleSelector::on(state).except(WidgetState::DISABLED)),
@@ -6385,6 +6498,7 @@ fn input(
         .build();
     let placeholder = RuleBuilder::new(TextStyle::default())
         .base([TextProp::Color(c.placeholder)])
+        .base(line)
         .build();
     let mut input = InputWidget::new(
         WidgetOrigin::Native,
@@ -6705,7 +6819,10 @@ fn menu(
             [fill(c.menu_hover.or(c.menu_row).unwrap_or(paints.menu_row))],
         )
         .build();
-    let item_label = RuleBuilder::new(laid_over(label(&typography.body, None), os, units))
+    let rest_label = laid_over(label(&typography.body, None), os, units);
+    let heading = standing(rest_label.clone(), g.menu_heading_baseline);
+    let line = line_props(&rest_label);
+    let item_label = RuleBuilder::new(rest_label)
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [TextProp::Color(c.menu_hover_foreground)],
@@ -6720,8 +6837,10 @@ fn menu(
         .base([IconProp::Size(g.menu_icon_size)])
         .build();
     // `menu.shortcut.color`: disabledControlTextColor at rest (measured, measured/macos.md A5,
-    // measured/macos-rows.md MENUS-4.1); on the hovered item it was not read
+    // measured/macos-rows.md MENUS-4.1); on the hovered item it was not read; its baseline is the
+    // label's (MAC-60.7)
     let shortcut = RuleBuilder::new(TextStyle::default())
+        .base(line)
         .rules(
             [
                 RuleSelector::on(WidgetState::NONE).except(WidgetState::HOVER),
@@ -6776,8 +6895,9 @@ fn menu(
     menu.submenu_offset = Some(MENU_SUBMENU_OFFSET);
     // `menu.section_label.color`: a disabled item's (measured, macos.md E31); its size and weight
     // are not known
-    menu.section_label
-        .apply(&TextProp::Color(roles.disabled_text));
+    for prop in std::iter::once(TextProp::Color(roles.disabled_text)).chain(line_props(&heading)) {
+        menu.section_label.apply(&prop);
+    }
     // `menu.interaction`: NSMenu's keys and presses (measured, measured/macos-rows.md F2I-11.1)
     menu.interaction = Some(MenuInteraction::NsMenu);
     menu
@@ -6880,7 +7000,7 @@ fn tab(
     // (macOS 15: #242424 over the opaque pressed fill #f0f0f0, which labelColor over it gives;
     // macOS 26: #000000d8 / #ffffffd8, `*.pressed.tab` `label`, the reads of os-probe run
     // 45208260830).
-    let rest_label = label(&typography.body, None);
+    let rest_label = standing(label(&typography.body, None), g.bar_baseline);
     let rest_color = rest_label
         .stated
         .contains(TextStated::COLOR)
@@ -7011,7 +7131,7 @@ fn sidebar(
     // `sidebar.interaction`: the source list's keys and presses (measured,
     // measured/macos-rows.md F2I-3.1)
     sidebar.interaction = Some(SidebarInteraction::NsOutlineView);
-    sidebar.selects_at_press = (!g.row_selected_at_press).then_some(false);
+    sidebar.selects_at_press = Some(g.row_selected_at_press);
     sidebar
 }
 
@@ -7089,7 +7209,10 @@ fn toolbar(
     // At rest, the measured label; hovered, the scheme's hovered label where it states one, else
     // as at rest, measured so; pressed, the measured label; checked, in each of the three its
     // measured label; disabled, the measured label, over every other by egui's order.
-    let rest_label = label(&typography.body, Some(c.toolbar_label));
+    let rest_label = standing(
+        label(&typography.body, Some(c.toolbar_label)),
+        g.bar_baseline,
+    );
     let hover_label = rest_label.color;
     let (checked_label, checked_hover_label, checked_pressed_label) = c.toolbar_checked_label;
     let button_label = RuleBuilder::new(rest_label)
@@ -7839,7 +7962,7 @@ fn segmented_control(
     // pressed too (macOS 15: #242424 over the opaque pressed fill #f0f0f0, which labelColor over
     // it gives, dark #ffffffd9 as at rest; macOS 26: #000000d8 / #ffffffd8, `*.pressed.segment`
     // `label`, the reads of os-probe run 45208260830).
-    let rest_label = label(&typography.body, None);
+    let rest_label = standing(label(&typography.body, None), g.bar_baseline);
     let (selectors, color) =
         rest_color_rules(&rest_label, [WidgetState::HOVER, WidgetState::PRESSED]);
     let segment_label = RuleBuilder::new(rest_label)
@@ -7921,7 +8044,7 @@ fn group_box(c: &SchemeColors, g: &Generation, roles: &ColorRoles) -> GroupBoxWi
 /// ([`drop_accent_measurements`]), no line (on macOS 26 as macOS 27's
 /// comparison read it again, after MAC-57.39), its height, its corners and
 /// its text's colour.
-fn tag(c: &SchemeColors) -> TagWidget {
+fn tag(c: &SchemeColors, typography: &Typography) -> TagWidget {
     TagWidget::new(
         WidgetOrigin::Native,
         RuleBuilder::new(PartStyle::default())
@@ -7936,6 +8059,7 @@ fn tag(c: &SchemeColors) -> TagWidget {
             // `tag.label.color`: labelColor: over each token's fill it gives the pixels read
             // (derived, measured/macos-rows.md MAC-CTL-6.1)
             .base([TextProp::Color(c.foreground)])
+            .base(line_props(&standing(typography.body.clone(), TAG_BASELINE)))
             .build(),
     )
 }
@@ -7943,7 +8067,7 @@ fn tag(c: &SchemeColors) -> TagWidget {
 /// The path control: every item in the muted text, the last one too, and the
 /// room of its chevron (measured, measured/macos.md A17;
 /// measured/macos-rows.md MAC-CTL-7.1).
-fn breadcrumb(roles: &ColorRoles) -> BreadcrumbWidget {
+fn breadcrumb(roles: &ColorRoles, typography: &Typography) -> BreadcrumbWidget {
     BreadcrumbWidget::new(
         WidgetOrigin::Native,
         RuleBuilder::new(PartStyle::default()).build(),
@@ -7952,6 +8076,7 @@ fn breadcrumb(roles: &ColorRoles) -> BreadcrumbWidget {
             // `defaults.muted_color`: platform-facts.md (§2.1.3), every item's (macos-rows.md
             // MAC-CTL-7.1)
             .base(roles.window.foreground_muted.map(TextProp::Color))
+            .base(line_props(&typography.body))
             .build(),
         Some(BREADCRUMB_ARROW_ROOM),
     )

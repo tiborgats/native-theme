@@ -167,7 +167,7 @@ pub(crate) fn overrides_from_settings(settings: &MacosSettings) -> SystemOverrid
         overlay_scrollbars: scrollbar.map(|s| s.overlay_mode),
         scrollbar_width_px: scrollbar.map(|s| s.groove_width),
         text_rendering: is_on(unwatched.font_smoothing)
-            .map(|smoothing| TextRendering::new(None, None, None, Some(smoothing))),
+            .map(|smoothing| TextRendering::new(None, None, None, Some(smoothing), None)),
         full_keyboard_access,
         diagnostics: unknown_mode.into_iter().chain(odd).collect(),
         ..SystemOverrides::default()
