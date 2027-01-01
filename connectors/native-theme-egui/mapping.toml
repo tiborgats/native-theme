@@ -501,6 +501,12 @@ note     = "a home of the 0.8.0 model alone: 0.7.2's [popover] has no time of it
 sub_tag  = "egui-limited"
 upstream = "native-theme-egui: the plugin's popup fades, and register_popup for a popup of the application's own (the 0.8.3 spec's E16); egui's Area fades in over animation_time, by its own curve"
 
+["popover.entrance_scale"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [popover] has no size of its opening; the size a popover, its arrow with it, grows from about the arrow's tip along popover.panel.transition, and goes back to along popover.exit_transition; one that is no size is noted (Note::Unmapped)"
+sub_tag  = "egui-limited"
+upstream = "native-theme-egui: the plugin's popup fades, told the tip by grow_popup_from, which native-theme-egui-widgets' popover::show calls; egui's Popup draws no arrow and keeps its size"
+
 ["popover.exit_transition"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [popover] has no way out; how long and by what curve a popover vanishes, its last picture fading"

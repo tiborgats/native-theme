@@ -94,6 +94,77 @@ fn the_arrow_reaches_from_the_panel_to_the_anchor() -> TestResult {
     Ok(())
 }
 
+/// A popover of a theme that states the size it grows from is drawn, its panel, its arrow and its
+/// content, so large about the arrow's tip on its way in, and laid where it is at rest. Without the
+/// code it stands at its size and only fades.
+#[test]
+fn the_popover_grows_about_its_arrows_tip() -> TestResult {
+    use native_theme_egui::native_theme::{Timing, Transition};
+    use native_theme_egui::{Role, RoleVariant};
+    let theme = patched_theme(Preset::Adwaita, ARROW).with_transform(|r| {
+        r.popover.entrance_scale = Some(0.5);
+        r.popover.panel.transition = Some(Transition {
+            duration_ms: 1000,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        });
+    });
+    let ctx = installed_atlas(&atlas_of(&theme, |ctx| ctx));
+    let mut last = None;
+    let content = egui::Color32::from_rgb(0, 255, 0);
+    // the pass egui measures it in, one half-way, and one at rest
+    for time in [1.0, 1.495, 5.0] {
+        let input = egui::RawInput {
+            predicted_dt: 0.01,
+            ..at(time)
+        };
+        let mut shown = None;
+        let out = pass(&ctx, input, |ui| {
+            let anchor = ui.allocate_rect(ANCHOR, egui::Sense::click());
+            let frame = ui.native_frame(Surface::Popover);
+            let popup = egui::Popup::from_response(&anchor)
+                .align(egui::RectAlign::BOTTOM)
+                .align_alternatives(&[]);
+            shown = popover::show(popup, frame, |ui| {
+                ui.native_set_style(Role::Popover, RoleVariant::Normal);
+                let (_, rect) = ui.allocate_space(egui::vec2(120.0, 90.0));
+                ui.painter().rect_filled(rect, 0.0, content);
+                rect
+            });
+        });
+        if time < 1.1 {
+            continue;
+        }
+        let shown = shown.ok_or("the popup is open")?;
+        let arrow = Parts::of(&shown.response).and_then(|parts| parts.get("arrow"));
+        let tip = arrow.ok_or("no arrow")?.center_top();
+        let moved = out.shapes.iter().find_map(|clipped| {
+            let is_content = |shape| matches!(shape, egui::Shape::Rect(r) if r.rect == shown.inner);
+            let mut shapes = flat_shape(clipped.shape.clone()).into_iter();
+            shapes
+                .any(is_content)
+                .then_some(clipped.transform_after_tessellation)
+        });
+        let of_arrow = out.shapes.iter().find_map(|clipped| {
+            let mut shapes = flat_shape(clipped.shape.clone()).into_iter();
+            shapes
+                .any(|shape| matches!(shape, egui::Shape::Path(path) if path.points.contains(&tip)))
+                .then_some(clipped.transform_after_tessellation)
+        });
+        let want = if time < 2.0 { 0.75 } else { 1.0 };
+        for moved in [moved.ok_or("no content")?, of_arrow.ok_or("no arrow")?] {
+            assert!((moved.scaling - want).abs() < 1e-3, "{time}: {moved:?}");
+            let off = (moved * tip - tip).length();
+            assert!(off < 0.01, "{time}: the tip {off} off");
+        }
+        if let Some(before) = last {
+            assert_eq!(before, shown.inner, "laid where it is at rest");
+        }
+        last = Some(shown.inner);
+    }
+    Ok(())
+}
+
 /// A panel narrower than the anchor, laid at its start, has the arrow as near to the anchor's
 /// middle as its round corner leaves room. Without the limit the arrow would stand past the
 /// panel's end.

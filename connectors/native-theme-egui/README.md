@@ -310,6 +310,10 @@ reaches is then shown a frame later where the passes run out.
   dialogs come in; a dialog that also leaves by the theme, with its header,
   footer and buttons, is the `Dialog` of
   [`native-theme-egui-widgets`](../native-theme-egui-widgets/README.md).
+  A popover of your own with an arrow grows out of it where the theme states
+  `popover.entrance_scale`: give its role by `register_popup` or its style, and
+  call `grow_popup_from(ctx, layer, tip)` each pass after you drew it, as
+  `popover::show` of `native-theme-egui-widgets` does.
 - **Tooltips** — `native_tooltip(&response)` is egui's `Tooltip` in the
   theme's `Surface::Tooltip` frame and `Role::Tooltip` style, shown and hidden
   at the theme's `timings.tooltip_*` times: the next tooltip within

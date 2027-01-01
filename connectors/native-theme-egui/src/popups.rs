@@ -17,7 +17,7 @@ use native_theme::{DialogEntranceStyle, ResolvedTheme, Transition, WidgetState};
 use crate::convert::clamp_length;
 use crate::fades::{Motion, ms_between};
 use crate::style::push_note;
-use crate::{Note, Role, ThemeAtlas};
+use crate::{Mapped, Note, Role, ThemeAtlas, Unmapped};
 
 pub(crate) mod context;
 pub(crate) mod place;
@@ -132,6 +132,24 @@ pub fn register_popup(ui: &egui::Ui, role: Role) {
     });
 }
 
+/// Record, for this pass, that the popover drawn in `layer` ([`register_popup`] with
+/// [`Role::Popover`]) grows out of `tip`, its arrow's tip in points in the layer, so the install
+/// plugin draws it from the theme's `popover.entrance_scale` of its size up to it as it appears,
+/// past it where the curve of `popover.panel.transition` overshoots, and back as it vanishes, the
+/// tip where it is. Its shapes are scaled as drawn, texts with them: nothing is laid out again,
+/// and the pointer finds its widgets at their places at rest from the first frame on. A popover
+/// with no tip told keeps its size and fades alone, and so does one of a theme that states no
+/// such scale.
+///
+/// Call it each pass the popover is shown, after it is laid; `native-theme-egui-widgets`'
+/// `popover::show` does where it draws an arrow.
+pub fn grow_popup_from(ctx: &Context, layer: LayerId, tip: Pos2) {
+    crate::plugin::with_entry(ctx, |entry| {
+        entry.tips.retain(|(told, _)| *told != layer);
+        entry.tips.push((layer, tip));
+    });
+}
+
 /// Draw `layer` at `opacity`, moved by `offset`, in **this pass**: every shape of it from `from`
 /// on (`PaintList::next_idx` before the first of them is added), and what is added to it after
 /// this call too, a focused widget's ring among them, which the install plugin draws at the end
@@ -189,6 +207,42 @@ pub fn dialog_scale(r: &ResolvedTheme, gone: f32) -> Option<f32> {
         .filter(|_| r.dialog.entrance == Some(DialogEntranceStyle::ScaleFade))
         .filter(|scale| scale.is_finite() && *scale > 0.0)?;
     Some(first + (1.0 - first) * gone).filter(|scale| *scale > 0.0)
+}
+
+/// The home of the size a popover grows from.
+const POPOVER_SCALE: &str = "popover.entrance_scale";
+
+/// The size a popover of `r` grows from and goes back to, as a part of its own: `Ok(None)` where
+/// the theme states none, or the whole of it.
+///
+/// # Errors
+///
+/// [`Unmapped`] at its home where it is no size, below 0 or not finite.
+fn popover_scale(r: &ResolvedTheme) -> Mapped<Option<f32>> {
+    match r.popover.entrance_scale {
+        Some(scale) if !scale.is_finite() || scale < 0.0 => Err(Unmapped(POPOVER_SCALE)),
+        scale => Ok(scale.filter(|scale| *scale != 1.0)),
+    }
+}
+
+/// How a popover is drawn as it grows out of its arrow's tip.
+#[derive(Clone, Copy, Debug)]
+struct Growth {
+    tip: Pos2,
+    /// The size it grows from.
+    first: f32,
+    /// The size it was last drawn at.
+    size: f32,
+}
+
+impl Growth {
+    /// What draws it at `size` in place of the size it is drawn at, which then is that one; `None`
+    /// where either is no size above 0, as out of a tip it starts from nothing.
+    fn to(&mut self, size: f32) -> Option<TSTransform> {
+        let times = size / self.size;
+        self.size = size;
+        (times.is_finite() && times > 0.0).then(|| grown(Some((self.tip, times)), Vec2::ZERO))
+    }
 }
 
 /// `shape` at `opacity` of its own: a text by its `opacity_factor`, anything else colour by
@@ -270,7 +324,8 @@ impl Popup {
 }
 
 /// A [`Note::Unmapped`] in `notes` at each popup's transition in `r` whose timing draws no
-/// curve, and at the dialog's entrance and its fade ([`enter`]) where theirs does not.
+/// curve, at the dialog's entrance and its fade ([`enter`]) where theirs does not, and at the
+/// size a popover grows from where it is none ([`popover_scale`]).
 pub(crate) fn note_transitions(r: &ResolvedTheme, notes: &mut Vec<Note>) {
     for popup in [
         Popup::Role(Role::Menu),
@@ -292,6 +347,9 @@ pub(crate) fn note_transitions(r: &ResolvedTheme, notes: &mut Vec<Note>) {
             push_note(notes, Note::unmapped(home));
         }
     }
+    if let Err(Unmapped(home)) = popover_scale(r) {
+        push_note(notes, Note::unmapped(home));
+    }
 }
 
 /// The homes of a dialog's entrance and of its fade.
@@ -306,6 +364,8 @@ struct Picture {
     shapes: Vec<ClippedShape>,
     /// How it vanishes.
     exit: Motion,
+    /// The size it was painted at, where it goes back into its arrow's tip.
+    growth: Option<Growth>,
 }
 
 /// One viewport's popups between passes.
@@ -357,8 +417,9 @@ impl Popups {
     /// The end of a pass: the popups it showed, `recorded` ([`register_popup`]) and the
     /// tooltips, appear over their part's transition; those the last pass showed and this one
     /// does not vanish over theirs, as a picture of what they last painted, which takes no
-    /// input; and `looks` are drawn ([`draw_layer_at`]). The next frame is asked for while one
-    /// of them changes.
+    /// input; and `looks` are drawn ([`draw_layer_at`]). A popover whose arrow's tip is among
+    /// `tips` ([`grow_popup_from`]) grows out of it and goes back into it on the way. The next
+    /// frame is asked for while one of them changes.
     ///
     /// A popup open again is drawn afresh, its picture dropped; and a tooltip that closes while
     /// another opens does not fade: it goes from one widget to the next (kde-more.md K97). The
@@ -368,6 +429,7 @@ impl Popups {
         &mut self,
         ctx: &Context,
         recorded: Vec<(LayerId, Role)>,
+        tips: &[(LayerId, Pos2)],
         looks: Vec<LayerLook>,
     ) {
         for look in looks {
@@ -418,8 +480,21 @@ impl Popups {
                 continue;
             }
             let [entrance, exit] = popup.motions(r);
-            if let Some((entrance, age)) = entrance.zip(age_of(ctx, layer, now)) {
-                let _: Option<f32> = appear(ctx, layer, entrance, age);
+            let mut growth = tips
+                .iter()
+                .find(|(told, _)| *told == layer && popup == Popup::Role(Role::Popover))
+                .zip(popover_scale(r).ok().flatten())
+                .map(|(&(_, tip), first)| Growth {
+                    tip,
+                    first,
+                    size: 1.0,
+                });
+            if let Some((entrance, age)) = entrance.zip(age_of(ctx, layer, now))
+                && let Some(gone) = appear(ctx, layer, entrance, age)
+                && let Some(growth) = &mut growth
+                && let Some(size) = growth.to(growth.first + (1.0 - growth.first) * gone)
+            {
+                ctx.transform_layer_shapes_after_rounding(layer, size);
             }
             self.leaving.retain(|(picture, _)| picture.layer != layer);
             if let Some(exit) = exit {
@@ -433,6 +508,7 @@ impl Popups {
                     popup,
                     shapes,
                     exit,
+                    growth,
                 });
             }
         }
@@ -453,13 +529,21 @@ impl Popups {
         for (picture, since) in &self.leaving {
             let gone = picture.exit.gone(ms_between(*since, now));
             let opacity = (1.0 - gone).clamp(0.0, 1.0);
+            let size = picture.growth.and_then(|mut growth| {
+                let to = growth.first + (growth.size - growth.first) * (1.0 - gone);
+                growth.to(to)
+            });
             ctx.graphics_mut(|graphics| {
                 let list = graphics.entry(picture.layer);
+                let from = list.next_idx();
                 for shape in &picture.shapes {
                     let mut shape = shape.clone();
                     dim(&mut shape.shape, opacity);
                     let at = list.add(shape.clip_rect, Shape::Noop);
                     list.mutate_shape(at, |slot| *slot = shape);
+                }
+                if let Some(size) = size {
+                    list.transform_after_rounding_range(from, list.next_idx(), size);
                 }
             });
             ctx.request_repaint();

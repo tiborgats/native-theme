@@ -1,5 +1,5 @@
-//! What grows in from `dialog.entrance_scale` (fits.md T1): a window that enters as a dialog
-//! does, and a layer a caller draws larger or smaller.
+//! What grows in from `dialog.entrance_scale` (fits.md T1), a window that enters as a dialog
+//! does, or from `popover.entrance_scale`, and a layer a caller draws larger or smaller.
 
 use super::*;
 
@@ -124,6 +124,145 @@ fn a_window_fades_in_by_its_own_transition() -> TestResult {
         let atlas = crate::to_theme(&r, &r, &r, &r)?;
         let has = atlas.notes().contains(&crate::Note::unmapped(home));
         assert_eq!(has, noted, "{timing:?}");
+    }
+    Ok(())
+}
+
+/// kde-breeze light whose popovers grow from `scale` of their size on GNOME's Bézier curve (past
+/// its end, fits.md T1) and go back evenly in 100 ms, resolved with `motion`.
+fn growing(motion: MotionPreference, scale: Option<f32>) -> native_theme::ResolvedTheme {
+    let theme = Theme::preset(Preset::KdeBreeze).with_transform(move |r| {
+        r.popover.entrance_scale = scale;
+        r.popover.panel.transition = Some(Transition {
+            duration_ms: 266,
+            delay_ms: 0,
+            timing: Timing::CubicBezier(0.33, 0.71, 0.27, 1.305),
+        });
+        r.popover.exit_transition = Some(Transition {
+            duration_ms: 100,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        });
+    });
+    theme.resolve(&ThemeContext::light().with_motion(motion))
+}
+
+/// Where the arrow's tip of a test's popover is.
+const TIP: Pos2 = pos2(60.0, 40.0);
+
+/// A popup of `role` holding one mark, `told` where its arrow's tip is.
+fn tipped(ui: &egui::Ui, role: Role, told: bool) {
+    Popup::new(
+        Id::unique("tipped"),
+        ui.ctx().clone(),
+        pos2(50.0, 50.0),
+        ui.layer_id(),
+    )
+    .kind(PopupKind::Popup)
+    .show(|ui| {
+        ui.native_set_style(role, RoleVariant::Normal);
+        mark(ui, MARK);
+        if told {
+            crate::grow_popup_from(ui.ctx(), ui.layer_id(), TIP);
+        }
+    });
+}
+
+/// A popover grows from the size the theme states, nothing included, to its own and past it where
+/// the curve is, the arrow's tip where it is, and goes back to that size as it vanishes, also
+/// from the size it has where it is closed on its way in. Without the code it fades at its size.
+#[test]
+fn a_popover_grows_out_of_its_arrows_tip() -> TestResult {
+    let installed = |r: &native_theme::ResolvedTheme| -> Result<Context, crate::Unmapped> {
+        let ctx = Context::default();
+        crate::to_theme(r, r, r, r)?.install(&ctx);
+        ctx.set_theme(egui::Theme::Light);
+        for n in 0..4 {
+            pass(&ctx, f64::from(n) * STEP_MS, |_| {});
+        }
+        Ok(ctx)
+    };
+    // half a frame of 10 ms on, as egui counts an area's age: at 50, 130 and 200 of 266 ms
+    let way = [(45.0, 0.484_669), (125.0, 1.033_508), (195.0, 1.075_18)];
+    for first in [0.0_f32, 0.5] {
+        for closes_at in [45.0, 400.0] {
+            let ctx = installed(&growing(MotionPreference::Full, Some(first)))?;
+            let popover = |ui: &mut egui::Ui| tipped(ui, Role::Popover, true);
+            // the pass egui measures it in
+            pass(&ctx, 1000.0, popover);
+            let (_, rest) = pass(&ctx, 2000.0, popover).rects(MARK)[0];
+            assert!((rest.width() - 20.0).abs() < 1e-3, "{first}: at rest");
+
+            let ctx = installed(&growing(MotionPreference::Full, Some(first)))?;
+            pass(&ctx, 1000.0, popover);
+            let check = |drawn: &Pass, size: f32, opacity: f32, what: &str| {
+                let (seen, at) = drawn.rects(MARK)[0];
+                let times = at.width() / 20.0;
+                assert!((times - size).abs() < 1e-3, "{first} {what}: {times}");
+                let off = at.center() - (TIP + (rest.center() - TIP) * size);
+                assert!(off.length() < 0.02, "{first} {what}: {off} off");
+                assert!((seen - opacity).abs() < 0.015, "{first} {what}: {seen}");
+                assert!(drawn.repaint, "{first} {what}: on its way");
+            };
+            let mut from = (1.0, 1.0);
+            for (ms, gone) in way.into_iter().filter(|(ms, _)| *ms <= closes_at) {
+                let drawn = pass(&ctx, 1000.0 + ms, popover);
+                from = (first + (1.0 - first) * gone, f32::min(gone, 1.0));
+                check(&drawn, from.0, from.1, &format!("{ms} ms in"));
+            }
+            if closes_at > 266.0 {
+                let (seen, at) = pass(&ctx, 1000.0 + closes_at, popover).rects(MARK)[0];
+                assert_eq!((seen, at), (1.0, rest), "{first}: it stands");
+                from = (1.0, 1.0);
+            }
+            for (ms, left) in [(0.0, 1.0), (25.0, 0.75), (50.0, 0.5), (75.0, 0.25)] {
+                let drawn = pass(&ctx, 1010.0 + closes_at + ms, |_| {});
+                let size = first + (from.0 - first) * left;
+                check(&drawn, size, from.1 * left, &format!("{ms} ms out"));
+            }
+            let gone = pass(&ctx, 1110.0 + closes_at, |_| {});
+            assert_eq!(gone.rects(MARK), [], "{first}: gone");
+        }
+    }
+
+    // nothing grows with no tip told, no size stated, another role, or less motion
+    for (role, told, scale, motion) in [
+        (Role::Popover, false, Some(0.5), MotionPreference::Full),
+        (Role::Popover, true, None, MotionPreference::Full),
+        (Role::Popover, true, Some(1.0), MotionPreference::Full),
+        (Role::ComboBoxList, true, Some(0.5), MotionPreference::Full),
+        (Role::Popover, true, Some(0.5), MotionPreference::Reduced),
+    ] {
+        let ctx = installed(&growing(motion, scale))?;
+        pass(&ctx, 1000.0, |ui| tipped(ui, role, told));
+        let drawn = pass(&ctx, 1045.0, |ui| tipped(ui, role, told));
+        let (seen, at) = drawn.rects(MARK)[0];
+        let what = format!("{role:?} {told} {scale:?} {motion:?}");
+        assert_eq!(at.width(), 20.0, "{what}");
+        if motion == MotionPreference::Reduced {
+            assert_eq!(seen, 1.0, "{what}");
+        }
+    }
+    Ok(())
+}
+
+/// A size a popover cannot grow from is noted at its home; nothing, a part and the whole are not,
+/// nor is none. Without the note nothing says why the popover only fades.
+#[test]
+fn a_popovers_scale_that_is_none_is_noted() -> TestResult {
+    for (scale, noted) in [
+        (Some(-0.5), true),
+        (Some(f32::NAN), true),
+        (Some(f32::INFINITY), true),
+        (Some(0.0), false),
+        (Some(0.5), false),
+        (Some(1.0), false),
+        (None, false),
+    ] {
+        let r = growing(MotionPreference::Full, scale);
+        let atlas = crate::to_theme(&r, &r, &r, &r)?;
+        let home = crate::Note::unmapped("popover.entrance_scale");
+        assert_eq!(atlas.notes().contains(&home), noted, "{scale:?}");
     }
     Ok(())
 }
