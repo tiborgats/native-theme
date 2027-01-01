@@ -31,7 +31,7 @@ use super::scroll::{Scroll, ScrollLook, scroll_look, scroll_with};
 use super::text_field::{field_rings, state_mut, state_of};
 use crate::fade::FlagRuns;
 use crate::focus_ring::{Focus, RingLook, rings_stay};
-use crate::mapping::{padding_inside, padding_with_sides};
+use crate::mapping::{padded_as, padding_inside, padding_with_sides};
 use crate::opacity::{ink, with_opacity};
 use crate::paint::bar::Bar;
 use crate::paint::{Look, paint_part, rounded_or};
@@ -612,9 +612,10 @@ const ROW: [WidgetState; 3] = [
 /// pressed row's highlight where `combo_box.item(HOVER)` or
 /// `(HOVER|PRESSED)` states neither a fill nor a line, which is then not
 /// drawn; the rows' text size (`combo_box.item_label(NONE).size_px`), then
-/// the renderer's own; and `combo_box.row_padding` where
-/// `combo_box.item(NONE)` states no padding on a side either, then iced's
-/// `button::DEFAULT_PADDING` there. Empty where `r` states no `combo_box.list`,
+/// the renderer's own; and `combo_box.row_padding` where neither
+/// `combo_box.item(NONE)` nor `list.row(NONE)` states a side's padding
+/// either, then iced's `button::DEFAULT_PADDING` there. Empty where `r`
+/// states no `combo_box.list`,
 /// whose rows are the menu's, and under every preset.
 ///
 /// Requires the `widgets` feature (on by default).
@@ -643,7 +644,7 @@ pub fn drop_down_rows_unmapped(r: &ResolvedTheme) -> Vec<crate::Unmapped> {
             .intersects(PartStated::FILL | PartStated::STROKE)
     });
     let size = text_size(&c.item_label(rest)).is_none();
-    let padding = c.row_padding.is_none() && crate::padding_of(&c.item(rest)).contains(&None);
+    let padding = c.row_padding.is_none() && crate::padding_of(&padded_item(r)).contains(&None);
     labels
         .chain(rows)
         .map(|(_, home)| home)
@@ -651,6 +652,15 @@ pub fn drop_down_rows_unmapped(r: &ResolvedTheme) -> Vec<crate::Unmapped> {
         .chain(padding.then_some("combo_box.row_padding"))
         .map(crate::Unmapped)
         .collect()
+}
+
+/// `combo_box.item(NONE)`, a side of its padding it leaves unstated
+/// `list.row(NONE)`'s.
+fn padded_item(r: &ResolvedTheme) -> PartStyle {
+    padded_as(
+        r.combo_box.item(WidgetState::NONE),
+        &r.list.row(WidgetState::NONE),
+    )
 }
 
 /// The homes of a row's look by [`ROW`]'s index where the theme states
@@ -705,8 +715,8 @@ pub(super) fn menu_panel(r: &ResolvedTheme) -> PartStyle {
 /// hands the list, a highlight they leave unstated not drawn, each named by
 /// [`drop_down_rows_unmapped`]; its margin its room round the field
 /// ([`ListLook::room`]); the row padding `combo_box.row_padding`, else the
-/// margin and the padding of `combo_box.item(NONE)`, iced's
-/// `button::DEFAULT_PADDING` on a side whose padding that leaves unstated,
+/// margin and the padding of `combo_box.item(NONE)`, a side's padding that
+/// leaves unstated `list.row(NONE)`'s, else iced's `button::DEFAULT_PADDING`,
 /// also named. Where it does not:
 /// [`menu_panel`], as wide as its widest row; rows `menu.item(q)`, in
 /// the corners of `menu.panel` alone where they state none
@@ -762,7 +772,7 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
     };
     let iced_row = iced_widget::button::DEFAULT_PADDING;
     let (item, unstated) = if stated {
-        (c.item(WidgetState::NONE), iced_row)
+        (padded_item(r), iced_row)
     } else {
         let field = padding_inside(&c.field(WidgetState::NONE), iced_row);
         (r.menu.item(WidgetState::NONE), field)

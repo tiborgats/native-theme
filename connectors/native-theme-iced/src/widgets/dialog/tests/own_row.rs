@@ -238,7 +238,9 @@ fn a_dialogs_button_has_its_own_look() -> TestResult {
 /// is none, whatever room its content takes; else at the header's leading
 /// end. Without the reader it stands there always; read off the content's
 /// width instead of the application's word, a control 40 wide puts it there
-/// and a body text that takes no width in the middle.
+/// and a body text that takes no width in the middle. Where the application
+/// says nothing, a content without room is no body text, as in a dialog of
+/// its title alone, and every other one is.
 #[test]
 fn the_title_stands_as_the_theme_aligns_it() -> TestResult {
     use native_theme::DialogTextAlign::{Center, Start, StartWithBody};
@@ -246,7 +248,7 @@ fn the_title_stands_as_the_theme_aligns_it() -> TestResult {
     fn title(
         r: &ResolvedTheme,
         size: f32,
-        has_body_text: bool,
+        has_body_text: Option<bool>,
     ) -> Result<(Rectangle, Rectangle), Box<dyn std::error::Error>> {
         let mut r = r.clone();
         r.dialog.close_button = None;
@@ -254,9 +256,11 @@ fn the_title_stands_as_the_theme_aligns_it() -> TestResult {
         let app = App::new(r, Content::Box(size, size));
         let stage = Stage::new(app)?;
         let app = &stage.app;
-        let dialog = Dialog::new(&app.r, app.window()?, app.body()?)?
-            .title("Title")
-            .body_text(has_body_text);
+        let dialog = Dialog::new(&app.r, app.window()?, app.body()?)?.title("Title");
+        let dialog = match has_body_text {
+            Some(has_body_text) => dialog.body_text(has_body_text),
+            None => dialog,
+        };
         let mut view: View<'_> = dialog.into();
         let mut tree = Tree::new(&view);
         let node = view.as_widget_mut().layout(
@@ -269,14 +273,17 @@ fn the_title_stands_as_the_theme_aligns_it() -> TestResult {
         Ok((title.bounds(), panel.bounds()))
     }
     for (align, size, has_body_text, centred) in [
-        (Some(Center), 40.0, true, true),
-        (Some(Center), 0.0, false, true),
-        (Some(StartWithBody), 0.0, false, true),
-        (Some(StartWithBody), 40.0, false, true),
-        (Some(StartWithBody), 40.0, true, false),
-        (Some(StartWithBody), 0.0, true, false),
-        (Some(Start), 0.0, false, false),
-        (None, 0.0, false, false),
+        (Some(Center), 40.0, Some(true), true),
+        (Some(Center), 0.0, Some(false), true),
+        (Some(StartWithBody), 0.0, Some(false), true),
+        (Some(StartWithBody), 40.0, Some(false), true),
+        (Some(StartWithBody), 40.0, Some(true), false),
+        (Some(StartWithBody), 0.0, Some(true), false),
+        (Some(StartWithBody), 0.0, None, true),
+        (Some(StartWithBody), 40.0, None, false),
+        (Some(Start), 0.0, Some(false), false),
+        (Some(Start), 0.0, None, false),
+        (None, 0.0, Some(false), false),
     ] {
         let mut r = kde();
         r.dialog.text_align = align;

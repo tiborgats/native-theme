@@ -537,16 +537,17 @@ pub struct Dialog<'a, Message, Renderer> {
     /// The base, the content, the title, the buttons and the close button,
     /// in the order Tab meets them; an empty widget where there is none.
     parts: [Element<'a, Message, Theme, Renderer>; 5],
-    /// The width the content takes where nothing bounds it.
-    natural: Rc<Cell<f32>>,
+    /// The size the content takes where nothing bounds it.
+    natural: Rc<Cell<Size>>,
     /// The title still without its text.
     heading: TextLine<'a>,
     /// The theme of the close button still to be made, where it states one.
     close: Option<Box<ResolvedTheme>>,
     has_title: bool,
     /// Whether the content is, or has, a body text or the check box that
-    /// keeps the dialog from being shown again ([`Dialog::body_text`]).
-    has_body_text: bool,
+    /// keeps the dialog from being shown again ([`Dialog::body_text`]);
+    /// `None` where the application has not said.
+    has_body_text: Option<bool>,
     has_close: bool,
     has_footer: bool,
     id: Option<widget::Id>,
@@ -575,10 +576,10 @@ where
         base: impl Into<Element<'a, Message, Theme, Renderer>>,
         content: impl Into<Element<'a, Message, Theme, Renderer>>,
     ) -> Mapped<Self> {
-        let natural = Rc::new(Cell::new(0.0));
+        let natural = Rc::new(Cell::new(Size::ZERO));
         let content = Element::new(Measured {
             content: content.into(),
-            width: Rc::clone(&natural),
+            size: Rc::clone(&natural),
         });
         let body = scroll(r, WidgetState::UNFOCUSED_VIEW, Scroll::Vertical, content)?;
         let close = if r.dialog.close_button == Some(true) {
@@ -604,7 +605,7 @@ where
                 .color_maybe(text_color_of(&r.dialog.title)),
             close,
             has_title: false,
-            has_body_text: true,
+            has_body_text: None,
             has_close: false,
             has_footer: false,
             id: None,
@@ -626,14 +627,14 @@ where
     }
 
     /// Whether the content has a body text under the title, or the check box
-    /// that keeps the dialog from being shown again, as it has unless the
-    /// application says otherwise: where the theme states
+    /// that keeps the dialog from being shown again: where the theme states
     /// `dialog.text_align` `StartWithBody` the title stands at the header's
     /// leading end with one and in the middle without. An icon or another
-    /// control in the content is neither.
+    /// control in the content is neither. Where the application does not
+    /// say, a content that takes no room has none, every other one has.
     #[must_use]
     pub fn body_text(mut self, has_body_text: bool) -> Self {
-        self.has_body_text = has_body_text;
+        self.has_body_text = Some(has_body_text);
         self
     }
 
@@ -1139,7 +1140,7 @@ where
                 most.height - head - foot - around.y(),
             );
             let body = body.as_widget_mut().layout(body_tree, renderer, &room);
-            let mut width = self.natural.get() + around.x();
+            let mut width = self.natural.get().width + around.x();
             // What the scroll bar takes beside the content.
             if let Some(view) = body.children().first() {
                 width += body.size().width - view.size().width;
@@ -1196,7 +1197,10 @@ where
         let beside_top = |part: f32, odd_above: bool| {
             above.top + title_down(head - above.y() - part, odd_above, half_up)
         };
-        let title_x = if centres_text(look.text_align, self.has_body_text) {
+        let natural = self.natural.get();
+        let has_body_text =
+            (self.has_body_text).unwrap_or(natural.width > 0.0 && natural.height > 0.0);
+        let title_x = if centres_text(look.text_align, has_body_text) {
             let wide = title.size().width;
             let (before, after) = if look.rtl {
                 (above.left + beside, above.right)

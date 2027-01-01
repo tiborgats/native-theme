@@ -1740,18 +1740,12 @@ fn the_lists_rows_are_the_combo_boxs_items_alone() -> TestResult {
             assert_eq!(drop_down_rows_unmapped(&r), [], "{preset:?}");
         }
     }
-    // ios-13 states neither the list nor its items: its list stated alone,
-    // and a list view's rows padded by 8, which the popup's rows do not take.
+    // ios-13 states neither the list nor its items, nor a padding of a list
+    // view's rows: its list stated alone.
     let list = ComboBoxRule::new().list(PartPatch::new().padding(Edges::all(2.0)));
-    let rows = native_theme::ListRule::new().row(PartPatch::new().padding(Edges::all(8.0)));
-    let bare = native_theme::Theme::preset(Preset::Ios13)
-        .with_patch(ThemePatch::new().combo_box(list).list(rows))
+    let mut bare = native_theme::Theme::preset(Preset::Ios13)
+        .with_patch(ThemePatch::new().combo_box(list))
         .resolve(&ThemeContext::light());
-    assert_eq!(
-        bare.list.row(WidgetState::NONE).padding,
-        Edges::all(8.0),
-        "the list view's rows"
-    );
     assert_eq!(
         drop_down_rows_unmapped(&bare),
         [
@@ -1770,6 +1764,13 @@ fn the_lists_rows_are_the_combo_boxs_items_alone() -> TestResult {
     assert_eq!(look.row_padding, iced_widget::button::DEFAULT_PADDING);
     assert_eq!(look.first_row_padding, look.row_padding);
     assert_eq!(look.text_size, None);
+    // A padding of a list view's rows stands in for the items' own.
+    let rows = native_theme::ListRule::new().row(PartPatch::new().padding(Edges::all(8.0)));
+    bare.apply_patch(&ThemePatch::new().list(rows));
+    let look = drop_down_look(&bare)?.list;
+    assert_eq!(look.row_padding, Padding::new(8.0));
+    let named = drop_down_rows_unmapped(&bare);
+    assert!(!named.contains(&crate::Unmapped("combo_box.row_padding")));
     Ok(())
 }
 

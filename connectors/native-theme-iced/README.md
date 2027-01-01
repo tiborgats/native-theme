@@ -589,9 +589,9 @@ let controls: Column<'_, Message> = column![
   they leave to iced, for an application that reports what it can't draw:
   a row's text colour (then the one iced hands the list), the current and
   the pressed row's highlight (then none), the rows' text size (then the
-  renderer's) and `combo_box.row_padding` where the margin and the padding of
-  `combo_box.item`, which stand in for it, leave a side without padding too
-  (then iced's button padding there).
+  renderer's) and `combo_box.row_padding` where `combo_box.item`, whose margin
+  and padding stand in for it, and then `list.row` leave a side without
+  padding too (then iced's button padding there).
   Empty under every preset.
 - `widgets::transitions_unmapped` — the theme's transitions the widgets do
   not draw, by their names, for an application that reports what it can't
@@ -1414,8 +1414,8 @@ let controls: Column<'_, Message> = column![
   title stands along the dialog as `dialog.text_align` states;
   `dialog_text_align(r, has_body_text)` gives the same place for the content's own text and
   icon, which are the application's widgets. `StartWithBody` asks whether the dialog has a body text, or the check
-  box that keeps it from being shown again: the application says so, there and by `Dialog::body_text(false)` for one
-  that has neither.
+  box that keeps it from being shown again: the application says so, there and by `Dialog::body_text`; where it does
+  not, a dialog whose content takes no room has neither, and every other one has.
 - `dialog_button_icon(r, accept)` — the icon of a dialog's accepting or
   cancelling button (`dialog-ok`, `dialog-cancel` of the icon theme) where
   `dialog.button_icons` states one; `Ok(None)` elsewhere, and
