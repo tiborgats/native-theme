@@ -46,6 +46,14 @@ windows-menu-check
       greatest 6.4 at x 6, y 10 (seen 152); rms 0.8
   with round corners: square 12, width 0.57, round ends, [0.152, 0.524]  [0.374, 0.754]  [0.848, 0.275]; from the centre (-4.17, 0.28)  (-1.52, 3.05)  (4.18, -2.70)
       greatest 6.1 at x 7, y 9 (seen 104); rms 0.9
+windows-menu-check (secondary)
+    square ends, mitred corner: greatest 5.0, rms 0.9, width 0.84
+    round  ends, mitred corner: greatest 5.1, rms 0.8, width 0.84
+    round  ends, round  corner: greatest 3.1, rms 0.6, width 0.85
+  stated: square 12, width 0.84, square ends, [0.163, 0.54]  [0.376, 0.747]  [0.837, 0.289]; from the centre (-4.05, 0.48)  (-1.49, 2.97)  (4.05, -2.53)
+      greatest 6.4 at x 5, y 10 (seen 150); rms 0.9
+  with round corners: square 12, width 0.85, round ends, [0.158, 0.534]  [0.376, 0.748]  [0.841, 0.284]; from the centre (-4.11, 0.41)  (-1.49, 2.98)  (4.10, -2.59)
+      greatest 4.5 at x 5, y 9 (seen 150); rms 0.7
 windows-field-arrow
     square ends, mitred corner: greatest 7.4, rms 1.2, width 0.96
     round  ends, mitred corner: greatest 7.5, rms 1.3, width 0.96
@@ -90,10 +98,10 @@ macos26-combo-arrow
     square ends, mitred corner: greatest 50.2, rms 7.3, width 1.49
     round  ends, mitred corner: greatest 48.4, rms 6.1, width 1.51
     round  ends, round  corner: greatest 10.6, rms 1.3, width 1.51
-  stated: square 16, width 1.51, round ends, [0.296, 0.396]  [0.48, 0.573]  [0.664, 0.396]; from the centre (-3.26, -1.67)  (-0.32, 1.17)  (2.63, -1.67)
-      greatest 48.3 at x 11, y 16 (seen -0); rms 6.1
-  with round corners: square 16, width 1.51, round ends, [0.298, 0.394]  [0.48, 0.579]  [0.662, 0.394]; from the centre (-3.24, -1.70)  (-0.32, 1.27)  (2.60, -1.70)
-      greatest 10.4 at x 11, y 15 (seen 241); rms 1.3
+  stated: square 16, width 1.51, round ends, [0.265, 0.427]  [0.449, 0.604]  [0.633, 0.427]; from the centre (-3.76, -1.17)  (-0.82, 1.67)  (2.13, -1.17)
+      greatest 46.8 at x 11, y 16 (seen -0); rms 6.2
+  with round corners: square 16, width 1.51, round ends, [0.266, 0.425]  [0.449, 0.61]  [0.631, 0.425]; from the centre (-3.74, -1.20)  (-0.82, 1.77)  (2.10, -1.20)
+      greatest 10.2 at x 9, y 14 (seen 199); rms 1.4
 gnome-mixed
   centre (-0.00, -0.00), 11.94 x 4.00, corner radius 2.00
   stated: square 20, box [0.201, 0.4, 0.597, 0.2], corner radius 0.1

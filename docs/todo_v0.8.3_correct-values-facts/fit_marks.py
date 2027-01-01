@@ -30,7 +30,7 @@ FITS = Path(__file__).resolve().parent / "fits"
 
 
 def read(name):
-    return np.asarray(Image.open(FITS / f"mark-{name}.png").convert("RGBA")).astype(float)
+    return np.asarray(Image.open(FITS / f"mark-{name.split()[0]}.png").convert("RGBA")).astype(float)
 
 
 # name: (channel, ground, ink, scale, centre of the square in the cut-out's pixels, side of the square in logical
@@ -45,12 +45,14 @@ LINES = {
     "gnome-row-arrow": (0, 255, 143, 1, (10, 10), 16, DOWN, 2, True),
     "windows-check": (0, 0, 255, 1, (10, 10), 12, CHECK, 1, False),
     "windows-menu-check": (0, 249, 26.3, 1, (8, 8), 12, CHECK, 1, False),
+    # The same picture with the other brush it may be drawn in: no source read names the glyph's brush.
+    "windows-menu-check (secondary)": (0, 249, 94.7, 1, (8, 8), 12, CHECK, 1, False),
     "windows-field-arrow": (0, 255, 97, 1, (8, 8), 12, DOWN, 1, True),
     "windows-expander-arrow": (0, 251, 26.6, 1, (9, 9), 12, DOWN, 1, True),
     "macos15-check": (0, "rows", 255, 1, (7, 7), 14, CHECK, 2, False),
     "macos15-disclosure": (3, 0, 255, 1, (6.5, 6.5), 13, [(-2, -4), (2, 0), (-2, 4)], 1.5, False),
     "macos26-check": (0, 0, 255, 2, (16, 16), 16, CHECK, 2, False),
-    "macos26-combo-arrow": (0, 235, 36, 2, (12, 12), 16, DOWN, 1.5, True),
+    "macos26-combo-arrow": (0, 235, 36, 2, (13, 11), 16, DOWN, 1.5, True),
 }
 
 
