@@ -102,7 +102,10 @@ fn a_panel_unrolls_from_its_opening_edge() -> TestResult {
                     "{role:?} {motion:?}: {got:?}, not {want:?}"
                 );
             }
-            assert!(!show(1135.0).repaint, "{role:?} asks no more");
+            // egui asks for its own fade's frames, here `Style::animation_time`, 167 ms, and a
+            // request lasts for the pass after it too
+            show(1200.0);
+            assert!(!show(1210.0).repaint, "{role:?} asks no more");
         }
     }
     Ok(())

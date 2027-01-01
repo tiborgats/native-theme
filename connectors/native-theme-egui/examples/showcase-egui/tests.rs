@@ -6411,8 +6411,9 @@ fn every_record_notes(harness: &Harness<'_, App>, id: &str, parts: &[&str]) -> b
         .all(|lines| lines.iter().any(|l| parts.iter().all(|p| l.contains(p))))
 }
 
-/// F rows 3, 4, 6 and 7 (M9-134's egui half): under macos-tahoe, which states no toolbar or
-/// status-bar padding and no `layout.container_margin`, the chrome bars are
+/// F rows 3, 4, 6 and 7 (M9-134's egui half): under macos-tahoe, which states no toolbar
+/// padding but the one at its end, none of the status bar's and no `layout.container_margin`,
+/// the chrome bars are
 /// padded as the gpui showcase's are, and Widget Info says so: the toolbar's first button
 /// `TOOLBAR_PADDING` in from the bar's left and top, the menu bar's first title
 /// `MENU_BAR_PADDING` from its left, the status bar gpui-component's `py_1`/`px_2` at the
@@ -6437,11 +6438,10 @@ fn the_chrome_bars_take_the_gpui_showcases_padding_where_the_theme_states_none()
         .ok_or("no 0.8.0 theme installed")?
         .clone();
     assert_eq!(r.layout.container_margin, None);
-    let unstated = |p: [Option<f32>; 4]| p.iter().all(Option::is_none);
-    assert!(
-        unstated(padding_of(&r.toolbar.bar(WidgetState::NONE)))
-            && unstated(padding_of(&r.status_bar.bar))
-    );
+    // the room at the tool bar's end alone is stated (MAC-60.60)
+    let [top, _, bottom, left] = padding_of(&r.toolbar.bar(WidgetState::NONE));
+    assert_eq!([top, bottom, left], [None; 3]);
+    assert_eq!(padding_of(&r.status_bar.bar), [None; 4]);
 
     // a line all round a bar the bar's frame draws inside its padding (datums-decision §11);
     // macos-tahoe states none round the toolbar (core round 66)
@@ -6461,7 +6461,7 @@ fn the_chrome_bars_take_the_gpui_showcases_padding_where_the_theme_states_none()
             &harness,
             "chrome.toolbar",
             &[
-                "not stated by the theme on top, right, bottom, left",
+                "not stated by the theme on top, bottom, left",
                 "TOOLBAR_PADDING"
             ]
         ),
@@ -6595,11 +6595,12 @@ fn unstated_toolbar_padding_inside_lines() -> Result<(), String> {
     let (harness, r) = open_patched(Page::Basic, egui::Theme::Light, "macos-tahoe", |r| {
         (r.layout.container_margin.is_none()).then_some(patch)
     })?;
-    assert!(
-        native_theme_egui::padding_of(&r.toolbar.bar(native_theme::WidgetState::NONE))
-            .iter()
-            .all(Option::is_none),
-        "macos-tahoe states no toolbar padding"
+    let [top, _, bottom, left] =
+        native_theme_egui::padding_of(&r.toolbar.bar(native_theme::WidgetState::NONE));
+    assert_eq!(
+        [top, bottom, left],
+        [None; 3],
+        "macos-tahoe states the padding at the bar's end alone (MAC-60.60)"
     );
     let bar = place_of(&harness, "chrome.toolbar");
     let first = place_of(&harness, "chrome.toolbar.command_palette");
@@ -10798,15 +10799,11 @@ fn the_basic_tables_fills_keep_inside_the_frames_corners() -> Result<(), String>
     ) -> egui::CornerRadius {
         let found: Vec<egui::CornerRadius> = flat_shapes(harness)
             .iter()
-            .filter_map(|shape| match shape {
-                egui::Shape::Rect(r)
-                    if fill.map_or(r.fill.a() > 0, |fill| r.fill == fill)
-                        && near_rect(r.rect, place) =>
-                {
-                    Some(r.corner_radius)
-                }
-                _ => None,
+            .filter_map(as_rect_shape)
+            .filter(|(r, _)| {
+                fill.map_or(r.fill.a() > 0, |fill| r.fill == fill) && near_rect(r.rect, place)
             })
+            .map(|(r, _)| r.corner_radius)
             .collect();
         let near: Vec<(egui::Rect, egui::Color32)> = flat_shapes(harness)
             .iter()
@@ -10942,10 +10939,12 @@ fn the_basic_tables_fills_keep_inside_the_frames_corners() -> Result<(), String>
             lit(&table_lit, selected).intersect(table_in),
             harness.ctx.pixels_per_point(),
         );
-        // the highlight, over the row's own fill where the theme states one
+        // the highlight, over the row's own fill where the theme states one; on the continuous
+        // curve (macos-tahoe) a path short of its corners, which has no corners of egui's
+        let on_curve = table_lit.corners.curve == native_theme::CornerCurve::Continuous;
         assert_eq!(
             corners_of(&harness, selected, drawn_fill(&table_lit)),
-            radius_of(&table_lit).map_or(egui::CornerRadius::ZERO, radius),
+            (radius_of(&table_lit).filter(|_| !on_curve)).map_or(egui::CornerRadius::ZERO, radius),
             "{preset}: the table's selected last row"
         );
         let frame = places["basic.table.frame"];
@@ -10953,9 +10952,18 @@ fn the_basic_tables_fills_keep_inside_the_frames_corners() -> Result<(), String>
         let lit_at = shapes
             .iter()
             .position(|s| {
-                matches!(s, egui::Shape::Rect(r) if r.fill.a() > 0 && near_rect(r.rect, selected))
+                as_rect_shape(s).is_some_and(|(r, _)| r.fill.a() > 0 && near_rect(r.rect, selected))
             })
             .ok_or_else(|| format!("{preset}: the selected row's highlight"))?;
+        if let Some(egui::Shape::Path(path)) = shapes.get(lit_at).filter(|_| on_curve) {
+            let corner = selected.left_top();
+            assert!(
+                path.points.iter().all(|at| at.distance(corner) > 1.0),
+                "{preset}: the highlight's corner is square"
+            );
+        } else {
+            assert!(!on_curve, "{preset}: the highlight is not on its curve");
+        }
         let after = shapes.get(lit_at..).unwrap_or_default();
         let arc = radius_of(&l.container(table_rest)).unwrap_or_default();
         let corner_fills = after
@@ -12091,18 +12099,25 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                 .ok_or("the selected row has no cell")?;
             click_row(&mut harness, selected_row);
             // the highlight's box in the row, its margin in from the row's edges (windows-11: 4
-            // at the sides, 2 above and below; macos-monterey: 10 at the sides), and its corners
+            // at the sides, 2 above and below), and its corners; under macos-monterey the whole
+            // row's, square, in a table with stripes as this one (MAC-60.58)
             let highlight = r.list.highlight(table_query());
+            let whole = r.list.striped_highlight_fills_row == Some(true);
             let margin = highlight.margin;
             let lit_in = |rect: egui::Rect| {
+                if whole {
+                    return rect;
+                }
                 egui::Rect::from_min_max(
                     rect.min + egui::vec2(margin.left, margin.top),
                     rect.max - egui::vec2(margin.right, margin.bottom),
                 )
             };
-            let lit_corners = native_theme_egui::radius_of(&highlight).map_or(square, |radius| {
-                native_theme_egui::convert::to_corner_radius(square, radius)
-            });
+            let lit_corners = native_theme_egui::radius_of(&highlight)
+                .filter(|_| !whole)
+                .map_or(square, |radius| {
+                    native_theme_egui::convert::to_corner_radius(square, radius)
+                });
             if lit_corners != square {
                 covered.insert("a highlight's own corners");
             }
@@ -23082,7 +23097,7 @@ fn the_basic_edit_button_takes_the_checked_toolbar_buttons_hovered_and_pressed_l
 
 /// A toolbar button at rest is filled and rounded as `toolbar.button(NONE)` states, on the
 /// Basic page's icon row and in the chrome's toolbar: macos-tahoe light's rest capsule, #ffffff,
-/// a pill, egui's largest radius (os-probe run 45634379188, macOS 26, toolbar states sheet,
+/// a circle where it is square, round to half its height (os-probe run 45634379188, macOS 26, toolbar states sheet,
 /// `aqua.normal.toolbar_button` `fill`, `*.normal.toolbar_image` `box`;
 /// native-theme/src/presets/macos.rs, `toolbar_button_rest`, `toolbar_button_corners`),
 /// not the Ghost's transparent one; kde-breeze, which states its rest fill as none
@@ -23099,9 +23114,22 @@ fn a_toolbar_button_at_rest_is_the_stated_capsule() -> Result<(), String> {
             .iter()
             .any(|clipped| match &clipped.shape {
                 egui::Shape::Rect(r) => {
+                    let egui::CornerRadius { nw, ne, sw, se } = r.corner_radius;
                     r.fill == egui::Color32::WHITE
-                        && r.corner_radius == egui::CornerRadius::same(u8::MAX)
+                        && [nw, ne, sw, se]
+                            .iter()
+                            .all(|corner| 2.0 * f32::from(*corner) >= r.rect.height())
                         && place.contains_rect(r.rect)
+                }
+                // one that is not square, on the continuous curve, far in from the box's corners
+                egui::Shape::Path(path) => {
+                    let drawn = path_outline(path);
+                    let corner = drawn.left_top();
+                    path.fill == egui::Color32::WHITE
+                        && place.expand(1e-3).contains_rect(drawn)
+                        && near(drawn.height(), place.height())
+                        && (path.points.iter())
+                            .all(|at| at.distance(corner) > 0.15 * drawn.height())
                 }
                 _ => false,
             })
@@ -23553,7 +23581,8 @@ fn the_disabled_tool_button_takes_the_stated_disabled_look() -> Result<(), Strin
         let mut fills = Vec::new();
         let mut textures = Vec::new();
         for clipped in &harness.output().shapes {
-            if let egui::Shape::Rect(r) = &clipped.shape
+            // the frame on the continuous curve is a path
+            if let Some((r, _)) = as_rect_shape(&clipped.shape)
                 && place.expand(1.0).contains_rect(r.rect)
             {
                 match &r.brush {
@@ -24214,10 +24243,8 @@ fn the_basic_icon_buttons_are_the_toolbars_gap_apart_and_outlined_on_hover() -> 
         let shapes = &harness.output().shapes;
         let frame = shapes
             .iter()
-            .find_map(|clipped| match &clipped.shape {
-                egui::Shape::Rect(s) if near_rect(s.rect, copy) => Some(s.stroke),
-                _ => None,
-            })
+            .filter_map(|clipped| as_rect_shape(&clipped.shape))
+            .find_map(|(s, _)| near_rect(s.rect, copy).then_some(s.stroke))
             // macos-golden-gate's sides differ in their colour, not their width
             .or_else(|| sided_at(&harness, copy).map(|(_, [top, ..])| top))
             .ok_or_else(|| {
@@ -24300,10 +24327,8 @@ fn the_basic_tool_buttons_are_one_size() -> Result<(), String> {
             .output()
             .shapes
             .iter()
-            .find_map(|clipped| match &clipped.shape {
-                egui::Shape::Rect(s) if near_rect(s.rect, rect) => Some(s.stroke),
-                _ => None,
-            })
+            .filter_map(|clipped| as_rect_shape(&clipped.shape))
+            .find_map(|(s, _)| near_rect(s.rect, rect).then_some(s.stroke))
             // windows-11's checked sides differ in their colour, not their width
             .or_else(|| sided_at(harness, rect).map(|(_, [top, ..])| top))
     };

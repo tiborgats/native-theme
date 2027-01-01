@@ -1077,11 +1077,23 @@ fn a_list_is_drawn_as_a_plain_list() -> TestResult {
                 row.max - egui::vec2(m.right, m.bottom),
             );
             let radius = native_theme_egui::radius_of(&part).unwrap_or_default();
-            let filled = shown.shapes.iter().filter_map(as_rect).any(|drawn| {
-                drawn.fill == fill
-                    && (drawn.rect.min - want.min).length() < 1.0
-                    && (drawn.rect.max - want.max).length() < 1.0
-                    && (f32::from(drawn.corner_radius.nw) - radius).abs() <= 0.5
+            // on the continuous curve it is no rectangle of egui's, but a path short of its corners
+            let on_curve = radius > 0.0
+                && part.corners.curve == native_theme_egui::native_theme::CornerCurve::Continuous;
+            let round = |shape: &egui::Shape, drawn: &egui::epaint::RectShape| match shape {
+                egui::Shape::Path(path) => {
+                    let corner = drawn.rect.left_top();
+                    on_curve && path.points.iter().all(|at| at.distance(corner) > 1.0)
+                }
+                _ => !on_curve && (f32::from(drawn.corner_radius.nw) - radius).abs() <= 0.5,
+            };
+            let filled = shown.shapes.iter().any(|shape| {
+                as_rect(shape).is_some_and(|drawn| {
+                    drawn.fill == fill
+                        && (drawn.rect.min - want.min).length() < 1.0
+                        && (drawn.rect.max - want.max).length() < 1.0
+                        && round(shape, &drawn)
+                })
             });
             if !filled {
                 wrong.push(format!(

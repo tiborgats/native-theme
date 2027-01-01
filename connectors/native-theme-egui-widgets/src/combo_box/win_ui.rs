@@ -83,11 +83,12 @@ struct Typed {
 }
 
 impl Typed {
-    /// `None` of a text no row begins with: one that begins with a space, which is cut off a
-    /// row's start alone, and one the search compares nothing of, as an accent by itself.
+    /// `None` of a text no row begins with: one that begins with a space, the ideographic one
+    /// too, which is cut off a row's start alone, and one the search compares nothing of, as an
+    /// accent by itself.
     fn of(letters: &str) -> Option<Self> {
         let key = win_ui_search_key(letters);
-        let searched = !key.is_empty() && !letters.starts_with([' ', '\u{3000}']);
+        let searched = !key.is_empty() && !letters.starts_with([' ', '　']);
         searched.then(|| Self {
             key,
             length: letters.chars().count(),

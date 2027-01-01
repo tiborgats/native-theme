@@ -489,10 +489,13 @@ fn a_drop_down_fades_with_an_opaque_field() -> TestResult {
     Ok(())
 }
 
-/// The colours of the marks drawn: a path's, and where there is none a mesh's.
+/// The colours of the marks drawn: a path's, and where there is none a mesh's. A path wider than a
+/// mark is a box on the continuous curve or a header's ground (macos-golden-gate).
 fn marks(out: &egui::FullOutput) -> Vec<Color> {
+    const WIDEST: f32 = 30.0;
     let shapes = flat(&out.shapes);
     let path = |s: &egui::Shape| match s {
+        egui::Shape::Path(p) if p.visual_bounding_rect().width() > WIDEST => None,
         egui::Shape::Path(p) => match p.stroke.color {
             egui::epaint::ColorMode::Solid(color) if p.stroke.width > 0.0 => Some(color),
             _ => Some(p.fill),

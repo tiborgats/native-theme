@@ -1928,7 +1928,12 @@ fn an_expander_takes_its_stated_frame_indent_gap_and_side() -> TestResult {
             parts.get("title").ok_or("no title")?,
         );
         assert!(parts.get("frame").is_some(), "{preset:?}: no frame");
-        assert_eq!(body.left() - header.rect.left(), 31.0, "{preset:?}");
+        // the content's own padding, where stated, in the indent's place (windows-11)
+        let rest = native_theme_egui::native_theme::WidgetState::NONE;
+        let content = light(&NtTheme::preset(preset)).expander.content(rest);
+        let [.., left] = native_theme_egui::padding_of(&content);
+        let indent = left.unwrap_or(31.0);
+        assert_eq!(body.left() - header.rect.left(), indent, "{preset:?}");
         assert_eq!(title.left() - arrow.right(), 23.0, "{preset:?}");
         let (_, _, parts) = drawn_expander(&patched_installed(preset, trailing)?);
         let (arrow, title) = (

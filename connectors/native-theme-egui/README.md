@@ -349,6 +349,9 @@ reaches is then shown a frame later where the passes run out.
   theme states `menu.unroll`, `menu.submenu_unroll` or `combo_box.list_unroll`
   (Windows), and the list rolls up by `combo_box.list_exit_unroll`: their shapes
   are cut, a press finds their rows at rest from the first frame on.
+  A menu, a drop-down's list, a popover and a tooltip appear along their part's
+  stated `transition`, at once where it is 0 ms or stated as none; the ones a
+  theme says nothing of keep egui's own fade (*Limits*).
 - **Tooltips** — `native_tooltip(&response)` is egui's `Tooltip` in the
   theme's `Surface::Tooltip` frame and `Role::Tooltip` style, shown and hidden
   at the theme's `timings.tooltip_*` times: the next tooltip within
@@ -1027,6 +1030,12 @@ row marked `unmappable`, with the reason; the mapping document in the API
 reference lists them all. A value the atlas draws otherwise than stated is
 reported as a `Note` in `ThemeAtlas::notes()`.
 
+- **Popups of which the theme does not say how they appear:** the macOS
+  presets' menus, drop-down lists and tooltips, windows-11's popovers and
+  tooltips and every popup of ios-13 and material-3 fade in as egui fades every
+  `Area`, over `Style::animation_time`; no source states how the platform's
+  appear. Nor does a stated transition that is shorter than that fade, one of
+  0 ms excepted, bring a popup in faster than it.
 - **Qt's pixels where the theme states them:** a stroke thinner than a device
   pixel is laid as Qt's thin pen, a tab's focus line and a current tab below
   scale 1 as Breeze's Qt lays them, only where the theme states

@@ -231,6 +231,7 @@ fn set_global(r: &mut ResolvedTheme, field: &str, v: &serde_json::Value) -> Resu
         "focus_ring.stroke" => put!(r.focus_ring.stroke, v),
         "focus_ring.transition" => put!(r.focus_ring.transition, v),
         "focus_ring.exit_transition" => put!(r.focus_ring.exit_transition, v),
+        "focus_ring.travel" => put!(r.focus_ring.travel, v),
         "icons.sizes.toolbar" => put!(r.icons.sizes.toolbar, v),
         "icons.sizes.small" => put!(r.icons.sizes.small, v),
         "icons.sizes.large" => put!(r.icons.sizes.large, v),

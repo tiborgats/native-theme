@@ -239,8 +239,10 @@ fn a_ring_on_the_indicator_is_the_one_ring() -> TestResult {
             check = check.container(unringed());
             radio = radio.container(unringed());
         }
+        // with full keyboard access, without which Tab passes them by (F2F-1.2)
         let theme = NtTheme::preset(Preset::MacosTahoe)
-            .with_patch(ThemePatch::new().checkbox(check).radio(radio));
+            .with_patch(ThemePatch::new().checkbox(check).radio(radio))
+            .with_transform(|r| r.button.takes_tab = Some(true));
         let r = light(&theme);
         for (name, add) in ways {
             let mut scene = Scene::new(&theme, add);

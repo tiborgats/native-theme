@@ -180,7 +180,14 @@ fn the_first_frame_of_a_list_shows_its_chosen_row() -> TestResult {
                 list.step(vec![]);
                 assert_eq!(list.row(CHOSEN)?, row, "{case}, {time}: at rest");
                 list.step(pressed(egui::Key::Escape).events);
-                list.step(vec![]);
+                // let go: held on it does nothing more under WinUI's model (windows.md E120)
+                list.step(vec![egui::Event::Key {
+                    key: egui::Key::Escape,
+                    physical_key: None,
+                    pressed: false,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }]);
                 list.step(vec![]);
                 assert!(list.row(0).is_err(), "{case}, {time}: closed");
             }

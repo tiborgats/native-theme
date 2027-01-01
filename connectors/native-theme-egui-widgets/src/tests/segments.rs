@@ -739,7 +739,8 @@ fn other_presets_keep_one_frame() -> TestResult {
         let ctx = installed(&theme);
         let add = |ui: &mut egui::Ui| ui.add(SegmentedControl::new(&mut 0, THREE));
         let (out, control) = response(&ctx, at(0.0), add);
-        let frame = rects(&out).iter().any(|s| s.rect == control.rect);
+        let whole = on_pixels(control.rect);
+        let frame = rects(&out).iter().any(|s| on_pixels(s.rect) == whole);
         assert!(frame, "{preset:?}: no frame round the segments");
         let parts = Parts::of(&control).ok_or("no parts")?;
         assert!(parts.get("divider_0").is_some(), "{preset:?}");

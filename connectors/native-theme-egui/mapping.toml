@@ -447,7 +447,7 @@ upstream = "native-theme-egui-widgets: menu::SubMenu (the 0.8.3 spec's E3); egui
 
 ["timings.menu_linger_ms"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.4 model alone: how long a menu, and the list of a drop-down that is no text field, stays after a click ran one of its items, a submenu excepted; its last picture, which takes no input"
+note     = "a home of the 0.8.0 model alone: how long a menu, and the list of a drop-down that is no text field, stays after a click ran one of its items, a submenu excepted; its last picture, which takes no input"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: menu::Item and combo_box::row tell the plugin of the click (linger_popup); egui's popup is gone in the pass it is not shown"
 
@@ -954,7 +954,7 @@ upstream = "native-theme-egui-widgets: dialog::Dialog; egui's Modal has one area
 
 ["dialog.area_line_shade"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.4 model alone: 0.7.2's [dialog] has no line between its areas; how far above the footer's line its colour runs out into nothing (gnome-rows.md GN-92.11), drawn whenever that line is"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no line between its areas; how far above the footer's line its colour runs out into nothing (gnome-rows.md GN-92.11), drawn whenever that line is"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: dialog::Dialog; egui's Modal has one area"
 
@@ -1093,7 +1093,7 @@ upstream = "native-theme-egui-widgets: Dialog lays the buttons of its row (dialo
 
 ["dialog.button_stack_cancel_gap"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.4 model alone: 0.7.2's [dialog] has no column of buttons; the space before the rejecting one in a column of three or more, dialog.button_stack_gap where unstated"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no column of buttons; the space before the rejecting one in a column of three or more, dialog.button_stack_gap where unstated"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Dialog lays the buttons of its row (dialog/shares); egui's Modal has no button row"
 
@@ -1254,7 +1254,7 @@ upstream = "native-theme-egui-widgets: dialog::Dialog, centred over its window; 
 
 ["dialog.scrim_transition"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.4 model alone: 0.7.2's [dialog] has no time of its scrim; how long and by what curve it comes, from nothing to whole; unstated, with the panel's opacity; it goes with the panel"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no time of its scrim; how long and by what curve it comes, from nothing to whole; unstated, with the panel's opacity; it goes with the panel"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: dialog::Dialog, by egui's Modal::backdrop_color; egui's Modal dims at once"
 
@@ -1620,6 +1620,7 @@ sinks   = [
   { path = "visuals.menu_corner_radius", scope = "combo_box.list", when = "combo_box.list(NONE) states no corners (style::roles::popup_frame)" },
   { path = "visuals.popup_shadow.blur", scope = "combo_box.list", when = "the carrier's blur, which marks the frame and is never drawn: one more where under layout.raster_rule QtRaster an earlier part of the theme has the same carrier and its line lies on another path (shadow::carrier, Entry::path)" },
   { path = "shadow.blur", surface = "tooltip", when = "the carrier's blur, which marks the frame and is never drawn: one more where under layout.raster_rule QtRaster an earlier part of the theme has the same carrier and its line lies on another path (shadow::carrier, Entry::path)" },
+  { path = "shadow.blur", surface = "popover", when = "the carrier's blur, which marks the frame and is never drawn: one more where an earlier part of the theme has the same carrier and draws otherwise (shadow::carrier, Carriers::carry)" },
 ]
 probe   = 4.0
 
@@ -1629,6 +1630,7 @@ note    = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no panel line; Po
 sinks   = [
   { path = "visuals.window_stroke.color", scope = "menu" },
   { path = "visuals.window_stroke.color", scope = "combo_box.list", when = "combo_box.list(NONE) states no line colour (style::roles::popup_frame)" },
+  { path = "visuals.popup_shadow.blur", scope = "combo_box.list", when = "the carrier's blur, which marks the frame and is never drawn: one more where an earlier part of the theme has the same carrier and draws otherwise (shadow::carrier, Carriers::carry)" },
 ]
 
 ["menu.panel(NONE).stroke.width"]
@@ -5072,7 +5074,10 @@ sinks   = [
 ["combo_box.list(NONE).stroke.color"]
 verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no open list; the list's popup line, menu.panel(NONE)'s, then popover.panel's, where the list states none (the 0.8.3 spec's E3)"
-sinks   = [{ path = "visuals.window_stroke.color", scope = "combo_box.list" }]
+sinks   = [
+  { path = "visuals.window_stroke.color", scope = "combo_box.list" },
+  { path = "visuals.popup_shadow.blur", scope = "combo_box.list", when = "the carrier's blur, which marks the frame and is never drawn: one more where an earlier part of the theme has the same carrier and draws otherwise (shadow::carrier, Carriers::carry)" },
+]
 
 ["combo_box.list(NONE).stroke.width"]
 verdict = "scoped"
@@ -8629,7 +8634,6 @@ homes     = [
   "group_box.title(*).line_height",
   "progress_bar.label(*).line_height",
   "calendar.title.line_height",
-  "calendar.weekday_label.line_height",
 ]
 verdict   = "unmappable"
 sub_tag   = "widgets-crate"
@@ -8713,7 +8717,7 @@ homes     = [
   "calendar.popup_date_actions",
   "calendar.refused_day_fill",
   "calendar.refused_day_hover_fill",
-  "calendar.refused_day_strike",
+  "calendar.refused_day_strike.*",
   "calendar.table_placement",
   "calendar.year_field_chars",
 ]
@@ -8728,7 +8732,7 @@ homes     = [
 ]
 verdict   = "unmappable"
 sub_tag   = "egui-limited"
-upstream  = "egui: a calendar; native-theme-egui-widgets' DatePicker lays its days on its popup, whose frame is calendar.popup, and opens it at once"
+upstream  = "egui: a calendar; native-theme-egui-widgets' DatePicker lays its days on its popup, whose frame is calendar.popup, and which comes and goes as a menu does (menu.panel's transition)"
 
 [[groups]]
 homes     = ["*.max_size[*]"]
@@ -8795,7 +8799,7 @@ homes     = [
   "checkbox.checkmark(*).*",
   "checkbox.container(*).*",
   "checkbox.check_reveal",
-  "checkbox.check_reveal_transition",
+  "checkbox.check_reveal_transition.*",
   "checkbox.checked_fill_alpha",
   "checkbox.hover_line_over",
 ]

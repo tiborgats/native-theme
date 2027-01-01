@@ -15,7 +15,11 @@ fn red(text: &str, radius: f32) -> (Vec<egui::epaint::RectShape>, egui::Rect) {
         .padding(Edges::all(4.0))
         .min_size([Some(36.0), Some(36.0)]);
     let patch = ThemePatch::new().toolbar(ToolbarRule::new().button(part));
-    let ctx = installed_still(&NtTheme::preset(Preset::Adwaita).with_patch(patch));
+    // adwaita draws one that shows a text alone as a push button
+    let theme = NtTheme::preset(Preset::Adwaita)
+        .with_patch(patch)
+        .with_transform(|r| r.toolbar.text_button_as_push_button = Some(false));
+    let ctx = installed_still(&theme);
     let mut place = egui::Rect::NOTHING;
     let mut drawn = Vec::new();
     for _ in 0..3 {
@@ -25,7 +29,13 @@ fn red(text: &str, radius: f32) -> (Vec<egui::epaint::RectShape>, egui::Rect) {
             });
             place = bar.inner.inner;
         });
-        drawn = rects(&out);
+        let own = flat(&out.shapes)
+            .into_iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::Rect(rect) => Some(rect),
+                _ => None,
+            });
+        drawn = own.collect();
     }
     drawn.retain(|shape| shape.fill == egui::Color32::RED);
     (drawn, place)

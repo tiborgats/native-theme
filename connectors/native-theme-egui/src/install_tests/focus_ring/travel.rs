@@ -5,9 +5,8 @@ use super::*;
 
 use native_theme::{FocusTravel, Theme, ThemeContext, Timing, Transition};
 
-/// kde-breeze light whose buttons are ringed 2 wide, 1 past their edge, in magenta, the ring
-/// coming and going in 200 ms by `travel`, installed.
-fn ringed(travel: FocusTravel) -> Result<(egui::Context, crate::ThemeAtlas), crate::Unmapped> {
+/// A ring 2 wide, 1 past its part's edge, in magenta, coming and going in 200 ms by `travel`.
+fn ring_of(travel: FocusTravel) -> FocusIndicator {
     let mut ring = FocusIndicator::new(
         FocusKind::Ring,
         Stroke::uniform(2.0, Color::new(1.0, 0.0, 1.0, 1.0)),
@@ -23,12 +22,21 @@ fn ringed(travel: FocusTravel) -> Result<(egui::Context, crate::ThemeAtlas), cra
     });
     ring.exit_transition = ring.transition;
     ring.travel = Some(travel);
+    ring
+}
+
+/// kde-breeze light whose buttons have the ring [`ring_of`] `travel`, installed.
+fn ringed(travel: FocusTravel) -> Result<(egui::Context, crate::ThemeAtlas), crate::Unmapped> {
     let patch = ThemePatch::new().button(
         ButtonRule::new()
             .states(WidgetState::FOCUSED)
-            .body(PartPatch::new().focus(Some(Arc::new(ring)))),
+            .body(PartPatch::new().focus(Some(Arc::new(ring_of(travel))))),
     );
-    let theme = Theme::preset(Preset::KdeBreeze).with_patch(patch);
+    installed(&Theme::preset(Preset::KdeBreeze).with_patch(patch))
+}
+
+/// `theme`'s light scheme, installed.
+fn installed(theme: &Theme) -> Result<(egui::Context, crate::ThemeAtlas), crate::Unmapped> {
     let light = theme.resolve(&ThemeContext::light());
     let atlas = crate::to_theme(&light, &light, &light, &light)?;
     let ctx = super::super::bare_context();
@@ -47,7 +55,10 @@ fn edges(ctx: &egui::Context, time: f64, events: Vec<egui::Event>) -> Option<[eg
     let mut button = egui::Rect::NOTHING;
     let out = pass(ctx, input, |ui| {
         ui.add_space(20.0);
-        button = ui.button("one").rect;
+        ui.horizontal(|ui| {
+            ui.add_space(20.0);
+            button = ui.button("one").rect;
+        });
     });
     out.shapes.iter().find_map(|s| match &s.shape {
         egui::Shape::Rect(r)
@@ -98,11 +109,14 @@ fn a_rings_edges_come_from_outside() -> TestResult {
 }
 
 /// A way in that is not finite is none, and noted at its home. Without the check egui is handed a
-/// rectangle with no place.
+/// rectangle with no place. A patch drops such a ring itself, a transform does not; material-3's
+/// buttons have the theme's own ring.
 #[test]
 fn a_way_in_that_is_not_finite_is_none() -> TestResult {
-    let (ctx, atlas) = ringed(FocusTravel::new(f32::INFINITY, 0.0))?;
-    let path = "button.body(FOCUSED).focus.travel";
+    let theme = Theme::preset(Preset::Material3)
+        .with_transform(|r| r.focus_ring = ring_of(FocusTravel::new(f32::INFINITY, 0.0)));
+    let (ctx, atlas) = installed(&theme)?;
+    let path = "focus_ring.travel";
     assert!(atlas.notes().contains(&Note::ValueSanitised { path }));
     let _ = edges(&ctx, 0.0, vec![]);
     let _ = edges(&ctx, 1.0, press(egui::Key::Tab));

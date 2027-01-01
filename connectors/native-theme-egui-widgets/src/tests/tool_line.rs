@@ -8,7 +8,7 @@ use native_theme_egui::native_theme::{
     Color, PartPatch, Stroke, ThemePatch, ToolbarRule, WidgetState,
 };
 
-/// The bar's own tool button on adwaita, a green line 1 wide under the pointer and, stated as
+/// The bar's own tool button on macos-monterey, which states no line of it at rest, a green line 1 wide under the pointer and, stated as
 /// none, no line while pressed, with the line `text` for a button that shows a text.
 fn lined(text: Option<Stroke>) -> NtTheme {
     let line = |state, stroke| {
@@ -16,7 +16,7 @@ fn lined(text: Option<Stroke>) -> NtTheme {
         ThemePatch::new().toolbar(ToolbarRule::new().states(state).button(button))
     };
     let green = Stroke::uniform(1.0, Color::new(0.0, 1.0, 0.0, 1.0));
-    NtTheme::preset(Preset::Adwaita)
+    NtTheme::preset(Preset::MacosMonterey)
         .with_patch(line(WidgetState::HOVER, green))
         .with_patch(line(WidgetState::PRESSED, Stroke::None))
         .with_transform(move |r| {

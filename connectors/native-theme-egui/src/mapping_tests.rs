@@ -586,7 +586,8 @@ fn every_row_is_well_formed() -> Result<(), Box<dyn std::error::Error>> {
 /// slider knob's fill is widgets-crate once its hovered and pressed copies, which rule 0 leaves
 /// egui's own, are gone (EM6); the tool bar separator's fill and width are scoped, the toolbar
 /// scope's line where the bar draws none (kde-more.md K239, K951); the caret's blink time-out is
-/// DERIVED once the plugin draws the blink that ends (K3). The `[[groups]]` of homes no row holds
+/// DERIVED once the plugin draws the blink that ends (K3), and so is the way in of a focus ring's
+/// edges. The `[[groups]]` of homes no row holds
 /// are not counted. Read through the typed reader.
 #[test]
 fn verdict_totals_match_the_specification() {
@@ -611,12 +612,12 @@ fn verdict_totals_match_the_specification() {
     // [direct, scoped, derived, unmappable] per group, in `GROUPS`' order: foundation,
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
-        [29, 3, 55, 21],
-        [8, 76, 53, 95],
+        [29, 3, 56, 22],
+        [8, 76, 53, 101],
         [15, 150, 46, 94],
-        [3, 87, 63, 81],
-        [5, 39, 54, 68],
-        [0, 98, 39, 51],
+        [3, 87, 63, 85],
+        [5, 39, 56, 69],
+        [0, 98, 39, 52],
     ];
     assert_eq!(expected.len(), GROUPS.len());
     for ((title, _), (group, want)) in GROUPS.iter().zip(expected.iter().enumerate()) {
@@ -628,8 +629,8 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(303));
-    assert_eq!(tags.get("egui-limited").copied(), Some(105));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(312));
+    assert_eq!(tags.get("egui-limited").copied(), Some(109));
     assert_eq!(
         tags.get("source-void").copied(),
         Some(2),

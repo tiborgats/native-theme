@@ -368,8 +368,12 @@ pub(super) fn state(
 /// K1300): it keeps the focus until a key takes it to a row, and has it back at the menu's end, as a
 /// view does ([`behind::view_behind`]). One in a popup that stays open as long, as a calendar over
 /// which its month menu opens, is none of that: the end of the popups would come too late for it.
+/// Rows in what is no menu, as the dates under a calendar, leave the keys to what has the focus.
 fn own_keyboard(ui: &egui::Ui) {
     let ctx = ui.ctx();
+    if !popups::may_be_a_menu(ctx, ui.layer_id().id) {
+        return;
+    }
     keyboard::own_all(ctx, ui.layer_id(), Q_MENU_KEYS);
     let Some(focused) = ui.memory(|m| m.focused()) else {
         return;

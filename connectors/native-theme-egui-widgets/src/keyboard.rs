@@ -395,6 +395,11 @@ fn own_with(
     (holder, typed_in, all): (Option<Id>, bool, bool),
     keys: &'static [Key],
 ) {
+    // rows laid in no popup have no keyboard of their own; the plugin's end of a pass, which clears
+    // the owner then, is not run in the pass that registers it
+    if !popups::any_open(ctx) {
+        return;
+    }
     let viewport = ctx.viewport_id();
     let keyboard = ctx.plugin_or_default::<Keyboard>();
     let mut keyboard = keyboard.lock();

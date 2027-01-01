@@ -13,7 +13,9 @@ use egui::emath::TSTransform;
 use egui::epaint::ClippedShape;
 use egui::layers::{PaintList, ShapeIdx};
 use egui::{Color32, Context, LayerId, Order, Pos2, Rect, Shape, UiKind, Vec2};
-use native_theme::{DialogEntranceStyle, PanelUnroll, ResolvedTheme, Transition, WidgetState};
+use native_theme::{
+    DialogEntranceStyle, PanelUnroll, PartStated, ResolvedTheme, Transition, WidgetState,
+};
 
 use crate::convert::clamp_length;
 use crate::fades::{Motion, ms_between};
@@ -415,10 +417,23 @@ impl Popup {
         }
     }
 
-    /// How it appears and how it vanishes; `None` at once, or, appearing, as egui does it.
+    /// How it appears and how it vanishes; `None` at once, or, appearing, as egui does it where
+    /// the theme states no way ([`states_entrance`](Self::states_entrance)).
     fn motions(self, r: &ResolvedTheme) -> [Option<Motion>; 2] {
         self.transitions(r)
             .map(|(transition, home)| Motion::of(r, transition, home).ok().flatten())
+    }
+
+    /// Whether the theme says how it appears: along a transition, or by none
+    /// (`PartStated::TRANSITION` with no transition), which is at once as one of 0 ms is.
+    fn states_entrance(self, r: &ResolvedTheme) -> bool {
+        let part = match self {
+            Self::Role(Role::Popover) => &r.popover.panel,
+            Self::Role(Role::ComboBoxList) => &r.combo_box.list(WidgetState::NONE),
+            Self::Role(_) => &r.menu.panel(WidgetState::NONE),
+            Self::Tooltip => &r.tooltip.panel,
+        };
+        part.transition.is_some() || part.stated.contains(PartStated::TRANSITION)
     }
 }
 
@@ -771,15 +786,18 @@ impl Popups {
             let [unrolls, rolls] = popup
                 .unrolls(r, submenu)
                 .map(|stated| Unroll::of(r, stated));
+            if entrance.is_none()
+                && (unrolls.is_some() || popup.states_entrance(r))
+                && let Some(age) = age_of(ctx, layer, now)
+            {
+                unfade(ctx, layer, age);
+            }
             let mut cut = None;
             if (unrolls.is_some() || rolls.is_some())
                 && let Some(whole) = Cut::none_of(ctx, layer)
             {
                 cut = Some(whole);
                 if let Some((unrolls, age)) = unrolls.zip(age_of(ctx, layer, now)) {
-                    if entrance.is_none() {
-                        unfade(ctx, layer, age);
-                    }
                     if let Some(gone) = gone_by(ctx, unrolls.motion, age) {
                         cut = Some(Cut {
                             moves: unrolls.moves,
@@ -983,7 +1001,7 @@ fn eguis_fade(ctx: &Context, age: f64) -> f32 {
 }
 
 /// `layer`, an area's that appeared `age` milliseconds ago, at its whole opacity in egui's own
-/// fade too: a panel that unrolls and fades in by no transition comes by its cut alone.
+/// fade too: a popup the theme shows at once, or one that unrolls and fades in by no transition.
 fn unfade(ctx: &Context, layer: LayerId, age: f64) {
     let egui_s = eguis_fade(ctx, age);
     if egui_s > 0.0 && egui_s < 1.0 {
