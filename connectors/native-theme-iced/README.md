@@ -1739,7 +1739,9 @@ let controls: Column<'_, Message> = column![
   window id. The wrapper also leaves one widget focused where a press of
   another button than the left gives a widget the focus (a `Table`'s header):
   iced's fields lose it to a left press alone. The theme is resolved for the
-  same scale (`ThemeContext::display_scale`), anew at each change: KDE lays
+  same scale (`ThemeContext::display_scale`) and, on Linux, with what draws
+  the window (`ThemeContext::with_display_backend`, which the window's handle
+  tells), anew at each change: KDE lays
   its text lines by it where it hints fonts medium or full, and
   `close_button` and `dialog_button_icon` look their icons up at the
   display's pixels by it (at scale 1 where it is unset). `window_scale_at`
@@ -1765,14 +1767,15 @@ let controls: Column<'_, Message> = column![
 
 ```rust,no_run
 use iced::widget::{Space, container};
+use iced::window::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use iced::{Element, Subscription, Task, window};
-use native_theme_iced::native_theme::{ResolvedTheme, Theme};
+use native_theme_iced::native_theme::{DisplayBackend, ResolvedTheme, Theme};
 use native_theme_iced::{Mapped, widgets::part_box};
 
 #[derive(Debug, Clone)]
 enum Message {
     ScaleChanged(window::Id),
-    Scaled(f32),
+    Shown(Option<DisplayBackend>, f32),
 }
 
 struct State {
@@ -1787,13 +1790,31 @@ fn subscription(_: &State) -> Subscription<Message> {
 
 fn update(state: &mut State, message: Message) -> Task<Message> {
     match message {
-        Message::ScaleChanged(id) => window::scale_factor(id).map(Message::Scaled),
-        Message::Scaled(scale) => {
+        Message::ScaleChanged(id) => window::run(id, |window| {
+            let handle = window.window_handle().ok()?;
+            display_backend(handle.as_raw())
+        })
+        .then(move |backend| {
+            window::scale_factor(id).map(move |scale| Message::Shown(backend, scale))
+        }),
+        Message::Shown(backend, scale) => {
             state.scale = Some(scale);
-            let context = state.theme.context().clone().with_display_scale(scale);
+            let mut context = state.theme.context().clone().with_display_scale(scale);
+            if let Some(backend) = backend {
+                context = context.with_display_backend(backend);
+            }
             state.resolved = state.theme.resolve(&context);
             Task::none()
         }
+    }
+}
+
+// What draws the window on Linux; `None` on the other systems.
+fn display_backend(window: RawWindowHandle) -> Option<DisplayBackend> {
+    match window {
+        RawWindowHandle::Xlib(_) | RawWindowHandle::Xcb(_) => Some(DisplayBackend::X11),
+        RawWindowHandle::Wayland(_) => Some(DisplayBackend::Wayland),
+        _ => None,
     }
 }
 
@@ -2031,6 +2052,15 @@ context's `with_*` methods before it resolves.
 - **`display_scale`** is the window's, which the OS's read does not tell:
   hand it over as the example of `window_scale` does
   (see [Helper widgets](#helper-widgets)).
+- **`display_backend`** is what draws the window on Linux, X11 or Wayland,
+  which no read tells either: the same example takes it from the window's
+  handle. X11's font size holds the system's text scale already, so a window on
+  X11, through Xwayland in a Wayland session too, must not apply it again.
+  Where it is not told the session's type decides, and a program that runs
+  through Xwayland in a GNOME Wayland session gets the text scale twice. iced
+  lends the handle once the window is open, so its first frames can be drawn
+  before; an application that reads the theme again resolves it with the scale
+  and the backend it was told.
 - **`reduced_transparency` and `contrast`** have no receiver in iced's theme:
   the resolve takes the theme's own colours for a raised contrast where they
   are stated. The macOS presets give their panels and the title bar a

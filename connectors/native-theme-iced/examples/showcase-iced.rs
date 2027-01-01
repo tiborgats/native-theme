@@ -84,9 +84,9 @@ use native_theme::icons::{
 #[cfg(feature = "watch")]
 use native_theme::watch::UnwatchedSettings;
 use native_theme::{
-    ButtonQuery, Contrast, Direction, IconStated, MotionPreference, Orientation, Palette,
-    PartStated, PartStyle, Preset, Scheme, StatusKind, Stroke, StrokeAlign, StyleQuery, TextStated,
-    TextStyle, ThemeContext, Typography, WidgetState,
+    ButtonQuery, Contrast, Direction, DisplayBackend, IconStated, MotionPreference, Orientation,
+    Palette, PartStated, PartStyle, Preset, Scheme, StatusKind, Stroke, StrokeAlign, StyleQuery,
+    TextStated, TextStyle, ThemeContext, Typography, WidgetState,
 };
 use native_theme_iced::icons::to_svg_handle;
 use native_theme_iced::styles;
@@ -1562,6 +1562,21 @@ fn context(
     ctx
 }
 
+/// What draws the window of the handle `window` on Linux
+/// (`ThemeContext::with_display_backend`): an X server, Xwayland in a
+/// Wayland session too, or a Wayland compositor; `None` for another
+/// system's.
+fn display_backend(
+    window: iced::window::raw_window_handle::RawWindowHandle,
+) -> Option<DisplayBackend> {
+    use iced::window::raw_window_handle::RawWindowHandle;
+    match window {
+        RawWindowHandle::Xlib(_) | RawWindowHandle::Xcb(_) => Some(DisplayBackend::X11),
+        RawWindowHandle::Wayland(_) => Some(DisplayBackend::Wayland),
+        _ => None,
+    }
+}
+
 /// A 0.8.0 theme as the showcase installs it: the theme of the choice with
 /// the palette laid over it, unresolved, so a change of the preferences
 /// resolves it again ([`State::apply_preferences`]); it resolved in the
@@ -2108,6 +2123,10 @@ struct State {
     /// The scale the window reported, which the theme is resolved for
     /// (`ThemeContext::display_scale`); none before the first.
     display_scale: Option<f32>,
+    /// What draws the window on Linux ([`display_backend`]), which the theme
+    /// is resolved with (`ThemeContext::with_display_backend`); none before
+    /// the window has told it and on the other systems.
+    display_backend: Option<DisplayBackend>,
     /// The tab labels' widths as iced shapes them, kept between views
     /// ([`LabelWidths`]) and dropped at every install and every change of
     /// the accessibility preferences.
@@ -2547,6 +2566,7 @@ impl State {
             window_width: WINDOW_SIZE.0,
             scale_factor: scale,
             display_scale: None,
+            display_backend: None,
             label_widths: LabelWidths::default(),
             overlay: None,
             role_dialog: false,
@@ -2999,6 +3019,17 @@ impl State {
         self.label_widths.clear();
     }
 
+    /// Resolve the theme again for `backend`, what draws the window, where it
+    /// is told and another one than before, as at a change of the text scale
+    /// ([`State::apply_preferences`]), which it decides: a window on X11,
+    /// whose font size holds the system's already, does not apply it again.
+    fn resolve_for_backend(&mut self, backend: Option<DisplayBackend>) {
+        if backend.is_some() && self.display_backend != backend {
+            self.display_backend = backend;
+            self.apply_preferences();
+        }
+    }
+
     /// Keep `next`, the 0.8.0 theme an install or a change of the
     /// preferences built, and install its iced theme.
     fn keep_next(&mut self, next: Install) {
@@ -3052,6 +3083,9 @@ impl State {
         let base = self.system().ok().map(|system| system.context().clone());
         let mut ctx = context(base.as_ref(), is_dark, prefs);
         ctx.display_scale = self.display_scale;
+        if let Some(backend) = self.display_backend {
+            ctx = ctx.with_display_backend(backend);
+        }
         match self.theme_palette {
             None => Install::new(alone, None, &ctx),
             Some(name) => {
@@ -3313,9 +3347,11 @@ enum Message {
     ReduceTransparencyToggled(bool),
     /// The window's new logical size, which bounds the splitter.
     WindowResized(iced::Size),
-    /// The window opened or its scale may have changed, so its scale factor
-    /// is read (`native_theme_iced::window_scale_changes`).
+    /// The window opened or its scale may have changed, so what draws it and
+    /// its scale factor are read (`native_theme_iced::window_scale_changes`).
     WindowScaleChanged(iced::window::Id),
+    /// What draws the window ([`display_backend`]), read with its scale.
+    WindowBackendRead(Option<DisplayBackend>),
     /// The window's scale factor, read or changed.
     WindowRescaled(f32),
     /// The window gained (`true`) or lost (`false`) the focus.
@@ -3684,7 +3720,14 @@ fn update_at(state: &mut State, message: Message, now: Instant) -> iced::Task<Me
             return read;
         }
         Message::WindowScaleChanged(id) => {
-            return iced::window::scale_factor(id).map(Message::WindowRescaled);
+            // The event loop's thread, where iced lends the window's handle.
+            return iced::window::run(id, |window| {
+                use iced::window::raw_window_handle::HasWindowHandle;
+                let handle = HasWindowHandle::window_handle(window).ok()?;
+                display_backend(handle.as_raw())
+            })
+            .map(Message::WindowBackendRead)
+            .chain(iced::window::scale_factor(id).map(Message::WindowRescaled));
         }
         Message::PaletteRun(action) => {
             state.overlay = None;
@@ -3775,6 +3818,7 @@ fn update_inner(state: &mut State, message: Message) {
             state.window_width = size.width;
             state.side_panel_width = splitter_width(state.side_panel_width, size.width);
         }
+        Message::WindowBackendRead(backend) => state.resolve_for_backend(backend),
         Message::WindowRescaled(scale) => {
             if scale.is_finite() && scale > 0.0 {
                 // The first report states the display's scale, also where it
@@ -31659,6 +31703,74 @@ mod tests {
         }
         let _ = update(&mut state, Message::ColorModeSelected(AppColorMode::Dark));
         assert_eq!(seen(&state), (Some(1.0), 15.0, 15.0), "in the dark mode");
+    }
+
+    /// The display backend is the one of the window's handle: X11 for both
+    /// of X11's handles, Wayland for Wayland's, none for another system's.
+    /// Were the handle read as the session's type is, a window through
+    /// Xwayland would be told Wayland.
+    #[test]
+    fn the_display_backend_is_the_window_handles() {
+        use iced::window::raw_window_handle::{
+            RawWindowHandle, WaylandWindowHandle, Win32WindowHandle, XcbWindowHandle,
+            XlibWindowHandle,
+        };
+        use std::num::{NonZeroIsize, NonZeroU32};
+        use std::ptr::NonNull;
+        let cases: [(RawWindowHandle, Option<DisplayBackend>); 4] = [
+            (XlibWindowHandle::new(7).into(), Some(DisplayBackend::X11)),
+            (
+                XcbWindowHandle::new(NonZeroU32::MIN).into(),
+                Some(DisplayBackend::X11),
+            ),
+            (
+                WaylandWindowHandle::new(NonNull::dangling()).into(),
+                Some(DisplayBackend::Wayland),
+            ),
+            (Win32WindowHandle::new(NonZeroIsize::MIN).into(), None),
+        ];
+        for (window, want) in cases {
+            assert_eq!(display_backend(window), want, "{window:?}");
+        }
+    }
+
+    /// The theme is resolved with what draws the window, which the window is
+    /// asked for as it opens: on X11, whose font size holds the desktop's
+    /// text scale of 1.5 already, the text is not scaled again, on Wayland
+    /// it is. A switch of the mode keeps it, a window that tells none
+    /// changes nothing. Were the backend not told, the session's type would
+    /// decide for both alike.
+    #[test]
+    fn the_text_is_not_scaled_twice_on_x11() {
+        fn scaled() -> native_theme::Result<native_theme::Theme> {
+            os_read_of(Preset::Adwaita, |ctx| {
+                ctx.text_scale = 1.5;
+                ctx.x11_font_text_scale = Some(1.5);
+            })
+        }
+        let mut state = started_with_os("the_text_is_not_scaled_twice_on_x11", scaled);
+        let scales = |state: &State| {
+            [&state.resolved, &state.inactive].map(|resolved| resolved.context.text_scale)
+        };
+        for (backend, want) in [
+            (Some(DisplayBackend::X11), 1.0),
+            (None, 1.0),
+            (Some(DisplayBackend::Wayland), 1.5),
+            (None, 1.5),
+            (Some(DisplayBackend::X11), 1.0),
+        ] {
+            let _ = update(&mut state, Message::WindowBackendRead(backend));
+            assert_eq!(scales(&state), [want; 2], "{backend:?}");
+        }
+        let _ = update(&mut state, Message::ColorModeSelected(AppColorMode::Dark));
+        assert_eq!(scales(&state), [1.0; 2], "in the dark mode");
+
+        let opened = Message::WindowScaleChanged(iced::window::Id::unique());
+        let asked = messages_of(update(&mut state, opened));
+        assert!(
+            matches!(asked.as_slice(), [Message::WindowBackendRead(None)]),
+            "a window of no platform: {asked:?}"
+        );
     }
 
     /// Under `default`, each colour mode draws its icons from that mode's
