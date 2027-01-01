@@ -83,17 +83,23 @@ fn whole(
 /// The nine-slice laid out for a box of any size draws, pixel for pixel,
 /// what the box computed whole draws, within two merges' tolerance: KDE's
 /// menu and card at 1, 1.25 and 2 off the device grid, under no fill, a
-/// fill of alpha 0.5 and an opaque one, with round corners and with quarter
-/// ellipses of their own per corner; each through the nine-slice.
+/// fill of alpha 0.5 and an opaque one, with round corners, with quarter
+/// ellipses of their own per corner and with continuous corners; each
+/// through the nine-slice.
 #[test]
 fn a_nine_slice_draws_what_the_whole_box_draws() {
     let tolerance = 2.0 * MERGE + 1e-6;
     for scale in [1.0, 1.25, 2.0] {
         let elliptic = [[3.5, 4.0], [5.0, 2.0], [4.0, 3.5], [2.0, 5.0]]
             .map(|radius: [f64; 2]| radius.map(|r| r * scale));
-        for ((name, layers), radii) in kde_layers(scale)
-            .into_iter()
-            .flat_map(|layers| [(layers.clone(), [[5.0 * scale; 2]; 4]), (layers, elliptic)])
+        for ((name, layers), radii, continuous) in
+            kde_layers(scale).into_iter().flat_map(|layers| {
+                [
+                    (layers.clone(), [[5.0 * scale; 2]; 4], false),
+                    (layers.clone(), elliptic, false),
+                    (layers, [[16.0 * scale; 2]; 4], true),
+                ]
+            })
         {
             let part = DeviceBox {
                 left: 3.3,
@@ -101,6 +107,7 @@ fn a_nine_slice_draws_what_the_whole_box_draws() {
                 right: 3.3 + 300.0 * scale,
                 bottom: 5.7 + 150.0 * scale,
                 radii,
+                continuous,
             };
             for under in [None, Some(0.5), Some(1.0)] {
                 let before = built();
@@ -111,7 +118,7 @@ fn a_nine_slice_draws_what_the_whole_box_draws() {
                     top: on_grid(part.top),
                     right: on_grid(part.right),
                     bottom: on_grid(part.bottom),
-                    radii: part.radii,
+                    ..part
                 };
                 let drawn = painted(&laid);
                 let want = whole(&snapped, &layers, under.map(on_steps));
@@ -165,6 +172,7 @@ fn device_box(x: f64, y: f64, width: f64, height: f64, radius: f64) -> DeviceBox
         right: x + width,
         bottom: y + height,
         radii: [[radius; 2]; 4],
+        continuous: false,
     }
 }
 
@@ -181,6 +189,7 @@ fn an_elliptic_corner_covers_its_area() {
         right: 2.3 + 6.999,
         bottom: 4.6 + 30.999,
         radii: [[3.4995, 4.0]; 4],
+        continuous: false,
     };
     let area = part.width() * part.height() - 4.0 * (1.0 - PI / 4.0) * 3.4995 * 4.0;
     let shared: f64 = (0..40)

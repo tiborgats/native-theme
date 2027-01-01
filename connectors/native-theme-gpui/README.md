@@ -1477,11 +1477,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   item 71 on 64, a text field 7 on 40, a panel on its window 9 on 40, on a
   contrasting ground 112 on 60 (design run 13, `kde-measure/fill-extent/`).
   `widgets::PartFrame` draws continuous corners (macOS 26's and iOS's) as a
-  path of their own, the shadow round them cut by the circle of their
-  radius, and a linear gradient as gpui's between each two of its stops, one
-  of more than two only along a side; a focus ring, a view cut to its
-  frame's corners and every part gpui-component draws render them
-  circular. A pill is gpui-component's full radius; differing per-corner
+  path of their own, the shadows round them on the same curve, and a linear
+  gradient as gpui's between each two of its stops, one of more than two only
+  along a side; an inner shadow, a focus ring, a view cut to its frame's
+  corners and every part gpui-component draws render them circular. A pill is gpui-component's full radius; differing per-corner
   radii outside `PartFrame`, and concentric ones, are `Unmapped`. Any other
   layered fill is drawn in its fallback solid colour, and one of other
   gradients alone is `Unmapped`. gpui-component's own theme takes one colour a

@@ -181,8 +181,8 @@ pub enum FrameLook {
 /// gpui's gradient between each two of their stops, laid over the layers
 /// below; one with more than two stops only where it runs along a side. A
 /// continuous corner (`CornerCurve::Continuous`) is a path of its own, its
-/// outer shadow cut round the circle of its radius. The part's `opacity`
-/// fades what the
+/// outer shadows round the same curve, an inner one round the circle of its
+/// radius. The part's `opacity` fades what the
 /// frame paints; the content's own parts state their own. What the part
 /// leaves unstated is not painted: no fill, no line, no shadow, square
 /// corners.
@@ -1219,7 +1219,9 @@ impl Look {
         } else {
             Vec::new()
         };
-        if !shadows_fit(radii, &shadows) {
+        let continuous = part.stated.contains(PartStated::CORNERS)
+            && part.corners.curve == CornerCurve::Continuous;
+        if !shadows_fit(radii, continuous, &shadows) {
             return Err(Unmapped(home));
         }
         let (fill, gradients) = fill_layers(part, home)?;
@@ -1229,8 +1231,7 @@ impl Look {
             sides,
             align: align_of(&stroke),
             radii,
-            continuous: part.stated.contains(PartStated::CORNERS)
-                && part.corners.curve == CornerCurve::Continuous,
+            continuous,
             fill_radii: None,
             shadows,
             opacity: part.opacity.clamp(0.0, 1.0),
@@ -2373,6 +2374,14 @@ fn edges([top, right, bottom, left]: [f32; 4]) -> Edges<Pixels> {
 /// a device pixel at scale 10.
 const ROUND_NOISE: f32 = 1e-4;
 
+/// Whether two points of a path are one, `f32`'s rounding aside
+/// ([`ROUND_NOISE`]): a side of no length between them has no direction to
+/// join a line along.
+fn same_point(one: gpui::Point<Pixels>, other: gpui::Point<Pixels>) -> bool {
+    let off = one - other;
+    f32::from(off.x).abs() <= ROUND_NOISE && f32::from(off.y).abs() <= ROUND_NOISE
+}
+
 /// A box with rounded corners in logical pixels; radii top left, top
 /// right, bottom right, bottom left, each across and down, cut to the box
 /// ([`RoundBox::inside`]).
@@ -2497,10 +2506,11 @@ impl RoundBox {
         let [tl, tr, br, bl] = self.radii;
         let (l, t, r, b) = (self.left, self.top, self.right, self.bottom);
         let start = match points(tl) {
-            Some([[along, _], ..]) => l + along,
-            None => l,
+            Some([[along, away], ..]) => at(l + along, t + away),
+            None => at(l, t),
         };
-        builder.move_to(at(start, t));
+        builder.move_to(start);
+        let mut last = start;
         // Each corner's place, which way its edges run from it, and whether
         // the curve is walked from its end on the top or bottom edge.
         for (radii, [x, y], [right, below], from_across) in [
@@ -2510,17 +2520,24 @@ impl RoundBox {
             (tl, [l, t], [1.0, 1.0], false),
         ] {
             let Some(mut curve) = points(radii) else {
-                builder.line_to(at(x, y));
+                last = at(x, y);
+                builder.line_to(last);
                 continue;
             };
             if !from_across {
                 curve.reverse();
             }
-            let [from, a1, b1, c1, a2, b2, c2, a3, b3, c3] =
-                curve.map(|[across, down]| at(x + right * across, y + below * down));
-            builder.line_to(from);
-            for (control_a, control_b, to) in [(a1, b1, c1), (a2, b2, c2), (a3, b3, c3)] {
-                builder.cubic_bezier_to(to, control_a, control_b);
+            let place = |[across, down]: [f32; 2]| at(x + right * across, y + below * down);
+            let [from, a1, b1, c1, a2, b2, c2, a3, b3, c3] = curve;
+            // In a pill the curve begins where the one before it ended.
+            if !same_point(last, place(from)) {
+                builder.line_to(place(from));
+            }
+            last = place(c3);
+            for cubic in [[from, a1, b1, c1], [c1, a2, b2, c2], [c2, a3, b3, c3]] {
+                for [control_a, control_b, to] in curve::parts(cubic) {
+                    builder.cubic_bezier_to(place(to), place(control_a), place(control_b));
+                }
             }
         }
         builder.close();
@@ -2563,7 +2580,17 @@ impl RoundBox {
             top: d(self.top) - y,
             right: d(self.right) - x,
             bottom: d(self.bottom) - y,
-            radii: self.radii.map(|radius| radius.map(d)),
+            radii: self.radii.map(|radius| {
+                let [across, down] = radius;
+                // A continuous corner has one radius ([`RoundBox::continuous_path`]).
+                let radius = if self.continuous {
+                    [across.min(down); 2]
+                } else {
+                    radius
+                };
+                radius.map(d)
+            }),
+            continuous: self.continuous,
         }
     }
 }
@@ -2830,19 +2857,25 @@ fn outer_layers(layers: &[ShadowLayer], scale: f32) -> Vec<MeshLayer> {
 }
 
 /// Whether the outer shadows `layers` of a part with the corner radii
-/// `radii` can be drawn: their numbers finite, and their mesh at scale 1
+/// `radii`, `continuous` or not, can be drawn: their numbers finite, and
+/// their mesh at scale 1
 /// within the connector's budget at every size of the box ([`mesh::fits`]),
 /// as iced's painter refuses the shadows that pass its bound with the
 /// part's stated radii (iced's I13 review, item 3). A larger scale may still
 /// pass it where it is painted; the shadows are then left out and reported
 /// ([`dropped_shadows`]).
-fn shadows_fit(radii: [f32; 4], layers: &[ShadowLayer]) -> bool {
+fn shadows_fit(radii: [f32; 4], continuous: bool, layers: &[ShadowLayer]) -> bool {
     let finite = layers.iter().all(|layer| {
         [layer.offset_x, layer.offset_y, layer.blur, layer.spread]
             .iter()
             .all(|n| n.is_finite())
     });
-    finite && mesh::fits(radii.map(|r| [f64::from(r); 2]), &outer_layers(layers, 1.0))
+    let part = DeviceBox {
+        radii: radii.map(|r| [f64::from(r); 2]),
+        continuous,
+        ..DeviceBox::default()
+    };
+    finite && mesh::fits(&part, &outer_layers(layers, 1.0))
 }
 
 #[cfg(test)]

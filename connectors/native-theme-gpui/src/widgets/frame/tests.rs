@@ -12,6 +12,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
+mod curved;
 mod desktops;
 mod measured;
 
@@ -521,6 +522,7 @@ fn device_box(x: f64, y: f64, width: f64, height: f64, radius: f64) -> DeviceBox
         right: x + width,
         bottom: y + height,
         radii: [[radius; 2]; 4],
+        continuous: false,
     }
 }
 
