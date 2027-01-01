@@ -81,8 +81,9 @@ struct LastKey {
 impl LastKey {
     fn new(stay: Stay, window: &Window, cx: &mut Context<Self>) -> Self {
         let (ring, of) = (cx.weak_entity(), window.window_handle());
-        let keys = cx.intercept_keystrokes(move |_, window, cx| {
-            if window.window_handle() == of {
+        // A modifier's key alone is none: gpui sends its keystroke as it is let go.
+        let keys = cx.intercept_keystrokes(move |event, window, cx| {
+            if window.window_handle() == of && !event.keystroke.is_modifier_key() {
                 // An error is a ring no longer drawn.
                 let _ = ring.update(cx, Self::pressed);
             }

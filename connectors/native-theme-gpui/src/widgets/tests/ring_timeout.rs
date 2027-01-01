@@ -125,6 +125,29 @@ fn a_ring_goes_after_its_time_and_comes_back_with_a_key(cx: &mut TestAppContext)
     }
 }
 
+/// A modifier pressed and let go alone is no key: it neither brings a ring
+/// back nor begins its time anew. Counted as one, the ring is back at
+/// Shift's release, for which gpui sends a keystroke.
+#[gpui::test]
+fn a_modifier_alone_brings_no_ring_back(cx: &mut TestAppContext) {
+    let r = timed(Some(STAYS));
+    let cx = window_with_preset_resolved(cx, &r, checkbox());
+    let shift = |cx: &mut VisualTestContext| {
+        cx.simulate_modifiers_change(Modifiers::shift());
+        cx.simulate_modifiers_change(Modifiers::default());
+        redraw(cx);
+    };
+    a_key_that_moves_no_focus(cx);
+    focus_next(cx);
+    redraw(cx);
+    pass(cx, STAYS_MS - 1);
+    shift(cx);
+    pass(cx, 1);
+    assert!(!rung(cx), "Shift began the time anew");
+    shift(cx);
+    assert!(!rung(cx), "Shift brought the ring back");
+}
+
 /// The ring of a focus a click gave has had no key, so it stays; a key
 /// pressed after it begins its time.
 #[gpui::test]
