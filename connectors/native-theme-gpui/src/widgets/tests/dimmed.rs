@@ -280,6 +280,17 @@ fn text_at(text: TextStyle) -> Option<Hsla> {
     seen(crate::text_color_of(&text))
 }
 
+/// A side bar section's heading at `state`: a disabled one, which no source
+/// tells (kde-more.md K1298), in `colors.disabled_text` where the theme dims
+/// by its colours alone.
+fn side_heading(r: &ResolvedTheme, state: WidgetState) -> Option<Hsla> {
+    let own = text_at(r.sidebar.section_header(state))?;
+    if state.contains(OFF) && r.colors.disabled_opacity >= 1.0 {
+        return Some(crate::hsla(r.colors.disabled_text));
+    }
+    Some(own)
+}
+
 fn icon_at(icon: IconStyle) -> Option<Hsla> {
     let stated = icon.stated.contains(IconStated::COLOR);
     seen(stated.then(|| crate::icon_color(&icon)))
@@ -995,9 +1006,7 @@ const CASES: &[Case] = &[
             })
             .held(SELECTED.union(WidgetState::UNFOCUSED_VIEW))
             .on(SIDE_ITEM, &[SIDE_PANEL]),
-            part("heading", Kind::Ink, |r, s| {
-                text_at(r.sidebar.section_header(s))
-            }),
+            part("heading", Kind::Ink, side_heading),
         ],
     },
     Case {
@@ -2206,14 +2215,17 @@ fn a_disabled_chosen_part_takes_the_disabled_text_where_it_is_read(cx: &mut Test
                 let Some(label) = text_at((part.label)(&r, part.state)) else {
                     continue;
                 };
-                // The breadcrumb's bar is enabled, and so its arrows, whose
-                // colour kde-breeze's last label has.
+                // The breadcrumb's bar is enabled, and so its arrows, in the
+                // colour of its labels at rest: the last label's too in
+                // kde-breeze and macOS, which tells nothing of that label.
                 let bar = case.widget == "breadcrumb item";
-                let arrows = bar && preset == Preset::KdeBreeze;
-                // A path whose letters have no stated font (macos) is
+                let arrows = bar
+                    && r.marks.arrow.is_some()
+                    && text_at((part.label)(&r, NONE)) == Some(label);
+                // A path whose letters have no stated font is
                 // gpui-component's own.
                 let stock = crate::label_font_unmapped(&(part.label)(&r, part.state), "").is_some();
-                if arrows || bar && stock || !part.undimmed(&r, part.state) {
+                if bar && stock || !part.undimmed(&r, part.state) {
                     continue;
                 }
                 let own = part.keeps(&r);
@@ -2222,7 +2234,7 @@ fn a_disabled_chosen_part_takes_the_disabled_text_where_it_is_read(cx: &mut Test
                 let ink = shown(&drawn(cx, &r, case.draw, true), Kind::Ink);
                 let kept = ink.contains(&hex(label));
                 let off = ink.contains(&hex(crate::hsla(r.colors.disabled_text)));
-                if kept != own || !(own || off) {
+                if (kept != own && !arrows) || !(own || off) {
                     faults.push(format!("{what}: {} kept {kept}: {ink:?}", hex(label)));
                 }
             }
