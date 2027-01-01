@@ -4960,8 +4960,8 @@ fn an_immediate_viewport_leaves_its_parent_the_parents_cap() -> TestResult {
 /// docs/archive/todo_closed.md, *Closed items from M7 close (2026-10-16): items carried to M8,
 /// M9a and the presets*, 'For M7's follow-up in M8: the egui plugin's per-viewport focus entry':
 /// the focus entry of an immediate viewport egui has closed is let go with it, as egui drops its
-/// own state of a closed viewport (`egui/src/context.rs:2756-2790`, `:2829-2835`); the root's
-/// stays.
+/// own state of a closed viewport (`egui/src/context.rs:2756-2790`, `:2829-2835`), and so is the
+/// clock of its text field's caret; the root's entry stays.
 #[test]
 fn a_closed_viewport_s_focus_entry_is_let_go() -> TestResult {
     use crate::NativeThemeUiExt as _;
@@ -4992,15 +4992,23 @@ fn a_closed_viewport_s_focus_entry_is_let_go() -> TestResult {
                     child,
                     egui::ViewportBuilder::default(),
                     |ui, _| {
-                        ui.native_scope(Role::Button, RoleVariant::Normal, |_| ());
+                        ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
+                            ui.text_edit_singleline(&mut String::from("words"))
+                                .request_focus();
+                        });
                     },
                 );
             }
         });
     };
     let entries = |ctx: &egui::Context| ctx.data(|d| d.count::<crate::plugin::FocusEntry>());
-    root(&ctx, true);
+    let clocks = |ctx: &egui::Context| ctx.data(|d| d.count::<crate::caret_typing::Clock>());
+    // the caret has a clock from the pass on that begins with the field focused
+    for _ in 0..3 {
+        root(&ctx, true);
+    }
     assert_eq!(entries(&ctx), 2, "the root's and the child's");
+    assert_eq!(clocks(&ctx), 1, "the child's");
     root(&ctx, false);
     root(&ctx, false);
     assert_eq!(
@@ -5009,6 +5017,7 @@ fn a_closed_viewport_s_focus_entry_is_let_go() -> TestResult {
         "egui closed the child"
     );
     assert_eq!(entries(&ctx), 1, "the root's");
+    assert_eq!(clocks(&ctx), 0);
     Ok(())
 }
 

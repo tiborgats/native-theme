@@ -1129,6 +1129,9 @@ impl NativeThemePlugin {
         ctx.data_mut(|data| {
             for viewport in closed {
                 data.remove::<FocusEntry>(focus_key_of(viewport));
+                data.remove::<crate::caret_typing::Clock>(crate::caret_typing::clock_key_of(
+                    viewport,
+                ));
                 data.remove::<Id>(field_key_of(viewport));
                 data.remove::<bool>(crate::caret::held_key_of(viewport));
             }
