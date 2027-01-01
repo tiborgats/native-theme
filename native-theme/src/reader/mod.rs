@@ -1258,6 +1258,8 @@ pub(super) mod portal;
     reason = "the clean room's parser, its style kept as written: a style lint only"
 )]
 mod qfont_from_string;
+#[cfg(target_os = "linux")]
+pub(crate) mod readerless;
 #[cfg(test)]
 mod tests;
 /// Built on every target, as 0.7.2's `windows` module, so that reader parity

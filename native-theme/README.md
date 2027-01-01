@@ -138,15 +138,24 @@ automatic switch of global themes on, the other global theme's scheme with the
 user's accent laid in; macOS: both normal
 appearances; Windows: the active scheme under high contrast and, with the accent
 on title bars switched on, the title bar's in both schemes at normal contrast;
-portal: none); other contexts use the preset's colours. On other Linux desktops, `from_system()` returns `adwaita`
-with the detected scheme and motion preference and no live reading. When a desktop's reader feature
-is disabled, `from_system()` returns `Error::FeatureDisabled` — use
-`Theme::from_system_or_default()` to fall back cleanly to the platform's preset.
+portal: none); other contexts use the preset's colours. On other Linux desktops,
+`from_system()` returns `adwaita` with the detected scheme and motion
+preference, and at the text scale of the desktop's own settings on Cinnamon
+(`text-scaling-factor`), MATE, Xfce and LXQt (their font resolution over 96). None of the four has a setting for high
+contrast. When a desktop's reader feature is disabled, `from_system()` returns
+`Error::FeatureDisabled` — use `Theme::from_system_or_default()` to fall back
+cleanly to the platform's preset.
 
 Use `Theme::from_system_with_preset(preset)` to apply live OS readings over a
 different preset, and inspect `Theme::diagnostics()` for non-fatal fallbacks
 (including an `"OS version"` diagnostic when running on an OS version outside
 the preset's verified range, such as Windows 10 under `windows-11`).
+
+On Linux, tell the theme what draws the window where your toolkit knows it:
+`theme.context().clone().with_display_backend(DisplayBackend::X11)` (or
+`Wayland`) is the context to resolve. X11's font size holds the system's text
+scale already, so a window on X11, through Xwayland in a Wayland session too,
+must not apply it again. Without the call the session's type decides.
 
 ## Common recipes
 
@@ -293,6 +302,11 @@ application that shows a scheme of its own gives it that one with
 `native_theme::set_title_bar_scheme(window_handle, scheme)`, again after each
 theme change and each activation.
 
+On a Linux desktop without a reader the watcher needs the `portal` feature. On
+Cinnamon, MATE and Xfce it also keeps the desktop's own tool running
+(`gsettings monitor`, `xfconf-query -m`) until the subscription is dropped or
+the program ends, as the portal does not forward their text scale.
+
 ## Icon sets
 
 | Material spinner | Lucide spinner |
@@ -359,7 +373,7 @@ Connectors provide playback helpers (see the `native-theme-gpui` and
 | `linux-kde` / `linux-portal` | no | Aliases for `kde` and `portal` |
 | `linux` | no | Meta-feature: `linux-kde` + `linux-portal` |
 | `native` | no | Meta-feature: `linux` + `macos` + `windows` (target-gated per OS) |
-| `watch` | no | Runtime OS theme-change watcher (`watch::on_theme_change`) for enabled readers |
+| `watch` | no | Runtime OS theme-change watcher (`watch::on_theme_change`) for enabled readers, and with `portal` for the Linux desktops without one |
 | `system-icons` | no | Platform icon loaders (freedesktop, SF Symbols, Segoe Fluent / stock icons); also enables `material-icons` |
 | `material-icons` / `lucide-icons` | no | Bundled Material Symbols and Lucide SVG icon sets |
 | `svg-rasterize` | no | Rasterize SVG icons to RGBA via `resvg` |

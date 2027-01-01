@@ -1,22 +1,19 @@
 //! The GNOME reader (spec §8, "The GNOME part"): [`read`] reads what the
 //! 0.7.2 reader reads, through its own reading function
-//! (`gnome::read_gnome_data`: the XDG portal, gsettings and the session
-//! type); the rest of this module takes the settings of such a read
-//! ([`GnomePortalData`], as 0.7.2's `build_gnome_spec_pure` takes them), each
-//! as read and parsed by the 0.7.2 reader's functions, but the fonts by the
-//! clean-room Pango parser ([`pango_font_description`]) (plan, Appendix B).
-//! Nothing but [`read`] reads D-Bus, gsettings or the environment, and
-//! nothing is derived for a widget: what the 0.7.2 reader derives from these
-//! settings the `adwaita` builder derives.
+//! (`gnome::read_gnome_data`: the XDG portal and gsettings); the rest of this
+//! module takes the settings of such a read ([`GnomePortalData`], as 0.7.2's
+//! `build_gnome_spec_pure` takes them), each as read and parsed by the 0.7.2
+//! reader's functions, but the fonts by the clean-room Pango parser
+//! ([`pango_font_description`]) (plan, Appendix B). Nothing but [`read`] reads
+//! D-Bus or gsettings, and nothing is derived for a widget: what the 0.7.2
+//! reader derives from these settings the `adwaita` builder derives.
 
 use std::sync::Arc;
 
 use super::pango_font_description::{PangoDescription, pango_font_description};
 use super::{DiagnosticEntry, OsFont, SystemOverrides, SystemSnapshot};
 use crate::error::Error;
-use crate::gnome::{
-    GnomePortalData, caret_blink, effective_high_contrast, toolkit_scale_carries_text_scale,
-};
+use crate::gnome::{GnomePortalData, caret_blink, effective_high_contrast};
 use crate::preset::Preset;
 use crate::query::{Contrast, MotionPreference, Scheme, ThemeContext};
 use crate::style::{FontSize, FontStyle};
@@ -57,12 +54,26 @@ pub(crate) fn snapshot_from_gnome_data(data: &GnomePortalData) -> SystemSnapshot
 /// portal's `contrast` is high or gsettings' `high-contrast` true
 /// (`gnome::effective_high_contrast`); `MotionPreference::Reduced` where the
 /// portal's `reduced-motion`, else gsettings' `enable-animations`, asks for
-/// it; the text scale `text-scaling-factor`, and 1.0 on an X11 session,
-/// whose toolkit scale factor carries it already
-/// (`gnome::toolkit_scale_carries_text_scale`). A factor that is not a finite
+/// it; the text scale `text-scaling-factor`, which is the X11 font size's too
+/// ([`ThemeContext::x11_font_text_scale`]). A factor that is not a finite
 /// number above 0 is not carried: the text scale stays 1.0, and the
 /// diagnostic returned says so. Every other field is the default, as the
 /// 0.7.2 reader leaves `reduce_transparency`.
+///
+/// The X11 font size holds the factor because gnome-settings-daemon 51.0
+/// writes the XSETTINGS `Xft/DPI` and the `Xft.dpi` resource as 96 ×
+/// `text-scaling-factor` × the window scale
+/// (`plugins/xsettings/gsd-xsettings-manager.c:666-668`, `:742`,
+/// `:797-798`), and on X11 winit 0.30.13 takes its scale factor from that
+/// DPI over 96, XSETTINGS first (`src/platform_impl/linux/x11/util/randr.rs:41-53`,
+/// `:145-146`), as gpui-pre-linux 0.3.12 does from `Xft.dpi`
+/// (`src/linux/x11/client.rs:2674-2681`). Each does so only while its
+/// override is unset: winit's `WINIT_X11_SCALE_FACTOR` (`randr.rs:112-154`)
+/// and gpui's `GPUI_X11_SCALE_FACTOR` (`client.rs:2623-2669`) set the scale
+/// factor instead, and then the application owns the scale and the
+/// text-scaling factor is applied nowhere. Neither crate's Wayland backend
+/// reads `Xft.dpi` or XSETTINGS (only their `x11` modules do), so a native
+/// Wayland client's scale factor does not carry the text-scaling factor.
 pub(crate) fn context_from_gnome_data(
     data: &GnomePortalData,
 ) -> (ThemeContext, Option<DiagnosticEntry>) {
@@ -73,13 +84,11 @@ pub(crate) fn context_from_gnome_data(
     if data.reduce_motion == Some(true) {
         context.motion = MotionPreference::Reduced;
     }
-    let factor = data
-        .text_scaling_factor
-        .filter(|_| !toolkit_scale_carries_text_scale(data.session_type.as_deref()));
     let mut diagnostic = None;
-    match factor {
+    match data.text_scaling_factor {
         Some(factor) if factor.is_finite() && factor > 0.0 => {
             context = context.with_text_scale(factor);
+            context.x11_font_text_scale = Some(context.text_scale);
         }
         Some(factor) => {
             diagnostic = Some(DiagnosticEntry::new(

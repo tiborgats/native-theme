@@ -13,8 +13,6 @@ use super::motion::{CaretSpec, MotionTokens, UiTimings};
 use super::palette::Palette;
 use super::patch::ThemePatch;
 use super::presets::kde;
-#[cfg(target_os = "linux")]
-use super::query::MotionPreference;
 use super::query::{Contrast, Scheme, ThemeContext};
 use super::reader::{
     DiagnosticEntry, OS_VERSION_SOURCE, OsColors, SystemOverrides, SystemSnapshot,
@@ -382,7 +380,9 @@ impl Theme {
     /// Uses the platform reader for the running environment: KDE Plasma
     /// (`kde`), GNOME and Budgie (`portal`), macOS (`macos`), or Windows
     /// (`windows`). On other Linux desktops, returns the `adwaita` preset with
-    /// the detected light/dark scheme and reduced-motion preference.
+    /// the detected light/dark scheme and reduced-motion preference, and at the
+    /// text scale of Cinnamon's, MATE's, Xfce's or LXQt's own settings; none of
+    /// these has a setting for high contrast.
     ///
     /// The returned theme carries the OS's [`ThemeContext`] (readable via
     /// [`context`](Self::context)), the live [`SystemOverrides`] (readable via
@@ -529,7 +529,7 @@ impl Theme {
                 crate::detect::system().refined_linux_desktop(),
                 Self::read_gnome,
                 Self::read_kde,
-                readerless_context,
+                super::reader::readerless::read,
             )
         }
         #[cfg(not(target_os = "linux"))]
@@ -544,21 +544,31 @@ impl Theme {
     /// alone named the desktop (`by_kdeglobals`: no portal backend answered,
     /// so an accent read would ask a portal that is not KDE's, or wait out a
     /// second deadline); and on every other desktop no reader, the `adwaita`
-    /// preset alone in the context `readerless` gives (0.7.2's
-    /// `linux_fallback`: the preset in the scheme and with the reduced
-    /// motion detected without a reader).
+    /// preset alone in the context `readerless` gives for it
+    /// (`reader::readerless::read`). Where `readerless` also says that a
+    /// setting was not taken, that diagnostic stands alone in the system's
+    /// settings, which is where a theme reports it.
     #[cfg(target_os = "linux")]
     fn read_linux_desktop(
         refined: crate::detect::RefinedDesktop,
         gnome: impl FnOnce() -> Result<SystemSnapshot, Error>,
         kde: impl FnOnce(bool) -> Result<SystemSnapshot, Error>,
-        readerless: impl FnOnce() -> ThemeContext,
+        readerless: impl FnOnce(crate::detect::LinuxDesktop) -> (ThemeContext, Option<DiagnosticEntry>),
     ) -> Result<SystemRead, Error> {
         use crate::detect::LinuxDesktop;
         match refined.desktop {
             LinuxDesktop::Gnome | LinuxDesktop::Budgie => gnome().map(SystemRead::from),
             LinuxDesktop::Kde => kde(!refined.by_kdeglobals).map(SystemRead::from),
-            _ => Ok(SystemRead::PresetOnly(Preset::Adwaita, readerless())),
+            desktop => Ok(match readerless(desktop) {
+                (context, None) => SystemRead::PresetOnly(Preset::Adwaita, context),
+                (context, Some(diagnostic)) => {
+                    let overrides = SystemOverrides {
+                        diagnostics: vec![diagnostic],
+                        ..SystemOverrides::default()
+                    };
+                    SystemSnapshot::new(Preset::Adwaita, context, overrides).into()
+                }
+            }),
         }
     }
 
@@ -829,7 +839,9 @@ impl Theme {
     ///
     /// The text scale is the one the context applies
     /// ([`ThemeContext::x11_font_text_scale`]), sanitized (clamped to
-    /// `0.5..=4.0`, 1.0 where it is not finite). A contrast level is available for a scheme where the
+    /// `0.5..=4.0`, 1.0 where it is not finite); what the X11 font size holds
+    /// is none once it is taken out of the scale, so that the effective
+    /// context resolves to the same scale again. A contrast level is available for a scheme where the
     /// preset defines it ([`contrast_levels`]) or the system's settings carry
     /// colours for that scheme and level (an entry of `color_schemes` that
     /// states at least one colour, [`OsColors::states_a_colour`]). Where
@@ -853,6 +865,9 @@ impl Theme {
         };
         let mut effective = ctx.clone();
         effective.text_scale = ctx.applied_text_scale(crate::detect::session_type);
+        if ctx.held_text_scale(crate::detect::session_type).is_some() {
+            effective.x11_font_text_scale = None;
+        }
         let requested = ctx.contrast;
         let suspended = requested == Contrast::High
             && available(ctx.scheme, Contrast::High)
@@ -906,25 +921,6 @@ impl From<SystemSnapshot> for SystemRead {
     fn from(snapshot: SystemSnapshot) -> Self {
         Self::Snapshot(Box::new(snapshot))
     }
-}
-
-/// The context of a Linux desktop no reader reads, as 0.7.2's
-/// `linux_fallback` takes it: dark where `detect_is_dark` (uncached, as the
-/// readers read the mode fresh), and `MotionPreference::Reduced` where
-/// `detect_reduced_motion` (0.7.2's `readerless_accessibility`); every other
-/// field the default.
-#[cfg(target_os = "linux")]
-fn readerless_context() -> ThemeContext {
-    let scheme = if crate::detect::detect_is_dark() {
-        Scheme::Dark
-    } else {
-        Scheme::Light
-    };
-    let mut context = ThemeContext::default().with_scheme(scheme);
-    if crate::detect::detect_reduced_motion() {
-        context.motion = MotionPreference::Reduced;
-    }
-    context
 }
 
 /// The OS-version diagnostic of `preset` pinned on the running OS
@@ -1524,7 +1520,7 @@ mod tests {
                 },
                 Theme::read_gnome,
                 Theme::read_kde,
-                ThemeContext::light,
+                |_| (ThemeContext::light(), None),
             );
             assert!(
                 matches!(read, Err(Error::FeatureDisabled { feature: "kde", .. })),
@@ -1592,9 +1588,10 @@ mod tests {
                         SystemOverrides::default(),
                     ))
                 },
-                || {
+                |asked| {
                     ran(2);
-                    readerless.clone()
+                    assert_eq!(asked, desktop);
+                    (readerless.clone(), None)
                 },
             );
             (read, runs.get())
@@ -1646,7 +1643,7 @@ mod tests {
                 },
                 Theme::read_gnome,
                 Theme::read_kde,
-                ThemeContext::light,
+                |_| (ThemeContext::light(), None),
             );
             assert!(
                 matches!(
@@ -1657,6 +1654,48 @@ mod tests {
                     })
                 ),
                 "{read:?}"
+            );
+        }
+        Ok(())
+    }
+
+    /// A setting of a desktop without a reader that was not taken is reported by the theme, which
+    /// resolves as it does without the report, on the detected preset and on a pinned one.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_readerless_desktop_reports_what_was_not_taken() -> Result<(), Box<dyn std::error::Error>> {
+        use crate::detect::{LinuxDesktop, RefinedDesktop};
+        let read = || {
+            Theme::read_linux_desktop(
+                RefinedDesktop {
+                    desktop: LinuxDesktop::Mate,
+                    by_kdeglobals: false,
+                },
+                Theme::read_gnome,
+                Theme::read_kde,
+                |_| {
+                    (
+                        ThemeContext::dark(),
+                        Some(DiagnosticEntry::new("test", "not taken".to_owned())),
+                    )
+                },
+            )
+        };
+        for (pin, preset) in [
+            (None, Preset::Adwaita),
+            (Some((Preset::KdeBreeze, None)), Preset::KdeBreeze),
+            (Some((Preset::Windows11, None)), Preset::Windows11),
+            (Some((Preset::MacosTahoe, None)), Preset::MacosTahoe),
+        ] {
+            let theme = Theme::from_read(read(), pin)?;
+            assert_eq!(theme.preset_id(), preset);
+            assert_eq!(theme.context(), &ThemeContext::dark(), "{preset:?}");
+            let sources: Vec<&str> = theme.diagnostics().iter().map(|d| d.source).collect();
+            assert_eq!(sources, ["test"], "{preset:?}");
+            assert_eq!(
+                theme.resolve_current(),
+                Theme::preset(preset).resolve(&ThemeContext::dark()),
+                "{preset:?}"
             );
         }
         Ok(())
@@ -1693,7 +1732,7 @@ mod tests {
                     message: "the KDE reader must not run".to_string(),
                 })
             },
-            ThemeContext::dark,
+            |_| (ThemeContext::dark(), None),
         )?;
         assert!(
             matches!(&read, SystemRead::Snapshot(snapshot) if snapshot.preset == Preset::Adwaita),
@@ -1733,7 +1772,7 @@ mod tests {
                         SystemOverrides::default(),
                     ))
                 },
-                ThemeContext::dark,
+                |_| (ThemeContext::dark(), None),
             );
             (read, accent.get())
         };
@@ -2524,6 +2563,20 @@ mod tests {
             let resolved = theme.resolve(&x11);
             assert_eq!(resolved.context.text_scale, 1.0);
             assert_eq!(resolved.context.display_backend, x11.display_backend);
+            // The context of a resolved theme resolves to the same scale: divided again, 1.0 would
+            // be 0.5 on X11, and the zoomed 2.0 would be 1.0.
+            for ctx in [&x11, &wayland, &zoomed] {
+                let once = theme.resolve(ctx).context;
+                assert_eq!(theme.resolve(&once).context, once, "{preset:?}");
+                assert_eq!(size(&once), size(ctx), "{preset:?}");
+            }
+            // What was resolved on Wayland can still be told X11.
+            let moved = theme.resolve(&wayland).context;
+            assert_eq!(
+                size(&moved.with_display_backend(DisplayBackend::X11)),
+                plain,
+                "{preset:?}"
+            );
             let preferences = crate::detect::accessibility_from_context;
             assert_eq!(preferences(&x11).text_scaling_factor, 1.0);
             assert_eq!(preferences(&wayland).text_scaling_factor, 2.0);

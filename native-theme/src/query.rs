@@ -53,7 +53,8 @@ pub struct ThemeContext {
     /// For a reader to set beside the system's scale. An application that
     /// multiplies `text_scale` by a zoom of its own leaves this as it is:
     /// the system's 1.5 with a zoom of 1.2 is 1.8, of which 1.2 is left on
-    /// X11.
+    /// X11. A resolved theme's context has `None` here where resolution took
+    /// it out of `text_scale`.
     #[cfg_attr(feature = "serde", serde(default))]
     pub x11_font_text_scale: Option<f32>,
     /// What draws the window on Linux; `None` (the default) where the
@@ -228,16 +229,26 @@ impl ThemeContext {
     /// `session_type` gives `$XDG_SESSION_TYPE`, asked only where it decides.
     pub(crate) fn applied_text_scale(&self, session_type: impl FnOnce() -> Option<String>) -> f32 {
         let scale = sanitized_text_scale(self.text_scale);
+        match self.held_text_scale(session_type) {
+            Some(held) => sanitized_text_scale(scale / held),
+            None => scale,
+        }
+    }
+
+    /// What the window's X11 font size holds of the text scale
+    /// ([`x11_font_text_scale`](Self::x11_font_text_scale)): `None` where it
+    /// holds none and where the window does not stand on X11.
+    /// `session_type` as in [`applied_text_scale`](Self::applied_text_scale).
+    pub(crate) fn held_text_scale(
+        &self,
+        session_type: impl FnOnce() -> Option<String>,
+    ) -> Option<f32> {
         let on_x11 = || match self.display_backend {
             Some(backend) => backend == DisplayBackend::X11,
             None => session_type().as_deref() == Some("x11"),
         };
-        match self.x11_font_text_scale {
-            Some(held) if held.is_finite() && held > 0.0 && on_x11() => {
-                sanitized_text_scale(scale / held)
-            }
-            _ => scale,
-        }
+        self.x11_font_text_scale
+            .filter(|held| held.is_finite() && *held > 0.0 && on_x11())
     }
 
     /// This context with `direction`.

@@ -14,7 +14,6 @@ fn nothing_read() -> GnomePortalData {
         monospace_font_name: None,
         titlebar_font: None,
         text_scaling_factor: None,
-        session_type: None,
         overlay_scrolling: None,
         cursor_blink: None,
         cursor_blink_time: None,
@@ -154,29 +153,60 @@ fn contrast_and_motion_reach_the_context() {
     );
 }
 
-/// The text scale is the factor off X11, 1.0 on an X11 session, and 1.0 with
-/// a diagnostic where the factor is not a finite number above 0.
+/// The snapshot of a read that gave the text-scaling factor `factor` alone.
+fn scaled(factor: f32) -> SystemSnapshot {
+    snapshot_from_gnome_data(&GnomePortalData {
+        text_scaling_factor: Some(factor),
+        ..nothing_read()
+    })
+}
+
+/// The text scale is the factor, and the X11 font size's too; 1.0, with a
+/// diagnostic and nothing in the X11 font size, where the factor is not a
+/// finite number above 0.
 #[test]
-fn the_text_scale_off_x11_only_and_only_where_valid() {
-    let scaled = |factor: f32, session: Option<&str>| {
-        let data = GnomePortalData {
-            text_scaling_factor: Some(factor),
-            session_type: session.map(str::to_owned),
-            ..nothing_read()
-        };
-        let snapshot = snapshot_from_gnome_data(&data);
+fn the_text_scale_is_the_x11_font_size_s_too_where_valid() {
+    let read = |factor: f32| {
+        let snapshot = scaled(factor);
         (
             snapshot.context.text_scale,
+            snapshot.context.x11_font_text_scale,
             snapshot.overrides.diagnostics.len(),
         )
     };
-    assert_eq!(scaled(1.5, Some("wayland")), (1.5, 0));
-    assert_eq!(scaled(1.5, None), (1.5, 0));
-    assert_eq!(scaled(1.5, Some("x11")), (1.0, 0));
+    assert_eq!(read(1.5), (1.5, Some(1.5), 0));
     for invalid in [0.0, -1.0, f32::NAN, f32::INFINITY] {
-        assert_eq!(scaled(invalid, Some("wayland")), (1.0, 1), "{invalid}");
+        assert_eq!(read(invalid), (1.0, None, 1), "{invalid}");
     }
-    assert_eq!(scaled(f32::NAN, Some("x11")), (1.0, 0));
+}
+
+/// Backlog 5500: a window on X11 applies none of GNOME's factor, in a Wayland
+/// session too once the program tells its backend, and in an X11 session
+/// without being told; a Wayland window applies it all, and an application's
+/// own zoom stays on both. Before, the reader looked at the session's type
+/// alone, so an X11 window in a Wayland session drew the factor twice.
+#[test]
+fn a_window_on_x11_applies_no_text_scale_twice() {
+    use crate::query::DisplayBackend::{Wayland, X11};
+    let context = scaled(1.5).context;
+    for (backend, session, applied) in [
+        (None, "x11", 1.0),
+        (None, "wayland", 1.5),
+        (None, "tty", 1.5),
+        (Some(X11), "wayland", 1.0),
+        (Some(X11), "tty", 1.0),
+        (Some(Wayland), "x11", 1.5),
+    ] {
+        for zoom in [1.0, 1.2] {
+            let mut ctx = context.clone().with_text_scale(1.5 * zoom);
+            ctx.display_backend = backend;
+            let scale = ctx.applied_text_scale(|| Some(session.to_owned()));
+            assert!(
+                (scale - applied * zoom).abs() < 1e-6,
+                "{backend:?} {session} {zoom}: {scale}"
+            );
+        }
+    }
 }
 
 /// A font string as Pango reads it: the style words, a pixel size, the first
