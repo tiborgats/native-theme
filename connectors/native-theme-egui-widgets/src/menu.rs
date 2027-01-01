@@ -18,10 +18,10 @@ use native_theme_egui::egui::containers::menu::{
 use native_theme_egui::native_theme::fonts::MnemonicLineHost;
 use native_theme_egui::native_theme::{
     Direction, IconStated, IconStyle, MarkShape, MenuCheckStyle, MenuInteraction, PartStated,
-    PartStyle, ResolvedTheme, TextStated, WholePixelCentring, WidgetState,
+    PartStyle, ResolvedTheme, StyleQuery, TextStated, WholePixelCentring, WidgetState,
 };
 use native_theme_egui::{
-    Note, Role, RoleVariant, ThemeAtlas, padding_of, register_popup, role_modifier,
+    Note, Role, RoleVariant, ThemeAtlas, disabled_label, padding_of, register_popup, role_modifier,
     stroke_color_over,
 };
 
@@ -619,8 +619,8 @@ fn q_menu_in(ctx: &egui::Context) -> bool {
 /// pass's response) and lays the open look into the scope's `inactive`, `hovered` and `active`
 /// entries: each value the theme states for `OPEN`, the scope's `widgets.open` where it states
 /// none. In a disabled bar the title is asked with `DISABLED`, `HOVER` too under the pointer where
-/// the theme states `menu.interaction` `QMenu`. With no atlas installed it is egui's own
-/// `MenuButton`.
+/// the theme states `menu.interaction` `QMenu`, its label in `colors.disabled_text` where the
+/// theme states no disabled look of it. With no atlas installed it is egui's own `MenuButton`.
 ///
 /// Right on a plain row of its menu, or of a submenu in it, opens the menu of the title at its
 /// right, Left on a row of the menu itself the one at its left, round the bar's ends, with the
@@ -870,7 +870,9 @@ impl<'a> BarTitle<'a> {
 
 /// Lays the look of a title of a menu bar, `last` its response of the pass before, into the
 /// scope of `ui`: the open look where `open`, the disabled one in a disabled bar, `HOVER` too
-/// under the pointer where the menus are Qt's ([`q_menu`]); and the state it asked the theme for.
+/// under the pointer where the menus are Qt's ([`q_menu`]), its label in the theme's disabled text
+/// where neither a colour nor an opacity of its own dims it (`native_theme_egui::disabled_label`);
+/// and the state it asked the theme for.
 fn title_look(
     ui: &mut egui::Ui,
     r: &ResolvedTheme,
@@ -889,7 +891,14 @@ fn title_look(
     }
     if !state.is_empty() {
         let part = r.menu_bar.item(state);
-        let label = reads::text_color_of(&r.menu_bar.item_label(state));
+        let label = if state.contains(WidgetState::DISABLED) {
+            let (alpha, ground) = (ui.visuals().disabled_alpha(), ui.stack().bg_color());
+            let item = |q: StyleQuery| r.menu_bar.item(q);
+            disabled_label(r, state, alpha, ground, item, |q| r.menu_bar.item_label(q))
+        } else {
+            r.menu_bar.item_label(state)
+        };
+        let label = reads::text_color_of(&label);
         let w = &mut ui.visuals_mut().widgets;
         let mut entry = if open { w.open } else { w.inactive };
         lay(&mut entry, &part, label);
