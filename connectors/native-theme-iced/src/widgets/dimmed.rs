@@ -30,7 +30,9 @@ type Make = for<'a> fn(&ResolvedTheme, bool, &'a Text) -> Mapped<El<'a>>;
 
 const INK: Rgb = [0x2e, 0x34, 0x36];
 const ACCENT: Rgb = [0x35, 0x84, 0xe4];
-const DANGER: Rgb = [0xe0, 0x1b, 0x24];
+/// The destructive button's letters, and they at 15 % on the window.
+const DANGER: Rgb = [0xc3, 0x00, 0x00];
+const DANGER_FILL: Rgb = [0xf2, 0xd5, 0xd5];
 const SUCCESS: Rgb = [0x2e, 0xc2, 0x7e];
 const WARNING: Rgb = [0xe5, 0xa5, 0x0a];
 const WHITE: Rgb = [0xff; 3];
@@ -45,6 +47,7 @@ const SIDE_BAR: Rgb = [0xeb, 0xeb, 0xed];
 /// disabled one is drawn.
 struct Part {
     name: &'static str,
+    /// As drawn, a translucent colour to a step a channel, as it is rounded.
     enabled: Rgb,
     /// The enabled colours of the parts it is faded over, the lowest first,
     /// each faded by itself; none where it is faded as one with what it lies
@@ -910,7 +913,10 @@ fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
         (
             "danger button",
             |r, on, _| labelled(r, on, ButtonKind::Danger),
-            vec![part("fill", DANGER), part("label", WHITE)],
+            vec![
+                part("fill", DANGER_FILL),
+                part("label", DANGER).over(&[DANGER_FILL]),
+            ],
         ),
         (
             "success button",
@@ -1343,7 +1349,16 @@ fn each_part_of_a_disabled_widget_is_dimmed_once() -> TestResult {
         }
         for part in &parts {
             let want = part.disabled(ground, dim);
-            let drawn = seen.remove(&part.enabled).unwrap_or_default();
+            let step = |color: &Rgb| {
+                (color.iter().zip(part.enabled))
+                    .map(|(drawn, stated)| drawn.abs_diff(stated))
+                    .max()
+            };
+            let enabled = (seen.iter())
+                .filter(|(color, _)| step(color) <= Some(1))
+                .max_by_key(|(color, off)| (step(color) == Some(0), off.values().sum::<usize>()))
+                .map_or(part.enabled, |(color, _)| *color);
+            let drawn = seen.remove(&enabled).unwrap_or_default();
             let all: usize = drawn.values().sum();
             let right: usize = (drawn.iter())
                 .filter_map(|(off, n)| want.iter().any(|want| near(*off, *want)).then_some(n))

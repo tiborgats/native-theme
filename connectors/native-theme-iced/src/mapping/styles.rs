@@ -225,6 +225,72 @@ fn button_source(r: &ResolvedTheme) -> Mapped<ButtonSource> {
     })
 }
 
+/// What [`old::button_destructive_from`] reads: [`button_source`] with the
+/// destructive button's fills, labels and strokes (`variant=Destructive`)
+/// in place of the push button's and the primary one's; `None`
+/// where the theme states no destructive button of its own, its body and its
+/// label being the push button's at rest, under the pointer and pressed.
+fn destructive_source(r: &ResolvedTheme) -> Mapped<Option<ButtonSource>> {
+    let b = &r.button;
+    let at = |state: WidgetState| ButtonQuery::destructive().state(state);
+    let own = [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED]
+        .into_iter()
+        .any(|state| b.body(at(state)) != b.body(state) || b.label(at(state)) != b.label(state));
+    if !own {
+        return Ok(None);
+    }
+    let rest = b.body(at(WidgetState::NONE));
+    let hover = b.body(at(WidgetState::HOVER));
+    let pressed = b.body(at(WidgetState::PRESSED));
+    let disabled = b.body(at(WidgetState::DISABLED));
+    let background = fill_of(&rest, "button.body(NONE; variant=Destructive).fill")?;
+    let label = text_color_of(&b.label(at(WidgetState::NONE)));
+    Ok(Some(ButtonSource {
+        background,
+        primary_background: background,
+        primary_hover_background: state_layer(
+            &hover,
+            "button.body(HOVER; variant=Destructive).fill",
+        )?,
+        primary_active_background: state_layer(
+            &pressed,
+            "button.body(PRESSED; variant=Destructive).fill",
+        )?,
+        disabled_background: state_fill_of(
+            &disabled,
+            "button.body(DISABLED; variant=Destructive).fill",
+        )?,
+        label,
+        primary_label: label,
+        primary_hover_label: state_text_color(
+            &b.label(at(WidgetState::HOVER)),
+            "button.label(HOVER; variant=Destructive).color",
+        )?,
+        primary_active_label: state_text_color(
+            &b.label(at(WidgetState::PRESSED)),
+            "button.label(PRESSED; variant=Destructive).color",
+        )?,
+        disabled_label: state_text_color(
+            &b.label(at(WidgetState::DISABLED)),
+            "button.label(DISABLED; variant=Destructive).color",
+        )?,
+        border: part_outline!(rest, "button.body(NONE; variant=Destructive)")?,
+        hover_border_color: state_line(
+            &hover,
+            "button.body(HOVER; variant=Destructive).stroke.color",
+        )?,
+        pressed_border_color: state_line(
+            &pressed,
+            "button.body(PRESSED; variant=Destructive).stroke.color",
+        )?,
+        disabled_border_color: state_line(
+            &disabled,
+            "button.body(DISABLED; variant=Destructive).stroke.color",
+        )?,
+        ..button_source(r)?
+    }))
+}
+
 /// [`CheckedBorders`] of the 0.8.0 model: a checked push button's stroke at
 /// rest where a rule states `button.body(CHECKED)`'s; under the pointer and
 /// pressed the theme's answer for `CHECKED | HOVER` and `CHECKED | PRESSED`
@@ -721,7 +787,11 @@ pub fn button_default(
 /// The platform's own destructive button, for `button(..).style(..)`.
 ///
 /// Replaces `iced_widget::button::danger`, which paints the palette's `danger`
-/// family on a hardcoded `border::rounded(2)`. The idle fill is the error
+/// family on a hardcoded `border::rounded(2)`. Where the theme states a
+/// destructive button, a body or a label of `variant=Destructive` other than
+/// the push button's at rest, under the pointer or pressed, it is that one,
+/// each state's fill, label and stroke read as [`button_primary`] reads the
+/// primary button's. Where it states none, the idle fill is the error
 /// role's fill, the label its foreground where the theme states one
 /// (`RequiredValue::StatusForeground`), else the text iced pairs with the
 /// fill; see `class_button` for what the other states are and why.
@@ -737,12 +807,19 @@ pub fn button_danger(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
 > {
-    Ok(old::class_button(
+    let stated = destructive_source(r)?.map(|source| old::button_destructive_from(&source));
+    let of_the_role = old::class_button(
         &button_source(r)?,
         Some(to_color(r.colors.error.fill)),
         super::status_text(r, StatusKind::Error),
         iced_widget::button::danger,
-    ))
+    );
+    Ok(
+        move |theme: &Theme, status: iced_widget::button::Status| match &stated {
+            Some(stated) => stated(theme, status),
+            None => of_the_role(theme, status),
+        },
+    )
 }
 
 /// The platform's own confirming button, for `button(..).style(..)`.
@@ -809,7 +886,8 @@ pub fn button_warning(
 ///
 /// Disabled its label is `link.label(DISABLED)`'s, where that is the one at
 /// rest faded by the theme's
-/// `colors.disabled_opacity`, the link stating none of its own. A hover
+/// `colors.disabled_opacity`, the link stating none of its own. A label no
+/// rule states for `HOVER` or `PRESSED` is the one at rest. A hover
 /// fill no `HOVER` rule states is iced's own text button's, and so is each
 /// of the fill and the label at rest and the disabled label the theme
 /// leaves unstated (spec §10, rule 0).
@@ -831,9 +909,8 @@ pub fn button_link(
 /// it is true, the label at rest `link.label(VISITED)`, hovered and pressed
 /// `link.label(VISITED|HOVER)` and `link.label(VISITED|PRESSED)` where a
 /// rule states them (a `VISITED` rule, or the unvisited `HOVER` and
-/// `PRESSED` ones the model applies to a visited link too), iced's own text
-/// button's change otherwise. Whether a link was visited the application
-/// says.
+/// `PRESSED` ones the model applies to a visited link too), the label at
+/// rest otherwise. Whether a link was visited the application says.
 ///
 /// # Errors
 ///
@@ -963,7 +1040,8 @@ fn state_border(
 /// answer for `CHECKED | HOVER` and `CHECKED | PRESSED`, as
 /// [`button_toggle`] draws the plain button; where none states the stroke,
 /// it is outlined as the unchecked button in the same status. A disabled
-/// button is drawn unchecked. Each property the theme leaves unstated in a
+/// button is drawn unchecked. A label unstated under the pointer or pressed
+/// is the one at rest; each other property the theme leaves unstated in a
 /// status is iced's own flat button's, `button::text` (spec §10, rule 0).
 /// iced's button takes no keyboard focus; [`crate::widgets::Button`] draws
 /// the focused look.
@@ -1099,11 +1177,7 @@ pub fn button_flat(
                 None,
                 (rest.background, own.background),
             ),
-            text_color: old::in_state(
-                stated_label,
-                label.unwrap_or(rest.text_color),
-                (rest.text_color, own.text_color),
-            ),
+            text_color: old::flat_label(stated_label, label, theme, status),
             border,
             ..own
         };
@@ -1754,12 +1828,14 @@ pub(crate) fn toggler_with(
     Ok(old::toggler_from(&switch_source_with(r, also)?, backdrop))
 }
 
-/// [`toggler_over`]'s look of a switch Space holds pressed with the pointer
-/// away, on and off (the `bool`): the track as `switch.track(PRESSED)`
-/// states it, without `HOVER` (Breeze draws a hover look only for the
-/// pointer, all-lanes item 8a), its lines and the thumb's as they are
-/// pressed with the keyboard's focus; the look at rest where the theme
-/// states nothing for a pressed track.
+/// [`toggler_over`]'s look of a pressed switch, on and off (the `bool`),
+/// `also` in `HOVER` under the pointer, or in `FOCUS_VISIBLE` where Space
+/// holds it with the pointer away: the track as `switch.track(PRESSED)`
+/// states it, with `HOVER` only under the pointer (Breeze draws a hover look
+/// only for the pointer, all-lanes item 8a), its lines and the thumb's as
+/// they are pressed in `also`; where the theme states nothing for a pressed
+/// track, the hovered look under the pointer and the one at rest away from
+/// it.
 ///
 /// # Errors
 ///
@@ -1767,33 +1843,43 @@ pub(crate) fn toggler_with(
 pub(crate) fn toggler_pressed_over(
     r: &ResolvedTheme,
     backdrop: iced_core::Color,
+    also: WidgetState,
 ) -> Mapped<impl Fn(&Theme, bool) -> iced_widget::toggler::Style + use<>> {
     use iced_widget::toggler::Status;
     let s = &r.switch;
     let pressed = WidgetState::PRESSED;
-    let pressed_on = asking(pressed | WidgetState::CHECKED, pressed);
-    let mut source = switch_source_with(r, pressed | WidgetState::FOCUS_VISIBLE)?;
+    let pointed = also.contains(WidgetState::HOVER);
+    let at = if pointed {
+        pressed | WidgetState::HOVER
+    } else {
+        pressed
+    };
+    let mut source = switch_source_with(r, pressed | also)?;
     source.track_borders.hovered = source.track_borders.rest;
     source.thumb_borders.hovered = source.thumb_borders.rest;
-    source.hovered_checked_background = flagged(
+    let checked = flagged(
         &s.track(pressed),
-        &s.track(pressed_on),
+        &s.track(asking(at | WidgetState::CHECKED, pressed)),
         PartStated::FILL,
         |p| layer(p, "switch.track(PRESSED|CHECKED).fill"),
     )?
     .map(Layer::as_given);
-    source.hovered_unchecked_background =
-        state_layer(&s.track(pressed), "switch.track(PRESSED).fill")?.map(Layer::as_given);
-    let stated = (
-        source.hovered_unchecked_background.is_some(),
-        source.hovered_checked_background.is_some(),
-    );
+    let unchecked = flagged(
+        &s.track(pressed),
+        &s.track(asking(at, pressed)),
+        PartStated::FILL,
+        |p| layer(p, "switch.track(PRESSED).fill"),
+    )?
+    .map(Layer::as_given);
+    let stated = (unchecked.is_some(), checked.is_some());
+    source.hovered_checked_background = checked.or(source.hovered_checked_background);
+    source.hovered_unchecked_background = unchecked.or(source.hovered_unchecked_background);
     let style = old::toggler_from(&source, backdrop);
     Ok(move |theme: &Theme, is_toggled: bool| {
         let by_pressed = if is_toggled { stated.1 } else { stated.0 };
         style(
             theme,
-            if by_pressed {
+            if by_pressed || pointed {
                 Status::Hovered { is_toggled }
             } else {
                 Status::Active { is_toggled }

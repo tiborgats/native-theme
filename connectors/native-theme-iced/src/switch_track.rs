@@ -21,6 +21,8 @@ pub(crate) enum Face {
     FocusedHovered,
     /// Held by a key, the pointer away.
     Pressed,
+    /// Held by the pointer on it, or by a key with the pointer on it.
+    PressedHovered,
     Disabled,
     /// Disabled, under the pointer.
     DisabledHovered,
@@ -34,6 +36,7 @@ impl Face {
             Self::Focused => WidgetState::FOCUS_VISIBLE,
             Self::FocusedHovered => WidgetState::FOCUS_VISIBLE | WidgetState::HOVER,
             Self::Pressed => WidgetState::PRESSED | WidgetState::FOCUS_VISIBLE,
+            Self::PressedHovered => WidgetState::PRESSED | WidgetState::HOVER,
             Self::Disabled => WidgetState::DISABLED,
             Self::DisabledHovered => WidgetState::DISABLED | WidgetState::HOVER,
         }
@@ -49,6 +52,7 @@ pub(crate) struct TrackMotions {
     focused: [Option<Motion>; 2],
     focused_hovered: [Option<Motion>; 2],
     pressed: [Option<Motion>; 2],
+    pressed_hovered: [Option<Motion>; 2],
     disabled: [Option<Motion>; 2],
     disabled_hovered: [Option<Motion>; 2],
 }
@@ -74,6 +78,7 @@ impl TrackMotions {
             focused: to(Face::Focused),
             focused_hovered: to(Face::FocusedHovered),
             pressed: to(Face::Pressed),
+            pressed_hovered: to(Face::PressedHovered),
             disabled: to(Face::Disabled),
             disabled_hovered: to(Face::DisabledHovered),
         }
@@ -86,6 +91,7 @@ impl TrackMotions {
             Face::Focused => self.focused,
             Face::FocusedHovered => self.focused_hovered,
             Face::Pressed => self.pressed,
+            Face::PressedHovered => self.pressed_hovered,
             Face::Disabled => self.disabled,
             Face::DisabledHovered => self.disabled_hovered,
         };

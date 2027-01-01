@@ -14,6 +14,7 @@ use crate::widgets::text_line::TextLines;
 use crate::widgets::text_line::tests::texts;
 use crate::widgets::tool_bar;
 
+mod pressed_toggle;
 mod tool_focus;
 
 const SIZE: Size = Size::new(320.0, 120.0);

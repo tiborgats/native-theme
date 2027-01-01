@@ -298,9 +298,9 @@ pub(crate) struct ButtonLook {
     pub(crate) states: [[StateLook; 4]; 2],
     /// What dims a disabled button's icon.
     icon_dim: Dim,
-    /// The paint of a disabled expander header's arrow, where the theme
-    /// states a colour for it; else it is in the label's.
-    arrow_off: Option<MarkPaint>,
+    /// The paint of a disabled expander header's arrow, closed and open,
+    /// where the theme states a colour for it; else it is in the label's.
+    arrow_off: [Option<MarkPaint>; 2],
     /// The opacity a disabled button's body is drawn at, unchecked and
     /// checked: 1 where its style function dims it, which a toolbar's
     /// button's (`styles::toolbar_button_undimmed`) does not.
@@ -359,7 +359,7 @@ impl ButtonLook {
         Self {
             states: std::array::from_fn(|_| std::array::from_fn(|_| state.clone())),
             icon_dim: Dim::default(),
-            arrow_off: None,
+            arrow_off: [None; 2],
             body_dim: [1.0; 2],
             icon_size: None,
             rings: (None, None),
@@ -633,7 +633,7 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
     Ok(ButtonLook {
         states: [read(WidgetState::NONE)?, read(WidgetState::CHECKED)?],
         icon_dim: Dim::of_icon(r, off, |state| source.icon(r, state)),
-        arrow_off: None,
+        arrow_off: [None; 2],
         body_dim: [
             body_opacity(WidgetState::NONE)?,
             body_opacity(WidgetState::CHECKED)?,
@@ -686,7 +686,9 @@ impl Icon {
     /// disabled icon; where it states `IconRenderingMode::Lightened`, in the
     /// stated colour as it is, else in the label's lightened
     /// (`icons::lightened`), as KDE does for a hovered or pressed tool
-    /// button's icon. iced's `Svg::color` paints every visible pixel in it.
+    /// button's icon. iced's `Svg::color` paints every visible pixel in it
+    /// and keeps the pixel's own alpha, so the handle is one of an opaque
+    /// icon: one coloured in a translucent text would be faded twice.
     #[must_use]
     pub fn in_text_color(handle: svg::Handle) -> Self {
         Self {
@@ -1285,16 +1287,16 @@ where
         );
         button.enabled = None;
         let off = WidgetState::DISABLED;
-        let dim = Dim::of(
-            r,
-            off,
-            |state| r.expander.header_label(state),
-            |state| r.expander.arrow(state),
-        );
-        let arrow_off = MarkPaint::of(&r.expander.arrow(off));
-        button.look.arrow_off = arrow_off
-            .color
-            .map(|color| dim.icon(arrow_off, Some(color)));
+        button.look.arrow_off = [WidgetState::NONE, WidgetState::OPEN].map(|open| {
+            let dim = Dim::of(
+                r,
+                off,
+                |state| r.expander.header_label(state),
+                |state| r.expander.arrow(state | open),
+            );
+            let arrow = MarkPaint::of(&r.expander.arrow(off | open));
+            arrow.color.map(|color| dim.icon(arrow, Some(color)))
+        });
         button.look.rings = rings;
         button.look.underline = underline;
         button.look.takes_focus = true;
@@ -1311,7 +1313,8 @@ where
 
     /// Whether the expander whose header this is stands open, its box going
     /// on below the header; else it ends at the header's lower edge, which
-    /// clips the focus's underline. Closed where unset.
+    /// clips the focus's underline. Disabled, its arrow is
+    /// `expander.arrow(OPEN)`'s while it is open. Closed where unset.
     #[must_use]
     pub fn expanded(mut self, expanded: bool) -> Self {
         self.expanded = expanded;
@@ -1965,7 +1968,9 @@ where
                     draw(renderer);
                 }
             };
-            let arrow = self.look.arrow_off.filter(|_| status == Status::Disabled);
+            let [closed, open] = self.look.arrow_off;
+            let arrow = if self.expanded { open } else { closed };
+            let arrow = arrow.filter(|_| status == Status::Disabled);
             super::mark::with_expander_arrow(arrow, || {
                 // A marked label's line is cut at the button's rect (K708).
                 if self.mnemonic.is_some() {

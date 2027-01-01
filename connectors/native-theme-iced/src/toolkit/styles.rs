@@ -317,6 +317,27 @@ pub(crate) fn in_state<T: PartialEq>(stated: Option<T>, rest: T, iced: (T, T)) -
     }
 }
 
+/// The label of a flat button in `status`, a menu bar's title too: `stated`,
+/// what the theme states for the status's state; where it states nothing,
+/// under the pointer and pressed the label's own at rest (`rest`, iced's own
+/// flat button's where unstated too), and disabled what iced's own changes
+/// ([`in_state`]). Iced's `button::text` dims its label to 80 % under the
+/// pointer, which no theme says of the label it states.
+pub(crate) fn flat_label(
+    stated: Option<Color>,
+    rest: Option<Color>,
+    theme: &Theme,
+    status: iced_widget::button::Status,
+) -> Color {
+    use iced_widget::button::{Status, text};
+    let own = |status| text(theme, status).text_color;
+    let label = rest.unwrap_or(own(Status::Active));
+    match status {
+        Status::Disabled => in_state(stated, label, (own(Status::Active), own(status))),
+        Status::Active | Status::Hovered | Status::Pressed => stated.unwrap_or(label),
+    }
+}
+
 /// A pill's corners, half the shorter side, as iced rounds one: a radius
 /// larger than any side, which both renderers clamp to half the shorter
 /// side (iced_wgpu 0.14.0 `src/shader/quad/solid.wgsl`, `solid_vs_main`;
@@ -1119,23 +1140,36 @@ pub(crate) fn class_button(
 pub(crate) fn button_primary_from(
     b: &ButtonSource,
 ) -> impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<> {
+    stated_class_button(&b.primary(), iced_widget::button::primary)
+}
+
+/// A stated destructive button, its colours and strokes in `b`'s own
+/// fields and its primary ones, in place of iced's `button::danger`.
+pub(crate) fn button_destructive_from(
+    b: &ButtonSource,
+) -> impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<> {
+    stated_class_button(b, iced_widget::button::danger)
+}
+
+/// [`class_button`] of `b`'s primary fill and label, in place of iced's own
+/// `replaced`, with the fills and labels the theme states for it hovered and
+/// pressed.
+fn stated_class_button(
+    b: &ButtonSource,
+    replaced: fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style,
+) -> impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<> {
     use iced_widget::button::{Status, Style};
 
-    let b = &b.primary();
-    let class = class_button(
-        b,
-        b.primary_background,
-        b.primary_label,
-        iced_widget::button::primary,
-    );
+    let class = class_button(b, b.primary_background, b.primary_label, replaced);
 
     // Hovered and pressed, the fill and label the theme states for the
-    // primary button in that state, painted as given; where it states no
+    // button in that state, painted as given; where it states no
     // fill, iced's own: iced_widget 0.14.2 `button.rs` `primary` paints
     // `palette.primary.strong` hovered and the base pressed, and iced_core
     // 0.14.0 `theme/palette.rs` `Primary::generate` derives them from the
     // fill at rest (`strong = deviate(base, 0.1)`), so they are generated
     // from the stated fill at rest; the class's own where none is stated.
+    // `danger` and `Danger::generate` do the same.
     let generated = b.primary_background.map(|fill| {
         let primary =
             iced_core::theme::palette::Primary::generate(fill, b.window_background, b.window_text);
@@ -1166,7 +1200,7 @@ pub(crate) fn button_primary_from(
         Style {
             background: Some(Background::Color(background)),
             text_color,
-            border: source.border_at(theme, status, background, iced_widget::button::primary),
+            border: source.border_at(theme, status, background, replaced),
             ..style
         }
     }
@@ -1220,8 +1254,9 @@ pub(crate) fn button_default_from(
 }
 
 /// What [`crate::styles::button_link`] reads. A hover or pressed fill
-/// or label `None` is iced's own text button's for the status (spec §2,
-/// `from_state`). The fill and the label at rest and the disabled label the
+/// `None` is iced's own text button's for the status (spec §2,
+/// `from_state`), a hover or pressed label `None` the one at rest
+/// ([`flat_label`]). The fill and the label at rest and the disabled label the
 /// theme leaves unstated are `None`, iced's own text button's (spec §10,
 /// rule 0).
 #[derive(Clone, Copy, Debug)]
@@ -1261,10 +1296,10 @@ pub(crate) fn button_link_from(
 
     move |theme, status| {
         let iced = iced_widget::button::text(theme, status);
-        // Each of the fill and the label the theme states nothing for in a
-        // hover or a press is as [`in_state`] gives it against iced's own
-        // text button, as is each at rest and the disabled label where the
-        // theme leaves it unstated.
+        // A fill the theme states nothing for in a hover or a press is as
+        // [`in_state`] gives it against iced's own text button, a label the
+        // one at rest ([`flat_label`]); each at rest and the disabled label
+        // are iced's own where the theme leaves them unstated.
         let rest = iced_widget::button::text(theme, Status::Active);
         let idle = source.background.map(Background::Color).or(rest.background);
         let label = source.label.unwrap_or(rest.text_color);
@@ -1277,7 +1312,7 @@ pub(crate) fn button_link_from(
         let own = |fill: Option<Background>, text: Option<Color>| {
             (
                 in_state(fill.map(Some), idle, (rest.background, iced.background)),
-                in_state(text, label, (rest.text_color, iced.text_color)),
+                flat_label(text, Some(label), theme, status),
             )
         };
         let (background, text_color) = match status {

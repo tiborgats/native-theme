@@ -796,7 +796,8 @@ pub(crate) fn expander_turn(r: &ResolvedTheme, expanded: bool) -> Turn {
 
 /// An expander's disclosure arrow, for the header a consumer draws in
 /// [`crate::styles::expander`]: `marks.arrow` in `expander.arrow`'s size,
-/// stroke and colour ([`mark`]), `expander.arrow(HOVER)` where `hovered`,
+/// stroke and colour ([`mark`]), asked with `OPEN` where `expanded` and with
+/// `HOVER` where `hovered`,
 /// turned by `expander.arrow_side` ([`Turn`]: leading, right collapsed and
 /// down expanded; trailing, down collapsed and up expanded). Its colour,
 /// where the arrow states none, is the text colour handed down, inside the
@@ -837,11 +838,8 @@ pub fn expander_arrow<'a, Message, Renderer>(
 where
     Renderer: text::Renderer + svg::Renderer + 'a,
 {
-    let state = if hovered {
-        WidgetState::HOVER
-    } else {
-        WidgetState::NONE
-    };
+    let in_state = |is: bool, state| if is { state } else { WidgetState::NONE };
+    let state = in_state(expanded, WidgetState::OPEN) | in_state(hovered, WidgetState::HOVER);
     let style = r.expander.arrow(state);
     let turn = expander_turn(r, expanded);
     if let Some(shape) = &r.marks.arrow

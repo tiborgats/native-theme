@@ -302,7 +302,8 @@ pub(crate) struct ToggleLook {
     /// the control toggles at the pointer's release, Space and Select
     /// toggle it at the key's release and a press gives it the focus
     /// (K177); else it answers as iced's own `checkbox` and `radio`: at a
-    /// left press, no key, no focus at a press.
+    /// left press, no key, no focus at a press. Held, it is drawn pressed
+    /// either way.
     pub(crate) qt: bool,
 }
 
@@ -1349,16 +1350,28 @@ where
         // Where the theme states no `button.interaction`, iced's own
         // `checkbox`'s and `radio`'s: toggled at a left press, no key, no
         // focus at a press (iced_widget 0.14.2 `src/checkbox.rs`,
-        // `src/radio.rs`, `update`).
+        // `src/radio.rs`, `update`). The release then only ends the pressed
+        // look, whoever captured it.
         let qt = self.look.qt;
+        if !qt
+            && matches!(
+                event,
+                Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+                    | Event::Touch(
+                        touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. }
+                    )
+            )
+        {
+            state.pressed = false;
+        }
         if enabled && !shell.is_event_captured() {
             match event {
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
                 | Event::Touch(touch::Event::FingerPressed { .. }) => {
                     if cursor.is_over(bounds) {
+                        state.pressed = true;
                         if qt {
                             state.focus.focus();
-                            state.pressed = true;
                         } else if let Some(message) = &self.message {
                             shell.publish(message.clone());
                         }

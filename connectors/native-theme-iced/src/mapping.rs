@@ -810,7 +810,9 @@ pub fn dialog_title_font_color(r: &ResolvedTheme) -> Mapped<IcedColor> {
 /// it sits beside.
 ///
 /// For the arrow a consumer draws in the header `styles::expander` styles:
-/// iced has no expander, so the arrow is the consumer's own drawing.
+/// iced has no expander, so the arrow is the consumer's own drawing. An open
+/// expander's is `expander.arrow(OPEN).color`, which
+/// `widgets::expander_arrow` draws.
 ///
 /// # Errors
 ///
@@ -1383,7 +1385,10 @@ fn switch_look_of(
 /// overhangs it, all of which is hovered and pressed; a press toggles it, as
 /// the toggler's does (`toggler.rs:333-343`). It is coloured by
 /// [`styles::toggler`] for its status: `Hovered` under the pointer,
-/// `Disabled` without `on_toggle`, `Active` otherwise. The thumb takes the
+/// `Disabled` without `on_toggle`, `Active` otherwise; held under the
+/// pointer, its track is drawn as `switch.track(PRESSED)` states it, or
+/// `PRESSED` with `CHECKED` while it is on, where the theme states that. The
+/// thumb takes the
 /// toggler's foreground for `Active` or `Disabled`, as the toggler's own
 /// thumb does in every state. The track takes its `border_radius`; the thumb
 /// is round, as gpui's and egui's switches draw it, where iced's toggler
@@ -1394,8 +1399,8 @@ fn switch_look_of(
 /// It takes the keyboard focus: `focus_next` and `focus_previous` reach it,
 /// a left press on it gives it the focus and a press elsewhere takes it
 /// away, Space and Select toggle it at the key's release while it holds the
-/// focus, its track drawn as `switch.track(PRESSED)` states it while the key
-/// holds it with the pointer away, Escape or the focus leaving letting it go
+/// focus, its track drawn pressed while the key holds it, without `HOVER`
+/// where the pointer is away, Escape or the focus leaving letting it go
 /// untoggled, Enter left to the dialog, and it draws the focus ring round the track
 /// (`switch.track`'s own where stated, else `focus_ring`), which shows for
 /// a focus that followed a click only where the ring is not keyboard-only.
@@ -1465,7 +1470,16 @@ where
                 WidgetState::FOCUS_VISIBLE,
             )?),
             pointed: Box::new(styles::toggler_with(r, backdrop, WidgetState::HOVER)?),
-            pressed: Box::new(styles::toggler_pressed_over(r, backdrop)?),
+            pressed: Box::new(styles::toggler_pressed_over(
+                r,
+                backdrop,
+                WidgetState::FOCUS_VISIBLE,
+            )?),
+            pointer_pressed: Box::new(styles::toggler_pressed_over(
+                r,
+                backdrop,
+                WidgetState::HOVER,
+            )?),
         },
         is_toggled,
         on_toggle,

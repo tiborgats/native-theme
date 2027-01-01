@@ -171,6 +171,9 @@ the groove in the role's own (`Secondary`'s under `adwaita`), which would
 leave the bar looking empty.
 `button_background` is iced's `button::background`, the flat button's
 look over the window's colour.
+`button_danger` is the theme's destructive button
+(`button.body(variant=Destructive)`) where it states one other than its push
+button, else a button in the error role's fill.
 
 | Closure shape | Functions | Passed to |
 |---|---|---|
@@ -238,11 +241,12 @@ let controls: Column<'_, Message> = column![
   size the theme leaves unstated is iced's own `Toggler`'s. Its thumb stands
   `switch.thumb_inset` from the track's end, where unstated half what the
   track is taller. A press toggles
-  it. Where the theme states `button.interaction` `QAbstractButton`
+  it. Held, by the pointer or by a key, its track is drawn as
+  `switch.track(PRESSED)` states it, or `PRESSED` with `CHECKED` while it
+  is on. Where the theme states `button.interaction` `QAbstractButton`
   (kde-breeze, K177) it takes the keyboard focus by Tab and by a press,
   Space and Select toggling it once per key press, at the key's release, as
-  Qt's buttons, its track drawn as `switch.track(PRESSED)` states it while
-  the key holds it with the pointer away, Escape or the focus leaving
+  Qt's buttons, Escape or the focus leaving
   letting it go untoggled, and Enter left to the application, a dialog's
   default button; elsewhere it takes no key and no focus, Tab passing it,
   as iced's `Toggler`. It draws
@@ -256,13 +260,14 @@ let controls: Column<'_, Message> = column![
 - `widgets::Checkbox` (`Checked`) / `widgets::Radio` — a check box (off, on
   and mixed) and a radio button whose box or circle, mark or dot and label
   are drawn as `checkbox.*` and `radio.*` state them at rest, hovered (also
-  while checked), pressed, focused and disabled; the mark is `marks.check`
+  while checked), pressed, held by the pointer or by a key, focused and
+  disabled; the mark is `marks.check`
   or `marks.mixed` in `checkbox.checkmark`'s size, stroke and colour, else
   iced's own check glyph and, for a mixed box, Lucide's `minus`. Where the
   theme states `button.interaction`
   `QAbstractButton` (kde-breeze, K177) they take the keyboard focus by Tab
   and by a press, and a click, Space and Select toggle once per press,
-  at the release, the control drawn pressed while the key is held and let
+  at the release, a held key letting
   go untoggled by Escape or the focus leaving, Enter left to the
   application; elsewhere a left press toggles, as iced's `checkbox` and
   `radio`, and no key does nor Tab focuses them (a click on a mixed box asks `true`),
@@ -298,9 +303,9 @@ let controls: Column<'_, Message> = column![
 - `widgets::mark` (`Turn`) / `widgets::expander_arrow` — a theme mark
   (`marks.check`, `marks.mixed`, `marks.arrow`) written as an SVG from its
   points, sharp at every scale; the expander's disclosure arrow, turned by
-  `expander.arrow_side` and coloured as `expander.arrow` states it at rest
-  and, where the application says the header is hovered, under the
-  pointer (the renderer's own chevron where the theme states no arrow).
+  `expander.arrow_side` and coloured as `expander.arrow` states it at rest,
+  open (`OPEN`) and, where the application says the header is hovered,
+  under the pointer (the renderer's own chevron where the theme states no arrow).
 - `widgets::NumberField` — the number field: one of Rust's integers or
   floats (`widgets::FieldNumber`), written with `decimals` where that is
   asked for, in `widgets::TextField`'s field, with `marks.arrow` up over
@@ -2579,9 +2584,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   an application's own bar acts only on the row pressed and closes the
   menus at any release after a press on a row that publishes; a bar title
   takes its look as a whole: from `menu_bar.item` and `menu_bar.item_label`
-  alone, iced's own flat button's where they leave a colour out, if the theme
-  states a fill, a line, corners or a label colour of a title in any state
-  (kde-breeze), else from `menu.item` and `menu.item_label`, as a menu's row;
+  alone, its label at rest where they leave its colour out under the pointer
+  or with its menu open and iced's own flat button's colours elsewhere, if the
+  theme states a fill, a line, corners or a label colour of a title in any
+  state, else from `menu.item` and `menu.item_label`, as a menu's row;
   iced's own `Button` does not pass its hovered and pressed states to an SVG
   or image icon inside it, so an icon in the theme's colour for each state
   needs `widgets::Button`, which colours an SVG icon alone (an image takes no
