@@ -83,7 +83,8 @@ impl Rule {
     }
 
     /// What `event` does in the open list of rows `texts`, the one at
-    /// `current` current: GTK's Enter alone is read; AppKit's list is a
+    /// `current` current: GTK's Enter alone is read, and
+    /// Escape closes its list as it does GTK's other popovers; AppKit's is a
     /// menu (F2I-11.1, F2I-11.2), whose letters an editable box's text
     /// takes. A drop-down's open list has the keyboard, as a menu has it: a
     /// key no source reads does nothing there; an editable box's is the
@@ -137,7 +138,9 @@ impl Rule {
                 None => last,
                 Some(row) => row.checked_sub(1),
             }),
-            Named::Escape if ns => Act::Close,
+            // GTK's as its other popovers close at it (GN-27, GN-84.8), the
+            // list's own not read.
+            Named::Escape => Act::Close,
             _ => unread,
         }
     }

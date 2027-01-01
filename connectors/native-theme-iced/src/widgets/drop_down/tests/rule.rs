@@ -85,8 +85,9 @@ fn closed_keys_open_by_platform() -> TestResult {
 /// whether the last key was the list's. AppKit's is a menu opened on the
 /// chosen row (MENUS-5.1, F2I-11.1, F2I-11.2); of GTK's Enter alone is
 /// read (GN-28), which takes the focused row. That this is the first row
-/// where the pointer was over none, and that a key no row reads does nothing
-/// in an open list, Ctrl and a letter going on, is the connector's choice.
+/// where the pointer was over none, that Escape closes GTK's list, as it
+/// does GTK's other popovers, and that a key no row reads does nothing in an
+/// open list, Ctrl and a letter going on, is the connector's choice.
 #[test]
 fn open_keys_move_take_and_close_by_platform() -> TestResult {
     use Named::{ArrowDown, ArrowUp, End, Enter, Escape, Home, Space};
@@ -125,7 +126,7 @@ fn open_keys_move_take_and_close_by_platform() -> TestResult {
             true,
         ),
         (vec![shortcut()], Some(0), true, None, false),
-        (vec![plain(Escape)], Some(0), true, None, true),
+        (vec![plain(Escape)], Some(0), false, None, true),
         (vec![plain(Enter)], Some(0), false, Some("Alpha"), true),
     ];
     let all = names();

@@ -2182,11 +2182,13 @@ impl<P: text::Paragraph> State<P> {
 /// Those are the keys and presses of `combo_box.interaction` `QComboBox`.
 /// Under `GtkDropDown` the list opens at the release of a press, Space and
 /// Enter; its first row is current and drawn as the others until the
-/// pointer lights one, and Enter takes the row last under the pointer.
+/// pointer lights one, Enter takes the row last under the pointer and
+/// Escape closes the list.
 /// Under `NsPopUpButton` it opens at the press, Space, Down and Alt+Down on
 /// the chosen row; Down and Up move the current row, a letter to the first
 /// row that begins with it, Enter takes it and Escape closes the list. Any
-/// other key goes on, and every key where none is stated.
+/// other key does nothing in the open list and goes on from the closed box,
+/// and every key goes on where none is stated.
 ///
 /// Requires the `widgets` feature (on by default) and a renderer that draws
 /// text and svgs.
