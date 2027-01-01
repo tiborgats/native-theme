@@ -1363,9 +1363,9 @@ const TOOLTIP_SHOW_MS: u32 = 800;
 const TOOLTIP_RESHOW_MS: u32 = 200;
 // a reshow's delay: 1 × SPI_GETMOUSEHOVERTIME, the cast of 1.5 to an integer (windows.md W-17)
 const TOOLTIP_RESHOW_DELAY_MS: u32 = 400;
-// how long a tooltip stays once the pointer left (windows.md W-17)
+// how long a tooltip stays once the pointer left (windows.md E94, W-60)
 const TOOLTIP_LINGER_MS: u32 = 200;
-// GetDoubleClickTime, its default (windows.md W-31)
+// GetDoubleClickTime, its default (windows.md W-70)
 const DOUBLE_CLICK_MS: u32 = 500;
 // SM_CXDRAG 4 (windows.md W-31)
 const DRAG_THRESHOLD: f32 = 4.0;
@@ -1569,7 +1569,7 @@ const MENU_ITEM_MIN_HEIGHT: f32 = 28.0;
 // a separator: a 1 px line, 1 above and below it (windows.md W-45)
 const MENU_SEPARATOR_HEIGHT: f32 = 1.0;
 const MENU_SEPARATOR_MARGIN: Edges = Edges::symmetric(1.0, 0.0);
-// a shortcut: CaptionTextBlockStyle's 12 px, 24 after the label (windows.md W-45)
+// a shortcut: CaptionTextBlockStyle's 12 px, 24 after the label (windows.md W-2)
 const MENU_SHORTCUT_SIZE_PT: f32 = 9.0;
 const MENU_SHORTCUT_GAP: f32 = 24.0;
 // the submenu's chevron, 12 at the item's trailing padding (windows.md W-3); the submenu opens 4
@@ -1629,7 +1629,7 @@ const TAB_SEPARATOR_MARGIN: f32 = 8.0;
 // `tab.active_outward_corner_radius`: platform-facts.md (§2.11): the selected tab's bottom corners
 // curve out by 4 (TabViewItem.cpp:106 at microsoft-ui-xaml 8463f45)
 const TAB_OUTWARD_CORNER_RADIUS: f32 = 4.0;
-// `tab.border.corner_radius`: 0.7.2 windows-11.toml (uncited)
+// `tab.border.corner_radius`: OverlayCornerRadius (windows.md U33)
 const TAB_CORNER_RADIUS: f32 = 8.0;
 // `tab.border.line_width`: platform-facts.md (§2.11): 1, OverlayCornerRadius 8 on the top corners,
 // no shadow
@@ -1761,6 +1761,8 @@ const COMBO_BOX_LIST_PADDING: Edges = Edges::symmetric(4.0, 0.0);
 // its rows: ComboBoxItemThemePadding 11,5,11,7, ComboBoxItemCornerRadius 3 (windows.md W-11)
 const COMBO_BOX_ITEM_PADDING: Edges = Edges::new(5.0, 11.0, 7.0, 11.0);
 const COMBO_BOX_ITEM_CORNER_RADIUS: f32 = 3.0;
+// ComboBoxItem's LayoutRoot margin 5,2,5,2 (windows-rows.md W-116)
+const COMBO_BOX_ITEM_MARGIN: Edges = Edges::symmetric(2.0, 5.0);
 // the list leaves: its opacity in the last 83 ms of 167 (windows.md E75); its clip, which closes
 // with it, has no field
 const COMBO_BOX_LIST_EXIT: Transition = Transition {
@@ -1782,8 +1784,8 @@ const COMBO_BOX_PADDING_BOTTOM: f32 = 7.0;
 // right, where the text column meets the 38px arrow column
 const COMBO_BOX_PADDING_LEFT: f32 = 12.0;
 
-// `segmented_control.segment_height`: an item and the whole control are 32 high, the items 1 px
-// apart (windows.md D31, R7, W-53)
+// `segmented_control.segment_height`: an item and the whole control are 32 high, the track's line
+// inside the same 32, the items 1 px apart (windows.md R7, W-53)
 const SEGMENT_HEIGHT: f32 = 32.0;
 const SEGMENT_GAP: f32 = 1.0;
 // PART_Pill, 4 x 3 at the scales 4 and, pressed, 2, inside the item's line of 1 (windows.md E116,
@@ -4827,7 +4829,7 @@ fn menu(
             [TextProp::Color(c.disabled_text)],
         )
         .build();
-    // MenuFlyoutItemKeyboardAcceleratorTextForeground (windows.md W-45).
+    // MenuFlyoutItemKeyboardAcceleratorTextForeground (windows.md W-2).
     let shortcut = RuleBuilder::new(label(
         &sized(item_text, FontSize::Pt(MENU_SHORTCUT_SIZE_PT), units),
         Some(hc.window_text.unwrap_or(c.window_foreground_muted)),
@@ -4928,8 +4930,9 @@ fn popup_shadows(hc: &HighContrast, layers: &[ShadowLayer]) -> PartProp {
 /// `defaults.background_color` where unstated), of a least height, padded;
 /// its titles of a least height, padded, in the default corners, with their
 /// hovered, pressed and open fills, the pointer's over the open one; the
-/// window's text, the muted one pressed. Under high contrast a title under
-/// the pointer is lettered in the highlight and has no fill (W-80).
+/// window's text, the muted one pressed. Under high contrast a title is
+/// outlined in the button text, under the pointer and open outlined and
+/// lettered in the highlight, and has no fill (W-80, W-113).
 fn menu_bar(
     c: &SchemeColors,
     hc: &HighContrast,
@@ -4947,15 +4950,29 @@ fn menu_bar(
         .build();
     let hovered = no_fill_in_high_contrast(hc, c.subtle_fill);
     let pressed = no_fill_in_high_contrast(hc, c.subtle_fill_pressed);
+    // MenuBarItemBorderThickness, 0 outside high contrast; MenuBarItemBorderBrush, …PointerOver,
+    // …Pressed and …Selected (windows-rows.md W-113).
+    let outline = |color: Color| stroke(popup_border_width(hc, layout), color);
     let item = RuleBuilder::new(PartStyle::default())
         .base([
             PartProp::MinSize([None, Some(MENU_BAR_ITEM_HEIGHT)]),
             PartProp::Padding(MENU_BAR_ITEM_PADDING),
             corners(layout.corner_radius),
         ])
+        .base(hc.button_text.map(outline))
         .rule(on(WidgetState::OPEN), [pressed.clone()])
         .rule(on(WidgetState::HOVER), [hovered])
         .rule(on(WidgetState::PRESSED), [pressed])
+        .rules(
+            hc.highlight.into_iter().flat_map(|_| {
+                [
+                    on(WidgetState::OPEN),
+                    on(WidgetState::HOVER),
+                    on(WidgetState::PRESSED),
+                ]
+            }),
+            hc.highlight.map(outline),
+        )
         .build();
     let text = hc.button_text.unwrap_or(c.window_foreground);
     let item_label = RuleBuilder::new(label(&typography.body, Some(text)))
@@ -4988,8 +5005,8 @@ fn menu_bar(
 /// `tab.bar_background` and `tab.background_color` are
 /// `defaults.background_color` where unstated), a tab of least sizes, padded,
 /// no shadow, no outline, its hover layer, and the bar a line below
-/// (windows.md E5); the selected tab's own fill, in the default border colour
-/// at its own width, open to the page, its upper corners round; the muted
+/// (windows.md E5); every tab's upper corners round; the selected tab's own
+/// fill, in the default border colour at its own width, open to the page; the muted
 /// text at its own size, which a hovered tab keeps (`tab.hover_text_color`),
 /// the window's text on the selected tab; the close button's box, fills and
 /// glyph (E25). 0.7.2 states no indicator. Under high contrast the bar and the
@@ -5038,6 +5055,18 @@ fn tab(
                 TAB_PADDING_VERTICAL,
                 TAB_PADDING_HORIZONTAL,
             )),
+            // In every state: TabContainer's CornerRadius is the item's OverlayCornerRadius through
+            // TopCornerRadiusFilterConverter (TabView.xaml at microsoft-ui-xaml 2.7.2;
+            // windows-rows.md W-116).
+            PartProp::Corners(Corners {
+                radius: CornerRadius::PerCorner {
+                    top_left: TAB_CORNER_RADIUS,
+                    top_right: TAB_CORNER_RADIUS,
+                    bottom_right: 0.0,
+                    bottom_left: 0.0,
+                },
+                curve: CornerCurve::Circular,
+            }),
         ])
         // Hovered and pressed, no outline, as at rest: PointerOver and Pressed set TabContainer's
         // Background and the foregrounds only (TabView.xaml:315-334 at microsoft-ui-xaml 8463f45);
@@ -5067,15 +5096,6 @@ fn tab(
                     line,
                     StrokeAlign::Inside,
                 )),
-                PartProp::Corners(Corners {
-                    radius: CornerRadius::PerCorner {
-                        top_left: TAB_CORNER_RADIUS,
-                        top_right: TAB_CORNER_RADIUS,
-                        bottom_right: 0.0,
-                        bottom_left: 0.0,
-                    },
-                    curve: CornerCurve::Circular,
-                }),
             ],
         )
         .build();
@@ -5789,9 +5809,9 @@ fn dialog(
 /// the highlight hovered and pressed and the grey text disabled where no
 /// palette `palette` is kept under high contrast ([`unless_palette`]); the
 /// window's text, the disabled text's colour when disabled; its arrow's size
-/// and column. Its open list (windows.md W-11, W-56, W-58): the acrylic's
+/// and column. Its open list (windows.md W-11, W-58): the acrylic's
 /// fallback colour in the flyout's outline, the large corners, padded above
-/// and below, of a least width, its rows padded, in their own corners and the
+/// and below, of a least width, its rows padded in a margin, in their own corners and the
 /// fills of [`item_fills`]; it leaves by its opacity (E75). Under high contrast
 /// the field is the button face, hovered the window colour, and the list the
 /// button face in the button text (windows.md D33).
@@ -5940,6 +5960,7 @@ fn combo_box(
     let item = item_fills(
         RuleBuilder::new(PartStyle::default()).base([
             PartProp::Padding(COMBO_BOX_ITEM_PADDING),
+            PartProp::Margin(COMBO_BOX_ITEM_MARGIN),
             corners(COMBO_BOX_ITEM_CORNER_RADIUS),
         ]),
         c,

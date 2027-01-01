@@ -31091,7 +31091,7 @@ preset = "windows-11"
 scheme = "light"
 at = "segmented_control.segment(NONE).min_size[1]"
 value = 32.0
-source = "D31, R7, W-53: the whole control and each segment 32"
+source = "R7, W-53: a segment 32 high with the track's line inside the same 32, so the whole control is 32; gpui's widget still lays the line's room round the segments and draws 34 (unit K1)"
 
 [[entry]]
 row = "Windows D31"
@@ -31100,7 +31100,7 @@ preset = "windows-11"
 scheme = "dark"
 at = "segmented_control.segment(NONE).min_size[1]"
 value = 32.0
-source = "D31, R7, W-53: the whole control and each segment 32"
+source = "R7, W-53: a segment 32 high with the track's line inside the same 32, so the whole control is 32; gpui's widget still lays the line's room round the segments and draws 34 (unit K1)"
 
 [[entry]]
 row = "Windows D31"
@@ -33541,7 +33541,7 @@ preset = "windows-11"
 scheme = "light"
 at = "combo_box.item(HOVER).fill"
 value = "#00000009"
-source = "W-56: SubtleFillColorSecondary"
+source = "W-11: SubtleFillColorSecondary"
 
 [[entry]]
 row = "Windows E15"
@@ -33550,7 +33550,7 @@ preset = "windows-11"
 scheme = "dark"
 at = "combo_box.item(HOVER).fill"
 value = "#ffffff0f"
-source = "W-56: SubtleFillColorSecondary"
+source = "W-11: SubtleFillColorSecondary"
 
 [[entry]]
 row = "Windows E15"
@@ -33559,7 +33559,7 @@ preset = "windows-11"
 scheme = "light"
 at = "combo_box.item(PRESSED).fill"
 value = "#00000006"
-source = "W-56: SubtleFillColorTertiary"
+source = "W-11: SubtleFillColorTertiary"
 
 [[entry]]
 row = "Windows E15"
@@ -33568,7 +33568,7 @@ preset = "windows-11"
 scheme = "dark"
 at = "combo_box.item(PRESSED).fill"
 value = "#ffffff0a"
-source = "W-56: SubtleFillColorTertiary"
+source = "W-11: SubtleFillColorTertiary"
 
 [[entry]]
 row = "Windows E15"
@@ -33577,7 +33577,7 @@ preset = "windows-11"
 scheme = "light"
 at = "combo_box.item(SELECTED).fill"
 value = "#00000009"
-source = "W-56: SubtleFillColorSecondary"
+source = "W-11: SubtleFillColorSecondary"
 
 [[entry]]
 row = "Windows E15"
@@ -33586,7 +33586,7 @@ preset = "windows-11"
 scheme = "dark"
 at = "combo_box.item(SELECTED).fill"
 value = "#ffffff0f"
-source = "W-56: SubtleFillColorSecondary"
+source = "W-11: SubtleFillColorSecondary"
 
 [[entry]]
 row = "Windows E15"
@@ -33595,7 +33595,7 @@ preset = "windows-11"
 scheme = "light"
 at = "combo_box.item(HOVER|SELECTED).fill"
 value = "#00000006"
-source = "W-56: SubtleFillColorTertiary"
+source = "W-11: SubtleFillColorTertiary"
 
 [[entry]]
 row = "Windows E15"
@@ -33604,7 +33604,7 @@ preset = "windows-11"
 scheme = "dark"
 at = "combo_box.item(HOVER|SELECTED).fill"
 value = "#ffffff0a"
-source = "W-56: SubtleFillColorTertiary"
+source = "W-11: SubtleFillColorTertiary"
 
 [[entry]]
 row = "Windows E15"
@@ -33613,7 +33613,7 @@ preset = "windows-11"
 scheme = "light"
 at = "combo_box.item(NONE).corners"
 value = 3.0
-source = "W-56: ComboBoxItemCornerRadius 3"
+source = "W-11: ComboBoxItemCornerRadius 3"
 
 [[entry]]
 row = "Windows E15"
@@ -33622,7 +33622,7 @@ preset = "windows-11"
 scheme = "dark"
 at = "combo_box.item(NONE).corners"
 value = 3.0
-source = "W-56: ComboBoxItemCornerRadius 3"
+source = "W-11: ComboBoxItemCornerRadius 3"
 
 [[entry]]
 row = "Windows X5"
@@ -33631,7 +33631,7 @@ preset = "windows-11"
 scheme = "light"
 at = "menu.shortcut(NONE).color"
 value = "#0000009e"
-source = "W-45: TextFillColorSecondary"
+source = "W-2: TextFillColorSecondary"
 
 [[entry]]
 row = "Windows X5"
@@ -33640,7 +33640,7 @@ preset = "windows-11"
 scheme = "dark"
 at = "menu.shortcut(NONE).color"
 value = "#ffffffc5"
-source = "W-45: TextFillColorSecondary"
+source = "W-2: TextFillColorSecondary"
 
 [[entry]]
 row = "Windows X5"
@@ -33649,7 +33649,7 @@ preset = "windows-11"
 scheme = "light"
 at = "menu.shortcut(DISABLED).color"
 value = "#0000005c"
-source = "W-45: TextFillColorDisabled"
+source = "W-2: TextFillColorDisabled"
 
 [[entry]]
 row = "Windows X5"
@@ -33658,7 +33658,7 @@ preset = "windows-11"
 scheme = "dark"
 at = "menu.shortcut(DISABLED).color"
 value = "#ffffff5d"
-source = "W-45: TextFillColorDisabled"
+source = "W-2: TextFillColorDisabled"
 
 [[entry]]
 row = "Windows X5"
@@ -33667,7 +33667,7 @@ preset = "windows-11"
 scheme = "light"
 at = "menu.shortcut(NONE).size_px"
 value = 12.0
-source = "W-45: CaptionTextBlockStyle"
+source = "W-2: CaptionTextBlockStyle"
 
 [[entry]]
 row = "Windows X5"
@@ -33676,7 +33676,7 @@ preset = "windows-11"
 scheme = "dark"
 at = "menu.shortcut(NONE).size_px"
 value = 12.0
-source = "W-45: CaptionTextBlockStyle"
+source = "W-2: CaptionTextBlockStyle"
 
 [[entry]]
 row = "Windows X5"
@@ -33685,7 +33685,7 @@ preset = "windows-11"
 scheme = "light"
 at = "menu.shortcut_gap"
 value = 24.0
-source = "W-45: the shortcut's margin 24"
+source = "W-2: the shortcut's margin 24"
 
 [[entry]]
 row = "Windows X5"
@@ -33694,7 +33694,7 @@ preset = "windows-11"
 scheme = "dark"
 at = "menu.shortcut_gap"
 value = 24.0
-source = "W-45: the shortcut's margin 24"
+source = "W-2: the shortcut's margin 24"
 
 [[entry]]
 row = "Windows X5"
@@ -33883,7 +33883,7 @@ preset = "windows-11"
 scheme = "light"
 at = "timings.tooltip_linger_ms"
 value = 200
-source = "windows.md, tooltips"
+source = "E94, W-60: 201 to 225 ms after the pointer left"
 
 [[entry]]
 row = "Windows E94"
@@ -33892,7 +33892,7 @@ preset = "windows-11"
 scheme = "dark"
 at = "timings.tooltip_linger_ms"
 value = 200
-source = "windows.md, tooltips"
+source = "E94, W-60: 201 to 225 ms after the pointer left"
 
 [[entry]]
 row = "Windows E94"
@@ -33937,7 +33937,7 @@ preset = "windows-11"
 scheme = "light"
 at = "timings.double_click_ms"
 value = 500
-source = "W-31: GetDoubleClickTime, its default"
+source = "W-70: GetDoubleClickTime, its default"
 
 [[entry]]
 row = "Windows E87"
@@ -33946,7 +33946,7 @@ preset = "windows-11"
 scheme = "dark"
 at = "timings.double_click_ms"
 value = 500
-source = "W-31: GetDoubleClickTime, its default"
+source = "W-70: GetDoubleClickTime, its default"
 
 [[entry]]
 row = "Windows E87"
@@ -38347,3 +38347,229 @@ at = "button.label(CHECKED|DISABLED).color"
 value = "#ffffff87"
 source = "ToggleButtonForegroundCheckedDisabled = TextOnAccentFillColorDisabled (ToggleButton_themeresources.xaml, microsoft-ui-xaml 2.7.2)"
 test = "src/presets/windows/tests.rs::a_checked_push_button_disabled_keeps_its_checked_look"
+
+# the menu bar item's outline under contrast themes (review 9)
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu_bar.item(NONE).stroke.color"
+value = "#202020"
+source = "W-113: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu_bar.item(NONE).stroke.color"
+value = "#ffffff"
+source = "W-113: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu_bar.item(HOVER).stroke.color"
+value = "#903909"
+source = "W-113: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu_bar.item(HOVER).stroke.color"
+value = "#8ee3f0"
+source = "W-113: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu_bar.item(PRESSED).stroke.color"
+value = "#903909"
+source = "W-113: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu_bar.item(PRESSED).stroke.color"
+value = "#8ee3f0"
+source = "W-113: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu_bar.item(OPEN).stroke.color"
+value = "#903909"
+source = "W-113: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu_bar.item(OPEN).stroke.color"
+value = "#8ee3f0"
+source = "W-113: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu_bar.item(NONE).stroke.width"
+value = 2.0
+source = "W-6, W-113: MenuBarItemBorderThickness 2"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu_bar.item(NONE).stroke.width"
+value = 2.0
+source = "W-6, W-113: MenuBarItemBorderThickness 2"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+# a tab's corners in every state; a combo box's row stands in a margin
+
+[[entry]]
+row = "Windows E33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.tab(NONE).corners"
+value = { radius = { top_left = 8.0, top_right = 8.0, bottom_right = 0.0, bottom_left = 0.0 } }
+source = "U33, W-116: OverlayCornerRadius at the top, in every state"
+test = "src/presets/windows/tests.rs::every_tab_has_round_upper_corners"
+
+[[entry]]
+row = "Windows E33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.tab(NONE).corners"
+value = { radius = { top_left = 8.0, top_right = 8.0, bottom_right = 0.0, bottom_left = 0.0 } }
+source = "U33, W-116: OverlayCornerRadius at the top, in every state"
+test = "src/presets/windows/tests.rs::every_tab_has_round_upper_corners"
+
+[[entry]]
+row = "Windows E33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.tab(HOVER).corners"
+value = { radius = { top_left = 8.0, top_right = 8.0, bottom_right = 0.0, bottom_left = 0.0 } }
+source = "U33, W-116: OverlayCornerRadius at the top, in every state"
+test = "src/presets/windows/tests.rs::every_tab_has_round_upper_corners"
+
+[[entry]]
+row = "Windows E33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.tab(HOVER).corners"
+value = { radius = { top_left = 8.0, top_right = 8.0, bottom_right = 0.0, bottom_left = 0.0 } }
+source = "U33, W-116: OverlayCornerRadius at the top, in every state"
+test = "src/presets/windows/tests.rs::every_tab_has_round_upper_corners"
+
+[[entry]]
+row = "Windows E17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item(NONE).margin.top"
+value = 2.0
+source = "W-116: ComboBoxItem LayoutRoot margin 5,2,5,2"
+
+[[entry]]
+row = "Windows E17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item(NONE).margin.top"
+value = 2.0
+source = "W-116: ComboBoxItem LayoutRoot margin 5,2,5,2"
+
+[[entry]]
+row = "Windows E17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item(NONE).margin.right"
+value = 5.0
+source = "W-116: ComboBoxItem LayoutRoot margin 5,2,5,2"
+
+[[entry]]
+row = "Windows E17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item(NONE).margin.right"
+value = 5.0
+source = "W-116: ComboBoxItem LayoutRoot margin 5,2,5,2"
+
+[[entry]]
+row = "Windows E17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item(NONE).margin.bottom"
+value = 2.0
+source = "W-116: ComboBoxItem LayoutRoot margin 5,2,5,2"
+
+[[entry]]
+row = "Windows E17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item(NONE).margin.bottom"
+value = 2.0
+source = "W-116: ComboBoxItem LayoutRoot margin 5,2,5,2"
+
+[[entry]]
+row = "Windows E17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item(NONE).margin.left"
+value = 5.0
+source = "W-116: ComboBoxItem LayoutRoot margin 5,2,5,2"
+
+[[entry]]
+row = "Windows E17"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item(NONE).margin.left"
+value = 5.0
+source = "W-116: ComboBoxItem LayoutRoot margin 5,2,5,2"

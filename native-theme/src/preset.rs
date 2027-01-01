@@ -2662,7 +2662,7 @@ mod tests {
                     (t.timings.double_click_ms, t.timings.row_reveal_wait_ms()),
                     match preset {
                         Preset::KdeBreeze => (Some(400), Some(500)),
-                        // windows.md W-31; no wait (E42)
+                        // windows.md W-70; no wait (E42)
                         Preset::Windows11 => (Some(500), None),
                         _ => (None, None),
                     },

@@ -1514,6 +1514,27 @@ fn only_a_selected_item_has_the_bar() {
     }
 }
 
+/// A tab's upper corners are round in every state, a hovered one's fill with
+/// them (windows-rows.md W-116); on the selected tab alone, a hovered one
+/// would be square.
+#[test]
+fn every_tab_has_round_upper_corners() {
+    for theme in both_schemes() {
+        for state in [REST, HOVER, PRESSED, SELECTED] {
+            assert_eq!(
+                theme.tab.tab(state).corners.radius,
+                CornerRadius::PerCorner {
+                    top_left: 8.0,
+                    top_right: 8.0,
+                    bottom_right: 0.0,
+                    bottom_left: 0.0,
+                },
+                "{state:?}"
+            );
+        }
+    }
+}
+
 /// The line between two tabs is hidden beside the selected tab and the
 /// hovered one (backlog 118); without the rule it would run down both sides of
 /// the selected tab's outline.
@@ -1780,6 +1801,19 @@ fn contrast_themes_colour_lists_and_menus() {
         assert!(
             matches!(menu.panel(REST).stroke, Stroke::Uniform { width, .. } if width == 2.0 * theme.layout.border_width)
         );
+        // MenuBarItemBorderThickness 2, in every state (W-113).
+        for (state, color) in [
+            (REST, t.button_text),
+            (HOVER, t.highlight),
+            (PRESSED, t.highlight),
+            (WidgetState::OPEN, t.highlight),
+        ] {
+            assert_eq!(
+                bar.item(state).stroke,
+                Stroke::uniform(2.0, color),
+                "{state:?}"
+            );
+        }
         for panel in [
             &menu.panel(REST),
             &combo.list(REST),
