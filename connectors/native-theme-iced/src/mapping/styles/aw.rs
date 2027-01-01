@@ -37,7 +37,8 @@
 use iced_aw::style::Status;
 use iced_core::theme::Theme;
 use native_theme::{
-    CalendarDay, CalendarQuery, PartStated, PartStyle, ResolvedTheme, StatusKind, WidgetState,
+    CalendarDay, CalendarQuery, Paint, PartStated, PartStyle, ResolvedTheme, StatusKind, Stroke,
+    WidgetState,
 };
 
 use super::super::borders::{line_or_none, part_radii, state_line, stroke_width};
@@ -644,7 +645,10 @@ pub fn labeled_frame(
 /// on `list.highlight(SELECTED)`'s fill in `list.item_label(SELECTED)`'s
 /// colour, the one under the pointer on `(HOVER)`'s in its label's colour.
 /// Each of these fills and colours is `calendar.day`'s or
-/// `calendar.day_label`'s at the state where the theme states it there;
+/// `calendar.day_label`'s at the state where the theme states it there. A
+/// chosen day that a theme shows by a line of its own and no fill keeps the
+/// list's fill, as `iced_aw` draws no day's line, its number in the list's
+/// colour too where its own is that fill's.
 /// [`crate::widgets::calendar_days_unmapped`] names what else those state.
 ///
 /// What the picker focuses by its own keys is drawn in `iced_aw`'s own line
@@ -708,6 +712,22 @@ pub fn date_picker(
         text_color_of(&r.calendar.day_label(CalendarQuery::from(day).state(state)))
     };
     let in_month = |state| number(CalendarDay::InMonth, state);
+    let chosen = {
+        let state = WidgetState::SELECTED;
+        let own = (r.calendar).day(CalendarQuery::from(CalendarDay::InMonth).state(state));
+        // Shown by a line of its own alone, which the picker cannot draw.
+        let by_line = own.from_state.contains(PartStated::STROKE)
+            && !matches!(own.stroke, Stroke::None)
+            && matches!(own.fill, Paint::None);
+        let fill = match fill_of(&own, "calendar.day(SELECTED).fill")? {
+            Some(fill) if !by_line => Some(fill),
+            _ => fill_of(&l.highlight(state), "list.highlight(SELECTED).fill")?,
+        };
+        let label = (in_month(state))
+            .filter(|label| fill != Some(*label))
+            .or_else(|| text_color_of(&l.item_label(state)));
+        (fill, label)
+    };
     Ok(old::date_picker_from(&DatePickerSource {
         panel,
         day: day(WidgetState::NONE, "calendar.day(NONE).fill")?,
@@ -715,17 +735,7 @@ pub fn date_picker(
             .or_else(|| text_color_of(&l.item_label(WidgetState::NONE))),
         attenuated: number(CalendarDay::OtherMonth, WidgetState::NONE)
             .or_else(|| text_color_of(&l.item_label(WidgetState::DISABLED))),
-        selected: (
-            match day(WidgetState::SELECTED, "calendar.day(SELECTED).fill")? {
-                Some(fill) => Some(fill),
-                None => fill_of(
-                    &l.highlight(WidgetState::SELECTED),
-                    "list.highlight(SELECTED).fill",
-                )?,
-            },
-            in_month(WidgetState::SELECTED)
-                .or_else(|| text_color_of(&l.item_label(WidgetState::SELECTED))),
-        ),
+        selected: chosen,
         hovered: (
             match day(WidgetState::HOVER, "calendar.day(HOVER).fill")? {
                 Some(fill) => Some(fill),

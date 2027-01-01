@@ -2529,10 +2529,14 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
     tells no day as today: of `calendar.day` and `calendar.day_label` the
     picker takes the fill and the colour of a day at rest, chosen and under
     the pointer and the colour of another month's, while the day's size,
-    line and corners, today's look, another month's fill and the number's
+    line and corners, today's look, another month's fill, the fill and the
+    colour of a pressed and of a disabled day and the number's
     size and weight are not drawn; `widgets::calendar_days_unmapped` names
     those the theme states (`iced_aw` 0.14.1
-    `src/widget/overlay/date_picker.rs`, `day_table`);
+    `src/widget/overlay/date_picker.rs`, `day_table`). A chosen day that the
+    theme shows by a line of its own and no fill (windows-11) has
+    `list.highlight(SELECTED)`'s fill in that line's place, its number in
+    `list.item_label(SELECTED)`'s colour where its own is that fill's;
   - has no days that can't be chosen: every day is a choice, so the theme's
     look of a refused day (`calendar.refused_day_fill`) is not drawn;
   - lays its days itself, so the rule the theme lays them by on device

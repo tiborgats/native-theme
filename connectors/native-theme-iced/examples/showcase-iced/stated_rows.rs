@@ -81,7 +81,8 @@ pub fn menu_mark(r: &ResolvedTheme) -> String {
 /// it has no field for.
 pub fn calendar_days(r: &ResolvedTheme) -> String {
     let unmapped = widgets::calendar_days_unmapped(r);
-    let of = "calendar.day and calendar.day_label where stated, else a list's row's";
+    let of = "calendar.day and calendar.day_label where stated, else a list's row's, as a \
+              chosen day's fill where a line alone shows it";
     if unmapped.is_empty() {
         return of.to_owned();
     }

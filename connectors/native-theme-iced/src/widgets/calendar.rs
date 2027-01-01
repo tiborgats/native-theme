@@ -62,14 +62,16 @@ where
 /// page that [`date_picker`] does not draw, each once. `iced_aw` 0.14.1 lays
 /// its calendar itself (`src/widget/overlay/date_picker.rs`, `day_table`):
 /// it draws every day as a pill that fills its cell, in one fill for every
-/// day at rest, in its renderer's default font, tells no day as today, and
-/// shows the calendar over the window alone, never on a page. So these are
-/// not drawn: `calendar.container`; of `calendar.day` a size, a line and
-/// corners in any state, and a fill of another month's days; of
-/// `calendar.day_label` a size and a weight; and what today has unlike
-/// another day of the month. The day's other fills and colours are
-/// [`crate::styles::aw::date_picker`]'s. Empty where the theme states none of
-/// them.
+/// day at rest, in its renderer's default font, tells no day as today, as
+/// pressed or as one that cannot be chosen, and shows the calendar over the
+/// window alone, never on a page. So these are not drawn:
+/// `calendar.container`; of `calendar.day` a size, a line and corners in any
+/// state, a fill of another month's days, and a fill of its own for a
+/// pressed and for a disabled day; of `calendar.day_label` a size and a
+/// weight, and a colour of its own for those two; and what today has unlike
+/// another day of the month. The fill and the colour of a day at rest,
+/// chosen and under the pointer are [`crate::styles::aw::date_picker`]'s.
+/// Empty where the theme states none of them.
 ///
 /// Requires the `iced_aw` feature.
 #[must_use]
@@ -96,6 +98,18 @@ pub fn calendar_days_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
     let differs = |of: &dyn Fn(&(PartStyle, TextStyle), &(PartStyle, TextStyle)) -> bool| {
         in_month.iter().zip(&today).any(|(day, own)| of(day, own))
     };
+    // What a rule states for the state itself, on a day of any kind.
+    let own = |state: WidgetState, of: &dyn Fn(&(PartStyle, TextStyle)) -> bool| {
+        days()
+            .zip(STATES.iter().cycle())
+            .any(|(day, at)| *at == state && of(day))
+    };
+    let filled = |state| own(state, &|(day, _)| day.from_state.contains(PartStated::FILL));
+    let coloured = |state| {
+        own(state, &|(_, number)| {
+            number.from_state.contains(TextStated::COLOR)
+        })
+    };
     let page = &c.container;
     [
         (
@@ -117,6 +131,16 @@ pub fn calendar_days_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
         (
             (in_month.iter().zip(&other)).any(|((day, _), (own, _))| own.fill != day.fill),
             "calendar.day(NONE; variant=OtherMonth).fill",
+        ),
+        (filled(WidgetState::PRESSED), "calendar.day(PRESSED).fill"),
+        (filled(WidgetState::DISABLED), "calendar.day(DISABLED).fill"),
+        (
+            coloured(WidgetState::PRESSED),
+            "calendar.day_label(PRESSED).color",
+        ),
+        (
+            coloured(WidgetState::DISABLED),
+            "calendar.day_label(DISABLED).color",
         ),
         (
             differs(&|(day, _), (own, _)| own != day),
