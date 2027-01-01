@@ -141,10 +141,10 @@ pub(super) fn text(mut under: TextStyle, over: &TextStyle) -> TextStyle {
 }
 
 /// A mark of a row, `own` with the size and the stroke width of `check`, the
-/// check box's mark, where it states none, and the row's text colour,
-/// `text`'s, where it states no colour: never the check box's, which is made
-/// for the box's fill (`menu.check`, `combo_box.item_check`).
-pub(super) fn mark(mut own: IconStyle, check: &IconStyle, text: &TextStyle) -> IconStyle {
+/// check box's mark, where it states none (`menu.check`,
+/// `combo_box.item_check`). Never with its colour, which is made for the
+/// box's fill: a mark that states none has the row's text's.
+pub(super) fn mark(mut own: IconStyle, check: &IconStyle) -> IconStyle {
     if !own.stated.contains(IconStated::SIZE) && check.stated.contains(IconStated::SIZE) {
         own.size = check.size;
         own.stated |= IconStated::SIZE;
@@ -154,10 +154,6 @@ pub(super) fn mark(mut own: IconStyle, check: &IconStyle, text: &TextStyle) -> I
     {
         own.stroke_width = check.stroke_width;
         own.stated |= IconStated::STROKE_WIDTH;
-    }
-    if !own.stated.contains(IconStated::COLOR) && text.stated.contains(TextStated::COLOR) {
-        own.color = text.color;
-        own.stated |= IconStated::COLOR;
     }
     own
 }
@@ -196,28 +192,22 @@ mod tests {
         assert!(got.from_state.contains(PartStated::FILL));
     }
 
-    /// A mark without a colour takes the row's text's and never the check
-    /// box's, its size and stroke the check box's; each its own where it
-    /// states one.
+    /// A mark that states nothing has the check box's mark's size and stroke
+    /// and never its colour; each its own where it states one.
     #[test]
-    fn a_rows_mark_takes_the_texts_colour_and_the_check_boxs_size() {
-        let (red, blue) = (Color::rgb(1.0, 0.0, 0.0), Color::rgb(0.0, 0.0, 1.0));
+    fn a_rows_mark_takes_the_check_boxs_size_and_not_its_colour() {
+        let red = Color::rgb(1.0, 0.0, 0.0);
         let mut check = IconStyle::default();
         (check.size, check.stroke_width, check.color) = (14.0, Some(2.0), red);
         check.stated = IconStated::SIZE | IconStated::STROKE_WIDTH | IconStated::COLOR;
-        let mut text = TextStyle::default();
-        text.color = blue;
-        text.stated = TextStated::COLOR;
 
-        let got = mark(IconStyle::default(), &check, &text);
-        assert_eq!(
-            (got.size, got.stroke_width, got.color),
-            (14.0, Some(2.0), blue)
-        );
+        let got = mark(IconStyle::default(), &check);
+        assert_eq!((got.size, got.stroke_width), (14.0, Some(2.0)));
+        assert!(!got.stated.contains(IconStated::COLOR));
         let mut own = IconStyle::default();
         (own.size, own.stroke_width, own.color) = (9.0, Some(0.85), red);
         own.stated = check.stated;
-        let got = mark(own, &check, &text);
+        let got = mark(own, &check);
         assert_eq!(
             (got.size, got.stroke_width, got.color),
             (9.0, Some(0.85), red)

@@ -35,10 +35,11 @@ use super::popup::{Inert, QtPlaced};
 use super::{
     ButtonIcon, FrameParts, LabelFont, ListRow, Mark, OwnTrigger, Part, PartBounds, PartFrame,
     RingHomes, ScrollBars, ThemeSource, at_opacity, colour_at, focus_seen, item_opacity,
-    item_picture_opacity, keys, shadows,
+    item_picture_opacity, keys, length, list_row, shadows,
 };
 use crate::{Mapped, Unmapped};
 
+mod check;
 mod icon;
 
 /// The value a delegate's item holds.
@@ -1519,10 +1520,11 @@ impl DropRow {
             on(self.selected, WidgetState::SELECTED) | on(self.disabled, WidgetState::DISABLED)
         };
         let Some(r) = r.filter(|r| item_stated(r)) else {
-            let check = check_mark(r, self.checked);
-            // An icon the theme states for the drop-down is the content's;
-            // else it is the list row's own.
-            let (own, lists) = match r.filter(|r| icon::stated(r)) {
+            let placed = r.and_then(|r| r.combo_box.item_check_place);
+            // An icon the theme states for the drop-down, and one beside a
+            // mark it places, is the content's; else it is the list row's
+            // own.
+            let (own, lists) = match r.filter(|r| placed.is_some() || icon::stated(r)) {
                 Some(r) => {
                     let label = |s| r.list.item_label(ListQuery::new(s));
                     let highlight = |s| r.list.highlight(ListQuery::new(s));
@@ -1556,6 +1558,50 @@ impl DropRow {
                 !part.stated.contains(PartStated::CORNERS)
             });
             let radius = f32::from(cx.theme().radius) - LIST_INSET;
+            let content = beside(
+                own,
+                div()
+                    .min_w_0()
+                    .when(self.swatch, |c| c.flex_1())
+                    .truncate()
+                    .child(self.content),
+                cx,
+            );
+            let content = match r.zip(placed) {
+                Some((r, place)) => {
+                    let mark = self.checked.then(|| {
+                        let label = |s| r.list.item_label(ListQuery::new(s));
+                        let highlight = |s| r.list.highlight(ListQuery::new(s));
+                        let panel = super::dim::ground_of(r, [panel_part(r).0]);
+                        let dim = Dim::of(r).on(state, panel, highlight);
+                        check::mark(r, state, (dim, item_opacity(r, state, label)), label)
+                    });
+                    let padding = match row_padding(r, self.swatch, self.first) {
+                        Some(p) => [p.top, p.right, p.bottom, p.left],
+                        None => {
+                            let [top, _, bottom, _] =
+                                crate::padding_of(&r.list.row(WidgetState::NONE));
+                            let own = list_row::PADDING_Y.to_pixels(window.rem_size());
+                            let over = |v: Option<f32>, own: Pixels| v.unwrap_or(f32::from(own));
+                            [
+                                over(top, own),
+                                over(right, side),
+                                over(bottom, own),
+                                over(left, side),
+                            ]
+                        }
+                    };
+                    check::row(content, mark, place, padding, cx)
+                }
+                None => div()
+                    .flex()
+                    .w_full()
+                    .min_w_0()
+                    .items_center()
+                    .justify_between()
+                    .child(content)
+                    .child(check_mark(r, self.checked)),
+            };
             return ListRow::new(self.id)
                 .selected(self.selected)
                 .disabled(self.disabled)
@@ -1572,24 +1618,7 @@ impl DropRow {
                     },
                 )
                 .when_some(lists, |row, icon| row.icon(icon))
-                .child(
-                    div()
-                        .flex()
-                        .w_full()
-                        .min_w_0()
-                        .items_center()
-                        .justify_between()
-                        .child(beside(
-                            own,
-                            div()
-                                .min_w_0()
-                                .when(self.swatch, |c| c.flex_1())
-                                .truncate()
-                                .child(self.content),
-                            cx,
-                        ))
-                        .child(check),
-                )
+                .child(content)
                 .into_any_element();
         };
         let Ok(frame) = PartFrame::new(&r.combo_box.item(state), "combo_box.item") else {
@@ -1621,7 +1650,9 @@ impl DropRow {
             line: line.map_or_else(|| window.line_height(), px),
         };
         let icon = self.icon.map(|i| icon::element(i, r, place, window, cx));
-        let check = (self.multiple || r.combo_box.interaction.is_none()).then(|| {
+        let placed = r.combo_box.item_check_place;
+        let marked = self.multiple || r.combo_box.interaction.is_none();
+        let check = (marked && placed.is_none()).then(|| {
             at_opacity(div(), opacity)
                 .flex_none()
                 .child(check_mark(Some(r), self.checked))
@@ -1629,6 +1660,27 @@ impl DropRow {
         let label = match font {
             Some(font) => at_opacity(font.text(), opacity),
             None => at_opacity(div(), opacity),
+        };
+        let content = beside(
+            icon,
+            label
+                .min_w_0()
+                .when(self.swatch, |l| l.flex_1())
+                .truncate()
+                .child(self.content),
+            cx,
+        );
+        let content = match placed {
+            Some(place) => {
+                let dim = row_dim(r, state, self.swatch);
+                let mark = (self.checked).then(|| check::mark(r, state, (dim, opacity), label_at));
+                let padding = match row_padding(r, self.swatch, self.first) {
+                    Some(p) => [p.top, p.right, p.bottom, p.left],
+                    None => [0.0; 4],
+                };
+                check::row(content, mark, place, padding, cx)
+            }
+            None => content,
         };
         let row = frame
             .w_full()
@@ -1643,15 +1695,7 @@ impl DropRow {
                     .pl(px(p.left))
             })
             .text_color(colour)
-            .child(beside(
-                icon,
-                label
-                    .min_w_0()
-                    .when(self.swatch, |l| l.flex_1())
-                    .truncate()
-                    .child(self.content),
-                cx,
-            ))
+            .child(content)
             .children(check);
         let selector = self.id.to_string();
         div()
@@ -1790,14 +1834,20 @@ pub(super) fn match_ranges(text: &str, query: &str) -> Vec<std::ops::Range<usize
 ///   below), as wide as the trigger less the list's side margins; the list
 ///   inside it at the part's padding from the line's inner edge (component's
 ///   4 on a side it leaves unstated), at most
-///   `combo_box.max_rows` rows high before it scrolls (component's 20 rem
-///   where unstated), with the theme's scroll bar.
+///   `combo_box.max_rows` rows high and the whole panel at most
+///   `combo_box.list(NONE).max_size[1]` before it scrolls, the lower of the
+///   two (component's 20 rem where both are unstated), with the theme's
+///   scroll bar; a search field stands above the rows and is counted in
+///   neither.
 /// * **Rows:** `combo_box.item` and `combo_box.item_label` where the theme
 ///   states the item (K132: the pointer moves the current row, a single
 ///   choice shows no check), else the list's own [`ListRow`], as
 ///   `combo_box.item`'s contract says, with component's `Select`'s rows'
 ///   padding on each side `list.row` leaves unstated; a
-///   chosen row of a multiple choice is marked by `marks.check`.
+///   chosen row of a multiple choice is marked by `marks.check`. Where the
+///   theme states `combo_box.item_check_place` every chosen row, a single
+///   choice's too, has the mark there, as `combo_box.item_check` states it
+///   in the row's states; not a colour's row whose swatch is stated.
 /// * **Keys:** as `QComboBox` (K185), closed: Down, Page Down, Up, Page Up,
 ///   Home, End and a letter choose without opening, Space, Alt+Down and F4
 ///   open, Enter and Return are left to the window; open: Up, Down, Home and
@@ -3390,7 +3440,17 @@ fn panel<D: SearchableListDelegate>(
         None => r.combo_box.max_rows.filter(|_| item_stated(r)),
     };
     let rows = list.read(cx).delegate();
-    let height = theme.and_then(|r| rows_height(r, rows, max_rows(r)?, rem, cx));
+    let counted = theme.and_then(|r| rows_height(r, rows, max_rows(r)?, rem, cx));
+    // The panel's greatest height holds its padding and its line too.
+    let most = theme.and_then(|r| {
+        let most = length(r.combo_box.list(WidgetState::NONE).max_size[1]?)?;
+        let [above, _, under, _] = inset;
+        Some((f32::from(most) - above - under).max(0.0))
+    });
+    let height = match (counted, most) {
+        (Some(counted), Some(most)) => Some(counted.min(most)),
+        (counted, most) => counted.or(most),
+    };
     let max_h: gpui::Length = match height {
         Some(height) => px(height).into(),
         // component's greatest height (searchable_list/state.rs,

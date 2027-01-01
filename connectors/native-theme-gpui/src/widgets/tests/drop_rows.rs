@@ -16,6 +16,8 @@ use super::disabled_icons::{ink, inked_in};
 use super::*;
 use crate::widgets::{DropDown, DropDownState, drop_down_rows_unmapped};
 
+mod marks;
+
 const MAGENTA: Color = Color::rgb(1.0, 0.0, 1.0);
 
 /// An item whose title's box the tests find by its name, under every theme.
