@@ -370,7 +370,8 @@ fn fade_cells(visuals: &mut egui::Visuals, ground: egui::Color32, alpha: f32, ow
         let fill = ground.blend(cell.bg_fill);
         let on_fill =
             |colour: &mut egui::Color32| *colour = over(ground, (fill, own.fill), *colour, alpha);
-        if !own.fill {
+        // a box of no fill shows what lies under it, whatever the caller says that is
+        if !own.fill && cell.bg_fill != egui::Color32::TRANSPARENT {
             cell.bg_fill = fade(fill);
         }
         if !own.line {

@@ -881,7 +881,8 @@ fn a_radio_styled_unlike_the_check_box_is_drawn_as_stated() -> TestResult {
 }
 
 /// `radio.disabled_opacity` is the fade of a disabled radio as one widget over its backdrop:
-/// its circle, in the stated disabled fill, is faded over the backdrop by the stated opacity.
+/// its circle, in the fill stated for every state, is faded over the backdrop by the stated
+/// opacity. A fill stated for `DISABLED` alone is final and takes no fade (`fade::own_disabled`).
 #[test]
 fn a_disabled_radio_is_faded_by_its_stated_opacity() -> TestResult {
     let ground = egui::Color32::from_rgb(0, 0, 0);
@@ -889,7 +890,7 @@ fn a_disabled_radio_is_faded_by_its_stated_opacity() -> TestResult {
     let circle = |opacity: &str| -> Result<egui::Color32, Box<dyn std::error::Error>> {
         let patch = format!(
             "[widgets.radio]\ndisabled_opacity = {opacity}\n\n\
-             [[widgets.radio.rules]]\nstates = [\"disabled\"]\nindicator.fill = \"#00ff00\"\n"
+             [[widgets.radio.rules]]\nstates = []\nindicator.fill = \"#00ff00\"\n"
         );
         let ctx = patched_installed(Preset::KdeBreeze, &patch)?;
         let add = |ui: &mut egui::Ui| {
