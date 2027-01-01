@@ -117,12 +117,13 @@ fn a_button_s_and_a_check_box_s_colours_change_in_200_ms() {
 
 /// The caret is int(line height x 0.04 + 1) wide, 1 on a line of 18 and 2 on one of 27, the text
 /// scale in the line (measured/gnome.md R12; GN-34, GN-74); a width of its own per font size would
-/// not follow the scale. It fades 300 ms of each 600, and typing leaves it alone.
+/// not follow the scale. At 1.4 the line of 24.85 is 25 in GTK, which the caret is 2 wide on: taken
+/// unrounded it was 1. It fades 300 ms of each 600, and typing leaves it alone.
 #[test]
 fn the_caret_is_1_wide_on_a_line_of_18_and_2_on_one_of_27() {
     assert_eq!(caret_width(18.0), 1.0);
     assert_eq!(caret_width(27.0), 2.0);
-    for (scale, width) in [(1.0, 1.0), (1.5, 2.0)] {
+    for (scale, width) in [(1.0, 1.0), (1.4, 2.0), (1.5, 2.0)] {
         let theme = at(&ThemeContext::light().with_text_scale(scale));
         assert_eq!(theme.caret.width, Some(width), "{scale}");
     }

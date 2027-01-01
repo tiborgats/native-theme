@@ -2941,9 +2941,12 @@ fn right_line(width: f32, color: Color) -> PartProp {
     ))
 }
 
-/// The width of the caret on a line `line_height` high.
+/// The width of the caret on a line `line_height` high, which GTK rounds up
+/// to whole pixels before it takes its part.
+// gnome-rows.md GN-34 (measured): the lines of Adwaita Sans 11 pt are 18 at text scale 1 and 27 at
+// 1.5, where LINE_HEIGHT gives 17.75 and 26.6
 fn caret_width(line_height: f32) -> f32 {
-    (line_height * CARET_ASPECT_RATIO + 1.0).floor()
+    (line_height.ceil() * CARET_ASPECT_RATIO + 1.0).floor()
 }
 
 /// The focus ring at `offset`, in the ring's colour (`colors.focus_ring`),
