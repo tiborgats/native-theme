@@ -799,7 +799,7 @@ pub fn reader_cases() -> crate::Result<Vec<(String, crate::preset::Theme)>> {
 mod tests {
     use super::*;
 
-    /// The test data's own count: GNOME's 24 cases (on Linux with `portal`), Windows' 16 and macOS' 19,
+    /// The test data's own count: GNOME's 24 cases (on Linux with `portal`), Windows' 19 and macOS' 19,
     /// as the presets' snapshot tests count them.
     #[cfg(feature = "serde")]
     #[test]
@@ -810,7 +810,7 @@ mod tests {
         } else {
             0
         };
-        assert_eq!(cases.len(), gnome + 16 + 19);
+        assert_eq!(cases.len(), gnome + 19 + 19);
         let mut names = std::collections::BTreeSet::new();
         for (name, theme) in &cases {
             assert!(names.insert(name.clone()), "two cases named {name}");
