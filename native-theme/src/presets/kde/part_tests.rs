@@ -122,14 +122,20 @@ fn a_scroll_button_is_square_and_a_slider_s_handle_round() {
     }
 }
 
-/// The focus ring comes at once (kde-more.md K51), the title stands in the middle of its bar
+/// The focus ring comes and goes at once (kde-more.md K51), a popover opens at its full size
+/// (K60), the title stands in the middle of its bar
 /// (K915, K1051), a message's text starts after its icon (K331) and a combo box's row has icons of
 /// 16 (K1282). Without them a toolkit's own time, place and size held.
 #[test]
 fn the_ring_the_title_the_message_and_the_row_s_icon_are_kde_s() {
     for theme in both_schemes() {
-        let ring = theme.focus_ring.transition;
-        assert_eq!(ring.map(|t| (t.duration_ms, t.delay_ms)), Some((0, 0)));
+        for ring in [
+            theme.focus_ring.transition,
+            theme.focus_ring.exit_transition,
+        ] {
+            assert_eq!(ring.map(|t| (t.duration_ms, t.delay_ms)), Some((0, 0)));
+        }
+        assert_eq!(theme.popover.entrance_scale, Some(1.0));
         assert_eq!(theme.window.title_place, Some(TitleAlign::Center));
         assert_eq!(theme.message.label_align, Some(TitleAlign::Start));
         assert_eq!(theme.combo_box.item_icon(NONE).size, 16.0);

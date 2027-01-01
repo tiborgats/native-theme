@@ -1573,79 +1573,102 @@ fn monterey_s_checked_toolbar_button_keeps_its_greys_under_a_custom_accent() -> 
     Ok(())
 }
 
-/// The overlay knob states no fill at rest (no source states one) and the
-/// measured one hovered and pressed; the legacy knob its measured rest fill,
-/// hovered and pressed its active one, and the track each style's (os-probe
-/// run 45252258079, `*.scroller_knob_*`), each as wide as its style's
-/// (macos.md 22 to 24).
+/// The theme of `preset` for `ctx` with the scrollers of one style.
+fn with_scrollers(preset: Preset, ctx: &ThemeContext, overlay: bool) -> ResolvedTheme {
+    let system = SystemOverrides {
+        overlay_scrollbars: Some(overlay),
+        ..SystemOverrides::default()
+    };
+    Theme::preset(preset)
+        .with_system_overrides(system)
+        .resolve(ctx)
+}
+
+/// The overlay knob has one colour in every state, its groove shows only
+/// under the pointer; the legacy knob has its rest fill and, hovered and
+/// pressed, its active one, over its own groove (measured/macos-rows.md
+/// MAC-CTL-10.1, MAC-60.45 to MAC-60.47), each as wide as its style's
+/// (macos.md 22 to 24). The knob's colour as the capture shows it has the
+/// groove in it: stated so, the groove would show twice; and with no fill at
+/// rest a toolkit's own grey scrolled by.
 #[test]
 fn the_scroll_handle_follows_the_scroller_s_style() {
-    for (preset, scheme, [overlay_active, rest, active, track], [idle, wide, legacy]) in [
+    for (preset, scheme, [overlay_knob, widened, rest, active, track], [idle, wide, legacy]) in [
         (
             Preset::MacosMonterey,
             Scheme::Light,
-            [0x6a6a_6adf_u32, 0xc2c2_c2ff, 0x7d7d_7dff, 0xfafa_faff],
+            [
+                0x0000_0080_u32,
+                0xfafa_fabf,
+                0xc2c2_c2ff,
+                0x7d7d_7dff,
+                0xfafa_faff,
+            ],
             [7.0_f32, 11.0, 8.0],
         ),
         (
             Preset::MacosMonterey,
             Scheme::Dark,
-            [0xf8f8_f893, 0xf7f7_f75a, 0xfbfb_fb89, 0xc9c9_c913],
+            [
+                0xffff_ff80,
+                0xc9c9_c926,
+                0xffff_ff4d,
+                0xffff_ff80,
+                0xc9c9_c913,
+            ],
             [7.0, 11.0, 8.0],
         ),
         (
             Preset::MacosTahoe,
             Scheme::Light,
-            [0x0000_0085, 0x0000_0085, 0x0000_0085, 0x0000_000c],
+            [
+                0x0000_007f,
+                0x0000_000c,
+                0x0000_007f,
+                0x0000_007f,
+                0x0000_000c,
+            ],
             [6.0, 11.0, 11.0],
         ),
         (
             Preset::MacosTahoe,
             Scheme::Dark,
-            [0xffff_ff91, 0xffff_ff91, 0xffff_ff91, 0xffff_ff0c],
+            [
+                0xffff_ff8c,
+                0xffff_ff0c,
+                0xffff_ff8c,
+                0xffff_ff8c,
+                0xffff_ff0c,
+            ],
             [6.0, 11.0, 11.0],
         ),
     ] {
         let ctx = ThemeContext::default().with_scheme(scheme);
-        for (overlay, rest, active, track, widths) in [
-            (true, None, srgb8(overlay_active), srgb8(0), [idle, wide]),
-            (
-                false,
-                Some(srgb8(rest)),
-                srgb8(active),
-                srgb8(track),
-                [legacy; 2],
-            ),
+        for (overlay, knobs, tracks, widths) in [
+            (true, [overlay_knob; 2], [0, widened], [idle, wide]),
+            (false, [rest, active], [track; 2], [legacy; 2]),
         ] {
-            let system = SystemOverrides {
-                overlay_scrollbars: Some(overlay),
-                ..SystemOverrides::default()
-            };
-            let theme = Theme::preset(preset)
-                .with_system_overrides(system)
-                .resolve(&ctx);
-            assert_eq!(
-                solid(&theme.scrollbar.track(WidgetState::NONE).fill),
-                Some(track),
-                "{preset:?} {scheme:?} overlay {overlay}"
-            );
-            let at_rest = theme.scrollbar.thumb(WidgetState::NONE);
-            assert_eq!(
-                rest,
-                at_rest
-                    .stated
-                    .contains(PartStated::FILL)
-                    .then(|| solid(&at_rest.fill))
-                    .flatten(),
-                "{preset:?} {scheme:?} overlay {overlay}"
-            );
-            for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+            let theme = with_scrollers(preset, &ctx, overlay);
+            for (state, at) in [
+                (WidgetState::NONE, 0),
+                (WidgetState::HOVER, 1),
+                (WidgetState::PRESSED, 1),
+            ] {
                 assert_eq!(
-                    solid(&theme.scrollbar.thumb(state).fill),
-                    Some(active),
+                    (
+                        solid(&theme.scrollbar.thumb(state).fill),
+                        solid(&theme.scrollbar.track(state).fill)
+                    ),
+                    (Some(srgb8(knobs[at])), Some(srgb8(tracks[at]))),
                     "{preset:?} {scheme:?} overlay {overlay} {state:?}"
                 );
             }
+            // the pointer on the groove beside the knob
+            assert_eq!(
+                solid(&theme.scrollbar.track(WidgetState::HOVER_WITHIN).fill),
+                Some(srgb8(tracks[1])),
+                "{preset:?} {scheme:?} overlay {overlay}"
+            );
             for (state, width) in [
                 (WidgetState::NONE, widths[0]),
                 (WidgetState::HOVER, widths[1]),
@@ -1664,6 +1687,227 @@ fn the_scroll_handle_follows_the_scroller_s_style() {
                         "{preset:?} {scheme:?} overlay {overlay} {state:?} {orientation:?}"
                     );
                 }
+            }
+        }
+    }
+}
+
+/// The knob's two ends are round, its line lies outside it and it stands
+/// nearer to its view's edge than to the content on macOS 15, 3 from that edge
+/// on 26 (MAC-60.45, MAC-60.46, MAC-CTL-10.1): unstated, a toolkit's own
+/// corners and the middle of the groove would stand; as a stroke, the line
+/// would take its pixel from the knob. From right to left the bar stands at
+/// the left, so the margin does.
+#[test]
+fn the_scroll_handle_is_a_pill_at_its_distance_from_the_edge() {
+    for (preset, scheme) in every_scheme() {
+        let monterey = preset == Preset::MacosMonterey;
+        let light = scheme == Scheme::Light;
+        for (overlay, direction) in [
+            (true, Direction::Ltr),
+            (true, Direction::Rtl),
+            (false, Direction::Ltr),
+            (false, Direction::Rtl),
+        ] {
+            let ctx = ThemeContext::default()
+                .with_scheme(scheme)
+                .with_direction(direction);
+            let bar = with_scrollers(preset, &ctx, overlay).scrollbar;
+            let name = format!("{preset:?} {scheme:?} overlay {overlay} {direction:?}");
+            let margin = if monterey && overlay { 2.0 } else { 3.0 };
+            let line = match (monterey, overlay, light) {
+                (false, _, _) | (true, false, true) => None,
+                (true, true, true) => Some(srgb8(0xffff_ff25)),
+                (true, _, false) => Some(srgb8(0x0000_002e)),
+            };
+            for state in [
+                WidgetState::NONE,
+                WidgetState::HOVER,
+                WidgetState::PRESSED | WidgetState::HOVER_WITHIN,
+            ] {
+                let upright = bar.thumb(StyleQuery::from(state).orientation(Orientation::Vertical));
+                let flat = bar.thumb(StyleQuery::from(state).orientation(Orientation::Horizontal));
+                let (side, stated_side) = match direction {
+                    Direction::Ltr => (Edges::new(0.0, margin, 0.0, 0.0), PartStated::MARGIN_RIGHT),
+                    Direction::Rtl => (Edges::new(0.0, 0.0, 0.0, margin), PartStated::MARGIN_LEFT),
+                };
+                assert_eq!(upright.margin, side, "{name} {state:?}");
+                assert_eq!(flat.margin, Edges::new(0.0, 0.0, margin, 0.0), "{name}");
+                assert_eq!(upright.corners, Corners::pill(), "{name}");
+                assert_eq!(upright.stroke, Stroke::None, "{name}");
+                assert!(
+                    upright
+                        .stated
+                        .contains(stated_side | PartStated::CORNERS | PartStated::STROKE),
+                    "{name} {state:?}"
+                );
+                assert!(flat.stated.contains(PartStated::MARGIN_BOTTOM), "{name}");
+                assert!(
+                    !upright.stated.contains(PartStated::MARGIN_BOTTOM),
+                    "{name}"
+                );
+                // macOS 15's overlay knob was not read on its own at rest
+                let read = !(monterey && overlay && state == WidgetState::NONE);
+                assert_eq!(upright.stated.contains(PartStated::SHADOWS), read, "{name}");
+                let drawn = upright.shadows.as_deref().map(|layers| {
+                    layers
+                        .iter()
+                        .map(|layer| (layer.color, layer.spread, layer.blur))
+                        .collect::<Vec<_>>()
+                });
+                let want = line.filter(|_| read).map(|color| vec![(color, 1.0, 0.0)]);
+                assert_eq!(drawn, want, "{name} {state:?}");
+            }
+        }
+    }
+}
+
+/// macOS 15's groove has square ends and a line of one pixel on either side,
+/// the one towards the content the stronger; an overlay one's show with the
+/// groove. On 26 and 27 the groove is 11 wide with round ends, each 3 from its
+/// end of the view, and has no line (TEXT-1.2, MAC-60.47, MAC-60.52):
+/// unstated, each toolkit rounds its own way and the groove fills its strip.
+#[test]
+fn the_scroll_groove_has_its_lines_and_ends() {
+    let on = |state: WidgetState, orientation| -> StyleQuery {
+        StyleQuery::new(state).orientation(orientation)
+    };
+    for (preset, scheme) in every_scheme() {
+        let monterey = preset == Preset::MacosMonterey;
+        let (legacy, overlaid) = match scheme {
+            Scheme::Light => ([0xe8e8_e8ff, 0xeded_edff], [0xd9d9_d9c7, 0xf3f3_f3c0]),
+            Scheme::Dark => ([0xdbdb_db2b, 0xc5c5_c516], [0xe6e6_e633, 0xc9c9_c926]),
+        };
+        for (overlay, state, lines) in [
+            (false, WidgetState::NONE, legacy),
+            (false, WidgetState::HOVER, legacy),
+            (true, WidgetState::HOVER, overlaid),
+            (true, WidgetState::PRESSED, overlaid),
+        ] {
+            for direction in [Direction::Ltr, Direction::Rtl] {
+                let ctx = ThemeContext::default()
+                    .with_scheme(scheme)
+                    .with_direction(direction);
+                let bar = with_scrollers(preset, &ctx, overlay).scrollbar;
+                let name = format!("{preset:?} {scheme:?} overlay {overlay} {state:?}");
+                let track = bar.track(on(state, Orientation::Vertical));
+                let flat = bar.track(on(state, Orientation::Horizontal));
+                if !monterey {
+                    assert_eq!(track.stroke, Stroke::None, "{name}");
+                    assert!(flat.stated.contains(PartStated::STROKE), "{name}");
+                    assert_eq!(track.corners, Corners::pill(), "{name}");
+                    assert_eq!(bar.track_painted_width, Some(11.0), "{name}");
+                    assert_eq!(track.margin, Edges::symmetric(3.0, 0.0), "{name}");
+                    assert_eq!(flat.margin, Edges::symmetric(0.0, 3.0), "{name}");
+                    let ends = PartStated::MARGIN_TOP | PartStated::MARGIN_BOTTOM;
+                    assert!(track.stated.contains(ends), "{name}");
+                    assert!(!track.stated.contains(PartStated::MARGIN_RIGHT), "{name}");
+                    continue;
+                }
+                // it reaches the ends of its view (MAC-60.51)
+                assert!(!track.stated.contains(PartStated::MARGIN_TOP), "{name}");
+                assert_eq!(track.corners, Corners::uniform(0.0), "{name}");
+                assert!(track.stated.contains(PartStated::CORNERS), "{name}");
+                assert_eq!(bar.track_painted_width, None, "{name}");
+                // a flat bar's were not read
+                assert!(!flat.stated.contains(PartStated::STROKE), "{name}");
+                let side = |color| StrokeSide {
+                    width: 1.0,
+                    paint: Paint::Solid(srgb8(color)),
+                };
+                let [content, edge] = lines.map(side);
+                let (right, left) = match direction {
+                    Direction::Ltr => (edge, content),
+                    Direction::Rtl => (content, edge),
+                };
+                let none = StrokeSide::default();
+                let want = Stroke::sides(none.clone(), right, none, left, StrokeAlign::Outside);
+                assert_eq!(track.stroke, want, "{name} {direction:?}");
+            }
+        }
+        let at_rest = with_scrollers(preset, &ThemeContext::default().with_scheme(scheme), true)
+            .scrollbar
+            .track(WidgetState::NONE);
+        assert!(at_rest.stated.contains(PartStated::STROKE), "{preset:?}");
+        assert_eq!(at_rest.stroke, Stroke::None, "{preset:?}");
+    }
+}
+
+/// Under Increase Contrast macOS 15's legacy groove has lines of its own
+/// (TEXTC-1.6), and 26's knob is again its own colour without the groove's
+/// (MAC-CTC-4.4): the normal level's lines would be paler than the platform's.
+#[test]
+fn increased_contrast_has_its_own_scroll_groove_lines() {
+    for (preset, scheme, knob, lines) in [
+        (
+            Preset::MacosMonterey,
+            Scheme::Light,
+            0x9090_90ff_u32,
+            Some([0xc8c8_c8ff_u32, 0xc8c8_c8ff]),
+        ),
+        (
+            Preset::MacosMonterey,
+            Scheme::Dark,
+            0xc8c8_c8ff,
+            Some([0x5454_54ff, 0x4d4d_4dff]),
+        ),
+        (Preset::MacosTahoe, Scheme::Light, 0x0000_00c1, None),
+        (Preset::MacosTahoe, Scheme::Dark, 0xffff_ffb3, None),
+    ] {
+        let ctx = ThemeContext::default()
+            .with_scheme(scheme)
+            .with_contrast(Contrast::Increased);
+        let bar = with_scrollers(preset, &ctx, false).scrollbar;
+        let upright: StyleQuery =
+            StyleQuery::new(WidgetState::NONE).orientation(Orientation::Vertical);
+        let thumb = bar.thumb(upright);
+        assert_eq!(
+            solid(&thumb.fill),
+            Some(srgb8(knob)),
+            "{preset:?} {scheme:?}"
+        );
+        let drawn = match bar.track(upright).stroke {
+            Stroke::Complex(sides) => solid(&sides.left.paint).zip(solid(&sides.right.paint)),
+            _ => None,
+        };
+        let want = lines.map(|[content, edge]| (srgb8(content), srgb8(edge)));
+        assert_eq!(drawn, want, "{preset:?} {scheme:?}");
+        // the line round the knob, in dark on macOS 15 (MAC-60.56)
+        let round = thumb
+            .shadows
+            .as_deref()
+            .and_then(|layers| layers.first().map(|layer| layer.color));
+        let want =
+            (preset == Preset::MacosMonterey && scheme == Scheme::Dark).then(|| srgb8(0x0000_001a));
+        assert_eq!(round, want, "{preset:?} {scheme:?}");
+    }
+}
+
+/// Under Increase Contrast the overlay bar of macOS 26 and 27 is drawn with
+/// the pointer on it as the legacy one is, its groove and its knob stronger
+/// than at the normal level (MAC-60.56): at that level's alphas the bar
+/// would stay pale.
+#[test]
+fn increased_contrast_strengthens_both_scroll_bars() {
+    for (preset, scheme) in every_scheme() {
+        if preset == Preset::MacosMonterey {
+            continue;
+        }
+        let (knob, groove) = match scheme {
+            Scheme::Light => (0x0000_00c1, 0x0000_0026),
+            Scheme::Dark => (0xffff_ffb3, 0xffff_ff26),
+        };
+        let ctx = ThemeContext::default()
+            .with_scheme(scheme)
+            .with_contrast(Contrast::Increased);
+        for overlay in [false, true] {
+            let bar = with_scrollers(preset, &ctx, overlay).scrollbar;
+            for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+                assert_eq!(
+                    (solid(&bar.thumb(state).fill), solid(&bar.track(state).fill)),
+                    (Some(srgb8(knob)), Some(srgb8(groove))),
+                    "{preset:?} {scheme:?} overlay {overlay} {state:?}"
+                );
             }
         }
     }
@@ -1957,9 +2201,11 @@ fn the_system_s_title_colour_gives_way_to_a_palette() {
 
 /// Right to left moves the pop-up button's padding from its left to its
 /// right side, and, as the title bar follows the whole context's direction,
-/// the margin of its buttons likewise; it changes nothing else.
+/// the margin of its buttons likewise; the scroll bar's sides have tests of
+/// their own ([`the_scroll_handle_is_a_pill_at_its_distance_from_the_edge`],
+/// [`the_scroll_groove_has_its_lines_and_ends`]). It changes nothing else.
 #[test]
-fn right_to_left_mirrors_the_pop_up_button_s_and_the_title_bar_s_sides_alone() {
+fn right_to_left_mirrors_the_pop_up_button_s_the_title_bar_s_and_the_scroll_bar_s_sides_alone() {
     for preset in PRESETS {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let theme = Theme::preset(preset);
@@ -1996,6 +2242,8 @@ fn right_to_left_mirrors_the_pop_up_button_s_and_the_title_bar_s_sides_alone() {
             same.context = ltr.context.clone();
             same.combo_box = ltr.combo_box.clone();
             same.window = ltr.window.clone();
+            same.scrollbar.thumb = ltr.scrollbar.thumb.clone();
+            same.scrollbar.track = ltr.scrollbar.track.clone();
             assert_eq!(same, ltr, "{preset:?}");
         }
     }
@@ -2092,12 +2340,14 @@ fn an_alert_s_buttons_and_texts_stand_as_measured() {
         assert_eq!(dialog.button_row_most, Some(2));
         assert_eq!(dialog.button_stack_gap, Some(6.0));
         assert_eq!(dialog.button.min_size, [None, Some(28.0)]);
-        // 26's large push button is a capsule (MAC-RDS-2.1); 15's corners were read low (2.5)
-        if preset == Preset::MacosMonterey {
-            assert!(!dialog.button.stated.contains(PartStated::CORNERS));
-        } else {
-            assert_eq!(dialog.button.corners, Corners::uniform(14.0));
-        }
+        // 26's large push button is a capsule (MAC-RDS-2.1); 15's alert button's corners are
+        // rounder than its push button's (MAC-60.49)
+        let corners = match preset {
+            Preset::MacosMonterey => 5.8,
+            _ => 14.0,
+        };
+        assert!(dialog.button.stated.contains(PartStated::CORNERS));
+        assert_eq!(dialog.button.corners, Corners::uniform(corners));
         let align = if preset == Preset::MacosTahoe {
             DialogTextAlign::StartWithBody
         } else {
@@ -2153,36 +2403,217 @@ fn the_pointer_on_the_bar_shows_the_overlay_knob() {
     }
 }
 
-/// The sheet fades in, on macOS 26 growing too (measured/macos.md R5); under
-/// Reduce Motion it comes in one frame (macos.md E49), and
-/// `MotionPreference::None` sets `DialogEntranceStyle::None` as well. The
-/// presets state no motion token.
+/// The focus ring comes in 230 ms on easeIn and is gone in one frame, under
+/// Reduce Motion too, on a control's part and on a text field alike
+/// (MAC-60.41, MAC-16.1, RUNA-3.4). With one transition for both the ring
+/// would fade out, which AppKit's never does.
+#[test]
+fn the_focus_ring_comes_slowly_and_goes_at_once() -> TestResult {
+    for preset in PRESETS {
+        for (motion, length) in [
+            (MotionPreference::Full, 230),
+            (MotionPreference::Reduced, 230),
+            (MotionPreference::None, 0),
+        ] {
+            let theme = Theme::preset(preset).resolve(&ThemeContext::light().with_motion(motion));
+            let name = format!("{preset:?} {motion:?}");
+            let field = theme.input.field(WidgetState::NONE).focus;
+            let switch = theme.switch.track(WidgetState::NONE).focus;
+            for ring in [
+                &theme.focus_ring,
+                field.as_deref().ok_or("no field ring")?,
+                switch.as_deref().ok_or("no switch ring")?,
+            ] {
+                let comes = Transition {
+                    duration_ms: length,
+                    delay_ms: 0,
+                    timing: Timing::CubicBezier(0.42, 0.0, 1.0, 1.0),
+                };
+                assert_eq!(ring.transition, Some(comes), "{name}");
+                let goes = ring.exit_transition.map(|goes| goes.duration_ms);
+                assert_eq!(goes, Some(0), "{name}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A popover grows out of its arrow's tip and shrinks back into it; under
+/// Reduce Motion it keeps its size (RUNA-2.3, RUNA-2.4, MAC-60.34,
+/// MAC-60.35). Without the scale it only fades.
+#[test]
+fn the_popover_grows_from_its_arrow_s_tip() {
+    for preset in PRESETS {
+        for (motion, scale) in [
+            (MotionPreference::Full, 0.0),
+            (MotionPreference::Reduced, 1.0),
+        ] {
+            let theme = Theme::preset(preset).resolve(&ThemeContext::light().with_motion(motion));
+            assert_eq!(
+                theme.popover.entrance_scale,
+                Some(scale),
+                "{preset:?} {motion:?}"
+            );
+        }
+    }
+}
+
+/// The sheet grows from 0.9 of its size in its own place and shrinks as it
+/// fades out, on macOS 15 too; its fade in is over before its growth
+/// (MAC-60.36 to MAC-60.38), with one time for both it would lag; under
+/// Reduce Motion it comes and goes in one frame (macos.md E49), and
+/// `MotionPreference::None` sets `DialogEntranceStyle::None` as well: a
+/// transition left at its length there would hold the sheet back. The presets
+/// state no motion token.
 #[test]
 fn the_dialog_enters_as_its_generation_s_and_at_once_under_less_motion() {
     for preset in PRESETS {
-        let resolve = |motion: MotionPreference| {
-            Theme::preset(preset).resolve(&ThemeContext::light().with_motion(motion))
-        };
-        let full = match preset {
-            Preset::MacosMonterey => DialogEntranceStyle::Fade,
-            _ => DialogEntranceStyle::ScaleFade,
-        };
-        for (motion, entrance) in [
-            (MotionPreference::Full, full),
-            (MotionPreference::Reduced, DialogEntranceStyle::None),
-            (MotionPreference::None, DialogEntranceStyle::None),
+        for (motion, entrance, want) in [
+            (
+                MotionPreference::Full,
+                DialogEntranceStyle::ScaleFade,
+                [183, 133, 260],
+            ),
+            (MotionPreference::Reduced, DialogEntranceStyle::None, [0; 3]),
+            (MotionPreference::None, DialogEntranceStyle::None, [0; 3]),
         ] {
-            let theme = resolve(motion);
-            assert_eq!(
-                theme.dialog.entrance,
-                Some(entrance),
-                "{preset:?} {motion:?}"
-            );
+            let theme = Theme::preset(preset).resolve(&ThemeContext::light().with_motion(motion));
+            let dialog = &theme.dialog;
+            let name = format!("{preset:?} {motion:?}");
+            assert_eq!(dialog.entrance, Some(entrance), "{name}");
+            assert_eq!(dialog.entrance_scale, Some(0.9), "{name}");
+            assert_eq!(dialog.entrance_distance, Some(0.0), "{name}");
+            let lengths = [
+                dialog.entrance_transition,
+                dialog.entrance_fade_transition,
+                dialog.exit_transition,
+            ]
+            .map(|change| change.map(|change| change.duration_ms));
+            assert_eq!(lengths, want.map(Some), "{name}");
             assert_eq!(theme.motion_tokens, MotionTokens::default());
         }
-        let grows_from = resolve(MotionPreference::Full).dialog.entrance_scale;
-        let measured = (preset != Preset::MacosMonterey).then_some(0.84);
-        assert_eq!(grows_from, measured, "{preset:?}");
+    }
+}
+
+/// The menus close and the switch moves as on the full setting under Reduce
+/// Motion, where a popover stops zooming: on macOS 15 it fades, from 26 on it
+/// is there and gone at once (MAC-60.32, MAC-60.34, MAC-60.35, MAC-60.39,
+/// MAC-60.40, MAC-60.55). Unstated, a connector draws its toolkit's own, which
+/// shortens them all alike. `MotionPreference::None` collapses every one.
+#[test]
+fn the_menu_the_popover_and_the_switch_run_as_measured() {
+    for preset in PRESETS {
+        let (popover_reduced, knob, [to_off, to_on]) = match preset {
+            Preset::MacosMonterey => ([250, 250], 311, [296, 296]),
+            _ => ([0, 0], 283, [268, 248]),
+        };
+        for (motion, menu, popover, switch) in [
+            (
+                MotionPreference::Full,
+                236,
+                [449, 274],
+                [knob, to_off, to_on],
+            ),
+            (
+                MotionPreference::Reduced,
+                236,
+                popover_reduced,
+                [knob, to_off, to_on],
+            ),
+            (MotionPreference::None, 0, [0, 0], [0, 0, 0]),
+        ] {
+            let theme = Theme::preset(preset).resolve(&ThemeContext::light().with_motion(motion));
+            let name = format!("{preset:?} {motion:?}");
+            let ms = |change: Option<Transition>| change.map(|change| change.duration_ms);
+            assert_eq!(ms(theme.menu.exit_transition), Some(menu), "{name}");
+            assert_eq!(
+                theme.combo_box.list_exit_transition, theme.menu.exit_transition,
+                "{name}"
+            );
+            assert_eq!(
+                [
+                    ms(theme.popover.panel.transition),
+                    ms(theme.popover.exit_transition)
+                ],
+                popover.map(Some),
+                "{name}"
+            );
+            let (off, on) = (WidgetState::NONE, WidgetState::CHECKED);
+            assert_eq!(
+                [
+                    ms(theme.switch.thumb(on).transition),
+                    ms(theme.switch.track(off).transition),
+                    ms(theme.switch.track(on).transition)
+                ],
+                switch.map(Some),
+                "{name}"
+            );
+            // a press changes the track's colour in one frame, on and off
+            for pressed in [WidgetState::PRESSED, on | WidgetState::PRESSED] {
+                assert_eq!(
+                    ms(theme.switch.track(pressed).transition),
+                    Some(0),
+                    "{name}"
+                );
+            }
+        }
+    }
+}
+
+/// The knobs of the slider and the switch cast the shadows fitted on the
+/// screen (MAC-60.42 to MAC-60.44), held too; unstated, a white knob has no
+/// edge on a light track. macOS 15's light switch knob's was not settled, and
+/// no disabled one was read.
+#[test]
+fn the_knobs_cast_their_shadows() {
+    let layers = |part: PartStyle| {
+        part.shadows.map(|layers| {
+            layers
+                .iter()
+                .map(|layer| [layer.color.a, layer.blur, layer.spread, layer.offset_y])
+                .collect::<Vec<_>>()
+        })
+    };
+    for (preset, scheme) in every_scheme() {
+        let theme = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
+        let near = [0.1_f32, 4.0, 0.0, 1.0];
+        let wide = match (preset, scheme) {
+            (Preset::MacosTahoe, Scheme::Dark) => [0.08, 20.0, 0.0, 3.0],
+            (_, Scheme::Dark) => [0.12, 24.0, 0.0, 3.0],
+            (_, Scheme::Light) => [0.1, 24.0, 0.0, 3.0],
+        };
+        let (slider, switch) = match (preset, scheme) {
+            (Preset::MacosMonterey, Scheme::Light) => (
+                vec![[0.086, 0.48, 0.0, 0.67], [0.228, 1.72, 0.0, 0.27]],
+                None,
+            ),
+            (Preset::MacosMonterey, Scheme::Dark) => (
+                vec![[0.12, 0.69, 0.0, 1.05], [0.671, 0.63, 0.0, 0.0]],
+                Some(vec![[0.523, 1.27, 0.0, 0.2]]),
+            ),
+            _ => (vec![near, wide], Some(vec![near, wide])),
+        };
+        for state in [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED] {
+            let name = format!("{preset:?} {scheme:?} {state:?}");
+            let knob = theme.slider.thumb(state);
+            assert!(knob.stated.contains(PartStated::SHADOWS), "{name}");
+            assert_eq!(layers(knob), Some(slider.clone()), "{name}");
+            for state in [state, state | WidgetState::CHECKED] {
+                let knob = theme.switch.thumb(state);
+                assert_eq!(
+                    knob.stated.contains(PartStated::SHADOWS),
+                    switch.is_some(),
+                    "{name}"
+                );
+                assert_eq!(layers(knob), switch, "{name}");
+            }
+        }
+        for knob in [
+            theme.slider.thumb(WidgetState::DISABLED),
+            theme.switch.thumb(WidgetState::DISABLED),
+        ] {
+            assert!(!knob.stated.contains(PartStated::SHADOWS), "{preset:?}");
+        }
     }
 }
 
@@ -2290,7 +2721,15 @@ fn the_marks_are_the_fitted_ones() {
         };
         assert_eq!(theme.marks.check, Some(line(check)), "{preset:?}");
         assert!(matches!(theme.marks.mixed, Some(MarkShape::Boxes { .. })));
-        assert_eq!(theme.marks.arrow.is_some(), tahoe, "{preset:?}");
+        // the arrow of an editable combo box, its points in the square its ink fills (MAC-60.50)
+        let (arrow, size, stroke) = if tahoe {
+            ([[0.102, 0.298], [0.501, 0.702], [0.898, 0.298]], 7.34, 1.5)
+        } else {
+            ([[0.108, 0.301], [0.501, 0.699], [0.892, 0.301]], 7.17, 1.55)
+        };
+        assert_eq!(theme.marks.arrow, Some(line(arrow)), "{preset:?}");
+        let edit = theme.combo_box.edit_chevron(WidgetState::NONE);
+        assert_eq!((edit.size, edit.stroke_width), (size, Some(stroke)));
         let triangle = [[0.089, 0.291], [0.491, 0.709], [0.911, 0.294]];
         assert_eq!(theme.expander.arrow_shape, Some(line(triangle)));
         let arrow = theme.expander.arrow(WidgetState::NONE);
@@ -3270,6 +3709,128 @@ fn a_palette_s_tool_bar_is_of_its_surface_and_its_text() {
     }
 }
 
+/// Under a palette the scroll bar's groove, its lines, the knob and the line
+/// round it are the view's background as far towards the text as AppKit's, at
+/// AppKit's alphas. Kept, macOS 15's grey groove and knob stood on a view of
+/// another colour. Under Increase Contrast the bar stays as measured.
+#[test]
+fn a_palette_s_scroll_bar_lies_on_its_view_towards_its_text() {
+    let upright = |state: WidgetState| -> StyleQuery {
+        StyleQuery::new(state).orientation(Orientation::Vertical)
+    };
+    let looks = |theme: &ResolvedTheme| {
+        let bar = &theme.scrollbar;
+        let hovered = WidgetState::HOVER | WidgetState::HOVER_WITHIN;
+        let (thumb, track) = (bar.thumb(upright(hovered)), bar.track(upright(hovered)));
+        let lines = match &track.stroke {
+            Stroke::Complex(sides) => [solid(&sides.left.paint), solid(&sides.right.paint)],
+            _ => [None, None],
+        };
+        let round = thumb
+            .shadows
+            .as_deref()
+            .and_then(|layers| layers.first().map(|layer| layer.color));
+        [
+            solid(&bar.thumb(upright(WidgetState::NONE)).fill),
+            solid(&thumb.fill),
+            solid(&track.fill),
+            lines[0],
+            lines[1],
+            round,
+        ]
+    };
+    for (preset, scheme) in every_scheme() {
+        let p = distinct_palette(scheme);
+        // The knob at rest and hovered, the hovered groove, its line towards the content and the one
+        // at the view's edge, and the line round the knob; of the legacy and of the overlay bar.
+        let wants: [[Option<u32>; 6]; 2] = match (preset, scheme) {
+            (Preset::MacosMonterey, Scheme::Light) => [
+                [
+                    Some(0xbcb7_b1ff),
+                    Some(0x7770_69ff),
+                    Some(0xf5f0_ebff),
+                    Some(0xe3dd_d8ff),
+                    Some(0xe8e3_ddff),
+                    None,
+                ],
+                [
+                    Some(0x2018_1080),
+                    Some(0x2018_1080),
+                    Some(0xf5f0_ebbf),
+                    Some(0xd4ce_c9c7),
+                    Some(0xeee9_e4c0),
+                    Some(0xfaf5_f025),
+                ],
+            ],
+            (Preset::MacosMonterey, Scheme::Dark) => [
+                [
+                    Some(0x2018_104d),
+                    Some(0x2018_1080),
+                    Some(0x362f_2713),
+                    Some(0x221a_122b),
+                    Some(0x3b33_2c16),
+                    Some(0xfaf5_f02e),
+                ],
+                [
+                    Some(0x2018_1080),
+                    Some(0x2018_1080),
+                    Some(0x362f_2726),
+                    Some(0x2018_1033),
+                    Some(0x362f_2726),
+                    Some(0xfaf5_f02e),
+                ],
+            ],
+            (_, Scheme::Light) => {
+                [[
+                    Some(0x2018_107f),
+                    Some(0x2018_107f),
+                    Some(0x2018_100c),
+                    None,
+                    None,
+                    None,
+                ]; 2]
+            }
+            (_, Scheme::Dark) => {
+                [[
+                    Some(0x2018_108c),
+                    Some(0x2018_108c),
+                    Some(0x2018_100c),
+                    None,
+                    None,
+                    None,
+                ]; 2]
+            }
+        };
+        for (overlay, want) in [false, true].into_iter().zip(wants) {
+            let at = format!("{preset:?} {scheme:?} overlay {overlay}");
+            let system = SystemOverrides {
+                overlay_scrollbars: Some(overlay),
+                ..SystemOverrides::default()
+            };
+            let ctx = ThemeContext::default().with_scheme(scheme);
+            let recoloured = Theme::preset(preset)
+                .with_palette(p.clone())
+                .with_system_overrides(system);
+            for (part, (got, want)) in looks(&recoloured.resolve(&ctx))
+                .into_iter()
+                .zip(want)
+                .enumerate()
+            {
+                match want {
+                    Some(want) => assert!(within(got, want, 1), "{at} {part}: {got:?}"),
+                    None => assert_eq!(got, None, "{at} {part}"),
+                }
+            }
+            let ctx = ctx.with_contrast(Contrast::Increased);
+            assert_eq!(
+                looks(&recoloured.resolve(&ctx)),
+                looks(&with_scrollers(preset, &ctx, overlay)),
+                "{at}"
+            );
+        }
+    }
+}
+
 /// The widgets the preset draws in a colour a slot replaces take the slot's
 /// colour; the check box's and the switch's fills, the grooves, the outlines
 /// of their own, the disabled text, the unfocused selection and the grid's
@@ -3393,12 +3954,6 @@ fn a_palette_recolours_what_it_states_and_nothing_else() {
                 Some(t.spinner.color),
                 Some(t.colors.disabled_text),
                 Some(t.colors.shadow),
-                t.scrollbar
-                    .thumb(none)
-                    .stated
-                    .contains(PartStated::FILL)
-                    .then(|| solid(&t.scrollbar.thumb(none).fill))
-                    .flatten(),
                 t.colors.selection.unfocused_background,
                 t.colors.selection.unfocused_foreground,
             ]
@@ -5006,6 +5561,78 @@ fn increase_contrast_keeps_the_disabled_lines_as_read() {
     }
 }
 
+/// Under Increase Contrast macOS 15 paints its box, its circle and its switch
+/// in gradients of the darker accent too, within 3 of 255 of the rows read,
+/// and in dark a slider's and a bar's filled part in one colour
+/// (MAC-60.57). An accent of the application's own stays
+/// flat. Without the fits each part would be the accent, #0040dd / #1774da.
+#[test]
+fn increase_contrast_paints_macos_15_s_accented_parts_as_read() {
+    let preset = Preset::MacosMonterey;
+    let (checked, pressed) = (WidgetState::CHECKED, WidgetState::PRESSED);
+    let (square, slot) = ((14.0, [3.5, 11.5]), (22.0, [3.5, 18.5]));
+    for (scheme, check, check_pressed, switch, switch_pressed) in [
+        (
+            Scheme::Light,
+            [0x015c_b9ff, 0x0050_a0ff],
+            [0x0137_6fff, 0x0030_60ff],
+            [0x004f_9dff, 0x005d_baff],
+            [0x0030_5eff, 0x0038_70ff],
+        ),
+        (
+            Scheme::Dark,
+            [0x1279_e3ff, 0x116f_d3ff],
+            [0x208b_f3ff, 0x1b84_eaff],
+            [0x106f_d0ff, 0x1279_e4ff],
+            [0x1c84_e8ff, 0x1f8b_f4ff],
+        ),
+    ] {
+        let theme = Theme::preset(preset).resolve(&increased(scheme));
+        let track = |state: WidgetState| theme.switch.track(state).fill;
+        for (part, paint, (height, rows), reads) in [
+            ("box", theme.checkbox.indicator(checked).fill, square, check),
+            ("circle", theme.radio.indicator(checked).fill, square, check),
+            (
+                "box, pressed",
+                theme.checkbox.indicator(checked | pressed).fill,
+                square,
+                check_pressed,
+            ),
+            ("switch", track(checked), slot, switch),
+            (
+                "switch, pressed",
+                track(checked | pressed),
+                slot,
+                switch_pressed,
+            ),
+        ] {
+            for (y, want) in rows.into_iter().zip(reads) {
+                let got = color_at(&paint, y / height);
+                assert!(
+                    within(got, want, 3),
+                    "{scheme:?} {part} at {y}: {got:?} against {want:08x}"
+                );
+            }
+        }
+        let filled = [
+            theme.slider.active_track(WidgetState::NONE).fill,
+            theme.progress_bar.fill(WidgetState::NONE).fill,
+        ]
+        .map(|paint| solid(&paint));
+        let want = match scheme {
+            Scheme::Light => hex(0x0040dd),
+            Scheme::Dark => hex(0x127be7),
+        };
+        assert_eq!(filled, [Some(want); 2], "{scheme:?}");
+        let own = hex(0x20a0a0);
+        let theme = Theme::preset(preset)
+            .with_accent(own)
+            .resolve(&increased(scheme));
+        let flat = solid(&theme.checkbox.indicator(checked).fill);
+        assert_eq!(flat, Some(own), "{scheme:?}");
+    }
+}
+
 /// Under Increase Contrast the switch and the slider are filled as they were
 /// read, the knob of macOS 26 and 27 in dark over its track (MAC-60.26,
 /// MAC-60.28). Before, both had the normal level's grooves, a quarter as
@@ -6413,24 +7040,27 @@ fn the_bars_end_round_and_the_ticks_have_their_colour() {
 }
 
 /// The selected tab is the selected segment's shape, macOS 15's shadow with it
-/// (MAC-60.19); macOS 27's corners were not fitted. An unselected one of either
-/// has no fill of a segment, no line and no shadow: unstated, a toolkit's
-/// frames would part them.
+/// (MAC-60.19); macOS 27's corners are 4, its segment's 6 (MAC-60.48). An
+/// unselected one of either has no fill of a segment, no line and no shadow:
+/// unstated, a toolkit's frames would part them.
 #[test]
 fn a_selected_tab_has_the_selected_segment_s_shape() {
     let (none, selected) = (WidgetState::NONE, WidgetState::SELECTED);
     for (preset, theme) in every_theme() {
         let (tab, segment) = (&theme.tab, &theme.segmented_control);
-        let fitted = tab.tab(none).stated.contains(PartStated::CORNERS);
-        assert_eq!(fitted, preset != Preset::MacosGoldenGate, "{preset:?}");
-        let corners = match preset {
-            Preset::MacosMonterey => Corners::uniform(5.0),
-            _ => Corners::uniform(6.0),
-        };
-        assert_eq!(segment.segment(selected).corners, corners, "{preset:?}");
-        if fitted {
-            assert_eq!(tab.tab(selected).corners, corners, "{preset:?}");
+        let [segment_corners, tab_corners] = match preset {
+            Preset::MacosMonterey => [5.0, 5.0],
+            Preset::MacosTahoe => [6.0, 6.0],
+            _ => [6.0, 4.0],
         }
+        .map(Corners::uniform);
+        assert_eq!(
+            segment.segment(selected).corners,
+            segment_corners,
+            "{preset:?}"
+        );
+        assert_eq!(tab.tab(selected).corners, tab_corners, "{preset:?}");
+        assert!(tab.tab(none).stated.contains(PartStated::CORNERS));
         if preset != Preset::MacosGoldenGate {
             let cast = tab.tab(selected).shadows;
             assert_eq!(cast, segment.segment(selected).shadows, "{preset:?}");

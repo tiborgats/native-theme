@@ -245,7 +245,7 @@ use crate::palette::Palette;
 use crate::platform::winui_text_scale::winui_font_px;
 use crate::preset::{Preset, ResolveInputs};
 use crate::presets::helpers::{
-    Motion, motion, motion_tokens, physical_edges, rest_color_rules, transition,
+    Motion, from_the_edge, motion, motion_tokens, physical_edges, rest_color_rules, transition,
 };
 use crate::query::{
     ButtonVariant, CalendarDay, Contrast, Direction, GroupPosition, MotionPreference, Orientation,
@@ -1546,6 +1546,14 @@ const SCROLLBAR_THUMB_WIDTH: f32 = 6.0;
 const SCROLLBAR_INDICATOR_WIDTH: f32 = 2.0;
 // the thumb's corners (windows.md E29)
 const SCROLLBAR_CORNER_RADIUS: f32 = 3.0;
+// `scrollbar.track.corners`: ScrollBarCornerRadius 3 twice, by
+// ScrollBarCornerRadiusDoubleValueConverter2x on HorizontalTrackRect and VerticalTrackRect
+// (ScrollBar_themeresources.xaml at microsoft-ui-xaml 2.7.2), 6: the ends of the groove of 12 are
+// round
+const SCROLLBAR_GROOVE_CORNER_RADIUS: f32 = 6.0;
+// `scrollbar.thumb.margin`: 3 from the groove's outer edge, the indicator and the thumb (measured,
+// windows-rows.md W-55)
+const SCROLLBAR_THUMB_MARGIN: f32 = 3.0;
 // `scrollbar.overlay_mode`: AutoHideScrollBars, on by default: the bars lie over the content and
 // hide (windows.md D16; measured/windows.md A8)
 const SCROLLBAR_OVERLAY: bool = true;
@@ -2393,6 +2401,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 .and_then(|s| s.overlay_scrollbars)
                 .unwrap_or(SCROLLBAR_OVERLAY),
             motion,
+            direction,
         ),
         list: list(c, &hc, &colors, &typography, &layout, direction),
         tab: tab(c, &hc, &colors, &typography, units, direction),
@@ -4741,12 +4750,14 @@ fn scrollbar(
     min_thumb_length: f32,
     overlay: bool,
     motion: Motion,
+    direction: Direction,
 ) -> ScrollbarWidget {
     let along = |change: Transition| PartProp::Transition(Some(transition(change, motion)));
     let pointer = || RuleSelector::on(WidgetState::HOVER_WITHIN).except(WidgetState::DISABLED);
     let track = across(
         RuleBuilder::new(PartStyle::default()).base([
             fill(SUBTLE_FILL_TRANSPARENT),
+            corners(SCROLLBAR_GROOVE_CORNER_RADIUS),
             PartProp::Stroke(Stroke::None),
             along(SCROLLBAR_GROOVE_LEAVES),
         ]),
@@ -4771,6 +4782,12 @@ fn scrollbar(
             along(SCROLLBAR_NARROWS),
         ]),
         SCROLLBAR_INDICATOR_WIDTH,
+    );
+    let thumb = from_the_edge(
+        thumb,
+        RuleSelector::on(WidgetState::NONE),
+        SCROLLBAR_THUMB_MARGIN,
+        direction,
     );
     let thumb = across_in(thumb, WidgetState::HOVER_WITHIN, SCROLLBAR_THUMB_WIDTH)
         .rule(pointer(), [along(SCROLLBAR_WIDENS)])
