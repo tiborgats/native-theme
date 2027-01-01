@@ -137,11 +137,7 @@ pub(super) fn watch_portal<S>(
         // the closed socket ends zbus's message stream, and the iterator
         // returns `None`.
         let signal_thread = std::thread::spawn(move || {
-            for signal in signals {
-                if is_watched(&signal) && changed_tx.send(()).is_err() {
-                    break;
-                }
-            }
+            pass_on(signals.map(|signal| is_watched(&signal)), &changed_tx);
         });
         // Returns when the signal thread and what `beside` started have both
         // ended, or when the subscription is dropped.
@@ -169,8 +165,12 @@ pub(super) fn watch_portal<S>(
 
     // Build the platform shutdown closure: closing the connection fails the
     // socket read the watcher thread is blocked in, so its signal iterator
-    // returns `None` and the thread exits before `Drop` joins it.
+    // returns `None` and the thread exits before `Drop` joins it. The
+    // shutdown is signalled before, so that the debounce finds it when the
+    // iterator's end wakes it ([`pass_on`]).
+    let shutdown = shutdown_tx.clone();
     let platform_shutdown = Box::new(move || {
+        let _ = shutdown.send(());
         let _ = conn.close();
     });
 
@@ -181,13 +181,71 @@ pub(super) fn watch_portal<S>(
     ))
 }
 
+/// Send a message into `changed` for each signal that is `watched`, and one
+/// more when the signals end. The last wakes the debounce, which sees the
+/// shutdown then and not only at its next poll, 200ms later at most: the
+/// channel stays open while another source (`watch_portal`'s `beside`) holds
+/// a sender. Where the bus went away by itself it counts as a change, or as
+/// nothing where no other source is left.
+fn pass_on(watched: impl Iterator<Item = bool>, changed: &mpsc::Sender<()>) {
+    for is_watched in watched {
+        if is_watched && changed.send(()).is_err() {
+            return;
+        }
+    }
+    let _ = changed.send(());
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use std::sync::mpsc;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use ashpd::zbus::zvariant::Value;
+
+    /// The signals' end wakes the debounce though another source still holds a sender, as a monitor
+    /// does: with the shutdown signalled before, it returns at once, and fires nothing. Without the
+    /// last message it would wait out its poll of 200 ms, and with it the thread that drops the
+    /// subscription. The quickest of ten is taken, so that a loaded machine does not decide.
+    #[test]
+    fn the_end_of_the_signals_ends_the_debounce_beside_another_source() {
+        let quickest = (0..10)
+            .map(|_| {
+                let (changed_tx, changed_rx) = mpsc::channel::<()>();
+                let (shutdown_tx, shutdown_rx) = mpsc::channel::<()>();
+                let (fired_tx, fired_rx) = mpsc::channel();
+                let other_source = changed_tx.clone();
+                let debounce = std::thread::spawn(move || {
+                    super::super::fire_debounced(&changed_rx, &shutdown_rx, |()| true, &|_| {
+                        let _ = fired_tx.send(());
+                    });
+                });
+                // The debounce waits for a message by now: 150 ms of its poll are left.
+                std::thread::sleep(Duration::from_millis(50));
+                let start = Instant::now();
+                shutdown_tx.send(()).unwrap();
+                super::pass_on([false].into_iter(), &changed_tx);
+                assert!(debounce.join().is_ok());
+                let elapsed = start.elapsed();
+                drop(other_source);
+                assert!(fired_rx.try_recv().is_err(), "the end fired");
+                elapsed
+            })
+            .min();
+        assert!(
+            quickest.is_some_and(|quickest| quickest < Duration::from_millis(50)),
+            "{quickest:?}"
+        );
+    }
+
+    /// One message for each watched signal, and one for their end.
+    #[test]
+    fn a_watched_signal_and_the_end_are_passed_on() {
+        let (changed_tx, changed_rx) = mpsc::channel();
+        super::pass_on([true, false, true].into_iter(), &changed_tx);
+        assert_eq!(changed_rx.try_iter().count(), 3);
+    }
 
     /// A `SettingChanged` signal for `namespace` `key`, as the portal sends it.
     fn setting_changed(namespace: &str, key: &str, value: Value<'_>) -> ashpd::zbus::Message {
