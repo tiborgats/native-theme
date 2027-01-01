@@ -4,7 +4,7 @@ use super::*;
 
 use jiff::civil::{Date, date};
 
-use native_theme_egui::native_theme::{Direction, WidgetState};
+use native_theme_egui::native_theme::{CalendarDay, CalendarQuery, Direction, WidgetState};
 use native_theme_egui::to_color32;
 
 use crate::date_picker::{
@@ -691,7 +691,12 @@ fn a_day_out_of_reach_is_dimmed() -> TestResult {
                     wrong.push(format!("{case}: {what} day {off:?}, the month's {day:?}"));
                 }
             }
-            let chosen = reads::text_color_of(&r.list.item_label(WidgetState::SELECTED));
+            // its own, `calendar.day_label`'s, where the theme states the calendar's days
+            let q = CalendarQuery::new(WidgetState::SELECTED | WidgetState::DISABLED);
+            let own = r.calendar.day_label(q.variant(CalendarDay::Today));
+            let chosen = reads::text_color_of(&own)
+                .filter(|_| r.calendar.table_placement.is_none())
+                .or_else(|| reads::text_color_of(&r.list.item_label(WidgetState::SELECTED)));
             if Some(shown(TODAY)?) != chosen {
                 wrong.push(format!("{case}: the chosen day {:?}", shown(TODAY)));
             }
@@ -3560,7 +3565,7 @@ fn after_a_face_patch_the_calendar_keeps_its_own_lengths() -> TestResult {
     Ok(())
 }
 
-/// Under a theme that states nothing of a calendar it opens, moves and takes a day.
+/// Under a theme that states no height of a calendar's rows it opens, moves and takes a day.
 #[test]
 fn under_adwaita_the_calendar_works() -> TestResult {
     let theme = NtTheme::preset(Preset::Adwaita);
@@ -3635,7 +3640,16 @@ fn the_focus_ring_goes_round_the_chosen_day() -> TestResult {
             .map(|s| s.rect)
             .collect();
         if ringed {
-            assert_eq!(rings, [day.expand(r.focus_ring.offset)], "{preset:?}");
+            // the day's box in the middle of its cell where the theme states its size
+            let [wide, high] = r.calendar.day(WidgetState::SELECTED).min_size;
+            let size = egui::vec2(wide.unwrap_or(day.width()), high.unwrap_or(day.height()));
+            let want = egui::Rect::from_center_size(day.center(), size);
+            let want = want.expand(r.focus_ring.offset);
+            let [ring] = rings[..] else {
+                return Err(format!("{preset:?}: one ring, not {rings:?}").into());
+            };
+            let off = (ring.min - want.min).abs().max((ring.max - want.max).abs());
+            assert!(off.max_elem() < 0.6, "{preset:?}: {ring:?}, not {want:?}");
         } else {
             assert_eq!(rings, [], "{preset:?}");
         }
