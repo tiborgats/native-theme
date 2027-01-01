@@ -2621,17 +2621,19 @@ mod tests {
 
     /// The design ruling on the class (d) items, items 19 and 18: kde-breeze states that its busy
     /// bar's stripes move whatever the motion preference is (kde-more.md K56, K110), in the
-    /// reading direction (K56; K532) and that a full-screen window has no title bar (K107); no
-    /// other bundled preset states any of them.
+    /// reading direction (K56; K532) and that a full-screen window has no title bar (K107);
+    /// adwaita that its bar moves too (gnome.md E74) and that a full-screen window keeps its
+    /// header bar (E16); no other bundled preset states any of them.
     #[test]
-    fn only_kde_breeze_states_the_busy_bar_s_motion_and_the_full_screen_title_bar() {
+    fn the_busy_bar_s_motion_and_the_full_screen_title_bar_are_stated_where_read() {
         for preset in Preset::ALL {
             for ctx in [ThemeContext::light(), ThemeContext::dark()] {
                 let t = Theme::preset(*preset).resolve(&ctx);
                 let kde = *preset == Preset::KdeBreeze;
+                let gnome = *preset == Preset::Adwaita;
                 assert_eq!(
                     t.progress_bar.indeterminate_ignores_motion,
-                    kde.then_some(true),
+                    (kde || gnome).then_some(true),
                     "{preset:?}"
                 );
                 assert_eq!(
@@ -2641,7 +2643,7 @@ mod tests {
                 );
                 assert_eq!(
                     t.window.fullscreen_title_bar,
-                    kde.then_some(false),
+                    (kde || gnome).then_some(gnome),
                     "{preset:?}"
                 );
             }
