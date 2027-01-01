@@ -87,7 +87,7 @@ diagnostic that the desktop's settings are not read) and other Linux desktops;
 - **`ThemeContext`** — the resolve-time environment: scheme (light/dark),
   contrast, motion, reduced transparency, the application's own blur behind its
   panels, text scale, reading direction (LTR/RTL), active/inactive window, the
-  display's scale, and accessibility flags.
+  display's scale, X11 or Wayland, and accessibility flags.
 - **`ResolvedTheme`** — returned by `theme.resolve(&ctx)` or
   `theme.resolve_current()`. Provides semantic colour roles, typography, icons,
   layout metrics, timings, motion tokens, focus ring, caret, elevations, the
@@ -111,9 +111,15 @@ diagnostic that the desktop's settings are not read) and other Linux desktops;
   `.with_palettes(Palette::catppuccin_latte(), Palette::catppuccin_mocha())`
   (15 bundled palettes behind the default `palettes` feature).
 - **`ThemePatch`** — sparse overrides for corner/spacing scales, font families,
-  colour roles, widget rules, and custom tokens (`with_patch`). With the `toml`
+  colour roles, layout, timings, marks, widget rules, and custom tokens (`with_patch`). With the `toml`
   feature, `ThemePatch::from_toml` reads a patch and `Theme::from_toml` a whole
   theme file.
+
+Under `windows-11` text is WinUI's 14 px, its scroll bars float over the content;
+before 0.8.4 text read from Windows was 12 px and the bars took room. The
+[way back to 12 px](native-theme/README.md#set-the-size-of-the-body-text) is a few
+lines; what else moved is in the [CHANGELOG](CHANGELOG.md). `material-3` and
+`ios-13` still hold values that 0.8.5 corrects.
 
 [`Preset`]: native-theme/README.md#core-concepts
 [`Palette`]: native-theme/README.md#core-concepts
