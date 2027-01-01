@@ -6,9 +6,10 @@
 
 use gpui::{Entity, Modifiers, MouseButton};
 use gpui_base::LayoutDirection;
-use gpui_component::tree::{TreeItem, TreeState};
-use native_theme::Direction;
+use gpui_component::tree::{TreeEntry, TreeEvent, TreeItem, TreeState};
+use native_theme::{Contrast, Direction, ListQuery, ResolvedTheme, WidgetState};
 
+use super::super::tree_place::{bar_in_tree, highlight_in_tree};
 use super::*;
 
 const VIEW: &str = "tree-view";
@@ -20,6 +21,9 @@ const OPEN: usize = 5;
 const CLOSED: usize = 4;
 /// `a1`'s row, the last folder's, whose arrow [`ARROW`] is.
 const FOLDER: usize = 1;
+/// The sliding rows' selectors: `a1`'s own and the first below it.
+const OWN_SLID: &str = "native-tree-slide-a11";
+const BELOW_SLID: &str = "native-tree-slide-a2";
 
 /// The texts' debug selectors, by the entries' ids.
 fn text_of(id: &str) -> &'static str {
@@ -35,13 +39,50 @@ fn text_of(id: &str) -> &'static str {
 /// A tree and its selection.
 type Outline = (Entity<TreeState>, Entity<TreeSelection>);
 
-/// An active window under `preset`'s light theme in `direction` drawing a
-/// tree through [`SelectingTree`]: `a` holding `a1`, which holds `a11`, and
-/// `a2`, both open, then `b`.
+/// The row drawn at an index for an entry.
+type RowOf = fn(usize, &TreeEntry, &Entity<TreeSelection>) -> ListRow;
+
+/// An entry's label in its row, found by [`text_of`].
+fn labelled(ix: usize, entry: &TreeEntry, _: &Entity<TreeSelection>) -> ListRow {
+    let name = text_of(&entry.item().id);
+    ListRow::new(("tree-row", ix)).child(
+        div()
+            .debug_selector(move || name.into())
+            .child(entry.item().label.clone()),
+    )
+}
+
+/// `a` holding `a1`, which holds `a11`, and `a2`, both open, then `b`.
+fn outline_items() -> Vec<TreeItem> {
+    vec![
+        TreeItem::new("a", "a").expanded(true).children([
+            TreeItem::new("a1", "a1")
+                .expanded(true)
+                .child(TreeItem::new("a11", "a11")),
+            TreeItem::new("a2", "a2"),
+        ]),
+        TreeItem::new("b", "b"),
+    ]
+}
+
+/// An active window under `preset`'s light theme in `direction` drawing
+/// [`outline_items`] through a [`SelectingTree`].
 fn tree_window(
     base: &mut TestAppContext,
     preset: Preset,
     direction: Direction,
+) -> (&mut VisualTestContext, Outline) {
+    tree_window_of(base, (preset, direction), outline_items, labelled, false)
+}
+
+/// [`tree_window`] of the tree `items`, its rows drawn by `row`, which lays
+/// its own lead where `own_lead`.
+fn tree_window_of(
+    base: &mut TestAppContext,
+    (preset, direction): (Preset, Direction),
+    items: fn() -> Vec<TreeItem>,
+    row: RowOf,
+    own_lead: bool,
 ) -> (&mut VisualTestContext, Outline) {
     let layout = match direction {
         Direction::Rtl => LayoutDirection::Rtl,
@@ -54,29 +95,21 @@ fn tree_window(
         base,
         Some((preset, ThemeContext::light().with_direction(direction))),
         Box::new(move |window, cx| {
-            let state = window.use_keyed_state("tree", cx, |_, cx| {
-                TreeState::new(cx).items(vec![
-                    TreeItem::new("a", "a").expanded(true).children([
-                        TreeItem::new("a1", "a1")
-                            .expanded(true)
-                            .child(TreeItem::new("a11", "a11")),
-                        TreeItem::new("a2", "a2"),
-                    ]),
-                    TreeItem::new("b", "b"),
-                ])
-            });
+            let state =
+                window.use_keyed_state("tree", cx, |_, cx| TreeState::new(cx).items(items()));
             let selection = window.use_keyed_state("tree-rows", cx, |_, _| {
                 TreeSelection::new(SelectionMode::Single)
             });
             *kept.borrow_mut() = Some((state.clone(), selection.clone()));
-            let tree = SelectingTree::new(&state, &selection, |ix, entry, _, _| {
-                let name = text_of(&entry.item().id);
-                ListRow::new(("tree-row", ix)).child(
-                    div()
-                        .debug_selector(move || name.into())
-                        .child(entry.item().label.clone()),
-                )
+            let of_rows = selection.clone();
+            let tree = SelectingTree::new(&state, &selection, move |ix, entry, _, _| {
+                row(ix, entry, &of_rows)
             });
+            let tree = if own_lead {
+                tree.own_lead(|_| px(0.))
+            } else {
+                tree
+            };
             div()
                 .debug_selector(|| VIEW.into())
                 .w(px(WIDE))
@@ -151,7 +184,7 @@ fn a_trees_texts_begin_where_the_theme_says(base: &mut TestAppContext) {
                 let at = leading(cx, text_of(id), direction);
                 let want = first + depth * indent;
                 assert!(
-                    (at - want).abs() <= 1.,
+                    (at - want).abs() < 0.5,
                     "{preset:?}, {direction:?}: {id} begins at {at}, not {want}"
                 );
             }
@@ -308,11 +341,9 @@ fn kdes_highlight_leaves_the_arrow_out(base: &mut TestAppContext) {
 /// as adwaita's do (GN-95.7).
 #[gpui::test]
 fn kdes_rows_slide(base: &mut TestAppContext) {
-    const OWN: &str = "native-tree-slide-a11";
-    const BELOW: &str = "native-tree-slide-a2";
     let places = |cx: &mut VisualTestContext| {
         let under = bounds(cx, ARROW).bottom();
-        [OWN, BELOW].map(|row| {
+        [OWN_SLID, BELOW_SLID].map(|row| {
             cx.debug_bounds(row)
                 .map(|row| f32::from(row.top() - under).round())
         })
@@ -357,6 +388,444 @@ fn kdes_rows_slide(base: &mut TestAppContext) {
     up(cx, at, MouseButton::Left);
     assert_eq!(rows_of(cx, &outline).0, CLOSED, "precondition");
     assert_eq!(places(cx), [None, None], "adwaita's rows jump");
+}
+
+/// Which of a folder's own row and the one below it slide.
+fn slid(cx: &mut VisualTestContext) -> [bool; 2] {
+    [OWN_SLID, BELOW_SLID].map(|row| cx.debug_bounds(row).is_some())
+}
+
+/// A tree changed otherwise while rows slide jumps to its new rows: a closed
+/// folder's are no longer on their way where a row was added. Without the
+/// stop the sheet would go on over rows that are no more.
+#[gpui::test]
+fn a_change_of_the_tree_ends_the_slide(base: &mut TestAppContext) {
+    let (cx, outline) = tree_window(base, Preset::KdeBreeze, Direction::Ltr);
+    let at = centre(bounds(cx, ARROW));
+    down(cx, at, MouseButton::Left);
+    redraw(cx);
+    up(cx, at, MouseButton::Left);
+    wait(cx, 125);
+    assert_eq!(slid(cx), [true, true], "precondition: half-way");
+    cx.update(|_, cx| {
+        outline.0.update(cx, |tree, cx| {
+            let mut items = outline_items();
+            items.push(TreeItem::new("c", "c"));
+            tree.set_items(items, cx);
+        });
+    });
+    redraw(cx);
+    assert_eq!(slid(cx), [false, false], "changed");
+    assert_eq!(rows_of(cx, &outline).0, OPEN + 1, "the new rows");
+}
+
+/// With reduced motion kde-breeze's rows jump too, and without it they slide
+/// again from the next turn on. Without the code they would slide for 250 ms
+/// against the user's setting.
+#[gpui::test]
+fn reduced_motion_slides_no_rows(base: &mut TestAppContext) {
+    let (cx, outline) = tree_window(base, Preset::KdeBreeze, Direction::Ltr);
+    let at = centre(bounds(cx, ARROW));
+    for (reduced, rows) in [(true, CLOSED), (false, OPEN)] {
+        cx.update(|_, cx| cx.set_reduce_motion(reduced));
+        redraw(cx);
+        down(cx, at, MouseButton::Left);
+        redraw(cx);
+        wait(cx, 125);
+        assert_eq!(slid(cx), [!reduced; 2], "reduced: {reduced}");
+        up(cx, at, MouseButton::Left);
+        assert_eq!(rows_of(cx, &outline).0, rows, "reduced: {reduced}");
+    }
+}
+
+/// The sliding asks for frames while it runs and for none before and after:
+/// a tree at rest costs no drawing.
+#[gpui::test]
+fn a_slide_asks_for_frames_while_it_runs(base: &mut TestAppContext) {
+    let (cx, _) = tree_window(base, Preset::KdeBreeze, Direction::Ltr);
+    let at = centre(bounds(cx, ARROW));
+    cx.simulate_mouse_move(at, None, Modifiers::none());
+    redraw(cx);
+    next_frame(cx);
+    redraw(cx);
+    assert_eq!(next_frame(cx), 0, "at rest");
+    down(cx, at, MouseButton::Left);
+    redraw(cx);
+    assert!(next_frame(cx) > 0, "at the press");
+    up(cx, at, MouseButton::Left);
+    wait(cx, 125);
+    assert!(next_frame(cx) > 0, "half-way");
+    wait(cx, 125);
+    next_frame(cx);
+    redraw(cx);
+    assert_eq!(next_frame(cx), 0, "done");
+}
+
+/// A folder's turn by its arrow is told once, as the turn it was, at the
+/// press or the release. Told twice, an application that loads a folder's
+/// rows would load them twice.
+#[gpui::test]
+fn a_turn_is_told_once(base: &mut TestAppContext) {
+    for preset in [Preset::KdeBreeze, Preset::Windows11, Preset::Adwaita] {
+        let mut app = base.new_app();
+        let (cx, outline) = tree_window(&mut app, preset, Direction::Ltr);
+        let told: Rc<RefCell<Vec<TreeEvent>>> = Rc::default();
+        let log = told.clone();
+        cx.update(|_, cx| {
+            cx.subscribe(&outline.0, move |_, event: &TreeEvent, _| {
+                log.borrow_mut().push(event.clone());
+            })
+            .detach();
+        });
+        let at = centre(bounds(cx, ARROW));
+        for _ in 0..2 {
+            down(cx, at, MouseButton::Left);
+            up(cx, at, MouseButton::Left);
+            redraw(cx);
+        }
+        assert_eq!(
+            *told.borrow(),
+            [
+                TreeEvent::Collapsed("a1".into()),
+                TreeEvent::Expanded("a1".into())
+            ],
+            "{preset:?}"
+        );
+    }
+}
+
+/// `p` holding the closed folder `q`, then `s`, both open.
+fn folders() -> Vec<TreeItem> {
+    vec![
+        TreeItem::new("p", "p")
+            .expanded(true)
+            .child(TreeItem::new("q", "q").child(TreeItem::new("q1", "q1"))),
+        TreeItem::new("s", "s")
+            .expanded(true)
+            .child(TreeItem::new("s1", "s1")),
+    ]
+}
+
+/// A row of [`folders`] with an arrow of its own, whose text tells the index
+/// it was asked for with.
+fn with_own_arrow(ix: usize, entry: &TreeEntry, selection: &Entity<TreeSelection>) -> ListRow {
+    let id = entry.item().id.clone();
+    let asked = format!("asked-{id}-{ix}");
+    let arrow = entry.is_folder().then(|| {
+        let arrow = div()
+            .size(px(10.))
+            .debug_selector(move || format!("own-arrow-{id}"));
+        TreeArrow::new(selection, ix, arrow)
+    });
+    ListRow::new(("tree-row", ix)).child(
+        div().flex().items_center().children(arrow).child(
+            div()
+                .debug_selector(move || asked)
+                .child(entry.item().label.clone()),
+        ),
+    )
+}
+
+/// A press during the slide on the arrow an application lays in a row that
+/// slides away turns no folder: that row's index is another folder's by
+/// then. Heard by the sheet it would close `s`, which stands there.
+#[gpui::test]
+fn a_press_on_a_sliding_arrow_turns_nothing(base: &mut TestAppContext) {
+    let theme = (Preset::KdeBreeze, Direction::Ltr);
+    let (cx, outline) = tree_window_of(base, theme, folders, with_own_arrow, true);
+    let of_p = bounds(cx, "own-arrow-p");
+    let row = bounds(cx, "own-arrow-q").top() - of_p.top();
+    down(cx, centre(of_p), MouseButton::Left);
+    redraw(cx);
+    up(cx, centre(of_p), MouseButton::Left);
+    assert_eq!(rows_of(cx, &outline).0, 3, "precondition: p is closed");
+    // Three quarters of `q`'s row still show.
+    wait(cx, 88);
+    let sliding = bounds(cx, "own-arrow-q");
+    let at = point(sliding.center().x, sliding.top() + px(2.));
+    assert!(
+        at.y > bounds(cx, VIEW).top() + row && at.y < of_p.top() + row,
+        "precondition: {at:?} is below p's row and above its next one's arrow"
+    );
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    up(cx, at, MouseButton::Left);
+    assert_eq!(rows_of(cx, &outline).0, 3, "s stays open");
+}
+
+/// A closing folder's rows are asked for with the index each had and their
+/// own entry, as [`SelectingTree::new`] says: here `s1` with the index 3 of
+/// a tree that has three rows by then.
+#[gpui::test]
+fn a_closing_folders_rows_keep_their_entries(base: &mut TestAppContext) {
+    let theme = (Preset::KdeBreeze, Direction::Ltr);
+    let (cx, outline) = tree_window_of(base, theme, folders, with_own_arrow, true);
+    let of_s = centre(bounds(cx, "own-arrow-s"));
+    down(cx, of_s, MouseButton::Left);
+    redraw(cx);
+    up(cx, of_s, MouseButton::Left);
+    wait(cx, 125);
+    assert_eq!(rows_of(cx, &outline).0, 3, "s is closed");
+    assert!(cx.debug_bounds("asked-s1-3").is_some(), "s1 slides away");
+    wait(cx, 125);
+    assert!(cx.debug_bounds("asked-s1-3").is_none(), "s1 is gone");
+}
+
+/// E153: under windows-11 a row that is no folder has the arrow's box too,
+/// unseen, 40 by 20 from 4, and a press on it does nothing, where one on the
+/// row's text chooses the row. Without the box the press would choose it.
+/// kde-breeze's has none.
+#[gpui::test]
+fn windowss_leaf_takes_a_press_for_nothing(base: &mut TestAppContext) {
+    use MouseButton::{Left, Middle, Right};
+    const LEAF: &str = "native-tree-leaf-box";
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let mut app = base.new_app();
+        let (cx, outline) = tree_window(&mut app, Preset::Windows11, direction);
+        let first = centre(bounds(cx, text_of("a")));
+        down(cx, first, Left);
+        up(cx, first, Left);
+        // The last leaf's, `b`'s.
+        let room = bounds(cx, LEAF);
+        let start = leading(cx, LEAF, direction);
+        let drawn = [start, room.size.width.into(), room.size.height.into()];
+        for (is, want) in drawn.into_iter().zip([4., 40., 20.]) {
+            assert!((is - want).abs() < 0.5, "{direction:?}: {drawn:?}");
+        }
+        for button in [Left, Middle, Right] {
+            let what = format!("{direction:?}, {button:?}");
+            down(cx, centre(room), button);
+            assert_eq!(rows_of(cx, &outline), (OPEN, vec![0]), "{what}: held");
+            up(cx, centre(room), button);
+            assert_eq!(rows_of(cx, &outline), (OPEN, vec![0]), "{what}: let go");
+        }
+        let text = centre(bounds(cx, text_of("b")));
+        down(cx, text, Left);
+        up(cx, text, Left);
+        assert_eq!(rows_of(cx, &outline), (OPEN, vec![4]), "{direction:?}");
+    }
+    let mut app = base.new_app();
+    let (cx, _) = tree_window(&mut app, Preset::KdeBreeze, Direction::Ltr);
+    assert!(cx.debug_bounds(LEAF).is_none(), "kde-breeze's leaf");
+}
+
+/// Where a folder's row, or a leaf's, of the first level stands.
+fn first_level(folder: bool) -> TreePlace {
+    let item = TreeItem::new("x", "x");
+    let item = if folder {
+        item.child(TreeItem::new("y", "y"))
+    } else {
+        item
+    };
+    let entry = TreeEntry::new(item, 0);
+    let places = TreePlace::of([&entry].into_iter());
+    places.first().copied().expect("one entry has one place")
+}
+
+/// K1305: under kde-breeze a row's icon of 16 begins 5 after the arrow's
+/// column and its text at 48, a leaf's as a folder's, mirrored right to
+/// left. By the text's own gap of 6 both would stand one further.
+#[gpui::test]
+fn kdes_icon_stands_nearer_the_arrow(base: &mut TestAppContext) {
+    use native_theme::icons::IconData;
+    const ICON: &str = "native-list-row-icon";
+    for (direction, layout) in [
+        (Direction::Ltr, LayoutDirection::Ltr),
+        (Direction::Rtl, LayoutDirection::Rtl),
+    ] {
+        for folder in [true, false] {
+            let mut app = base.new_app();
+            app.update(|cx| layout.set_global(cx));
+            let theme = ThemeContext::light().with_direction(direction);
+            let cx = window_with(
+                &mut app,
+                Some((Preset::KdeBreeze, theme)),
+                Box::new(move |_, _| {
+                    let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16"/></svg>"#;
+                    let row = ListRow::new("row")
+                        .tree(first_level(folder))
+                        .icon(IconData::Svg(svg.as_bytes().to_vec().into()))
+                        .child(div().debug_selector(|| "label".into()).child("Name"));
+                    div()
+                        .debug_selector(|| VIEW.into())
+                        .w(px(WIDE))
+                        .child(row)
+                        .into_any_element()
+                }),
+            );
+            redraw(cx);
+            let drawn = [
+                leading(cx, ICON, direction),
+                bounds(cx, ICON).size.width.into(),
+                leading(cx, "label", direction),
+            ];
+            for (is, want) in drawn.into_iter().zip([25., 16., 48.]) {
+                assert!(
+                    (is - want).abs() < 0.5,
+                    "{direction:?}, folder {folder}: {drawn:?}"
+                );
+            }
+        }
+    }
+}
+
+/// windows-11 under a contrast theme whose colours all differ.
+fn contrast_windows() -> ResolvedTheme {
+    use native_theme::{
+        Color, OsColors, OsSelectionColors, OsSurfaceOverrides, Scheme, SurfaceColors,
+        SystemOverrides, Theme,
+    };
+    let [window, text, face, button, highlight, marked, grey] = [
+        [0.0, 0.0, 0.2],
+        [1.0, 1.0, 0.8],
+        [0.2, 0.0, 0.0],
+        [0.8, 1.0, 1.0],
+        [0.0, 0.8, 0.0],
+        [0.2, 0.2, 0.0],
+        [0.5, 0.5, 0.5],
+    ]
+    .map(|[r, g, b]| Some(Color::new(r, g, b, 1.0)));
+    let surface = |background, foreground| {
+        let mut surface = SurfaceColors::default();
+        (surface.background, surface.foreground) = (background, foreground);
+        Some(surface)
+    };
+    let mut surfaces = OsSurfaceOverrides::default();
+    surfaces.window = surface(window, text);
+    surfaces.button = surface(face, button);
+    let mut colours = OsColors::default();
+    colours.surfaces = Some(surfaces);
+    colours.selection = Some(OsSelectionColors::new(highlight, marked, None, None));
+    colours.disabled_text = grey;
+    let mut system = SystemOverrides::default();
+    system.color_schemes = vec![((Scheme::Dark, Contrast::High), colours)];
+    Theme::preset(Preset::Windows11)
+        .with_system_overrides(system)
+        .resolve(&ThemeContext::dark().with_contrast(Contrast::High))
+}
+
+/// What `tree.highlight` and `tree.selection_indicator` state stands in a
+/// tree's row in the list's place, in every state, and the rest is the
+/// list's: under windows-11's contrast theme the fill and the outline, and
+/// in light the fill of a disabled tree's selected row (E150, E152).
+#[test]
+fn a_trees_own_highlight_lies_over_the_lists() {
+    use native_theme::PartStated;
+    let light = preset_resolved(Preset::Windows11, &ThemeContext::light());
+    let [hover, pressed, selected, disabled] = [
+        WidgetState::HOVER,
+        WidgetState::PRESSED,
+        WidgetState::SELECTED,
+        WidgetState::DISABLED,
+    ];
+    let mut fills = [0; 2];
+    for (theme, r) in [contrast_windows(), light].into_iter().enumerate() {
+        for state in [
+            WidgetState::NONE,
+            hover,
+            pressed,
+            disabled,
+            selected,
+            selected | hover,
+            selected | pressed,
+            selected | disabled,
+        ] {
+            let query = ListQuery::new(state);
+            for (drawn, own, list) in [
+                (
+                    highlight_in_tree(&r, query),
+                    r.tree.highlight(state),
+                    r.list.highlight(query),
+                ),
+                (
+                    bar_in_tree(&r, query),
+                    r.tree.selection_indicator(state),
+                    r.list.selection_indicator(query),
+                ),
+            ] {
+                let what = format!("{theme}, {state:?}");
+                let of = |property| {
+                    if own.stated.contains(property) {
+                        &own
+                    } else {
+                        &list
+                    }
+                };
+                assert_eq!(drawn.fill, of(PartStated::FILL).fill, "{what}");
+                assert_eq!(drawn.stroke, of(PartStated::STROKE).stroke, "{what}");
+                assert_eq!(drawn.corners, of(PartStated::CORNERS).corners, "{what}");
+                let margin = of(PartStated::MARGIN_LEFT).margin.left;
+                assert_eq!(drawn.margin.left, margin, "{what}");
+                assert!(drawn.stated.contains(list.stated | own.stated), "{what}");
+            }
+            let changed = highlight_in_tree(&r, query).fill != r.list.highlight(query).fill;
+            if let Some(count) = fills.get_mut(theme) {
+                *count += usize::from(changed);
+            }
+        }
+    }
+    let [contrast, light] = fills;
+    assert!(contrast > 0, "the contrast theme's rows are the list's");
+    assert_eq!(light, 1, "a disabled tree's selected row alone");
+}
+
+/// E152 as it is drawn: under windows-11's contrast theme a selected row of
+/// a tree is outlined on the window's ground, where a list's is filled; and
+/// in light a disabled tree's selected row has no fill where a disabled
+/// list's has one. By the list's look the two would be drawn alike.
+#[gpui::test]
+fn windowss_tree_rows_are_drawn_by_their_own_highlight(base: &mut TestAppContext) {
+    let light = preset_resolved(Preset::Windows11, &ThemeContext::light());
+    // The fills and the lines drawn across the row.
+    let across = |r: &ResolvedTheme, tree: bool, disabled: bool| {
+        let mut app = base.new_app();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            r,
+            Box::new(move |_, _| {
+                let row = ListRow::new("row").selected(true).view_disabled(disabled);
+                let row = if tree {
+                    row.tree(first_level(false))
+                } else {
+                    row
+                };
+                div()
+                    .w(px(WIDE))
+                    .child(row.child("Name"))
+                    .into_any_element()
+            }),
+        );
+        let away = point(px(390.), px(390.));
+        cx.simulate_mouse_move(away, None, Modifiers::none());
+        redraw(cx);
+        repaint(cx);
+        cx.update(|window, _| {
+            let wide = WIDE * 0.5 * window.scale_factor();
+            let quads = part_quads(window).into_iter();
+            let quads = quads.filter(|quad| quad.bounds.size.width.0 > wide);
+            let (mut fills, mut lines) = (Vec::new(), Vec::new());
+            for quad in quads {
+                fills.extend(quad.background.as_solid().filter(|fill| fill.a > 0.));
+                let line = Some(quad.border_color).filter(|line| line.a > 0.);
+                lines.extend(line.filter(|_| quad.border_widths.top.0 > 0.));
+            }
+            (fills, lines)
+        })
+    };
+    let has = |found: &[Hsla], want: Hsla| found.iter().any(|is| super::button::same(*is, want));
+
+    let contrast = contrast_windows();
+    let chosen = ListQuery::new(WidgetState::SELECTED);
+    let fill = crate::fill_of(&contrast.list.highlight(chosen), "list.highlight");
+    let fill = fill.ok().flatten().expect("a list's chosen row is filled");
+    let (fills, _) = across(&contrast, false, false);
+    assert!(has(&fills, fill), "precondition: a list's row, {fills:?}");
+    let (fills, lines) = across(&contrast, true, false);
+    assert!(!has(&fills, fill), "a tree's row is filled: {fills:?}");
+    assert!(has(&lines, fill), "a tree's row is outlined: {lines:?}");
+
+    let (of_list, _) = across(&light, false, true);
+    let (of_tree, _) = across(&light, true, true);
+    assert_eq!(of_tree.len() + 1, of_list.len(), "{of_tree:?}, {of_list:?}");
 }
 
 /// E153, E155: under windows-11 the key that opens a folder goes from an

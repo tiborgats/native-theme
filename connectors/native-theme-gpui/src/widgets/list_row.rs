@@ -24,7 +24,9 @@ use super::frame::{FramePointer, Outside, Place, RoundClip, Spot, pointer_area, 
 use super::interaction::Toolkit;
 use super::list_select::{TreeSelection, arrow_presses};
 use super::part_rings::RowFocus;
-use super::tree_place::{ARROW_GROUP, TreeLook, TreePlace, label_in_tree};
+use super::tree_place::{
+    ARROW_GROUP, TreeLook, TreePlace, bar_in_tree, empty_takes, highlight_in_tree, label_in_tree,
+};
 use super::{
     BUTTON_ICON_SIZE, ButtonIcon, FrameLook, FrameParts, LabelFont, PartFrame, ThemeSource,
     at_opacity, item_icon_opacity, item_opacity, item_own_colours,
@@ -95,13 +97,22 @@ impl ListRowLook {
     /// [`crate::Unmapped`] at the home `r` states in a form gpui cannot
     /// draw, or leaves without a value `geometry::list_item` needs.
     pub(crate) fn of(r: &ResolvedTheme, query: ListQuery) -> Mapped<Self> {
+        Self::under(r, query, &|query| r.list.highlight(query))
+    }
+
+    /// This look with `highlight_at` for what `list.highlight` is at a query.
+    fn under(
+        r: &ResolvedTheme,
+        query: ListQuery,
+        highlight_at: &dyn Fn(ListQuery) -> PartStyle,
+    ) -> Mapped<Self> {
         let dim = Dim::of(r);
         let at = |s| {
             let mut asked = query;
             asked.state = s;
             asked
         };
-        let part = |s| dim.part(s, |s| r.list.highlight(at(s)));
+        let part = |s| dim.part(s, |s| highlight_at(at(s)));
         let answers = Toolkit::list(r) == Some(Toolkit::Qt);
         let highlight = if query.state.contains(WidgetState::DISABLED) {
             FrameParts::inert(query.state, answers, part)
@@ -119,7 +130,7 @@ impl ListRowLook {
         let hovered = under_pointer(query.state, answers);
         let dims = [query.state, hovered].map(|s| {
             let row = super::dim::ground_of(r, [r.list.container(s), r.list.row(at(s))]);
-            dim.on(s, row, |s| r.list.highlight(at(s)))
+            dim.on(s, row, |s| highlight_at(at(s)))
         });
         let [rest, over] = dims;
         Ok(Self {
@@ -176,12 +187,13 @@ impl ListRowLook {
     /// dimmed: a row that covers a `ListItem`'s fills (`covers`) takes them
     /// opaque, as they show over the window's background, an alternate fill
     /// else lying on the view's own ground. The label stands on the
-    /// highlight, else on the alternate fill.
+    /// highlight, `highlight_at` a query, else on the alternate fill.
     fn in_disabled_view(
         mut self,
         r: &ResolvedTheme,
         query: ListQuery,
         covers: bool,
+        highlight_at: &dyn Fn(ListQuery) -> PartStyle,
     ) -> Mapped<Self> {
         let dim = Dim::of(r);
         let ground = dim.part_over(query.state, r.colors.window.background, |s| {
@@ -197,8 +209,7 @@ impl ListRowLook {
         self.dims = [query.state, hovered].map(|s| {
             let view = super::dim::ground_of(r, [ground.clone()]);
             let under = super::dim::ground_of(r, [ground.clone(), dim.part(s, row)]);
-            dim.on(s, view, row)
-                .on(s, under, |s| r.list.highlight(at(s)))
+            dim.on(s, view, row).on(s, under, |s| highlight_at(at(s)))
         });
         if self.stripe.is_some() {
             let under = ground.fill.fallback_color().filter(|_| covers);
@@ -218,12 +229,22 @@ impl ListRowLook {
 ///
 /// [`crate::Unmapped`] where the theme states one gpui cannot draw.
 pub(super) fn row_bar(r: &ResolvedTheme, query: ListQuery) -> Mapped<Option<Spot>> {
+    bar_of(r, query, &|query| r.list.selection_indicator(query))
+}
+
+/// [`row_bar`] with `bar_at` for what `list.selection_indicator` is at a
+/// query.
+fn bar_of(
+    r: &ResolvedTheme,
+    query: ListQuery,
+    bar_at: &dyn Fn(ListQuery) -> PartStyle,
+) -> Mapped<Option<Spot>> {
     let dim = Dim::of(r);
     let part = |s| {
         dim.part(s, |s| {
             let mut asked = query;
             asked.state = s;
-            r.list.selection_indicator(asked)
+            bar_at(asked)
         })
     };
     let parts = if query.state.contains(WidgetState::DISABLED) {
@@ -415,9 +436,11 @@ pub(super) fn margin_of(part: &PartStyle) -> [f32; 4] {
 /// closed one's, over `tree.branch_line`'s lines. Where
 /// `tree.highlight_after_arrow` states it, the highlight and the current
 /// row's frame begin after the box, and the pointer on a folder's box is on
-/// the arrow alone. The row's height, its padding above and below and its
-/// label's colour are `tree.row`'s and `tree.item_label`'s where they state
-/// them. Under another theme it is a list's row, without an arrow.
+/// the arrow alone. The row's height, its padding above and below, its
+/// highlight, its bar and its label's colour are `tree.row`'s,
+/// `tree.highlight`'s, `tree.selection_indicator`'s and `tree.item_label`'s
+/// where they state them. Under another theme it is a list's row, without an
+/// arrow.
 ///
 /// Every size is the resting row's: a state's highlight and outline lie
 /// inside the rectangle and never move the content. A right-clicked row
@@ -768,15 +791,18 @@ impl RenderOnce for ListRow {
             None => (None, None),
         };
         let ring = super::part_rings::row_ring(&self.id, query, seen, window, cx);
-        // Whether the pointer is on the arrow, where it is then not on the
-        // row, or a press there none on the row.
-        let apart = self.tree.is_some_and(TreePlace::is_folder)
-            && ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
+        // Whether the pointer is on the arrow's box, where it is then not on
+        // the row, or a press there none on the row.
+        let pressable = self.arrow_of.is_some() && !self.view_disabled;
+        let apart = self.tree.is_some_and(|place| {
+            ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
                 let tree = &r.tree;
+                let of_folder =
+                    tree.highlight_after_arrow == Some(true) || tree.toggles_at_press == Some(true);
                 tree.indent.is_some()
-                    && (tree.highlight_after_arrow == Some(true)
-                        || tree.toggles_at_press == Some(true))
-            });
+                    && ((place.is_folder() && of_folder) || (pressable && empty_takes(r)))
+            })
+        });
         let arrow_hovered = apart
             .then(|| window.use_keyed_state((self.id.clone(), "arrow-hovered"), cx, |_, _| false));
         let Some(source) = ThemeSource::of(cx) else {
@@ -791,9 +817,13 @@ impl RenderOnce for ListRow {
         let after = tree.as_ref().is_some_and(|tree| tree.after);
         let (on_arrow, press_on_arrow) = (over_arrow && after, over_arrow && !after);
         let look = source.look(|r| {
-            let look = ListRowLook::of(r, query)?;
+            let highlight_at = |query| match &tree {
+                Some(_) => highlight_in_tree(r, query),
+                None => r.list.highlight(query),
+            };
+            let look = ListRowLook::under(r, query, &highlight_at)?;
             let look = if self.view_disabled {
-                look.in_disabled_view(r, query, self.covers)?
+                look.in_disabled_view(r, query, self.covers, &highlight_at)?
             } else {
                 look
             };
@@ -897,7 +927,10 @@ impl RenderOnce for ListRow {
         let outside = Outside::default();
         let pointer = FramePointer::away(outside.clone());
         let ThemeSource::Next(r) = source;
-        let Ok(bar) = self.bar.clone().unwrap_or_else(|| row_bar(r, query)) else {
+        let Ok(bar) = self.bar.clone().unwrap_or_else(|| match &tree {
+            Some(_) => bar_of(r, query, &|query| bar_in_tree(r, query)),
+            None => row_bar(r, query),
+        }) else {
             return self.fallback();
         };
         let [top, right, bottom, left] = look.margin.map(px);
@@ -1111,7 +1144,8 @@ impl RenderOnce for ListRow {
         let check_lead = check_lead.filter(|_| tree.is_none());
         let lines = tree.as_ref().and_then(|tree| tree.lines(start, rtl));
         let arrow_of = self.arrow_of.filter(|_| !self.view_disabled);
-        let arrow = tree.as_ref().filter(|tree| tree.is_folder()).map(|tree| {
+        let boxed = tree.as_ref().filter(|tree| tree.has_box(pressable));
+        let arrow = boxed.map(|tree| {
             let group = if tree.after { ARROW_GROUP } else { ROW_GROUP };
             let arrow = tree
                 .arrow_box(group, !press_on_arrow, rtl)

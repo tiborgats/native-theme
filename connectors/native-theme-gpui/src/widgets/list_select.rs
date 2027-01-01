@@ -2623,6 +2623,12 @@ struct TreeMenu {
 impl SelectingTree {
     /// The tree over `state`, its selection kept in `selection`, its row
     /// `ix` for the entry `entry` the [`ListRow`] `row` gives.
+    ///
+    /// `row` takes what it draws from `entry`, not from rows of its own at
+    /// `ix`: while a folder's rows slide away (`tree.rows_transition`) it is
+    /// asked for them too, with the `ix` each had, which is another row's by
+    /// then or past the last one. It is also asked twice in a frame for a row
+    /// on its way, and what it lays in such a row hears no pointer.
     pub fn new(
         state: &Entity<TreeState>,
         selection: &Entity<TreeSelection>,

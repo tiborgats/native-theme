@@ -495,7 +495,7 @@ gpui-component's where the theme's cannot be seen:
 | `TableSource`, `TableMirror`, `TableCx`, `TablePlace` | A `DataTable`'s columns laid from the right right to left: the application's table asked by its own columns, a column resized from its left edge (under `list.header_line_placement` `AliasedClipped` by the pointer's rounded places in the header, K1118), the widths, the selection and the sort kept across a change of direction, the table at the room's right with `list.header_rest` and its separator in the header's empty area (kde-more.md K246, K256); in a place, a table that selects cells or rows keeps a current cell, moved by the keys and Tab, framed in `list.item_focus`, its disabled rows (`TableSource::row_disabled`) stepped over and drawn disabled (K271, K273 to K277) |
 | `CurrentItem`, `CurrentKey`, `CurrentView`, `CurrentAct` | A view's current item apart from its selection, as a Qt view keeps its current index: made current by the focus, a choice and the keys, kept when its selection is cleared, disabled rows stepped over (`CurrentItem::key_skipping`), rows inserted and removed followed (`CurrentItem::inserted`, `CurrentItem::removed_skipping`) (kde-more.md K271, K273 to K277) |
 | `ItemSelection`, `SelectionMode`, `SelectionUnit`, `RowSelection` | The selected rows, columns or cells of a view, kept as a Qt item view keeps them in its selection mode (one, several, a run, each turned over by a click, none) from the presses, the headers' sections and the keys, with Shift from an anchor and with Control, and followed through rows inserted, removed and reordered; `TableSource::selection_mode` has a `TableMirror` keep one for its table, `RowSelection` is a list's or a tree's with its current row (kde-more.md K1172, K1173, K1182 to K1184, K1258 to K1279) |
-| `SelectingList`, `SelectingListDelegate`, `SelectRow`, `SelectingTree`, `TreePlace`, `TreeArrow`, `TreeSelection` | gpui-component's `List` and `Tree` selecting by a `RowSelection` as the item views of the toolkit do whose `list.interaction` the theme states, a list's rows counted through all its sections, a tree's by its items as folders open and close; elsewhere each as it selects itself. A tree's rows lay `tree.*` themselves: the indentation, the arrow, whose box turns the folder when `tree.toggles_at_press` says, the branch lines, and the sliding of a folder's rows (`tree.rows_transition`), mirrored right to left. An application's own lead is `SelectingTree::own_lead` with a `TreeArrow`; gpui-component's own `Tree` takes the look by `ListRow::tree` and a `TreePlace` |
+| `SelectingList`, `SelectingListDelegate`, `SelectRow`, `SelectingTree`, `TreePlace`, `TreeArrow`, `TreeSelection` | gpui-component's `List` and `Tree` selecting by a `RowSelection` as the item views of the toolkit do whose `list.interaction` the theme states, a list's rows counted through all its sections, a tree's by its items as folders open and close; elsewhere each as it selects itself. A tree's rows lay `tree.*` themselves: the indentation, the arrow, whose box turns the folder when `tree.toggles_at_press` says, `tree.highlight` and `tree.selection_indicator` where they differ from a list's, the branch lines, and the sliding of a folder's rows (`tree.rows_transition`), mirrored right to left. An application's own lead is `SelectingTree::own_lead` with a `TreeArrow`; gpui-component's own `Tree` takes the look by `ListRow::tree` and a `TreePlace` |
 | `KeyMenuPlace`, `KeyMenuSlot` | Where the Menu key opens a table's, a list's or a tree's context menu under Qt's item views, the current item's centre, else the view's middle (`TableSource::menu_key`, `SelectingListDelegate::menu_key`, `SelectingTree::menu_key`), and `NativeContextMenu::key_menu`'s menu opened there (kde-more.md K1185, K1186, K1218 to K1223) |
 | `ViewFrame` | `list.container` round a list, a table or a tree and its scroll bars: the fill, the line hovered and focused by the theme's fades or transition, the padding, and the theme's focus indicator where it states no focused line; where it states a focus for `list.row` and a `list.interaction`, the view's current row has that ring and the frame only one of its own |
 
@@ -1291,9 +1291,16 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   disabled folder stays as it is under every theme, which gpui-base's tree
   has so, where Qt's arrow turns one in an enabled view (kde-more.md K1306).
   While a folder's rows slide, the rows under it are drawn by a sheet laid
-  for the while: a press goes to the row at its new place, and a selected
-  row of a folder that closes shows without its highlight. The branch lines
-  are known down to 64 levels.
+  for the while: a press goes to the row at its new place, whatever the
+  application lays in the sliding one, and a selected row of a folder that
+  closes shows without its highlight. The application's closure is asked for
+  the closing rows too, each with its own entry and the index it had, which
+  is another row's by then or past the last one: it draws from the entry. The
+  branch lines are known down to 64 levels. On a row without children a press
+  in the arrow's box does nothing under windows-11's rules; under
+  kde-breeze's, where that was not measured, it selects the row. macOS' arrow
+  is drawn on a selected, a pressed and a disabled row as at rest, its
+  colours there not read.
 - **A selected row's edge tints:** a selected alternate row of a striped
   `TableMirror` table tints the device row its edge cuts by
   `list.selected_edge_fill` (kde-breeze, K747 to K752) only where Qt and gpui
