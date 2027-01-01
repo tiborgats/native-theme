@@ -369,6 +369,12 @@ fn on_choice<D: SearchableListDelegate>(
     .detach();
 }
 
+/// Whether the window's title bar is given the theme's mode and an
+/// activation of the window reads the settings no event reports: both are
+/// Windows' alone, and elsewhere an activation does nothing. A self-test
+/// takes Windows' path on every host.
+const ON_WINDOWS: bool = cfg!(any(target_os = "windows", test));
+
 // ---------------------------------------------------------------------------
 // Main view
 // ---------------------------------------------------------------------------
@@ -828,8 +834,9 @@ pub(crate) struct Showcase {
     #[cfg(any(test, feature = "watch"))]
     pub(crate) unwatched_read: Option<Task<()>>,
     /// The title bar given the scheme shown again where gpui gives it the
-    /// system's, and at each activation of the window.
-    _title_bar: [Subscription; 2],
+    /// system's, and at each activation of the window; `None` off Windows
+    /// (`ON_WINDOWS`).
+    _title_bar: Option<[Subscription; 2]>,
 }
 
 /// The icon-theme Select's row for gpui-component's own icons, which no
@@ -1895,7 +1902,7 @@ impl Showcase {
         // Read before the theme, so that a change that comes between the two
         // reads shows at the next activation and is not lost.
         #[cfg(any(test, feature = "watch"))]
-        let unwatched = follows_os.then(UnwatchedSettings::read);
+        let unwatched = (ON_WINDOWS && follows_os).then(UnwatchedSettings::read);
         let system = crate::support::read_system_theme();
         let initial_default_preset = match &system {
             Ok(system) => system.preset_id().as_str().to_string(),
@@ -2255,16 +2262,18 @@ impl Showcase {
             None
         };
 
-        let _title_bar = [
-            cx.observe_window_appearance(window, |_: &mut Self, window, cx| {
-                Self::show_title_bar(window, cx)
-            }),
-            cx.observe_window_activation(window, |this: &mut Self, window, cx| {
-                if window.is_window_active() {
-                    this.on_window_activated(window, cx);
-                }
-            }),
-        ];
+        let _title_bar = ON_WINDOWS.then(|| {
+            [
+                cx.observe_window_appearance(window, |_: &mut Self, window, cx| {
+                    Self::show_title_bar(window, cx)
+                }),
+                cx.observe_window_activation(window, |this: &mut Self, window, cx| {
+                    if window.is_window_active() {
+                        this.on_window_activated(window, cx);
+                    }
+                }),
+            ]
+        });
 
         // The install below is made before this observer is active (gpui
         // activates it at the end of this update), so the first frame builds
@@ -2846,7 +2855,9 @@ impl Showcase {
     /// (`Platform::set_window_appearance`'s default, gpui 0.3.0 and gpui-fast
     /// 0.1.25): Windows' title bar is `show_title_bar`'s.
     fn show_window_appearance(&mut self, window: &Window, cx: &App) {
-        Self::show_title_bar(window, cx);
+        if ON_WINDOWS {
+            Self::show_title_bar(window, cx);
+        }
         let appearance = if cx.theme().mode.is_dark() {
             gpui::WindowAppearance::Dark
         } else {
