@@ -3805,7 +3805,7 @@ fn own_days(info: WidgetInfo, r: &NtTheme, kdate: bool) -> WidgetInfo {
         [None, None] => "calendar.day and calendar.day_label where they state one, over list.highlight and list.item_label; they state no size, so the box is the cell less the highlight's inset (native-theme-gpui/widgets/date_field/day_look.rs, DayLook)".to_owned(),
         size => {
             let [width, height] = size.map(|side| side.map_or_else(|| "the cell's".to_owned(), |v| format!("{}px", px_text(v))));
-            format!("calendar.day and calendar.day_label where they state one, over list.highlight and list.item_label; the box is calendar.day(NONE).min_size, {width} by {height}, centred in a cell that is no smaller (native-theme-gpui/widgets/date_field/day_look.rs, DayLook)")
+            format!("calendar.day and calendar.day_label where they state one, over list.highlight and list.item_label; the box is at least calendar.day(NONE).min_size, {width} by {height}, and holds the number, centred in a cell that is no smaller (native-theme-gpui/widgets/date_field/day_look.rs, DayLook)")
         }
     })
 }

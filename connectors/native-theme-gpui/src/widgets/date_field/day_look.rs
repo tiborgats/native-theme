@@ -29,7 +29,7 @@ pub(super) struct DayLook {
     /// `list.highlight` at the same state; `None` where the theme states
     /// nothing of it, and the highlight is the list's alone.
     pub(super) parts: Option<FrameParts>,
-    /// The box's stated width and height, each where stated; `None` where
+    /// The box's stated least width and height, each where stated; `None` where
     /// neither is, and the highlight's margin places it.
     pub(super) size: Option<[Option<f32>; 2]>,
     /// The number's stated colour at rest, under the pointer and pressed.

@@ -1646,8 +1646,9 @@ impl CalendarLook {
 ///   `calendar.day_label` state of a day of the month, today or another
 ///   month's day, chosen, under the pointer, pressed or not to be chosen,
 ///   takes the place of each of these but a Sunday's colour and, in KDE's
-///   table, today's and the other months'; a box whose size they state is
-///   centred in its cell, which is no smaller.
+///   table, today's and the other months'; a box whose least size they
+///   state is centred in its cell, which is no smaller, and grows with its
+///   number.
 /// * **Bottom row:** today by the icon `go-jump-today` (no button where the
 ///   icon theme has none; the N key goes there too), the date to type, as
 ///   high as `geometry::input` makes a field, and the year's ISO weeks.
@@ -2475,6 +2476,7 @@ impl Day {
         // Its highlight answers the pointer.
         let answers = self.live || refused.is_some();
         let own = self.own(look);
+        let font = own.and_then(|own| own.font.as_ref()).unwrap_or(&look.font);
         let boxed = own
             .filter(|_| refused.is_none())
             .and_then(|own| Some((own.parts.as_ref()?, own.size)));
@@ -2510,13 +2512,16 @@ impl Day {
                     };
                     if let Some([width, height]) = size {
                         let frame = match width {
-                            Some(width) => frame.w(px(width)),
+                            Some(width) => frame.min_w(px(width)),
                             None => frame.w_full(),
                         };
                         let frame = match height {
-                            Some(height) => frame.h(px(height)),
+                            Some(height) => frame.min_h(px(height)),
                             None => frame.h_full(),
                         };
+                        // A least size: the box holds the number.
+                        let number = font.text().invisible().whitespace_nowrap();
+                        let frame = frame.child(number.child(format!("{}", date.day())));
                         return div()
                             .absolute()
                             .size_full()
@@ -2584,7 +2589,6 @@ impl Day {
             .map(|ground| div().absolute().size_full().rounded(t.radius).bg(ground));
         let name = (state.read(cx).locale.format)(date);
         let state = state.clone();
-        let font = own.and_then(|own| own.font.as_ref()).unwrap_or(&look.font);
         let weighed = own.is_some_and(|own| own.weighs);
         let [rest, over, pressed] = own.map_or([None; 3], |own| own.text);
         // A Sunday's colour stays under the pointer.

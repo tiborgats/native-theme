@@ -18,7 +18,7 @@ fn line(cx: &mut VisualTestContext, name: &'static str) -> [f32; 3] {
         scene_glyphs(window)
             .into_iter()
             .filter(|(glyph, _)| area.contains(&glyph.center()))
-            .map(|(glyph, _)| f32::from(glyph.left()) / scale - f32::from(room.left()))
+            .map(|(glyph, _)| glyph.left().0 / scale - f32::from(room.left()))
             .collect()
     });
     lefts.sort_by(f32::total_cmp);

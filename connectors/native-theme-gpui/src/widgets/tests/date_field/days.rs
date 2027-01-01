@@ -41,17 +41,14 @@ fn open<'a>(
 }
 
 /// The boxes painted centred in the cell of `day`, to a pixel, by their
-/// width, height and colour, the cell's own size left out.
+/// width, height and colour.
 fn boxes(cx: &mut VisualTestContext, day: &'static str) -> Vec<([f32; 2], [u8; 4])> {
     let cell = bounds(cx, day);
     fills(cx)
         .into_iter()
         .filter(|(b, c)| {
             let off = b.center() - cell.center();
-            c.a > 0.0
-                && off.x.abs() <= px(1.0)
-                && off.y.abs() <= px(1.0)
-                && b.size.width < cell.size.width - px(2.0)
+            c.a > 0.0 && off.x.abs() <= px(1.0) && off.y.abs() <= px(1.0)
         })
         .map(|(b, c)| ([b.size.width, b.size.height].map(f32::from), rgba8(c)))
         .collect()
@@ -61,7 +58,7 @@ fn fill(colour: Color) -> PartPatch {
     PartPatch::new().fill(Paint::Solid(colour))
 }
 
-/// Each day's box is 20 high and wide, centred in its cell, in the colour
+/// Each day's box is 30 high and wide, centred in its cell, in the colour
 /// stated for its kind and state: a day of the month red and green under
 /// the pointer, today blue, another month's day yellow, the chosen one
 /// magenta, one that may not be chosen cyan. Without the reader no day at
@@ -70,7 +67,7 @@ fn fill(colour: Color) -> PartPatch {
 fn every_day_has_the_box_stated_for_it(base: &mut TestAppContext) {
     let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
     r.calendar.refused_day_fill = None;
-    let sized = fill(RED).min_size([Some(20.0), Some(20.0)]);
+    let sized = fill(RED).min_size([Some(30.0), Some(30.0)]);
     let state = |state, colour| CalendarRule::new().states(state).day(fill(colour));
     let kind = |day, colour| CalendarRule::new().variant(day).day(fill(colour));
     r.apply_patch(
@@ -82,7 +79,7 @@ fn every_day_has_the_box_stated_for_it(base: &mut TestAppContext) {
             .calendar(state(WidgetState::SELECTED, MAGENTA))
             .calendar(state(WidgetState::DISABLED, CYAN)),
     );
-    let want = |colour: Color| vec![([20.0, 20.0], rgba8(crate::hsla(colour)))];
+    let want = |colour: Color| vec![([30.0, 30.0], rgba8(crate::hsla(colour)))];
     {
         let mut app = base.clone();
         let cx = open(&mut app, &r, false);
@@ -102,6 +99,26 @@ fn every_day_has_the_box_stated_for_it(base: &mut TestAppContext) {
     let mut app = base.clone();
     let cx = open(&mut app, &r, true);
     assert_eq!(boxes(cx, IN_MONTH), want(CYAN), "not to be chosen");
+}
+
+/// The stated size is a least one: a box 2 high and wide is as large as its
+/// day's number. With the size taken as it stands the box is 2 by 2.
+#[gpui::test]
+fn a_days_box_grows_with_its_number(base: &mut TestAppContext) {
+    let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let small = fill(RED).min_size([Some(2.0), Some(2.0)]);
+    r.apply_patch(&ThemePatch::new().calendar(CalendarRule::new().day(small)));
+    let cx = open(base, &r, false);
+    let number = bounds(cx, "native-day-text-2020-12-18").size;
+    let red = rgba8(crate::hsla(RED));
+    let want = [number.width, number.height].map(f32::from);
+    assert!(want[0] > 2.0, "{number:?}");
+    let got = boxes(cx, IN_MONTH);
+    let close = |got: [f32; 2]| (0..2).all(|i| (got[i] - want[i]).abs() <= 1.0);
+    assert!(
+        matches!(got[..], [(size, colour)] if colour == red && close(size)),
+        "{got:?} round {want:?}"
+    );
 }
 
 /// Where the theme states a fill for a day that may not be chosen, that
