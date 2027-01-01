@@ -370,6 +370,130 @@ fn winui_s_tooltip_goes_as_its_control_moves() -> TestResult {
     Ok(())
 }
 
+/// Under `WinUiToolTip` a control whose tooltip a press hid leaves the
+/// pointer to one round it with a tooltip of its own from its next move on,
+/// until it has left the control; after Ctrl it keeps it (W-126). Were the
+/// control the pointer's still, the outer tooltip would never come.
+#[test]
+fn winui_s_outer_control_s_tooltip_follows_a_press_on_the_inner() -> TestResult {
+    const WIDE: Size = Size::new(200.0, 60.0);
+    let press = vec![pressed(mouse::Button::Left)];
+    let ctrl = vec![named(key::Named::Control), ctrl_released()];
+    for (what, events, comes) in [("a press", press, true), ("Ctrl", ctrl, false)] {
+        let r = ruled(Some(TooltipDismissal::WinUiToolTip));
+        let inner = iced_widget::button(Space::new().width(CONTROL.width).height(CONTROL.height))
+            .padding(0)
+            .on_press(());
+        let inner = Tooltip::new(&r, inner, "In", Position::Bottom)?.id("tip");
+        let outer = container(inner).width(WIDE.width).height(WIDE.height);
+        let outer = Tooltip::new(&r, outer, "The outer one's", Position::Bottom)?.id("tip");
+        let view = container(outer).padding(iced_core::Padding {
+            top: CORNER.y,
+            left: CORNER.x,
+            ..iced_core::Padding::ZERO
+        });
+        let mut clock = Clock::new(view.into())?;
+        let (of_inner, of_outer) = (CORNER.y + CONTROL.height, CORNER.y + WIDE.height);
+        let tops = |clock: &mut Clock<'_>| -> Vec<f32> {
+            clock.panels().iter().map(|panel| panel.y).collect()
+        };
+        moved_to(&mut clock, on(0));
+        clock.at(0, on(0));
+        clock.at(700, on(0));
+        assert_eq!(tops(&mut clock), [of_inner], "{what}: before");
+        for event in events {
+            let _ = clock.window.event(event, on(0));
+        }
+        for ms in [1_000, 1_100, 2_000] {
+            clock.at(ms, on(0));
+            assert_eq!(tops(&mut clock), [], "{what}: at rest, {ms} ms");
+        }
+        moved_to(&mut clock, aside());
+        clock.at(2_100, aside());
+        clock.at(2_800, aside());
+        let outer_s = Vec::from_iter(comes.then_some(of_outer));
+        assert_eq!(tops(&mut clock), outer_s, "{what}: after the move");
+
+        moved_to(&mut clock, AWAY);
+        for ms in [3_000, 4_000, 5_000] {
+            clock.at(ms, AWAY);
+        }
+        moved_to(&mut clock, on(0));
+        clock.at(6_000, on(0));
+        clock.at(6_700, on(0));
+        assert_eq!(tops(&mut clock), [of_inner], "{what}: come back");
+    }
+    Ok(())
+}
+
+/// Under `GtkTooltip` a control the wheel brings under a resting pointer
+/// shows its tooltip after the pointer's next move, as the one it hid: its
+/// wait does not begin at the scroll's frame.
+#[test]
+fn gtk_s_tooltip_waits_for_a_move_on_a_control_the_wheel_brings() -> TestResult {
+    let r = ruled(Some(TooltipDismissal::GtkTooltip));
+    let tall = iced_widget::column![
+        Space::new().width(10.0).height(300.0),
+        controls(&r, &["Tip"])?,
+        Space::new().width(10.0).height(600.0)
+    ];
+    let view: El<'_> = iced_widget::scrollable(tall)
+        .id("view")
+        .width(iced_core::Length::Fill)
+        .height(iced_core::Length::Fill)
+        .into();
+    let mut clock = Clock::new(view)?;
+    moved_to(&mut clock, on(0));
+    clock.at(0, on(0));
+    let _ = clock.window.event(wheel(), on(0));
+    let offset = widget::operation::scrollable::AbsoluteOffset {
+        x: None,
+        y: Some(300.0),
+    };
+    let mut scroll = widget::operation::scrollable::scroll_to::<()>("view".into(), offset);
+    clock.window.operate(&mut scroll);
+    for ms in [100, 800, 3_000] {
+        clock.at(ms, on(0));
+        assert_eq!(clock.panels(), [], "at rest, {ms} ms");
+    }
+    moved_to(&mut clock, aside());
+    clock.at(3_100, aside());
+    clock.at(3_799, aside());
+    assert_eq!(clock.panels(), [], "before its delay");
+    clock.at(3_800, aside());
+    assert_eq!(clock.panels().len(), 1, "after the move");
+    Ok(())
+}
+
+/// A theme with another rule that comes while the window is not the active
+/// one finds nothing of `QToolTip`'s: the tooltip comes after its delay. Were
+/// that rule's inactive window kept, none would come again.
+#[test]
+fn a_change_of_the_rule_leaves_nothing_of_the_last() -> TestResult {
+    for rule in [
+        None,
+        Some(TooltipDismissal::GtkTooltip),
+        Some(TooltipDismissal::WinUiToolTip),
+    ] {
+        let before = ruled(Some(TooltipDismissal::QToolTip));
+        let mut clock = Clock::new(controls(&before, &["Tip"])?)?;
+        moved_to(&mut clock, AWAY);
+        clock.at(0, AWAY);
+        let unfocused = Event::Window(window::Event::Unfocused);
+        let _ = clock.window.event(unfocused, AWAY);
+        let after = ruled(rule);
+        clock.window.rebuild(controls(&after, &["Tip"])?);
+        let _ = clock
+            .window
+            .event(Event::Window(window::Event::Focused), AWAY);
+        moved_to(&mut clock, on(0));
+        clock.at(1_000, on(0));
+        clock.at(1_700, on(0));
+        assert_eq!(clock.panels().len(), 1, "{rule:?}");
+    }
+    Ok(())
+}
+
 /// What hides a tooltip ends the time in which the next comes sooner only
 /// under `QToolTip` (K931): under any other rule, and where the theme states
 /// none, a press, a key and the wheel leave it running (GN-92.19, W-126).
