@@ -267,6 +267,11 @@ struct SchemeColors {
     /// The active window's title bar, where a palette states it; else the
     /// window's background shows through it.
     title_bar_background: Option<Color>,
+    /// The line inside a window's and a dialog's edge, as wide as the
+    /// default border.
+    window_inner_line: Color,
+    /// The layer over what lies behind a dialog.
+    scrim: Color,
     /// The card's fill, where stated; unstated, 0.7.2's
     /// `card.background_color` is `defaults.surface_color`.
     card_background: Option<Color>,
@@ -282,6 +287,8 @@ const LIGHT: SchemeColors = SchemeColors {
     // --headerbar-backdrop-color = @window_bg_color #fafafb (libadwaita 1.10.0
     // _header-bar.scss:41-42, _colors.scss:43, :32)
     window_background: srgb8(0xfafa_fbff),
+    // `colors.scrim`: gnome.md E12; gnome-rows.md GN-14 (measured)
+    scrim: srgb8(0x0000_0624),
     // `defaults.text_color`, `button.font.color`, `input.font.color`, `popover.font.color`,
     // `sidebar.font.color`, `window.title_bar_font.color`, `switch.label`: gnome.md 1.1:
     // window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and
@@ -435,6 +442,9 @@ const LIGHT: SchemeColors = SchemeColors {
     // contrast too
     tooltip_border: srgb8(0xffff_ff1a),
     title_bar_background: None,
+    // `window.frame`, `dialog.panel` stroke: gnome.md 3.13: 1 px RGB(255 255 255 / 7%) inside
+    // (_window.scss:3-10, _colors.scss:303 at libadwaita 1.10.0); measured/gnome.md GN-64
+    window_inner_line: srgb8(0xffff_ff12),
     card_background: None,
 };
 
@@ -447,6 +457,8 @@ const DARK: SchemeColors = SchemeColors {
     // --headerbar-backdrop-color = @window_bg_color #222226 (libadwaita 1.10.0
     // _header-bar.scss:41-42, _colors.scss:43, :95)
     window_background: srgb8(0x2222_26ff),
+    // `colors.scrim`: gnome.md E12; gnome-rows.md GN-14 (measured)
+    scrim: srgb8(0x0000_0680),
     // `defaults.text_color`: window_fg_color white (libadwaita 1.10.0 _colors.scss:96)
     // `defaults.disabled_text_color`: platform-facts.md (§2.1.3): the normal text colour;
     // libadwaita dims a disabled widget by opacity alone
@@ -602,46 +614,19 @@ const DARK: SchemeColors = SchemeColors {
     // contrast too
     tooltip_border: srgb8(0xffff_ff1a),
     title_bar_background: None,
+    // `window.frame`, `dialog.panel` stroke: gnome.md 3.13: 1 px RGB(255 255 255 / 7%) inside
+    // (_window.scss:3-10, _colors.scss:303 at libadwaita 1.10.0); measured/gnome.md GN-64
+    window_inner_line: srgb8(0xffff_ff12),
     // `card.background_color`: platform-facts.md (§2.26): .card fills var(--card-bg-color) =
     // card_bg_color RGB(255 255 255 / 8%), alpha 0x14 (libadwaita 1.10.0 _misc.scss:203,
     // _colors.scss:123)
     card_background: Some(srgb8(0xffff_ff14)),
 };
 
-/// The popover's outline colour, in both schemes.
-// `popover.border.color`: platform-facts.md (§2.16): the outline is the box shadow 0 0 0 1px
-// RGB(0 0 0 / 5%), light and dark (libadwaita 1.10.0 _popovers.scss:19)
-const POPOVER_BORDER: Color = srgb8(0x0000_000d);
-
-/// The expander's outline colour, in both schemes.
-// `expander.border.color`: platform-facts.md §2.27 border.color, border.line_width: the
-// boxed-list card's outline, 0 0 0 1px RGB(0 0 6 / 3%), in both modes (libadwaita 1.10.0
-// _misc.scss:202-208); the shadow is the card's too (§2.27 border.shadow_enabled)
-const EXPANDER_BORDER: Color = srgb8(0x0000_0608);
-
-/// The expander's shadows, in both schemes.
-// `expander.border.shadow_enabled`: platform-facts.md (§2.27): the `list.boxed-list` card casts
-// `0 1px 3px 1px RGB(0 0 6 / 7%), 0 2px 6px 2px RGB(0 0 6 / 3%)` after its outline (libadwaita
-// 1.10.0 _misc.scss:206-208, the same under `prefers-contrast: more`, :210-214, no dark rule);
-// 0.07 × 255 = 17.85, 0x12; 0.03 × 255 = 7.65, 0x08, as `EXPANDER_BORDER`
-const EXPANDER_SHADOWS: [ShadowLayer; 2] = [
-    ShadowLayer {
-        offset_x: 0.0,
-        offset_y: 1.0,
-        blur: 3.0,
-        spread: 1.0,
-        color: srgb8(0x0000_0612),
-        inset: false,
-    },
-    ShadowLayer {
-        offset_x: 0.0,
-        offset_y: 2.0,
-        blur: 6.0,
-        spread: 2.0,
-        color: srgb8(0x0000_0608),
-        inset: false,
-    },
-];
+/// The line under a misspelt word, in both schemes.
+// `colors.spelling_error`: gnome.md E64; gnome-rows.md GN-83.25 (measured): libspelling's
+// #e01b24, light and dark
+const SPELLING_ERROR: Color = srgb8(0xe01b_24ff);
 
 /// A link's background, at rest and under the pointer: transparent.
 // `link.background_color`: 0.7.2 adwaita.toml (uncited)
@@ -768,6 +753,11 @@ const FOCUS_RING_OFFSET: f32 = -2.0;
 /// includes `focus-ring($outer: true, $offset: 1px)` (_buttons.scss:158 at
 /// libadwaita 1.10.0), which `.suggested-action` extends (:220-221).
 const PRIMARY_BUTTON_FOCUS_RING_OFFSET: f32 = 1.0;
+
+/// How long the focus ring stays after the last key.
+// `focus_ring.timeout_ms`: gnome-rows.md GN-32, GN-84.13 (measured on buttons): about 3 s, 2.9 to
+// 3.7 s after the key on a clock of whole seconds
+const FOCUS_RING_TIMEOUT_MS: u32 = 3000;
 
 /// The alpha of `currentColor` in the layer over a hovered checked or mixed
 /// check, radio or switch: `color-mix(in srgb, currentColor 10%,
@@ -966,15 +956,61 @@ const BACKDROP_OPACITY: f32 = 0.5;
 /// The switch's thumb's shadow, off and on, in both schemes.
 // gnome.md 3.19: 0 2px 4px RGB(0 0 6 / 20%) (_switch.scss:29 at libadwaita 1.10.0);
 // gnome-rows.md GN-42 (measured): #00000633, blur 4, 2 down
-const SWITCH_THUMB_SHADOW: ShadowLayer = ShadowLayer {
-    offset_x: 0.0,
-    offset_y: 2.0,
-    blur: 4.0,
-    spread: 0.0,
-    color: srgb8(0x0000_0633),
-    inset: false,
-};
+const SWITCH_THUMB_SHADOW: ShadowLayer = shadow(2.0, 4.0, 0.0, 0x0000_0633);
 
+/// The slider's handle's edge and shadow, in both schemes.
+// `slider.thumb` shadows: gnome.md 3.9: 0 0 0 1px RGB(0 0 6 / 10%), 0 2px 4px RGB(0 0 6 / 20%)
+// (_scale.scss:31, :51 at libadwaita 1.10.0); gnome-rows.md GN-43 (measured)
+const SLIDER_THUMB_SHADOWS: [ShadowLayer; 2] =
+    [shadow(0.0, 0.0, 1.0, 0x0000_061a), SWITCH_THUMB_SHADOW];
+
+/// The outline and the two shadows of a card and of a boxed list, in both
+/// schemes.
+// `card.container`, `expander.container` shadows: gnome.md 3.21: 0 0 0 1px RGB(0 0 6 / 3%), 0 1px
+// 3px 1px RGB(0 0 6 / 7%), 0 2px 6px 2px RGB(0 0 6 / 3%) (_misc.scss:206-208 at libadwaita
+// 1.10.0); 0.07 × 255 = 17.85, 0x12; 0.03 × 255 = 7.65, 0x08
+const CARD_SHADOWS: [ShadowLayer; 3] = [
+    shadow(0.0, 0.0, 1.0, 0x0000_0608),
+    shadow(1.0, 3.0, 1.0, 0x0000_0612),
+    shadow(2.0, 6.0, 2.0, 0x0000_0608),
+];
+
+/// The outline and the two shadows of a popover and of a menu, in both
+/// schemes.
+// `popover.panel`, `menu.panel`, `combo_box.list` shadows: gnome.md 3.21, E5: 0 0 0 1px RGB(0 0 0 /
+// 5%), 0 1px 5px 1px RGB(0 0 0 / 9%), 0 2px 14px 3px RGB(0 0 0 / 5%) (_popovers.scss:19-21 at
+// libadwaita 1.10.0); gnome-rows.md GN-47, GN-83.6 (measured)
+const POPOVER_SHADOWS: [ShadowLayer; 3] = [
+    shadow(0.0, 0.0, 1.0, 0x0000_000d),
+    shadow(1.0, 5.0, 1.0, 0x0000_0017),
+    shadow(2.0, 14.0, 3.0, 0x0000_000d),
+];
+
+/// The active window's shadows and outline, in both schemes.
+// `window.frame` shadows: gnome.md 3.13 (_window.scss:3-10 at libadwaita 1.10.0); measured/gnome.md
+// GN-64 (measured): 15 % blur 14 spread 5, 10 % blur 5 spread 2, 5 % spread 1, none offset
+const WINDOW_SHADOWS: [ShadowLayer; 3] = [
+    shadow(0.0, 14.0, 5.0, 0x0000_0026),
+    shadow(0.0, 5.0, 2.0, 0x0000_001a),
+    shadow(0.0, 0.0, 1.0, 0x0000_000d),
+];
+
+/// An inactive window's shadow and outline, in both schemes.
+// `window.frame` shadows of an inactive window: gnome.md E4; measured/gnome.md GN-64 (measured):
+// 8 % blur 10 spread 5, 5 % spread 1
+const WINDOW_INACTIVE_SHADOWS: [ShadowLayer; 2] = [
+    shadow(0.0, 10.0, 5.0, 0x0000_0014),
+    shadow(0.0, 0.0, 1.0, 0x0000_000d),
+];
+
+/// The dialog's shadows and outline, in both schemes.
+// `dialog.panel` shadows: gnome.md 3.13: 0 0 14px 2px RGB(0 0 6 / 3%), 0 0 5px 2px RGB(0 0 6 /
+// 10%) (_dialogs.scss:78-82 at libadwaita 1.10.0), the outline RGB(0 0 0 / 5%)
+const DIALOG_SHADOWS: [ShadowLayer; 3] = [
+    shadow(0.0, 14.0, 2.0, 0x0000_0608),
+    shadow(0.0, 5.0, 2.0, 0x0000_061a),
+    shadow(0.0, 0.0, 1.0, 0x0000_000d),
+];
 /// The switch's ring offset: `switch` includes `focus-ring($offset: 1px,
 /// $outer: true)` (_switch.scss:18 at libadwaita 1.10.0), outside the track.
 const SWITCH_FOCUS_RING_OFFSET: f32 = 1.0;
@@ -1062,6 +1098,43 @@ const SECTION_GAP: f32 = 24.0;
 // `tooltip.show_delay`: platform-facts.md (§2.7): GTK HOVER_TIMEOUT 500 (gtktooltip.c:71-73)
 const TOOLTIP_SHOW_MS: u32 = 500;
 
+/// The delay before the next control's tooltip shows, one just shown.
+// `timings.tooltip_reshow_delay_ms`: gnome.md E65; gnome-rows.md GN-84.3 (measured): about 75 ms
+// after the pointer stops on the neighbour
+const TOOLTIP_RESHOW_DELAY_MS: u32 = 75;
+
+/// How long an overlay scroll bar stays after the last move.
+// `timings.scrollbar_auto_hide_ms`: gnome.md E24; gnome-rows.md GN-84.19 (measured)
+const SCROLLBAR_AUTO_HIDE_MS: u32 = 2000;
+
+/// The delay before a hovered item's submenu opens.
+// `timings.menu_hover_open_ms`: gnome.md E35; gnome-rows.md GN-83.23 (measured)
+const MENU_HOVER_OPEN_MS: u32 = 0;
+
+/// The delay before a submenu left by the pointer closes.
+// `timings.menu_hover_close_ms`: gnome.md E35; gnome-rows.md GN-83.23 (measured)
+const MENU_HOVER_CLOSE_MS: u32 = 97;
+
+/// How long Alt is held before the labels' mnemonics are underlined.
+// `typography.mnemonic_delay_ms`: gnome.md E26; gnome-rows.md GN-35 (measured): about 300 ms
+const MNEMONIC_DELAY_MS: u32 = 300;
+
+/// The delay before a held key repeats.
+// `timings.key_repeat_delay_ms`: gnome.md E23; gnome-rows.md GN-84.12 (measured)
+const KEY_REPEAT_DELAY_MS: u32 = 500;
+
+/// The time between a held key's repeats.
+// `timings.key_repeat_interval_ms`: gnome.md E23; gnome-rows.md GN-84.12 (measured)
+const KEY_REPEAT_INTERVAL_MS: u32 = 30;
+
+/// The delay before a held step button repeats.
+// `timings.spin_repeat_delay_ms`: gnome.md E23; gnome-rows.md GN-84.11 (measured)
+const SPIN_REPEAT_DELAY_MS: u32 = 500;
+
+/// The time between a held step button's steps.
+// `timings.spin_repeat_interval_ms`: gnome.md E23; gnome-rows.md GN-84.11 (measured)
+const SPIN_REPEAT_INTERVAL_MS: u32 = 50;
+
 /// The caret's visible half of a blink.
 // `input.caret_blink_on`: platform-facts.md (§2.4): half cursor-blink-time, 1200 by default
 // (org.gnome.desktop.interface.gschema.xml.in:70-77 at gsettings-desktop-schemas 51.0;
@@ -1076,6 +1149,16 @@ const CARET_BLINK_OFF_MS: u32 = 600;
 // `input.caret_blink_timeout`: platform-facts.md (§2.4): cursor-blink-timeout, 10 s by default
 // (org.gnome.desktop.interface.gschema.xml.in:78-85 at gsettings-desktop-schemas 51.0)
 const CARET_BLINK_TIMEOUT_MS: u32 = 10_000;
+
+/// How long each edge of a blink fades, inside the blink's two halves.
+// `caret.fade_ms`: gnome-rows.md GN-33, GN-74 (measured): a linear fade of 300 ms
+const CARET_FADE_MS: u32 = 300;
+
+/// The caret's width as a part of its line's height, one pixel added and the
+/// sum cut to whole pixels ([`caret_width`]).
+// `caret.width`: gnome-rows.md GN-34 (measured): int(line height x 0.04 + 1), 1 px at a line of 18,
+// 2 at 27
+const CARET_ASPECT_RATIO: f32 = 0.04;
 
 /// The weight of a button's, a drop-down's and a toggle's label.
 // `button.label`, `segmented_control.label`, `combo_box.label` weight: gnome.md 3.1: font-weight:
@@ -1206,8 +1289,32 @@ const RADIO_CONTAINER_RADIUS: f32 = 14.0;
 const LIST_ROW_PADDING_HORIZONTAL: f32 = 2.0;
 
 /// A list row's padding above and below.
-// `list.border.padding.top`, `list.border.padding.bottom`: 0.7.2 adwaita.toml (uncited)
+// `list.border.padding.top`, `list.border.padding.bottom`: gnome.md 2.18: padding 2px
+// (_lists.scss at libadwaita 1.10.0); gnome-rows.md GN-49 (measured): a plain row 22 high round
+// its 18 px line
 const LIST_ROW_PADDING_VERTICAL: f32 = 2.0;
+
+/// A table row's padding above and below.
+// `list.row` `variant=Table` padding: gnome.md E37; gnome-rows.md GN-49 (measured): rows 34 high
+// round an 18 px line
+const TABLE_ROW_PADDING_VERTICAL: f32 = 8.0;
+
+/// A list row's icon's size, the same at every text scale.
+// `list.icon_size`, `list.item_icon`: gnome.md E21; gnome-rows.md GN-83.11 (measured)
+const LIST_ICON_SIZE: f32 = 16.0;
+
+/// A list row's icon's distance from the row's start.
+// `list.icon_inset`: gnome.md E21; gnome-rows.md GN-83.11 (measured)
+const LIST_ICON_INSET: f32 = 14.0;
+
+/// The gap between a list row's icon and its title.
+// `list.icon_text_gap`: gnome.md E21; gnome-rows.md GN-83.11 (measured)
+const LIST_ICON_TEXT_GAP: f32 = 12.0;
+
+/// The alpha of the window text in a sorted column's arrow.
+// `list.sort_arrow` colour: gnome.md E21; gnome-rows.md GN-49 (measured): #000006 at 0.128 light,
+// white at 0.16 dark
+const LIST_SORT_ARROW_ALPHA: f32 = 0.16;
 
 /// A list header's height.
 // `list.header_height`: platform-facts.md (§2.15): the column title button's min-height 24 +
@@ -1244,9 +1351,16 @@ const TOOLTIP_PADDING_HORIZONTAL: f32 = 10.0;
 // `tooltip.border.padding.top`, `tooltip.border.padding.bottom`: 0.7.2 adwaita.toml (uncited)
 const TOOLTIP_PADDING_VERTICAL: f32 = 6.0;
 
-/// The tooltip's greatest width.
-// `tooltip.max_width`: 0.7.2 adwaita.toml (uncited)
-const TOOLTIP_MAX_WIDTH: f32 = 360.0;
+/// The width a tooltip's text wraps at, in digits of its font.
+// `tooltip.panel` greatest width: gnome.md 2.22: `max-width-chars` 50 (ui/gtktooltipwindow.ui:17-18
+// at GTK 4.24.1); gnome.md E55 (measured): 50 digits, windows 470 wide at text scale 1 and 720 at
+// 1.5
+const TOOLTIP_MAX_DIGITS: f32 = 50.0;
+
+/// The width of Adwaita Sans's widest digit, as a part of the font's size;
+/// GTK counts it in whole pixels.
+// gnome.md 2.22: 0.646 em; gnome.md E55 (measured): 9 at 14.667 px, 14 at 22 px
+const FONT_DIGIT_WIDTH: f32 = 0.646;
 
 /// The text field's least height.
 // `input.min_height`: 0.7.2 adwaita.toml (uncited)
@@ -1260,6 +1374,10 @@ const INPUT_PADDING_HORIZONTAL: f32 = 9.0;
 /// The text field's padding above and below.
 // `input.border.padding.top`, `input.border.padding.bottom`: 0.7.2 adwaita.toml (uncited)
 const INPUT_PADDING_VERTICAL: f32 = 0.0;
+
+/// The width of each of a number field's two step buttons.
+// `input.step_column`: gnome.md E22; gnome-rows.md GN-39 (measured): 33 x 34
+const STEP_BUTTON_WIDTH: f32 = 33.0;
 
 /// The text field's outline width, in every state: 0.7.2 has one line width
 /// for its border.
@@ -1281,24 +1399,49 @@ const TEXT_AREA_PADDING_VERTICAL: f32 = 0.0;
 const LINK_DECORATION: DecorationKind = DecorationKind::Underline;
 
 /// The slider's groove thickness.
-// `slider.track_height`: 0.7.2 adwaita.toml (uncited)
-const SLIDER_TRACK_HEIGHT: f32 = 10.0;
+// `slider.track` size: gnome.md E1; gnome-rows.md GN-43 (measured): 4 high, radius 2
+const SLIDER_TRACK_HEIGHT: f32 = 4.0;
 
 /// The slider's handle diameter.
 // `slider.thumb_diameter`: 0.7.2 adwaita.toml (uncited)
 const SLIDER_THUMB_DIAMETER: f32 = 20.0;
 
 /// A tick mark's length.
-// `slider.tick_mark_length`: 0.7.2 adwaita.toml (uncited)
-const SLIDER_TICK_LENGTH: f32 = 4.0;
+// `slider.tick_mark_length`: gnome.md 1.30: $_marks_length 6px (_scale.scss:21, :119-121 at
+// libadwaita 1.10.0); gnome-rows.md GN-83.12 (measured): 6 on either side alike, 6 from the
+// groove, the same at text scale 2
+const SLIDER_TICK_LENGTH: f32 = 6.0;
+
+/// A tick mark's width.
+// gnome-rows.md GN-43, GN-83.12 (measured): 1 x 6
+const SLIDER_TICK_WIDTH: f32 = 1.0;
 
 /// The progress bar's groove thickness.
 // `progress_bar.track_height`: 0.7.2 adwaita.toml (uncited)
 const PROGRESS_BAR_TRACK_HEIGHT: f32 = 8.0;
 
 /// The progress bar's least length.
-// `progress_bar.min_width`: 0.7.2 adwaita.toml (uncited)
-const PROGRESS_BAR_MIN_WIDTH: f32 = 80.0;
+// `progress_bar.min_width`: gnome.md 1.32
+const PROGRESS_BAR_MIN_WIDTH: f32 = 150.0;
+
+/// The progress bar's corner radius, its groove's and its fill's.
+// `progress_bar.track`, `progress_bar.fill` corners: gnome.md 1.31: 99px (_progress-bar.scss at
+// libadwaita 1.10.0); gnome-rows.md GN-44 (measured): half the height, 4
+const PROGRESS_BAR_CORNER_RADIUS: f32 = 99.0;
+
+/// What the UI font's size is divided by for a progress bar's text.
+// `progress_bar.label` size: gnome-rows.md GN-44 (measured): 9.167 pt where the font is 11, 11 /
+// 1.2
+const PROGRESS_LABEL_DIVISOR: f32 = 1.2;
+
+/// The time of a busy bar's block there and back.
+// `progress_bar.indeterminate_period_ms`: gnome.md E62; gnome-rows.md GN-84.17 (measured): about
+// 130 px a second, 3.1 s at a bar 240 wide
+const PROGRESS_BAR_BUSY_PERIOD_MS: u32 = 3100;
+
+/// The length of a busy bar's block, as a part of the groove's.
+// `progress_bar.busy_motion`: gnome.md E62; gnome-rows.md GN-44 (measured): 48 in 240
+const PROGRESS_BAR_BUSY_LENGTH: f32 = 0.2;
 
 /// The progress bar's outline width.
 // `progress_bar.border.line_width`: platform-facts.md (§2.10): no border (an inset 1px shadow
@@ -1320,6 +1463,11 @@ const PROGRESS_BAR_PADDING_VERTICAL: f32 = 0.0;
 // `splitter.divider_width`: 0.7.2 adwaita.toml (uncited)
 const SPLITTER_DIVIDER_WIDTH: f32 = 1.0;
 
+/// The width over which a press drags the splitter's divider.
+// `splitter.grab_width`: gnome.md E35; gnome-rows.md GN-83.23 (measured): a press 5 before to 7
+// after the 1 px divider drags it
+const SPLITTER_GRAB_WIDTH: f32 = 13.0;
+
 /// The spinner's diameter.
 // `spinner.diameter`: 0.7.2 adwaita.toml (uncited)
 const SPINNER_DIAMETER: f32 = 16.0;
@@ -1329,8 +1477,20 @@ const SPINNER_DIAMETER: f32 = 16.0;
 const SPINNER_MIN_DIAMETER: f32 = 16.0;
 
 /// The spinner's stroke width.
-// `spinner.stroke_width`: 0.7.2 adwaita.toml (uncited)
+// `spinner.stroke_width`: gnome.md E36; gnome-rows.md GN-83.8 (measured): 2 at 16
 const SPINNER_STROKE_WIDTH: f32 = 2.0;
+
+/// The time of one turn of the spinner's arc's trailing end.
+// `spinner.period_ms`: gnome.md E61; gnome-rows.md GN-84.15 (measured): 306.8 degrees a second
+const SPINNER_PERIOD_MS: f32 = 1170.0;
+
+/// The spinner's arc's least and greatest length, in degrees.
+// `spinner.arc_motion`: gnome.md E61; gnome-rows.md GN-84.15 (measured)
+const SPINNER_ARC: [f32; 2] = [2.4, 103.5];
+
+/// The times in which the spinner's arc grows, shrinks and rests.
+// `spinner.arc_motion`: gnome.md E61; gnome-rows.md GN-84.15 (measured): about 400, 550 and 600 ms
+const SPINNER_ARC_TIMES_MS: [u32; 3] = [400, 550, 600];
 
 /// The menu panel's padding, on every side.
 // `menu.panel` padding: gnome.md 3.4: _menus.scss:61-65 at libadwaita 1.10.0; gnome-rows.md GN-47
@@ -1632,9 +1792,27 @@ const DIALOG_TITLE_WEIGHT: u16 = 800;
 // `window.title_bar_font.weight`: 0.7.2 adwaita.toml (uncited)
 const WINDOW_TITLE_WEIGHT: u16 = 700;
 
+/// The title bar's least height.
+// `window.title_bar` least size: gnome-rows.md GN-20 (measured): the header bar 46 high, its
+// buttons 34 at 6 from its edges
+const HEADER_BAR_HEIGHT: f32 = 46.0;
+
+/// A caption button's diameter.
+// `window.caption_button` size: gnome.md E15; gnome-rows.md GN-19, GN-65 (measured): a 24 px circle
+const CAPTION_BUTTON_SIZE: f32 = 24.0;
+
+/// The room round a caption button, on every side.
+// gnome.md E15: the circle in a 34 x 34 box
+const CAPTION_BUTTON_MARGIN: f32 = 5.0;
+
+/// A caption button's icon's size.
+// `window.caption_icon` size: the sheet's `header_window__rest` (gnome-rows.md GN-19, GN-84.9,
+// measured): `window-close-symbolic` at 16, its drawing 8 x 8 in the middle
+const CAPTION_ICON_SIZE: f32 = 16.0;
+
 /// The combo box's least width.
-// `combo_box.min_width`: 0.7.2 adwaita.toml (uncited)
-const COMBO_BOX_MIN_WIDTH: f32 = 120.0;
+// `combo_box.min_width`: gnome.md 2.50
+const COMBO_BOX_MIN_WIDTH: f32 = 36.0;
 
 /// The combo box's least height.
 // `combo_box.min_height`: 0.7.2 adwaita.toml (uncited)
@@ -1756,6 +1934,19 @@ const fn srgb8(rgba: u32) -> Color {
     )
 }
 
+/// An outer shadow `down` below its part, `blur` and `spread` wide, of
+/// `rgba` ([`srgb8`]).
+const fn shadow(down: f32, blur: f32, spread: f32, rgba: u32) -> ShadowLayer {
+    ShadowLayer {
+        offset_x: 0.0,
+        offset_y: down,
+        blur,
+        spread,
+        color: srgb8(rgba),
+        inset: false,
+    }
+}
+
 /// `c` at `alpha`, held in 8 bits, as 0.7.2 holds every colour
 /// (`Rgba::from_f32`: each channel clamped, times 255, rounded).
 fn translucent(c: Color, alpha: f32) -> Color {
@@ -1819,8 +2010,9 @@ fn standalone(c: Color, scheme: Scheme) -> Color {
 /// Lays `Contrast::High`'s lines over the scheme's colours `c`: the default
 /// border colour (every outline drawn in it, the list's grid and the menu
 /// bar's line), the menu's separator, the separator's line and the
-/// unchecked box's and circle's outline (`frame`), and the splitter's and the
-/// segmented control's line (`splitter_line`), each the window text at
+/// unchecked box's and circle's outline (`frame`), the splitter's and the
+/// segmented control's line (`splitter_line`), and the line inside a window's
+/// and a dialog's edge (`window_inner_line`), each the window text at
 /// [`BORDER_OPACITY_HIGH`], translucent, as libadwaita's `$border_color`
 /// at `--border-opacity` 50 % draws them (gnome-black-box.md GN-46's
 /// high-contrast dumps).
@@ -1842,6 +2034,7 @@ fn lay_high_contrast_lines_over(c: &mut SchemeColors) {
     c.menu_separator = line;
     c.frame = line;
     c.splitter_line = line;
+    c.window_inner_line = line;
 }
 
 /// Lays the palette `p` over the scheme's colours `c` for `scheme`: each
@@ -1938,13 +2131,17 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             Contrast::Normal | Contrast::Increased => BORDER_OPACITY,
         },
         shadow_enabled: SHADOW_ENABLED,
-        scroll_edge_fade: None,
-        scroll_chaining: None,
-        overscroll: None,
+        // gnome.md E69; gnome-rows.md GN-83.9 (measured): none unless the application asks
+        scroll_edge_fade: Some(false),
+        // gnome.md E68; gnome-rows.md GN-25 (measured): the first notch past the inner end
+        scroll_chaining: Some(true),
+        // gnome.md E66; gnome-rows.md GN-84.18 (measured): the value stops at the end
+        overscroll: Some(false),
         cursor_size_px: None,
         cursor_theme: None,
         popup_placement: None,
-        context_menu_dismissal: None,
+        // gnome.md E34; gnome-rows.md GN-84.8 (measured)
+        context_menu_dismissal: Some(ContextMenuDismissal::OutsidePressConsumed),
         overlay_dialog_placement: None,
         raster_rule: None,
     };
@@ -1976,19 +2173,19 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             tooltip_hide_ms: None,
             tooltip_hide_per_char: None,
             tooltip_reshow_ms: None,
-            tooltip_reshow_delay_ms: None,
+            tooltip_reshow_delay_ms: Some(TOOLTIP_RESHOW_DELAY_MS),
             tooltip_linger_ms: None,
             double_click_ms: None,
             drag_threshold_px: None,
             drag_rule: None,
             double_click_distance_px: None,
-            scrollbar_auto_hide_ms: None,
-            menu_hover_open_ms: None,
-            menu_hover_close_ms: None,
-            key_repeat_delay_ms: None,
-            key_repeat_interval_ms: None,
-            spin_repeat_delay_ms: None,
-            spin_repeat_interval_ms: None,
+            scrollbar_auto_hide_ms: Some(SCROLLBAR_AUTO_HIDE_MS),
+            menu_hover_open_ms: Some(MENU_HOVER_OPEN_MS),
+            menu_hover_close_ms: Some(MENU_HOVER_CLOSE_MS),
+            key_repeat_delay_ms: Some(KEY_REPEAT_DELAY_MS),
+            key_repeat_interval_ms: Some(KEY_REPEAT_INTERVAL_MS),
+            spin_repeat_delay_ms: Some(SPIN_REPEAT_DELAY_MS),
+            spin_repeat_interval_ms: Some(SPIN_REPEAT_INTERVAL_MS),
             row_reveal_extra_ms: None,
             long_press_clicks: None,
             tab_slide: None,
@@ -2000,21 +2197,14 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 emphasized: None,
                 spring_spatial: None,
                 spring_effects: None,
-                theme_change: None,
+                // gnome.md E34; gnome-rows.md GN-84.10 (measured): a change of scheme is instant
+                theme_change: Some(ThemeChangePolicy::Instant),
             },
             motion,
         ),
-        // 0.7.2's `defaults.focus_ring_*`: a ring; `focus_ring_keyboard_only` unstated.
-        focus_ring: FocusIndicator::new(
-            FocusKind::Ring,
-            Stroke::uniform(FOCUS_RING_WIDTH, colors.focus_ring),
-            Stroke::None,
-            FOCUS_RING_OFFSET,
-            None,
-            None,
-        ),
+        focus_ring: keyboard_ring(&colors, FOCUS_RING_OFFSET),
         caret: CaretSpec {
-            width: None,
+            width: Some(caret_width(typography.body.line_height)),
             blink_on_ms: system
                 .and_then(|s| s.caret_blink_on_ms)
                 .or(Some(CARET_BLINK_ON_MS)),
@@ -2024,9 +2214,10 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             blink_timeout_ms: system
                 .and_then(|s| s.caret_blink_timeout_ms)
                 .or(Some(CARET_BLINK_TIMEOUT_MS)),
-            fade_ms: None,
+            fade_ms: Some(CARET_FADE_MS),
             shape: None,
-            shown_in_read_only: None,
+            // `caret.shown_in_read_only`: gnome-rows.md GN-34 (measured); measured/gnome.md R12
+            shown_in_read_only: Some(true),
             direction_mark: None,
         },
         elevations: Arc::from([]),
@@ -2041,7 +2232,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 .and_then(|s| s.overlay_scrollbars)
                 .unwrap_or(SCROLLBAR_OVERLAY),
         ),
-        list: list(c, &colors, &typography, &layout),
+        list: list(c, &colors, &typography),
         tab: tab(c, &colors, &typography, ctx.contrast),
         menu: menu(c, &colors, &typography, ctx.direction),
         menu_bar: menu_bar(c, &colors),
@@ -2057,15 +2248,16 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             units,
             &layout,
             ctx.window_active,
+            motion,
         ),
-        input: input(c, &colors, &typography, input_field(c, &colors, &layout)),
+        input: text_field(c, &colors, &typography, &layout),
         text_area: input(c, &colors, &typography, text_area_field(c)),
         link: link(c, &colors, &typography),
         slider: slider(c, &colors),
-        progress_bar: progress_bar(c, &colors, &layout),
+        progress_bar: progress_bar(c, &colors, &typography),
         splitter: splitter(c),
         separator: separator(c, &layout),
-        spinner: spinner(&colors),
+        spinner: spinner(c),
         popover: popover(c, &typography, &layout),
         switch: switch(
             c,
@@ -2199,8 +2391,8 @@ fn roles(
             None,
         ),
         find_highlight: None,
-        scrim: None,
-        spelling_error: None,
+        scrim: Some(c.scrim),
+        spelling_error: Some(SPELLING_ERROR),
         accent: AccentColors {
             fill: c.accent,
             foreground: accent_slots.map_or(c.accent_foreground, |p| p.accent_fg),
@@ -2386,12 +2578,14 @@ fn typography(c: &SchemeColors, system: Option<&SystemOverrides>, text_scale: f3
         emoji_family: None,
         rendering: TextRendering::default(),
         composition_underline: None,
-        mnemonic_underline: None,
+        // gnome.md E26; gnome-rows.md GN-35 (measured): shown while Alt is held, a tap shows none
+        mnemonic_underline: Some(MnemonicUnderline::WhileAltHeld),
         font_dpi: dpi,
-        font_whole_pixels: None,
+        // gnome.md E27; gnome-rows.md GN-7 (measured)
+        font_whole_pixels: Some(false),
         text_metrics: None,
         mnemonic_line: None,
-        mnemonic_delay_ms: None,
+        mnemonic_delay_ms: Some(MNEMONIC_DELAY_MS),
     }
 }
 
@@ -2440,25 +2634,44 @@ fn border(roles: &ColorRoles, width: f32) -> Option<PartProp> {
     roles.window.border.map(|color| stroke(width, color))
 }
 
+/// A part's outer shadows, `layers`.
+fn shadows(layers: &[ShadowLayer]) -> PartProp {
+    PartProp::Shadows(Some(Arc::from(layers)))
+}
+
 /// A part's corners at `radius`.
 fn corners(radius: f32) -> PartProp {
     PartProp::Corners(Corners::uniform(radius))
 }
 
-/// A part's own focus ring: the global one's width and colour
-/// (`$focus_border_color`, `colors.focus_ring`) at the part's `offset`, where
-/// libadwaita includes `focus-ring` with an `$offset` of its own (the global
-/// ring is the mixin's default, `-$width`, _drawing.scss:12 at libadwaita
-/// 1.10.0); its trigger unstated, as the global ring's.
-fn focus_ring(roles: &ColorRoles, offset: f32) -> PartProp {
-    PartProp::Focus(Some(Arc::new(FocusIndicator::new(
+/// The width of the caret on a line `line_height` high.
+fn caret_width(line_height: f32) -> f32 {
+    (line_height * CARET_ASPECT_RATIO + 1.0).floor()
+}
+
+/// The focus ring at `offset`, in the ring's colour (`colors.focus_ring`),
+/// which the keyboard alone brings and which goes [`FOCUS_RING_TIMEOUT_MS`]
+/// after the last key.
+fn keyboard_ring(roles: &ColorRoles, offset: f32) -> FocusIndicator {
+    let mut ring = FocusIndicator::new(
         FocusKind::Ring,
         Stroke::uniform(FOCUS_RING_WIDTH, roles.focus_ring),
         Stroke::None,
         offset,
         None,
-        None,
-    ))))
+        // `focus_ring.trigger`: gnome-rows.md GN-32 (measured): a click on a button shows no ring
+        Some(FocusTrigger::KeyboardOnly),
+    );
+    ring.timeout_ms = Some(FOCUS_RING_TIMEOUT_MS);
+    ring
+}
+
+/// A part's own focus ring, [`keyboard_ring`] at the part's `offset`, where
+/// libadwaita includes `focus-ring` with an `$offset` of its own (the global
+/// ring is the mixin's default, `-$width`, _drawing.scss:12 at libadwaita
+/// 1.10.0).
+fn focus_ring(roles: &ColorRoles, offset: f32) -> PartProp {
+    PartProp::Focus(Some(Arc::new(keyboard_ring(roles, offset))))
 }
 
 /// A widget's label: the UI font (0.7.2: a widget's font is `defaults.font`
@@ -2984,9 +3197,9 @@ fn radio(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Radio
     )
 }
 
-/// The list or table view: the view's background in the default frame and
-/// corners (`resolve_border_inheritance`); rows padded
-/// (spec §5, `L4`), an alternate row with no fill of its own (GN-49); the highlight's hovered and
+/// The list or table view: the view's background, square, with no outline
+/// and no shadow (gnome.md 1.24); rows padded
+/// (spec §5, `L4`), a table's more above and below, an alternate row with no fill of its own (GN-49); the highlight's hovered and
 /// selected fills (0.7.2: `list.selection_background` and
 /// `selection_text_color` are the selection's where unstated); the window's
 /// text, which a hovered row keeps (`list.hover_text_color`), the selection's
@@ -2997,17 +3210,21 @@ fn radio(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Radio
 /// in the default border colour (0.7.2: `list.grid_color` is
 /// `defaults.border.color` where unstated), not shown as made (GN-49). 0.7.2 states no row height
 /// ("sizes to content") and no header separator.
-fn list(
-    c: &SchemeColors,
-    roles: &ColorRoles,
-    typography: &Typography,
-    layout: &LayoutMetrics,
-) -> ListWidget {
+fn list(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> ListWidget {
     let container = RuleBuilder::new(PartStyle::default())
-        .base([fill(c.view_background)])
-        .base(border(roles, layout.border_width))
-        .base([corners(layout.corner_radius)])
+        // `list.border`: gnome.md 1.24: `border-color` alone, no width, style, radius or shadow
+        // (_lists.scss:5-38 at libadwaita 1.10.0)
+        .base([
+            fill(c.view_background),
+            PartProp::Stroke(Stroke::None),
+            PartProp::Corners(Corners::NONE),
+            PartProp::Shadows(None),
+        ])
         .build();
+    let table = RuleSelector::on(WidgetState::NONE).matcher(ListMatcher {
+        variant: Some(ListVariant::Table),
+        alternate: None,
+    });
     let alternate = RuleSelector::on(WidgetState::NONE).matcher(ListMatcher {
         variant: None,
         alternate: Some(true),
@@ -3022,6 +3239,13 @@ fn list(
         // `GtkColumnView` or a `GtkListBox` has a fill but the selected one's, the accent at 25 %
         // over the view; no stripe (0.7.2's #f5f5f5 / #2a2a2e had no source)
         .rule(alternate, [PartProp::Fill(Paint::None)])
+        .rule(
+            table,
+            [PartProp::PaddingSides(
+                Edges::symmetric(TABLE_ROW_PADDING_VERTICAL, LIST_ROW_PADDING_HORIZONTAL),
+                EdgeFlags::TOP | EdgeFlags::BOTTOM,
+            )],
+        )
         .build();
     let highlight = RuleBuilder::new(PartStyle::default())
         .rule(
@@ -3113,6 +3337,25 @@ fn list(
     // `columnview__rest` and `listbox_plain__rest`, light and dark, both runs): no row of either
     // view has a fill but the selected one's, so neither alternates its rows
     list.alternate_rows = Some(false);
+    list.icon_size = Some(LIST_ICON_SIZE);
+    list.icon_inset = Some(LIST_ICON_INSET);
+    list.icon_text_gap = Some(LIST_ICON_TEXT_GAP);
+    list.item_icon = RuleBuilder::new(IconStyle::default())
+        .base([IconProp::Size(LIST_ICON_SIZE)])
+        .build();
+    list.sort_arrow = RuleBuilder::new(IconStyle::default())
+        .base([IconProp::Color(layer_of(
+            c.window_foreground,
+            LIST_SORT_ARROW_ALPHA,
+        ))])
+        .build();
+    // `list.rows_end_at_last_column`: gnome.md E58; GN-85's test `columnview` (measured): the rows,
+    // the selection and the header end at the last column's far edge, in both directions
+    list.rows_end_at_last_column = Some(true);
+    // `list.ascending_arrow_up`: measured/gnome.md, the sheet's `columnview__sorted_asc`
+    list.ascending_arrow_up = Some(true);
+    // `list.interaction`: gnome.md E35 (measured): GTK's list box
+    list.interaction = Some(ListInteraction::GtkListBox);
     list
 }
 
@@ -3189,8 +3432,19 @@ fn scrollbar(c: &SchemeColors, overlay: bool) -> ScrollbarWidget {
     )
 }
 
+/// The greatest width of a tooltip whose text is in `body`: the width of
+/// [`TOOLTIP_MAX_DIGITS`] of the font's digits and the padding. `None` in
+/// another font than the preset's, whose digits no source gives.
+fn tooltip_max_width(body: &TextStyle) -> Option<f32> {
+    (*body.family == *FONT_FAMILY).then(|| {
+        let digit = (FONT_DIGIT_WIDTH * body.size_px).round();
+        TOOLTIP_MAX_DIGITS * digit + 2.0 * TOOLTIP_PADDING_HORIZONTAL
+    })
+}
+
 /// The tooltip: the tooltip's colours and its own outline, the default
-/// corners (`resolve_border_inheritance`), padded and of a greatest width.
+/// corners (`resolve_border_inheritance`), padded, of a greatest width, with
+/// no shadow; one goes before the next appears in its own place.
 fn tooltip(
     c: &SchemeColors,
     roles: &ColorRoles,
@@ -3204,27 +3458,38 @@ fn tooltip(
             TOOLTIP_PADDING_VERTICAL,
             TOOLTIP_PADDING_HORIZONTAL,
         )),
-        PartProp::MaxSize([Some(TOOLTIP_MAX_WIDTH), None]),
+        PartProp::MaxSize([tooltip_max_width(&typography.body), None]),
         stroke(layout.border_width, c.tooltip_border),
+        // `tooltip.border.shadow_enabled`: gnome.md 1.25: box-shadow: none (_tooltip.scss:15 at
+        // libadwaita 1.10.0)
+        PartProp::Shadows(None),
     ]) {
         panel.apply(&prop);
     }
-    TooltipWidget::new(
+    let mut tooltip = TooltipWidget::new(
         WidgetOrigin::Native,
         panel,
         label(&typography.body, roles.tooltip.foreground),
-    )
+    );
+    // `tooltip.glides`: gnome.md E65; gnome-rows.md GN-84.3 (measured): one goes, the next appears
+    // in its own place
+    tooltip.glides = Some(false);
+    tooltip
 }
 
 /// The window: its frame in the window's background (0.7.2:
 /// `window.background_color` is `defaults.background_color` where unstated)
-/// with the default border and the large corners
-/// (`resolve_border_inheritance`); the title bar in the window's background,
-/// the active one in a palette's own colour where it states one; the title in
-/// the UI font at its weight, in the window's text, an inactive window's at
-/// [`BACKDROP_OPACITY`] of it, with the system's title bar font `title_font`
-/// laid over it where given ([`laid_over`]; 0.7.2's reader states
-/// `window.title_bar_font`).
+/// with a faint line inside its edge, the large corners
+/// (`resolve_border_inheritance`) and its shadows, an inactive window's its
+/// own; maximized, full screen or tiled, square with neither line nor shadow,
+/// the title bar kept; the title bar in the window's background with no
+/// outline, the active one in a palette's own colour where it states one;
+/// each caption button a circle in the window's text, translucent, its icon
+/// smaller; the title in
+/// the UI font at its weight, in the window's text, with the system's title
+/// bar font `title_font` laid over it where given ([`laid_over`]; 0.7.2's
+/// reader states `window.title_bar_font`). An inactive window's title and
+/// caption buttons are at [`BACKDROP_OPACITY`].
 fn window(
     c: &SchemeColors,
     roles: &ColorRoles,
@@ -3233,46 +3498,98 @@ fn window(
     units: FontUnits,
     layout: &LayoutMetrics,
     active: bool,
+    motion: Motion,
 ) -> WindowChrome {
     let mut frame = PartStyle::default();
-    for prop in roles
-        .window
-        .background
-        .map(fill)
-        .into_iter()
-        .chain(border(roles, layout.border_width))
-        .chain([corners(layout.corner_radius_lg)])
-    {
+    let mut frame_maximized = PartStyle::default();
+    for prop in roles.window.background.map(fill) {
+        frame.apply(&prop);
+        frame_maximized.apply(&prop);
+    }
+    let layers: &[ShadowLayer] = if active {
+        &WINDOW_SHADOWS
+    } else {
+        &WINDOW_INACTIVE_SHADOWS
+    };
+    for prop in [
+        stroke(layout.border_width, c.window_inner_line),
+        corners(layout.corner_radius_lg),
+        shadows(layers),
+    ] {
         frame.apply(&prop);
     }
-    let (title_bar_fill, title_color) = if active {
-        (
-            c.title_bar_background.unwrap_or(c.window_background),
-            c.window_foreground,
-        )
+    // gnome.md E3, E72; measured/gnome.md GN-67 (measured): maximized and full screen no shadow,
+    // no line and square corners
+    for prop in [
+        PartProp::Stroke(Stroke::None),
+        PartProp::Corners(Corners::NONE),
+        PartProp::Shadows(None),
+    ] {
+        frame_maximized.apply(&prop);
+    }
+    let (title_bar_fill, header_opacity) = if active {
+        (c.title_bar_background.unwrap_or(c.window_background), 1.0)
     } else {
-        (
-            c.window_background,
-            layer_of(c.window_foreground, BACKDROP_OPACITY),
-        )
+        (c.window_background, BACKDROP_OPACITY)
     };
+    let header_text = |alpha: f32| layer_of(c.window_foreground, alpha * header_opacity);
     let mut title_bar = PartStyle::default();
-    title_bar.apply(&fill(title_bar_fill));
-    let mut title = label(&typography.body, Some(title_color));
+    for prop in [
+        fill(title_bar_fill),
+        PartProp::Stroke(Stroke::None),
+        PartProp::MinSize([None, Some(HEADER_BAR_HEIGHT)]),
+    ] {
+        title_bar.apply(&prop);
+    }
+    let mut title = label(&typography.body, Some(header_text(1.0)));
     title.weight = WINDOW_TITLE_WEIGHT;
     let title = laid_over(title, title_font, units);
-    WindowChrome::new(
+    // `window.caption_button`, `window.caption_icon`: gnome.md E15; gnome-rows.md GN-19, GN-65,
+    // GN-84.9 (measured): every button alike, the circle 24 in its 34 x 34 box
+    let caption_button = RuleBuilder::with_exclusive(PartStyle::default(), PRESSED_HOVER)
+        .base([
+            fill(header_text(BUTTON_ALPHA)),
+            PartProp::Stroke(Stroke::None),
+            PartProp::Corners(Corners::pill()),
+            PartProp::MinSize([Some(CAPTION_BUTTON_SIZE); 2]),
+            PartProp::MaxSize([Some(CAPTION_BUTTON_SIZE); 2]),
+            PartProp::Margin(Edges::all(CAPTION_BUTTON_MARGIN)),
+            PartProp::Transition(Some(transition(STATE_TRANSITION, motion))),
+        ])
+        .rule(
+            RuleSelector::on(WidgetState::HOVER),
+            [fill(header_text(BUTTON_HOVER_ALPHA))],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED),
+            [fill(header_text(BUTTON_PRESSED_ALPHA))],
+        )
+        .build();
+    let caption_icon = RuleBuilder::new(IconStyle::default())
+        .base([
+            IconProp::Size(CAPTION_ICON_SIZE),
+            IconProp::Color(header_text(1.0)),
+        ])
+        .build();
+    let mut window = WindowChrome::new(
         WidgetOrigin::Native,
         None,
-        frame.clone(),
         frame,
+        frame_maximized,
         title_bar.clone(),
         title_bar,
         PartStyle::default(),
         title,
-        RuleBuilder::new(PartStyle::default()).build(),
-        RuleBuilder::new(IconStyle::default()).build(),
-    )
+        caption_button,
+        caption_icon,
+    );
+    // `window.tiled`, `window.fullscreen_title_bar`: gnome.md E16; measured/gnome.md GN-67
+    // (measured): no shadow and square; the header bar stays in full screen
+    window.tiled = Some(TiledFrame::new(false, true));
+    window.fullscreen_title_bar = Some(true);
+    // `window.title_place`: gnome-rows.md GN-20 (measured): the title centred
+    window.title_place = Some(TitleAlign::Center);
+    window
 }
 
 /// The text field's box: `$button_color` with no outline at rest, in the
@@ -3289,8 +3606,16 @@ fn input_field(
     // _buttons.scss:1 at libadwaita 1.10.0), the window text at BUTTON_ALPHA, translucent over
     // what lies behind as libadwaita's `background-color` is, where 0.7.2 stated it laid over the
     // window.
+    // `input.field` focus: gnome-rows.md GN-32 (measured): a click into an entry shows its ring,
+    // which stays 4 s and more; how long it stays after the last key was not read.
+    let mut ring = keyboard_ring(roles, FOCUS_RING_OFFSET);
+    ring.trigger = Some(FocusTrigger::Always);
+    ring.timeout_ms = None;
     RuleBuilder::new(PartStyle::default())
-        .base([fill(c.window_foreground.mul_alpha(BUTTON_ALPHA))])
+        .base([
+            fill(c.window_foreground.mul_alpha(BUTTON_ALPHA)),
+            PartProp::Focus(Some(Arc::new(ring))),
+        ])
         .base(border(roles, INPUT_BORDER_WIDTH))
         .base([
             corners(layout.corner_radius),
@@ -3319,6 +3644,35 @@ fn input_field(
             [stroke(INPUT_BORDER_WIDTH, roles.focus_ring)],
         )
         .build()
+}
+
+/// The text field ([`input`] in [`input_field`]'s box): its ring shown after
+/// a click too; a number field's step buttons in a row, minus before plus,
+/// which the wheel steps too; typing leaves the caret's blink alone.
+fn text_field(
+    c: &SchemeColors,
+    roles: &ColorRoles,
+    typography: &Typography,
+    layout: &LayoutMetrics,
+) -> InputWidget {
+    let mut field = input(c, roles, typography, input_field(c, roles, layout));
+    // `input.step_buttons`, `input.step_column`, `input.step_arrow`, `input.wheel_steps`: gnome.md
+    // E22; gnome-rows.md GN-39, GN-23, GN-83.21 (measured): two 33 x 34 buttons at the field's end,
+    // icons 16 in the text's colour; a notch steps by 1
+    field.step_buttons = Some(StepButtons::Row);
+    field.step_column = Some([0.0, STEP_BUTTON_WIDTH, INPUT_MIN_HEIGHT]);
+    field.step_arrow = RuleBuilder::new(IconStyle::default())
+        .base([
+            IconProp::Size(ICON_SMALL),
+            IconProp::Color(c.window_foreground),
+        ])
+        .build();
+    field.wheel_steps = Some(true);
+    // `input.interaction`: gnome.md E35 (measured): GTK's entry and spin button
+    field.interaction = Some(InputInteraction::GtkEntry);
+    // `input.caret_typing`: gnome-rows.md GN-34, GN-74 (measured); measured/gnome.md R12
+    field.caret_typing = Some(CaretTyping::Unaffected);
+    field
 }
 
 /// The text area's box: the view's background, square, with no outline, no
@@ -3427,15 +3781,19 @@ fn link(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> LinkWi
 }
 
 /// The slider: a groove in the window's text, translucent, stronger hovered,
-/// of an exact thickness, its filled part in the accent (`slider.fill_color` is `defaults.accent_color`
-/// where unstated), the handle in `$slider_color` and its hover colour.
+/// of an exact thickness, round at its ends, its filled part in the accent
+/// (`slider.fill_color` is `defaults.accent_color` where unstated); the handle
+/// round, in `$slider_color` and its hover colour, with a faint edge and a
+/// shadow; the tick marks in the window's text, dimmed.
 fn slider(c: &SchemeColors, roles: &ColorRoles) -> SliderWidget {
     // `slider.track_color`: gnome.md 3.8: $trough_color, hovered $trough_hover_color
     // (_scale.scss:4, :62-64 at libadwaita 1.10.0); gnome-rows.md GN-43 (measured): fg 15 %,
     // hovered 20 %
     let track = across(
-        RuleBuilder::new(PartStyle::default())
-            .base([fill(layer_of(c.window_foreground, TROUGH_ALPHA))]),
+        RuleBuilder::new(PartStyle::default()).base([
+            fill(layer_of(c.window_foreground, TROUGH_ALPHA)),
+            corners(SLIDER_TRACK_HEIGHT / 2.0),
+        ]),
         SLIDER_TRACK_HEIGHT,
     )
     .rule(
@@ -3444,11 +3802,13 @@ fn slider(c: &SchemeColors, roles: &ColorRoles) -> SliderWidget {
     )
     .build();
     let active_track = RuleBuilder::new(PartStyle::default())
-        .base([fill(roles.accent.fill)])
+        .base([fill(roles.accent.fill), corners(SLIDER_TRACK_HEIGHT / 2.0)])
         .build();
     let thumb = RuleBuilder::new(PartStyle::default())
         .base([
             fill(c.slider_thumb),
+            corners(SLIDER_THUMB_DIAMETER / 2.0),
+            shadows(&SLIDER_THUMB_SHADOWS),
             PartProp::MinSize([Some(SLIDER_THUMB_DIAMETER); 2]),
             PartProp::MaxSize([Some(SLIDER_THUMB_DIAMETER); 2]),
             focus_ring(roles, SLIDER_THUMB_FOCUS_RING_OFFSET),
@@ -3461,12 +3821,25 @@ fn slider(c: &SchemeColors, roles: &ColorRoles) -> SliderWidget {
             [fill(c.slider_thumb_hover)],
         )
         .build();
+    // `slider.tick`: gnome.md 1.30: the text at 55 % (_scale.scss:115 at libadwaita 1.10.0);
+    // gnome-rows.md GN-83.12 (measured): #00000670
+    let tick = RuleBuilder::new(PartStyle::default())
+        .base([fill(layer_of(c.window_foreground, DIM_OPACITY))])
+        .rule(
+            RuleSelector::on(WidgetState::NONE).orientation(Orientation::Horizontal),
+            [PartProp::MinSize([Some(SLIDER_TICK_WIDTH), None])],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::NONE).orientation(Orientation::Vertical),
+            [PartProp::MinSize([None, Some(SLIDER_TICK_WIDTH)])],
+        )
+        .build();
     SliderWidget::new(
         WidgetOrigin::Native,
         track,
         active_track,
         thumb,
-        RuleBuilder::new(PartStyle::default()).build(),
+        tick,
         SLIDER_TICK_LENGTH,
         // 0.7.2: `slider.disabled_opacity` is `defaults.disabled_opacity` where unstated.
         Some(roles.disabled_opacity),
@@ -3474,17 +3847,25 @@ fn slider(c: &SchemeColors, roles: &ColorRoles) -> SliderWidget {
 }
 
 /// The progress bar: a groove in the window's text, translucent, with no
-/// outline, in the default border colour, the default corners, unpadded, of
-/// an exact height and a least length; the progress in the accent
-/// (`progress_bar.fill_color` is `defaults.accent_color` where unstated).
-fn progress_bar(c: &SchemeColors, roles: &ColorRoles, layout: &LayoutMetrics) -> ProgressBarWidget {
+/// outline, in the default border colour, and no shadow, round at its ends,
+/// unpadded, of an exact height and a least length; the progress in the accent
+/// (`progress_bar.fill_color` is `defaults.accent_color` where unstated),
+/// round as the groove; its value's text above it, small and dimmed; busy, a
+/// block that goes to and fro, without motion too.
+fn progress_bar(
+    c: &SchemeColors,
+    roles: &ColorRoles,
+    typography: &Typography,
+) -> ProgressBarWidget {
     let track = RuleBuilder::new(PartStyle::default())
         // `progress_bar.track_color`: gnome.md 3.8: $trough_color (_progress-bar.scss:27-28 at
         // libadwaita 1.10.0); gnome-rows.md GN-44 (measured): fg 15 %
         .base([fill(layer_of(c.window_foreground, TROUGH_ALPHA))])
         .base(border(roles, PROGRESS_BAR_BORDER_WIDTH))
         .base([
-            corners(layout.corner_radius),
+            corners(PROGRESS_BAR_CORNER_RADIUS),
+            // `progress_bar.border.shadow_enabled`: gnome.md 1.33
+            PartProp::Shadows(None),
             PartProp::Padding(Edges::symmetric(
                 PROGRESS_BAR_PADDING_VERTICAL,
                 PROGRESS_BAR_PADDING_HORIZONTAL,
@@ -3497,9 +3878,28 @@ fn progress_bar(c: &SchemeColors, roles: &ColorRoles, layout: &LayoutMetrics) ->
         ])
         .build();
     let progress = RuleBuilder::new(PartStyle::default())
-        .base([fill(roles.accent.fill)])
+        .base([fill(roles.accent.fill), corners(PROGRESS_BAR_CORNER_RADIUS)])
         .build();
-    ProgressBarWidget::new(WidgetOrigin::Native, track, progress, None)
+    let mut bar = ProgressBarWidget::new(WidgetOrigin::Native, track, progress, None);
+    bar.indeterminate_period_ms = Some(PROGRESS_BAR_BUSY_PERIOD_MS);
+    bar.busy_motion = Some(BusyMotion::Slide {
+        length: PROGRESS_BAR_BUSY_LENGTH,
+    });
+    // `progress_bar.indeterminate_ignores_motion`: gnome.md E74; gnome-rows.md GN-84.17 (measured)
+    bar.indeterminate_ignores_motion = Some(true);
+    // `progress_bar.label`, `progress_bar.label_layout`: gnome-rows.md GN-44 (measured): the text
+    // 9.167 pt at 0.55 above the bar
+    bar.label_layout = Some(ProgressLabelLayout::GtkProgressBar);
+    let mut text = label(
+        &typography.body,
+        Some(layer_of(c.window_foreground, DIM_OPACITY)),
+    );
+    text.size_px /= PROGRESS_LABEL_DIVISOR;
+    text.defined_size = text
+        .defined_size
+        .map(|size| scaled(size, 1.0 / PROGRESS_LABEL_DIVISOR));
+    bar.label = RuleBuilder::new(text).build();
+    bar
 }
 
 /// The separator: its line colour, at the default border width (0.7.2:
@@ -3530,20 +3930,40 @@ fn splitter(c: &SchemeColors) -> SplitterWidget {
             [line],
         )
         .build();
-    SplitterWidget::new(WidgetOrigin::Native, handle, SPLITTER_DIVIDER_WIDTH)
+    let mut splitter = SplitterWidget::new(WidgetOrigin::Native, handle, SPLITTER_DIVIDER_WIDTH);
+    splitter.grab_width = Some(SPLITTER_GRAB_WIDTH);
+    splitter
 }
 
-/// The spinner, in the accent (0.7.2's `spinner.fill_color` where unstated,
-/// `resolve_safety_nets`).
-fn spinner(roles: &ColorRoles) -> SpinnerWidget {
-    SpinnerWidget::new(
+/// The spinner, `AdwSpinner`: an arc in the window's text over a full ring of
+/// the same, translucent, growing and shrinking while its trailing end turns
+/// evenly, with no room round it; it goes on without motion.
+fn spinner(c: &SchemeColors) -> SpinnerWidget {
+    // `spinner.color`, `spinner.ring_color`: gnome.md E61; gnome-rows.md GN-57, GN-84.15
+    // (measured): the text colour, the ring at 15 % of it
+    let mut spinner = SpinnerWidget::new(
         WidgetOrigin::Native,
-        roles.accent.fill,
+        c.window_foreground,
         SPINNER_DIAMETER,
         SPINNER_MIN_DIAMETER,
         SPINNER_STROKE_WIDTH,
-        None,
-    )
+        Some(SPINNER_PERIOD_MS),
+    );
+    spinner.kind = Some(SpinnerKind::Arc);
+    spinner.ring_color = Some(layer_of(c.window_foreground, TROUGH_ALPHA));
+    let [least, greatest] = SPINNER_ARC;
+    let [grow_ms, shrink_ms, rest_ms] = SPINNER_ARC_TIMES_MS;
+    spinner.arc_motion = Some(ArcMotion::new(
+        least,
+        greatest,
+        grow_ms,
+        shrink_ms,
+        rest_ms,
+        ArcTurns::TrailingEnd,
+    ));
+    // `spinner.ignores_motion`: gnome.md E74; gnome-rows.md GN-31, GN-84.15 (measured)
+    spinner.ignores_motion = Some(true);
+    spinner
 }
 
 /// The menu: its panel a popover's, padded; items of an exact height,
