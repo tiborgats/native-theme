@@ -20,11 +20,10 @@ fn ringed_whole(preset: Preset) -> Theme {
     Theme::preset(preset).with_patch(ThemePatch::new().slider(rule))
 }
 
-/// Where the focus stands at each Tab through egui's own slider of `theme` in its scope, a
+/// Where the focus stands at each Tab through egui's own slider on `stage` in its scope, a
 /// `RangeSlider` where `range`, with the widgets laid and what is painted there: the slider and its
 /// number, or the first number, the two handles and the last number.
-fn stops(theme: &Theme, range: bool) -> Result<Vec<(Id, Vec<WidgetRect>, Shapes)>, String> {
-    let mut stage = Stage::of(theme).map_err(|unmapped| format!("{unmapped:?}"))?;
+fn stops(mut stage: Stage, range: bool) -> Result<Vec<(Id, Vec<WidgetRect>, Shapes)>, String> {
     let (mut low, mut high) = (20.0_f64, 60.0_f64);
     let mut show = |ui: &mut Ui| {
         ui.native_scope(Role::Slider, RoleVariant::Normal, |ui| {
@@ -81,7 +80,7 @@ fn a_number_beside_a_slider_has_a_fields_ring() -> TestResult {
         let theme = ringed_whole(preset).with_patch(ThemePatch::new().input(field.clone()));
         for range in [false, true] {
             let mut beside = 0;
-            for (stop, widgets, shapes) in stops(&theme, range)? {
+            for (stop, widgets, shapes) in stops(Stage::of(&theme)?, range)? {
                 let case = format!("{preset:?} {range} {stop:?}");
                 let (whole, field) = (rings_of(&shapes, line(3.0)), rings_of(&shapes, line(5.0)));
                 let all = numbers(&widgets);
@@ -104,6 +103,69 @@ fn a_number_beside_a_slider_has_a_fields_ring() -> TestResult {
     Ok(())
 }
 
+/// kde-breeze and adwaita as they are, whose handle states a ring of its own: the number beside
+/// egui's slider shows the focus as `input.field` states it, by its ring and by its line, which
+/// adwaita has none of. Were the handle's ring the number's, it would stand where the handle's
+/// offset puts it; were egui's line left, it would be the scope's `selection.stroke`.
+#[test]
+fn a_number_shows_the_focus_as_a_field() -> TestResult {
+    use super::super::super::{ring_harness, rings_on, seen, watch};
+    use crate::plugin::PartRing;
+    let layer = egui::LayerId::background();
+    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
+        let (ctx, atlas, probe) = ring_harness(preset)?;
+        ctx.set_theme(egui::Theme::Light);
+        watch(&probe, &[layer]);
+        let scheme = atlas.scheme(egui::Theme::Light);
+        let ring_of = |role| match scheme.part_rings(role, RoleVariant::Normal).get(true) {
+            PartRing::Own(Some(ring)) => Ok(ring),
+            other => Err(format!(
+                "{preset:?} {role:?}: no ring of its own, {other:?}"
+            )),
+        };
+        let (thumb, field) = (ring_of(Role::Slider)?, ring_of(Role::Input)?);
+        assert_ne!(thumb.offset, field.offset, "{preset:?}: nothing proved");
+        // the last stop is the number, and what the probe saw last is painted there
+        let stops = stops(Stage { ctx, time: 0.0 }, false)?;
+        let (stop, widgets, _) = stops.last().ok_or("no stop")?;
+        let all = numbers(widgets);
+        let number = all.iter().find(|number| number.id == *stop);
+        let number = number.ok_or("the number has no focus")?.rect;
+        let painted = seen(&probe);
+
+        let rings = rings_on(&painted, layer, field.stroke);
+        let [ring] = rings.as_slice() else {
+            return Err(format!("{preset:?}: one ring wanted, {rings:?}").into());
+        };
+        let want = number.expand2(vec2(field.sides, field.offset));
+        let off = (ring.rect.min - want.min).abs() + (ring.rect.max - want.max).abs();
+        assert!(off.max_elem() < 0.1, "{preset:?}: {ring:?}, not {want:?}");
+
+        let line = painted.iter().find_map(|(_, shape)| match shape {
+            egui::Shape::Rect(rect)
+                if rect.stroke_kind == egui::StrokeKind::Inside
+                    && (rect.rect.center() - number.center()).length() < 1.0 =>
+            {
+                Some(rect.stroke)
+            }
+            _ => None,
+        });
+        let part = light(preset).input.field(S::FOCUSED);
+        let want = match (stroke_width_of(&part), stroke_color_of(&part)) {
+            (Some(width), Some(color)) if width > 0.0 => egui::Stroke::new(width, color),
+            _ => egui::Stroke::NONE,
+        };
+        let egui = scheme
+            .cell(Role::Slider, RoleVariant::Normal)
+            .visuals
+            .selection
+            .stroke;
+        assert_ne!(want, egui, "{preset:?}: nothing proved");
+        assert_eq!(line, Some(want), "{preset:?}: the number's line");
+    }
+    Ok(())
+}
+
 /// windows-11 as it is: the ring of egui's own slider goes round the 32 `slider.container` states
 /// across the rail, 2 in above and below and 5 out at the sides, and neither it nor its inner line
 /// touches a handle; the number has none, as no text field there has. Round the height egui lays
@@ -122,7 +184,7 @@ fn windows_ring_clears_eguis_handles() -> TestResult {
     assert_eq!((ring.offset, ring.sides, inner.width), (-2.0, 5.0, 1.0));
     for range in [false, true] {
         let mut seen = 0;
-        for (stop, widgets, shapes) in stops(&theme, range)? {
+        for (stop, widgets, shapes) in stops(Stage::of(&theme)?, range)? {
             let case = format!("{range} {stop:?}");
             if numbers(&widgets).iter().any(|number| number.id == stop) {
                 // a text field, which has no ring there (windows.md E91, W-51)

@@ -1492,7 +1492,7 @@ fn a_press_then_a_key_in_one_pass_draws_no_ring() -> TestResult {
 /// Over every preset whose slider's ring states no corners of its own: the ring round egui's own
 /// `Slider` in its scope has the base style's corners, and so has the one round the box of its
 /// number, a push button's box, where the scope's style holds the rail's; that one is a text
-/// field's where the handle states none of its own.
+/// field's, whatever the handle states.
 #[test]
 fn the_ring_round_eguis_slider_keeps_the_base_styles_corners() -> TestResult {
     let mut ringed = Vec::new();
@@ -1500,21 +1500,15 @@ fn the_ring_round_eguis_slider_keeps_the_base_styles_corners() -> TestResult {
         let (ctx, atlas, probe) = ring_harness(preset)?;
         let scheme = atlas.scheme(ctx.theme());
         let ring_of = |role| match scheme.part_rings(role, RoleVariant::Normal).get(true) {
-            crate::plugin::PartRing::Own(ring) => (true, ring),
-            crate::plugin::PartRing::Global => (false, atlas.focus_ring(ctx.theme()).copied()),
+            crate::plugin::PartRing::Own(ring) => ring,
+            crate::plugin::PartRing::Global => atlas.focus_ring(ctx.theme()).copied(),
         };
-        let (own, ring) = ring_of(Role::Slider);
-        let Some(ring) = ring.filter(|ring| ring.corners.is_none()) else {
+        let Some(ring) = ring_of(Role::Slider).filter(|ring| ring.corners.is_none()) else {
             continue;
         };
-        let number = if own {
-            ring
-        } else {
-            let (_, field) = ring_of(Role::Input);
-            field
-                .filter(|ring| ring.corners.is_none())
-                .ok_or_else(|| format!("{preset:?}: a number without a ring to measure"))?
-        };
+        let number = ring_of(Role::Input)
+            .filter(|ring| ring.corners.is_none())
+            .ok_or_else(|| format!("{preset:?}: a number without a ring to measure"))?;
         let corners = |style: &egui::Style| style.visuals.widgets.active.corner_radius;
         let base = corners(&scheme.base);
         let rail = corners(scheme.cell(Role::Slider, RoleVariant::Normal));

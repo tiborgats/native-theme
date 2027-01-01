@@ -1171,10 +1171,10 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   corners of a widget in no scope. `slider.container`'s goes round the whole
   slider, egui's own too, from either handle of a `RangeSlider`, as thick
   across the rail as that part's `min_size` states it where egui lays it
-  thinner. The number beside egui's slider, and any widget of your own in a
-  slider's scope, has the ring of `slider.thumb` where that states one; else
-  the number has a text field's (`input.field`), and the other one, where that
-  part has none, a push button's. `list.row`'s goes round the whole current row
+  thinner. The number beside egui's slider has a text field's ring and its
+  focused line (`input.field`); any widget of your own in a slider's scope has
+  the ring of `slider.thumb`, or, where that part has none, a push button's.
+  `list.row`'s goes round the whole current row
   of `native-theme-egui-widgets`' `Table` and `List`, `sidebar.item`'s round the
   current item of its `Sidebar`; where that
   part says nothing and the container states any focus, none included, the

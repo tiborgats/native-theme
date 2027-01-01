@@ -213,10 +213,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 528, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 530, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1180,
+        1182,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -539,7 +539,7 @@ fn verdict_totals_match_the_specification() {
         [8, 76, 53, 92],
         [15, 150, 46, 90],
         [3, 86, 57, 80],
-        [5, 30, 29, 68],
+        [5, 32, 29, 68],
         [0, 98, 39, 50],
     ];
     assert_eq!(expected.len(), GROUPS.len());
@@ -1598,7 +1598,8 @@ const HOMES: &[&str] = &[
 /// thirty-four of 0.8.4's unit B2: what shows a scroll bar, derived, and unmappable (widgets-crate)
 /// a dialog's own buttons, their row and its texts' place, a menu's and a drop-down row's mark, a
 /// drop-down's greatest height, a spinner's greatest size and its line's, and the margins a tab's
-/// and a segment's box is drawn by. Each row has no `leaf` and notes why.
+/// and a segment's box is drawn by; and the two of a slider's least thickness, scoped. Each row has
+/// no `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
     "button.body(DISABLED).stroke.width",
@@ -2046,6 +2047,9 @@ const MODEL_ONLY: &[&str] = &[
     "slider.track(NONE).stroke.width",
     // the rail's radius, egui's own where unstated (the sweep of 2026-12-24)
     "slider.track(NONE).corners",
+    // the least thickness of the whole slider, which the ring round it clears
+    "slider.container(NONE; orientation=Horizontal).min_size[1]",
+    "slider.container(NONE; orientation=Vertical).min_size[0]",
     // a drop-down's margin round its frame (kde-more.md K250, K254)
     "combo_box.field(NONE).margin.bottom",
     "combo_box.field(NONE).margin.left",
