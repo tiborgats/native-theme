@@ -31556,7 +31556,7 @@ reason = "the preset already holds the row; no value changes"
 
 [[not_taken]]
 row = "Windows E23"
-reason = "open: the fallback is by script, and for Han by language; the model holds one ordered list, which no connector reads (W-42)"
+reason = "stays unstated: Windows picks the fallback by script, and for Han by the language (W-42, W-61); the field is one ordered list, which would show one language's Han shapes to the readers of another, worse than the system's own choice; no connector reads it"
 
 [[not_taken]]
 row = "Windows V7"
