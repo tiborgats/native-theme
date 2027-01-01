@@ -1276,16 +1276,23 @@ fn the_expander_is_laid_out_as_stated() -> TestResult {
 
     let adwaita = NtTheme::preset(Preset::Adwaita);
     assert_eq!(Layout::of(&light(&adwaita)).frame_enabled, Some(true));
-    let (out, header, _, _) = shown_expander(&installed(&adwaita));
+    let (out, header, body, _) = shown_expander(&installed(&adwaita));
     assert!(
         title_x(&out, "Details").is_some_and(|x| x < header.center().x),
         "a trailing arrow leaves the title at the row's start"
     );
-    assert!(
-        rects(&out)
-            .iter()
-            .any(|r| r.stroke.width > 0.0 && r.rect.contains_rect(header)),
-        "one frame round the header and the body"
+    let rest = native_theme_egui::native_theme::WidgetState::NONE;
+    let card = crate::expander::Look::of(&light(&adwaita), rest)
+        .fill
+        .ok_or("adwaita states no card fill")?;
+    let body = body.ok_or("the expander shows no open body")?;
+    let framed = |r: &egui::epaint::RectShape| {
+        r.fill == card && r.rect.contains_rect(header) && r.rect.contains_rect(body)
+    };
+    assert_eq!(
+        rects(&out).into_iter().filter(framed).count(),
+        1,
+        "one card round the header and the body"
     );
     Ok(())
 }
@@ -1430,13 +1437,17 @@ fn the_expander_header_is_mirrored_from_right_to_left() -> TestResult {
 /// Where the theme states no `expander.frame_enabled` the expander outlines nothing, resting
 /// or hovered, though it states an outline: no platform outlines a header alone, its body
 /// outside (ledger M9-178). material-3 states none of the four structure fields, so egui's own
-/// `CollapsingHeader` draws it; macos-tahoe states `arrow_side`, so this crate does.
+/// `CollapsingHeader` draws it; ios-13 states none either, and with `arrow_side` patched this
+/// crate does.
 #[test]
 fn an_expander_with_no_stated_frame_outlines_nothing() -> TestResult {
     use native_theme_egui::native_theme::WidgetState;
     use native_theme_egui::stroke_width_of;
-    for preset in [Preset::MacosTahoe, Preset::Material3] {
-        let theme = NtTheme::preset(preset);
+    let sided = "[widgets.expander]\narrow_side = \"leading\"\n";
+    for (preset, theme) in [
+        (Preset::Ios13, patched_theme(Preset::Ios13, sided)),
+        (Preset::Material3, NtTheme::preset(Preset::Material3)),
+    ] {
         let r = theme.resolve(&ThemeContext::dark());
         assert_eq!(r.expander.frame_enabled, None, "{preset:?}");
         assert!(
@@ -1573,12 +1584,12 @@ fn ring_round_a_focused_button(
 /// preset, or a body that recorded the expander's or the base style would pass. The button is
 /// focused by the program, with no key, so each theme's `focus_ring.trigger` is set to `None`,
 /// where the ring shows on any focus: the test is of the radius, not of when the ring shows.
-/// kde-breeze is not among them: its button states a ring of its own with its own corners (N4),
-/// so no caller's radius shows there.
+/// kde-breeze and adwaita are not among them: their buttons state a ring of their own (N4), so no
+/// caller's radius shows there.
 #[test]
 fn a_widget_focused_in_the_body_is_ringed_at_the_callers_radius() {
     let (mut expander_differs, mut role_differs) = (0, 0);
-    for preset in [Preset::Adwaita, Preset::Windows11, Preset::Material3] {
+    for preset in [Preset::Windows11, Preset::Material3, Preset::Ios13] {
         let theme = NtTheme::preset(preset).with_transform(|r| r.focus_ring.trigger = None);
         let colour = native_theme_egui::focus_ring_color(&light(&theme));
         let ring =
@@ -4204,8 +4215,9 @@ fn layers_for(
 }
 
 /// adwaita's framed expander is filled with `expander.container(NONE).fill` and draws the
-/// layers of `expander.container(NONE).shadows` (`docs/platform-facts.md` §2.27) under its
-/// frame, as `native_theme_egui::shadow_shape` draws them for the frame's box, in both schemes.
+/// layers of `expander.container(NONE).shadows`, its edge of 1 px and its two shadows
+/// (gnome.md 3.21, `docs/platform-facts.md` §2.27), under its frame, as
+/// `native_theme_egui::shadow_shape` draws them for the frame's box, in both schemes.
 #[test]
 fn adwaitas_expander_is_filled_and_casts_both_shadows() -> TestResult {
     let theme = NtTheme::preset(Preset::Adwaita);
@@ -4221,7 +4233,7 @@ fn adwaitas_expander_is_filled_and_casts_both_shadows() -> TestResult {
             .expander
             .container(native_theme_egui::native_theme::WidgetState::NONE);
         let stated = container.shadows.as_deref().unwrap_or_default();
-        assert_eq!(stated.len(), 2, "{scheme:?}: {stated:?}");
+        assert_eq!(stated.len(), 3, "{scheme:?}: {stated:?}");
         let ctx = installed(&theme);
         ctx.set_theme(scheme);
         let mut header = None;
@@ -4600,9 +4612,9 @@ fn drop_down_and_body_size(r: &Resolved) -> (f32, f32) {
 /// text out in that width, which egui gives the content at least (`combo_box_dyn`,
 /// `egui-0.37.0/src/atomics/container_atom.rs`, `ContainerAtom::measure`). With the atlas, the
 /// text's part is the rectangle egui paints the text in, on kde-breeze, on material-3, whose
-/// drop-down font is not its Body font, and on macos-monterey, whose half-point field border
-/// leaves the frame's total margin (`Frame::total_margin`, which egui lays the content out by)
-/// off its padding.
+/// drop-down font is not its Body font, and on macos-monterey with a field line of half a point,
+/// which leaves the frame's total margin (`Frame::total_margin`, which egui lays the content out
+/// by) off its padding.
 #[test]
 fn a_truncated_drop_down_keeps_to_its_room() -> TestResult {
     const ROOM: f32 = 160.0;
@@ -4624,15 +4636,23 @@ fn a_truncated_drop_down_keeps_to_its_room() -> TestResult {
         label, body,
         "the case material-3 covers: a drop-down font that is not Body's"
     );
-    let border = crate::combo_box::Sides::of(&light(&NtTheme::preset(Preset::MacosMonterey)))
+    let lined = patched_theme(
+        Preset::MacosMonterey,
+        "[[widgets.combo_box.rules]]\nstates = []\n\
+         field.stroke = { width = 0.5, color = \"#808080\" }\n",
+    );
+    let border = crate::combo_box::Sides::of(&light(&lined))
         .and_then(|s| s.border)
-        .ok_or("macos-monterey states no field border")?;
+        .ok_or("the patched field has no border")?;
     assert!(
         border.fract() != 0.0,
-        "the case macos-monterey covers: a border off the whole point"
+        "the case the patch covers: a border off the whole point"
     );
-    for preset in [Preset::KdeBreeze, Preset::Material3, Preset::MacosMonterey] {
-        let theme = NtTheme::preset(preset);
+    for (preset, theme) in [
+        (Preset::KdeBreeze, NtTheme::preset(Preset::KdeBreeze)),
+        (Preset::Material3, NtTheme::preset(Preset::Material3)),
+        (Preset::MacosMonterey, lined),
+    ] {
         for (name, ctx) in [("installed", installed(&theme)), ("bare", bare())] {
             for case in [Case::Vertical, Case::Narrow, Case::Horizontal] {
                 for truncate in [false, true] {

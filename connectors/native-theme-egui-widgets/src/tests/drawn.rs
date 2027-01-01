@@ -762,9 +762,11 @@ fn a_pressed_switch_is_drawn_in_its_stated_pressed_fills() -> TestResult {
             .unwrap_or_default()
             .get("track")
             .ok_or("no track")?;
+        // egui lays the empty frame of its row at the same place first
+        let filled = |shape: &egui::epaint::RectShape| shape.rect == track && shape.fill.a() > 0;
         let drawn = |out: &egui::FullOutput| {
             (
-                painted_rect(&flat(&out.shapes), track).map(|r| r.fill),
+                rects(out).into_iter().find(filled).map(|r| r.fill),
                 circles(out).iter().any(|thumb| thumb.fill == green),
             )
         };
@@ -1929,8 +1931,10 @@ fn an_expander_takes_its_stated_frame_indent_gap_and_side() -> TestResult {
         let (_, header) = response(&ctx, at(1.0), &mut add);
         let body = body.ok_or("no body")?;
         let parts = Parts::of(&header).ok_or("no parts")?;
+        // the gap is the arrow's from the title, or its box's where it has one (windows-11)
+        let arrow = parts.get("arrow_button").or(parts.get("arrow"));
         let (arrow, title) = (
-            parts.get("arrow").ok_or("no arrow")?,
+            arrow.ok_or("no arrow")?,
             parts.get("title").ok_or("no title")?,
         );
         assert!(parts.get("frame").is_some(), "{preset:?}: no frame");
