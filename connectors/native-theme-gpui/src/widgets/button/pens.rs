@@ -191,14 +191,6 @@ struct At {
     label: bool,
 }
 
-impl IntoElement for At {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for At {
     type RequestLayoutState = ();
     type PrepaintState = ();

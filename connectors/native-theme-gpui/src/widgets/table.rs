@@ -306,8 +306,6 @@ impl Element for Layered {
 /// component binds it, but goes on to the window (K1185).
 pub struct TablePlace {
     rtl: bool,
-    /// Whether it is a Qt item view's.
-    qt: bool,
     /// Whether the box ends at the last column.
     placed: bool,
     /// The columns' widths, in the application's order.
@@ -496,7 +494,6 @@ impl TablePlace {
         let columns = laid.unwrap_or_else(|| (0..count).map(|col| mirror.width(col, cx)).collect());
         Self {
             rtl,
-            qt,
             placed,
             columns,
             row_header: strip.map(|strip| strip.pad),
@@ -807,7 +804,6 @@ impl RenderOnce for TablePlace {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let Self {
             rtl,
-            qt,
             placed,
             columns,
             row_header,

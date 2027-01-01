@@ -1,7 +1,7 @@
 //! The Layout page's samples of what gpui-component's own tab bar takes
 //! beyond a choice: tabs the user puts in another order.
 
-use gpui::{App, Div, Entity, IntoElement, SharedString, Stateful, Window, div, prelude::*, px};
+use gpui::{App, Div, Entity, SharedString, Stateful, Window, div, prelude::*, px};
 use gpui_component::{
     ActiveTheme,
     tab::{Tab, TabBar},

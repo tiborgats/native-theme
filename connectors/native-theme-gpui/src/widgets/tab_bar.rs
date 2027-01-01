@@ -2680,7 +2680,8 @@ fn keys_select(
             ..gpui::Modifiers::default()
         };
         let arrow = match event.keystroke.key.as_str() {
-            key @ ("left" | "right") if *modifiers == control_alone => Some((key, None)),
+            "left" if *modifiers == control_alone => Some(("left", None)),
+            "right" if *modifiers == control_alone => Some(("right", None)),
             _ => round
                 .as_ref()
                 .zip(page::control_tab(&event.keystroke))

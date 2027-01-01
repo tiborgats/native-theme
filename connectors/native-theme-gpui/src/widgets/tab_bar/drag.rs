@@ -537,14 +537,6 @@ impl Placed {
     }
 }
 
-impl IntoElement for Placed {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for Placed {
     type RequestLayoutState = ();
     type PrepaintState = ();

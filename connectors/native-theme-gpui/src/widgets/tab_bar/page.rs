@@ -100,14 +100,6 @@ struct Held {
     holds: FocusHandle,
 }
 
-impl IntoElement for Held {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for Held {
     type RequestLayoutState = ();
     type PrepaintState = ();
