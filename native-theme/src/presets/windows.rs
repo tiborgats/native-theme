@@ -1617,6 +1617,9 @@ const MENU_SUBMENU_OFFSET: [f32; 2] = [-4.0, 0.0];
 // glyph at the item's padding (windows.md W-4)
 const MENU_CHECK_STYLE: MenuCheckStyle = MenuCheckStyle::Mark;
 const MENU_CHECK_COLUMN: [f32; 2] = [MENU_ITEM_PADDING_HORIZONTAL, 28.0];
+// the mark itself, the glyph E73E at 12 as a menu draws it (fits.md M6); its stroke, 0.85, and its
+// colour have no field and are the check box's (docs/value-findings.toml, Windows X5)
+const MENU_CHECK_MARK_LINE: [[f32; 2]; 3] = [[0.155, 0.53], [0.375, 0.75], [0.845, 0.28]];
 // the menu leaves by its opacity alone (windows.md E74)
 const MENU_EXIT: Transition = Transition {
     duration_ms: 83,
@@ -2650,25 +2653,27 @@ fn laid_over(base: TextStyle, os: Option<&OsFont>, units: FontUnits) -> TextStyl
 }
 
 /// The marks: the check box's check, its mixed bar and the arrow of a
-/// drop-down field and an expander. A menu's check is another glyph, thinner
-/// and smaller (fits.md M6), and a submenu's arrow another too; neither is
-/// read well enough to state, so a menu draws these, known to be wrong there
+/// drop-down field and an expander. A menu's check is another glyph, which
+/// the menu states ([`MENU_CHECK_MARK_LINE`]); a submenu's arrow is another
+/// too, and a menu draws this one, known to be wrong there
 /// (docs/value-findings.toml, Windows X5).
 fn marks() -> Marks {
-    let line = |points: [[f32; 2]; 3]| {
-        let points: Arc<[[f32; 2]]> = Arc::from(points);
-        MarkShape::Lines {
-            lines: Arc::from([points]),
-            round: true,
-        }
-    };
     Marks {
-        check: Some(line(CHECK_MARK_LINE)),
+        check: Some(mark_line(CHECK_MARK_LINE)),
         mixed: Some(MarkShape::Boxes {
             boxes: Arc::from([MIXED_MARK_BOX]),
             corner_radius: MIXED_MARK_CORNER_RADIUS,
         }),
-        arrow: Some(line(ARROW_MARK_LINE)),
+        arrow: Some(mark_line(ARROW_MARK_LINE)),
+    }
+}
+
+/// A mark of one line through `points`, its ends and its corner round.
+fn mark_line(points: [[f32; 2]; 3]) -> MarkShape {
+    let points: Arc<[[f32; 2]]> = Arc::from(points);
+    MarkShape::Lines {
+        lines: Arc::from([points]),
+        round: true,
     }
 }
 
@@ -4984,6 +4989,7 @@ fn menu(
     );
     menu.check_style = Some(MENU_CHECK_STYLE);
     menu.check_column = Some(MENU_CHECK_COLUMN);
+    menu.check_shape = Some(mark_line(MENU_CHECK_MARK_LINE));
     menu.submenu_offset = Some(MENU_SUBMENU_OFFSET);
     menu.arrow_column = Some(MENU_ARROW_COLUMN);
     menu.shortcut_gap = Some(MENU_SHORTCUT_GAP);
