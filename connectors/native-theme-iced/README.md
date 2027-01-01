@@ -797,7 +797,8 @@ let controls: Column<'_, Message> = column![
   right to left) and Control with Page Up and Page Down go round, Home and
   End go to the ends; the wheel chooses no tab; the strip moves, by whole
   tabs, only for a tab that was not shown. Tabs do
-  not close: no preset states a tab's close button;
+  not close: the bar draws no close button, which adwaita and windows-11
+  state (`tab.close_button`, `tab.close_icon`);
   `iced_aw`'s `TabBar` with `styles::aw::tab_bar` stays for that.
 - `widgets::SideBar` (`ListRow`) — a side bar's panel and rows drawn as
   `sidebar.*` states them: the panel's fill and its line, on the edge
