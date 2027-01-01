@@ -169,7 +169,10 @@ data made from the Unicode CLDR under the Unicode License v3 (Qt's locale
 tables, which give the language a text is shaped in) and a test font
 under the SIL Open Font License 1.1, each noted in
 [`native-theme/NOTICE`](native-theme/NOTICE), so its own SPDX expression adds
-`AND Apache-2.0 AND OFL-1.1 AND Unicode-3.0`.
+`AND Apache-2.0 AND OFL-1.1 AND Unicode-3.0`. The `native-theme-egui` crate
+includes code ported from Microsoft's Windows Terminal under the MIT License,
+noted in [`connectors/native-theme-egui/NOTICE`](connectors/native-theme-egui/NOTICE),
+so its own adds `AND MIT`.
 
 Unless you explicitly state otherwise, any contribution intentionally submitted
 for inclusion in the work by you, as defined in the Apache-2.0 license, shall

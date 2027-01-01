@@ -1178,3 +1178,8 @@ Licensed under any of
 - [0BSD License](https://opensource.org/license/0bsd)
 
 at your option.
+
+This crate also includes code ported from Microsoft's Windows Terminal under
+the MIT License (DirectWrite's correction of a glyph's coverage), noted in
+[`NOTICE`](NOTICE), so its Cargo license expression is
+`(MIT OR Apache-2.0 OR 0BSD) AND MIT`.

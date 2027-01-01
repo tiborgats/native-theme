@@ -3,10 +3,9 @@
 //!
 //! [`ratios`] and [`direct_write_alpha`] are ported from the Windows Terminal, at
 //! <https://github.com/microsoft/terminal/tree/1283c0f5b99a2961673249fa77c6b986efb5086c>
-//! `src/renderer/atlas/dwrite.cpp` and `dwrite.hlsl`, Copyright (c) Microsoft Corporation, under
-//! the MIT licence (this crate's NOTICE), read in gpui's adaptation of them
-//! (`gpui-0.3.0/src/platform.rs`, `get_gamma_correction_ratios`, and
-//! `gpui_renderer_wgpu-0.3.0/src/shaders.wgsl`, `apply_contrast_and_gamma_correction`).
+//! `src/renderer/atlas/dwrite.cpp` (`DWrite_GetGammaRatios`) and `dwrite.hlsl`
+//! (`DWrite_GrayscaleBlend` and what it calls), Copyright (c) Microsoft Corporation, under the MIT
+//! licence (this crate's NOTICE).
 
 use egui::epaint::FontColorTransferFunction;
 use native_theme::TextCoverage;
@@ -38,14 +37,16 @@ pub(crate) fn transfer(coverage: TextCoverage, text: [u8; 3]) -> Option<FontColo
 
 /// The alpha DirectWrite lays `text` with where a glyph covers the share `coverage` of a pixel
 /// (`dwrite.hlsl`): the coverage raised by the contrast, which fades out for a light colour, then
-/// corrected by the gamma.
+/// corrected by the gamma. The two weigh the colour's channels each in its own way, as the source
+/// does.
 fn direct_write_alpha(coverage: f32, text: [u8; 3], gamma_level: u16, contrast_level: u16) -> f32 {
     let [r, g, b] = text.map(|channel| f32::from(channel) / 255.0);
-    let brightness = 0.30 * r + 0.59 * g + 0.11 * b;
-    let contrast = f32::from(contrast_level) / 100.0 * (4.0 * (0.75 - brightness)).clamp(0.0, 1.0);
+    let lightness = 0.30 * r + 0.59 * g + 0.11 * b;
+    let contrast = f32::from(contrast_level) / 100.0 * (3.0 - 4.0 * lightness).clamp(0.0, 1.0);
     let raised = coverage * (contrast + 1.0) / (coverage * contrast + 1.0);
+    let intensity = 0.25 * r + 0.5 * g + 0.25 * b;
     let [x, y, z, w] = ratios(gamma_level);
-    let correction = (x * brightness + y) * raised + (z * brightness + w);
+    let correction = (x * intensity + y) * raised + (z * intensity + w);
     raised + raised * (1.0 - raised) * correction
 }
 
@@ -96,6 +97,8 @@ mod tests {
             (BLACK, 1000, 100, 0.666_667),
             (BLACK, 1000, 0, 0.5),
             (BLACK, 2200, 100, 0.382_364),
+            // green: the contrast by its 0.59, the gamma by its 0.5
+            ([0, 255, 0], 1800, 100, 0.598_514),
             // outside the table: its ends
             (BLACK, 0, 0, 0.5),
             (BLACK, u16::MAX, 100, 0.382_364),
