@@ -42,8 +42,8 @@ The rows E1 to E30 of [windows.md](../windows.md), section *Measured in December
 
 | id | item | state | evidence | what the spec has to say instead |
 |---|---|---|---|---|
-| O1 | §2.2 `marks.check`, `marks.mixed`, `marks.arrow`: the drawn shapes | OPEN, **visible** | W-7 and W-49 give colours and boxes; the glyph of a menu's check is E73E (W-4). No row gives the outline of the animated check, dash or chevron | F1 reads the animated icons' code, or takes the outline from kept captures. No new run needed |
-| O2 | The shadows' layers (C11, K4; R11) | OPEN, **visible** | W-37, W-57 hold the profiles, not a fit | A fit on the kept captures, before K4. No run |
+| O1 | §2.2 `marks.check`, `marks.mixed`, `marks.arrow`: the drawn shapes | ANSWERED: [fits.md](../fits.md) M5 to M8, M18 | W-7 and W-49 give colours and boxes; the glyph of a menu's check is E73E (W-4). No row gives the outline of the animated check, dash or chevron | F1 reads the animated icons' code, or takes the outline from kept captures. No new run needed |
+| O2 | The shadows' layers (C11, K4; R11) | ANSWERED: [fits.md](../fits.md) S5 to S8 | W-37, W-57 hold the profiles, not a fit | A fit on the kept captures, before K4. No run |
 | O3 | `spinner`: ring, room, U31's stroke 3 (preset 4) | OPEN, **visible** | goal.md G257 open; no W row measures it | U31 by source stands for the stroke. One capture for the ring and `spinner.room` |
 | O4 | `progress_bar` of unknown length | OPEN, **visible** | goal.md G218 unknown | F1, as written |
 | O5 | D23, U28, `splitter.grip`; the Toolkit's sizer and card at 8.3 | OPEN, **visible** | no W row; values by source at 8.2.251219 | F1, as written |
