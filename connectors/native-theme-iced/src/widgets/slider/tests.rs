@@ -361,8 +361,9 @@ fn the_ring_shows_round_the_handle_for_a_focus_by_key() -> TestResult {
     let r = kde();
     let seen = Rc::new(Cell::new(5.0));
     let look = slider_look(&r, Orientation::Horizontal)?;
-    assert!(look.ring_on_handle, "kde-breeze states the handle's focus");
-    let ring = look.rings.1.ok_or("no ring at FOCUS_VISIBLE")?;
+    let [whole, handle] = look.rings;
+    assert_eq!(whole, (None, None), "kde-breeze states the handle's focus");
+    let ring = handle.1.ok_or("no ring at FOCUS_VISIBLE")?;
     let shots = |by_key: bool| -> Result<[Option<[u8; 3]>; 2], Box<dyn std::error::Error>> {
         let mut window = Window::new(framed(slider(&r, 5.0, &seen)?), WIDE)?;
         let b = bounds(&window).ok_or("no slider")?;
@@ -1939,6 +1940,43 @@ fn less_motion_changes_the_handles_line_at_once() -> TestResult {
         assert!(!s.redraw);
         assert_eq!(s.at(200, none).px(line), rest, "{motion:?}");
         assert!(!s.redraw);
+    }
+    Ok(())
+}
+
+/// windows-11's slider is as thick as `slider.container` states it at least,
+/// 32, the 22 px handle in its middle, marks or none, so that the ring round
+/// the whole slider, 2 inside it above and below, leaves the handle free,
+/// at the ends too where it is horizontal. Without the least size read the
+/// slider is 22 thick and the ring's two lines cross the handle.
+#[test]
+fn windows_s_ring_round_the_slider_leaves_the_handle_free() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Windows11).resolve(&ThemeContext::light());
+    let seen = Rc::new(Cell::new(0.0));
+    for (vertical, value) in [(false, 0.0), (false, 5.0), (false, 10.0), (true, 5.0)] {
+        let what = format!("vertical {vertical}, at {value}");
+        let ours = || -> Mapped<Ours> {
+            let ours = slider(&r, value, &seen)?;
+            Ok(if vertical { ours.vertical() } else { ours })
+        };
+        let window = Window::new(framed(ours()?), if vertical { TALL } else { WIDE })?;
+        let b = bounds(&window).ok_or("no slider")?;
+        let across = |size: Rectangle| if vertical { size.width } else { size.height };
+        assert_eq!(across(b), 32.0, "{what}");
+
+        let marked = ours()?.ticks([5.0], TickSide::Below);
+        for ours in [ours()?, marked] {
+            let geometry = ours.geometry(b).ok_or("no geometry")?;
+            assert_eq!((geometry.centre, geometry.across), (16.0, 32.0), "{what}");
+            let handle = ours.handle(&geometry).ok_or("no handle")?;
+            assert_eq!(across(handle), 22.0, "{what}");
+            let [whole, own] = ours.look().ok_or("no look")?.rings;
+            assert_eq!(own, (None, None), "{what}: the handle's own ring");
+            let ring = whole.1.ok_or("no ring for a key's focus")?;
+            let (inner, _) = ring.inner_quad(b).ok_or("no inner line")?;
+            let free = inner.bounds.shrink(inner.border.width);
+            assert!(handle.is_within(&free), "{what}: {handle:?} in {free:?}");
+        }
     }
     Ok(())
 }

@@ -843,7 +843,10 @@ let controls: Column<'_, Message> = column![
   (K506, K507). Rows past the panel's end scroll in the crate's
   scroll area, inside the panel's line and padding. The rows are
   drawn unfocused while the bar lacks the focus, and the panel draws no
-  focus ring where the theme states none (kde-breeze). While the bar holds
+  focus ring where the theme states none (kde-breeze); where the theme
+  states a focus for `sidebar.item` and the bar's keys, that ring goes round
+  the current row inside the item's margin instead, by its own offset. A row
+  is at least `sidebar.item`'s least height, its margin round it. While the bar holds
   the focus its current row, the chosen one, is framed by
   `sidebar.item_focus` as a list's current row is by `list.item_focus`, in
   the row's state, `DISABLED` too on a disabled row; kde-breeze frames an
@@ -901,7 +904,9 @@ let controls: Column<'_, Message> = column![
   is the chosen one and no key is bound (Limits). A list view as `list.*` states it: the
   frame `list.container`, its line turning `FOCUSED`'s with the focus and
   `HOVER`'s under the pointer (no ring where the theme states none,
-  kde-breeze); the rows inside the frame's line and padding, each its
+  kde-breeze; where it states a focus for `list.row` and the view's keys,
+  that ring goes round the current row instead, a table's whole row too, by
+  its own offset, once a key gave the focus or moved it); the rows inside the frame's line and padding, each its
   `list.row` and `list.highlight` in its state, selected, hovered, pressed
   and `UNFOCUSED_VIEW` while the list lacks the focus, the label in
   `list.item_label`'s colour; a row's icon at `list.icon_inset`,
@@ -1363,8 +1368,10 @@ let controls: Column<'_, Message> = column![
 - `widgets::Slider` (`TickSide`) — a horizontal or vertical slider whose
   groove, filled part, handle and tick marks are drawn as `slider.*` states
   them at rest, hovered (the handle while the pointer is over the handle),
-  pressed, focused and disabled, with the handle's shadow and focus ring and
-  the dot in its middle where the theme states one (`slider.thumb_dot`).
+  pressed, focused and disabled, with the handle's shadow, the focus ring
+  round the part that states it (`slider.container` the whole slider,
+  `slider.thumb` the handle; the theme's `focus_ring` round the whole where
+  neither says anything) and the dot in its middle where the theme states one (`slider.thumb_dot`).
   Where the theme states `slider.interaction` `QSlider`
   (kde-breeze, K918 to K921) Tab focuses it and a press of any button too,
   the arrows move it by the single step (from right to left Left raises it,
@@ -1397,7 +1404,9 @@ let controls: Column<'_, Message> = column![
   under each value, in `slider.tick(CHECKED)`'s colour up to the value.
   The handle is centred in its space, `slider.thumb`'s size with its margin
   on both sides, whose ends are the slider's (kde-breeze: 20 across, 23 with
-  marks on one side, 26 with both, the end marks 10 inside); with marks
+  marks on one side, 26 with both, the end marks 10 inside); the slider is
+  at least as thick as `slider.container` states, the groove and the handle
+  in its middle (windows-11: 32); with marks
   above (left of) the groove alone, the groove lies 1 px nearer them and the
   slider's edge cuts them, as Breeze draws them. Where
   the theme states no corners for the groove or the filled part, they are

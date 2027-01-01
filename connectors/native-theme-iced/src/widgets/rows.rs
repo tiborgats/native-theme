@@ -22,6 +22,7 @@ use native_theme::{ResolvedTheme, SidebarWidth, WidgetState};
 use super::button::Icon;
 use super::drop_down::{Reveal, moved};
 use super::mark::MarkPaint;
+use super::part_rings::{Rings, RowRing, view_stays};
 use super::row::{
     Dim, Fitted, RowLook, at_a_frames_corner, inside, off_the_line, over_the_parts, paint_list_row,
     part_opacity,
@@ -36,7 +37,7 @@ use super::selection::{
 };
 use super::text_field::{state_mut, state_of};
 use crate::fade::{Fades, FlagRuns, MIXED, faded_look};
-use crate::focus_ring::{Focus, RingLook, rings_stay};
+use crate::focus_ring::Focus;
 use crate::opacity::ink;
 use crate::paint::{Look, paint_part};
 use rule::{Act, Laid, Led, Rule};
@@ -1340,7 +1341,9 @@ pub(crate) struct RowsLook {
     pub(crate) header_dim: Dim,
     /// The ring round the frame for a focus a pointer gave and one a key
     /// gave.
-    pub(crate) ring: (Option<RingLook>, Option<RingLook>),
+    pub(crate) ring: Rings,
+    /// The ring round the current row, where the theme states a row's focus.
+    pub(crate) row_ring: Option<RowRing>,
     /// The context's direction is right to left: the rows are mirrored.
     pub(crate) rtl: bool,
     /// The kind of view, and the keys it answers where [`Self::qt`].
@@ -1626,6 +1629,9 @@ struct State {
     /// rows, which its release on that row selects alone
     /// ([`leaves_to_release`]).
     deferred: bool,
+    /// The row the rows' ring lay round at the last frame, with its key
+    /// where the rows have keys ([`RowRing::row`]).
+    ringed: Option<(usize, Option<u64>)>,
 }
 
 /// The rows' layout inside the panel's `layout`: the scroll area's
@@ -1772,7 +1778,7 @@ pub(crate) fn key_target(
 pub(crate) fn paint_ring<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     focus: &Focus,
-    ring: (Option<RingLook>, Option<RingLook>),
+    ring: Rings,
     bounds: Rectangle,
     viewport: Rectangle,
 ) {
@@ -1822,6 +1828,16 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
         } else {
             self.selected.filter(|row| *row < self.count)
         }
+    }
+
+    /// The row the rows' ring lies round in `state` ([`RowRing::row`]), with
+    /// its key where the rows have keys.
+    fn ringed(&self, state: &State) -> Option<(usize, Option<u64>)> {
+        let ring = self.look.row_ring.as_ref()?;
+        let keys = self.view.keys.as_deref();
+        let last = (state.ringed).and_then(|last| pressed_among(last, keys, self.count));
+        let row = ring.row(&state.focus, self.current(state), last)?;
+        Some((row, key_at(keys, row)))
     }
 
     /// The one chosen row the [`Current`] follows: none where several rows
@@ -1951,6 +1967,7 @@ where
             modifiers: keyboard::Modifiers::default(),
             anchor: Anchor::default(),
             deferred: false,
+            ringed: None,
         })
     }
 
@@ -2069,7 +2086,8 @@ where
             return;
         };
         let before = state.focus;
-        state.focus.see(event, &[rings_stay(self.look.ring)], shell);
+        let stays = view_stays(self.look.ring, self.look.row_ring.as_ref());
+        state.focus.see(event, &stays, shell);
         state.led.see(event);
         match event {
             Event::Window(window::Event::Focused) => state.focus.window = true,
@@ -2505,18 +2523,23 @@ where
         {
             shell.publish(message);
         }
+        if self.look.row_ring.is_some() {
+            let by_press = doubled || pressed.or(self.view.right.get()).is_some();
+            RowRing::reached(&mut state.focus, event, by_press, reveal.is_some());
+        }
         let focus = state.focus;
         self.view.focused.set(focus.field && focus.window);
         if focus != before || over != state.over {
             shell.request_redraw();
         }
         state.over = over;
-        (state.focus).come_and_go(event, &[rings_stay(self.look.ring)], shell);
+        (state.focus).come_and_go(event, &stays, shell);
         let taken = !was_captured && shell.is_event_captured();
         if let Some(ending) = ends_a_wait(event, state.focus.field && state.focus.window, taken) {
             state.current.end_by(ending);
         }
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
+            state.ringed = self.ringed(state);
             let shown = (focus.field && focus.window, over);
             self.look.frame.frame(&mut state.fades, shown, *now, shell);
             match (self.look.double_click, self.look.reveal_wait) {
@@ -2576,7 +2599,8 @@ where
         }
     }
 
-    /// The frame; the scroll area of its rows; the ring round the frame.
+    /// The frame; the scroll area of its rows; the ring round the frame and
+    /// the one round the current row.
     fn draw(
         &self,
         tree: &Tree,
@@ -2632,6 +2656,20 @@ where
                 .draw(child, renderer, theme, style, area, cursor, viewport);
         }
         paint_ring(renderer, &state.focus, look.ring, bounds, *viewport);
+        let view = layout
+            .children()
+            .next()
+            .and_then(|area| area.children().next())
+            .and_then(|view| view.bounds().intersection(viewport));
+        if let Some(ring) = &look.row_ring
+            && let Some(view) = view
+            && let Some((row, _)) = self.ringed(state)
+            && let Some(node) = content(layout).and_then(|rows| rows.children().nth(row))
+        {
+            let Vector { x, y } = self.view.scrolled.get();
+            let row = moved(node.bounds(), Vector::new(-x, -y));
+            ring.paint(renderer, &state.focus, (row, view));
+        }
     }
 
     fn mouse_interaction(
@@ -2919,14 +2957,14 @@ where
             look.min_height.map_or(height, |min| height.max(min))
         };
         let mut y = 0.0;
+        // A section header, which a row's least height is not for.
         let place = |node: layout::Node, y: &mut f32| {
             let inner = node.size();
-            let height = tall(inner.height);
+            let height = inner.height + c.y();
             let x = mirrored(c.left, inner.width);
-            let top = c.top + (height - c.y() - inner.height) / 2.0;
             let placed = layout::Node::with_children(
                 Size::new(width, height),
-                vec![node.move_to(Point::new(x, top))],
+                vec![node.move_to(Point::new(x, c.top))],
             )
             .move_to(Point::new(0.0, *y));
             *y += height + look.gap;

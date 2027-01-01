@@ -1,7 +1,7 @@
 //! [`Slider`]: a slider in the theme's look that takes the keyboard focus:
 //! its groove, filled part, handle and tick marks as `slider.*` states them
-//! at rest, hovered, pressed, focused and disabled, and the handle's focus
-//! ring.
+//! at rest, hovered, pressed, focused and disabled, and the focus ring round
+//! it or its handle.
 
 use std::ops::RangeInclusive;
 
@@ -14,20 +14,19 @@ use iced_core::{
     Background, Clipboard, Color, Element, Event, Length, Point, Rectangle, Shell, Size, Theme,
     Widget, keyboard, mouse, touch, window,
 };
-use native_theme::{
-    Direction, Orientation, PartStated, PartStyle, ResolvedTheme, StyleQuery, WidgetState,
-};
+use native_theme::{Direction, Orientation, PartStyle, ResolvedTheme, StyleQuery, WidgetState};
 use num_traits::FromPrimitive;
 
+use super::part_rings::{Rings, slider_rings};
 use super::text_field::{state_mut, state_of};
 use crate::fade::{FadedPart, Fades, MIXED};
-use crate::focus_ring::{Focus, RingLook, rings_stay};
+use crate::focus_ring::{Focus, rings_stay};
 use crate::opacity::ink;
 use crate::paint::bar::Bar;
 use crate::paint::{Look, paint_part, rounded_or, thin_pen};
 use crate::scale::{device_scale, span};
 use crate::toolkit::styles::{faded_as_one, rail_radius};
-use crate::{Mapped, RingHomes, fill_of, part_ring_look, to_color};
+use crate::{Mapped, fill_of, to_color};
 
 /// A mark's thickness where the theme states no least size for
 /// `slider.tick`: a 1 px line (spec I5, U51).
@@ -140,6 +139,9 @@ pub(crate) struct SliderLook {
     space: [f32; 2],
     /// The groove's thickness across the slider.
     groove: f32,
+    /// The whole slider's least thickness, the groove and the handle in its
+    /// middle; 0 where unstated.
+    least: f32,
     /// A mark's length, across the slider.
     tick_length: f32,
     /// A mark's length where the marks stand above (left of) the groove
@@ -153,11 +155,9 @@ pub(crate) struct SliderLook {
     qt_raster: bool,
     /// The space between a mark and the groove, and beyond the mark.
     tick_margin: [f32; 2],
-    /// The focus ring at `FOCUSED` and at `FOCUS_VISIBLE`.
-    pub(crate) rings: (Option<RingLook>, Option<RingLook>),
-    /// The rings go round the handle, whose part states its own focus;
-    /// else round the whole slider.
-    ring_on_handle: bool,
+    /// The focus ring round the whole slider, and the one round the handle,
+    /// each at `FOCUSED` and at `FOCUS_VISIBLE` ([`slider_rings`]).
+    pub(crate) rings: [Rings; 2],
     /// `slider.disabled_opacity` where it is below 1, by which the disabled
     /// slider is faded as one, but for a part the theme states another
     /// look for than at rest ([`PartsLook::dimmed_over`]), and the window's colour it is faded over
@@ -186,15 +186,17 @@ pub(crate) struct SliderLook {
 /// least size, iced's own handle's where unstated, and its space, that size
 /// with `slider.thumb`'s margin on both sides; the groove's least size
 /// across the slider (its height horizontal, its width vertical), iced's
-/// own rail's where unstated; a mark `slider.tick_length` long
+/// own rail's where unstated; `slider.container`'s least size across the
+/// slider, the whole slider's; a mark `slider.tick_length` long
 /// (`slider.tick_length_above_only` where the marks stand above or left of
 /// the groove alone, where stated) and as thick
 /// as `slider.tick`'s least size along the slider, 1 px where unstated;
 /// the mark's margin toward the groove and away from it (`top` and
 /// `bottom` horizontal, `left` and `right` vertical, as the theme writes it
-/// for marks below or right of the groove); the handle's focus ring where
-/// its part states one, else the global ring round the whole slider
-/// ([`part_ring_look`]).
+/// for marks below or right of the groove); the focus ring round the whole
+/// slider where `slider.container` states one and round the handle where
+/// `slider.thumb` does, the global one round the whole slider where neither
+/// says anything ([`slider_rings`]).
 ///
 /// # Errors
 ///
@@ -234,6 +236,7 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
     let space = [handle[0] + around, handle[1] + beside];
     let radius = handle[0].min(handle[1]) / 2.0;
     let [_, groove] = screen(s.track(q(WidgetState::NONE)).min_size);
+    let [_, least] = screen(s.container(q(WidgetState::NONE)).min_size);
     let tick = s.tick(q(WidgetState::NONE));
     let [thickness, _] = screen(tick.min_size);
     let tick_margin = if vertical {
@@ -276,12 +279,6 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
             parts(pointer | FOCUS[2])?,
         ])
     };
-    let ring_on_handle = thumb(WidgetState::FOCUSED)
-        .stated
-        .contains(PartStated::FOCUS);
-    let ring_radius = if ring_on_handle { radius } else { 0.0 };
-    let ring =
-        |flags: WidgetState| part_ring_look(r, &thumb(flags), RingHomes::SLIDER_THUMB, ring_radius);
     let fade = s
         .disabled_opacity
         .filter(|opacity| opacity.is_finite() && *opacity < 1.0)
@@ -299,6 +296,7 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
         handle,
         space,
         groove,
+        least: least.unwrap_or_default(),
         tick_length: s.tick_length,
         tick_length_above_only: s.tick_length_above_only.unwrap_or(s.tick_length),
         tick_thickness: thickness.unwrap_or(MARK_LINE),
@@ -307,11 +305,7 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
             Some(native_theme::RasterRule::QtRaster)
         ),
         tick_margin,
-        rings: (
-            ring(WidgetState::FOCUSED)?,
-            ring(WidgetState::FOCUS_VISIBLE)?,
-        ),
-        ring_on_handle,
+        rings: slider_rings(r, |flags| s.container(q(flags)), thumb, radius)?,
         fade,
         rtl: !vertical && r.context.direction == Direction::Rtl,
         qt: matches!(
@@ -645,9 +639,10 @@ where
     }
 
     /// The slider's geometry in `bounds`: across it, the handle's space,
-    /// the groove and, on each side that has them, the marks with their
+    /// the groove, the whole slider's least thickness, each with the groove
+    /// in its middle, and, on each side that has them, the marks with their
     /// margins; where marks stand above (left of) the groove alone and
-    /// reach beyond the handle's space, the slider as large as with marks
+    /// reach beyond those, the slider as large as with marks
     /// `slider.tick_length` long and the groove's centre nearer them by
     /// what `slider.tick_length_above_only` takes off that length (S §3.1;
     /// kde-more.md K130: in 23 rows the groove at 9 to 14, the marks at 0
@@ -657,7 +652,7 @@ where
         let side = self.ticks.1;
         let marked = !self.ticks.0.is_empty();
         let [_, space] = look.space;
-        let half = (space / 2.0).max(look.groove / 2.0);
+        let half = space.max(look.groove).max(look.least) / 2.0;
         let reach =
             look.groove / 2.0 + look.tick_margin[0] + look.tick_length + look.tick_margin[1];
         let extent = |shown: bool| {
@@ -1200,8 +1195,10 @@ where
             return;
         };
         let before = state.focus;
-        let rings = self.look().map_or((None, None), |look| look.rings);
-        state.focus.see(event, &[rings_stay(rings)], shell);
+        let stays = self
+            .look()
+            .map_or([[None; 2]; 2], |look| look.rings.map(rings_stay));
+        state.focus.see(event, &stays, shell);
         match event {
             Event::Window(window::Event::Focused) => state.focus.window = true,
             Event::Window(window::Event::Unfocused) => state.focus.window = false,
@@ -1254,7 +1251,7 @@ where
             }
         }
         let pointer = self.pointer(state, &geometry, cursor);
-        (state.focus).come_and_go(event, &[rings_stay(rings)], shell);
+        (state.focus).come_and_go(event, &stays, shell);
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.pointer = Some(pointer);
             if let Some(thumb) = self.look().and_then(|look| look.thumb.as_ref()) {
@@ -1493,11 +1490,10 @@ where
         if let Some(dot) = dot {
             dot.paint(renderer, dot.centred(handle_bounds));
         }
-        if let Some(ring) = focus.shown(look.rings.0, look.rings.1) {
-            let around = if look.ring_on_handle {
-                handle_bounds
-            } else {
-                geometry.bounds
+        for ((pointer, key), around) in look.rings.into_iter().zip([geometry.bounds, handle_bounds])
+        {
+            let Some(ring) = focus.shown(pointer, key) else {
+                continue;
             };
             for (quad, background) in [ring.quad(around), ring.inner_quad(around)]
                 .into_iter()

@@ -452,10 +452,17 @@ impl Focus {
     /// key-or-pointer event was one, else with no key yet, so that what
     /// shows it stays ([`timeout`]).
     fn gain(&mut self) {
-        self.by_key = self.key_last;
-        if !self.by_key {
-            self.quiet = timeout::Quiet::default();
+        if self.key_last {
+            self.by_key = true;
+        } else {
+            self.keyless();
         }
+    }
+
+    /// Takes in that the focus follows no key, whatever gave it before.
+    pub(crate) fn keyless(&mut self) {
+        self.by_key = false;
+        self.quiet = timeout::Quiet::default();
     }
 
     /// The focus a part at `state` shows: `FOCUSED` in the window that

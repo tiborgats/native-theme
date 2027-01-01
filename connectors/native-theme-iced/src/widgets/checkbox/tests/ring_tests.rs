@@ -11,6 +11,7 @@ use native_theme::{
 use super::*;
 use crate::widgets::text_field::tests::Swatch;
 
+mod on_the_indicator;
 mod turn;
 
 const RED: Color = Color::from_rgb(1.0, 0.0, 0.0);

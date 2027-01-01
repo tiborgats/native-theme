@@ -2191,6 +2191,30 @@ impl RingHomes {
         corners: "sidebar.container(FOCUSED).focus.corners",
         transition: "sidebar.container(FOCUSED).focus.transition",
     };
+    /// The whole slider's own, `slider.container`.
+    pub const SLIDER_CONTAINER: Self = Self {
+        kind: "slider.container(FOCUSED).focus.kind",
+        stroke: "slider.container(FOCUSED).focus.stroke",
+        inner_stroke: "slider.container(FOCUSED).focus.inner_stroke",
+        corners: "slider.container(FOCUSED).focus.corners",
+        transition: "slider.container(FOCUSED).focus.transition",
+    };
+    /// A list's and a table's row's own, `list.row`.
+    pub const LIST_ROW: Self = Self {
+        kind: "list.row(FOCUSED).focus.kind",
+        stroke: "list.row(FOCUSED).focus.stroke",
+        inner_stroke: "list.row(FOCUSED).focus.inner_stroke",
+        corners: "list.row(FOCUSED).focus.corners",
+        transition: "list.row(FOCUSED).focus.transition",
+    };
+    /// A side bar's item's own, `sidebar.item`.
+    pub const SIDEBAR_ITEM: Self = Self {
+        kind: "sidebar.item(FOCUSED).focus.kind",
+        stroke: "sidebar.item(FOCUSED).focus.stroke",
+        inner_stroke: "sidebar.item(FOCUSED).focus.inner_stroke",
+        corners: "sidebar.item(FOCUSED).focus.corners",
+        transition: "sidebar.item(FOCUSED).focus.transition",
+    };
     /// The list's and the table's own, `list.container`.
     pub const LIST: Self = Self {
         kind: "list.container(FOCUSED).focus.kind",
