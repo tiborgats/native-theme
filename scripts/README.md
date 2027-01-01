@@ -493,6 +493,25 @@ python3 -I scripts/check_ci_split.py
 python3 -I scripts/check_ci_split.py --local-steps
 ```
 
+## check_release_self_test.py
+
+Runs `check_release.sh` whole, the full run and `--beside-ci`, without building
+anything: in a synthetic repository of this tree's scripts, `ci.yml` and
+manifest, whose `cargo`, `rustup`, `python3` and `bash` only record their
+arguments (`cargo metadata` answers as the workspace does, a test command with
+as many passed tests as it names). It fails where a step of `--list-steps` is
+not made in its mode, where a step's command was not run, and where
+`--beside-ci` records a commit it did not pass on: after a failing step, a step
+not made, a tracked change, or on a commit no branch of origin holds. Takes
+some seconds; exits 0, 1 with each difference, or 2 on an input it cannot read.
+`check_release.sh` (every mode but `--beside-ci`) and `ci.yml`'s doc job run it.
+
+Requires Python 3.11+, bash, git, jq and cargo.
+
+```sh
+python3 -I scripts/check_release_self_test.py
+```
+
 ## publish_release.sh
 
 Releases the workspace version from its release commit (titled

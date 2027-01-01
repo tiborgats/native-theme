@@ -2152,13 +2152,18 @@ run_check "compatibility run: self-test" \
 # scripts/check_ci_split.py reads ci.yml, this script's --list-steps and
 # scripts/ci_split.toml, and fails on a step of this script that CI does not
 # run and that the table does not leave to --beside-ci, so that no step is
-# dropped from a release unseen. CI runs the same two.
+# dropped from a release unseen. scripts/check_release_self_test.py runs this
+# script, whole and with --beside-ci, on stubs of cargo, rustup, python3 and
+# bash that only record their arguments, and fails where a listed step is not
+# made or its command not run. CI runs the same three.
 # ─────────────────────────────────────────────────────────────────────────────
 print_section "This script against CI"
 run_check "CI split: every step runs in CI or in --beside-ci" \
     python3 -I scripts/check_ci_split.py
 run_check "CI split: self-test" \
     python3 -I scripts/check_ci_split.py --self-test
+run_check "this script makes the steps it lists: self-test" \
+    python3 -I scripts/check_release_self_test.py
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Section: docs

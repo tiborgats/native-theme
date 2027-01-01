@@ -566,6 +566,11 @@ jobs:
         run: |
           python3 -I scripts/check_ci_split.py
           python3 -I scripts/check_ci_split.py --self-test
+      # Both modes of check_release.sh run whole on stubs that only record
+      # their arguments (cargo metadata alone is real): every step it lists is
+      # made, and --beside-ci records only a commit it passed on.
+      - name: check_release.sh makes the steps it lists
+        run: python3 -I scripts/check_release_self_test.py
       - run: cargo doc --workspace --no-deps
       # `--workspace` unifies the members' features, so native-theme is
       # documented there with the features the connectors turn on; each
