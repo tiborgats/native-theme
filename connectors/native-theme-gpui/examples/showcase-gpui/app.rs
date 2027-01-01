@@ -640,6 +640,8 @@ pub(crate) struct Showcase {
     pub(crate) rating_value: usize,
 
     // Layout page
+    /// Whether the page's first `Sidebar` sample is collapsed to its icons.
+    pub(crate) sidebar_collapsed: bool,
     pub(crate) collapsible_open: bool,
     /// Whether each item of the Layout page's Accordion is open.
     pub(crate) accordion_open: [bool; 3],
@@ -2320,6 +2322,7 @@ impl Showcase {
             radio_index: Some(0),
             slider_value: 65.0,
             rating_value: 3,
+            sidebar_collapsed: false,
             collapsible_open: true,
             accordion_open: [true, false, false],
             carousel_state,

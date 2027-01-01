@@ -508,6 +508,8 @@ pub(crate) const INPUTS_GROUP_COPY: &str = "inputs-group-copy";
 /// list (`Input::list`), whose popup `the_list_input_opens_its_popup_below_the_field`
 /// opens with Down.
 pub(crate) const INPUTS_LIST_INPUT: &str = "inputs-list-input";
+/// The id and debug selector of the Inputs page's SpeechButton.
+pub(crate) const INPUTS_SPEECH_BUTTON: &str = "inputs-speech-button";
 /// The id and debug selector of the Inputs page's spell-checked Input, whose
 /// underlines `the_spelling_input_underlines_its_two_misspellings` reads.
 pub(crate) const INPUTS_SPELLING_INPUT: &str = "inputs-spelling-input";
@@ -619,10 +621,13 @@ pub(crate) const LAYOUT_SETTINGS_REVEAL: &str = "layout-settings-reveal";
 /// reveals (`SettingsState::reveal_item`), whose tint
 /// `the_reveal_button_tints_word_wrap_in_selection` finds.
 pub(crate) const LAYOUT_SETTINGS_WORD_WRAP: &str = "layout-settings-word-wrap";
-/// The ids and debug selectors of the Layout page's two Sidebar samples,
-/// expanded and collapsed, and of their items, as `(label, icon, id in the
-/// expanded sample, id in the collapsed one)`, which
-/// `the_sidebar_samples_icons_fit_their_items` measures.
+/// The id and debug selector of the toggle that collapses the Layout page's
+/// first Sidebar sample.
+pub(crate) const LAYOUT_SIDEBAR_TOGGLE: &str = "layout-sidebar-toggle";
+/// The ids and debug selectors of the Layout page's two Sidebar samples, the
+/// one expanded until its toggle is clicked and the one collapsed, and of
+/// their items, as `(label, icon, id in the first sample, id in the second)`,
+/// which `the_sidebar_samples_icons_fit_their_items` measures.
 pub(crate) const LAYOUT_SIDEBAR_EXPANDED: &str = "layout-sidebar-expanded";
 pub(crate) const LAYOUT_SIDEBAR_COLLAPSED: &str = "layout-sidebar-collapsed";
 pub(crate) const LAYOUT_SIDEBAR_ITEMS: [(&str, IconName, &str, &str); 3] = [

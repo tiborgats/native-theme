@@ -94,10 +94,10 @@ use gpui_component::{
     },
     sheet::Sheet,
     shimmer::ShimmerText,
-    sidebar::{Sidebar, SidebarItem, SidebarMenuItem},
+    sidebar::{Sidebar, SidebarItem, SidebarMenuItem, SidebarToggleButton},
     skeleton::Skeleton,
     slider::{Slider, SliderState},
-    speech::{SpeechIndicator, SpeechState, SpeechWaveform},
+    speech::{SpeechButton, SpeechIndicator, SpeechState, SpeechWaveform},
     spinner::Spinner,
     status_bar::StatusBar,
     stepper::{Stepper, StepperItem},
@@ -157,9 +157,10 @@ use crate::{
 /// The `Icon` `drawn` is: gpui-component's `icon` where the built-in set is
 /// chosen, the chosen set's as an SVG otherwise, and `None` where that set
 /// has none, or one in colours of its own, which an `Icon` would draw as a
-/// mask of one colour (icon.rs, `IconSource`): for a widget that takes an `Icon` and nothing else
-/// (`ChromeIcon::svg_only`). An SVG is drawn as every `Icon` is, as a mask in
-/// the colour its widget gives it (gpui window.rs, `Window::paint_svg`).
+/// mask of one colour (icon.rs, `IconSource`): for a widget that takes an
+/// `Icon` and nothing else (`ChromeIcon::svg_only`). An SVG is drawn as
+/// every `Icon` is, as a mask in the colour its widget gives it (gpui
+/// window.rs, `Window::paint_svg`).
 /// A part: the helper that places it reports.
 fn chrome_icon(drawn: &ChromeIcon, icon: &IconName) -> Option<Icon> {
     match drawn {
@@ -2938,6 +2939,29 @@ pub(crate) fn sidebar(ui: &Entity<InfoRegistry>, cx: &App, sample: SidebarSample
     .info(ui, id, sidebar_info)
     .h(height)
     .debug_selector(move || id.into())
+}
+
+/// The `SidebarToggleButton` that collapses a [`sidebar`] sample to its icon
+/// rail and expands it again, showing `collapsed`. Upstream's own: it builds
+/// its small ghost Button and its icon itself, so no geometry builder
+/// reaches it.
+pub(crate) fn sidebar_toggle(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    collapsed: bool,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    SidebarToggleButton::new()
+        .collapsed(collapsed)
+        .accessibility_label(if collapsed {
+            "Expand the sidebar"
+        } else {
+            "Collapse the sidebar"
+        })
+        .on_click(on_click)
+        .info(ui, id, info::layout::sidebar_toggle(cx.theme(), collapsed))
+        .debug_selector(move || id.into())
 }
 
 /// What a choice in [`native_sidebar`] runs, given the item's index.
@@ -7313,6 +7337,21 @@ pub(crate) fn speech_waveform(
     };
     waveform
         .info(ui, id, info::inputs::speech_waveform(cx.theme(), kind))
+        .debug_selector(move || id.into())
+}
+
+/// The `SpeechButton` that starts and stops `state`'s session, upstream's
+/// own: it builds its ghost Button, its icon and its indicator itself, so no
+/// geometry builder reaches it.
+pub(crate) fn speech_button(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    state: &Entity<SpeechState>,
+) -> Stateful<Div> {
+    let capturing = state.read(cx).status().is_capturing();
+    SpeechButton::new(state)
+        .info(ui, id, info::inputs::speech_button(cx.theme(), capturing))
         .debug_selector(move || id.into())
 }
 

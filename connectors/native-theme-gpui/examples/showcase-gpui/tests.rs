@@ -49,22 +49,22 @@ use crate::{
     FEEDBACK_CIRCLE_LOADING, FEEDBACK_LIVE_BUTTON, FEEDBACK_LIVE_REGION, FEEDBACK_SPINNER_SMALL,
     FEEDBACK_TAG_DANGER, FEEDBACK_TAG_PRIMARY, INPUTS_CHECKBOX_AUTOSAVE,
     INPUTS_CHECKBOX_NOTIFICATIONS, INPUTS_FIELD, INPUTS_FIELD_HEIGHT_ONLY, INPUTS_GROUP_COPY,
-    INPUTS_TEXTAREA, INSPECTOR_COPY, INSPECTOR_INFO, INSPECTOR_PANEL, INSPECTOR_TABS,
-    INSPECTOR_TITLE, INSPECTOR_TOKENS_NOTE, LAYOUT_BREADCRUMB, LAYOUT_COLLAPSIBLE,
+    INPUTS_SPEECH_BUTTON, INPUTS_TEXTAREA, INSPECTOR_COPY, INSPECTOR_INFO, INSPECTOR_PANEL,
+    INSPECTOR_TABS, INSPECTOR_TITLE, INSPECTOR_TOKENS_NOTE, LAYOUT_BREADCRUMB, LAYOUT_COLLAPSIBLE,
     LAYOUT_COLLAPSIBLE_CONTENT, LAYOUT_COLLAPSIBLE_TOGGLE, LAYOUT_FOLDER_TAB_DISABLED,
     LAYOUT_FOLDER_TAB_LABELS, LAYOUT_FOLDER_TABS, LAYOUT_GROUP_BOX_NORMAL,
     LAYOUT_GROUP_BOX_OUTLINE, LAYOUT_SEPARATOR_DASHED, LAYOUT_SEPARATOR_SOLID,
     LAYOUT_SETTINGS_REVEAL, LAYOUT_SIDEBAR_COLLAPSED, LAYOUT_SIDEBAR_EXPANDED,
-    LAYOUT_SIDEBAR_ITEMS, LAYOUT_TITLE_BAR, LEFT_PANEL_WIDTH, LIST_DEMO, OVERLAY_ABOUT_LINK,
-    OVERLAY_ABOUT_NAME, OVERLAY_ABOUT_TEXT, OVERLAY_ABOUT_TITLE, OVERLAY_PALETTE,
-    OVERLAY_PALETTE_TITLE, OVERLAY_PREFERENCES, OVERLAYS_DIALOG_TRIGGER, OVERLAYS_SHEET_BOTTOM,
-    OVERLAYS_SHEET_BOTTOM_TITLE, OVERLAYS_SHEET_RIGHT, OVERLAYS_SHEET_RIGHT_TITLE, PAGE_ROOT,
-    PAGE_WIDTH_PX, POINTER_SHIELD, PREF_HIGH_CONTRAST, PREF_REDUCE_MOTION, PROBE_ALERT_DIALOG,
-    PROBE_ATTACHMENT, PROBE_CAROUSEL_LAST, PROBE_CHAT_SEND, PROBE_CLIPBOARD, PROBE_COLOR_MODE,
-    PROBE_COMBOBOX, PROBE_ICON_THEME, PROBE_NOTIFICATION, PROBE_PAGINATION, PROBE_PALETTE,
-    PROBE_RATING, PROBE_SETTINGS_ROW, PROBE_STEPPER, Page, STATUS_ENVIRONMENT, STATUS_HOVERED,
-    STATUS_MIDDLE, TREE_DEMO, TYPOGRAPHY_H1, TYPOGRAPHY_H2, TYPOGRAPHY_LABEL_PLAIN,
-    TYPOGRAPHY_LABEL_SECONDARY, WINDOW_SIZE, WINDOW_TITLE,
+    LAYOUT_SIDEBAR_ITEMS, LAYOUT_SIDEBAR_TOGGLE, LAYOUT_TITLE_BAR, LEFT_PANEL_WIDTH, LIST_DEMO,
+    OVERLAY_ABOUT_LINK, OVERLAY_ABOUT_NAME, OVERLAY_ABOUT_TEXT, OVERLAY_ABOUT_TITLE,
+    OVERLAY_PALETTE, OVERLAY_PALETTE_TITLE, OVERLAY_PREFERENCES, OVERLAYS_DIALOG_TRIGGER,
+    OVERLAYS_SHEET_BOTTOM, OVERLAYS_SHEET_BOTTOM_TITLE, OVERLAYS_SHEET_RIGHT,
+    OVERLAYS_SHEET_RIGHT_TITLE, PAGE_ROOT, PAGE_WIDTH_PX, POINTER_SHIELD, PREF_HIGH_CONTRAST,
+    PREF_REDUCE_MOTION, PROBE_ALERT_DIALOG, PROBE_ATTACHMENT, PROBE_CAROUSEL_LAST, PROBE_CHAT_SEND,
+    PROBE_CLIPBOARD, PROBE_COLOR_MODE, PROBE_COMBOBOX, PROBE_ICON_THEME, PROBE_NOTIFICATION,
+    PROBE_PAGINATION, PROBE_PALETTE, PROBE_RATING, PROBE_SETTINGS_ROW, PROBE_STEPPER, Page,
+    STATUS_ENVIRONMENT, STATUS_HOVERED, STATUS_MIDDLE, TREE_DEMO, TYPOGRAPHY_H1, TYPOGRAPHY_H2,
+    TYPOGRAPHY_LABEL_PLAIN, TYPOGRAPHY_LABEL_SECONDARY, WINDOW_SIZE, WINDOW_TITLE,
 };
 use native_theme::icons::IconSetChoice;
 
@@ -7716,6 +7716,39 @@ fn the_sidebar_samples_report_themselves(cx: &mut TestAppContext) {
             Some(title),
             "the pointer settled on {selector}'s ground, and the inspector does not show it"
         );
+    }
+}
+
+/// The Layout page's SidebarToggleButton collapses the first Sidebar sample
+/// to its rail and expands it again, and its info follows; without it the
+/// page shows no such button, and the sample stays as wide as it was.
+#[gpui::test]
+fn the_sidebar_toggle_collapses_its_sample(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Layout);
+    for (title, next) in [
+        (
+            "SidebarToggleButton · expanded",
+            "SidebarToggleButton · collapsed",
+        ),
+        (
+            "SidebarToggleButton · collapsed",
+            "SidebarToggleButton · expanded",
+        ),
+    ] {
+        let before = bounds_of(&mut cx, LAYOUT_SIDEBAR_EXPANDED).size.width;
+        let info = settle_on(&mut cx, &showcase, LAYOUT_SIDEBAR_TOGGLE);
+        assert_eq!(info.map(|info| info.title()).as_deref(), Some(title));
+        click(&mut cx, LAYOUT_SIDEBAR_TOGGLE);
+        pass_transitions(&mut cx);
+        let after = bounds_of(&mut cx, LAYOUT_SIDEBAR_EXPANDED).size.width;
+        assert_eq!(
+            after < before,
+            next.ends_with("collapsed"),
+            "{title}: a click took the sample from {before:?} to {after:?} wide"
+        );
+        let info = settle_on(&mut cx, &showcase, LAYOUT_SIDEBAR_TOGGLE);
+        assert_eq!(info.map(|info| info.title()).as_deref(), Some(next));
     }
 }
 
@@ -30098,6 +30131,30 @@ fn the_speech_indicator_fills_a_stop_button_while_capturing(cx: &mut TestAppCont
         assert!(
             cx.debug_bounds(STOP).is_none(),
             "{preset}: the stop button stays after the session stopped"
+        );
+    }
+}
+
+/// The Inputs page's SpeechButton starts the synthetic input's session and
+/// stops it, and its info says which it shows; without it the page shows no
+/// such button, and a click there starts nothing.
+#[gpui::test]
+fn the_speech_button_starts_and_stops_the_session(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Inputs);
+    let state = read(&mut cx, &showcase, |this, _| this.speech_state.clone());
+    for (title, capturing) in [
+        ("SpeechButton", true),
+        ("SpeechButton · capturing", false),
+        ("SpeechButton", true),
+    ] {
+        let info = settle_on(&mut cx, &showcase, INPUTS_SPEECH_BUTTON);
+        assert_eq!(info.map(|info| info.title()).as_deref(), Some(title));
+        click(&mut cx, INPUTS_SPEECH_BUTTON);
+        assert_eq!(
+            cx.read(|cx| state.read(cx).status().is_capturing()),
+            capturing,
+            "{title}: a click did not turn the session over"
         );
     }
 }

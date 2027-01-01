@@ -21,8 +21,10 @@ use super::{
     LINE_AT_THE_MULTIPLIER, drawn_font, icon_color_of, percent_text, state_icon_color_of, stated,
 };
 use super::{
-    WidgetInfo, chrome::input_background, claim, edge_claim, px_text, state_stroke_color_of,
-    stated_claim, stroke_color_of, stroke_width_of,
+    WidgetInfo,
+    chrome::{GhostContent, ghost_colours, input_background},
+    claim, edge_claim, px_text, state_stroke_color_of, stated_claim, stroke_color_of,
+    stroke_width_of,
 };
 use crate::demo::{InputField, WaveformKind};
 #[cfg(feature = "widgets")]
@@ -3369,6 +3371,45 @@ pub fn speech_waveform(t: &Theme, kind: WaveformKind) -> WidgetInfo {
             .not_themeable("surface", "a ribbon a tenth of the height thick in the middle, at least 2px, thinning to a quarter of that at its ends; crests reach 0.42 of the height, flattened by tanh at 1.4; the water fades from 16% at the crest to clear at the bottom (gpui-component/speech/waveform.rs:192-204, liquid; :26, CREST_RATIO; :30, CREST_SOFTNESS; :33, LINE_TAPER; :41, WATER_OPACITY): literals")
             .not_themeable("motion", "while capturing the surface is advanced every frame and the window redraws; under reduced motion it holds a ripple that grows with the level (gpui-component/speech/waveform.rs:132-135, :199-201, :209-217)"),
     }
+}
+
+/// The Inputs page's `SpeechButton`, over the page's synthetic input, which
+/// is `capturing` or not.
+pub fn speech_button(t: &Theme, capturing: bool) -> WidgetInfo {
+    let info = WidgetInfo::new("SpeechButton");
+    let info = if capturing {
+        info.variant("capturing")
+            .color(claim(
+                "selected bg",
+                "secondary_active",
+                t.secondary_active,
+                "gpui-component/button/button.rs:1442",
+            ))
+            .color(claim(
+                "bars and stop glyph",
+                "secondary_foreground",
+                t.secondary_foreground,
+                "gpui-component/button/button.rs:1160",
+            ))
+    } else {
+        info.colors(ghost_colours(t, GhostContent::Icon))
+    };
+    info.config("border-radius", format!("radius: {}px", t.radius.as_f32()))
+        .not_themeable(
+            "box",
+            "the square of an icon Button at the default Size, which it keeps round the indicator while capturing (speech/button.rs, RenderOnce for SpeechButton); a caller's Size or style would change it",
+        )
+        .not_themeable(
+            "variant",
+            "gpui-component's own .ghost(), which the widget gives its Button, selected while capturing (speech/button.rs, RenderOnce for SpeechButton)",
+        )
+        .not_themeable(
+            "own icons",
+            super::own_icons("Mic at rest; while capturing, the indicator's stop glyph under the pointer and the Button's under keyboard focus, both Square (speech/button.rs, RenderOnce for SpeechButton; speech/indicator.rs, SpeechIndicator::render)"),
+        )
+        .instance("signal", "the showcase's own synthetic level envelope (speech.rs), no microphone; without a recognizer the widget would draw nothing (speech/button.rs, SpeechButton::show_when_unsupported)")
+        .instance("click", "starts the session, or stops it")
+        .instance("tooltip", "gpui-component's own words, which are its accessible name too (speech/button.rs, RenderOnce for SpeechButton)")
 }
 
 /// The square of the speech indicator's stop Button, where the installed
