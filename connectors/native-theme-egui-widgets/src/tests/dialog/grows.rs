@@ -118,6 +118,33 @@ fn the_dialog_shrinks_as_it_leaves() -> TestResult {
     Ok(())
 }
 
+/// Closed while it still grows, and opened again while it still shrinks, it goes on from the size
+/// and the opacity it has, by the other transition. Without the rule it would jump where it turns:
+/// at 100 ms from 0.853 of the way to 0.3, its place on the exit's curve.
+#[test]
+fn a_dialog_that_turns_goes_on_from_where_it_is() -> TestResult {
+    let stage = Stage::of(&grows(Some(0.8)));
+    let _ = stage.pass(0.0, vec![]);
+    let reached = 0.852_884;
+    // evenly in 100 ms, half of it done when it opens again
+    let left = 0.5 * reached;
+    for (ms, open, gone) in [
+        (100.0, true, reached),
+        (100.0, false, reached),
+        (125.0, false, 0.75 * reached),
+        (150.0, false, left),
+        (150.0, true, left),
+        (200.0, true, left + (1.0 - left) * 0.378_635),
+        (250.0, true, left + (1.0 - left) * 0.852_884),
+        (483.0, true, 1.0),
+    ] {
+        stage.open.set(open);
+        let shown = stage.pass(ms, vec![]);
+        check(&shown, 0.8 + 0.2 * gone, gone).map_err(|e| format!("{ms}, {open}: {e}"))?;
+    }
+    Ok(())
+}
+
 /// Past its size, at 200 ms, a click on the part of the panel that stands over its laid place is a
 /// click on the dialog and does not close it; the same place once it stands at its size is the
 /// window's, and there it does. Without the code it closes in both.
