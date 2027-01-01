@@ -25,9 +25,9 @@ pub(super) const MULTIPLE: &str = "NativeOpens";
 /// A closed drop-down's trigger under macOS's rules, which Down opens, with
 /// Alt too; a single choice's and a multiple one's.
 pub(super) const POP_UP_BUTTON: &str = "NativePopUpButton";
-/// A closed drop-down's trigger under GNOME's rules, whose Up and Down move
-/// the focus.
-pub(super) const GTK_BUTTON: &str = "NativeStepsFocus";
+/// A closed drop-down's trigger under GNOME's rules, whose Enter opens the
+/// list and whose Up and Down move the focus.
+pub(super) const GTK_BUTTON: &str = "NativePresses NativeStepsFocus";
 /// A closed drop-down's trigger under WinUI 3's rules, a multiple choice's,
 /// which opens alone, and an editable one's field and arrow (windows.md E56,
 /// E58). The page keys go on from all three.

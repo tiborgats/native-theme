@@ -168,9 +168,18 @@ fn qt_dialog() -> ResolvedTheme {
 /// A 1000 by 800 window under a `Root`, `which` in its page, under
 /// [`qt_dialog`].
 fn rooted(cx: &mut TestAppContext, which: Option<Which>) -> (VisualTestContext, Controls) {
+    rooted_under(cx, which, &qt_dialog())
+}
+
+/// [`rooted`] under `r`.
+fn rooted_under(
+    cx: &mut TestAppContext,
+    which: Option<Which>,
+    r: &ResolvedTheme,
+) -> (VisualTestContext, Controls) {
     let applied = cx.update(|cx| {
         gpui_component::init(cx);
-        crate::apply(&qt_dialog(), cx)
+        crate::apply(r, cx)
     });
     assert_eq!(applied, Ok(()), "the theme maps");
     let kept: Rc<RefCell<Option<Controls>>> = Rc::default();
@@ -230,6 +239,30 @@ fn a_closed_drop_down_in_a_list_hears_its_keys(cx: &mut TestAppContext) {
         press(cx, "escape");
         controls.kept("escape");
         assert!(!controls.list_open(cx), "Escape closes");
+    }
+}
+
+/// The keys that open GNOME's, macOS's and Windows' (gnome-rows.md GN-83.6,
+/// macos-rows.md F2I-5.1, windows.md E56) do so inside a list too.
+#[gpui::test]
+fn a_closed_drop_down_in_a_list_opens_by_its_toolkits_keys(base: &mut TestAppContext) {
+    use native_theme::ComboBoxInteraction::{GtkDropDown, NsPopUpButton, WinUiComboBox};
+    for (toolkit, keys) in [
+        (GtkDropDown, ["space", "enter"]),
+        (NsPopUpButton, ["space", "down"]),
+        (WinUiComboBox, ["space", "enter"]),
+    ] {
+        for key in keys {
+            let mut base = base.clone();
+            let mut r = kde();
+            r.combo_box.interaction = Some(toolkit);
+            let (mut cx, controls) = rooted_under(&mut base, Some(Which::List), &r);
+            let cx = &mut cx;
+            focus_list(cx, &controls);
+            press(cx, key);
+            controls.kept(key);
+            assert!(controls.list_open(cx), "{toolkit:?}: {key}");
+        }
     }
 }
 
