@@ -612,6 +612,51 @@ fn expander_arrow_draws_its_colour_or_the_one_handed_down() -> TestResult {
     Ok(())
 }
 
+/// An open expander's arrow is in `expander.arrow(OPEN)`'s colour, hovered
+/// or not, and disabled in a header told it is open in that colour dimmed as
+/// its title is: on adwaita, which states it accent and a closed one's grey.
+/// Without the code an open arrow is the closed one's grey.
+#[test]
+fn an_open_expanders_arrow_is_in_the_colour_of_open() -> TestResult {
+    let r = native_theme::Theme::preset(native_theme::Preset::Adwaita)
+        .resolve(&native_theme::ThemeContext::light());
+    let arrow = |state: WidgetState| to_color(r.expander.arrow(state).color);
+    let [closed, open] = [WidgetState::NONE, WidgetState::OPEN].map(arrow);
+    // Blue over red: the accent's far above it, the grey's level.
+    let blueness = |color: Color| color.b - color.r;
+    assert!(blueness(open) > 0.5 && blueness(closed).abs() < 0.1);
+    // The most blue over red of the pixels drawn.
+    let bluest = |element: El<'static>| -> Result<i16, String> {
+        let mut window = Window::new(element, Size::new(160.0, 60.0))?;
+        let shot = window.shot(4.0);
+        let blue = |p: &[u8]| match p {
+            [red, _, blue, ..] => i16::from(*blue) - i16::from(*red),
+            _ => 0,
+        };
+        Ok(shot.chunks(4).map(blue).max().unwrap_or_default())
+    };
+    for hovered in [false, true] {
+        for (expanded, accent) in [(false, false), (true, true)] {
+            let drawn = bluest(expander_arrow(&r, expanded, hovered)?)?;
+            assert_eq!(drawn > 120, accent, "{expanded} {hovered}: {drawn}");
+        }
+    }
+    for expanded in [false, true] {
+        let arrow: El<'static> = expander_arrow(&r, expanded, false)?;
+        let header = crate::widgets::Button::<(), iced::Renderer>::expander_header(
+            &r,
+            crate::styles::expander(&r)?,
+            arrow,
+            iced_widget::Space::new(),
+            6.0,
+        )?
+        .expanded(expanded);
+        let drawn = bluest(header.into())?;
+        assert_eq!(drawn > 40, expanded, "disabled, {expanded}: {drawn}");
+    }
+    Ok(())
+}
+
 /// A number input's step buttons on kde-breeze: the letters drawn
 /// transparent, an arrow in each button, up in the first and down in the
 /// second, and the one that cannot step further in the disabled colour.

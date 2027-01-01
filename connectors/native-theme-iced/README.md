@@ -298,9 +298,9 @@ let controls: Column<'_, Message> = column![
 - `widgets::mark` (`Turn`) / `widgets::expander_arrow` — a theme mark
   (`marks.check`, `marks.mixed`, `marks.arrow`) written as an SVG from its
   points, sharp at every scale; the expander's disclosure arrow, turned by
-  `expander.arrow_side` and coloured as `expander.arrow` states it at rest
-  and, where the application says the header is hovered, under the
-  pointer (the renderer's own chevron where the theme states no arrow).
+  `expander.arrow_side` and coloured as `expander.arrow` states it at rest,
+  open (`OPEN`) and, where the application says the header is hovered,
+  under the pointer (the renderer's own chevron where the theme states no arrow).
 - `widgets::NumberField` — the number field: one of Rust's integers or
   floats (`widgets::FieldNumber`), written with `decimals` where that is
   asked for, in `widgets::TextField`'s field, with `marks.arrow` up over

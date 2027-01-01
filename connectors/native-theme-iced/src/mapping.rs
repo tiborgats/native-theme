@@ -810,7 +810,9 @@ pub fn dialog_title_font_color(r: &ResolvedTheme) -> Mapped<IcedColor> {
 /// it sits beside.
 ///
 /// For the arrow a consumer draws in the header `styles::expander` styles:
-/// iced has no expander, so the arrow is the consumer's own drawing.
+/// iced has no expander, so the arrow is the consumer's own drawing. An open
+/// expander's is `expander.arrow(OPEN).color`, which
+/// `widgets::expander_arrow` draws.
 ///
 /// # Errors
 ///
