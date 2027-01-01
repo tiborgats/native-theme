@@ -281,7 +281,7 @@ pub fn transitions_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
 /// `MotionPreference::Full` any fade of it that names a property is named:
 /// a drop-down's arrow and the box behind it, a menu's panel, items, separators
 /// and icons, a menu bar's bar and items, a segmented control's track, an
-/// expander's frame, header and arrow, a radio button's dot, a splitter's
+/// expander's frame and arrow, a radio button's dot, a splitter's
 /// handle, a
 /// slider's and a scroll bar's groove, a tool bar, a status bar, a
 /// dialog's panel, a link's box, the window's frame, with the `iced_aw`
@@ -309,6 +309,7 @@ fn read_motions(r: &ResolvedTheme) {
     for kind in super::button::KINDS {
         let _ = super::button::button_look(r, kind);
     }
+    super::button::read_header_motion(r);
     for control in [Control::Checkbox, Control::Radio] {
         let _ = super::checkbox::toggle_look(r, control);
     }
@@ -485,7 +486,7 @@ const POINTERS: [WidgetState; 3] = [WidgetState::NONE, WidgetState::HOVER, Widge
 /// a radio button's dot ([`RADIO_DOT`]), a message's box
 /// ([`MESSAGE_KINDS`]) and the parts only `iced_aw`'s widgets draw, read
 /// beside them.
-const STILL_PARTS: [((&str, &str), Part); 35] = [
+const STILL_PARTS: [((&str, &str), Part); 34] = [
     (
         (
             "card.container(NONE).transition",
@@ -546,13 +547,6 @@ const STILL_PARTS: [((&str, &str), Part); 35] = [
             "combo_box.edit_arrow_button(NONE).fades",
         ),
         |r, s| r.combo_box.edit_arrow_button(s),
-    ),
-    (
-        (
-            "expander.header(NONE).transition",
-            "expander.header(NONE).fades",
-        ),
-        |r, s| r.expander.header(s),
     ),
     (
         (
@@ -1116,10 +1110,10 @@ mod tests {
     /// A part whose look goes along its transition names none, nor a fade of
     /// its fill: a segment of a segmented control, a drop-down's field and
     /// its rows, a list's, a table's and a side bar's rows, a number field's
-    /// step buttons. Without the code each is named.
+    /// step buttons, an expander's header. Without the code each is named.
     #[test]
     fn a_part_that_moves_names_neither() {
-        use native_theme::{InputRule, ListRule, SegmentedControlRule, SidebarRule};
+        use native_theme::{ExpanderRule, InputRule, ListRule, SegmentedControlRule, SidebarRule};
         let moving = |p: &dyn Fn() -> PartPatch| {
             let rows = ListRule::new().row(p()).highlight(p()).item_focus(p());
             patched(
@@ -1128,6 +1122,7 @@ mod tests {
                     .combo_box(ComboBoxRule::new().field(p()).item(p()))
                     .list(rows)
                     .input(InputRule::new().step_button(p()))
+                    .expander(ExpanderRule::new().header(p()).arrow_button(p()))
                     .sidebar(SidebarRule::new().item(p()).item_focus(p())),
             )
         };

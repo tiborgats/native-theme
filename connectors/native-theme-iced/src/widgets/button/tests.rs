@@ -16,6 +16,7 @@ use crate::widgets::tool_bar;
 
 mod gtk;
 mod held;
+mod moves;
 mod pressed_toggle;
 mod tool_focus;
 

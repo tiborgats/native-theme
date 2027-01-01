@@ -3,7 +3,9 @@
 use iced_core::{Padding, Rectangle, Size};
 use native_theme::{ArrowSide, Direction, PartStated, PartStyle, ResolvedTheme, WidgetState};
 
+use super::FOCUS;
 use crate::Mapped;
+use crate::fade::{PartFade, PartMoves};
 use crate::paint::{Look, paint_part};
 use crate::to_color;
 
@@ -18,14 +20,13 @@ const STATES: [WidgetState; 7] = [
     WidgetState::DISABLED,
 ];
 
-/// A focus that followed a key, as the header's own state has it.
-const FOCUS: WidgetState = WidgetState::FOCUSED.union(WidgetState::FOCUS_VISIBLE);
-
 /// The box, read once from the theme.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct ArrowBox {
     /// By [`STATES`].
     looks: Vec<Look>,
+    /// How it goes from one state's look to the next's; `None` at once.
+    pub(super) moves: Option<PartMoves>,
     size: Size,
     /// The margin from the header's edge the box stands at, where stated,
     /// and whether that is the right edge.
@@ -72,8 +73,13 @@ impl ArrowBox {
             (PartStated::MARGIN_LEFT, rest.margin.left)
         };
         let margin = (rest.stated.contains(side) && margin.is_finite()).then_some(margin);
+        let homes = (
+            "expander.arrow_button(NONE).transition",
+            "expander.arrow_button(NONE).fades",
+        );
         Ok(Some(Self {
             looks,
+            moves: PartMoves::of(r, homes, STATES, part),
             size: Size::new(width, height),
             beside: (margin, at_right),
         }))
@@ -93,16 +99,22 @@ impl ArrowBox {
         }
     }
 
-    /// Draws the box at `bounds` of a header in `state`.
+    /// Draws the box at `bounds` of a header in `state`, on its way there by
+    /// `fade`.
     pub(super) fn paint<Renderer: iced_core::Renderer>(
         &self,
         renderer: &mut Renderer,
         bounds: Rectangle,
         state: WidgetState,
+        fade: &PartFade,
     ) {
-        let at = STATES.iter().position(|one| *one == state);
-        if let Some(look) = at.and_then(|at| self.looks.get(at)) {
-            paint_part(renderer, bounds, look);
+        let at = |state| {
+            let at = STATES.iter().position(|one| *one == state)?;
+            self.looks.get(at)
+        };
+        if let Some(own) = at(state) {
+            let way = fade.look(self.moves.as_ref(), state, |x| at(x).unwrap_or(own).clone());
+            paint_part(renderer, bounds, way.as_ref().unwrap_or(own));
         }
     }
 }
