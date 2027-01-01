@@ -310,7 +310,7 @@ fn frame_info(framed: &Framed, part: &PartStyle, unmapped: Option<String>) -> Wi
     if framed.home == "tooltip.panel" {
         info.instance(
             "hover",
-            "a widgets::Tooltip by widgets::hosted_tooltip: a PartFrame of tooltip.panel, its text tooltip.text, after timings.tooltip_show_ms, or after tooltip_reshow_delay_ms less than tooltip_reshow_ms after the last one was shown; in over tooltip.panel.transition, out over tooltip.exit_transition, tooltip_linger_ms after the pointer has left and tooltip_hide_ms after it was shown at the latest",
+            "a widgets::Tooltip by widgets::hosted_tooltip: a PartFrame of tooltip.panel, its text tooltip.text, after timings.tooltip_show_ms, or after tooltip_reshow_delay_ms less than tooltip_reshow_ms after the last one was shown, or closed where tooltip_reshow_from is Closed; in over tooltip.panel.transition, out over tooltip.exit_transition, tooltip_linger_ms after the pointer has left and tooltip_hide_ms after it was shown at the latest",
         )
     } else {
         info

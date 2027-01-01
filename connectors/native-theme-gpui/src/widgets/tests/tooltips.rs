@@ -169,6 +169,43 @@ fn the_second_tooltip_comes_after_20_ms_within_2000_and_after_700_beyond(cx: &mu
     assert!(stands_in(cx, 1));
 }
 
+/// Where `timings.tooltip_reshow_from` is `Closed` (gnome-rows.md GN-92.12; kde-breeze's other
+/// times kept: 300 ms until a tooltip left closes), the 2000 ms count from the closing: they do
+/// not run out while the tooltip stands, and from the showing they would have.
+#[gpui::test]
+fn the_short_delay_counts_from_the_closing(cx: &mut TestAppContext) {
+    let mut r = kde();
+    r.timings.tooltip_reshow_from = Some(native_theme::TooltipReshowFrom::Closed);
+    let (mut cx, _) = hosted(cx, &r);
+    let cx = &mut cx;
+    rested(cx, "a");
+    assert!(stands_in(cx, 3000));
+    point_at(cx, "b");
+    assert!(stands_in(cx, 20), "the one before stood until now");
+
+    assert!(stands_in(cx, 3000));
+    point_away(cx);
+    wait(cx, 300);
+    redraw(cx);
+    assert!(!shown(cx, "native-tooltip"), "closed");
+    wait(cx, 1999);
+    point_at(cx, "a");
+    assert!(stands_in(cx, 20), "1999 ms after the closing");
+
+    point_away(cx);
+    wait(cx, 300);
+    wait(cx, 2000);
+    point_at(cx, "b");
+    assert!(!stands_in(cx, 699), "2000 ms after it, the whole delay");
+    assert!(stands_in(cx, 1));
+
+    let at = bounds(cx, "b").center();
+    cx.simulate_click(at, Modifiers::default());
+    point_at(cx, "a");
+    assert!(!stands_in(cx, 699), "a press ends the short delay");
+    assert!(stands_in(cx, 1));
+}
+
 /// A press takes the tooltip away, keeps it away until the pointer has left,
 /// and ends the time in which the next comes sooner.
 #[gpui::test]
