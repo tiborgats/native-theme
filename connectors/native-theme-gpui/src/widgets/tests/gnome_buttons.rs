@@ -195,6 +195,12 @@ fn gnomes_arrows_move_in_a_group(base: &mut TestAppContext) {
         ("up", false),
     ];
     let (cx, asked) = control_window(base, GTK, group, false);
+    // The group has its Tab stop from the frame after the first, which it
+    // asks for (gpui-base's `radio_group.rs`, `RadioGroupScope`).
+    cx.run_until_parked();
+    cx.update(|window, cx| window.simulate_next_frame(cx));
+    cx.run_until_parked();
+    redraw(cx);
     focus_next(cx);
     for (key, second) in moves {
         activate_key(cx, key);
