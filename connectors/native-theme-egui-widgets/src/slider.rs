@@ -1988,6 +1988,7 @@ fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
     // Faded as one: the knob and its outline over the ground, where most of the knob lies
     // (the class doc), the outline over as much of the fill as lies under it; a stated outline
     // from its own colour, egui's from the `Disabled` cell's.
+    let whole = thumb;
     let thumb = match fade {
         Some(f) => {
             let under = f.ground.blend(thumb.gamma_multiply(1.0 - end));
@@ -2017,20 +2018,26 @@ fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
         layers::paint_inner(ui, part, drawn);
     }
     if let Some(r) = resolved {
-        paint_dot(ui, r.slider.thumb_dot(state), knob.centre, fade.as_ref());
+        // on the handle before its fade, which the dot then takes with it
+        let shown = |color| fade.map_or(color, |f| f.over(f.ground.blend(whole), color));
+        paint_dot(ui, r.slider.thumb_dot(state), knob.centre, shown);
     }
 }
 
 /// The dot `slider.thumb_dot` states in the middle of a handle at `centre`, over it: round, or
 /// with the corners it states, of its stated size (a width alone is its height too); none where
-/// it states no fill or no size. In a slider faded as one it is mixed with the ground as the
-/// handle is.
-fn paint_dot(ui: &egui::Ui, mut dot: PartStyle, centre: egui::Pos2, fade: Option<&Fade>) {
+/// it states no fill or no size. Its colour as `shown` gives it, in a slider faded as one mixed
+/// with the handle and the ground.
+fn paint_dot(
+    ui: &egui::Ui,
+    mut dot: PartStyle,
+    centre: egui::Pos2,
+    shown: impl Fn(egui::Color32) -> egui::Color32,
+) {
     let [width, height] = small_parts::size(&dot);
     let (Some(width), Some(fill)) = (width.or(height), small_parts::fill(&dot)) else {
         return;
     };
-    let shown = |color| fade.map_or(color, |fade| fade.over(fade.ground, color));
     let painter = ui.painter();
     if dot.stated.contains(PartStated::CORNERS) {
         // its fill alone is its look

@@ -170,6 +170,29 @@ fn a_sliders_handle_has_its_dot() -> Result<(), String> {
     Ok(())
 }
 
+/// A translucent dot in the handle of a disabled slider lies on the handle, and the two are faded
+/// over the ground as one: half of a black dot on a white handle at half opacity over a green
+/// ground. Laid over the ground it showed green in the handle, 127 more of it than of red.
+#[test]
+fn a_disabled_handles_dot_lies_on_the_handle() -> Result<(), String> {
+    let patch = "[widgets.slider]\ndisabled_opacity = 0.5\n\
+                 [[widgets.slider.rules]]\nstates = []\nthumb.fill = \"#ffffff\"\n\
+                 thumb_dot.fill = \"#00000080\"\nthumb_dot.min_size = [6.0, 6.0]\n\
+                 [[widgets.slider.rules]]\nstates = [\"disabled\"]\nthumb.fill = \"#ffffff\"\n";
+    let add = |ui: &mut egui::Ui| {
+        let slider = Slider::new(&mut 0.5, 0.0..=1.0).enabled(false);
+        ui.add(slider.backdrop(egui::Color32::from_rgb(0, 200, 0)))
+    };
+    let (ctx, out, response) = third(patch, Direction::Ltr, add)?;
+    let thumb = Parts::of(&response).and_then(|parts| parts.get("thumb"));
+    let centre = thumb.ok_or("no thumb")?.center();
+    let dot = Picture::of(&ctx, out.shapes).at(egui::Color32::WHITE, centre);
+    // half of (0, 200, 0) and half of the grey 127
+    let want = egui::Color32::from_rgb(64, 164, 64);
+    assert!(super::pixels::apart(dot, want) <= 2, "{dot:?}");
+    Ok(())
+}
+
 /// The box behind a pop-up button's chevron (macOS's, 16 square): in the middle of the button's
 /// height, the chevron in its middle, at the left from right to left; an editable drop-down has
 /// it too. Where the theme states none of it the chevron has no box.
