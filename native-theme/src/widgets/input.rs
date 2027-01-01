@@ -73,8 +73,11 @@ pub enum StepButtons {
     /// One above the other, the increment at the top (KDE, kde-more.md
     /// K161).
     Column,
-    /// Beside each other, the decrement before the increment in the reading
-    /// direction (GNOME, gnome.md E22).
+    /// Beside each other, touching, the decrement before the increment in the
+    /// reading direction, their glyphs a minus and a plus in place of the
+    /// arrows (GNOME, gnome.md E22, gnome-rows.md GN-39). Each button is
+    /// [`InputWidget::step_button`]'s, whose line between the two stands on
+    /// the edge they share.
     Row,
 }
 
@@ -226,7 +229,8 @@ pub struct InputWidget {
     /// field's trailing edge, its width and its height, in logical pixels,
     /// each button's arrow centred in it; `None` where no source states it
     /// (the toolkit's own layout). Under [`StepButtons::Row`] the three are
-    /// the row's distance, one button's width and one button's height.
+    /// the row's distance, one button's width and one button's height, the
+    /// glyph centred in it.
     pub step_column: Option<[f32; 3]>,
     /// How a number field's step buttons stand; `None` where no source
     /// states it: a connector then draws [`step_column`](Self::step_column),
@@ -298,6 +302,7 @@ pub struct InputWidget {
     pub(crate) placeholder: TextRules<Option<InputVariant>>,
     pub(crate) helper_text: TextRules<Option<InputVariant>>,
     pub(crate) step_arrow: IconRules<Option<InputVariant>>,
+    pub(crate) step_button: PartRules<Option<InputVariant>>,
 }
 
 /// The parts of a text input for one query.
@@ -312,8 +317,10 @@ pub struct InputParts {
     pub placeholder: TextStyle,
     /// The helper text beside the field.
     pub helper_text: TextStyle,
-    /// The arrow of a number field's step button.
+    /// The arrow, or the minus or plus, of a number field's step button.
     pub step_arrow: IconStyle,
+    /// The box of a number field's step button.
+    pub step_button: PartStyle,
 }
 
 impl InputWidget {
@@ -342,6 +349,7 @@ impl InputWidget {
             placeholder,
             helper_text,
             step_arrow: unstated_icon(),
+            step_button: unstated_part(),
         }
     }
 
@@ -388,14 +396,26 @@ impl InputWidget {
         self.helper_text.eval(&query.into())
     }
 
-    /// The style for `query` of the arrow on one of a number field's step
-    /// buttons: `HOVER` and `PRESSED` with the pointer on that button, not
-    /// elsewhere on the field; `DISABLED` where the field is disabled or the
-    /// value is at the bound that button steps towards. Where it states no
-    /// colour, the arrow takes the field's text colour.
+    /// The style for `query` of the glyph on one of a number field's step
+    /// buttons, an arrow under [`StepButtons::Column`] and a minus or a plus
+    /// under [`StepButtons::Row`]: `HOVER` and `PRESSED` with the pointer on
+    /// that button, not elsewhere on the field; `DISABLED` where the field is
+    /// disabled or the value is at the bound that button steps towards. Where
+    /// it states no colour, the glyph takes the field's text colour.
     #[must_use]
     pub fn step_arrow(&self, query: impl Into<InputQuery>) -> IconStyle {
         self.step_arrow.eval(&query.into())
+    }
+
+    /// The style for `query` of the box of one of a number field's step
+    /// buttons, asked with the flags of its [`step_arrow`](Self::step_arrow):
+    /// its `fill`, and its line, whose start side from left to right is the
+    /// left one and mirrored from right to left. Its size is
+    /// [`step_column`](Self::step_column)'s. A button whose box states
+    /// neither has its glyph alone, over the field.
+    #[must_use]
+    pub fn step_button(&self, query: impl Into<InputQuery>) -> PartStyle {
+        self.step_button.eval(&query.into())
     }
 
     /// Every part's style for `query`.
@@ -408,6 +428,7 @@ impl InputWidget {
             placeholder: self.placeholder.eval(&query),
             helper_text: self.helper_text.eval(&query),
             step_arrow: self.step_arrow.eval(&query),
+            step_button: self.step_button.eval(&query),
         }
     }
 }

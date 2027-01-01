@@ -828,7 +828,7 @@ impl Theme {
     /// inputs the preset's builder gets.
     ///
     /// The text scale is the one the context applies
-    /// ([`ThemeContext::text_scale_in_x11_font`]), sanitized (clamped to
+    /// ([`ThemeContext::x11_font_text_scale`]), sanitized (clamped to
     /// `0.5..=4.0`, 1.0 where it is not finite). A contrast level is available for a scheme where the
     /// preset defines it ([`contrast_levels`]) or the system's settings carry
     /// colours for that scheme and level (an entry of `color_schemes` that
@@ -2499,11 +2499,11 @@ mod tests {
         assert_eq!(read(&patched), (Some(1234), Some(5), None));
     }
 
-    /// Backlog 5500: under the X11 backend a marked text scale resolves as 1.0, the text as large
-    /// as without a scale and the accessibility preferences saying so; under Wayland, and
-    /// unmarked, it is applied.
+    /// Backlog 5500: under the X11 backend the text scale the X11 font size holds resolves as 1.0,
+    /// the text as large as without a scale and the accessibility preferences saying so; under
+    /// Wayland, and where none is held, it is applied.
     #[test]
-    fn a_marked_text_scale_resolves_as_one_on_x11() {
+    fn a_text_scale_the_x11_font_holds_resolves_as_one_on_x11() {
         use crate::query::DisplayBackend;
 
         for preset in [Preset::Adwaita, Preset::KdeBreeze] {
@@ -2512,14 +2512,14 @@ mod tests {
             let plain = size(&ThemeContext::light());
             let scaled = size(&ThemeContext::light().with_text_scale(2.0));
             assert!(scaled > plain, "{preset:?}");
-            let mut marked = ThemeContext::light().with_text_scale(2.0);
-            marked.text_scale_in_x11_font = true;
-            let x11 = marked.clone().with_display_backend(DisplayBackend::X11);
-            let wayland = marked.with_display_backend(DisplayBackend::Wayland);
-            let unmarked = x11.clone().with_text_scale(2.0);
+            let mut held = ThemeContext::light().with_text_scale(2.0);
+            held.x11_font_text_scale = Some(2.0);
+            let x11 = held.clone().with_display_backend(DisplayBackend::X11);
+            let wayland = held.with_display_backend(DisplayBackend::Wayland);
+            let zoomed = x11.clone().with_text_scale(4.0);
             assert_eq!(size(&x11), plain, "{preset:?}");
             assert_eq!(size(&wayland), scaled, "{preset:?}");
-            assert_eq!(size(&unmarked), scaled, "{preset:?}");
+            assert_eq!(size(&zoomed), scaled, "{preset:?}");
             let resolved = theme.resolve(&x11);
             assert_eq!(resolved.context.text_scale, 1.0);
             assert_eq!(resolved.context.display_backend, x11.display_backend);

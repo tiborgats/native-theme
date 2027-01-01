@@ -275,11 +275,12 @@ pub struct ComboBoxWidget {
     /// connector runs the stated model whatever the combo box's look, and
     /// where it is `None` leaves the keys to its toolkit's own drop-down.
     pub interaction: Option<ComboBoxInteraction>,
-    /// The shape of the arrow, drawn as it stands and not turned, by
-    /// [`chevron`](Self::chevron)'s and [`edit_chevron`](Self::edit_chevron)'s
-    /// size, colour and stroke width, in place of
-    /// [`Marks::arrow`](crate::Marks::arrow). `None` where no source states
-    /// it: `Marks::arrow`.
+    /// The shape of a plain combo box's arrow, drawn as it stands and not
+    /// turned, by [`chevron`](Self::chevron)'s size, colour and stroke width,
+    /// in place of [`Marks::arrow`](crate::Marks::arrow); an editable one's,
+    /// [`edit_chevron`](Self::edit_chevron), stays `Marks::arrow` (macOS:
+    /// two chevrons on a pop-up button and one on a combo box, fits.md M14 to
+    /// M16). `None` where no source states it: `Marks::arrow`.
     pub chevron_shape: Option<MarkShape>,
     pub(crate) field: PartRules,
     pub(crate) label: TextRules,
@@ -516,11 +517,14 @@ impl ComboBoxWidget {
 
     /// The style for `query` of the box behind the chevron, asked with the
     /// chevron's flags: its fill, line and corners, its size the `min_size`,
-    /// which the `max_size` equals, centred in the field's height, its
-    /// `margin` the room on its sides within the arrow's column. The column,
-    /// whose width the label leaves free, stays
-    /// [`arrow_area_width`](Self::arrow_area_width)'s. Where it states
-    /// neither fill nor line, the field shows behind the chevron.
+    /// which the `max_size` equals, centred in the field's height. The
+    /// arrow's column, whose width the label leaves free, stays
+    /// [`arrow_area_width`](Self::arrow_area_width)'s whatever the box's own:
+    /// the box is centred in what its `margin` at the two sides leaves of the
+    /// column. The chevron stands in the middle of the box, or of the column
+    /// where the box states neither a size, a fill nor a line; the field then
+    /// shows behind it. An editable combo box has the same box behind its
+    /// arrow (macOS's button, macos-rows.md MAC-RTL-2.4).
     #[must_use]
     pub fn arrow_area(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.arrow_area.eval(&query.into())
