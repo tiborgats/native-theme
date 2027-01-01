@@ -98,6 +98,38 @@ fn page_view(preset: Preset) -> NtTheme {
     patched_theme(preset, "[widgets.sidebar]\ninteraction = \"k_page_view\"\n")
 }
 
+/// A side bar whose items go on below its view fades them there only where the theme states
+/// `layout.scroll_edge_fade`; what the application lays after it, in the same `Ui`, keeps egui's
+/// fade, which a fade turned off for good would take from it.
+#[test]
+fn a_side_bars_rows_fade_only_where_the_theme_states_it() {
+    for (name, theme, fades) in edge_fades("") {
+        let ctx = installed_still(&theme);
+        let (mut out, mut kept) = (egui::FullOutput::default(), false);
+        for _ in 0..3 {
+            out = pass(&ctx, idle(), |ui| {
+                let ground = egui::Frame::NONE.fill(egui::Color32::WHITE);
+                ground.show(ui, |ui| {
+                    ui.set_max_width(200.0);
+                    let before = ui.spacing().scroll.fade;
+                    let view = egui::ScrollArea::vertical()
+                        .max_height(60.0)
+                        .min_scrolled_height(60.0);
+                    let mut side = Sidebar::new("pages").view(view);
+                    for i in 0..12 {
+                        side = side.item(SidebarItem::new(format!("{i}")));
+                    }
+                    side.show(ui);
+                    kept = ui.spacing().scroll.fade == before;
+                });
+            });
+        }
+        let edges = faded_edges(&out);
+        assert_eq!(edges.len(), usize::from(fades), "{name}: {edges:?}");
+        assert!(kept, "{name}: the fade of what comes after");
+    }
+}
+
 /// The icons' rectangles a pass painted, in order.
 fn icons(out: &egui::FullOutput) -> Vec<egui::Rect> {
     rects(out)
@@ -957,7 +989,7 @@ fn with_no_atlas_the_sidebar_is_eguis_selectable_rows() -> TestResult {
 /// with a key's focus, and a row pressed under the pointer in a side bar without the focus.
 #[test]
 fn a_gradient_fill_of_a_combined_state_is_noted() {
-    let gradient = "{ kind = \"linear_gradient\", angle_deg = 0.0, stops = [{ offset = 0.0, color = \"#ff0000\" }, { offset = 1.0, color = \"#0000ff\" }] }";
+    let gradient = "{ kind = \"radial_gradient\", center = [0.5, 0.5], radius = 0.5, stops = [{ offset = 0.0, color = \"#ff0000\" }, { offset = 1.0, color = \"#0000ff\" }] }";
     let fill = native_theme_egui::Note::unmapped("sidebar.item.fill");
     assert!(!crate::fills_unmapped(&resolved(egui::Theme::Light)).contains(&fill));
     for states in [

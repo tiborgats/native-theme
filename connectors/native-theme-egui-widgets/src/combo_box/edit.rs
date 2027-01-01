@@ -12,15 +12,15 @@ use super::items::{
 use super::pop_up::{PopUp, field_opens};
 use super::win_ui;
 use super::{
-    ComboBox, EndRoom, Sides, arrow_box, field_end, forget_rows, list_role, popup_id, q_combo_box,
-    qt_list_inside, qt_rows, rows_width, shown_height,
+    ComboBox, EndRoom, Sides, arrow_box, check, field_end, forget_rows, list_role, popup_id,
+    q_combo_box, qt_list_inside, qt_rows, rows_width, shown_height,
 };
 use crate::field::{Field, cursor_at_end};
 use crate::keyboard;
 use crate::keys;
 use crate::marks::{self, Arrow};
 use crate::parts::Parts;
-use crate::scope;
+use crate::{scope, small_parts};
 
 /// What an editable drop-down answers ([`ComboBox::show_editable`]).
 #[derive(Clone, Debug)]
@@ -248,6 +248,7 @@ impl ComboBox {
             }
             let modifier = self.popup_style.or_else(|| {
                 native_theme_egui::role_modifier(ui, list_role(r), RoleVariant::Normal)
+                    .map(|list| scope::with_stated_edge_fade(ui.ctx(), list))
             });
             let list_style = modifier.as_ref().map(|modifier| {
                 let mut style = (*ctx.global_style()).clone();
@@ -256,19 +257,33 @@ impl ComboBox {
             });
             let height = r
                 .zip(list_style.as_ref())
-                .and_then(|(r, style)| shown_height(ui, style, r))
+                .and_then(|(r, style)| {
+                    check::rows_within(Some(r), style, shown_height(ui, style, r, None))
+                })
                 .unwrap_or(ui.spacing().combo_height);
+            // the list's room round the field, or round a plain box's field in the same widget
+            // where the theme states it so (K909, K981)
+            let plain = r
+                .filter(|r| r.combo_box.edit_list_as_plain == Some(true))
+                .and_then(|r| super::field_margin(r).ok());
+            let plain = plain.unwrap_or(egui::Margin::ZERO);
+            let room = super::list_place::Room::of(r);
+            let width = room.width((response.rect - plain).width());
+            let anchor = room.round(response.interact_rect - plain);
+            let anchor = ctx
+                .layer_transform_to_global(response.layer_id)
+                .map_or(anchor, |moved| moved * anchor);
             // below scale 1 the list is laid at Qt's size (K410), the field's width asked
             let inside = list_style.as_ref().and_then(|style| {
                 let margin = egui::Frame::popup(style).total_margin().sum();
-                let asked = (margin, response.rect.width(), height);
+                let asked = (margin, width, height);
                 qt_list_inside(&ctx, r, popup, asked)
             });
             let mut list = egui::Popup::menu(&arrow)
                 .id(popup)
-                .anchor(&response)
+                .anchor(anchor)
                 .anchor_widget(id)
-                .width(response.rect.width());
+                .width(width);
             if let Some(modifier) = modifier {
                 list = list.style(modifier);
             }
@@ -438,9 +453,18 @@ fn draw_arrow(
             let color = marks::color(ui.ctx(), id, r, state, look, own.color);
             let stroke = egui::Stroke::new(own.width, color);
             let plain = Arrow::of(r, &r.combo_box.chevron(WidgetState::NONE));
-            Arrow::of(r, &look(WidgetState::NONE))
-                .or(plain)
-                .shape(ui.ctx(), column, 0.0, stroke)
+            // the same box behind it as the pop-up button's, `marks.arrow` in its middle
+            let area = r.combo_box.arrow_area(state);
+            let boxed = small_parts::arrow_area(&area, column.x_range(), column, false);
+            if let Some(boxed) = boxed {
+                small_parts::paint(ui, boxed, state, |q| r.combo_box.arrow_area(q));
+            }
+            Arrow::of(r, &look(WidgetState::NONE)).or(plain).shape(
+                ui.ctx(),
+                boxed.unwrap_or(column),
+                0.0,
+                stroke,
+            )
         }
         None => {
             let box_ = egui::Vec2::splat(column.width());

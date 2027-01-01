@@ -6,6 +6,8 @@ use native_theme_egui::native_theme::{Direction, WidgetState};
 
 use crate::reads;
 
+mod row;
+
 /// A spin box of 0 to 100 driven pass by pass.
 struct Number {
     ctx: egui::Context,

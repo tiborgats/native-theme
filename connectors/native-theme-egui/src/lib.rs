@@ -101,13 +101,19 @@ mod known_notes;
 mod mapping_doc;
 #[cfg(test)]
 mod mapping_tests;
+mod own_progress;
 mod own_slider;
+mod part_box;
 pub mod pixels;
 mod plugin;
 mod popups;
+mod press_focus;
 mod roles;
 mod scroll;
+mod search_match;
 mod shadow;
+mod side_panel;
+mod splitter;
 mod style;
 #[cfg(test)]
 mod style_diff;
@@ -115,25 +121,31 @@ mod tooltip;
 #[cfg(feature = "watch")]
 mod watch;
 pub mod widgets;
+mod window_title;
 
 pub use accessors::DefaultButton;
 pub use atlas::Note;
 pub use atlas::{Builder, ThemeAtlas};
-pub use caret::caret_blink_from;
 pub use ext::{NativeThemeUiExt, menu_bar_modifier, role_modifier};
 pub use fades::{Blend, FlagFades, Motion, fade, fade_from};
 pub use mapping::*;
+pub use part_box::{Pixels, part_box, shadow_corners, states_more};
 pub use plugin::{focus_by_key, focus_in_time, register_focus_shape, ring_as_editable_combo_box};
 pub use popups::{
-    consume_outside_press, context_menu_place, context_menu_place_by_key, draw_layer_at,
-    place_popup, register_popup,
+    consume_outside_press, context_menu_place, context_menu_place_by_key, dialog_scale,
+    draw_layer_at, draw_layer_scaled_at, place_popup, register_popup,
 };
+pub use press_focus::keep_focus_at_press;
 pub use roles::{PanelSide, Role, RoleVariant, Surface, TextRole};
 pub use scroll::{ScrollBars, press_focuses_view, scroll_bar_focuses_view};
-pub use shadow::{Under, corners_of, edge_cover, shadow_shape};
+pub use search_match::mark_matches;
+pub use shadow::{Under, corners_of, edge_cover, shadow_shape, shadow_shape_on};
+pub use side_panel::sidebar_panel;
+pub use splitter::splitter_grip;
 pub use tooltip::{NativeThemeResponseExt, native_tooltip};
 #[cfg(feature = "watch")]
 pub use watch::{RebuildError, ThemeWatcher};
+pub use window_title::window_title;
 #[cfg(test)]
 mod tripwires;
 

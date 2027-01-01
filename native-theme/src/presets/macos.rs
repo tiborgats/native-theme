@@ -4876,7 +4876,7 @@ fn typography(
         emoji_family: None,
         // `typography.rendering`: every glyph's pixels are grey, none tinted (measured,
         // measured/macos.md A18, measured/macos-rows.md MAC-7.1)
-        rendering: TextRendering::new(Some(Antialiasing::Grayscale), None, None, None),
+        rendering: TextRendering::new(Some(Antialiasing::Grayscale), None, None, None, None),
         composition_underline: None,
         // `typography.mnemonic_underline`: macOS has neither the line nor the key
         // (docs/todo_v0.8.4_desktops-spec.md §2.1)

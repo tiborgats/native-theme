@@ -8,9 +8,10 @@
 
 use std::sync::Arc;
 
+use egui::emath::TSTransform;
 use egui::epaint::ClippedShape;
 use egui::layers::ShapeIdx;
-use egui::{Color32, Context, LayerId, Order, Shape, UiKind, Vec2};
+use egui::{Color32, Context, LayerId, Order, Pos2, Shape, UiKind, Vec2};
 use native_theme::{DialogEntranceStyle, ResolvedTheme, Transition, WidgetState};
 
 use crate::convert::clamp_length;
@@ -102,7 +103,7 @@ pub(crate) struct LayerLook {
     layer: LayerId,
     from: ShapeIdx,
     opacity: f32,
-    offset: Vec2,
+    moved: TSTransform,
 }
 
 /// Record that the popup `ui` is drawn in is `role`'s, for this pass, so the install plugin
@@ -141,15 +142,53 @@ pub fn register_popup(ui: &egui::Ui, role: Role) {
 /// A later call for the same layer in the same pass replaces the first. Without an install
 /// plugin nothing is changed.
 pub fn draw_layer_at(ctx: &Context, layer: LayerId, from: ShapeIdx, opacity: f32, offset: Vec2) {
+    draw_layer_scaled_at(ctx, (layer, from), opacity, offset, None);
+}
+
+/// [`draw_layer_at`], the shapes first drawn `size.1` times as large about the point `size.0`
+/// where it is given: as a dialog grows in from its entrance's scale ([`dialog_scale`]). They are
+/// scaled as drawn, texts and round corners with them; the input stays where it was laid.
+pub fn draw_layer_scaled_at(
+    ctx: &Context,
+    (layer, from): (LayerId, ShapeIdx),
+    opacity: f32,
+    offset: Vec2,
+    size: Option<(Pos2, f32)>,
+) {
     crate::plugin::with_entry(ctx, |entry| {
         entry.looks.retain(|look| look.layer != layer);
         entry.looks.push(LayerLook {
             layer,
             from,
             opacity: opacity.clamp(0.0, 1.0),
-            offset,
+            moved: grown(size, offset),
         });
     });
+}
+
+/// What draws a picture as many times as large about a point as `size` says, where it says it,
+/// and moves it by `offset`.
+fn grown(size: Option<(Pos2, f32)>, offset: Vec2) -> TSTransform {
+    let Some((about, scale)) = size else {
+        return TSTransform::from_translation(offset);
+    };
+    let along = |about: f32, offset: f32| (1.0 - scale) * about + offset;
+    let translation = Vec2::new(along(about.x, offset.x), along(about.y, offset.y));
+    TSTransform::new(translation, scale)
+}
+
+/// How many times its size a dialog of `r` is drawn where its entrance has `gone` so far, 0 at
+/// its start and 1 at its end, past it where the curve overshoots: from `dialog.entrance_scale`
+/// at the start of a `ScaleFade`. `None` where the theme states no such entrance or no scale, or
+/// one that is no size above 0.
+#[must_use]
+pub fn dialog_scale(r: &ResolvedTheme, gone: f32) -> Option<f32> {
+    let first = r
+        .dialog
+        .entrance_scale
+        .filter(|_| r.dialog.entrance == Some(DialogEntranceStyle::ScaleFade))
+        .filter(|scale| scale.is_finite() && *scale > 0.0)?;
+    Some(first + (1.0 - first) * gone).filter(|scale| *scale > 0.0)
 }
 
 /// `shape` at `opacity` of its own: a text by its `opacity_factor`, anything else colour by
@@ -325,12 +364,11 @@ impl Popups {
     ) {
         for look in looks {
             dim_layer(ctx, look.layer, look.from, look.opacity);
-            let moved = egui::emath::TSTransform::from_translation(look.offset);
             ctx.graphics_mut(|graphics| {
                 if let Some(list) = graphics.get_mut(look.layer) {
                     let end = list.next_idx();
                     if look.from.0 <= end.0 {
-                        list.transform_after_rounding_range(look.from, end, moved);
+                        list.transform_after_rounding_range(look.from, end, look.moved);
                     }
                 }
             });
@@ -432,7 +470,7 @@ pub(crate) fn register_entrance(ctx: &Context, layer: LayerId) {
 }
 
 /// The end of a pass for the windows in `layers` ([`register_entrance`]): each at the opacity
-/// the theme's dialog has so long after it appeared, and as far below its place.
+/// the theme's dialog has so long after it appeared, and as far below its place or as large.
 pub(crate) fn enter(ctx: &Context, layers: Vec<LayerId>) {
     if layers.is_empty() {
         return;
@@ -454,10 +492,11 @@ pub(crate) fn enter(ctx: &Context, layers: Vec<LayerId>) {
     let rise = clamp_length(rise);
     let now = ctx.input(|i| i.time);
     for layer in layers {
-        if let Some(opacity) = appear(ctx, layer, motion, now) {
-            let offset = Vec2::new(0.0, (1.0 - opacity) * rise);
-            let moved = egui::emath::TSTransform::from_translation(offset);
-            ctx.transform_layer_shapes_after_rounding(layer, moved);
+        if let Some(gone) = appear(ctx, layer, motion, now) {
+            let offset = Vec2::new(0.0, (1.0 - gone.clamp(0.0, 1.0)) * rise);
+            let middle = egui::AreaState::load(ctx, layer.id).map(|area| area.rect().center());
+            let size = middle.zip(dialog_scale(r, gone));
+            ctx.transform_layer_shapes_after_rounding(layer, grown(size, offset));
         }
     }
 }
@@ -465,8 +504,8 @@ pub(crate) fn enter(ctx: &Context, layers: Vec<LayerId>) {
 /// `layer`, an area's, at the opacity `entrance` gives it where that is below egui's own, which
 /// its shapes already have: egui's `Area` fades it in by `quadratic_out` over
 /// `Style::animation_time`, counted from the pass it appeared in and half a frame on
-/// (`egui-0.38.0/src/containers/area.rs`, `Prepared::content_ui`). The opacity `entrance` gives
-/// it, `None` once it is over.
+/// (`egui-0.38.0/src/containers/area.rs`, `Prepared::content_ui`). How far `entrance` has gone,
+/// past 1 where its curve overshoots; `None` once it is over.
 fn appear(ctx: &Context, layer: LayerId, entrance: Motion, now: f64) -> Option<f32> {
     let since =
         egui::AreaState::load(ctx, layer.id).and_then(|area| area.last_became_visible_at)?;
@@ -482,11 +521,12 @@ fn appear(ctx: &Context, layer: LayerId, entrance: Motion, now: f64) -> Option<f
     } else {
         1.0
     };
-    let wanted = entrance.gone(age).clamp(0.0, 1.0);
+    let gone = entrance.gone(age);
+    let wanted = gone.clamp(0.0, 1.0);
     if egui_s > 0.0 && wanted < egui_s {
         dim_layer(ctx, layer, ShapeIdx(0), wanted / egui_s);
     }
-    Some(wanted)
+    Some(gone)
 }
 
 #[cfg(test)]

@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use egui::Color32;
-use native_theme::{Preset, ResolvedTheme, Theme};
+use native_theme::{CaretTyping, Preset, ResolvedTheme, Theme};
 
 use super::{pass, schemes};
 use crate::{NativeThemeUiExt, Role, RoleVariant, to_color32};
@@ -147,6 +147,182 @@ fn a_text_field_s_caret_fades_and_stops_shown() -> Res<()> {
         assert_eq!(field.text, "a");
         assert_eq!(field.at(61.25), (whole, ms(125)), "scoped {scoped}");
         assert_eq!(field.at(61.5), (gone, ms(125)), "scoped {scoped}");
+    }
+    Ok(())
+}
+
+/// The press of `key`.
+fn press(key: egui::Key) -> egui::Event {
+    egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    }
+}
+
+/// The letter `a` typed: the key's press and its text.
+fn letter() -> Vec<egui::Event> {
+    vec![press(egui::Key::A), egui::Event::Text("a".to_owned())]
+}
+
+/// The pointer's button pressed or let go in the field, at the start of its text.
+fn click(pressed: bool) -> Vec<egui::Event> {
+    let pos = egui::pos2(12.0, 12.0);
+    let button = egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    vec![egui::Event::PointerMoved(pos), button]
+}
+
+/// `CaretTyping::Unaffected` (GN-34, GN-74): a letter typed leaves the blink as it was, a hidden
+/// caret hidden and a fade at its place, where kde-breeze's own typing shows the caret whole at
+/// the letter; drawn by the scope, and by the plugin where the theme states a fade.
+#[test]
+fn typing_leaves_an_unaffected_caret_s_blink_alone() -> Res<()> {
+    let ms = Duration::from_millis;
+    let steps = |r: &mut ResolvedTheme| {
+        r.caret.blink_on_ms = Some(500);
+        r.caret.blink_off_ms = Some(250);
+    };
+    for (typing, hidden) in [
+        (CaretTyping::SolidUntilRelease, false),
+        (CaretTyping::Unaffected, true),
+    ] {
+        let mut field = Field::new(true, |r| {
+            steps(r);
+            r.input.caret_typing = Some(typing);
+        })?;
+        field.focus(10.0);
+        let _ = field.pass((10.625, letter()), (true, false));
+        assert_eq!(field.text, "a");
+        let (carets, delay) = field.at(10.625);
+        assert_eq!(carets.is_empty(), hidden, "{typing:?}");
+        if hidden {
+            assert_eq!(delay, ms(125), "to the turn it had before the letter");
+        }
+
+        let mut field = Field::new(true, |r| {
+            steps(r);
+            r.caret.fade_ms = Some(125);
+            r.input.caret_typing = Some(typing);
+        })?;
+        field.focus(10.0);
+        let _ = field.pass((10.4375, letter()), (true, false));
+        let half = if hidden { 0.5 } else { 1.0 };
+        let (carets, _) = field.at(10.4375);
+        assert_eq!(carets, [field.color.gamma_multiply(half)], "{typing:?}");
+    }
+    Ok(())
+}
+
+/// The time-out of an `Unaffected` caret counts from the blink's start, a letter or not; a letter
+/// that comes after it starts the blink again as a press does, its first fade after the shown
+/// half less the fade, 500 - 125 (GN-74, GN-86.7). Were the time-out put off by the letter, the
+/// caret would be hidden at 13.5; were the blink started as by an arrow, shown at 20.5.
+#[test]
+fn a_letter_leaves_an_unaffected_caret_s_end() -> Res<()> {
+    let ms = Duration::from_millis;
+    let mut field = Field::new(true, |r| {
+        fading(r);
+        r.input.caret_typing = Some(CaretTyping::Unaffected);
+    })?;
+    let whole = vec![field.color];
+    field.focus(10.0);
+    let _ = field.pass((12.75, letter()), (true, false));
+    assert_eq!(field.at(13.0), (whole.clone(), Duration::MAX), "ended");
+    assert_eq!(field.at(13.5), (whole.clone(), Duration::MAX));
+    let _ = field.pass((20.0, letter()), (true, false));
+    assert_eq!(field.at(20.25), (whole, ms(125)), "started again");
+    assert_eq!(field.at(20.5), (vec![], ms(125)));
+    Ok(())
+}
+
+/// An arrow under `Unaffected`, and a letter and an arrow under `RestartsAtPress`, in the hidden
+/// half: the caret is whole at once, its next fade a whole cycle less the fade later, 750 - 125,
+/// and the blink ends 3000 ms after the key (GN-86.7: 1200 - 300 at GTK's times). A letter under
+/// `Unaffected` leaves it hidden. Without the code an arrow leaves it hidden too; were the shown
+/// half counted from the key, the fade would come after 375.
+#[test]
+fn a_key_starts_the_blink_again() -> Res<()> {
+    let ms = Duration::from_millis;
+    for (typing, events, restarts) in [
+        (CaretTyping::Unaffected, letter(), false),
+        (
+            CaretTyping::Unaffected,
+            vec![press(egui::Key::ArrowLeft)],
+            true,
+        ),
+        (CaretTyping::RestartsAtPress, letter(), true),
+        (
+            CaretTyping::RestartsAtPress,
+            vec![press(egui::Key::ArrowLeft)],
+            true,
+        ),
+    ] {
+        let case = format!("{typing:?}, {events:?}");
+        let mut field = Field::new(true, |r| {
+            fading(r);
+            r.input.caret_typing = Some(typing);
+        })?;
+        let whole = vec![field.color];
+        field.focus(10.0);
+        let _ = field.pass((10.5, events), (true, false));
+        if !restarts {
+            assert_eq!(field.at(10.5), (vec![], ms(125)), "{case}");
+            continue;
+        }
+        assert_eq!(field.at(10.5), (whole.clone(), ms(625)), "{case}");
+        let half = vec![field.color.gamma_multiply(0.5)];
+        assert_eq!(field.at(11.1875), (half, ms(0)), "{case}");
+        assert_eq!(field.at(11.25), (vec![], ms(125)), "{case}");
+        assert_eq!(field.at(13.25), (whole.clone(), ms(125)), "{case}");
+        assert_eq!(field.at(13.5), (whole, Duration::MAX), "{case}: its end");
+    }
+    Ok(())
+}
+
+/// A press of the pointer leaves a hidden caret hidden and its phase as it was, and puts the
+/// blink's end off to 3000 ms after the press (GN-86.5, GN-86.6). After that end one at the
+/// caret's own place starts the blink again in a text area's caret, not in an entry's. The same
+/// where the press and the release come in one pass. Without the code the press shows the caret, or
+/// does nothing in the second case.
+#[test]
+fn a_press_of_the_pointer_puts_the_blink_s_end_off() -> Res<()> {
+    let ms = Duration::from_millis;
+    for (typing, again, at_once) in [
+        (CaretTyping::Unaffected, false, false),
+        (CaretTyping::Unaffected, false, true),
+        (CaretTyping::RestartsAtPress, true, false),
+        (CaretTyping::RestartsAtPress, true, true),
+    ] {
+        let case = format!("{typing:?}, at once: {at_once}");
+        let passes = || match at_once {
+            true => vec![[click(true), click(false)].concat()],
+            false => vec![click(true), click(false)],
+        };
+        let mut field = Field::new(true, |r| {
+            fading(r);
+            r.input.caret_typing = Some(typing);
+        })?;
+        let whole = vec![field.color];
+        field.focus(10.0);
+        for events in passes() {
+            let _ = field.pass((12.0, events), (true, false));
+            assert_eq!(field.at(12.0), (vec![], ms(125)), "{case}");
+        }
+        assert_eq!(field.at(13.25), (whole.clone(), ms(125)), "{case}");
+        assert_eq!(field.at(15.0), (whole.clone(), Duration::MAX), "{case}");
+        for events in passes() {
+            let _ = field.pass((16.0, events), (true, false));
+        }
+        let (carets, delay) = field.at(16.5);
+        assert_eq!(carets.is_empty(), again, "{case}");
+        assert_eq!(delay == Duration::MAX, !again, "{case}");
     }
     Ok(())
 }

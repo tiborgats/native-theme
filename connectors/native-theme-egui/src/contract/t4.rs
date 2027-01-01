@@ -67,16 +67,20 @@ impl Kind {
     }
 }
 
-/// `v` with every number in it set to `to`, and every `null` (an unstated optional, which a
-/// patch leaves out) dropped.
+/// `v` with every number in it set to `to`, but for what is no length, a whole number (a count of
+/// milliseconds) and a `transition`; and every `null` (an unstated optional, which a patch leaves
+/// out) dropped.
 fn numbers_at(v: &Value, to: f32) -> Value {
     match v {
-        Value::Number(_) => json!(to),
+        Value::Number(n) if n.is_f64() => json!(to),
         Value::Array(a) => Value::Array(a.iter().map(|x| numbers_at(x, to)).collect()),
         Value::Object(o) => Value::Object(
             o.iter()
                 .filter(|(_, x)| !x.is_null())
-                .map(|(k, x)| (k.clone(), numbers_at(x, to)))
+                .map(|(k, x)| match k.as_str() {
+                    "transition" => (k.clone(), x.clone()),
+                    _ => (k.clone(), numbers_at(x, to)),
+                })
                 .collect(),
         ),
         other => other.clone(),

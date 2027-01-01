@@ -720,6 +720,12 @@ fn right_to_left_mirrors_the_unequal_sides() {
                 t.expander.arrow_button(REST).margin,
                 t.tab.close_button(REST).margin,
                 t.message.container(StatusQuery::new(REST)).padding,
+                t.segmented_control
+                    .segment(StyleQuery::<()>::new(REST).position(GroupPosition::First))
+                    .margin,
+                t.segmented_control
+                    .segment(StyleQuery::<()>::new(REST).position(GroupPosition::Last))
+                    .margin,
             ]
         };
         assert_eq!(
@@ -735,6 +741,8 @@ fn right_to_left_mirrors_the_unequal_sides() {
                 Edges::new(0.0, 8.0, 0.0, 0.0),
                 Edges::new(0.0, 0.0, 0.0, 4.0),
                 Edges::new(0.0, 0.0, 0.0, 16.0),
+                Edges::new(4.0, 2.0, 4.0, 4.0),
+                Edges::new(4.0, 4.0, 4.0, 2.0),
             ]
         );
         assert_eq!(
@@ -750,6 +758,8 @@ fn right_to_left_mirrors_the_unequal_sides() {
                 Edges::new(0.0, 0.0, 0.0, 8.0),
                 Edges::new(0.0, 4.0, 0.0, 0.0),
                 Edges::new(0.0, 16.0, 0.0, 0.0),
+                Edges::new(4.0, 4.0, 4.0, 2.0),
+                Edges::new(4.0, 2.0, 4.0, 4.0),
             ]
         );
         // And nothing else differs.
@@ -763,6 +773,7 @@ fn right_to_left_mirrors_the_unequal_sides() {
         same.expander = ltr.expander.clone();
         same.tab = ltr.tab.clone();
         same.message = ltr.message.clone();
+        same.segmented_control = ltr.segmented_control.clone();
         assert_eq!(same, ltr);
     }
 }

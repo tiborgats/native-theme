@@ -371,7 +371,7 @@ fn stroke(key: egui::Key, press: Option<bool>) -> egui::Event {
 /// release starts it again. Fails on egui's own blink at the first check after the release.
 #[test]
 fn under_kde_the_caret_shows_while_keys_come_and_blinks_again_from_a_release() -> TestResult {
-    use egui::Key::{A, ArrowRight};
+    use egui::Key::{A, ArrowRight, ShiftLeft};
     let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
     let cursor = ctx.global_style().visuals.text_cursor;
     assert!(cursor.blink, "the premise: kde-breeze's caret blinks");
@@ -442,13 +442,15 @@ fn under_kde_the_caret_shows_while_keys_come_and_blinks_again_from_a_release() -
     );
     let up = seen + 0.01;
     assert!(lay(up, vec![stroke(ArrowRight, None)], false, false));
-    let _ = lay(up + 0.5 * on, vec![], true, false);
+    // egui-winit sends a modifier's press and release as keys too
+    let shift = |press| vec![stroke(ShiftLeft, press)];
+    let _ = lay(up + 0.5 * on, shift(Some(true)), true, false);
     assert!(
         !lay(up + on + 0.5 * off, vec![], true, false),
         "Shift's press keeps the phase"
     );
     let shift_up = up + on + 0.6 * off;
-    let _ = lay(shift_up, vec![], false, false);
+    let _ = lay(shift_up, shift(None), false, false);
     assert!(
         lay(shift_up + 0.5 * on, vec![], false, false),
         "Shift's release starts the blink again"

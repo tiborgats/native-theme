@@ -105,6 +105,18 @@ impl Arrow {
         }
     }
 
+    /// This arrow in `own`, the widget's own shape of it, where the theme states one this version
+    /// knows, in place of `marks.arrow`.
+    pub(crate) fn shaped(self, own: Option<&MarkShape>) -> Self {
+        match own.filter(|own| known(own)) {
+            Some(own) => Self {
+                mark: Some(own.clone()),
+                ..self
+            },
+            None => self,
+        }
+    }
+
     /// The part's size, where stated.
     pub(crate) fn size(&self) -> Option<f32> {
         self.size
@@ -323,15 +335,21 @@ pub(crate) fn known(mark: &MarkShape) -> bool {
     matches!(mark, MarkShape::Lines { .. } | MarkShape::Boxes { .. })
 }
 
-/// A [`Note::Unmapped`] in `unmapped` at `marks.check`, `marks.mixed` or `marks.arrow` where the
-/// theme `r` states a mark [`shape`] does not draw as stated: a [`MarkShape`] this version does
-/// not know (the toolkit's own is drawn), a line of fewer than two points or with a point that is
-/// not finite, a box or a corner radius that is not finite (left out).
+/// A [`Note::Unmapped`] in `unmapped` at `marks.check`, `marks.mixed`, `marks.arrow`,
+/// `menu.check_shape`, `menu.submenu_arrow_shape`, `combo_box.chevron_shape` or
+/// `expander.arrow_shape` where the theme `r` states a mark [`shape`] does not draw as stated: a
+/// [`MarkShape`] this version does not know (the toolkit's own is drawn), a line of fewer than
+/// two points or with a point that is not finite, a box or a corner radius that is not finite
+/// (left out).
 pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
     for (home, mark) in [
         ("marks.check", &r.marks.check),
         ("marks.mixed", &r.marks.mixed),
         ("marks.arrow", &r.marks.arrow),
+        ("menu.check_shape", &r.menu.check_shape),
+        ("menu.submenu_arrow_shape", &r.menu.submenu_arrow_shape),
+        ("combo_box.chevron_shape", &r.combo_box.chevron_shape),
+        ("expander.arrow_shape", &r.expander.arrow_shape),
     ] {
         let Some(mark) = mark else { continue };
         let whole = match mark {

@@ -16,6 +16,8 @@ use super::{
 use crate::plugin::{PartRing, RingCorners};
 use crate::{Note, Role, RoleVariant};
 
+mod motion;
+
 /// A ring stated on `checkbox.container` and on `radio.container` is the scope's ring round the
 /// whole control, with the container's corners, beside the indicator's, which kde-breeze states;
 /// concentric corners, which need what holds the control, are noted at their home and that ring is
@@ -97,7 +99,7 @@ fn a_ring_on_the_container_is_the_scope_s() -> TestResult {
     Ok(())
 }
 
-/// Where the container states the control's focus and the indicator says nothing of it (adwaita's),
+/// Where the container states the control's focus and the indicator says nothing of it (ios-13's),
 /// the scheme's ring is not drawn beside what the container states: none at all, a line under the
 /// label, which the widgets crate draws, or a fill, which nothing draws and a note names at its
 /// home. Without the container's read each has the scheme's ring, and the fill no note.
@@ -125,7 +127,7 @@ fn a_container_s_focus_that_is_no_ring_has_no_ring_beside_it() -> TestResult {
                     .states(WidgetState::FOCUSED)
                     .container(part),
             );
-        let (ctx, atlas, _) = ring_harness_on(Preset::Adwaita, patch)?;
+        let (ctx, atlas, _) = ring_harness_on(Preset::Ios13, patch)?;
         for (role, widget) in roles {
             for variant in [RoleVariant::Normal, RoleVariant::Selected] {
                 let rings = atlas.scheme(ctx.theme()).part_rings(role, variant);
@@ -145,9 +147,9 @@ fn a_container_s_focus_that_is_no_ring_has_no_ring_beside_it() -> TestResult {
         }
     }
 
-    let (ctx, adwaita, _) = ring_harness_on(Preset::Adwaita, ThemePatch::new())?;
+    let (ctx, ios, _) = ring_harness_on(Preset::Ios13, ThemePatch::new())?;
     for (role, _) in roles {
-        let rings = adwaita
+        let rings = ios
             .scheme(ctx.theme())
             .part_rings(role, RoleVariant::Normal);
         assert_eq!(rings.keyboard, PartRing::Global, "the premise: {role:?}");
@@ -242,6 +244,76 @@ fn a_ring_goes_its_time_after_the_last_key_and_comes_back() -> TestResult {
     let _ = at(1.0, vec![]);
     let _ = at(1.0, vec![]);
     assert_eq!(at(100.0, vec![]), (true, Duration::MAX), "no time stated");
+    Ok(())
+}
+
+/// A field framed by `text_area_frame` has the ring `text_area.field` states, and the global one
+/// where that states none, in the same `Role::Input` scope in which a field without that frame
+/// has `input.field`'s (macOS: a text field's ring is 4 wide, a text area's the general 3,
+/// platform-facts.md §2.1.5). Drawn with the scope's, the text area would have the field's.
+#[test]
+fn a_text_area_has_its_own_ring() -> TestResult {
+    use super::{in_window, pass_ui, rings_on, seen, tab_press, watch};
+    use crate::NativeThemeUiExt as _;
+    use native_theme::InputRule;
+    let ringed = |width| {
+        InputRule::new()
+            .states(WidgetState::FOCUSED)
+            .field(PartPatch::new().focus(magenta_ring(FocusKind::Ring, width, 1.0)))
+    };
+    // what the text area states of its own, whether it is framed as one, and the width of the
+    // magenta ring it is drawn with, none for the global one
+    let cases = [
+        (None, false, Some(4.0)),
+        (None, true, None),
+        (Some(5.0), true, Some(5.0)),
+    ];
+    for (own, framed, want) in cases {
+        let mut patch = ThemePatch::new().input(ringed(4.0));
+        if let Some(width) = own {
+            patch = patch.text_area(ringed(width));
+        }
+        let (ctx, atlas, probe) = ring_harness_on(Preset::MacosTahoe, patch)?;
+        let global = atlas
+            .focus_ring(ctx.theme())
+            .ok_or("macos-tahoe states a ring")?
+            .stroke;
+        let id = egui::Id::unique("text area");
+        let mut text = String::from("text");
+        let mut show = |ui: &mut egui::Ui| {
+            in_window(ui, |ui| {
+                ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
+                    let mut edit = egui::TextEdit::multiline(&mut text).id(id);
+                    if framed {
+                        let r = atlas.resolved(ui.ctx()).expect("the installed theme");
+                        let frame = crate::text_area_frame(ui, id, r).expect("a plain frame");
+                        edit = edit.frame(frame.0);
+                    }
+                    ui.add(edit)
+                })
+                .inner
+            })
+        };
+        let first = pass_ui(&ctx, egui::RawInput::default(), &mut show);
+        watch(&probe, &[first.layer_id]);
+        let focused = pass_ui(&ctx, tab_press(), &mut show);
+        assert!(focused.has_focus(), "Tab focuses the field");
+        let seen = seen(&probe);
+        let magenta = egui::Color32::from_rgb(255, 0, 255);
+        for width in [4.0, 5.0] {
+            let rings = rings_on(&seen, first.layer_id, egui::Stroke::new(width, magenta));
+            assert_eq!(
+                rings.len(),
+                usize::from(want == Some(width)),
+                "{own:?}, framed {framed}: a ring {width} wide"
+            );
+        }
+        assert_eq!(
+            rings_on(&seen, first.layer_id, global).len(),
+            usize::from(want.is_none()),
+            "{own:?}, framed {framed}: the global ring"
+        );
+    }
     Ok(())
 }
 

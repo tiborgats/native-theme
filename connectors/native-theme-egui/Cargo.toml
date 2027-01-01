@@ -2,7 +2,9 @@
 name = "native-theme-egui"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+# The workspace's licence and the MIT notice of the code src/style/coverage.rs ports from the
+# Windows Terminal (NOTICE).
+license = "(MIT OR Apache-2.0 OR 0BSD) AND MIT"
 # NOT `rust-version.workspace = true` — egui 0.38.0 declares 1.95
 # (`egui-0.38.0/Cargo.toml:14`), above the 1.88.0 workspace floor. See §12.4.
 rust-version = "1.95"
@@ -116,6 +118,10 @@ epaint_default_fonts = { version = "0.38.0", features = ["monochrome_emoji_fonts
 # `serde_json` is dev-only (`native-theme/Cargo.toml:134`).
 serde_json = "1.0.151"
 toml = { workspace = true }
+# The README's title bar example, compiled as a doctest: eframe gives a window's
+# handle in this crate's types and does not re-export it. The version eframe
+# requires, already in Cargo.lock.
+raw-window-handle = "0.6.2"
 # The showcase draws every widget of the companion widget crate. A path with no version:
 # `cargo package` strips it, and no default features, so a `--no-default-features` test of
 # this crate stays one; `tables` for the Basic, Data and Theme Map tables (`table::Table`),

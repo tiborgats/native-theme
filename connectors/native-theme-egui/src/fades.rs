@@ -372,8 +372,9 @@ impl<T: Blend> Fade<T> {
 
     /// Sets off towards `look` at `now`, by `motion`: nothing where it is on its way there
     /// already; back from where it stands, at the speed it came, where `look` is the one it
-    /// left (kde-more.md K49: a change of direction runs back from where it is); else from the
-    /// look it shows now. At once where `motion` is `None`, on its way too: the user has asked
+    /// left and `motion` the one it came by (kde-more.md K49: a change of direction runs back
+    /// from where it is); else from the look it shows now, as a place on one curve is another
+    /// look on another. At once where `motion` is `None`, on its way too: the user has asked
     /// for less motion since.
     fn go(&mut self, look: T, motion: Option<Motion>, now: f64) {
         let Some(motion) = motion else {
@@ -388,10 +389,8 @@ impl<T: Blend> Fade<T> {
         } else {
             &self.goes_to
         };
-        if self.is_running(now) && *other == look {
-            if let Some(running) = self.motion {
-                self.position = self.position_at(running, now);
-            }
+        if self.is_running(now) && self.motion == Some(motion) && *other == look {
+            self.position = self.position_at(motion, now);
             self.forward = !self.forward;
         } else {
             self.left = self.look(now);

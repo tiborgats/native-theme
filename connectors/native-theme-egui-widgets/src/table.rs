@@ -38,7 +38,7 @@ use crate::indicator::{
     Outline, clip_box, inset, item_focus_shapes, line_inset, under_line, under_side_line,
 };
 use crate::row_walk::{Walk, at_release};
-use crate::{fade, layers, marks, motion, popups, reads, scope, text, views};
+use crate::{fade, layers, marks, motion, popups, reads, scope, small_parts, text, views};
 
 /// A column's sort, which a sorted title shows ([`Look::title`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1225,9 +1225,10 @@ fn short_of(target: usize, from: usize, disabled: &[usize]) -> Option<usize> {
 /// K275 (2), K277). With no current item every moving key makes the first row that is not
 /// disabled current, its first cell, and Space and Ctrl+Space do nothing; with every row
 /// disabled no key makes one current, and Tab leaves. A `list` (a `QListWidget`, which takes
-/// no Tab) leaves Tab and Shift+Tab to the focus, and its Home, End, PageDown and PageUp go to
-/// the first row, the last, and a page down and up, nothing where that row is disabled, from a
-/// disabled current row too (K275 (2), K277).
+/// no Tab) leaves Tab and Shift+Tab to the focus (with Ctrl, where it has rows, [`take_keys`]
+/// takes them and they do nothing, K293), and its Home, End, PageDown and PageUp go to
+/// the first row, the last, and a page down and up, the rows in view less one (K275 (3), K472),
+/// nothing where that row is disabled, from a disabled current row too (K275 (2), K277).
 fn moved(
     step: Step,
     current: Option<(usize, usize)>,
@@ -1257,7 +1258,7 @@ fn moved(
     };
     let dead = !enabled(&row);
     let next = |column: usize| column.saturating_add(1).min(last_column);
-    let page = page.max(1);
+    let page = page.saturating_sub(usize::from(list)).max(1);
     // a list's own target, nothing where it is disabled
     let target = |row: usize| enabled(&row).then_some((row, column));
     let to = match (step, rtl) {
@@ -1376,9 +1377,10 @@ fn key_went_down(input: &egui::InputState, before: egui::Modifiers) -> bool {
 /// they were pressed, each taken from egui's input so no widget of the table acts on it too,
 /// egui's move of its focus by Tab or an arrow called off, the rows `disabled` passed over; a Tab
 /// the view leaves ([`Moved::Leaves`]) is left in the input with the keys after it, and egui
-/// moves the focus on: `cursor` with the item they leave current; whether one moved or chose it,
-/// the row the last one chose and whether Ctrl was held for it, and where a Tab leaves, whether
-/// it is a Shift+Tab. Where the table keeps its selection (`acts`, [`Table::selection`]), what
+/// moves the focus on, but Ctrl+Tab and Ctrl+Shift+Tab in a `list` of rows, which do nothing and
+/// keep the focus (kde-more.md K293, K363): `cursor` with the item they leave current; whether
+/// one moved or chose it, the row the last one chose and whether Ctrl was held for it, and where
+/// a Tab leaves, whether it is a Shift+Tab. Where the table keeps its selection (`acts`, [`Table::selection`]), what
 /// each key does to it, in their order, and Ctrl+A taken too where several lines may be
 /// selected (`all`).
 fn take_keys(
@@ -1416,7 +1418,13 @@ fn take_keys(
             };
             moving |= step != Step::Key(egui::Key::Space);
             let from = cursor.current;
-            match moved(step, from, shape, disabled) {
+            let kept_tab = list && rows > 0 && ctrl && matches!(step, Step::Along { .. });
+            let does = if kept_tab {
+                Moved::Stays
+            } else {
+                moved(step, from, shape, disabled)
+            };
+            match does {
                 Moved::To(to) => {
                     cursor.current = Some(to);
                     moved_any = true;
@@ -2255,6 +2263,7 @@ fn show_themed<R>(
             // that with the salt (`Table::ui`)
             let state = look.extras_salt.map(|salt| ui.scope_id().with(salt));
             look.extras_state.set(state);
+            scope::stated_edge_fade(ui);
             let mut builder = given.builder(ui, cells);
             if turned {
                 builder.reset();
@@ -2392,7 +2401,11 @@ fn show_themed<R>(
                 header.bottom() + ui.visuals().table.header_stroke.width,
             );
         }
-        let mut pressed = bars.paint(ui, focused) || look.disabled_pressed.get();
+        // the rows' view: as wide as the table, as high as the body's clip
+        let table = laid_out.response.rect;
+        let rows = look.body_view.get().unwrap_or(table);
+        let view = egui::Rect::from_x_y_ranges(table.x_range(), rows.y_range());
+        let mut pressed = bars.paint(ui, view, focused) || look.disabled_pressed.get();
         let any_pressed = ui.input(|i| i.pointer.any_pressed());
         // a press on a header section, or on the handle between two, gives the view the focus and
         // leaves the current item and the selection as they were, none current where none was, as
@@ -5326,6 +5339,7 @@ impl Look {
             return;
         };
         let layer = painter.layer_id();
+        let unfaded = small_parts::Unfaded::of(&painter, self.fade);
         // the line between two columns as the body's painter draws it, faded in a disabled `Ui`
         let column = egui::Stroke::new(
             self.column.width,
@@ -5420,10 +5434,11 @@ impl Look {
                 rect.min.x = rect.min.x.min(view.min);
                 rect.max.x = rect.max.x.max(view.max);
             }
-            let pieces = self.row_shapes(r, &row, rect.intersect(table));
+            let pieces = self.row_shapes(r, &row, rect.intersect(table), &unfaded);
             let mut clips = Vec::with_capacity(ROW_PIECES);
-            for (at, (shapes, clip)) in (row.slot.0..row.end.0).zip(pieces) {
+            for (i, (at, (shapes, clip))) in (row.slot.0..row.end.0).zip(pieces).enumerate() {
                 let at = egui::layers::ShapeIdx(at);
+                let painter = if i == BAR { &unfaded.painter } else { &painter };
                 painter.set(at, egui::Shape::Vec(shapes));
                 clips.push((at, clip));
             }
@@ -5502,6 +5517,7 @@ impl Look {
         r: &ResolvedTheme,
         row: &Pending,
         rect: egui::Rect,
+        unfaded: &small_parts::Unfaded,
     ) -> [Piece; ROW_PIECES] {
         let square = egui::CornerRadius::ZERO;
         let mut fills = Vec::new();
@@ -5531,6 +5547,15 @@ impl Look {
             let across = lit.1.map_or(held.x_range(), |clip| clip.x_range());
             lit.1 = Some(egui::Rect::from_x_y_ranges(across, held.y_range()));
         }
+        // the bar at a selected row's start, over its highlight and at its edges
+        let at = inset(rect, &r.list.highlight(row.query));
+        let of = (row.query.state, r.context.direction == Direction::Rtl);
+        let bar = small_parts::bar(unfaded, at, of, |state| {
+            let mut query = row.query;
+            query.state = state;
+            r.list.selection_indicator(query)
+        });
+        let bar = (bar, lit.1);
         // a column-selecting table's selected cells, each filled whole as a selected row's
         // cell (kde-more.md K1182)
         let (chosen, cells) = &row.chosen_cells;
@@ -5549,7 +5574,7 @@ impl Look {
             let home = "list.item_focus(FOCUSED).fill";
             (item_focus_shapes(&self.measure, &part, cell, home), clip)
         });
-        [(fills, fills_clip), lit, cell, focus]
+        [(fills, fills_clip), lit, bar, cell, focus]
     }
 
     /// Where the theme states a selected row's edge fills (`list.selected_edge_fills`,
@@ -5637,7 +5662,11 @@ impl Look {
         };
         let lit = Outline::Box(lit, corners);
         let bed = (under_line(&highlight), line_inset(&highlight));
-        (lit.shapes_at(&self.measure, fill, line, bed), clip)
+        let shapes = match lit.part_shape(&self.measure, &highlight, fill, line) {
+            Some(shape) => vec![shape],
+            None => lit.shapes_at(&self.measure, fill, line, bed),
+        };
+        (shapes, clip)
     }
 }
 
@@ -5691,7 +5720,11 @@ fn edge_cut(y: f32, scale: f64, edge: RowEdge) -> EdgeCut {
 const HUNDREDTHS: f64 = 100.0;
 
 /// How many shapes a body row reserves for its fills ([`Look::row_shapes`]).
-const ROW_PIECES: usize = 4;
+const ROW_PIECES: usize = 5;
+
+/// Which of them a selected row's bar is, painted by a painter of its own
+/// ([`small_parts::Unfaded`]).
+const BAR: usize = 2;
 
 /// The shapes of one piece of a body row's fills, and where they are cut ([`clip_box`]).
 type Piece = (Vec<egui::Shape>, Option<egui::Rect>);

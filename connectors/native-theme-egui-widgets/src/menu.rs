@@ -34,6 +34,7 @@ use crate::{look, marks, popups, reads, scope, text};
 mod current;
 pub(crate) mod mnemonic;
 mod scroll;
+mod title_place;
 
 use current::Bar;
 pub use mnemonic::{AltShortcut, ShortcutPress, alt_shortcut_press, alt_shortcuts};
@@ -136,7 +137,9 @@ impl<'a> Row<'a> {
 ///   circle of `radio.indicator` and its `radio.dot`, asked with the item's own `HOVER`,
 ///   `PRESSED` and `DISABLED` and with `CHECKED` where checked, at once (Breeze's
 ///   `drawMenuItemControl` passes the item's flags and no animation); with `Mark`, `marks.check`
-///   alone, where checked. In every item of a menu that has a checkable one, the indicator
+///   alone, where checked, in `menu.check(q)`'s colour, where unstated in the item's text's, its
+///   size and pen `menu.check(q)`'s, where unstated `checkbox.checkmark(q)`'s;
+///   `menu.check_shape` in place of `marks.check` where stated. In every item of a menu that has a checkable one, the indicator
 ///   stands `menu.check_column[0]` from the item's leading edge and the icon and text move by
 ///   `menu.check_column[1]`: the menu keeps in its data whether its last pass had a checkable
 ///   item, as an item cannot see the later ones (a popup's first pass is its invisible sizing
@@ -267,9 +270,10 @@ impl egui::Widget for Item<'_> {
 /// An item that opens a submenu: an [`Item`]'s row with an arrow at its trailing edge, handed to
 /// egui's own `containers::menu::SubMenu::show`.
 ///
-/// **Tier C.** The arrow is `marks.arrow` turned to the trailing side ([`marks::shape`]), in a
+/// **Tier C.** The arrow is `menu.submenu_arrow_shape`, `marks.arrow` where it is unstated,
+/// turned to the trailing side ([`marks::shape`]), in a
 /// square of `menu.submenu_arrow(q)`'s size, its pen, colour and opacity; without
-/// `marks.arrow`, egui's own triangle (`SubMenuButton::arrow_shape`), mirrored from right to
+/// either, egui's own triangle (`SubMenuButton::arrow_shape`), mirrored from right to
 /// left. It is centred in the column `menu.arrow_column` states, `[0]` from the item's trailing
 /// edge and `[1]` wide, painted in the trailing padding as the indicator is in the leading one;
 /// unstated, it is the row's last content. While its submenu is open
@@ -669,6 +673,10 @@ fn q_menu_in(ctx: &egui::Context) -> bool {
 /// the theme states `menu.interaction` `QMenu`, its label in `colors.disabled_text` where the
 /// theme states no disabled look of it. With no atlas installed it is egui's own `MenuButton`.
 ///
+/// Its menu opens `menu_bar.menu_offset` from the title's leading edge and its bottom, from right
+/// to left its right edge counted from the title's (kde-more.md K810); where the theme states
+/// none, at egui's place, under the title from its left edge.
+///
 /// Right on a plain row of its menu, or of a submenu in it, opens the menu of the title at its
 /// right, Left on a row of the menu itself the one at its left, round the bar's ends, with the
 /// first row that can be chosen in focus, as a `QMenuBar`'s; with no row in focus they go to
@@ -815,7 +823,7 @@ impl<'a> BarTitle<'a> {
             let right = qt && open && current::right_clicked_on_bar(ui, bar_rect);
             let first = text::next_shape(ui);
             let (response, inner) =
-                text::settled(ui, Some(&words), |ui| MenuButton::new(atoms).ui(ui, add));
+                text::settled(ui, Some(&words), |ui| title_place::show(ui, atoms, r, add));
             if let Some((marked, galley)) = &underlined {
                 marked.underline(ui, r, first, galley, MnemonicLineHost::MenuBarTitle);
             }
@@ -835,13 +843,10 @@ impl<'a> BarTitle<'a> {
             if let Some(shown) = &inner {
                 current::use_keys(ui.ctx());
                 // on whole device pixels as KDE's Qt puts a popup on X11 (K558), from the place
-                // egui's `MenuButton` lays the menu at (`egui::Popup::menu` under the title), read
+                // egui lays the menu at (under the title, or as `menu_bar.menu_offset` states), read
                 // after it is shown: from this pass's size, where egui's is the last pass's, so
                 // on an axis where the two differ the menu stays where egui put it
-                let laid = egui::Popup::from_response(&response)
-                    .kind(egui::PopupKind::Menu)
-                    .gap(0.0)
-                    .get_popup_rect();
+                let laid = title_place::popup(&response, r).get_popup_rect();
                 if let Some(laid) = laid {
                     let layer = shown.response.layer_id;
                     native_theme_egui::place_popup(ui.ctx(), layer, ui.layer_id(), laid.min);
@@ -1652,6 +1657,8 @@ pub(crate) fn paint_check_box(
     Indicator {
         check: Check::Box(on),
         style: None,
+        in_menu: false,
+        color: None,
         q,
     }
     .paint(ui, r, rect);
@@ -1672,7 +1679,56 @@ fn inner_width(ui: &egui::Ui, role: Role) -> f32 {
 struct Indicator {
     check: Check,
     style: Option<MenuCheckStyle>,
+    /// Whether a menu's item shows it, whose check mark may have a shape of its own.
+    in_menu: bool,
+    /// The colour of a mark alone (`MenuCheckStyle::Mark`); `None` for one in its box.
+    color: Option<egui::Color32>,
     q: WidgetState,
+}
+
+/// The side of a mark of `styles`, the first that states a size.
+fn mark_side(styles: [&IconStyle; 2]) -> Option<f32> {
+    styles.into_iter().find_map(icon_size)
+}
+
+/// A check mark in the middle of `rect`: `shape`, in a square of the size and in the pen of the
+/// first of `styles` that states each, in `color`, the size `rect`'s width, the pen and the
+/// colour egui's own where none is given; egui's own mark (`egui/src/widgets/checkbox.rs`), as
+/// wide as a check box's under this theme ([`inner_width`]), where there is no shape to draw.
+pub(crate) fn check_mark(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    shape: Option<&MarkShape>,
+    styles: [&IconStyle; 2],
+    color: Option<egui::Color32>,
+) {
+    let own = ui.visuals().widgets.inactive.fg_stroke;
+    let pen = styles.into_iter().find_map(icon_pen);
+    let stroke = egui::Stroke::new(pen.unwrap_or(own.width), color.unwrap_or(own.color));
+    let side = mark_side(styles).unwrap_or(rect.width());
+    let square = egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(side));
+    let drawn = shape
+        .filter(|m| marks::known(m))
+        .and_then(|m| marks::shape(ui.ctx(), square, m, 0.0, stroke))
+        .unwrap_or_else(|| {
+            let side = egui::Vec2::splat(inner_width(ui, Role::Checkbox));
+            let small = egui::Rect::from_center_size(rect.center(), side);
+            egui::Shape::line(
+                vec![
+                    small.left_center(),
+                    small.center_bottom(),
+                    small.right_top(),
+                ],
+                stroke,
+            )
+        });
+    ui.painter().add(drawn);
+}
+
+/// How wide the mark of `styles` is drawn by [`check_mark`] in a `Ui` whose indicators are
+/// egui's: the stated size, else `Spacing::icon_width`.
+pub(crate) fn check_side(ui: &egui::Ui, styles: [&IconStyle; 2]) -> f32 {
+    mark_side(styles).unwrap_or(ui.spacing().icon_width)
 }
 
 impl Indicator {
@@ -1690,7 +1746,9 @@ impl Indicator {
     fn side(&self, ui: &egui::Ui, r: &ResolvedTheme) -> f32 {
         let q = self.query();
         let stated = match (self.style, self.check) {
-            (Some(MenuCheckStyle::Mark), _) => icon_size(&r.checkbox.checkmark(q)),
+            (Some(MenuCheckStyle::Mark), _) => {
+                mark_side([&r.menu.check(q), &r.checkbox.checkmark(q)])
+            }
             (_, Check::Box(_)) => box_side(&r.checkbox.indicator(q)),
             (_, Check::Radio(_)) => box_side(&r.radio.indicator(q)),
         };
@@ -1707,34 +1765,20 @@ impl Indicator {
         egui::vec2(width, self.side(ui, r))
     }
 
-    /// The check mark in the box `rect`: `marks.check` in a square of `checkbox.checkmark(q)`'s
-    /// size, its pen and colour, else egui's own mark (`egui/src/widgets/checkbox.rs`) as wide as
-    /// a check box's under this theme ([`inner_width`]).
+    /// The check mark in the box `rect`: `marks.check`, or `menu.check_shape` in its place in a
+    /// menu, in `checkbox.checkmark(q)`'s size, pen and colour; one alone (`color`) in
+    /// `menu.check(q)`'s size and pen where stated and in that colour ([`check_mark`]).
     fn mark(&self, ui: &egui::Ui, r: &ResolvedTheme, rect: egui::Rect) {
-        let icon = r.checkbox.checkmark(self.query());
-        let own = ui.visuals().widgets.inactive.fg_stroke;
-        let stroke = egui::Stroke::new(
-            icon_pen(&icon).unwrap_or(own.width),
-            reads::icon(&icon).unwrap_or(own.color),
-        );
-        let side = icon_size(&icon).unwrap_or(rect.width());
-        let square = egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(side));
-        let theirs = r.marks.check.as_ref().filter(|m| marks::known(m));
-        let shape = theirs
-            .and_then(|m| marks::shape(ui.ctx(), square, m, 0.0, stroke))
-            .unwrap_or_else(|| {
-                let side = egui::Vec2::splat(inner_width(ui, Role::Checkbox));
-                let small = egui::Rect::from_center_size(rect.center(), side);
-                egui::Shape::line(
-                    vec![
-                        small.left_center(),
-                        small.center_bottom(),
-                        small.right_top(),
-                    ],
-                    stroke,
-                )
-            });
-        ui.painter().add(shape);
+        let q = self.query();
+        let box_s = r.checkbox.checkmark(q);
+        let own = r.menu.check_shape.as_ref().filter(|_| self.in_menu);
+        let shape = own.or(r.marks.check.as_ref());
+        match self.color {
+            Some(color) => {
+                check_mark(ui, rect, shape, [&r.menu.check(q), &box_s], Some(color));
+            }
+            None => check_mark(ui, rect, shape, [&box_s, &box_s], reads::icon(&box_s)),
+        }
     }
 
     /// The indicator in the square `rect`.
@@ -1766,7 +1810,7 @@ impl Indicator {
                     .unwrap_or(own.corner_radius);
                 let outline = Outline::stated_box(rect, &part, radius);
                 let bed = (under_line(&part), line_inset(&part));
-                outline.paint_at(painter, Some(fill), stroke, bed);
+                outline.paint_part(painter, &part, Some(fill), stroke, bed);
                 if on {
                     self.mark(ui, r, rect);
                 }
@@ -1774,7 +1818,7 @@ impl Indicator {
             Check::Radio(_) => {
                 let circle = Outline::Circle(rect.center(), 0.5 * rect.width());
                 let bed = (under_line(&part), line_inset(&part));
-                circle.paint_at(painter, Some(fill), stroke, bed);
+                circle.paint_part(painter, &part, Some(fill), stroke, bed);
                 if on {
                     let dot = r.radio.dot(q);
                     let color = reads::fill(&dot, "radio.dot.fill", &mut unmapped)
@@ -1854,7 +1898,11 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
     // theme dims by nothing else takes it by its colour
     let own_label = !enabled && label != label_rest;
     let own_icon = !enabled && icon_opacity(&menu.icon(q)) != icon_opacity(&menu.icon(NONE));
-    let own = own_label || own_icon;
+    // a mark alone, no box: in `menu.check`'s colour, where unstated in the item's text's
+    let alone = menu.check_style == Some(MenuCheckStyle::Mark) && check.is_some_and(Check::on);
+    let on = |q: WidgetState| reads::icon(&menu.check(q.union(WidgetState::CHECKED)));
+    let own_check = !enabled && alone && on(q) != on(NONE);
+    let own = own_label || own_icon || own_check;
     let alpha = ui.visuals().disabled_alpha();
     let undimmed = outer_fade(ui).map_or(ui.opacity(), |(_, before)| before);
     let dim = |stated: bool, color: egui::Color32| {
@@ -1941,9 +1989,12 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
     };
 
     // the contents: indicator, icon, text, shortcut and arrow
+    let mark = on(q).map_or(text_color, |color| dim(own_check, color));
     let indicated = |check| Indicator {
         check,
         style: menu.check_style,
+        in_menu: true,
+        color: alone.then_some(mark),
         q,
     };
     let indicator = check.map(indicated);
@@ -2030,7 +2081,11 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
             side: icon_size(&icon).unwrap_or(ui.spacing().icon_width),
             color: color.map(|color| dim(stated, color)),
             width: icon_pen(&icon).unwrap_or(own_pen),
-            mark: r.marks.arrow.clone().filter(marks::known),
+            mark: menu
+                .submenu_arrow_shape
+                .clone()
+                .or_else(|| r.marks.arrow.clone())
+                .filter(marks::known),
             rtl,
         }
     });
@@ -2147,8 +2202,8 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
     response
 }
 
-/// A submenu's arrow in a row's state: `marks.arrow` turned to the trailing side, else egui's
-/// triangle.
+/// A submenu's arrow in a row's state: `menu.submenu_arrow_shape`, else `marks.arrow`, turned to
+/// the trailing side, else egui's triangle.
 #[derive(Clone)]
 struct Arrow {
     /// `menu.submenu_arrow(q)`'s size, else egui's `Spacing::icon_width`.

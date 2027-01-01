@@ -20,7 +20,8 @@
 //! * [`slider::RangeSlider`]: the same slider with two knobs, each a focus stop
 //!   of its own, the fill between them.
 //! * [`spinner::Spinner`]: the icon theme's busy icon, turned, where the theme's spinner is
-//!   one; else the icon set's animated indicator where it has one, else
+//!   one, the theme's growing arc or its wheel of spokes where it is that; else the icon set's
+//!   animated indicator where it has one, else
 //!   an arc at the theme's stroke width, which `egui::Spinner` hardcodes.
 //! * [`segmented_control::SegmentedControl`]: a segmented control; egui has none.
 //! * [`links::link`] and [`links::hyperlink`]: egui's links in their hover,
@@ -42,7 +43,10 @@
 //!   `egui::ComboBox` or `egui::CollapsingHeader` takes through its `icon`.
 //! * [`progress_bar::ProgressBar`]: egui's progress bar with the outline the
 //!   theme states; egui draws none. Its busy form ([`progress_bar::ProgressBar::busy`])
-//!   moves the theme's stripes over the whole bar, where egui pulses its fill.
+//!   moves the theme's stripes over the whole bar, or its fill along it, where egui pulses its
+//!   fill.
+//! * [`popover::show`]: an egui popup with the theme's arrow pointing at its anchor; egui's has
+//!   none.
 //! * [`expander::Expander`]: an expander whose arrow side, arrow gap, body indent
 //!   and frame are the theme's; egui's `CollapsingHeader` ties the arrow, the
 //!   title and the body to one indent, leads with its arrow and frames the header
@@ -70,7 +74,8 @@
 //!   descent. [`tab::least_width`]: a text-only tab's least width, its label's natural width as
 //!   Qt sizes it in the tab's padding; egui's `Button` reads no least width from the style.
 //!   [`tab::label`]: its label at that natural width, where egui lays some texts a fraction of a
-//!   pixel wider.
+//!   pixel wider. [`tab::separators`] and [`tab::bar_line`]: the lines between a row's tabs and
+//!   the one under the bar, open under the selected tab; egui has no row of tabs.
 //! * `table::Table` (feature `tables`): egui_extras' table in the list's frame, with the
 //!   theme's titles, sort arrow, stripes and row highlights; egui_extras paints its rows'
 //!   fills in one look and its header in none of its states.
@@ -159,13 +164,9 @@
 //! colours of its own on GNOME. Under `ui.add_enabled(false, w)` the fade is
 //! the calling `Ui`'s, which egui applied before the widget's scope opened.
 //!
-//! Where a theme does both, each part is dimmed exactly once in a [`button::Button`], a
-//! [`line_field::LineField`], a [`spin_box::SpinBox`], an editable [`combo_box::ComboBox`], a
-//! [`links::text_link`], a [`sidebar::Sidebar`] and a [`slider::RangeSlider`]: a part the theme
-//! gives another colour while disabled than enabled and at rest is in that colour with no fade
-//! over it, every other part takes the fade. A [`check_box::CheckBox`] is faded as one widget,
-//! by `checkbox.disabled_opacity` over the colours stated for `DISABLED` too, so a theme that
-//! states such colours states that opacity as 1, as the bundled ones do.
+//! Where a theme does both, each part is dimmed exactly once: a part the theme gives another
+//! colour while disabled than enabled and at rest is in that colour with no fade over it, every
+//! other part takes the fade, and where the widget is faded as one, those parts as one group.
 //!
 //! A [`switch::Switch`], [`radio_button::RadioButton`], [`slider::Slider`] or
 //! [`slider::RangeSlider`] built with `.enabled(false)` or added to a disabled `Ui` is faded as one
@@ -226,6 +227,7 @@ pub mod list; // Tier P: `CheckRow`; Tier C: `List`
 pub mod marks;
 pub mod menu;
 pub mod parts;
+pub mod popover; // Tier W: `show`
 pub mod progress_bar;
 pub mod radio_button;
 pub mod segmented_control;
@@ -234,12 +236,13 @@ pub mod slider;
 pub mod spin_box; // Tier C: `SpinBox`
 pub mod spinner;
 pub mod switch;
-pub mod tab; // Tier W: `label_on_row`, `least_width`, `label`
+pub mod tab; // Tier W: `label_on_row`, `least_width`, `label`, `separators`, `bar_line`, `drawn_box`
 #[cfg(feature = "tables")]
 pub mod table;
 pub mod views;
 
 mod contained;
+mod drawn_box;
 mod field;
 mod focus_line;
 mod highlight;
@@ -249,10 +252,12 @@ mod keys;
 mod layers;
 mod look;
 mod motion;
+mod part_boxes;
 mod popups;
 mod reads;
 mod row_walk;
 mod scope;
+mod small_parts;
 mod text;
 
 #[cfg(feature = "datepicker")]
@@ -275,14 +280,20 @@ pub use scope::row_room;
 /// `switch.thumb(CHECKED)` is one is egui's own `Checkbox`. The segmented control's
 /// `segmented_control.segment(NONE).corners` is noted too where the theme states them in a form
 /// egui cannot draw as one radius, each segment then rounding only the corners it shares with
-/// the outline. A mark (`marks.check`, `marks.mixed`, `marks.arrow`) is noted where
+/// the outline. A mark (`marks.check`, `marks.mixed`, `marks.arrow`, `menu.check_shape`,
+/// `menu.submenu_arrow_shape`) is noted where
 /// [`marks::shape`] does not draw it as stated: a shape this version does not know, which the
 /// widgets draw egui's own in place of, and a line of fewer than two points or a value that is
 /// not finite, left out ([`marks::shape`]). The busy [`progress_bar::ProgressBar`] notes
 /// `progress_bar.fill(INDETERMINATE).fill` stated as gradients alone, where it draws egui's own
-/// bar (a period of 0 is the theme's own still stripes, not noted); a
-/// [`spinner::Spinner`] that is an icon a `spinner.period_ms` of 0, where it stands still. A part's
-/// `transition`, or one of its `fades`, whose timing draws no curve is noted, and a part's
+/// bar (a period of 0 is the theme's own still stripes, not noted), and a
+/// `progress_bar.busy_motion` with no period or no curve to move by, where it is the bar without
+/// one; a [`spinner::Spinner`] whose kind the theme states a `spinner.period_ms` of 0, where it
+/// stands still, a `spinner.spokes` that is no wheel under that kind and a `spinner.arc_motion`
+/// with no period. A [`popover::show`] notes `popover.arrow.fill` stated as gradients alone, where
+/// it draws no arrow; a [`dialog::Dialog`] that is to grow in a `dialog.entrance_scale` that is no
+/// size above 0, where it fades alone. A part's
+/// `transition`, one of its `fades`, or a focus line's `transition`, whose timing draws no curve is noted, and a part's
 /// `fades` that name a property other than its fill and line: there the look changes at once. A
 /// `group_box.title_align` this version does not know is noted: [`group_box::group_box`] then
 /// lays the title at the leading side. A [`sidebar::Sidebar`]'s row fill of gradients alone is
@@ -310,6 +321,10 @@ pub fn fills_unmapped(r: &connector::native_theme::ResolvedTheme) -> Vec<connect
     group_box::noted(r, &mut unmapped);
     spin_box::noted(r, &mut unmapped);
     sidebar::noted(r, &mut unmapped);
+    popover::noted(r, &mut unmapped);
+    focus_line::noted(r, &mut unmapped);
+    dialog::noted(r, &mut unmapped);
+    small_parts::noted(r, &mut unmapped);
     #[cfg(feature = "datepicker")]
     date_picker::noted(r, &mut unmapped);
     unmapped

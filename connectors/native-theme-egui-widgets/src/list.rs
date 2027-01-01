@@ -9,7 +9,7 @@ use native_theme_egui::native_theme::{
 use native_theme_egui::{ThemeAtlas, padding_of};
 
 use crate::highlight::Highlight;
-use crate::{fade, menu, reads, text};
+use crate::{fade, menu, reads, small_parts, text};
 
 /// A row of a list whose item can be checked: a check box before its text, as a `QListView`
 /// draws a checkable item.
@@ -236,7 +236,11 @@ impl CheckRow<'_> {
                     rect.bottom() - inset(PartStated::MARGIN_BOTTOM, margin.bottom),
                 ),
             );
-            Highlight::of(Some(&part), own(ui, state), &mut Vec::new()).paint(ui, under);
+            let lit = Highlight::of(Some(&part), own(ui, state), &mut Vec::new());
+            lit.paint_part(ui, under, &part);
+            small_parts::paint_bar(ui, fade::outer_fade(ui), under, (state, rtl), |q| {
+                r.list.selection_indicator(query(q))
+            });
         }
         // the box as in an unselected row, unchanged by the pointer in a disabled one (K1007)
         let box_state = if !enabled {
@@ -301,10 +305,13 @@ impl CheckRow<'_> {
 /// and its keys are the table's ([`Look`](crate::table::Look),
 /// [`Rows::row`](crate::table::Rows::row)) but for a list's
 /// own (kde-more.md K271, K275, K277): Tab and Shift+Tab pass the focus on, as a
-/// `QListWidget` takes no Tab; Home and End go to the first and the last row, PageDown and
-/// PageUp a page down and up, each doing nothing where that row is disabled, from a disabled
-/// current row too. The Menu key asks for the menu at the current row's centre
-/// ([`ListOutput::menu_key_point`]; K300, K1219), as the table's.
+/// `QListWidget` takes no Tab, and Ctrl+Tab and Ctrl+Shift+Tab do nothing (K293), but that they
+/// end the wait a press starts, as any key (K363; a list of no rows passes them on as Tab, not
+/// measured); Home and End go to the first and the last row, PageDown and
+/// PageUp a page down and up, the rows the view holds whole less one (K275 (3), K472), each
+/// doing nothing where that row is disabled, from a disabled current row too. The Menu key asks
+/// for the menu at the current row's centre ([`ListOutput::menu_key_point`]; K300, K1219), as
+/// the table's.
 ///
 /// With [`List::selection`] the list keeps its selection itself, as the table does
 /// ([`Table::selection`](crate::table::Table::selection) states each key's and press's rule,
@@ -312,7 +319,8 @@ impl CheckRow<'_> {
 /// [`Selection::Rows`](crate::table::Selection::Rows) several, `Selection::Nothing` none; a
 /// column-selecting mode selects rows, as its row mode. Without it, or without a stated
 /// `list.interaction`, the rows [`List::selected`] gives are drawn selected and the application
-/// selects at a row's click ([`ListOutput::clicked`]).
+/// selects at a row's click ([`ListOutput::clicked`]) or at its press
+/// ([`ListOutput::chosen_by_press`]).
 ///
 /// Under `list.interaction` `GtkListBox` the keys and the presses are a `GtkListBox`'s of one
 /// selectable row (GN-29, GN-89.1 to GN-89.9): Down, Up, Home, End, PageDown and PageUp select
@@ -386,6 +394,11 @@ pub struct ListOutput {
     /// The row activated in this pass, which an application opens
     /// ([`Look::activated`](crate::table::Look::activated)).
     pub activated: Option<usize>,
+    /// The row a press of this pass chose
+    /// ([`Look::chosen_by_press`](crate::table::Look::chosen_by_press)), for an application that
+    /// selects at the press, before the row's click: where the theme states no item view, the
+    /// row a left press went down on. `None` without an atlas.
+    pub chosen_by_press: Option<usize>,
     /// The rows selected where the list keeps its selection ([`List::selection`]), in order;
     /// else the rows [`List::selected`] gave.
     pub selected: Vec<usize>,
@@ -588,6 +601,7 @@ impl<'a> List<'a> {
                 });
             });
             out.activated = look.activated();
+            out.chosen_by_press = look.chosen_by_press();
             out.keeps_selection = look.keeps_selection();
             out.selected = if out.keeps_selection {
                 look.selected_rows()

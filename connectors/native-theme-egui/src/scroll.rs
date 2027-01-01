@@ -87,8 +87,11 @@ impl ScrollBars {
     /// `scrollbar.thumb`, the handle of a view that has the focus or, where `focused` is false or
     /// the window is not active, of one without it (`UNFOCUSED_VIEW`), and answers whether the
     /// pointer went down on one of them in this pass, which on KDE gives the view the focus
-    /// ([`press_focuses_view`]). With no atlas installed the bars stay as egui drew them.
-    pub fn paint(self, ui: &Ui, focused: bool) -> bool {
+    /// ([`press_focuses_view`]). `view` is the view's rectangle
+    /// (`ScrollAreaOutput::inner_rect`), in which a move of the pointer shows a bar laid over the
+    /// content where the theme says so (`scrollbar.reveal`). With no atlas installed the bars stay
+    /// as egui drew them.
+    pub fn paint(self, ui: &Ui, view: Rect, focused: bool) -> bool {
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let theme = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
         if theme.is_some_and(|r| r.layout.scroll_chaining == Some(true)) {
@@ -102,7 +105,7 @@ impl ScrollBars {
             }
             pressed |= pressed_on(ui, bar.groove(ui, 1.0));
             if let Some((painted, r)) = painted.zip(theme) {
-                bar.rewrite(ui, r, focused, painted);
+                bar.rewrite(ui, r, (view, focused), painted);
             }
         }
         pressed
@@ -261,6 +264,19 @@ impl Bar {
         grown
     }
 
+    /// `groove` no wider than `width` across the bar, about the same middle: the part of it its
+    /// fill and line are painted in (`scrollbar.track_painted_width`).
+    fn narrowed(&self, groove: Rect, width: f32) -> Rect {
+        let mut size = groove.size();
+        let across = if self.is_vertical() {
+            &mut size.x
+        } else {
+            &mut size.y
+        };
+        *across = across.min(width);
+        Rect::from_center_size(groove.center(), size)
+    }
+
     /// The groove, the whole room the bar takes beside the content.
     fn groove(&self, ui: &Ui, share: f32) -> Rect {
         self.grown(ui, self.strip, share)
@@ -344,8 +360,9 @@ impl Bar {
         state
     }
 
-    /// Puts the theme's track and handle in the place of `painted`.
-    fn rewrite(&self, ui: &Ui, r: &ResolvedTheme, focused: bool, painted: Painted) {
+    /// Puts the theme's track and handle in the place of `painted`, for the view in `view`, with
+    /// the focus where `focused`.
+    fn rewrite(&self, ui: &Ui, r: &ResolvedTheme, (view, focused): (Rect, bool), painted: Painted) {
         let Painted {
             at,
             track,
@@ -353,8 +370,8 @@ impl Bar {
         } = painted;
         let scroll = ui.spacing().scroll;
         let track_part = self.track_part(ui, r);
-        let groove = if scroll.floating {
-            self.strip
+        let (groove, share) = if scroll.floating {
+            (self.strip, 1.0)
         } else {
             // egui draws the bar this share of its width while it comes or goes
             let across = if self.is_vertical() {
@@ -367,7 +384,7 @@ impl Bar {
             } else {
                 1.0
             };
-            self.grown(ui, track.rect, share)
+            (self.grown(ui, track.rect, share), share)
         };
         if !scroll.floating {
             handle.rect = handle
@@ -375,11 +392,19 @@ impl Bar {
                 .translate(self.beside_lines(groove, &track_part));
         }
         let state = self.state(ui, handle.rect, groove, focused);
+        let revealed = if scroll.floating {
+            reveal::share(ui, r, self, (view, handle.rect), state)
+        } else {
+            None
+        };
         let opacity = if scroll.floating {
-            match shown_at(ui, state, handle.fill) {
-                Some(opacity) => opacity,
-                None => return,
-            }
+            let Some(egui_s) = shown_at(ui, state, handle.fill) else {
+                return;
+            };
+            // a bar the theme shows has at least egui's opacity of one shown, away from the
+            // pointer too
+            let least = scroll.active_handle_opacity * ui.painter().opacity();
+            revealed.map_or(egui_s, |share| share * egui_s.max(least))
         } else {
             ui.painter().opacity()
         };
@@ -396,8 +421,31 @@ impl Bar {
             Stroke::new(line.width, faded(line.color)),
             &part,
         );
-        let new_track = (!scroll.floating)
-            .then(|| groove_shape(ui.painter(), (&track, groove), &track_part, opacity));
+        let width = r.scrollbar.track_painted_width.filter(|w| w.is_finite());
+        let new_track = if scroll.floating {
+            // egui's own groove, as wide as the bar is now, hidden with it
+            (width.is_some() || revealed.is_some()).then(|| {
+                let rect = width.map_or(track.rect, |width| self.narrowed(track.rect, width));
+                let fill = match revealed {
+                    Some(share) => track.fill.gamma_multiply(share),
+                    None => track.fill,
+                };
+                RectShape {
+                    rect,
+                    fill,
+                    ..track
+                }
+                .into()
+            })
+        } else {
+            let painted = width.map_or(groove, |width| self.narrowed(groove, width * share));
+            Some(groove_shape(
+                ui.painter(),
+                (&track, painted),
+                &track_part,
+                opacity,
+            ))
+        };
         ui.ctx().graphics_mut(|graphics| {
             let list = graphics.entry(ui.layer_id());
             if let Some(shape) = new_track {
@@ -505,13 +553,16 @@ fn shown_at(ui: &Ui, state: WidgetState, drawn: Color32) -> Option<f32> {
 }
 
 /// The whole `groove` in the fill `part` states, else in that of the track egui drew, the stated
-/// lines over it.
+/// lines over it; nothing where it has no width.
 fn groove_shape(
     painter: &egui::Painter,
     (own, groove): (&RectShape, Rect),
     part: &PartStyle,
     opacity: f32,
 ) -> Shape {
+    if !groove.is_positive() {
+        return Shape::Noop;
+    }
     let stated = fill_of(part, "scrollbar.track(NONE).fill").ok().flatten();
     let fill = stated.map_or(own.fill, |fill| fill.gamma_multiply(opacity));
     let corners = radius_of(part).map_or(own.corner_radius, |radius| {
@@ -664,6 +715,8 @@ fn mirrored(stroke: &native_theme::Stroke) -> native_theme::Stroke {
         other => other.clone(),
     }
 }
+
+mod reveal;
 
 #[cfg(test)]
 mod tests;

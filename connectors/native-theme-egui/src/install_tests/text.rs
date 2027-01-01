@@ -1,6 +1,7 @@
 //! The 0.8.3 spec's E15: the caret's width, the font hinting and the lines under text an input
-//! method is composing.
+//! method is composing; and how a glyph's coverage becomes its alpha.
 
+use egui::epaint::FontColorTransferFunction;
 use egui::{FontDefinitions, FontFamily, Stroke, TextStyle};
 use native_theme::{
     Color, DecorationKind, FontHinting, FontStyle, Preset, ResolvedTheme, TextDecoration, Theme,
@@ -66,13 +67,13 @@ fn the_caret_is_the_themes_width() -> Res<()> {
     };
     let breeze = themes(Preset::KdeBreeze, |_| {});
     assert_eq!(breeze[0].caret.width, Some(1.0), "the premise");
-    let adwaita = themes(Preset::Adwaita, |_| {});
-    assert_eq!(adwaita[0].caret.width, None, "the premise");
+    let ios = themes(Preset::Ios13, |_| {});
+    assert_eq!(ios[0].caret.width, None, "the premise");
     for scheme in SCHEMES {
         let own = scheme.default_style().visuals.text_cursor.stroke.width;
         assert_ne!(own, 1.0, "the premise: egui's own is another");
         assert_eq!(width(&atlas(&breeze, None)?, scheme), 1.0);
-        assert_eq!(width(&atlas(&adwaita, None)?, scheme), own);
+        assert_eq!(width(&atlas(&ios, None)?, scheme), own);
         for bad in [0.0, -1.0, f32::NAN, f32::INFINITY] {
             let atlas = atlas(
                 &themes(Preset::KdeBreeze, |r| r.caret.width = Some(bad)),
@@ -117,6 +118,43 @@ fn hinting_none_turns_eguis_hinting_off() -> Res<()> {
                     assert_eq!(
                         style.visuals.text_options.font_hinting, on,
                         "{hinting:?}, active window {active}"
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Every style takes the curve the theme states: adwaita's and kde-breeze's straight one;
+/// windows-11's under its black text in light and its white text in dark (`style::coverage`'s
+/// literals); egui's own under material-3, which states none.
+#[test]
+fn the_texts_curve_is_the_themes() -> Res<()> {
+    use FontColorTransferFunction::Gamma;
+    for (preset, want) in [
+        (Preset::Adwaita, Some([1.0, 1.0])),
+        (Preset::KdeBreeze, Some([1.0, 1.0])),
+        (Preset::Windows11, Some([1.077_75, 0.588_15])),
+        (Preset::Material3, None),
+    ] {
+        let atlas = atlas(&themes(preset, |_| {}), None)?;
+        for (n, scheme) in SCHEMES.into_iter().enumerate() {
+            let own = scheme.default_style().visuals.text_options;
+            for active in [true, false] {
+                let styles = atlas.scheme_in(scheme, active);
+                let cells = styles.cells.iter().flatten();
+                for style in cells.chain([&styles.base]) {
+                    let got = style.visuals.text_options.color_transfer_function;
+                    let right = match want {
+                        Some(exponents) => {
+                            matches!(got, Gamma(g) if (g - exponents[n]).abs() < 1e-3)
+                        }
+                        None => got == own.color_transfer_function,
+                    };
+                    assert!(
+                        right,
+                        "{preset:?} {scheme:?}, active window {active}: {got:?}"
                     );
                 }
             }
@@ -259,10 +297,10 @@ fn composed_text_of_another_kind() -> Res<()> {
     ] {
         let atlas = match kind {
             None => {
-                let adwaita = themes(Preset::Adwaita, |_| {});
-                let stated = adwaita[0].typography.composition_underline;
+                let silent = themes(Preset::Material3, |_| {});
+                let stated = silent[0].typography.composition_underline;
                 assert_eq!(stated, None, "the premise");
-                atlas(&adwaita, None)?
+                atlas(&silent, None)?
             }
             Some(kind) => {
                 let line = TextDecoration {

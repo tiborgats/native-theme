@@ -370,6 +370,8 @@ pub struct TextRendering {
     pub subpixel_order: Option<SubpixelOrder>,
     /// Font smoothing (macOS `AppleFontSmoothing`).
     pub smoothing: Option<bool>, // macOS AppleFontSmoothing
+    /// How a glyph's coverage becomes its alpha.
+    pub coverage: Option<TextCoverage>,
 }
 
 impl TextRendering {
@@ -380,12 +382,14 @@ impl TextRendering {
         hinting: Option<FontHinting>,
         subpixel_order: Option<SubpixelOrder>,
         smoothing: Option<bool>,
+        coverage: Option<TextCoverage>,
     ) -> Self {
         Self {
             antialiasing,
             hinting,
             subpixel_order,
             smoothing,
+            coverage,
         }
     }
 }
@@ -474,6 +478,35 @@ pub enum SubpixelOrder {
     Vrgb,
     /// Blue, green, red, vertically.
     Vbgr,
+}
+
+/// How the share of a pixel a glyph covers (its coverage) becomes the alpha
+/// the text's colour is laid with, which decides how heavy the text looks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum TextCoverage {
+    /// The coverage is the alpha.
+    Linear,
+    /// DirectWrite's correction: the coverage raised by the enhanced contrast,
+    /// then corrected by the gamma, both by how light the text's colour is.
+    /// The levels are whole numbers in the units of DirectWrite's own
+    /// settings.
+    DirectWrite {
+        /// The gamma, in thousandths: 1800 is a gamma of 1.8.
+        gamma_level: u16,
+        /// The enhanced contrast, in hundredths: 100 is a contrast of 1. It is
+        /// the one DirectWrite uses for the antialiasing the text is drawn
+        /// with ([`TextRendering::antialiasing`] where stated): its greyscale
+        /// enhanced contrast for greyscale text, its enhanced contrast for
+        /// subpixel text.
+        contrast_level: u16,
+    },
 }
 
 #[cfg(test)]
@@ -692,16 +725,80 @@ mod tests {
     #[test]
     fn text_rendering_constructor_and_default() {
         let d = TextRendering::default();
-        assert_eq!(d, TextRendering::new(None, None, None, None));
+        assert_eq!(d, TextRendering::new(None, None, None, None, None));
         let r = TextRendering::new(
             Some(Antialiasing::Subpixel),
             Some(FontHinting::Slight),
             Some(SubpixelOrder::Rgb),
             None,
+            Some(TextCoverage::Linear),
         );
         assert_eq!(r.antialiasing, Some(Antialiasing::Subpixel));
         assert_eq!(r.hinting, Some(FontHinting::Slight));
         assert_eq!(r.subpixel_order, Some(SubpixelOrder::Rgb));
         assert_eq!(r.smoothing, None);
+        assert_eq!(r.coverage, Some(TextCoverage::Linear));
+    }
+
+    /// GNOME and KDE lay a glyph's coverage as it is (gnome-rows.md GN-90; kde-more.md K1285,
+    /// K1286); WinUI corrects it as DirectWrite does for greyscale text (windows-rows.md W-42).
+    /// The other presets state nothing.
+    #[test]
+    fn the_coverage_is_stated_where_it_was_measured() {
+        let winui = TextCoverage::DirectWrite {
+            gamma_level: 1800,
+            contrast_level: 100,
+        };
+        for preset in Preset::ALL {
+            let want = match preset {
+                Preset::Adwaita | Preset::KdeBreeze => Some(TextCoverage::Linear),
+                Preset::Windows11 => Some(winui),
+                _ => None,
+            };
+            for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+                let rendering = Theme::preset(*preset).resolve(&ctx).typography.rendering;
+                assert_eq!(rendering.coverage, want, "{preset:?}");
+            }
+        }
+    }
+
+    /// WinUI draws its text greyscale though ClearType is on (windows-rows.md W-42, W-31), so
+    /// windows-11 states it and nothing else of the rendering but the coverage. Without the
+    /// statement a toolkit keeps its own mode, which is LCD colours where the system asks for them.
+    #[test]
+    fn windows_text_is_greyscale() {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let rendering = Theme::preset(Preset::Windows11)
+                .resolve(&ctx)
+                .typography
+                .rendering;
+            assert_eq!(
+                rendering,
+                TextRendering::new(
+                    Some(Antialiasing::Grayscale),
+                    None,
+                    None,
+                    None,
+                    rendering.coverage
+                )
+            );
+        }
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn a_coverage_serialises_by_its_name_and_levels() -> Result<(), serde_json::Error> {
+        assert_eq!(
+            serde_json::to_value(TextCoverage::Linear)?,
+            serde_json::json!("linear")
+        );
+        assert_eq!(
+            serde_json::to_value(TextCoverage::DirectWrite {
+                gamma_level: 1800,
+                contrast_level: 100,
+            })?,
+            serde_json::json!({ "direct_write": { "gamma_level": 1800, "contrast_level": 100 } })
+        );
+        Ok(())
     }
 }

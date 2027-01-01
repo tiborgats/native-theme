@@ -3,7 +3,7 @@
 use native_theme_egui::convert::u8_from_f32_saturating;
 use native_theme_egui::egui::{self, accesskit};
 use native_theme_egui::native_theme::{
-    Direction, ResolvedTheme as NtResolvedTheme, StyleQuery, WidgetState,
+    Direction, PartStyle, ResolvedTheme as NtResolvedTheme, StyleQuery, WidgetState,
 };
 use native_theme_egui::{
     NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtlas, disabled_label, padding_of,
@@ -12,9 +12,10 @@ use native_theme_egui::{
 
 use crate::expander::Padding;
 use crate::parts::Parts;
-use crate::{keys, look, motion, reads, text};
+use crate::{drawn_box, keys, look, motion, reads, text};
 
 pub(crate) mod boxes;
+mod lines;
 
 /// One control of joined segments, one of them selected (`segmented_control`).
 ///
@@ -32,8 +33,9 @@ pub(crate) mod boxes;
 ///   two on top, so its line is whole.
 /// * They are as high as the highest, and where `segmented_control.segment_at_least_square`
 ///   says so at least as wide as high.
-/// * `segmented_control.track` is painted round them where it states a fill or a line; there
-///   are no dividers.
+/// * `segmented_control.track` is painted round them where it states a fill or a line.
+/// * Where the theme states a `segmented_control.separator_width` above 0, a line that wide lies
+///   in the middle of the space between two, over those at rest and under the others.
 ///
 /// **Tier C: one frame.** Elsewhere it composes a horizontal row of `egui::Button`s inside a
 /// single `egui::Frame` in the `Role::SegmentedControl` scope:
@@ -45,8 +47,10 @@ pub(crate) mod boxes;
 /// * Wherever no segment covers the frame's inside (each `separator_width` gap
 ///   between two segments of a row, and, wrapped, the gaps between and beside
 ///   rows), the control paints a line in `segmented_control.separator(NONE).fill`,
-///   else in the border's colour: the one thing it paints itself. Where the theme
-///   states `segmented_control.segment_gap`, there is no such line.
+///   else in the border's colour: the one thing it paints itself, but for the two
+///   lines below. Where the theme states the separator's height
+///   (`min_size`) or a fill of it beside a selected, hovered or pressed segment,
+///   the gaps show the track and each line is drawn in its own.
 /// * A segment paints no stroke and, at rest, no fill, so a translucent track
 ///   fill shows once; hovered and pressed it lays `segmented_control.segment(HOVER)`'s
 ///   fill over the track where a rule for `HOVER` states it, and selected the
@@ -60,6 +64,14 @@ pub(crate) mod boxes;
 ///
 /// **Either way**
 ///
+/// * the line between two segments is asked once, `segmented_control.separator` with the
+///   selected, hovered and pressed flags either has, so a rule for one hides it on both sides of
+///   that segment; and where `segmented_control.indicator` states a fill and a height for a
+///   segment's state, a line of its size lies along the segment's bottom, over its fill. Both
+///   change at once with the state;
+/// * a segment's fill, line and corners are drawn `segmented_control.segment`'s margin from the
+///   place it takes, outside it where the margin is below zero, the chosen one's then over its
+///   neighbours'; the place and the label stay;
 /// * where the theme's `context.direction` is `Rtl` the first segment lies on the right, and Tab
 ///   still goes from the first to the last;
 /// * the row is a `RadioGroup` for AccessKit and each segment a `RadioButton` and a focus stop,
@@ -178,7 +190,51 @@ struct DisabledLook {
     selected_label: Option<egui::Color32>,
 }
 
+/// The parts of a disabled control in one frame the theme gives a colour of their own, other
+/// than the enabled one ([`crate::fade::own_disabled`]): each is drawn in it as stated, and the
+/// fade dims the others alone.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct OwnDisabled {
+    track: bool,
+    line: bool,
+    separator: bool,
+    segment: bool,
+    selected: bool,
+    label: bool,
+    selected_label: bool,
+}
+
 impl DisabledLook {
+    /// Which of the colours this look holds are the theme `r`'s own for a disabled part.
+    fn own(&self, r: &NtResolvedTheme) -> OwnDisabled {
+        let sc = &r.segmented_control;
+        let off = WidgetState::DISABLED;
+        let chosen = off | WidgetState::SELECTED;
+        let fill = |part: PartStyle| {
+            reads::fill(
+                &part,
+                "segmented_control.segment(NONE).fill",
+                &mut Vec::new(),
+            )
+        };
+        let own = |held: Option<egui::Color32>,
+                   state: WidgetState,
+                   color: &dyn Fn(WidgetState) -> Option<egui::Color32>| {
+            held.is_some() && crate::fade::own_disabled(state, color).is_some()
+        };
+        let segment = |q| fill(sc.segment(q));
+        let label = |q| text_color_of(&sc.label(q));
+        OwnDisabled {
+            track: own(self.track, off, &|q| fill(sc.track(q))),
+            line: own(self.line, off, &|q| reads::stroke_color_of(&sc.track(q))),
+            separator: own(self.separator, off, &|q| fill(sc.separator(q))),
+            segment: own(self.segment, off, &segment),
+            selected: own(self.selected, chosen, &segment),
+            label: own(self.label, off, &label),
+            selected_label: own(self.selected_label, chosen, &label),
+        }
+    }
+
     fn noted(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) -> Self {
         let sc = &r.segmented_control;
         let off = WidgetState::DISABLED;
@@ -367,7 +423,7 @@ impl egui::Widget for SegmentedControl<'_> {
                         let faded = disabled.and_then(|(ground, before)| {
                             let alpha = ui.visuals().disabled_alpha();
                             ui.set_opacity(before);
-                            (alpha < 1.0).then_some(boxes::Faded { ground, alpha })
+                            (alpha < 1.0).then_some(crate::fade::Faded::over(ground, alpha))
                         });
                         return boxes::show(
                             ui,
@@ -402,10 +458,16 @@ impl egui::Widget for SegmentedControl<'_> {
                         let disabled = look.disabled.lettered(ui, r, outline.group);
                         disabled.lay(&mut outline, ui.visuals_mut());
                     }
+                    // the group's own fill, and the fade of what is drawn over it ([`lines`])
+                    let group = outline.group;
+                    let mut faded = None;
                     if let Some((ground, before)) = disabled {
                         let alpha = ui.visuals().disabled_alpha();
                         if alpha < 1.0 {
-                            fade_as_one(&mut outline, ui.visuals_mut(), ground, alpha);
+                            let own = look.disabled.own(r);
+                            fade_as_one(&mut outline, ui.visuals_mut(), (ground, alpha), own);
+                            let on_ground = crate::fade::Faded::over(ground, alpha);
+                            faded = Some(on_ground.on((group, own.track)));
                         }
                         ui.set_opacity(before);
                     }
@@ -434,7 +496,7 @@ impl egui::Widget for SegmentedControl<'_> {
                         let framed = outline
                             .frame()
                             .show(ui, |ui| row(ui, selected, segments, Some(joined)));
-                        let (changed, rects) = framed.inner;
+                        let (changed, rects, states) = framed.inner;
                         // The lines lie where no segment covers the row inside the track's padding.
                         let edge = framed.response.rect.shrink(f32::from(outline.inset()));
                         let p = outline.padding;
@@ -448,8 +510,20 @@ impl egui::Widget for SegmentedControl<'_> {
                                 edge.bottom() - f32::from(p.bottom),
                             ),
                         );
-                        if look.divided {
-                            outline.paint_lines(ui.painter(), inside, &rects);
+                        let segments: Vec<_> = rects.iter().copied().zip(states).collect();
+                        let shown = |color| match faded {
+                            Some(faded) => faded.shown((color, false)),
+                            None => color,
+                        };
+                        let painter = ui.painter();
+                        if look.divided && lines::stated(r) {
+                            painter.extend(lines::between(painter, r, &segments, shown));
+                        } else if look.divided {
+                            outline.paint_lines(painter, inside, &rects);
+                        }
+                        for (i, (rect, state)) in segments.into_iter().enumerate() {
+                            let segment = (rect, state, boxes::position(i, count));
+                            painter.extend(lines::below(painter, r, segment, shown));
                         }
                         // egui's way with a guess that layout proves wrong, as its `Grid` does it:
                         // run the pass again where it is shown (`egui/src/grid.rs:466-468`,
@@ -473,8 +547,11 @@ impl egui::Widget for SegmentedControl<'_> {
                 (shown.inner, width)
             })
         } else {
-            ui.horizontal(|ui| row(ui, selected, segments, None))
-                .map_changed(true)
+            ui.horizontal(|ui| {
+                let (changed, rects, _) = row(ui, selected, segments, None);
+                (changed, rects)
+            })
+            .map_changed(true)
         }
     }
 }
@@ -599,7 +676,16 @@ impl Outline {
             sw: true,
             se: true,
         });
+        let pixels_per_point = painter.pixels_per_point();
         for line in uncovered(inside, rects) {
+            // a line between two segments is as wide wherever it stands; at a whole scale it is,
+            // its two edges rounding alike
+            let line = if pixels_per_point.fract() > 0.0 && line.width() < line.height() {
+                let whole = native_theme_egui::pixels::whole_rect(line, pixels_per_point);
+                egui::Rect::from_x_y_ranges(whole.x_range(), line.y_range())
+            } else {
+                line
+            };
             painter.rect_filled(line, on_corners(line, inside, inner), self.lines);
         }
     }
@@ -774,26 +860,41 @@ fn keep_resting_margin(v: &mut egui::Visuals) {
 /// on and faded over `ground` -- the group fill and the outline over `ground`, as the iced
 /// connector lays them and `docs/platform-facts.md` §2.25 composites them, the lines and each
 /// segment's fill, where it has one, over the group, each label over its segment -- so a part
-/// keeps its colour on the part under it and the whole fades. A disabled segment is in its
+/// keeps its colour on the part under it and the whole fades. A part of `own` is drawn as
+/// stated, and what lies on it fades over it. A disabled segment is in its
 /// `inactive` state, as egui hovers no disabled widget (`egui/src/context.rs:1496-1500`).
-fn fade_as_one(outline: &mut Outline, v: &mut egui::Visuals, ground: egui::Color32, alpha: f32) {
-    let fade = |colour: egui::Color32| crate::fade::faded(ground, colour, alpha);
+fn fade_as_one(
+    outline: &mut Outline,
+    v: &mut egui::Visuals,
+    (ground, alpha): (egui::Color32, f32),
+    own: OwnDisabled,
+) {
     let group = ground.blend(outline.group);
-    outline.stroke.color = fade(ground.blend(outline.stroke.color));
-    outline.lines = fade(group.blend(outline.lines));
-    outline.group = fade(group);
+    // the colour the parts on the group fade over, and the parts on a segment
+    let base = if own.track { group } else { ground };
+    let over = |base, fill: (egui::Color32, bool), own: bool, colour: &mut egui::Color32| {
+        if !own {
+            *colour = crate::fade::over(base, fill, *colour, alpha);
+        }
+    };
+    over(ground, (ground, false), own.line, &mut outline.stroke.color);
+    over(base, (group, false), own.separator, &mut outline.lines);
+    over(ground, (ground, false), own.track, &mut outline.group);
     // egui letters both in the override where there is one
     let letters = v.override_text_color.take();
     let idle = &mut v.widgets.inactive;
+    idle.fg_stroke.color = letters.unwrap_or(idle.fg_stroke.color);
+    v.selection.stroke.color = letters.unwrap_or(v.selection.stroke.color);
     let segment = group.blend(idle.weak_bg_fill);
     if idle.weak_bg_fill != egui::Color32::TRANSPARENT {
-        idle.weak_bg_fill = fade(segment);
+        over(base, (group, false), own.segment, &mut idle.weak_bg_fill);
     }
-    idle.fg_stroke.color = fade(segment.blend(letters.unwrap_or(idle.fg_stroke.color)));
+    let on = (segment, own.segment);
+    over(base, on, own.label, &mut idle.fg_stroke.color);
     let selected = group.blend(v.selection.bg_fill);
-    v.selection.bg_fill = fade(selected);
-    let label = letters.unwrap_or(v.selection.stroke.color);
-    v.selection.stroke.color = fade(selected.blend(label));
+    over(base, (group, false), own.selected, &mut v.selection.bg_fill);
+    let on = (selected, own.selected);
+    over(base, on, own.selected_label, &mut v.selection.stroke.color);
 }
 
 /// The corners of `rect`, a part of `inside`, that lie on `inside`'s own corners, rounded to
@@ -954,15 +1055,17 @@ fn mirrored(
 
 /// The segments, laid in `ui`, which is the radio group, as it lays a row; joined inside the
 /// outline where one is given, each segment rounding the corners it shares with it. Returns
-/// whether a click moved the selection, and where each segment lies.
+/// whether a click moved the selection, where each segment lies, and the state each joined one is
+/// drawn in.
 fn row(
     ui: &mut egui::Ui,
     selected: &mut usize,
     segments: Vec<egui::WidgetText>,
     joined: Option<Joined<'_>>,
-) -> (bool, Vec<egui::Rect>) {
+) -> (bool, Vec<egui::Rect>, Vec<WidgetState>) {
     let mut changed = false;
     let mut rects = Vec::new();
+    let mut states = Vec::new();
     ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
         node.set_role(accesskit::Role::RadioGroup);
     });
@@ -973,6 +1076,8 @@ fn row(
         } else {
             segments.into_iter().map(|label| (label, None)).collect()
         };
+    // the chosen segment just laid whose box reaches over the next one, and the place under it
+    let mut reaching: Option<(egui::layers::ShapeIdx, egui::Rect)> = None;
     for (i, (label, place)) in segments.into_iter().enumerate() {
         let mut cell = place.map(|place| {
             let layout = egui::Layout::centered_and_justified(egui::Direction::TopDown);
@@ -1011,7 +1116,9 @@ fn row(
                 if i == *selected {
                     state |= WidgetState::SELECTED;
                 }
+                states.push(state);
                 let atlas = ThemeAtlas::from_ctx(ui.ctx());
+                let mut look = None;
                 if let Some(r) = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx())) {
                     let part = |state: WidgetState| r.segmented_control.segment(state);
                     let fill = |state: WidgetState| {
@@ -1027,7 +1134,11 @@ fn row(
                     let parts = (&part(WidgetState::NONE), &part(state));
                     let ((fill, _), _) = motion::shown(ui.ctx(), (id, None), r, parts, state, fill);
                     button = button.fill(fill);
+                    look = Some(part(state));
                 }
+                let chosen = look.as_ref().filter(|_| i == *selected);
+                let own = chosen.and_then(|look| drawn_box::under(ui, look));
+                let first = text::next_shape(ui);
                 let words = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
                 let words = words.map(|r| r.segmented_control.label(state));
                 let response = text::settled(ui, words.as_ref(), |ui| {
@@ -1037,6 +1148,13 @@ fn row(
                     keys::focus_at_press(&response, r);
                 }
                 ui.visuals_mut().widgets = kept;
+                if let Some(look) = &look {
+                    let place = response.rect;
+                    let below = reaching.take().filter(|(_, rect)| rect.intersects(place));
+                    let below = below.map(|(below, _)| below);
+                    drawn_box::lay(ui, (first, below), place, look);
+                    reaching = own.map(|own| (own, drawn_box::of(look, place)));
+                }
                 response
             })
         } else {
@@ -1051,5 +1169,5 @@ fn row(
         }
         rects.push(response.rect);
     }
-    (changed, rects)
+    (changed, rects, states)
 }

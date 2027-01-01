@@ -323,7 +323,7 @@ fn themed(
                 Kind::Link => ui.add(egui::Link::new(words)),
                 Kind::InText => ui.add(in_text(words)),
             });
-            if let Some(r) = r.filter(|_| faded.is_some() && matches!(kind, Kind::InText)) {
+            if let Some(r) = r.filter(|_| faded.is_some()) {
                 let own = fade::own_disabled_label(WidgetState::DISABLED, |q| r.link.label(q));
                 fade::settle(ui, first, faded, [own.map(fade::own)]);
             }

@@ -351,12 +351,15 @@ fn stock_frame(ui: &egui::Ui, id: egui::Id) -> egui::Frame {
         .stroke(line)
 }
 
-/// The lines of a field lined on some sides only, in the state `field` is in.
+/// The lines of a field lined on some sides only, in the state `field` is in: in every state
+/// where its resting lines are such, else in the focused one where that one's are.
 fn edges(ui: &egui::Ui, field: &egui::Response, r: &ResolvedTheme) {
-    let rest = r.input.field(WidgetState::NONE);
-    let by_side =
-        stroke_width_of(&rest).is_none() && edge_strokes_of(&rest).iter().any(Option::is_some);
-    if !by_side {
+    let by_side = |state: WidgetState| {
+        let part = r.input.field(state);
+        stroke_width_of(&part).is_none() && edge_strokes_of(&part).iter().any(Option::is_some)
+    };
+    let focused = field.enabled() && field.has_focus();
+    if !by_side(WidgetState::NONE) && !(focused && by_side(WidgetState::FOCUSED)) {
         return;
     }
     let state = if !field.enabled() {

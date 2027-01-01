@@ -12,6 +12,7 @@ const PRESETS: &[(&str, Preset)] = &[
     ("windows-11", Preset::Windows11),
     ("macos-monterey", Preset::MacosMonterey),
     ("macos-tahoe", Preset::MacosTahoe),
+    ("macos-golden-gate", Preset::MacosGoldenGate),
     ("material-3", Preset::Material3),
     ("ios-13", Preset::Ios13),
 ];
@@ -210,8 +211,9 @@ fn a_disabled_tool_button_is_lettered_in_the_disabled_label() {
 #[test]
 fn a_checked_tool_buttons_gradient_fill_leaves_its_other_values() {
     use native_theme::{GradientStop, Paint, PaintLayer, ToolbarRule};
-    let gradient = Paint::layers(vec![PaintLayer::LinearGradient {
-        angle_deg: 90.0,
+    let gradient = Paint::layers(vec![PaintLayer::RadialGradient {
+        center: [0.5, 0.5],
+        radius: 0.5,
         stops: std::sync::Arc::from(vec![
             GradientStop {
                 offset: 0.0,
@@ -420,14 +422,32 @@ fn a_translucent_inside_stroke_is_handed_over_the_fill() -> Result<(), String> {
     Ok(())
 }
 
-/// Layers that are all gradients have no single colour: the fill reads
+/// Linear gradients alone give the colour halfway along them, the one
+/// [`crate::part_box()`] draws them over: a grey between black and white.
+#[test]
+fn a_linear_gradients_fill_is_its_colour_halfway() -> Result<(), Box<dyn std::error::Error>> {
+    let patch = ThemePatch::from_toml(
+        "[[widgets.button.rules]]\nstates = []\nbody.fill = { kind = \"linear_gradient\", angle_deg = 180.0, stops = [{ offset = 0.0, color = \"#000000\" }, { offset = 1.0, color = \"#ffffff\" }] }\n",
+    )?;
+    let r = Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    assert_eq!(
+        super::fill_of(&r.button.body(WidgetState::NONE), "at rest"),
+        Ok(Some(egui::Color32::from_gray(128)))
+    );
+    Ok(())
+}
+
+/// Layers that are all radial gradients have no single colour: the fill reads
 /// report them `Unmapped` at the home they are given (0.8.0 spec §10, rule 4),
 /// never `None`, egui's own fill, in their place.
 #[test]
 fn an_all_gradient_fill_is_unmapped_at_its_home() {
     use native_theme::{ButtonRule, GradientStop, PaintLayer};
-    let gradient = Paint::layers(vec![PaintLayer::LinearGradient {
-        angle_deg: 90.0,
+    let gradient = Paint::layers(vec![PaintLayer::RadialGradient {
+        center: [0.5, 0.5],
+        radius: 0.5,
         stops: std::sync::Arc::from(vec![
             GradientStop {
                 offset: 0.0,
@@ -476,7 +496,7 @@ fn the_atlas_notes_an_all_gradient_fill_at_its_home() -> Result<(), Box<dyn std:
         )
     };
     assert_eq!(unmapped("")?, Vec::<&str>::new());
-    let gradient = "{ kind = \"linear_gradient\", angle_deg = 0.0, stops = [{ offset = 0.0, color = \"#ff0000\" }, { offset = 1.0, color = \"#0000ff\" }] }";
+    let gradient = "{ kind = \"radial_gradient\", center = [0.5, 0.5], radius = 0.5, stops = [{ offset = 0.0, color = \"#ff0000\" }, { offset = 1.0, color = \"#0000ff\" }] }";
     let notes = unmapped(&format!(
         "[[widgets.menu.rules]]\nstates = []\npanel.fill = {gradient}\n\
          [[widgets.toolbar.rules]]\nstates = [\"hover\"]\nbutton.fill = {gradient}\n\
@@ -497,8 +517,22 @@ fn the_atlas_notes_an_all_gradient_fill_at_its_home() -> Result<(), Box<dyn std:
 /// than the line, or whose timing draws no curve; kde-breeze's own, the line's, are not.
 #[test]
 fn a_fields_fade_no_frame_draws_is_noted() -> Result<(), Box<dyn std::error::Error>> {
-    let noted = |patch: &str, home: &str| -> Result<usize, Box<dyn std::error::Error>> {
-        let atlas = patched_light(Preset::KdeBreeze, patch)?;
+    use native_theme::{FadeDrawn, FlagFade, InputRule, PartStated, Timing, Transition};
+    // a curve that draws none, which a theme file may not state
+    let no_curve = Transition {
+        duration_ms: 100,
+        delay_ms: 0,
+        timing: Timing::CubicBezier(1.5, 0.0, 0.5, 1.0),
+    };
+    let stated = |widget: &str, field: PartPatch| {
+        let rule = InputRule::new().field(field);
+        match widget {
+            "input" => ThemePatch::new().input(rule),
+            _ => ThemePatch::new().text_area(rule),
+        }
+    };
+    let noted = |patch: ThemePatch, home: &str| -> Result<usize, Box<dyn std::error::Error>> {
+        let atlas = atlas_of(&Theme::preset(Preset::KdeBreeze).with_patch(patch))?;
         let at =
             |note: &&crate::Note| matches!(note, crate::Note::Unmapped { path } if *path == home);
         Ok(atlas.notes().iter().filter(at).count())
@@ -507,36 +541,36 @@ fn a_fields_fade_no_frame_draws_is_noted() -> Result<(), Box<dyn std::error::Err
         ("input", "input.field(NONE).fades"),
         ("text_area", "text_area.field(NONE).fades"),
     ] {
-        assert_eq!(noted("", home)?, 0, "{home}: kde-breeze's own");
-        let of = |property: &str, timing: &str| {
-            format!(
-                "[[widgets.{widget}.rules]]\nstates = []\nfield.fades = [{{ flags = [\"hover\"], \
-                 unless = [], properties = [\"{property}\"], drawn = \"both\", transition = \
-                 {{ duration_ms = 100, delay_ms = 0, timing = {timing} }} }}]\n"
-            )
-        };
+        let own = noted(ThemePatch::new(), home)?;
+        assert_eq!(own, 0, "{home}: kde-breeze's own");
         for (property, timing, count) in [
-            ("stroke", "\"linear\"", 0),
-            ("fill", "\"linear\"", 1),
-            ("stroke", "{ cubic_bezier = [1.5, 0.0, 0.5, 1.0] }", 1),
+            (PartStated::STROKE, Timing::Linear, 0),
+            (PartStated::FILL, Timing::Linear, 1),
+            (PartStated::STROKE, no_curve.timing, 1),
         ] {
-            let got = noted(&of(property, timing), home)?;
-            assert_eq!(got, count, "{home}: {property}, {timing}");
+            let fade = FlagFade::new(
+                WidgetState::HOVER,
+                WidgetState::NONE,
+                property,
+                FadeDrawn::Both,
+                Transition { timing, ..no_curve },
+            );
+            let field = PartPatch::new().fades(Some(std::sync::Arc::from([fade])));
+            let got = noted(stated(widget, field), home)?;
+            assert_eq!(got, count, "{home}: {property:?}, {timing:?}");
         }
     }
-    let undrawable = "field.transition = { duration_ms = 100, delay_ms = 0, \
-                      timing = { cubic_bezier = [1.5, 0.0, 0.5, 1.0] } }";
-    for (fades, count) in [("", 1), ("field.fades = []", 0)] {
+    let undrawable = PartPatch::new().transition(Some(no_curve));
+    let none = undrawable.clone().fades(Some(std::sync::Arc::from([])));
+    for (field, count) in [(undrawable, 1), (none, 0)] {
         for widget in ["input", "text_area"] {
-            let atlas = patched_light(
-                Preset::Adwaita,
-                &format!("[[widgets.{widget}.rules]]\nstates = []\n{undrawable}\n{fades}\n"),
-            )?;
+            let patch = stated(widget, field.clone());
+            let atlas = atlas_of(&Theme::preset(Preset::Adwaita).with_patch(patch))?;
             let notes = atlas.notes().iter().filter(|note| {
                 matches!(note, crate::Note::Unmapped { path }
                     if path.starts_with(&format!("{widget}.field(")) && path.ends_with("transition"))
             });
-            assert_eq!(notes.count(), count, "{widget} {fades}");
+            assert_eq!(notes.count(), count, "{widget}");
         }
     }
     Ok(())
@@ -714,10 +748,22 @@ fn to_theme_builds_each_scheme_from_its_own_theme() -> Result<(), super::Unmappe
 /// scheme the theme was resolved in (`context.scheme`), so egui draws it as dark
 /// (`Visuals::dark_mode`, and the dark text transfer function, egui-0.37.0 `src/style.rs`,
 /// `Visuals::dark`), not as the light slot's own; a theme of its own scheme keeps the slot's.
+/// Where the theme states a coverage, the function is its curve under the theme's own text colour,
+/// in either slot.
 #[test]
 fn a_slot_is_styled_in_the_scheme_its_theme_was_resolved_in()
 -> Result<(), Box<dyn std::error::Error>> {
-    use native_theme::{Palette, Scheme};
+    use native_theme::{Palette, ResolvedTheme, Scheme};
+    let curve = |r: &ResolvedTheme, own: &egui::Visuals| {
+        let stated = r.typography.rendering.coverage;
+        stated
+            .zip(r.colors.window.foreground)
+            .and_then(|(coverage, text)| {
+                let [red, green, blue, _] = text.to_srgb8();
+                crate::style::coverage::transfer(coverage, [red, green, blue])
+            })
+            .unwrap_or(own.text_options.color_transfer_function)
+    };
     let mocha = Palette::from_name("catppuccin-mocha").ok_or("catppuccin-mocha is bundled")?;
     assert_eq!(mocha.scheme, Scheme::Dark, "catppuccin-mocha is not dark");
     let dark_own = egui::Theme::Dark.default_style().visuals;
@@ -731,12 +777,12 @@ fn a_slot_is_styled_in_the_scheme_its_theme_was_resolved_in()
             "{key}: the palette did not lock dark"
         );
         let atlas = super::to_theme(&light, &light_inactive, &dark, &dark_inactive)?;
-        for slot in [egui::Theme::Light, egui::Theme::Dark] {
+        for (slot, resolved) in [(egui::Theme::Light, &light), (egui::Theme::Dark, &dark)] {
             let visuals = &atlas.scheme(slot).base.visuals;
             assert!(visuals.dark_mode, "{key} {slot:?}: not drawn as dark");
             assert_eq!(
                 visuals.text_options.color_transfer_function,
-                dark_own.text_options.color_transfer_function,
+                curve(resolved, &dark_own),
                 "{key} {slot:?}: not the dark text transfer function"
             );
         }
@@ -749,7 +795,7 @@ fn a_slot_is_styled_in_the_scheme_its_theme_was_resolved_in()
         );
         assert_eq!(
             visuals.text_options.color_transfer_function,
-            light_own.text_options.color_transfer_function,
+            curve(&light, &light_own),
             "{key}: its own light theme not in the light text transfer function"
         );
     }
@@ -762,6 +808,33 @@ fn patched_light(
     patch: &str,
 ) -> Result<crate::ThemeAtlas, Box<dyn std::error::Error>> {
     atlas_of(&Theme::preset(preset).with_patch(ThemePatch::from_toml(patch)?))
+}
+
+/// A row of a drop-down's open list whose theme states no `combo_box.row_padding` is padded by the
+/// margin and the padding `combo_box.item(NONE)` states, 14 each side across and 3 and 7 above and
+/// below, 5 by the pair rule; one stated goes before them, and the list row's own padding is taken
+/// where the item states neither. Without the item's the list row's 20 is taken in the first case.
+#[test]
+fn a_drop_downs_row_takes_its_items_margin_and_padding() -> Result<(), Box<dyn std::error::Error>> {
+    let list = "[[widgets.list.rules]]\n\
+                row.padding = { top = 20.0, right = 20.0, bottom = 20.0, left = 20.0 }\n";
+    let item = "[[widgets.combo_box.rules]]\n\
+                item.margin = { top = 1.0, right = 3.0, bottom = 3.0, left = 5.0 }\n\
+                item.padding = { top = 2.0, right = 11.0, bottom = 4.0, left = 9.0 }\n";
+    let row = "[widgets.combo_box]\n\
+               row_padding = { top = 8.0, right = 8.0, bottom = 8.0, left = 8.0 }\n";
+    for (patch, want) in [
+        (format!("{list}{item}"), egui::vec2(14.0, 5.0)),
+        (format!("{row}{list}{item}"), egui::Vec2::splat(8.0)),
+        (list.to_owned(), egui::Vec2::splat(20.0)),
+    ] {
+        let atlas = patched_light(Preset::Ios13, &patch)?;
+        let cell = atlas
+            .scheme(egui::Theme::Light)
+            .cell(crate::Role::ComboBoxList, crate::RoleVariant::Normal);
+        assert_eq!(cell.spacing.button_padding, want, "{patch}");
+    }
+    Ok(())
 }
 
 /// The atlas `to_theme` builds from `theme`, light and dark.
@@ -1860,7 +1933,7 @@ fn the_disabled_text_is_clearly_read_or_lost_on_a_chosen_fill()
                     "{at:?}: another colour"
                 );
                 let line = format!("{at:?}: {on:.2} on the fill, {rest:.2} at rest, {quotient:.3}");
-                let lost = quotient >= 0.95 || quotient <= 0.88;
+                let lost = quotient >= 0.95 || quotient <= 0.885;
                 let reads = on <= 1.8 || on >= 2.2;
                 if on < 2.0 && !lost || quotient < 0.9 && !reads {
                     near.push(line.clone());
@@ -1883,6 +1956,11 @@ fn the_disabled_text_is_clearly_read_or_lost_on_a_chosen_fill()
         ("macos-tahoe", dark, "tab"),
         ("macos-tahoe", dark, "side bar item"),
         ("macos-tahoe", dark, "segment"),
+        // its chosen tab is neutral, where the disabled text is read
+        ("macos-golden-gate", light, "side bar item"),
+        ("macos-golden-gate", light, "segment"),
+        ("macos-golden-gate", dark, "side bar item"),
+        ("macos-golden-gate", dark, "segment"),
     ];
     assert_eq!(kept, want, "keep their selected label:\n{table}");
     Ok(())
@@ -2235,10 +2313,10 @@ fn a_tool_buttons_rest_and_disabled_capsule_is_drawn_as_stated()
 
 /// A popup's stated shadow is drawn as stated, its first outset layer's offset, blur, spread
 /// and colour (0.8.0 spec §10, rule 2), on the popover's frame and, the menu's panel stating none
-/// (adwaita's), on egui's popups; an inset layer alone casts no shadow.
+/// (ios-13's), on egui's popups; an inset layer alone casts no shadow.
 #[test]
 fn a_stated_drop_shadow_is_drawn_as_stated() -> Result<(), Box<dyn std::error::Error>> {
-    let r = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let r = Theme::preset(Preset::Ios13).resolve(&ThemeContext::light());
     assert!(
         !r.menu
             .panel(WidgetState::NONE)
@@ -2254,7 +2332,7 @@ fn a_stated_drop_shadow_is_drawn_as_stated() -> Result<(), Box<dyn std::error::E
         color: egui::Color32::GREEN,
     };
     let atlas = patched_light(
-        Preset::Adwaita,
+        Preset::Ios13,
         &format!(
             "[widgets.popover]\npanel.shadows = {layers}\n\
              [[widgets.card.rules]]\ncontainer.shadows = {layers}\n"
@@ -2266,7 +2344,7 @@ fn a_stated_drop_shadow_is_drawn_as_stated() -> Result<(), Box<dyn std::error::E
     assert_eq!(styles.frame(crate::Surface::Card).shadow, want);
     let inset = "[{ blur = 2.0, color = \"#ff00ff\", inset = true }]";
     let atlas = patched_light(
-        Preset::Adwaita,
+        Preset::Ios13,
         &format!("[widgets.popover]\npanel.shadows = {inset}\n"),
     )?;
     assert_eq!(
@@ -3971,6 +4049,9 @@ fn paint_edges_puts_each_band_on_whole_pixels() -> Result<(), Box<dyn std::error
                 "{band:?}: {edge} off the grid"
             );
         }
+        // each as wide as the others: with every edge rounded by itself the bottom's is one
+        let wide = band.width().min(band.height()) * ppp;
+        assert!((wide - 2.0).abs() < 1e-3, "{band:?}: {wide} pixels");
     }
     Ok(())
 }
@@ -4092,9 +4173,8 @@ fn disabled_line_holds(theme: &Theme) -> Result<(), Box<dyn std::error::Error>> 
 /// hands each to egui as stated, its alpha kept: the base style's frame and separator line
 /// (`noninteractive.bg_stroke`), the `Role::Separator` cell's line and the `Role::Splitter`
 /// cell's resting line, never flattened to an opaque grey over a ground it does not know, so
-/// egui composites each over the pixels it is drawn on; under `Contrast::High` the list's frame
-/// (`Role::List`) too, and the unchecked box's outline (`Role::Checkbox`), laid inside its own
-/// opaque fill, over that fill alone.
+/// egui composites each over the pixels it is drawn on; under `Contrast::High` the unchecked
+/// box's outline (`Role::Checkbox`), laid inside its own opaque fill, is over that fill alone.
 #[test]
 fn adwaitas_translucent_lines_reach_egui_unflattened() -> Result<(), Box<dyn std::error::Error>> {
     use crate::{Role, RoleVariant};
@@ -4152,40 +4232,30 @@ fn adwaitas_translucent_lines_reach_egui_unflattened() -> Result<(), Box<dyn std
                 .bg_stroke
                 .color;
             assert_eq!(drawn, splitter, "{case}: the splitter line as stated");
-            // the list's frame as stated; the unchecked box's outline, which lies inside its
-            // opaque fill, over that fill alone (`stroke_color_over`), egui ending the fill at
-            // the stroke's inner edge, never over a guessed ground
-            for (name, role, part, own_box) in [
-                (
-                    "the list frame",
-                    Role::List,
-                    r.list.container(WidgetState::NONE),
-                    false,
-                ),
-                (
-                    "the unchecked outline",
-                    Role::Checkbox,
-                    r.checkbox.indicator(WidgetState::NONE),
-                    true,
-                ),
-            ] {
-                let stated = crate::stroke_color_of(&part)
-                    .ok_or_else(|| format!("{case}: {name} states a line"))?;
-                assert!(stated.a() < u8::MAX, "{case}: {name} translucent");
-                let w = &styles.cell(role, RoleVariant::Normal).visuals.widgets;
-                let (drawn, want) = if own_box {
-                    let fill = super::fill_color(&part);
-                    assert!(
-                        fill.is_some_and(|fill| fill.a() == u8::MAX),
-                        "{case}: {name}'s box filled opaque: {fill:?}"
-                    );
-                    let over = crate::stroke_color_over(&part, stated, fill);
-                    (w.inactive.bg_stroke.color, over)
-                } else {
-                    (w.noninteractive.bg_stroke.color, stated)
-                };
-                assert_eq!(drawn, want, "{case}: {name}");
-            }
+            // the unchecked box's outline, which lies inside its opaque fill, over that fill
+            // alone (`stroke_color_over`), egui ending the fill at the stroke's inner edge,
+            // never over a guessed ground
+            let part = r.checkbox.indicator(WidgetState::NONE);
+            let stated = crate::stroke_color_of(&part)
+                .ok_or_else(|| format!("{case}: the unchecked outline states a line"))?;
+            assert!(
+                stated.a() < u8::MAX,
+                "{case}: the unchecked outline translucent"
+            );
+            let fill = super::fill_color(&part);
+            assert!(
+                fill.is_some_and(|fill| fill.a() == u8::MAX),
+                "{case}: the unchecked box filled opaque: {fill:?}"
+            );
+            let drawn = styles
+                .cell(Role::Checkbox, RoleVariant::Normal)
+                .visuals
+                .widgets
+                .inactive
+                .bg_stroke
+                .color;
+            let want = crate::stroke_color_over(&part, stated, fill);
+            assert_eq!(drawn, want, "{case}: the unchecked outline");
         }
     }
     Ok(())

@@ -1,21 +1,35 @@
-//! The caret of a text field in an input's scope while keys come, as the theme states it for a
-//! field of one line (`input.caret_typing`) and for a text area (`text_area.caret_typing`).
-//! egui starts its caret's blink again at a change of the text or the selection alone.
+//! The caret of a text field while keys come, as the theme states it for a field of one line
+//! (`input.caret_typing`) and for a text area (`text_area.caret_typing`) in an input's scope, and
+//! the one clock of the focused field's blink, which the install plugin draws by too
+//! ([`crate::caret::end_pass`]). egui starts its caret's blink again at a change of the text or
+//! the selection alone.
 
 use egui::layers::ShapeIdx;
 use egui::text::CCursorRange;
 use egui::{Id, Shape, Ui};
 use native_theme::{CaretTyping, ResolvedTheme};
 
+use crate::caret::CaretBlink;
+use crate::plugin::is_modifier;
+
+/// The times a caret's blink counts from, in egui's seconds (`InputState::time`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct BlinkTimes {
+    /// When the blink last started, shown: its phase and its fades count from here. Ahead of now
+    /// where a key started it, the caret shown until then ([`CaretBlink::after_key`]).
+    pub(crate) started: f64,
+    /// What last kept it going: its time-out counts from here.
+    pub(crate) kept: f64,
+}
+
 /// The clock of the focused field's caret, kept from one pass to the next.
 #[derive(Clone, Copy, Debug)]
-struct Clock {
+pub(crate) struct Clock {
     field: Id,
     /// The pass it was last read in: a field not laid, or not focused, in the next one starts a
     /// clock of its own.
     pass: u64,
-    /// When the blink last started, shown, in egui's seconds.
-    started: f64,
+    times: BlinkTimes,
     /// The selection after the last pass.
     range: Option<CCursorRange>,
     /// The modifiers held in the last pass.
@@ -25,7 +39,8 @@ struct Clock {
 /// What happened to the focused field in a pass.
 #[derive(Clone, Copy, Debug, Default)]
 struct Happened {
-    /// A key's press, a repeat a press too.
+    /// A key's press, a repeat a press too; a modifier's alone is none, and leaves the blink as it
+    /// is (kde-more.md K955).
     pressed: bool,
     /// A key's release, a modifier's among them.
     released: bool,
@@ -34,60 +49,88 @@ struct Happened {
     changed: bool,
     /// The pointer held on the field.
     pointer: bool,
+    /// An arrow key's press.
+    arrow: bool,
+    /// A press of the pointer on the field, in this pass alone, let go in it or not.
+    click: bool,
+    /// A change of the selection.
+    moved: bool,
 }
 
-impl Clock {
-    /// When the blink started for a caret that answers the keys as `typing` says, after `what`
-    /// happened at `now`; `on` and `cycle` the shown half and both halves. `None` is egui's own
-    /// caret.
-    fn started(
+impl BlinkTimes {
+    /// The times of a caret that answers the keys as `typing` says, after `what` happened at
+    /// `now`, of the blink `blink`. `None` is egui's own caret.
+    ///
+    /// Under [`CaretTyping::Unaffected`] a letter leaves the phase and the time-out as they are,
+    /// and starts the blink again once the time-out has ended it, as a press of the pointer does.
+    /// An arrow starts it again whenever it comes, as every key does under
+    /// [`CaretTyping::RestartsAtPress`], and the caret is then shown until a whole cycle less a
+    /// fade after the key ([`CaretBlink::after_key`]). Under both a press of the pointer leaves the
+    /// phase and puts the time-out off; once that has ended the blink one starts it again where it
+    /// moves the caret, in a text area at the caret's own place too (gnome-rows.md GN-74, GN-86.5
+    /// to GN-86.7).
+    fn answered(
         self,
         typing: Option<CaretTyping>,
         what: Happened,
         now: f64,
-        on: f64,
-        cycle: f64,
-    ) -> f64 {
+        blink: &CaretBlink,
+    ) -> Self {
+        let again = Self {
+            started: now,
+            kept: now,
+        };
+        let by_key = Self {
+            started: blink.after_key(now),
+            kept: now,
+        };
+        let typed = what.pressed || what.changed;
+        let keyed = what.pressed || (what.changed && !what.pointer && !what.click);
+        let ended = blink.ended(now - self.kept);
         match typing {
-            Some(CaretTyping::SolidUntilRelease)
-                if what.pressed || what.released || what.changed =>
-            {
-                now
-            }
-            Some(CaretTyping::ShownAtPress) if what.pointer => now,
-            Some(CaretTyping::ShownAtPress) if what.pressed || what.changed => {
-                // shown until the blink's next turn, where it hides
-                let phase = (now - self.started).max(0.0).rem_euclid(cycle);
-                if phase < on {
-                    self.started
-                } else {
-                    now - phase + cycle - on
+            Some(CaretTyping::Unaffected) if what.arrow => by_key,
+            Some(CaretTyping::Unaffected) if keyed && ended => again,
+            Some(CaretTyping::RestartsAtPress) if keyed => by_key,
+            Some(CaretTyping::Unaffected | CaretTyping::RestartsAtPress) if what.click => {
+                let area = typing == Some(CaretTyping::RestartsAtPress);
+                match ended {
+                    false => Self { kept: now, ..self },
+                    true if what.moved || area => again,
+                    true => self,
                 }
             }
-            Some(CaretTyping::SolidUntilRelease | CaretTyping::ShownAtPress) => self.started,
-            _ if what.changed => now,
-            _ => self.started,
+            Some(CaretTyping::SolidUntilRelease) if typed || what.released => again,
+            Some(CaretTyping::ShownAtPress) if what.pointer => again,
+            // shown until the blink's next turn, where it hides
+            Some(CaretTyping::ShownAtPress) if typed => Self {
+                started: blink.shown_by(now, self.started),
+                kept: now,
+            },
+            Some(
+                CaretTyping::SolidUntilRelease
+                | CaretTyping::ShownAtPress
+                | CaretTyping::Unaffected
+                | CaretTyping::RestartsAtPress,
+            ) => self,
+            _ if what.changed => again,
+            _ => self,
         }
     }
 }
 
-/// The `Context` data key of the [`Clock`] of the viewport in hand.
-fn clock_key(ctx: &egui::Context) -> Id {
-    Id::unique(("native-theme-egui/caret typing", ctx.viewport_id()))
+/// The `Context` data key of the [`Clock`] of `viewport`, which the install plugin drops with the
+/// viewport's other entries once egui has closed it.
+pub(crate) fn clock_key_of(viewport: egui::ViewportId) -> Id {
+    Id::unique(("native-theme-egui/caret clock", viewport))
 }
 
-/// The clock of `field` as `pass`, or the pass before it, left it.
-fn clock(ctx: &egui::Context, field: Id, pass: u64) -> Option<Clock> {
-    let key = clock_key(ctx);
+/// The blink's times an input's scope kept for the caret of `field` in this pass; `None` for a
+/// field in no scope whose theme states how typing acts on its caret.
+pub(crate) fn kept_now(ctx: &egui::Context, field: Id) -> Option<BlinkTimes> {
+    let (key, pass) = (clock_key_of(ctx.viewport_id()), ctx.cumulative_pass_nr());
     ctx.data(|d| d.get_temp::<Clock>(key))
-        .filter(|last| last.field == field && last.pass.saturating_add(1) >= pass)
-}
-
-/// When the blink of `field`'s caret last started, shown, in egui's seconds (`InputState::time`),
-/// as `pass` (`Context::cumulative_pass_nr`) or the pass before it left it; `None` for a field
-/// whose caret the theme states no typing for, or that had not the focus there.
-pub(crate) fn blink_started(ctx: &egui::Context, field: Id, pass: u64) -> Option<f64> {
-    clock(ctx, field, pass).map(|clock| clock.started)
+        .filter(|clock| clock.field == field && clock.pass == pass)
+        .map(|clock| clock.times)
 }
 
 /// The caret of the field focused in an input's scope, from before the scope's contents are added
@@ -117,32 +160,31 @@ impl TypedCaret {
     }
 
     /// Takes the caret of `field`, the focused field the scope's contents added, away where its
-    /// blink has it hidden, `area` whether it is a text area.
+    /// blink has it hidden, `area` whether it is a text area. Where the theme states a fade or a
+    /// time-out of the blink the clock alone is kept: the install plugin draws the caret by it at
+    /// the pass's end ([`crate::caret::end_pass`]).
     pub(crate) fn finish(self, ui: &Ui, field: Id, area: bool) {
         let ctx = ui.ctx();
         // egui shows no caret in a window without the system's focus
         if !ctx.input(|i| i.focused) {
             return;
         }
-        let cursor = ui.visuals().text_cursor;
-        let (on, off) = (
-            f64::from(cursor.on_duration),
-            f64::from(cursor.off_duration),
-        );
-        let cycle = on + off;
-        if !cycle.is_finite() || cycle <= 0.0 {
+        let [line, text_area] = self.typing;
+        let typing = if area { text_area } else { line };
+        if let Some(blink) = CaretBlink::installed(ctx) {
+            keep_clock(ctx, field, typing, &blink);
             return;
         }
-        let [line, text_area] = self.typing;
-        keep_clock(ctx, field, if area { text_area } else { line }, (on, cycle));
-        let Some(started) = blink_started(ctx, field, ctx.cumulative_pass_nr()) else {
+        let cursor = ui.visuals().text_cursor;
+        let Some(blink) = CaretBlink::of_times(&cursor) else {
             return;
         };
-        let phase = (ctx.input(|i| i.time) - started).max(0.0).rem_euclid(cycle);
-        let shown = phase < on;
-        let wake = if shown { on - phase } else { cycle - phase };
-        ctx.request_repaint_after_secs(wake as f32);
-        if shown {
+        let times = keep_clock(ctx, field, typing, &blink);
+        let (opacity, next) = blink.at(ctx.input(|i| i.time), times);
+        if let Some(next) = next {
+            ctx.request_repaint_after_secs(next as f32);
+        }
+        if opacity > 0.0 {
             return;
         }
         let drawn = cursor.stroke.color.gamma_multiply(ui.opacity());
@@ -167,32 +209,71 @@ impl TypedCaret {
     }
 }
 
-/// Carries the clock of `field`'s caret over this pass, in which it answers the keys as `typing`
-/// says, `on` and `cycle` its blink's shown half and both halves.
-fn keep_clock(
+/// Carries the clock of the focused `field`'s caret over this pass, in which it answers the keys
+/// as `typing` says, and gives the times `blink` counts from.
+pub(crate) fn keep_clock(
     ctx: &egui::Context,
     field: Id,
     typing: Option<CaretTyping>,
-    (on, cycle): (f64, f64),
-) {
-    let pass = ctx.cumulative_pass_nr();
+    blink: &CaretBlink,
+) -> BlinkTimes {
+    let (key, pass) = (clock_key_of(ctx.viewport_id()), ctx.cumulative_pass_nr());
     let range = egui::TextEdit::load_state(ctx, field).and_then(|s| s.cursor.char_range());
     let rect = ctx.viewport(|v| v.this_pass.widgets.get(field).map(|w| w.interact_rect));
-    let (now, modifiers, pressed, released, pointer) = ctx.input(|i| {
+    let (now, modifiers, pressed, released, pointer, deleted, arrow, click) = ctx.input(|i| {
         let key = |down: bool| {
-            i.events
-                .iter()
-                .any(|event| matches!(event, egui::Event::Key { pressed, .. } if *pressed == down))
+            i.events.iter().any(|event| {
+                matches!(event, egui::Event::Key { key, pressed, .. }
+                    if *pressed == down && !(down && is_modifier(*key)))
+            })
         };
         let held = i.pointer.any_down()
             && i.pointer
                 .press_origin()
                 .zip(rect)
                 .is_some_and(|(at, rect)| rect.contains(at));
-        (i.time, i.modifiers, key(true), key(false), held)
+        // a deletion after the cursor leaves it where it was
+        let deleted = i.key_pressed(egui::Key::Delete);
+        let arrow = [
+            egui::Key::ArrowLeft,
+            egui::Key::ArrowRight,
+            egui::Key::ArrowUp,
+            egui::Key::ArrowDown,
+        ]
+        .into_iter()
+        .any(|arrow| {
+            i.events.iter().any(
+                |event| matches!(event, egui::Event::Key { key, pressed: true, .. } if *key == arrow),
+            )
+        });
+        let click = i.events.iter().any(|event| {
+            matches!(event, egui::Event::PointerButton { pos, pressed: true, .. }
+                if rect.is_some_and(|rect| rect.contains(*pos)))
+        });
+        (
+            i.time,
+            i.modifiers,
+            key(true),
+            key(false),
+            held,
+            deleted,
+            arrow,
+            click,
+        )
     });
-    let started = clock(ctx, field, pass).map_or(now, |last| {
+    let last = ctx
+        .data(|d| d.get_temp::<Clock>(key))
+        .filter(|last| last.field == field && last.pass.saturating_add(1) >= pass);
+    let new = BlinkTimes {
+        started: now,
+        kept: now,
+    };
+    let ends = |range: CCursorRange| (range.primary.index, range.secondary.index);
+    let times = last.map_or(new, |last| {
         let was = last.modifiers;
+        // by its two ends: a click leaves the rest of egui's range (the column a next arrow up or
+        // down keeps to) otherwise in the pass after it
+        let moved = last.range.map(ends) != range.map(ends);
         let what = Happened {
             pressed,
             released: released
@@ -200,18 +281,21 @@ fn keep_clock(
                 || (was.ctrl && !modifiers.ctrl)
                 || (was.shift && !modifiers.shift)
                 || (was.mac_cmd && !modifiers.mac_cmd),
-            changed: last.range != range || pointer,
+            changed: moved || pointer || deleted,
             pointer,
+            arrow,
+            click,
+            moved,
         };
-        last.started(typing, what, now, on, cycle)
+        last.times.answered(typing, what, now, blink)
     });
     let clock = Clock {
         field,
         pass,
-        started,
+        times,
         range,
         modifiers,
     };
-    let key = clock_key(ctx);
     ctx.data_mut(|d| d.insert_temp(key, clock));
+    times
 }

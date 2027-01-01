@@ -475,7 +475,7 @@ fn a_disabled_title_or_item_does_not_look_enabled() -> TestResult {
                     alpha = own.unwrap_or(alpha);
                 }
                 let macos = match preset {
-                    Preset::MacosTahoe => true,
+                    Preset::MacosTahoe | Preset::MacosGoldenGate => true,
                     // its light chosen segment is white
                     Preset::MacosMonterey => {
                         scheme == egui::Theme::Dark || name != "chosen segment"

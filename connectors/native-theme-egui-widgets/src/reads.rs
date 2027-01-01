@@ -5,8 +5,8 @@
 //! ([`native_theme_egui`]), so the widgets draw a stated value as the connector hands it
 //! to egui: each gives a value where the theme states it, `None` where it does not, so the
 //! widget keeps egui's own there (spec §10, rule 0); a fill stated as none is transparent and a
-//! stroke stated as none is no outline (spec §10, rule 2); a fill stated as layers that are all
-//! gradients is egui's own too, and a [`Note::Unmapped`] at its home ([`fill`],
+//! stroke stated as none is no outline (spec §10, rule 2); a fill stated as layers without one
+//! colour, a radial gradient's, is egui's own too, and a [`Note::Unmapped`] at its home ([`fill`],
 //! [`crate::fills_unmapped`]; spec §10, rule 4). Kept here are only the reads the
 //! connector has no reader for: a state's value read where a rule for the state states it, the
 //! corners of a pill, and the colours no part's `stated` bits govern.
@@ -25,8 +25,8 @@ use native_theme_egui::native_theme::{
 };
 
 /// [`fill_of`] `part` at `home`: the fill where the theme states it, `None` where it does not,
-/// egui's own there (spec §10, rule 0); where it states the fill as layers that are all
-/// gradients, which egui cannot paint as one colour, `None` too, egui's own drawn there, and a
+/// egui's own there (spec §10, rule 0); where it states the fill as layers without one colour, a
+/// radial gradient's, which egui cannot paint, `None` too, egui's own drawn there, and a
 /// [`Note::Unmapped`] at `home` in `unmapped` (spec §10, rule 4).
 pub(crate) fn fill(
     part: &PartStyle,

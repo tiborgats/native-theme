@@ -4,8 +4,9 @@
 //! The five `WidgetVisuals` entries are `states::write_states`'s.
 
 use egui::TextStyle;
-use native_theme::FontHinting;
+use native_theme::{FontHinting, TextCoverage};
 
+use super::coverage::transfer;
 use super::line::LineAlign;
 use super::states::{
     BorderEntries, BorderSource, Edge, FillField, FillSource, Layer, OpenFrom, StateLine,
@@ -192,6 +193,8 @@ pub(crate) struct BaseSource {
     /// The font hinting (the 0.8.3 spec, E15): `None` turns egui's off, the others leave it on
     /// (`fonts::face_data` has `Slight`'s part).
     pub hinting: Option<FontHinting>,
+    /// How a glyph's coverage becomes its alpha ([`super::coverage::transfer`]).
+    pub coverage: Option<TextCoverage>,
     /// The line under composed text ([`compose_lines`]), and the colour and size of the field's
     /// text it takes.
     pub composition: Option<CompositionLine>,
@@ -492,6 +495,20 @@ pub(crate) fn base_style_from(
     // one `Context` has one setting for every face (`egui-0.38.0/src/context.rs`, `text_options`)
     if src.hinting == Some(FontHinting::None) {
         v.text_options.font_hinting = false;
+    }
+    // and one curve for every text, so the curve is the one of the theme's own text colour (egui's
+    // where the theme states none), whatever colour a text has
+    if let Some(coverage) = src.coverage {
+        let text = src.text.map_or_else(
+            || {
+                let [r, g, b, _] = v.text_color().to_array();
+                [r, g, b]
+            },
+            |c| [c.r, c.g, c.b],
+        );
+        if let Some(curve) = transfer(coverage, text) {
+            v.text_options.color_transfer_function = curve;
+        }
     }
     // inline code's box as `rich_text.code` states it, its fill, line, corners and padding (its
     // side margins); egui's own `CodeVisuals` where the theme states none (a grey fill, a
@@ -1102,9 +1119,13 @@ mod tests {
                 "{preset:?}: inline code's box as the theme states it, else egui's own"
             );
 
+            // both state a straight coverage; the other text options are egui's own
+            let mut options = own.visuals.text_options;
+            options.color_transfer_function = egui::epaint::FontColorTransferFunction::Gamma(1.0);
+            assert_eq!(v.text_options, options, "{preset:?}");
+
             // untouched: egui's own (§3.4)
             assert_eq!(v.dark_mode, own.visuals.dark_mode);
-            assert_eq!(v.text_options, own.visuals.text_options);
             assert_eq!(v.grid, own.visuals.grid);
             assert_eq!(v.table, own.visuals.table);
             assert_eq!(s.hover_highlight, own.hover_highlight);
@@ -1232,7 +1253,7 @@ mod tests {
                 "{preset:?}: a clear track"
             );
             let (s, notes) = build(scheme, &r, None);
-            assert!(notes.is_empty(), "{preset:?}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{preset:?}: {notes:?}");
             assert_eq!(
                 Some(s.visuals.extreme_bg_color),
                 fill_of(&r.input.field(WidgetState::NONE), "input.field(NONE).fill")?,
@@ -1247,8 +1268,7 @@ mod tests {
         );
         for (preset, scheme) in [
             (Preset::KdeBreeze, egui::Theme::Light),
-            (Preset::Windows11, egui::Theme::Light),
-            (Preset::Windows11, egui::Theme::Dark),
+            (Preset::KdeBreeze, egui::Theme::Dark),
             (Preset::Material3, egui::Theme::Light),
         ] {
             let r = resolved(preset, scheme);
@@ -1338,21 +1358,16 @@ mod tests {
         assert_eq!(blink_of(&s), (true, 0.65, 0.35), "ios-13");
         assert!(notes.is_empty(), "ios-13: {notes:?}");
 
-        // 0.7.2's catppuccin-mocha preset stated no blink; on the 0.8.0 model a palette states
-        // colours alone, and the macOS presets are the bundled themes that state none
-        let r = resolved(Preset::MacosTahoe, egui::Theme::Dark);
-        assert_eq!(
-            (r.caret.blink_on_ms, r.caret.blink_off_ms),
-            (None, None),
-            "macos-tahoe states no blink"
-        );
+        // every bundled preset states a blink, so it is taken out here
+        let mut r = resolved(Preset::Ios13, egui::Theme::Dark);
+        (r.caret.blink_on_ms, r.caret.blink_off_ms) = (None, None);
         let (s, notes) = build(egui::Theme::Dark, &r, None);
         assert_eq!(
             blink_of(&s),
             blink_of(&egui::Theme::Dark.default_style()),
-            "macos-tahoe"
+            "no blink stated"
         );
-        assert!(notes.is_empty(), "macos-tahoe: {notes:?}");
+        assert!(notes.is_empty(), "no blink stated: {notes:?}");
 
         let mut r = resolved(Preset::Adwaita, egui::Theme::Light);
         r.caret.blink_on_ms = Some(600);

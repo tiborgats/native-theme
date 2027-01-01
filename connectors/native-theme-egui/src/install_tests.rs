@@ -18,8 +18,14 @@ mod escape;
 mod focus_ring;
 mod frames;
 mod own_widgets;
+mod part_boxes;
+mod search_match;
+mod side_panel;
+mod splitter;
+mod splitter_grip;
 mod tabs;
 mod text;
+mod window_title;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -415,11 +421,12 @@ fn a_title_takes_the_menu_rows_look_only_where_the_theme_states_none() -> TestRe
     assert_ne!(own, red, "or nothing is shown");
     assert_eq!(bar.inactive.fg_stroke.color, own);
 
+    let mut lent = false;
     for &preset in Preset::ALL {
-        if preset == Preset::KdeBreeze {
+        let r = NtTheme::preset(preset).resolve(&ThemeContext::light());
+        if crate::mapping::build::states_title_look(&r) {
             continue;
         }
-        let r = NtTheme::preset(preset).resolve(&ThemeContext::light());
         let Some(fill) = crate::state_fill_of(&r.menu.item(WidgetState::HOVER), "hover")? else {
             continue;
         };
@@ -427,18 +434,20 @@ fn a_title_takes_the_menu_rows_look_only_where_the_theme_states_none() -> TestRe
         for e in [&bar.hovered, &bar.active, &bar.open] {
             assert_eq!(e.weak_bg_fill, fill, "{preset:?}");
         }
+        lent = true;
     }
+    assert!(lent, "a preset that states no look of a title");
     Ok(())
 }
 
 /// A theme that states the title's hover fill and no open fill draws a hovered and a pressed
 /// title in the hover fill and an open one in egui's own open fill, not in the hover fill
-/// (0.7.2's E3 copied it there) nor the menu rows': adwaita, which states no look of a title,
+/// (0.7.2's E3 copied it there) nor the menu rows': ios-13, which states no look of a title,
 /// with a rule for the hovered title's fill alone.
 #[test]
 fn an_unstated_open_title_fill_is_eguis_own() -> TestResult {
     let theme = patched(
-        Preset::Adwaita,
+        Preset::Ios13,
         "[[widgets.menu_bar.rules]]\nstates = [\"hover\"]\nitem.fill = \"#f0a014\"\n",
     )?;
     let atlas = theme_atlas(&theme)?;
@@ -933,12 +942,22 @@ fn in_window(
         .expect("the window shows its widget")
 }
 
-/// An installed atlas and a probe registered after it.
+/// An installed atlas and a probe registered after it, under reduced motion: a ring whose theme
+/// fades it in (adwaita) is whole in the first pass it is drawn in.
 fn ring_harness(
     preset: Preset,
 ) -> Result<(egui::Context, ThemeAtlas, LayerProbe), crate::Unmapped> {
     let ctx = bare_context();
-    let atlas = preset_atlas(preset)?;
+    let theme = NtTheme::preset(preset);
+    let still = |ctx: ThemeContext| {
+        theme.resolve(&ctx.with_motion(native_theme::MotionPreference::Reduced))
+    };
+    let atlas = crate::to_theme(
+        &still(ThemeContext::light()),
+        &still(ThemeContext::light().with_window_active(false)),
+        &still(ThemeContext::dark()),
+        &still(ThemeContext::dark().with_window_active(false)),
+    )?;
     atlas.install(&ctx);
     let probe = LayerProbe::default();
     ctx.add_plugin(probe.clone());
@@ -960,6 +979,30 @@ fn ring_after_tab(
     watch(&probe, &[first.layer_id]);
     let _ = pass_ui(&ctx, tab_press(), show);
     Ok(rings_on(&seen(&probe), first.layer_id, stroke))
+}
+
+/// The line spacing of `role`'s `cell` that is not the body's: the slider's is none, its number's
+/// line being a push button's, and a field's its own line less egui's row, where the theme
+/// states one.
+fn own_line_spacing(
+    ctx: &egui::Context,
+    t: &native_theme::ResolvedTheme,
+    role: Role,
+    cell: &egui::Style,
+) -> Option<f32> {
+    match role {
+        Role::Slider => Some(0.0),
+        Role::Input => {
+            let text = t.input.text(native_theme::WidgetState::NONE);
+            if !text.stated.contains(native_theme::TextStated::LINE_HEIGHT) {
+                return None;
+            }
+            let font = cell.text_styles.get(&egui::TextStyle::Body)?;
+            let row = ctx.fonts_mut(|f| f.row_height(font));
+            Some(crate::convert::clamp_length(text.line_height - row))
+        }
+        _ => None,
+    }
 }
 
 /// The first role whose `Normal` cell's active corner radius is not `not`, asserted to exist.
@@ -987,7 +1030,8 @@ fn role_with_radius_other_than(
 /// adwaita's text field has no line at rest (`input.field(NONE).stroke` none,
 /// `docs/platform-facts.md` §2.4), so the stroke its focused frame takes is 0 wide; the focus
 /// edge is the theme's inset ring (2 px at offset -2, §2.1.5), which the plugin paints round a
-/// field a click focuses.
+/// field of the input's scope a click focuses, as the field states it for every focus
+/// (gnome-rows.md GN-32) where the theme's other rings follow a key alone.
 #[test]
 fn a_clicked_borderless_text_field_shows_the_focus_ring() -> TestResult {
     let (ctx, atlas, probe) = ring_harness(Preset::Adwaita)?;
@@ -999,11 +1043,21 @@ fn a_clicked_borderless_text_field_shows_the_focus_ring() -> TestResult {
         Some(0.0),
         "adwaita's field has no rest line"
     );
-    let ring = atlas
-        .focus_ring(theme)
-        .ok_or("adwaita states a focus ring")?;
+    let rings = atlas
+        .scheme(theme)
+        .part_rings(Role::Input, RoleVariant::Normal);
+    let crate::plugin::PartRing::Own(Some(ring)) = rings.pointer else {
+        return Err("adwaita's field states a ring".into());
+    };
     let mut text = String::new();
-    let mut show = |ui: &mut egui::Ui| in_window(ui, |ui| ui.text_edit_singleline(&mut text));
+    let mut show = |ui: &mut egui::Ui| {
+        in_window(ui, |ui| {
+            ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
+                ui.text_edit_singleline(&mut text)
+            })
+            .inner
+        })
+    };
     let field = pass_ui(&ctx, egui::RawInput::default(), &mut show);
     let layer = field.layer_id;
     watch(&probe, &[layer]);
@@ -1325,10 +1379,10 @@ fn a_widget_focused_by_the_program_draws_no_ring_where_keyboard_only() -> TestRe
 
 /// The window made inactive and active again: under kde-breeze, which states `KeyboardOnly`,
 /// the focus it gives back to the button Tab focused follows no key (kde-more.md K949, K1010);
-/// under adwaita, which states no trigger, it keeps its answer (review AM's plugin S2).
+/// under ios-13, which shows its ring at every focus, it keeps its answer (review AM's plugin S2).
 #[test]
 fn a_window_made_active_again_resets_the_key_focus_only_where_keyboard_only() -> TestResult {
-    for (preset, kept) in [(Preset::KdeBreeze, false), (Preset::Adwaita, true)] {
+    for (preset, kept) in [(Preset::KdeBreeze, false), (Preset::Ios13, true)] {
         let (ctx, atlas, _probe) = ring_harness(preset)?;
         let trigger = atlas
             .resolved_for(ctx.theme())
@@ -1436,8 +1490,8 @@ fn a_press_then_a_key_in_one_pass_draws_no_ring() -> TestResult {
 }
 
 /// Over every preset whose slider's ring states no corners of its own: the ring round egui's own
-/// `Slider` in its scope has the base style's corners, and the one round the box of its number
-/// the box's, which the scope's style holds.
+/// `Slider` in its scope has the base style's corners, and so has the one round the box of its
+/// number, a push button's box, where the scope's style holds the rail's.
 #[test]
 fn the_ring_round_eguis_slider_keeps_the_base_styles_corners() -> TestResult {
     let mut ringed = Vec::new();
@@ -1454,7 +1508,7 @@ fn the_ring_round_eguis_slider_keeps_the_base_styles_corners() -> TestResult {
         };
         let corners = |style: &egui::Style| style.visuals.widgets.active.corner_radius;
         let base = corners(&scheme.base);
-        let number = corners(scheme.cell(Role::Slider, RoleVariant::Normal));
+        let rail = corners(scheme.cell(Role::Slider, RoleVariant::Normal));
         let mut value = 1.0;
         let mut show = |ui: &mut egui::Ui| {
             in_window(ui, |ui| {
@@ -1465,7 +1519,8 @@ fn the_ring_round_eguis_slider_keeps_the_base_styles_corners() -> TestResult {
             })
         };
         let first = pass_ui(&ctx, egui::RawInput::default(), &mut show);
-        for radius in [base, number] {
+        // the slider, then its number
+        for radius in [base; 2] {
             watch(&probe, &[first.layer_id]);
             let _ = pass_ui(&ctx, tab_press(), &mut show);
             let rings = rings_on(&seen(&probe), first.layer_id, ring.stroke);
@@ -1481,24 +1536,23 @@ fn the_ring_round_eguis_slider_keeps_the_base_styles_corners() -> TestResult {
                 grown(radius, ring.offset)
             };
             assert_eq!(shape.corner_radius, want, "{preset:?} {edge:?}");
-            if base != number {
+            if base != rail {
                 ringed.push(preset);
             }
         }
     }
-    for preset in [Preset::Adwaita, Preset::Material3] {
-        let count = ringed.iter().filter(|p| **p == preset).count();
-        assert_eq!(count, 2, "{preset:?}: the slider and its number");
-    }
+    let count = ringed.iter().filter(|p| **p == Preset::Material3).count();
+    assert_eq!(count, 2, "material-3: the slider and its number");
     Ok(())
 }
 
 /// T14 (b), second half, and the ring in nested scopes: the corners follow the innermost
 /// scope, `native_set_style` on a window body, `native_set_style` on the root and a following
-/// `reset_style`, and a registered shape. Each case is a fresh harness on `adwaita`.
+/// `reset_style`, and a registered shape. Each case is a fresh harness on `ios-13`, no part of
+/// which states a ring of its own.
 #[test]
 fn the_ring_takes_the_innermost_scope_s_radius() -> TestResult {
-    let picker = preset_atlas(Preset::Adwaita)?;
+    let picker = preset_atlas(Preset::Ios13)?;
     let theme = bare_context().theme();
     let base = picker
         .scheme(theme)
@@ -1512,12 +1566,12 @@ fn the_ring_takes_the_innermost_scope_s_radius() -> TestResult {
     assert_ne!(outer_radius, radius);
     let offset = picker
         .focus_ring(theme)
-        .ok_or("adwaita states a focus ring")?
+        .ok_or("ios-13 states a focus ring")?
         .offset;
     let corner = |rings: &[RectShape]| rings.first().map(|r| r.corner_radius);
 
     // Inside a scope.
-    let rings = ring_after_tab(Preset::Adwaita, &mut |ui| {
+    let rings = ring_after_tab(Preset::Ios13, &mut |ui| {
         in_window(ui, |ui| {
             ui.native_scope(role, RoleVariant::Normal, |ui| ui.button("b"))
                 .inner
@@ -1531,7 +1585,7 @@ fn the_ring_takes_the_innermost_scope_s_radius() -> TestResult {
     );
 
     // Nested: the inner scope wins.
-    let rings = ring_after_tab(Preset::Adwaita, &mut |ui| {
+    let rings = ring_after_tab(Preset::Ios13, &mut |ui| {
         in_window(ui, |ui| {
             ui.native_scope(outer, RoleVariant::Normal, |ui| {
                 ui.native_scope(role, RoleVariant::Normal, |ui| ui.button("b"))
@@ -1547,7 +1601,7 @@ fn the_ring_takes_the_innermost_scope_s_radius() -> TestResult {
     );
 
     // A window body that took the role with `native_set_style`.
-    let rings = ring_after_tab(Preset::Adwaita, &mut |ui| {
+    let rings = ring_after_tab(Preset::Ios13, &mut |ui| {
         in_window(ui, |ui| {
             ui.native_set_style(role, RoleVariant::Normal);
             ui.button("b")
@@ -1557,7 +1611,7 @@ fn the_ring_takes_the_innermost_scope_s_radius() -> TestResult {
 
     // The root `Ui`: its record never matches (`egui/src/ui.rs:171`), so the ring reads the
     // root's own style at the end of the pass.
-    let rings = ring_after_tab(Preset::Adwaita, &mut |ui| {
+    let rings = ring_after_tab(Preset::Ios13, &mut |ui| {
         ui.native_set_style(role, RoleVariant::Normal);
         ui.button("b")
     })?;
@@ -1566,7 +1620,7 @@ fn the_ring_takes_the_innermost_scope_s_radius() -> TestResult {
         Some(grown(radius, offset)),
         "a role left on the root"
     );
-    let rings = ring_after_tab(Preset::Adwaita, &mut |ui| {
+    let rings = ring_after_tab(Preset::Ios13, &mut |ui| {
         ui.native_set_style(role, RoleVariant::Normal);
         ui.reset_style();
         ui.button("b")
@@ -1585,7 +1639,7 @@ fn the_ring_takes_the_innermost_scope_s_radius() -> TestResult {
         sw: 3,
         se: 3,
     };
-    let rings = ring_after_tab(Preset::Adwaita, &mut |ui| {
+    let rings = ring_after_tab(Preset::Ios13, &mut |ui| {
         ui.native_scope(role, RoleVariant::Normal, |ui| {
             let response = ui.button("b");
             crate::register_focus_shape(ui.ctx(), response.id, custom_rect, custom_radius);
@@ -1600,7 +1654,7 @@ fn the_ring_takes_the_innermost_scope_s_radius() -> TestResult {
     assert_eq!(corner(&rings), Some(grown(custom_radius, offset)));
 
     // `Rect::NOTHING` is no ring.
-    let rings = ring_after_tab(Preset::Adwaita, &mut |ui| {
+    let rings = ring_after_tab(Preset::Ios13, &mut |ui| {
         let response = ui.button("b");
         let (nothing, radius) = (egui::Rect::NOTHING, egui::CornerRadius::ZERO);
         crate::register_focus_shape(ui.ctx(), response.id, nothing, radius);
@@ -1853,7 +1907,7 @@ mod t6_fonts {
         WidgetState,
     };
 
-    use super::{TestResult, pass, schemes};
+    use super::{TestResult, own_line_spacing, pass, schemes};
     use crate::convert::clamp_length;
     use egui::epaint::text::{Tag, VariationCoords};
 
@@ -2395,11 +2449,19 @@ mod t6_fonts {
                         t.typography.line_height_multiplier * size
                     };
                     let expected = clamp_length(want - row);
-                    for style in std::iter::once(&scheme.base).chain(scheme.cells.iter().flatten())
-                    {
+                    let cells = Role::all()
+                        .iter()
+                        .flat_map(|&role| RoleVariant::all().iter().map(move |&v| (role, v)));
+                    assert_eq!(
+                        scheme.base.spacing.extra_text_line_spacing, expected,
+                        "{preset:?} {theme:?} plan={with_plan}"
+                    );
+                    for (role, variant) in cells {
+                        let style = scheme.cell(role, variant);
+                        let expected = own_line_spacing(&ctx, t, role, style).unwrap_or(expected);
                         assert_eq!(
                             style.spacing.extra_text_line_spacing, expected,
-                            "{preset:?} {theme:?} plan={with_plan}"
+                            "{preset:?} {theme:?} {role:?} {variant:?} plan={with_plan}"
                         );
                     }
                     // Every `Role::Slider` cell, in every variant (spec §13 T5).
@@ -2585,6 +2647,28 @@ mod t6_fonts {
             atlas.font_family(&themes[0].typography.body),
             FontFamily::Proportional
         );
+        Ok(())
+    }
+
+    /// An expander's title in the body's face stays in it under a theme whose button label has a
+    /// face of its own, though the title is written in the same `TextStyle::Button` slot: without
+    /// its chain it was lettered in the button's.
+    #[test]
+    fn an_expander_title_in_the_bodys_face_is_not_drawn_in_the_buttons()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let patch = "[[widgets.button.rules]]\nstates = []\nlabel.family = \"Hack\"\n";
+        let themes = breeze_with(patch)?;
+        let (ctx, atlas) = installed(&themes, plan_with_hack(&themes[0])?)?;
+        let scheme = atlas.scheme(egui::Theme::Light);
+        let slot = |style: &egui::Style| style.text_styles.get(&TextStyle::Button).cloned();
+        let button = slot(&scheme.base).ok_or("a Button slot")?;
+        assert!(
+            draws_as_hack(&ctx, &button),
+            "the button's label: {button:?}"
+        );
+        let title = slot(scheme.cell(Role::Expander, RoleVariant::Normal)).ok_or("a title")?;
+        assert_eq!(title.family, FontFamily::Proportional);
+        assert!(!draws_as_hack(&ctx, &title), "the title: {title:?}");
         Ok(())
     }
 
@@ -3097,6 +3181,47 @@ mod t18_accessors {
         Ok(())
     }
 
+    /// T18 (b), the multi-line field's fill: `text_area.field`'s in the scope's state, not the
+    /// text field's the scope holds (adwaita's text view is a view in white, its entry a grey
+    /// over the window); a fill the application gave the scope stays.
+    #[test]
+    fn t18_b_text_area_frame_is_filled_as_the_text_area() -> TestResult {
+        let disabled = "[[widgets.text_area.rules]]\nstates = [\"disabled\"]\n\
+                        field.fill = \"#102030\"\n";
+        let theme = with_patches(Preset::Adwaita, &[disabled.into()])?;
+        let [t, ..] = schemes(&theme);
+        let field = |state| crate::fill_of(&t.text_area.field(state), "text_area.field.fill");
+        let (rest, off) = (field(WidgetState::NONE)?, field(WidgetState::DISABLED)?);
+        let input = crate::fill_of(&t.input.field(WidgetState::NONE), "input.field.fill")?;
+        assert!(rest != input && rest != off, "the premise");
+        let given = egui::Color32::from_rgb(1, 2, 3);
+        let ctx = egui::Context::default();
+        theme_atlas(&theme)?.install(&ctx);
+        ctx.set_theme(egui::Theme::Light);
+        for (variant, app, want) in [
+            (RoleVariant::Normal, None, rest),
+            (RoleVariant::Disabled, None, off),
+            (RoleVariant::Normal, Some(given), Some(given)),
+        ] {
+            let mut frame = None;
+            let _ = pass(&ctx, egui::RawInput::default(), |ui| {
+                ui.native_scope(Role::Input, variant, |ui| {
+                    if app.is_some() {
+                        ui.visuals_mut().text_edit_bg_color = app;
+                    }
+                    if variant == RoleVariant::Disabled {
+                        ui.disable();
+                    }
+                    let id = egui::Id::unique("t18b-fill");
+                    frame = Some(crate::text_area_frame(ui, id, &t).map(|(f, _)| f));
+                });
+            });
+            let frame = frame.ok_or("the pass ran")??;
+            assert_eq!(Some(frame.fill), want, "{variant:?}, {app:?}");
+        }
+        Ok(())
+    }
+
     /// T18 (b), the multi-line field's line: in a `Role::Input` scope, which lays text at the
     /// single-line field's line, `text_area_line` sets `extra_text_line_spacing` to
     /// `text_area.text(NONE).line_height` less epaint's row of the scope's Body font, floored at
@@ -3203,13 +3328,14 @@ mod t18_accessors {
             crate::convert::padding_with_line(sides, 1.5),
         ));
         assert_eq!((m.right, m.bottom), (cell.right, cell.bottom));
-        let own = egui::Margin::from(
-            styles
-                .cell(Role::Input, RoleVariant::Normal)
-                .spacing
-                .button_padding,
+        let own = styles
+            .cell(Role::Input, RoleVariant::Normal)
+            .spacing
+            .button_padding;
+        assert_eq!(
+            crate::accessors::in_field_height(crate::input_margin(&t)?, own.y),
+            egui::Margin::from(own)
         );
-        assert_eq!(crate::input_margin(&t)?, own);
         Ok(())
     }
 
@@ -3305,21 +3431,23 @@ mod t18_accessors {
     }
 
     /// T18 (e): the text accessors return their leaves, as `Proportional` `FontId`s, at the
-    /// text scale the theme was resolved for (`ThemeContext::with_text_scale`), which windows-11
-    /// applies linearly: the leaf at 1 times the factor; an inactive window's title colour is
-    /// read from the theme resolved for one.
+    /// text scale the theme was resolved for (`ThemeContext::with_text_scale`), which the theme
+    /// applies as its platform does; an inactive window's title colour is read from the theme
+    /// resolved for one.
     #[test]
     fn t18_e_the_text_accessors_return_their_leaves_scaled() -> TestResult {
         let theme = Theme::preset(Preset::Windows11);
         let base = theme.resolve(&ThemeContext::dark());
-        let ty = &base.typography;
-        let title = base.window.title(WindowState::default());
-        let header = base.list.header_label(WidgetState::NONE);
         for factor in [1.0_f32, 2.0] {
             let ctx = ThemeContext::dark().with_text_scale(factor);
             let t = theme.resolve(&ctx);
             let inactive = theme.resolve(&ctx.with_window_active(false));
-            let s = |size: f32| size * factor;
+            let ty = &t.typography;
+            let title = t.window.title(WindowState::default());
+            let header = t.list.header_label(WidgetState::NONE);
+            if factor > 1.0 {
+                assert!(ty.body.size_px > base.typography.body.size_px);
+            }
             let roles = [
                 (TextRole::Caption, ty.over_body(ty.caption.as_ref())),
                 (TextRole::SectionHeading, ty.over_body(ty.headline.as_ref())),
@@ -3329,19 +3457,19 @@ mod t18_accessors {
             for (role, entry) in roles {
                 assert_eq!(
                     crate::text_role_font(&t, role),
-                    FontId::proportional(s(entry.size_px)),
+                    FontId::proportional(entry.size_px),
                     "{role:?} at {factor}"
                 );
                 assert_eq!(
                     crate::text_role_line_height(&t, role),
-                    s(entry.line_height),
+                    entry.line_height,
                     "{role:?} at {factor}"
                 );
                 assert_eq!(crate::text_role_weight(&t, role), entry.weight, "{role:?}");
             }
             assert_eq!(
                 crate::window_title_bar_font(&t)?,
-                FontId::proportional(s(title.size_px))
+                FontId::proportional(title.size_px)
             );
             let title_color =
                 |r: &ResolvedTheme| to_color32(r.window.title(WindowState::default()).color);
@@ -3357,29 +3485,28 @@ mod t18_accessors {
             );
             assert_eq!(
                 crate::list_header_font(&t)?,
-                FontId::proportional(s(header.size_px))
+                FontId::proportional(header.size_px)
             );
             assert_eq!(
                 crate::dialog_button_order(&t).ok(),
                 base.dialog.button_order
             );
-            assert_eq!(crate::font_size(&t), s(ty.body.size_px));
-            assert_eq!(crate::mono_font_size(&t), s(ty.monospace.size_px));
+            assert_eq!(crate::font_size(&t), ty.body.size_px);
+            assert_eq!(crate::mono_font_size(&t), ty.monospace.size_px);
         }
         Ok(())
     }
 
     /// T18 (e): `tooltip_show_delay` is `timings.tooltip_show_ms` as a `Duration` and
     /// `list_header_height` is `list.header(NONE).min_size[1]`, each `None` where the theme
-    /// states none; the values as 0.7.2's presets state `tooltip.show_delay` and
-    /// `list.header_height`.
+    /// states none; the values as the presets state them.
     #[test]
     fn t18_e_the_delay_and_header_height_accessors_return_their_leaves() {
         for (preset, delay, header) in [
             (Preset::KdeBreeze, Some(700_u64), None),
             (Preset::Adwaita, Some(500), Some(30.0_f32)),
             (Preset::Material3, Some(0), Some(56.0)),
-            (Preset::MacosMonterey, None, Some(28.0)),
+            (Preset::MacosMonterey, Some(1500), Some(28.0)),
         ] {
             for t in schemes(&Theme::preset(preset)) {
                 let at = format!("{preset:?} {:?}", t.scheme());
@@ -3454,8 +3581,7 @@ mod t18_accessors {
     }
 
     /// T18 (f): the closure paints in `expander.arrow(NONE).color` in every state the header
-    /// can be in and hands the `Ui` back the `Arc<Style>` it held; with no stated colour
-    /// (macos-tahoe states none) it is egui's own arrow, in each state's own colour.
+    /// can be in and hands the `Ui` back the `Arc<Style>` it held.
     #[test]
     fn t18_f_expander_icon_paints_the_arrow_colour_and_restores_the_style() -> TestResult {
         let arrow = "[[widgets.expander.rules]]\narrow.color = \"#ff00ff\"\n";
@@ -3474,20 +3600,6 @@ mod t18_accessors {
             );
         }
 
-        let [t, ..] = schemes(&Theme::preset(Preset::MacosTahoe));
-        assert_eq!(
-            crate::expander_arrow(&t.expander, WidgetState::NONE),
-            None,
-            "macos-tahoe's arrow"
-        );
-        for (state, own, fills, restored) in expander_states(&crate::expander_icon(&t)) {
-            assert!(restored, "{state}: the style is untouched");
-            assert_eq!(
-                fills,
-                vec![own],
-                "{state}: egui's own arrow, in the state's colour"
-            );
-        }
         Ok(())
     }
 
@@ -3645,7 +3757,7 @@ mod t18_accessors {
     /// T18 (h), last clause: with the focused stroke colour a rule states equal to the cell's
     /// selection stroke colour, egui's own focused frame's, and a `1.0` stroke width — egui's
     /// selection-stroke width — the field paints exactly the shapes egui's own frame paints for
-    /// the same `TextEdit` given `.margin(input_margin(t))`.
+    /// the same `TextEdit` given `.margin(input_margin(t))`, raised as the cell raises its own.
     #[test]
     fn t18_h_with_egui_s_own_colours_the_frame_is_egui_s_frame() -> TestResult {
         let [rest, ..] = schemes(&Theme::preset(Preset::Adwaita));
@@ -3677,7 +3789,13 @@ mod t18_accessors {
         let theme = with_patches(Preset::Adwaita, &[width, focused])?;
         let [t, ..] = schemes(&theme);
         let atlas = theme_atlas(&theme)?;
-        let margin = crate::input_margin(&t)?;
+        let cell = atlas
+            .scheme(egui::Theme::Light)
+            .cell(Role::Input, RoleVariant::Normal);
+        let margin = crate::accessors::in_field_height(
+            crate::input_margin(&t)?,
+            cell.spacing.button_padding.y,
+        );
         let id = egui::Id::unique("t18h-equal");
         let with_frame = egui::Context::default();
         let with_margin = egui::Context::default();
@@ -4079,7 +4197,7 @@ mod t13_accessibility {
     use egui::{FontId, TextStyle};
     use native_theme::{MotionPreference, Preset, ResolvedTheme, Theme, ThemeContext, WidgetState};
 
-    use super::{TestResult, pass};
+    use super::{TestResult, own_line_spacing, pass};
     use crate::convert::clamp_length;
     use crate::fonts::{FontBytes, FontPlan};
     use crate::style_diff::{Change, Location, all_styles, atlas_diff, style_diff};
@@ -4308,7 +4426,9 @@ mod t13_accessibility {
     /// `Role::ComboBox` cells' `combo_height` and the `Role::ComboBoxList` cells'
     /// `interact_size.y`, which count a list's rows of Body text (`style::roles::list_row`), the
     /// width of the lines under composed text, which is the field's text's underline
-    /// (`style::base::compose_lines`), and nothing else — in the base styles, the 78 cells and the 11 surface frames (`atlas_diff`), none of
+    /// (`style::base::compose_lines`), a tooltip's greatest width, which adwaita states in digits
+    /// of its text, the caret's width, which adwaita counts from the line's height
+    /// (gnome-rows.md GN-34), and nothing else — in the base styles, the 78 cells and the 11 surface frames (`atlas_diff`), none of
     /// whose fields may move: scaling never turns into a zoom of every length.
     #[test]
     fn t13b_scaling_moves_only_text_sizes_and_what_follows_them() -> TestResult {
@@ -4341,10 +4461,12 @@ mod t13_accessibility {
                         && ((path.starts_with("text_styles[") && path.ends_with(".size"))
                             || path == "override_font_id.size"
                             || path == "animation_time"
+                            || path == "spacing.tooltip_width"
                             || path.starts_with("scroll_animation.")
                             || path == "spacing.scroll.kinetic.decay_time"
                             || path == "spacing.scroll.kinetic.rubber_band"
                             || path == "spacing.extra_text_line_spacing"
+                            || path == "visuals.text_cursor.stroke.width"
                             || (path.starts_with("visuals.ime_composition.")
                                 && path.ends_with("_underline_stroke.width"))
                             || (is_slider
@@ -4586,8 +4708,13 @@ mod t13_accessibility {
                         .into_iter()
                         .filter(|(loc, _)| scheme_of(loc) == scheme)
                     {
+                        let own = match loc {
+                            Location::Cell(_, role, _) => own_line_spacing(&ctx, t, role, &s),
+                            _ => None,
+                        };
                         assert_eq!(
-                            s.spacing.extra_text_line_spacing, expected,
+                            s.spacing.extra_text_line_spacing,
+                            own.unwrap_or(expected),
                             "{key} plan={with_plan} {loc:?}"
                         );
                     }
@@ -4959,8 +5086,8 @@ fn an_immediate_viewport_leaves_its_parent_the_parents_cap() -> TestResult {
 /// docs/archive/todo_closed.md, *Closed items from M7 close (2026-10-16): items carried to M8,
 /// M9a and the presets*, 'For M7's follow-up in M8: the egui plugin's per-viewport focus entry':
 /// the focus entry of an immediate viewport egui has closed is let go with it, as egui drops its
-/// own state of a closed viewport (`egui/src/context.rs:2756-2790`, `:2829-2835`); the root's
-/// stays.
+/// own state of a closed viewport (`egui/src/context.rs:2756-2790`, `:2829-2835`), and so is the
+/// clock of its text field's caret; the root's entry stays.
 #[test]
 fn a_closed_viewport_s_focus_entry_is_let_go() -> TestResult {
     use crate::NativeThemeUiExt as _;
@@ -4991,15 +5118,23 @@ fn a_closed_viewport_s_focus_entry_is_let_go() -> TestResult {
                     child,
                     egui::ViewportBuilder::default(),
                     |ui, _| {
-                        ui.native_scope(Role::Button, RoleVariant::Normal, |_| ());
+                        ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
+                            ui.text_edit_singleline(&mut String::from("words"))
+                                .request_focus();
+                        });
                     },
                 );
             }
         });
     };
     let entries = |ctx: &egui::Context| ctx.data(|d| d.count::<crate::plugin::FocusEntry>());
-    root(&ctx, true);
+    let clocks = |ctx: &egui::Context| ctx.data(|d| d.count::<crate::caret_typing::Clock>());
+    // the caret has a clock from the pass on that begins with the field focused
+    for _ in 0..3 {
+        root(&ctx, true);
+    }
     assert_eq!(entries(&ctx), 2, "the root's and the child's");
+    assert_eq!(clocks(&ctx), 1, "the child's");
     root(&ctx, false);
     root(&ctx, false);
     assert_eq!(
@@ -5008,6 +5143,7 @@ fn a_closed_viewport_s_focus_entry_is_let_go() -> TestResult {
         "egui closed the child"
     );
     assert_eq!(entries(&ctx), 1, "the root's");
+    assert_eq!(clocks(&ctx), 0);
     Ok(())
 }
 
@@ -5590,8 +5726,11 @@ fn field_insets(
 /// width (0 where it states no stroke), a side the theme states is w + that side's padding with
 /// `input_frame`; drawn plain, an axis with both sides stated is w + their mean, the pair rule
 /// (`convert::button_padding_outside`), so the two ways agree on every preset but windows-11,
-/// whose sides differ. On an unstated side the two ways
-/// agree, and the cell's `button_padding` component is the base style's. The bottom is
+/// whose sides differ. Where that padding leaves the text above the middle of the least height
+/// (`interact_size.y`), both ways have the half, in whole points, of what the text leaves of it
+/// above and below. Where the field's lines differ from side to side (macos-monterey's dark one),
+/// which the caller paints, `input_frame` adds each side its own. On an unstated side the two ways
+/// agree, and the cell's `button_padding` component is the base style's, or that half. The bottom is
 /// asserted through the height: the larger of `interact_size.y` and the top, the text's row
 /// and the expected bottom. Every expected value passes through egui's own rounding
 /// (`Frame::apply_stroke_and_expansion_without_layout_shift`, `Frame::total_margin`,
@@ -5640,24 +5779,35 @@ fn e6_a_resting_field_keeps_the_platform_padding_either_way() -> TestResult {
             let unstated = through_egui(egui::Margin::from(base));
             let one = |v: f32| through_egui(egui::Margin::from(v));
             let two = |v: egui::Vec2| through_egui(egui::Margin::from(v));
-            // the accessor way: each stated side its own
-            let accessor_want = [
-                left.map(|v| one(v).left),
-                right.map(|v| one(v).right),
-                top.map(|v| one(v).top),
-                bottom.map(|v| one(v).bottom),
-            ];
-            // the plain way: an axis with both sides stated takes their mean
+            let plain = field_insets(&atlas, t, scheme, false);
+            let framed = field_insets(&atlas, t, scheme, true);
             let x = pair(left, right);
             let y = pair(top, bottom);
+            // half of what the text leaves of the least height, and by how much it is more than
+            // the padding
+            let room = ((cell.spacing.interact_size.y - plain.row) / 2.0).floor();
+            let raise = y.map(|v| (room - v).floor().max(0.0)).unwrap_or_default();
+            // the accessor way: each stated side its own, with its own line where the lines
+            // differ from side to side
+            let own = if w.is_none() {
+                crate::edge_strokes_of(&field).map(|line| line.unwrap_or_default().width)
+            } else {
+                [0.0; 4]
+            };
+            let accessor_want = [
+                left.map(|v| one(v + own[3]).left),
+                right.map(|v| one(v + own[1]).right),
+                top.map(|v| one(v + own[0] + raise).top),
+                bottom.map(|v| one(v + own[2] + raise).bottom),
+            ];
+            // the plain way: an axis with both sides stated takes their mean
+            let y = y.map(|v| v.max(room));
             let plain_want = [
                 x.map(|v| two(egui::vec2(v, 0.0)).left),
                 x.map(|v| two(egui::vec2(v, 0.0)).right),
                 y.map(|v| two(egui::vec2(0.0, v)).top),
                 y.map(|v| two(egui::vec2(0.0, v)).bottom),
             ];
-            let plain = field_insets(&atlas, t, scheme, false);
-            let framed = field_insets(&atlas, t, scheme, true);
             let tag = format!("{preset:?} {scheme:?}");
             if left.is_some() != right.is_some() || top.is_some() != bottom.is_some() {
                 faults.push(format!(
@@ -5679,7 +5829,8 @@ fn e6_a_resting_field_keeps_the_platform_padding_either_way() -> TestResult {
                         ));
                     }
                 }
-                let want_bottom = want[3].unwrap_or(unstated.bottom);
+                let unstated_bottom = unstated.bottom.max(one(room).bottom);
+                let want_bottom = want[3].unwrap_or(unstated_bottom);
                 // the allocated rect at egui's GUI rounding (`egui-0.37.0/src/layout.rs`,
                 // `GuiRounding::round_ui`, `emath-0.37.0/src/gui_rounding.rs`)
                 let want_height = cell
@@ -5713,9 +5864,11 @@ fn e6_a_resting_field_keeps_the_platform_padding_either_way() -> TestResult {
                     cell.spacing.button_padding.x, base.x
                 ));
             }
-            if (top.is_none() || bottom.is_none()) && cell.spacing.button_padding.y != base.y {
+            if (top.is_none() || bottom.is_none())
+                && cell.spacing.button_padding.y != base.y.max(room)
+            {
                 faults.push(format!(
-                    "{tag}: the cell's button_padding.y {}, the base style's {}",
+                    "{tag}: the cell's button_padding.y {}, the base style's {}, the room {room}",
                     cell.spacing.button_padding.y, base.y
                 ));
             }
@@ -5739,7 +5892,10 @@ fn e6_a_resting_field_keeps_the_platform_padding_either_way() -> TestResult {
 /// (`Margin::from(f32)`, `epaint-0.37.0/src/margin.rs`): the half-point stroke width of
 /// macos-monterey's and macos-tahoe's input field beside their stated sides leaves the
 /// component on a half point, and windows-11's top and bottom, 6 / 7 with the stroke, leave
-/// their mean there.
+/// their mean there. Two cells differ from the accessor: where the theme's lines differ from side
+/// to side (macos-monterey's dark field) the accessor has each side's own and the cell none; and
+/// the cell's vertical padding is the larger where the theme's is less than half of what the text
+/// leaves of the least height, by which [`crate::input_frame`] raises the accessor's.
 #[test]
 fn the_field_accessors_take_the_input_cell_s_padding_where_none_is_stated() -> TestResult {
     use native_theme::WidgetState;
@@ -5751,48 +5907,48 @@ fn the_field_accessors_take_the_input_cell_s_padding_where_none_is_stated() -> T
                 faults.push(format!("{preset:?} {scheme:?}: no 0.8.0 theme"));
                 continue;
             };
-            let cell = egui::Margin::from(
-                atlas
-                    .scheme(scheme)
-                    .cell(Role::Input, RoleVariant::Normal)
-                    .spacing
-                    .button_padding,
-            );
+            let padding = atlas
+                .scheme(scheme)
+                .cell(Role::Input, RoleVariant::Normal)
+                .spacing
+                .button_padding;
+            let cell = egui::Margin::from(padding);
+            let field = t.input.field(WidgetState::NONE);
             let input = crate::input_margin(t)?;
+            let framed = crate::accessors::in_field_height(input, padding.y);
             let area = crate::text_area_margin(t)?;
+            // the mean of the two lines of an axis that the cell leaves out
+            let lines = |a: usize, b: usize| match crate::stroke_width_of(&field) {
+                Some(_) => 0.0,
+                None => {
+                    let sides = crate::edge_strokes_of(&field);
+                    f32::midpoint(
+                        sides[a].unwrap_or_default().width,
+                        sides[b].unwrap_or_default().width,
+                    )
+                }
+            };
             let stated = |v: Option<f32>| v.is_some_and(f32::is_finite);
             let [ip_top, ip_right, ip_bottom, ip_left] =
                 crate::padding_of(&t.input.field(WidgetState::NONE));
             let [ap_top, ap_right, ap_bottom, ap_left] =
                 crate::padding_of(&t.text_area.field(WidgetState::NONE));
             let tag = format!("{preset:?} {scheme:?}");
-            let sides = [
-                ("left", ip_left, ap_left, input.left, area.left, cell.left),
-                (
-                    "right",
-                    ip_right,
-                    ap_right,
-                    input.right,
-                    area.right,
-                    cell.right,
-                ),
-                ("top", ip_top, ap_top, input.top, area.top, cell.top),
-                (
-                    "bottom",
-                    ip_bottom,
-                    ap_bottom,
-                    input.bottom,
-                    area.bottom,
-                    cell.bottom,
-                ),
+            type Side = fn(&egui::Margin) -> i8;
+            let sides: [(&str, Option<f32>, Option<f32>, Side); 4] = [
+                ("left", ip_left, ap_left, |m: &egui::Margin| m.left),
+                ("right", ip_right, ap_right, |m: &egui::Margin| m.right),
+                ("top", ip_top, ap_top, |m: &egui::Margin| m.top),
+                ("bottom", ip_bottom, ap_bottom, |m: &egui::Margin| m.bottom),
             ];
-            for (label, own, area_own, got, area_got, want) in sides {
+            for (label, own, area_own, side) in sides {
+                let (got, want) = (side(&framed), side(&cell));
                 if !stated(own) && got != want {
                     faults.push(format!(
-                        "{tag}: input_margin's unstated {label} {got}, the cell's {want}"
+                        "{tag}: input_margin's unstated {label}, raised, {got}, the cell's {want}"
                     ));
                 }
-                let area_want = if stated(own) { got } else { want };
+                let (area_got, area_want) = (side(&area), side(&input));
                 if !stated(area_own) && area_got != area_want {
                     faults.push(format!(
                         "{tag}: text_area_margin's unstated {label} {area_got}, expected {area_want}"
@@ -5806,15 +5962,15 @@ fn the_field_accessors_take_the_input_cell_s_padding_where_none_is_stated() -> T
                     ip_right,
                     input.leftf(),
                     input.rightf(),
-                    cell.left,
+                    egui::Margin::from(padding.x + lines(3, 1)).left,
                 ),
                 (
                     "y",
                     ip_top,
                     ip_bottom,
-                    input.topf(),
-                    input.bottomf(),
-                    cell.top,
+                    framed.topf(),
+                    framed.bottomf(),
+                    egui::Margin::from(padding.y + lines(0, 2)).top,
                 ),
             ];
             for (axis, a, b, got_a, got_b, want) in pairs {
@@ -5854,8 +6010,16 @@ fn egui_s_own_button_padding_stands_where_the_theme_states_none() -> TestResult 
                 left.is_none() && right.is_none(),
                 top.is_none() && bottom.is_none(),
             );
-            assert_eq!(base.x == own.x, x_unstated, "{at}: x");
-            assert_eq!(base.y == own.y, y_unstated, "{at}: y");
+            // a stated side can give egui's own value too (macos-monterey's 8)
+            let body = t.button.body(WidgetState::NONE);
+            let line = crate::stroke_width_of(&body).unwrap_or_default();
+            let want = crate::convert::button_padding_outside(
+                own,
+                crate::convert::padding_with_line([top, right, bottom, left], line),
+            );
+            assert_eq!(base, want, "{at}");
+            assert!(!x_unstated || base.x == own.x, "{at}: x");
+            assert!(!y_unstated || base.y == own.y, "{at}: y");
             own_seen |= x_unstated && y_unstated;
             stated_seen |= !x_unstated && !y_unstated;
         }
@@ -6192,7 +6356,7 @@ fn a_parts_own_ring_is_read_at_the_focus_s_state() -> Result<(), Box<dyn std::er
 }
 
 /// FR4: the radio's scope reads the ring `radio.indicator` states of its own, at the state it is
-/// stated for: a rule for `FOCUS_VISIBLE` gives a keyboard focus that ring over adwaita, which
+/// stated for: a rule for `FOCUS_VISIBLE` gives a keyboard focus that ring over ios-13, which
 /// states none, and leaves a pointer's the scheme's; kde-breeze states both (N4), and neither is
 /// noted unmapped.
 #[test]
@@ -6223,7 +6387,7 @@ fn a_radios_own_ring_is_its_scope_s() -> Result<(), Box<dyn std::error::Error>> 
             .states(WidgetState::FOCUS_VISIBLE)
             .indicator(PartPatch::new().focus(magenta_ring(FocusKind::Ring, 2.0, 0.0))),
     );
-    let (ctx, atlas, _) = ring_harness_on(Preset::Adwaita, patch)?;
+    let (ctx, atlas, _) = ring_harness_on(Preset::Ios13, patch)?;
     let ruled = rings(&ctx, &atlas);
     assert_eq!(ruled.pointer, PartRing::Global, "stated for no pointer");
     assert!(
@@ -7256,7 +7420,7 @@ fn a_thin_line_is_qts_where_the_theme_states_the_raster_rule() -> TestResult {
     Ok(())
 }
 
-/// Where the theme states no `timings.long_press_clicks` (adwaita), egui's own limit stays: a
+/// Where the theme states no `timings.long_press_clicks` (material-3), egui's own limit stays: a
 /// mouse press held past it is no click; with `true` stated by a patch, it clicks.
 #[test]
 fn a_long_mouse_press_clicks_where_the_theme_states_it() -> TestResult {
@@ -7267,7 +7431,7 @@ fn a_long_mouse_press_clicks_where_the_theme_states_it() -> TestResult {
         } else {
             "[timings]\n"
         };
-        let theme = patched(Preset::Adwaita, toml)?;
+        let theme = patched(Preset::Material3, toml)?;
         theme_atlas(&theme)?.install(&ctx);
         let held = hold(
             &ctx,
@@ -7909,7 +8073,8 @@ fn a_framed_bar_with_a_stated_separator_gives_its_scope_the_separators_line() ->
 }
 
 /// Datums-decision §15: where a bar's frame draws its stated stroke (a line all round the
-/// toolbar, patched over adwaita), the panel shows no separator line
+/// toolbar, patched over ios-13, which states no separator of a tool bar), the panel shows no
+/// separator line
 /// (`native_separator_line` false) and the toolbar's scope keeps the base style's
 /// `noninteractive.bg_stroke`, so an application's `Separator` in the bar keeps its line and the
 /// one line segment drawn is that separator's, the bar's outline the frame's alone; kde-breeze's
@@ -7924,7 +8089,7 @@ fn a_bar_whose_frame_draws_its_stroke_draws_its_line_once() -> TestResult {
     }
     let line = egui::Color32::from_rgb(0xff, 0x00, 0xff);
     let theme = patched(
-        Preset::Adwaita,
+        Preset::Ios13,
         "[[widgets.toolbar.rules]]\nstates = []\nbar.stroke = { width = 1.0, color = \"#ff00ff\" }\n",
     )?;
     let bar = Surface::Panel(crate::PanelSide::Top);
@@ -8121,7 +8286,7 @@ fn a_tool_bar_with_its_own_fill_keeps_it_at_the_foot() -> TestResult {
 /// K239, K951: kde-breeze's tool bar draws no line of its own (K951) and states
 /// `toolbar.separator` (K239), so the toolbar scope's `noninteractive.bg_stroke` is that
 /// separator's, its fill and its width 1, and an application's `Separator` in the bar draws it,
-/// the panel showing no separator line; adwaita states no tool bar separator, and its scope's
+/// the panel showing no separator line; material-3 states no tool bar separator, and its scope's
 /// line stays the bar's.
 #[test]
 fn a_separator_in_a_kde_tool_bar_draws_the_tool_bar_separators_line() -> TestResult {
@@ -8146,17 +8311,17 @@ fn a_separator_in_a_kde_tool_bar_draws_the_tool_bar_separators_line() -> TestRes
         );
         assert!(!scheme.separator_line(bar), "{theme:?}: no panel line");
     }
-    let r = NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let r = NtTheme::preset(Preset::Material3).resolve(&ThemeContext::light());
     assert!(
         crate::fill_color(&r.toolbar.separator(S::NONE)).is_none(),
-        "adwaita states no tool bar separator"
+        "material-3 states no tool bar separator"
     );
     assert!(
         !crate::mapping::build::separator_takes(
             &r.toolbar.bar(S::NONE),
             &r.toolbar.separator(S::NONE)
         ),
-        "adwaita's scope keeps the bar's line"
+        "material-3's scope keeps the bar's line"
     );
     Ok(())
 }

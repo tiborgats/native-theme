@@ -224,6 +224,45 @@ fn turning_back_half_way_returns_in_half_the_time() {
     assert_close(got, [0.0, 0.0, 0.125, 0.03125]);
 }
 
+/// Turned back by another motion, a fade goes on from the look it shows, over the whole of that
+/// motion. Without the rule it would jump to the look the other curve has at its place, from 7/8
+/// to 1/2 here, and be back in half the time.
+#[test]
+fn turning_back_by_another_motion_starts_from_the_look_shown() {
+    let ctx = context();
+    let there = motion(100, 0, CUBIC_OUT);
+    let back = motion(200, 0, Timing::Linear);
+    let got = [
+        (0.0, 0.0, there),
+        (1.0, 1.0, there),
+        (51.0, 0.0, back),
+        (151.0, 0.0, back),
+        (152.0, 1.0, there),
+        (202.0, 1.0, there),
+        (252.0, 1.0, there),
+    ]
+    .map(|(ms, target, motion)| {
+        at(&ctx, 100.0 + ms, |ctx| {
+            fade(ctx, Id::unique("other"), target, motion)
+        })
+        .0
+    });
+    // 7/8 x 99/200 is left where it turns again
+    let left = 0.875 * 0.495;
+    assert_close(
+        got,
+        [
+            0.0,
+            0.0,
+            0.875,
+            0.4375,
+            left,
+            left + 0.875 * (1.0 - left),
+            1.0,
+        ],
+    );
+}
+
 #[test]
 fn a_change_to_a_third_look_starts_from_the_look_shown() {
     let linear = motion(100, 0, Timing::Linear);

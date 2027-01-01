@@ -166,6 +166,7 @@ enum Val {
     Offset([i8; 2]),
     Handle(egui::style::HandleShape),
     Easing(egui::emath::easing::Easing),
+    Transfer(egui::epaint::FontColorTransferFunction),
 }
 
 fn widget_entry<'a>(
@@ -252,6 +253,9 @@ fn read_style(style: &Style, path: &str) -> Option<Val> {
         ["visuals", "text_cursor", "stroke", "color"] => Val::Color(v.text_cursor.stroke.color),
         ["visuals", "text_cursor", "stroke", "width"] => Val::F32(v.text_cursor.stroke.width),
         ["visuals", "text_options", "font_hinting"] => Val::Bool(v.text_options.font_hinting),
+        ["visuals", "text_options", "color_transfer_function"] => {
+            Val::Transfer(v.text_options.color_transfer_function)
+        }
         ["visuals", "code", "bg_color"] => Val::Color(v.code.bg_color),
         ["visuals", "code", "stroke", "width"] => Val::F32(v.code.stroke.width),
         ["visuals", "code", "stroke", "color"] => Val::Color(v.code.stroke.color),
@@ -705,13 +709,9 @@ fn part_value(p: &native_theme::PartStyle, property: &str) -> Option<Native> {
             None => Native::Null,
         },
         // a stroke stated as none gives an outline at rest no colour (`mapping::build::edge`); a
-        // state's border takes it as transparent ([`line_colour`])
-        "stroke.color" => match (crate::stroke_color_of(p), &p.stroke) {
-            (Some(x), _) => Native::Color(x),
-            (None, native_theme::Stroke::None) => Native::Null,
-            (None, _) if stated(PartStated::STROKE) => Native::Other(format!("{:?}", p.stroke)),
-            (None, _) => Native::Null,
-        },
+        // state's border takes it as transparent ([`line_colour`]); sides that differ give egui's
+        // one line nothing, as they give it no width
+        "stroke.color" => crate::stroke_color_of(p).map_or(Native::Null, Native::Color),
         "stroke.width" => number_or_null(crate::stroke_width_of(p)),
         "corners" => number_or_null(crate::radius_of(p)),
         "padding.top" => number_or_null(top),
@@ -1171,12 +1171,22 @@ fn padded(c: &Combination, scope: Option<&str>) -> Result<[Option<f32>; 4], Stri
 }
 
 /// The padding of a row of the drop-down's open list, each side: `combo_box.row_padding` where
-/// stated, else `list.row(NONE)`'s (`mapping::build::combo_box_list`).
+/// stated, else `combo_box.item(NONE)`'s margin and padding where it states either, else
+/// `list.row(NONE)`'s (`mapping::build::combo_box_list`).
 fn list_padding(c: &Combination) -> Result<[Option<f32>; 4], String> {
-    match c.resolved.combo_box.row_padding {
-        Some(e) => Ok([Some(e.top), Some(e.right), Some(e.bottom), Some(e.left)]),
-        None => sides_at(c, "list.row(NONE)"),
+    if let Some(e) = c.resolved.combo_box.row_padding {
+        return Ok([Some(e.top), Some(e.right), Some(e.bottom), Some(e.left)]);
     }
+    let mut item = sides_at(c, "combo_box.item(NONE)")?;
+    for (at, side) in item.iter_mut().zip(["top", "right", "bottom", "left"]) {
+        if let Some(margin) = number_at(c, &format!("combo_box.item(NONE).margin.{side}"))? {
+            *at = Some(at.map_or(margin, |padding| margin + padding));
+        }
+    }
+    if item == [None; 4] {
+        return sides_at(c, "list.row(NONE)");
+    }
+    Ok(item)
 }
 
 /// The height of a row of the drop-down's open list (`style::roles::list_row`): its top and
@@ -1346,6 +1356,18 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         _ => r.checkbox.indicator(query),
     };
     let box_at = |flag: S, with: S| indicator(StyleQuery::new(flag | with).asking(flag));
+    // the same pressed with the pointer over it and `with`, where a rule states its outline for
+    // either flag (`mapping::build::pressed_line`)
+    let pressed_box = |with: S| {
+        let query = StyleQuery::new(S::PRESSED | S::HOVER | with);
+        [S::PRESSED, S::HOVER]
+            .into_iter()
+            .any(|flag| {
+                let asked = indicator(query.asking(flag));
+                stated_for(&indicator(flag.into()), &asked, PartStated::STROKE)
+            })
+            .then(|| indicator(query))
+    };
     // a bar whose frame draws its stated stroke (`mapping::build::bar_frame_draws`): the bar's
     // part, by its scope or its frame
     let bar = match (scope, surface) {
@@ -1494,6 +1516,15 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         {
             Some(Val::F32(0.0))
         }
+        // and keeps the frame's colour in that outline, hovered and pressed as at rest
+        (Some("expander"), "normal", None, _) if hover_or_press && field == "bg_stroke.color" => {
+            outline_at(
+                c,
+                "expander.container(NONE).stroke.color",
+                entry_fill(loc, state, scope),
+            )?
+            .map(c32)
+        }
         // ---- the checked box (`mapping::build::marked_box`, `style::variants::marked_box`): the
         // fill and the outline width a rule states for `CHECKED`, in every entry; the outline the
         // `CHECKED` query's, drawn over each entry's fill; under the pointer and pressed the
@@ -1509,6 +1540,12 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 S::PRESSED
             };
             let (alone, own) = (indicator(at.into()), box_at(at, S::CHECKED));
+            // the combined state's part where a rule states its outline
+            let outlined = match state {
+                "hovered" => stated_for(&alone, &own, PartStated::STROKE).then(|| own.clone()),
+                "active" => pressed_box(S::CHECKED),
+                _ => None,
+            };
             let fill = entry_fill(loc, state, scope);
             match field {
                 "bg_fill" => {
@@ -1526,9 +1563,8 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 }
                 "bg_stroke.color" => {
                     // both drawn where the checked box's outline lies (`marked_box`'s `align`)
-                    let stated = (hover_or_press && stated_for(&alone, &own, PartStated::STROKE))
-                        .then(|| line_colour(&own))
-                        .flatten()
+                    let stated = outlined
+                        .and_then(|own| line_colour(&own))
                         .map(|x| crate::stroke_color_over(&checked, x, fill));
                     let rest =
                         line_colour(&checked).map(|x| crate::stroke_color_over(&checked, x, fill));
@@ -1544,9 +1580,7 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                         .contains(PartStated::STROKE)
                         .then(|| crate::stroke_width_of(&checked))
                         .flatten();
-                    let stated = (hover_or_press && stated_for(&alone, &own, PartStated::STROKE))
-                        .then(|| crate::stroke_width_of(&own))
-                        .flatten();
+                    let stated = outlined.and_then(|own| crate::stroke_width_of(&own));
                     match (hover_or_press, stated) {
                         (true, None) => Some(rule_0(c, sink, p)?),
                         (_, w) => w.or(rest).map(|w| Val::F32(convert::clamp_length(w))),
@@ -1702,6 +1736,22 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         ) if hover_or_press && field == "bg_stroke.color" => {
             let rest = p.replacen(&format!(".{state}."), ".inactive.", 1);
             Some(read_style(loc, &rest).ok_or("the reader lacks the resting stroke")?)
+        }
+        // ---- the pressed box's outline, and the radio's: pressed with the pointer over it, as
+        // egui draws it (`mapping::build::pressed_line`) ----
+        (Some("checkbox" | "radio"), "normal", None, _)
+            if state == "active" && kind == "bg_stroke" =>
+        {
+            let own = pressed_box(S::NONE);
+            let stated = if field == "bg_stroke.width" {
+                own.and_then(|own| crate::stroke_width_of(&own))
+                    .map(|w| Val::F32(convert::clamp_length(w)))
+            } else {
+                let (rest, fill) = (indicator(S::NONE.into()), entry_fill(loc, state, scope));
+                own.and_then(|own| line_colour(&own))
+                    .map(|x| c32(crate::stroke_color_over(&rest, x, fill)))
+            };
+            Some(or_rule_0(stated, p)?)
         }
         // ---- §6.1 on the 0.8.0 model (0.8.0 spec §6, step 2): a hovered or pressed fill or
         // outline is the state's own, as given (an outline drawn over its entry's fill); one the
@@ -1907,15 +1957,22 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         .map(c32),
         // ---- a disabled cell's outline (`style::variants::disabled_cell`): the resting one drawn
         // over a stated disabled fill (`outline_over`), then the one a rule states for
-        // `DISABLED`, colour and width, drawn where it lies (`stated_outline`; the combo box
-        // takes none); with neither, the cell it is built from stands ----
-        (Some(w @ ("button" | "checkbox" | "radio" | "combo_box")), "disabled", None, _)
-            if state == "inactive" && kind == "bg_stroke" =>
-        {
-            let name = match w {
-                "button" => "body",
-                "checkbox" | "radio" => "indicator",
-                _ => "field",
+        // `DISABLED`, colour and width, drawn where it lies (`stated_outline`); with neither, the
+        // cell it is built from stands; the slider's is the box of its number, a push button ----
+        (
+            Some(w @ ("button" | "checkbox" | "radio" | "combo_box" | "slider")),
+            "disabled",
+            None,
+            _,
+        ) if state == "inactive" && kind == "bg_stroke" => {
+            let fill = match w {
+                "slider" => widget_entry(&loc.visuals.widgets, state).map(|e| e.weak_bg_fill),
+                _ => entry_fill(loc, state, scope),
+            };
+            let (w, name) = match w {
+                "button" | "slider" => ("button", "body"),
+                "checkbox" | "radio" => (w, "indicator"),
+                _ => (w, "field"),
             };
             let part = format!("{w}.{name}");
             let [Styled::Part(rest), Styled::Part(off)] = [
@@ -1924,8 +1981,7 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
             ] else {
                 return Err(format!("`{part}` is a part"));
             };
-            let stated = w != "combo_box" && off.from_state.contains(PartStated::STROKE);
-            let fill = entry_fill(loc, state, scope);
+            let stated = off.from_state.contains(PartStated::STROKE);
             if field == "bg_stroke.width" {
                 return Ok(Some(
                     stated
@@ -1981,6 +2037,14 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         (Some("splitter"), "normal", None, "visuals.widgets.active.fg_stroke.color") => Some(
             or_rule_0(colour_at(c, "splitter.handle(PRESSED).fill")?.map(c32), p)?,
         ),
+        // the strip the splitter is taken hold of in (`style::derived::splitter_grab`): half of it
+        // to each side, and at least the divider's own width
+        (Some("splitter"), "normal", None, "interaction.resize_grab_radius_side") => {
+            let divider = number_at(c, "splitter.divider_width")?;
+            number_at(c, "splitter.grab_width")?
+                .map(|strip| divider.map_or(strip, |width| strip.max(width)))
+                .map(|strip| Val::F32(0.5 * convert::clamp_length(strip)))
+        }
         // ---- §6.3 on the 0.8.0 model (`mapping::build::variant_source`): a disabled cell's fill is
         // the one a rule states for `DISABLED`, else the cell it is built from stands ----
         (
@@ -1994,6 +2058,8 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 "combo_box" => "combo_box.field",
                 "checkbox" => "checkbox.indicator",
                 "radio" => "radio.indicator",
+                // the box of the slider's number, a push button, and the rail
+                "slider" if field == "weak_bg_fill" => "button.body",
                 "slider" => "slider.track",
                 _ => "switch.track",
             };
@@ -2073,6 +2139,22 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 (None, true, Some(text)) => Some(c32(text)),
                 _ => None,
             }
+        }
+        // a disabled text of its own, which no fade dims once more (`style::variants::own_text`)
+        (Some("link"), "disabled", None, "visuals.disabled_alpha") => {
+            let own = colour_at(c, "link.label(DISABLED).color")?;
+            let rest = colour_at(c, "link.label(NONE).color")?;
+            own.filter(|_| own != rest).map(|_| Val::F32(1.0))
+        }
+        (Some("toolbar"), "disabled", None, "visuals.disabled_alpha") => {
+            let rest = inherited_style().visuals.widgets.inactive.fg_stroke.color;
+            crate::state_text_color_of(&r.toolbar.button_label(S::DISABLED))
+                .filter(|own| *own != rest)
+                .map(|_| Val::F32(1.0))
+        }
+        // the selected tool button's fade (`style::variants::selected_from_disabled`)
+        (Some("toolbar"), "selected_disabled", None, "visuals.disabled_alpha") => {
+            number_at(c, "colors.disabled_opacity")?.map(|v| Val::F32(convert::unit_interval(v)))
         }
         // §6.3: the role's own `disabled_opacity`, which egui fades a disabled widget by on top
         // of its disabled colours (docs/platform-facts.md §2.1.6); unstated, the base style's
@@ -2597,6 +2679,26 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 y
             }))
         }
+        // ---- a field's, and the slider's number's, which is a push button: at least half of
+        // what the line leaves of the least height, in whole points (`style::roles::field_height`,
+        // `style::roles::slider`) ----
+        (Some(w @ ("input" | "slider")), "normal", None, "spacing.button_padding.y") => {
+            let base = inherited_style().spacing;
+            let cell = cell().ok_or("a scoped sink")?;
+            let row = cell
+                .text_styles
+                .get(&egui::TextStyle::Body)
+                .and_then(|font| c.row_height_at(font.size))
+                .ok_or("a measured row")?;
+            let left = base.interact_size.y - row - cell.spacing.extra_text_line_spacing;
+            let (y, room) = if w == "input" {
+                let pair = convert::button_padding_outside(base.button_padding, padded(c, scope)?);
+                (pair.y, (left / 2.0).floor())
+            } else {
+                (base.button_padding.y, (left / 2.0).ceil())
+            };
+            Some(Val::F32(y.max(convert::clamp_length(room))))
+        }
         (_, "normal", None, p @ ("spacing.button_padding.x" | "spacing.button_padding.y"))
             if padded_part(scope).is_some() =>
         {
@@ -2720,6 +2822,18 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         (None, _, None, "visuals.text_options.font_hinting") => (r.typography.rendering.hinting
             == Some(native_theme::FontHinting::None))
         .then_some(Val::Bool(false)),
+        // ---- the coverage's curve under the theme's own text colour
+        // (`style::coverage::transfer`) ----
+        (None, _, None, "visuals.text_options.color_transfer_function") => r
+            .typography
+            .rendering
+            .coverage
+            .zip(r.colors.window.foreground)
+            .and_then(|(coverage, text)| {
+                let text = convert::Rgba::from(text);
+                crate::style::coverage::transfer(coverage, [text.r, text.g, text.b])
+            })
+            .map(Val::Transfer),
         (None, _, None, p) if p.starts_with("visuals.ime_composition.") => {
             use native_theme::DecorationKind;
             let line = r.typography.composition_underline.as_ref();
@@ -2749,6 +2863,13 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 None if separated_width(c).is_some() => colour_at(c, "list.grid_color")?.map(c32),
                 None => None,
             }
+        }
+        // ---- the table's cells (`style::roles::list`): the padding of a table's own row, which a
+        // theme may state apart from the plain list's ----
+        (Some("list"), _, None, p) if p.starts_with("visuals.table.cell_margin.") => {
+            let side = p.rsplit('.').next().unwrap_or("");
+            number_at(c, &format!("list.row(NONE; variant=Table).padding.{side}"))?
+                .map(|v| Val::F32(f32::from(convert::i8_from_f32_saturating(v))))
         }
         // ---- E7: the table's grid and stripes (`style::roles::list`): shown, the row lines are
         // the column lines; hidden, neither is drawn; unstated, as inherited ----
@@ -3111,7 +3232,11 @@ fn t10c_every_undeclared_field_holds_its_inherited_value() -> Result<(), Box<dyn
         check(
             "base".to_owned(),
             &at(None, "normal", None),
-            style_diff(&c.scheme.default_style(), base), // egui/src/memory/theme.rs:24-29
+            style_diff(&c.scheme.default_style(), base) // egui/src/memory/theme.rs:24-29
+                .into_iter()
+                // always Body, whatever the theme states (the manifest's `[unwritten]`)
+                .filter(|p| p != "drag_value_text_style")
+                .collect(),
         );
         for role in Role::all() {
             let mut inherited = Style::clone(base);

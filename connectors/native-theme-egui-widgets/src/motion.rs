@@ -113,6 +113,17 @@ pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
             with_fades: true,
         },
         Part {
+            at: &|state| r.switch.track(state),
+            transitions: homes!(
+                "switch.track",
+                "",
+                [HOVER, PRESSED, FOCUSED, FOCUS_VISIBLE, CHECKED, DISABLED]
+            ),
+            fades: "switch.track(NONE).fades",
+            drawn: PartStated::default(),
+            with_fades: true,
+        },
+        Part {
             at: &|state| r.button.body(state),
             transitions: homes!(
                 "button.body",
@@ -218,6 +229,13 @@ pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
                 [HOVER, PRESSED, FOCUSED, FOCUS_VISIBLE, OPEN, DISABLED]
             ),
             fades: "combo_box.field(NONE).fades",
+            drawn: fill | line,
+            with_fades: false,
+        },
+        Part {
+            at: &|state| r.input.step_button(state),
+            transitions: homes!("input.step_button", "", [HOVER, PRESSED, DISABLED]),
+            fades: "input.step_button(NONE).fades",
             drawn: fill | line,
             with_fades: false,
         },

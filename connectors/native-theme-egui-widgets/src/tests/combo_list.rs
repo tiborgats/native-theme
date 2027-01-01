@@ -529,7 +529,8 @@ fn the_editable_drop_downs_list_lands_where_kdes_qt_puts_a_popup() -> TestResult
             "{scale}: the list opened"
         );
         let drawn = drawn_at(&ctx, list, scale).ok_or("no list")?;
-        let o = field.interact_rect.left_bottom();
+        // K909: its top 1 over the widget's bottom
+        let o = field.interact_rect.left_bottom() - egui::vec2(0.0, 1.0);
         let want = kde_place(scale, window, o);
         assert_eq!(drawn, want, "{scale} {window:?}: o {o:?}");
         apart += u32::from(want != egui::pos2((scale * o.x).round(), (scale * o.y).round()));
@@ -581,7 +582,9 @@ fn the_open_list_lands_where_kdes_qt_puts_a_popup() -> TestResult {
                 .map_or(egui::Vec2::ZERO, |t| t.translation);
             let device = |v: f32| (v * scale).round();
             let at = egui::pos2(device(drawn.min.x + by.x), device(drawn.min.y + by.y));
-            let o = combo.rect.left_bottom();
+            // K909: the crate's at the widget's side, 1 beside the frame's
+            let side = if stock { 0.0 } else { 1.0 };
+            let o = combo.rect.left_bottom() - egui::vec2(side, 0.0);
             let kde = egui::pos2(
                 r(scale * (r(window.x / scale) + o.x)) - window.x,
                 r(scale * (r(window.y / scale) + o.y)) - window.y,
@@ -839,7 +842,7 @@ fn below_one_a_list_reopened_with_shorter_rows_narrows_to_them() -> TestResult {
 /// kde-more.md K408, K410: below scale 1, under kde-breeze, which states
 /// `layout.popup_placement` `GlobalRounded`, the open list of the crate's drop-down, the plain
 /// one and the editable one, is laid `r(s × L)` device pixels on each axis
-/// (`PopupPlacement::device_size`), `L` what it asks: the drop-down's width, and its frame's
+/// (`PopupPlacement::device_size`), `L` what it asks: the widget's width, and its frame's
 /// margin and its rows' height up to `combo_box.max_rows` rows. It is never grown to fit its
 /// rows, so it is a device pixel narrower or lower than asked where `s × L` rounds down, and a
 /// list cut by less than a point shows no scroll bar. At 1 the list keeps egui's own size,
@@ -880,7 +883,9 @@ fn below_one_a_lists_size_is_qts_rounding_of_what_it_asks() -> TestResult {
                         height = Some(last.bottom() - first.top());
                     }
                     let shown = height.ok_or("the plain list's rows were not drawn")?;
-                    let asked = egui::vec2(field.width(), margin.y + shown);
+                    // as wide as the widget, the plain one's frame 1 inside it (K909)
+                    let sides = if editable { 0.0 } else { 2.0 };
+                    let asked = egui::vec2(field.width() + sides, margin.y + shown);
                     let want = if scale < 1.0 {
                         let device = |v| PopupPlacement::GlobalRounded.device_size(scale, v);
                         let x = device(asked.x).ok_or("no device width")?;
@@ -892,7 +897,7 @@ fn below_one_a_lists_size_is_qts_rounding_of_what_it_asks() -> TestResult {
                     let case = format!("{scale} {width} {n} editable {editable}: asked {asked:?}");
                     let frame = rects(&out)
                         .into_iter()
-                        .filter(|s| s.fill == fill && s.rect.top() >= field.bottom() - 1.0)
+                        .filter(|s| s.fill == fill && s.rect.top() >= field.bottom() - 2.5)
                         .filter(|s| s.rect.width() > 0.5 * field.width())
                         .max_by(|a, b| a.rect.area().total_cmp(&b.rect.area()))
                         .ok_or(format!("{case}: no frame filled {fill:?}"))?;
@@ -960,7 +965,7 @@ fn list_frame(
 ) -> Result<egui::Rect, String> {
     rects(out)
         .into_iter()
-        .filter(|s| s.fill == fill && s.rect.top() >= field.bottom() - 1.0)
+        .filter(|s| s.fill == fill && s.rect.top() >= field.bottom() - 2.5)
         .filter(|s| s.rect.width() > 0.5 * field.width())
         .max_by(|a, b| a.rect.area().total_cmp(&b.rect.area()))
         .map(|s| s.rect)

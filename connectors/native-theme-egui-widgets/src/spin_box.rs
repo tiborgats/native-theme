@@ -13,6 +13,7 @@ use crate::marks::Arrow;
 use crate::parts::Parts;
 use crate::scope;
 
+mod buttons;
 mod keys;
 mod numbers;
 mod steps;
@@ -42,6 +43,12 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<f64> + 'a>;
 /// stands at that end of the range, the colour fading as `input.step_arrow` states. An opacity
 /// stated for `DISABLED` is the arrow's own, and a disabled field's fade comes over it
 /// (gnome-rows.md GN-89.31); a colour of its own for it is final, as any part's.
+///
+/// Where the theme states `input.step_buttons` `Row`, the two stand beside each other and touch,
+/// the one that steps down first in the reading direction: `input.step_column` is then the row's
+/// distance from the field's trailing edge, one button's width and its height. Each is a box of
+/// `input.step_button`'s fill and line of its own state with a minus or a plus in it, in
+/// `input.step_arrow`'s colour and the text's font at its size.
 ///
 /// An arrow steps the number at the press, and held where the theme states
 /// `timings.spin_repeat_delay_ms` and `spin_repeat_interval_ms`, after the one again and then
@@ -628,7 +635,7 @@ impl SpinBox<'_> {
         );
         let (mut response, _) = field.show(ui, &mut text, &ends, |ui, response, words| {
             let column = column.place(response.rect, r);
-            asked = arrows(ui, r, id, column, at, self.steps);
+            asked = arrows(ui, r, id, (response.rect, column), at, self.steps);
             let mut parts = Parts::default();
             parts.push("text", words);
             parts.push("arrows", column);
@@ -833,10 +840,12 @@ fn value_asked(ctx: &egui::Context, id: egui::Id) -> Option<f64> {
     })
 }
 
-/// The column the arrows stand in, at the field's trailing end.
+/// The column the arrows stand in, at the field's trailing end, or the row of the two buttons
+/// (`input.step_buttons` `Row`).
 #[derive(Clone, Copy, Debug)]
 struct Column {
     distance: f32,
+    /// The width of the column, of both buttons in a row.
     width: f32,
     height: Option<f32>,
     /// The room kept between the number and the column: none where the theme states the column.
@@ -845,10 +854,11 @@ struct Column {
 
 impl Column {
     fn of(ui: &egui::Ui, r: &ResolvedTheme) -> Self {
+        let across = if buttons::in_a_row(r) { 2.0 } else { 1.0 };
         let stated = r.input.step_column.and_then(|[distance, width, height]| {
             Some(Self {
                 distance: scope::length(distance)?,
-                width: scope::length(width)?,
+                width: across * scope::length(width)?,
                 height: Some(scope::length(height)?),
                 gap: 0.0,
             })
@@ -859,7 +869,7 @@ impl Column {
             let arrow = Arrow::of(r, &r.input.step_arrow(WidgetState::NONE));
             Self {
                 distance: field_end(ui, Some(r)),
-                width: arrow.size().unwrap_or(width),
+                width: across * arrow.size().unwrap_or(width),
                 height: None,
                 gap,
             }
@@ -1061,30 +1071,19 @@ fn times(r: &ResolvedTheme) -> Option<(f64, f64)> {
     Some((seconds(delay), seconds(r.timings.spin_repeat_interval_ms?)))
 }
 
-/// The two arrows of the field `id` in `column`, the one up first, each with whether the number
-/// stands at its end of the range, and what a press in this pass or the held one asks for, each
-/// [`Steps::one`].
+/// The two arrows of the field `id`, its box first, in `column`, the one up first, each with
+/// whether the number stands at its end of the range, and what a press in this pass or the held
+/// one asks for, each [`Steps::one`].
 fn arrows(
     ui: &egui::Ui,
     r: &ResolvedTheme,
     field: egui::Id,
-    column: egui::Rect,
+    (field_box, column): (egui::Rect, egui::Rect),
     (highest, lowest): (bool, bool),
     rule: Steps,
 ) -> Asked {
-    let middle = column.center().y;
-    let halves = [
-        (
-            egui::Rect::from_min_max(column.min, egui::pos2(column.right(), middle)),
-            1.0,
-            highest,
-        ),
-        (
-            egui::Rect::from_min_max(egui::pos2(column.left(), middle), column.max),
-            -1.0,
-            lowest,
-        ),
-    ];
+    let [up, down] = buttons::places(r, column);
+    let halves = [(up, 1.0, highest), (down, -1.0, lowest)];
     let arrow = Arrow::of(r, &r.input.step_arrow(WidgetState::NONE));
     let (pressed, down, pointer, now, ctrl) = ui.input(|i| {
         let p = &i.pointer;
@@ -1199,6 +1198,10 @@ fn arrows(
         let own = ui.visuals().widgets.inactive.fg_stroke;
         let look = |q: WidgetState| r.input.step_arrow(q);
         let color = crate::marks::color(ui.ctx(), id, r, state, look, own.color);
+        if buttons::in_a_row(r) {
+            buttons::paint(ui, r, (id, half, field_box), state, (up, color));
+            continue;
+        }
         let turn = if up { std::f32::consts::PI } else { 0.0 };
         let stroke = egui::Stroke::new(own.width, color);
         ui.painter().add(arrow.shape(ui.ctx(), half, turn, stroke));
@@ -1207,8 +1210,10 @@ fn arrows(
     asked
 }
 
-/// A [`Note::Unmapped`] where `input.step_arrow` states a fade the arrows do not draw.
+/// A [`Note::Unmapped`] where `input.step_arrow` states a fade the arrows do not draw, and where
+/// `input.step_button` states a fill egui cannot paint.
 pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
+    buttons::noted(r, unmapped);
     let arrow = r.input.step_arrow(WidgetState::NONE);
     crate::marks::noted_fades(r, &arrow, "input.step_arrow(NONE).fades", unmapped);
 }

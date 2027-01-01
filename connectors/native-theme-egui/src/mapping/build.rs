@@ -42,8 +42,8 @@ pub(crate) fn rgba(c: Color) -> Rgba {
 }
 
 /// A part's fill, where stated ([`reads::fill`]); `None` and a [`Note::Unmapped`] at `home`
-/// where it is stated as layers that are all gradients, which have no single colour for egui
-/// to paint (0.8.0 spec §10, rule 4): the builder leaves egui's own there.
+/// where it is stated as layers without one, a radial gradient's, which have no single colour
+/// for egui to paint (0.8.0 spec §10, rule 4): the builder leaves egui's own there.
 pub(crate) fn fill(part: &PartStyle, home: &'static str, notes: &mut Vec<Note>) -> Option<Rgba> {
     let fill = reads::fill(part);
     if fill.is_none() && part.stated.contains(PartStated::FILL) {
@@ -258,6 +258,27 @@ fn sides(part: &PartStyle, paths: [&'static str; 4]) -> Sides {
         values: padding_of(part),
         paths,
     }
+}
+
+/// A part's margin and padding together, each side where either is stated, with `paths`, the
+/// padding's homes; `None` where no side states one.
+fn outer_sides(part: &PartStyle, paths: [&'static str; 4]) -> Option<Sides> {
+    let margin = |bit: PartStated, v: f32| part.stated.contains(bit).then_some(v);
+    let m = &part.margin;
+    let [top, right, bottom, left] = padding_of(part);
+    let both = |margin: Option<f32>, padding: Option<f32>| {
+        margin.into_iter().chain(padding).reduce(|a, b| a + b)
+    };
+    let values = [
+        both(margin(PartStated::MARGIN_TOP, m.top), top),
+        both(margin(PartStated::MARGIN_RIGHT, m.right), right),
+        both(margin(PartStated::MARGIN_BOTTOM, m.bottom), bottom),
+        both(margin(PartStated::MARGIN_LEFT, m.left), left),
+    ];
+    values
+        .iter()
+        .any(Option::is_some)
+        .then_some(Sides { values, paths })
 }
 
 /// A part's padding above and below, each with its home, where stated.
@@ -521,6 +542,7 @@ pub(crate) fn base_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> BaseSourc
         caret: Some(rgba(c.caret)),
         caret_width: r.caret.width.map(|w| (w, "caret.width")),
         hinting: t.rendering.hinting,
+        coverage: t.rendering.coverage,
         composition: t.composition_underline.as_ref().map(|d| CompositionLine {
             kind: d.kind,
             color: d.color.map(rgba),
@@ -950,7 +972,8 @@ const POPOVER_PANEL_HOMES: [&str; 8] = [
 /// frame, each property and side `menu.panel`'s, then `popover.panel`'s, where the list states
 /// none; the current row's look, `combo_box.item(HOVER)`, pressed `(HOVER|PRESSED)`, each
 /// property where a rule states it for the state (kde-more.md K132); the padding
-/// `combo_box.row_padding`, else `list.row(NONE)`'s, each side; and `combo_box.max_rows`.
+/// `combo_box.row_padding`, else the margin and padding `combo_box.item(NONE)` states, else
+/// `list.row(NONE)`'s, each side; and `combo_box.max_rows`.
 fn combo_box_list(r: &ResolvedTheme, notes: &mut Vec<Note>) -> ComboBoxListCell {
     use WidgetState as S;
     let cb = &r.combo_box;
@@ -1008,15 +1031,26 @@ fn combo_box_list(r: &ResolvedTheme, notes: &mut Vec<Note>) -> ComboBoxListCell 
                 "combo_box.row_padding.left",
             ],
         },
-        None => sides(
-            &r.list.row(S::NONE),
+        None => outer_sides(
+            &cb.item(S::NONE),
             [
-                "list.row(NONE).padding.top",
-                "list.row(NONE).padding.right",
-                "list.row(NONE).padding.bottom",
-                "list.row(NONE).padding.left",
+                "combo_box.item(NONE).padding.top",
+                "combo_box.item(NONE).padding.right",
+                "combo_box.item(NONE).padding.bottom",
+                "combo_box.item(NONE).padding.left",
             ],
-        ),
+        )
+        .unwrap_or_else(|| {
+            sides(
+                &r.list.row(S::NONE),
+                [
+                    "list.row(NONE).padding.top",
+                    "list.row(NONE).padding.right",
+                    "list.row(NONE).padding.bottom",
+                    "list.row(NONE).padding.left",
+                ],
+            )
+        }),
     };
     ComboBoxListCell {
         own,
@@ -1303,7 +1337,7 @@ fn opacity_at(v: Option<f32>, home: &'static str) -> Read<f32> {
 
 /// Whether `r` states any look of a menu bar's title in any state: a fill, a line, corners or
 /// the label's colour.
-fn states_title_look(r: &ResolvedTheme) -> bool {
+pub(crate) fn states_title_look(r: &ResolvedTheme) -> bool {
     use WidgetState as S;
     let look = PartStated::FILL | PartStated::STROKE | PartStated::CORNERS;
     [S::NONE, S::HOVER, S::PRESSED, S::OPEN, S::DISABLED]
@@ -1999,6 +2033,7 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                 notes,
             ),
             width: Some((r.splitter.divider_width, "splitter.divider_width")),
+            grab: r.splitter.grab_width.map(|v| (v, "splitter.grab_width")),
         },
         scaled_up: r.context.text_scale > 1.0,
     }
@@ -2867,13 +2902,13 @@ pub(crate) fn sources(
     r: &ResolvedTheme,
     inactive: &ResolvedTheme,
     notes: &mut Vec<Note>,
-) -> Mapped<Sources> {
+) -> Mapped<Box<Sources>> {
     note_inner_layers(r, notes);
     crate::popups::note_transitions(r, notes);
     note_field_fades(r, notes);
     note_unread_hinting(r, notes);
     note_unread_titles(r, notes);
-    Ok(Sources {
+    Ok(Box::new(Sources {
         base: base_source(r, notes),
         cells: cell_source(r, notes),
         variants: variant_source(r, notes),
@@ -2881,9 +2916,10 @@ pub(crate) fn sources(
         focus_ring: focus_ring_source(r)?,
         part_rings: part_ring_sources(r, notes),
         edit_ring: edit_ring_source(r, notes),
+        area_rings: area_ring_sources(r, notes),
         carriers: crate::shadow::carrier::CarrierSource::of(r),
         frame_paths: crate::style::frame_paths::FramePathSource::of(r),
-    })
+    }))
 }
 
 /// The homes of a focus indicator's fields, which a note names where egui cannot draw them:
@@ -2897,6 +2933,7 @@ pub(crate) struct RingHomes {
     inner_stroke: &'static str,
     inner_width: &'static str,
     corners: &'static str,
+    transition: &'static str,
 }
 
 /// The [`RingHomes`] of the indicator at `$p` followed by `$at`.
@@ -2910,6 +2947,7 @@ macro_rules! ring_homes {
             inner_stroke: concat!($p, $at, ".inner_stroke"),
             inner_width: concat!($p, $at, ".inner_stroke.width"),
             corners: concat!($p, $at, ".corners"),
+            transition: concat!($p, $at, ".transition"),
         }
     };
 }
@@ -3034,6 +3072,7 @@ fn round_whole(
 /// ring and no note. With `whole`, the home of the part's corners, the ring is one round the whole
 /// control ([`round_whole`]).
 fn own_ring_source(
+    r: &ResolvedTheme,
     part: &PartStyle,
     homes: &RingHomes,
     (lined, whole): (bool, Option<&'static str>),
@@ -3046,7 +3085,7 @@ fn own_ring_source(
     let source = if matches!(ring.stroke, Stroke::Complex(_)) {
         Err(Unmapped(homes.stroke_width))
     } else {
-        indicator_source(ring, homes).and_then(|src| match whole {
+        indicator_source(r, ring, homes).and_then(|src| match whole {
             Some(path) => round_whole(src, part, path),
             None => Ok(src),
         })
@@ -3092,7 +3131,7 @@ fn part_ring_sources(r: &ResolvedTheme, notes: &mut Vec<Note>) -> crate::style::
                     let homes = if by_pointer { pointer } else { keyboard };
                     let [pointer, keyboard] = corners;
                     let corners = if by_pointer { pointer } else { keyboard };
-                    ring.whole = own_ring_source(&part, homes, (true, Some(corners)), notes);
+                    ring.whole = own_ring_source(r, &part, homes, (true, Some(corners)), notes);
                     ring.part = PartRingSource::None;
                 }
                 let Some((part, homes)) = focus_part(r, *role, focus | extra)
@@ -3103,12 +3142,35 @@ fn part_ring_sources(r: &ResolvedTheme, notes: &mut Vec<Note>) -> crate::style::
                 let [pointer, keyboard] = &homes;
                 let homes = if by_pointer { pointer } else { keyboard };
                 let lined = *role == Role::Expander;
-                ring.part = own_ring_source(&part, homes, (lined, None), notes)
+                ring.part = own_ring_source(r, &part, homes, (lined, None), notes)
                     .map_or(PartRingSource::None, PartRingSource::Ring);
             }
         }
     }
     rings
+}
+
+/// What `text_area.field` states of its own ring, asked at `FOCUSED` for a focus that followed no
+/// key press and at `FOCUS_VISIBLE` for one that did, as a role's part's ([`part_ring_sources`]).
+fn area_ring_sources(
+    r: &ResolvedTheme,
+    notes: &mut Vec<Note>,
+) -> [crate::plugin::PartRingSource; 2] {
+    use crate::plugin::PartRingSource;
+    const HOMES: [RingHomes; 2] = part_ring_homes!("text_area.field");
+    let [pointer, keyboard] = &HOMES;
+    [
+        (WidgetState::FOCUSED, pointer),
+        (WidgetState::FOCUS_VISIBLE, keyboard),
+    ]
+    .map(|(state, homes)| {
+        let part = r.text_area.field(state);
+        if !part.stated.contains(PartStated::FOCUS) {
+            return PartRingSource::Global;
+        }
+        own_ring_source(r, &part, homes, (false, None), notes)
+            .map_or(PartRingSource::None, PartRingSource::Ring)
+    })
 }
 
 /// The ring of an editable combo box's field where the theme states one,
@@ -3134,7 +3196,7 @@ fn edit_ring_source(
             );
             PartRingSource::None
         }
-        _ => match indicator_source(ring, &HOMES) {
+        _ => match indicator_source(r, ring, &HOMES) {
             Ok(src) => PartRingSource::Ring(src),
             Err(Unmapped(path)) => {
                 push_note(notes, Note::Unmapped { path });
@@ -3148,8 +3210,8 @@ fn edit_ring_source(
 /// colour (a stroke stated as none is a zero width, no ring; a per-side one gives no ring, as
 /// [`super::focus_ring_width`] cannot map it), its offset, its trigger, and where the theme
 /// states them its offset at the sides (`offset_sides`), the second ring inside it
-/// (`inner_stroke`), the corners of the line the offset places (`corners`) and its time after
-/// the last key press (`timeout_ms`). The plugin strokes the ring outward from the widget's edge grown by the
+/// (`inner_stroke`), the corners of the line the offset places (`corners`), its time after
+/// the last key press (`timeout_ms`) and the way it comes and goes (`transition`). The plugin strokes the ring outward from the widget's edge grown by the
 /// offset and the second ring inward from it (0.8.0 spec §2, `FocusIndicator`); a continuous curve
 /// is drawn as the circular corner of its radius (0.8.0 spec §10, rule 2).
 ///
@@ -3160,16 +3222,20 @@ fn edit_ring_source(
 /// stated per side, and `focus_ring.corners` where the corners are concentric, which needs
 /// the container's radius.
 pub(crate) fn focus_ring_source(r: &ResolvedTheme) -> Mapped<FocusRingSource> {
-    indicator_source(&r.focus_ring, &GLOBAL_RING)
+    indicator_source(r, &r.focus_ring, &GLOBAL_RING)
 }
 
-/// [`focus_ring_source`] of the indicator `ring`, the homes of its fields `homes`: the global
+/// [`focus_ring_source`] of the indicator `ring` of `r`, the homes of its fields `homes`: the global
 /// ring's, or a part's own.
 ///
 /// # Errors
 ///
 /// As [`focus_ring_source`], at `homes`.
-fn indicator_source(ring: &FocusIndicator, homes: &RingHomes) -> Mapped<FocusRingSource> {
+fn indicator_source(
+    r: &ResolvedTheme,
+    ring: &FocusIndicator,
+    homes: &RingHomes,
+) -> Mapped<FocusRingSource> {
     if ring.kind != FocusKind::Ring {
         return Err(Unmapped(homes.kind));
     }
@@ -3198,6 +3264,7 @@ fn indicator_source(ring: &FocusIndicator, homes: &RingHomes) -> Mapped<FocusRin
         corners_path: homes.corners,
         around: None,
         timeout_ms: ring.timeout_ms,
+        motion: crate::Motion::of(r, ring.transition, homes.transition),
     })
 }
 

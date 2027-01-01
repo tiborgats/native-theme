@@ -362,10 +362,7 @@ fn a_dialog_comes_and_goes_on_a_spring() {
     // Its responses are higher and rounder than a button, and its texts centred (E17, GN-56).
     assert_eq!(dialog.button.min_size, [None, Some(44.0)]);
     assert_eq!(dialog.button.corners, Corners::uniform(12.0));
-    assert_eq!(
-        dialog.button.stated,
-        PartStated::MIN_SIZE | PartStated::CORNERS
-    );
+    assert_eq!(dialog.button.stated, PartStated::CORNERS);
     assert_eq!(
         dialog.button_row_shares,
         Some(DialogButtonShares::Equal { least: 1 })

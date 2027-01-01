@@ -15,9 +15,10 @@ use native_theme_egui::{
     register_focus_shape, stroke_width_of,
 };
 
+use crate::fade::OwnParts;
 use crate::indicator::{Outline, line_inset, under_line};
 use crate::parts::Parts;
-use crate::{layers, motion, reads, scope, text};
+use crate::{layers, motion, reads, scope, small_parts, text};
 
 /// How far, in points, one arrow-key press or AccessKit increment moves the knob: egui's own
 /// slider step (`ui_point_per_step`, `egui/src/widgets/slider.rs:722`).
@@ -205,7 +206,8 @@ impl Ticks {
 /// * The rail is `slider.track(NONE)`'s minimum height tall across the widget, in its fill, at
 ///   the slider scope's `widgets.inactive.corner_radius` (egui's own rail radius); the
 ///   trailing fill runs from its start to the knob's centre in `slider.active_track(NONE)`'s
-///   fill.
+///   fill. With the pointer on the slider each is in its fill at `HOVER`, and while it is
+///   dragged in its fill at `PRESSED`, where a rule for the state states one.
 /// * The knob is a circle `slider.thumb(NONE)`'s minimum width across, its outline included,
 ///   in its fill; while hovered in `slider.thumb(HOVER)`'s fill where a rule for `HOVER`
 ///   states it, taken as it is. Where the theme states the thumb's stroke width, the outline
@@ -380,7 +382,7 @@ struct Fade {
     /// The scope's `inactive` visuals before the fade: egui's knob outline, and egui's rail and
     /// knob fill where the theme states none.
     before: egui::style::WidgetVisuals,
-    /// The colours that take no fade: a [`RangeSlider`]'s, none of a [`Slider`]'s.
+    /// The colours that take no fade.
     own: OwnDisabled,
 }
 
@@ -421,6 +423,10 @@ pub(crate) struct Look {
     /// The trailing fill; `None`, egui's own, `selection.bg_fill` where the scope's
     /// `slider_trailing_fill` is on, else none.
     pub(crate) fill_color: Option<egui::Color32>,
+    /// The two under the pointer.
+    pub(crate) hover: GrooveFills,
+    /// The two while the slider is dragged.
+    pub(crate) pressed: GrooveFills,
     /// The knob; `None`, egui's own, the fill of the interaction state's visuals.
     pub(crate) thumb_color: Option<egui::Color32>,
     /// The hovered knob's whole fill: the theme's stated fill as it is; `None`, the rest fill.
@@ -455,7 +461,8 @@ pub(crate) struct Look {
 
 impl Look {
     /// The colours of a slider of a 0.8.0 theme: `slider.track`, `slider.active_track` and `slider.thumb`'s fills at `NONE`, and at
-    /// `DISABLED` where a rule for it states them; the hovered thumb's fill
+    /// `DISABLED` where a rule for it states them, the two tracks' also at `HOVER` and `PRESSED`
+    /// so; the hovered thumb's fill
     /// (`slider.thumb(HOVER)`'s) where a rule for `HOVER` states it (spec §2,
     /// `from_state`); the thumb's outline colour at `NONE`, and at `HOVER` and `FOCUSED` where
     /// a rule states it; `slider.tick`'s fill at `NONE`, `CHECKED`, `DISABLED` and
@@ -484,6 +491,28 @@ impl Look {
             fill_color: reads::fill(
                 &sl.active_track(WidgetState::NONE),
                 "slider.active_track(NONE).fill",
+                unmapped,
+            ),
+            hover: GrooveFills::ruled(
+                [
+                    sl.track(WidgetState::HOVER),
+                    sl.active_track(WidgetState::HOVER),
+                ],
+                [
+                    "slider.track(HOVER).fill",
+                    "slider.active_track(HOVER).fill",
+                ],
+                unmapped,
+            ),
+            pressed: GrooveFills::ruled(
+                [
+                    sl.track(WidgetState::PRESSED),
+                    sl.active_track(WidgetState::PRESSED),
+                ],
+                [
+                    "slider.track(PRESSED).fill",
+                    "slider.active_track(PRESSED).fill",
+                ],
                 unmapped,
             ),
             thumb_color: reads::fill(&rest, "slider.thumb(NONE).fill", unmapped),
@@ -596,6 +625,28 @@ impl OwnDisabled {
             tick_passed,
         } = *self;
         [track, fill, thumb, thumb_line, tick, tick_passed].contains(&Some(colour))
+    }
+}
+
+/// The fills of a slider's rail and trailing fill in a state of the slider, each `None` where no
+/// rule states it for the state.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct GrooveFills {
+    pub(crate) track: Option<egui::Color32>,
+    pub(crate) fill: Option<egui::Color32>,
+}
+
+impl GrooveFills {
+    /// Those of `track` and `active`, both queried with the state's flag, at their `homes`.
+    fn ruled(
+        [track, active]: [PartStyle; 2],
+        [track_home, active_home]: [&'static str; 2],
+        unmapped: &mut Vec<Note>,
+    ) -> Self {
+        Self {
+            track: reads::ruled_fill(&track, &track, track_home, unmapped),
+            fill: reads::ruled_fill(&active, &active, active_home, unmapped),
+        }
     }
 }
 
@@ -1330,7 +1381,9 @@ fn show_scoped(
             let shown = ui.native_scope(Role::Slider, RoleVariant::Disabled, |ui| {
                 let before = ui.visuals().widgets.inactive;
                 match under {
-                    Some(under) => crate::fade::fade_as_one_under(ui, ground, under),
+                    Some(under) => {
+                        crate::fade::fade_as_one_under(ui, (ground, OwnParts::default()), under)
+                    }
                     None => crate::fade::fade_as_one(ui, ground),
                 }
                 let fade = Fade::of(ui, ground, before);
@@ -1442,13 +1495,24 @@ impl egui::Widget for Slider<'_> {
             }
             return ui.add_enabled(enabled, slider);
         };
+        let atlas = ThemeAtlas::from_ctx(ui.ctx());
+        let own = atlas
+            .as_ref()
+            .and_then(|atlas| atlas.resolved(ui.ctx()))
+            .filter(|_| !enabled || !ui.is_enabled())
+            .map(|r| sl.own_disabled(r))
+            .unwrap_or_default();
+        let sl = Look {
+            thumb_border_color: own.thumb_line.or(sl.thumb_border_color),
+            ..sl
+        };
         let ring = ui.visuals().widgets.active.corner_radius;
         show_scoped(ui, enabled, ground, under, |ui, fade| {
             let marks = ticks.drawn(&range, tg, &sl, ui.is_enabled());
             let parts = SliderParts {
                 g: geometry,
                 sl: &sl,
-                fade,
+                fade: fade.map(|fade| Fade { own, ..fade }),
                 ticks: &ticks,
                 marks,
                 axis,
@@ -1607,15 +1671,6 @@ fn slider_ui(
     );
     parts.store(ui.ctx(), response.id);
     if ui.is_rect_visible(rect) {
-        let colours = rail_colours(ui, p.sl, p.fade);
-        let lines = rail_lines(ui, p.sl, p.fade);
-        paint_rail(ui, rail, span, p.axis, colours, lines);
-        if let Some(marks) = p.marks {
-            let reached = fraction(current, range);
-            paint_ticks(ui, p, marks, (rect, rail), &track, |v| {
-                fraction(v, range) <= reached
-            });
-        }
         // under `QSlider` the knob is pressed only while a press holds it (K920, K921), not
         // while the rail or a right press holds the slider, which egui counts as a drag
         let pressed = match p.qt {
@@ -1625,6 +1680,15 @@ fn slider_ui(
             ),
             None => response.dragged(),
         };
+        let colours = rail_colours(ui, p.sl, p.fade, (response.hovered(), pressed));
+        let lines = rail_lines(ui, p.sl, p.fade);
+        paint_rail(ui, rail, span, p.axis, colours, lines);
+        if let Some(marks) = p.marks {
+            let reached = fraction(current, range);
+            paint_ticks(ui, p, marks, (rect, rail), &track, |v| {
+                fraction(v, range) <= reached
+            });
+        }
         // under `QSlider` the knob answers to the pointer over its whole square box, its corners
         // outside the drawn circle included, and nowhere outside it (`SliderInteraction::QSlider`,
         // "The hover"; kde-more.md K1113 to K1116); else over its drawn circle
@@ -1653,8 +1717,9 @@ fn slider_ui(
     response
 }
 
-/// The colours of a slider's rail and trailing fill for this pass of `ui`: the theme's at the
-/// state, egui's own where it states none (`slider_core.rs`, `paint_rail`, `paint_fill`: the
+/// The colours of a slider's rail and trailing fill for this pass of `ui`, the pointer on it and
+/// it dragged or not (`hovered`, `pressed`): the theme's at the state, egui's own where it
+/// states none (`slider_core.rs`, `paint_rail`, `paint_fill`: the
 /// rail in `inactive.bg_fill`, the fill in `selection.bg_fill` where `slider_trailing_fill`
 /// is on; a faded slider's read before the fade), faded as one where the slider is: the rail
 /// over the ground, the fill over the rail.
@@ -1662,8 +1727,16 @@ fn rail_colours(
     ui: &egui::Ui,
     sl: &Look,
     fade: Option<Fade>,
+    (hovered, pressed): (bool, bool),
 ) -> (egui::Color32, Option<egui::Color32>) {
-    let (track, fill) = rail_fills(ui, sl, fade);
+    let (mut track, mut fill) = rail_fills(ui, sl, fade);
+    for (_, stated) in [(hovered, sl.hover), (pressed, sl.pressed)]
+        .into_iter()
+        .filter(|(shown, _)| *shown && ui.is_enabled())
+    {
+        track = stated.track.unwrap_or(track);
+        fill = stated.fill.or(fill);
+    }
     match fade {
         Some(f) => (
             f.over(f.ground, track),
@@ -1673,7 +1746,7 @@ fn rail_colours(
     }
 }
 
-/// [`rail_colours`] before the fade.
+/// [`rail_colours`] before the fade, with neither the pointer on the slider nor a drag.
 fn rail_fills(
     ui: &egui::Ui,
     sl: &Look,
@@ -1748,12 +1821,25 @@ fn paint_rail(
             (l.line, (l.under, l.inset))
         })
     };
+    let atlas = ThemeAtlas::from_ctx(ui.ctx());
+    let parts = atlas
+        .as_ref()
+        .and_then(|atlas| atlas.resolved(ui.ctx()))
+        .map(|r| {
+            let state = if ui.is_enabled() {
+                WidgetState::NONE
+            } else {
+                WidgetState::DISABLED
+            };
+            (r.slider.track(state), r.slider.active_track(state))
+        })
+        .unwrap_or_default();
     let (line_of_track, bed) = line(track_line);
-    Outline::Box(rail, radius).paint_at(painter, Some(track), line_of_track, bed);
+    Outline::Box(rail, radius).paint_part(painter, &parts.0, Some(track), line_of_track, bed);
     if let Some(fill) = fill {
         let (line_of_fill, bed) = line(fill_line);
         let filled = axis.rect(span, axis.across(rail));
-        Outline::Box(filled, radius).paint_at(painter, Some(fill), line_of_fill, bed);
+        Outline::Box(filled, radius).paint_part(painter, &parts.1, Some(fill), line_of_fill, bed);
     }
 }
 
@@ -1975,6 +2061,7 @@ fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
     // Faded as one: the knob and its outline over the ground, where most of the knob lies
     // (the class doc), the outline over as much of the fill as lies under it; a stated outline
     // from its own colour, egui's from the `Disabled` cell's.
+    let whole = thumb;
     let thumb = match fade {
         Some(f) => {
             let under = f.ground.blend(thumb.gamma_multiply(1.0 - end));
@@ -1995,9 +2082,58 @@ fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
     if let Some(part) = &part {
         layers::paint_outer(ui, part, drawn);
     }
-    Outline::Circle(knob.centre, knob.radius).paint(ui.painter(), Some(thumb), outline, end);
+    let circle = Outline::Circle(knob.centre, knob.radius);
+    match &part {
+        Some(part) => circle.paint_part(ui.painter(), part, Some(thumb), outline, (end, None)),
+        None => circle.paint(ui.painter(), Some(thumb), outline, end),
+    }
     if let Some(part) = &part {
         layers::paint_inner(ui, part, drawn);
+    }
+    if let Some(r) = resolved {
+        // on the handle before its fade, which the dot then takes with it; on a handle that takes
+        // none, by itself
+        let shown = |color| {
+            fade.map_or(color, |f| {
+                let handle = f.ground.blend(whole);
+                let ground = if f.own.holds(whole) { handle } else { f.ground };
+                crate::fade::faded(ground, handle.blend(color), f.alpha)
+            })
+        };
+        paint_dot(ui, (r, state), knob.centre, shown);
+    }
+}
+
+/// The dot `slider.thumb_dot` states in the middle of a handle at `centre`, over it: round, or
+/// with the corners it states, of its stated size (a width alone is its height too); none where
+/// it states no fill or no size. Its colour as `shown` gives it, in a slider faded as one mixed
+/// with the handle and the ground, or as stated where it is a disabled dot's own.
+fn paint_dot(
+    ui: &egui::Ui,
+    (r, state): (&NtResolvedTheme, WidgetState),
+    centre: egui::Pos2,
+    shown: impl Fn(egui::Color32) -> egui::Color32,
+) {
+    let mut dot = r.slider.thumb_dot(state);
+    let own = small_parts::own(state, |q| r.slider.thumb_dot(q));
+    let [width, height] = small_parts::size(&dot);
+    let (Some(width), Some(fill)) = (width.or(height), small_parts::fill(&dot)) else {
+        return;
+    };
+    let painter = ui.painter();
+    // its fill alone is its look
+    dot.stated = dot.stated.difference(PartStated::STROKE);
+    if dot.stated.contains(PartStated::CORNERS) {
+        let size = egui::vec2(width, height.unwrap_or(width));
+        let rect = egui::Rect::from_center_size(centre, size);
+        painter.extend(small_parts::shapes_shown(painter, rect, &dot, own, shown));
+    } else {
+        let fill = if own.fill { fill } else { shown(fill) };
+        let disc = Outline::Circle(centre, 0.5 * width);
+        match disc.part_shape(painter, &dot, Some(fill), egui::Stroke::NONE) {
+            Some(graded) => painter.add(graded),
+            None => painter.circle_filled(centre, 0.5 * width, fill),
+        };
     }
 }
 
@@ -2327,7 +2463,8 @@ fn range_ui(
     parts.push("thumb_high", knob_rect(high));
     parts.store(ui.ctx(), response.id);
     if ui.is_rect_visible(rect) {
-        let colours = rail_colours(ui, p.sl, p.fade);
+        let held = response.is_pointer_button_down_on();
+        let colours = rail_colours(ui, p.sl, p.fade, (response.hovered(), held));
         let lines = rail_lines(ui, p.sl, p.fade);
         paint_rail(ui, rail, span, p.axis, colours, lines);
         if let Some(marks) = p.marks {

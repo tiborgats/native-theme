@@ -480,7 +480,7 @@ keys = [
 ]
 
 [[parity.group]]
-reason = "theme silence: material-3 states no height of a list's row and no padding above and below it (list.row(NONE) states its sides, 16), so a row is its 20.02 line and each toolkit's own padding: gpui 3 (0.25 rem of 14, rounded, as gpui-component 1.1.0 src/list/list_item.rs, py_1), iced 5 (iced_aw 0.14.1 src/widget/selection_list.rs, its default padding), egui 10 (egui 0.38.1 src/style/spacing.rs, Spacing::button_padding, which holds the button's stated padding). The frame is three rows and its line"
+reason = "theme silence: material-3 states no height of a list's row and no padding above and below it (list.row(NONE) states its sides, 16), so a row is its 20.02 line and each toolkit's own padding: gpui 3 (0.25 rem of 14, rounded, as gpui-component 1.1.0 src/list/list_item.rs, py_1), iced 5 (iced_aw 0.14.1 src/widget/selection_list.rs, its default padding), egui 2 (egui 0.38.1 src/style/table_style.rs, TableStyle::default, cell_margin, which native_theme_egui_widgets::list::List keeps on a side the theme states no padding for). The frame is three rows and its line"
 keys = [
     "material-3:basic.list.frame.h",
     "material-3:basic.list.row_1.h",
@@ -494,7 +494,7 @@ keys = [
 ]
 
 [[parity.group]]
-reason = "follows from other keys: material-3's fourth column holds the list, 80 high in gpui, 92.06 in iced and 122.09 in egui, and under it the table, 114, 98.04 and 106.06 (theme silence, see their rows' keys). The table's heading is measured from the second expander, in the first column, which stands 77, 80.02 and 80 below the first one's top"
+reason = "follows from other keys: material-3's fourth column holds the list, 80 high in gpui, 92.06 in iced and in egui its three lower rows and their line, and under it the table, 114, 98.04 and 106.06 (theme silence, see their rows' keys). The table's heading is measured from the second expander, in the first column, which stands 77, 80.02 and 80 below the first one's top"
 keys = [
     "material-3:basic.column_4.h",
     "material-3:basic.table.heading.y",
@@ -508,7 +508,7 @@ keys = [
 ]
 
 [[parity.group]]
-reason = "gpui's scroll bar is drawn and reports no rectangle (native_theme_gpui::widgets::ScrollBars). In iced material-3's track runs the whole inside of the list's frame, 90.06, cut by its round corners. egui does not cut the bar to the corners, so its showcase starts and ends the track where they end, 11 in from the inside's top and bottom (examples/showcase-egui/pages/basic.rs, arc_inset). The lists differ in height as well (theme silence, see the rows' keys), and the thumb is the track's share"
+reason = "gpui's scroll bar is drawn and reports no rectangle (native_theme_gpui::widgets::ScrollBars). In iced material-3's track runs the whole inside of the list's frame, 90.06, cut by its round corners. In egui it runs the whole inside too, and the widgets crate's list::List draws the frame's round corners over it. The lists differ in height (theme silence, see the rows' keys), so the tracks do, and the thumb is the track's share"
 keys = [
     "material-3:basic.list.scrollbar.y",
     "material-3:basic.list.scrollbar.h",

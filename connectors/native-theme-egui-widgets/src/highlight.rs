@@ -51,4 +51,12 @@ impl Highlight {
     pub(crate) fn paint(&self, ui: &egui::Ui, rect: egui::Rect) {
         Outline::Box(rect, self.corners).paint(ui.painter(), self.fill, self.line, self.under_line);
     }
+
+    /// [`Self::paint`] as `part`'s own box, which the look was read from
+    /// ([`Outline::paint_part`]).
+    pub(crate) fn paint_part(&self, ui: &egui::Ui, rect: egui::Rect, part: &PartStyle) {
+        let bed = (self.under_line, None);
+        let outline = Outline::Box(rect, self.corners);
+        outline.paint_part(ui.painter(), part, self.fill, self.line, bed);
+    }
 }

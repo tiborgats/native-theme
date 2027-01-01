@@ -9,8 +9,9 @@ use native_theme_egui::native_theme::{
 };
 use native_theme_egui::{FlagFades, ThemeAtlas, egui};
 
+use crate::fade::{self, OwnParts};
 use crate::motion::way;
-use crate::{fade, reads};
+use crate::{layers, reads};
 
 /// What an indicator's widget states beside its part: `checked_fill_alpha`, `hover_line_over`.
 pub(crate) type Stated = (Option<f32>, Option<bool>);
@@ -135,6 +136,27 @@ pub(crate) fn fractional_radius(part: &PartStyle) -> Option<f32> {
     reads::radius_of(part).filter(|r| *r > 0.0 && r.is_finite() && r.fract() > 0.0)
 }
 
+/// `part`, whose box is a circle, with its corners circular: a circle has no continuous corner.
+fn round(part: &PartStyle) -> PartStyle {
+    let mut part = part.clone();
+    part.corners.curve = native_theme_egui::native_theme::CornerCurve::Circular;
+    part
+}
+
+/// Whether `part`, whose box is a circle, states of it what egui's circle cannot hold
+/// ([`native_theme_egui::states_more`]).
+pub(crate) fn circle_states_more(part: &PartStyle) -> bool {
+    native_theme_egui::states_more(&round(part))
+}
+
+/// Whether `part` states rounder corners than `own`, the ones egui would draw: egui cuts a check
+/// box's radius to three tenths of its side (egui 0.38.0 `src/theme/default_style.rs`,
+/// `StyleProvider<CheckboxStyle>`).
+pub(crate) fn past_eguis_corner(part: &PartStyle, own: egui::CornerRadius) -> bool {
+    reads::radius_of(part)
+        .is_some_and(|radius| native_theme_egui::convert::to_corner_radius(own, radius).nw > own.nw)
+}
+
 impl Indicator {
     /// The indicator of the widget `id` at `state` in this pass, `rest` its part at its base and
     /// `now` the part at `state`, whose transition the check goes by. Call it once per pass, in
@@ -164,11 +186,13 @@ impl Indicator {
     }
 
     /// Paints the fill and the line, pass by pass, in `outline`: `look` the fill and the line of
-    /// the indicator at a state ([`Outline::paint`]).
+    /// the indicator at a state, `now` the part at the state it is in, as which a pass in that
+    /// state's own colours is drawn ([`Outline::paint_part`]).
     pub(crate) fn paint(
         &self,
         painter: &egui::Painter,
         outline: Outline,
+        now: &PartStyle,
         look: impl Fn(WidgetState) -> (egui::Color32, egui::Stroke),
     ) {
         let line_at = |states: &[(WidgetState, f32)]| {
@@ -188,7 +212,7 @@ impl Indicator {
             };
             let fill = fill.map(|fill| fill.gamma_multiply(pass.opacity));
             let line = egui::Stroke::new(line.width, line.color.gamma_multiply(pass.opacity));
-            outline.paint_at(painter, fill, line, (self.under_line, self.inset));
+            outline.paint_part(painter, now, fill, line, (self.under_line, self.inset));
         }
     }
 }
@@ -218,7 +242,7 @@ pub(crate) enum Outline {
 
 impl Outline {
     /// The box `rect` of `part`, at the radius its theme states, the style's `corners` where
-    /// that is a whole number of points, or none is stated.
+    /// none is stated.
     pub(crate) fn stated_box(
         rect: egui::Rect,
         part: &PartStyle,
@@ -226,7 +250,11 @@ impl Outline {
     ) -> Self {
         match fractional_radius(part) {
             Some(radius) => Self::Rounded(rect, radius),
-            None => Self::Box(rect, corners),
+            None => {
+                let stated = reads::radius_of(part)
+                    .map(|radius| native_theme_egui::convert::to_corner_radius(corners, radius));
+                Self::Box(rect, stated.unwrap_or(corners))
+            }
         }
     }
 
@@ -279,6 +307,58 @@ impl Outline {
         match clip {
             Some(clip) => painter.with_clip_rect(clip).extend(shapes),
             None => painter.extend(shapes),
+        }
+    }
+
+    /// [`Self::paint_at`] of `part`'s own box: where the theme states of it what egui's rectangle
+    /// cannot hold, a linear gradient, sides of their own or a continuous corner, drawn so
+    /// ([`crate::part_boxes::shape`]). A circle has no continuous corner.
+    pub(crate) fn paint_part(
+        self,
+        painter: &egui::Painter,
+        part: &PartStyle,
+        fill: Option<egui::Color32>,
+        line: egui::Stroke,
+        bed: (f32, Option<f32>),
+    ) {
+        match self.part_shape(painter, part, fill, line) {
+            Some(shape) => {
+                painter.add(shape);
+            }
+            None => self.paint_at(painter, fill, line, bed),
+        }
+    }
+
+    /// The shape [`Self::paint_part`] paints of `part`'s own box; `None` where the theme states
+    /// of it no more than egui's rectangle or circle holds.
+    pub(crate) fn part_shape(
+        self,
+        painter: &egui::Painter,
+        part: &PartStyle,
+        fill: Option<egui::Color32>,
+        line: egui::Stroke,
+    ) -> Option<egui::Shape> {
+        let whole = |radius: f32| radius.round().clamp(0.0, f32::from(u8::MAX)) as u8;
+        let (rect, corners, circle) = match self.snapped(painter) {
+            Self::Box(rect, corners) => (rect, corners, false),
+            Self::Rounded(rect, radius) => (rect, whole(radius).into(), false),
+            Self::Circle(centre, radius) => (
+                egui::Rect::from_center_size(centre, egui::Vec2::splat(radius + radius)),
+                u8::MAX.into(),
+                true,
+            ),
+        };
+        let filled = fill.unwrap_or_default();
+        let painted =
+            egui::epaint::RectShape::new(rect, corners, filled, line, egui::StrokeKind::Inside)
+                .with_round_to_pixels(false);
+        let on = native_theme_egui::Pixels::of(painter.ctx());
+        // whole: a painter fades what it is given
+        let shape = |part| crate::part_boxes::shape(&painted, part, on, 1.0);
+        if circle {
+            shape(&round(part))
+        } else {
+            shape(part)
         }
     }
 
@@ -367,7 +447,7 @@ impl Outline {
     }
 
     /// A box and its corners' radii.
-    fn radii(self) -> Option<(egui::Rect, egui::epaint::CornerRadiusF32)> {
+    pub(crate) fn radii(self) -> Option<(egui::Rect, egui::epaint::CornerRadiusF32)> {
         match self {
             Self::Box(rect, corners) => Some((rect, corners.into())),
             Self::Rounded(rect, radius) => {
@@ -577,12 +657,12 @@ pub(crate) fn inset_box(
 
 /// The fill and the line the theme states of `part`, `own`'s where it states none; those of a
 /// disabled widget faded over `ground`, the colour under it, where its cells are
-/// ([`fade::fade_as_one`]).
+/// ([`fade::fade_others`]), but for the fill and the line `kept` names.
 pub(crate) fn look_of(
     ui: &egui::Ui,
     part: &PartStyle,
     own: &egui::style::WidgetVisuals,
-    ground: Option<egui::Color32>,
+    (ground, kept): (Option<egui::Color32>, OwnParts),
 ) -> (egui::Color32, egui::Stroke) {
     let stated = reads::fill_of(part, "indicator.fill").ok().flatten();
     let width = reads::stroke_width_of(part).unwrap_or(own.bg_stroke.width);
@@ -590,15 +670,36 @@ pub(crate) fn look_of(
     let alpha = ui.visuals().disabled_alpha();
     let ground = ground.filter(|_| !ui.is_enabled() && alpha < 1.0);
     let under = ground.map(|ground| ground.blend(stated.unwrap_or(own.bg_fill)));
-    let faded = |color: egui::Color32| match ground.zip(under) {
-        Some((ground, under)) => fade::faded(ground, under.blend(color), alpha),
-        None => color,
+    let faded = |color: egui::Color32, (own, on_kept): (bool, bool)| match ground.zip(under) {
+        Some((ground, under)) if !own => fade::over(ground, (under, on_kept), color, alpha),
+        _ => color,
     };
     // `own` is faded already
     (
-        stated.map_or(own.bg_fill, faded),
-        egui::Stroke::new(width, color.map_or(own.bg_stroke.color, faded)),
+        stated.map_or(own.bg_fill, |fill| faded(fill, (kept.fill, false))),
+        egui::Stroke::new(
+            width,
+            color.map_or(own.bg_stroke.color, |line| {
+                faded(line, (kept.line, kept.fill))
+            }),
+        ),
     )
+}
+
+/// An indicator's box or circle `drawn` in the look [`look_of`] gives `part` over `ground`, as its
+/// own layers ([`layers`]) need it: its fill ending under its line as it is painted, and the fade
+/// of a disabled widget where the look is faded by its colours.
+pub(crate) fn casting(
+    ui: &egui::Ui,
+    part: &PartStyle,
+    drawn: layers::Drawn,
+    ground: Option<egui::Color32>,
+) -> layers::Drawn {
+    let alpha = ui.visuals().disabled_alpha();
+    let faded = ground.is_some() && !ui.is_enabled() && alpha < 1.0;
+    drawn
+        .filled_to(under_line(part), line_inset(part))
+        .faded(faded.then_some(alpha))
 }
 
 /// Takes the box or the circle and the mark egui would draw out of `ui`'s entries, the label's

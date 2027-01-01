@@ -518,47 +518,78 @@ fn a_disabled_framed_control_asks_every_part_with_disabled() -> TestResult {
     Ok(())
 }
 
-/// A disabled control in one frame fades the fill a rule for `DISABLED` states for its segments
-/// over the track, and each label over its segment, as it fades the rest: none of it stands at
-/// full strength.
+/// A disabled control in one frame draws the fills and the labels a rule for `DISABLED` states as
+/// stated, selected and not, and fades a label without a colour of its own over its segment: each
+/// part is dimmed once.
 #[test]
-fn a_disabled_framed_control_fades_its_unselected_segments() -> TestResult {
+fn a_disabled_framed_control_fades_no_colour_of_its_own() -> TestResult {
+    let fills = "[widgets.segmented_control]\ndisabled_opacity = 0.5\n\
+                 [[widgets.segmented_control.rules]]\nstates = [\"disabled\"]\n\
+                 track.fill = \"#101010\"\nsegment.fill = \"#c0303080\"\n\
+                 [[widgets.segmented_control.rules]]\nstates = [\"disabled\", \"selected\"]\n\
+                 segment.fill = \"#3030c080\"\n";
+    let labels = "[[widgets.segmented_control.rules]]\nstates = [\"disabled\"]\n\
+                  label.color = \"#40c04080\"\n\
+                  [[widgets.segmented_control.rules]]\nstates = [\"disabled\", \"selected\"]\n\
+                  label.color = \"#c0c04080\"\n";
+    for (patch, stated) in [(fills.to_owned(), false), ([fills, labels].concat(), true)] {
+        let theme = patched_theme(Preset::Adwaita, &patch);
+        let r = light(&theme);
+        let ctx = installed(&theme);
+        let (out, control) = response(&ctx, at(0.0), |ui| {
+            ui.add_enabled(false, SegmentedControl::new(&mut 0, ["Day", "Week"]))
+        });
+        let parts = Parts::of(&control).ok_or("no parts")?;
+        let track = egui::Color32::from_gray(0x10);
+        let off = S::DISABLED;
+        for (i, (text, state)) in [("Day", off | S::SELECTED), ("Week", off)]
+            .into_iter()
+            .enumerate()
+        {
+            let part = r.segmented_control.segment(state);
+            let segment = native_theme_egui::fill_of(&part, "segment")
+                .map_err(|e| format!("{e:?}"))?
+                .ok_or("no fill")?;
+            let label = native_theme_egui::text_color_of(&r.segmented_control.label(state))
+                .ok_or("no label colour")?;
+            let rect = parts
+                .get(&format!("segment_{i}"))
+                .ok_or("no such segment")?;
+            let shown = rects(&out)
+                .into_iter()
+                .find(|s| s.rect == rect)
+                .map(|s| s.fill);
+            assert_eq!(shown, Some(segment), "{text}'s fill");
+            let under = track.blend(segment);
+            let want = match stated {
+                true => label,
+                false => crate::fade::faded(under, under.blend(label), 0.5),
+            };
+            let letters = painted_text(&out, text)?.fallback_color;
+            assert_eq!(letters, want, "{text}'s label, stated: {stated}");
+        }
+    }
+    Ok(())
+}
+
+/// A disabled control whose segments have a line each fades by its opacity the track and the
+/// segments a theme states no disabled colour for, and no label it states one for.
+#[test]
+fn a_disabled_control_of_boxes_fades_no_label_of_its_own() -> TestResult {
     let patch = "[widgets.segmented_control]\ndisabled_opacity = 0.5\n\
                  [[widgets.segmented_control.rules]]\nstates = [\"disabled\"]\n\
-                 track.fill = \"#101010\"\nsegment.fill = \"#c0303080\"\nlabel.color = \"#40c04080\"\n\
+                 label.color = \"#40c040\"\n\
                  [[widgets.segmented_control.rules]]\nstates = [\"disabled\", \"selected\"]\n\
-                 segment.fill = \"#3030c080\"\nlabel.color = \"#c0c04080\"\n";
-    let theme = patched_theme(Preset::Adwaita, patch);
-    let r = light(&theme);
+                 label.color = \"#c0c040\"\n";
+    let theme = patched_theme(Preset::KdeBreeze, patch);
     let ctx = installed(&theme);
-    let ground = crate::reads::window_background(&r).ok_or("no window background")?;
-    let (out, control) = response(&ctx, at(0.0), |ui| {
-        ui.add_enabled(false, SegmentedControl::new(&mut 0, ["Day", "Week"]))
+    let (out, _) = response(&ctx, at(0.0), |ui| {
+        ui.add_enabled(false, SegmentedControl::new(&mut 0, THREE))
     });
-    let parts = Parts::of(&control).ok_or("no parts")?;
-    let track = egui::Color32::from_gray(0x10);
-    let off = S::DISABLED;
-    for (i, (text, state)) in [("Day", off | S::SELECTED), ("Week", off)]
-        .into_iter()
-        .enumerate()
-    {
-        let segment = native_theme_egui::fill_of(&r.segmented_control.segment(state), "segment")
-            .map_err(|e| format!("{e:?}"))?
-            .ok_or("no fill")?;
-        let label = native_theme_egui::text_color_of(&r.segmented_control.label(state))
-            .ok_or("no label colour")?;
-        let own = track.blend(segment);
-        let faded = |colour| crate::fade::faded(ground, colour, 0.5);
-        let rect = parts
-            .get(&format!("segment_{i}"))
-            .ok_or("no such segment")?;
-        let shown = rects(&out)
-            .into_iter()
-            .find(|s| s.rect == rect)
-            .map(|s| s.fill);
-        assert_eq!(shown, Some(faded(own)), "{text}'s fill");
+    let (chosen, other) = ([0xc0, 0xc0, 0x40], [0x40, 0xc0, 0x40]);
+    for (text, [r, g, b]) in THREE.into_iter().zip([chosen, other, other]) {
         let letters = painted_text(&out, text)?.fallback_color;
-        assert_eq!(letters, faded(own.blend(label)), "{text}'s label");
+        assert_eq!(letters, egui::Color32::from_rgb(r, g, b), "{text}'s label");
     }
     Ok(())
 }

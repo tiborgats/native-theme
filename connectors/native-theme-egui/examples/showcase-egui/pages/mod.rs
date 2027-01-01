@@ -97,41 +97,6 @@ pub(crate) struct DemoState {
     pub basic_segment: usize,
     /// The Basic page's list row selected, none where a Ctrl+click took the selection away.
     pub basic_list: Option<usize>,
-    /// The Basic list's current item, the row the keys act on (kde-more.md K271).
-    pub basic_list_current: Option<usize>,
-    /// Whether a row of the Basic page's list had the keyboard focus in an active window in the
-    /// last pass.
-    pub basic_list_focused: bool,
-    /// Whether the pointer went down on the Basic list in the last pass.
-    pub basic_list_pressed: bool,
-    /// When the wait a press on a row of the Basic list started ends, in egui's time: the first
-    /// pass at or after it scrolls the current row into view (kde-more.md K303,
-    /// K348); a key the list receives or a scroll of the list ends it with no scroll (K362,
-    /// K363).
-    pub basic_list_wait: Option<f64>,
-    /// The presses the Basic list has seen, paired as Qt pairs them (K549 to K553):
-    /// a press of the same button less than the theme's double-click interval after the last
-    /// and within its double-click distance of it on each axis (kde-breeze's 5 points), the
-    /// last no double-click press itself, is one
-    /// (K447, K460, K500, K505, K537, K541, K542), as the widgets crate's table and side bar.
-    pub basic_list_presses: native_theme_egui_widgets::views::Presses,
-    /// Whether the last press on the Basic list was a double click's second, of any button,
-    /// whose click chooses nothing and which leaves the current row where it is, a key's place
-    /// since the first press too (K504; probe Q13).
-    pub basic_list_second: bool,
-    /// The Basic list's scroll offset as the last pass left it: a change while the wait runs is
-    /// a scroll, which ends it (K362).
-    pub basic_list_offset: Option<f32>,
-    /// The Basic list's scroll offset where the last move half a device pixel or more left it,
-    /// or the wait's press: slower moves add up from it (review T, should 7).
-    pub basic_list_moved_from: Option<f32>,
-    /// Whether the Basic list was moving as the wait began and has moved, or egui has smoothed
-    /// a wheel's notch, in every pass since, no wheel, press or drag of the user's in between:
-    /// that scroll ends no wait (review S, question (a)).
-    pub basic_list_coasting: bool,
-    /// One page of the Basic list as the last pass laid it: its rows wholly in view less one
-    /// (kde-more.md K275 (3)).
-    pub basic_list_page: usize,
     /// The Basic page's number input, its focused field, and whether that field was given the
     /// keyboard focus yet (once, at the start).
     pub basic_number: f64,
@@ -214,16 +179,6 @@ impl Default for DemoState {
             basic_tab: 0,
             basic_segment: 1,
             basic_list: Some(1),
-            basic_list_current: None,
-            basic_list_focused: false,
-            basic_list_pressed: false,
-            basic_list_wait: None,
-            basic_list_presses: native_theme_egui_widgets::views::Presses::default(),
-            basic_list_second: false,
-            basic_list_offset: None,
-            basic_list_moved_from: None,
-            basic_list_coasting: false,
-            basic_list_page: 0,
             basic_number: basic::NUMBER,
             basic_focused: "Focused".to_string(),
             basic_focus_given: false,
@@ -388,20 +343,6 @@ impl Framed for egui::TextEdit<'_> {
     }
 }
 
-/// What the page draws above its `ScrollArea`, which never scrolls: the Containers page's
-/// nested panels, which egui does not clip to a scrolled page (`containers::nested_panels`).
-/// Whether the page shown draws something fixed above its scrolling part ([`show_fixed`]).
-pub(crate) fn has_fixed(app: &App) -> bool {
-    app.settings.page == Page::Containers
-}
-
-pub(crate) fn show_fixed(app: &mut App, ui: &mut egui::Ui) {
-    if app.settings.page == Page::Containers {
-        let chosen = app.chosen_icons();
-        containers::nested_panels(&mut app.registry, &mut app.demo_state, &chosen, ui);
-    }
-}
-
 pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
     let chosen = app.chosen_icons();
     let preset = app.preset_key().to_string();
@@ -425,7 +366,7 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
         Page::Range => range::show(registry, demo_state, atlas, ui),
         Page::Text => text::show(registry, demo_state, atlas, ui),
         Page::Colour => colour::show(registry, demo_state, atlas, ui),
-        Page::Containers => containers::show(registry, demo_state, atlas, ui),
+        Page::Containers => containers::show(registry, demo_state, atlas, ui, &chosen),
         Page::Data => data::show(registry, demo_state, atlas, ui),
         Page::Overlays => overlays::show(registry, demo_state, atlas, ui, &chosen),
         Page::Icons => icons::show(

@@ -29,12 +29,16 @@ use crate::spinner::Spinner;
 use crate::switch::Switch;
 
 mod busy;
+mod busy_motion;
 mod button;
 mod caret_fade;
+mod combo_check;
 mod combo_color;
 mod combo_first_row;
+mod combo_icon;
 mod combo_items;
 mod combo_list;
+mod combo_list_place;
 mod combo_opening;
 mod context_menu;
 mod control_mnemonics;
@@ -45,12 +49,14 @@ mod date_picker;
 mod dialog;
 mod dialog_keys;
 mod dialog_measure;
+mod dialog_place;
 mod dialog_width;
 #[cfg(feature = "tables")]
 mod disabled_rows;
 #[cfg(feature = "tables")]
 mod disabled_widgets;
 mod drawn;
+mod drawn_box;
 mod edges;
 mod expander_fill;
 #[cfg(feature = "tables")]
@@ -81,14 +87,19 @@ mod menu;
 mod menu_bar_disabled;
 mod menu_focus;
 mod menu_keys;
+mod menu_place;
 mod menu_scroll;
+mod menu_shapes;
 mod menu_width;
 mod mnemonic_delay;
 mod mnemonics;
 mod motion;
 mod number_keys;
+mod part_boxes;
 mod pens;
 mod pixels;
+mod platform_marks;
+mod popover;
 mod progress_text;
 mod right_to_left;
 mod rows;
@@ -96,8 +107,11 @@ mod segments;
 mod sidebar;
 mod sidebar_models;
 mod slider_qt;
+mod small_parts;
 mod spin_box;
 mod spinner;
+mod spinner_lines;
+mod switch_track;
 mod tab_rows;
 #[cfg(feature = "tables")]
 mod table;
@@ -107,6 +121,7 @@ mod text_rows;
 mod ticks;
 #[cfg(feature = "tables")]
 mod title_click;
+mod tool_focus;
 mod whole_ring;
 
 // ---- harness ----------------------------------------------------------------------------------
@@ -479,6 +494,40 @@ fn pressed(key: egui::Key) -> egui::RawInput {
         focused: true,
         ..Default::default()
     }
+}
+
+/// adwaita, which states no `layout.scroll_edge_fade`, patched with `patch`: as it is, and with
+/// the fade stated, each with whether a view of this crate fades the edge its content goes on
+/// past.
+fn edge_fades(patch: &str) -> [(&'static str, NtTheme, bool); 3] {
+    let stated = |fade: bool| {
+        let patch = format!("{patch}\n[layout]\nscroll_edge_fade = {fade}\n");
+        patched_theme(Preset::Adwaita, &patch)
+    };
+    [
+        ("unstated", patched_theme(Preset::Adwaita, patch), false),
+        ("stated true", stated(true), true),
+        ("stated false", stated(false), false),
+    ]
+}
+
+/// The edges `out` fades a view's content at, as egui's `ScrollArea` draws it: a rectangle egui's
+/// fade size high, from a colour into none (`egui::Shape::gradient_rect`).
+fn faded_edges(out: &egui::FullOutput) -> Vec<egui::Rect> {
+    let size = egui::style::ScrollFadeStyle::default().size;
+    let none = egui::Color32::TRANSPARENT;
+    flat(&out.shapes)
+        .into_iter()
+        .filter_map(|shape| match shape {
+            egui::Shape::Mesh(mesh) => {
+                let clear = mesh.vertices.iter().filter(|v| v.color == none).count();
+                let bounds = mesh.calc_bounds();
+                (mesh.vertices.len() == 4 && clear == 2 && (bounds.height() - size).abs() < 0.01)
+                    .then_some(bounds)
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 fn rects(out: &egui::FullOutput) -> Vec<egui::epaint::RectShape> {
@@ -3116,20 +3165,23 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 /// that ends a word typed on WinUI's drop-down (`combo_box::win_ui::WORD_MS`), the
 /// calendar's twelve months and seven days (`date_picker`), Qt's
 /// mitre limit (`marks::MITRE_LIMIT`), egui's separator room
-/// (`menu::EGUI_SEPARATOR_SPACING`), the 1/1024 px grid (`indicator::GRID`),
+/// (`menu::EGUI_SEPARATOR_SPACING`), the 1/1024 px grid (`indicator::GRID`), how near two places
+/// and two widths are one (`part_boxes::PLACE`, `part_boxes::SAME_WIDTH`), how many sides a box
+/// has and how many lengths a size (`small_parts::SIDES`, `small_parts::SIZES`),
 /// egui's least width of a progress bar
 /// (`progress_bar::EGUI_PROGRESS_BAR_FLOOR`), the percent in a whole (`progress_bar::WHOLE`),
 /// Qt's documented page step of a slider (`slider::QT_PAGE_STEP`) and its rail's repeat interval
 /// (`slider::QT_RAIL_REPEAT_INTERVAL`), a menu scroller's step interval
 /// (`menu::scroll::STEP_EVERY`, kde-more.md K1005), the spin box's large step
 /// (`spin_box::LARGE`), its ten steps and how GTK's held ones grow (`spin_box::steps`), the reach
-/// from zero from which it reads group separators (`spin_box::numbers::GROUPED_FROM`), the hundredths a selected row's edge share is
+/// from zero from which it reads group separators (`spin_box::numbers::GROUPED_FROM`), the
+/// milliseconds in a second (`spinner::MS_PER_SECOND`), the hundredths a selected row's edge share is
 /// matched to (`table::HUNDREDTHS`), the pieces a table's body row lays in shapes of their own
-/// (`table::ROW_PIECES`), egui_extras' allowance for a column narrower than its cells used
+/// (`table::ROW_PIECES`) and the bar's place among them (`table::BAR`), egui_extras' allowance for a column narrower than its cells used
 /// (`table::resize::MAX_SHRINKAGE_PER_FRAME`), the grid a button's and its icon's widths are put on
 /// (`text::ICON_GRID`), the steps Qt rounds a font's pixel size to (`text::PIXEL_SIZE_STEPS`, K251),
 /// the units of a pixel Qt's advances are in (`text::UNITS_PER_PIXEL`).
-const NAMED_LITERALS: [(&str, &str, &str); 29] = [
+const NAMED_LITERALS: [(&str, &str, &str); 35] = [
     ("combo_box.rs", "EMPTY_TEXT: f32", "7.0"),
     ("combo_box/win_ui.rs", "WORD_MS: f64", "1000.0"),
     ("date_picker.rs", "MONTHS: usize", "12"),
@@ -3140,10 +3192,14 @@ const NAMED_LITERALS: [(&str, &str, &str); 29] = [
     ("marks.rs", "MITRE_LIMIT: f32", "2.0"),
     ("menu.rs", "EGUI_SEPARATOR_SPACING: f32", "6.0"),
     ("menu/scroll.rs", "STEP_EVERY: f64", "0.050"),
+    ("part_boxes.rs", "PLACE: f32", "0.1"),
+    ("part_boxes.rs", "SAME_WIDTH: f32", "0.001"),
     ("progress_bar.rs", "EGUI_PROGRESS_BAR_FLOOR: f32", "96.0"),
     ("progress_bar.rs", "WHOLE: f32", "100.0"),
     ("slider.rs", "QT_PAGE_STEP: f64", "10.0"),
     ("slider.rs", "QT_RAIL_REPEAT_INTERVAL: f64", "0.05"),
+    ("small_parts.rs", "SIDES: usize", "4"),
+    ("small_parts.rs", "SIZES: usize", "2"),
     ("spin_box.rs", "LARGE: f64", "10.0"),
     ("spin_box/numbers.rs", "GROUPED_FROM: f64", "1000.0"),
     ("spin_box/steps.rs", "LARGEST: f64", "10.0"),
@@ -3151,10 +3207,12 @@ const NAMED_LITERALS: [(&str, &str, &str); 29] = [
     ("spin_box/steps.rs", "PAGE: f64", "10.0"),
     ("spin_box/steps.rs", "SECOND: f64", "2.0"),
     ("spin_box/steps.rs", "TIMES_EACH: u32", "6"),
+    ("spinner.rs", "MS_PER_SECOND: f64", "1000.0"),
+    ("table.rs", "BAR: usize", "2"),
     ("table.rs", "HUNDREDTHS: f64", "100.0"),
     ("table.rs", "QT_SECTION_SIDES: f32", "12.0"),
     ("table.rs", "QT_SECTION_SORT_INDICATOR: f32", "14.0"),
-    ("table.rs", "ROW_PIECES: usize", "4"),
+    ("table.rs", "ROW_PIECES: usize", "5"),
     ("table/resize.rs", "MAX_SHRINKAGE_PER_FRAME: f32", "8.0"),
     ("text.rs", "ICON_GRID: f32", "64.0"),
     ("text.rs", "PIXEL_SIZE_STEPS: f64", "100.0"),
@@ -3288,8 +3346,8 @@ fn the_painted_widgets_are_still_needed() {
 // ---- T8: Tier C stays cheap --------------------------------------------------------------------
 
 /// T8: the segmented control allocates and senses nothing itself; every segment is a `Button`,
-/// and the one thing it paints is its dividers (D13), which egui's `Button` cannot stroke on one
-/// side.
+/// and the one thing it paints is the lines at them, its dividers (D13) and the lines along
+/// their bottoms, which egui's `Button` cannot stroke on one side.
 #[test]
 fn the_segmented_control_is_composed() {
     let raw = std::fs::read_to_string(
@@ -3303,9 +3361,9 @@ fn the_segmented_control_is_composed() {
     assert_eq!(
         code.matches("painter(").count(),
         1,
-        "one painter, the dividers'"
+        "one painter, the lines'"
     );
-    assert!(code.contains("outline.paint_lines(ui.painter(), inside, &rects);"));
+    assert!(code.contains("outline.paint_lines(painter, inside, &rects);"));
     assert!(code.contains("egui::Button::new(label).selected("));
 }
 
@@ -5162,6 +5220,7 @@ fn spliced(
         "colors.warning.standalone" => r.colors.warning.standalone = Some(colour),
         "colors.error.standalone" => r.colors.error.standalone = Some(colour),
         "spinner.color" => r.spinner.color = colour,
+        "spinner.ring_color" => r.spinner.ring_color = Some(colour),
         "separator.color" => r.separator.color = colour,
         "typography.body.color" => text(&mut r.typography.body),
         "typography.monospace.color" => text(&mut r.typography.monospace),
@@ -5261,6 +5320,7 @@ const WIDGET_READS: &[(&str, &[&str])] = &[
         "Spinner",
         &[
             "spinner.color",
+            "spinner.ring_color",
             "colors.window.foreground",
             "colors.window.background",
             "colors.selection.background",

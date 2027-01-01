@@ -200,7 +200,8 @@
       "antialiasing": null,
       "hinting": null,
       "subpixel_order": null,
-      "smoothing": null
+      "smoothing": null,
+      "coverage": null
     },
     "composition_underline": null,
     "mnemonic_underline": null,
@@ -311,6 +312,7 @@
     "window_icon_rule": null,
     "frame_borders": null,
     "title_place": null,
+    "inactive_content_opacity": null,
     "frame": {
       "fill": "#141218",
       "stroke": {
@@ -1535,6 +1537,7 @@
     "idle_line_weight": null,
     "track_painted_width": null,
     "interaction": null,
+    "reveal": null,
     "track": {
       "base": {
         "fill": "#141218"
@@ -1877,6 +1880,9 @@
         "size": 24.0
       }
     },
+    "check": {
+      "base": {}
+    },
     "submenu_arrow": {
       "base": {}
     },
@@ -1929,6 +1935,7 @@
     "header_min_section_size": null,
     "interaction": null,
     "takes_focus_at_press": null,
+    "selects_at_press": null,
     "container": {
       "base": {
         "fill": "#141218",
@@ -2085,6 +2092,7 @@
     "icon_text_gap": null,
     "icon_room": null,
     "interaction": null,
+    "selects_at_press": null,
     "container": {
       "base": {
         "fill": "#141218",
@@ -2317,6 +2325,7 @@
     "edit_focus": null,
     "interaction": null,
     "chevron_shape": null,
+    "item_check_place": null,
     "field": {
       "base": {
         "fill": "#141218",
@@ -2438,6 +2447,9 @@
       "base": {}
     },
     "item_icon": {
+      "base": {}
+    },
+    "item_check": {
       "base": {}
     },
     "selection_indicator": {
@@ -2747,6 +2759,9 @@
     "title_close_gap": null,
     "button_row_stacks": null,
     "button_row_shares": null,
+    "button_row_most": null,
+    "button_stack_gap": null,
+    "text_align": null,
     "interaction": null,
     "panel": {
       "fill": "#2b2930",
@@ -2793,7 +2808,8 @@
     "icon": {
       "size": 24.0
     },
-    "button_row": {}
+    "button_row": {},
+    "button": {}
   },
   "tooltip": {
     "origin": "native",
@@ -2837,7 +2853,9 @@
     "disabled_color": null,
     "diameter": 48.0,
     "min_diameter": 16.0,
+    "max_diameter": null,
     "stroke_width": 4.0,
+    "stroke_scales": null,
     "room": null,
     "icon_sizes": null,
     "period_ms": null,
@@ -2977,6 +2995,7 @@
     "icon_text_gap": null,
     "fill_corners": null,
     "icon_centred_up_to": null,
+    "label_align": null,
     "container": {
       "base": {}
     },
@@ -3035,7 +3054,14 @@
     "table_placement": null,
     "popup": {},
     "popup_date_actions": null,
-    "interaction": null
+    "interaction": null,
+    "container": {},
+    "day": {
+      "base": {}
+    },
+    "day_label": {
+      "base": {}
+    }
   },
   "rich_text": {
     "origin": "native",

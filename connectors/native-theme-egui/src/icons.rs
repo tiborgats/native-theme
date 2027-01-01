@@ -750,14 +750,15 @@ pub fn custom_icon_to_lightened_image(
 /// the colour as the key's tint asks. `None` where the icon is not so drawn in one colour, so
 /// that the caller draws it in its own colours with no tint ([`custom_icon_to_image`]): an SVG
 /// that after the colouring still paints a fill, a stroke or a gradient stop in another colour
-/// (a fill in a `style` attribute, `style="fill:#000000"`, which the colouring does not reach; a
-/// grey or a colour written in it; a gradient), one whose elements take two of Breeze's
+/// (a grey or a colour written in it, as an attribute or in a style; a gradient), one whose
+/// elements take two of Breeze's
 /// colour-scheme classes (`ColorScheme-Text` and `ColorScheme-Highlight`, say), and a raster of
 /// a freedesktop theme; and where [`custom_icon_to_image`] gives `None`. Not told apart: an
 /// element with no fill of its own in an SVG that colours others, which stays black.
 ///
-/// Loaded as [`custom_icon_to_image`] loads the icon in the tint `color`; the colouring is done
-/// once per icon and colour and kept until [`forget_icons`].
+/// Loaded as [`custom_icon_to_image`] loads the icon in the tint `color`, made opaque: the alpha
+/// of `color` is the image's `egui::Image::tint`, so that a translucent colour dims the picture
+/// once. The colouring is done once per icon and colour and kept until [`forget_icons`].
 #[must_use]
 pub fn custom_icon_to_image_in(
     ctx: &egui::Context,
@@ -765,10 +766,12 @@ pub fn custom_icon_to_image_in(
     key: &IconKey,
     color: egui::Color32,
 ) -> Option<egui::Image<'static>> {
-    let key = key.clone().tint(color);
+    let [r, g, b, alpha] = color.to_srgba_unmultiplied();
+    let opaque = egui::Color32::from_rgb(r, g, b);
+    let key = key.clone().tint(opaque);
     let source = match custom_icon_source(ctx, provider, &key, None)? {
         egui::ImageSource::Bytes { uri, bytes } if uri.ends_with(".svg") => {
-            let made = in_one_color_kept(ctx, &uri, &bytes, color)?;
+            let made = in_one_color_kept(ctx, &uri, &bytes, opaque)?;
             svg_source(ctx, made.to_vec())
         }
         source => {
@@ -776,7 +779,11 @@ pub fn custom_icon_to_image_in(
             drawn_by_os.then_some(source)?
         }
     };
-    Some(egui::Image::new(source).alt_text(key.alt_text()))
+    Some(
+        egui::Image::new(source)
+            .alt_text(key.alt_text())
+            .tint(egui::Color32::from_white_alpha(alpha)),
+    )
 }
 
 /// The SVGs [`custom_icon_to_image_in`] coloured, by the URI of the bytes it was given and the
@@ -1191,6 +1198,37 @@ mod tests {
         let (plain_uri, bytes) = bytes_of(&to_image_source(&ctx, &plain, &icon).unwrap());
         assert_eq!(bytes, icon.bytes());
         assert_ne!(tinted_uri, plain_uri);
+    }
+
+    /// An icon loaded in a translucent colour is dimmed by its alpha once: the picture is made
+    /// in the colour opaque and the alpha is its tint. With the alpha in the bytes too it was
+    /// laid by the load and by the colouring, 0.3 drawn as 0.09.
+    #[cfg(feature = "material-icons")]
+    #[test]
+    fn a_translucent_colour_dims_an_icon_once() -> Result<(), Box<dyn std::error::Error>> {
+        let ctx = egui::Context::default();
+        let provider = Provider {
+            name: None,
+            svg: Some(PLAIN),
+        };
+        let key = IconKey::name("brand-mark", IconSet::Material);
+        // channels the premultiplied colour gives back unrounded
+        let opaque = egui::Color32::from_rgb(0xff, 0, 0xff);
+        let faint = egui::Color32::from_rgba_unmultiplied(0xff, 0, 0xff, 0x4d);
+        let in_color =
+            |color| custom_icon_to_image_in(&ctx, &provider, &key, color).ok_or("the icon");
+        let (plain, dimmed) = (in_color(opaque)?, in_color(faint)?);
+        assert_eq!(
+            bytes_of(&dimmed.source(&ctx)),
+            bytes_of(&plain.source(&ctx)),
+            "the alpha is in the picture"
+        );
+        assert_eq!(plain.image_options().tint, egui::Color32::WHITE);
+        assert_eq!(
+            dimmed.image_options().tint,
+            egui::Color32::from_white_alpha(0x4d)
+        );
+        Ok(())
     }
 
     /// T9, the URI follows the bytes: frames, the load colour per scheme, a full-colour icon,
@@ -1726,11 +1764,11 @@ mod tests {
             let atlas = crate::install_tests::preset_atlas(native_theme::Preset::Adwaita)?;
             atlas.install(&ctx);
             ctx.set_theme(egui::Theme::Light);
-            let text = hex_rgb(
-                atlas
-                    .text_color(egui::Theme::Light)
-                    .ok_or("the atlas states no text colour")?,
-            );
+            let text = atlas
+                .text_color(egui::Theme::Light)
+                .ok_or("the atlas states no text colour")?;
+            assert!(text.a < u8::MAX, "the case: a translucent text");
+            let text = format!("{}{:02x}", hex_rgb(text), text.a);
             let tint = egui::Color32::from_rgb(0x12, 0x34, 0x56);
             let loaded = |icon: &'static str, key: &IconKey| {
                 custom_icon_to_image_source(&ctx, &named(icon), key)
@@ -2124,10 +2162,22 @@ mod tests {
         assert_eq!(IconKey::name("x", IconSet::Material).size, None);
     }
 
+    /// A colour written with an alpha has the red, green and blue it has without, in the short and
+    /// in the long form; any other count of digits is no colour.
+    #[test]
+    fn a_hex_colour_is_read_without_its_alpha() {
+        for written in ["#1af", "#1af8", "#11aaff", "#11aaff80"] {
+            assert_eq!(rgb_of(written), Some([0x11, 0xaa, 0xff]), "{written}");
+        }
+        for written in ["11aaff", "#1a", "#1af80", "#11aaff8", "#11aaff800"] {
+            assert_eq!(rgb_of(written), None, "{written}");
+        }
+    }
+
     /// Review O, minor 2: an icon is made white for a tint only where it then paints in white
-    /// alone: Breeze's one-class icon, an implicit fill and a black stroke are; a fill in a
-    /// `style` attribute the colouring does not reach, a grey, a second colour, a gradient and
-    /// two colour-scheme classes are not.
+    /// alone: Breeze's one-class icon, an implicit fill, a black stroke and a black fill in a
+    /// `style` attribute are; a grey, as an attribute or in a style, a second colour, a gradient
+    /// and two colour-scheme classes are not.
     #[test]
     fn an_icon_of_one_colour_alone_is_made_white() {
         let white = native_theme::Color::from_srgb8(255, 255, 255, 255);
@@ -2143,10 +2193,13 @@ mod tests {
         assert!(one(
             br##"<svg viewBox="0 0 16 16"><path fill="none" stroke="#000" d="M2 2h12"/></svg>"##
         ));
+        assert!(one(
+            br##"<svg viewBox="0 0 16 16"><path style="fill:#000000" d="M2 2h12"/></svg>"##
+        ));
         for (svg, what) in [
             (
-                &br##"<svg viewBox="0 0 16 16"><path style="fill:#000000" d="M2 2h12"/></svg>"##[..],
-                "a fill in a style attribute",
+                &br##"<svg viewBox="0 0 16 16"><path style="fill:#444444" d="M2 2h12"/></svg>"##[..],
+                "a grey in a style attribute",
             ),
             (
                 br##"<svg viewBox="0 0 16 16"><path fill="#444444" d="M2 2h12"/></svg>"##,

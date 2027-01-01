@@ -16,7 +16,7 @@ use native_theme_egui::{
 use crate::highlight::Highlight;
 use crate::indicator::item_focus_shapes;
 use crate::row_walk::Walk;
-use crate::{fade, popups, reads, scope, text, views};
+use crate::{fade, popups, reads, scope, small_parts, text, views};
 
 mod walked;
 
@@ -329,7 +329,12 @@ impl<'a> Sidebar<'a> {
         // that wraps, the view wrapped by its widest row with its text on one line where an
         // atlas is installed, as egui leaves its own area without one
         let focused = ui.memory(|m| m.has_focus(id));
-        let lay = |ui: &mut egui::Ui| ui.native_scroll(area, focused, |ui| self.rows(ui, id));
+        let lay = |ui: &mut egui::Ui| {
+            let fade = scope::stated_edge_fade(ui);
+            let scrolled = ui.native_scroll(area, focused, |ui| self.rows(ui, id));
+            ui.spacing_mut().scroll.fade = fade;
+            scrolled
+        };
         let scrolled = if ThemeAtlas::from_ctx(ui.ctx()).is_some() {
             scope::in_row(ui, scope::Room::Line, |ui| {
                 let scrolled = lay(ui);
@@ -1362,13 +1367,12 @@ impl Metrics {
                 corners: egui::CornerRadius::ZERO,
                 under_line: 0.0,
             };
-            Highlight::of_at(
-                Some(&s.item(q)),
-                square,
-                "sidebar.item.fill",
-                &mut Vec::new(),
-            )
-            .paint(ui, fill);
+            let part = s.item(q);
+            Highlight::of_at(Some(&part), square, "sidebar.item.fill", &mut Vec::new())
+                .paint_part(ui, fill, &part);
+            small_parts::paint_bar(ui, self.fade, fill, (q, self.rtl), |q| {
+                s.selection_indicator(q)
+            });
             // the current item of a side bar with the focus in an active window, not selected:
             // `sidebar.item_focus` asked with its flags and `FOCUSED`, `FOCUS_VISIBLE` too where
             // a key gave the focus, round its box, the item's rectangle from the text's leading

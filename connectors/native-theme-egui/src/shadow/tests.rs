@@ -8,6 +8,9 @@ use native_theme::{
 
 use super::*;
 
+mod continuous;
+mod desktops;
+
 /// kde-breeze, resolved light for an active window.
 fn kde() -> ResolvedTheme {
     Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light())
@@ -28,6 +31,7 @@ fn emptied() {
 fn miss(part: &PartStyle, size: egui::Vec2, cuts: Cuts) -> Result<(f64, usize), String> {
     let layers = part.shadows.clone().ok_or("the part states no shadows")?;
     let corners = corners_of(part).ok_or("the part states no corners")?;
+    let corners = (corners, CornerCurve::Circular);
     let under = Under {
         pixels_per_point: 1.0,
         feather: 1.0,
@@ -392,6 +396,7 @@ fn a_still_part_builds_its_mesh_once() -> Result<(), String> {
     let part = kde().menu.panel(WidgetState::NONE);
     let layers = part.shadows.clone().ok_or("the part states no shadows")?;
     let corners = corners_of(&part).ok_or("the part states no corners")?;
+    let corners = (corners, CornerCurve::Circular);
     let under = Under {
         pixels_per_point: 1.25,
         feather: 1.0,
@@ -988,6 +993,7 @@ fn pill_miss(
     let rect = egui::Rect::from_min_size(egui::pos2(100.0, 100.0), size);
     emptied();
     let start = Instant::now();
+    let corners = (corners, CornerCurve::Circular);
     let mesh = placed(rect, corners, layers, false, under_all(1.0), cuts).ok_or("no mesh")?;
     Ok((start.elapsed().as_secs_f64() * 1000.0, mesh.vertices.len()))
 }
@@ -1225,7 +1231,7 @@ fn a_carried_frames_fill_ends_under_its_sides() {
             align,
         );
         part.stated |= PartStated::STROKE;
-        let drawn = carrier::within_sides(&frame, rect, &part);
+        let drawn = carrier::within_sides(&frame, rect, &part, None);
         let (top, left) = (4.0 * share, 2.0 * share);
         let want = egui::Rect::from_min_max(rect.min + egui::vec2(left, top), rect.max);
         assert_eq!(drawn.rect, want, "{align:?}");

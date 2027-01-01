@@ -213,10 +213,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 425, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 528, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1077,
+        1180,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -535,12 +535,12 @@ fn verdict_totals_match_the_specification() {
     // [direct, scoped, derived, unmappable] per group, in `GROUPS`' order: foundation,
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
-        [29, 3, 52, 18],
-        [8, 76, 53, 61],
-        [15, 140, 46, 84],
-        [3, 81, 47, 60],
-        [5, 21, 27, 64],
-        [0, 87, 39, 40],
+        [29, 3, 53, 20],
+        [8, 76, 53, 92],
+        [15, 150, 46, 90],
+        [3, 86, 57, 80],
+        [5, 30, 29, 68],
+        [0, 98, 39, 50],
     ];
     assert_eq!(expected.len(), GROUPS.len());
     for ((title, _), (group, want)) in GROUPS.iter().zip(expected.iter().enumerate()) {
@@ -552,8 +552,8 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(227));
-    assert_eq!(tags.get("egui-limited").copied(), Some(98));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(295));
+    assert_eq!(tags.get("egui-limited").copied(), Some(103));
     assert_eq!(
         tags.get("source-void").copied(),
         Some(2),
@@ -708,7 +708,7 @@ pub(crate) fn variant_by_key(key: &str) -> RoleVariant {
 /// The cell a role's `variant` cell is built from (§3.4; §13.1, *Inheritance*): `None` for a
 /// `Normal` cell, which is built from the base style; the `Normal` cell for `Selected` and
 /// `Disabled`; for `SelectedDisabled` the checkbox's and the radio's `Selected` cell, and every other role's
-/// `Disabled` cell, which it shares.
+/// `Disabled` cell, which it shares but for the tool button's fade.
 pub(crate) fn built_from(role: Role, variant: RoleVariant) -> Option<RoleVariant> {
     match variant {
         RoleVariant::Selected | RoleVariant::Disabled => Some(RoleVariant::Normal),
@@ -757,10 +757,9 @@ pub(crate) fn no_row_write(role: Role, variant: RoleVariant, path: &str) -> bool
                 || path == "visuals.widgets.active.fg_stroke.color"))
         // the slider's number is a button whose text has no line spacing, whatever the theme
         // states of the body's (`style::roles::slider`)
-        || (role == Role::Slider && path == "spacing.extra_text_line_spacing")
-        // the field's least height is at least its line and padding, which its row, its line and
-        // its padding move together (`style::roles::field_height`)
-        || (role == Role::Input && path == "spacing.interact_size.y")
+        || (role == Role::Slider
+            && variant == RoleVariant::Normal
+            && path == "spacing.extra_text_line_spacing")
 }
 
 /// The homes the table of homes (`native-theme/tests/next_homes.toml`, removed at the 0.8.0
@@ -1584,8 +1583,22 @@ const HOMES: &[&str] = &[
 /// and a radio button's row (K824), scoped; and the eighteen 0.8.4 reads for egui's own widgets
 /// (its plan's unit E2), scoped: the resting flat button's outline stated as none, the disabled
 /// drop-down's outline, the selected tab's outline hovered, pressed and disabled, a disabled tab
-/// bar's fills and labels, and a drop zone's line and fill (`drop_zone`). Each row has no `leaf`
-/// and notes why.
+/// bar's fills and labels, and a drop zone's line and fill (`drop_zone`); and the eight widths of
+/// a check box's mark by state (backlog 6081), the checked box's and the hovered and pressed ones
+/// in its cells, the mixed box's laid by `mixed_checkbox`, which no bundled preset states; and
+/// those of 0.8.4's unit K6: the strip a splitter is taken hold of in, scoped, the width a scroll
+/// bar's groove is painted in, derived, and unmappable a drop-down row's icon, a number field's
+/// two buttons in a row, where a dialog, a title's menu and a drop-down's list stand, a menu's own
+/// marks (widgets-crate), where a window's title stands, a side bar's width, a search match, a
+/// misspelled word, a tooltip's glide and the mark on a splitter's handle (egui-limited); and the
+/// thirteen small parts of its unit K1, unmappable widgets-crate: the bar beside a selected row,
+/// item or entry, a slider's dot, a dialog's button row, a drop-down's own chevron and its box, an
+/// expander's own arrow and its box, the lines between two segments, under the chosen one, between
+/// two tabs and along a tab bar; the margin and padding of a drop-down's row, derived; and the
+/// thirty-four of 0.8.4's unit B2: what shows a scroll bar, derived, and unmappable (widgets-crate)
+/// a dialog's own buttons, their row and its texts' place, a menu's and a drop-down row's mark, a
+/// drop-down's greatest height, a spinner's greatest size and its line's, and the margins a tab's
+/// and a segment's box is drawn by. Each row has no `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
     "button.body(DISABLED).stroke.width",
@@ -1688,11 +1701,19 @@ const MODEL_ONLY: &[&str] = &[
     "tab.tab(PRESSED|SELECTED).stroke.width",
     "toolbar.button(HOVER).stroke.width",
     "toolbar.button(PRESSED).stroke.width",
+    "checkbox.checkmark(CHECKED).stroke_width",
     "checkbox.checkmark(HOVER).color",
+    "checkbox.checkmark(HOVER).stroke_width",
+    "checkbox.checkmark(HOVER|CHECKED).stroke_width",
     "checkbox.checkmark(HOVER|INDETERMINATE).color",
+    "checkbox.checkmark(HOVER|INDETERMINATE).stroke_width",
     "checkbox.checkmark(INDETERMINATE).color",
+    "checkbox.checkmark(INDETERMINATE).stroke_width",
     "checkbox.checkmark(PRESSED).color",
+    "checkbox.checkmark(PRESSED).stroke_width",
+    "checkbox.checkmark(PRESSED|CHECKED).stroke_width",
     "checkbox.checkmark(PRESSED|INDETERMINATE).color",
+    "checkbox.checkmark(PRESSED|INDETERMINATE).stroke_width",
     "checkbox.indicator(CHECKED).stroke.width",
     "checkbox.indicator(HOVER|INDETERMINATE).fill",
     "checkbox.indicator(HOVER|INDETERMINATE).stroke.color",
@@ -1800,6 +1821,14 @@ const MODEL_ONLY: &[&str] = &[
     "combo_box.item(HOVER|PRESSED).fill",
     "combo_box.item(HOVER|PRESSED).stroke.color",
     "combo_box.item(HOVER|PRESSED).stroke.width",
+    "combo_box.item(NONE).margin.bottom",
+    "combo_box.item(NONE).margin.left",
+    "combo_box.item(NONE).margin.right",
+    "combo_box.item(NONE).margin.top",
+    "combo_box.item(NONE).padding.bottom",
+    "combo_box.item(NONE).padding.left",
+    "combo_box.item(NONE).padding.right",
+    "combo_box.item(NONE).padding.top",
     "combo_box.item_label(SELECTED).color",
     "combo_box.list(NONE).corners",
     "combo_box.list(NONE).fill",
@@ -1879,6 +1908,19 @@ const MODEL_ONLY: &[&str] = &[
     "spinner.kind",
     "spinner.period_ms",
     "spinner.room",
+    // 0.8.4: the spinner's arc, ring and wheel, the busy bar's moving fill, a popover's arrow
+    // and the size a dialog grows from
+    "spinner.arc_motion",
+    "spinner.ignores_motion",
+    "spinner.ring_color",
+    "spinner.spokes",
+    "progress_bar.busy_motion",
+    "popover.arrow.fill",
+    "popover.arrow.min_size[0]",
+    "popover.arrow.min_size[1]",
+    "popover.arrow.stroke.color",
+    "popover.arrow.stroke.width",
+    "dialog.entrance_scale",
     // 0.8.3: a body's own line box (S §3.1) and the title's, which egui cannot take apart
     "typography.body.line_height",
     "window.title(normal).line_height",
@@ -1968,6 +2010,8 @@ const MODEL_ONLY: &[&str] = &[
     "caret.width",
     "typography.composition_underline",
     "typography.rendering.hinting",
+    // how a glyph's coverage becomes its alpha
+    "typography.rendering.coverage",
     // the resting tab's line and its colour (a tab's size counts the selected tab's line, S §2)
     "tab.tab(NONE).stroke.color",
     "tab.tab(NONE).stroke.width",
@@ -2027,6 +2071,26 @@ const MODEL_ONLY: &[&str] = &[
     // a table's grid line width, the line between two titles and the line under the header
     // (kde.md B22, kde-more.md K818)
     "list.grid_width",
+    // 0.8.4, K6: the strip a splitter is taken hold of in, where a dialog and a window's title
+    // stand, how wide a side bar is, the icon of a drop-down's row, a search match, a misspelled
+    // word, a tooltip's way to the next control, and a number field's two buttons in a row
+    "input.step_button(NONE).fill",
+    "input.step_button(NONE).stroke.color",
+    "input.step_button(NONE).stroke.width",
+    "input.step_buttons",
+    // the width a scroll bar's groove is painted in
+    "scrollbar.track_painted_width",
+    "colors.find_highlight",
+    "colors.spelling_error",
+    "tooltip.glides",
+    "window.title_place",
+    "combo_box.item_icon(NONE).opacity",
+    "combo_box.item_icon(NONE).size",
+    "combo_box.item_icon_room",
+    "combo_box.item_icon_text_gap",
+    "dialog.placement",
+    "sidebar.width",
+    "splitter.grab_width",
     "list.header_separator(NONE).min_size[0]",
     "list.header(NONE).stroke.width",
     "list.header(NONE).stroke.color",
@@ -2049,4 +2113,73 @@ const MODEL_ONLY: &[&str] = &[
     "menu_bar.item(OPEN).stroke.width",
     // a menu bar title's corners
     "menu_bar.item(NONE).corners",
+    // where a menu bar title's menu opens
+    "menu_bar.menu_offset",
+    // the marks a menu draws in shapes of its own
+    "menu.check_shape",
+    "menu.submenu_arrow_shape",
+    // a drop-down's list's room round its field
+    "combo_box.edit_list_as_plain",
+    "combo_box.list(NONE).margin.bottom",
+    "combo_box.list(NONE).margin.left",
+    "combo_box.list(NONE).margin.right",
+    "combo_box.list(NONE).margin.top",
+    // the mark in the middle of a splitter's handle
+    "splitter.grip(NONE).corners",
+    "splitter.grip(NONE).fill",
+    "splitter.grip(NONE).min_size[0]",
+    "splitter.grip(NONE).min_size[1]",
+    // the small parts a widget draws beside, in or under its box
+    "combo_box.arrow_area(NONE).fill",
+    "combo_box.chevron_shape",
+    "combo_box.selection_indicator(SELECTED).fill",
+    "dialog.button_row.fill",
+    "expander.arrow_button(NONE).fill",
+    "expander.arrow_shape",
+    "list.selection_indicator(SELECTED).fill",
+    "segmented_control.indicator(SELECTED).fill",
+    "segmented_control.separator(NONE).min_size[1]",
+    "sidebar.selection_indicator(SELECTED).fill",
+    "slider.thumb_dot(NONE).fill",
+    "tab.bar(NONE).stroke.color",
+    "tab.separator(NONE).fill",
+    // 0.8.4, B2: a dialog's own buttons, their row and where its texts stand
+    "dialog.button(NONE).corners",
+    "dialog.button(NONE).fill",
+    "dialog.button(NONE).min_size[0]",
+    "dialog.button(NONE).min_size[1]",
+    "dialog.button(NONE).padding.bottom",
+    "dialog.button(NONE).padding.left",
+    "dialog.button(NONE).padding.right",
+    "dialog.button(NONE).padding.top",
+    "dialog.button(NONE).shadows",
+    "dialog.button(NONE).stroke.color",
+    "dialog.button(NONE).stroke.width",
+    "dialog.button_row_most",
+    "dialog.button_row_shares",
+    "dialog.button_stack_gap",
+    "dialog.text_align",
+    // a menu's mark that stands alone, and the chosen row's of a drop-down, with its list's height
+    "menu.check(NONE).color",
+    "menu.check(NONE).size",
+    "menu.check(NONE).stroke_width",
+    "combo_box.item_check(NONE).color",
+    "combo_box.item_check(NONE).size",
+    "combo_box.item_check(NONE).stroke_width",
+    "combo_box.item_check_place",
+    "combo_box.list(NONE).max_size[1]",
+    // what shows a bar over the content
+    "scrollbar.reveal",
+    // a spinner's greatest size and its line's
+    "spinner.max_diameter",
+    "spinner.stroke_scales",
+    // where a tab's and a segment's box is drawn
+    "segmented_control.segment(NONE).margin.bottom",
+    "segmented_control.segment(NONE).margin.left",
+    "segmented_control.segment(NONE).margin.right",
+    "segmented_control.segment(NONE).margin.top",
+    "tab.tab(NONE).margin.bottom",
+    "tab.tab(NONE).margin.left",
+    "tab.tab(NONE).margin.right",
+    "tab.tab(NONE).margin.top",
 ];

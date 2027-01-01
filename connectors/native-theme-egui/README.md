@@ -49,6 +49,7 @@ or the API reference on docs.rs):
 | `menu.panel(NONE)` shadow (else `popover.panel`'s), where `layout.shadow_enabled` | `visuals.popup_shadow` |
 | `input.field`, `colors.caret`, `caret.{width,blink_*,fade_ms}` | `visuals.text_edit_bg_color`, `visuals.text_cursor`; where the theme states a fade or a time-out of the blink, the install plugin draws the blink of the focused text field |
 | `typography.rendering.hinting` | `visuals.text_options.font_hinting` (off for `None`; the others are egui's one way of it, see [Limits](#limits)) |
+| `typography.rendering.coverage` | `visuals.text_options.color_transfer_function`: how heavy text looks; straight where the theme lays a glyph's coverage as it is, a power of the coverage where it corrects it as DirectWrite does (see [Limits](#limits)) |
 | `typography.composition_underline` | both strokes of `visuals.ime_composition` |
 | `scrollbar.{track,thumb}` | `spacing.scroll`, thumb fills; the rest by `ui.native_scroll`, see [Scroll bars](#scroll-bars) |
 | `layout.{overscroll,scroll_edge_fade}` | `spacing.scroll.kinetic.rubber_band`, `spacing.scroll.fade.strength` (0 where the theme fades no edge) |
@@ -316,6 +317,8 @@ reaches is then shown a frame later where the passes run out.
   lingering `tooltip_linger_ms` after the pointer leaves, and closing at once
   on a click or the wheel; where `tooltip.dismissal` is `q_tool_tip`
   (kde-breeze, K98) at a change of focus or of the active window too.
+  A key, Shift alone too, then cancels a tooltip that still waits, until the
+  pointer moves (K1284), and leaves an open one.
   `response.on_native_hover_text(text)`
   (`NativeThemeResponseExt`) shows a label in it, kept longer for a long text
   by `tooltip_hide_per_char`. A time the theme leaves unstated is egui's own.
@@ -344,7 +347,9 @@ reaches is then shown a frame later where the passes run out.
 ### Scroll bars
 
 `ui.native_scroll(area, focused, |ui| ...)` shows an `egui::ScrollArea` with the
-theme's scroll bars: the groove with its line beside the content, and the handle
+theme's scroll bars: the groove with its line beside the content, painted in the
+middle of its own width where the theme states a narrower one
+(`scrollbar.track_painted_width`), and the handle
 in the fill and the line of its state, fading as the theme states. `focused`
 says whether the view in the area has the focus, as KDE's handle of such a view
 is another; only the application knows what its view is. A press on a bar gives
@@ -371,9 +376,15 @@ still moves the inner one is used up there. A widget that shows its
 `ScrollArea` itself, as `egui_extras`' table does, takes `ScrollBars::begin(ui)`
 before it and `.paint(ui, focused)` after it, in the same `Ui`.
 
+A bar laid over the content (`scrollbar.overlay_mode`) is hidden until the view
+scrolls, or also until the pointer moves in it, as `scrollbar.reveal` says, and
+hides `timings.scrollbar_auto_hide_ms` after the last such event, but not under
+the pointer; where the theme does not state both, egui shows it while the
+pointer is over the view. Hidden, it still takes a press, as egui's does.
+
 A `ScrollArea` shown without either keeps egui's bar in the theme's sizes and
-fills: the handle of a view without the focus, without its line, fading in over
-the theme's time and out at once.
+fills: the groove painted over its whole width, and the handle of a view without
+the focus, without its line, fading in over the theme's time and out at once.
 
 ### Per-widget geometry & free accessors
 
@@ -405,6 +416,9 @@ Free functions at the crate root expose tokens that don't fit in `egui::Style`:
 `text_area_line`,
 `expander_icon`, `text_role_font` / `text_role_line_height` /
 `text_role_weight`, `window_title_bar_font` / `window_title_bar_text_color`,
+`window_title` (the title of an egui `Window` where `window.title_place` says),
+`mark_matches` (a search's matches on `colors.find_highlight`, in a label or a
+`TextEdit`'s layouter),
 `dialog_button_order`, `list_header_height` / `list_header_font` /
 `list_header_hover_background` / `list_header_active_background`,
 `default_button`, `flat_button`, `drop_zone`, `mixed_checkbox`,
@@ -425,7 +439,9 @@ the theme states one on, over a box the application frames itself. A text
 field's line on some sides only is such a stroke: `input_frame` and
 `text_area_frame` then give a frame with no stroke, its margin holding each
 side's line, and the
-application paints the lines of the field's state over it. A `Role::Input`
+application paints the lines of the field's state over it. Where only the
+focused field's line is such (windows-11's), the frame has no stroke while the
+field has the focus. A `Role::Input`
 scope lays text at the single-line field's line (`input.text(NONE).line_height`,
 kde-breeze's font height, as Qt lays a line edit's text); call
 `text_area_line(ui, theme)` in a text area's scope, before its
@@ -435,8 +451,9 @@ states none, the font's size times `typography.line_height_multiplier`). A
 line lies inside its box whatever its `StrokeAlign`, which says where the fill
 ends under it: `fill_insets_of` gives how far in, side by side, for a box the
 application fills itself. A side panel's
-width is the application's in egui (`Panel::default_size`); open it at the
-theme's where it states one:
+width is the application's in egui (`Panel::default_size`): `sidebar_panel`
+gives it the theme's where it states one, which may be a part of the window's
+and then follows the window:
 
 ```rust,no_run
 use native_theme_egui::egui;
@@ -445,11 +462,10 @@ use native_theme_egui::{NativeThemeUiExt, Role, RoleVariant};
 
 fn sidebar(ui: &mut egui::Ui, t: &ResolvedTheme, filter: &mut String) {
     let panel = egui::Panel::left("sidebar").resizable(true);
-    let panel = match t.sidebar.width {
-        Some(width) => panel.default_size(width.in_window(ui.ctx().content_rect().width())),
-        None => panel,
-    };
-    panel.show_inside(ui, |ui| {
+    let width = t.sidebar.width;
+    let panel = native_theme_egui::sidebar_panel(ui, panel, ("sidebar", 0.0), width);
+    panel.show(ui, |ui| {
+        ui.take_available_width();
         let id = egui::Id::unique("filter");
         ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
             let field = egui::TextEdit::singleline(filter).id(id);
@@ -654,6 +670,112 @@ KDE Plasma, GNOME and Budgie, macOS and Windows are watched; where no
 watcher backend serves the desktop, `start` returns
 `Error::WatchUnavailable`.
 
+### Windows: the title bar's scheme, and settings no event reports
+
+On Windows egui gives a window's title bar the scheme of its theme preference
+when that changes, but winit gives it the system's again each time Windows
+reports a changed setting. An application that shows a scheme of its own sets the
+title bar with `native_theme::set_title_bar_scheme`, which takes the window's
+handle: with each atlas the watcher rebuilt, when the scheme shown or the
+system's (`Context::system_theme`) changes, and at each activation of the window.
+Don't send `ViewportCommand::SetTheme` at an activation: on Windows egui-winit
+tells a focused window with it that it was left and activated again, so each
+command brings on the next.
+
+Windows also reports some settings to no watcher: the animation switch, the
+caret's blink time, the double-click time and a few more. A user changes them in
+the Settings window and comes back, so read `UnwatchedSettings` before the first
+theme and again at each activation, and read the theme again where the two
+differ. The read has a thread of its own here, so that a slow one does not hold
+the window. On the other platforms `UnwatchedSettings` holds nothing, and no
+window has a handle the title bar could be set by.
+
+```toml
+[dependencies]
+native-theme-egui = { version = "0.8", features = ["native", "watch"] }
+raw-window-handle = "0.6"
+```
+
+```rust,no_run
+use native_theme_egui::native_theme::watch::UnwatchedSettings;
+use native_theme_egui::native_theme::{Scheme, set_title_bar_scheme};
+use native_theme_egui::{ThemeWatcher, egui};
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use std::sync::mpsc;
+
+struct MyApp {
+    watcher: Option<ThemeWatcher>,
+    unwatched: UnwatchedSettings, // read before the first atlas was built
+    reading: Option<mpsc::Receiver<UnwatchedSettings>>,
+    activation: Option<f64>, // the input time of the last one
+    schemes: Option<(egui::Theme, Option<egui::Theme>)>, // shown, the system's
+}
+
+impl eframe::App for MyApp {
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        // Each activation once: for a hidden window eframe calls this without a
+        // pass, and the input is then still the last pass's.
+        let activation = ctx.input(|i| {
+            let activated = i.events.contains(&egui::Event::WindowFocused(true));
+            activated.then_some(i.time)
+        });
+        let activated = activation.is_some() && activation != self.activation;
+        if activated {
+            self.activation = activation;
+        }
+        let mut atlas = self.watcher.as_ref().and_then(ThemeWatcher::take);
+
+        if let Some(now) = self.reading.as_ref().and_then(|reading| reading.try_recv().ok()) {
+            self.reading = None;
+            if now != self.unwatched {
+                self.unwatched = now;
+                // or your own `rebuild`
+                match ThemeWatcher::system_rebuild() {
+                    Ok(read) => atlas = Some(read),
+                    Err(error) => eprintln!("{error}"),
+                }
+            }
+        }
+        if activated {
+            let (sender, reading) = mpsc::channel();
+            let ctx = ctx.clone();
+            self.reading = Some(reading);
+            std::thread::spawn(move || {
+                let _ = sender.send(UnwatchedSettings::read());
+                ctx.request_repaint();
+            });
+        }
+
+        let rebuilt = atlas.is_some();
+        if let Some(atlas) = atlas {
+            atlas.install(ctx);
+        }
+        let schemes = Some((ctx.theme(), ctx.system_theme()));
+        if activated || rebuilt || schemes != self.schemes {
+            self.schemes = schemes;
+            show_title_bar(ctx, frame);
+        }
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        ui.label("Hello");
+    }
+}
+
+fn show_title_bar(ctx: &egui::Context, frame: &eframe::Frame) {
+    let scheme = match ctx.theme() {
+        egui::Theme::Light => Scheme::Light,
+        egui::Theme::Dark => Scheme::Dark,
+    };
+    if let Ok(handle) = frame.window_handle()
+        && let RawWindowHandle::Win32(handle) = handle.as_raw()
+        && let Err(error) = set_title_bar_scheme(handle.hwnd, scheme)
+    {
+        eprintln!("{error}");
+    }
+}
+```
+
 ### Role icons & custom icons
 
 `IconRole` implements `IconProvider`, so both built-in roles and
@@ -825,8 +947,10 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   too.
 - **Strokes & borders:** egui draws one uniform stroke per rect and ends the
   fill at the stroke's inner edge. A per-side stroke whose four sides have one
-  width and solid colours, at least three of them one colour, is drawn as that
-  uniform stroke (`Stroke::prevailing`). A line on one side of a panel, on the
+  width and solid colours, at least three of them one colour, is handed to egui
+  as that uniform stroke (`Stroke::prevailing`), and the install plugin draws
+  the fourth side in its own colour (`part_box`; what it can name is under
+  *Corners*). A line on one side of a panel, on the
   edge that faces the content (a status bar's top, a toolbar's bottom, a side
   bar's right or left), is drawn as the panel's separator line. Any other
   stroke a toolbar or a status bar states is drawn by the bar's frame, which
@@ -844,9 +968,9 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   the tool bar separator's line, and an application's `Panel` that does not
   ask `native_separator_line` draws that line under the bar too. On a window's, dialog's,
   popover's, tooltip's, card's, group box's, toolbar's or status bar's frame
-  whose corners between two differing sides are square, the install plugin
-  draws each side's line, held in the frame's inner margin. Any other
-  per-side stroke keeps egui's own and is reported as a `Note::Unmapped`; a box
+  the install plugin draws each side's line, held in the frame's inner margin,
+  and in a round corner from the one side's width to the other's, the colour
+  changing halfway. Any other per-side stroke keeps egui's own and is reported as a `Note::Unmapped`; a box
   the application paints itself, a text field in the frame of `input_frame`
   or `text_area_frame`, and the progress bar of `native-theme-egui-widgets`, draw it side by side
   with `paint_edges`. A
@@ -903,7 +1027,26 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   groove beside it, so a press there moves nothing; it still lights the handle
   and counts as a press on the bar. A theme whose wheel stays in a view at its
   end is reported as a `Note::Unmapped`.
-- **Corners:** a continuous (squircle) corner is drawn circular; uniform radii
+- **The mark on a splitter's line:** egui's panel paints its line alone, so
+  `splitter.grip` is drawn by a call of its own, `splitter_grip`, after the
+  panel and what lies beside it are shown. It follows the pointer at once,
+  where egui's line fades to its colour under the pointer.
+- **The strip a panel's edge is dragged in:** egui centres it on the panel's
+  outer edge and draws the divider just inside that edge, so the strip of
+  `splitter.grab_width` lies half the divider's width off the divider's middle
+  (egui 0.38.1, `Panel::resize_panel`).
+- **Corners:** epaint rounds a rectangle by circular arcs. A continuous
+  (squircle) corner, and a side or a gradient epaint's rectangle cannot hold,
+  are drawn by the install plugin in the rectangle's place (`part_box`), the
+  corner on the curve measured of macOS 26, at the radius the theme states: on
+  every surface and popup, and on a frame egui's own button, drop-down field,
+  text field, group or menu row draws, which the plugin knows by the line, the
+  corners and the fill the atlas wrote for it. Two parts that share those and
+  differ in such a box are drawn as egui's rectangles, and a
+  `Note::FramePathShared` says so; so is a frame an application gave a fill or
+  a line of its own (`DefaultButton`'s too). egui's own check box, radio
+  button, slider and progress bar are egui's: those of
+  `native-theme-egui-widgets` draw their boxes as stated. Uniform radii
   map directly, and a pill is drawn as 255, which epaint clamps to half the
   rect's shorter side. The scroll bar's handle and the boxes
   `native-theme-egui-widgets` paints on Qt's path cut an over-long radius to
@@ -920,6 +1063,16 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   drawn alike, and the letters stand by their unfitted widths under each, up
   to 3.4 px in a word of 15 letters from the fitted ones (measured with Hack
   and Ubuntu Light at 9, 10 and 13.5 pt).
+  A theme's coverage (`typography.rendering.coverage`) is one curve for every
+  text of a scheme, a power of the glyph's coverage: a straight one is drawn
+  as stated; DirectWrite's correction (windows-11) goes by each text's own
+  colour, and the power is the one that lays as much ink under the theme's
+  text colour, every coverage counted alike. Under windows-11 a pixel's alpha
+  is then off by up to 0.03 for black text and 0.07 for white, the most where
+  a glyph covers about a tenth of it or less (computed from the formula). A
+  text of another lightness keeps the same curve: a white label on the light
+  theme's accent button is about 0.2 of the alpha lighter at half coverage
+  than DirectWrite draws it.
 - **The row a text stands on:** egui centres a text's line box and paints it from
   the nearest whole pixel; Qt centres the letters' own height
   (`TextStyle::centre_baseline`), so a text egui's own `Button` or `Label`
@@ -939,9 +1092,15 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   through and no bold there: another kind keeps egui's two lines and is
   reported as a `Note::Unmapped`. On Windows egui shows composed text as a
   selection (`ImeComposition::legacy_visuals`), without a line.
-- **Fills & shadows:** egui paints one solid colour per fill: a layered or
-  gradient fill is drawn in its fallback colour, and one of gradients only
-  keeps egui's own and is reported as a `Note::Unmapped`. A frame's shadows
+- **Fills & shadows:** egui paints one solid colour per fill. A fill with a
+  linear gradient is drawn by the install plugin where it can name the frame
+  (*Corners*), 0 degrees running to the top, 90 to the right and 180 to the
+  bottom, as CSS's; elsewhere it is the fill's fallback colour, or, where its
+  layers are gradients alone, the colour halfway along. It changes at once
+  with the state, where a fade would mix two colours. Another layered fill is
+  drawn in its fallback colour, and one of radial gradients only, or of
+  gradients blended otherwise than plainly, keeps egui's own and is reported as
+  a `Note::Unmapped`. A frame's shadows
   are drawn by the install plugin, every layer (`shadow_shape`); egui's own
   `Frame` shadow carries only the frame's place to it. The widgets of
   `native-theme-egui-widgets` draw theirs; an inner layer of a part whose label
@@ -976,7 +1135,10 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   has the focus, however the focus came, and is back at the next one; after a
   click with no key since, it stays. A
   focus line (`FocusKind::Underline`) goes and comes back by the same rule; a
-  widget of your own asks `focus_in_time` for it. The parts:
+  widget of your own asks `focus_in_time` for it. Where a ring states a
+  `transition`, its opacity comes and goes along it, the ring of the widget the
+  focus leaves as the next one's comes; a ring whose widget is no longer drawn
+  is gone at once, as every ring is under reduced motion. The parts:
 
   | Role | Part |
   |---|---|
@@ -1007,7 +1169,9 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   box's field, a text field in a `Role::Input` scope, takes
   `combo_box.edit_focus` where the theme states it, else `combo_box.field`'s
   ring, once its scope's `Ui` is passed to `ring_as_editable_combo_box`, as
-  `native-theme-egui-widgets`' editable `ComboBox` does (K948).
+  `native-theme-egui-widgets`' editable `ComboBox` does (K948). A field whose
+  frame `text_area_frame` gave takes `text_area.field`'s ring, the global one
+  where that states none.
 - **The caret's blink:** egui paints the caret or leaves it out, for ever. Where
   the theme states a fade (`caret.fade_ms`, read beside both blink times) or a
   time-out (`caret.blink_timeout_ms`), the plugin draws the blink of the
@@ -1020,8 +1184,9 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   to egui; one changed on a `Ui` inside a role's scope is not seen: a caret in
   another stroke than the scope's is then shown without a blink. In a menu or
   a popup styled by `role_modifier` egui's own clock goes on beside the fade,
-  after the time-out too. A field with a clock of its own hands the plugin the start
-  of its blink with `caret_blink_from`.
+  after the time-out too. In a `Role::Input` scope the theme's
+  `input.caret_typing`, in a text area `text_area.caret_typing`, says what a key
+  does to the blink.
 - **Tables:** inside `native_scope(Role::List, …)` a `TableBuilder` (and an
   `egui_table` table, which reads the same style) draws the header's fill, the
   line under it, the column lines and the row's padding from the theme. To
@@ -1077,8 +1242,10 @@ reported as a `Note` in `ThemeAtlas::notes()`.
 - **Buttons:** egui fills and letters a selected `Button` from
   `visuals.selection` in every state; `native-theme-egui-widgets`' `Button`
   draws a button that is on, and a tool button, in each state's own look, and
-  leaves a tool button out of the Tab order where the theme says
-  (`toolbar.button_focus`). `toolbar_button_checked` stays for an
+  leaves a tool button out of the Tab order, and the focus where it is at a
+  press on one, where the theme says (`toolbar.button_focus`); a button of
+  the application's own in a bar tells the plugin so with
+  `keep_focus_at_press`. `toolbar_button_checked` stays for an
   application that draws egui's own. egui tints a button's image by
   multiplying, so for the state's icon colour load the icon white
   (`IconKey::tint(Color32::WHITE)`) and switch the widget's
@@ -1088,7 +1255,12 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   `Checkbox` and `RadioButton` fade apart from the fill under them, paler on it
   than where the platform fades the finished widget; no style changes it, the
   widgets of `native-theme-egui-widgets` fade the two as one. A disabled primary
-  button takes the push button's disabled outline. A flat button's hovered or pressed
+  `egui::Button` takes the push button's disabled outline: egui takes a
+  selected button's fill and letters from `visuals.selection`, its outline from
+  its state alone (egui 0.38.0 `src/theme/default_style.rs`,
+  `StyleProvider<ButtonStyle>`), and a provider of one's own is of egui's
+  experimental feature; the widgets crate's `Button` takes the outline the theme
+  states. A flat button's hovered or pressed
   outline stated narrower than its resting one, but wider than none, is drawn
   at its width and the button grows by the difference (no bundled preset
   states such a width). egui's style has no least width for a button: give
@@ -1099,12 +1271,18 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   text's colour. `native_scope(Role::Slider, ..)` lays the theme's fill and
   outline over it once its contents are added, and puts the rail in the middle
   of the number beside it; `native_set_style(Role::Slider, ..)` has no such end
-  and leaves egui's. What egui has no widget for, or paints otherwise,
+  and leaves egui's. The pointer finds the lowered handle as egui finds a
+  widget near it, within `interaction.interact_radius`; in a popup, a modal
+  dialog or a window that does not move, whose background takes a press that is
+  on no widget, a press on the strip of it below egui's own place for the slider,
+  5 points high under material-3 and less than 3 under kde-breeze, is the
+  background's. What egui has no widget for, or paints otherwise,
   `native-theme-egui-widgets`' `Slider`, `Switch` and `SegmentedControl` draw.
 - **Progress bar:** egui's `ProgressBar::animate(true)` draws a small turning
-  arc at the end of its filled part, which in a thin bar is a dot; give it a
-  `corner_radius`, with which egui draws none, or take
-  `native-theme-egui-widgets`' `ProgressBar`.
+  arc at the end of its filled part, which in a thin bar is a dot.
+  `native_scope(Role::ProgressBar, ..)` takes it away once its contents are
+  added, and the fill pulses alone; outside that scope give the bar a
+  `corner_radius`, with which egui draws none.
 - **Drop-down lists:** in egui's own `ComboBox` given
   `role_modifier(ui, Role::ComboBoxList, …)` for its `popup_style`, the chosen
   row is filled and lettered as the list states (`combo_box.item(HOVER)`,
@@ -1121,6 +1299,27 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   `toolbar.extension_arrow` (no toolbar gathers the items it has no room for
   into a menu). Neither the gpui nor the iced connector has these widgets
   either.
+- **A rich text's parts:** egui has no view of rich text, so of `rich_text` only
+  inline code is drawn (`RichText::code`); headings, lists, quotes, rules,
+  tables, links and task boxes are an application's own to lay.
+- **A password field's mask:** egui's `TextEdit::password` draws each character
+  as its own constant "•" (egui 0.38.1 `widgets/text_edit/builder.rs`,
+  `mask_if_password`), so `input.password_mask` (kde-breeze's "●", K823) cannot
+  be honoured; nor can an `input.password_reveal_ms` above 0, as it masks the
+  character just typed too.
+- **A field's helper text:** egui's `TextEdit` has none, so `input.helper_text`
+  and `text_area.helper_text` are for an application's own label to read
+  (`text_color_of`).
+- **A misspelled word's mark:** egui has no spell checker and its text field marks
+  no words, so `colors.spelling_error` is not drawn.
+- **A tooltip that glides:** egui opens each widget's tooltip where that widget
+  is, and the model states no time of the glide, so where `tooltip.glides` is
+  true it jumps there as where it is false (KDE's).
+- **The title of an egui `Window`:** egui centres it between its two buttons and
+  takes no place for it; `window_title` gives the title as contents that fill
+  that room, the text at the end `window.title_place` names. Not
+  for an `auto_sized` window, which is as wide as its contents: the title would
+  take all the width there is.
 - **The window's title bar:** the window system draws it (eframe's
   `ViewportBuilder::with_decorations(true)`), and egui hands it light or dark
   alone (`ViewportCommand::SetTheme`, `Options::sync_window_theme`), not the
@@ -1130,7 +1329,16 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   second needs new `unsafe`, which the connector does not take; the X11 route
   could not be tried, as Plasma 6.8 has no X11 session and no `kwin_x11` is
   in its distribution's repositories (2026-12-26). So the bar keeps the
-  desktop's own colours.
+  desktop's own colours. The frame round the window is the window system's too,
+  and egui lays nothing of an application's in the title bar: the line of a
+  tiled window (`window.tiled`) and the opacity of the application's own content
+  of an inactive window's title bar (`window.inactive_content_opacity`) are
+  drawn by none. An application that draws its own title bar and frame
+  (`with_decorations(false)`) reads them from the theme:
+  `r.window.frame(state)`, whose `stroke_inset` may be below zero, the line
+  outside the frame's edge, and `r.window.inactive_content_opacity`, for
+  `Ui::multiply_opacity` of the scope its content is laid in, the title and the
+  caption buttons outside that scope.
 
 ## Semver
 
@@ -1205,3 +1413,8 @@ Licensed under any of
 - [0BSD License](https://opensource.org/license/0bsd)
 
 at your option.
+
+This crate also includes code ported from Microsoft's Windows Terminal under
+the MIT License (DirectWrite's correction of a glyph's coverage), noted in
+[`NOTICE`](NOTICE), so its Cargo license expression is
+`(MIT OR Apache-2.0 OR 0BSD) AND MIT`.

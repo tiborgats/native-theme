@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use crate::atlas::carry_name_keys;
 use crate::caret_typing::TypedCaret;
-use crate::own_slider::OwnSliders;
+use crate::own_progress::OwnProgress;
+use crate::own_slider::{OwnSliders, number_on_pixels};
 use crate::plugin::{FieldKeys, ScopeLook, capped, record_scope, window_active};
 use crate::popups::{register_entrance, register_popup};
 use crate::scroll::ScrollBars;
@@ -74,14 +75,16 @@ pub trait NativeThemeUiExt: sealed::Sealed {
     /// the focus go at Escape as egui's does. Under `NsTextField` Home and End without a modifier
     /// do not reach the focused field, whose caret stays (F2I-1.1; a text area's F2I-2.1).
     ///
-    /// Two roles' scopes lay over what egui painted in them what its style has no slot for, once
-    /// the contents are added. In `Role::Input` the caret of the focused field answers the keys
+    /// Three roles' scopes change what egui painted in them where its style has no slot for it,
+    /// once the contents are added. In `Role::Input` the caret of the focused field answers the keys
     /// as the theme states it, a field of one line `input.caret_typing`, a text area
     /// `text_area.caret_typing`, where egui starts its blink again at a change alone. In
     /// `Role::Slider` egui's `Slider` and `RangeSlider` have `slider.thumb`'s fill and outline,
     /// which egui takes from the rail's and the text's, their rail in the middle of the number
-    /// beside it, and that number's box a push button's corners and size. A scope's style set by
-    /// [`NativeThemeUiExt::native_set_style`] alone has neither: it has no end to lay them at.
+    /// beside it, and that number's box a push button's corners and size. In `Role::ProgressBar`
+    /// the arc egui's `ProgressBar::animate` turns in the end of the filled part, which no theme
+    /// states, is taken away. A scope's style set by [`NativeThemeUiExt::native_set_style`] alone
+    /// has none of it: it has no end to do it at.
     ///
     /// **Does not reach `Area`-based containers** (`Window`, `Popup`, `Tooltip`, `Modal`,
     /// menus, `ComboBox` popups) when wrapped around them: their content `Ui` is built from
@@ -158,11 +161,13 @@ pub trait NativeThemeUiExt: sealed::Sealed {
 
     /// Bring the `Window` this `Ui` is the body of in as the theme's dialogs enter
     /// (`dialog.entrance` over `dialog.entrance_transition`): it fades in, and from
-    /// `dialog.entrance_distance` below its place where the theme states a rise (`FadeRise`).
+    /// `dialog.entrance_distance` below its place where the theme states a rise (`FadeRise`), or
+    /// grows from `dialog.entrance_scale` of its size about its middle where it states that
+    /// (`ScaleFade`), past its size where the curve overshoots.
     /// Call it every pass, as the first statement in the window's closure; the install plugin
     /// moves and fades the window's shapes at the end of the pass, its input in place.
     ///
-    /// `ScaleFade` is drawn as `Fade`: the model states no scale to start from. egui's own fade
+    /// A `ScaleFade` with no such scale is drawn as `Fade`. egui's own fade
     /// of the window stays where the theme states no entrance or no transition, or one whose
     /// timing draws no curve, under less motion than full, and with no atlas installed. A
     /// window leaves as egui closes it, at once or by its own fade; a dialog that also leaves by
@@ -208,6 +213,10 @@ impl NativeThemeUiExt for egui::Ui {
         let style = capped(carry_name_keys(self.style(), &cell), atlas.text_size_cap());
         let rings = styles.part_rings(role, variant);
         let look = ScopeLook::of(role, &style, &styles.base, rings);
+        let style = match role {
+            Role::Slider => number_on_pixels(self.ctx(), style),
+            _ => style,
+        };
         self.scope_builder(egui::UiBuilder::new().style(style), |child| {
             // A child `Ui` of this pass: no earlier record holds its id.
             record_scope(child.ctx(), child.unique_id(), look, false);
@@ -225,6 +234,7 @@ impl NativeThemeUiExt for egui::Ui {
             let slider = r
                 .filter(|_| role == Role::Slider)
                 .map(|r| (r, OwnSliders::begin(child)));
+            let progress = (role == Role::ProgressBar).then(|| OwnProgress::begin(child));
             let first = crate::plugin::widgets_laid(child);
             let inner = add_contents(child);
             if let Some(keys) = keys {
@@ -242,6 +252,9 @@ impl NativeThemeUiExt for egui::Ui {
                 );
                 sliders.finish(child, first, r, &styles.base, disabled);
             }
+            if let Some(progress) = progress {
+                progress.finish(child, first);
+            }
             inner
         })
     }
@@ -257,7 +270,10 @@ impl NativeThemeUiExt for egui::Ui {
         let look = ScopeLook::of(role, &style, &styles.base, rings);
         record_scope(self.ctx(), self.unique_id(), look, true);
         register_popup(self, role);
-        self.set_style(style);
+        self.set_style(match role {
+            Role::Slider => number_on_pixels(self.ctx(), style),
+            _ => style,
+        });
     }
 
     fn native_set_style_with_ring(&mut self, style: impl Into<std::sync::Arc<egui::Style>>) {
@@ -318,7 +334,7 @@ impl NativeThemeUiExt for egui::Ui {
                 ui.set_style(caller);
                 add_contents(ui)
             });
-            bars.of(out.id).paint(ui, focused);
+            bars.of(out.id).paint(ui, out.inner_rect, focused);
             out
         })
         .inner

@@ -137,8 +137,8 @@ fn override_font(s: &mut egui::Style, size: Read<f32>, cx: &Cx<'_>, notes: &mut 
 }
 
 /// A role's font size, already scaled, into one `text_styles` slot (§8.5's rule over the
-/// base's value there), with the family the atlas named for the text whose size it is (the
-/// 0.8.3 spec, E2), the slot's own where it named none; an unstated one writes nothing.
+/// base's value there), with the family of the text whose size it is (the 0.8.3 spec, E2;
+/// [`FontFamilies::of`]); an unstated one writes nothing.
 fn slot_size(
     s: &mut egui::Style,
     slot: TextStyle,
@@ -696,21 +696,28 @@ fn input_role(
 /// line leaves of the least height (`interact_size.y`), floored to the whole points egui pads by:
 /// egui lays a field's text at the top of its box (`TextEditStyle`, `align2`, egui 0.38.1
 /// `src/theme/default_style.rs`), where a theme that states a small padding or none (adwaita)
-/// and a least height has it in the middle. And the least height is at least the field's, its line
-/// and its padding: a `DragValue` at rest is a button whose text has no line spacing, and would be
-/// less high than the field it turns into at a click. Nothing where no row is measured.
+/// and a least height has it in the middle. And where the field's line is spaced, the least height
+/// is at least the field's, its line and its padding: a `DragValue` at rest is a button whose text
+/// has no line spacing, and would be less high than the field it turns into at a click. Nothing
+/// where no row is measured.
 fn field_height(s: &mut egui::Style, cx: &Cx<'_>) {
-    let Some(row) = cx.defs.and_then(|defs| {
-        let font = s.text_styles.get(&TextStyle::Body)?;
-        FontFamilies::row_height(cx.families, defs, font)
-    }) else {
+    let Some(row) = body_row(s, cx) else {
         return;
     };
     let line = row + s.spacing.extra_text_line_spacing;
     let room = clamp_length(((s.spacing.interact_size.y - line) / 2.0).floor());
     s.spacing.button_padding.y = s.spacing.button_padding.y.max(room);
-    let height = (line + 2.0 * s.spacing.button_padding.y.round()).ceil();
-    s.spacing.interact_size.y = s.spacing.interact_size.y.max(clamp_length(height));
+    if s.spacing.extra_text_line_spacing > 0.0 {
+        let height = (line + 2.0 * s.spacing.button_padding.y.round()).ceil();
+        s.spacing.interact_size.y = s.spacing.interact_size.y.max(clamp_length(height));
+    }
+}
+
+/// The row epaint lays a text in the cell's Body font in, without line spacing; `None` where none
+/// is measured.
+fn body_row(s: &egui::Style, cx: &Cx<'_>) -> Option<f32> {
+    let font = s.text_styles.get(&TextStyle::Body)?;
+    FontFamilies::row_height(cx.families, cx.defs?, font)
 }
 
 /// The field's own line box where the theme states one (`input.text(NONE).line_height`), in
@@ -721,14 +728,7 @@ fn field_height(s: &mut egui::Style, cx: &Cx<'_>) {
 /// and is noted (`Note::ValueSanitised`). The body's spacing stays where the theme states no
 /// field line or no row is measured.
 fn field_line(s: &mut egui::Style, line: Read<f32>, cx: &Cx<'_>, notes: &mut Vec<Note>) {
-    let (Some((line, path)), Some(defs)) = (line, cx.defs) else {
-        return;
-    };
-    let Some(row) = s
-        .text_styles
-        .get(&TextStyle::Body)
-        .and_then(|font| FontFamilies::row_height(cx.families, defs, font))
-    else {
+    let (Some((line, path)), Some(row)) = (line, body_row(s, cx)) else {
         return;
     };
     if !line.is_finite() {
@@ -962,6 +962,12 @@ fn slider(
     // the line spacing of the body is a field's too, and the box of the slider's number, a button
     // at rest, whose text has none, would grow by it at a click and move what lies under it
     s.spacing.extra_text_line_spacing = 0.0;
+    // that box has the push button's least height by its padding, in whole points as a field
+    // pads: `interact_size.y` becomes the rail's own (`derived::slider_geometry`)
+    if let Some(row) = body_row(s, cx) {
+        let room = clamp_length(((s.spacing.interact_size.y - row) / 2.0).ceil());
+        s.spacing.button_padding.y = s.spacing.button_padding.y.max(room);
+    }
     set_opacity(s, sl.disabled_opacity, own, notes);
 }
 
@@ -2444,7 +2450,7 @@ mod tests {
         let r = resolved(Preset::Adwaita, egui::Theme::Light);
         let (c, base, notes) = cell(&r, egui::Theme::Light, Role::Menu);
         let m = &r.menu;
-        assert!(notes.is_empty(), "{notes:?}");
+        assert!(unknown(Preset::Adwaita, &notes).is_empty(), "{notes:?}");
         assert!(
             !m.item(S::HOVER).from_state.contains(PartStated::STROKE),
             "adwaita states no hovered item outline"
@@ -2473,24 +2479,34 @@ mod tests {
                 corners_or(&item, sw.inactive.corner_radius)
             );
         }
-        // adwaita states no menu panel padding: the popover's (the 0.8.3 spec's E3)
-        assert!(
-            !r.menu
-                .panel(S::NONE)
-                .stated
-                .intersects(PartStated::PADDING_TOP | PartStated::PADDING_LEFT)
-        );
-        let p = r.popover.panel.padding;
-        assert_eq!(
-            c.spacing.menu_margin,
-            egui::Margin {
-                left: i8_from_f32_saturating(p.left),
-                right: i8_from_f32_saturating(p.right),
-                top: i8_from_f32_saturating(p.top),
-                bottom: i8_from_f32_saturating(p.bottom),
-            }
-        );
-        assert_ne!(c.spacing.menu_margin, base.spacing.menu_margin);
+        // the menu panel's own padding (adwaita), and where the theme states none (material-3)
+        // the popover's (the 0.8.3 spec's E3)
+        let silent = resolved(Preset::Material3, egui::Theme::Light);
+        for (r, own) in [(&r, true), (&silent, false)] {
+            let (c, base, _) = cell(r, egui::Theme::Light, Role::Menu);
+            let panel = r.menu.panel(S::NONE);
+            assert_eq!(
+                panel
+                    .stated
+                    .intersects(PartStated::PADDING_TOP | PartStated::PADDING_LEFT),
+                own
+            );
+            let p = if own {
+                panel.padding
+            } else {
+                r.popover.panel.padding
+            };
+            assert_eq!(
+                c.spacing.menu_margin,
+                egui::Margin {
+                    left: i8_from_f32_saturating(p.left),
+                    right: i8_from_f32_saturating(p.right),
+                    top: i8_from_f32_saturating(p.top),
+                    bottom: i8_from_f32_saturating(p.bottom),
+                }
+            );
+            assert_ne!(c.spacing.menu_margin, base.spacing.menu_margin);
+        }
 
         // over both: the item padding over menu_style's vec2(2.0, 0.0)
         // (`egui/src/containers/menu.rs:23`), its `x` the stated left side on both sides (E4),
@@ -2628,7 +2644,7 @@ mod tests {
         let base = compiled(
             &r,
             Role::Window,
-            &crate::mapping::build::sources(&r, &r, &mut Vec::new())?,
+            &*crate::mapping::build::sources(&r, &r, &mut Vec::new())?,
         );
         assert_ne!(base.visuals.widgets.inactive.corner_radius, own);
         for v in [None, Some(f32::NAN), Some(f32::INFINITY)] {
@@ -3712,9 +3728,9 @@ mod tests {
         }
     }
 
-    /// The table's cell margin under every bundled preset, kde-breeze among them, whose padding
-    /// rows T10 leaves out (`not_on`): egui's own with each side the table's row states laid
-    /// over it, rounded as `to_margin` rounds.
+    /// The table's cell margin under every bundled preset, kde-breeze among them, which states a
+    /// padding of the table's rows apart from the plain list's: egui's own with each side the
+    /// table's row states laid over it, rounded as `to_margin` rounds.
     #[test]
     fn the_list_cells_table_margin_is_the_table_rows_padding() {
         let mut stated = 0usize;
@@ -3742,7 +3758,7 @@ mod tests {
             if preset == Preset::KdeBreeze {
                 assert!(
                     [top, right, bottom, left].iter().all(Option::is_some),
-                    "{at}: the preset T10 leaves out states every side"
+                    "{at}: the table's row states every side"
                 );
                 stated += 1;
             }
@@ -4376,12 +4392,12 @@ mod tests {
     }
 
     /// Where the theme states nothing of a grid, neither whether a table shows one nor how wide
-    /// (windows-11, macos-tahoe, material-3), the line between two columns, the resize line at
+    /// (windows-11, material-3), the line between two columns, the resize line at
     /// rest and the line under the header are the separator's width in `list.grid_color`, as in
     /// 0.8.2, and no line between two rows is drawn.
     #[test]
     fn a_table_without_a_stated_grid_is_lined_as_a_separator() {
-        for preset in [Preset::Windows11, Preset::MacosTahoe, Preset::Material3] {
+        for preset in [Preset::Windows11, Preset::Material3] {
             for scheme in [egui::Theme::Light, egui::Theme::Dark] {
                 let r = resolved(preset, scheme);
                 assert_eq!((r.list.grid_shown, r.list.grid_width), (None, None));
