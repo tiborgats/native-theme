@@ -272,6 +272,11 @@ fn gnomes_menu_button_opens_at_the_release(base: &mut TestAppContext) {
         if gtk {
             down(cx);
             assert!(!is_open(cx), "held");
+            // GN-89.25; given by the opening alone, it would not come.
+            assert!(
+                cx.update(|window, cx| window.focused(cx).is_some()),
+                "the focus at the press"
+            );
             cx.simulate_mouse_move(beside(), Some(MouseButton::Left), Modifiers::none());
             cx.simulate_mouse_up(beside(), MouseButton::Left, Modifiers::none());
             assert!(!is_open(cx), "let go beside it");

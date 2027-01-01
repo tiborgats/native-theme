@@ -5597,8 +5597,9 @@ impl ButtonMenu {
     /// gpui-component button's menu is (`popover.rs`, `on_mouse_down`: the
     /// press stopped there, the focus moving as gpui moves it), and Enter
     /// and Space open it by gpui's keyboard click ([`Self::clicked`]). Under
-    /// GNOME's menus the press closes an open menu alone, and the release
-    /// over the button opens it (gnome-rows.md GN-89.20).
+    /// GNOME's menus the press gives `focus` the focus and closes an open menu
+    /// alone, and the release over the button opens it (gnome-rows.md
+    /// GN-89.20, GN-89.25).
     pub(super) fn pressed<E: gpui::InteractiveElement>(
         &self,
         button: E,
@@ -5618,6 +5619,9 @@ impl ButtonMenu {
                         .state
                         .update(cx, |state, _| state.closed_it = open);
                     if !open {
+                        if let Some(focus) = &focus {
+                            focus.focus(window, cx);
+                        }
                         return;
                     }
                 }
