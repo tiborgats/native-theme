@@ -114,7 +114,7 @@ fn a_press_on_a_tool_button_gives_it_the_focus_where_the_theme_says_so() {
 /// rule stands: the click takes the focus from the field and gives it to none.
 #[test]
 fn elsewhere_eguis_own_rule_stands() {
-    let silent = NtTheme::preset(Preset::Adwaita);
+    let silent = NtTheme::preset(Preset::Ios13);
     assert_eq!(light(&silent).toolbar.button_focus, None, "the case");
     for (theme, kind, enabled) in [
         (silent, ButtonKind::Tool, true),

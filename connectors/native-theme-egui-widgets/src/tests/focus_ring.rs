@@ -260,18 +260,19 @@ fn a_widget_without_a_ringed_indicator_is_ringed_whole() -> TestResult {
         assert_eq!(at, [widget.rect], "{name}");
     }
 
-    let adwaita = NtTheme::preset(Preset::Adwaita);
-    let r = light(&adwaita);
+    let windows = NtTheme::preset(Preset::Windows11);
+    let r = light(&windows);
     assert_eq!(r.checkbox.indicator(S::FOCUS_VISIBLE).focus, None);
+    assert_eq!(r.checkbox.container(S::FOCUS_VISIBLE).focus, None);
     let Stroke::Uniform { width, .. } = r.focus_ring.stroke else {
-        return Err("adwaita's ring is one line".into());
+        return Err("windows-11's outer ring is one line".into());
     };
     let global = (
         width,
         native_theme_egui::focus_ring_color(&r),
         r.focus_ring.offset,
     );
-    let mut scene = Scene::new(&adwaita, |ui: &mut egui::Ui| {
+    let mut scene = Scene::new(&windows, |ui: &mut egui::Ui| {
         ui.native_scope(Role::Checkbox, RoleVariant::Normal, |ui| {
             ui.checkbox(&mut false, "Label")
         })

@@ -383,15 +383,15 @@ fn node_and_focus(
 
 /// K927, K945: under `KDatePicker` (kde-breeze) the month's menu opens with its left edge at the
 /// button's, from right to left too, the current month's row centred down the button and
-/// focused; under no `calendar.interaction` (adwaita) it opens at egui's place below the button,
-/// no row focused, as egui_extras' picker.
+/// focused; under no `calendar.interaction` nor `menu.interaction` (ios-13) it opens at egui's
+/// place below the button, no row focused, as egui_extras' picker.
 #[test]
 fn the_month_menu_stands_over_its_button_only_under_kdes_rule() -> TestResult {
     use egui::accesskit::Role as AkRole;
     for (theme, rtl, kde) in [
         (breeze(), false, true),
         (breeze(), true, true),
-        (NtTheme::preset(Preset::Adwaita), false, false),
+        (NtTheme::preset(Preset::Ios13), false, false),
     ] {
         let atlas = atlas_of(&theme, |c| {
             if rtl {
@@ -866,11 +866,18 @@ fn the_calendar_is_not_squeezed() -> TestResult {
                     bare.push(preset);
                     want = want.max(own.interact_size.y);
                 }
+                // and a day's box stands in it, where the theme states one (adwaita)
+                let day = r.calendar.day(WidgetState::NONE).min_size[1];
+                let want = want.max(day.unwrap_or_default());
                 if (cell.height() - want).abs() > 0.01 {
                     wrong.push(format!("{case}: a row {}, not {want} high", cell.height()));
                 }
             }
-            let fill = native_theme_egui::fill_of(&r.menu.panel(WidgetState::NONE), "test")?;
+            // the calendar's own panel, where the theme states one, before a menu's
+            let own_panel = &r.calendar.popup;
+            let menu = r.menu.panel(WidgetState::NONE);
+            let fill = native_theme_egui::fill_of(own_panel, "test")?;
+            let fill = fill.or(native_theme_egui::fill_of(&menu, "test")?);
             let fill = fill.or(native_theme_egui::fill_of(&r.popover.panel, "test")?);
             let fill = fill.ok_or("no panel fill")?;
             let panel = rects(&picker.out)
@@ -879,7 +886,9 @@ fn the_calendar_is_not_squeezed() -> TestResult {
                 .map(|s| s.rect)
                 .max_by(|a, b| a.area().total_cmp(&b.area()))
                 .ok_or_else(|| format!("{case}: no panel"))?;
-            let [_, right, _, left] = padding_of(&r.menu.panel(WidgetState::NONE));
+            let [_, own_right, _, own_left] = padding_of(own_panel);
+            let [_, right, _, left] = padding_of(&menu);
+            let (left, right) = (own_left.or(left), own_right.or(right));
             let least = |side: Option<f32>| side.unwrap_or(f32::from(own.menu_margin.left));
             for (node, rect) in picker.nodes() {
                 let within = rect.is_positive() && panel.expand(1.0).contains_rect(rect);
@@ -2164,7 +2173,8 @@ fn has_table(data: &[u8], index: u32, tag: [u8; 4]) -> Option<bool> {
 /// under them egui_extras' header line; stated by a patch, both grounds are the theme's.
 #[test]
 fn the_tables_colours_are_kdes_only_under_its_placement() -> TestResult {
-    let colours = "[colors.view]\nforeground = \"#202020\"\nbackground = \"#ffffff\"\n\
+    // the days' ground in a colour adwaita's own panel, white, has not
+    let colours = "[colors.view]\nforeground = \"#202020\"\nbackground = \"#d0e0ff\"\n\
                    [colors.window]\nbackground = \"#e0e0e0\"\n";
     for stated in [false, true] {
         let end = if stated {
@@ -2183,7 +2193,7 @@ fn the_tables_colours_are_kdes_only_under_its_placement() -> TestResult {
                 .any(|shape| shape.fill == fill && shape.rect.width() > 5.0 * monday.width())
         };
         let names = egui::Color32::from_rgb(0xe0, 0xe0, 0xe0);
-        let days = egui::Color32::WHITE;
+        let days = egui::Color32::from_rgb(0xd0, 0xe0, 0xff);
         assert_eq!(wide(names), stated, "{stated}: the names' ground");
         assert_eq!(
             wide(days),
@@ -3640,16 +3650,17 @@ fn today_is_the_day_in_the_systems_zone() -> TestResult {
 }
 
 /// The focus the keys gave the days: no ring on KDE, whose `KDateTable` draws none; elsewhere the
-/// theme's, round the chosen day and not the month (adwaita given `KDatePicker`'s keys, which it
-/// does not state).
+/// theme's, round the chosen day and not the month (windows-11 given `KDatePicker`'s keys, which it
+/// does not state, and its ring at any focus: a press opened the calendar).
 #[test]
 fn the_focus_ring_goes_round_the_chosen_day() -> TestResult {
     use native_theme_egui::native_theme::Stroke;
-    for (preset, ringed) in [(Preset::KdeBreeze, false), (Preset::Adwaita, true)] {
+    for (preset, ringed) in [(Preset::KdeBreeze, false), (Preset::Windows11, true)] {
         let theme = patched_theme(
             preset,
             "[widgets.calendar]\ninteraction = \"k_date_picker\"\n",
-        );
+        )
+        .with_transform(|r| r.focus_ring.trigger = None);
         let r = light(&theme);
         let Stroke::Uniform { width, .. } = r.focus_ring.stroke else {
             return Err(format!("{preset:?}: the ring is one line").into());

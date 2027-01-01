@@ -130,14 +130,16 @@ fn a_cell_grows_with_its_day() -> TestResult {
 
 /// A day that cannot be chosen, for which the theme states no colour of its own, has the days'
 /// colour dimmed by `colors.disabled_opacity`; the chosen day is not dimmed where it cannot be
-/// chosen. Without the code the refused day looks like any other.
+/// chosen. Without the code the refused day looks like any other. kde-breeze without its fill of
+/// the refused days, over which their text is as it would be.
 #[test]
 fn a_refused_days_number_is_dimmed() -> TestResult {
     const REFUSED: Date = date(2026, 12, 18);
     let refusing: Change = |picker| picker.choosable(|day| day != REFUSED && day != CHOSEN);
     let patch = "[colors]\ndisabled_opacity = 0.5\n\
         [[widgets.calendar.rules]]\nday_label.color = \"#ff0000\"\n";
-    let theme = patched_theme(Preset::KdeBreeze, patch);
+    let theme = patched_theme(Preset::KdeBreeze, patch)
+        .with_transform(|r| r.calendar.refused_day_fill = None);
     let picker = Picker::of(installed_still(&theme), CHOSEN, refusing);
     let red = egui::Color32::RED;
     for (day, color) in [

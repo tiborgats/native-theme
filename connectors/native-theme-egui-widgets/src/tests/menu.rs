@@ -1541,12 +1541,12 @@ fn a_submenu_lies_where_each_session_places_kdes() {
     }
 }
 
-/// Where the theme states no `menu.submenu_offset` (adwaita), the submenu stands where egui lays
+/// Where the theme states no `menu.submenu_offset` (ios-13), the submenu stands where egui lays
 /// its own: its frame 2 points right of its menu's (`MenuConfig::submenu_gap`'s default,
 /// egui-0.38.0 `src/containers/menu.rs`), K775's overlap not borrowed.
 #[test]
 fn an_unstated_submenu_offset_is_eguis_gap() {
-    let theme = NtTheme::preset(Preset::Adwaita);
+    let theme = NtTheme::preset(Preset::Ios13);
     assert_eq!(light(&theme).menu.submenu_offset, None, "the premise");
     let (_, menu_rect, sub_rect, _, _) = submenu_shown(&theme);
     let gap = egui::containers::menu::MenuConfig::default().submenu_gap;
@@ -1560,8 +1560,7 @@ fn an_unstated_submenu_offset_is_eguis_gap() {
 /// edge by `submenu_offset`'s first number, as a `QMenu`'s: 4 px under KWin Wayland (kde-more.md
 /// K913, kde-breeze with no session read, `[-4, 0]`, its top level with the item) and on X11
 /// (K775, `[-4, -4]`, its first item level with the item). Where the theme states no offset
-/// (adwaita) it stays where egui lays it, on the right, 2 points from its menu: K775 and K913
-/// state the offset for KDE only.
+/// (ios-13) it stays where egui lays it, on the right, 2 points from its menu.
 #[test]
 fn from_right_to_left_a_submenu_opens_on_its_menus_left() {
     let rtl = ThemeContext::light().with_direction(Direction::Rtl);
@@ -1591,13 +1590,13 @@ fn from_right_to_left_a_submenu_opens_on_its_menus_left() {
             "{session}: {first:?} {row:?}"
         );
     }
-    let adwaita = NtTheme::preset(Preset::Adwaita);
+    let silent = NtTheme::preset(Preset::Ios13);
     assert_eq!(
-        adwaita.resolve(&rtl).menu.submenu_offset,
+        silent.resolve(&rtl).menu.submenu_offset,
         None,
         "the premise"
     );
-    let (menu_rect, sub_rect, _, _) = submenu_shown_from_right(&adwaita);
+    let (menu_rect, sub_rect, _, _) = submenu_shown_from_right(&silent);
     // egui's own place, its gap from the menu: on the right, or where the screen's edge leaves
     // no room there (the bar's title stands at the right edge here) on the left, as egui flips it
     let gap = egui::containers::menu::MenuConfig::default().submenu_gap;
@@ -2245,7 +2244,7 @@ fn a_click_ends_the_wait_of_an_open_submenu() {
 /// another row and does not move towards it, its row highlighted to the end.
 #[test]
 fn without_a_stated_time_a_submenu_closes_as_eguis() {
-    let theme = NtTheme::preset(Preset::Adwaita);
+    let theme = NtTheme::preset(Preset::Ios13);
     assert_eq!(light(&theme).timings.menu_hover_close_ms, None);
     let subs = Subs::left_for(&theme, 0);
     let out = subs.step(0.0, vec![]);
@@ -2413,6 +2412,7 @@ fn own_tick(out: &egui::FullOutput) -> Option<(egui::Rect, egui::Rect)> {
 /// in a checked item's box and in a [`CheckRow`](crate::list::CheckRow)'s the one of the
 /// [`CheckBox`](crate::check_box::CheckBox): as large, as far from the box's middle, and inside
 /// the box; and a chosen item's dot is a [`RadioButton`](crate::radio_button::RadioButton)'s.
+/// Without the themes' `menu.check_style`, whose marks alone have no box.
 #[test]
 fn an_items_own_mark_is_its_check_boxs() -> TestResult {
     type Add<'a> = &'a dyn Fn(&mut egui::Ui) -> egui::Response;
@@ -2424,7 +2424,10 @@ fn an_items_own_mark_is_its_check_boxs() -> TestResult {
         ui.add(item)
     };
     for &preset in Preset::ALL {
-        let theme = NtTheme::preset(preset).with_transform(|r| r.marks.check = None);
+        let theme = NtTheme::preset(preset).with_transform(|r| {
+            r.marks.check = None;
+            r.menu.check_style = None;
+        });
         let shown = |add: Add<'_>| {
             let ctx = installed_still(&theme);
             let _ = response(&ctx, at(0.0), add);
@@ -2468,11 +2471,14 @@ fn an_items_own_mark_is_its_check_boxs() -> TestResult {
 
 /// Over every preset and in both directions the labels of a check box item and of a radio item
 /// start in one column, each indicator in the middle of one room, where the theme states no
-/// `menu.check_column`.
+/// `menu.check_column`; the indicators drawn, whatever its `menu.check_style`.
 #[test]
 fn a_check_box_and_a_radio_item_share_one_text_column() -> TestResult {
     for &preset in Preset::ALL {
-        let theme = NtTheme::preset(preset).with_transform(|r| r.menu.check_column = None);
+        let theme = NtTheme::preset(preset).with_transform(|r| {
+            r.menu.check_column = None;
+            r.menu.check_style = None;
+        });
         for direction in [Direction::Ltr, Direction::Rtl] {
             let at = format!("{preset:?} {direction:?}");
             let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
@@ -2571,13 +2577,13 @@ fn the_separator_is_the_themes_line() {
     assert!((drawn.rect.top() - (line.rect.top() + m.top)).abs() < 0.01);
 }
 
-/// A separator whose line the theme states but not its margin (adwaita's fill, its height
+/// A separator whose line the theme states but not its margin (ios-13's fill, its height
 /// patched in) keeps the stated line and takes egui's own `Separator` room for each side it
 /// leaves unstated: as high as egui's, the line in its middle, from end to end.
 #[test]
 fn an_unstated_separator_margin_is_egui_s_own() {
     let theme = patched_theme(
-        Preset::Adwaita,
+        Preset::Ios13,
         "[[widgets.menu.rules]]\nstates = []\nseparator.min_size = [\"none\", 1.0]\n",
     );
     let r = light(&theme);
@@ -2589,7 +2595,7 @@ fn an_unstated_separator_margin_is_egui_s_own() {
                 | PartStated::MARGIN_BOTTOM
                 | PartStated::MARGIN_LEFT
         ),
-        "adwaita states no side of the separator's margin"
+        "ios-13 states no side of the separator's margin"
     );
     let colour = native_theme_egui::fill_of(&part, "menu.separator")
         .unwrap()
