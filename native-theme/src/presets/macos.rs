@@ -475,7 +475,12 @@ struct SchemeColors {
     /// ([`drop_accent_measurements`]).
     sidebar_pressed: Option<Color>,
     switch_unchecked: Color,
+    /// The knob. macOS 15 draws no track under it: where the window shows
+    /// through the knob, its colours here are opaque, those it has over the
+    /// window's [`background`](Self::background), and exact there alone.
     switch_thumb: Color,
+    /// The knob pressed, off and on; `None` where it stays as at rest.
+    switch_pressed_thumb: Option<Color>,
     /// The off track pressed.
     switch_pressed_unchecked: Color,
     switch_disabled_unchecked: Color,
@@ -1046,6 +1051,8 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     switch_unchecked: srgb8(0x0000_001a),
     // `switch.thumb_background`: platform-facts.md (§2.21): white (measured)
     switch_thumb: srgb8(0xffff_ffff),
+    // `switch.thumb(PRESSED).fill` (measured, measured/macos-rows.md MAC-60.30)
+    switch_pressed_thumb: Some(srgb8(0xf0f0_f0ff)),
     // `switch.track(PRESSED).fill`: the off track pressed, black at alpha 41/255, at rest 26/255
     // (measured, os-probe run 45208260830, macOS 15, `*.pressed.switch_off` `common`)
     switch_pressed_unchecked: srgb8(0x0000_0029),
@@ -1054,8 +1061,9 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // background_color #e6e6e6
     switch_disabled_unchecked: srgb8(0x0000_0007),
     // `switch.disabled_thumb_color`: platform-facts.md (§2.21): white at alpha 128/255 (measured,
-    // the same render); over background_color #f6f6f6
-    switch_disabled_thumb: Some(srgb8(0xffff_ff80)),
+    // the same render), with no track under it: over the window's #ececec #f6f6f6, opaque (derived,
+    // measured/macos-rows.md MAC-60.30)
+    switch_disabled_thumb: Some(srgb8(0xf6f6_f6ff)),
     // `combo_box.background_color`: platform-facts.md (§2.24): controlColor, probe
     combo_background: srgb8(0xffff_ffff),
     // `combo_box.font.color`: platform-facts.md (§2.24): controlTextColor, probe; over the fill
@@ -1525,8 +1533,13 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `switch.unchecked_background`: platform-facts.md (§2.21): white at alpha 26/255 (measured,
     // renders/darkAqua/switch-regular-off@2x.png); over background_color #474747
     switch_unchecked: srgb8(0xffff_ff1a),
-    // `switch.thumb_background`: platform-facts.md (§2.21): white at alpha 191/255 (measured)
-    switch_thumb: srgb8(0xffff_ffbf),
+    // `switch.thumb_background`: platform-facts.md (§2.21): white at alpha 191/255 (measured), off
+    // and on, with no track under it: over the window's #323232 #cccccc, opaque (derived,
+    // measured/macos-rows.md MAC-60.30)
+    switch_thumb: srgb8(0xcccc_ccff),
+    // `switch.thumb(PRESSED).fill`: white at alpha 222/255 (measured), over the window's #323232
+    // #e4e4e4 (derived, measured/macos-rows.md MAC-60.30)
+    switch_pressed_thumb: Some(srgb8(0xe4e4_e4ff)),
     // `switch.track(PRESSED).fill`: the off track pressed, white at alpha 41/255, at rest 26/255
     // (measured, os-probe run 45208260830, macOS 15, `*.pressed.switch_off` `common`)
     switch_pressed_unchecked: srgb8(0xffff_ff29),
@@ -1535,8 +1548,9 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // over background_color #383838
     switch_disabled_unchecked: srgb8(0xffff_ff07),
     // `switch.disabled_thumb_color`: platform-facts.md (§2.21): white at alpha 64/255 (measured,
-    // the same render); over background_color #656565
-    switch_disabled_thumb: Some(srgb8(0xffff_ff40)),
+    // the same render), with no track under it: over the window's #323232 #656565, opaque (derived,
+    // measured/macos-rows.md MAC-60.30)
+    switch_disabled_thumb: Some(srgb8(0x6565_65ff)),
     // `combo_box.background_color`: platform-facts.md (§2.24): controlColor, probe; over the window
     // background #656565
     combo_background: srgb8(0xffff_ff3f),
@@ -2016,6 +2030,7 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     switch_unchecked: srgb8(0x0000_0019),
     // `switch.thumb_background`: platform-facts.md (§2.21): white (measured)
     switch_thumb: srgb8(0xffff_ffff),
+    switch_pressed_thumb: None,
     // `switch.track(PRESSED).fill`: the off track pressed, black at alpha 50/255, at rest 26/255
     // (measured, os-probe run 45217592058, macOS 26, `*.pressed.switch_off` `common`; a near tie
     // with alpha 49/255)
@@ -2470,6 +2485,7 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // #ffffffd9 gives it, and over the track that is on, #077cfd, the #daecff read there (derived,
     // measured/macos-rows.md MAC-60.29)
     switch_thumb: srgb8(0xffff_ffd9),
+    switch_pressed_thumb: None,
     // `switch.track(PRESSED).fill`: the off track pressed, #fafafa at alpha 49/255, at rest #f5f5f5
     // at 26/255 (measured, os-probe run 45217592058, macOS 26, `*.pressed.switch_off` `common`)
     switch_pressed_unchecked: srgb8(0xfafa_fa31),
@@ -7824,6 +7840,11 @@ fn switch(
             )
         })
         .rules(
+            c.switch_pressed_thumb
+                .map(|_| RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED)),
+            c.switch_pressed_thumb.map(fill),
+        )
+        .rules(
             c.switch_disabled_thumb
                 .map(|_| RuleSelector::on(WidgetState::DISABLED)),
             c.switch_disabled_thumb.map(fill),
@@ -8240,6 +8261,13 @@ fn segmented_control(
             PartProp::Stroke(Stroke::None),
             fill(c.segment_separator),
         ])
+        // `segmented_control.separator(SELECTED).fill`: none: a line stands between two unselected
+        // segments alone, under Increase Contrast too (macos.md E28, E30; measured,
+        // measured/macos-rows.md MAC-60.31)
+        .rule(
+            RuleSelector::on(WidgetState::SELECTED),
+            [PartProp::Fill(Paint::None)],
+        )
         .build();
     let track = RuleBuilder::new(PartStyle::default())
         .base([
