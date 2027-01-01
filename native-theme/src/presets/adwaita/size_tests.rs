@@ -147,8 +147,9 @@ fn the_caret_is_1_wide_on_a_line_of_18_and_2_on_one_of_27() {
 }
 
 /// An entry's ring is shown after a click too and has no time of its own (GN-32), a button's only
-/// after a key and goes 3 s after the last; each takes 200 ms, and none without motion. With the
-/// button's ring on it, an entry clicked into would show none.
+/// after a key and goes 3 s after the last; each takes 200 ms to come and to go (GN-84.13,
+/// GN-92.16), and none without motion. With the button's ring on it, an entry clicked into would
+/// show none; with no time of its going, a ring would vanish in one frame.
 #[test]
 fn an_entry_s_ring_comes_with_a_click_too() -> TestResult {
     let theme = light();
@@ -157,11 +158,13 @@ fn an_entry_s_ring_comes_with_a_click_too() -> TestResult {
     assert_eq!(ring.trigger, Some(FocusTrigger::Always));
     assert_eq!(ring.timeout_ms, None);
     assert_eq!(ring.transition, Some(STATE_TRANSITION));
+    assert_eq!(ring.exit_transition, Some(STATE_TRANSITION));
     assert_eq!(theme.focus_ring.trigger, Some(FocusTrigger::KeyboardOnly));
     assert_eq!(theme.focus_ring.timeout_ms, Some(3000));
-    let still = at(&ThemeContext::light().with_motion(MotionPreference::None));
-    let duration = still.focus_ring.transition.map(|t| t.duration_ms);
-    assert_eq!(duration, Some(0));
+    assert_eq!(theme.focus_ring.exit_transition, Some(STATE_TRANSITION));
+    let still = at(&ThemeContext::light().with_motion(MotionPreference::None)).focus_ring;
+    let durations = [still.transition, still.exit_transition].map(|t| t.map(|t| t.duration_ms));
+    assert_eq!(durations, [Some(0); 2]);
     Ok(())
 }
 
@@ -374,6 +377,13 @@ fn a_dialog_comes_and_goes_on_a_spring() {
     let still = at(&ThemeContext::light().with_motion(MotionPreference::None)).dialog;
     assert_eq!(still.entrance_transition, Some(spring(0)));
     assert_eq!(still.exit_transition, Some(spring(0)));
+}
+
+/// A popover is at its full size from its first frame on (GN-84.1). Unstated, a connector could
+/// not tell it from one whose growth was not read.
+#[test]
+fn a_popover_keeps_its_size_as_it_opens() {
+    assert_eq!(light().popover.entrance_scale, Some(1.0));
 }
 
 /// The popover, the menu, the drop-down's list and the calendar's popup are one panel: the

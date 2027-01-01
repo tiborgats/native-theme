@@ -4245,6 +4245,37 @@ fn a_row_s_highlight_is_rounded_5_and_a_table_row_is_square() {
     }
 }
 
+/// Breeze's groove keeps 3 at each end for its arrows, and the handle, its
+/// shortest 20 all drawn, begins behind them (kde-more.md K300, K172):
+/// unstated, the handle would touch the ends of its view.
+#[test]
+fn the_scroll_handle_stays_clear_of_the_arrows_zones() {
+    for theme in both_schemes() {
+        let bar = &theme.scrollbar;
+        assert_eq!(bar.min_thumb_length, 20.0);
+        for state in [WidgetState::NONE, WidgetState::HOVER, WidgetState::DISABLED] {
+            for (orientation, sides, padding) in [
+                (
+                    Orientation::Vertical,
+                    PartStated::PADDING_TOP | PartStated::PADDING_BOTTOM,
+                    Edges::symmetric(3.0, 0.0),
+                ),
+                (
+                    Orientation::Horizontal,
+                    PartStated::PADDING_LEFT | PartStated::PADDING_RIGHT,
+                    Edges::symmetric(0.0, 3.0),
+                ),
+            ] {
+                let at: StyleQuery = StyleQuery::new(state).orientation(orientation);
+                let track = bar.track(at);
+                assert!(track.stated.contains(sides), "{orientation:?} {state:?}");
+                assert_eq!(track.padding, padding, "{orientation:?} {state:?}");
+                assert_eq!(bar.thumb(at).margin, Edges::all(0.0), "{state:?}");
+            }
+        }
+    }
+}
+
 /// `S3`, the handle in the view that has the focus:
 /// `docs/issues/0004_kde-leftovers-rationale.md` (S3) measures it #b1d9ef /
 /// #2a546b; in a view without the focus, 0.7.2's plain handle, #cbcdcd /

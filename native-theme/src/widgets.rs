@@ -717,12 +717,39 @@ pub enum ScrollbarReveal {
 
 /// A scroll bar. The groove's thickness is exact: `track.min_size` equals
 /// `max_size` across the bar's axis; the thumb's likewise on `thumb`.
+///
+/// The handle stands across the bar where its `margin` says: the distance
+/// between it and the groove's side at the edge of the view, of the two sides
+/// across the bar the one stated ([`PartStated`](crate::PartStated)): the
+/// right one of an upright bar, the left one from right to left, and the
+/// bottom one of a flat bar. Where neither is stated the handle is centred in
+/// the groove.
+///
+/// Along the bar the groove's own `margin` is the space between each end of
+/// the groove and the end of its view: top and bottom of an upright bar, left
+/// and right of a flat one. Where it is unstated the groove has the view's
+/// whole length. The handle runs within the groove, whether the groove is
+/// painted or not:
+///
+/// - The groove's `padding` at those two ends is the room in the groove that
+///   the handle does not enter (WinUI's bar keeps its arrows' there,
+///   windows-rows.md W-133). The groove's length less that padding is the
+///   handle's run, from one end of which to the other it goes.
+/// - The handle's length is the part of its run that the view is of the
+///   content, and at least [`min_thumb_length`](Self::min_thumb_length).
+/// - The handle's `margin` at those two ends is room of the handle's own that
+///   is not drawn, and it counts in that length: what is drawn is the length
+///   less the margin, and a press within the margin is one on the handle.
+///
+/// Where the padding or the margin is unstated there it is 0.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct ScrollbarWidget {
     /// Native or synthesized.
     pub origin: WidgetOrigin,
-    /// The thumb's least length along the bar, in logical pixels.
+    /// The thumb's least length along the bar, in logical pixels, its `margin`
+    /// at the bar's ends counted in: what is drawn of it is that much shorter
+    /// (WinUI's is 30 long and 24 of it drawn, windows-rows.md W-133).
     pub min_thumb_length: f32,
     /// Whether the bar overlays the content instead of taking layout space.
     pub overlay_mode: bool,

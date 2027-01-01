@@ -245,7 +245,8 @@ use crate::palette::Palette;
 use crate::platform::winui_text_scale::winui_font_px;
 use crate::preset::{Preset, ResolveInputs};
 use crate::presets::helpers::{
-    Motion, motion, motion_tokens, physical_edges, rest_color_rules, transition,
+    Motion, from_the_edge, from_the_ends, motion, motion_tokens, physical_edges, rest_color_rules,
+    room_at_the_ends, transition,
 };
 use crate::query::{
     ButtonVariant, CalendarDay, Contrast, Direction, GroupPosition, MotionPreference, Orientation,
@@ -1538,7 +1539,8 @@ const COMBO_BOX_PRESSED_BAR_HEIGHT: f32 = 10.0;
 
 // `scrollbar.groove_width`: ScrollBarSize 12 (windows.md U19)
 const SCROLLBAR_GROOVE_WIDTH: f32 = 12.0;
-// `scrollbar.min_thumb_length`: ScrollBarVerticalThumbMinHeight 30 (windows.md D14)
+// `scrollbar.min_thumb_length`: ScrollBarVerticalThumbMinHeight 30, 24 of it drawn (windows.md
+// D14, windows-rows.md W-133)
 const SCROLLBAR_MIN_THUMB_LENGTH: f32 = 30.0;
 // `scrollbar.thumb_width`: the thumb with the pointer on the bar, and the indicator it is
 // otherwise (windows.md D15, E32, W-55)
@@ -1546,6 +1548,24 @@ const SCROLLBAR_THUMB_WIDTH: f32 = 6.0;
 const SCROLLBAR_INDICATOR_WIDTH: f32 = 2.0;
 // the thumb's corners (windows.md E29)
 const SCROLLBAR_CORNER_RADIUS: f32 = 3.0;
+// `scrollbar.track.corners`: ScrollBarCornerRadius 3 twice, by
+// ScrollBarCornerRadiusDoubleValueConverter2x on HorizontalTrackRect and VerticalTrackRect
+// (ScrollBar_themeresources.xaml at microsoft-ui-xaml 2.7.2), 6: the ends of the groove of 12 are
+// round
+const SCROLLBAR_GROOVE_CORNER_RADIUS: f32 = 6.0;
+// `scrollbar.thumb.margin`: 3 from the groove's outer edge, the indicator and the thumb (measured,
+// windows-rows.md W-55)
+const SCROLLBAR_THUMB_MARGIN: f32 = 3.0;
+// `scrollbar.track.margin`: 0, the groove reaches both ends of its view: HorizontalTrackRect and
+// VerticalTrackRect span the bar's five cells with a Margin of 0 (windows-rows.md W-133)
+const SCROLLBAR_GROOVE_END_MARGIN: f32 = 0.0;
+// `scrollbar.track.padding` at the bar's ends: an arrow's button as long as ScrollBarSize, 12,
+// which keeps its room at rest too (windows-rows.md W-133)
+const SCROLLBAR_ARROW_LENGTH: f32 = 12.0;
+// `scrollbar.thumb.margin` at the bar's ends: 3, where the thumb's transparent stroke lies outside
+// its fill (ScrollBarThumbStrokeThickness 6, half of it over the fill); the thumb's own, so a press
+// there is the thumb's (windows-rows.md W-133)
+const SCROLLBAR_THUMB_END_MARGIN: f32 = 3.0;
 // `scrollbar.overlay_mode`: AutoHideScrollBars, on by default: the bars lie over the content and
 // hide (windows.md D16; measured/windows.md A8)
 const SCROLLBAR_OVERLAY: bool = true;
@@ -2398,6 +2418,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 .and_then(|s| s.overlay_scrollbars)
                 .unwrap_or(SCROLLBAR_OVERLAY),
             motion,
+            direction,
         ),
         list: list(c, &hc, &colors, &typography, &layout, direction),
         tab: tab(c, &hc, &colors, &typography, units, direction),
@@ -4738,7 +4759,10 @@ fn across_in(
 /// contrast*), in the button text's outline (windows-rows.md W-123), which
 /// the groove has under high contrast alone. The handle has no outline and no
 /// shadow. The bar waits before it widens and before it narrows again
-/// (windows.md E132, E135). It overlays the content where `overlay`.
+/// (windows.md E132, E135). The groove reaches both ends of its view and keeps
+/// at each the room of the bar's arrow, which the model does not hold; the
+/// handle's transparent stroke is the handle's own (windows-rows.md W-133).
+/// It overlays the content where `overlay`.
 fn scrollbar(
     c: &SchemeColors,
     hc: &HighContrast,
@@ -4746,12 +4770,14 @@ fn scrollbar(
     min_thumb_length: f32,
     overlay: bool,
     motion: Motion,
+    direction: Direction,
 ) -> ScrollbarWidget {
     let along = |change: Transition| PartProp::Transition(Some(transition(change, motion)));
     let pointer = || RuleSelector::on(WidgetState::HOVER_WITHIN).except(WidgetState::DISABLED);
     let track = across(
         RuleBuilder::new(PartStyle::default()).base([
             fill(SUBTLE_FILL_TRANSPARENT),
+            corners(SCROLLBAR_GROOVE_CORNER_RADIUS),
             PartProp::Stroke(Stroke::None),
             along(SCROLLBAR_GROOVE_LEAVES),
         ]),
@@ -4765,8 +4791,9 @@ fn scrollbar(
         hc.button_text.map(|_| pointer()),
         hc.button_text
             .map(|color| stroke(HIGH_CONTRAST_SCROLLBAR_GROOVE_BORDER_WIDTH, color)),
-    )
-    .build();
+    );
+    let track = from_the_ends(track, SCROLLBAR_GROOVE_END_MARGIN);
+    let track = room_at_the_ends(track, SCROLLBAR_ARROW_LENGTH).build();
     let thumb = across(
         RuleBuilder::new(PartStyle::default()).base([
             fill(c.strong_fill),
@@ -4777,6 +4804,13 @@ fn scrollbar(
         ]),
         SCROLLBAR_INDICATOR_WIDTH,
     );
+    let thumb = from_the_edge(
+        thumb,
+        RuleSelector::on(WidgetState::NONE),
+        SCROLLBAR_THUMB_MARGIN,
+        direction,
+    );
+    let thumb = from_the_ends(thumb, SCROLLBAR_THUMB_END_MARGIN);
     let thumb = across_in(thumb, WidgetState::HOVER_WITHIN, SCROLLBAR_THUMB_WIDTH)
         .rule(pointer(), [along(SCROLLBAR_WIDENS)])
         .rule(
@@ -5076,13 +5110,15 @@ fn input(
         .base([TextProp::Color(
             hc.window_text.unwrap_or(c.window_foreground_muted),
         )])
-        // It is drawn in the box's own font, so on the text's baseline (windows-rows.md W-122).
+        // It is drawn in the box's own font, so on the text's baseline and with nothing between two
+        // lines (windows-rows.md W-122).
         .base(
             typography
                 .body
                 .centre_baseline
                 .map(TextProp::CentreBaseline),
         )
+        .base(typography.body.line_gap.map(TextProp::LineGap))
         .build();
     let mut input = InputWidget::new(
         WidgetOrigin::Native,
@@ -5908,6 +5944,12 @@ fn tab(
     let close_button = RuleBuilder::new(PartStyle::default())
         .base([
             close_fill(SUBTLE_FILL_TRANSPARENT),
+            // `tab.close_button` stroke, shadows, focus: none: TabViewCloseButtonStyle draws no line
+            // but under high contrast, and no shadow; no key reaches the button (IsTabStop False on
+            // CloseButton), so no ring is drawn (windows-rows.md W-134)
+            PartProp::Stroke(Stroke::None),
+            PartProp::Shadows(None),
+            PartProp::Focus(None),
             corners(TAB_CLOSE_BUTTON_CORNER_RADIUS),
             PartProp::MinSize(TAB_CLOSE_BUTTON_SIZE),
             PartProp::MaxSize(TAB_CLOSE_BUTTON_SIZE),

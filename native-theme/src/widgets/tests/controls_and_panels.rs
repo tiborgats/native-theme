@@ -876,6 +876,7 @@ fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
                 let breadcrumb = theme.breadcrumb.parts(state);
                 let mut nothing = PartStyle::default();
                 nothing.stated = frame | PartStated::SHADOWS | padding;
+                nothing.corners = Corners::uniform(0.0);
                 assert_eq!(breadcrumb.item, nothing, "{at}");
                 nothing.min_size = [None, Some(22.0)];
                 assert_eq!(breadcrumb.container, nothing, "{at}");
@@ -901,7 +902,7 @@ fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
 /// Design run 6's additions (C1 to C6): a preset other than `kde-breeze` and `adwaita` states none
 /// of them but what `windows-11` has read: its three exits (windows.md E18, E74, E75), a dialog that
 /// may reach the window's edge (E141) and its fonts' baselines (windows-rows.md W-122), and the
-/// macOS presets' baselines (macos-rows.md MAC-60.6).
+/// macOS presets' baselines (macos-rows.md MAC-60.6) and exits (MAC-60.32, MAC-60.35, MAC-60.38).
 #[test]
 fn design_run_6_s_additions_are_unstated_in_the_other_presets() {
     use crate::motion::Timing;
@@ -917,17 +918,33 @@ fn design_run_6_s_additions_are_unstated_in_the_other_presets() {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let theme = crate::Theme::preset(*preset).resolve(&ctx);
             let at = format!("{preset:?} {:?}", ctx.scheme);
-            let [menu, list, dialog] = match preset {
+            let default_curve = Timing::CubicBezier(0.25, 0.1, 0.25, 1.0);
+            let [menu, list, dialog, popover] = match preset {
                 Preset::Windows11 => [
                     Some(exit(83, 0, Timing::Linear)),
                     Some(exit(83, 84, Timing::Linear)),
                     Some(exit(167, 0, Timing::CubicBezier(0.0, 0.0, 0.0, 1.0))),
+                    None,
                 ],
-                _ => [None; 3],
+                Preset::MacosMonterey | Preset::MacosTahoe | Preset::MacosGoldenGate => [
+                    Some(exit(236, 0, default_curve)),
+                    Some(exit(236, 0, default_curve)),
+                    Some(exit(260, 0, Timing::Linear)),
+                    Some(exit(
+                        274,
+                        0,
+                        Timing::Spring {
+                            mass: 1.0,
+                            stiffness: 322.3,
+                            damping: 30.52,
+                        },
+                    )),
+                ],
+                _ => [None; 4],
             };
             assert_eq!(theme.menu.exit_transition, menu, "{at}");
             assert_eq!(theme.tooltip.exit_transition, None, "{at}");
-            assert_eq!(theme.popover.exit_transition, None, "{at}");
+            assert_eq!(theme.popover.exit_transition, popover, "{at}");
             assert_eq!(theme.combo_box.list_exit_transition, list, "{at}");
             assert_eq!(theme.dialog.exit_transition, dialog, "{at}");
             let windows = *preset == Preset::Windows11;

@@ -11,18 +11,30 @@
 #                                         -- stamp docs/COMPATIBILITY.toml with the
 #                                         versions the lockfile ended up with and
 #                                         rewrite the README's Verified line from it
+#   update_compatibility.sh run --stale [gpui|iced|egui]
+#                                         the same, but only for the connectors whose
+#                                         claim `check` finds stale; none is no error
 #   update_compatibility.sh check                 exit 0 if the stamp exists, is
 #                                         well-formed, and each connector's sources
 #                                         are the ones it was verified from; exit 1
 #                                         with a message on stdout otherwise
 #   update_compatibility.sh hash <connector>      print a connector's sources hash at HEAD
+#   update_compatibility.sh --self-test           run all of these in a synthetic
+#                                         repository, its cargo a stub
 #
 # The hash covers the git object ids of that connector's Cargo.toml, src,
 # examples and tests (for egui also mapping.toml, the manifest its showcase
 # embeds, and the egui widgets crate's Cargo.toml and src, which its showcase
-# draws with and its gates test): a connector that has changed has not been
-# verified, the rule scripts/update_provenance.sh applies to the sources its
-# screenshots came from. `git rev-parse HEAD:<path>` yields a tree or blob id, so `check` works
+# draws with and its gates test; for iced also contract-homes.toml and the files
+# of the other two showcases that its showcase embeds), and for every connector
+# of what its gates build it with: native-theme (its tests too, whose fixtures
+# the connectors' tests read), tools/showcase-support, tools/test-fixtures,
+# docs/showcase-elements.toml, the workspace's Cargo.toml and Cargo.lock. The
+# self-test looks for a file the sources compile in and the hash leaves out. A
+# connector whose sources or whose core have
+# changed has not been verified, the rule scripts/update_provenance.sh applies
+# to the sources its screenshots came from. So a change of the core or of the
+# lockfile makes all three claims stale. `git rev-parse HEAD:<path>` yields a tree or blob id, so `check` works
 # on a depth-1 checkout and needs no network.
 #
 # There is deliberately no `write` verb. A stamp written without the run it
@@ -30,7 +42,9 @@
 #
 # `run` needs the network and mutates Cargo.lock; the committed lockfile pins
 # the floors, which is what CI tests with --locked, so it is restored
-# unconditionally on the way out. Neither CI nor the nightly dependency canary
+# unconditionally on the way out. So it does not share its tree with another
+# build; a release starts it beside CI on the pushed commit, not after CI, as
+# the two test different lockfiles and neither needs the other. Neither CI nor the nightly dependency canary
 # runs `run` -- the canary tests the newest upstream its own way.
 set -euo pipefail
 
@@ -79,8 +93,21 @@ source_paths() {
                   "$dir/mapping.toml" \
                   connectors/native-theme-egui-widgets/Cargo.toml \
                   connectors/native-theme-egui-widgets/src ;;
+        # The showcase embeds `contract-homes.toml`, and its tests the other
+        # two showcases' Basic pages, whose arrangement they compare.
+        iced) printf '%s\n' "$dir/Cargo.toml" "$dir/src" "$dir/examples" "$dir/tests" \
+                  "$dir/contract-homes.toml" \
+                  connectors/native-theme-gpui/examples/showcase-gpui/demo.rs \
+                  connectors/native-theme-gpui/examples/showcase-gpui/pages/basic.rs \
+                  connectors/native-theme-gpui/examples/showcase-gpui/pages/mod.rs \
+                  connectors/native-theme-egui/examples/showcase-egui/pages/basic.rs ;;
         *)    printf '%s\n' "$dir/Cargo.toml" "$dir/src" "$dir/examples" "$dir/tests" ;;
     esac
+    # What every connector's gates build it with; tools/showcase-support embeds
+    # the list of the showcases' elements.
+    printf '%s\n' Cargo.toml Cargo.lock native-theme/Cargo.toml native-theme/build.rs \
+        native-theme/icons native-theme/src native-theme/tests \
+        tools/showcase-support tools/test-fixtures docs/showcase-elements.toml
 }
 
 readme_of() {
@@ -167,9 +194,11 @@ write_stamp() {
 #
 # `sources` is a SHA-256 over the git object ids of that connector's
 # Cargo.toml, src, examples and tests (for egui also mapping.toml, the manifest
-# its showcase embeds, and the egui widgets crate's Cargo.toml and src). A
-# connector whose sources have changed has not been verified, whatever this
-# file says about the set.
+# its showcase embeds, and the egui widgets crate's Cargo.toml and src) and of
+# what every connector is built with: native-theme, tools/showcase-support,
+# tools/test-fixtures, the workspace's Cargo.toml and Cargo.lock. A connector
+# one of whose sources has changed has not been verified, whatever this file
+# says about the set.
 # Do not edit by hand.
 EOF
         for block in "${blocks[@]}"; do
@@ -244,7 +273,7 @@ gates_gpui() {
         cargo test -p native-theme-gpui --locked --features gpui-fast,native,watch --all-targets
     run_gate "clippy (native, watch)" \
         cargo clippy -p native-theme-gpui --all-targets --locked --features native,watch -- -D warnings
-    run_gate "documentation" env RUSTDOCFLAGS="-D warnings" \
+    run_gate "documentation" env -u CARGO_ENCODED_RUSTDOCFLAGS RUSTDOCFLAGS="-D warnings" \
         cargo doc -p native-theme-gpui --no-deps --locked
     run_gate "widget coverage" python3 scripts/check_widget_coverage.py
 }
@@ -257,9 +286,9 @@ gates_iced() {
         cargo test -p native-theme-iced --locked --features iced_aw,watch,native
     run_gate "clippy" \
         cargo clippy -p native-theme-iced --all-targets --all-features --locked -- -D warnings
-    run_gate "documentation" env RUSTDOCFLAGS="-D warnings" \
+    run_gate "documentation" env -u CARGO_ENCODED_RUSTDOCFLAGS RUSTDOCFLAGS="-D warnings" \
         cargo doc -p native-theme-iced --no-deps --locked
-    run_gate "documentation (all features)" env RUSTDOCFLAGS="-D warnings" \
+    run_gate "documentation (all features)" env -u CARGO_ENCODED_RUSTDOCFLAGS RUSTDOCFLAGS="-D warnings" \
         cargo doc -p native-theme-iced --no-deps --locked --all-features
     run_gate "widget coverage" python3 scripts/check_widget_coverage.py
 }
@@ -271,9 +300,9 @@ gates_egui() {
     run_gate "tests (all features)" cargo test -p native-theme-egui --locked --all-features
     run_gate "clippy" \
         cargo clippy -p native-theme-egui --all-targets --all-features --locked -- -D warnings
-    run_gate "documentation" env RUSTDOCFLAGS="-D warnings" \
+    run_gate "documentation" env -u CARGO_ENCODED_RUSTDOCFLAGS RUSTDOCFLAGS="-D warnings" \
         cargo doc -p native-theme-egui --no-deps --locked
-    run_gate "documentation (all features)" env RUSTDOCFLAGS="-D warnings" \
+    run_gate "documentation (all features)" env -u CARGO_ENCODED_RUSTDOCFLAGS RUSTDOCFLAGS="-D warnings" \
         cargo doc -p native-theme-egui --no-deps --locked --all-features
     run_gate "widgets crate: tests (no features)" \
         cargo test -p native-theme-egui-widgets --locked --no-default-features
@@ -281,7 +310,7 @@ gates_egui() {
         cargo test -p native-theme-egui-widgets --locked --all-features
     run_gate "widgets crate: clippy" \
         cargo clippy -p native-theme-egui-widgets --all-targets --all-features --locked -- -D warnings
-    run_gate "widgets crate: documentation" env RUSTDOCFLAGS="-D warnings" \
+    run_gate "widgets crate: documentation" env -u CARGO_ENCODED_RUSTDOCFLAGS RUSTDOCFLAGS="-D warnings" \
         cargo doc -p native-theme-egui-widgets --no-deps --locked --all-features
     run_gate "widget coverage" python3 scripts/check_widget_coverage.py
 }
@@ -327,7 +356,30 @@ run_connector() {
         "$STAMP_REL" "$(readme_of "$connector")" "${commit:0:7}" "${hash:0:12}"
 }
 
+# Why a connector's claim does not hold at HEAD, in words; nothing where it
+# does.
+claim_problem() {
+    local connector="$1" crate recorded generated pairs current
+    crate=$(crate_of "$connector")
+    recorded=$(stamp_field "$crate" sources)
+    generated=$(stamp_field "$crate" generated)
+    pairs=$(stamp_block "$crate.verified" | grep -c ' = "' || true)
+    if [ -z "$recorded" ] || [ -z "$generated" ] || [ "$pairs" -eq 0 ]; then
+        echo "$crate has no verified set in $STAMP_REL"
+        return
+    fi
+    current=$(sources_hash "$connector" HEAD)
+    if [ "$recorded" != "$current" ]; then
+        echo "$crate or what it is built with has changed since it was verified on $generated"
+    fi
+}
+
 cmd_run() {
+    local stale_only="" problem
+    if [ "${1:-}" = "--stale" ]; then
+        stale_only=1
+        shift
+    fi
     local requested=("$@") connector
     if [ ${#requested[@]} -eq 0 ]; then
         requested=("${CONNECTORS[@]}")
@@ -340,6 +392,17 @@ cmd_run() {
     done
     trap restore_lock EXIT INT TERM
     for connector in "${requested[@]}"; do
+        if [ -n "$stale_only" ]; then
+            # Uncommitted changes are not in the hash: refused, not passed over.
+            verify_clean "$connector"
+            problem=$(claim_problem "$connector")
+            if [ -z "$problem" ]; then
+                printf '%s: verified on %s, unchanged since; not run\n' \
+                    "$(crate_of "$connector")" "$(stamp_field "$(crate_of "$connector")" generated)"
+                continue
+            fi
+            printf '%s\n' "$problem"
+        fi
         run_connector "$connector"
     done
 }
@@ -349,22 +412,15 @@ cmd_check() {
         echo "no $STAMP_REL: no connector states an upstream set it has been verified against; run ./scripts/update_compatibility.sh run"
         return 1
     fi
-    local connector crate recorded generated pairs current stale=() verified=()
+    local connector crate problem stale=() verified=()
     for connector in "${CONNECTORS[@]}"; do
         crate=$(crate_of "$connector")
-        recorded=$(stamp_field "$crate" sources)
-        generated=$(stamp_field "$crate" generated)
-        pairs=$(stamp_block "$crate.verified" | grep -c ' = "' || true)
-        if [ -z "$recorded" ] || [ -z "$generated" ] || [ "$pairs" -eq 0 ]; then
-            stale+=("$crate has no verified set in $STAMP_REL")
-            continue
+        problem=$(claim_problem "$connector")
+        if [ -n "$problem" ]; then
+            stale+=("$problem")
+        else
+            verified+=("$crate $(stamp_field "$crate" generated)")
         fi
-        current=$(sources_hash "$connector" HEAD)
-        if [ "$recorded" != "$current" ]; then
-            stale+=("$crate has changed since it was verified on $generated")
-            continue
-        fi
-        verified+=("$crate $generated")
     done
     if [ ${#stale[@]} -eq 0 ]; then
         echo "connectors verified against their upstream sets (${verified[*]})"
@@ -372,7 +428,7 @@ cmd_check() {
     fi
     local joined
     joined=$(printf '%s; ' "${stale[@]}")
-    echo "compatibility claims are stale: ${joined%; }. ./scripts/update_compatibility.sh run re-verifies and refreshes them"
+    echo "compatibility claims are stale: ${joined%; }. ./scripts/update_compatibility.sh run --stale re-verifies and refreshes them"
     return 1
 }
 
@@ -384,7 +440,196 @@ cmd_hash() {
     sources_hash "$1" HEAD
 }
 
+# ── Self-test ────────────────────────────────────────────────────────────────
+
+# The files that the sources of connector $2 in the tree $1 compile in and
+# `source_paths` does not name, one a line; a macro whose path is no literal
+# too, as it cannot be followed. Left out: the READMEs, compiled as doctests
+# alone, whose Verified line a run rewrites; the stamp, which a run writes; the
+# capture script, read by a test of tools/showcase-support that no gate runs;
+# `concat!(env!(..` paths, which a build script's output holds.
+unlisted() {
+    # shellcheck disable=SC2046  # no path holds a space
+    python3 -I - "$1" $(source_paths "$2") <<'EOF'
+import re
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1]).resolve()
+listed = [root / path for path in sys.argv[2:]]
+apart = {root / "docs/COMPATIBILITY.toml", root / "scripts/capture_window.sh"}
+embeds = re.compile(r'(?:\binclude(?:_str|_bytes|_dir)?!\s*\(|#\[path\s*=)\s*(?!concat!\(env!\()(?:"([^"]*)"|(\S*))')
+found = {path.parent / "build.rs" for path in listed if path.name == "Cargo.toml" and (path.parent / "build.rs").exists()}
+for source in sorted(file for path in listed if path.is_dir() for file in path.rglob("*.rs")):
+    for literal, other in embeds.findall(source.read_text(encoding="utf-8")):
+        if literal:
+            found.add((source.parent / literal).resolve())
+        else:
+            print(f"{source.relative_to(root)}: {other}")
+for file in sorted(found - apart):
+    if file.name != "README.md" and not any(file.is_relative_to(path) for path in listed):
+        print(file.relative_to(root))
+EOF
+}
+
+# The files of the three connectors' sources that the stamped paths of
+# update_provenance.sh, given one a line in $1, leave out, one a line. Left out
+# on purpose: the crates' tests and tools/test-fixtures, of which no screenshot
+# is taken.
+unstamped() {
+    local stamped=() paths=() p
+    while read -r p; do stamped+=("$p"); done <<<"$1"
+    while read -r p; do paths+=("$p"); done < <(for p in "${CONNECTORS[@]}"; do source_paths "$p"; done)
+    LC_ALL=C comm -23 <(git -C "$ROOT" ls-files -- "${paths[@]}" | LC_ALL=C sort) \
+        <(git -C "$ROOT" ls-files -- "${stamped[@]}" | LC_ALL=C sort) \
+        | grep -vE '^(native-theme|connectors/[^/]+)/tests/|^tools/test-fixtures/' || true
+}
+
+# This script in a synthetic repository of the three connectors, with a cargo
+# that only records its calls: which connectors a run verifies, what it leaves
+# after a pass and after a failure.
+self_test() {
+    local self work repo calls failures=0 connector p c out stamped
+    self="$ROOT/scripts/update_compatibility.sh"
+    work=$(mktemp -d)
+    # shellcheck disable=SC2064  # the path is fixed when the trap is set
+    trap "rm -rf $(printf %q "$work")" EXIT
+    repo="$work/repo"
+    calls="$work/calls"
+    mkdir -p "$work/bin" "$repo/scripts" "$repo/docs"
+
+    expect() {
+        # $1 = label, $2 = got, $3 = wanted
+        if [ "$2" != "$3" ]; then
+            printf '  FAIL %s: got %s, wanted %s\n' "$1" "$2" "$3"
+            failures=$((failures + 1))
+        fi
+    }
+    # The encoded variables are set, as a caller's environment may have them:
+    # Cargo reads them in place of the gates' own flags.
+    synthetic() {
+        (cd "$repo" && PATH="$work/bin:$PATH" STUB_CALLS="$calls" \
+            CARGO_ENCODED_RUSTFLAGS='' CARGO_ENCODED_RUSTDOCFLAGS='' bash "$self" "$@" 2>&1)
+    }
+    commit() {
+        git -C "$repo" add -A
+        git -C "$repo" -c user.name=t -c user.email=t@localhost -c commit.gpgsign=false \
+            commit -q --no-verify -m "$1"
+    }
+    # The connectors the recorded cargo calls name, in order.
+    verified_by() {
+        local found=""
+        [ ! -f "$calls" ] || found=$(grep -oE 'native-theme-(gpui|iced|egui)( |$)' "$calls" \
+            | tr -d ' ' | uniq | paste -sd' ' -)
+        printf '%s' "${found:-none}"
+    }
+
+    cat >"$work/bin/cargo" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$STUB_CALLS"
+if [ "$1" = update ]; then
+    echo "# updated" >>Cargo.lock
+fi
+if [ "$1" = doc ] && { [ "${RUSTDOCFLAGS-}" != "-D warnings" ] || [ -n "${CARGO_ENCODED_RUSTDOCFLAGS+set}" ]; }; then
+    echo "$*: documents without -D warnings" >>"$STUB_CALLS.undenied"
+fi
+case " $* " in
+    *" ${STUB_FAILS:-none} "*) exit 1 ;;
+esac
+EOF
+    chmod +x "$work/bin/cargo"
+    echo "" >"$repo/scripts/check_widget_coverage.py"
+    for connector in "${CONNECTORS[@]}"; do
+        while read -r p; do
+            case "$p" in
+                Cargo.lock) ;;
+                *.toml | *.rs) mkdir -p "$repo/$(dirname "$p")" && echo "# $p" >"$repo/$p" ;;
+                *) mkdir -p "$repo/$p" && echo "$p" >"$repo/$p/file" ;;
+            esac
+        done < <(source_paths "$connector")
+        printf '<!-- compat:begin -->\nold\n<!-- compat:end -->\n' >"$repo/$(readme_of "$connector")"
+        for c in $(family_of "$connector"); do
+            printf '[[package]]\nname = "%s"\nversion = "1.0.0"\n\n' "$c" >>"$repo/Cargo.lock"
+        done
+    done
+    git -C "$repo" init -q
+    commit start
+
+    synthetic check >/dev/null && expect "check without a stamp" passes fails
+    out=$(synthetic run) || expect "run" "$out" "exit 0"
+    expect "run verifies every connector" "$(verified_by)" "native-theme-gpui native-theme-iced native-theme-egui"
+    expect "documentation that denies no warning" \
+        "$(if [ -f "$calls.undenied" ]; then cat "$calls.undenied"; fi)" ""
+    expect "run restores Cargo.lock" "$(git -C "$repo" status --porcelain -- Cargo.lock)" ""
+    expect "run rewrites the README" \
+        "$(grep -c '^Verified against' "$repo/$(readme_of iced)")" 1
+    commit verified
+    out=$(synthetic check) || expect "check after a run" "$out" "exit 0"
+
+    rm -f "$calls"
+    out=$(synthetic run --stale) || expect "run --stale, none stale" "$out" "exit 0"
+    expect "run --stale with no stale claim runs nothing" "$(verified_by)" none
+
+    echo changed >>"$repo/connectors/native-theme-iced/src/file"
+    synthetic run --stale >/dev/null && expect "run --stale with uncommitted sources" passes fails
+    commit changed
+    out=$(synthetic check) && expect "check after a change" passes fails
+    expect "check names the changed connector" \
+        "$(grep -oE 'native-theme-[a-z]+ or what it is built with has changed' <<<"$out")" \
+        "native-theme-iced or what it is built with has changed"
+
+    cp "$repo/$STAMP_REL" "$work/stamp"
+    STUB_FAILS=clippy synthetic run --stale >/dev/null && expect "a failing gate" passes fails
+    expect "a failing gate leaves the stamp" "$(cmp "$repo/$STAMP_REL" "$work/stamp" && echo same)" same
+    expect "a failing gate restores Cargo.lock" "$(git -C "$repo" status --porcelain -- Cargo.lock)" ""
+
+    rm -f "$calls"
+    out=$(synthetic run --stale) || expect "run --stale, one stale" "$out" "exit 0"
+    expect "run --stale verifies the stale connector alone" "$(verified_by)" native-theme-iced
+    out=$(synthetic check) || expect "check after run --stale" "$out" "exit 0"
+
+    # What every connector is built with, each part changed alone.
+    for p in native-theme/src/file tools/showcase-support/file tools/test-fixtures/file \
+        docs/showcase-elements.toml Cargo.toml Cargo.lock; do
+        commit "verified before $p"
+        echo "# changed" >>"$repo/$p"
+        commit "$p alone"
+        synthetic check >/dev/null && expect "check after a change of $p alone" passes fails
+        rm -f "$calls"
+        out=$(synthetic run --stale) || expect "run --stale after a change of $p alone" "$out" "exit 0"
+        expect "run --stale after a change of $p alone verifies every connector" \
+            "$(verified_by)" "native-theme-gpui native-theme-iced native-theme-egui"
+        out=$(synthetic check) || expect "check after that run" "$out" "exit 0"
+    done
+
+    for connector in "${CONNECTORS[@]}"; do
+        expect "files $connector compiles in and the hash leaves out" "$(unlisted "$ROOT" "$connector")" ""
+    done
+    stamped=$(bash "$ROOT/scripts/update_provenance.sh" paths)
+    expect "the showcases' files the screenshots' stamp leaves out" "$(unstamped "$stamped")" ""
+    expect "the screenshots' stamp without the files the showcases embed" \
+        "$(unstamped "$(grep -v '\(homes\|elements\|mapping\)\.toml$' <<<"$stamped")" | paste -sd' ' -)" \
+        "connectors/native-theme-egui/mapping.toml connectors/native-theme-iced/contract-homes.toml docs/showcase-elements.toml"
+    cat >"$repo/connectors/native-theme-iced/examples/a.rs" <<'EOF'
+const A: &str = include_str!("../contract-homes.toml");
+const B: &[u8] = include_bytes!(
+    "../b.bin"
+);
+const C: Dir = include_dir!(WHERE);
+EOF
+    touch "$repo/connectors/native-theme-iced/build.rs"
+    expect "files planted in iced's sources" "$(unlisted "$repo" iced | paste -sd' ' -)" \
+        "connectors/native-theme-iced/examples/a.rs: WHERE); connectors/native-theme-iced/b.bin connectors/native-theme-iced/build.rs"
+
+    if [ "$failures" -ne 0 ]; then
+        echo "self-test: $failures failure(s)"
+        return 1
+    fi
+    echo "self-test: every case passes"
+}
+
 case "${1:-}" in
+    --self-test) self_test ;;
     run)
         shift
         cmd_run "$@"
@@ -395,7 +640,7 @@ case "${1:-}" in
         cmd_hash "${1:-}"
         ;;
     *)
-        echo "usage: $0 {run [gpui|iced|egui] | check | hash <gpui|iced|egui>}" >&2
+        echo "usage: $0 {run [--stale] [gpui|iced|egui] | check | hash <gpui|iced|egui> | --self-test}" >&2
         exit 2
         ;;
 esac
