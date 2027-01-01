@@ -1793,6 +1793,19 @@ fn contrast_themes_colour_surfaces() {
             ("muted text", window.foreground_muted, t.window_text),
             ("border", window.border, t.window_text),
         ]);
+        // A status as the InfoBar's icon draws it (W-108), its text readable on it.
+        let colors = &theme.colors;
+        for status in [
+            &colors.error,
+            &colors.warning,
+            &colors.success,
+            &colors.info,
+        ] {
+            t.check(&[
+                ("status", Some(status.fill), t.highlight),
+                ("status text", Some(status.foreground), t.highlight_text),
+            ]);
+        }
     }
 }
 

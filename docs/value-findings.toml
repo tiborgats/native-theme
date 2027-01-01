@@ -38129,3 +38129,179 @@ value = "#ffffff"
 source = "W-106, drawn in W-80: the system colour window text"
 context = { contrast = "high" }
 test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "colors.error.fill"
+value = "#903909"
+source = "W-108: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "colors.error.fill"
+value = "#8ee3f0"
+source = "W-108: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "colors.error.foreground"
+value = "#fff5e3"
+source = "W-108: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "colors.error.foreground"
+value = "#263b50"
+source = "W-108: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "colors.warning.fill"
+value = "#903909"
+source = "W-108: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "colors.warning.fill"
+value = "#8ee3f0"
+source = "W-108: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "colors.warning.foreground"
+value = "#fff5e3"
+source = "W-108: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "colors.warning.foreground"
+value = "#263b50"
+source = "W-108: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "colors.success.fill"
+value = "#903909"
+source = "W-108: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "colors.success.fill"
+value = "#8ee3f0"
+source = "W-108: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "colors.success.foreground"
+value = "#fff5e3"
+source = "W-108: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "colors.success.foreground"
+value = "#263b50"
+source = "W-108: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "colors.info.fill"
+value = "#903909"
+source = "W-108: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "colors.info.fill"
+value = "#8ee3f0"
+source = "W-108: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "colors.info.foreground"
+value = "#fff5e3"
+source = "W-108: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "colors.info.foreground"
+value = "#263b50"
+source = "W-108: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"

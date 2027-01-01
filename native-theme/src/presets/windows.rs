@@ -2240,7 +2240,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
 /// brush cited there, microsoft-ui-xaml 8463f45): `COLOR_WINDOW` the
 /// window's, the view's, the menu's, the tooltip's and the title bar's
 /// backgrounds and the progress bar's groove; `COLOR_WINDOWTEXT` the text,
-/// the informational fill, the focus ring, the border (at an opacity of 1,
+/// the muted text, the focus ring, the border (at an opacity of 1,
 /// [`HIGH_CONTRAST_BORDER_OPACITY`]), the placeholder, the tooltip's text and
 /// the progress bar's outline (1 px wide,
 /// [`HIGH_CONTRAST_PROGRESS_BAR_BORDER_WIDTH`]); `COLOR_BTNFACE` the push
@@ -2253,7 +2253,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
 /// control's outline and selected segment, the focused text field's outline,
 /// the primary button's outline, the hovered push button's, text field's
 /// and combo box's outline, the pressed combo box's and a checked toolbar
-/// button's; `COLOR_HIGHLIGHTTEXT` the text on them, the hovered unchecked
+/// button's, and the status fills; `COLOR_HIGHLIGHTTEXT` the text on them, the hovered unchecked
 /// box and circle, the hovered and pressed push button's fill, its pressed
 /// outline and a checked button's outline; `COLOR_HOTLIGHT` the link;
 /// `COLOR_GRAYTEXT` the disabled text, the inactive title, the disabled push
@@ -2360,8 +2360,9 @@ impl HighContrast {
     /// `RadioButtonOuterEllipseFillPointerOver` =
     /// `SystemColorHighlightTextColorBrush`, CheckBox_themeresources.xaml:142,
     /// RadioButton_themeresources.xaml:81 at microsoft-ui-xaml 8463f45); the
-    /// focus ring and the informational fill
-    /// (`COLOR_WINDOWTEXT`); the link (`COLOR_HOTLIGHT`); the inactive title
+    /// focus ring (`COLOR_WINDOWTEXT`); the four status fills
+    /// (`COLOR_HIGHLIGHT`: the InfoBar's icon, windows-rows.md W-108); the
+    /// link (`COLOR_HOTLIGHT`); the inactive title
     /// and every disabled text,
     /// the disabled slider's and scroll bar's fill (`COLOR_GRAYTEXT`); the
     /// slider's groove and handle, the scroll bar's handle and the title
@@ -2392,7 +2393,10 @@ impl HighContrast {
         lay(&mut c.selection_foreground, self.highlight_text);
         lay(&mut c.alt_fill_tertiary, self.highlight_text);
         lay(&mut c.focus_ring, self.window_text);
-        lay(&mut c.info, self.window_text);
+        lay(&mut c.error, self.highlight);
+        lay(&mut c.warning, self.highlight);
+        lay(&mut c.success, self.highlight);
+        lay(&mut c.info, self.highlight);
         lay(&mut c.link, self.hotlight);
         lay(&mut c.inactive_title, self.gray_text);
         lay(&mut c.disabled_text, self.gray_text);
@@ -2639,9 +2643,13 @@ fn roles(
     } else {
         RoleOrigin::Native
     };
+    // A colour the palette states stands over the high-contrast one.
+    let system = |color: Option<Color>| color.filter(|_| palette.is_none());
+    // Under high contrast each status is the highlight with the highlight's text on it, the pair of
+    // the InfoBar's icon (windows-rows.md W-108).
     let status = |fill| StatusColors {
         fill,
-        foreground: c.status_foreground,
+        foreground: system(hc.highlight_text).unwrap_or(c.status_foreground),
         standalone: None,
         origin,
     };
@@ -2652,8 +2660,6 @@ fn roles(
         origin
     };
     let unstated = SurfaceColors::default();
-    // A colour the palette states stands over the high-contrast one.
-    let system = |color: Option<Color>| color.filter(|_| palette.is_none());
     let text = system(hc.window_text).unwrap_or(c.window_foreground);
     let surface = |background: fn(&Palette) -> Color| {
         palette.map_or(unstated, |p| {
@@ -2733,6 +2739,9 @@ fn roles(
         warning: status(c.warning),
         success: status(c.success),
         info: StatusColors {
+            foreground: system(hc.highlight_text)
+                .filter(|_| !explicit_accent)
+                .unwrap_or(c.status_foreground),
             origin: info_origin,
             ..status(c.info)
         },
