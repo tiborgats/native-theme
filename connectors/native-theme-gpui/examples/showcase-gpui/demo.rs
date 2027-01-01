@@ -3401,6 +3401,25 @@ fn native_tab_strip(id: &'static str) -> widgets::TabBar {
     widgets::TabBar::new(id)
 }
 
+/// `page`, the page a [`tab_bar`] of `labels` with its tab `selected` chosen
+/// and `on_click` stands over, for the keys its theme gives a page of tabs
+/// (`widgets::TabPage`).
+#[cfg(feature = "widgets")]
+pub(crate) fn tab_page(
+    id: &'static str,
+    labels: impl IntoIterator<Item = &'static str>,
+    selected: usize,
+    on_click: impl Fn(&usize, &mut Window, &mut App) + 'static,
+    page: impl IntoElement,
+) -> widgets::TabPage {
+    // Only the keys read this bar; `native_tab_bar` draws its own.
+    let bar = native_tab_strip(id)
+        .children(labels.into_iter().map(widgets::Tab::new))
+        .selected_index(selected)
+        .on_click(on_click);
+    widgets::TabPage::of(id, &bar).child(page)
+}
+
 /// [`tab_bar`] under the 0.8.0 theme `r`: a [`native_tab_strip`] standing
 /// where its tab widget stands, its tabs from `tab.bar`'s padding, which the
 /// bar lays itself, over its pages, framed, `tab.bar(NONE)`'s

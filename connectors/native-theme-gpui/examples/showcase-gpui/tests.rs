@@ -325,6 +325,39 @@ fn every_page_lays_out(cx: &mut TestAppContext) {
     }
 }
 
+/// K936: under kde-breeze Ctrl+Tab and Ctrl+Shift+Tab, with the focus in the
+/// Basic page's text field, show the page beside it, round the ends, as the
+/// page tabs' `QTabWidget` does. Without `chrome::under_page_tabs` the field
+/// keeps its page.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn control_tab_in_a_page_shows_the_page_beside(base: &mut TestAppContext) {
+    for (keys, want) in [
+        ("ctrl-tab", Page::ALL[1]),
+        ("ctrl-shift-tab", Page::ALL[Page::ALL.len() - 1]),
+    ] {
+        let mut app = base.clone();
+        let (showcase, _root, mut cx) = open(&mut app, WINDOW_SIZE);
+        use_preset(&mut cx, &showcase, "kde-breeze");
+        show(&mut cx, &showcase, Page::Basic);
+        activate(&mut cx);
+        cx.update(|window, cx| {
+            let field = showcase.read(cx).basic_text_state.clone();
+            field.update(cx, |field, cx| field.focus(window, cx));
+        });
+        cx.run_until_parked();
+        draw(&mut cx);
+        cx.simulate_keystrokes(keys);
+        cx.run_until_parked();
+        draw(&mut cx);
+        assert_eq!(
+            read(&mut cx, &showcase, |this, _| this.active_page),
+            want,
+            "{keys}"
+        );
+    }
+}
+
 /// Install a bundled preset, so a measurement does not depend on the
 /// desktop the test runs on. A preset that does not install fails the test,
 /// which would otherwise measure the theme installed before.

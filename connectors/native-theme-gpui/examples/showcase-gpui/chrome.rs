@@ -721,11 +721,35 @@ pub(crate) fn page_tabs(app: &Showcase, cx: &App) -> impl IntoElement {
         Page::ALL.map(|page| (page.label(), page.tab())),
         app.active_page.index(),
         Some(&app.sample_icon(IconName::ChevronDown)),
-        |ix: &usize, window: &mut Window, cx: &mut App| {
-            window.dispatch_action(Box::new(ShowPage(*ix)), cx)
-        },
+        show_page,
     )
     .debug_selector(|| CHROME_PAGE_TABS.into())
+}
+
+/// Shows the page `ix`, as a choice in the page tabs does.
+fn show_page(ix: &usize, window: &mut Window, cx: &mut App) {
+    window.dispatch_action(Box::new(ShowPage(*ix)), cx)
+}
+
+/// The shown `page` under the page tabs, with the keys their theme gives a
+/// page of tabs (`demo::tab_page`).
+#[cfg(feature = "widgets")]
+pub(crate) fn under_page_tabs(app: &Showcase, page: AnyElement) -> AnyElement {
+    demo::tab_page(
+        "page-under-tabs",
+        Page::ALL.map(|page| page.label()),
+        app.active_page.index(),
+        show_page,
+        page,
+    )
+    .into_any_element()
+}
+
+/// The shown `page` under the page tabs: gpui-component's `TabBar` gives its
+/// page no key.
+#[cfg(not(feature = "widgets"))]
+pub(crate) fn under_page_tabs(_: &Showcase, page: AnyElement) -> AnyElement {
+    page
 }
 
 /// The window's status bar (showcase-app spec §2.7; unstated-sizes spec §3.2; showcase-layout S4),
