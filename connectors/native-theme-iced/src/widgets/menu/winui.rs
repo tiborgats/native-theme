@@ -220,30 +220,28 @@ impl Record {
     /// them: the press goes down on the row under `cursor`, whose release
     /// over it alone runs it (E54); the pointer leaving it drops the press,
     /// and a release beside the menus leaves them open (W-76).
-    pub(super) fn press_on_row(&mut self, event: &Event, cursor: mouse::Cursor) -> Release {
+    pub(super) fn press_on_row(&self, event: &Event, cursor: mouse::Cursor) -> Release {
+        let on = (self.press.on()).and_then(|(depth, index)| {
+            (self.rows.iter()).find(|spot| (spot.depth, spot.index) == (depth, index))
+        });
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
-                self.on = (self.rows.iter().rev())
-                    .find(|spot| cursor.is_over(spot.shown))
-                    .copied();
+                let under = (self.rows.iter().rev()).find(|spot| cursor.is_over(spot.shown));
+                self.press
+                    .set_on(under.map(|spot| (spot.depth, spot.index)));
                 Release::Keep
             }
-            Event::Mouse(mouse::Event::CursorMoved { .. }) => {
-                if self.down && !self.on.is_some_and(|spot| cursor.is_over(spot.shown)) {
-                    self.on = None;
-                    self.down = false;
-                    self.press = self.press.wrapping_add(1);
+            // Before a view made anew is drawn there is no row to leave.
+            Event::Mouse(mouse::Event::CursorMoved { .. }) if !self.rows.is_empty() => {
+                if self.press.is_down() && !on.is_some_and(|spot| cursor.is_over(spot.shown)) {
+                    self.press.drop_held();
                 }
                 Release::Keep
             }
-            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
-                match self.on.take() {
-                    Some(spot) if spot.acts && cursor.is_over(spot.shown) => {
-                        Release::Act(spot.depth)
-                    }
-                    _ => Release::Keep,
-                }
-            }
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => match on {
+                Some(spot) if spot.acts && cursor.is_over(spot.shown) => Release::Act(spot.depth),
+                _ => Release::Keep,
+            },
             _ => Release::Keep,
         }
     }

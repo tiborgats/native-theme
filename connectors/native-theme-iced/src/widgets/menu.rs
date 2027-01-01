@@ -53,10 +53,12 @@ use crate::paint::{Look, PenAt, paint_iced_shadow, paint_part, pen_drawn};
 use crate::toolkit::styles::{composite_over, in_state};
 use crate::{Mapped, padding_of, radius_of, state_fill_of, state_text_color_of, text_color_of};
 use branches::{Branch, Build, Since, Waited, branch_place};
+use press::Press;
 use scrolled::{Scroll, ScrolledRows, Scrollers};
 
 mod branches;
 mod keys;
+mod press;
 mod scrolled;
 mod winui;
 
@@ -653,16 +655,16 @@ struct Shared {
 /// moved it from where `iced_aw` laid it, whether the menu's panel is
 /// painted yet in the frame, and each entry's item box as laid out and as
 /// drawn, with its menu's depth; and what the bar's overlay tells the rows
-/// of a press and a release ([`Delayed`]): which press is the last, whether
-/// the button is still down, the depth of the menu whose row under the
+/// of a press and a release ([`Delayed`]): the press held ([`Press`]), which
+/// is the menu's own state's, the depth of the menu whose row under the
 /// pointer acts on the release being handed on, and whether a row acted on
 /// it. And which row opened each open submenu, by its menu's depth, while
 /// the overlay asks for it ([`Delayed::opener`]), and of the frame being
 /// drawn the depth of the deepest open menu under the pointer and the row
 /// whose submenu waits to close. And the row the keys made current in each
 /// open menu, by depth, while the keys lead ([`Keyed`]), and the row a key
-/// triggers, by its menu's depth and its index. And WinUI's focused row and
-/// the row the left button went down on ([`winui`]).
+/// triggers, by its menu's depth and its index. And WinUI's focused row
+/// ([`winui`]).
 #[derive(Debug, Default)]
 struct Record {
     /// Whether Alt is held, which shows a mnemonic's line under
@@ -676,15 +678,13 @@ struct Record {
     moves: Vec<Option<Shift>>,
     painted: Vec<bool>,
     items: Vec<Placed>,
-    press: u64,
-    down: bool,
+    press: Press,
     release: Option<usize>,
     acted: bool,
     openers: Option<Vec<(usize, Rectangle)>>,
     pointed: Option<usize>,
     waiting: Option<Rectangle>,
     focus: Option<winui::FocusedRow>,
-    on: Option<Spot>,
 }
 
 /// A bar's [`Record`], shared by its menus and its overlay.
@@ -1290,7 +1290,7 @@ impl<Message> EntryWidget<Message> {
     fn held(&self, state: &RowState) -> bool {
         let shared = self.shared.borrow();
         match &shared.spots {
-            Some(spots) => spots.borrow().down,
+            Some(spots) => spots.borrow().press.is_down(),
             None => state.pressed,
         }
     }
@@ -1764,7 +1764,7 @@ where
             | Event::Touch(touch::Event::FingerPressed { .. }) => {
                 if over && enabled && on_press.is_some() {
                     state.pressed = true;
-                    state.press = spots.as_ref().map(|spots| spots.borrow().press);
+                    state.press = spots.as_ref().map(|spots| spots.borrow().press.count());
                     shell.capture_event();
                     shell.request_redraw();
                 }
@@ -1773,8 +1773,9 @@ where
                 if let Some(spots) = &spots {
                     let (chosen, held) = {
                         let record = spots.borrow();
-                        let held =
-                            state.pressed && record.down && Some(record.press) == state.press;
+                        let held = state.pressed
+                            && record.press.is_down()
+                            && Some(record.press.count()) == state.press;
                         (record.release == Some(depth), held)
                     };
                     state.pressed = false;
@@ -3067,6 +3068,7 @@ struct Wait {
     released: Option<(Rectangle, usize)>,
     left: Option<Closing>,
     pressed: Option<usize>,
+    press: Press,
     /// Under `WinUiMenuFlyout`, what the menus keep of the focus
     /// [`Self::keyed`] holds.
     focused: winui::Focused,
@@ -3077,12 +3079,13 @@ struct Wait {
 
 impl Wait {
     /// A wait with nothing open, the bar's keyboard focus and another
-    /// widget's and Alt's state kept.
+    /// widget's, Alt's state and the press held kept.
     fn kept(&self) -> Self {
         Self {
             focus: self.focus,
             others: self.others,
             alt: self.alt,
+            press: self.press.clone(),
             ..Self::default()
         }
     }
@@ -3616,6 +3619,11 @@ where
         }
         let delay = self.alt_delay;
         let alt = state_mut::<Wait>(tree).map(|wait| {
+            // The open menus have had the event: a press they closed at is
+            // over too.
+            if press::ends(event) {
+                wait.press.end();
+            }
             wait.alt.see(event, delay, shell);
             wait.alt
         });
@@ -3825,18 +3833,21 @@ where
                 .overlay(child, layout, renderer, viewport, translation)?;
         match (state, &self.look) {
             (tree::State::Some(state), Some(look)) => match state.downcast_mut::<Wait>() {
-                Some(wait) => Some(overlay::Element::new(Box::new(Delayed {
-                    inner,
-                    look: Rc::clone(look),
-                    spots: Rc::clone(&self.spots),
-                    delay: self.delay,
-                    close: self.close,
-                    title: self.open.get(),
-                    open: Rc::clone(&self.open),
-                    keys: Rc::clone(&self.keys),
-                    marks: Rc::clone(&self.marks),
-                    wait,
-                }))),
+                Some(wait) => {
+                    self.spots.borrow_mut().press = wait.press.clone();
+                    Some(overlay::Element::new(Box::new(Delayed {
+                        inner,
+                        look: Rc::clone(look),
+                        spots: Rc::clone(&self.spots),
+                        delay: self.delay,
+                        close: self.close,
+                        title: self.open.get(),
+                        open: Rc::clone(&self.open),
+                        keys: Rc::clone(&self.keys),
+                        marks: Rc::clone(&self.marks),
+                        wait,
+                    })))
+                }
                 None => Some(inner),
             },
             _ => Some(inner),
@@ -4821,8 +4832,7 @@ where
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
                     | Event::Touch(touch::Event::FingerPressed { .. })
             ) {
-                record.press = record.press.wrapping_add(1);
-                record.down = true;
+                record.press.begin();
                 // The row under the pointer is drawn pressed, also where
                 // `iced_aw` hands it no press.
                 shell.request_redraw();
@@ -4846,7 +4856,7 @@ where
                         touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. }
                     )
             ) {
-                record.down = false;
+                record.press.end();
                 shell.request_redraw();
             }
             std::mem::take(&mut record.acted)
@@ -5344,6 +5354,7 @@ struct ContextWait {
     open: bool,
     keyed: Option<Option<usize>>,
     pressed: Option<usize>,
+    press: Press,
     alt: AltHeld,
     at: Point,
     /// Where the window last saw the pointer, in the window.
@@ -5373,8 +5384,8 @@ struct ContextWait {
 }
 
 impl ContextWait {
-    /// The wait of a closed menu, Alt and the pointer as they are; the
-    /// item view under the menu told of the close where it asked to be
+    /// The wait of a closed menu, Alt, the pointer and the press held as
+    /// they are; the item view under the menu told of the close where it asked to be
     /// ([`Self::on_close`]).
     fn closed(&self) -> Self {
         if let Some(closed) = &self.on_close {
@@ -5382,6 +5393,7 @@ impl ContextWait {
         }
         Self {
             alt: self.alt,
+            press: self.press.clone(),
             seen: self.seen,
             ..Self::default()
         }
@@ -5480,6 +5492,9 @@ where
             let _ = crate::scale::take_menu_key_closing();
         }
         if let Some(wait) = state_mut::<ContextWait>(tree) {
+            if press::ends(event) {
+                wait.press.end();
+            }
             wait.alt.see(event, self.look.alt_delay, shell);
             if let Event::Mouse(mouse::Event::CursorMoved { position }) = event {
                 wait.seen = Some(*position);
@@ -5600,6 +5615,7 @@ where
         };
         match state.downcast_mut::<ContextWait>() {
             Some(wait) if wait.open => {
+                self.spots.borrow_mut().press = wait.press.clone();
                 if let Ok(mut scroll) = self.scroll.try_borrow_mut() {
                     scroll.clone_from(&wait.scroll);
                 }
@@ -6506,7 +6522,7 @@ where
         ) && self.on_scroller(cursor)
         {
             self.wait.pressed = None;
-            self.spots.borrow_mut().down = false;
+            self.wait.press.end();
             shell.request_redraw();
             shell.capture_event();
             return;
@@ -6528,7 +6544,7 @@ where
             && release == Release::Keep
             && self.spots.borrow().menus.iter().any(Option::is_some)
         {
-            self.spots.borrow_mut().down = false;
+            self.wait.press.end();
             shell.request_redraw();
             shell.capture_event();
             return;
@@ -6536,7 +6552,7 @@ where
         // One that closes the menus over a submenu, which `iced_aw`, which
         // would close its own, does not get.
         if left_release && release == Release::Close && on_branch {
-            self.spots.borrow_mut().down = false;
+            self.wait.press.end();
             self.close_all(layout, cursor, renderer, clipboard, shell);
             return;
         }
@@ -6547,8 +6563,7 @@ where
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
                     | Event::Touch(touch::Event::FingerPressed { .. })
             ) {
-                record.press = record.press.wrapping_add(1);
-                record.down = true;
+                record.press.begin();
                 shell.request_redraw();
             }
             record.release = match release {
@@ -6577,7 +6592,7 @@ where
                     )
                 )
             {
-                record.down = false;
+                record.press.end();
                 shell.request_redraw();
             }
             std::mem::take(&mut record.acted)

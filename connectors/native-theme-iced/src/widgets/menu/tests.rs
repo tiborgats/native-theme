@@ -10,6 +10,7 @@ use crate::widgets::drop_down::tests::{framed, send, send_told};
 use crate::widgets::text_field::tests::{El, Swatch, TestResult, Window, kde};
 
 mod keys;
+mod press;
 mod winui;
 
 const SIZE: Size = Size::new(500.0, 400.0);
