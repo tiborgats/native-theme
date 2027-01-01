@@ -4,6 +4,7 @@ use super::{
     IconRules, PartRules, TextRules, WidgetOrigin, unstated_icon, unstated_part, unstated_text,
 };
 use crate::geometry::Corners;
+use crate::layout::TitleAlign;
 use crate::query::StatusQuery;
 use crate::roles::StatusKind;
 use crate::style::{IconStyle, PartStyle, TextStyle};
@@ -46,6 +47,10 @@ pub struct MessageWidget {
     /// fractional height, so the rounding up of its height; another icon
     /// size, a message with actions or a close button, and right to left.
     pub icon_centred_up_to: Option<f32>,
+    /// Where the text stands along the message, between its icon and its
+    /// buttons where it has any; `None` where no source states it (the
+    /// toolkit's own).
+    pub label_align: Option<TitleAlign>,
     pub(crate) container: PartRules<Option<StatusKind>>,
     pub(crate) label: TextRules<Option<StatusKind>>,
     pub(crate) icon: IconRules<Option<StatusKind>>,
@@ -78,6 +83,7 @@ impl MessageWidget {
             icon_text_gap,
             fill_corners: None,
             icon_centred_up_to: None,
+            label_align: None,
             container,
             label,
             icon,

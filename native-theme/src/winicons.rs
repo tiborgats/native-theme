@@ -516,7 +516,7 @@ impl DefaultGlyph {
 /// gives its default glyph for one: Segoe MDL2 Assets has not every glyph of
 /// Segoe Fluent Icons.
 #[cfg(target_os = "windows")]
-fn load_glyph_icon(codepoint: u32, size: u32, fg_color: Option<[u8; 3]>) -> Option<IconData> {
+fn load_glyph_icon(codepoint: u32, size: u32, fg_color: Option<[u8; 4]>) -> Option<IconData> {
     static DEFAULT_GLYPH: Mutex<DefaultGlyph> = Mutex::new(DefaultGlyph(None));
     let mut rgba = draw_glyph(codepoint, size)?;
     let lacking = DEFAULT_GLYPH
@@ -696,7 +696,7 @@ fn parse_hex_codepoint(name: &str) -> Option<u32> {
 pub(crate) fn load_windows_icon_by_name(
     name: &str,
     size: Option<u32>,
-    fg_color: Option<[u8; 3]>,
+    fg_color: Option<[u8; 4]>,
 ) -> Option<IconData> {
     #[cfg(target_os = "windows")]
     {

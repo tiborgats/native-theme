@@ -169,6 +169,80 @@ pub enum CornerCurve {
     Continuous,
 }
 
+/// The top-left corner that [`CornerCurve::Continuous`] draws at `radius` in
+/// a box of `size` (its width and height, in logical pixels): three cubic
+/// Bézier curves, each its start, two controls and end, running on from one
+/// to the next from the left edge to the top edge, in logical pixels from
+/// the box's corner. The other three corners are its mirror images.
+///
+/// The curve starts at 1.52866 radii along each edge, or in the middle of
+/// the edge where that is nearer, the radius kept; a radius longer than half
+/// the box's shorter side is cut to it, as the curve would leave the box.
+/// Where the middle is nearer than 1.08849 radii, as in a pill, the published
+/// curve runs on past the middle and comes back over it: the part past it is
+/// cut off, so the corner starts in the middle but up to 0.0025 radii inside
+/// the edge, where its mirror image begins. The corner never leaves its
+/// quarter of the box and runs from one edge to the other without turning
+/// back.
+///
+/// The curve without that cut gives the alpha of every corner pixel of macOS
+/// 26's push button and unchecked check box, each in four sizes, within one
+/// step of 255: `fit_corner.py` computed it (fits.md C1). This function, with
+/// the cut, is compared with fewer of them: the upper rows of the regular and
+/// the large check box, and the first three columns of the large push
+/// button's pill, where the cut shows.
+///
+/// `None` where the radius or a side is not above 0, or a side is not
+/// finite; an infinite radius is cut as any other that is too long.
+#[must_use]
+pub fn continuous_corner(radius: f32, size: [f32; 2]) -> Option<[[[f32; 2]; 4]; 3]> {
+    let above_zero = |v: f32| v.is_finite() && v > 0.0;
+    let [width, height] = size;
+    if !(radius > 0.0 && above_zero(width) && above_zero(height)) {
+        return None;
+    }
+    let radius = radius.min(width / 2.0).min(height / 2.0);
+    let start = |side: f32| (side / 2.0 / radius).min(1.52866);
+    let [a, b, c, d] = corner_end(start(width)).map(|[across, along]| [along, across]);
+    let corner = [
+        corner_end(start(height)),
+        [
+            [0.07491, 0.63149],
+            [0.16906, 0.37282],
+            [0.37282, 0.16906],
+            [0.63149, 0.07491],
+        ],
+        [d, c, b, a],
+    ];
+    Some(corner.map(|curve| curve.map(|point| point.map(|v: f32| v * radius))))
+}
+
+/// The end of [`continuous_corner`] along one edge, in radii: its points
+/// across and along the edge, from `start` along it to the corner's middle
+/// curve.
+fn corner_end(start: f32) -> [[f32; 2]; 4] {
+    const CONTROLS: [f32; 2] = [1.08849, 0.86841];
+    const JOIN: [f32; 2] = [0.07491, 0.63149];
+    let [first, second] = CONTROLS;
+    let curve = [[0.0, start], [0.0, first], [0.0, second], JOIN];
+    if start >= first {
+        return curve;
+    }
+    // Along the edge the curve is `start` at 0 and again at the smaller root of
+    // `linear + square * t + cube * t * t`, whose discriminant is positive for a start from 1 to
+    // `first`: there it is cut (de Casteljau).
+    let linear = 3.0 * (first - start);
+    let square = 3.0 * (start - 2.0 * first + second);
+    let cube = JOIN[1] - start + 3.0 * (first - second);
+    let root = (square * square - 4.0 * linear * cube).max(0.0).sqrt();
+    let t = 2.0 * linear / (root - square);
+    let between = |[x0, y0]: [f32; 2], [x1, y1]: [f32; 2]| [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t];
+    let [p0, p1, p2, p3] = curve;
+    let (q0, q1, q2) = (between(p0, p1), between(p1, p2), between(p2, p3));
+    let (r0, r1) = (between(q0, q1), between(q1, q2));
+    [[between(r0, r1)[0], start], r1, q2, p3]
+}
+
 /// A part's outline.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum Stroke {
@@ -448,6 +522,199 @@ pub enum Cursor {
 mod tests {
     use super::super::paint::{BlendMode, PaintLayer};
     use super::*;
+
+    /// How much of each pixel of one row lies inside the corner, the pixels
+    /// one unit wide, 32 lines read in the row.
+    fn covered<const N: usize>(corner: [[[f32; 2]; 4]; 3], row: usize) -> [f32; N] {
+        let points: Vec<[f32; 2]> = corner
+            .iter()
+            .flat_map(|[a, b, c, d]| {
+                (0..=64u8).map(move |i| {
+                    let t = f32::from(i) / 64.0;
+                    let u = 1.0 - t;
+                    [0, 1].map(|k| {
+                        u * u * u * a[k]
+                            + 3.0 * u * u * t * b[k]
+                            + 3.0 * u * t * t * c[k]
+                            + t * t * t * d[k]
+                    })
+                })
+            })
+            .collect();
+        let mut pixels = [0.0; N];
+        for line in 0..32u8 {
+            let y = row as f32 + (f32::from(line) + 0.5) / 32.0;
+            let mut edge = 0.0;
+            for pair in points.windows(2) {
+                let [[x0, y0], [x1, y1]] = [pair[0], pair[1]];
+                if y0 >= y && y > y1 {
+                    edge = x0 + (x1 - x0) * (y0 - y) / (y0 - y1);
+                }
+            }
+            for (x, pixel) in pixels.iter_mut().enumerate() {
+                *pixel += (x as f32 + 1.0 - edge).clamp(0.0, 1.0) / 32.0;
+            }
+        }
+        pixels
+    }
+
+    /// The unchecked check box of macOS 26, black at alpha 25/255, at two
+    /// pixels a point: the upper rows of its top-left quarter as captured
+    /// (os-probe run 51618929382, fits.md C1), the regular one of 16 points
+    /// at a radius of 5.5 and the large one of 18 at 6.5. A circle differs by
+    /// 4 and 5 steps there, the published path, which cuts the radius in so
+    /// small a box, by 6 and 13.
+    #[test]
+    fn the_continuous_corner_is_macos_26_s() {
+        let regular: [[i16; 16]; 7] = [
+            [0, 0, 0, 0, 0, 0, 1, 8, 14, 18, 21, 23, 24, 25, 25, 25],
+            [0, 0, 0, 0, 1, 13, 24, 25, 25, 25, 25, 25, 25, 25, 25, 25],
+            [0, 0, 0, 3, 20, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25],
+            [0, 0, 3, 23, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25],
+            [0, 1, 20, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25],
+            [
+                0, 13, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25,
+            ],
+            [
+                1, 24, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25,
+            ],
+        ];
+        let large: [[i16; 18]; 5] = [
+            [0, 0, 0, 0, 0, 0, 0, 0, 2, 8, 14, 18, 21, 23, 24, 24, 25, 25],
+            [
+                0, 0, 0, 0, 0, 0, 6, 18, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25,
+            ],
+            [
+                0, 0, 0, 0, 1, 15, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25,
+            ],
+            [
+                0, 0, 0, 2, 20, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25,
+            ],
+            [
+                0, 0, 1, 20, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25,
+            ],
+        ];
+        fn compare<const N: usize>(seen: &[[i16; N]], radius: f32) {
+            let side = 2.0 * N as f32;
+            let corner = continuous_corner(radius, [side; 2]);
+            assert!(corner.is_some());
+            for (y, seen) in seen.iter().enumerate() {
+                let drawn: [f32; N] = corner.map_or([0.0; N], |corner| covered(corner, y));
+                for (x, (drawn, seen)) in drawn.into_iter().zip(seen).enumerate() {
+                    let off = ((drawn * 25.0).round() - f32::from(*seen)).abs();
+                    assert!(off <= 1.0, "{side} [{x}, {y}]: {drawn} against {seen}");
+                }
+            }
+        }
+        compare(&regular, 11.0);
+        compare(&large, 13.0);
+    }
+
+    /// The large push button of macOS 26, a pill 69 by 28 points at two
+    /// pixels a point, black at alpha 20/255: its first three columns from
+    /// the seventeenth row down to the middle (the same run, `push-large`).
+    /// With the first control held at the middle instead of the curve cut
+    /// there, the last rows differ by 3.
+    #[test]
+    fn the_continuous_corner_is_macos_26_s_in_a_pill() {
+        let seen: [[i16; 3]; 12] = [
+            [0, 0, 8],
+            [0, 0, 17],
+            [0, 3, 20],
+            [0, 8, 20],
+            [0, 13, 20],
+            [0, 17, 20],
+            [3, 20, 20],
+            [6, 20, 20],
+            [10, 20, 20],
+            [13, 20, 20],
+            [15, 20, 20],
+            [18, 20, 20],
+        ];
+        let corner = continuous_corner(28.0, [138.0, 56.0]);
+        assert!(corner.is_some());
+        for (y, seen) in seen.iter().enumerate() {
+            let drawn: [f32; 3] = corner.map_or([0.0; 3], |corner| covered(corner, 16 + y));
+            for (drawn, seen) in drawn.into_iter().zip(seen) {
+                let off = ((drawn * 20.0).round() - f32::from(*seen)).abs();
+                assert!(off <= 1.0, "row {}: {drawn} against {seen}", 16 + y);
+            }
+        }
+    }
+
+    /// Every sample of the corner lies further from the left edge and nearer
+    /// to the top one than the sample before it, inside its quarter of the
+    /// box: a curve that turned back put two samples of egui's outline on one
+    /// point, and the shape had no fill. The boxes are pills, where the
+    /// published curve runs past the middle, and ones with a little more room
+    /// than a pill.
+    #[test]
+    fn the_continuous_corner_never_turns_back() {
+        for (radius, size) in [
+            (14.0, [80.0, 28.0]),
+            (14.0, [28.0, 80.0]),
+            (9.0, [18.0, 18.0]),
+            (20.0, [100.0, 20.0]),
+            (10.0, [20.5, 21.0]),
+            (10.0, [21.7, 21.8]),
+            (10.0, [24.0, 40.0]),
+            (6.0, [65.0, 24.0]),
+        ] {
+            let corner = continuous_corner(radius, size);
+            assert!(corner.is_some(), "{radius} in {size:?}");
+            let [width, height] = size;
+            let mut last: Option<[f32; 2]> = None;
+            for [a, b, c, d] in corner.into_iter().flatten() {
+                for i in 0..=32u8 {
+                    let t = f32::from(i) / 32.0;
+                    let u = 1.0 - t;
+                    let [x, y] = [0, 1].map(|k| {
+                        u * u * u * a[k]
+                            + 3.0 * u * u * t * b[k]
+                            + 3.0 * u * t * t * c[k]
+                            + t * t * t * d[k]
+                    });
+                    let inside = x >= 0.0 && y >= 0.0 && x <= width / 2.0 && y <= height / 2.0;
+                    assert!(inside, "{radius} in {size:?}: [{x}, {y}]");
+                    // A curve ends where the next one starts.
+                    if let Some([x0, y0]) = last.filter(|_| i > 0) {
+                        assert!(
+                            x >= x0 && y <= y0 && [x, y] != [x0, y0],
+                            "{radius} in {size:?}: [{x}, {y}] after [{x0}, {y0}]"
+                        );
+                    }
+                    last = Some([x, y]);
+                }
+            }
+        }
+    }
+
+    /// The corner stays in its box: it starts in the middle of a short edge,
+    /// the radius cut to half the shorter side, an infinite one too, which
+    /// otherwise drew no corner at all; nothing is drawn from a radius or a
+    /// side that is none.
+    #[test]
+    fn the_continuous_corner_fits_its_box() {
+        let ends = |radius, size| {
+            continuous_corner(radius, size).map(|[first, _, last]| [first[0][1], last[3][0]])
+        };
+        assert_eq!(ends(10.0, [100.0, 100.0]), Some([15.2866; 2]));
+        assert_eq!(ends(10.0, [100.0, 24.0]), Some([12.0, 15.2866]));
+        assert_eq!(ends(20.0, [100.0, 20.0]), Some([10.0, 15.2866]));
+        assert_eq!(
+            continuous_corner(f32::INFINITY, [100.0, 20.0]),
+            continuous_corner(10.0, [100.0, 20.0])
+        );
+        for (radius, side) in [
+            (0.0, 10.0),
+            (f32::NAN, 10.0),
+            (4.0, 0.0),
+            (4.0, -1.0),
+            (4.0, f32::INFINITY),
+        ] {
+            assert_eq!(continuous_corner(radius, [side, 10.0]), None);
+        }
+    }
 
     #[test]
     fn constructors() -> Result<(), String> {

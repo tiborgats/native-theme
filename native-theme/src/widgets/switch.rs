@@ -47,8 +47,10 @@ pub struct SwitchWidget {
     /// Whether the track shows on and off glyphs; `None` where no source
     /// states it.
     pub show_state_glyphs: Option<bool>,
-    /// The opacity of the whole disabled switch drawn as one group; `None`
-    /// where no source states it.
+    /// The opacity of the disabled switch; `None` where no source states it.
+    /// A part for which the theme states a disabled colour of its own, other
+    /// than the enabled one, is drawn in that colour as stated and not faded
+    /// again; the opacity fades every other part, those drawn as one group.
     pub disabled_opacity: Option<f32>,
     /// The thumb's distance from the track's end it stands at, off at the
     /// leading end and on at the trailing one, in logical pixels, along the

@@ -41,6 +41,14 @@
 //! the caches are cleared, and the OS read takes its icon theme and desktop
 //! from them.
 //!
+//! # Settings no event reports
+//!
+//! Some settings the reader reads change without an event, on Windows the
+//! animation switch and the caret's blink time among them.
+//! [`UnwatchedSettings`] holds them: an application compares it at each
+//! activation of a window of its own, and reads the theme again where it
+//! differs.
+//!
 //! # Example
 //!
 //! ```no_run
@@ -65,11 +73,18 @@ mod kde;
 #[cfg(all(feature = "watch", feature = "portal", target_os = "linux"))]
 mod gnome;
 
+#[cfg(all(feature = "watch", feature = "portal", target_os = "linux"))]
+mod readerless;
+
 #[cfg(all(feature = "watch", feature = "macos", target_os = "macos"))]
 mod macos;
 
 #[cfg(all(feature = "watch", feature = "windows", target_os = "windows"))]
 mod windows;
+
+mod unwatched;
+
+pub use unwatched::UnwatchedSettings;
 
 use std::sync::mpsc;
 use std::thread::JoinHandle;
@@ -146,6 +161,7 @@ pub struct ThemeSubscription {
     shutdown_tx: Option<mpsc::Sender<()>>,
     thread: Option<JoinHandle<()>>,
     platform_shutdown: Option<Box<dyn FnOnce() + Send>>,
+    diagnostics: Vec<crate::DiagnosticEntry>,
 }
 
 impl std::fmt::Debug for ThemeSubscription {
@@ -157,11 +173,21 @@ impl std::fmt::Debug for ThemeSubscription {
                 "platform_shutdown",
                 &self.platform_shutdown.as_ref().map(|_| "..."),
             )
+            .field("diagnostics", &self.diagnostics)
             .finish()
     }
 }
 
 impl ThemeSubscription {
+    /// What the watcher runs without: one entry for each notification it
+    /// watches by and the system refused to send, whose changes are then not
+    /// reported. Only Windows' watcher starts so; the others fail to start, or
+    /// have all of theirs.
+    #[must_use]
+    pub fn diagnostics(&self) -> &[crate::DiagnosticEntry] {
+        &self.diagnostics
+    }
+
     /// Create a new `ThemeSubscription` from a shutdown channel, thread handle,
     /// and optional platform-specific shutdown action.
     ///
@@ -186,7 +212,15 @@ impl ThemeSubscription {
             shutdown_tx: Some(shutdown_tx),
             thread: Some(thread),
             platform_shutdown,
+            diagnostics: Vec::new(),
         }
+    }
+
+    /// The same subscription with these [`diagnostics`](Self::diagnostics).
+    #[cfg(any(test, all(target_os = "windows", feature = "windows")))]
+    pub(crate) fn with_diagnostics(mut self, diagnostics: Vec<crate::DiagnosticEntry>) -> Self {
+        self.diagnostics = diagnostics;
+        self
     }
 
     /// Create a `ThemeSubscription` for a watcher without a thread: dropping
@@ -197,6 +231,7 @@ impl ThemeSubscription {
             shutdown_tx: None,
             thread: None,
             platform_shutdown: Some(platform_shutdown),
+            diagnostics: Vec::new(),
         }
     }
 }
@@ -451,13 +486,23 @@ impl Debounce {
 /// The watcher observes what the platform's reader reads: on KDE `kdeglobals`
 /// and `kdedefaults/kdeglobals` in the config directory; on GNOME and Budgie
 /// the portal's `SettingChanged` for the `org.freedesktop.appearance` settings
-/// and the `org.gnome.desktop.interface`, `org.gnome.desktop.wm.preferences`
-/// and `org.gnome.desktop.a11y.interface` keys the reader reads; on macOS
+/// and the `org.gnome.desktop.interface`, `org.gnome.desktop.wm.preferences`,
+/// `org.gnome.desktop.a11y.interface` and
+/// `org.gnome.desktop.peripherals.mouse` keys the reader reads (the last
+/// where the portal sends them); on every other Linux desktop the same
+/// signal, and the desktop's own text scale setting, which the portal does
+/// not forward: Cinnamon's, MATE's and Xfce's
+/// through the desktop's tool (`gsettings monitor`, `xfconf-query -m`), a
+/// process that runs until the subscription is dropped or the program ends,
+/// and LXQt's in `lxqt/session.conf` in the config directory; on macOS
 /// the appearance, system-colour, scroller-style and accessibility-display
-/// notifications; on Windows `UISettings::ColorValuesChanged`,
-/// `TextScaleFactorChanged`, `AnimationsEnabledChanged` and
-/// `AdvancedEffectsEnabledChanged` (a change of high contrast is announced to
-/// top-level windows only, and the watcher has none). One change can raise several of them, so the
+/// notifications; on Windows `UISettings::ColorValuesChanged`, by which a
+/// change of high contrast arrives too, `TextScaleFactorChanged`,
+/// `AdvancedEffectsEnabledChanged` and `AutoHideScrollBarsChanged`. Of the last
+/// it is not verified that it comes, so whether scroll bars hide is one of
+/// [`UnwatchedSettings`]' settings too: those no event reports, which an
+/// application compares at each activation. An event Windows refuses is named
+/// in [`ThemeSubscription::diagnostics`]. One change can raise several notifications, so the
 /// callback fires once per burst, 300 ms after the last, and at the latest 2000 ms after the
 /// first should they never pause for 300 ms.
 ///
@@ -469,7 +514,10 @@ impl Debounce {
 ///
 /// On Linux the backend is the one of the desktop the reader is chosen by:
 /// KDE's for KDE (with the `kde` feature), GNOME's for GNOME and Budgie (with
-/// `portal`). An unrecognised `XDG_CURRENT_DESKTOP` counts as the desktop of
+/// `portal`), and the portal's with the desktop's own setting for every other
+/// (with `portal`). Where a desktop's tool is not installed, its own setting
+/// is not watched, and [`Theme::diagnostics`](crate::Theme::diagnostics) of a
+/// read names the tool. An unrecognised `XDG_CURRENT_DESKTOP` counts as the desktop of
 /// its portal backend once a system read such as
 /// [`Theme::from_system`](crate::Theme::from_system) has asked
 /// it, else as KDE where the user's `kdeglobals` exists.
@@ -478,17 +526,16 @@ impl Debounce {
 ///
 /// - [`Error::PlatformUnsupported`](crate::Error::PlatformUnsupported) on
 ///   targets other than Linux, macOS, and Windows.
-/// - [`Error::WatchUnavailable`](crate::Error::WatchUnavailable) if no watcher
-///   backend is available for the current desktop environment, or if the
-///   platform's reader feature (`kde`, `portal`, `macos`, or `windows`) is not
-///   enabled.
+/// - [`Error::WatchUnavailable`](crate::Error::WatchUnavailable) if the
+///   platform's reader feature (`kde` on KDE, `portal` on every other Linux
+///   desktop, `macos`, or `windows`) is not enabled.
 /// - [`Error::ReaderFailed`](crate::Error::ReaderFailed) if the backend could
 ///   not start: on KDE, the config directory is unresolved or cannot be
-///   watched (missing directory or inotify limit reached); on GNOME and
-///   Budgie, the watcher thread could not connect to the session bus or
+///   watched (missing directory or inotify limit reached); on every other
+///   Linux desktop, the watcher thread could not connect to the session bus or
 ///   subscribe to `SettingChanged`; on Windows, the watcher thread failed to
 ///   start or subscribe to `UISettings` events. The KDE backend sets up its
-///   watch on the calling thread, the GNOME and Windows backends return once
+///   watch on the calling thread, the portal and Windows backends return once
 ///   subscribed, and the macOS backend registers its observer on the calling
 ///   thread without failing.
 pub fn on_theme_change(
@@ -505,6 +552,11 @@ pub fn on_theme_change(
 
             #[cfg(feature = "portal")]
             Some(LinuxBackend::Gnome) => gnome::watch_gnome(callback),
+
+            #[cfg(feature = "portal")]
+            Some(LinuxBackend::Readerless(desktop)) => {
+                readerless::watch_readerless(desktop, callback)
+            }
 
             _ => Err(crate::Error::WatchUnavailable {
                 reason: "theme watching not supported for this desktop environment".to_owned(),
@@ -573,18 +625,26 @@ enum LinuxBackend {
     /// [`gnome::watch_gnome`].
     #[cfg(feature = "portal")]
     Gnome,
+    /// [`readerless::watch_readerless`] of this desktop.
+    #[cfg(feature = "portal")]
+    Readerless(crate::LinuxDesktop),
 }
 
 /// The backend that watches `desktop`, the refined desktop the reader is
 /// chosen by ([`crate::detect::refine_linux_desktop`]); `None` where there is
-/// none.
+/// none without a feature that is off.
 #[cfg(target_os = "linux")]
 fn linux_backend(desktop: crate::LinuxDesktop) -> Option<LinuxBackend> {
     match desktop {
         #[cfg(feature = "kde")]
         crate::LinuxDesktop::Kde => Some(LinuxBackend::Kde),
+        #[cfg(not(feature = "kde"))]
+        crate::LinuxDesktop::Kde => None,
         #[cfg(feature = "portal")]
         crate::LinuxDesktop::Gnome | crate::LinuxDesktop::Budgie => Some(LinuxBackend::Gnome),
+        #[cfg(feature = "portal")]
+        desktop => Some(LinuxBackend::Readerless(desktop)),
+        #[cfg(not(feature = "portal"))]
         _ => None,
     }
 }
@@ -651,13 +711,34 @@ mod tests {
         }
     }
 
-    /// An unrecognised desktop that nothing names has no watcher.
+    /// A desktop without a reader, an unrecognised one that nothing names among them, is watched
+    /// through the portal (limits L51): without this nothing on it was. Without the `portal` feature
+    /// it has no watcher, and KDE without its own has none either, as its settings are not read.
     #[cfg(target_os = "linux")]
     #[test]
-    fn an_unknown_desktop_that_nothing_names_is_not_watched() {
-        let desktop =
-            crate::detect::refine_linux_desktop(crate::LinuxDesktop::Unknown, None, || false);
-        assert_eq!(linux_backend(desktop), None);
+    fn a_desktop_without_a_reader_is_watched_through_the_portal() {
+        use crate::LinuxDesktop;
+
+        let unnamed = crate::detect::refine_linux_desktop(LinuxDesktop::Unknown, None, || false);
+        for desktop in [
+            LinuxDesktop::Cinnamon,
+            LinuxDesktop::Mate,
+            LinuxDesktop::Xfce,
+            LinuxDesktop::LxQt,
+            LinuxDesktop::Hyprland,
+            LinuxDesktop::CosmicDe,
+            unnamed,
+        ] {
+            #[cfg(feature = "portal")]
+            assert_eq!(
+                linux_backend(desktop),
+                Some(LinuxBackend::Readerless(desktop))
+            );
+            #[cfg(not(feature = "portal"))]
+            assert_eq!(linux_backend(desktop), None);
+        }
+        #[cfg(not(feature = "kde"))]
+        assert_eq!(linux_backend(LinuxDesktop::Kde), None);
     }
 
     /// The source-to-notification table (M1-T6-08): for each reader, every
@@ -751,14 +832,82 @@ mod tests {
         ),
         (
             "gnome",
-            "org.gnome.desktop.wm.preferences titlebar-font",
-            "org.gnome.desktop.wm.preferences titlebar-font",
+            "org.gnome.desktop.interface accent-color",
+            "org.gnome.desktop.interface accent-color",
+        ),
+        (
+            "gnome",
+            "org.gnome.desktop.interface font-rendering",
+            "org.gnome.desktop.interface font-rendering",
+        ),
+        (
+            "gnome",
+            "org.gnome.desktop.interface font-hinting",
+            "org.gnome.desktop.interface font-hinting",
+        ),
+        (
+            "gnome",
+            "org.gnome.desktop.interface cursor-theme",
+            "org.gnome.desktop.interface cursor-theme",
+        ),
+        (
+            "gnome",
+            "org.gnome.desktop.interface cursor-size",
+            "org.gnome.desktop.interface cursor-size",
+        ),
+        (
+            "gnome",
+            "org.gnome.desktop.wm.preferences button-layout",
+            "org.gnome.desktop.wm.preferences button-layout",
+        ),
+        (
+            "gnome",
+            "org.gnome.desktop.peripherals.mouse double-click",
+            "org.gnome.desktop.peripherals.mouse double-click",
+        ),
+        (
+            "gnome",
+            "org.gnome.desktop.peripherals.mouse drag-threshold",
+            "org.gnome.desktop.peripherals.mouse drag-threshold",
+        ),
+        (
+            "gnome",
+            "org.gnome.desktop.a11y.interface show-status-shapes",
+            "org.gnome.desktop.a11y.interface show-status-shapes",
         ),
         (
             "gnome",
             "org.gnome.desktop.a11y.interface high-contrast",
             "org.gnome.desktop.a11y.interface high-contrast",
         ),
+        (
+            "readerless",
+            "org.gnome.desktop.interface color-scheme",
+            "org.gnome.desktop.interface color-scheme",
+        ),
+        (
+            "readerless",
+            "org.gnome.desktop.interface enable-animations",
+            "org.gnome.desktop.interface enable-animations",
+        ),
+        // The portal forwards no schema of these desktops' own: their tools
+        // print each change, and LXQt's file is watched.
+        (
+            "readerless",
+            "org.cinnamon.desktop.interface text-scaling-factor",
+            "gsettings monitor org.cinnamon.desktop.interface text-scaling-factor",
+        ),
+        (
+            "readerless",
+            "org.mate.font-rendering dpi",
+            "gsettings monitor org.mate.font-rendering dpi",
+        ),
+        (
+            "readerless",
+            "xsettings /Xft/DPI",
+            "xfconf-query -c xsettings -p /Xft/DPI -m",
+        ),
+        ("readerless", "lxqt/session.conf", "lxqt/session.conf"),
         (
             "macos",
             "AppleInterfaceStyle",
@@ -781,25 +930,31 @@ mod tests {
             "UISettings.TextScaleFactor",
             "TextScaleFactorChanged",
         ),
-        // `UISettings.AnimationsEnabled` and SPI_GETCLIENTAREAANIMATION read
-        // the same on the three Windows probe images; no page says they are
-        // one setting.
-        (
-            "windows",
-            "SPI_GETCLIENTAREAANIMATION",
-            "AnimationsEnabledChanged",
-        ),
         (
             "windows",
             "UISettings.AdvancedEffectsEnabled",
             "AdvancedEffectsEnabledChanged",
         ),
+        // Not verified that it comes in an unpackaged process
+        // (`tests/windows_settings.rs`), so the setting is one of
+        // `UnwatchedSettings`' too.
+        (
+            "windows",
+            "UISettings.AutoHideScrollBars",
+            "AutoHideScrollBarsChanged",
+        ),
+        // A contrast theme changes the system's colours: the watcher was
+        // called back for it on both images measured (row W-100 of the 0.8.3
+        // facts), by this event as far as can be told.
+        ("windows", "SPI_GETHIGHCONTRAST", "ColorValuesChanged"),
+        ("windows", "GetSysColor", "ColorValuesChanged"),
     ];
 
     /// Each reader's module source, whose docs list its sources.
     const READER_MODULES: &[(&str, &str)] = &[
         ("kde", include_str!("../kde/mod.rs")),
         ("gnome", include_str!("../gnome/mod.rs")),
+        ("readerless", include_str!("../reader/readerless.rs")),
         ("macos", include_str!("../macos.rs")),
         ("windows", include_str!("../windows.rs")),
     ];
@@ -885,6 +1040,47 @@ mod tests {
         }
     }
 
+    /// On the desktops without a reader the watcher observes every row: the portal's `SettingChanged`,
+    /// or what the desktop's own setting is watched by; and every such watch has its row.
+    #[cfg(all(target_os = "linux", feature = "portal"))]
+    #[test]
+    fn the_watcher_without_a_reader_observes_every_source() {
+        use crate::LinuxDesktop;
+        use crate::reader::readerless::{Source, text_scale_setting};
+
+        let own: Vec<String> = [
+            LinuxDesktop::Cinnamon,
+            LinuxDesktop::Mate,
+            LinuxDesktop::Xfce,
+            LinuxDesktop::LxQt,
+        ]
+        .into_iter()
+        .map(
+            |desktop| match &text_scale_setting(desktop).unwrap().source {
+                Source::Command {
+                    program, monitor, ..
+                } => format!("{program} {}", monitor.join(" ")),
+                Source::File { path, .. } => (*path).to_owned(),
+            },
+        )
+        .collect();
+        for notification in table_notifications("readerless") {
+            let by_the_portal = notification
+                .split_once(' ')
+                .is_some_and(|(namespace, key)| gnome::watches(namespace, key));
+            assert!(
+                by_the_portal || own.iter().any(|watch| watch == notification),
+                "nothing observes `{notification}`"
+            );
+        }
+        for watch in &own {
+            assert!(
+                table_notifications("readerless").any(|n| n == watch),
+                "`{watch}` is observed, which no source row names"
+            );
+        }
+    }
+
     /// Every gsettings key the GNOME reader reads is a listed source.
     #[cfg(all(target_os = "linux", feature = "portal"))]
     #[test]
@@ -896,10 +1092,10 @@ mod tests {
             None,
             ashpd::desktop::settings::Contrast::default(),
             None,
-            None,
             |schema, key| {
                 read.push(format!("{schema} {key}"));
-                None
+                // what makes it read `font-hinting` too
+                (key == "font-rendering").then(|| "manual".to_owned())
             },
         );
         assert!(!read.is_empty());
@@ -961,8 +1157,9 @@ mod tests {
 
     /// On Linux, on_theme_change() dispatches based on the detected DE.
     /// In CI (no DE running), XDG_CURRENT_DESKTOP is usually empty/Unknown,
-    /// so we get WatchUnavailable. On a real DE it may succeed or return
-    /// ReaderFailed. All outcomes are valid.
+    /// so we get ReaderFailed where there is no session bus, or
+    /// WatchUnavailable without the `portal` feature. On a real DE it may
+    /// succeed or return ReaderFailed. All outcomes are valid.
     #[cfg(target_os = "linux")]
     #[test]
     fn on_theme_change_dispatches_or_returns_error() {
@@ -991,6 +1188,10 @@ mod tests {
         });
 
         let watcher = ThemeSubscription::new(tx, thread_handle, None);
+        assert!(watcher.diagnostics().is_empty());
+        let refused = vec![crate::DiagnosticEntry::new("watcher", "refused".to_owned())];
+        let watcher = watcher.with_diagnostics(refused.clone());
+        assert_eq!(watcher.diagnostics(), refused);
         // Drop the watcher -- should signal shutdown and join thread
         drop(watcher);
         // If we get here, the thread was joined successfully (did not hang)
@@ -1195,7 +1396,8 @@ mod tests {
     /// round subscribes and drops on a helper thread, with nothing between
     /// the two, so a drop that hangs fails the test after `per_drop_timeout`
     /// instead of blocking it. A platform or desktop without a watcher
-    /// (`WatchUnavailable`) skips the test.
+    /// (`WatchUnavailable`) skips the test, and so does a machine without a
+    /// session bus, where the portal has nothing to subscribe to.
     #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
     fn assert_subscribe_and_drop_returns(rounds: usize, per_drop_timeout: std::time::Duration) {
         for round in 0..rounds {
@@ -1207,6 +1409,12 @@ mod tests {
             match done_rx.recv_timeout(per_drop_timeout) {
                 Ok(Ok(())) => {}
                 Ok(Err(crate::Error::WatchUnavailable { .. })) => return,
+                #[cfg(all(target_os = "linux", feature = "portal"))]
+                Ok(Err(crate::Error::ReaderFailed { .. }))
+                    if ashpd::zbus::blocking::Connection::session().is_err() =>
+                {
+                    return;
+                }
                 Ok(Err(err)) => panic!("round {round}: on_theme_change failed: {err:?}"),
                 Err(_) => panic!(
                     "round {round}: subscribing and dropping did not return within {per_drop_timeout:?}"

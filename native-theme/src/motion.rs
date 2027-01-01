@@ -161,7 +161,7 @@ fn spring([mass, stiffness, damping]: [f64; 3], seconds: f64) -> f64 {
 /// it stands in; `None` for a round of no length, or whose length is not
 /// finite.
 pub(crate) fn within_cycle(elapsed: std::time::Duration, cycle_ms: f64) -> Option<f64> {
-    (cycle_ms.is_finite() && cycle_ms > 0.0).then(|| elapsed.as_secs_f64() * 1000.0 % cycle_ms)
+    (cycle_ms.is_finite() && cycle_ms > 0.0).then_some(elapsed.as_secs_f64() * 1000.0 % cycle_ms)
 }
 
 /// The text caret; its colour is [`ColorRoles::caret`].
@@ -180,7 +180,10 @@ pub struct CaretSpec {
     /// `blink_on_ms`; `Some(0)` is a steady caret that does not blink.
     pub blink_off_ms: Option<u32>,
     /// After how long it stops blinking, in milliseconds; at least 1 where
-    /// `Some`; `None` where it blinks indefinitely or this is unstated.
+    /// `Some`; `None` where it blinks indefinitely or this is unstated. It
+    /// counts from the focus, and again from what a field's
+    /// [`caret_typing`](crate::InputWidget::caret_typing) says puts the end
+    /// off.
     pub blink_timeout_ms: Option<u32>,
     /// How long each edge of a blink fades, linearly, in milliseconds, within
     /// the blink's two times: the caret fades out over the last `fade_ms` of
@@ -323,8 +326,9 @@ pub struct UiTimings {
     /// states it: a connector then keeps its toolkit's own distance and
     /// rule.
     ///
-    /// kde-breeze states it, 10 without a reader (K83) and the KDE session's
-    /// setting with one; no other preset states it.
+    /// kde-breeze states it, 10 without a reader (K83), and adwaita, 8
+    /// (gnome.md E25), each the session's setting with one; no other preset
+    /// states it.
     pub drag_threshold_px: Option<f32>,
     /// How a press's move is measured against
     /// [`drag_threshold_px`](Self::drag_threshold_px), read only where that
@@ -387,10 +391,12 @@ pub struct UiTimings {
     /// Whether a mouse press on a control held however long still clicks at
     /// its release inside the control: `Some(true)` where it does, with no
     /// time limit; `None` where no source states it (the toolkit's own
-    /// limit). Of the bundled presets only `kde-breeze` states it: Qt's push
-    /// button, tool button and check box click once at every hold of 0.1, 1,
-    /// 3 and 10 s released inside (kde-more.md K759: 96 of 96 holds, real X
-    /// input, light and dark, scales 1 and 2).
+    /// limit). Of the bundled presets `adwaita` (gnome.md E25), `kde-breeze`
+    /// and the macOS presets state it: Qt's push button, tool button and check
+    /// box click once at every hold of 0.1, 1, 3 and 10 s released inside
+    /// (kde-more.md K759: 96 of 96 holds, real X input, light and dark, scales
+    /// 1 and 2), AppKit's push button and check box at the same holds
+    /// (measured/macos-rows.md F2I-6.1).
     pub long_press_clicks: Option<bool>,
     /// How a tab slides into its place while the tabs of a bar are dragged
     /// to a new order; `None` where no source states it (the toolkit's

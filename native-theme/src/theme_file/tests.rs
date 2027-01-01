@@ -1519,14 +1519,14 @@ fn a_theme_file_states_the_header_line_placement() -> TestResult {
 /// `layout.context_menu_dismissal` read from a theme file over a base that states none.
 #[test]
 fn a_theme_file_states_the_context_menu_dismissal() -> TestResult {
-    let file = "name = \"menus\"\nbase = \"adwaita\"\n\n[layout]\n\
+    let file = "name = \"menus\"\nbase = \"ios-13\"\n\n[layout]\n\
                 context_menu_dismissal = \"outside_press_consumed\"\n";
     let resolved = Theme::from_toml(file)?.resolve_current();
     assert_eq!(
         resolved.layout.context_menu_dismissal,
         Some(ContextMenuDismissal::OutsidePressConsumed)
     );
-    let base = Theme::preset(Preset::Adwaita).resolve_current();
+    let base = Theme::preset(Preset::Ios13).resolve_current();
     assert_eq!(base.layout.context_menu_dismissal, None);
     Ok(())
 }
@@ -1615,19 +1615,19 @@ fn a_theme_file_states_the_raster_rule() -> TestResult {
     Ok(())
 }
 
-/// A test that a datum is read from a theme file's `$section` over a base that states none, and
-/// that a file stating `$other` alone in the same section does not state it.
+/// A test that a datum is read from a theme file's `$section` over a base that states none (ios-13),
+/// and that a file stating `$other` alone in the same section does not state it.
 macro_rules! a_theme_file_states {
     ($(#[$doc:meta])* $name:ident: $($field:ident).+ = $value:expr; $section:literal, $key:literal; $other:literal) => {
         $(#[$doc])*
         #[test]
         fn $name() -> TestResult {
-            let file = format!("name = \"stated\"\nbase = \"adwaita\"\n\n[{}]\n{}\n", $section, $key);
+            let file = format!("name = \"stated\"\nbase = \"ios-13\"\n\n[{}]\n{}\n", $section, $key);
             let resolved = Theme::from_toml(&file)?.resolve_current();
             assert_eq!(resolved.$($field).+, Some($value));
-            let base = Theme::preset(Preset::Adwaita).resolve_current();
+            let base = Theme::preset(Preset::Ios13).resolve_current();
             assert_eq!(base.$($field).+, None);
-            let other = format!("name = \"other\"\nbase = \"adwaita\"\n\n[{}]\n{}\n", $section, $other);
+            let other = format!("name = \"other\"\nbase = \"ios-13\"\n\n[{}]\n{}\n", $section, $other);
             let resolved = Theme::from_toml(&other)?.resolve_current();
             assert_eq!(resolved.$($field).+, None);
             Ok(())
@@ -2439,9 +2439,9 @@ fn every_new_key_reads_and_applies() -> TestResult {
 #[test]
 fn a_dialog_s_placement_reads_and_applies() -> TestResult {
     const PLACEMENT: &str =
-        "name = \"placement\"\nbase = \"adwaita\"\n\n[widgets.dialog]\nplacement = \"centered\"\n";
+        "name = \"placement\"\nbase = \"ios-13\"\n\n[widgets.dialog]\nplacement = \"centered\"\n";
     assert_eq!(
-        Theme::preset(Preset::Adwaita)
+        Theme::preset(Preset::Ios13)
             .resolve_current()
             .dialog
             .placement,

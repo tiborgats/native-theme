@@ -8,11 +8,11 @@
 
 Cross-platform native theme loading for Rust GUI applications. Reads live OS
 themes on Linux (KDE Plasma, GNOME/Budgie), macOS, and Windows — or builds any
-of **7 compiled platform presets** (`kde-breeze`, `adwaita`, `windows-11`,
-`macos-monterey`, `macos-tahoe`, `material-3`, `ios-13`), optionally recoloured
-with **15 bundled palettes** (Catppuccin, Nord, Dracula, Tokyo Night, and
-more) — and resolves a `ResolvedTheme` for the active context with every value
-the theme states and nothing invented where it does not.
+of **8 compiled platform presets** (`kde-breeze`, `adwaita`, `windows-11`,
+`macos-monterey`, `macos-tahoe`, `macos-golden-gate`, `material-3`, `ios-13`),
+optionally recoloured with **15 bundled palettes** (Catppuccin, Nord, Dracula,
+Tokyo Night, and more) — and resolves a `ResolvedTheme` for the active context
+with every value the theme states and nothing invented where it does not.
 
 **Contents:** [Pick your path](#pick-your-path) · [Quick start](#quick-start) · [How the 6 crates fit together](#how-the-6-crates-fit-together) · [How a theme resolves](#how-a-theme-resolves) · [Showcases](#see-it-in-action) · [Icon sets](#icon-sets) · [Project docs](#project-docs)
 
@@ -44,7 +44,7 @@ normally adds just one dependency.
 
 **OS reader coverage:** KDE Plasma, GNOME and Budgie on Linux, macOS, and
 Windows. Other Linux desktops get the `adwaita` preset in the OS's light or
-dark mode. Where `XDG_CURRENT_DESKTOP` is unset or names no desktop the crate
+dark mode, and on Cinnamon, MATE, Xfce and LXQt at its text scale. Where `XDG_CURRENT_DESKTOP` is unset or names no desktop the crate
 knows, the desktop portal's backend names the desktop, KDE or GNOME (with the
 `portal` feature), and where no backend answers, the user's `kdeglobals` makes
 it KDE (with the `kde` feature).
@@ -67,9 +67,10 @@ Then follow your connector's Quick start:
 - **[Core `native-theme` Quick start](native-theme/README.md#quick-start)**
 
 Without `native`, `Theme::from_system()` returns `Error::FeatureDisabled` on
-KDE, GNOME, macOS, and Windows (and the `adwaita` preset on other Linux
-desktops); `Theme::from_system_or_default()` gives the platform's preset
-where `from_system()` fails.
+KDE, macOS, and Windows, and the `adwaita` preset on GNOME and Budgie (with a
+diagnostic that the desktop's settings are not read) and other Linux desktops;
+`Theme::from_system_or_default()` gives the platform's preset where
+`from_system()` fails.
 
 ## How the 6 crates fit together
 
@@ -98,10 +99,10 @@ where `from_system()` fails.
   rule for the asked state wrote (`from_state`). A property the theme does not
   state is unstated, never a value made up for it, and a connector keeps its
   toolkit's own there.
-- **`Preset`** — one of the 7 compiled platform presets (`Preset::KdeBreeze`,
-  `Adwaita`, `Windows11`, `MacosMonterey`, `MacosTahoe`, `Material3`, `Ios13`),
-  built with `Theme::preset(Preset::KdeBreeze)`; `Preset::ALL` lists them,
-  `Preset::detect()` gives the running platform's and
+- **`Preset`** — one of the 8 compiled platform presets (`Preset::KdeBreeze`,
+  `Adwaita`, `Windows11`, `MacosMonterey`, `MacosTahoe`, `MacosGoldenGate`,
+  `Material3`, `Ios13`), built with `Theme::preset(Preset::KdeBreeze)`;
+  `Preset::ALL` lists them, `Preset::detect()` gives the running platform's and
   `Preset::from_name("kde-breeze")` finds one by name.
 - **`Palette`** — 20 colour slots that recolour any preset while keeping its
   platform geometry, fonts, and materials:

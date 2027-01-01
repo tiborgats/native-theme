@@ -81,9 +81,13 @@ mod toolbar;
 
 pub use badge::{BadgeParts, BadgeWidget};
 pub use breadcrumb::{BreadcrumbParts, BreadcrumbWidget};
-pub use calendar::{BevelFrame, CalendarInteraction, CalendarWidget, DateTablePlacement};
+pub use calendar::{
+    BevelFrame, CalendarInteraction, CalendarParts, CalendarWidget, DateTablePlacement,
+};
 pub use card::{CardParts, CardWidget};
-pub use combo_box::{ColorSwatch, ComboBoxInteraction, ComboBoxParts, ComboBoxWidget};
+pub use combo_box::{
+    ColorSwatch, ComboBoxInteraction, ComboBoxParts, ComboBoxWidget, RowCheckPlace,
+};
 pub use dialog::{DialogButtonPlaces, DialogInteraction, DialogWidget};
 pub use expander::{ExpanderParts, ExpanderWidget};
 pub use group_box::{GroupBoxParts, GroupBoxWidget};
@@ -185,6 +189,25 @@ pub enum ButtonInteraction {
     /// Not measured: the interruption under Plasma's own window manager (the
     /// window made inactive by Qt alone, K973).
     QAbstractButton,
+    /// GTK 4's buttons (`GtkButton`, `GtkCheckButton`, `GtkSwitch`,
+    /// `GtkToggleButton`, `AdwToggleGroup`), as libadwaita 1.10 runs them
+    /// (gnome-rows.md):
+    ///
+    /// * **The keys** (GN-89.26): Space and Return act at the key's press on
+    ///   a button, a check box, a switch and a toggle, and the release does
+    ///   nothing; on the chosen radio button or toggle of a group they do
+    ///   nothing. In a group of radio buttons the arrows move the focus and
+    ///   choose; in a group of toggles Right and Left move the focus alone.
+    /// * **The pointer** (GN-89.25): the control changes at the primary
+    ///   button's release over it, however long it was held; let go outside,
+    ///   nothing changes, and dragged off and back it does. The other buttons
+    ///   do nothing. The press gives the focus to a button, a check box, a
+    ///   radio button and a toggle; a switch takes none.
+    /// * **A switch is dragged too** (GN-89.25): let go on its other half it
+    ///   changes, back where it was pressed it stays.
+    ///
+    /// Not measured: a held key's repeats, touch, an expander's header.
+    GtkButton,
 }
 
 /// A push button.
@@ -195,8 +218,10 @@ pub struct ButtonWidget {
     pub origin: WidgetOrigin,
     /// The space between the icon and the label, in logical pixels.
     pub icon_text_gap: f32,
-    /// The opacity of the whole disabled button drawn as one group; `None`
-    /// where no source states it.
+    /// The opacity of the disabled button; `None` where no source states it.
+    /// A part for which the theme states a disabled colour of its own, other
+    /// than the enabled one, is drawn in that colour as stated and not faded
+    /// again; the opacity fades every other part, those drawn as one group.
     pub disabled_opacity: Option<f32>,
     /// Whether the label's box, all its lines together, is rounded up to an
     /// even number of logical pixels in height and in width; beside an icon
@@ -343,8 +368,11 @@ pub struct CheckboxWidget {
     pub origin: WidgetOrigin,
     /// The space between the indicator and the label, in logical pixels.
     pub label_gap: f32,
-    /// The opacity of the whole disabled check box drawn as one group;
-    /// `None` where no source states it.
+    /// The opacity of the disabled check box; `None` where no source states
+    /// it. A part for which the theme states a disabled colour of its own,
+    /// other than the enabled one, is drawn in that colour as stated and not
+    /// faded again; the opacity fades every other part, those drawn as one
+    /// group.
     pub disabled_opacity: Option<f32>,
     /// The alpha at which the platform lays the checked line's colour over
     /// the unchecked fill to make the checked fill, where it paints the
@@ -493,8 +521,11 @@ pub struct RadioWidget {
     pub origin: WidgetOrigin,
     /// The space between the indicator and the label, in logical pixels.
     pub label_gap: f32,
-    /// The opacity of the whole disabled radio button drawn as one group;
-    /// `None` where no source states it.
+    /// The opacity of the disabled radio button; `None` where no source
+    /// states it. A part for which the theme states a disabled colour of its
+    /// own, other than the enabled one, is drawn in that colour as stated and
+    /// not faded again; the opacity fades every other part, those drawn as
+    /// one group.
     pub disabled_opacity: Option<f32>,
     /// The alpha at which the platform lays the checked line's colour over
     /// the unchecked fill to make the checked fill, where it paints the
@@ -655,6 +686,31 @@ pub enum ScrollbarInteraction {
     QScrollBar,
 }
 
+/// What shows a hidden scroll bar ([`ScrollbarWidget::reveal`]).
+///
+/// Under every variant a bar that is shown does not hide while the pointer is
+/// on it, moving or not (WinUI, windows-rows.md W-99; GTK, whose bar fades as
+/// soon as the pointer leaves it where its wait is over, gnome-rows.md
+/// GN-84.19).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum ScrollbarReveal {
+    /// The view scrolls.
+    Scroll,
+    /// The view scrolls, or the pointer comes onto the bar's own strip, the
+    /// groove of the hidden bar; a move elsewhere in the view shows nothing.
+    ScrollOrBar,
+    /// The view scrolls, or the pointer moves within it, the bar's strip
+    /// included.
+    ScrollOrPointer,
+}
+
 /// A scroll bar. The groove's thickness is exact: `track.min_size` equals
 /// `max_size` across the bar's axis; the thumb's likewise on `thumb`.
 #[derive(Clone, Debug, PartialEq)]
@@ -689,6 +745,12 @@ pub struct ScrollbarWidget {
     /// a press on the groove with no hold and focuses nothing, and iced's
     /// `Scrollable` takes no focus; egui's was not recorded).
     pub interaction: Option<ScrollbarInteraction>,
+    /// What shows a bar that hides while its view rests; each such event
+    /// starts again the wait after which it hides
+    /// ([`UiTimings::scrollbar_auto_hide_ms`](crate::UiTimings::scrollbar_auto_hide_ms)).
+    /// `None` where no source states it (the toolkit's own). A bar that does
+    /// not hide reads nothing of it.
+    pub reveal: Option<ScrollbarReveal>,
     pub(crate) track: PartRules,
     pub(crate) thumb: PartRules,
 }
@@ -720,6 +782,7 @@ impl ScrollbarWidget {
             idle_line_weight: None,
             track_painted_width: None,
             interaction: None,
+            reveal: None,
             track,
             thumb,
         }
@@ -1111,18 +1174,48 @@ pub enum ListInteraction {
     /// empty-selecting table in light, unfocused or above scale 1.
     QtItemView,
     /// GTK 4's `GtkListBox` that selects one row, as libadwaita 1.10 runs it
-    /// (gnome-rows.md GN-29):
+    /// (gnome-rows.md GN-29, GN-89):
     ///
-    /// * **The keys that select**: Down and Up select the next and the
-    ///   previous row, Home and End the first and the last, Page Down and
-    ///   Page Up a row a page away; Shift+Down acts as Down, Left and Right
-    ///   do nothing.
-    /// * **The focus alone**: Ctrl+Down moves it and leaves the selection;
-    ///   Space then selects the focused row.
-    /// * **A click** selects its row at the release; while the button is
-    ///   held the row selected before stays so.
+    /// * **The keys that select** (GN-29, GN-89.1, GN-89.3): Down and Up
+    ///   select the next and the previous row, Home and End the first and the
+    ///   last, Page Down and Page Up a row a page away, with Shift as
+    ///   without; at an end nothing changes. Left, Right, Escape, a typed
+    ///   letter, the Menu key and Shift+F10 do nothing (GN-89.6).
+    /// * **The focus alone** (GN-89.2): each of them with Ctrl moves it and
+    ///   leaves the selection.
+    /// * **Space and Return** (GN-89.4, GN-89.5) select the focused row and
+    ///   activate it; Ctrl+Space turns it over, the selected row too.
+    /// * **Tab** (GN-89.7) goes to the next row and selects it, Shift+Tab to
+    ///   the one before; Ctrl+Tab leaves the list. Into the list it goes to
+    ///   the selected row, with none to the first, which is then selected.
+    /// * **A click** (GN-89.8, GN-89.9) selects its row and takes the focus at
+    ///   the release; while the button is held the row selected before stays
+    ///   so, and a press let go on another row, or dragged off and back,
+    ///   selects nothing. The other buttons select nothing and move no focus.
     ///
-    /// Not measured: several selected rows, typed letters, a tree's keys.
+    /// A list that selects several rows, a table and a tree act as
+    /// `GtkListView` and `GtkColumnView`:
+    ///
+    /// * **A click** (GN-89.8) takes the focus at the press and selects at the
+    ///   release, where several can be selected the row alone, with Ctrl
+    ///   turning it over, with Shift the range from the anchor in place of the
+    ///   rest, with both that range beside it.
+    /// * **The keys** (GN-89.3 to GN-89.7): Shift selects the range from the
+    ///   anchor, Space turns the focused row over, or selects it where one
+    ///   can be selected, Return activates it and leaves the selection, Ctrl+A
+    ///   selects all and Ctrl+Shift+A none, and Tab moves the focus alone.
+    /// * **A tree** (GN-89.11, GN-89.12): plus, asterisk and Shift+Right open
+    ///   the row, minus and Shift+Left close it, Ctrl+Space turns it over;
+    ///   plain Left and Right do nothing, and right to left Shift+Left opens.
+    ///   Its arrow acts at the release and leaves the selection.
+    ///
+    /// Two things a connector does not take over (GN-89.9, GN-89.10): GTK's
+    /// list box selects a disabled row that the keys reach, which a connector
+    /// passes over, and forgets a press held longer than the system's
+    /// double-click time, which the model does not hold.
+    ///
+    /// Not measured: the letters of a list with a search, a tree's keys on a
+    /// `GtkColumnView`'s focused arrow.
     GtkListBox,
     /// AppKit's `NSTableView` and `NSOutlineView`, on macOS 15 and 26
     /// (macos-rows.md):
@@ -1319,6 +1412,10 @@ pub struct ListWidget {
     /// rows. `Some(false)`: the focus stays where it was and the press still
     /// selects. `None` where no source states it (the toolkit's own).
     pub takes_focus_at_press: Option<bool>,
+    /// Whether a row is chosen when it is pressed. `Some(false)`: the held
+    /// row is drawn as at rest and is chosen at the release over the same
+    /// row. `None` where no source states it (as [`Self::interaction`] says).
+    pub selects_at_press: Option<bool>,
     pub(crate) container: PartRules<ListMatcher>,
     pub(crate) row: PartRules<ListMatcher>,
     pub(crate) highlight: PartRules<ListMatcher>,
@@ -1407,6 +1504,7 @@ impl ListWidget {
             header_min_section_size: None,
             interaction: None,
             takes_focus_at_press: None,
+            selects_at_press: None,
             container,
             row,
             highlight,
@@ -1981,6 +2079,7 @@ impl ResolvedTheme {
         all.extend(self.tag.dead_rules());
         all.extend(self.badge.dead_rules());
         all.extend(self.breadcrumb.dead_rules());
+        all.extend(self.calendar.dead_rules());
         all
     }
 

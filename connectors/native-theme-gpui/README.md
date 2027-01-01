@@ -621,7 +621,9 @@ What the handle leaves as it is:
 
 Without `native` (or native-theme's `kde`, `portal`, `macos` or `windows`, one
 platform each), `Theme::from_system()` returns `Error::FeatureDisabled` on KDE,
-GNOME, macOS and Windows, and the `adwaita` preset on another Linux desktop;
+macOS and Windows, and the `adwaita` preset on GNOME and Budgie (with a
+diagnostic that the desktop's settings are not read) and on another Linux
+desktop;
 `Theme::from_system_or_default()`, as in the quick start, then gives the
 platform's preset. Without `svg-rasterize`, an SVG icon reaches GPUI as bytes it
 decodes in the background: an element paints nothing the first time it comes

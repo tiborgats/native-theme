@@ -2533,8 +2533,8 @@ fn claim_literals<'a>(call: ClaimCall, args: &[&'a str]) -> Option<ClaimArgs<'a>
 ///
 /// - `opaque(` (info/icons.rs): a recoloured icon's colour is the
 ///   foreground the icons were recoloured with when their set was loaded
-///   (`Showcase::icon_cache_fg`), with the alpha dropped as the SVG drops
-///   it; that copy is passed in, not read off the theme where it is used.
+///   (`Showcase::icon_cache_fg`), with the alpha dropped as the connector
+///   drops it; that copy is passed in, not read off the theme where it is used.
 ///
 /// The showcase's own `input_background(`, `disabled_input_background(` and
 /// `ghost_hover(` need no entry: they return claims whose own values name

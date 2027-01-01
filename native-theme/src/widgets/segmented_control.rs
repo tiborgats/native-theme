@@ -14,8 +14,10 @@ pub struct SegmentedControlWidget {
     pub origin: WidgetOrigin,
     /// The width of the line between adjacent segments, in logical pixels.
     pub separator_width: f32,
-    /// The opacity of the whole disabled control drawn as one group; `None`
-    /// where no source states it.
+    /// The opacity of the disabled control; `None` where no source states it.
+    /// A part for which the theme states a disabled colour of its own, other
+    /// than the enabled one, is drawn in that colour as stated and not faded
+    /// again; the opacity fades every other part, those drawn as one group.
     pub disabled_opacity: Option<f32>,
     /// The space between adjacent segments, in logical pixels; negative where
     /// neighbours overlap (-1: they share one line). `None` where no source
@@ -107,7 +109,10 @@ impl SegmentedControlWidget {
         self.track.eval(&query.into())
     }
 
-    /// A segment's style for `query`.
+    /// A segment's style for `query`. Its margin is paint alone: the distance
+    /// of its drawn box, fill, line and corners, from the sides of the place
+    /// the segment takes, which it does not change; nor does it move the
+    /// label.
     #[must_use]
     pub fn segment(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.segment.eval(&query.into())

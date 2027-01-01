@@ -11,10 +11,10 @@ widgets queried by state, variant, size, surface, position, or orientation.
 
 ## What it does
 
-`native-theme` builds any of **7 compiled platform presets** (`kde-breeze`,
-`adwaita`, `windows-11`, `macos-monterey`, `macos-tahoe`, `material-3`,
-`ios-13`), optionally recoloured with one of **15 bundled palettes**, reads the
-live OS theme from KDE Plasma, GNOME (`xdg-desktop-portal`), macOS, and
+`native-theme` builds any of **8 compiled platform presets** (`kde-breeze`,
+`adwaita`, `windows-11`, `macos-monterey`, `macos-tahoe`, `macos-golden-gate`,
+`material-3`, `ios-13`), optionally recoloured with one of **15 bundled
+palettes**, reads the live OS theme from KDE Plasma, GNOME (`xdg-desktop-portal`), macOS, and
 Windows, and resolves a `ResolvedTheme` for a given `ThemeContext` — reporting
 every value the theme states and nothing it does not.
 
@@ -94,7 +94,7 @@ No feature flags are required to build bundled presets or palettes; enable
   (which properties the theme defines) and `from_state` (which came from a
   state-specific rule). Unstated properties are never invented — connectors keep
   their toolkit's default there.
-- **`Preset`** — one of the 7 compiled platform presets (`Preset::ALL`,
+- **`Preset`** — one of the 8 compiled platform presets (`Preset::ALL`,
   `Preset::detect()`, `Preset::from_name("kde-breeze")`, `as_str`,
   `display_name`). `material-3` and `ios-13` have no OS reader:
   `Preset::detect()` gives them on Android and iOS, and elsewhere an
@@ -129,23 +129,36 @@ value.
 |---|---|---|---|
 | KDE Plasma | `kde` | `kdeglobals`, the colour scheme files, `kwinrc`'s window border size, `breezerc`'s animations and busy bars and fontconfig's hint style (plus portal accent when `portal` is enabled) | `kde-breeze` |
 | GNOME, Budgie | `portal` | XDG Desktop Portal settings and `gsettings` | `adwaita` |
-| macOS 11+ | `macos` | `NSColor` (light & dark appearances), `NSFont`, scroller style, accessibility options | `macos-monterey` (< 26; measured on 14 and 15), `macos-tahoe` (26+) |
-| Windows | `windows` | `UISettings`, system metrics, system fonts, caret blink time | `windows-11` |
+| macOS 11+ | `macos` | `NSColor` (light & dark appearances), `NSFont`, scroller style, accessibility options | `macos-monterey` (< 26; measured on 14 and 15), `macos-tahoe` (26), `macos-golden-gate` (27+) |
+| Windows | `windows` | `UISettings`, system metrics, the family of WinUI's text, caret blink time, two registry values | `windows-11` |
 
 Colour overrides from an OS reader apply only to the `(Scheme, Contrast)` they
 were read for (KDE: the active scheme at normal contrast, and with Plasma's
 automatic switch of global themes on, the other global theme's scheme with the
 user's accent laid in; macOS: both normal
-appearances; Windows: high contrast only; portal: none); other contexts use the
-preset's colours. On other Linux desktops, `from_system()` returns `adwaita`
-with the detected scheme and motion preference and no live reading. When a desktop's reader feature
-is disabled, `from_system()` returns `Error::FeatureDisabled` — use
-`Theme::from_system_or_default()` to fall back cleanly to the platform's preset.
+appearances; Windows: the active scheme under high contrast and, with the accent
+on title bars switched on, the title bar's in both schemes at normal contrast;
+portal: none); other contexts use the preset's colours. On other Linux desktops,
+`from_system()` returns `adwaita` with the detected scheme and motion
+preference, and at the text scale of the desktop's own settings on Cinnamon
+(`text-scaling-factor`), MATE, Xfce and LXQt (their font resolution over 96).
+None of the four has a setting for high contrast. When a platform's reader
+feature is disabled, `from_system()` returns `Error::FeatureDisabled` on KDE,
+macOS and Windows — use `Theme::from_system_or_default()` to fall back cleanly
+to the platform's preset — and on GNOME and Budgie `adwaita` with the detected
+scheme and motion preference, with a diagnostic that the desktop's settings are
+not read.
 
 Use `Theme::from_system_with_preset(preset)` to apply live OS readings over a
 different preset, and inspect `Theme::diagnostics()` for non-fatal fallbacks
 (including an `"OS version"` diagnostic when running on an OS version outside
 the preset's verified range, such as Windows 10 under `windows-11`).
+
+On Linux, tell the theme what draws the window where your toolkit knows it:
+`theme.context().clone().with_display_backend(DisplayBackend::X11)` (or
+`Wayland`) is the context to resolve. X11's font size holds the system's text
+scale already, so a window on X11, through Xwayland in a Wayland session too,
+must not apply it again. Without the call the session's type decides.
 
 ## Common recipes
 
@@ -267,6 +280,36 @@ fn main() -> native_theme::Result<()> {
 
 Keep `_subscription` alive; dropping it stops the watcher.
 
+Windows reports some settings to no watcher: the animation switch, the caret's
+blink time, the double-click time and a few more. `UnwatchedSettings` holds
+them (on the other platforms it holds nothing). Read it before the first theme,
+keep it, and read it again each time one of your windows is activated:
+
+```rust,no_run
+use native_theme::{Theme, watch::UnwatchedSettings};
+
+/// The theme to apply on the activation of a window, if it may have changed.
+fn on_window_activated(last: &mut UnwatchedSettings) -> native_theme::Result<Option<Theme>> {
+    let now = UnwatchedSettings::read();
+    if now == *last {
+        return Ok(None);
+    }
+    *last = now;
+    native_theme::detect::invalidate_caches();
+    Theme::from_system().map(Some)
+}
+```
+
+On Windows a toolkit gives a window's title bar the system's scheme. An
+application that shows a scheme of its own gives it that one with
+`native_theme::set_title_bar_scheme(window_handle, scheme)`, again after each
+theme change and each activation.
+
+On a Linux desktop without a reader the watcher needs the `portal` feature. On
+Cinnamon, MATE and Xfce it also keeps the desktop's own tool running
+(`gsettings monitor`, `xfconf-query -m`) until the subscription is dropped or
+the program ends, as the portal does not forward their text scale.
+
 ## Icon sets
 
 | Material spinner | Lucide spinner |
@@ -333,7 +376,7 @@ Connectors provide playback helpers (see the `native-theme-gpui` and
 | `linux-kde` / `linux-portal` | no | Aliases for `kde` and `portal` |
 | `linux` | no | Meta-feature: `linux-kde` + `linux-portal` |
 | `native` | no | Meta-feature: `linux` + `macos` + `windows` (target-gated per OS) |
-| `watch` | no | Runtime OS theme-change watcher (`watch::on_theme_change`) for enabled readers |
+| `watch` | no | Runtime OS theme-change watcher (`watch::on_theme_change`) for enabled readers, and with `portal` for the Linux desktops without one |
 | `system-icons` | no | Platform icon loaders (freedesktop, SF Symbols, Segoe Fluent / stock icons); also enables `material-icons` |
 | `material-icons` / `lucide-icons` | no | Bundled Material Symbols and Lucide SVG icon sets |
 | `svg-rasterize` | no | Rasterize SVG icons to RGBA via `resvg` |

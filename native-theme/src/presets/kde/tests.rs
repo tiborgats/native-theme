@@ -1857,6 +1857,43 @@ fn the_selected_tab_is_open_at_its_bottom() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md K1283 (read from K249's captures): an unselected first tab has its leading upper
+/// corner round at 5 and an unselected last one its trailing one, every other corner square, the
+/// pointer over it or not, and a selected end tab both upper ones, as every selected one.
+#[test]
+fn an_unselected_end_tab_is_round_at_the_bar_s_end() {
+    let corner = |left: f32, right: f32| CornerRadius::PerCorner {
+        top_left: left,
+        top_right: right,
+        bottom_right: 0.0,
+        bottom_left: 0.0,
+    };
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_direction(direction));
+        let tab = |state: WidgetState, position| {
+            theme
+                .tab
+                .tab(TabQuery::new(state).position(position))
+                .corners
+        };
+        let (first, last) = match direction {
+            Direction::Ltr => (corner(5.0, 0.0), corner(0.0, 5.0)),
+            Direction::Rtl => (corner(0.0, 5.0), corner(5.0, 0.0)),
+        };
+        for state in [WidgetState::NONE, WidgetState::HOVER, WidgetState::DISABLED] {
+            assert_eq!(tab(state, GroupPosition::First).radius, first, "{state:?}");
+            assert_eq!(tab(state, GroupPosition::Last).radius, last, "{state:?}");
+            let middle = tab(state, GroupPosition::Middle);
+            assert_eq!(middle, Corners::default(), "{state:?}");
+        }
+        let selected = tab(WidgetState::SELECTED, GroupPosition::Single);
+        for position in [GroupPosition::First, GroupPosition::Last] {
+            assert_eq!(tab(WidgetState::SELECTED, position), selected);
+        }
+    }
+}
+
 /// kde-more.md K152 (measured 2026-12-15, `kde-measure/lists-tables/`): a hovered header section,
 /// and one whose column (in the vertical header: whose row) holds a selected cell, is filled
 /// #d6ecf8 / #2d4655, its separator and bottom line #b2c5ce / #566a76; at rest #fcfcfc, the lines
@@ -5345,6 +5382,51 @@ fn right_to_left_is_left_to_right_mirrored() {
             assert_eq!(rtl.tab.bar(query), padded(ltr.tab.bar(query)), "{scheme:?}");
         }
         assert_ne!(rtl.tab, ltr.tab, "{scheme:?}");
+        // kde-more.md K1283: an unselected end tab's round corner is at its bar's end: a tab's
+        // upper left corner right to left is its upper right one left to right, alone in its bar
+        // and selected too; nothing else of it differs.
+        for state in [
+            WidgetState::NONE,
+            WidgetState::HOVER,
+            WidgetState::SELECTED,
+            WidgetState::DISABLED,
+        ] {
+            for position in [
+                GroupPosition::Single,
+                GroupPosition::First,
+                GroupPosition::Middle,
+                GroupPosition::Last,
+            ] {
+                let query = TabQuery::new(state).position(position);
+                let tab = ltr.tab.tab(query);
+                let radius = match tab.corners.radius {
+                    CornerRadius::PerCorner {
+                        top_left,
+                        top_right,
+                        bottom_right,
+                        bottom_left,
+                    } => CornerRadius::PerCorner {
+                        top_left: top_right,
+                        top_right: top_left,
+                        bottom_right: bottom_left,
+                        bottom_left: bottom_right,
+                    },
+                    even => even,
+                };
+                let mirrored = PartStyle {
+                    corners: Corners {
+                        radius,
+                        ..tab.corners
+                    },
+                    ..tab
+                };
+                assert_eq!(
+                    rtl.tab.tab(query),
+                    mirrored,
+                    "{scheme:?} {state:?} {position:?}"
+                );
+            }
+        }
         // kde-more.md K972: the title bar lies in its own direction, which is the application's
         // where `decoration_direction` is none, so the icon's margin swaps as every per-side
         // value does.
@@ -5378,6 +5460,7 @@ fn right_to_left_is_left_to_right_mirrored() {
         rest.list.item_check = rtl.list.item_check.clone();
         rest.window.caption_button = rtl.window.caption_button.clone();
         rest.tab.bar = rtl.tab.bar.clone();
+        rest.tab.tab = rtl.tab.tab.clone();
         rest.expander = rtl.expander.clone();
         rest.context = rtl.context.clone();
         rest.checkbox = rtl.checkbox.clone();
@@ -5705,7 +5788,13 @@ fn a_mnemonic_s_line_follows_breeze_s_mode() {
             .resolve(&ThemeContext::light())
             .typography
             .mnemonic_underline;
-        let want = (preset == Preset::KdeBreeze).then_some(MnemonicUnderline::WhileAltHeld);
+        let want = match preset {
+            // gnome.md E26
+            Preset::KdeBreeze | Preset::Adwaita => Some(MnemonicUnderline::WhileAltHeld),
+            // windows.md E24
+            Preset::Windows11 => Some(MnemonicUnderline::Never),
+            _ => None,
+        };
         assert_eq!(stated, want, "{preset:?}");
     }
 }
@@ -13827,8 +13916,8 @@ fn rich_text_s_blocks_stand_one_margin_apart() {
 
 /// Probe Q36 (kde-more.md K803, K806 to K808): kde-breeze states that a read-only field draws no
 /// caret, that a line of both directions marks the caret with Qt's flag, that a text field keeps
-/// its caret solid while typed in and a text area shows it at each press; no other preset states
-/// them.
+/// its caret solid while typed in and a text area shows it at each press; of the other presets
+/// adwaita alone states two of them, its own.
 #[test]
 fn the_caret_beyond_its_blink_is_qt_s() {
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
@@ -13847,10 +13936,24 @@ fn the_caret_beyond_its_blink_is_qt_s() {
     for &preset in Preset::ALL {
         if preset != Preset::KdeBreeze {
             let theme = Theme::preset(preset).resolve_current();
-            assert_eq!(theme.caret.shown_in_read_only, None, "{preset:?}");
+            // GNOME's: gnome-rows.md GN-34, GN-74
+            let gnome = preset == Preset::Adwaita;
+            assert_eq!(
+                theme.caret.shown_in_read_only,
+                gnome.then_some(true),
+                "{preset:?}"
+            );
             assert_eq!(theme.caret.direction_mark, None, "{preset:?}");
-            assert_eq!(theme.input.caret_typing, None, "{preset:?}");
-            assert_eq!(theme.text_area.caret_typing, None, "{preset:?}");
+            assert_eq!(
+                theme.input.caret_typing,
+                gnome.then_some(CaretTyping::Unaffected),
+                "{preset:?}"
+            );
+            assert_eq!(
+                theme.text_area.caret_typing,
+                gnome.then_some(CaretTyping::RestartsAtPress),
+                "{preset:?}"
+            );
         }
     }
 }
@@ -21924,6 +22027,30 @@ fn a_disabled_menu_bar_title_under_the_pointer_is_a_disabled_one() {
                 assert_eq!(label.stated.contains(TextStated::COLOR), known, "{at}");
                 assert_eq!(label, disabled, "{at}");
             }
+            // The tool bar's disabled button, derived from the same pair (K224): where it is
+            // unknown no colour of its text or icon, the fade and the grey kept; enabled, the
+            // colours as ever
+            for (state, stated) in [
+                (WidgetState::DISABLED, known),
+                (WidgetState::NONE, true),
+                (WidgetState::HOVER, true),
+            ] {
+                let label = theme.toolbar.button_label(state);
+                let at = format!("{window} {active} {state:?}");
+                assert_eq!(label.stated.contains(TextStated::COLOR), stated, "{at}");
+            }
+            let icon = theme.toolbar.button_icon(WidgetState::DISABLED);
+            assert_eq!(icon.stated.contains(IconStated::COLOR), known, "{window}");
+            assert!(icon.stated.contains(IconStated::RENDERING_MODE), "{window}");
+            for lit in [WidgetState::HOVER, WidgetState::PRESSED] {
+                let state = WidgetState::DISABLED | lit;
+                assert_eq!(theme.toolbar.button_icon(state), icon, "{window} {lit:?}");
+                assert_eq!(
+                    theme.toolbar.button_label(state),
+                    theme.toolbar.button_label(WidgetState::DISABLED),
+                    "{window} {lit:?}"
+                );
+            }
         }
     }
 }
@@ -22685,6 +22812,22 @@ fn a_title_bar_colour_the_reader_does_not_read_is_not_stated() {
                 .window
                 .caption_icon(CaptionButtonKind::Minimize, state);
             assert!(!glyph.stated.contains(IconStated::COLOR), "{background}");
+            // A disabled button is not lit under the pointer: its glyph as at rest, though stated
+            // by a rule of its own, which `from_state` tells
+            let glyph = |state| {
+                active
+                    .window
+                    .caption_icon(CaptionButtonKind::Minimize, state)
+            };
+            assert_eq!(
+                glyph(WidgetState::DISABLED | state),
+                IconStyle {
+                    from_state: IconStated::COLOR | IconStated::FADES,
+                    ..glyph(WidgetState::NONE)
+                },
+                "{background}"
+            );
+            assert!(glyph(WidgetState::NONE).stated.contains(IconStated::COLOR));
         }
         assert_eq!(title(&active).color, hex(0x070809), "{background}");
         // Review 87, S1: the window's outline mixes the unknown bar: no line; the client's Header
