@@ -1290,7 +1290,9 @@ pub(crate) fn side_panel(app: &mut App, ui: &mut egui::Ui) {
     let splitter = ui.visuals().widgets.noninteractive.bg_stroke.width;
     // The width the theme states for a side bar (`sidebar.width`), which egui's panel takes from
     // the application; `LEFT_PANEL_WIDTH` where it states none.
-    let stated_width = demo::value(ui, |r| r.sidebar.width).flatten();
+    let stated_width = demo::value(ui, |r| r.sidebar.width)
+        .flatten()
+        .map(|width| width.in_window(ui.ctx().content_rect().width()));
     let width = stated_width.unwrap_or(LEFT_PANEL_WIDTH);
     let out = egui::Panel::left("side-panel")
         .resizable(true)

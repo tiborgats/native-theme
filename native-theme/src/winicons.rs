@@ -70,6 +70,8 @@ fn glyph_codepoint(name: &str) -> Option<u32> {
         "Forward" => 0xE72A,
         "Up" => 0xE74A,
         "Down" => 0xE74B,
+        "ChevronLeft" => 0xE76B,
+        "ChevronRight" => 0xE76C,
         "Home" => 0xE80F,
         "GlobalNavigationButton" => 0xE700,
         // Status
@@ -980,11 +982,13 @@ mod tests {
         assert_eq!(glyph_codepoint("Unknown"), None);
     }
 
-    /// Every action role is a Segoe Fluent glyph, drawn in the loader's
-    /// colour, not a full-colour stock icon.
+    /// Every action role and the two chevrons are Segoe Fluent glyphs, drawn
+    /// in the loader's colour, not full-colour stock icons.
     #[test]
-    fn action_roles_are_glyphs() {
+    fn action_roles_and_chevrons_are_glyphs() {
         for (role, name, codepoint) in [
+            (IconRole::ChevronStart, "ChevronLeft", 0xE76B),
+            (IconRole::ChevronEnd, "ChevronRight", 0xE76C),
             (IconRole::ActionSearch, "Search", 0xE721),
             (IconRole::ActionSettings, "Settings", 0xE713),
             (IconRole::ActionDelete, "Delete", 0xE74D),

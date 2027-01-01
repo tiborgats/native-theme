@@ -13,7 +13,7 @@ use gpui_component::Size;
 use gpui_component::dialog::DialogEntrance;
 use native_theme::{
     ButtonQuery, DecorationKind, DialogEntranceStyle, DialogPlacement, IconStated, IconStyle,
-    PartStated, PartStyle, ResolvedTheme, Stroke, TextStated, TextStyle, WidgetState,
+    PartStated, PartStyle, ResolvedTheme, SidebarWidth, Stroke, TextStated, TextStyle, WidgetState,
 };
 
 use super::{
@@ -1460,8 +1460,8 @@ pub(crate) fn status_tag(
 /// [`super::geometry::sidebar`].
 pub(crate) fn sidebar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     Ok(match r.sidebar.width {
-        Some(width) => StyleRefinement::default().w(px(width)),
-        None => StyleRefinement::default(),
+        Some(SidebarWidth::Fixed(width)) => StyleRefinement::default().w(px(width)),
+        _ => StyleRefinement::default(),
     })
 }
 
