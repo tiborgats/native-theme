@@ -2836,12 +2836,16 @@ pub(crate) fn widget_tab(
         egui::Sense::hover(),
     );
     title_row.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &view.title));
+    // A title wider than the room before Copy is clipped at its end, as the lines below it are.
+    let title_room = (row.width() - copy_size.x - widget_gap).max(0.0);
     let title_rect = egui::Rect::from_min_size(
         egui::pos2(row.left(), row.center().y - 0.5 * text.line),
-        egui::vec2(title.size().x, text.line),
+        egui::vec2(title.size().x.min(title_room), text.line),
     );
     let title_shown = painted(ui, title_rect, &title);
-    ui.painter().galley(title_rect.min, title, text.colour);
+    ui.painter()
+        .with_clip_rect(title_rect.intersect(ui.clip_rect()))
+        .galley(title_rect.min, title, text.colour);
     reg.place(ui, "chrome.info.title", title_shown);
     let copy_rect = egui::Rect::from_min_size(
         egui::pos2(
