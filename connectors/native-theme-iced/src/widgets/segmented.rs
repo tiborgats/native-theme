@@ -937,13 +937,15 @@ where
                 );
             }
         };
+        let margin_of = |i: usize| {
+            let states = self.look.margins.get(position_index(position_of(i, count)));
+            (flags.get(i).copied())
+                .and_then(index_of)
+                .and_then(|at| states?.get(at))
+        };
         // The box drawn of segment `i`, whose place is `bounds`.
         let drawn_in = |i: usize, bounds: &Rectangle| {
-            let states = self.look.margins.get(position_index(position_of(i, count)));
-            let margin = (flags.get(i).copied())
-                .and_then(index_of)
-                .and_then(|at| states?.get(at));
-            margin.map_or(*bounds, |margin| margin.inside(*bounds))
+            margin_of(i).map_or(*bounds, |margin| margin.inside(*bounds))
         };
         match (&self.look.own, &self.today) {
             (Some(own), _) => {
@@ -1015,7 +1017,13 @@ where
                 if !thin {
                     separators(renderer);
                 }
-                for (i, bounds) in segments.iter().enumerate() {
+                // One that reaches over its neighbours after them.
+                let reaches = |i: &usize| margin_of(*i).is_some_and(|m| m.reaches_out());
+                let (over, under): (Vec<usize>, Vec<usize>) = (0..count).partition(reaches);
+                for i in under.into_iter().chain(over) {
+                    let Some(bounds) = segments.get(i) else {
+                        continue;
+                    };
                     let status = match flags.get(i) {
                         Some(f) if f.contains(WidgetState::DISABLED) => Status::Disabled,
                         Some(f) if f.contains(WidgetState::PRESSED) => Status::Pressed,
