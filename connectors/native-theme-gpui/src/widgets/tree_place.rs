@@ -11,14 +11,14 @@ use gpui_base::Placement;
 use gpui_component::tree::{TreeEntry, TreeState};
 use gpui_component::{Icon, IconName, Sizable as _};
 use native_theme::{
-    Direction, IconStated, ListQuery, MarkShape, PartStated, ResolvedTheme, Stroke, TextStated,
-    TextStyle, WidgetState,
+    Direction, IconStated, ListQuery, MarkShape, PartStated, PartStyle, ResolvedTheme, Stroke,
+    TextStated, TextStyle, WidgetState,
 };
 
 use super::dim::Dim;
 use super::frame::under_pointer;
 use super::interaction::Toolkit;
-use super::{Mark, length};
+use super::{Mark, laid_over, length};
 
 /// The group a tree's arrow takes its box's states from, where those are not
 /// the row's (`tree.highlight_after_arrow`).
@@ -131,6 +131,29 @@ pub(super) fn label_in_tree(r: &ResolvedTheme, query: ListQuery) -> TextStyle {
     label
 }
 
+/// `list.highlight` at `query` in a tree's row: under what `tree.highlight`
+/// states there.
+pub(super) fn highlight_in_tree(r: &ResolvedTheme, query: ListQuery) -> PartStyle {
+    laid_over::part(r.list.highlight(query), &r.tree.highlight(query.state))
+}
+
+/// `list.selection_indicator` at `query` in a tree's row: under what
+/// `tree.selection_indicator` states there.
+pub(super) fn bar_in_tree(r: &ResolvedTheme, query: ListQuery) -> PartStyle {
+    laid_over::part(
+        r.list.selection_indicator(query),
+        &r.tree.selection_indicator(query.state),
+    )
+}
+
+/// Whether the arrow's box takes the press in a row that is no folder too,
+/// for nothing: where the arrow acts at the press and its box lies inside the
+/// row's highlight, as in WinUI, whose leaf keeps its arrow unseen
+/// (windows.md E150, E153).
+pub(super) fn empty_takes(r: &ResolvedTheme) -> bool {
+    r.tree.toggles_at_press == Some(true) && r.tree.highlight_after_arrow != Some(true)
+}
+
 /// What the theme's `tree` lays before a row's content.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct TreeLook {
@@ -151,6 +174,9 @@ pub(super) struct TreeLook {
     /// Whether the row's highlight begins after the box, whose states the
     /// arrow then shows (`tree.highlight_after_arrow`).
     pub(super) after: bool,
+    /// Whether the box of a row that is no folder takes a press too, for
+    /// nothing ([`empty_takes`]).
+    empty_takes: bool,
     arrow: ArrowLook,
     line: Option<(f32, Hsla)>,
     /// The side of the square the lines leave to a folder's arrow, where
@@ -208,6 +234,7 @@ impl TreeLook {
             gap,
             icon_gap: stated(tree.arrow_icon_gap).or(gap),
             after: tree.highlight_after_arrow == Some(true),
+            empty_takes: empty_takes(r),
             arrow,
             line: match line.or(tree.branch_line.as_ref()) {
                 Some(Stroke::Uniform { width, color, .. }) => Some((*width, crate::hsla(*color))),
@@ -249,20 +276,26 @@ impl TreeLook {
         }
     }
 
-    /// Whether the row is a folder.
-    pub(super) fn is_folder(&self) -> bool {
-        self.place.is_folder()
+    /// Whether the row draws its box: a folder's, and where `pressed` is
+    /// answered one that is no folder's but takes a press for nothing.
+    pub(super) fn has_box(&self, pressed: bool) -> bool {
+        self.place.is_folder() || (pressed && self.empty_takes)
     }
 
-    /// The folder's arrow in its box, which takes the group of the states it
-    /// shows from `group`, the pressed one where `presses`, in a layout right
-    /// to left where `rtl`.
+    /// The row's box, a folder's arrow in it, which takes the group of the
+    /// states it shows from `group`, the pressed one where `presses`, in a
+    /// layout right to left where `rtl`.
     pub(super) fn arrow_box(
         &self,
         group: &'static str,
         presses: bool,
         rtl: bool,
     ) -> gpui::Stateful<gpui::Div> {
+        if !self.place.is_folder() {
+            return self
+                .empty_box()
+                .debug_selector(|| "native-tree-leaf-box".into());
+        }
         let [rest, hovered, pressed] = self.arrow.colours;
         let pressed = pressed.filter(|_| presses);
         let open = self.place.open == Some(true);
@@ -289,19 +322,12 @@ impl TreeLook {
                 .into_any_element()
             }
         };
-        div()
-            .id("tree-arrow")
+        self.empty_box()
             .group(ARROW_GROUP)
             .debug_selector(|| "native-tree-arrow".into())
             .flex()
-            .flex_none()
             .items_center()
             .justify_center()
-            .w(px(self.room))
-            .map(|arrow| match self.high {
-                Some(high) => arrow.h(px(high)),
-                None => arrow.h_full(),
-            })
             .child(
                 div()
                     .id("mark")
@@ -315,6 +341,18 @@ impl TreeLook {
                     })
                     .child(mark),
             )
+    }
+
+    /// The room of the row's arrow, for it to stand in.
+    fn empty_box(&self) -> gpui::Stateful<gpui::Div> {
+        div()
+            .id("tree-arrow")
+            .flex_none()
+            .w(px(self.room))
+            .map(|room| match self.high {
+                Some(high) => room.h(px(high)),
+                None => room.h_full(),
+            })
     }
 
     /// `arrow`, the row's [`TreeLook::arrow_box`], in its place in a row whose

@@ -235,7 +235,7 @@ mod tests {
             r.marks.arrow.is_some(),
             "precondition: kde-breeze states marks.arrow"
         );
-        let panel = super::super::part_over(&r.menu.panel(WidgetState::NONE), &r.popover.panel);
+        let panel = super::super::panel_of(&r);
         let look = ScrollersLook::of(&r, &panel);
         let drawn = look.and_then(|look| look.arrow);
         assert_eq!(

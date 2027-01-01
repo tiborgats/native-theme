@@ -1,6 +1,7 @@
 //! One part's style laid over another's: each property the upper one states
 //! replaces the lower one's, every other one stays (`dialog.button` over
-//! `button.body`, `calendar.day` over `list.highlight`).
+//! `button.body`, `calendar.day` and `tree.highlight` over `list.highlight`,
+//! `menu.panel` over `popover.panel`).
 
 use native_theme::{IconStated, IconStyle, PartStated, PartStyle, TextStated, TextStyle};
 

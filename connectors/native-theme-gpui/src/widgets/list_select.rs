@@ -2635,6 +2635,12 @@ struct TreeMenu {
 impl SelectingTree {
     /// The tree over `state`, its selection kept in `selection`, its row
     /// `ix` for the entry `entry` the [`ListRow`] `row` gives.
+    ///
+    /// `row` takes what it draws from `entry`, not from rows of its own at
+    /// `ix`: while a folder's rows slide away (`tree.rows_transition`) it is
+    /// asked for them too, with the `ix` each had, which is another row's by
+    /// then or past the last one. It is also asked twice in a frame for a row
+    /// on its way, and what it lays in such a row hears no pointer.
     pub fn new(
         state: &Entity<TreeState>,
         selection: &Entity<TreeSelection>,
@@ -2723,7 +2729,10 @@ impl RenderOnce for TreeArrow {
 /// presses, taking them: the folder turns at the press where the theme
 /// states that it does (`tree.toggles_at_press`), else at a click
 /// ([`TreeSelection::turned_by_click`]), and the row's own press knows that
-/// it was on the arrow. A press let go elsewhere does nothing then.
+/// it was on the arrow. A press let go elsewhere does nothing then. Under
+/// Qt's rules a double click turns it once, at its first press (kde-more.md
+/// K1311); WinUI counts each press (windows.md E153), and GNOME each click
+/// (gnome-rows.md GN-95.6).
 pub(super) fn arrow_presses(
     area: gpui::Stateful<gpui::Div>,
     selection: WeakEntity<TreeSelection>,
@@ -2731,15 +2740,17 @@ pub(super) fn arrow_presses(
 ) -> gpui::Stateful<gpui::Div> {
     let clicked = selection.clone();
     area.on_any_mouse_down(move |event: &MouseDownEvent, window, cx| {
+        let toolkit = view_of(cx);
         let turns = turns_at_press(cx) == Some(true)
-            && view_of(cx).is_some_and(|toolkit| toolkit.turns_by(event.button));
+            && toolkit.is_some_and(|toolkit| toolkit.turns_by(event.button));
         if !turns && event.button != MouseButton::Left {
             return;
         }
-        let _ = selection.update(cx, |selection, _| {
+        let second = selection.update(cx, |selection, cx| {
             selection.arrow = Some((row, false));
+            toolkit == Some(Toolkit::Qt) && selection.rows.press_on(row, event, cx)
         });
-        if turns {
+        if turns && !second.unwrap_or_default() {
             turn_folder(&selection, row, window, cx);
         }
     })

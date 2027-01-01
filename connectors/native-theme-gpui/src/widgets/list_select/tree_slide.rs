@@ -3,8 +3,13 @@
 //! under its own, the lower end first, or go back there, and the rows below
 //! move with them (kde-more.md K1309). gpui-component's tree puts the rows
 //! at their new places at once, so those under the folder are drawn for the
-//! while on a sheet from the folder's lower edge, which cuts them there.
+//! while on a sheet from the folder's lower edge, which cuts them there. No
+//! pointer is on any part of the sheet ([`Inert`]): what an application lays
+//! in a row stands on it a second time, and a press goes to the tree's own
+//! rows, which are at their new places already.
 
+use std::collections::HashMap;
+use std::rc::Rc;
 use std::time::Instant;
 
 use gpui::{
@@ -15,6 +20,7 @@ use gpui_base::ScrollbarHandle as _;
 use gpui_component::tree::{TreeEntry, TreeState};
 
 use super::super::frame::Motion;
+use super::super::popup::Inert;
 use super::super::tree_place::TreePlace;
 
 /// A tree's row as it was last drawn.
@@ -41,7 +47,11 @@ struct Running {
     from: f32,
     since: Instant,
     /// The folder's rows, all that show in it when it is open.
-    own: Vec<(TreeEntry, TreePlace)>,
+    own: Vec<(Rc<TreeEntry>, TreePlace)>,
+    /// The rows below the folder's that the sheet has shown, by their index
+    /// among the tree's: a copy of an entry copies all it holds, so each is
+    /// made once.
+    below: HashMap<usize, Rc<TreeEntry>>,
 }
 
 /// The rows from a folder's on as a slide has them now.
@@ -62,7 +72,7 @@ pub(super) struct SlideRow {
     pub(super) ix: usize,
     /// Whether it is a row of the tree: one of a closing folder is no more.
     pub(super) stands: bool,
-    pub(super) entry: TreeEntry,
+    pub(super) entry: Rc<TreeEntry>,
     pub(super) place: TreePlace,
 }
 
@@ -81,7 +91,9 @@ impl TreeSlide {
     /// opened or closed since, and nothing else, begins to slide where the
     /// theme has them move by `motion`, from where its rows are if they were
     /// still on their way. What the sheet then shows; `None` where no row
-    /// slides, and where the folder's row is out of view.
+    /// slides, and where the folder's row is out of view. Without a `motion`
+    /// the rows are not even looked at, and the first frame with one again
+    /// slides nothing.
     pub(super) fn frame(
         &mut self,
         tree: &TreeState,
@@ -89,6 +101,10 @@ impl TreeSlide {
         motion: Option<Motion>,
         now: Instant,
     ) -> Option<SlideFrame> {
+        let Some(motion) = motion else {
+            *self = Self::default();
+            return None;
+        };
         let rows: Vec<Drawn> = (0..)
             .map_while(|row| tree.entry(row))
             .map(|entry| Drawn {
@@ -99,8 +115,7 @@ impl TreeSlide {
             .collect();
         let count = self.drawn.len();
         if rows != self.drawn {
-            let turned = turned(&self.drawn, &rows).zip(motion);
-            self.running = turned.and_then(|((folder, opens), motion)| {
+            self.running = turned(&self.drawn, &rows).and_then(|(folder, opens)| {
                 let (entry, place) = (tree.entry(folder)?, places.get(folder)?);
                 let id = entry.item().id.clone();
                 let begun = self.running.take().filter(|begun| begun.folder == id);
@@ -119,8 +134,9 @@ impl TreeSlide {
                     own: own
                         .into_iter()
                         .zip(of_own)
-                        .map(|(entry, own)| (entry, own.under(*place)))
+                        .map(|(entry, own)| (Rc::new(entry), own.under(*place)))
                         .collect(),
+                    below: HashMap::new(),
                 })
             });
             self.drawn = rows;
@@ -135,15 +151,15 @@ impl TreeSlide {
     /// What the sheet shows at `now`, the list last laid out with `count`
     /// rows.
     fn drawn_now(
-        &self,
+        &mut self,
         tree: &TreeState,
         places: &[TreePlace],
-        motion: Option<Motion>,
+        motion: Motion,
         now: Instant,
         count: usize,
     ) -> Option<SlideFrame> {
-        let running = self.running.as_ref()?;
-        let share = running.share(motion?, now)?;
+        let running = self.running.as_mut()?;
+        let share = running.share(motion, now)?;
         let folder = self.drawn.iter().position(|row| row.id == running.folder)?;
         let handle = tree.scroll_handle();
         let laid = handle.0.borrow().last_item_size.filter(|_| count > 0)?;
@@ -183,11 +199,20 @@ impl TreeSlide {
                 .map(|(at, ix)| (at as f32 * row + shown, ix))
                 .take_while(|(top, _)| in_view(top))
                 .map_while(|(top, ix)| {
+                    let kept = running.below.get(&ix).cloned();
+                    let entry = match kept {
+                        Some(entry) => entry,
+                        None => {
+                            let entry = Rc::new(tree.entry(ix)?.clone());
+                            running.below.insert(ix, entry.clone());
+                            entry
+                        }
+                    };
                     Some(SlideRow {
                         top,
                         ix,
                         stands: true,
-                        entry: tree.entry(ix)?.clone(),
+                        entry,
                         place: *places.get(ix)?,
                     })
                 }),
@@ -205,7 +230,7 @@ impl SlideFrame {
     /// The sheet under the folder's row, for that row to hold: each of its
     /// rows as `draw` gives it.
     pub(super) fn sheet(&self, mut draw: impl FnMut(&SlideRow) -> AnyElement) -> AnyElement {
-        div()
+        let sheet = div()
             .id("native-tree-sheet")
             .debug_selector(|| "native-tree-sheet".into())
             .absolute()
@@ -224,8 +249,8 @@ impl SlideFrame {
                     .w_full()
                     .h(px(self.row))
                     .child(draw(row))
-            }))
-            .into_any_element()
+            }));
+        Inert(sheet.into_any_element()).into_any_element()
     }
 }
 

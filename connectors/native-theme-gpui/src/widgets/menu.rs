@@ -1006,57 +1006,13 @@ fn row_state(highlighted: bool, pressed: bool, disabled: bool) -> usize {
     }
 }
 
-/// `over`'s stated properties, each in place of `under`'s: a menu's panel
-/// over the popover's (backlog 2102).
-fn part_over(over: &PartStyle, under: &PartStyle) -> PartStyle {
-    let mut part = under.clone();
-    let has = |bit: PartStated| over.stated.contains(bit);
-    if has(PartStated::FILL) {
-        part.fill = over.fill.clone();
-    }
-    if has(PartStated::STROKE) {
-        part.stroke = over.stroke.clone();
-    }
-    if has(PartStated::CORNERS) {
-        part.corners = over.corners;
-    }
-    if has(PartStated::SHADOWS) {
-        part.shadows = over.shadows.clone();
-    }
-    if has(PartStated::OPACITY) {
-        part.opacity = over.opacity;
-    }
-    if has(PartStated::TRANSITION) {
-        part.transition = over.transition;
-    }
-    if has(PartStated::PADDING_TOP) {
-        part.padding.top = over.padding.top;
-    }
-    if has(PartStated::PADDING_RIGHT) {
-        part.padding.right = over.padding.right;
-    }
-    if has(PartStated::PADDING_BOTTOM) {
-        part.padding.bottom = over.padding.bottom;
-    }
-    if has(PartStated::PADDING_LEFT) {
-        part.padding.left = over.padding.left;
-    }
-    for (slot, v) in part.min_size.iter_mut().zip(over.min_size) {
-        if v.is_some() {
-            *slot = v;
-        }
-    }
-    part.stated |= over.stated;
-    part
-}
-
 /// A menu's panel under `r`: `menu.panel(NONE)` property by property over
-/// `popover.panel`, but for how it comes, its own alone: macOS' popover zooms
-/// from its arrow (macos-rows.md MAC-60.35), where how its menu opens is not
-/// known (MAC-60.33).
+/// `popover.panel` (backlog 2102), but for how it comes, its own alone:
+/// macOS' popover zooms from its arrow (macos-rows.md MAC-60.35), where how
+/// its menu opens is not known (MAC-60.33).
 pub(super) fn panel_of(r: &ResolvedTheme) -> PartStyle {
     let own = r.menu.panel(WidgetState::NONE);
-    let mut panel = part_over(&own, &r.popover.panel);
+    let mut panel = laid_over::part(r.popover.panel.clone(), &own);
     panel.transition = own.transition;
     panel
 }
