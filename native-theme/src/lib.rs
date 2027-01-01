@@ -311,8 +311,8 @@ pub use paint::{
 };
 pub use palette::Palette;
 pub use patch::{
-    AccentPatch, ColorPatch, IconPatch, LayoutPatch, MarksPatch, PartPatch, SelectionPatch,
-    StatusPatch, SurfacePatch, TextPatch, ThemePatch, TimingsPatch, WidgetPatchMap,
+    AccentPatch, CaretPatch, ColorPatch, IconPatch, LayoutPatch, MarksPatch, PartPatch,
+    SelectionPatch, StatusPatch, SurfacePatch, TextPatch, ThemePatch, TimingsPatch, WidgetPatchMap,
 };
 pub use patch::{
     BadgePatch, BadgeRule, BreadcrumbPatch, BreadcrumbRule, CalendarPatch, GroupBoxPatch,

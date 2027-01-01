@@ -24,8 +24,8 @@ use super::error::Error;
 use super::palette::Palette;
 use super::patch::check;
 use super::patch::{
-    ColorPatch, LayoutPatch, MarksPatch, MetricsSection, PatchFile, ThemePatch, TimingsPatch,
-    TypographySection, WidgetPatchMap,
+    CaretPatch, ColorPatch, LayoutPatch, MarksPatch, MetricsSection, PatchFile, ThemePatch,
+    TimingsPatch, TypographySection, WidgetPatchMap,
 };
 use super::preset::{Preset, Theme};
 
@@ -56,6 +56,8 @@ struct ThemeFile {
     layout: LayoutPatch,
     #[serde(default)]
     timings: TimingsPatch,
+    #[serde(default)]
+    caret: CaretPatch,
     #[serde(default)]
     marks: MarksPatch,
     #[serde(default)]
@@ -248,6 +250,7 @@ impl Theme {
             colors: file.colors,
             layout: file.layout,
             timings: file.timings,
+            caret: file.caret,
             marks: file.marks,
             widgets: file.widgets,
             custom_colors: file.custom_colors,
