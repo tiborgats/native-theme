@@ -7912,10 +7912,10 @@ fn golden_gate_s_sizes_are_the_ones_read() {
         assert_eq!(theme.toolbar.item_gap, Some(8.0));
         let tab = theme.tab.tab(WidgetState::NONE).padding;
         assert_eq!((tab.left, tab.right), (14.0, 14.0));
-        // MAC-58.52.
-        let line = match theme.context.scheme {
-            Scheme::Dark => 0x383838,
-            _ => 0xe5e5e5,
+        // MAC-58.52: two rows, in dark #383838 and below it #2e2e2e.
+        let (width, line, above) = match theme.context.scheme {
+            Scheme::Dark => (1.0, 0x2e2e2e, Some(0x383838)),
+            _ => (2.0, 0xe5e5e5, None),
         };
         let header = theme.list.header(ListQuery::new(WidgetState::NONE));
         assert_eq!(
@@ -7924,12 +7924,22 @@ fn golden_gate_s_sizes_are_the_ones_read() {
                 StrokeSide::default(),
                 StrokeSide::default(),
                 StrokeSide {
-                    width: 2.0,
+                    width,
                     paint: Paint::Solid(hex(line)),
                 },
                 StrokeSide::default(),
                 StrokeAlign::Inside,
             )
+        );
+        let row = above.map(|color| ShadowLayer {
+            offset_y: -1.0,
+            color: hex(color),
+            inset: true,
+            ..ShadowLayer::default()
+        });
+        assert_eq!(
+            header.shadows.as_deref(),
+            row.as_ref().map(std::slice::from_ref)
         );
     }
 }
