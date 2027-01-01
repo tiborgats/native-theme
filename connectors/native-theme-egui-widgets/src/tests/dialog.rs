@@ -9,6 +9,7 @@ use super::*;
 use crate::dialog::{Choice, Dialog, DialogButton, buttons, role_buttons};
 use native_theme_egui::native_theme::{DialogButtonRole, DialogButtonShares, Direction};
 
+mod content;
 mod grows;
 mod row;
 

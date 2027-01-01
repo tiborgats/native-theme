@@ -12,7 +12,7 @@ fn red(text: &str, radius: f32) -> (Vec<egui::epaint::RectShape>, egui::Rect) {
     let part = PartPatch::new()
         .fill(Paint::Solid(Color::new(1.0, 0.0, 0.0, 1.0)))
         .corners(Corners::continuous(radius))
-        .padding(Edges::uniform(4.0))
+        .padding(Edges::all(4.0))
         .min_size([Some(36.0), Some(36.0)]);
     let patch = ThemePatch::new().toolbar(ToolbarRule::new().button(part));
     let ctx = installed_still(&NtTheme::preset(Preset::Adwaita).with_patch(patch));

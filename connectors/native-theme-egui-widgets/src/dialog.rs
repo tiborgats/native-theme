@@ -26,6 +26,7 @@ use crate::button::{Button, ButtonKind, in_icon_square, tool_margin};
 use crate::indicator::Outline;
 use crate::{keys, popups, reads, scope, small_parts, text};
 
+mod content;
 pub(crate) mod row_button;
 mod shares;
 mod stack;
@@ -156,8 +157,9 @@ struct Kept {
     footer: Footer,
     /// Whether the close button was under the pointer.
     close_hot: bool,
-    /// Whether the title stands alone, the body adding nothing.
-    alone: bool,
+    /// Whether the texts are centred by what the body holds: nothing (`StartWithBody`), or no
+    /// control and few lines (`StartWithContent`).
+    centred: bool,
     leaving: bool,
     /// Whether one of its widgets is still to get the focus, as it has just opened.
     unfocused: bool,
@@ -188,7 +190,7 @@ impl Kept {
             pass,
             footer: Footer::Unknown,
             close_hot: false,
-            alone: false,
+            centred: false,
             leaving: false,
             unfocused: true,
             press: None,
@@ -1423,6 +1425,8 @@ impl Panel<'_> {
             .min_scrolled_height(0.0)
             .auto_shrink([false, true]);
         let fade = scope::stated_edge_fade(ui);
+        let centred = self.kept.centred;
+        let by_content = matches!(areas.text, Some(DialogTextAlign::StartWithContent { .. }));
         // the body is no view that takes the focus itself
         let scrolled = ui.native_scroll(area, false, |ui| {
             ui.spacing_mut().scroll.fade = fade;
@@ -1435,7 +1439,7 @@ impl Panel<'_> {
                 // its own in every pass, so that its widgets keep their ids
                 let align = if ui.is_sizing_pass() {
                     egui::Align::Min
-                } else if areas.text == Some(DialogTextAlign::Center) {
+                } else if areas.text == Some(DialogTextAlign::Center) || (by_content && centred) {
                     egui::Align::Center
                 } else if areas.rtl {
                     egui::Align::Max
@@ -1443,22 +1447,32 @@ impl Panel<'_> {
                     egui::Align::Min
                 };
                 let layout = egui::Layout::top_down(align);
+                let first = text::next_shape(ui);
                 let body = ui.with_layout(layout, body);
-                (room, body.inner, body.response.rect.height() <= 0.0)
+                let centred = match areas.text {
+                    Some(DialogTextAlign::StartWithBody) => {
+                        Some(body.response.rect.height() <= 0.0)
+                    }
+                    other => content::leads(ui, first, other).map(|leads| !leads),
+                };
+                (room, body.inner, centred)
             });
-            let (room, answer, alone) = shown.inner;
+            let (room, answer, centred) = shown.inner;
             let drawn = shown.response.rect;
             let needs = drawn.width();
             let beyond = needs - body_margin.sum().x - room;
-            (answer, needs, beyond, alone, drawn.bottom())
+            (answer, needs, beyond, centred, drawn.bottom())
         });
         ui.spacing_mut().scroll.fade = fade;
-        let (answer, mut needs, beyond, alone, body_end) = scrolled.inner;
-        if std::mem::replace(&mut self.kept.alone, alone) != alone
-            && areas.text == Some(DialogTextAlign::StartWithBody)
-        {
+        let scrolls = scrolled.content_size.y > scrolled.inner_rect.height();
+        let (answer, mut needs, beyond, now, body_end) = scrolled.inner;
+        // a body scrolled past some of its text, which is not painted then, stays as it was
+        let passed_by = by_content && scrolls && !centred;
+        if let Some(now) = now.filter(|now| *now != centred && !passed_by) {
+            self.kept.centred = now;
             ui.ctx()
-                .request_discard("a dialog's title stands by what is under it");
+                .request_discard("a dialog's texts stand by what it holds");
+            ui.ctx().request_repaint();
         }
         let body_bottom = ui.cursor().top();
         if let Some(least) = least {
@@ -1559,7 +1573,9 @@ impl Panel<'_> {
             let close = close.map(|name| (self.kept.close_hot, name));
             let centred = match self.areas.text {
                 Some(DialogTextAlign::Center) => true,
-                Some(DialogTextAlign::StartWithBody) => self.kept.alone,
+                Some(DialogTextAlign::StartWithBody | DialogTextAlign::StartWithContent { .. }) => {
+                    self.kept.centred
+                }
                 _ => false,
             };
             let centred = centred && !ui.is_sizing_pass();
@@ -1855,7 +1871,8 @@ pub enum Choice {
 /// Where the theme states `dialog.button_row_shares` `Equal`, each is as wide as an equal share of
 /// the row; one that needs more has what it needs, and those after it share the rest; more buttons than `dialog.button_row_max` stand in a column, each
 /// as wide as the row, the accepting one on top and the rejecting one last; a column of either
-/// kind has `dialog.button_stack_gap` between its buttons, where stated. What `dialog.button`
+/// kind has `dialog.button_stack_gap` between its buttons, where stated, and one of three or more
+/// `dialog.button_stack_cancel_gap` before the rejecting one, where stated. What `dialog.button`
 /// states stands in place of `button.body`'s in every state.
 ///
 /// With `dialog.button_icons` `Some(true)` they carry the freedesktop icons `dialog-ok` and
@@ -1894,6 +1911,7 @@ pub fn buttons(
         icon,
         default: default == Some(choice),
         accepting: choice == Choice::Accept,
+        rejecting: choice == Choice::Reject,
         narrows: true,
         place: match choice {
             Choice::Accept => (shares::rank(DialogButtonRole::Accept), 0),
@@ -1991,6 +2009,7 @@ pub fn role_buttons(ui: &mut egui::Ui, buttons: &[DialogButton]) -> RoleRow {
                 icon: None,
                 default: default == Some(index),
                 accepting: accepting == Some(index),
+                rejecting: button.role == DialogButtonRole::Reject,
                 narrows: button.role != DialogButtonRole::Action,
                 place: (shares::rank(button.role), index),
             };
@@ -2015,6 +2034,8 @@ struct Laid {
     default: bool,
     /// Whether a Kirigami dialog's footer gives it the focus as it opens again.
     accepting: bool,
+    /// Whether a column has a space of its own before it (`dialog.button_stack_cancel_gap`).
+    rejecting: bool,
     /// Whether it narrows to its share of the footer (`dialog.button_row_shares`): a standard
     /// button does, an action of the application's own does not (K1070).
     narrows: bool,
@@ -2122,6 +2143,7 @@ fn lay_row_at<T: Copy>(
     let stacked = column || (may_stack && !sizing && natural.is_some_and(|natural| natural > room));
     let stack_gap = r.and_then(|r| r.dialog.button_stack_gap);
     let stack_gap = stack_gap.and_then(scope::length).unwrap_or(gap);
+    let cancel_gap = shares::cancel_gap(r, row.len()).filter(|_| stacked);
     let shared = Shares::of(r, row.len(), gap);
     let mut size = ui.available_size_before_wrap();
     size.y = ui.spacing().interact_size.y;
@@ -2230,9 +2252,14 @@ fn lay_row_at<T: Copy>(
                 icon,
                 default,
                 accepting: accepts,
+                rejecting,
                 narrows: _,
                 place: _,
             } = laid;
+            // egui has laid the column's own gap after the button before
+            if let Some(before) = cancel_gap.filter(|_| rejecting && n > 0) {
+                ui.add_space(before - stack_gap);
+            }
             let button = match icon {
                 Some((icon, tinted)) => {
                     Button::new((icon, text)).image_tint_follows_icon_color(tinted)

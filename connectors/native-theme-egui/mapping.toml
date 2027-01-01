@@ -1079,6 +1079,12 @@ note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no shares; Equ
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Dialog lays the buttons of its row (dialog/row_button); egui's Modal has no button row"
 
+["dialog.button_stack_cancel_gap"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.4 model alone: 0.7.2's [dialog] has no column of buttons; the space before the rejecting one in a column of three or more, dialog.button_stack_gap where unstated"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Dialog lays the buttons of its row (dialog/shares); egui's Modal has no button row"
+
 ["dialog.button_stack_gap"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no column of buttons; the space between two of it, dialog.button_gap where unstated"
@@ -1236,7 +1242,7 @@ upstream = "native-theme-egui-widgets: dialog::Dialog, centred over its window; 
 
 ["dialog.text_align"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] states no place of its texts; where the title, the icon and the body stand across it; StartWithBody centres a title alone, egui telling no text from another widget, so whatever the body holds counts as one"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] states no place of its texts; where the title, the icon and the body stand across it; StartWithBody centres a title alone, egui telling no text from another widget, so whatever the body holds counts as one; StartWithContent reads what the body painted: anything but texts and pictures is a control, and the lines are those of every text in it"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Dialog (Areas::text); egui's Modal lays what it is given from the left"
 

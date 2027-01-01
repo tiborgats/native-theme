@@ -4,6 +4,8 @@
 use native_theme_egui::convert::clamp_length;
 use native_theme_egui::native_theme::{DialogButtonRole, DialogButtonShares, ResolvedTheme};
 
+use crate::scope;
+
 /// How many equal widths the row is divided into, and the gap between two of them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Shares {
@@ -56,6 +58,18 @@ impl Shares {
 pub(super) fn is_column(r: Option<&ResolvedTheme>, buttons: usize) -> bool {
     let most = r.and_then(|r| r.dialog.button_row_max);
     most.is_some_and(|most| usize::try_from(most).is_ok_and(|most| buttons > most))
+}
+
+/// The fewest buttons of a column whose rejecting one has a space of its own before it
+/// (`DialogWidget::button_stack_cancel_gap`).
+const CANCEL_GAP_FROM: usize = 3;
+
+/// The space before the rejecting button of a column of `buttons`; `None` where it is the one
+/// between any two, as the theme states none or the column has too few.
+pub(super) fn cancel_gap(r: Option<&ResolvedTheme>, buttons: usize) -> Option<f32> {
+    r.and_then(|r| r.dialog.button_stack_cancel_gap)
+        .and_then(scope::length)
+        .filter(|_| buttons >= CANCEL_GAP_FROM)
 }
 
 /// Where a button of `role` stands in a column: the accepting ones on top, the rejecting ones
