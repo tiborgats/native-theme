@@ -678,6 +678,14 @@ builders! {
     /// rest. gpui-component draws no hover of its own (`:255-257`), and none
     /// on a disabled item (`:379`).
     accordion_hover -> StyleRefinement;
+    /// For `AccordionItem::content_style`, set after the content's own
+    /// padding (accordion.rs, `RenderOnce for AccordionItem`):
+    /// `expander.content(NONE)`'s fill, laid over the item's own, and its
+    /// stated padding sides; empty where the theme states neither. The lower
+    /// corners stay square, as the one refinement does not know the last
+    /// item; [`widgets::Expander`](crate::widgets::Expander) rounds them as
+    /// the frame.
+    accordion_content -> StyleRefinement;
     /// `Checkbox` (`src/checkbox.rs:332-346` → `:347`): `checkbox.label_gap`
     /// between the indicator and the label, and `checkbox.label(NONE)`'s
     /// font, without its colour; the indicator is an inner element, out of

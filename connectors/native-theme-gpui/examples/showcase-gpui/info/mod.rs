@@ -476,6 +476,10 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
         "expander.header(HOVER).fill as an item's title row fill under the pointer, through AccordionItem::hover, where a rule states it for HOVER; nothing where none does, so the row stays at rest (gpui-component/accordion.rs, AccordionItem::hover)",
     ),
     (
+        "accordion_content",
+        "expander.content(NONE)'s fill under an open item's content, over the accordion token the whole item is filled with, and its stated padding sides over upstream's, through AccordionItem::content_style; nothing where the theme states neither (gpui-component/accordion.rs, AccordionItem::content_style)",
+    ),
+    (
         "title_bar",
         "window.title(normal)'s family, size, weight and style, and its colour where stated, and typography.line_height_multiplier as the line height, and under window.window_icon_rule KWinDecoration window.title_bar(normal).fill where stated as the bar's flat fill in place of upstream's gradient (kde-more.md K1037) -- the colour displaces the foreground upstream sets on the bar before it refines, and the window controls inherit it, drawing their icons at rest in it; hovered and pressed, they set their own (title_bar.rs, RenderOnce for TitleBar and RenderOnce for WindowControl). While Window::is_window_active is false, the builder's of the theme resolved for an inactive window, so that no value of the active window lies under the inactive bar",
     ),

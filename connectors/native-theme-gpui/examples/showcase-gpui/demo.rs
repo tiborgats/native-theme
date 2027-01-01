@@ -12576,6 +12576,13 @@ pub(crate) fn accordion(
         "accordion_hover",
         &mut accordion_info,
     );
+    let content_style = native_info(
+        StyleRefinement::default(),
+        cx,
+        native_theme_gpui::geometry::accordion_content,
+        "accordion_content",
+        &mut accordion_info,
+    );
     items
         .into_iter()
         .zip(open)
@@ -12596,6 +12603,7 @@ pub(crate) fn accordion(
                 accordion.item(|item| {
                     let item = refined(item, edge.as_ref())
                         .title_style(title_style.clone())
+                        .content_style(content_style.clone())
                         .title(title)
                         .open(open)
                         .child(label(ui, cx, answer_id, answer));

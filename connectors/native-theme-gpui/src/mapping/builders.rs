@@ -849,6 +849,15 @@ pub(crate) fn accordion_hover(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     )?))
 }
 
+/// [`super::geometry::accordion_content`].
+pub(crate) fn accordion_content(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
+    let content = r.expander.content(WidgetState::NONE);
+    Ok(geometry::accordion_content_from(
+        crate::fill_of(&content, "expander.content(NONE).fill")?,
+        crate::padding_of(&content),
+    ))
+}
+
 /// [`super::geometry::spinner_size`].
 pub(crate) fn spinner_size(r: &ResolvedTheme) -> Mapped<Size> {
     Ok(geometry::spinner_size_from(r.spinner.diameter))

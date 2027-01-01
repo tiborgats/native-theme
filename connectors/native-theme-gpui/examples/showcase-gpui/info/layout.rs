@@ -1040,6 +1040,24 @@ pub fn native_expander(
             "not stated: each item upstream's accordion, as its AccordionItem fills itself (gpui-component/accordion.rs, RenderOnce for AccordionItem)",
         ),
     };
+    let content = r.expander.content(WidgetState::NONE);
+    let info = if content.stated.is_empty() {
+        info.config(
+            "body",
+            "in the item's own fill: the theme states no expander.content",
+        )
+    } else {
+        info.colors(stated_claim(
+            "body fill",
+            "expander.content(NONE).fill",
+            fill_of(&content, "expander.content(NONE).fill"),
+            "showcase",
+        ))
+        .config(
+            "body",
+            "in the box of expander.content, from the title row's foot to the frame's line, rounded below as the frame inside its line, its stated padding sides in place of the indent and the gap (native-theme-gpui/widgets/expander.rs, content_frame)",
+        )
+    };
     info.config("title row", expander_title_row(e, &r.typography, t))
     .config("edge", expander_edge(e, t, gap))
     .config(

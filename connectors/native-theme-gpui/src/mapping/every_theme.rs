@@ -240,6 +240,7 @@ fn failures(
             accordion_title,
             accordion,
             accordion_hover,
+            accordion_content,
             checkbox,
             radio,
             select,
