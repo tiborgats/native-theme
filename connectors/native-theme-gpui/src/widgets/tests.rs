@@ -8492,8 +8492,7 @@ fn own_ring() -> std::sync::Arc<native_theme::FocusIndicator> {
 }
 
 /// adwaita, patched to state `focus` on the check box's indicator, the
-/// switch's track and the slider's thumb: `own` for each; and none for the
-/// check box's container, whose ring would go round its row beside them.
+/// switch's track and the slider's thumb: `own` for each.
 fn with_own_rings(
     own: Option<std::sync::Arc<native_theme::FocusIndicator>>,
 ) -> native_theme::ResolvedTheme {
@@ -8505,11 +8504,7 @@ fn with_own_rings(
     let focus = || PartPatch::new().focus(own.clone());
     r.apply_patch(
         &ThemePatch::new()
-            .checkbox(
-                CheckboxRule::new()
-                    .container(PartPatch::new().focus(None))
-                    .indicator(focus()),
-            )
+            .checkbox(CheckboxRule::new().indicator(focus()))
             .switch(SwitchRule::new().track(focus()))
             .slider(SliderRule::new().thumb(focus())),
     );
@@ -8581,8 +8576,7 @@ fn a_part_that_states_its_own_ring_draws_it(cx: &mut TestAppContext) {
 }
 
 /// A mixed check box reads its indicator's focus ring at `INDETERMINATE` where
-/// a rule for `INDETERMINATE` states one: macos-tahoe, which states no ring
-/// for the whole check box (adwaita does, GN-15), patched to state the
+/// a rule for `INDETERMINATE` states one: adwaita patched to state the
 /// indicator's own ring for `INDETERMINATE` alone, the focused mixed box draws
 /// it round the indicator, and a focused checked box keeps the global ring
 /// round its row.
@@ -8591,7 +8585,7 @@ fn a_mixed_box_draws_the_ring_stated_for_the_indeterminate_state(cx: &mut TestAp
     use native_theme::{
         CheckboxRule, PartPatch, Preset, Theme as NtTheme, ThemeContext, ThemePatch, WidgetState,
     };
-    let mut r = NtTheme::preset(Preset::MacosTahoe).resolve(&ThemeContext::light());
+    let mut r = NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
     r.apply_patch(
         &ThemePatch::new().checkbox(
             CheckboxRule::new()
@@ -8600,7 +8594,7 @@ fn a_mixed_box_draws_the_ring_stated_for_the_indeterminate_state(cx: &mut TestAp
         ),
     );
     let global = FocusRing::of(&r).ok().flatten();
-    assert!(global.is_some(), "macos-tahoe states a global ring");
+    assert!(global.is_some(), "adwaita states a global ring");
     let cx = window_with_preset_resolved(
         cx,
         &r,
