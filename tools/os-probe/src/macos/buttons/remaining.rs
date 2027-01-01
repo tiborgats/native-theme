@@ -3,8 +3,10 @@
 //! process in costs no other case its numbers. The sheets (`destructive`,
 //! `disabled`, `sizes`, `overlay-handle`, `sidebar-divider`) are
 //! [`controls::remaining`], the posted trials (`tooltip`, `cmd-click`,
-//! `type-select`, `drag-axes`) [`interaction::trials`]; this module starts
-//! them and holds the reads both share.
+//! `type-select`, `drag-axes`) [`interaction::trials`], the keys and presses
+//! of a list, a tree, a menu and a pop-up button (`keys-…`)
+//! [`interaction::keys`]; this module starts them and holds the reads both
+//! share.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -41,6 +43,7 @@ pub(super) fn remaining_table(
         "sizes" => controls::remaining::sizes_table(pass, version),
         "overlay-handle" => controls::remaining::overlay_handle_table(pass),
         "sidebar-divider" => controls::remaining::sidebar_divider_table(pass),
+        keys if keys.starts_with("keys-") => interaction::keys::keys_table(pass, keys),
         other => {
             let mut t = Table::new();
             out::put(

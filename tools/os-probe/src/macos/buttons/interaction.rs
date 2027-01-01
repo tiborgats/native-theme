@@ -9,6 +9,7 @@
 //! wheel over a table and at the end of an inner scroll view; a slider's
 //! keys; and two clicks 300 ms apart at stepped distances.
 
+pub(super) mod keys;
 pub(super) mod trials;
 
 use std::cell::{Cell, RefCell};

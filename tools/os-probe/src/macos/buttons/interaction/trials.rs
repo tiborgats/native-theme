@@ -91,7 +91,10 @@ const TIP_COLOURS: usize = 12;
 
 /// A titled window whose content is `size` at `ORIGIN`, its content view
 /// with it.
-fn titled(pass: &Pass<'_>, size: NSSize) -> Result<(Retained<NSWindow>, Retained<NSView>), String> {
+pub(super) fn titled(
+    pass: &Pass<'_>,
+    size: NSSize,
+) -> Result<(Retained<NSWindow>, Retained<NSView>), String> {
     let window = ffi::titled_window(pass.mtm, NSRect::new(ORIGIN, size))?;
     window.setTitle(&ns(""));
     let content = window
@@ -100,7 +103,7 @@ fn titled(pass: &Pass<'_>, size: NSSize) -> Result<(Retained<NSWindow>, Retained
     Ok((window, content))
 }
 
-fn close(window: &NSWindow) {
+pub(super) fn close(window: &NSWindow) {
     window.orderOut(None);
     window.close();
 }
@@ -705,7 +708,7 @@ const TYPE_BISECTIONS: u32 = 6;
 
 /// The rest before each trial, longer than every pause tried, and the time
 /// a typed letter is given before the selection is read.
-const TYPE_REST: Duration = Duration::from_secs(6);
+pub(super) const TYPE_REST: Duration = Duration::from_secs(6);
 const TYPE_READ: Duration = Duration::from_millis(150);
 
 /// What the "e" did, by the row it left selected.
