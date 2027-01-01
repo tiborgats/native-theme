@@ -121,25 +121,26 @@ pub(crate) fn goes_on(event: &Event, keys: &[Key]) -> bool {
     }
 }
 
-/// Whether egui's text field reads `event`: the text typed, by whatever key, and the keys that
-/// move its caret, delete and leave it, with whatever modifiers.
+/// Whether egui's text field reads `event`: the text typed, by whatever key, the keys that move
+/// its caret and delete, with whatever modifiers, and those that leave it, with the modifiers egui
+/// reads them with.
 fn is_a_fields(event: &Event) -> bool {
-    match event {
-        Event::Key { key, .. } => matches!(
-            key,
-            Key::ArrowLeft
-                | Key::ArrowRight
-                | Key::ArrowUp
-                | Key::ArrowDown
-                | Key::Home
-                | Key::End
-                | Key::Backspace
-                | Key::Delete
-                | Key::Enter
-                | Key::Tab
-                | Key::Escape
-        ),
-        _ => true,
+    let Event::Key { key, modifiers, .. } = event else {
+        return true;
+    };
+    match key {
+        Key::ArrowLeft
+        | Key::ArrowRight
+        | Key::ArrowUp
+        | Key::ArrowDown
+        | Key::Home
+        | Key::End
+        | Key::Backspace
+        | Key::Delete => true,
+        Key::Enter => modifiers.matches_logically(Modifiers::NONE),
+        Key::Tab => modifiers.is_none() || modifiers.shift_only(),
+        Key::Escape => modifiers.is_none(),
+        _ => false,
     }
 }
 
@@ -292,6 +293,39 @@ mod tests {
             (Event::PointerGone, true),
         ] {
             assert_eq!(goes_on(&event, &[Key::ArrowDown]), goes, "{event:?}");
+        }
+    }
+
+    /// A field whose list is open has what is typed, the keys of its caret with any modifier, and
+    /// those that leave it as egui reads them. Were Enter, Tab and Escape its own with Ctrl too,
+    /// the application would hear them past the open list.
+    #[test]
+    fn a_field_has_the_keys_it_reads() {
+        let press = |key, modifiers| Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        let (none, ctrl, shift) = (Modifiers::NONE, Modifiers::CTRL, Modifiers::SHIFT);
+        for (event, its) in [
+            (Event::Text("s".to_owned()), true),
+            (Event::Paste("s".to_owned()), true),
+            (press(Key::Home, ctrl), true),
+            (press(Key::ArrowLeft, shift), true),
+            (press(Key::Backspace, ctrl), true),
+            (press(Key::Enter, none), true),
+            (press(Key::Enter, ctrl), false),
+            (press(Key::Tab, shift), true),
+            (press(Key::Tab, ctrl), false),
+            (press(Key::Escape, none), true),
+            (press(Key::Escape, ctrl), false),
+            (press(Key::S, none), false),
+            (press(Key::F5, none), false),
+            (press(Key::PageDown, none), false),
+        ] {
+            assert_eq!(is_a_fields(&event), its, "{event:?}");
         }
     }
 

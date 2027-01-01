@@ -29,8 +29,8 @@ fn type_over(field: &mut Combo, text: &str) {
 }
 
 /// While the list is open no key goes past the drop-down but a shortcut, and what is typed is the
-/// field's. Were the keyboard not the list's, the application would hear F5, Ctrl+Page Down and
-/// Alt+S; were the field's keys taken too, the text would stay "Banana".
+/// field's. Were the keyboard not the list's, the application would hear F5, Ctrl+Page Down,
+/// Ctrl+Enter and Alt+S; were the field's keys taken too, the text would stay "Banana".
 #[test]
 fn the_open_list_of_a_field_has_the_keyboard_alone() -> TestResult {
     for model in [GTK, APP_KIT, WIN_UI] {
@@ -42,6 +42,7 @@ fn the_open_list_of_a_field_has_the_keyboard_alone() -> TestResult {
         for (key, held) in [
             (Key::F5, Modifiers::NONE),
             (Key::PageDown, Modifiers::CTRL),
+            (Key::Enter, Modifiers::CTRL),
             (Key::S, Modifiers::ALT),
         ] {
             field.press_with(key, held);
