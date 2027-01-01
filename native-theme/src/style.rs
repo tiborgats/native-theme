@@ -894,7 +894,11 @@ pub struct PartStyle {
     /// The transition between states. How a colour is mixed on the way is
     /// stated only for a part's fades ([`FlagFade`]'s premultiplied mix);
     /// under a transition alone a connector mixes as its toolkit animates
-    /// (the toolkit's own).
+    /// (the toolkit's own). A part the platform changes at once has a
+    /// transition of 0 ms. `None` is where no source states one: the
+    /// toolkit's own; only where [`stated`](Self::stated) has
+    /// [`PartStated::TRANSITION`] set does it say that there is none, which
+    /// is at once too.
     pub transition: Option<Transition>, // 28 B
     /// The fades that follow state flags, in order, drawn as [`FlagFade`]
     /// says; `transition` stays for a reader that draws no fades. Stated at

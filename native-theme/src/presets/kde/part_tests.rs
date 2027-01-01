@@ -90,19 +90,14 @@ fn the_parts_with_no_shadow_say_so() {
     }
 }
 
-/// The tabs, a combo box's rows and a segmented control's segments touch, and a side bar's rows
-/// start at its edge (platform-facts.md (§2.11); kde-more.md K862, K18, K278). Without it a
-/// toolkit's own room set them apart.
+/// The tabs, a combo box's rows and a segmented control's segments touch (platform-facts.md
+/// (§2.11); kde-more.md K862, K18). Without it a toolkit's own room set them apart.
 #[test]
 fn the_parts_with_no_room_say_so() {
     let margin = PartStated::MARGIN_TOP
         | PartStated::MARGIN_RIGHT
         | PartStated::MARGIN_BOTTOM
         | PartStated::MARGIN_LEFT;
-    let padding = PartStated::PADDING_TOP
-        | PartStated::PADDING_RIGHT
-        | PartStated::PADDING_BOTTOM
-        | PartStated::PADDING_LEFT;
     for theme in both_schemes() {
         for (what, part) in [
             ("tab", theme.tab.tab(NONE)),
@@ -112,9 +107,6 @@ fn the_parts_with_no_room_say_so() {
             assert!(part.stated.contains(margin), "{what}");
             assert_eq!(part.margin, Edges::ZERO, "{what}");
         }
-        let sidebar = theme.sidebar.container(NONE);
-        assert!(sidebar.stated.contains(padding));
-        assert_eq!(sidebar.padding, Edges::ZERO);
     }
 }
 

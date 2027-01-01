@@ -24251,24 +24251,6 @@ value = "none"
 source = "kde-more.md K162: the row kde-breeze's builder cites for this value (kde-more.md K162, K167; traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
 
 [[entry]]
-row = "KDE K278"
-release = "0.8.4"
-preset = "kde-breeze"
-scheme = "light"
-at = "sidebar.container(NONE).padding"
-value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
-source = "kde-more.md K278: the first row's cell x 0 to 298, y 0 to 25 of the list 300 wide"
-
-[[entry]]
-row = "KDE K278"
-release = "0.8.4"
-preset = "kde-breeze"
-scheme = "dark"
-at = "sidebar.container(NONE).padding"
-value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
-source = "kde-more.md K278: the first row's cell x 0 to 298, y 0 to 25 of the list 300 wide"
-
-[[entry]]
 row = "KDE K167"
 release = "0.8.3"
 preset = "kde-breeze"
@@ -53104,7 +53086,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "switch.thumb(NONE).transition"
-value = "none"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 source = "measured/gnome-rows.md GN-73: at its end in the first frame"
 
 [[entry]]
@@ -53113,7 +53095,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "switch.thumb(NONE).transition"
-value = "none"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 source = "measured/gnome-rows.md GN-73: at its end in the first frame"
 
 [[entry]]
@@ -57953,7 +57935,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "menu.panel(NONE).transition"
-value = "none"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 source = "measured/gnome-rows.md GN-84.1: whole in its first frame"
 
 [[entry]]
@@ -57962,7 +57944,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "menu.panel(NONE).transition"
-value = "none"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 source = "measured/gnome-rows.md GN-84.1: whole in its first frame"
 
 [[entry]]
@@ -59181,7 +59163,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "popover.panel.transition"
-value = "none"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 source = "measured/gnome-rows.md GN-84.1: whole in its first frame"
 
 [[entry]]
@@ -59190,7 +59172,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "popover.panel.transition"
-value = "none"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 source = "measured/gnome-rows.md GN-84.1: whole in its first frame"
 
 [[entry]]
@@ -59361,7 +59343,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "tooltip.panel.transition"
-value = "none"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 source = "measured/gnome-rows.md GN-84.2: whole in its first frame"
 
 [[entry]]
@@ -59370,7 +59352,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "tooltip.panel.transition"
-value = "none"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 source = "measured/gnome-rows.md GN-84.2: whole in its first frame"
 
 [[entry]]
@@ -61003,7 +60985,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "list.highlight(NONE).transition"
-value = "none"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 source = "measured/gnome-rows.md GN-30, GN-73: in one frame"
 
 [[entry]]
@@ -61012,7 +60994,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "list.highlight(NONE).transition"
-value = "none"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 source = "measured/gnome-rows.md GN-30, GN-73: in one frame"
 
 [[entry]]
@@ -61794,6 +61776,24 @@ value = "none"
 source = "measured/gnome-rows.md GN-91.10: no line"
 
 [[entry]]
+row = "GNOME E118"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.track(NONE).transition"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 0.6666666666666666, 0.6666666666666666, 1.0] } }
+source = "gnome.md E118: 200 ms, ease-out quad, as measured/gnome-rows.md GN-73"
+
+[[entry]]
+row = "GNOME E118"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.track(NONE).transition"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 0.6666666666666666, 0.6666666666666666, 1.0] } }
+source = "gnome.md E118: 200 ms, ease-out quad, as measured/gnome-rows.md GN-73"
+
+[[entry]]
 row = "GNOME 1.37"
 release = "0.8.4"
 preset = "adwaita"
@@ -62573,7 +62573,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "sidebar.item(NONE).transition"
-value = "none"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 source = "measured/gnome-rows.md GN-30, GN-73: in one frame"
 
 [[entry]]
@@ -62582,8 +62582,26 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "sidebar.item(NONE).transition"
-value = "none"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 source = "measured/gnome-rows.md GN-30, GN-73: in one frame"
+
+[[entry]]
+row = "GNOME E130"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.item(NONE).focus.offset"
+value = -2.0
+source = "measured/gnome-rows.md GN-91.8, GN-15: the ring on the row, inside a list's row by its own width"
+
+[[entry]]
+row = "GNOME E130"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.item(NONE).focus.offset"
+value = -2.0
+source = "measured/gnome-rows.md GN-91.8, GN-15: the ring on the row, inside a list's row by its own width"
 
 [[entry]]
 row = "GNOME E29"
@@ -62882,6 +62900,24 @@ value = "none"
 source = "measured/gnome-rows.md GN-91.10: no line"
 
 [[entry]]
+row = "GNOME E118"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.active_track(NONE).transition"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 0.6666666666666666, 0.6666666666666666, 1.0] } }
+source = "gnome.md E118: 200 ms, ease-out quad, as measured/gnome-rows.md GN-73"
+
+[[entry]]
+row = "GNOME E118"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.active_track(NONE).transition"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 0.6666666666666666, 0.6666666666666666, 1.0] } }
+source = "gnome.md E118: 200 ms, ease-out quad, as measured/gnome-rows.md GN-73"
+
+[[entry]]
 row = "GNOME E29"
 release = "0.8.4"
 preset = "adwaita"
@@ -63160,24 +63196,6 @@ value = 20.533333
 source = "measured/gnome-rows.md GN-91.2: 1.4 times the size, 20.533"
 
 [[entry]]
-row = "GNOME E133"
-release = "0.8.4"
-preset = "adwaita"
-scheme = "light"
-at = "dialog.close_button"
-value = true
-source = "measured/gnome-rows.md GN-83.13, GN-56: at the header's end"
-
-[[entry]]
-row = "GNOME E133"
-release = "0.8.4"
-preset = "adwaita"
-scheme = "dark"
-at = "dialog.close_button"
-value = true
-source = "measured/gnome-rows.md GN-83.13, GN-56: at the header's end"
-
-[[entry]]
 row = "GNOME E132"
 release = "0.8.4"
 preset = "adwaita"
@@ -63291,7 +63309,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "combo_box.list(NONE).transition"
-value = "none"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 source = "measured/gnome-rows.md GN-84.1: a popover, whole in its first frame"
 
 [[entry]]
@@ -63300,7 +63318,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "combo_box.list(NONE).transition"
-value = "none"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 source = "measured/gnome-rows.md GN-84.1: a popover, whole in its first frame"
 
 [[entry]]
@@ -64893,7 +64911,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "calendar.popup.transition"
-value = "none"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 source = "gnome.md E60; measured/gnome-rows.md GN-84.1: a popover, whole in its first frame"
 
 [[entry]]
@@ -64902,7 +64920,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "calendar.popup.transition"
-value = "none"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 source = "gnome.md E60; measured/gnome-rows.md GN-84.1: a popover, whole in its first frame"
 
 [[not_taken]]

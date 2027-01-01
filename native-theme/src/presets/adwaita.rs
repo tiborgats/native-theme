@@ -1356,6 +1356,15 @@ const STATE_TRANSITION: Transition = Transition {
     timing: Timing::CubicBezier(1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0, 1.0),
 };
 
+/// A part GNOME changes, or a panel it shows, at once.
+// `transition` of row fills, a switch's thumb and the panels: gnome-rows.md GN-30, GN-73, GN-84.1,
+// GN-84.2 (measured): in one frame, so 0 ms
+const NO_TRANSITION: Transition = Transition {
+    duration_ms: 0,
+    delay_ms: 0,
+    timing: Timing::Linear,
+};
+
 /// The size of a check box's box and of a radio button's circle.
 // `checkbox.indicator_width`: platform-facts.md (§2.5): min-width 14 plus padding 3 on each side
 const CHECKBOX_INDICATOR_SIZE: f32 = 20.0;
@@ -2741,7 +2750,14 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         tab: tab(c, &colors, &typography, ctx.contrast),
         menu: menu(c, &colors, &typography, &layout, ctx.direction),
         menu_bar: menu_bar(c, &colors, &typography),
-        sidebar: sidebar(c, &typography, ctx.direction, ctx.text_scale),
+        sidebar: sidebar(
+            c,
+            &colors,
+            &typography,
+            ctx.direction,
+            ctx.text_scale,
+            motion,
+        ),
         toolbar: toolbar(c, &colors, &typography, motion),
         status_bar: status_bar(&colors, &typography, ctx.direction),
         tooltip: tooltip(c, &colors, &typography, &layout),
@@ -4046,7 +4062,7 @@ fn list(
             PartProp::Corners(Corners::NONE),
             PartProp::Margin(Edges::ZERO),
             // `list.highlight` transition: gnome-rows.md GN-30, GN-73 (measured): in one frame
-            PartProp::Transition(None),
+            PartProp::Transition(Some(NO_TRANSITION)),
         ])
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
@@ -4359,7 +4375,7 @@ fn tooltip(
         PartProp::Shadows(None),
         // `tooltip.panel` transition: gnome-rows.md GN-84.2 (measured); measured/gnome.md R2: there
         // in its first frame
-        PartProp::Transition(None),
+        PartProp::Transition(Some(NO_TRANSITION)),
     ]) {
         panel.apply(&prop);
     }
@@ -4797,6 +4813,8 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget 
                 // (measured): none
                 PartProp::Stroke(Stroke::None),
                 corners(SLIDER_TRACK_HEIGHT / 2.0),
+                // `slider.track`, `slider.active_track` transition: gnome.md E118 (the gap map)
+                PartProp::Transition(Some(transition(STATE_TRANSITION, motion))),
             ])
             .base(contrast_line(c)),
         SLIDER_TRACK_HEIGHT,
@@ -4815,6 +4833,7 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget 
             fill(roles.accent.fill),
             PartProp::Stroke(Stroke::None),
             corners(SLIDER_TRACK_HEIGHT / 2.0),
+            PartProp::Transition(Some(transition(STATE_TRANSITION, motion))),
         ])
         .rules(under_pointer, [fill(accent_hover)])
         .build();
@@ -5640,9 +5659,11 @@ fn status_bar(
 /// window wide within two bounds that grow with the text.
 fn sidebar(
     c: &SchemeColors,
+    roles: &ColorRoles,
     typography: &Typography,
     direction: Direction,
     text_scale: f32,
+    motion: Motion,
 ) -> SidebarWidget {
     // `sidebar.border`: gnome.md 3.22: only the inner edge, the right one from left to right
     let edge = match direction {
@@ -5675,8 +5696,11 @@ fn sidebar(
             // `sidebar.item` stroke, margin: gnome-rows.md GN-91.8 (measured): none but the gap
             PartProp::Stroke(Stroke::None),
             PartProp::Margin(Edges::ZERO),
+            // `sidebar.item` focus: gnome-rows.md GN-91.8 (measured): the ring is on the row, whose
+            // box is the fill's; GN-15 (measured): inside a list's row by its own width, 2
+            focus_ring(roles, FOCUS_RING_OFFSET, motion),
             // `sidebar.item` transition: gnome-rows.md GN-30, GN-73 (measured): in one frame
-            PartProp::Transition(None),
+            PartProp::Transition(Some(NO_TRANSITION)),
         ])
         .base(clear_line(c))
         .rule(
@@ -5781,7 +5805,7 @@ fn popover_panel(c: &SchemeColors, layout: &LayoutMetrics) -> PartStyle {
         )),
         // `popover.panel`, `menu.panel`, `combo_box.list`, `calendar.popup` transition:
         // gnome-rows.md GN-84.1 (measured); measured/gnome.md R2: whole in its first frame
-        PartProp::Transition(None),
+        PartProp::Transition(Some(NO_TRANSITION)),
     ] {
         panel.apply(&prop);
     }
@@ -5887,7 +5911,7 @@ fn switch(
             PartProp::MaxSize([Some(SWITCH_THUMB_DIAMETER); 2]),
             // `switch.thumb` transition: gnome-rows.md GN-73 (measured): at its end in the first
             // frame
-            PartProp::Transition(None),
+            PartProp::Transition(Some(NO_TRANSITION)),
         ])
         // Hovered, $slider_hover_color, white, the on thumb's: gnome.md 3.19 (_switch.scss:36-39
         // at libadwaita 1.10.0).
@@ -6023,9 +6047,6 @@ fn dialog(
     );
     dialog.entrance_scale = Some(DIALOG_ENTRANCE_SCALE);
     dialog.entrance_distance = Some(DIALOG_ENTRANCE_DISTANCE);
-    // `dialog.close_button`: gnome-rows.md GN-56, GN-83.13 (measured): an AdwDialog has one at its
-    // header's end
-    dialog.close_button = Some(true);
     dialog.entrance_transition = Some(transition(DIALOG_ENTRANCE_TRANSITION, motion));
     dialog.exit_transition = Some(transition(DIALOG_EXIT_TRANSITION, motion));
     // `dialog.placement`: gnome-rows.md GN-14 (measured): in the middle of its window

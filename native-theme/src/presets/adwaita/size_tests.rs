@@ -109,9 +109,10 @@ fn a_button_s_and_a_check_box_s_colours_change_in_200_ms() {
     assert_eq!(theme.button.body(button).transition, Some(STATE_TRANSITION));
     let check = |theme: &ResolvedTheme| theme.checkbox.indicator(WidgetState::NONE).transition;
     assert_eq!(check(&theme), Some(STATE_TRANSITION));
-    assert_eq!(theme.radio.indicator(WidgetState::NONE).transition, None);
+    let radio = theme.radio.indicator(WidgetState::NONE);
+    assert_eq!(radio.transition, Some(STATE_TRANSITION));
     let row = ListQuery::new(WidgetState::HOVER);
-    assert_eq!(theme.list.highlight(row).transition, None);
+    assert_eq!(theme.list.highlight(row).transition, Some(NO_TRANSITION));
     let still = at(&ThemeContext::light().with_motion(MotionPreference::None));
     assert_eq!(check(&still).map(|t| t.duration_ms), Some(0));
 }

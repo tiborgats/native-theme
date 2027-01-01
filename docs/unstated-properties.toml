@@ -430,9 +430,9 @@ reason = "every arrow of Breeze is the one marks.arrow states"
 
 [[reason]]
 presets = ["kde-breeze"]
-properties = ["list.row.focus"]
-row = "kde-more.md K450"
-reason = "the focus rectangle of a row is list.item_focus"
+properties = ["list.row.focus", "sidebar.item.focus"]
+row = "kde-more.md K450, K278"
+reason = "the focus rectangle of a row is list.item_focus, a side bar's sidebar.item_focus"
 
 [[reason]]
 presets = ["kde-breeze"]
@@ -862,6 +862,12 @@ reason = "an alert has one room round its texts and its buttons, panel.padding, 
 
 [[reason]]
 presets = ["adwaita"]
+properties = ["dialog.close_button"]
+row = "measured/gnome-rows.md GN-56; gnome.md E133"
+reason = "the preset's dialog is an alert, whose only buttons are its answers; the close button is an AdwDialog's"
+
+[[reason]]
+presets = ["adwaita"]
 properties = ["dialog.window_margin"]
 row = "gnome.md 2.44"
 reason = "it grows with the window, from 20 to 120 px above and below: no one number is it"
@@ -918,7 +924,7 @@ reason = "GTK's text widgets mark no found text"
 presets = ["adwaita"]
 properties = ["timings.row_reveal_extra_ms"]
 row = "measured/gnome-rows.md GN-83.22"
-reason = "a partly shown row moves into view at the click itself: nothing is waited for, which the field cannot say"
+reason = "a partly shown row moves into view at the click itself: nothing is waited for. The field adds to the double-click interval, so 0 would say a wait of 400 ms"
 
 [[reason]]
 presets = ["adwaita"]
@@ -968,6 +974,12 @@ presets = ["kde-breeze"]
 properties = ["{combo_box.item,list.highlight,tab.indicator}.corners.rest"]
 row = "kde-more.md K132, K143, K162, K249"
 reason = "nothing is drawn at rest, so there is nothing to round"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["sidebar.container.padding"]
+row = "kde-more.md K278"
+reason = "only a page list was read, whose rows begin at its edge: the room of a side bar that holds something else is not its"
 
 [[reason]]
 presets = ["kde-breeze"]
@@ -1088,6 +1100,12 @@ properties = [
 ]
 row = "kde-more.md K130, K222, K344"
 reason = "stated by the orientation, which every bar and every slider has"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["slider.{track,active_track}.transition"]
+row = "kde-more.md K195, K1113"
+reason = "the fades are the handle's: neither the pointer nor the focus changes the groove's look"
 
 [[reason]]
 presets = ["kde-breeze"]

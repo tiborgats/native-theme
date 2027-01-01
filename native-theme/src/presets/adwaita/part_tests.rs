@@ -270,8 +270,9 @@ fn the_square_parts_are_square() {
     }
 }
 
-/// The ring is 2 inside a drop-down and a list's row, and on no box of a check box, no list and no
-/// side bar (GN-15, GN-91.7, .8, .11). A container that said nothing got a ring beside its row's.
+/// The ring is 2 inside a drop-down, a list's row and a side bar's, and on no box of a check box, no
+/// list and no side bar (GN-15, GN-91.7, .8, .11). A container that said nothing got a ring beside
+/// its row's; a side bar whose row said nothing showed no focus at all.
 #[test]
 fn the_ring_is_on_the_part_gtk_draws_it_on() -> TestResult {
     for theme in both_schemes() {
@@ -287,6 +288,7 @@ fn the_ring_is_on_the_part_gtk_draws_it_on() -> TestResult {
         for (what, part) in [
             ("drop-down", theme.combo_box.field(NONE)),
             ("row", theme.list.row(NONE)),
+            ("side bar row", theme.sidebar.item(NONE)),
         ] {
             let ring = part.focus.ok_or(what)?;
             assert_eq!(ring.offset, -2.0, "{what}");
@@ -312,12 +314,14 @@ fn what_gnome_shows_at_once_takes_no_time() {
             ("calendar's popup", theme.calendar.popup.clone()),
         ] {
             assert!(part.stated.contains(PartStated::TRANSITION), "{what}");
-            assert_eq!(part.transition, None, "{what}");
+            assert_eq!(part.transition, Some(NO_TRANSITION), "{what}");
         }
         for (what, part) in [
             ("drop-down", theme.combo_box.field(NONE)),
             ("toggle", theme.segmented_control.segment(NONE)),
             ("radio", theme.radio.indicator(NONE)),
+            ("slider", theme.slider.track(NONE)),
+            ("slider, filled", theme.slider.active_track(NONE)),
         ] {
             assert_eq!(part.transition, Some(STATE_TRANSITION), "{what}");
         }
@@ -343,11 +347,9 @@ fn the_statuses_have_a_colour_for_text() {
     }
 }
 
-/// The caret is a bar (GN-34) and a dialog has a close button at its header's end (GN-56,
-/// GN-83.13). Unstated, each toolkit chose.
+/// The caret is a bar (GN-34). Unstated, each toolkit chose.
 #[test]
-fn the_caret_is_a_bar_and_a_dialog_has_a_close_button() {
+fn the_caret_is_a_bar() {
     let theme = at(&ThemeContext::light());
     assert_eq!(theme.caret.shape, Some(CaretShape::Bar));
-    assert_eq!(theme.dialog.close_button, Some(true));
 }
