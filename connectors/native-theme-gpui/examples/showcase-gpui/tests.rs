@@ -36032,7 +36032,8 @@ fn a_switchs_info_reads_its_label_at_its_own_homes() {
 /// (and of `ThumbOutline::of` faded with it), under the home and the
 /// line the Look reads it at, the hover at `slider.thumb(HOVER).fill` where
 /// a rule states it and the thumb at rest where not; the rail and thumb
-/// lines print the Look's sizes at their homes.
+/// lines print the Look's sizes at their homes, and a line the whole
+/// slider's least thickness on its axis where the theme states one.
 #[cfg(feature = "widgets")]
 #[test]
 fn a_theme_drawn_sliders_info_prints_its_look() {
@@ -36042,6 +36043,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
     let len = |length: Pixels| format!("{}px", px_text(f32::from(length)));
     let says = |text: Option<&str>, part: &str| text.is_some_and(|text| text.contains(part));
     let mut wrong = Vec::new();
+    let mut least_seen = false;
     let mut triggers = [false; 2];
     for (name, r, _) in every_next_variant() {
         let Some(ground) = r.colors.window.background.map(stated) else {
@@ -36184,6 +36186,25 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                 ));
             }
         }
+        for (vertical, orientation, side) in [
+            (false, native_theme::Orientation::Horizontal, 1),
+            (true, native_theme::Orientation::Vertical, 0),
+        ] {
+            let at = native_theme::StyleQuery::new(WidgetState::NONE).orientation(orientation);
+            let least = r.slider.container(at).min_size[side];
+            least_seen |= least.is_some();
+            let info = inputs::native_slider(&r, vertical, false);
+            let line = note_of(&info.config, "least thickness");
+            let home = format!("slider.container(NONE).min_size[{side}]");
+            let printed = least.map_or(line.is_none(), |least| {
+                says(line, &home) && says(line, &len(px(least)))
+            });
+            if !printed {
+                wrong.push(format!(
+                    "{name}, vertical {vertical}: the Slider's least thickness is {least:?}: {line:?}"
+                ));
+            }
+        }
         // The trigger's wording, with the global ring's trigger unstated and
         // said keyboard only: gpui-component's own slider rings on any focus.
         for (ix, trigger) in [None, Some(native_theme::FocusTrigger::KeyboardOnly)]
@@ -36209,6 +36230,10 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
         "{} of the theme-drawn sliders' infos print another value than the Look the widget draws from:\n  {}",
         wrong.len(),
         wrong.join("\n  ")
+    );
+    assert!(
+        least_seen,
+        "no bundled preset states a slider's least thickness, so its line went unread"
     );
     assert_eq!(
         triggers, [true; 2],

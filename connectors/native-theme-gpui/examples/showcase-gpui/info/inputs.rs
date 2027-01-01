@@ -2629,6 +2629,25 @@ pub fn native_slider(r: &NtTheme, vertical: bool, range: bool) -> WidgetInfo {
                 "a pill, gpui-component's radius_full (gpui-component/slider.rs, Slider::render): the theme states no slider.track(NONE).corners"
             },
         );
+    // The whole slider's least size across its rail, where the theme states
+    // one.
+    let (axis, side) = if vertical {
+        (native_theme::Orientation::Vertical, 0)
+    } else {
+        (native_theme::Orientation::Horizontal, 1)
+    };
+    let at = native_theme::StyleQuery::new(WidgetState::NONE).orientation(axis);
+    let least = r.slider.container(at).min_size.get(side).copied().flatten();
+    let info = match least {
+        Some(least) => info.config(
+            "least thickness",
+            format!(
+                "slider.container(NONE).min_size[{side}]: {}px, the whole slider across its rail, the rail and the thumb in its middle",
+                px_text(least)
+            ),
+        ),
+        None => info,
+    };
     let info = native_thumb_outline(info, r, ground, &rest);
     let info = if vertical {
         info.not_themeable("length", "the caller's height; gpui-component's 120px where none is given (gpui-component/slider.rs, Slider::render): the model states no slider length")
