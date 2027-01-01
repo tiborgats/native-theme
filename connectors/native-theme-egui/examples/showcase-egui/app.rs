@@ -800,6 +800,8 @@ pub(crate) struct App {
     /// The reading of those settings under way, which the last activation started.
     #[cfg(feature = "watch")]
     pub(crate) unwatched_rx: Option<std::sync::mpsc::Receiver<UnwatchedSettings>>,
+    /// The input time of the last activation of the window `logic` has seen.
+    activation: Option<f64>,
     /// What the title bar was last given its scheme at; `None` before the first pass.
     title_bar: Option<TitleBarAt>,
     /// The schemes [`App::show_title_bar`] gave the window's title bar, in order: a harness has
@@ -944,6 +946,7 @@ impl App {
             unwatched,
             #[cfg(feature = "watch")]
             unwatched_rx: None,
+            activation: None,
             title_bar: None,
             #[cfg(test)]
             title_bar_asked: Vec::new(),
@@ -1619,7 +1622,16 @@ impl eframe::App for App {
         {
             self.take_rebuilt(ctx);
         }
-        let activated = ctx.input(|i| i.events.contains(&egui::Event::WindowFocused(true)));
+        // For a hidden window eframe calls this without a pass, and the input is then still the
+        // last pass's (`Context::run_logic`): an activation counts once, by its pass's time.
+        let activation = ctx.input(|i| {
+            let activated = i.events.contains(&egui::Event::WindowFocused(true));
+            activated.then_some(i.time)
+        });
+        let activated = activation.is_some() && activation != self.activation;
+        if activated {
+            self.activation = activation;
+        }
         #[cfg(feature = "watch")]
         {
             let read = self.unwatched_rx.as_ref().and_then(|rx| rx.try_recv().ok());

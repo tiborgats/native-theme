@@ -690,12 +690,22 @@ struct MyApp {
     watcher: Option<ThemeWatcher>,
     unwatched: UnwatchedSettings, // read before the first atlas was built
     reading: Option<mpsc::Receiver<UnwatchedSettings>>,
+    activation: Option<f64>, // the input time of the last one
     schemes: Option<(egui::Theme, Option<egui::Theme>)>, // shown, the system's
 }
 
 impl eframe::App for MyApp {
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
-        let activated = ctx.input(|i| i.events.contains(&egui::Event::WindowFocused(true)));
+        // Each activation once: for a hidden window eframe calls this without a
+        // pass, and the input is then still the last pass's.
+        let activation = ctx.input(|i| {
+            let activated = i.events.contains(&egui::Event::WindowFocused(true));
+            activated.then_some(i.time)
+        });
+        let activated = activation.is_some() && activation != self.activation;
+        if activated {
+            self.activation = activation;
+        }
         let mut atlas = self.watcher.as_ref().and_then(ThemeWatcher::take);
 
         if let Some(now) = self.reading.as_ref().and_then(|reading| reading.try_recv().ok()) {

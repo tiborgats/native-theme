@@ -5194,6 +5194,38 @@ fn an_activation_reads_the_os_theme_where_an_unreported_setting_changed() {
     assert_eq!(app.unwatched, Some(now));
 }
 
+/// An activation counts once: eframe calls `App::logic` of a hidden window without a pass
+/// (`Context::run_logic`), which leaves the last pass's input, its `WindowFocused(true)` too.
+/// Counted again, each such call would start a reading, whose repaint brings on the next call.
+#[cfg(feature = "watch")]
+#[test]
+fn a_call_without_a_pass_counts_no_activation_again() {
+    use eframe::App as _;
+    let mut harness = open_default();
+    let ctx = harness.ctx.clone();
+    harness.run_steps(SETTLE);
+    harness.state_mut().follows_os = true;
+    harness.event(egui::Event::WindowFocused(true));
+    harness.step();
+    let app = harness.state_mut();
+    assert!(app.unwatched_rx.take().is_some(), "the activation");
+    let mut frame = eframe::Frame::_new_kittest();
+    let _ = ctx.run_logic(&egui::RawInput::default(), |ctx| {
+        assert!(
+            ctx.input(|i| i.events.contains(&egui::Event::WindowFocused(true))),
+            "the last pass's input is gone, so the test proves nothing"
+        );
+        app.logic(ctx, &mut frame);
+    });
+    assert!(app.unwatched_rx.is_none(), "a call without a pass");
+    harness.event(egui::Event::WindowFocused(true));
+    harness.step();
+    assert!(
+        harness.state().unwatched_rx.is_some(),
+        "the next activation"
+    );
+}
+
 /// The watcher's rebuild reads no mode (`App::rebuild_atlas`), so a mode switch publishes nothing:
 /// a rebuild in flight across it is current and is installed, not dropped for a rebuild of the
 /// same selection.
