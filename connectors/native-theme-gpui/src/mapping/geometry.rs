@@ -1378,12 +1378,13 @@ mod tests {
 
     use super::*;
 
-    /// A checked toolbar button on either macOS preset is filled with the
+    /// A checked toolbar button on each macOS preset is filled with the
     /// checked fill the preset states, `toolbar.button(CHECKED).fill`, the
     /// toolbar-bezel button's as an on toggle: macos-monterey #dfdfdf /
     /// #414141, macos-tahoe the accent, #007aff (os-probe run 45634379188,
-    /// toolbar states sheet, `*.normal.toolbar_toggle_on` `fill`), not with
-    /// gpui-component's own selected ghost's.
+    /// toolbar states sheet, `*.normal.toolbar_toggle_on` `fill`),
+    /// macos-golden-gate the same (MAC-57.20), not with gpui-component's own
+    /// selected ghost's.
     #[test]
     fn a_checked_macos_toolbar_button_takes_the_stated_checked_fill() {
         use gpui::Styled as _;
@@ -1391,6 +1392,7 @@ mod tests {
         for (preset, light, dark) in [
             (Preset::MacosMonterey, 0xdfdfdf_u32, 0x414141_u32),
             (Preset::MacosTahoe, 0x007aff, 0x007aff),
+            (Preset::MacosGoldenGate, 0x007aff, 0x007aff),
         ] {
             for (ctx, rgb) in [(ThemeContext::light(), light), (ThemeContext::dark(), dark)] {
                 let r = Theme::preset(preset).resolve(&ctx);
@@ -1415,19 +1417,21 @@ mod tests {
         }
     }
 
-    /// A checked toolbar button on either macOS preset is lettered in the
+    /// A checked toolbar button on each macOS preset is lettered in the
     /// toolbar's checked label the preset states,
     /// `toolbar.button_label(CHECKED).color`, the toolbar-bezel button's as an
     /// on toggle: macos-monterey #424242 / #ececec, macos-tahoe #ffffff
     /// (os-probe run 45634379188, toolbar states sheet,
-    /// `*.normal.toolbar_toggle_on` `label`), not in the push button's pressed
-    /// label (0.8.0 spec §10, rule 0a).
+    /// `*.normal.toolbar_toggle_on` `label`), macos-golden-gate the same
+    /// (MAC-57.20), not in the push button's pressed label (0.8.0 spec §10,
+    /// rule 0a).
     #[test]
     fn a_checked_macos_toolbar_button_takes_the_stated_checked_label() {
         use native_theme::Color;
         for (preset, light, dark) in [
             (Preset::MacosMonterey, 0x424242_u32, 0xececec_u32),
             (Preset::MacosTahoe, 0xffffff, 0xffffff),
+            (Preset::MacosGoldenGate, 0xffffff, 0xffffff),
         ] {
             for (ctx, rgb) in [(ThemeContext::light(), light), (ThemeContext::dark(), dark)] {
                 let r = Theme::preset(preset).resolve(&ctx);
@@ -1548,7 +1552,8 @@ mod tests {
 
     /// The macOS toolbar button's capsule at rest and disabled:
     /// macos-tahoe's rest fill #ffffff / #252525 and pill corners, its
-    /// disabled fill the same capsule; macos-monterey no fill at rest and
+    /// disabled fill the same capsule, macos-golden-gate's #f9f9f9 / #404040
+    /// (MAC-57.17) the same; macos-monterey no fill at rest and
     /// disabled, stated so and drawn transparent, and 5 px corners (os-probe
     /// run 45634379188, toolbar states sheet, as the presets state them).
     #[test]
@@ -1563,25 +1568,30 @@ mod tests {
             .rounded(px(super::super::PILL_RADIUS))
             .corner_radii;
         let monterey_radius = StyleRefinement::default().rounded(px(5.0)).corner_radii;
-        for (ctx, capsule) in [
-            (ThemeContext::light(), 0xffffff_u32),
-            (ThemeContext::dark(), 0x252525),
+        for (ctx, tahoe, golden_gate) in [
+            (ThemeContext::light(), 0xffffff_u32, 0xf9f9f9_u32),
+            (ThemeContext::dark(), 0x252525, 0x404040),
         ] {
-            let tahoe = Theme::preset(Preset::MacosTahoe).resolve(&ctx);
-            let rest = toolbar_button_rest(&tahoe);
-            let want = StyleRefinement::default().bg(rgb(capsule)).background;
-            assert_eq!(
-                rest.as_ref().map(|s| (&s.background, &s.corner_radii)),
-                Ok((&want, &tahoe_radius)),
-                "macos-tahoe {:?}",
-                ctx.scheme
-            );
-            assert_eq!(
-                toolbar_button_disabled(&tahoe).map(|s| s.background),
-                Ok(want),
-                "macos-tahoe {:?}",
-                ctx.scheme
-            );
+            for (preset, capsule) in [
+                (Preset::MacosTahoe, tahoe),
+                (Preset::MacosGoldenGate, golden_gate),
+            ] {
+                let r = Theme::preset(preset).resolve(&ctx);
+                let rest = toolbar_button_rest(&r);
+                let want = StyleRefinement::default().bg(rgb(capsule)).background;
+                assert_eq!(
+                    rest.as_ref().map(|s| (&s.background, &s.corner_radii)),
+                    Ok((&want, &tahoe_radius)),
+                    "{preset:?} {:?}",
+                    ctx.scheme
+                );
+                assert_eq!(
+                    toolbar_button_disabled(&r).map(|s| s.background),
+                    Ok(want),
+                    "{preset:?} {:?}",
+                    ctx.scheme
+                );
+            }
             let monterey = Theme::preset(Preset::MacosMonterey).resolve(&ctx);
             let rest = toolbar_button_rest(&monterey);
             let none = StyleRefinement::default()
@@ -1611,6 +1621,8 @@ mod tests {
     /// `*.normal.toolbar_image_on`, `*.normal.toolbar_image_disabled`
     /// `icon`): macos-monterey #4b4b4b / #e3e3e3 checked, #afafaf / #565656
     /// disabled, macos-tahoe #ffffff checked, #bfbfbf / #666666 disabled;
+    /// macos-golden-gate #000000 / #ffffff at rest, #ffffff checked, #adadad /
+    /// #747474 disabled (MAC-57.19, MAC-57.20);
     /// on kde-breeze, which states no icon colour, it is not tinted, and
     /// keeps the Button's text colour.
     #[test]
@@ -1630,6 +1642,11 @@ mod tests {
                 Preset::MacosTahoe,
                 [0x4d4d4d, 0xffffff, 0xbfbfbf],
                 [0xe9e9e9, 0xffffff, 0x666666],
+            ),
+            (
+                Preset::MacosGoldenGate,
+                [0x000000, 0xffffff, 0xadadad],
+                [0xffffff, 0xffffff, 0x747474],
             ),
         ] {
             for (ctx, [rest, checked, disabled]) in

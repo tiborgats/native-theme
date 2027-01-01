@@ -331,6 +331,7 @@ impl FactsPlatform {
         match preset {
             "macos-monterey" => Some(Self::MacOs),
             "macos-tahoe" => Some(Self::MacOs),
+            "macos-golden-gate" => Some(Self::MacOs),
             "windows-11" => Some(Self::Windows),
             "kde-breeze" => Some(Self::Kde),
             "adwaita" => Some(Self::Gnome),

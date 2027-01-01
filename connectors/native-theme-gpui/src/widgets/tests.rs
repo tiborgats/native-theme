@@ -8892,8 +8892,8 @@ fn a_tab_ring_is_drawn_in_its_stated_corners(cx: &mut TestAppContext) {
 
 /// A disabled checked box's mark is read at its own home where a rule states
 /// it for `DISABLED` (material-3: surface, `_md-comp-checkbox.scss:50`;
-/// kde-breeze: the Disabled View text; macos-tahoe: the measured mark), not in
-/// the label's disabled colour, and a radio button's dot likewise; a theme
+/// kde-breeze: the Disabled View text; macos-tahoe and macos-golden-gate: the
+/// measured mark), not in the label's disabled colour, and a radio button's dot likewise; a theme
 /// that states none (macos-monterey dark, whose mark was not read) gets
 /// gpui-component's own disabled mark, the checked mark at half its opacity
 /// (0.8.0 spec §10, rule 0).
@@ -8902,7 +8902,12 @@ fn a_disabled_mark_is_read_at_its_own_home() -> crate::Mapped<()> {
     use native_theme::{IconStated, Preset, Theme as NtTheme, ThemeContext, WidgetState};
     let disabled = WidgetState::DISABLED | WidgetState::CHECKED;
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
-        for preset in [Preset::Material3, Preset::KdeBreeze, Preset::MacosTahoe] {
+        for preset in [
+            Preset::Material3,
+            Preset::KdeBreeze,
+            Preset::MacosTahoe,
+            Preset::MacosGoldenGate,
+        ] {
             let r = NtTheme::preset(preset).resolve(&ctx);
             let stated = crate::hsla(r.checkbox.checkmark(disabled).color);
             let look = CheckboxLook::of(&r, true, true)?;

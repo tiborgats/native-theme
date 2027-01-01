@@ -1245,6 +1245,7 @@ mod tests {
         for (r, discriminates) in [
             (mocha(), false),
             (resolved(Preset::MacosTahoe, false), true),
+            (resolved(Preset::MacosGoldenGate, false), true),
         ] {
             let tc = colours(&r)?;
             assert_eq!(

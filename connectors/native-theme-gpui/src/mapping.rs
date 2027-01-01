@@ -2641,7 +2641,11 @@ mod tests {
     fn a_hovered_macos_button_is_filled_as_at_rest() -> Mapped<()> {
         use native_theme::{Preset, Scheme, Theme, ThemeContext};
         let mut layered_would_differ = 0;
-        for preset in [Preset::MacosMonterey, Preset::MacosTahoe] {
+        for preset in [
+            Preset::MacosMonterey,
+            Preset::MacosTahoe,
+            Preset::MacosGoldenGate,
+        ] {
             for scheme in [Scheme::Light, Scheme::Dark] {
                 let r = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
                 let b = &r.button;

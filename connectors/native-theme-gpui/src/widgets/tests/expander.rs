@@ -233,7 +233,11 @@ fn a_frames_content_lies_inside_its_line(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_line_between_items_is_the_frames(cx: &mut TestAppContext) {
     use super::scene_read::scene_quads;
-    for preset in [Preset::MacosTahoe, Preset::Material3] {
+    for preset in [
+        Preset::MacosTahoe,
+        Preset::MacosGoldenGate,
+        Preset::Material3,
+    ] {
         let r = preset_resolved(preset, &ThemeContext::light());
         let laid: Laid = Rc::default();
         let toggled = Rc::default();
@@ -267,7 +271,11 @@ fn the_line_between_items_is_the_frames(cx: &mut TestAppContext) {
 #[gpui::test]
 fn an_items_fill_does_not_cover_a_line_of_half_a_pixel(cx: &mut TestAppContext) {
     use super::scene_read::scene_quads;
-    for preset in [Preset::MacosTahoe, Preset::MacosMonterey] {
+    for preset in [
+        Preset::MacosTahoe,
+        Preset::MacosMonterey,
+        Preset::MacosGoldenGate,
+    ] {
         let r = preset_resolved(preset, &ThemeContext::light());
         let container = r.expander.container(WidgetState::NONE);
         assert_eq!(

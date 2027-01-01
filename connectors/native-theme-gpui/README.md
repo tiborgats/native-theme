@@ -1976,7 +1976,8 @@ window).
 ### macOS
 
 Captured on GitHub's `macos-26` runner (macOS 26.7.2); `macos-monterey` covers
-macOS 12–15, `macos-tahoe` is macOS 26+.
+macOS 12–15, `macos-tahoe` is macOS 26. `macos-golden-gate`,
+macOS 27, is not captured on that runner.
 
 | Light | Dark |
 |---|---|
