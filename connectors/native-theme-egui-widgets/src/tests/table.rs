@@ -6539,14 +6539,18 @@ const Q79_BOLD_SIZES: [(&str, f32); 10] = [
 #[cfg(feature = "system-fonts")]
 #[test]
 fn a_sections_label_is_qts_size_of_its_widest_line_in_the_bold_face() -> TestResult {
-    sections_are_qts(&Q56_BOLD_SIZES, None)
+    match noto_sans("K1117") {
+        Some(faces) => sections_are_qts(&Q56_BOLD_SIZES, faces, None),
+        None => Ok(()),
+    }
 }
 
 /// kde-more.md K1280 (probe Q79): a title with Hebrew letters is measured in the faces that draw
 /// it: over Noto Sans with DejaVu Sans Bold to fall back to, each letter in the one and the rest
 /// in the other, every title of Q79's ([`Q79_BOLD_SIZES`]) is Qt's width over the empty one's.
 /// Measured in the header's own face, which has no such letter, "שם הקובץ" was 57 and its column
-/// 5 px narrower than Qt's. Skipped where the system has no Noto Sans or no DejaVu Sans Bold.
+/// 5 px narrower than Qt's. Skipped where the system has no Noto Sans or no DejaVu Sans Bold;
+/// `hebrew_title` holds the rule in faces of its own.
 #[cfg(feature = "system-fonts")]
 #[test]
 fn a_hebrew_sections_label_is_measured_in_the_faces_that_draw_it() -> TestResult {
@@ -6556,34 +6560,46 @@ fn a_hebrew_sections_label_is_measured_in_the_faces_that_draw_it() -> TestResult
         println!("K1280 replay skipped: no DejaVu Sans Bold");
         return Ok(());
     };
+    let Some(faces) = noto_sans("K1280") else {
+        return Ok(());
+    };
     let mut base = egui::FontDefinitions::empty();
     let data = egui::FontData::from_owned(fallback.data.to_vec());
     base.font_data.insert("fallback".to_owned(), data.into());
     for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
         base.families.insert(family, vec!["fallback".to_owned()]);
     }
-    sections_are_qts(&Q79_BOLD_SIZES, Some(base))
+    sections_are_qts(&Q79_BOLD_SIZES, faces, Some(base))
 }
 
-/// That every label of `sizes`, the empty one first, makes its title as much wider than the
-/// empty one's as it says, under kde-breeze at 10 pt with the system's Noto Sans faces over the
-/// fonts `base` (egui's own where `None`), at 1 and 0.75; skipped where the system has no Noto
-/// Sans Regular or Bold.
+/// The system's Noto Sans Regular and Bold, for the replay of the fact row `row`; `None`, said in
+/// the test's output, where it has not both, each in a file of its own.
 #[cfg(feature = "system-fonts")]
-fn sections_are_qts(sizes: &[(&str, f32)], base: Option<egui::FontDefinitions>) -> TestResult {
-    use native_theme_egui::fonts::{FontBytes, FontPlan};
+fn noto_sans(row: &str) -> Option<[std::sync::Arc<[u8]>; 2]> {
     use native_theme_egui::native_theme::{FontStyle, fonts::system_face};
     let (Some(regular), Some(bold)) = (
         system_face("Noto Sans", 400, FontStyle::Normal),
         system_face("Noto Sans", 700, FontStyle::Normal),
     ) else {
-        println!("replay skipped: no Noto Sans Regular or Bold");
-        return Ok(());
+        println!("{row} replay skipped: no Noto Sans Regular or Bold");
+        return None;
     };
     if regular.index != 0 || bold.index != 0 || bold.weight != 700 {
-        println!("replay skipped: Noto Sans is not one face a file at weight 700");
-        return Ok(());
+        println!("{row} replay skipped: Noto Sans is not one face a file at weight 700");
+        return None;
     }
+    Some([regular.data, bold.data])
+}
+
+/// That every label of `sizes`, the empty one first, makes its title as much wider than the
+/// empty one's as it says, under kde-breeze at 10 pt with the faces `regular` and `bold` as the
+/// header's over the fonts `base` (egui's own where `None`), at 1 and 0.75.
+pub(super) fn sections_are_qts(
+    sizes: &[(&str, f32)],
+    [regular, bold]: [std::sync::Arc<[u8]>; 2],
+    base: Option<egui::FontDefinitions>,
+) -> TestResult {
+    use native_theme_egui::fonts::{FontBytes, FontPlan};
     let theme = rows::breeze(10.0).with_transform(|r| r.list.header_min_section_size = None);
     let [light, light_inactive, dark, dark_inactive] = [
         ThemeContext::light(),
@@ -6605,13 +6621,13 @@ fn sections_are_qts(sizes: &[(&str, f32)], base: Option<egui::FontDefinitions>) 
             &rest.family,
             rest.weight,
             rest.style,
-            FontBytes::Shared(regular.data),
+            FontBytes::Shared(regular),
         )
         .face(
             &selected.family,
             selected.weight,
             selected.style,
-            FontBytes::Shared(bold.data),
+            FontBytes::Shared(bold),
         );
     let plan = match base {
         Some(base) => plan.with_base(base),

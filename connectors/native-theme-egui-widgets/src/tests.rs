@@ -61,6 +61,8 @@ mod focus_ring;
 mod frames;
 mod group_box;
 mod group_box_mnemonic;
+#[cfg(feature = "tables")]
+mod hebrew_title;
 mod indicator;
 mod keys;
 mod layers;
