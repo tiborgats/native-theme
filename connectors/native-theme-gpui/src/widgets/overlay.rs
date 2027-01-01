@@ -34,7 +34,7 @@ use native_theme::{
 use centred::{Centred, Centring};
 
 use super::button::{BUTTON_ICON_SIZE, GROUP, bands_inside, icon_button_height, roomless};
-use super::frame::{Fade, Motion, round_half_toward_zero};
+use super::frame::{Fade, Motion, cover, round_half_toward_zero};
 use super::named_icon::{ByName, Named, icon_size, named_icon, on_a_button};
 use super::{
     Button, ButtonIcon, ButtonLook, LabelFont, PartFrame, ThemeSource, keys, scroll_area, shadows,
@@ -1547,7 +1547,8 @@ impl DialogLayer {
         let size = match look.way {
             Way::Grow(from) => Some((1.0 + (from - 1.0) * (1.0 - share)).max(0.0)),
             _ => None,
-        };
+        }
+        .filter(|size| *size != 1.0);
 
         let rules = DialogRules::of(cx);
         let panel = Panel {
@@ -1559,7 +1560,7 @@ impl DialogLayer {
             row: row.map(|row| (row, role_acts)),
             body: &open.body,
             most,
-            size: size.filter(|size| *size != 1.0),
+            size,
             rules,
         }
         .drawn(window, cx)?;
@@ -1587,7 +1588,11 @@ impl DialogLayer {
             .flex_none()
             .relative()
             .top(rise)
-            .occlude()
+            // The pointer is over the panel where it is seen.
+            .map(|panel| match size {
+                Some(size) => panel.child(cover(size)),
+                None => panel.occlude(),
+            })
             .opacity(opacity)
             .child(panel)
             // It takes no input while it leaves.

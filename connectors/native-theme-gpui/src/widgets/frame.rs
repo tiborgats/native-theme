@@ -37,6 +37,7 @@ use mesh::{DeviceBox, MeshLayer};
 use motion::mix;
 pub(crate) use motion::{Fade, Motion};
 pub(crate) use passes::Passes;
+pub(super) use sized::cover;
 
 use crate::{Mapped, StrokeSides, Unmapped, fill_of};
 

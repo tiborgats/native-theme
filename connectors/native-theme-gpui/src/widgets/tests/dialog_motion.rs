@@ -105,6 +105,36 @@ fn a_dialog_grows_from_its_stated_scale(cx: &mut TestAppContext) {
     assert_eq!(asked, 0, "nothing moves any more");
 }
 
+/// The pointer is over the panel where it is painted: beside the smaller one
+/// a press is one outside the dialog and closes it, and on the edge of one
+/// past its full size it is one in the dialog, which stays. Were the pointer
+/// over the box it is laid on, each would be the other.
+#[gpui::test]
+fn a_growing_dialog_is_pressed_where_it_is_seen(cx: &mut TestAppContext) {
+    let r = theme(gnome());
+    for (moment, off, stays) in [(50, 0.5, false), (50, 1.5, true), (180, 0.5, true)] {
+        let mut app = cx.clone();
+        let (mut cx, _) = themed(&mut app, &r);
+        let cx = &mut cx;
+        open(cx, |dialog| sample(dialog, 40.));
+        later(cx, moment);
+        let laid = bounds(cx, "native-dialog-0");
+        let size = 1. - 0.2 * (1. - sprung(505., 28., moment as f32 / 1000.));
+        // From the box's left edge to the painted one's, negative past it.
+        let inset = f32::from(laid.size.width) * (1. - size) / 2.;
+        assert!(inset.abs() > 1.5, "precondition: {inset} at {moment} ms");
+        let at = point(laid.left() + px(inset * off), laid.center().y);
+        cx.simulate_click(at, Modifiers::default());
+        cx.run_until_parked();
+        settle(cx);
+        assert_eq!(
+            cx.debug_bounds("native-dialog-0").is_some(),
+            stays,
+            "{moment} ms, {off} of {inset} into the box"
+        );
+    }
+}
+
 /// It leaves as it came: half way of 100 linear ms at 0.9 of its size and
 /// half its opacity. Without the exit's scale it would fade at its full size.
 #[gpui::test]
