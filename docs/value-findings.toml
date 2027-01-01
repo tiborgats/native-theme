@@ -89354,3 +89354,193 @@ scheme = "dark"
 at = "scrollbar.track(NONE).corners"
 value = 6.0
 source = "ScrollBar_themeresources.xaml at microsoft-ui-xaml 2.7.2: ScrollBarCornerRadius 3 twice, by ScrollBarCornerRadiusDoubleValueConverter2x"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "checkbox.indicator(CHECKED).fill"
+context = { contrast = "increased" }
+value = [{ kind = "solid", color = "#0157ae" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#0162c5" }, { offset = 1.0, color = "#004b96" }] }]
+source = "run 51667813609 (macos-15) controls-contrast, controls/normal-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "checkbox.indicator(CHECKED|PRESSED).fill"
+context = { contrast = "increased" }
+value = [{ kind = "solid", color = "#013568" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#013b76" }, { offset = 1.0, color = "#002e5a" }] }]
+source = "run 51667813609 (macos-15) controls-contrast, controls/highlighted-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "checkbox.indicator(INDETERMINATE).fill"
+context = { contrast = "increased" }
+value = [{ kind = "solid", color = "#0157ae" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#0162c5" }, { offset = 1.0, color = "#004b96" }] }]
+source = "run 51667813609 (macos-15) controls-contrast, controls/normal-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "checkbox.indicator(INDETERMINATE|PRESSED).fill"
+context = { contrast = "increased" }
+value = [{ kind = "solid", color = "#013568" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#013b76" }, { offset = 1.0, color = "#002e5a" }] }]
+source = "run 51667813609 (macos-15) controls-contrast, controls/highlighted-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "radio.indicator(CHECKED).fill"
+context = { contrast = "increased" }
+value = [{ kind = "solid", color = "#0157ae" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#0162c5" }, { offset = 1.0, color = "#004b96" }] }]
+source = "run 51667813609 (macos-15) controls-contrast, controls/normal-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "radio.indicator(CHECKED|PRESSED).fill"
+context = { contrast = "increased" }
+value = [{ kind = "solid", color = "#013568" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#013b76" }, { offset = 1.0, color = "#002e5a" }] }]
+source = "run 51667813609 (macos-15) controls-contrast, controls/highlighted-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.track(CHECKED).fill"
+context = { contrast = "increased" }
+value = [{ kind = "solid", color = "#0056ac" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#004a95" }, { offset = 1.0, color = "#0061c2" }] }]
+source = "run 51667813609 (macos-15) controls-contrast, controls/normal-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.track(CHECKED|PRESSED).fill"
+context = { contrast = "increased" }
+value = [{ kind = "solid", color = "#003467" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#002d59" }, { offset = 1.0, color = "#003a74" }] }]
+source = "run 51667813609 (macos-15) controls-contrast, controls/clicked-switch_on-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "checkbox.indicator(CHECKED).fill"
+context = { contrast = "increased" }
+value = [{ kind = "solid", color = "#1175dc" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#127deb" }, { offset = 1.0, color = "#106ccd" }] }]
+source = "run 51667813609 (macos-15) controls-contrast, controls/normal-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "checkbox.indicator(CHECKED|PRESSED).fill"
+context = { contrast = "increased" }
+value = [{ kind = "solid", color = "#1d88ef" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#218ef8" }, { offset = 1.0, color = "#1981e6" }] }]
+source = "run 51667813609 (macos-15) controls-contrast, controls/highlighted-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "checkbox.indicator(INDETERMINATE).fill"
+context = { contrast = "increased" }
+value = [{ kind = "solid", color = "#1175dc" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#127deb" }, { offset = 1.0, color = "#106ccd" }] }]
+source = "run 51667813609 (macos-15) controls-contrast, controls/normal-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "checkbox.indicator(INDETERMINATE|PRESSED).fill"
+context = { contrast = "increased" }
+value = [{ kind = "solid", color = "#1d88ef" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#218ef8" }, { offset = 1.0, color = "#1981e6" }] }]
+source = "run 51667813609 (macos-15) controls-contrast, controls/highlighted-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "radio.indicator(CHECKED).fill"
+context = { contrast = "increased" }
+value = [{ kind = "solid", color = "#1175dc" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#127deb" }, { offset = 1.0, color = "#106ccd" }] }]
+source = "run 51667813609 (macos-15) controls-contrast, controls/normal-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "radio.indicator(CHECKED|PRESSED).fill"
+context = { contrast = "increased" }
+value = [{ kind = "solid", color = "#1d88ef" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#218ef8" }, { offset = 1.0, color = "#1981e6" }] }]
+source = "run 51667813609 (macos-15) controls-contrast, controls/highlighted-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.track(CHECKED).fill"
+context = { contrast = "increased" }
+value = [{ kind = "solid", color = "#1174db" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#106ccb" }, { offset = 1.0, color = "#127cea" }] }]
+source = "run 51667813609 (macos-15) controls-contrast, controls/normal-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.track(CHECKED|PRESSED).fill"
+context = { contrast = "increased" }
+value = [{ kind = "solid", color = "#1d87ee" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#1a81e5" }, { offset = 1.0, color = "#1f8df7" }] }]
+source = "run 51667813609 (macos-15) controls-contrast, controls/clicked-switch_on-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.arrow_area(NONE).fill"
+context = { contrast = "increased" }
+value = [{ kind = "solid", color = "#1175dc" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#127deb" }, { offset = 1.0, color = "#106ccd" }] }]
+source = "run 51667813609 (macos-15) controls-contrast, controls/normal-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "slider.active_track(NONE).fill"
+context = { contrast = "increased" }
+value = "#127be7"
+source = "run 51667813609 (macos-15) controls-contrast, controls/normal-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "progress_bar.fill(NONE).fill"
+context = { contrast = "increased" }
+value = "#127be7"
+source = "run 51667813609 (macos-15) controls-contrast, controls_more/normal-layer.png, read 2027-01-01: Increase Contrast on, the default accent"

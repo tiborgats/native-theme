@@ -5338,6 +5338,78 @@ fn increase_contrast_keeps_the_disabled_lines_as_read() {
     }
 }
 
+/// Under Increase Contrast macOS 15 paints its box, its circle and its switch
+/// in gradients of the darker accent too, within 3 of 255 of the rows read,
+/// and in dark a slider's and a bar's filled part in one colour (run
+/// 51667813609 controls-contrast). An accent of the application's own stays
+/// flat. Without the fits each part would be the accent, #0040dd / #1774da.
+#[test]
+fn increase_contrast_paints_macos_15_s_accented_parts_as_read() {
+    let preset = Preset::MacosMonterey;
+    let (checked, pressed) = (WidgetState::CHECKED, WidgetState::PRESSED);
+    let (square, slot) = ((14.0, [3.5, 11.5]), (22.0, [3.5, 18.5]));
+    for (scheme, check, check_pressed, switch, switch_pressed) in [
+        (
+            Scheme::Light,
+            [0x015c_b9ff, 0x0050_a0ff],
+            [0x0137_6fff, 0x0030_60ff],
+            [0x004f_9dff, 0x005d_baff],
+            [0x0030_5eff, 0x0038_70ff],
+        ),
+        (
+            Scheme::Dark,
+            [0x1279_e3ff, 0x116f_d3ff],
+            [0x208b_f3ff, 0x1b84_eaff],
+            [0x106f_d0ff, 0x1279_e4ff],
+            [0x1c84_e8ff, 0x1f8b_f4ff],
+        ),
+    ] {
+        let theme = Theme::preset(preset).resolve(&increased(scheme));
+        let track = |state: WidgetState| theme.switch.track(state).fill;
+        for (part, paint, (height, rows), reads) in [
+            ("box", theme.checkbox.indicator(checked).fill, square, check),
+            ("circle", theme.radio.indicator(checked).fill, square, check),
+            (
+                "box, pressed",
+                theme.checkbox.indicator(checked | pressed).fill,
+                square,
+                check_pressed,
+            ),
+            ("switch", track(checked), slot, switch),
+            (
+                "switch, pressed",
+                track(checked | pressed),
+                slot,
+                switch_pressed,
+            ),
+        ] {
+            for (y, want) in rows.into_iter().zip(reads) {
+                let got = color_at(&paint, y / height);
+                assert!(
+                    within(got, want, 3),
+                    "{scheme:?} {part} at {y}: {got:?} against {want:08x}"
+                );
+            }
+        }
+        let filled = [
+            theme.slider.active_track(WidgetState::NONE).fill,
+            theme.progress_bar.fill(WidgetState::NONE).fill,
+        ]
+        .map(|paint| solid(&paint));
+        let want = match scheme {
+            Scheme::Light => hex(0x0040dd),
+            Scheme::Dark => hex(0x127be7),
+        };
+        assert_eq!(filled, [Some(want); 2], "{scheme:?}");
+        let own = hex(0x20a0a0);
+        let theme = Theme::preset(preset)
+            .with_accent(own)
+            .resolve(&increased(scheme));
+        let flat = solid(&theme.checkbox.indicator(checked).fill);
+        assert_eq!(flat, Some(own), "{scheme:?}");
+    }
+}
+
 /// Under Increase Contrast the switch and the slider are filled as they were
 /// read, the knob of macOS 26 and 27 in dark over its track (MAC-60.26,
 /// MAC-60.28). Before, both had the normal level's grooves, a quarter as
