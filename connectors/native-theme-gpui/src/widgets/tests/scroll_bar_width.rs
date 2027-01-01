@@ -29,8 +29,7 @@ fn area(cx: &mut TestAppContext, edit: impl FnOnce(&mut ResolvedTheme)) -> &mut 
 /// A window under kde-breeze, `edit` applied, drawing a scroll area `SIDE`
 /// square over a content four times as high, and as wide where it scrolls
 /// across, which scrolls by `handle` along `axis` and shows its bars by
-/// `mode`. With less motion, so
-/// a width is there at once.
+/// `mode`. With less motion, so a width is there at once.
 fn area_along<'a>(
     cx: &'a mut TestAppContext,
     edit: impl FnOnce(&mut ResolvedTheme),
@@ -182,6 +181,25 @@ fn a_widened_bar_keeps_its_lower_end_to_itself(cx: &mut TestAppContext) {
     let scrolled = handle.offset();
     assert_eq!(scrolled.x, px(0.), "not across");
     assert!(scrolled.y < px(0.), "down: {scrolled:?}");
+}
+
+/// A bar that shows while it scrolls keeps its width at rest until then:
+/// the pointer, gone from its edge to where only a wide one reaches, is off
+/// the bar when it shows. Widened unseen, the bar kept the pointer and
+/// showed wide.
+#[gpui::test]
+fn a_bar_that_does_not_show_does_not_widen(cx: &mut TestAppContext) {
+    let handle = ScrollHandle::new();
+    let (down, scrolling) = (ScrollbarAxis::Vertical, ScrollbarMode::Scrolling);
+    let cx = area_along(cx, widening, &handle, down, scrolling);
+    for x in [SIDE - 3., SIDE - 20.] {
+        cx.simulate_mouse_move(point(px(x), px(100.)), None, Modifiers::default());
+        settle(cx);
+        assert!(cx.debug_bounds(TRACK).is_none(), "precondition: hidden");
+    }
+    handle.set_offset(point(px(0.), px(-20.)));
+    redraw(cx);
+    assert_eq!(widths(cx, "scrolled"), [11., 3.]);
 }
 
 /// kde-breeze states one width for every state: its bar keeps both with the

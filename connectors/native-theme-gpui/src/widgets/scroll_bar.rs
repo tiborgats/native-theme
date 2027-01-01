@@ -677,18 +677,6 @@ impl Element for Bar {
             handle.end_drag();
         }
         let now = Instant::now();
-        let mut asked = source.look(|r| self.across(r, bar))?;
-        if cx.reduce_motion() {
-            asked = asked.map(Width::at_once);
-        }
-        let ([groove, thumb], [grooves, thumbs]) = (asked, &mut bar.across);
-        let (groove, groove_moves) = grooves.sample(groove, now);
-        let (thumb, thumb_moves) = thumbs.sample(thumb, now);
-        (metrics.groove, metrics.thumb) = (groove, thumb);
-        if groove_moves || thumb_moves {
-            window.request_animation_frame();
-        }
-        let region = self.region(bounds, metrics.groove, rtl);
         let scrolled = px(-f32::from(at(handle.offset(), axis)));
         if bar.last.is_some_and(|last| last != scrolled) {
             bar.scrolled_at = Some(now);
@@ -718,6 +706,30 @@ impl Element for Bar {
         if fading {
             window.request_animation_frame();
         }
+        // One that does not show keeps its width at rest, and the content
+        // under its wide one the pointer.
+        let hidden = !visible && opacity <= 0.;
+        let pointer = if hidden {
+            Memory {
+                on_bar: false,
+                on_thumb: false,
+                ..bar
+            }
+        } else {
+            bar
+        };
+        let mut asked = source.look(|r| self.across(r, pointer))?;
+        if hidden || cx.reduce_motion() {
+            asked = asked.map(Width::at_once);
+        }
+        let ([groove, thumb], [grooves, thumbs]) = (asked, &mut bar.across);
+        let (groove, groove_moves) = grooves.sample(groove, now);
+        let (thumb, thumb_moves) = thumbs.sample(thumb, now);
+        (metrics.groove, metrics.thumb) = (groove, thumb);
+        if groove_moves || thumb_moves {
+            window.request_animation_frame();
+        }
+        let region = self.region(bounds, metrics.groove, rtl);
         if recent
             && !held
             && !bar.timer
