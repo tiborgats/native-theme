@@ -39212,6 +39212,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "dialog.panel.fill"
+context = { reduced_transparency = true }
 value = "#eaeaea"
 source = "macos.md E9; measured/macos-rows.md MAC-26.1 (the alert, Reduce Transparency on)"
 
@@ -39221,6 +39222,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "dialog.panel.fill"
+context = { reduced_transparency = true }
 value = "#2c2c2c"
 source = "macos.md E9; measured/macos-rows.md MAC-26.1 (the alert, Reduce Transparency on)"
 
@@ -39230,6 +39232,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "dialog.panel.fill"
+context = { reduced_transparency = true }
 value = "#f2f2f2"
 source = "macos.md E9; measured/macos-rows.md MAC-26.1 (the alert, Reduce Transparency on)"
 
@@ -39239,6 +39242,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "dialog.panel.fill"
+context = { reduced_transparency = true }
 value = "#141414"
 source = "macos.md E9; measured/macos-rows.md MAC-26.1 (the alert, Reduce Transparency on)"
 
@@ -39248,6 +39252,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "popover.panel.fill"
+context = { reduced_transparency = true }
 value = "#f6f6f6"
 source = "macos.md E9; measured/macos-rows.md MAC-26.1 (Reduce Transparency on)"
 
@@ -39257,6 +39262,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "popover.panel.fill"
+context = { reduced_transparency = true }
 value = "#373737"
 source = "macos.md E9; measured/macos-rows.md MAC-26.1 (Reduce Transparency on)"
 
@@ -39266,6 +39272,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "popover.panel.fill"
+context = { reduced_transparency = true }
 value = "#f2f2f2"
 source = "macos.md E9; measured/macos-rows.md MAC-26.1 (Reduce Transparency on)"
 
@@ -39275,6 +39282,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "popover.panel.fill"
+context = { reduced_transparency = true }
 value = "#141414"
 source = "macos.md E9; measured/macos-rows.md MAC-26.1 (Reduce Transparency on)"
 
@@ -39392,6 +39400,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "menu.panel(NONE).fill"
+context = { reduced_transparency = true }
 value = "#ececec"
 source = "macos.md E8; measured/macos-rows.md MAC-23.5 (Reduce Transparency on)"
 
@@ -39401,6 +39410,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "menu.panel(NONE).fill"
+context = { reduced_transparency = true }
 value = "#323232"
 source = "macos.md E8; measured/macos-rows.md MAC-23.5 (Reduce Transparency on)"
 
@@ -39410,6 +39420,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "menu.panel(NONE).fill"
+context = { reduced_transparency = true }
 value = "#f2f2f2"
 source = "macos.md E8; measured/macos-rows.md MAC-23.5 (Reduce Transparency on)"
 
@@ -39419,6 +39430,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "menu.panel(NONE).fill"
+context = { reduced_transparency = true }
 value = "#141414"
 source = "macos.md E8; measured/macos-rows.md MAC-23.5 (Reduce Transparency on)"
 
@@ -40148,6 +40160,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "combo_box.list(NONE).fill"
+context = { reduced_transparency = true }
 value = "#ececec"
 source = "measured/macos-rows.md MENUS-5.1: a pop-up's list is a menu"
 
@@ -40157,6 +40170,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "combo_box.list(NONE).fill"
+context = { reduced_transparency = true }
 value = "#323232"
 source = "measured/macos-rows.md MENUS-5.1: a pop-up's list is a menu"
 
@@ -40166,6 +40180,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "combo_box.list(NONE).fill"
+context = { reduced_transparency = true }
 value = "#f2f2f2"
 source = "measured/macos-rows.md MENUS-5.1: a pop-up's list is a menu"
 
@@ -40175,6 +40190,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "combo_box.list(NONE).fill"
+context = { reduced_transparency = true }
 value = "#141414"
 source = "measured/macos-rows.md MENUS-5.1: a pop-up's list is a menu"
 
@@ -47689,6 +47705,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "dialog.panel.stroke"
+context = { reduced_transparency = true }
 value = "none"
 source = "fits.md S9, S15: the one line lies outside the panel, the first layer of its shadow"
 
@@ -47806,6 +47823,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "popover.panel.stroke"
+context = { reduced_transparency = true }
 value = "none"
 source = "fits.md S13, S19: the one line lies outside the panel, the first layer of its shadow"
 
@@ -49235,6 +49253,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "menu.panel(NONE).stroke.color"
+context = { reduced_transparency = true }
 value = "#fcfcfc"
 source = "measured/macos-rows.md MAC-58.14; the outer of its two lines inside the edge, every side alike, Reduce Transparency on, as the fill is stated (the lower edge in the same captures, os-probe run 52053201519)"
 
@@ -49244,6 +49263,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "menu.panel(NONE).stroke.color"
+context = { reduced_transparency = true }
 value = "#545454"
 source = "measured/macos-rows.md MAC-58.14; the outer of its two lines inside the edge, every side alike, Reduce Transparency on, as the fill is stated (the lower edge in the same captures, os-probe run 52053201519)"
 
@@ -49253,6 +49273,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "dialog.panel.stroke.color"
+context = { reduced_transparency = true }
 value = "#fcfcfc"
 source = "measured/macos-rows.md MAC-58.5; the outer of its two lines inside the edge, every side alike, Reduce Transparency on, as the fill is stated (the lower edge in the same captures, os-probe run 52053201519)"
 
@@ -49262,6 +49283,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "dialog.panel.stroke.color"
+context = { reduced_transparency = true }
 value = "#555555"
 source = "measured/macos-rows.md MAC-58.5; the outer of its two lines inside the edge, every side alike, Reduce Transparency on, as the fill is stated (the lower edge in the same captures, os-probe run 52053201519)"
 
@@ -49271,6 +49293,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "popover.panel.stroke.color"
+context = { reduced_transparency = true }
 value = "#fcfcfc"
 source = "measured/macos-rows.md MAC-58.5; the outer of its two lines inside the edge, every side alike, Reduce Transparency on, as the fill is stated (the lower edge in the same captures, os-probe run 52053201519)"
 
@@ -49280,6 +49303,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "popover.panel.stroke.color"
+context = { reduced_transparency = true }
 value = "#545454"
 source = "measured/macos-rows.md MAC-58.5; the outer of its two lines inside the edge, every side alike, Reduce Transparency on, as the fill is stated (the lower edge in the same captures, os-probe run 52053201519)"
 
@@ -50415,6 +50439,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "menu.panel(NONE).fill"
+context = { reduced_transparency = true }
 value = "#fffffffa"
 source = "measured/macos-rows.md MAC-58.14: Reduce Transparency on"
 
@@ -50424,6 +50449,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "menu.panel(NONE).fill"
+context = { reduced_transparency = true }
 value = "#141414"
 source = "measured/macos-rows.md MAC-58.14: Reduce Transparency on"
 
@@ -50433,6 +50459,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "menu.panel(NONE).stroke"
+context = { reduced_transparency = true }
 value = "none"
 source = "measured/macos-rows.md MAC-59.4: Reduce Transparency on, as the fill is stated: #ffffff at the top and the bottom alone, 5 of 255 from the fill, taken as none"
 
@@ -50442,6 +50469,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "menu.panel(NONE).stroke.top.paint"
+context = { reduced_transparency = true }
 value = "#515151"
 source = "measured/macos-rows.md MAC-59.4, MAC-58.14: Reduce Transparency on, as the fill is stated"
 
@@ -50451,6 +50479,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "menu.panel(NONE).stroke.bottom.paint"
+context = { reduced_transparency = true }
 value = "#515151"
 source = "measured/macos-rows.md MAC-59.4, MAC-58.14: Reduce Transparency on, as the fill is stated"
 
@@ -50460,6 +50489,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "menu.panel(NONE).stroke.right.paint"
+context = { reduced_transparency = true }
 value = "#2b2b2b"
 source = "measured/macos-rows.md MAC-59.4, MAC-58.14: Reduce Transparency on, as the fill is stated"
 
@@ -50469,6 +50499,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "menu.panel(NONE).stroke.left.paint"
+context = { reduced_transparency = true }
 value = "#2b2b2b"
 source = "measured/macos-rows.md MAC-59.4, MAC-58.14: Reduce Transparency on, as the fill is stated"
 
@@ -50478,6 +50509,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "dialog.panel.fill"
+context = { reduced_transparency = true }
 value = "#fffffffa"
 source = "measured/macos-rows.md MAC-58.5: Reduce Transparency on"
 
@@ -50487,6 +50519,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "dialog.panel.fill"
+context = { reduced_transparency = true }
 value = "#141414"
 source = "measured/macos-rows.md MAC-58.5: Reduce Transparency on"
 
@@ -50496,6 +50529,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "dialog.panel.stroke"
+context = { reduced_transparency = true }
 value = "none"
 source = "measured/macos-rows.md MAC-59.4: Reduce Transparency on, as the fill is stated: #ffffff at the top and the bottom alone, 5 of 255 from the fill, taken as none"
 
@@ -50505,6 +50539,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "dialog.panel.stroke.top.paint"
+context = { reduced_transparency = true }
 value = "#515151"
 source = "measured/macos-rows.md MAC-59.4, MAC-58.5: Reduce Transparency on, as the fill is stated"
 
@@ -50514,6 +50549,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "dialog.panel.stroke.bottom.paint"
+context = { reduced_transparency = true }
 value = "#515151"
 source = "measured/macos-rows.md MAC-59.4, MAC-58.5: Reduce Transparency on, as the fill is stated"
 
@@ -50523,6 +50559,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "dialog.panel.stroke.right.paint"
+context = { reduced_transparency = true }
 value = "#2b2b2b"
 source = "measured/macos-rows.md MAC-59.4, MAC-58.5: Reduce Transparency on, as the fill is stated"
 
@@ -50532,6 +50569,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "dialog.panel.stroke.left.paint"
+context = { reduced_transparency = true }
 value = "#2b2b2b"
 source = "measured/macos-rows.md MAC-59.4, MAC-58.5: Reduce Transparency on, as the fill is stated"
 
@@ -50541,6 +50579,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "popover.panel.fill"
+context = { reduced_transparency = true }
 value = "#fffffffa"
 source = "measured/macos-rows.md MAC-58.5: Reduce Transparency on"
 
@@ -50550,6 +50589,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "popover.panel.fill"
+context = { reduced_transparency = true }
 value = "#141414"
 source = "measured/macos-rows.md MAC-58.5: Reduce Transparency on"
 
@@ -50559,6 +50599,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "popover.panel.stroke"
+context = { reduced_transparency = true }
 value = "none"
 source = "measured/macos-rows.md MAC-59.4: Reduce Transparency on, as the fill is stated: #ffffff at the top and the bottom alone, 5 of 255 from the fill, taken as none"
 
@@ -50568,6 +50609,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "popover.panel.stroke.top.paint"
+context = { reduced_transparency = true }
 value = "#4f4f4f"
 source = "measured/macos-rows.md MAC-59.4, MAC-58.5: Reduce Transparency on, as the fill is stated"
 
@@ -50577,6 +50619,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "popover.panel.stroke.bottom.paint"
+context = { reduced_transparency = true }
 value = "#4f4f4f"
 source = "measured/macos-rows.md MAC-59.4, MAC-58.5: Reduce Transparency on, as the fill is stated"
 
@@ -50586,6 +50629,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "popover.panel.stroke.right.paint"
+context = { reduced_transparency = true }
 value = "#2b2b2b"
 source = "measured/macos-rows.md MAC-59.4, MAC-58.5: Reduce Transparency on, as the fill is stated"
 
@@ -50595,6 +50639,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "popover.panel.stroke.left.paint"
+context = { reduced_transparency = true }
 value = "#2b2b2b"
 source = "measured/macos-rows.md MAC-59.4, MAC-58.5: Reduce Transparency on, as the fill is stated"
 
@@ -50604,6 +50649,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "combo_box.list(NONE).fill"
+context = { reduced_transparency = true }
 value = "#fffffffa"
 source = "measured/macos-rows.md MAC-58.14: Reduce Transparency on, the menu that opens"
 
@@ -50613,6 +50659,7 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "combo_box.list(NONE).fill"
+context = { reduced_transparency = true }
 value = "#141414"
 source = "measured/macos-rows.md MAC-58.14: Reduce Transparency on, the menu that opens"
 
@@ -62048,3 +62095,749 @@ reason = "a menu item's symbol is not drawn on 27 (MAC-58.21): whether by a rule
 [[not_taken]]
 row = "macOS 113"
 reason = "the arrows of 27's pop-up button and stepper are lighter and softer than 26's (MAC-58.49): a box of ink, not an outline; macos-golden-gate keeps the lines fitted to 26's"
+
+# ---------------------------------------------------------------------------
+# macOS: the panels' translucent look, the contrast level, the settings (0.8.4, unit M3)
+# ---------------------------------------------------------------------------
+
+[[entry]]
+row = "macOS E8"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "menu.panel(NONE).fill"
+value = "#d8d8d8c6"
+source = "measured/macos-rows.md MENUS-1.1, MAC-23.5: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E8"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "menu.panel(NONE).fill"
+value = "#292929ba"
+source = "measured/macos-rows.md MENUS-1.1, MAC-23.5: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E11"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.list(NONE).fill"
+value = "#d8d8d8c6"
+source = "measured/macos-rows.md MENUS-1.1, MAC-23.5: Reduce Transparency off, the menu that opens"
+
+[[entry]]
+row = "macOS E11"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.list(NONE).fill"
+value = "#292929ba"
+source = "measured/macos-rows.md MENUS-1.1, MAC-23.5: Reduce Transparency off, the menu that opens"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "popover.panel.fill"
+value = "#d7d7d7a7"
+source = "measured/macos-rows.md MAC-18.4: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "popover.panel.fill"
+value = "#2b2b2ba2"
+source = "measured/macos-rows.md MAC-18.4: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.panel.fill"
+value = "#d7d7d7a7"
+source = "measured/macos-rows.md F2D-4.1: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.panel.fill"
+value = "#2b2b2ba2"
+source = "measured/macos-rows.md F2D-4.1: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E15"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "window.title_bar(normal).fill"
+value = "#ececec"
+source = "measured/macos-rows.md F2W-4.1: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E15"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "window.title_bar(normal).fill"
+value = "#343434"
+source = "measured/macos-rows.md F2W-4.1: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E8"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "menu.panel(NONE).fill"
+value = "#f8f8f8b3"
+source = "measured/macos-rows.md MENUS-1.1, MAC-23.5: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E8"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "menu.panel(NONE).fill"
+value = "#262626c4"
+source = "measured/macos-rows.md MENUS-1.1, MAC-23.5: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E11"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.list(NONE).fill"
+value = "#f8f8f8b3"
+source = "measured/macos-rows.md MENUS-1.1, MAC-23.5: Reduce Transparency off, the menu that opens"
+
+[[entry]]
+row = "macOS E11"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.list(NONE).fill"
+value = "#262626c4"
+source = "measured/macos-rows.md MENUS-1.1, MAC-23.5: Reduce Transparency off, the menu that opens"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "popover.panel.fill"
+value = "#f9f9f9b4"
+source = "measured/macos-rows.md MAC-18.9, MAC-58.3: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "popover.panel.fill"
+value = "#1f1f1fbb"
+source = "measured/macos-rows.md MAC-18.9, MAC-58.3: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.panel.fill"
+value = "#f7f7f7b9"
+source = "measured/macos-rows.md F2D-4.3, MAC-58.1: the most frequent value: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.panel.fill"
+value = "#161616b1"
+source = "measured/macos-rows.md F2D-4.3, MAC-58.1: the most frequent value: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E15"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "window.title_bar(normal).fill"
+value = "#ffffff"
+source = "measured/macos-rows.md F2W-4.3, MAC-58.25: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E15"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "window.title_bar(normal).fill"
+value = "#1b1b1b"
+source = "measured/macos-rows.md F2W-4.3, MAC-58.25: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E8"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "menu.panel(NONE).fill"
+value = "#fbfbfb87"
+source = "measured/macos-rows.md MAC-58.12: the narrower of the two menus read: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E8"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "menu.panel(NONE).fill"
+value = "#48484872"
+source = "measured/macos-rows.md MAC-58.12: the narrower of the two menus read: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E11"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.list(NONE).fill"
+value = "#fbfbfb87"
+source = "measured/macos-rows.md MAC-58.12: the narrower of the two menus read: Reduce Transparency off, the menu that opens"
+
+[[entry]]
+row = "macOS E11"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.list(NONE).fill"
+value = "#48484872"
+source = "measured/macos-rows.md MAC-58.12: the narrower of the two menus read: Reduce Transparency off, the menu that opens"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "popover.panel.fill"
+value = "#fdfdfd87"
+source = "measured/macos-rows.md MAC-58.3: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "popover.panel.fill"
+value = "#313131a6"
+source = "measured/macos-rows.md MAC-58.3: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "dialog.panel.fill"
+value = "#fdfdfd89"
+source = "measured/macos-rows.md MAC-58.1: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "dialog.panel.fill"
+value = "#313131a6"
+source = "measured/macos-rows.md MAC-58.1: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E15"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "window.title_bar(normal).fill"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-58.25: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E15"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "window.title_bar(normal).fill"
+value = "#232323"
+source = "measured/macos-rows.md MAC-58.25: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E15"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "window.title_bar(normal).fill"
+context = { window_active = false }
+value = "#e4e4e4"
+source = "measured/macos-rows.md F2W-4.1: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E15"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "window.title_bar(normal).fill"
+context = { window_active = false }
+value = "#242424"
+source = "measured/macos-rows.md F2W-4.1: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E8"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "menu.panel(NONE).stroke.color"
+value = "#dcdcdccc"
+source = "measured/macos-rows.md MENUS-1.2, RUNA-1.2: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the rest"
+
+[[entry]]
+row = "macOS E8"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "menu.panel(NONE).stroke.color"
+value = "#606060c8"
+source = "measured/macos-rows.md MENUS-1.2, RUNA-1.2: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the rest"
+
+[[entry]]
+row = "macOS E25"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "popover.panel.stroke.top.paint"
+value = "#dcdcdcb0"
+source = "measured/macos-rows.md RUNA-1.11: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E25"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "popover.panel.stroke.left.paint"
+value = "#dfdfdfaf"
+source = "measured/macos-rows.md RUNA-1.11: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E25"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "popover.panel.stroke.bottom.paint"
+value = "#dfdfdfaf"
+source = "measured/macos-rows.md RUNA-1.11: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the sides, as the window's with Reduce Transparency on (MAC-59.1, MAC-59.3)"
+
+[[entry]]
+row = "macOS E25"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "popover.panel.stroke.top.paint"
+value = "#676767b5"
+source = "measured/macos-rows.md RUNA-1.11: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E25"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "popover.panel.stroke.left.paint"
+value = "#676767b4"
+source = "measured/macos-rows.md RUNA-1.11: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E25"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "popover.panel.stroke.bottom.paint"
+value = "#676767b4"
+source = "measured/macos-rows.md RUNA-1.11: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the sides, as the window's with Reduce Transparency on (MAC-59.1, MAC-59.3)"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.panel.stroke.top.paint"
+value = "#e9e9e9c4"
+source = "measured/macos-rows.md RUNA-1.10: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.panel.stroke.left.paint"
+value = "#e0e0e0af"
+source = "measured/macos-rows.md RUNA-1.10: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.panel.stroke.bottom.paint"
+value = "#e0e0e0af"
+source = "measured/macos-rows.md RUNA-1.10: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the sides, as the window's with Reduce Transparency on (MAC-59.1, MAC-59.3)"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.panel.stroke.top.paint"
+value = "#7b7b7bbd"
+source = "measured/macos-rows.md RUNA-1.10: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.panel.stroke.left.paint"
+value = "#676767b5"
+source = "measured/macos-rows.md RUNA-1.10: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.panel.stroke.bottom.paint"
+value = "#676767b5"
+source = "measured/macos-rows.md RUNA-1.10: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the sides, as the window's with Reduce Transparency on (MAC-59.1, MAC-59.3)"
+
+[[entry]]
+row = "macOS E8"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "menu.panel(NONE).stroke.color"
+value = "#ffffffd7"
+source = "measured/macos-rows.md MENUS-1.2, MAC-58.13: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the rest"
+
+[[entry]]
+row = "macOS E8"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "menu.panel(NONE).stroke.top.paint"
+value = "#757575cb"
+source = "measured/macos-rows.md MENUS-1.2, MAC-58.13: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E8"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "menu.panel(NONE).stroke.left.paint"
+value = "#767676c9"
+source = "measured/macos-rows.md MENUS-1.2, MAC-58.13: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E8"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "menu.panel(NONE).stroke.bottom.paint"
+value = "#767676c9"
+source = "measured/macos-rows.md MENUS-1.2, MAC-58.13: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the sides, as the window's with Reduce Transparency on (MAC-59.1, MAC-59.3)"
+
+[[entry]]
+row = "macOS E25"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "popover.panel.stroke.color"
+value = "#ffffffd6"
+source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the rest"
+
+[[entry]]
+row = "macOS E25"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "popover.panel.stroke.color"
+value = "#717171bf"
+source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the rest"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.panel.stroke.top.paint"
+value = "#ffffffdd"
+source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.panel.stroke.left.paint"
+value = "#fefefede"
+source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.panel.stroke.bottom.paint"
+value = "#fefefede"
+source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the sides, as the window's with Reduce Transparency on (MAC-59.1, MAC-59.3)"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.panel.stroke.top.paint"
+value = "#717171b6"
+source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.panel.stroke.left.paint"
+value = "#707070b9"
+source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.panel.stroke.bottom.paint"
+value = "#707070b9"
+source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the sides, as the window's with Reduce Transparency on (MAC-59.1, MAC-59.3)"
+
+[[entry]]
+row = "macOS E8"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "menu.panel(NONE).stroke.top.paint"
+value = "#ffffffab"
+source = "measured/macos-rows.md MAC-58.13: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E8"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "menu.panel(NONE).stroke.left.paint"
+value = "#f3f3f395"
+source = "measured/macos-rows.md MAC-58.13: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E8"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "menu.panel(NONE).stroke.bottom.paint"
+value = "#ffffffab"
+source = "measured/macos-rows.md MAC-58.13: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the top, as with Reduce Transparency on (MAC-59.4)"
+
+[[entry]]
+row = "macOS E8"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "menu.panel(NONE).stroke.top.paint"
+value = "#a2a2a28f"
+source = "measured/macos-rows.md MAC-58.13: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E8"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "menu.panel(NONE).stroke.left.paint"
+value = "#67676783"
+source = "measured/macos-rows.md MAC-58.13: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E8"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "menu.panel(NONE).stroke.bottom.paint"
+value = "#a2a2a28f"
+source = "measured/macos-rows.md MAC-58.13: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the top, as with Reduce Transparency on (MAC-59.4)"
+
+[[entry]]
+row = "macOS E25"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "popover.panel.stroke.top.paint"
+value = "#ffffffaa"
+source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E25"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "popover.panel.stroke.left.paint"
+value = "#f6f6f695"
+source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E25"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "popover.panel.stroke.bottom.paint"
+value = "#ffffffaa"
+source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the top, as with Reduce Transparency on (MAC-59.4)"
+
+[[entry]]
+row = "macOS E25"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "popover.panel.stroke.top.paint"
+value = "#7b7b7bb7"
+source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E25"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "popover.panel.stroke.left.paint"
+value = "#4d4d4daf"
+source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E25"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "popover.panel.stroke.bottom.paint"
+value = "#7b7b7bb7"
+source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the top, as with Reduce Transparency on (MAC-59.4)"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "dialog.panel.stroke.top.paint"
+value = "#ffffffaf"
+source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "dialog.panel.stroke.left.paint"
+value = "#f2f2f29a"
+source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "dialog.panel.stroke.bottom.paint"
+value = "#ffffffaf"
+source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the top, as with Reduce Transparency on (MAC-59.4)"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "dialog.panel.stroke.top.paint"
+value = "#808080b5"
+source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "dialog.panel.stroke.left.paint"
+value = "#505050aa"
+source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "dialog.panel.stroke.bottom.paint"
+value = "#808080b5"
+source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off; the right side is taken as the left one, and the bottom, which was not read, as the top, as with Reduce Transparency on (MAC-59.4)"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "menu.item(HOVER).fill"
+context = { reduced_transparency = true }
+value = "#0064e1"
+source = "measured/macos-rows.md MAC-58.16: Reduce Transparency on, the default accent; the other accents were not read there and keep their translucent fill"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "menu.item(HOVER).fill"
+context = { reduced_transparency = true }
+value = "#0052d2"
+source = "measured/macos-rows.md MAC-58.16: Reduce Transparency on, the default accent; the other accents were not read there and keep their translucent fill"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "menu.item(HOVER).fill"
+context = { reduced_transparency = true }
+value = "#007aff"
+source = "measured/macos-rows.md MAC-58.16: the same under every setting"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "menu.item(HOVER).fill"
+context = { reduced_transparency = true }
+value = "#007aff"
+source = "measured/macos-rows.md MAC-58.16: the same under every setting"
+
+[[not_taken]]
+row = "macOS E8"
+reason = "the highlighted menu item of macos-monterey with Reduce Transparency on: not read on macOS 15 (MAC-58.16 reads 26 and 27), so it keeps the translucent fill read with the setting off"
+
+[[not_taken]]
+row = "macOS E8"
+reason = "the fill of macos-golden-gate's wider menu, #3e3e3e83 in dark (MAC-58.12): one field holds a menu's fill, and the narrower menu's is stated"
+
+[[not_taken]]
+row = "macOS E9"
+reason = "a sheet's fill and line, which are not an alert's (MAC-18.3, MAC-18.8, MAC-58.2): DialogWidget has one panel, stated as the alert's"
+
+[[not_taken]]
+row = "macOS 50"
+reason = "the line inside the window's edge, the tool bar's and the list header's fill and the tooltip with Reduce Transparency off, where they are read: the presets pick the look of the menu, the popover, the dialog and the title bar by the setting, and the rest keeps the look with it on"

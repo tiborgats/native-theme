@@ -190,9 +190,12 @@
 //! left from left to right, the right from right to left), the margin from
 //! its accent square to its trailing edge ([`arrow_area`]) and the margin of
 //! the title bar's buttons towards the end that holds them; every other
-//! per-side value is the same on the left and on the right. The contrast and
-//! the accessibility flags change nothing here: the presets state one
-//! contrast level.
+//! per-side value is the same on the left and on the right. Without Reduce
+//! Transparency (`ThemeContext::reduced_transparency`) the menu, the
+//! popover, the dialog and the title bar have their translucent look
+//! ([`translucent`]), with it the constants'. The contrast and the other
+//! accessibility flags change nothing here: the presets state one contrast
+//! level.
 //!
 //! Short source names in the citations, from the TOMLs' headers: "probe" in
 //! a `macos-monterey` constant's citation is the OS probe's report on macOS
@@ -269,8 +272,10 @@ use crate::widgets::{
 use crate::window::{CaptionButtonKind, CaptionLayout, EdgeFlags, WindowChrome};
 
 mod accents;
+mod translucent;
 
 use accents::{AccentPaints, Stops};
+use translucent::{TranslucentLook, lay_translucent_over};
 
 // ---------------------------------------------------------------------------
 // The constants
@@ -422,6 +427,10 @@ struct SchemeColors {
     /// The highlighted item's fill where a palette states it; `None` where
     /// it is the accent's ([`AccentPaints::menu_row`]).
     menu_hover: Option<Color>,
+    /// The highlighted item's fill, measured on the default accent, where it
+    /// is another than the accent's; `None` where it is not or another accent
+    /// is laid over ([`drop_accent_measurements`]).
+    menu_row: Option<Color>,
     /// An unselected tab at rest.
     tab_fill: Color,
     /// An unselected tab pressed.
@@ -546,6 +555,9 @@ struct SchemeColors {
     checkbox_shadow: Option<Shadow>,
     /// The selected segment's shadow; `None` where none is stated.
     segment_shadow: Option<Shadow>,
+    /// The panels and the title bar with Reduce Transparency off; the fields
+    /// above hold their look with it on.
+    translucent: TranslucentLook,
 }
 
 /// A shadow in the two layers it was fitted in.
@@ -895,6 +907,7 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // `menu.hover_text_color`: platform-facts.md: selectedMenuItemTextColor, probe
     menu_hover_foreground: srgb8(0xffff_ffff),
     menu_hover: None,
+    menu_row: None,
     // `tab.tab.fill`: an unselected tab at rest, black at alpha 13/255 (measured, os-probe run
     // 45252258079, macOS 15, Reduce Transparency off, `*.normal.tab` `fill`)
     tab_fill: srgb8(0x0000_000d),
@@ -1120,6 +1133,7 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
         shadow_layer(0.15, 0.0, 1.0, 0.0),
         shadow_layer(1.0, 2.05, -1.46, 1.04),
     ]),
+    translucent: translucent::MONTEREY_LIGHT,
 };
 
 /// `macos-monterey`'s dark scheme.
@@ -1358,6 +1372,7 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `menu.hover_text_color`: platform-facts.md: selectedMenuItemTextColor, probe
     menu_hover_foreground: srgb8(0xffff_ffff),
     menu_hover: None,
+    menu_row: None,
     // `tab.tab.fill`: an unselected tab at rest, white at alpha 13/255 (measured, os-probe run
     // 45252258079, macOS 15, Reduce Transparency off, `*.normal.tab` `fill`)
     tab_fill: srgb8(0xffff_ff0d),
@@ -1598,6 +1613,7 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     ]),
     // the dark segment's light line and shadow were not fitted (fits.md S23)
     segment_shadow: None,
+    translucent: translucent::MONTEREY_DARK,
 };
 
 /// `macos-tahoe`'s light scheme.
@@ -1825,6 +1841,9 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // `menu.hover_text_color`: platform-facts.md: selectedMenuItemTextColor, probe
     menu_hover_foreground: srgb8(0xffff_ffff),
     menu_hover: None,
+    // `menu.item(HOVER).fill`: #0064e1, Reduce Transparency on, on the default accent (measured,
+    // measured/macos-rows.md MAC-58.16)
+    menu_row: Some(srgb8(0x0064_e1ff)),
     // `tab.tab.fill`: an unselected tab at rest, black at alpha 19/255 (measured, os-probe run
     // 45252258079, macOS 26, Reduce Transparency off, `*.normal.tab` `fill`)
     tab_fill: srgb8(0x0000_0013),
@@ -2026,6 +2045,7 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     button_shadow: None,
     checkbox_shadow: None,
     segment_shadow: None,
+    translucent: translucent::TAHOE_LIGHT,
 };
 
 /// `macos-tahoe`'s dark scheme.
@@ -2255,6 +2275,9 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // `menu.hover_text_color`: platform-facts.md: selectedMenuItemTextColor, probe
     menu_hover_foreground: srgb8(0xffff_ffff),
     menu_hover: None,
+    // `menu.item(HOVER).fill`: #0052d2, Reduce Transparency on, on the default accent (measured,
+    // measured/macos-rows.md MAC-58.16)
+    menu_row: Some(srgb8(0x0052_d2ff)),
     // `tab.tab.fill`: an unselected tab at rest, white at alpha 19/255 (measured, os-probe run
     // 45252258079, macOS 26, Reduce Transparency off, `*.normal.tab` `fill`)
     tab_fill: srgb8(0xffff_ff13),
@@ -2470,6 +2493,7 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     button_shadow: None,
     checkbox_shadow: None,
     segment_shadow: None,
+    translucent: translucent::TAHOE_DARK,
 };
 
 /// `macos-golden-gate`'s light scheme: `macos-tahoe`'s but for what macOS 27
@@ -2562,6 +2586,9 @@ const GOLDEN_GATE_LIGHT: SchemeColors = SchemeColors {
     menu_rim: PanelRim::Absent,
     popover_rim: PanelRim::Absent,
     dialog_rim: PanelRim::Absent,
+    // the highlighted row is the accent under every setting (measured/macos-rows.md MAC-58.16)
+    menu_row: None,
+    translucent: translucent::GOLDEN_GATE_LIGHT,
     // `tag.container.fill`: #aad6ffe5, on the default accent (measured, measured/macos-rows.md
     // MAC-57.4)
     tag_fill: Some(srgb8(0xaad6_ffe5)),
@@ -2659,6 +2686,9 @@ const GOLDEN_GATE_DARK: SchemeColors = SchemeColors {
         side: srgb8(0x2b2b_2bff),
         bottom: srgb8(0x5151_51ff),
     }),
+    // as in light
+    menu_row: None,
+    translucent: translucent::GOLDEN_GATE_DARK,
     // `window.frame.stroke`: #353535 on every side, #303030 in a window that is not key (measured,
     // measured/macos-rows.md MAC-58.29, MAC-59.3)
     window_rim: PanelRim::Line(FieldEdge::all(srgb8(0x3535_35ff))),
@@ -4109,6 +4139,9 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         Scheme::Light => g.light,
         Scheme::Dark => g.dark,
     };
+    if !ctx.reduced_transparency {
+        lay_translucent_over(&mut scheme_colors);
+    }
     let os = system.and_then(|s| s.colors_for(ctx.scheme, ctx.contrast));
     if let Some(os) = os {
         lay_system_over(&mut scheme_colors, os);
@@ -4654,7 +4687,8 @@ fn text_on_accent(fill: Color) -> Color {
 /// pressed source-list row, which then takes the selection's fill
 /// ([`sidebar`]), the selected tab, which takes the accent's ([`tab`]), the
 /// hovered checked toolbar button, which keeps its rest fill ([`toolbar`]),
-/// and the token's tint, which is then not stated ([`tag`]). Once dropped,
+/// the highlighted menu item where it is not the fit's ([`menu`]), and the
+/// token's tint, which is then not stated ([`tag`]). Once dropped,
 /// they stay dropped: a later layer that lays the preset's accent back (a
 /// palette's or the explicit accent over a system accent) compares it with
 /// the accent then in force, not the preset's, and does not restore them,
@@ -4665,6 +4699,7 @@ fn drop_accent_measurements(c: &mut SchemeColors) {
     c.sidebar_pressed = None;
     c.tab_selected = None;
     c.toolbar_checked_hover = None;
+    c.menu_row = None;
 }
 
 /// The fonts the system states for widgets of their own: the menu's
@@ -6387,7 +6422,7 @@ fn menu(
         ])
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
-            [fill(c.menu_hover.unwrap_or(paints.menu_row))],
+            [fill(c.menu_hover.or(c.menu_row).unwrap_or(paints.menu_row))],
         )
         .build();
     let item_label = RuleBuilder::new(laid_over(label(&typography.body, None), os, units))

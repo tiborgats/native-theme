@@ -674,7 +674,8 @@ fn the_one_pixel_line_is_the_controls_alone() {
 /// macOS 27's in dark alone, lighter at the top and the bottom (MAC-59.4),
 /// where the window's is even; up to macOS 15 no row gives the dark ones, nor
 /// the menu's in light: there it is not stated. Before, every theme claimed
-/// there was none.
+/// there was none. All with Reduce Transparency on; the panels' with it off
+/// are [`the_panels_and_the_title_bar_have_two_looks`]'s.
 #[test]
 fn the_dark_panels_have_a_light_line_inside_their_edge() {
     let rim = |[top, side, bottom]: [u32; 3]| {
@@ -692,7 +693,9 @@ fn the_dark_panels_have_a_light_line_inside_their_edge() {
     };
     let even = |line: u32| Stroke::uniform(1.0, hex(line));
     for (preset, scheme) in every_scheme() {
-        let ctx = ThemeContext::default().with_scheme(scheme);
+        let ctx = ThemeContext::default()
+            .with_scheme(scheme)
+            .with_reduced_transparency(true);
         let [active, inactive] = [true, false].map(|active| {
             let ctx = ctx.clone().with_window_active(active);
             Theme::preset(preset).resolve(&ctx)
@@ -2897,22 +2900,25 @@ fn a_palette_s_border_is_the_panels_line_inside_their_edge() {
     for (preset, scheme) in every_scheme() {
         let p = distinct_palette(scheme);
         let line = Stroke::uniform_aligned(1.0, p.border, StrokeAlign::Inside);
-        // The window's, the tooltip's, the menu's, the popover's and the alert's.
-        let drawn = match (preset, scheme) {
-            (Preset::MacosMonterey, Scheme::Light) => [false; 5],
-            (Preset::MacosMonterey, Scheme::Dark) => [true, true, false, false, false],
-            (Preset::MacosGoldenGate, Scheme::Light) => [false; 5],
-            (_, Scheme::Light) => [false, false, true, true, true],
-            (_, Scheme::Dark) => [true; 5],
-        };
-        for active in [true, false] {
+        for (opaque, active) in [(true, true), (true, false), (false, true), (false, false)] {
+            // The window's, the tooltip's, the menu's, the popover's and the alert's.
+            let drawn = match (opaque, preset, scheme) {
+                (false, _, Scheme::Light) => [false, false, true, true, true],
+                (true, Preset::MacosMonterey, Scheme::Light) => [false; 5],
+                (true, Preset::MacosMonterey, Scheme::Dark) => [true, true, false, false, false],
+                (true, Preset::MacosGoldenGate, Scheme::Light) => [false; 5],
+                (true, _, Scheme::Light) => [false, false, true, true, true],
+                (_, _, Scheme::Dark) => [true; 5],
+            };
             let ctx = ThemeContext::default()
                 .with_scheme(scheme)
+                .with_reduced_transparency(opaque)
                 .with_window_active(active);
             let plain = rims(&Theme::preset(preset).resolve(&ctx));
             let under = rims(&Theme::preset(preset).with_palette(p.clone()).resolve(&ctx));
             for (part, (plain, under)) in plain.into_iter().zip(under).enumerate() {
-                let at = format!("{preset:?} {scheme:?} active {active}, part {part}");
+                let at =
+                    format!("{preset:?} {scheme:?} opaque {opaque} active {active}, part {part}");
                 assert_eq!(under.0, plain.0, "{at}");
                 let want = if drawn[part] { &line } else { &Stroke::None };
                 assert_eq!(&under.1, want, "{at}");
@@ -3785,19 +3791,183 @@ fn an_accent_no_table_holds_is_painted_flat() {
 /// The highlighted row of a menu is not the selection's fill: it is the
 /// accent's own shade, translucent over the menu's material up to macOS 26
 /// (MAC-50.3, `menu_row_highlighted`), and on macOS 27 the accent itself
-/// (MAC-56.2).
+/// (MAC-56.2). With Reduce Transparency on macOS 26's is an opaque one
+/// (MAC-58.16), read on the default accent alone: another keeps its shade.
 #[test]
 fn the_highlighted_menu_item_has_its_own_fill() {
     for (preset, scheme) in every_scheme() {
-        let theme = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
-        let want = match (preset, scheme) {
-            (Preset::MacosGoldenGate, _) => 0x007a_ffff,
-            (_, Scheme::Light) => 0x0b82_ffbf,
-            (Preset::MacosTahoe, _) => 0x1769_e6bf,
-            _ => 0x177b_e4bf,
+        let ctx = ThemeContext::default().with_scheme(scheme);
+        let opaque = ctx.clone().with_reduced_transparency(true);
+        let row = |theme: Theme, ctx: &ThemeContext| {
+            solid(&theme.resolve(ctx).menu.item(WidgetState::HOVER).fill)
         };
-        let row = solid(&theme.menu.item(WidgetState::HOVER).fill);
-        assert!(within(row, want, 0), "{preset:?} {scheme:?} {row:?}");
+        let want = match (preset, scheme) {
+            (Preset::MacosGoldenGate, _) => [0x007a_ffff; 2],
+            (Preset::MacosTahoe, Scheme::Light) => [0x0b82_ffbf, 0x0064_e1ff],
+            (Preset::MacosTahoe, Scheme::Dark) => [0x1769_e6bf, 0x0052_d2ff],
+            (_, Scheme::Light) => [0x0b82_ffbf; 2],
+            (_, Scheme::Dark) => [0x177b_e4bf; 2],
+        };
+        for (ctx, want) in [&ctx, &opaque].into_iter().zip(want) {
+            let got = row(Theme::preset(preset), ctx);
+            assert!(within(got, want, 0), "{preset:?} {scheme:?} {got:?}");
+        }
+        let red = || Theme::preset(preset).with_accent(hex(system_accents(scheme)[1]));
+        assert_eq!(row(red(), &opaque), row(red(), &ctx), "{preset:?}");
+    }
+}
+
+/// A menu, a popover, an alert and the title bar are translucent, or in
+/// another fill, until Reduce Transparency is on (macos.md E8 to E10;
+/// macos-rows.md MAC-23.5, MAC-25.1, MAC-26.1, F2W-4.1, MAC-58.1 to MAC-58.25),
+/// and the flag changes nothing else. Before, the opaque look stood whatever
+/// the context said, on a Mac that had the setting off too.
+#[test]
+fn the_panels_and_the_title_bar_have_two_looks() {
+    let state = WindowState::default();
+    for ((preset, scheme), want) in every_scheme().into_iter().zip([
+        // Each with Reduce Transparency off and on: the menu, the popover, the alert, the title
+        // bar and an inactive window's.
+        [
+            [
+                0xd8d8_d8c6,
+                0xd7d7_d7a7,
+                0xd7d7_d7a7,
+                0xecec_ecff,
+                0xe4e4_e4ff,
+            ],
+            [
+                0xecec_ecff,
+                0xf6f6_f6ff,
+                0xeaea_eaff,
+                0xffff_ffff,
+                0xecec_ecff,
+            ],
+        ],
+        [
+            [
+                0x2929_29ba,
+                0x2b2b_2ba2,
+                0x2b2b_2ba2,
+                0x3434_34ff,
+                0x2424_24ff,
+            ],
+            [
+                0x3232_32ff,
+                0x3737_37ff,
+                0x2c2c_2cff,
+                0x2626_26ff,
+                0x1414_14ff,
+            ],
+        ],
+        [
+            [
+                0xf8f8_f8b3,
+                0xf9f9_f9b4,
+                0xf7f7_f7b9,
+                0xffff_ffff,
+                0xffff_ffff,
+            ],
+            [
+                0xf2f2_f2ff,
+                0xf2f2_f2ff,
+                0xf2f2_f2ff,
+                0xffff_ffff,
+                0xffff_ffff,
+            ],
+        ],
+        [
+            [
+                0x2626_26c4,
+                0x1f1f_1fbb,
+                0x1616_16b1,
+                0x1b1b_1bff,
+                0x1b1b_1bff,
+            ],
+            [
+                0x1414_14ff,
+                0x1414_14ff,
+                0x1414_14ff,
+                0x1e1e_1eff,
+                0x1e1e_1eff,
+            ],
+        ],
+        [
+            [
+                0xfbfb_fb87,
+                0xfdfd_fd87,
+                0xfdfd_fd89,
+                0xffff_ffff,
+                0xffff_ffff,
+            ],
+            [
+                0xffff_fffa,
+                0xffff_fffa,
+                0xffff_fffa,
+                0xffff_ffff,
+                0xffff_ffff,
+            ],
+        ],
+        [
+            [
+                0x4848_4872,
+                0x3131_31a6,
+                0x3131_31a6,
+                0x2323_23ff,
+                0x2323_23ff,
+            ],
+            [
+                0x1414_14ff,
+                0x1414_14ff,
+                0x1414_14ff,
+                0x1e1e_1eff,
+                0x1e1e_1eff,
+            ],
+        ],
+    ]) {
+        let at = format!("{preset:?} {scheme:?}");
+        let ctx = ThemeContext::default().with_scheme(scheme);
+        let [translucent, opaque] = [false, true].map(|on| {
+            let ctx = ctx.clone().with_reduced_transparency(on);
+            let away = ctx.clone().with_window_active(false);
+            [ctx, away].map(|ctx| Theme::preset(preset).resolve(&ctx))
+        });
+        for ([theme, away], want) in [&translucent, &opaque].into_iter().zip(want) {
+            let fills = [
+                solid(&theme.menu.panel(WidgetState::NONE).fill),
+                solid(&theme.popover.panel.fill),
+                solid(&theme.dialog.panel.fill),
+                solid(&theme.window.title_bar(state).fill),
+                solid(&away.window.title_bar(state).fill),
+            ];
+            for (part, (got, want)) in fills.into_iter().zip(want).enumerate() {
+                assert!(within(got, want, 0), "{at}, part {part}: {got:?}");
+            }
+            assert_eq!(
+                theme.combo_box.list(WidgetState::NONE),
+                theme.menu.panel(WidgetState::NONE),
+                "{at}"
+            );
+        }
+        // Every panel's line inside its edge was read with the setting off.
+        let [[theme, _], [other, _]] = [translucent, opaque];
+        for panel in [
+            theme.menu.panel(WidgetState::NONE),
+            theme.popover.panel.clone(),
+            theme.dialog.panel.clone(),
+        ] {
+            assert!(panel.stated.contains(PartStated::STROKE), "{at}");
+            assert_ne!(panel.stroke, Stroke::None, "{at}");
+        }
+        let mut rest = other;
+        rest.context = theme.context.clone();
+        rest.menu = theme.menu.clone();
+        rest.combo_box.list = theme.combo_box.list.clone();
+        rest.combo_box.item = theme.combo_box.item.clone();
+        rest.popover = theme.popover.clone();
+        rest.dialog = theme.dialog.clone();
+        rest.window = theme.window.clone();
+        assert_eq!(rest, theme, "{at}");
     }
 }
 
@@ -4428,7 +4598,9 @@ fn golden_gate_s_fills_are_the_ones_read() {
     let (pressed, disabled) = (WidgetState::PRESSED, WidgetState::DISABLED);
     for (column, scheme) in [Scheme::Light, Scheme::Dark].into_iter().enumerate() {
         let ctx = ThemeContext::default().with_scheme(scheme);
-        let theme = Theme::preset(Preset::MacosGoldenGate).resolve(&ctx);
+        let preset = Theme::preset(Preset::MacosGoldenGate);
+        let theme = preset.resolve(&ctx);
+        let opaque = preset.resolve(&ctx.with_reduced_transparency(true));
         let bar = &theme.toolbar;
         for (row, got, want) in [
             (
@@ -4503,17 +4675,17 @@ fn golden_gate_s_fills_are_the_ones_read() {
             ),
             (
                 "MAC-58.14, menu",
-                solid(&theme.menu.panel(none).fill),
+                solid(&opaque.menu.panel(none).fill),
                 [0xffff_fffa, 0x1414_14ff],
             ),
             (
                 "MAC-58.5, alert",
-                solid(&theme.dialog.panel.fill),
+                solid(&opaque.dialog.panel.fill),
                 [0xffff_fffa, 0x1414_14ff],
             ),
             (
                 "MAC-58.5, popover",
-                solid(&theme.popover.panel.fill),
+                solid(&opaque.popover.panel.fill),
                 [0xffff_fffa, 0x1414_14ff],
             ),
         ] {
