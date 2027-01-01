@@ -2179,7 +2179,10 @@ fn scrollbar_source(r: &ResolvedTheme, view: WidgetState) -> Mapped<ScrollbarSou
 /// The groove's and the thumb's thickness
 /// across a vertical bar (`min_size[0]`, which the model states equal to
 /// `max_size[0]` and to a horizontal bar's `min_size[1]`, spec §5), iced's
-/// own where unstated, and whether the bar floats.
+/// own where unstated, and whether the bar floats. iced's `Scrollbar` has
+/// one width in every state: a bar the theme widens under the pointer
+/// (GNOME's floating one, gnome-rows.md GN-84.19) keeps the one at rest,
+/// where `widgets::scroll` (feature `widgets`) draws each.
 #[must_use = "this returns the configured scrollbar; it does not apply it"]
 pub fn scrollbar(r: &ResolvedTheme) -> iced_widget::scrollable::Scrollbar {
     let s = &r.scrollbar;

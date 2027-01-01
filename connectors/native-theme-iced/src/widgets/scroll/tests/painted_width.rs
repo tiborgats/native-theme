@@ -68,7 +68,7 @@ fn the_handle_and_the_press_keep_the_grooves_own_width() -> TestResult {
     let handle = |r: &ResolvedTheme| -> Result<[f32; 2], Box<dyn std::error::Error>> {
         let look = scroll_look(r, WidgetState::UNFOCUSED_VIEW)?;
         let [bar, _] = &*look.bars;
-        Ok([bar.groove, bar.thumb])
+        Ok(bar.at_rest())
     };
     assert_eq!(handle(&whole)?, handle(&narrow)?);
     for r in [&whole, &narrow] {

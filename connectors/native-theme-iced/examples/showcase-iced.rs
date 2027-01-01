@@ -11885,7 +11885,7 @@ fn list_layout_route(shown: Shown<'_>, id: &str, home: &str, table: bool) -> Opt
 
 /// Why the greatest width of a scroll bar's part moves nothing.
 const BAR_OF_ONE_WIDTH: &str =
-    "not drawn: widgets::scroll draws a bar at one width, its parts' min_size[0]";
+    "not drawn: widgets::scroll draws a bar as wide as its parts' min_size[0]";
 
 /// The route of `home`, the width of the Basic list's scroll bar's `what`,
 /// stated or not.

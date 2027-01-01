@@ -1194,7 +1194,10 @@ let controls: Column<'_, Message> = column![
   the pointer keeping the whole), the handle at least
   `scrollbar.min_thumb_length` long in `scrollbar.thumb`'s state off the bar,
   on the groove, on the handle and held, each in iced's own corners and the
-  handle in iced's own colour where the theme states none, beside the
+  handle in iced's own colour where the theme states none, the groove and the
+  handle as wide as the theme states them in each of these states (a bar
+  that widens under the pointer grows from the area's edge, by the part's
+  `transition`, and moves no content), beside the
   content or, under
   `scrollbar.overlay_mode`, over it while the pointer is there. `view` is
   `NONE` where the area itself holds the keyboard focus (a list),
@@ -2378,8 +2381,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   (`styles::scrollable`, `styles::scrollbar`) cannot draw a line on one edge
   of the groove, paint the groove narrower than it is
   (`scrollbar.track_painted_width`), tell the pointer on the groove from the
-  pointer on the handle, or hold the handle to a least length (iced keeps
-  2 px); the scroll area `widgets::scroll` draws its own bars with all four;
+  pointer on the handle, draw a bar in another width under the pointer (it
+  keeps the one at rest), or hold the handle to a least length (iced keeps
+  2 px); the scroll area `widgets::scroll` draws its own bars with all five;
   `iced_aw`'s
   `Sidebar` and `SelectionList` styles (`styles::aw::selection_list`) have
   no border radius, and a `SelectionList` row's highlight is a square,
