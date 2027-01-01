@@ -13,6 +13,8 @@ use super::*;
 use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, kde, renderer};
 use crate::widgets::{Button, ButtonKind, Dialog};
 
+mod icons;
+
 const ID: &str = "drop-down";
 /// A window that holds the drop-down 20 in from its top left corner.
 pub(crate) const SIZE: Size = Size::new(400.0, 400.0);

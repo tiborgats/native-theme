@@ -19,8 +19,10 @@ use native_theme::{
     TextStated, TextStyle, WidgetState,
 };
 
+use self::icons::{IconLook, RowIcons};
 use super::appear::{Appear, Comings, overlay_index};
 use super::baseline::{Baseline, line_top};
+use super::button::Icon;
 use super::mark::{MarkPaint, Turn, Written};
 use super::row::{Label, RowLook, menu_row_height, paint_row};
 use super::scroll::{Scroll, ScrollLook, scroll_look, scroll_with};
@@ -34,6 +36,7 @@ use crate::toolkit::styles::{composite_over, faded_as_one};
 use crate::{Mapped, RingHomes, text_color_of, to_color};
 
 pub(crate) mod bounding;
+mod icons;
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -134,6 +137,8 @@ pub(crate) struct ListLook {
     /// less the side margins (a negative one widens it), below the field
     /// by the top margin, or above it by the bottom one.
     pub(crate) room: [f32; 4],
+    /// A row's leading icon: `combo_box.item_icon`, its gap and room.
+    icons: IconLook,
     /// `combo_box.max_rows`, where stated and above 0.
     pub(crate) max_rows: Option<u32>,
     /// The radius of the panel's inside.
@@ -303,11 +308,14 @@ impl SwatchLook {
 }
 
 /// What a colour combo box's options show: each one's colour, as a box, and
-/// whether its text stands over the box. Empty for another combo box.
+/// whether its text stands over the box. Empty for another combo box, whose
+/// rows may have icons.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Swatches<'b> {
     pub(crate) colours: &'b [Option<Color>],
     pub(crate) texted: &'b [bool],
+    /// The icons before the texts.
+    icons: RowIcons<'b>,
 }
 
 impl Swatches<'_> {
@@ -734,6 +742,7 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
         baseline: Baseline::of(r, &label),
         field_wide: stated,
         room,
+        icons: IconLook::of(r),
         max_rows: c.max_rows.filter(|rows| *rows > 0),
         line,
         scroll: scroll_look(r, WidgetState::NONE)?,
@@ -860,37 +869,70 @@ impl DropDownLook {
 
     /// [`Self::row_height`] of a row padded by `pad`.
     fn padded_height(&self, size: f32, pad: &Padding) -> f32 {
-        let content = self.row_line(size) + pad.top + pad.bottom;
+        self.height_of(self.row_line(size), pad)
+    }
+
+    /// The height of a row whose content, `content` high, lies inside `pad`.
+    fn height_of(&self, content: f32, pad: &Padding) -> f32 {
+        let content = content + pad.top + pad.bottom;
         menu_row_height(self.list.row_size, content, self.list.text_scale)
     }
 
-    /// The heights of the list's rows of text `size` large: the first
-    /// [`ListLook::first_row_padding`] round its line box, every other
-    /// [`Self::row_height`].
-    fn row_heights(&self, size: f32) -> RowHeights {
-        RowHeights {
-            first: self.padded_height(size, &self.list.first_row_padding),
-            row: self.row_height(size),
+    /// The heights of the list's `count` rows of text `size` large: the
+    /// first [`ListLook::first_row_padding`] round its line box, every other
+    /// [`Self::row_height`], a row with one of `icons` as high as its icon
+    /// makes it.
+    fn row_heights(&self, size: f32, icons: RowIcons<'_>, count: usize) -> RowHeights {
+        let (first, row) = (
+            self.padded_height(size, &self.list.first_row_padding),
+            self.row_height(size),
+        );
+        let mut tops = Vec::new();
+        if icons.any() {
+            let mut top = 0.0;
+            tops.push(top);
+            for index in 0..count {
+                let pad = row_text_padding(&self.list, None, index);
+                top += match icons.of(index) {
+                    Some((_, icon)) => {
+                        let content = self.list.icons.content(icon, self.row_line(size));
+                        self.height_of(content, &pad)
+                    }
+                    None => self.padded_height(size, &pad),
+                };
+                tops.push(top);
+            }
         }
+        RowHeights { first, row, tops }
     }
 }
 
 /// The heights of an open list's rows: the first `first` high, every other
-/// `row`.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// `row`; or, where rows have icons, each from its top to the next.
+#[derive(Clone, Debug, PartialEq)]
 struct RowHeights {
     first: f32,
     row: f32,
+    /// Each row's top below the first row's and the last one's foot, where
+    /// a row has an icon; else empty.
+    tops: Vec<f32>,
 }
 
 impl RowHeights {
     /// Rows all `row` high.
     fn even(row: f32) -> Self {
-        Self { first: row, row }
+        Self {
+            first: row,
+            row,
+            tops: Vec::new(),
+        }
     }
 
     /// Row `index`'s top below the first row's.
-    fn top(self, index: usize) -> f32 {
+    fn top(&self, index: usize) -> f32 {
+        if let Some(top) = self.tops.get(index) {
+            return *top;
+        }
         match index {
             0 => 0.0,
             _ => self.first + self.row * index.saturating_sub(1) as f32,
@@ -898,7 +940,12 @@ impl RowHeights {
     }
 
     /// Row `index`'s height.
-    fn height(self, index: usize) -> f32 {
+    fn height(&self, index: usize) -> f32 {
+        if let (Some(top), Some(foot)) =
+            (self.tops.get(index), self.tops.get(index.saturating_add(1)))
+        {
+            return foot - top;
+        }
         match index {
             0 => self.first,
             _ => self.row,
@@ -907,9 +954,13 @@ impl RowHeights {
 
     /// The row of `count` that the point `y` below the first row's top lies
     /// in.
-    fn at(self, y: f32, count: usize) -> Option<usize> {
+    fn at(&self, y: f32, count: usize) -> Option<usize> {
         if y < 0.0 || self.first <= 0.0 || self.row <= 0.0 {
             return None;
+        }
+        if !self.tops.is_empty() {
+            let index = (self.tops.partition_point(|top| *top <= y)).checked_sub(1)?;
+            return (index < count).then_some(index);
         }
         let index = if y < self.first {
             0
@@ -1000,6 +1051,8 @@ pub(crate) struct ListState<P: text::Paragraph> {
     /// The widest row's text, measured when the list opens and when its
     /// texts change.
     widest: f32,
+    /// Each row's text's width, measured with [`Self::widest`].
+    widths: Vec<f32>,
     /// The texts [`Self::widest`] was measured over.
     measured: Vec<String>,
     /// The current row: the chosen one when the list opens, then the row
@@ -1034,6 +1087,7 @@ impl<P: text::Paragraph> ListState<P> {
             tree: Tree::empty(),
             labels: Vec::new(),
             widest: 0.0,
+            widths: Vec::new(),
             measured: Vec::new(),
             current: Cell::new(None),
             pointed: Cell::new(None),
@@ -1076,10 +1130,11 @@ impl<P: text::Paragraph> ListState<P> {
         if self.measured.as_slice() == texts {
             return;
         }
-        self.widest = texts
+        self.widths = texts
             .iter()
             .map(|content| P::with_text(line_text(content, size, line, font)).min_width())
-            .fold(0.0, f32::max);
+            .collect();
+        self.widest = self.widths.iter().copied().fold(0.0, f32::max);
         self.measured = texts.to_vec();
     }
 
@@ -1137,10 +1192,10 @@ impl<Renderer: text::Renderer> Rows<'_, Renderer> {
     }
 
     /// [`row_text_padding`] of row `index`, its line in the middle of a row
-    /// of the height the menu states.
+    /// of the height the menu states or its icon makes.
     fn centred(&self, index: usize) -> Padding {
         let pad = row_text_padding(self.look, self.colour_rows, index);
-        if self.look.row_size == [None; 2] {
+        if self.look.row_size == [None; 2] && self.swatches.icons.of(index).is_none() {
             return pad;
         }
         let spare = self.heights.height(index) - self.line - pad.top - pad.bottom;
@@ -1167,11 +1222,19 @@ impl<Renderer: text::Renderer> Rows<'_, Renderer> {
                     .get(usize::from(current))
                     .and_then(|row| row.get(pointer))
             }
-            None => self.look.rows.get(match (current, pressed) {
-                (false, _) => 0,
-                (true, false) => 1,
-                (true, true) => 2,
-            }),
+            None => self.look.rows.get(self.state_of_row(index)),
+        }
+    }
+
+    /// The index into [`ROW`] of the state row `index` of a list of text is
+    /// in.
+    fn state_of_row(&self, index: usize) -> usize {
+        let current = self.current.get() == Some(index);
+        let pressed = self.pressed.get() == Some(index);
+        match (current, pressed) {
+            (false, _) => 0,
+            (true, false) => 1,
+            (true, true) => 2,
         }
     }
 }
@@ -1192,7 +1255,7 @@ fn row_text_padding(look: &ListLook, colour_rows: Option<&SwatchLook>, index: us
 
 impl<Message, Renderer> Widget<Message, Theme, Renderer> for Rows<'_, Renderer>
 where
-    Renderer: text::Renderer,
+    Renderer: text::Renderer + svg::Renderer,
 {
     fn size(&self) -> Size<Length> {
         Size::new(Length::Fill, Length::Shrink)
@@ -1209,7 +1272,11 @@ where
         self.labels.resize_with(self.texts.len(), Label::default);
         for (index, (label, content)) in self.labels.iter_mut().zip(self.texts).enumerate() {
             let pad = row_text_padding(self.look, self.colour_rows, index);
-            let room = (size.width - pad.left - pad.right).max(0.0);
+            let mut room = size.width - pad.left - pad.right;
+            if let Some((_, icon)) = self.swatches.icons.of(index) {
+                room -= self.look.icons.advance(icon);
+            }
+            let room = room.max(0.0);
             let _ = label.update(line_text(content, self.size, self.line, self.font), room);
         }
         layout::Node::new(size)
@@ -1347,12 +1414,30 @@ where
             if !self.swatches.is_texted(index) {
                 continue;
             }
-            let room = Rectangle {
+            let mut room = Rectangle {
                 x: row.x + pad.left,
                 y: row.y,
                 width: (row.width - pad.left - pad.right).max(0.0),
                 height: row.height,
             };
+            if let Some((icon, size)) = self.swatches.icons.of(index) {
+                let edges = row_text_padding(self.look, None, index);
+                self.look
+                    .icons
+                    .paint(self.state_of_row(index))
+                    .draw_svg_icon(
+                        renderer,
+                        &icon.handle,
+                        (!icon.own_colors).then_some(color),
+                        icons::place(row, edges, size, self.look.rtl),
+                        *viewport,
+                    );
+                let taken = self.look.icons.advance(size).min(room.width);
+                if !self.look.rtl {
+                    room.x += taken;
+                }
+                room.width -= taken;
+            }
             if let Some(clip) = room.intersection(viewport) {
                 renderer.fill_paragraph(
                     label.paragraph(),
@@ -1529,7 +1614,7 @@ impl<'b, T, Message, Renderer> ListOverlay<'b, T, Message, Renderer>
 where
     T: Clone,
     Message: Clone + 'b,
-    Renderer: text::Renderer + 'b,
+    Renderer: text::Renderer + svg::Renderer + 'b,
 {
     /// The list of `state` under `field` (in the window), its rows `texts`
     /// of `options` (a row with a colour of `swatches` shown as its box),
@@ -1545,7 +1630,7 @@ where
         field: Rectangle,
         options: &'b [T],
         texts: &'b [String],
-        swatches: Swatches<'b>,
+        mut swatches: Swatches<'b>,
         on_select: &'b dyn Fn(T) -> Message,
         on_close: Option<&'b Message>,
         size: f32,
@@ -1563,6 +1648,7 @@ where
             tree,
             labels,
             widest,
+            widths,
             current,
             pointed,
             pressed,
@@ -1577,14 +1663,28 @@ where
         let chosen: &'b Cell<Option<usize>> = chosen;
         let frame: &'b Cell<Rectangle> = frame;
         let scrolled: &'b Cell<Vector> = scrolled;
+        if swatches.any() {
+            swatches.icons = RowIcons::default();
+        }
         let colour_rows = look.swatch.as_ref().filter(|_| swatches.any());
         let (heights, max_rows) = match colour_rows {
             Some(SwatchLook { swatch, .. }) => (
                 RowHeights::even(look.row_line(size) + 2.0 * swatch.row_inset),
                 Some(swatch.max_rows).filter(|rows| *rows > 0),
             ),
-            None => (look.row_heights(size), look.list.max_rows),
+            None => (
+                look.row_heights(size, swatches.icons, texts.len()),
+                look.list.max_rows,
+            ),
         };
+        let widest = widths
+            .iter()
+            .enumerate()
+            .filter_map(|(index, width)| {
+                let (_, icon) = swatches.icons.of(index)?;
+                Some(width + look.list.icons.advance(icon))
+            })
+            .fold(*widest, f32::max);
         let rows = Rows {
             labels,
             texts,
@@ -1597,7 +1697,7 @@ where
             frame,
             scrolled,
             look: &look.list,
-            heights,
+            heights: heights.clone(),
             line: look.row_line(size),
             size,
             font,
@@ -1631,7 +1731,7 @@ where
             heights,
             max_rows,
             text_padding: text_padding(&look.list, colour_rows),
-            widest: *widest,
+            widest,
             keys,
             enter_passes: look.enter_passes,
             qt_keys: look.qt_keys,
@@ -1798,7 +1898,7 @@ impl<'b, T, Message, Renderer> overlay::Overlay<Message, Theme, Renderer>
 where
     T: Clone,
     Message: Clone + 'b,
-    Renderer: text::Renderer + 'b,
+    Renderer: text::Renderer + svg::Renderer + 'b,
 {
     fn layout(&mut self, renderer: &Renderer, bounds: Size) -> layout::Node {
         self.window.set(bounds);
@@ -2136,6 +2236,10 @@ where
     texted: Vec<bool>,
     /// Whether each option asks the application for something.
     asking: Vec<bool>,
+    /// Each option's icon in the open list, and its size there, known once
+    /// laid out.
+    icons: Vec<Option<Icon>>,
+    icon_sizes: Vec<Size>,
     /// The colour the field shows while no option is selected.
     color: Option<Color>,
     look: Box<DropDownLook>,
@@ -2188,6 +2292,8 @@ where
             swatches: Vec::new(),
             texted: Vec::new(),
             asking: Vec::new(),
+            icons: Vec::new(),
+            icon_sizes: Vec::new(),
             color: None,
             look,
         })
@@ -2236,6 +2342,21 @@ where
     #[must_use]
     pub fn asks(mut self, asks: impl Fn(&T) -> bool) -> Self {
         self.asking = self.options.iter().map(asks).collect();
+        self
+    }
+
+    /// The icon before an option's text in the open list, where `icon` gives
+    /// one: `combo_box.item_icon` at the row's state, for what that leaves
+    /// unstated `list.item_icon` and `list.icon_size` (else the svg's own
+    /// size), one of a single colour that neither colours in the row's text
+    /// colour; `combo_box.item_icon_text_gap` from the text, else
+    /// `list.icon_text_gap`; its row as high as the larger of the icon and
+    /// the text's line and `combo_box.item_icon_room`, in the row's padding
+    /// (kde-more.md K993, K1282). The field shows the chosen option's text
+    /// alone. A colour combo box ([`Self::swatches`]) shows no icons.
+    #[must_use]
+    pub fn row_icon(mut self, icon: impl Fn(&T) -> Option<Icon>) -> Self {
+        self.icons = self.options.iter().map(icon).collect();
         self
     }
 
@@ -2389,6 +2510,16 @@ where
         renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
+        self.icon_sizes = (self.icons.iter())
+            .map(|icon| match icon {
+                Some(icon) => {
+                    let own = renderer.measure_svg(&icon.handle);
+                    let own = Size::new(own.width as f32, own.height as f32);
+                    self.look.list.icons.size(own)
+                }
+                None => Size::ZERO,
+            })
+            .collect();
         let size = self.size(renderer);
         let line = self.look.line_box(size);
         let font = self.font_of(renderer);
@@ -2750,6 +2881,10 @@ where
             Swatches {
                 colours: &self.swatches,
                 texted: &self.texted,
+                icons: RowIcons {
+                    icons: &self.icons,
+                    sizes: &self.icon_sizes,
+                },
             },
             &*self.on_select,
             self.on_close.as_ref(),

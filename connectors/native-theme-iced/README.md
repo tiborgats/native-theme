@@ -515,6 +515,11 @@ let controls: Column<'_, Message> = column![
   `swatch_shown` gives the field a colour that is in no row. Where the theme
   states no swatch the box is square, in the field the field's own padding
   short of the arrow's column, and the rows are another drop-down's.
+- `widgets::DropDown::row_icon` — an icon before an option's text in the open
+  list, in `combo_box.item_icon`'s size and paint, what that leaves unstated
+  from `list.item_icon` and `list.icon_size`, `combo_box.item_icon_text_gap`
+  before the text, its row `combo_box.item_icon_room` higher (K993, K1282).
+  The field shows the text alone.
 - Enter and Return on the open list of `widgets::DropDown` and
   `widgets::ComboBox` take its row and close it, and reach the window too, so
   that a dialog's default button takes them, only where
@@ -1877,7 +1882,7 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
 - **Tooltips:** one that another control's replaces is gone as the other
   shows, where the theme states `tooltip.glides` too: the theme states
   whether a tooltip moves over to the next control, not how long that takes
-  nor along which curve. And `[toolkit]` iced tells a widget nothing of
+  nor along which curve. And iced tells a widget nothing of
   another's focus: under `tooltip.dismissal` `QToolTip` a focus that moves
   between two other controls hides no tooltip, where Qt's does (K930).
 - **A dialog's entrance:** a `ScaleFade` is drawn as a fade, as no theme
