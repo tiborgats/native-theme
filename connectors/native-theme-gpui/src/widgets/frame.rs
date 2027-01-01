@@ -14,6 +14,7 @@
 mod fades;
 mod mesh;
 mod motion;
+pub(super) mod off_place;
 mod passes;
 
 use std::cell::{Cell, RefCell};
@@ -199,6 +200,9 @@ pub struct PartFrame {
     /// content in, and where the frame's paint leaves what the element that
     /// draws them paints ([`PartFrame::corners_over`]).
     ground: Option<(Hsla, CornersSlot)>,
+    /// Whether its looks are drawn off its place by their margins
+    /// ([`PartFrame::off_its_place`]).
+    off_place: bool,
 }
 
 /// What [`PartFrame::corners_over`]'s element paints, which the frame's
@@ -596,6 +600,7 @@ impl PartFrame {
                 fine: false,
                 qt_corners: false,
                 inset: None,
+                margin: Some([0.0; 4]),
                 home: "",
             })
         };
@@ -742,6 +747,7 @@ impl PartFrame {
             tint: None,
             within: None,
             ground: None,
+            off_place: false,
         }
     }
 
@@ -1028,6 +1034,10 @@ impl Element for PartFrame {
             if let Some(top) = &top {
                 top.shape(&mut look);
             }
+            let bounds = match look.margin.filter(|_| self.off_place) {
+                Some(margin) => off_place::drawn_box(bounds, margin),
+                None => bounds,
+            };
             look.paint(bounds, laid.shown, clip, window);
         }
         if let (Some(hitbox), Some(pressed)) = (self.hitbox.clone(), self.pressed.clone()) {
@@ -1126,6 +1136,9 @@ struct Look {
     /// How far inside the box the line's centre line lies, where the theme
     /// states it (`PartStyle::stroke_inset`); `None`: half the line's width.
     inset: Option<f32>,
+    /// The part's margin ([`off_place::margin_of`]), which a frame drawn off
+    /// its place paints it by.
+    margin: Option<[f32; 4]>,
     /// The part's place in the theme model, which a shadow left out while
     /// painting is reported at ([`dropped_shadows`]).
     home: &'static str,
@@ -1179,6 +1192,7 @@ impl Look {
             fine: false,
             qt_corners: false,
             inset,
+            margin: off_place::margin_of(part),
             home,
         })
     }
@@ -2110,6 +2124,7 @@ impl Interpolate for Look {
         let mut out = to.clone();
         out.fill = mixed(self.fill, to.fill);
         out.opacity = self.opacity + (to.opacity - self.opacity) * t;
+        out.margin = self.margin_towards(to, t);
         for (side, (from, target)) in out.sides.iter_mut().zip(self.sides.iter().zip(to.sides)) {
             let width = target.or(*from).map(|(_, width)| width);
             *side = mixed(from.map(|(c, _)| c), target.map(|(c, _)| c)).zip(width);
