@@ -37342,10 +37342,6 @@ row = "macOS 112"
 reason = "the accent square of the pop-up's arrow: a part unit A1 adds (combo_box.arrow_area)"
 
 [[not_taken]]
-row = "macOS 116"
-reason = "no field: sidebar.width as a part of the window comes with unit A1"
-
-[[not_taken]]
 row = "macOS E13"
 reason = "the alert's alignment has no field"
 
@@ -38914,6 +38910,438 @@ scheme = "dark"
 at = "switch.track(NONE; size=Small).corners"
 value = 9.0
 source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.9, half the height"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "list.interaction"
+value = "ns_table_view"
+source = "measured/macos-rows.md F2I-3.1 to F2I-3.5, MAC-48.1"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "list.interaction"
+value = "ns_table_view"
+source = "measured/macos-rows.md F2I-3.1 to F2I-3.5, MAC-48.1"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "list.interaction"
+value = "ns_table_view"
+source = "measured/macos-rows.md F2I-3.1 to F2I-3.5, MAC-48.1"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "list.interaction"
+value = "ns_table_view"
+source = "measured/macos-rows.md F2I-3.1 to F2I-3.5, MAC-48.1"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "list.takes_focus_at_press"
+value = true
+source = "measured/macos-rows.md F2F-2.3: a click makes the table the first responder"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "list.takes_focus_at_press"
+value = true
+source = "measured/macos-rows.md F2F-2.3: a click makes the table the first responder"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "list.takes_focus_at_press"
+value = true
+source = "measured/macos-rows.md F2F-2.3: a click makes the table the first responder"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "list.takes_focus_at_press"
+value = true
+source = "measured/macos-rows.md F2F-2.3: a click makes the table the first responder"
+
+[[entry]]
+row = "macOS 116"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "sidebar.interaction"
+value = "ns_outline_view"
+source = "measured/macos-rows.md F2I-3.1 to F2I-3.5"
+
+[[entry]]
+row = "macOS 116"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "sidebar.interaction"
+value = "ns_outline_view"
+source = "measured/macos-rows.md F2I-3.1 to F2I-3.5"
+
+[[entry]]
+row = "macOS 116"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "sidebar.interaction"
+value = "ns_outline_view"
+source = "measured/macos-rows.md F2I-3.1 to F2I-3.5"
+
+[[entry]]
+row = "macOS 116"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "sidebar.interaction"
+value = "ns_outline_view"
+source = "measured/macos-rows.md F2I-3.1 to F2I-3.5"
+
+[[entry]]
+row = "macOS 116"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "sidebar.width.fraction.of_window"
+value = 0.15
+source = "measured/macos-rows.md MAC-RDS-5.3"
+
+[[entry]]
+row = "macOS 116"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "sidebar.width.fraction.of_window"
+value = 0.15
+source = "measured/macos-rows.md MAC-RDS-5.3"
+
+[[entry]]
+row = "macOS 116"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "sidebar.width.fraction.of_window"
+value = 0.15
+source = "measured/macos-rows.md MAC-RDS-5.3"
+
+[[entry]]
+row = "macOS 116"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "sidebar.width.fraction.of_window"
+value = 0.15
+source = "measured/macos-rows.md MAC-RDS-5.3"
+
+[[entry]]
+row = "macOS 116"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "sidebar.width.fraction.least"
+value = 140.0
+source = "measured/macos-rows.md MAC-RDS-5.3"
+
+[[entry]]
+row = "macOS 116"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "sidebar.width.fraction.least"
+value = 140.0
+source = "measured/macos-rows.md MAC-RDS-5.3"
+
+[[entry]]
+row = "macOS 116"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "sidebar.width.fraction.least"
+value = 140.0
+source = "measured/macos-rows.md MAC-RDS-5.3"
+
+[[entry]]
+row = "macOS 116"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "sidebar.width.fraction.least"
+value = 140.0
+source = "measured/macos-rows.md MAC-RDS-5.3"
+
+[[entry]]
+row = "macOS 81"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "menu.interaction"
+value = "ns_menu"
+source = "measured/macos-rows.md F2I-11.1 to F2I-11.3, MENUS-4.7, F2I-7.1"
+
+[[entry]]
+row = "macOS 81"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "menu.interaction"
+value = "ns_menu"
+source = "measured/macos-rows.md F2I-11.1 to F2I-11.3, MENUS-4.7, F2I-7.1"
+
+[[entry]]
+row = "macOS 81"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "menu.interaction"
+value = "ns_menu"
+source = "measured/macos-rows.md F2I-11.1 to F2I-11.3, MENUS-4.7, F2I-7.1"
+
+[[entry]]
+row = "macOS 81"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "menu.interaction"
+value = "ns_menu"
+source = "measured/macos-rows.md F2I-11.1 to F2I-11.3, MENUS-4.7, F2I-7.1"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.interaction"
+value = "ns_pop_up_button"
+source = "measured/macos-rows.md F2I-5.1"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.interaction"
+value = "ns_pop_up_button"
+source = "measured/macos-rows.md F2I-5.1"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.interaction"
+value = "ns_pop_up_button"
+source = "measured/macos-rows.md F2I-5.1"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.interaction"
+value = "ns_pop_up_button"
+source = "measured/macos-rows.md F2I-5.1"
+
+[[entry]]
+row = "macOS 103"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "input.interaction"
+value = "ns_text_field"
+source = "measured/macos-rows.md F2I-1.1 to F2I-1.7"
+
+[[entry]]
+row = "macOS 103"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "input.interaction"
+value = "ns_text_field"
+source = "measured/macos-rows.md F2I-1.1 to F2I-1.7"
+
+[[entry]]
+row = "macOS 103"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "input.interaction"
+value = "ns_text_field"
+source = "measured/macos-rows.md F2I-1.1 to F2I-1.7"
+
+[[entry]]
+row = "macOS 103"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "input.interaction"
+value = "ns_text_field"
+source = "measured/macos-rows.md F2I-1.1 to F2I-1.7"
+
+[[entry]]
+row = "macOS 103"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "text_area.interaction"
+value = "ns_text_field"
+source = "measured/macos-rows.md F2I-2.1 to F2I-2.5"
+
+[[entry]]
+row = "macOS 103"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "text_area.interaction"
+value = "ns_text_field"
+source = "measured/macos-rows.md F2I-2.1 to F2I-2.5"
+
+[[entry]]
+row = "macOS 103"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "text_area.interaction"
+value = "ns_text_field"
+source = "measured/macos-rows.md F2I-2.1 to F2I-2.5"
+
+[[entry]]
+row = "macOS 103"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "text_area.interaction"
+value = "ns_text_field"
+source = "measured/macos-rows.md F2I-2.1 to F2I-2.5"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "toolbar.button_focus"
+value = "never"
+source = "measured/macos-rows.md MAC-30.1, F2F-2.1: no Tab stop until Full Keyboard Access is on, a click leaves the focus"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "toolbar.button_focus"
+value = "never"
+source = "measured/macos-rows.md MAC-30.1, F2F-2.1: no Tab stop until Full Keyboard Access is on, a click leaves the focus"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "toolbar.button_focus"
+value = "never"
+source = "measured/macos-rows.md MAC-30.1, F2F-2.1: no Tab stop until Full Keyboard Access is on, a click leaves the focus"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "toolbar.button_focus"
+value = "never"
+source = "measured/macos-rows.md MAC-30.1, F2F-2.1: no Tab stop until Full Keyboard Access is on, a click leaves the focus"
+
+[[entry]]
+row = "macOS E14"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "window.title_place"
+value = "center"
+source = "measured/macos-rows.md F2W-3.1"
+
+[[entry]]
+row = "macOS E14"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "window.title_place"
+value = "center"
+source = "measured/macos-rows.md F2W-3.1"
+
+[[entry]]
+row = "macOS E14"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "window.title_place"
+value = "start"
+source = "measured/macos-rows.md F2W-3.2"
+
+[[entry]]
+row = "macOS E14"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "window.title_place"
+value = "start"
+source = "measured/macos-rows.md F2W-3.2"
+
+[[entry]]
+row = "macOS E14"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "typography.mnemonic_underline"
+value = "off"
+source = "docs/todo_v0.8.4_desktops-spec.md §2.1: macOS has neither the line nor the key"
+
+[[entry]]
+row = "macOS E14"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "typography.mnemonic_underline"
+value = "off"
+source = "docs/todo_v0.8.4_desktops-spec.md §2.1: macOS has neither the line nor the key"
+
+[[entry]]
+row = "macOS E14"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "typography.mnemonic_underline"
+value = "off"
+source = "docs/todo_v0.8.4_desktops-spec.md §2.1: macOS has neither the line nor the key"
+
+[[entry]]
+row = "macOS E14"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "typography.mnemonic_underline"
+value = "off"
+source = "docs/todo_v0.8.4_desktops-spec.md §2.1: macOS has neither the line nor the key"
 
 # native-theme 0.8.4, unit A1: the icon of a row of a combo box's open list (K1282, K993)
 

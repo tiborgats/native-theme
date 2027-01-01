@@ -1350,6 +1350,46 @@ fn the_busy_bar_moves_as_its_generation_s() {
     }
 }
 
+/// The keys and presses are AppKit's (macos-rows.md F2I-1 to F2I-11, F2F-2,
+/// MAC-30.1), the title stands where its generation puts it (macos.md E14)
+/// and the sidebar follows the window (MAC-RDS-5.3); unstated, each is the
+/// toolkit's own.
+#[test]
+fn the_controls_answer_as_app_kit_s() {
+    for (preset, theme) in every_theme() {
+        assert_eq!(
+            theme.list.interaction,
+            Some(ListInteraction::NsTableView),
+            "{preset:?}"
+        );
+        assert_eq!(theme.list.takes_focus_at_press, Some(true), "{preset:?}");
+        assert_eq!(
+            theme.sidebar.interaction,
+            Some(SidebarInteraction::NsOutlineView)
+        );
+        assert_eq!(theme.menu.interaction, Some(MenuInteraction::NsMenu));
+        assert_eq!(
+            theme.combo_box.interaction,
+            Some(ComboBoxInteraction::NsPopUpButton)
+        );
+        for field in [&theme.input, &theme.text_area] {
+            assert_eq!(field.interaction, Some(InputInteraction::NsTextField));
+        }
+        assert_eq!(theme.toolbar.button_focus, Some(ButtonFocus::Never));
+        let underline = theme.typography.mnemonic_underline;
+        assert_eq!(underline, Some(MnemonicUnderline::Off), "{preset:?}");
+        let place = if preset == Preset::MacosTahoe {
+            TitleAlign::Start
+        } else {
+            TitleAlign::Center
+        };
+        assert_eq!(theme.window.title_place, Some(place), "{preset:?}");
+        let width = theme.sidebar.width;
+        assert_eq!(width.map(|w| w.in_window(800.0)), Some(140.0));
+        assert_eq!(width.map(|w| w.in_window(2000.0)), Some(300.0));
+    }
+}
+
 // ---------------------------------------------------------------------------
 // The palette and the explicit accent
 // ---------------------------------------------------------------------------

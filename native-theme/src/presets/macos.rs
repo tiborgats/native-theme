@@ -225,6 +225,7 @@ use crate::geometry::{Corners, Edges, Stroke, StrokeAlign, StrokeSide};
 use crate::icons::{IconSizes, IconThemeSpec};
 use crate::layout::{
     ArrowSide, DialogButtonOrder, DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle,
+    TitleAlign,
 };
 use crate::marks::Marks;
 use crate::motion::{CaretSpec, DialogEntranceStyle, MotionTokens, UiTimings};
@@ -251,10 +252,11 @@ use crate::style::{
     DecorationKind, FocusIndicator, FocusKind, FocusTrigger, FontSize, FontStyle, IconStyle,
     PartStyle, TextDecoration, TextStated, TextStyle,
 };
-use crate::typography::{Antialiasing, TextRendering, Typography};
+use crate::typography::{Antialiasing, MnemonicUnderline, TextRendering, Typography};
 use crate::widgets::{
-    BadgeWidget, BreadcrumbWidget, BusyMotion, CalendarWidget, GroupBoxWidget, MessageWidget,
-    RichTextWidget, SpinnerKind, SpinnerSpokes, TagWidget,
+    BadgeWidget, BreadcrumbWidget, BusyMotion, ButtonFocus, CalendarWidget, ComboBoxInteraction,
+    GroupBoxWidget, InputInteraction, ListInteraction, MenuInteraction, MessageWidget,
+    RichTextWidget, SidebarInteraction, SidebarWidth, SpinnerKind, SpinnerSpokes, TagWidget,
 };
 use crate::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
@@ -2369,6 +2371,8 @@ struct Generation {
     title_bar_font_weight: u16,
     /// The plain window's title bar.
     title_bar_height: f32,
+    /// Where the title stands in the plain window's title bar.
+    title_place: TitleAlign,
     /// A caption button's diameter.
     caption_button_diameter: f32,
     /// The space between two caption buttons, and before and above the first.
@@ -2685,6 +2689,8 @@ const MONTEREY: Generation = Generation {
     title_bar_font_weight: 700,
     // `window.title_bar.min_size`: 28 (measured, measured/macos-rows.md F2W-1.1)
     title_bar_height: 28.0,
+    // `window.title_place`: centred (measured, macos.md E14, measured/macos-rows.md F2W-3.1)
+    title_place: TitleAlign::Center,
     // `window.caption_button` min_size, margin: circles 12 across and 20 apart, the first 8 from
     // the window's leading edge and from its top (measured, macos.md E15, measured/macos-rows.md
     // F2W-2.1)
@@ -3092,6 +3098,9 @@ const TAHOE: Generation = Generation {
     title_bar_font_weight: 700,
     // `window.title_bar.min_size`: 32 (measured, measured/macos-rows.md F2W-1.2)
     title_bar_height: 32.0,
+    // `window.title_place`: after the three buttons (measured, macos.md E14,
+    // measured/macos-rows.md F2W-3.2)
+    title_place: TitleAlign::Start,
     // `window.caption_button` min_size, margin: circles 14 across and 23 apart, the first 9 from
     // the window's leading edge and from its top (measured, macos.md E15, measured/macos-rows.md
     // F2W-2.2)
@@ -4198,7 +4207,9 @@ fn typography(
         // measured/macos.md A18, measured/macos-rows.md MAC-7.1)
         rendering: TextRendering::new(Some(Antialiasing::Grayscale), None, None, None),
         composition_underline: None,
-        mnemonic_underline: None,
+        // `typography.mnemonic_underline`: macOS has neither the line nor the key
+        // (docs/todo_v0.8.4_desktops-spec.md §2.1)
+        mnemonic_underline: Some(MnemonicUnderline::Off),
         font_dpi: units.dpi,
         font_whole_pixels: None,
         text_metrics: None,
@@ -4883,6 +4894,11 @@ fn list(
     // until it is asked (measured, measured/macos.md A12, measured/macos-rows.md MAC-34.2)
     list.grid_shown = Some(false);
     list.alternate_rows = Some(false);
+    // `list.interaction`, `list.takes_focus_at_press`: NSTableView's keys and presses; a click
+    // makes the table the first responder and selects the row (measured,
+    // measured/macos-rows.md F2I-3.1, F2F-2.3)
+    list.interaction = Some(ListInteraction::NsTableView);
+    list.takes_focus_at_press = Some(true);
     list
 }
 
@@ -5110,7 +5126,7 @@ fn window(
                 .chain(edge.map(|edge| outline(layout, edge))),
         )
     });
-    WindowChrome::new(
+    let mut window = WindowChrome::new(
         WidgetOrigin::Native,
         Some(CaptionLayout::new(
             Arc::from([
@@ -5128,7 +5144,9 @@ fn window(
         title,
         caption_button.build(),
         RuleBuilder::new(IconStyle::default()).build(),
-    )
+    );
+    window.title_place = Some(g.title_place);
+    window
 }
 
 /// A text field, single-line (`input`, `single_line`) or multi-line
@@ -5257,14 +5275,18 @@ fn input(
     let placeholder = RuleBuilder::new(TextStyle::default())
         .base([TextProp::Color(c.placeholder)])
         .build();
-    InputWidget::new(
+    let mut input = InputWidget::new(
         WidgetOrigin::Native,
         field,
         text,
         placeholder,
         RuleBuilder::new(TextStyle::default()).build(),
         Some(roles.disabled_opacity),
-    )
+    );
+    // `input.interaction`, `text_area.interaction`: the keys of NSTextField and NSTextView
+    // (measured, measured/macos-rows.md F2I-1.1, F2I-2.1)
+    input.interaction = Some(InputInteraction::NsTextField);
+    input
 }
 
 /// The hyperlink: no background, at rest or hovered (macos.md 65;
@@ -5590,6 +5612,8 @@ fn menu(
     // are not known
     menu.section_label
         .apply(&TextProp::Color(roles.disabled_text));
+    // `menu.interaction`: NSMenu's keys and presses (measured, measured/macos-rows.md F2I-11.1)
+    menu.interaction = Some(MenuInteraction::NsMenu);
     menu
 }
 
@@ -5757,7 +5781,7 @@ fn sidebar(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Sid
             [TextProp::Color(roles.selection.foreground)],
         )
         .build();
-    SidebarWidget::new(
+    let mut sidebar = SidebarWidget::new(
         WidgetOrigin::Native,
         container,
         item,
@@ -5765,7 +5789,18 @@ fn sidebar(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Sid
         RuleBuilder::new(IconStyle::default()).build(),
         RuleBuilder::new(TextStyle::default()).build(),
         None,
-    )
+    );
+    // `sidebar.width`: a sidebar's split view item, 0.15 of the window, at least 140, with no
+    // greatest width (measured, measured/macos-rows.md MAC-RDS-5.3)
+    sidebar.width = Some(SidebarWidth::Fraction {
+        of_window: 0.15,
+        least: 140.0,
+        greatest: None,
+    });
+    // `sidebar.interaction`: the source list's keys and presses (measured,
+    // measured/macos-rows.md F2I-3.1)
+    sidebar.interaction = Some(SidebarInteraction::NsOutlineView);
+    sidebar
 }
 
 /// The toolbar: the window's background (0.7.2: `toolbar.background_color`
@@ -5911,7 +5946,7 @@ fn toolbar(
         )
         .rule(RuleSelector::on(WidgetState::DISABLED), [rest_fill])
         .build();
-    ToolbarWidget::new(
+    let mut toolbar = ToolbarWidget::new(
         WidgetOrigin::Native,
         bar,
         button,
@@ -5919,7 +5954,11 @@ fn toolbar(
         button_icon,
         RuleBuilder::new(PartStyle::default()).build(),
         g.toolbar_item_gap,
-    )
+    );
+    // `toolbar.button_focus`: no Tab stop until Full Keyboard Access is on, and a click leaves the
+    // focus where it is (measured, measured/macos-rows.md MAC-30.1, F2F-2.1)
+    toolbar.button_focus = Some(ButtonFocus::Never);
+    toolbar
 }
 
 /// The status bar: the window's background (0.7.2:
@@ -6277,6 +6316,8 @@ fn combo_box(
         // 0.7.2: `combo_box.disabled_opacity` is `defaults.disabled_opacity` where unstated.
         Some(roles.disabled_opacity),
     );
+    // `combo_box.interaction`: NSPopUpButton's keys (measured, measured/macos-rows.md F2I-5.1)
+    combo.interaction = Some(ComboBoxInteraction::NsPopUpButton);
     combo.list = menu.panel.clone();
     combo.item = menu.item.clone();
     combo.item_label = menu.item_label.clone();
