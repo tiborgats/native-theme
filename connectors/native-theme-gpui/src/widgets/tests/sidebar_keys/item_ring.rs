@@ -3,7 +3,9 @@
 use native_theme::{PartPatch, SidebarRule, ThemePatch};
 
 use super::*;
-use crate::widgets::tests::part_rings::{is_round, ring_out, rings, with_global_ring};
+use crate::widgets::tests::part_rings::{
+    is_round, ring_out, rings, switch_window, with_global_ring,
+};
 
 /// `toolkit`'s side bar, `item`'s focus for the item and `container`'s for
 /// the panel, the theme's own ring in the same colour.
@@ -62,6 +64,26 @@ fn a_side_bars_item_has_its_ring(base: &mut TestAppContext) {
         cx.run_until_parked();
         redraw(cx);
         assert_eq!(rings(cx).len(), 0, "{what}: after a press");
+    }
+}
+
+/// The ring is gone once the window was left for another and made active
+/// again, until a key moves the item again, as the theme shows the ring for
+/// a key's focus alone. Kept as the key said, it would come back with the
+/// window.
+#[gpui::test]
+fn a_side_bars_ring_does_not_come_back_with_the_window(base: &mut TestAppContext) {
+    for toolkit in [WINUI, GTK] {
+        let mut app = base.clone();
+        let own = PartPatch::new().focus(Some(ring_out(0.0, None)));
+        let edit = ringed(toolkit, own, PartPatch::new().focus(None));
+        let (cx, _) = side_window(&mut app, 2, edit);
+        press(cx, "down");
+        assert_eq!(rings(cx).len(), 1, "{toolkit:?}: after a key");
+        switch_window(cx);
+        assert_eq!(rings(cx).len(), 0, "{toolkit:?}: the window again");
+        press(cx, "down");
+        assert_eq!(rings(cx).len(), 1, "{toolkit:?}: after a key again");
     }
 }
 

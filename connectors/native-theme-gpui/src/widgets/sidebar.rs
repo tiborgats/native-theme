@@ -1203,7 +1203,10 @@ impl RenderOnce for Sidebar {
             .use_keyed_state((id.clone(), "focus"), cx, |_, cx| cx.focus_handle())
             .read(cx)
             .clone();
-        let walk = window.use_keyed_state((id.clone(), "walk"), cx, |_, _| Walk::default());
+        let walk = window.use_keyed_state((id.clone(), "walk"), cx, |window, cx| {
+            super::regained_focus_by_no_key(window, cx, |walk: &mut Walk| walk.shown = None);
+            Walk::default()
+        });
         let scroll = window
             .use_keyed_state((id.clone(), "scroll"), cx, |_, _| ScrollHandle::new())
             .read(cx)
