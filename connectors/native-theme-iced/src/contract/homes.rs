@@ -271,12 +271,6 @@ const UNREAD_HOMES: &[UnreadHomes] = &[
     },
     // States the connector could draw and does not.
     UnreadHomes {
-        homes: &["expander.arrow(PRESSED).*"],
-        kind: "not read",
-        why: "`widgets::expander_arrow` is told whether it is hovered and open, not that its \
-             header is pressed",
-    },
-    UnreadHomes {
         homes: &["button.body(NONE; variant=Flat).fill"],
         kind: "not read",
         why: "`styles::button_flat` draws no fill at rest, and the presets that state one state \
@@ -1580,7 +1574,7 @@ impl Reading {
             header.as_ref().map(|(focus, _, _)| focus),
         );
         x.accessor(
-            "crate::widgets::Button::expander_header (arrow, disabled)",
+            "crate::widgets::Button::expander_header (arrow, disabled and pressed)",
             header.as_ref().map(|(_, arrow, _)| arrow),
         );
         x.accessor(

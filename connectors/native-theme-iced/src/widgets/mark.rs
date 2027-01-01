@@ -595,14 +595,16 @@ pub(crate) fn faded_paint(
 }
 
 thread_local! {
-    /// The paint of the arrow in the disabled expander's header being drawn
+    /// The paint of the arrow in the disabled or pressed expander's header
+    /// being drawn
     /// ([`with_expander_arrow`]).
     static EXPANDER_ARROW: Cell<Option<MarkPaint>> = const { Cell::new(None) };
 }
 
 /// `draw` with `paint` stated for each [`expander_arrow`] it draws in place
 /// of the arrow's own: the arrow is made by the application, which is not
-/// asked whether the header is disabled. The arrow's own where `None`.
+/// asked whether the header is disabled or pressed. The arrow's own where
+/// `None`.
 pub(super) fn with_expander_arrow<R>(paint: Option<MarkPaint>, draw: impl FnOnce() -> R) -> R {
     let before = EXPANDER_ARROW.with(|cell| cell.replace(paint));
     let drawn = draw();
@@ -820,8 +822,9 @@ pub(crate) fn expander_turn(r: &ResolvedTheme, expanded: bool) -> Turn {
 /// header the title's. In a disabled [`super::Button::expander_header`] it is
 /// `expander.arrow(DISABLED)`'s; where that is the one at rest it is dimmed
 /// as the title is, by `colors.disabled_opacity` or, where the theme dims by
-/// no opacity, in `colors.disabled_text`. In iced's own button, which tells
-/// it no status, a stated colour stays the one at rest.
+/// no opacity, in `colors.disabled_text`; while that header is pressed it is
+/// in `expander.arrow(PRESSED)`'s, where a rule states one. In iced's own
+/// button, which tells it no status, a stated colour stays the one at rest.
 ///
 /// Where both are unstated, or [`mark`] cannot draw the shape, the arrow
 /// is the renderer's own chevron for the turn (the icon font's

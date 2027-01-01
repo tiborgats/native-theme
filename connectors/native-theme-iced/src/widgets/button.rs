@@ -307,6 +307,9 @@ pub(crate) struct ButtonLook {
     /// The paint of a disabled expander header's arrow, closed and open,
     /// where the theme states a colour for it; else it is in the label's.
     arrow_off: [Option<MarkPaint>; 2],
+    /// That of a pressed one's, where a rule states its colour for
+    /// `PRESSED`; else the arrow keeps its own.
+    arrow_pressed: [Option<MarkPaint>; 2],
     /// The opacity a disabled button's body is drawn at, unchecked and
     /// checked: 1 where its style function dims it, which a toolbar's
     /// button's (`styles::toolbar_button_undimmed`) does not.
@@ -372,6 +375,7 @@ impl ButtonLook {
             states: std::array::from_fn(|_| std::array::from_fn(|_| state.clone())),
             icon_dim: Dim::default(),
             arrow_off: [None; 2],
+            arrow_pressed: [None; 2],
             body_dim: [1.0; 2],
             icon_size: None,
             rings: (None, None),
@@ -575,8 +579,8 @@ pub(crate) fn margin_of(part: &PartStyle, homes: [&'static str; 4]) -> Mapped<Pa
 }
 
 /// What [`Button::expander_header`] reads of `r` beside its style function,
-/// for the contract's walk: the focus's rings and underline, a disabled
-/// header's arrow closed and open, and the arrow's box.
+/// for the contract's walk: the focus's rings and underline, a disabled and
+/// a pressed header's arrow, each closed and open, and the arrow's box.
 ///
 /// # Errors
 ///
@@ -599,7 +603,7 @@ pub(crate) fn header_look(
     let look = header.look;
     Ok((
         (look.rings, look.underline),
-        look.arrow_off,
+        [look.arrow_off, look.arrow_pressed],
         header.arrow_box,
     ))
 }
@@ -687,6 +691,7 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
         states: [read(WidgetState::NONE)?, read(WidgetState::CHECKED)?],
         icon_dim: Dim::of_icon(r, off, |state| source.icon(r, state)),
         arrow_off: [None; 2],
+        arrow_pressed: [None; 2],
         body_dim: [
             body_opacity(WidgetState::NONE)?,
             body_opacity(WidgetState::CHECKED)?,
@@ -1311,7 +1316,9 @@ where
     /// is `Trailing` (at the row's far end), else before it. A Tab stop
     /// that Space and Enter press at the key's press, and that a press of
     /// the pointer presses at once without giving it the focus, as KDE's
-    /// expander header (kde-more.md K928). While it holds the focus it
+    /// expander header (kde-more.md K928). Where the theme does not state
+    /// `button.interaction` `QAbstractButton` it is drawn pressed until the
+    /// release. While it holds the focus it
     /// shows `expander.header(FOCUSED)`'s focus indicator where the theme
     /// states one, else the theme's `focus_ring`: a `Ring` round the
     /// header; an `Underline` under the title's box, its edges on whole
@@ -1320,6 +1327,8 @@ where
     /// `ExpanderWidget::header` focus; K201). Its padding is
     /// `expander.header(NONE)`'s stated sides, iced's button padding on the
     /// others; disabled until [`Self::on_press_maybe`] gives it a message.
+    /// While it is pressed, a [`super::expander_arrow`] is in
+    /// `expander.arrow(PRESSED)`'s colour, where a rule states one.
     /// Where the theme states `expander.arrow_button`'s size, `arrow` stands
     /// in the middle of that box, drawn in the header's state, its margin
     /// on the arrow's side in place of the padding there.
@@ -1380,6 +1389,11 @@ where
             let arrow = MarkPaint::of(&r.expander.arrow(off | open));
             arrow.color.map(|color| dim.icon(arrow, Some(color)))
         });
+        button.look.arrow_pressed = [WidgetState::NONE, WidgetState::OPEN].map(|open| {
+            let held = WidgetState::PRESSED;
+            let arrow = (r.expander).arrow(StyleQuery::new(held | open).asking(held));
+            (arrow.from_state.contains(IconStated::COLOR)).then(|| MarkPaint::of(&arrow))
+        });
         button.look.rings = rings;
         button.look.underline = underline;
         button.look.takes_focus = true;
@@ -1397,7 +1411,7 @@ where
 
     /// Whether the expander whose header this is stands open, its box going
     /// on below the header; else it ends at the header's lower edge, which
-    /// clips the focus's underline. Disabled, its arrow is
+    /// clips the focus's underline. Disabled or pressed, its arrow is
     /// `expander.arrow(OPEN)`'s while it is open. Closed where unset.
     #[must_use]
     pub fn expanded(mut self, expanded: bool) -> Self {
@@ -1912,17 +1926,15 @@ where
                         if let Some(message) = self.on_press.as_ref().filter(|_| self.enabled) {
                             if self.look.acts_at_press {
                                 shell.publish(message.clone());
-                            } else {
-                                state.pressed = true;
                             }
+                            state.pressed = true;
                             shell.capture_event();
                         }
                     }
                 }
                 Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
                 | Event::Touch(touch::Event::FingerLifted { .. }) => {
-                    if state.pressed {
-                        state.pressed = false;
+                    if std::mem::take(&mut state.pressed) && !self.look.acts_at_press {
                         if cursor.is_over(bounds)
                             && let Some(message) = &self.on_press
                         {
@@ -2089,9 +2101,12 @@ where
                     draw(renderer);
                 }
             };
-            let [closed, open] = self.look.arrow_off;
+            let [closed, open] = match status {
+                Status::Disabled => self.look.arrow_off,
+                Status::Pressed => self.look.arrow_pressed,
+                Status::Active | Status::Hovered => [None; 2],
+            };
             let arrow = if self.expanded { open } else { closed };
-            let arrow = arrow.filter(|_| status == Status::Disabled);
             super::mark::with_expander_arrow(arrow, || {
                 // A marked label's line is cut at the button's rect (K708).
                 if self.mnemonic.is_some() {

@@ -1340,7 +1340,9 @@ let controls: Column<'_, Message> = column![
   `QAbstractButton` it is a Tab stop and a press of any button toggles it and Space and Enter toggle
   it at the key's press, as KDE's `KCollapsibleGroupBox` was read to (not
   measured), elsewhere a left press alone and no key; ringed by `expander.header(FOCUSED)`'s focus where
-  the theme states one, else the theme's `focus_ring`. Where the theme states
+  the theme states one, else the theme's `focus_ring`; its
+  `widgets::expander_arrow` in `expander.arrow(PRESSED)`'s colour while it is
+  pressed, where a rule states one. Where the theme states
   a box round the arrow (`expander.arrow_button`), the arrow stands in its
   middle, the box drawn in the header's state at its margin from the edge.
 - `widgets::own_colors_icon` / `text_icon` — an SVG icon alone, in its own
