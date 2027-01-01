@@ -1228,7 +1228,7 @@ Built in core round 62 from probe Q37 (kde-more.md K809 to K848) for the unsourc
 `reviews/sweep-unsourced-{gpui,egui,egui-widgets,iced,showcases,showcase-gpui-inline}.md`): kde-breeze states each
 datum from its row, every other preset `None`. A table's footer has no datum: Qt's views have none (K847).
 
-- [ ] [error 0.8.4] (KDE K241) iced's date picker stands on the menu's panel where `calendar.popup` states none
+- [ ] [measure 0.8.4] (KDE K241) iced's date picker stands on the menu's panel where `calendar.popup` states none
       (`styles::aw::date_picker`, the iced sweep's K9), not on `iced_aw`'s own as core round 62's entry for iced
       asked. kde-breeze states the popup since core round 63 (the menu panel's fill, line, corners and padding,
       K859, K860), which iced round 48 reads, so the fallback stands only for the presets that state no popup:
@@ -1242,6 +1242,9 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       *2027-01-01 (0.8.4's close-out):* the presets of GNOME and Windows state the calendar's popup or the panel it
       stands on. Left: AppKit's calendar overlay, which no capture shows (macos.md E38), a Mac run; and then iced's
       fallback.
+      *Class changed 2027-01-01 ([error 0.8.4] before), decided:* `calendar.popup` stays unstated on macOS until the Mac
+      run has read the panel, and until then the three connectors fall back to `menu.panel`, as iced and egui do; gpui
+      follows them.
 - [ ] [wish] (KDE K823) presets/kde.rs, `timings.key_repeat_delay_ms` and `key_repeat_interval_ms`: the delay before a held key repeats is
       KWin's, not a Qt hint (K823), so kde-breeze states none; nor the interval (core round 63, the review of round 62, S2): offscreen Qt
       reads its own rate, 30 a second, not the rate a KWin session sends its clients. A virtual KWin (kwin_wayland 6.8.4
@@ -1425,7 +1428,7 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
 
 ### native-theme-gpui connector
 
-- [ ] [error 0.8.4] (gpui sweep F10) A spinner asked at another size than Medium is `spinner.diameter` times
+- [ ] [measure 0.8.4] (gpui sweep F10) A spinner asked at another size than Medium is `spinner.diameter` times
       gpui-component's icon ladder (`widgets/spinner.rs`, `XSMALL_RATIO` 0.75, `SMALL_RATIO` 0.875, `LARGE_RATIO` 1.5),
       a product of two sources that no source states as a platform's small or large spinner. Left: a model datum for
       the platform's spinner sizes, or the toolkit's own size at a size class the theme does not state. Every preset,
@@ -1435,6 +1438,10 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       *2027-01-01 (0.8.4's close-out):* still so: `widgets/spinner.rs` multiplies the diameter by the three ratios,
       where the presets now state a least and a greatest size (`spinner.min_diameter`, `spinner.max_diameter`). To
       decide: a small and a large spinner take those, or the toolkit's own sizes.
+      *Class changed 2027-01-01 ([error 0.8.4] before), decided:* no platform names a large spinner, and GNOME's and
+      WinUI's are drawn at any side asked, GNOME's from 16 to 64, WinUI's from 16 (GN-83.8). So the ladder stays, as the
+      toolkit's own size for the class the application asked, held between the theme's least and greatest. Left: AppKit's
+      spinner at `small` and `large`, which the Mac run reads.
 - [ ] [error 0.8.4] (gpui sweep F13) The showcase's toolbar row pads by `layout.container_margin`, else 8, and spaces
       its items by `layout.widget_gap`, else 4, where `toolbar.bar` states no padding side and `toolbar.item_gap` is
       unstated (`examples/showcase-gpui/demo.rs` `toolbar`, `TOOLBAR_PADDING`, `TOOLBAR_GAP`; the Basic page's
@@ -3355,6 +3362,15 @@ docs/todo_v0.8.4_desktops-spec.md §9. "Not run" means that the unit read the co
       Settled by: one run of `tools/os-probe` on macOS 15, 26 and 27, its rows, and the values stated from them.
       Crate: native-theme, tools/os-probe; size L; checked: docs/unstated-properties.toml and docs/contrast.toml of
       the core lane, the macOS units' lists; unit: A4, A5, A6; release in the sorting: 0.8.4.
+      *2027-01-01, asked besides:* (h) with Full Keyboard Access on, what Space and Return do on a push button, a check
+      box, a radio button, a switch and a segment, press and release apart, and the arrows among radio buttons; a slider
+      under Up, Down, Home and End, and a press on its groove. (i) The switch with Differentiate Without Color at scale 2
+      (the ring's line). (k) An alert on 27 with a body text of 2, 3, 5 and 8 lines; a titled `NSBox` on 27. (l) A table
+      with stripes alone and with grid lines alone, a row chosen. (m) A tool bar's leading end without a title, and the
+      gap of two buttons side by side (MAC-57.16). (n) A tooltip's neighbour reached 300 to 600 ms after the first was
+      left. (o) `NSProgressIndicator` spinning at `small` and `large`; an `NSDatePicker` with `presentsCalendarOverlay`.
+      (p) The overlay scroll bar's going, a frame each 16 ms, with Reduce Motion off. What a run cannot give becomes
+      `[unknown]`, with the run named.
 - [ ] [measure 0.8.4] **The Windows run**, the questions of windows-11 in one. (a) the `[[open]]` groups of
       docs/unstated-properties.toml that name windows-11: a maximized window's title bar
       (`window.title_bar_maximized`, its height and its lower line); the time and the curve of a progress bar's
@@ -3373,6 +3389,8 @@ docs/todo_v0.8.4_desktops-spec.md §9. "Not run" means that the unit read the co
       accent, `TextOnAccentFillColorSecondary`, #B3FFFFFF and #80000000; a tab, `LayerOnMicaBaseAltFillColorDefault`,
       #B3FFFFFF and #733A3A3A. To confirm in the same run: a dialog open under a contrast theme, and the five colours
       in its pictures.
+      *2027-01-01, asked besides:* "1,234", "1,5" and "1 234" typed in a `NumberBox` under a regional format with a
+      decimal point and one with a decimal comma, and the value read after Enter (windows.md E148).
 - [ ] [measure 0.8.4] **What GNOME still has to answer.** Left in a submenu of a submenu under GNOME's own window
       manager; an editable drop-down under GNOME's own compositor, its arrow in high contrast and right to left, and
       another button pressed beside its open list; where the groove of an overlay scroll bar ends; whether Space
@@ -3387,6 +3405,10 @@ docs/todo_v0.8.4_desktops-spec.md §9. "Not run" means that the unit read the co
       that is held and not chosen (16 % of the text), and that of a push button that is on and held (40 %). To confirm
       in the same run: an `AdwExpanderRow`'s header focused by the keyboard, an unselected side bar row held, a toggle
       button that is on held.
+      *2027-01-01, asked besides:* a `GtkScale` with the focus under the arrows, Page Up, Page Down, Home and End, alone
+      and with Ctrl, the wheel over it and a press on its groove; the chosen toggle of an `AdwToggleGroup` focused by
+      Tab, light and dark (backlog 5784); the line between an entry and its arrow in high contrast. What the run cannot
+      give becomes `[unknown]`, with the run named.
 - [ ] [measure 0.8.4] **What KDE still has to answer.** Where a text area's placeholder of two lines stands and what
       lies between the lines (`text_area.placeholder.{centre_baseline,line_gap}`, open in
       docs/unstated-properties.toml); what Shift with a press on a header's section selects where a cell is current
@@ -3412,6 +3434,8 @@ docs/todo_v0.8.4_desktops-spec.md §9. "Not run" means that the unit read the co
 - [ ] [error 0.8.4] The model has no field for how long the window behind a sheet takes to dim and to come back;
       macOS' times are measured (MAC-60.38 and the rows beside it). To decide: a field, or a reason why not. Crate:
       native-theme, the three connectors; size S; checked: the row named; unit: none; release in the sorting: 0.8.4.
+      *2027-01-01, decided:* the going needs no field: it goes with `dialog.exit_transition`, 260 ms against the 258 to
+      268 measured. The coming gets a field, which is being built.
 - [ ] [error 0.8.4] What the model cannot say of WinUI: a menu and a drop-down list that unroll (windows.md E73,
       E75); a part whose outline and text change at once while its fill fades, and a check mark that moves from
       state to state as an animated icon (E132); the fill of an expander's content (E141); the second glyph of an
@@ -3419,11 +3443,17 @@ docs/todo_v0.8.4_desktops-spec.md §9. "Not run" means that the unit read the co
       W-27); a switch's ring that goes round its track alone (E134); how WinUI's own arrows are drawn. To decide for
       each: a field, or a reason why not. Crate: native-theme, the three connectors; size L; checked: the rows
       named; unit: A4; release in the sorting: 0.8.4.
+      *2027-01-01, decided:* WinUI's own arrows need no field: `marks.arrow` states their shape, and each part its
+      arrow's size, colour and pen. The others get fields or presets' values, which are being built.
 - [ ] [error 0.8.4] The model has no field for what GNOME draws here: the line of 1 px between an entry and the
       arrow of an editable drop-down (GN-92.28); the 4 px of shade over the line above an alert's buttons
       (GN-92.11); a marked day, and the calendar's whole size (gnome.md E31); the 870 ms in which a hiding scroll
       bar comes and goes (E24). To decide for each: a field, or a reason why not. Crate: native-theme, the three
       connectors; size M; checked: the rows named; unit: none; release in the sorting: 0.8.4.
+      *2027-01-01, decided:* no field for three of them. The line between an entry and its arrow is the line of
+      `combo_box.edit_arrow_button`, a preset's value (GN-94.1). A marked day: no calendar of the three toolkits or of
+      ours can mark one; a field comes with the first that can. The calendar's whole size: the connectors' calendars
+      stand in a popup whose size follows from its cells, so nothing would read it. The other two are being built.
 - [ ] [error 0.8.4] The model has no field for what macOS draws here: the 16 px before Cancel in a column of three
       buttons on 15 (F2D-2.4); an alert with a long text or an accessory view that starts at the leading edge on 27
       (MAC-58.8); the empty groove of a progress bar at 0 (MAC-CTL-9.4); a group box's title over its frame; the
@@ -3433,6 +3463,12 @@ docs/todo_v0.8.4_desktops-spec.md §9. "Not run" means that the unit read the co
       end of its way (MAC-49.1); a tooltip that glides to the next control (macos.md E41). To decide for each: a
       field, or a reason why not. Crate: native-theme, the three connectors; size L; checked: the rows named; unit:
       none; release in the sorting: 0.8.4.
+      *2027-01-01, decided:* no field for five of them. The groove at 0: `progress_bar.fill.min_size` states it since
+      the macOS unit, what is missing is the drawing. The calendar's whole size: as GNOME's, above. The lines under
+      Increase Contrast on 27: `window.title_bar` and `list.header` say them, presets' values. The chosen item of a tool
+      bar that picks a page: no toolkit here and no widget of ours has such a tool bar. The tooltip: `tooltip.glides` is
+      true on macOS, and the 339 and 327 ms until the neighbour's text fit `timings.tooltip_reshow_delay_ms`; from how
+      late on the full delay runs again, between 300 and 600 ms, is for the Mac run. The others are being built.
 - [ ] [error 0.8.4] egui-widgets and the two other connectors hold values of a menu cut to the window in their own
       code: how often a scroller under the pointer scrolls a step (`STEP_EVERY`, 50 ms, K1005, in all three), and in
       egui-widgets the part of the view a page key scrolls (`PAGE`, 0.9, worked out from GN-89.15;
@@ -3921,6 +3957,9 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       limits.md has the row). iOS is 0.8.5's.
       *2027-01-01 (0.8.4's close-out):* the GNOME reader gives the setting (unit G3). Left: none of the three
       connectors draws the two marks; gnome.md E71 and macos.md E46 have their shapes.
+      *2027-01-01:* "[unknown]" above is no longer so for macOS: the marks' places, sizes and colours are measured
+      (MAC-53.1 to MAC-53.3, MAC-56.3). The marks are being built. Left for the Mac run: the line of the ring of a switch
+      that is off, its width and its colour, at scale 2.
 - [ ] [error 0.8.5] (limits L109) egui-widgets README, Limits: egui underlines a link on hover or focus
       whatever the theme states. A platform whose links have no line shows one under the pointer. Crate:
       egui-widgets; size S; checked: egui 0.38.0 widgets/hyperlink.rs:49; links.rs module text. The text can
@@ -5514,7 +5553,7 @@ Rows of docs/todo_v0.8.3_correct-values-facts/limits.md, in its sections of 2027
 
 ### Showcase exceptions: [iced_aw]
 
-- [ ] [error 0.8.4] (exceptions 103) color_picker: kde-breeze's part is built: `styles::aw::color_picker`
+- [ ] [toolkit] (exceptions 103) color_picker: kde-breeze's part is built: `styles::aw::color_picker`
       takes `popover.panel` and `input.field(NONE)`'s line, and the iced showcase's Extra page shows a
       `ColorPicker` (7f1437acc, test `color_picker_bars_in_the_field_line`). Under the other presets it takes
       the same parts, and no source of their platform's colour picker was read. Size M; checked: styles/aw.rs,
@@ -5522,7 +5561,9 @@ Rows of docs/todo_v0.8.3_correct-values-facts/limits.md, in its sections of 2027
       0.8.3+0.8.4+0.8.5.
       *2027-01-01 (0.8.4's close-out):* to decide: what a `ColorPicker` of `iced_aw` takes under a desktop whose own
       colour picker no source describes. Today it takes the popover's panel and the field's line of each.
-- [ ] [error 0.8.4] (exceptions 104) date_picker: kde-breeze's part is built: `styles::aw::date_picker`
+      *Class changed 2027-01-01 ([error 0.8.4] before), decided:* no desktop has a control of this form, so there is
+      nothing to measure. It keeps the theme's popover and field line.
+- [ ] [measure 0.8.4] (exceptions 104) date_picker: kde-breeze's part is built: `styles::aw::date_picker`
       takes `menu.panel(NONE)` and the list's labels and highlights, and the iced showcase's Extra page shows
       two `DatePicker`s (7f1437acc, tests `date_picker_days_as_list_rows`,
       `two_date_pickers_keep_their_own_dates`); what iced_aw's calendar takes no style for is in the iced
@@ -5530,7 +5571,8 @@ Rows of docs/todo_v0.8.3_correct-values-facts/limits.md, in its sections of 2027
       date picker was read. Size M; checked: styles/aw.rs, `date_picker`; what each platform's control looks
       like has to be read first; release in the sorting: 0.8.3+0.8.4+0.8.5.
       *2027-01-01 (0.8.4's close-out):* as (KDE K241): it waits for AppKit's calendar overlay, a Mac run.
-- [ ] [error 0.8.4] (exceptions 108) slide_bar: kde-breeze's part is built: `SlideBar` takes no style, and
+      *Class changed 2027-01-01 ([error 0.8.4] before):* as (KDE K241).
+- [ ] [toolkit] (exceptions 108) slide_bar: kde-breeze's part is built: `SlideBar` takes no style, and
       `widgets::slide_bar` gives it the slider's groove (`slider.track`); the iced showcase's Extra page shows
       it (7f1437acc, test `the_slide_bar_is_the_groove`). Under the other presets it takes their slider's
       groove, and no source of their platform's slide bar was read. Size M; checked: widgets/frames.rs,
@@ -5538,7 +5580,9 @@ Rows of docs/todo_v0.8.3_correct-values-facts/limits.md, in its sections of 2027
       0.8.3+0.8.4+0.8.5.
       *2027-01-01 (0.8.4's close-out):* to decide, as for the colour picker: today it takes each desktop's own
       slider groove.
-- [ ] [error 0.8.4] (exceptions 109) time_picker: kde-breeze's part is built: `styles::aw::time_picker`
+      *Class changed 2027-01-01 ([error 0.8.4] before), decided:* no desktop has a control of this form, so there is
+      nothing to measure. It keeps the theme's slider groove.
+- [ ] [toolkit] (exceptions 109) time_picker: kde-breeze's part is built: `styles::aw::time_picker`
       takes `popover.panel`, `popover.text` and the selection colour, and the iced showcase's Extra page shows
       a `TimePicker` (7f1437acc, test `time_picker_hand_in_selection`); KDE has no clock face, its time
       picker is two number fields (K133). Under the other presets it takes the same parts, and no source of
@@ -5546,6 +5590,9 @@ Rows of docs/todo_v0.8.3_correct-values-facts/limits.md, in its sections of 2027
       platform's control looks like has to be read first; release in the sorting: 0.8.3+0.8.4+0.8.5.
       *2027-01-01 (0.8.4's close-out):* to decide, as for the colour picker: today it takes each desktop's own
       popover and selection.
+      *Class changed 2027-01-01 ([error 0.8.4] before), decided:* no desktop has a control of this form, so there is
+      nothing to measure. KDE enters a time in two number fields (K133), of the others no row
+      has one. It keeps the theme's popover and selection colour.
 
 ### iced: values without a source (sweep, 2026-12-24)
 
@@ -5722,7 +5769,7 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
 
 ### 0.8.0's platform units: what has no source yet (2026-11-23)
 
-- [ ] [error 0.8.4] (backlog 5784) **adwaita**'s focus rings the model cannot place (M2.FS4, 2026-11-24): libadwaita 1.10.0 rings a check
+- [ ] [measure 0.8.4] (backlog 5784) **adwaita**'s focus rings the model cannot place (M2.FS4, 2026-11-24): libadwaita 1.10.0 rings a check
       box and a radio button on `checkbutton`, the box of the indicator and its label (`border-radius: $check_radius +
       3px`, 9 px; `padding: 3px`, 4 px with `.text-button`; `_checks.scss:3-12`),
       not on the indicator, and `CheckboxParts` has no part for that box, so the check box and the radio keep the
@@ -5739,6 +5786,8 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
       *2027-01-01 (0.8.4's close-out):* built: `checkbox.container` and `radio.container` carry the ring on GNOME
       and on Windows. Left: the ring of a checked toggle in a group, 1 px outside, which adwaita does not state; the
       other parts named here are no widgets of the model.
+      *Class changed 2027-01-01 ([error 0.8.4] before):* the model can say it, `segmented_control.segment` takes a
+      `focus` while it is selected; open is the value alone: the chosen toggle focused by Tab, for the GNOME run.
 - [ ] [error 0.8.5] (backlog 5827) **material-3**'s list frame: `docs/platform-facts.md` §2.15 gives Material's list no outline
       (`border.color` none, `border.line_width` 0) and no rounded corners (`border.corner_radius` 0), while the
       preset's `fn list` (`native-theme/src/presets/material.rs`) gives the list's container the default border, a
