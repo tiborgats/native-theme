@@ -31,9 +31,9 @@ pub(crate) struct SchemeInput<'a> {
 
 /// What one scheme's styles are read from, filled from the 0.8.0 model's homes
 /// (`mapping::build::sources`).
-/// [`Sources::part_rings`]: per role and variant, the part's own ring for a focus that followed
+/// [`Sources::part_rings`]: per role and variant, the parts' own rings for a focus that followed
 /// no key press and for one that did.
-pub(crate) type PartRingSources = [[[crate::plugin::PartRingSource; 2]; 4]; 27];
+pub(crate) type PartRingSources = [[[crate::plugin::RoleRingSource; 2]; 4]; 27];
 
 pub(crate) struct Sources {
     pub base: base::BaseSource,
@@ -195,8 +195,12 @@ pub(crate) fn compile_from(
     let part_rings = src.part_rings.each_ref().map(|row| {
         row.each_ref()
             .map(|[pointer, keyboard]| crate::plugin::PartRings {
-                pointer: pointer.build(notes),
-                keyboard: keyboard.build(notes),
+                pointer: pointer.part.build(notes),
+                keyboard: keyboard.part.build(notes),
+                whole: [pointer, keyboard].map(|source| {
+                    let whole = source.whole.as_ref()?;
+                    crate::plugin::build_focus_ring_from(whole, notes)
+                }),
             })
     });
     let edit_rings = match &src.edit_ring {
@@ -205,6 +209,7 @@ pub(crate) fn compile_from(
             crate::plugin::PartRings {
                 pointer: ring,
                 keyboard: ring,
+                whole: [None; 2],
             }
         }
         None => part_rings

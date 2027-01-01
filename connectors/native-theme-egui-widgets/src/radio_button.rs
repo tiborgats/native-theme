@@ -271,10 +271,8 @@ fn store(
     r: &NtResolvedTheme,
 ) {
     if r.context.direction == Direction::Rtl {
-        let radio = &r.radio;
-        let (container, indicator) = (|s| radio.container(s), |s| radio.indicator(s));
-        let ringed =
-            contained::rings_indicator(ui.ctx(), response.id, checked, container, indicator);
+        let indicator = |state: WidgetState| r.radio.indicator(state);
+        let ringed = contained::rings_indicator(ui.ctx(), response.id, checked, indicator);
         // the connector's ring goes round the circle where it is now painted
         if let Some(circle) = parts.get("indicator").filter(|_| ringed) {
             let ppp = ui.ctx().pixels_per_point();

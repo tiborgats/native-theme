@@ -534,8 +534,7 @@ fn add_box(
         let ring = box_rect.translate(egui::vec2(by, 0.0)).round_to_pixels(ppp);
         let corners = style.checkbox_frame.corner_radius;
         let (ctx, chosen) = (ui.ctx(), *checked && !indeterminate);
-        let (container, indicator) = (|s| checkbox.container(s), |s| checkbox.indicator(s));
-        if contained::rings_indicator(ctx, response.id, chosen, container, indicator) {
+        if contained::rings_indicator(ctx, response.id, chosen, |s| checkbox.indicator(s)) {
             native_theme_egui::register_focus_shape(ctx, response.id, ring, corners);
         }
     }

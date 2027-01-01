@@ -16,11 +16,11 @@ use super::{
 use crate::plugin::{PartRing, RingCorners};
 use crate::{Note, Role, RoleVariant};
 
-/// A ring stated on `checkbox.container` and on `radio.container` is the scope's ring in place of
-/// the indicator's, which kde-breeze states, with the container's corners; concentric corners,
-/// which need what holds the control, are noted at their home and the ring is none; the line
-/// kde-breeze states on a container leaves the indicator its ring. Without the container's read
-/// every ring here is the indicator's.
+/// A ring stated on `checkbox.container` and on `radio.container` is the scope's ring round the
+/// whole control, with the container's corners, beside the indicator's, which kde-breeze states;
+/// concentric corners, which need what holds the control, are noted at their home and that ring is
+/// none; the line kde-breeze states on a container is no such ring. Without the container's read
+/// there is none round the whole.
 #[test]
 fn a_ring_on_the_container_is_the_scope_s() -> TestResult {
     let patch = |radius| {
@@ -44,12 +44,14 @@ fn a_ring_on_the_container_is_the_scope_s() -> TestResult {
     };
     let roles = [Role::Checkbox, Role::Radio];
     let variants = [RoleVariant::Normal, RoleVariant::Selected];
+    let own = |ring: PartRing| matches!(ring, PartRing::Own(Some(ring)) if ring.around.is_none());
 
     let (ctx, atlas, _) = patched_ring_harness(patch(CornerRadius::Uniform(5.0)))?;
     for (role, variant) in roles.into_iter().flat_map(|r| variants.map(|v| (r, v))) {
         let rings = atlas.scheme(ctx.theme()).part_rings(role, variant);
-        for ring in [rings.pointer, rings.keyboard] {
-            let PartRing::Own(Some(ring)) = ring else {
+        assert!(own(rings.keyboard), "{role:?} {variant:?}: the indicator's");
+        for ring in rings.whole {
+            let Some(ring) = ring else {
                 return Err(format!("{role:?} {variant:?}: {ring:?}").into());
             };
             assert_eq!(ring.stroke.width, 3.0, "{role:?} {variant:?}");
@@ -70,7 +72,8 @@ fn a_ring_on_the_container_is_the_scope_s() -> TestResult {
         let rings = atlas
             .scheme(ctx.theme())
             .part_rings(role, RoleVariant::Normal);
-        assert_eq!(rings.keyboard, PartRing::Own(None), "{role:?}");
+        assert_eq!(rings.whole, [None; 2], "{role:?}");
+        assert!(own(rings.keyboard), "{role:?}: the indicator's");
         for at in ["FOCUSED", "FOCUS_VISIBLE"] {
             let home = format!("{widget}.container({at}).corners");
             assert!(
@@ -88,11 +91,8 @@ fn a_ring_on_the_container_is_the_scope_s() -> TestResult {
         let rings = kde
             .scheme(ctx.theme())
             .part_rings(role, RoleVariant::Normal);
-        assert!(
-            matches!(rings.keyboard, PartRing::Own(Some(ring)) if ring.around.is_none()),
-            "{role:?}: {:?}",
-            rings.keyboard
-        );
+        assert!(own(rings.keyboard), "{role:?}: {:?}", rings.keyboard);
+        assert_eq!(rings.whole, [None; 2], "{role:?}");
     }
     Ok(())
 }
@@ -132,6 +132,7 @@ fn a_container_s_focus_that_is_no_ring_has_no_ring_beside_it() -> TestResult {
                 for ring in [rings.pointer, rings.keyboard] {
                     assert_eq!(ring, PartRing::Own(None), "{role:?} {variant:?}: {focus:?}");
                 }
+                assert_eq!(rings.whole, [None; 2], "{role:?} {variant:?}: {focus:?}");
             }
             for at in ["FOCUSED", "FOCUS_VISIBLE"] {
                 let home = format!("{widget}.container({at}).focus.kind");

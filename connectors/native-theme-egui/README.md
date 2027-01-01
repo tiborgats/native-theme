@@ -964,7 +964,7 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   `native-theme-egui-widgets` draw it, egui's own `CollapsingHeader`,
   `Checkbox` and `RadioButton` do not. A `FocusKind::Ring` stated on
   `checkbox.container` or `radio.container` goes round the whole widget, its
-  label included, in place of the indicator's ring; where it states no corners
+  label included, beside the ring the indicator states; where it states no corners
   of its own, the container's grow by the offset. A container that states no
   focus, a line or a fill, beside an indicator that states nothing of a focus,
   has no ring, the global one neither; the fill is a `Note::Unmapped`. Where a

@@ -56,6 +56,9 @@ pub(crate) enum PartRing {
 pub(crate) struct PartRings {
     pub(crate) pointer: PartRing,
     pub(crate) keyboard: PartRing,
+    /// The ring the part that holds a check box's or a radio button's indicator and its label
+    /// states, drawn round the whole control beside the indicator's, in the same order.
+    pub(crate) whole: [Option<FocusRing>; 2],
 }
 
 impl PartRings {
@@ -63,6 +66,20 @@ impl PartRings {
     pub(crate) const fn get(self, by_key: bool) -> PartRing {
         if by_key { self.keyboard } else { self.pointer }
     }
+
+    /// The ring round the whole control, likewise.
+    const fn whole(self, by_key: bool) -> Option<FocusRing> {
+        let [pointer, keyboard] = self.whole;
+        if by_key { keyboard } else { pointer }
+    }
+}
+
+/// What a role states of its own rings in one variant for one kind of focus: its part's
+/// ([`PartRings::get`]), and the one round the whole control ([`PartRings::whole`]).
+#[derive(Default)]
+pub(crate) struct RoleRingSource {
+    pub(crate) part: PartRingSource,
+    pub(crate) whole: Option<FocusRingSource>,
 }
 
 /// What a role's part states of its own ring, as the 0.8.0 model's reads give it: nothing,
@@ -1819,8 +1836,9 @@ fn indicator_of(
 /// the base style's look, `button.body`'s (`Role::Button`, `Normal`), and so its ring. Either is
 /// shown as its own trigger says, round the shape registered for the widget
 /// ([`register_focus_shape`]), else round the widget; a part's own ring round the box of a check
-/// box and the circle of a radio button ([`indicator_of`]), but for one their `container` states
-/// ([`FocusRing::around`]), which goes round the whole widget.
+/// box and the circle of a radio button ([`indicator_of`]). The ring their `container` states
+/// ([`PartRings::whole`]) goes round the whole widget, whatever shape is registered but for
+/// `Rect::NOTHING`, and is drawn beside that one, each by its own trigger and time.
 ///
 /// Where the theme gives the ring a time ([`FocusRing::timeout`]), it is gone that long after
 /// `last_key`, the last key press since the widget has the focus, and back at the next one,
@@ -1855,34 +1873,40 @@ fn paint_focus_ring(ui: &egui::Ui, by_key: bool, last_key: Option<f64>) {
         PartRing::Own(ring) => (ring, scope.and_then(|look| look.indicator)),
         PartRing::Global => (atlas.focus_ring(theme).copied(), None),
     };
-    let Some(ring) = ring else {
-        return;
-    };
-    if ring.keyboard_only && !by_key {
-        return; // the theme says keyboard only, and this focus did not follow a key (D4)
+    let shape = entry
+        .shapes
+        .iter()
+        .find(|(shape_id, _, _)| *shape_id == id)
+        .map(|(_, rect, radius)| (*rect, *radius));
+    if shape.is_some_and(|(rect, _)| rect == Rect::NOTHING) {
+        return; // no ring of any kind
     }
     let now = ctx.input(|i| i.time);
-    let left = ring
-        .timeout
-        .zip(last_key)
-        .map(|(timeout, at)| at + timeout - now);
-    if left.is_some_and(|left| left <= 0.0) {
-        return; // no key for the ring's time
-    }
-    let mut shown = widget.interact_rect;
-    let (edge, radius) = match entry.shapes.iter().find(|(shape_id, _, _)| *shape_id == id) {
-        Some((_, rect, radius)) => {
-            // the shape may stand where the widget did not yet: a knob a key has just moved
-            if let Some(parent) =
-                ctx.viewport(|v| v.this_pass.widgets.get(widget.parent_id).copied())
-            {
-                shown = shown.union(parent.interact_rect);
-            }
-            (*rect, *radius)
+    // the indicator's first: its place is read from the shapes painted so far
+    for ring in [ring, rings.whole(by_key)].into_iter().flatten() {
+        if ring.keyboard_only && !by_key {
+            continue; // the theme says keyboard only, and this focus did not follow a key (D4)
         }
-        None => match ring.around {
-            Some(corners) => (widget.rect, ring_corners(corners, widget.rect)),
-            None => indicator
+        let left = ring
+            .timeout
+            .zip(last_key)
+            .map(|(timeout, at)| at + timeout - now);
+        if left.is_some_and(|left| left <= 0.0) {
+            continue; // no key for the ring's time
+        }
+        let mut shown = widget.interact_rect;
+        let (edge, radius) = match (ring.around, shape) {
+            (Some(corners), _) => (widget.rect, ring_corners(corners, widget.rect)),
+            (None, Some(shape)) => {
+                // the shape may stand where the widget did not yet: a knob a key has just moved
+                if let Some(parent) =
+                    ctx.viewport(|v| v.this_pass.widgets.get(widget.parent_id).copied())
+                {
+                    shown = shown.union(parent.interact_rect);
+                }
+                shape
+            }
+            (None, None) => indicator
                 .and_then(|indicator| indicator_of(ctx, &widget, indicator))
                 .unwrap_or_else(|| {
                     let base = ui.style().visuals.widgets.active.corner_radius;
@@ -1891,27 +1915,27 @@ fn paint_focus_ring(ui: &egui::Ui, by_key: bool, last_key: Option<f64>) {
                         scope.map_or(base, |look| look.corners(&widget)),
                     )
                 }),
-        },
-    };
-    let offsets = egui::vec2(ring.sides, ring.offset);
-    let rect = edge.expand2(offsets);
-    if !rect.is_positive() {
-        return; // no ring (`Rect::NOTHING`), or an inset larger than the widget
-    }
-    if let Some(left) = left {
-        ctx.request_repaint_after_secs(left as f32);
-    }
-    let corners = ring.corners.map_or_else(
-        || grow(radius, ring.offset, edge),
-        |c| ring_corners(c, rect),
-    );
-    let reach = offsets + egui::Vec2::splat(ring.stroke.width);
-    let clip = shown.expand2(reach.max(egui::Vec2::ZERO));
-    let painter = ctx.layer_painter(widget.layer_id).with_clip_rect(clip);
-    painter.rect_stroke(rect, corners, ring.stroke, StrokeKind::Outside);
-    // the second ring inside the first, its outer edge the first's inner edge
-    if let Some(inner) = ring.inner {
-        painter.rect_stroke(rect, corners, inner, StrokeKind::Inside);
+        };
+        let offsets = egui::vec2(ring.sides, ring.offset);
+        let rect = edge.expand2(offsets);
+        if !rect.is_positive() {
+            continue; // an inset larger than the widget
+        }
+        if let Some(left) = left {
+            ctx.request_repaint_after_secs(left as f32);
+        }
+        let corners = ring.corners.map_or_else(
+            || grow(radius, ring.offset, edge),
+            |c| ring_corners(c, rect),
+        );
+        let reach = offsets + egui::Vec2::splat(ring.stroke.width);
+        let clip = shown.expand2(reach.max(egui::Vec2::ZERO));
+        let painter = ctx.layer_painter(widget.layer_id).with_clip_rect(clip);
+        painter.rect_stroke(rect, corners, ring.stroke, StrokeKind::Outside);
+        // the second ring inside the first, its outer edge the first's inner edge
+        if let Some(inner) = ring.inner {
+            painter.rect_stroke(rect, corners, inner, StrokeKind::Inside);
+        }
     }
 }
 

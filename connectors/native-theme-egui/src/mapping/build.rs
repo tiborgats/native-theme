@@ -2844,18 +2844,16 @@ fn focus_part(
 
 /// The part that holds a check box's or a radio button's indicator and its label, asked at
 /// `state`, with the homes of its focus's fields and of its corners at `FOCUSED` and at
-/// `FOCUS_VISIBLE`, where it states the control's focus: a ring of its own (`FocusKind::Ring`),
-/// which goes round the whole control in place of the indicator's, or, where the indicator
-/// states nothing of a focus, whatever it states. `None` for any other role.
+/// `FOCUS_VISIBLE`, where it states a focus; `None` where it states nothing of one, and for any
+/// other role. Its ring (`FocusKind::Ring`) goes round the whole control.
 fn focus_container(
     r: &ResolvedTheme,
     role: crate::Role,
     state: WidgetState,
 ) -> Option<(PartStyle, [RingHomes; 2], [&'static str; 2])> {
-    let (part, indicator, homes, corners) = match role {
+    let (part, homes, corners) = match role {
         crate::Role::Checkbox => (
             r.checkbox.container(state),
-            r.checkbox.indicator(state),
             part_ring_homes!("checkbox.container"),
             [
                 "checkbox.container(FOCUSED).corners",
@@ -2864,7 +2862,6 @@ fn focus_container(
         ),
         crate::Role::Radio => (
             r.radio.container(state),
-            r.radio.indicator(state),
             part_ring_homes!("radio.container"),
             [
                 "radio.container(FOCUSED).corners",
@@ -2873,9 +2870,9 @@ fn focus_container(
         ),
         _ => return None,
     };
-    let states = |part: &PartStyle| part.stated.contains(PartStated::FOCUS);
-    let ringed = part.focus.as_deref().map(|f| f.kind) == Some(FocusKind::Ring);
-    (states(&part) && (ringed || !states(&indicator))).then_some((part, homes, corners))
+    part.stated
+        .contains(PartStated::FOCUS)
+        .then_some((part, homes, corners))
 }
 
 /// `src`, the ring `part` states, as one round the whole control: with the part's corners, whose
@@ -2903,14 +2900,45 @@ fn round_whole(
     })
 }
 
+/// The ring `part` states as its own, its fields' homes `homes`: `None` where it states none, and,
+/// with a [`Note::Unmapped`] at the field's home, where it states one egui cannot draw. A part
+/// that is `lined` may state a line under its label instead, which the widgets crate draws: no
+/// ring and no note. With `whole`, the home of the part's corners, the ring is one round the whole
+/// control ([`round_whole`]).
+fn own_ring_source(
+    part: &PartStyle,
+    homes: &RingHomes,
+    (lined, whole): (bool, Option<&'static str>),
+    notes: &mut Vec<Note>,
+) -> Option<FocusRingSource> {
+    let ring = part.focus.as_deref()?;
+    if lined && super::focus_underline_of(part).is_some() {
+        return None;
+    }
+    let source = if matches!(ring.stroke, Stroke::Complex(_)) {
+        Err(Unmapped(homes.stroke_width))
+    } else {
+        indicator_source(ring, homes).and_then(|src| match whole {
+            Some(path) => round_whole(src, part, path),
+            None => Ok(src),
+        })
+    };
+    match source {
+        Ok(src) => Some(src),
+        Err(Unmapped(path)) => {
+            push_note(notes, Note::Unmapped { path });
+            None
+        }
+    }
+}
+
 /// What each role's part ([`focus_part`]) states of its own ring in each variant, asked at
 /// `FOCUSED` for a focus that followed no key press and at `FOCUS_VISIBLE` for one that did (0.8.0
 /// spec §2, `FocusIndicator`), a checked check box's or radio button's (`Selected`,
-/// `SelectedDisabled`) with `CHECKED`: none where the part states none, the ring where it states one egui can draw, and
-/// where it states one egui cannot draw, none and a [`Note::Unmapped`] at the field's home. A line
-/// under the expander's title, or under a check box's or a radio button's label, gives no note:
-/// the widgets crate draws it. A check box's and a radio button's is their container's where that
-/// states the control's focus ([`focus_container`]).
+/// `SelectedDisabled`) with `CHECKED` ([`own_ring_source`]). A check box's and a radio button's
+/// container has a ring of its own beside the indicator's ([`focus_container`]); where it states
+/// any focus, none included, and the indicator nothing of one, the indicator has no ring, the
+/// scheme's neither.
 fn part_ring_sources(r: &ResolvedTheme, notes: &mut Vec<Note>) -> crate::style::PartRingSources {
     use crate::plugin::PartRingSource;
     use crate::{Role, RoleVariant};
@@ -2930,49 +2958,25 @@ fn part_ring_sources(r: &ResolvedTheme, notes: &mut Vec<Note>) -> crate::style::
             };
             let at = [WidgetState::FOCUSED, WidgetState::FOCUS_VISIBLE];
             for (ring, focus) in slot.iter_mut().zip(at) {
-                let (part, homes, whole) = match focus_container(r, *role, focus | extra) {
-                    Some((part, homes, corners)) => (part, homes, Some(corners)),
-                    None => match focus_part(r, *role, focus | extra) {
-                        Some((part, homes)) => (part, homes, None),
-                        None => continue,
-                    },
-                };
-                if !part.stated.contains(PartStated::FOCUS) {
-                    continue;
-                }
                 let by_pointer = focus == WidgetState::FOCUSED;
+                if let Some((part, homes, corners)) = focus_container(r, *role, focus | extra) {
+                    let [pointer, keyboard] = &homes;
+                    let homes = if by_pointer { pointer } else { keyboard };
+                    let [pointer, keyboard] = corners;
+                    let corners = if by_pointer { pointer } else { keyboard };
+                    ring.whole = own_ring_source(&part, homes, (true, Some(corners)), notes);
+                    ring.part = PartRingSource::None;
+                }
+                let Some((part, homes)) = focus_part(r, *role, focus | extra)
+                    .filter(|(part, _)| part.stated.contains(PartStated::FOCUS))
+                else {
+                    continue;
+                };
                 let [pointer, keyboard] = &homes;
                 let homes = if by_pointer { pointer } else { keyboard };
-                let whole =
-                    whole.map(|[pointer, keyboard]| if by_pointer { pointer } else { keyboard });
-                *ring = match part.focus.as_deref() {
-                    None => PartRingSource::None,
-                    Some(_)
-                        if (*role == Role::Expander || whole.is_some())
-                            && super::focus_underline_of(&part).is_some() =>
-                    {
-                        PartRingSource::None
-                    }
-                    Some(f) if matches!(f.stroke, Stroke::Complex(_)) => {
-                        push_note(
-                            notes,
-                            Note::Unmapped {
-                                path: homes.stroke_width,
-                            },
-                        );
-                        PartRingSource::None
-                    }
-                    Some(f) => match indicator_source(f, homes).and_then(|src| match whole {
-                        Some(path) => round_whole(src, &part, path),
-                        None => Ok(src),
-                    }) {
-                        Ok(src) => PartRingSource::Ring(src),
-                        Err(Unmapped(path)) => {
-                            push_note(notes, Note::Unmapped { path });
-                            PartRingSource::None
-                        }
-                    },
-                };
+                let lined = *role == Role::Expander;
+                ring.part = own_ring_source(&part, homes, (lined, None), notes)
+                    .map_or(PartRingSource::None, PartRingSource::Ring);
             }
         }
     }

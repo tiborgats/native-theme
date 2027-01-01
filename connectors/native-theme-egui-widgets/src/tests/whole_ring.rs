@@ -75,17 +75,20 @@ const WAYS: [(&str, Add); 6] = [
 
 /// The ring lies round the widget, 7 from its sides and 3 above and below it, with the
 /// container's corners grown by 3, left to right and right to left, within its clip; and the
-/// indicator, whose own ring the theme states too, has none. Without the container's read the
-/// ring is the indicator's alone; without the widgets' word of it, from right to left the
-/// container's ring goes round the box; without `offset_sides` it lies 3 from the sides.
+/// indicator has the ring the theme states on it beside that one, round its 16 px where it stands.
+/// Without the container's read the ring is the indicator's alone; were the container's drawn in
+/// its place, the indicator had none; without the widgets' word of the indicator's place, from
+/// right to left its ring is not round it; without `offset_sides` the container's lies 3 from the
+/// sides.
 #[test]
 fn a_ring_on_the_container_goes_round_box_and_label() -> TestResult {
     let r = light(&NtTheme::preset(Preset::KdeBreeze));
-    let indicators = [
-        ring_of(&r.checkbox.indicator(S::FOCUS_VISIBLE))?,
-        ring_of(&r.radio.indicator(S::FOCUS_VISIBLE))?,
-    ];
     for (name, add) in WAYS {
+        let own = ring_of(&if name.contains("radio") {
+            r.radio.indicator(S::FOCUS_VISIBLE)
+        } else {
+            r.checkbox.indicator(S::FOCUS_VISIBLE)
+        })?;
         for (rtl, theme) in both_ways(&ringed_whole(Some(7.0), None)) {
             let mut scene = Scene::new(&theme, row(rtl, add));
             let (out, widget) = scene.at(0.0, tab_events());
@@ -97,9 +100,19 @@ fn a_ring_on_the_container_goes_round_box_and_label() -> TestResult {
                 "{name}, rtl {rtl}: {:?}",
                 widget.rect
             );
-            for own in indicators {
-                assert_eq!(rings(&out, own), [], "{name}, rtl {rtl}: the indicator's");
-            }
+            let beside = rings(&out, own);
+            let [(ring, _)] = beside.as_slice() else {
+                return Err(format!("{name}, rtl {rtl}: the indicator's ring: {beside:?}").into());
+            };
+            assert_eq!(ring.size(), egui::Vec2::splat(16.0), "{name}, rtl {rtl}");
+            // ours mirrors its indicator to the right, which egui's own never does
+            let right = rtl && name.starts_with("our");
+            assert_eq!(
+                ring.center().x > widget.rect.center().x,
+                right,
+                "{name}, rtl {rtl}: {ring:?} in {:?}",
+                widget.rect
+            );
             let drawn = at.expand(RING.0 - 0.01);
             let clips: Vec<_> = out
                 .shapes
