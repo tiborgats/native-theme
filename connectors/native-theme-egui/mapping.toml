@@ -8364,6 +8364,12 @@ note     = "a home of the 0.8.0 model alone: the width of a tool button that sho
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: button::Button (ButtonKind::Tool): an image alone in the middle of that width, no padding beside it counted; for an application's own egui button the width it gives button::in_tool_margin; egui's Button is its content and padding"
 
+["toolbar.text_button_stroke"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the line of a tool button that shows a text, in each state toolbar.button states none for (measured/macos-rows.md MAC-54.2)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: button::Button (ButtonKind::Tool): the line at rest and disabled too, the button as large as without it; a scope does not know what its buttons show, so an application's own egui button in Role::Toolbar has toolbar.button's line alone"
+
 ["toolbar.button_focus"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has no Tab order of its buttons; what gives a tool button the keyboard focus, nothing, the Tab key, or Tab and a press"

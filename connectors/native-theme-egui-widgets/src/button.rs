@@ -9,7 +9,7 @@ use native_theme_egui::native_theme::fonts::{
 };
 use native_theme_egui::native_theme::{
     ButtonQuery, Direction, IconStyle, PartStated, PartStyle, ResolvedTheme as NtResolvedTheme,
-    StyleQuery, TextStated, TextStyle, ToolbarButtonFocus, WholePixelCentring, WidgetState,
+    Stroke, StyleQuery, TextStated, TextStyle, ToolbarButtonFocus, WholePixelCentring, WidgetState,
 };
 use native_theme_egui::stroke_color_over;
 use native_theme_egui::{Note, Role, ThemeAtlas};
@@ -35,8 +35,9 @@ pub enum ButtonKind {
     /// A flat button: the push button's parts in the `Flat` variant, its frame hidden at rest
     /// while it is off.
     Flat,
-    /// A tool bar's button: `toolbar.button`, `.button_label` and `.button_icon`, its frame
-    /// hidden at rest while it is off unless the theme fills it at rest, and out of the Tab
+    /// A tool bar's button: `toolbar.button`, `.button_label` and `.button_icon`, with the line
+    /// of `toolbar.text_button_stroke` where it shows a text and its state has none, its frame
+    /// hidden at rest while it is off unless the theme fills or lines it at rest, and out of the Tab
     /// order where the theme says (`toolbar.button_focus`), whose press leaves the keyboard focus
     /// where it is or takes it, as the theme says there too. It is padded by the toolbar
     /// scope's `spacing.button_padding` (`toolbar.button(NONE).padding` inside its line) where the
@@ -119,6 +120,8 @@ pub struct Button<'a> {
     image_lightened: Option<egui::Image<'a>>,
     image_tint_follows_icon_color: bool,
     tab_stop: bool,
+    /// Whether it goes without a bar's line round a text ([`Button::unlined`]).
+    unlined: bool,
     /// The label written with Qt's `&` marks, where it opted in ([`Button::mnemonic`]).
     marked: Option<Marked>,
     /// Whether the button is cut to the room it is given ([`Button::cut_to_room`]).
@@ -142,6 +145,7 @@ impl<'a> Button<'a> {
             image_lightened: None,
             image_tint_follows_icon_color: false,
             tab_stop: false,
+            unlined: false,
             marked: None,
             cut: false,
             in_row: false,
@@ -188,6 +192,13 @@ impl<'a> Button<'a> {
     /// that stands in no tool bar.
     pub(crate) fn tab_stop(mut self) -> Self {
         self.tab_stop = true;
+        self
+    }
+
+    /// Draws a tool button that shows a text without `toolbar.text_button_stroke`, for one that
+    /// stands in no tool bar.
+    pub(crate) fn unlined(mut self) -> Self {
+        self.unlined = true;
         self
     }
 
@@ -549,6 +560,7 @@ impl egui::Widget for Button<'_> {
             image_lightened,
             image_tint_follows_icon_color,
             tab_stop,
+            unlined,
             marked,
             cut,
             in_row,
@@ -603,10 +615,16 @@ impl egui::Widget for Button<'_> {
         } else {
             Role::Button
         };
+        // the line of a bar's button that shows a text, where its state has none of its own
+        let in_bar = kind == ButtonKind::Tool && !tab_stop && !unlined;
+        let texted = marked.is_some() || shows_text(&atoms);
+        let line = (r.toolbar.text_button_stroke.as_ref()).filter(|_| in_bar && texted);
         // a fill stated as none shows no frame, but for the line stated beside it
         let filled_at_rest = kind == ButtonKind::Tool && {
             let rest = r.toolbar.button(WidgetState::NONE);
-            rest.stated.contains(PartStated::FILL) && small_parts::shows(&rest)
+            let lined = line.is_some_and(|line| *line != Stroke::None)
+                && !rest.stated.contains(PartStated::STROKE);
+            lined || (rest.stated.contains(PartStated::FILL) && small_parts::shows(&rest))
         };
         // the margin round the button's frame, inside its box; one the theme states in a form
         // egui cannot lay out is none, egui's own, and `crate::fills_unmapped` notes it
@@ -662,7 +680,7 @@ impl egui::Widget for Button<'_> {
                         let _ = native_theme_egui::flat_button(r, scheme, ui.visuals_mut());
                     }
                     let look_at = |state: WidgetState| {
-                        let look = Look::of(r, kind, state, &mut Vec::new());
+                        let look = Look::of(r, kind, state, &mut Vec::new()).lined(line, state);
                         match row {
                             Some(own) => look.in_row(own),
                             None => look,
@@ -1328,6 +1346,26 @@ impl Look {
             (self.stroke_color, self.stroke_width) = (color, Some(width));
         }
         self.body = row_button::over(self.body, own);
+        self
+    }
+
+    /// This look at `state` of a bar's button that shows a text, in the line `line` where
+    /// `toolbar.button` states none for the state (one stated as none stays none). With no fill
+    /// stated, the line stands round none at rest, as the frame egui then hides has none.
+    fn lined(mut self, line: Option<&Stroke>, state: WidgetState) -> Self {
+        let Some(line) = line else {
+            return self;
+        };
+        let has = |bit| self.body.stated.contains(bit);
+        let (filled, own) = (has(PartStated::FILL), has(PartStated::STROKE));
+        if !filled && !state.intersects(FRAMED.union(WidgetState::CHECKED)) {
+            self.fill = Some(egui::Color32::TRANSPARENT);
+        }
+        if !own {
+            self.body.stroke = line.clone();
+            self.body.stated |= PartStated::STROKE;
+            (self.stroke_color, self.stroke_width) = pen_of(&self.body);
+        }
         self
     }
 

@@ -131,6 +131,7 @@ mod ticks;
 mod title_click;
 mod tool_circle;
 mod tool_focus;
+mod tool_line;
 mod whole_ring;
 
 // ---- harness ----------------------------------------------------------------------------------

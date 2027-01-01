@@ -744,7 +744,7 @@ impl Parts<'_, '_> {
         } else {
             title.plain(text)
         };
-        let button = Button::new(text).kind(ButtonKind::Tool);
+        let button = Button::new(text).kind(ButtonKind::Tool).unlined();
         named(ui.add(button), name)
     }
 
@@ -818,6 +818,7 @@ impl Parts<'_, '_> {
         let padding = scope::open(ui, Role::Toolbar, true, |ui| ui.spacing().button_padding.x);
         let button = Button::new(title.rich(name))
             .kind(ButtonKind::Tool)
+            .unlined()
             .min_size(egui::vec2(padding + widest + padding, 0.0));
         let button = text::settled(ui, title.style.as_ref(), |ui| ui.add(button));
         button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), name));
@@ -908,6 +909,7 @@ impl Parts<'_, '_> {
         let year = date.year().to_string();
         let button = Button::new(title.rich(year.as_str()))
             .kind(ButtonKind::Tool)
+            .unlined()
             .selected(state.year.is_some());
         let button = text::settled(ui, title.style.as_ref(), |ui| ui.add(button))
             .on_native_hover_text(&self.picker.labels.year);
