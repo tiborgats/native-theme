@@ -1497,9 +1497,10 @@ let controls: Column<'_, Message> = column![
 - `widgets::Popover` / `popover` — any content in `popover.panel`'s box and
   `popover.text`'s colour, fading in over the panel's transition and, where
   `Popover::open(false)` closes it, out over `popover.exit_transition`; where
-  the theme states a `popover.entrance_scale` other than 1, growing from that
-  part of its size with its arrow and its content, the arrow's tip in its
-  place (its middle where it draws no arrow), and shrinking back to it. While
+  it draws an arrow and the theme states a `popover.entrance_scale` other than
+  1, growing from that part of its size with its arrow and its content, the
+  arrow's tip in its place, and shrinking back to it; without an arrow it
+  keeps its size and fades alone. While
   it fades out it takes no input, and while it grows the pointer meets it
   where it will stand; once gone it lays out as nothing. `popover`
   is one always open. Where it stands is the application's;

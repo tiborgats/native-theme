@@ -43,11 +43,12 @@ pub(crate) fn popover_arrow(r: &ResolvedTheme) -> Mapped<impl std::fmt::Debug> {
 /// [`Self::open`], out over `popover.exit_transition`; at once where the
 /// theme states no transition or the user asks for less motion, and in at
 /// once where the panel states its `fades`, its transition then not read.
-/// Where the theme states a `popover.entrance_scale` other than 1 it grows
-/// from that part of its size along the same transition, its arrow and its
-/// content with it, past its size where the curve passes its end, and shrinks
-/// back along the exit: about the arrow's tip, or about its middle where it
-/// draws no arrow. While it grows, the pointer meets it where it will stand.
+/// Where it draws an arrow and the theme states a `popover.entrance_scale`
+/// other than 1, it grows about the arrow's tip from that part of its size
+/// along the same transition, its arrow and its content with it, past its size
+/// where the curve passes its end, and shrinks back along the exit. While it
+/// grows, the pointer meets it where it will stand. One without an arrow keeps
+/// its size and fades alone.
 ///
 /// While it fades out it takes no input; once gone it lays out as nothing
 /// and forgets its content's state. Where it stands is the application's: in
@@ -68,7 +69,8 @@ pub struct Popover<'a, Message, Renderer> {
     panel: Element<'a, Message, Theme, Renderer>,
     open: bool,
     comings: Comings,
-    /// The share of its size it grows from; `None` where it keeps its size.
+    /// The share of its size it grows from where it draws an arrow; `None`
+    /// where it keeps its size.
     entrance_scale: Option<f32>,
     /// The theme's arrow, where it states one.
     arrow: Option<Arrow>,
@@ -154,16 +156,13 @@ where
 
     /// How the popover whose panel is laid at `panel` stands in this frame:
     /// grown as far from `popover.entrance_scale` as it has come, about its
-    /// arrow's tip, or about its panel's middle where it draws no arrow.
+    /// arrow's tip; at its place where it draws no arrow.
     fn stand(&self, appear: &Appear, panel: Rectangle) -> Stand {
-        let Some(start) = self.entrance_scale else {
+        let (Some(start), Some((arrow, at))) = (self.entrance_scale, self.pointing()) else {
             return Stand::PLACE;
         };
-        let about = match self.pointing() {
-            Some((arrow, at)) => arrow.tip(panel, at),
-            None => panel.center(),
-        };
-        Stand::growing(start, appear.progress(self.open, &self.comings), about)
+        let progress = appear.progress(self.open, &self.comings);
+        Stand::growing(start, progress, arrow.tip(panel, at))
     }
 
     /// Whether the popover is there: open, or on its way out.
