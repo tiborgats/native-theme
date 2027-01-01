@@ -544,7 +544,7 @@ pub fn part_box(painted: &RectShape, part: &PartStyle, on: Pixels, opacity: f32)
         Some(stated) if !uneven(part) && !painted.stroke.is_empty() => stated,
         _ => Stroke::new(wide(painted.stroke.width), painted.stroke.color),
     };
-    let insets = if uneven(part) || Some(line) == top {
+    let mut insets = if uneven(part) || Some(line) == top {
         if whole {
             fill_insets_on(part, on.pixels_per_point)
         } else {
@@ -553,6 +553,14 @@ pub fn part_box(painted: &RectShape, part: &PartStyle, on: Pixels, opacity: f32)
     } else {
         [line.width; 4]
     };
+    let lines = || sides.iter().flatten().filter(|line| line.width > 0.0);
+    if uneven(part) && lines().all(|line| line.color.is_opaque()) {
+        // two soft edges on one curve let up to a quarter of the ground through: the fill runs on
+        // to the middle of the lines, which hide it
+        for (inset, line) in insets.iter_mut().zip(sides) {
+            *inset = line.map_or(*inset, |line| inset.min(0.5 * line.width));
+        }
+    }
     let mut shapes = Vec::new();
     match layers {
         Some(layers) => shapes.push(gradient_mesh(inside(insets), rect, &layers, on, opacity)),

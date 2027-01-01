@@ -440,6 +440,36 @@ fn a_side_of_another_colour_has_it() {
     assert_seen(&shape, (10.0, 18.0), [255.0; 3], "the fill");
 }
 
+/// No ground shows between a fill and the opaque lines `Outside` it round a corner: a black box
+/// of black lines, the lower one wider, is black on white from half a pixel within its edge. With
+/// the two soft edges on one curve the ground showed through by up to a quarter, 63 of 255.
+#[test]
+fn no_ground_shows_between_a_fill_and_its_sides() {
+    let stated = part(
+        Paint::Solid(BLACK),
+        Line::sides(
+            side(1.0, BLACK),
+            side(1.0, BLACK),
+            side(2.0, BLACK),
+            side(1.0, BLACK),
+            StrokeAlign::Outside,
+        ),
+        round(6.0, CornerCurve::Circular),
+    );
+    let frame = painted(6, Color32::BLACK, Stroke::new(1.0, Color32::BLACK));
+    let shape = part_box(&frame, &stated, on(), 1.0).expect("sides of their own");
+    for (x, y) in (0_u8..6).flat_map(|x| (0_u8..6).map(move |y| (x, y))) {
+        // the two corners at the left, by the distance from the middle of their circles
+        for top in [true, false] {
+            let (x, y) = (f32::from(x), f32::from(y));
+            let within = 6.0 - vec2(5.5 - x, 5.5 - y).length();
+            let y = if top { y } else { 19.0 - y };
+            let [red, ..] = seen(&shape, x, y);
+            assert!(within < 0.5 || red <= 20.0, "{red} at {x}, {y}");
+        }
+    }
+}
+
 /// A line on the lower side alone round corners of 4 (Windows' focused field, windows.md D22):
 /// 2 high along the bottom, none at the top and the sides, run out round the corners and nowhere
 /// past the box's corner. Straight rectangles would paint the corner pixels.
