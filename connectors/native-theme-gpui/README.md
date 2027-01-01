@@ -681,8 +681,8 @@ up, and GPUI picks the raster size (`icons::to_image_source` documents it).
   with a weight axis, as GNOME's Adwaita Sans is, at its default weight alone.
   With feature `system-fonts`, `apply` makes the weight 700 and those the
   theme's typography states from the file of the interface's family, once
-  each, and hands them to GPUI (`TextSystem::add_fonts`), where the system has
-  no face of that weight. gpui-component's medium text (500) is then drawn in
+  each, and hands them to GPUI (`TextSystem::add_fonts`), where that family
+  has no bold face of its own. gpui-component's medium text (500) is then drawn in
   the regular face, as before, and its semibold (600) in the bold one. The
   outlines carry no hints, the kerning is the default weight's, and italic
   text and other families are drawn as GPUI draws them. A letter the family

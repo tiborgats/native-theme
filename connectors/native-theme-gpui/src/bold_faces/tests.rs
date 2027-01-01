@@ -7,14 +7,15 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+use std::time::Instant;
 
 use gpui::{FontRun, FontWeight, Pixels, PlatformTextSystem, TestAppContext, px};
-use native_theme::fonts::SystemFace;
+use native_theme::fonts::{SystemFace, system_face};
 use native_theme::{FontStyle, Preset, Theme, ThemeContext};
 use ttf_parser::{Face, GlyphId, Tag};
 
 use super::instance::{file, instance};
-use super::{BOLD, REGULAR, provide_from, weights_of};
+use super::{BOLD, REGULAR, has_bold, provide_from, weights_of, written};
 
 /// The made font's family, which no system has.
 const FAMILY: &str = "Native Theme Trial";
@@ -42,8 +43,8 @@ fn table(length: usize, numbers: &[(usize, i16)]) -> Vec<u8> {
 }
 
 /// The names fontdb asks of a font: family, style, full and PostScript name.
-fn names() -> Vec<u8> {
-    let names = [(1, FAMILY), (2, "Regular"), (4, FAMILY), (6, "NTTrial")];
+fn names(family: &str) -> Vec<u8> {
+    let names = [(1, family), (2, "Regular"), (4, family), (6, "NTTrial")];
     let count = names.len() as i16;
     let mut table = words(&[0, count, 6 + 12 * count]);
     let mut strings = Vec::new();
@@ -79,6 +80,11 @@ fn changes() -> Vec<u8> {
 
 /// The variable font's tables, its weight axis from 400 to 900.
 fn tables() -> BTreeMap<Tag, Cow<'static, [u8]>> {
+    tables_of(FAMILY)
+}
+
+/// The same font's under the name `family`.
+fn tables_of(family: &str) -> BTreeMap<Tag, Cow<'static, [u8]>> {
     let head = table(
         54,
         &[
@@ -118,7 +124,7 @@ fn tables() -> BTreeMap<Tag, Cow<'static, [u8]>> {
             b"OS/2",
             table(96, &[(0, 4), (4, 400), (6, 5), (62, 0b0100_0000)]),
         ),
-        (b"name", names()),
+        (b"name", names(family)),
         (b"post", post),
         (b"cmap", cmap),
         (b"glyf", glyf),
@@ -351,6 +357,72 @@ fn a_family_with_its_own_weights_is_left_alone(base: &mut TestAppContext) {
     let (asked, drawn) = after(base, "Native Theme Trial, not installed", |_| None);
     assert!(asked.is_empty(), "{asked:?}");
     assert!(is_laid(drawn, 400), "{drawn:?}");
+}
+
+/// Where gpui has a bold face of the family, nothing is asked of the system,
+/// whose fonts would be loaded for it at the start of every application, and
+/// nothing under a later theme either.
+#[gpui::test]
+fn a_bold_face_gpui_has_is_told_without_the_system(base: &mut TestAppContext) {
+    let engine = engine();
+    let source = variable();
+    let bold = instance(&source.data, 0, BOLD);
+    let added = [Some(source.data.to_vec()), bold, file(&tables_of("Arial"))];
+    let added: Vec<Cow<'static, [u8]>> = added.into_iter().flatten().map(Cow::Owned).collect();
+    assert_eq!(added.len(), 3, "precondition");
+    assert!(engine.add_fonts(added).is_ok(), "precondition");
+
+    let app = TestAppContext::build_with_text_system(base.dispatcher.clone(), None, engine);
+    let asked = RefCell::new(Vec::new());
+    for weights in [BTreeSet::from([BOLD]), BTreeSet::from([BOLD, 800])] {
+        app.update(|cx| {
+            provide_from(&FAMILY.into(), &weights, cx, |weight| {
+                asked.borrow_mut().push(weight);
+                Some(source.clone())
+            });
+        });
+    }
+    let asked = asked.into_inner();
+    assert!(asked.is_empty(), "{asked:?}");
+}
+
+/// How long the first `apply` waits for the bold faces of a family the
+/// system has as a variable file, each step by itself: run by hand, in a
+/// debug and in a release build, and read.
+///
+/// `cargo test -p native-theme-gpui --lib bold_faces::tests::timing --
+/// --ignored --nocapture`, with `--release` before the `--` for the other;
+/// `TIMED_FAMILY` names another family than Adwaita Sans.
+#[test]
+#[ignore = "a timing to be read, of a family the system has to have"]
+fn timing() {
+    let family = std::env::var("TIMED_FAMILY").unwrap_or_else(|_| "Adwaita Sans".into());
+    let system = |weight: u16| system_face(&family, weight, FontStyle::Normal);
+    let timed = |what: &str, since: Instant| println!("{:>10.1?}  {what}", since.elapsed());
+
+    let engine = engine();
+    let text = gpui::TextSystem::new(engine.clone());
+    let since = Instant::now();
+    let names = text.all_font_names();
+    let own = has_bold(&text, &family.clone().into(), &names);
+    timed("asking gpui for a bold face of its own", since);
+    println!("            {family}: gpui has one: {own}");
+
+    let since = Instant::now();
+    let face = system(REGULAR);
+    timed("loading the system's fonts, the regular face read", since);
+    assert!(face.is_some(), "{family} is not installed");
+    for weights in [&[BOLD][..], &[BOLD, 800]] {
+        let since = Instant::now();
+        let faces = written(weights, system);
+        timed(&format!("writing {weights:?}"), since);
+        let sizes: Vec<usize> = faces.iter().map(|face| face.len()).collect();
+        println!("            bytes of each: {sizes:?}");
+        let since = Instant::now();
+        let added = text.add_fonts(faces);
+        timed("adding them to gpui", since);
+        assert!(added.is_ok());
+    }
 }
 
 /// What a theme letters in is asked for beside the bold weight: libadwaita's

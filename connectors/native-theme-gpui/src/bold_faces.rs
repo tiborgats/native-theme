@@ -14,7 +14,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::thread;
 
-use gpui::{App, Global, SharedString};
+use gpui::{App, FontWeight, Global, SharedString, TextSystem};
 use native_theme::fonts::{SystemFace, system_face};
 use native_theme::{FontStyle, ResolvedTheme};
 
@@ -37,17 +37,30 @@ const REGULAR: u16 = 400;
 /// or a 600.
 const BOLD: u16 = 700;
 
+/// The families gpui draws text in where it can draw none in the one asked
+/// for (gpui 0.3.0 src/text_system.rs, `TextSystem::new`), but Zed's own.
+const FALLBACKS: [&str; 8] = [
+    "Helvetica",
+    "Segoe UI",
+    "Ubuntu",
+    "Adwaita Sans",
+    "Cantarell",
+    "Noto Sans",
+    "DejaVu Sans",
+    "Arial",
+];
+
 /// The families looked at in this application, each with the weights asked
-/// for so far.
+/// for so far; `None` for one with a bold face of its own.
 #[derive(Default)]
-struct Asked(BTreeMap<SharedString, BTreeSet<u16>>);
+struct Asked(BTreeMap<SharedString, Option<BTreeSet<u16>>>);
 
 impl Global for Asked {}
 
 /// Gives gpui the bold weight of the interface's family and those `r`
-/// letters in, where the system has that family as a variable file and no
-/// face of that weight. Each weight of a family is asked for once in the
-/// application's life.
+/// letters in, where gpui has that family without a bold face and the
+/// system has it as a variable file. Each weight of a family is asked for
+/// once in the application's life.
 pub(crate) fn provide(r: &ResolvedTheme, cx: &mut App) {
     let family = crate::font_family(&r.typography.body.family);
     provide_from(&family, &weights_of(r), cx, |weight| {
@@ -85,38 +98,82 @@ fn provide_from(
     cx: &mut App,
     system: impl Fn(u16) -> Option<SystemFace>,
 ) {
-    let asked = cx
+    let known = cx
         .try_global::<Asked>()
-        .and_then(|asked| asked.0.get(family));
-    let mut missing: Vec<u16> = weights
-        .iter()
-        .copied()
-        .filter(|weight| !asked.is_some_and(|asked| asked.contains(weight)))
-        .collect();
-    let drawn = |name: &String| name.as_str() == family.as_ref();
-    if missing.is_empty() || !cx.text_system().all_font_names().iter().any(drawn) {
+        .and_then(|asked| asked.0.get(family).cloned());
+    let asked = match known {
+        Some(None) => return,
+        Some(Some(asked)) => asked,
+        None => {
+            let names = cx.text_system().all_font_names();
+            if !names.iter().any(|name| name.as_str() == family.as_ref()) {
+                return;
+            }
+            if has_bold(cx.text_system(), family, &names) {
+                cx.default_global::<Asked>().0.insert(family.clone(), None);
+                return;
+            }
+            BTreeSet::new()
+        }
+    };
+    let missing: Vec<u16> = weights.difference(&asked).copied().collect();
+    if missing.is_empty() {
         return;
     }
+    let asked = asked.into_iter().chain(missing.iter().copied()).collect();
     cx.default_global::<Asked>()
         .0
-        .entry(family.clone())
-        .or_default()
-        .extend(&missing);
-
-    // A family of italic faces alone has no upright one to write out.
-    let Some(face) = system(REGULAR).filter(|face| {
-        face.style == FontStyle::Normal && instance::has_weights(&face.data, face.index)
-    }) else {
-        return;
-    };
-    missing.retain(|&weight| {
-        weight != face.weight && system(weight).is_none_or(|own| own.weight != weight)
-    });
-    let faces = instances(&face, &missing);
+        .insert(family.clone(), Some(asked));
+    let faces = written(&missing, system);
     if !faces.is_empty() {
         // Refused, they leave the letters as they were without them.
         let _ = cx.text_system().add_fonts(faces);
     }
+}
+
+/// Whether gpui, which has the families `names`, `family` among them, takes
+/// another face of it for bold letters than for regular ones: a family with
+/// a bold face, as most are, is told by gpui's own fonts, without loading
+/// the system's a second time. `false` too where it cannot be asked: gpui
+/// panics for a family it has no usable face of where none of
+/// [`FALLBACKS`] is installed.
+fn has_bold(text: &TextSystem, family: &SharedString, names: &[String]) -> bool {
+    let falls_back = names.iter().any(|name| FALLBACKS.contains(&name.as_str()));
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "asked only where a family gpui falls back to is installed, so the font or a \
+                  fallback resolves, the case the ban names being that neither does"
+    )]
+    let face = |weight: u16| {
+        text.resolve_font(&gpui::Font {
+            weight: FontWeight(f32::from(weight)),
+            ..gpui::font(family.clone())
+        })
+    };
+    falls_back && face(REGULAR) != face(BOLD)
+}
+
+/// The faces to add for `weights` of a family, where `system` gives the
+/// system's upright face nearest a weight: one for each the system has no
+/// face of, where its regular face is a variable file.
+///
+/// The slow part, the loading of the system's fonts in `system` included.
+/// It holds nothing of gpui's, so it can run on the background executor,
+/// its result added afterwards.
+fn written(weights: &[u16], system: impl Fn(u16) -> Option<SystemFace>) -> Vec<Cow<'static, [u8]>> {
+    // A family of italic faces alone has no upright one to write out.
+    let Some(face) = system(REGULAR).filter(|face| {
+        face.style == FontStyle::Normal && instance::has_weights(&face.data, face.index)
+    }) else {
+        return Vec::new();
+    };
+    let missing: Vec<u16> = weights
+        .iter()
+        .copied()
+        .filter(|&weight| weight != face.weight)
+        .filter(|&weight| system(weight).is_none_or(|own| own.weight != weight))
+        .collect();
+    instances(&face, &missing)
 }
 
 /// `face`'s file at each of `weights` its weight axis reaches, each written
