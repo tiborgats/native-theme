@@ -77,6 +77,13 @@ impl Drawn {
             .copied()
     }
 
+    /// The row under the pointer, as this pass or the one before drew it.
+    fn lit(&self, ctx: &egui::Context) -> Option<Row> {
+        let mut rows = self.rows.iter().chain(&self.last_rows);
+        let under_pointer = |row: &&Row| ctx.read_response(row.row).is_some_and(|r| r.hovered());
+        rows.find(under_pointer).copied()
+    }
+
     /// Whether a row of a menu was drawn in this pass or the one before.
     fn shown(&self, ctx: &egui::Context) -> bool {
         self.pass.saturating_add(1) >= ctx.cumulative_pass_nr() && !self.rows.is_empty()
@@ -726,9 +733,10 @@ impl Bar {
     /// right to left where `rtl`. The way into a submenu is Right, from right to left Left
     /// (K246): it goes to the next menu unless the row of a submenu has the focus, at any depth;
     /// the other way from a row of the menu itself. With the focus on a title of a bar, or on
-    /// nothing, both go where no submenu is open. `None` for any other focus, as a text field's
-    /// in the menu. Where the keys `stay` at the row of a submenu neither leaves it (windows.md
-    /// E52, E55).
+    /// nothing, both go where no submenu is open. Over a list, a table or a side bar that has kept
+    /// the focus ([`behind::view_behind`]) they go so from the row the pointer lights, and as from
+    /// nothing where it lights none (K575). `None` for any other focus, as a text field's in the
+    /// menu. Where the keys `stay` at the row of a submenu neither leaves it (windows.md E52, E55).
     pub(super) fn way(ui: &egui::Ui, popup: Id, rtl: bool, stay: bool) -> Option<Way> {
         let ctx = ui.ctx();
         let way = if pressed(ui, Key::ArrowRight) {
@@ -741,10 +749,17 @@ impl Bar {
         let into = if rtl { Way::Left } else { Way::Right };
         let drawn = Drawn::of(ctx);
         let focused = ui.memory(|m| m.focused());
-        let goes = if focused.is_none_or(|id| drawn.title(id)) {
+        let view = focused.is_some_and(|id| behind::is_view(ctx, id));
+        let row = if view {
+            drawn.lit(ctx)
+        } else {
+            focused_row(ui)
+        };
+        let none = view || focused.is_none_or(|id| drawn.title(id));
+        let goes = if row.is_none() && none {
             MenuState::from_id(ctx, popup, |state| state.open_item).is_none()
         } else {
-            let row = focused_row(ui)?;
+            let row = row?;
             // the way into a submenu from any depth, the other from the menu itself
             let depth = if way == into {
                 chain(ctx, popup).contains(&row.menu)

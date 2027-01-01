@@ -771,14 +771,10 @@ egui_extras' own `TableBuilder::striped`.
   menu keeps the focus it has, for the rows that act on it: Down then goes to the
   first row and Up to the last. Not measured, and chosen here: AppKit's Up stays on the first
   row; Enter and Space on a row run it and close every menu.
-- Under `q_menu` a menu over a focused table, list or side bar reads the keys
-  from its own rows (`menu::Item`, `menu::SubMenu`): an application's menu of
-  egui's own buttons over such a view has none of Qt's keys, and its arrows, which
-  egui answers from the menu's anchor alone, mostly do nothing; the view behind has
-  them no more than behind a menu of this crate. A shortcut, Ctrl with a letter,
-  stays in egui's input, where the application may read it, while KDE's menu uses it
-  up (K1300). Left and Right go to the next title's menu only once a row has the
-  focus.
+- Under `q_menu` an application's menu of egui's own buttons, over a focused table,
+  list or side bar, takes no arrow and no letter; the view behind takes none either.
+- While a menu is open under `q_menu`, Ctrl with a letter still reaches the
+  application's own shortcuts, where KDE's menu uses it up (K1300).
 - `list.takes_focus_at_press` says whether a press on a row gives the list or the
   table the focus, where the theme states no Qt view: `true`, it does; `false`,
   the widget that has the focus keeps it, which egui takes from it at the click

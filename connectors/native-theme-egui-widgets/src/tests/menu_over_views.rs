@@ -5,10 +5,11 @@ use super::*;
 
 use std::cell::{Cell, RefCell};
 
+use native_theme_egui::egui::containers::menu::MenuConfig;
 use native_theme_egui::egui::{Event, Key, Modifiers};
 
 use super::mnemonics::typed;
-use crate::menu::{ContextMenu, Item};
+use crate::menu::{BarTitle, ContextMenu, Item, SubMenu};
 use crate::sidebar::{Sidebar, SidebarItem};
 use crate::table::{Column, Selection, Table};
 
@@ -37,6 +38,10 @@ struct Window {
     rows: RefCell<Vec<egui::Rect>>,
     /// Whether the next pass asks for the menu.
     asks: Cell<bool>,
+    /// Whether the window has a menu bar.
+    barred: Cell<bool>,
+    /// The bar's first title, in the last pass.
+    title: Cell<egui::Rect>,
     /// The widgets beside the view, in the last pass.
     beside: RefCell<Vec<egui::Id>>,
     /// The menu's rows in the last pass.
@@ -52,6 +57,8 @@ impl Window {
             selected: RefCell::default(),
             rows: RefCell::default(),
             asks: Cell::new(false),
+            barred: Cell::new(false),
+            title: Cell::new(egui::Rect::NOTHING),
             beside: RefCell::default(),
             menu: RefCell::default(),
             ran: RefCell::default(),
@@ -99,6 +106,28 @@ impl Window {
         self.rows.borrow_mut().extend(laid.map(|row| row.rect));
     }
 
+    /// A menu bar of File, with "New" and the submenu "More", and Help; its titles.
+    fn bar(&self, ui: &mut egui::Ui) -> Vec<egui::Id> {
+        let style = native_theme_egui::role_modifier(ui, Role::Menu, RoleVariant::Normal)
+            .unwrap_or_default();
+        let row = |ui: &mut egui::Ui, words: &'static str| {
+            let row = ui.add(Item::new(words));
+            self.menu.borrow_mut().push((words, row));
+        };
+        let bar = egui::MenuBar::new().config(MenuConfig::new().style(style));
+        let titles = bar.ui(ui, |ui| {
+            let (file, _) = BarTitle::new("File").show(ui, |ui| {
+                row(ui, "New");
+                let (more, _) = SubMenu::new("More").show(ui, |ui| row(ui, "Recent"));
+                self.menu.borrow_mut().push(("More", more));
+            });
+            let (help, _) = BarTitle::new("Help").show(ui, |ui| row(ui, "Handbook"));
+            self.title.set(file.rect);
+            vec![file.id, help.id]
+        });
+        titles.inner
+    }
+
     fn step(&self, events: Vec<Event>) {
         let input = egui::RawInput { events, ..idle() };
         let asks = self.asks.take().then_some(egui::pos2(400.0, 300.0));
@@ -106,6 +135,11 @@ impl Window {
             self.rows.borrow_mut().clear();
             self.menu.borrow_mut().clear();
             ui.set_max_width(200.0);
+            let mut beside = if self.barred.get() {
+                self.bar(ui)
+            } else {
+                Vec::new()
+            };
             let before = ui.button("before").id;
             match self.view {
                 View::Table => self.table(ui),
@@ -122,7 +156,8 @@ impl Window {
                 }
             });
             let after = ui.button("after").id;
-            self.beside.replace(vec![before, label.id, after]);
+            beside.extend([before, label.id, after]);
+            self.beside.replace(beside);
         });
     }
 
@@ -301,6 +336,50 @@ fn the_keys_act_in_the_menu_over_a_view() -> TestResult {
         window.key(Key::Enter);
         assert_eq!(*window.ran.borrow(), ["&Copy"], "{view:?}");
         assert!(window.in_view(), "{view:?}");
+    }
+    Ok(())
+}
+
+/// K575: Left and Right go from the open menu of a bar's title to the next title's, its first row
+/// in focus, over a view that has kept the focus (`SurrenderFocusOn::Never`), with no row lit and
+/// from the plain row the pointer lights; on a submenu's row Right opens that one. Before, neither
+/// key left File's menu.
+#[test]
+fn left_and_right_leave_a_bars_menu_over_a_view() -> TestResult {
+    for view in [View::Table, View::SideBar] {
+        for (key, lit, to) in [
+            (Key::ArrowRight, None, "Handbook"),
+            (Key::ArrowLeft, None, "Handbook"),
+            (Key::ArrowRight, Some(0), "Handbook"),
+            (Key::ArrowLeft, Some(0), "Handbook"),
+            (Key::ArrowRight, Some(1), "Recent"),
+        ] {
+            let case = format!("{view:?}, {key:?}, {lit:?}");
+            let window = Window::new(Preset::KdeBreeze, view);
+            let never = egui::SurrenderFocusOn::Never;
+            (window.ctx).options_mut(|o| o.input_options.surrender_focus_on = never);
+            window.barred.set(true);
+            window.settle(vec![]);
+            window.click(1)?;
+            let file = window.title.get().center();
+            for down in [true, false] {
+                window.settle(pointer(file, down).events);
+            }
+            if let Some(row) = lit {
+                window.point_at(row)?;
+            }
+            assert!(window.is_open() && window.in_view(), "{case}: open");
+            window.key(key);
+            let shown = |words| window.menu.borrow().iter().any(|(row, _)| *row == words);
+            assert!(shown(to), "{case}: {to}");
+            assert_eq!(shown("New"), to == "Recent", "{case}: File's menu");
+            if to == "Handbook" {
+                assert_eq!(window.on(), Some(to), "{case}");
+                window.key(Key::Escape);
+                assert!(!window.is_open() && window.in_view(), "{case}: closed");
+            }
+            assert_eq!(window.selected(), [1], "{case}");
+        }
     }
     Ok(())
 }
