@@ -101,7 +101,8 @@ fn rasterize(cg_image: &CGImage, width: u32, height: u32) -> Option<Vec<u8>> {
 ///
 /// The symbol is configured at `size` points, [`DEFAULT_ICON_SIZE`] where
 /// it is `None`. It is a monochrome template: with `fg_color` its pixels
-/// take that colour and keep their alpha; without it they are left as drawn.
+/// take that colour, its alpha times their own; without it they are left as
+/// drawn.
 ///
 /// Returns `None` if the symbol name doesn't exist on this macOS version,
 /// or if `size` is 0 or its `size² × 4` bytes exceed the decode bound
@@ -118,7 +119,7 @@ fn rasterize(cg_image: &CGImage, width: u32, height: u32) -> Option<Vec<u8>> {
 pub(crate) fn load_sf_icon_by_name(
     name: &str,
     size: Option<u32>,
-    fg_color: Option<[u8; 3]>,
+    fg_color: Option<[u8; 4]>,
 ) -> Option<IconData> {
     let size = size.unwrap_or(DEFAULT_ICON_SIZE);
     if !crate::icons::raster_size_in_bound(size) {

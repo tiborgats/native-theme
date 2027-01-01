@@ -61,10 +61,11 @@
 use std::str::FromStr as _;
 
 use native_theme::{
-    ButtonKind, ButtonQuery, ButtonShape, ButtonVariant, Color, ControlSize, FontStyle,
-    GroupPosition, IconStyle, InputQuery, InputVariant, ListKind, ListQuery, ListVariant,
-    Orientation, Paint, PartStated, PartStyle, ResolvedTheme, StatusKind, StatusQuery, Stroke,
-    StyleQuery, Surface, TabQuery, TabVariant, TextStated, TextStyle, WidgetState, WindowState,
+    ButtonKind, ButtonQuery, ButtonShape, ButtonVariant, CalendarDay, CalendarQuery, Color,
+    ControlSize, FontStyle, GroupPosition, IconStyle, InputQuery, InputVariant, ListKind,
+    ListQuery, ListVariant, Orientation, Paint, PartStated, PartStyle, ResolvedTheme, StatusKind,
+    StatusQuery, Stroke, StyleQuery, Surface, TabQuery, TabVariant, TextStated, TextStyle,
+    WidgetState, WindowState,
 };
 
 pub use leaf::*;
@@ -433,6 +434,7 @@ pub fn ruled_style(
         ("menu", "item_label") => Styled::Text(theme.menu.item_label(q.style()?)),
         ("menu", "shortcut") => Styled::Text(theme.menu.shortcut(q.style()?)),
         ("menu", "icon") => Styled::Icon(theme.menu.icon(q.style()?)),
+        ("menu", "check") => Styled::Icon(theme.menu.check(q.style()?)),
         ("menu", "submenu_arrow") => Styled::Icon(theme.menu.submenu_arrow(q.style()?)),
         ("menu", "separator") => Styled::Part(theme.menu.separator(q.style()?)),
         ("menu", "scroller") => Styled::Part(theme.menu.scroller(q.style()?)),
@@ -470,6 +472,7 @@ pub fn ruled_style(
         ("combo_box", "placeholder") => Styled::Text(theme.combo_box.placeholder(q.style()?)),
         ("combo_box", "arrow_area") => Styled::Part(theme.combo_box.arrow_area(q.style()?)),
         ("combo_box", "item_icon") => Styled::Icon(theme.combo_box.item_icon(q.style()?)),
+        ("combo_box", "item_check") => Styled::Icon(theme.combo_box.item_check(q.style()?)),
         ("combo_box", "selection_indicator") => {
             Styled::Part(theme.combo_box.selection_indicator(q.style()?))
         }
@@ -502,6 +505,8 @@ pub fn ruled_style(
         ("breadcrumb", "container") => Styled::Part(theme.breadcrumb.container(q.style()?)),
         ("breadcrumb", "item") => Styled::Part(theme.breadcrumb.item(q.style()?)),
         ("breadcrumb", "item_label") => Styled::Text(theme.breadcrumb.item_label(q.style()?)),
+        ("calendar", "day") => Styled::Part(theme.calendar.day(q.calendar()?)),
+        ("calendar", "day_label") => Styled::Text(theme.calendar.day_label(q.calendar()?)),
         _ => return Ok(None),
     };
     Ok(Some((style, q.state)))
@@ -842,7 +847,10 @@ fn continuous_radius<'a>(
 /// The properties and fields measured in logical pixels (docs/archive/v0.8.0-spec.md
 /// §§2, 4-5; `PartStyle`, `TextStyle`, `IconStyle` and the widgets' metrics
 /// document each "in logical pixels"), by their last segment.
-const LENGTHS: [&str; 84] = [
+const LENGTHS: [&str; 87] = [
+    "button_stack_gap",
+    "max_diameter",
+    "line_inset",
     "offset_sides",
     "grab_width",
     "item_icon_text_gap",
@@ -929,9 +937,19 @@ const LENGTHS: [&str; 84] = [
     "menu_arrow_room",
 ];
 
+/// The fields that hold a mark's shape beside `marks`, its numbers in a square
+/// of one by one.
+const MARK_SHAPES: [&str; 4] = [
+    "chevron_shape",
+    "arrow_shape",
+    "check_shape",
+    "submenu_arrow_shape",
+];
+
 /// The properties and fields shown without a unit: an opacity, a weight or
 /// width class, a factor, a dots-per-inch count, a count of rows
-/// (`combo_box.max_rows`), of characters
+/// (`combo_box.max_rows`), of buttons (`dialog.button_row_most`), of
+/// characters
 /// (`timings.tooltip_hide_per_char.after_chars`) or of a curve's steps
 /// (`Timing::Steps`), a timing curve's control points
 /// (`Timing::CubicBezier`, in its square of one by one), a share of a
@@ -939,7 +957,9 @@ const LENGTHS: [&str; 84] = [
 /// body font's "x" (`calendar.year_field_chars`) or of a label font's space
 /// (`toolbar.button_label_spaces`), a display scale and a share of a device
 /// row (`list.selected_edge_fills`' `scale` and `cover`).
-const UNITLESS: [&str; 21] = [
+const UNITLESS: [&str; 23] = [
+    "inactive_content_opacity",
+    "button_row_most",
     "entrance_scale",
     "x11_font_text_scale",
     "cubic_bezier",
@@ -986,11 +1006,7 @@ pub fn unit_of(segments: &[&str]) -> Result<Option<&'static str>, String> {
         .copied()
         .filter(|segment| segment.parse::<usize>().is_err())
         .collect();
-    if named.first() == Some(&"marks")
-        || named
-            .iter()
-            .any(|name| ["chevron_shape", "arrow_shape"].contains(name))
-    {
+    if named.first() == Some(&"marks") || named.iter().any(|name| MARK_SHAPES.contains(name)) {
         return Ok(None);
     }
     let (last, parent) = match named.as_slice() {
@@ -1015,7 +1031,8 @@ pub fn unit_of(segments: &[&str]) -> Result<Option<&'static str>, String> {
         ) => Some("px"),
         (Some("swatch"), "radius") => Some("px"),
         (Some("shadows"), "offset_x" | "offset_y" | "blur" | "spread") => Some("px"),
-        (Some("stroke" | "caret"), "width") => Some("px"),
+        (Some("stroke" | "line" | "caret"), "width") => Some("px"),
+        (Some("equal"), "least") => None,
         (Some("corners"), "radius") => Some("px"),
         (Some("arc_motion"), "least" | "greatest") => Some("deg"),
         (Some("width"), "fixed") => Some("px"),
@@ -1293,6 +1310,25 @@ impl<'a> Query<'a> {
             kind.alternate = named("alternate", a, &[("true", true), ("false", false)])?;
         }
         Ok(self.base().variant(kind))
+    }
+
+    fn calendar(&self) -> Result<CalendarQuery, String> {
+        if self.shape.is_some() || self.alternate.is_some() {
+            return Err("a calendar day's query has no axis but `variant`".to_owned());
+        }
+        let mut day = CalendarDay::default();
+        if let Some(v) = self.variant {
+            day = named(
+                "variant",
+                v,
+                &[
+                    ("InMonth", CalendarDay::InMonth),
+                    ("Today", CalendarDay::Today),
+                    ("OtherMonth", CalendarDay::OtherMonth),
+                ],
+            )?;
+        }
+        Ok(self.base().variant(day))
     }
 
     fn tab(&self) -> Result<TabQuery, String> {
@@ -2004,8 +2040,19 @@ mod tests {
             ("combo_box.item_icon_room", Some("px")),
             ("combo_box.chevron_shape.polyline.points.0.0", None),
             ("expander.arrow_shape.lines.lines.0.0.0", None),
+            ("menu.check_shape.lines.lines.0.0.0", None),
+            ("menu.submenu_arrow_shape.lines.lines.0.0.0", None),
             ("scrollbar.track_painted_width", Some("px")),
             ("dialog.entrance_scale", None),
+            ("dialog.button_row_most", None),
+            ("dialog.button_row_shares.equal.least", None),
+            ("dialog.button_stack_gap", Some("px")),
+            ("combo_box.item_check_place.leading.inset", Some("px")),
+            ("combo_box.item_check_place.leading.room", Some("px")),
+            ("spinner.max_diameter", Some("px")),
+            ("window.inactive_content_opacity", None),
+            ("window.tiled.line.width", Some("px")),
+            ("window.tiled.line_inset", Some("px")),
             ("sidebar.width.fixed", Some("px")),
             ("sidebar.width.fraction.of_window", None),
             ("sidebar.width.fraction.least", Some("px")),

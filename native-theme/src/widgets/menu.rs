@@ -5,6 +5,7 @@ use super::{
 };
 use crate::geometry::Edges;
 use crate::layout::{MenuCheckStyle, WholePixelCentring};
+use crate::marks::MarkShape;
 use crate::motion::Transition;
 use crate::query::StyleQuery;
 use crate::style::{IconStyle, PartStyle, TextStyle};
@@ -145,6 +146,48 @@ pub enum MenuInteraction {
     ///
     /// Not measured: Up past the first item, several letters, Home and End.
     NsMenu,
+    /// WinUI 3's `MenuFlyout` and the `MenuBar` it opens from, as the source
+    /// of WinUI 2.7.2 has them (windows.md), with what was measured of them
+    /// (windows-rows.md, the rows W):
+    ///
+    /// * **The item active as a menu opens** (E53) is the first that can
+    ///   take the focus, at every opening; its focus look shows only where
+    ///   the keyboard opened the menu.
+    /// * **Down and Up** (E50) go to the next and the previous item that can
+    ///   take the focus, over separators and disabled items, and wrap at the
+    ///   ends. Home, End and the page keys have no rule in a menu.
+    /// * **Enter and Space** (E51) show the item pressed at the press and
+    ///   run it at the release; another key between the two drops it. Tab is
+    ///   taken and does nothing. Typed letters do nothing: only an access
+    ///   key the application set acts.
+    /// * **A submenu's keys** (E52): Right, Enter and Space open it at the
+    ///   press, its first item active; Left and Escape close one level, and
+    ///   Escape in the top menu closes the menu. Left and Right do not trade
+    ///   places from right to left.
+    /// * **The pointer** (E54) only lights the item under it; the active
+    ///   item stays where the keys left it. An item runs at the release of a
+    ///   press that began on it; leaving it drops the press, and a release
+    ///   beside the menu leaves the menu open (W-76).
+    /// * **A submenu and the pointer** (E54): it opens
+    ///   [`UiTimings::menu_hover_open_ms`](crate::UiTimings::menu_hover_open_ms)
+    ///   after the pointer came onto its item, at once on a click, and
+    ///   closes
+    ///   [`UiTimings::menu_hover_close_ms`](crate::UiTimings::menu_hover_close_ms)
+    ///   after the pointer left. Both are Windows' `MenuShowDelay` (W-85),
+    ///   400 ms where the registry holds no value.
+    /// * **The menu bar** (E55): a title opens at the button's press; while
+    ///   one menu is open, another title opens its own as the pointer comes
+    ///   onto it. On a focused title Down, Enter and Space open its menu,
+    ///   Left and Right go to the next title. In an open menu Left and
+    ///   Right open the next title's menu, except on a submenu's item, where
+    ///   they are the submenu's. On the bar both wrap, trade places from
+    ///   right to left and pass over a title that takes no focus. A title
+    ///   without items opens nothing. Escape closes a title's menu and the
+    ///   focus goes back to the title (W-76).
+    ///
+    /// Not read: a press outside an open menu, the pointer on a disabled
+    /// item, Up on a focused title.
+    WinUiMenuFlyout,
 }
 
 /// A popup menu. An item's height is `item.min_size[1]`, with `max_size[1]`
@@ -163,10 +206,11 @@ pub struct MenuWidget {
     /// What a checkable item shows for its state; `None` where no source
     /// states it.
     pub check_style: Option<MenuCheckStyle>,
-    /// Where a menu shows its check marks as indicators
-    /// ([`MenuCheckStyle::Indicator`]): the indicator's distance from the
-    /// item's leading edge, and the room added before the icon or text of
-    /// every item, in logical pixels; `None` where no source states it.
+    /// Where a menu shows the state of its checkable items
+    /// ([`check_style`](Self::check_style)): the distance of the indicator,
+    /// or of a mark's square and not of its ink, from the item's leading
+    /// edge, and the room added before the icon or text of every item, in
+    /// logical pixels; `None` where no source states it.
     pub check_column: Option<[f32; 2]>,
     /// The submenu's panel from its menu's edge, and from the top of the item
     /// that opened it, in logical pixels; negative where it overlaps. `None`
@@ -277,11 +321,23 @@ pub struct MenuWidget {
     /// holds an icon's or an indicator's size and the spacing beside it.
     /// `None` where no source states it (the toolkit's own width).
     pub width_columns: Option<[f32; 2]>,
+    /// The shape of a checked item's check mark, in place of
+    /// [`Marks::check`](crate::Marks::check) in a menu alone (WinUI's menu
+    /// has a thinner glyph than its check box, fits.md M6). `None` where no
+    /// source states it: `Marks::check`.
+    pub check_shape: Option<MarkShape>,
+    /// The shape of a submenu's arrow, pointing down and turned as
+    /// [`Marks::arrow`](crate::Marks::arrow) is, drawn in its place by
+    /// [`submenu_arrow`](Self::submenu_arrow)'s size, colour and stroke
+    /// width (WinUI's glyph E974). `None` where no source states it:
+    /// `Marks::arrow`.
+    pub submenu_arrow_shape: Option<MarkShape>,
     pub(crate) panel: PartRules,
     pub(crate) item: PartRules,
     pub(crate) item_label: TextRules,
     pub(crate) shortcut: TextRules,
     pub(crate) icon: IconRules,
+    pub(crate) check: IconRules,
     pub(crate) submenu_arrow: IconRules,
     pub(crate) separator: PartRules,
     pub(crate) scroller: PartRules,
@@ -302,6 +358,8 @@ pub struct MenuParts {
     pub shortcut: TextStyle,
     /// An item's icon.
     pub icon: IconStyle,
+    /// A checked item's mark.
+    pub check: IconStyle,
     /// The arrow of an item that opens a submenu.
     pub submenu_arrow: IconStyle,
     /// The line between groups of items.
@@ -345,11 +403,14 @@ impl MenuWidget {
             shortcut_gap: None,
             trailing_padding_without_shortcuts: None,
             width_columns: None,
+            check_shape: None,
+            submenu_arrow_shape: None,
             panel,
             item,
             item_label,
             shortcut,
             icon,
+            check: unstated_icon(),
             submenu_arrow,
             separator,
             scroller: unstated_part(),
@@ -409,6 +470,21 @@ impl MenuWidget {
         self.icon.eval(&query.into())
     }
 
+    /// The style for `query` of the mark a checked item shows where
+    /// [`check_style`](Self::check_style) is [`MenuCheckStyle::Mark`], asked
+    /// with the item's flags: its size, its colour and its stroke width; its
+    /// shape is [`check_shape`](Self::check_shape)'s. Where it states no
+    /// colour, the mark has the colour of the item's text,
+    /// [`item_label`](Self::item_label)'s at the same flags, and never that
+    /// of a check box's mark
+    /// ([`CheckboxWidget::checkmark`](crate::CheckboxWidget::checkmark)),
+    /// which is made for the box's fill; where it states no size or no
+    /// stroke width, those are the check box's mark's.
+    #[must_use]
+    pub fn check(&self, query: impl Into<StyleQuery>) -> IconStyle {
+        self.check.eval(&query.into())
+    }
+
     /// The submenu arrow's style for `query`.
     #[must_use]
     pub fn submenu_arrow(&self, query: impl Into<StyleQuery>) -> IconStyle {
@@ -448,6 +524,7 @@ impl MenuWidget {
             item_label: self.item_label.eval(&query),
             shortcut: self.shortcut.eval(&query),
             icon: self.icon.eval(&query),
+            check: self.check.eval(&query),
             submenu_arrow: self.submenu_arrow.eval(&query),
             separator: self.separator.eval(&query),
             scroller: self.scroller.eval(&query),
@@ -464,6 +541,7 @@ impl MenuWidget {
             ("menu.item_label", self.item_label.dead_rules()),
             ("menu.shortcut", self.shortcut.dead_rules()),
             ("menu.icon", self.icon.dead_rules()),
+            ("menu.check", self.check.dead_rules()),
             ("menu.submenu_arrow", self.submenu_arrow.dead_rules()),
             ("menu.separator", self.separator.dead_rules()),
             ("menu.scroller", self.scroller.dead_rules()),

@@ -81,9 +81,13 @@ mod toolbar;
 
 pub use badge::{BadgeParts, BadgeWidget};
 pub use breadcrumb::{BreadcrumbParts, BreadcrumbWidget};
-pub use calendar::{BevelFrame, CalendarInteraction, CalendarWidget, DateTablePlacement};
+pub use calendar::{
+    BevelFrame, CalendarInteraction, CalendarParts, CalendarWidget, DateTablePlacement,
+};
 pub use card::{CardParts, CardWidget};
-pub use combo_box::{ColorSwatch, ComboBoxInteraction, ComboBoxParts, ComboBoxWidget};
+pub use combo_box::{
+    ColorSwatch, ComboBoxInteraction, ComboBoxParts, ComboBoxWidget, RowCheckPlace,
+};
 pub use dialog::{DialogButtonPlaces, DialogInteraction, DialogWidget};
 pub use expander::{ExpanderParts, ExpanderWidget};
 pub use group_box::{GroupBoxParts, GroupBoxWidget};
@@ -195,8 +199,10 @@ pub struct ButtonWidget {
     pub origin: WidgetOrigin,
     /// The space between the icon and the label, in logical pixels.
     pub icon_text_gap: f32,
-    /// The opacity of the whole disabled button drawn as one group; `None`
-    /// where no source states it.
+    /// The opacity of the disabled button; `None` where no source states it.
+    /// A part for which the theme states a disabled colour of its own, other
+    /// than the enabled one, is drawn in that colour as stated and not faded
+    /// again; the opacity fades every other part, those drawn as one group.
     pub disabled_opacity: Option<f32>,
     /// Whether the label's box, all its lines together, is rounded up to an
     /// even number of logical pixels in height and in width; beside an icon
@@ -343,8 +349,11 @@ pub struct CheckboxWidget {
     pub origin: WidgetOrigin,
     /// The space between the indicator and the label, in logical pixels.
     pub label_gap: f32,
-    /// The opacity of the whole disabled check box drawn as one group;
-    /// `None` where no source states it.
+    /// The opacity of the disabled check box; `None` where no source states
+    /// it. A part for which the theme states a disabled colour of its own,
+    /// other than the enabled one, is drawn in that colour as stated and not
+    /// faded again; the opacity fades every other part, those drawn as one
+    /// group.
     pub disabled_opacity: Option<f32>,
     /// The alpha at which the platform lays the checked line's colour over
     /// the unchecked fill to make the checked fill, where it paints the
@@ -493,8 +502,11 @@ pub struct RadioWidget {
     pub origin: WidgetOrigin,
     /// The space between the indicator and the label, in logical pixels.
     pub label_gap: f32,
-    /// The opacity of the whole disabled radio button drawn as one group;
-    /// `None` where no source states it.
+    /// The opacity of the disabled radio button; `None` where no source
+    /// states it. A part for which the theme states a disabled colour of its
+    /// own, other than the enabled one, is drawn in that colour as stated and
+    /// not faded again; the opacity fades every other part, those drawn as
+    /// one group.
     pub disabled_opacity: Option<f32>,
     /// The alpha at which the platform lays the checked line's colour over
     /// the unchecked fill to make the checked fill, where it paints the
@@ -655,6 +667,31 @@ pub enum ScrollbarInteraction {
     QScrollBar,
 }
 
+/// What shows a hidden scroll bar ([`ScrollbarWidget::reveal`]).
+///
+/// Under every variant a bar that is shown does not hide while the pointer is
+/// on it, moving or not (WinUI, windows-rows.md W-99; GTK, whose bar fades as
+/// soon as the pointer leaves it where its wait is over, gnome-rows.md
+/// GN-84.19).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum ScrollbarReveal {
+    /// The view scrolls.
+    Scroll,
+    /// The view scrolls, or the pointer comes onto the bar's own strip, the
+    /// groove of the hidden bar; a move elsewhere in the view shows nothing.
+    ScrollOrBar,
+    /// The view scrolls, or the pointer moves within it, the bar's strip
+    /// included.
+    ScrollOrPointer,
+}
+
 /// A scroll bar. The groove's thickness is exact: `track.min_size` equals
 /// `max_size` across the bar's axis; the thumb's likewise on `thumb`.
 #[derive(Clone, Debug, PartialEq)]
@@ -689,6 +726,12 @@ pub struct ScrollbarWidget {
     /// a press on the groove with no hold and focuses nothing, and iced's
     /// `Scrollable` takes no focus; egui's was not recorded).
     pub interaction: Option<ScrollbarInteraction>,
+    /// What shows a bar that hides while its view rests; each such event
+    /// starts again the wait after which it hides
+    /// ([`UiTimings::scrollbar_auto_hide_ms`](crate::UiTimings::scrollbar_auto_hide_ms)).
+    /// `None` where no source states it (the toolkit's own). A bar that does
+    /// not hide reads nothing of it.
+    pub reveal: Option<ScrollbarReveal>,
     pub(crate) track: PartRules,
     pub(crate) thumb: PartRules,
 }
@@ -720,6 +763,7 @@ impl ScrollbarWidget {
             idle_line_weight: None,
             track_painted_width: None,
             interaction: None,
+            reveal: None,
             track,
             thumb,
         }
@@ -1122,7 +1166,9 @@ pub enum ListInteraction {
     /// * **A click** selects its row at the release; while the button is
     ///   held the row selected before stays so.
     ///
-    /// Not measured: several selected rows, typed letters, a tree's keys.
+    /// Not measured: several selected rows, typed letters, a tree's keys, and
+    /// a table, a `GtkColumnView`: this model is a list's alone, and a
+    /// connector leaves a table's keys as it does where none is stated.
     GtkListBox,
     /// AppKit's `NSTableView` and `NSOutlineView`, on macOS 15 and 26
     /// (macos-rows.md):
@@ -1141,6 +1187,53 @@ pub enum ListInteraction {
     /// Not measured: Page Down and Home, the time after which typed letters
     /// begin anew, Command+A in a program with a main menu (F2I-3.5).
     NsTableView,
+    /// WinUI 3's `ListView`, as the source of WinUI 2.7.2 has it
+    /// (windows.md); by default it selects one row, the selection following
+    /// the focus (E35):
+    ///
+    /// * **The keys that select** (E36): Down and Up focus and select the
+    ///   next and the previous row, Home and End the first and the last
+    ///   enabled one, disabled rows skipped. At an end nothing is chosen and
+    ///   nothing wraps: the key scrolls what is left of the view and goes on
+    ///   to the parent. Left and Right do nothing in one column and go on.
+    /// * **Page Down and Page Up** (E37) go to the last and the first row
+    ///   wholly shown; where the focus is there or past it, the view scrolls
+    ///   by a page and the last or the first row then wholly shown is taken,
+    ///   at least one row on. They select as Down does.
+    /// * **The focus alone** (E36): with Ctrl these keys move it and leave
+    ///   the selection.
+    /// * **Enter and Space** (E38) select the focused row at the press and
+    ///   change nothing on a selected one; Ctrl+Space turns its selection
+    ///   over, the one selected row's too. Alt+Space is the window's.
+    /// * **Typed letters** do nothing (E39).
+    /// * **A click** (E40) focuses and selects its row at the release; the
+    ///   press shows the pressed look alone. Ctrl and a click turn the row's
+    ///   selection over. The right button focuses the row and selects
+    ///   nothing. The list makes no double click: a second click is one more
+    ///   click.
+    /// * **Tab** (E41): the list is one stop. Tab into it focuses the
+    ///   selected row, and where none is, selects nothing; the next Tab
+    ///   leaves it.
+    /// * **A row shown in part** is scrolled whole at once when the release
+    ///   focuses it, and when a key does (E35, E42).
+    /// * **Several selected rows** (E43), in the two modes WinUI has for
+    ///   them. Extended: a click or a key that moves selects its row alone;
+    ///   with Shift, the range from the anchor, the rest cleared, or kept
+    ///   where Ctrl is held too; Ctrl with a click or Space turns one row
+    ///   over. Multiple: a key that moves moves the focus alone, a click or
+    ///   Space turns the row over, Shift selects the range and clears
+    ///   nothing. In both Ctrl+A selects every row, or none where every row
+    ///   is selected already; where one row is selected at a time it does
+    ///   nothing.
+    /// * **The context menu** (E44): Shift+F10 opens the focused row's at
+    ///   the key's press, the Menu key at its release; a touch held for 500
+    ///   ms opens it too.
+    ///
+    /// Not read: Shift with these keys where one row is selected at a time,
+    /// the row Tab focuses where none is selected, a tree's keys. WinUI has
+    /// no table with columns (E102), so what a table adds to a list is not
+    /// stated.
+    WinUiListView,
 }
 
 /// A list or table view. A row's and a header's least heights are
@@ -1939,6 +2032,7 @@ impl ResolvedTheme {
         all.extend(self.tag.dead_rules());
         all.extend(self.badge.dead_rules());
         all.extend(self.breadcrumb.dead_rules());
+        all.extend(self.calendar.dead_rules());
         all
     }
 

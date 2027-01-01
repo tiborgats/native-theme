@@ -55,7 +55,9 @@ pub struct SystemOverrides {
     /// scheme it read at `Normal`, and with `[KDE] AutomaticLookAndFeel` on,
     /// the other scheme from the other global theme; macOS populates `(Light, Normal)` and
     /// `(Dark, Normal)`; Windows populates `(scheme, High)` under high
-    /// contrast; the XDG portal reader leaves this empty.
+    /// contrast, and the title bar of `(Light, Normal)` and `(Dark, Normal)`
+    /// where the user has the accent on title bars; the XDG portal reader
+    /// leaves this empty.
     pub color_schemes: Vec<((Scheme, Contrast), OsColors)>,
     // Scheme-independent OS overrides
     /// The scheme the system was in when read; every reader sets it.
@@ -76,23 +78,24 @@ pub struct SystemOverrides {
     /// The caption font (KDE `[General] smallestReadableFont`): its size and
     /// weight become `typography.caption`'s.
     pub caption_font: Option<OsFont>,
-    /// The menu font (KDE `[General] menuFont`, Windows `lfMenuFont`, macOS
+    /// The menu font (KDE `[General] menuFont`, macOS
     /// `NSFont.menuFontOfSize`).
-    pub menu_font: Option<OsFont>, // KDE `[General] menuFont`, Windows `lfMenuFont`, macOS `NSFont.menuFontOfSize`
+    pub menu_font: Option<OsFont>, // KDE `[General] menuFont`, macOS `NSFont.menuFontOfSize`
     /// The toolbar font (KDE `[General] toolBarFont`).
     pub toolbar_font: Option<OsFont>, // KDE `[General] toolBarFont`
-    /// The title bar font (KDE `[WM] activeFont`, GNOME `titlebar-font`,
-    /// Windows `lfCaptionFont`, macOS `NSFont.titleBarFontOfSize`).
-    pub title_bar_font: Option<OsFont>, // KDE `[WM] activeFont`, GNOME `titlebar-font`, Windows `lfCaptionFont`, macOS `NSFont.titleBarFontOfSize`
-    /// The status bar font (Windows `lfStatusFont`, "the font used in status
-    /// bars and tooltips").
-    pub status_bar_font: Option<OsFont>, // Windows `lfStatusFont` ("the font used in status bars and tooltips")
+    /// The title bar font (KDE `[WM] activeFont`, macOS
+    /// `NSFont.titleBarFontOfSize`); GNOME's reader states none, since
+    /// libadwaita's title is the UI font, bold.
+    pub title_bar_font: Option<OsFont>, // KDE `[WM] activeFont`, macOS `NSFont.titleBarFontOfSize`
+    /// The status bar font. No reader states it.
+    pub status_bar_font: Option<OsFont>,
     /// The tooltip font (macOS `NSFont.toolTipsFontOfSize`).
     pub tooltip_font: Option<OsFont>, // macOS `NSFont.toolTipsFontOfSize`
     /// The font DPI.
     pub font_dpi: Option<f32>,
     /// How text is rendered (KDE `[General] XftAntialias`, `XftHintStyle`,
-    /// `XftSubPixel`); `typography.rendering`.
+    /// `XftSubPixel`; GNOME `font-hinting` where `font-rendering` is
+    /// 'manual'); `typography.rendering`.
     pub text_rendering: Option<TextRendering>,
     /// The icon theme.
     pub icon_theme: Option<Arc<str>>,
@@ -169,7 +172,8 @@ pub struct SystemOverrides {
     /// The double-click interval, in milliseconds.
     pub double_click_ms: Option<u32>,
     /// The distance a press must move to start a drag, in logical pixels
-    /// (KDE `[KDE] StartDragDist`).
+    /// (KDE `[KDE] StartDragDist`, GNOME `drag-threshold`, Windows
+    /// `SM_CXDRAG`).
     pub drag_threshold_px: Option<f32>,
     /// How far the pointer may move between the two presses of a double
     /// click, on each axis, in logical pixels (Qt's `QT_DBL_CLICK_DIST`
@@ -187,6 +191,9 @@ pub struct SystemOverrides {
     /// `adwaita`'s
     /// [`show_state_glyphs`](crate::SwitchWidget::show_state_glyphs).
     pub switch_state_glyphs: Option<bool>,
+    /// How long the pointer rests on a menu's row before its submenu opens,
+    /// in milliseconds (Windows `MenuShowDelay`).
+    pub menu_hover_open_ms: Option<u32>,
     /// The title bar's buttons (GNOME's `button-layout`, KDE's `kwinrc`).
     pub caption_layout: Option<CaptionLayout>, // GNOME button-layout / KDE kwinrc
     /// Whether the system states a title bar layout the reader could not
@@ -236,16 +243,17 @@ pub struct SystemOverrides {
     /// (`menu.submenu_offset`).
     pub kde_x11_session: Option<bool>,
     /// The user's scroller style (macOS `NSScroller.preferredScrollerStyle`,
-    /// GNOME's overlay-scrolling setting); overrides the preset's
+    /// GNOME's overlay-scrolling setting, Windows
+    /// `UISettings.AutoHideScrollBars`); overrides the preset's
     /// `scrollbar.overlay_mode`.
     pub overlay_scrollbars: Option<bool>,
-    /// The scroll bar's thickness as the system states it (Windows
-    /// `SM_CXVSCROLL`; macOS regular scroller width at the preferred style);
-    /// sets the groove's exact thickness.
+    /// The scroll bar's thickness as the system states it (macOS regular
+    /// scroller width at the preferred style); sets the groove's exact
+    /// thickness.
     pub scrollbar_width_px: Option<f32>,
-    /// The scroll bar handle's least length (Windows `SM_CYVTHUMB`);
-    /// `scrollbar.min_thumb_length`.
-    pub scrollbar_min_thumb_length_px: Option<f32>, // Windows `SM_CYVTHUMB`; `scrollbar.min_thumb_length`
+    /// The scroll bar handle's least length; `scrollbar.min_thumb_length`.
+    /// No reader states it.
+    pub scrollbar_min_thumb_length_px: Option<f32>,
     /// The system's line width (Windows `SM_CXBORDER`); `layout.border_width`.
     pub border_width_px: Option<f32>, // the system's line width (Windows `SM_CXBORDER`); `layout.border_width`
     /// Non-fatal partial fallbacks of the read.
@@ -730,8 +738,9 @@ pub struct OsSurfaceOverrides {
     pub osd: Option<SurfaceColors>,
     /// The active window's title bar: `background`, `foreground` (KDE `[WM]
     /// activeBackground`, `activeForeground`; macOS `windowFrameTextColor`
-    /// as `foreground` alone).
-    pub title_bar: Option<SurfaceColors>, // the active window's title bar: `background`, `foreground` (KDE `[WM] activeBackground`, `activeForeground`; macOS `windowFrameTextColor` as `foreground` alone)
+    /// as `foreground` alone; Windows the accent and white where the user has
+    /// the accent on title bars).
+    pub title_bar: Option<SurfaceColors>,
     /// An inactive window's title bar (KDE `[WM] inactiveBackground`,
     /// `inactiveForeground`).
     pub title_bar_inactive: Option<SurfaceColors>, // an inactive window's (KDE `[WM] inactiveBackground`, `inactiveForeground`)
@@ -1252,6 +1261,8 @@ pub(super) mod portal;
     reason = "the clean room's parser, its style kept as written: a style lint only"
 )]
 mod qfont_from_string;
+#[cfg(target_os = "linux")]
+pub(crate) mod readerless;
 #[cfg(test)]
 mod tests;
 /// Built on every target, as 0.7.2's `windows` module, so that reader parity

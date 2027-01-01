@@ -59,7 +59,9 @@ the rationale's §1.3: "the values' rows follow their file (kde.md 0.8.3;
 gnome.md, windows.md and macos.md 0.8.4; ios.md and material.md 0.8.5)";
 kde-more.md is KDE's (the specification's §1); gnome-black-box.md's rows are
 the measured GNOME rows the adwaita preset cites, whose values shipped in
-0.8.3, so 0.8.3's.
+0.8.3, so 0.8.3's. A section whose `##` heading ends in `(release X.Y.Z)`
+gives its rows that release in place of the file's (rows added for a later
+one: `## J. Rows of a later run (release 0.8.4)`).
 
 `docs/value-findings.toml` holds `[[entry]]` tables, one per final value:
 `row`, `release`, then either `test` (the name of the test that holds it) or
@@ -165,7 +167,8 @@ FACT_DIR = re.compile(r"^docs/(?:archive/)?todo_v\d+\.\d+\.\d+_correct-values-fa
 
 # The value files: the word that names their rows, the release that corrects
 # their presets, and those presets (rationale §1.3; kde-more.md: spec §1;
-# gnome-black-box.md: the adwaita values its rows give shipped in 0.8.3).
+# gnome-black-box.md: the adwaita values its rows give shipped in 0.8.3). A
+# section's own release beats the file's (section_release).
 FILES: dict[str, tuple[str, str, tuple[str, ...]]] = {
     "kde.md": ("KDE", "0.8.3", ("kde-breeze",)),
     "kde-more.md": ("KDE", "0.8.3", ("kde-breeze",)),
@@ -210,6 +213,7 @@ LIMIT_ID = re.compile(r"^L\d+$")
 DESIGN_RUN = re.compile(r"\(design run (\d+),")
 HEADING_DATE = re.compile(r"\((?:[^()]*, )?(\d{4}-\d{2}-\d{2})\)\s*$")
 BY_TEXT = re.compile(r"^limits, (?:design run \d+|\d{4}-\d{2}-\d{2}): \S")
+SECTION_RELEASE = re.compile(r"\(release ([^()]*)\)\s*$")
 CLOSED_WHEN = re.compile(r"^closed when\b")
 # The classes of the sorted rows that the sorting gave an entry.
 SORTED_CLASSES = ("E", "M", "U", "V")
@@ -238,7 +242,7 @@ class Row:
     cls: str | None = None
     releases: tuple[str, ...] = ()
     needs: bool = False
-    release: str | None = None  # a value row's: the release of its file
+    release: str | None = None  # a value row's: the release of its section or file
     preset: tuple[str, ...] = ()
     section: str = ""
     first_key: str = ""
@@ -285,6 +289,16 @@ def parse_releases(cell: str, where: str) -> tuple[str, ...]:
     return tuple(out)
 
 
+def section_release(section: str, default: str, where: str) -> str:
+    """The release of a value row: its section's, else its file's."""
+    m = SECTION_RELEASE.search(section)
+    if m is None:
+        return default
+    if not VERSION.match(m.group(1)):
+        raise InputError(f"{where}: the release in `## {section}` is not X.Y.Z")
+    return m.group(1)
+
+
 def parse_facts(files: dict[str, str]) -> dict[str, Row]:
     """The rows of the fact files, by name; `files` maps a file name to its
     text."""
@@ -300,7 +314,7 @@ def parse_facts(files: dict[str, str]) -> dict[str, Row]:
             raise InputError(f"fact file {name} missing")
         table: list[str] | None = None
         above = False
-        for header, cells, number, _ in tables(files[name]):
+        for header, cells, number, section in tables(files[name]):
             if header[0] != "#" or "verdict" not in header:
                 continue
             if header is not table:
@@ -321,7 +335,10 @@ def parse_facts(files: dict[str, str]) -> dict[str, Row]:
                 continue
             above = True
             add(
-                Row(f"{word} {key}", name, needs=bool(NEEDS.search(verdict)), release=release, preset=presets),
+                Row(
+                    f"{word} {key}", name, needs=bool(NEEDS.search(verdict)),
+                    release=section_release(section, release, where), preset=presets,
+                ),
                 where,
             )
     for name in SORTED:
@@ -1166,10 +1183,19 @@ def self_test() -> int:
         (gn.release, gn.preset, gn.needs) if gn else None,
         ("0.8.3", ("adwaita",), False),
     )
+    later = "\n## J. Later rows (2026-12-31) (release 0.8.4)\n\n" + black_box.replace("GN-49", "GN-85")
+    after = "\n## K. Rows of the file's release\n\n" + black_box.replace("GN-49", "GN-86")
+    sections = parse_facts({**files, "gnome-black-box.md": black_box + later + after})
+    expect(
+        "a row's release by its section",
+        [sections[f"GNOME {key}"].release for key in ("GN-49", "GN-85", "GN-86")],
+        ["0.8.3", "0.8.4", "0.8.3"],
+    )
     for label, bad in (
         ("a missing fact file", {k: v for k, v in files.items() if k != "gnome.md"}),
         ("a release that is no version", {**files, "backlog.md": SELF_BACKLOG.replace("0.8.4 |", "soon |")}),
         ("a row twice", {**files, "kde-more.md": SELF_FACTS_VALUE}),
+        ("a section's release that is no version", {**files, "gnome-black-box.md": later.replace("0.8.4)", "0.8)")}),
         ("a limit without its id", {**files, "limits.md": SELF_LIMITS.replace("| L4 |", "| 4 |")}),
     ):
         try:

@@ -6255,6 +6255,7 @@ dependencies = [
  "unicase",
  "unicode-general-category",
  "windows 0.62.2",
+ "windows-registry",
  "windows-version",
  "zbus 5.19.2",
 ]

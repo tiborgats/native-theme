@@ -77,6 +77,7 @@ CUTS.append(("shadow-gnome-dialog", f"{PASS}L/adw_dialog_floating__open.png", (2
 # at scale 2 are the same artwork enlarged; macOS 26 at scale 2.
 DARK_SHEET = "gnome/probe/out/sheet/run1/dark_normal_t1/"
 ARM = f"{WINDOWS}L/run1/"
+ARM_200 = "windows/runs/51989850919/live-windows-11-arm/scale/200/host/"
 CONTROLS_15 = f"{MAC}51618929382/os-probe-macos-15-controls/button-pass-controls/aqua/controls/normal-layer.png"
 READS_15 = f"{MAC}51618929382/os-probe-macos-15-reads/reads/controls/aqua-regular-"
 CUTS += [
@@ -88,6 +89,11 @@ CUTS += [
     ("mark-windows-check", f"{ARM}pw2-L-checkbox_checked_rest.png", (4, 10, 24, 30)),
     ("mark-windows-mixed", f"{ARM}pw2-L-checkbox_indeterminate_rest.png", (4, 10, 24, 30)),
     ("mark-windows-menu-check", f"{ARM}pw1-L-flyout.png", (62, 158, 78, 174)),
+    ("mark-windows-menu-check-dark", f"{WINDOWS}D/run1/pw1-D-flyout.png", (62, 158, 78, 174)),
+    ("mark-windows-menu-check-contrast", f"{WINDOWS}HC/run1/pw1-HC-flyout.png", (63, 159, 79, 175)),
+    ("mark-windows-menu-check-200", f"{ARM_200}pw1-SC-200-flyout.png", (65, 267, 97, 299)),
+    ("mark-windows-submenu-arrow", f"{ARM}pw1-L-flyout.png", (234, 193, 250, 209)),
+    ("mark-windows-submenu-arrow-200", f"{ARM_200}pw1-SC-200-flyout.png", (409, 338, 441, 370)),
     ("mark-windows-field-arrow", f"{ARM}pw3-L-white_combobox_field_rest.png", (136, 12, 152, 28)),
     ("mark-windows-expander-arrow", f"{ARM}pw6-L-expander_rest.png", (270, 19, 288, 37)),
     ("mark-macos15-check", CONTROLS_15, (182, 121, 196, 135)),

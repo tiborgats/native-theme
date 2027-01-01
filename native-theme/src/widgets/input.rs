@@ -50,13 +50,36 @@ pub enum CaretTyping {
     /// apart in 8 of 8 captures, and while a key is held 450 ms in 7 of 8).
     /// Not measured: `QPlainTextEdit` and Qt Quick's text areas.
     ShownAtPress,
-    /// A key moves the caret and nothing else: the blink goes on through the
-    /// keys, its phase and its fades
-    /// ([`CaretSpec::fade_ms`](crate::CaretSpec::fade_ms)) as they were, so
-    /// a hidden caret stays hidden. GTK's entry (gnome-rows.md GN-34: a key
-    /// every 330 ms, the 1200 ms cycle going on; GN-74: the fade's frames
-    /// between keys every 300 ms).
+    /// A typed letter moves the caret and nothing else: the blink goes on,
+    /// its phase, its fades
+    /// ([`CaretSpec::fade_ms`](crate::CaretSpec::fade_ms)) and its end as
+    /// they were, so a hidden caret stays hidden; only after that end does a
+    /// letter start it again. An arrow key starts the blink again as
+    /// [`RestartsAtPress`](Self::RestartsAtPress) says. GTK's entry
+    /// (gnome-rows.md GN-34: a letter every 330 ms, the 1200 ms cycle going
+    /// on; GN-74: the fade's frames between letters every 300 ms; GN-86.7:
+    /// letters and arrows at nine places of the cycle). Not measured:
+    /// Backspace, Delete, a paste.
+    ///
+    /// A press of the pointer neither starts the blink again nor shows a
+    /// hidden caret, at another place and at the caret's own: the blink goes
+    /// on in its phase, and its end is put off to the whole time-out after
+    /// the press (GN-86.5: 72 presses, the entry and the text view; GN-86.6:
+    /// 10 s, [`CaretSpec::blink_timeout_ms`](crate::CaretSpec::blink_timeout_ms)).
+    /// After that end a press elsewhere starts the blink again; one at the
+    /// caret's own place does in the text view and not in the entry.
     Unaffected,
+    /// Every key's press, a letter's and an arrow's, starts the blink again:
+    /// the caret is shown in full at once, its next fade comes a whole cycle
+    /// less one fade later, and the blink's end is put off to the whole
+    /// time-out after the key. So keys closer together than that keep the
+    /// caret shown. GTK's text view (gnome-rows.md GN-86.7: the fade 882 to
+    /// 904 ms after the key at a cycle of 1200 ms and fades of 300, the one
+    /// setting read, the end 10 s after it).
+    /// A press of the pointer acts as under
+    /// [`Unaffected`](Self::Unaffected). Not measured: Backspace, Delete, a
+    /// paste; that keys keep it shown follows from the rest and was not run.
+    RestartsAtPress,
 }
 
 /// How a number field's two step buttons stand at its trailing end
@@ -210,6 +233,42 @@ pub enum InputInteraction {
     /// Not settled: Command+A, which selected nothing in a program without a
     /// main menu (F2I-1.6, F2I-2.5).
     NsTextField,
+    /// WinUI 3's `TextBox` and its `NumberBox`, as the source of WinUI 2.7.2
+    /// has them (windows.md):
+    ///
+    /// * **The number box's keys** (E62): Up and Down step by its small
+    ///   change, 1 by default, Page Up and Page Down by its large change, 10
+    ///   by default, at the press and again while held, with Ctrl too. What
+    ///   was typed is read first. A step stops at the range's ends, unless
+    ///   the application has it wrap.
+    /// * **After a step** (E63) the caret stands at the text's end, nothing
+    ///   selected.
+    /// * **Enter and Escape in a number box** (E64) act at the key's release
+    ///   and are taken: Enter reads the text, Escape brings back the value's
+    ///   text. Leaving the box reads the text too; what is no number is
+    ///   replaced by the value, and an empty text is no value.
+    /// * **The focus** (E64), by key or by pointer, selects a number box's
+    ///   whole text.
+    /// * **The step buttons** (E65): a click steps by the small change; a
+    ///   held button steps again after
+    ///   [`UiTimings::spin_repeat_delay_ms`](crate::UiTimings::spin_repeat_delay_ms)
+    ///   and then every
+    ///   [`UiTimings::spin_repeat_interval_ms`](crate::UiTimings::spin_repeat_interval_ms),
+    ///   not while the pointer is off it. At an end of the range its button
+    ///   is disabled.
+    /// * **The number box's wheel** (E66): one small change an event,
+    ///   whatever its size, and only while the box has the focus; else it
+    ///   scrolls what is round it. [`InputWidget::wheel_steps`], which steps
+    ///   without the focus, does not state it.
+    /// * **A text box's keys** (E67): Ctrl+C and Ctrl+Insert copy, Ctrl+X
+    ///   and Shift+Delete cut, Ctrl+V and Shift+Insert paste, Ctrl+A selects
+    ///   all, Ctrl+Z undoes and Ctrl+Y does again.
+    ///
+    /// Not read, as the system's own edit control does it, whose source is
+    /// not public: a text box's Escape (E67) and what Tab into a text box
+    /// selects (E68). Not read either: Shift with the number box's keys,
+    /// Ctrl with its buttons.
+    WinUiTextBox,
 }
 
 /// A single-line text field (`input`) or a multi-line one (`text_area`).
@@ -220,8 +279,10 @@ pub enum InputInteraction {
 pub struct InputWidget {
     /// Native or synthesized.
     pub origin: WidgetOrigin,
-    /// The opacity of the whole disabled field drawn as one group; `None`
-    /// where no source states it.
+    /// The opacity of the disabled field; `None` where no source states it. A
+    /// part for which the theme states a disabled colour of its own, other
+    /// than the enabled one, is drawn in that colour as stated and not faded
+    /// again; the opacity fades every other part, those drawn as one group.
     pub disabled_opacity: Option<f32>,
     /// A number field's step buttons in one column at the field's trailing
     /// end, centred vertically, the increment above the decrement, each

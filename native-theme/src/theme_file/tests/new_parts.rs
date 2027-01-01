@@ -4,19 +4,21 @@
 use super::*;
 
 use crate::geometry::StrokeAlign;
-use crate::layout::TitleAlign;
+use crate::layout::{DialogButtonShares, DialogTextAlign, TitleAlign};
 use crate::motion::DragRule;
 use crate::patch::{
-    CaretPatch, CheckboxRule, ComboBoxPatch, ComboBoxRule, DialogPatch, ExpanderPatch,
-    ExpanderRule, InputPatch, InputRule, ListPatch, ListRule, ProgressBarPatch, RadioRule,
-    ScrollbarPatch, SegmentedControlRule, SidebarPatch, SidebarRule, SliderRule, SpinnerPatch,
-    SplitterPatch, SplitterRule, TabRule, TimingsPatch, ToolbarPatch, WindowPatch,
+    CalendarPatch, CalendarRule, CaretPatch, CheckboxRule, ComboBoxPatch, ComboBoxRule,
+    DialogPatch, ExpanderPatch, ExpanderRule, InputPatch, InputRule, ListPatch, ListRule,
+    MenuPatch, MenuRule, MessagePatch, ProgressBarPatch, RadioRule, ScrollbarPatch,
+    SegmentedControlRule, SidebarPatch, SidebarRule, SliderRule, SpinnerPatch, SplitterPatch,
+    SplitterRule, TabRule, TimingsPatch, ToolbarPatch, WindowPatch,
 };
-use crate::style::PartStyle;
+use crate::query::CalendarDay;
+use crate::style::{PartStyle, TextStated};
 use crate::typography::MnemonicUnderline;
 use crate::widgets::{
     ArcMotion, ArcTurns, BusyMotion, BusySegment, ButtonFocus, CaretTyping, ProgressLabelLayout,
-    ResolvedTheme, SidebarWidth, SpinnerSpokes, StepButtons,
+    ResolvedTheme, RowCheckPlace, ScrollbarReveal, SidebarWidth, SpinnerSpokes, StepButtons,
 };
 
 /// `patch` over ios-13, after a check that `file` reads as `patch` and that `patch`, written as a
@@ -128,6 +130,8 @@ parts_are_read_back! {
     an_expander_s_arrow_button_is_read_back: expander.arrow_button, ExpanderRule;
     /// `input.step_button`.
     an_input_s_step_button_is_read_back: input.step_button, InputRule;
+    /// `calendar.day`.
+    a_calendar_s_day_is_read_back: calendar.day, CalendarRule;
 }
 
 /// A tab bar's line between two tabs, asked with the union of both neighbours' flags: one rule for
@@ -186,6 +190,155 @@ fn a_combo_box_s_row_icon_is_read_back() -> TestResult {
     let icon = theme.combo_box.item_icon(WidgetState::SELECTED);
     assert_eq!((icon.color, icon.size), (RED, 16.0));
     assert!(icon.stated.contains(IconStated::COLOR | IconStated::SIZE));
+    Ok(())
+}
+
+/// A menu's mark and a combo box's row's mark, each stated by a state's rule: that part's alone,
+/// neither the other's nor the check box's; without the two parts both would be refused as
+/// unknown.
+#[test]
+fn the_marks_of_a_menu_and_of_a_drop_down_s_row_are_read_back() -> TestResult {
+    let base = Theme::preset(Preset::Ios13).resolve_current();
+    let mark = IconPatch::new().color(RED).stroke_width(Some(0.85));
+    let menu = ThemePatch::new().menu(
+        MenuRule::new()
+            .states(WidgetState::CHECKED)
+            .check(mark.clone()),
+    );
+    let row = ThemePatch::new().combo_box(
+        ComboBoxRule::new()
+            .states(WidgetState::CHECKED)
+            .item_check(mark),
+    );
+    for (patch, widget, part, stated) in [
+        (menu, "menu", "check", [true, false]),
+        (row, "combo_box", "item_check", [false, true]),
+    ] {
+        let theme = read_back(
+            &patch,
+            &format!(
+                "[[widgets.{widget}.rules]]\nstates = [\"checked\"]\n\
+                 {part} = {{ color = \"#ff0000\", stroke_width = 0.85 }}\n"
+            ),
+        )?;
+        let marks = |theme: &ResolvedTheme, state: WidgetState| {
+            [theme.menu.check(state), theme.combo_box.item_check(state)]
+        };
+        for state in [WidgetState::NONE, WidgetState::CHECKED] {
+            for mark in marks(&base, state) {
+                assert_eq!(mark.stated, IconStated::default());
+            }
+            for (mark, stated) in marks(&theme, state).iter().zip(stated) {
+                let stated = stated && state == WidgetState::CHECKED;
+                assert_eq!(mark.stated.contains(IconStated::COLOR), stated, "{part}");
+                assert_eq!(mark.stroke_width, stated.then_some(0.85), "{part}");
+            }
+            assert_eq!(theme.checkbox.parts(state), base.checkbox.parts(state));
+        }
+    }
+    Ok(())
+}
+
+/// A calendar's days: today and a day of another month each by its own rule, the day's box and its
+/// number; without the variant axis all three days would look alike.
+#[test]
+fn a_calendar_s_today_and_other_months_are_read_back() -> TestResult {
+    let patch = ThemePatch::new()
+        .calendar(
+            CalendarRule::new()
+                .variant(CalendarDay::Today)
+                .day(PartPatch::new().fill(Paint::Solid(RED))),
+        )
+        .calendar(
+            CalendarRule::new()
+                .variant(CalendarDay::OtherMonth)
+                .day_label(TextPatch::new().color(BLUE)),
+        );
+    let theme = read_back(
+        &patch,
+        "[[widgets.calendar.rules]]\nvariant = \"today\"\nday.fill = \"#ff0000\"\n\n\
+         [[widgets.calendar.rules]]\nvariant = \"other_month\"\nday_label.color = \"#0000ff\"\n",
+    )?;
+    for (day, filled, lettered) in [
+        (CalendarDay::InMonth, false, false),
+        (CalendarDay::Today, true, false),
+        (CalendarDay::OtherMonth, false, true),
+    ] {
+        let parts = theme.calendar.parts(day);
+        assert_eq!(parts.day.stated.contains(PartStated::FILL), filled);
+        assert_eq!(
+            parts.day_label.stated.contains(TextStated::COLOR),
+            lettered,
+            "{day:?}"
+        );
+    }
+    Ok(())
+}
+
+/// A calendar's own box on a page: the popup's stays its own, and the other way round.
+#[test]
+fn a_calendar_s_container_is_read_back() -> TestResult {
+    let base = Theme::preset(Preset::Ios13).resolve_current();
+    assert_eq!(base.calendar.container, PartStyle::default());
+    let patch =
+        ThemePatch::new()
+            .widget_rules(WidgetPatchMap::new().calendar(
+                CalendarPatch::new().container(PartPatch::new().fill(Paint::Solid(RED))),
+            ));
+    let theme = read_back(&patch, "[widgets.calendar]\ncontainer.fill = \"#ff0000\"\n")?;
+    assert_eq!(theme.calendar.container.fill, Paint::Solid(RED));
+    assert_eq!(theme.calendar.popup, base.calendar.popup);
+    Ok(())
+}
+
+/// A dialog's own button: what it states is that part's alone, the button elsewhere as it was.
+#[test]
+fn a_dialog_s_button_is_read_back() -> TestResult {
+    let base = Theme::preset(Preset::Ios13).resolve_current();
+    assert_eq!(base.dialog.button, PartStyle::default());
+    let patch = ThemePatch::new().widget_rules(
+        WidgetPatchMap::new()
+            .dialog(DialogPatch::new().button(PartPatch::new().min_size([None, Some(44.0)]))),
+    );
+    let theme = read_back(
+        &patch,
+        "[widgets.dialog]\nbutton.min_size = [\"none\", 44.0]\n",
+    )?;
+    assert_eq!(theme.dialog.button.min_size, [None, Some(44.0)]);
+    assert_eq!(
+        theme.button.body(WidgetState::NONE),
+        base.button.body(WidgetState::NONE)
+    );
+    Ok(())
+}
+
+/// A row divided into no share, a check's negative inset, a row of no button and an opacity above
+/// 1 are refused, each at its path.
+#[test]
+fn the_new_numbers_out_of_range_are_refused() -> TestResult {
+    for (file, path) in [
+        (
+            "[widgets.dialog]\nbutton_row_shares = { equal = { least = 0 } }\n",
+            "widgets.dialog.button_row_shares.equal.least",
+        ),
+        (
+            "[widgets.dialog]\nbutton_row_most = 0\n",
+            "widgets.dialog.button_row_most",
+        ),
+        (
+            "[widgets.combo_box]\nitem_check_place = { leading = { inset = -1.0, room = 2.0 } }\n",
+            "widgets.combo_box.item_check_place.leading.inset",
+        ),
+        (
+            "[window]\ninactive_content_opacity = 1.5\n",
+            "window.inactive_content_opacity",
+        ),
+    ] {
+        assert!(
+            invalid(ThemePatch::from_toml(file))?.starts_with(path),
+            "{path}"
+        );
+    }
     Ok(())
 }
 
@@ -262,6 +415,38 @@ fn an_expander_s_arrow_shape_is_read_back() -> TestResult {
         ))?
         .starts_with("widgets.expander.arrow_shape")
     );
+    Ok(())
+}
+
+/// A menu's own check mark and submenu arrow beat `marks.check` and `marks.arrow` for the menu
+/// alone, each without the other; they are checked as marks are.
+#[test]
+fn a_menu_s_own_marks_are_read_back() -> TestResult {
+    let base = Theme::preset(Preset::Ios13).resolve_current();
+    assert_eq!(base.menu.check_shape, None);
+    assert_eq!(base.menu.submenu_arrow_shape, None);
+    let shape = MarkShape::Lines {
+        lines: Arc::from([Arc::from([[0.2, 0.5], [0.4, 0.7], [0.8, 0.3]])]),
+        round: true,
+    };
+    let lines = "{ lines = [[[0.2, 0.5], [0.4, 0.7], [0.8, 0.3]]], round = true }";
+    let check = MenuPatch::new().check_shape(shape.clone());
+    let arrow = MenuPatch::new().submenu_arrow_shape(shape.clone());
+    for (patch, field, [check, arrow]) in [
+        (check, "check_shape", [Some(shape.clone()), None]),
+        (arrow, "submenu_arrow_shape", [None, Some(shape)]),
+    ] {
+        let patch = ThemePatch::new().widget_rules(WidgetPatchMap::new().menu(patch));
+        let theme = read_back(&patch, &format!("[widgets.menu]\n{field} = {lines}\n"))?;
+        assert_eq!(theme.menu.check_shape, check, "{field}");
+        assert_eq!(theme.menu.submenu_arrow_shape, arrow, "{field}");
+        assert_eq!(theme.marks, base.marks, "{field}");
+        let wrong =
+            format!("[widgets.menu]\n{field} = {{ lines = [[[0.3, inf]]], round = true }}\n");
+        assert!(
+            invalid(ThemePatch::from_toml(&wrong))?.starts_with(&format!("widgets.menu.{field}"))
+        );
+    }
     Ok(())
 }
 
@@ -570,6 +755,150 @@ a_field_is_read_back! {
     );
     "[widgets.input]\nstep_buttons = \"row\"\n";
     "[widgets.input]\nstep_column = [0.0, 33.0, 34.0]\n"
+}
+
+a_field_is_read_back! {
+    /// `dialog.button_row_shares` in equal shares; the stacking alone states none.
+    a_dialog_s_equal_shares_are_read_back:
+    dialog.button_row_shares = DialogButtonShares::Equal { least: 2 };
+    ThemePatch::new().widget_rules(WidgetPatchMap::new().dialog(
+        DialogPatch::new().button_row_shares(DialogButtonShares::Equal { least: 2 }),
+    ));
+    "[widgets.dialog]\nbutton_row_shares = { equal = { least = 2 } }\n";
+    "[widgets.dialog]\nbutton_row_stacks = true\n"
+}
+
+a_field_is_read_back! {
+    /// `dialog.button_row_most`; the stacking alone states none.
+    a_dialog_s_most_buttons_in_a_row_are_read_back:
+    dialog.button_row_most = 2;
+    ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().dialog(DialogPatch::new().button_row_most(2)));
+    "[widgets.dialog]\nbutton_row_most = 2\n";
+    "[widgets.dialog]\nbutton_row_stacks = true\n"
+}
+
+a_field_is_read_back! {
+    /// `dialog.button_stack_gap`; the row's gap states none.
+    a_dialog_s_stack_gap_is_read_back:
+    dialog.button_stack_gap = 6.0;
+    ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().dialog(DialogPatch::new().button_stack_gap(6.0)));
+    "[widgets.dialog]\nbutton_stack_gap = 6.0\n";
+    "[widgets.dialog]\nbutton_gap = 6.0\n"
+}
+
+a_field_is_read_back! {
+    /// `dialog.text_align`; the buttons' place states none.
+    a_dialog_s_text_align_is_read_back:
+    dialog.text_align = DialogTextAlign::StartWithBody;
+    ThemePatch::new().widget_rules(
+        WidgetPatchMap::new()
+            .dialog(DialogPatch::new().text_align(DialogTextAlign::StartWithBody)),
+    );
+    "[widgets.dialog]\ntext_align = \"start_with_body\"\n";
+    "[widgets.dialog]\nbutton_align = \"center\"\n"
+}
+
+a_field_is_read_back! {
+    /// `combo_box.item_check_place` in a column; the menu's column states none.
+    a_row_s_check_column_is_read_back:
+    combo_box.item_check_place = RowCheckPlace::Leading { inset: 10.0, room: 14.0 };
+    ThemePatch::new().widget_rules(WidgetPatchMap::new().combo_box(
+        ComboBoxPatch::new()
+            .item_check_place(RowCheckPlace::Leading { inset: 10.0, room: 14.0 }),
+    ));
+    "[widgets.combo_box]\nitem_check_place = { leading = { inset = 10.0, room = 14.0 } }\n";
+    "[widgets.menu]\ncheck_column = [10.0, 14.0]\n"
+}
+
+a_field_is_read_back! {
+    /// `combo_box.item_check_place` at the row's end; the row limit states none.
+    a_row_s_trailing_check_is_read_back:
+    combo_box.item_check_place = RowCheckPlace::Trailing;
+    ThemePatch::new().widget_rules(
+        WidgetPatchMap::new()
+            .combo_box(ComboBoxPatch::new().item_check_place(RowCheckPlace::Trailing)),
+    );
+    "[widgets.combo_box]\nitem_check_place = \"trailing\"\n";
+    "[widgets.combo_box]\nmax_rows = 5\n"
+}
+
+a_field_is_read_back! {
+    /// `message.label_align`; a group box's title states none.
+    a_message_s_label_align_is_read_back:
+    message.label_align = TitleAlign::Center;
+    ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().message(MessagePatch::new().label_align(TitleAlign::Center)));
+    "[widgets.message]\nlabel_align = \"center\"\n";
+    "[widgets.group_box]\ntitle_align = \"center\"\n"
+}
+
+a_field_is_read_back! {
+    /// `window.inactive_content_opacity`; the title's place states none.
+    the_opacity_of_an_inactive_window_s_content_is_read_back:
+    window.inactive_content_opacity = 0.5;
+    ThemePatch::new().window(WindowPatch::new().inactive_content_opacity(0.5));
+    "[window]\ninactive_content_opacity = 0.5\n";
+    "[window]\ntitle_place = \"center\"\n"
+}
+
+a_field_is_read_back! {
+    /// `scrollbar.reveal`; the overlay mode alone states none.
+    what_shows_a_hidden_scroll_bar_is_read_back:
+    scrollbar.reveal = ScrollbarReveal::ScrollOrPointer;
+    ThemePatch::new().widget_rules(
+        WidgetPatchMap::new()
+            .scrollbar(ScrollbarPatch::new().reveal(ScrollbarReveal::ScrollOrPointer)),
+    );
+    "[widgets.scrollbar]\nreveal = \"scroll_or_pointer\"\n";
+    "[widgets.scrollbar]\noverlay_mode = true\n"
+}
+
+a_field_is_read_back! {
+    /// `spinner.max_diameter`; the least diameter states none.
+    a_spinner_s_greatest_diameter_is_read_back:
+    spinner.max_diameter = 64.0;
+    ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().spinner(SpinnerPatch::new().max_diameter(64.0)));
+    "[widgets.spinner]\nmax_diameter = 64.0\n";
+    "[widgets.spinner]\nmin_diameter = 16.0\n"
+}
+
+a_field_is_read_back! {
+    /// `spinner.stroke_scales`; the greatest diameter states none.
+    a_spinner_s_scaled_stroke_is_read_back:
+    spinner.stroke_scales = true;
+    ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().spinner(SpinnerPatch::new().stroke_scales(true)));
+    "[widgets.spinner]\nstroke_scales = true\n";
+    "[widgets.spinner]\nmax_diameter = 64.0\n"
+}
+
+/// A spinner's stroke at another diameter: in proportion where the theme says so, its own width
+/// elsewhere and where the diameter it is stated at is 0, which divides nothing.
+#[test]
+fn a_spinner_s_stroke_follows_its_diameter_where_stated() {
+    let mut spinner = Theme::preset(Preset::Ios13).resolve_current().spinner;
+    (spinner.diameter, spinner.stroke_width) = (16.0, 2.0);
+    for (scales, want) in [(None, 2.0), (Some(false), 2.0), (Some(true), 8.0)] {
+        spinner.stroke_scales = scales;
+        assert_eq!(spinner.stroke_at(64.0), want, "{scales:?}");
+    }
+    spinner.diameter = 0.0;
+    assert_eq!(spinner.stroke_at(64.0), 2.0);
+}
+
+a_field_is_read_back! {
+    /// `text_area.caret_typing`; the line field's states none.
+    a_text_area_s_caret_typing_is_read_back:
+    text_area.caret_typing = CaretTyping::RestartsAtPress;
+    ThemePatch::new().widget_rules(
+        WidgetPatchMap::new()
+            .text_area(InputPatch::new().caret_typing(CaretTyping::RestartsAtPress)),
+    );
+    "[widgets.text_area]\ncaret_typing = \"restarts_at_press\"\n";
+    "[widgets.input]\ncaret_typing = \"unaffected\"\n"
 }
 
 a_field_is_read_back! {
@@ -918,8 +1247,8 @@ fn the_new_numbers_are_checked() -> TestResult {
     Ok(())
 }
 
-/// GNOME's and macOS's variant of each `interaction` enum of a list, a side bar, a menu, a combo
-/// box and a field, by its name in a theme file.
+/// GNOME's, macOS's and Windows' variant of each `interaction` enum of a list, a side bar, a menu,
+/// a combo box and a field, by its name in a theme file.
 #[test]
 fn a_platform_s_interaction_is_read_back() -> TestResult {
     use crate::patch::MenuPatch;
@@ -954,7 +1283,21 @@ fn a_platform_s_interaction_is_read_back() -> TestResult {
             "ns_text_field",
         ],
     );
-    for (list, sidebar, menu, combo_box, input, names) in [gnome, macos] {
+    let windows = (
+        ListInteraction::WinUiListView,
+        SidebarInteraction::WinUiNavigationView,
+        MenuInteraction::WinUiMenuFlyout,
+        ComboBoxInteraction::WinUiComboBox,
+        InputInteraction::WinUiTextBox,
+        [
+            "win_ui_list_view",
+            "win_ui_navigation_view",
+            "win_ui_menu_flyout",
+            "win_ui_combo_box",
+            "win_ui_text_box",
+        ],
+    );
+    for (list, sidebar, menu, combo_box, input, names) in [gnome, macos, windows] {
         let patch = ThemePatch::new().widget_rules(
             WidgetPatchMap::new()
                 .list(ListPatch::new().interaction(list))

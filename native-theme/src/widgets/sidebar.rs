@@ -59,6 +59,34 @@ pub enum SidebarInteraction {
     /// [`ListInteraction::NsTableView`](crate::ListInteraction::NsTableView)
     /// in every case read (macos-rows.md F2I-3.1 to F2I-3.5, MAC-48.1).
     NsOutlineView,
+    /// WinUI 3's `NavigationView` with its pane at the side, as the source
+    /// of WinUI 2.7.2 has it (windows.md):
+    ///
+    /// * **The focus alone** (E45): Down and Up move it, the page and the
+    ///   selection staying. Down on an open parent goes to its first child,
+    ///   Up on a first child to its parent, Up under an open parent to its
+    ///   last shown child. Home and End focus the first and the last item of
+    ///   the group the focused one is in, the menu or the footer. Nothing
+    ///   wraps.
+    /// * **Enter and Space** (E46) act at the press, and not again while
+    ///   held: the focused item is selected and its page shown, a parent is
+    ///   opened or closed. Alt+Space is the window's.
+    /// * **Left and Right** (E47) are no tree's keys: they only go to the
+    ///   next control on that side, inside the pane. The page keys have no
+    ///   rule, and typed letters search nothing. Alt+Left closes a pane laid
+    ///   over the page.
+    /// * **A click** (E48) acts at the release on the item: it selects the
+    ///   item, shows its page, opens or closes a parent, and then gives the
+    ///   item the focus. The press shows the pressed look; a release outside
+    ///   the item does nothing.
+    /// * **Tab** (E49): the menu is one stop and the footer another; Tab
+    ///   into a group goes to its selected item, Tab from any item leaves
+    ///   the group.
+    ///
+    /// Not read: a disabled item, Ctrl or Shift with these keys, the right
+    /// and the middle button, an item shown in part, the item Tab goes to
+    /// where the group has no selected one.
+    WinUiNavigationView,
 }
 
 /// How wide a sidebar is ([`SidebarWidget::width`]), in logical pixels.

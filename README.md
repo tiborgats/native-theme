@@ -44,7 +44,7 @@ normally adds just one dependency.
 
 **OS reader coverage:** KDE Plasma, GNOME and Budgie on Linux, macOS, and
 Windows. Other Linux desktops get the `adwaita` preset in the OS's light or
-dark mode. Where `XDG_CURRENT_DESKTOP` is unset or names no desktop the crate
+dark mode, and on Cinnamon, MATE, Xfce and LXQt at its text scale. Where `XDG_CURRENT_DESKTOP` is unset or names no desktop the crate
 knows, the desktop portal's backend names the desktop, KDE or GNOME (with the
 `portal` feature), and where no backend answers, the user's `kdeglobals` makes
 it KDE (with the `kde` feature).
@@ -67,9 +67,10 @@ Then follow your connector's Quick start:
 - **[Core `native-theme` Quick start](native-theme/README.md#quick-start)**
 
 Without `native`, `Theme::from_system()` returns `Error::FeatureDisabled` on
-KDE, GNOME, macOS, and Windows (and the `adwaita` preset on other Linux
-desktops); `Theme::from_system_or_default()` gives the platform's preset
-where `from_system()` fails.
+KDE, macOS, and Windows, and the `adwaita` preset on GNOME and Budgie (with a
+diagnostic that the desktop's settings are not read) and other Linux desktops;
+`Theme::from_system_or_default()` gives the platform's preset where
+`from_system()` fails.
 
 ## How the 6 crates fit together
 

@@ -175,8 +175,17 @@ pub struct SpinnerWidget {
     pub diameter: f32,
     /// The least diameter it is drawn at, in logical pixels.
     pub min_diameter: f32,
-    /// The arc's stroke width, in logical pixels.
+    /// The greatest diameter it is drawn at, in logical pixels: in a larger
+    /// place it stands centred at this size. `None` where no source states
+    /// it.
+    pub max_diameter: Option<f32>,
+    /// The arc's stroke width at [`diameter`](Self::diameter), in logical
+    /// pixels; at another size [`stroke_at`](Self::stroke_at) gives it.
     pub stroke_width: f32,
+    /// Whether the arc's stroke grows and shrinks with the diameter it is
+    /// drawn at; `Some(false)`, and `None` where no source states it: it is
+    /// [`stroke_width`](Self::stroke_width) at every size.
+    pub stroke_scales: Option<bool>,
     /// The side of the square the spinner stands in, in logical pixels;
     /// `None` where no source states it.
     pub room: Option<f32>,
@@ -224,7 +233,9 @@ impl SpinnerWidget {
             disabled_color: None,
             diameter,
             min_diameter,
+            max_diameter: None,
             stroke_width,
+            stroke_scales: None,
             room: None,
             icon_sizes: None,
             period_ms,
@@ -233,6 +244,19 @@ impl SpinnerWidget {
             spokes: None,
             arc_motion: None,
             ignores_motion: None,
+        }
+    }
+
+    /// The arc's stroke width, in logical pixels, for an arc drawn
+    /// `diameter` across: [`stroke_width`](Self::stroke_width)'s part of
+    /// [`Self::diameter`] where [`stroke_scales`](Self::stroke_scales) says
+    /// so and that diameter is above zero, `stroke_width` itself elsewhere.
+    #[must_use]
+    pub fn stroke_at(&self, diameter: f32) -> f32 {
+        if self.stroke_scales == Some(true) && self.diameter > 0.0 {
+            self.stroke_width * diameter / self.diameter
+        } else {
+            self.stroke_width
         }
     }
 
@@ -254,7 +278,9 @@ impl SpinnerWidget {
             ArcTurns::TrailingEnd => turned,
             ArcTurns::Middle => (turned - length / 2.0).rem_euclid(360.0),
         };
-        Some([trailing as f32, (trailing + length) as f32])
+        // Just under 360 may round to it.
+        let trailing = trailing as f32 % 360.0;
+        Some([trailing, trailing + length as f32])
     }
 
     /// A spinner that states nothing: the colour and sizes their types'

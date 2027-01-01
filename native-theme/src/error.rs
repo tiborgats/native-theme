@@ -52,6 +52,13 @@ pub enum Error {
         /// Why watching is unavailable.
         reason: String,
     },
+    /// The system refused to give a window's title bar a scheme.
+    TitleBar {
+        /// The `HRESULT` Windows returned, below 0 as every failure.
+        hresult: i32,
+        /// The system's text for it.
+        reason: String,
+    },
     /// No bundled preset has this name.
     UnknownPreset {
         /// The requested name.
@@ -88,7 +95,7 @@ impl Error {
     /// The coarse category of this error:
     ///
     /// - [`ErrorKind::Platform`] — `FeatureDisabled`, `PlatformUnsupported`,
-    ///   `ReaderFailed`, `WatchUnavailable`
+    ///   `ReaderFailed`, `WatchUnavailable`, `TitleBar`
     /// - [`ErrorKind::Parse`] — `UnknownPreset`, `UnknownPalette`,
     ///   `InvalidColor`, `Toml` (feature `toml`)
     /// - [`ErrorKind::Validation`] — `InvalidTheme`
@@ -99,7 +106,8 @@ impl Error {
             Error::FeatureDisabled { .. }
             | Error::PlatformUnsupported { .. }
             | Error::ReaderFailed { .. }
-            | Error::WatchUnavailable { .. } => ErrorKind::Platform,
+            | Error::WatchUnavailable { .. }
+            | Error::TitleBar { .. } => ErrorKind::Platform,
             Error::UnknownPreset { .. }
             | Error::UnknownPalette { .. }
             | Error::InvalidColor { .. } => ErrorKind::Parse,
@@ -126,6 +134,12 @@ impl fmt::Display for Error {
             }
             Error::WatchUnavailable { reason } => {
                 write!(f, "theme watching unavailable: {reason}")
+            }
+            Error::TitleBar { hresult, reason } => {
+                write!(
+                    f,
+                    "the title bar's scheme was not set: {reason} ({hresult:#010x})"
+                )
             }
             Error::UnknownPreset { name } => write!(f, "unknown preset \"{name}\""),
             Error::UnknownPalette { name } => write!(f, "unknown palette \"{name}\""),
@@ -199,6 +213,11 @@ pub(crate) mod reader_names {
         )]
         GNOME_WATCHER = "gnome-watcher";
         #[cfg_attr(
+            not(all(feature = "watch", feature = "portal", target_os = "linux")),
+            allow(dead_code)
+        )]
+        DESKTOP_WATCHER = "desktop-watcher";
+        #[cfg_attr(
             not(all(feature = "watch", feature = "windows", target_os = "windows")),
             allow(dead_code)
         )]
@@ -243,6 +262,16 @@ mod tests {
             reason: "negative".to_owned(),
         };
         assert_eq!(theme.kind(), ErrorKind::Validation);
+        // E_HANDLE, 0x80070006.
+        let title_bar = Error::TitleBar {
+            hresult: -2_147_024_890,
+            reason: "The handle is invalid.".to_owned(),
+        };
+        assert_eq!(title_bar.kind(), ErrorKind::Platform);
+        assert_eq!(
+            title_bar.to_string(),
+            "the title bar's scheme was not set: The handle is invalid. (0x80070006)"
+        );
         assert_eq!(
             Error::PlatformUnsupported { platform: "plan9" }.kind(),
             ErrorKind::Platform

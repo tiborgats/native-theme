@@ -497,7 +497,7 @@ pub(crate) fn load_freedesktop_icon_by_names(
     names: &[&str],
     theme: &str,
     size: u32,
-    fg_color: Option<[u8; 3]>,
+    fg_color: Option<[u8; 4]>,
 ) -> Option<IconData> {
     let (path, is_symbolic) = find_any_icon(names, theme, lookup_size(size))?;
     load_icon_file(&path, is_symbolic, fg_color)
@@ -530,7 +530,7 @@ pub(crate) fn load_freedesktop_icon_by_name(
     name: &str,
     theme: &str,
     size: u32,
-    fg_color: Option<[u8; 3]>,
+    fg_color: Option<[u8; 4]>,
 ) -> Option<IconData> {
     let (path, is_symbolic) = find_icon(name, theme, lookup_size(size))?;
     load_icon_file(&path, is_symbolic, fg_color)
@@ -543,7 +543,7 @@ pub(crate) fn load_freedesktop_icon_by_name_where(
     name: &str,
     theme: &str,
     size: u32,
-    fg_color: Option<[u8; 3]>,
+    fg_color: Option<[u8; 4]>,
     accept: &mut dyn FnMut(&IconData) -> bool,
 ) -> Option<IconData> {
     let chain = cached_theme_chain(theme)?;
@@ -564,7 +564,7 @@ pub(crate) fn load_freedesktop_icon_by_names_where(
     names: &[&str],
     theme: &str,
     size: u32,
-    fg_color: Option<[u8; 3]>,
+    fg_color: Option<[u8; 4]>,
     accept: &mut dyn FnMut(&IconData) -> bool,
 ) -> Option<IconData> {
     let chain = cached_theme_chain(theme)?;
@@ -594,7 +594,7 @@ fn lookup_size(size: u32) -> u16 {
 /// Split out from [`load_freedesktop_icon_by_name`] so format handling
 /// is testable without the freedesktop-icons lookup and is easy to
 /// extend (e.g. future XPM support).
-fn load_icon_file(path: &Path, is_symbolic: bool, fg_color: Option<[u8; 3]>) -> Option<IconData> {
+fn load_icon_file(path: &Path, is_symbolic: bool, fg_color: Option<[u8; 4]>) -> Option<IconData> {
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
@@ -698,11 +698,11 @@ where
     Some(out)
 }
 
-/// Convert an optional RGB foreground color to a replacement string
-/// for GTK symbolic icon normalization.
-fn fg_to_replacement(fg_color: Option<[u8; 3]>) -> String {
+/// Convert an optional foreground color to a replacement string for GTK
+/// symbolic icon normalization ([`svg_hex`](crate::icons::svg_hex)).
+fn fg_to_replacement(fg_color: Option<[u8; 4]>) -> String {
     match fg_color {
-        Some([r, g, b]) => format!("#{r:02x}{g:02x}{b:02x}"),
+        Some(color) => crate::icons::svg_hex(color),
         None => "currentColor".to_string(),
     }
 }

@@ -1,25 +1,26 @@
 //! The GNOME reader (spec §8, "The GNOME part"): [`read`] reads what the
-//! 0.7.2 reader reads, through its own reading function
-//! (`gnome::read_gnome_data`: the XDG portal, gsettings and the session
-//! type); the rest of this module takes the settings of such a read
-//! ([`GnomePortalData`], as 0.7.2's `build_gnome_spec_pure` takes them), each
-//! as read and parsed by the 0.7.2 reader's functions, but the fonts by the
-//! clean-room Pango parser ([`pango_font_description`]) (plan, Appendix B).
-//! Nothing but [`read`] reads D-Bus, gsettings or the environment, and
-//! nothing is derived for a widget: what the 0.7.2 reader derives from these
-//! settings the `adwaita` builder derives.
+//! 0.7.2 reader reads, but the title bar's font, and since 0.8.4 the text's
+//! hinting, the pointer's theme and size, the title bar's buttons, the
+//! mouse's settings and the switch's marks, through its own reading function
+//! (`gnome::read_gnome_data`: the XDG portal and gsettings); the rest of this
+//! module takes the settings of such a read ([`GnomePortalData`], as 0.7.2's
+//! `build_gnome_spec_pure` takes them), each as read and parsed by the 0.7.2
+//! reader's functions, but the fonts by the clean-room Pango parser
+//! ([`pango_font_description`]) (plan, Appendix B). Nothing but [`read`] reads
+//! D-Bus or gsettings, and nothing is derived for a widget: what the 0.7.2
+//! reader derives from these settings the `adwaita` builder derives.
 
 use std::sync::Arc;
 
 use super::pango_font_description::{PangoDescription, pango_font_description};
 use super::{DiagnosticEntry, OsFont, SystemOverrides, SystemSnapshot};
 use crate::error::Error;
-use crate::gnome::{
-    GnomePortalData, caret_blink, effective_high_contrast, toolkit_scale_carries_text_scale,
-};
+use crate::gnome::{GnomePortalData, caret_blink, effective_high_contrast};
 use crate::preset::Preset;
 use crate::query::{Contrast, MotionPreference, Scheme, ThemeContext};
 use crate::style::{FontSize, FontStyle};
+use crate::typography::{Antialiasing, TextRendering};
+use crate::window::{CaptionButtonKind, CaptionLayout};
 
 /// The theme's name, as the 0.7.2 reader names it (`gnome::build_gnome_spec_pure`).
 const THEME_NAME: &str = "GNOME";
@@ -57,12 +58,26 @@ pub(crate) fn snapshot_from_gnome_data(data: &GnomePortalData) -> SystemSnapshot
 /// portal's `contrast` is high or gsettings' `high-contrast` true
 /// (`gnome::effective_high_contrast`); `MotionPreference::Reduced` where the
 /// portal's `reduced-motion`, else gsettings' `enable-animations`, asks for
-/// it; the text scale `text-scaling-factor`, and 1.0 on an X11 session,
-/// whose toolkit scale factor carries it already
-/// (`gnome::toolkit_scale_carries_text_scale`). A factor that is not a finite
+/// it; the text scale `text-scaling-factor`, which is the X11 font size's too
+/// ([`ThemeContext::x11_font_text_scale`]). A factor that is not a finite
 /// number above 0 is not carried: the text scale stays 1.0, and the
 /// diagnostic returned says so. Every other field is the default, as the
 /// 0.7.2 reader leaves `reduce_transparency`.
+///
+/// The X11 font size holds the factor because gnome-settings-daemon 51.0
+/// writes the XSETTINGS `Xft/DPI` and the `Xft.dpi` resource as 96 ×
+/// `text-scaling-factor` × the window scale
+/// (`plugins/xsettings/gsd-xsettings-manager.c:666-668`, `:742`,
+/// `:797-798`), and on X11 winit 0.30.13 takes its scale factor from that
+/// DPI over 96, XSETTINGS first (`src/platform_impl/linux/x11/util/randr.rs:41-53`,
+/// `:145-146`), as gpui-pre-linux 0.3.12 does from `Xft.dpi`
+/// (`src/linux/x11/client.rs:2674-2681`). Each does so only while its
+/// override is unset: winit's `WINIT_X11_SCALE_FACTOR` (`randr.rs:112-154`)
+/// and gpui's `GPUI_X11_SCALE_FACTOR` (`client.rs:2623-2669`) set the scale
+/// factor instead, and then the application owns the scale and the
+/// text-scaling factor is applied nowhere. Neither crate's Wayland backend
+/// reads `Xft.dpi` or XSETTINGS (only their `x11` modules do), so a native
+/// Wayland client's scale factor does not carry the text-scaling factor.
 pub(crate) fn context_from_gnome_data(
     data: &GnomePortalData,
 ) -> (ThemeContext, Option<DiagnosticEntry>) {
@@ -73,13 +88,11 @@ pub(crate) fn context_from_gnome_data(
     if data.reduce_motion == Some(true) {
         context.motion = MotionPreference::Reduced;
     }
-    let factor = data
-        .text_scaling_factor
-        .filter(|_| !toolkit_scale_carries_text_scale(data.session_type.as_deref()));
     let mut diagnostic = None;
-    match factor {
+    match data.text_scaling_factor {
         Some(factor) if factor.is_finite() && factor > 0.0 => {
             context = context.with_text_scale(factor);
+            context.x11_font_text_scale = Some(context.text_scale);
         }
         Some(factor) => {
             diagnostic = Some(DiagnosticEntry::new(
@@ -97,7 +110,9 @@ pub(crate) fn context_from_gnome_data(
 /// The settings `data` states (spec §8, "The GNOME part", *Settings*), each
 /// `Some` only where read and parsed, except the three the 0.7.2 reader
 /// always sets: `scheme`, `theme_name` ([`THEME_NAME`]) and `font_dpi` (96).
-/// The reader makes no entry of `color_schemes`; `icon_sizes` stays `None`.
+/// The reader makes no entry of `color_schemes`; `icon_sizes` stays `None`,
+/// and so does `title_bar_font`: libadwaita's header bar sets its title in
+/// the UI font, bold (gnome.md 4.1), as the preset does.
 pub(crate) fn overrides_from_gnome_data(data: &GnomePortalData) -> SystemOverrides {
     SystemOverrides {
         scheme: Some(scheme(data)),
@@ -105,12 +120,41 @@ pub(crate) fn overrides_from_gnome_data(data: &GnomePortalData) -> SystemOverrid
         accent: data.accent(),
         ui_font: font(data.font_name.as_deref()),
         monospace_font: font(data.monospace_font_name.as_deref()),
-        title_bar_font: font(data.titlebar_font.as_deref()),
         font_dpi: Some(crate::detect::LINUX_FONT_DPI),
+        // grey whatever the hinting (measured/gnome.md R1)
+        text_rendering: data.font_hinting.map(|hinting| {
+            TextRendering::new(Some(Antialiasing::Grayscale), Some(hinting), None, None)
+        }),
         icon_theme: data.icon_theme.as_deref().map(Arc::from),
+        cursor_theme: data.cursor_theme.as_deref().map(Arc::from),
+        cursor_size_px: data.cursor_size.map(|size| size as f32),
+        double_click_ms: data.double_click,
+        drag_threshold_px: data.drag_threshold.map(|distance| distance as f32),
+        switch_state_glyphs: data.show_status_shapes,
+        caption_layout: data.button_layout.as_deref().map(caption_layout),
         overlay_scrollbars: data.overlay_scrolling,
         ..caret_blink(data)
     }
+}
+
+/// The title bar's buttons of a `button-layout` `value`: the names before
+/// the colon at the leading end and those after it at the trailing one, each
+/// list parted by commas; a name that is no caption button of the model, as
+/// `appmenu` or `spacer`, is passed over.
+fn caption_layout(value: &str) -> CaptionLayout {
+    let kinds = |names: &str| -> Arc<[CaptionButtonKind]> {
+        names
+            .split(',')
+            .filter_map(|name| match name.trim() {
+                "close" => Some(CaptionButtonKind::Close),
+                "minimize" => Some(CaptionButtonKind::Minimize),
+                "maximize" => Some(CaptionButtonKind::Maximize),
+                _ => None,
+            })
+            .collect()
+    };
+    let (leading, trailing) = value.split_once(':').unwrap_or((value, ""));
+    CaptionLayout::new(kinds(leading), kinds(trailing))
 }
 
 /// The scheme of `data`: dark where the portal's, else gsettings',

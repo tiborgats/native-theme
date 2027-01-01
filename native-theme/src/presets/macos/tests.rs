@@ -1758,6 +1758,83 @@ fn at_text_scale_2_every_font_size_is_doubled() -> TestResult {
     Ok(())
 }
 
+/// An alert's two buttons share its row and three stand in a column
+/// (measured/macos-rows.md F2D-2.1, F2D-2.2), its texts centred on macOS 15
+/// and 27 (MAC-58.8) and leading with an informative text on 26 (F2D-3.3):
+/// unstated, each button would be as wide as its label, three in one row, and
+/// the texts where the toolkit puts them.
+#[test]
+fn an_alert_s_buttons_and_texts_stand_as_measured() {
+    for (preset, theme) in every_theme() {
+        let dialog = &theme.dialog;
+        assert_eq!(
+            dialog.button_row_shares,
+            Some(DialogButtonShares::Equal { least: 1 })
+        );
+        assert_eq!(dialog.button_row_most, Some(2));
+        assert_eq!(dialog.button_stack_gap, Some(6.0));
+        assert_eq!(dialog.button.min_size, [None, Some(28.0)]);
+        // 26's large push button is a capsule (MAC-RDS-2.1); 15's corners were read low (2.5)
+        if preset == Preset::MacosMonterey {
+            assert!(!dialog.button.stated.contains(PartStated::CORNERS));
+        } else {
+            assert_eq!(dialog.button.corners, Corners::uniform(14.0));
+        }
+        let align = if preset == Preset::MacosTahoe {
+            DialogTextAlign::StartWithBody
+        } else {
+            DialogTextAlign::Center
+        };
+        assert_eq!(dialog.text_align, Some(align), "{preset:?}");
+    }
+}
+
+/// A pop-up button's list is a menu (measured/macos-rows.md MENUS-5.1), so
+/// its chosen row has the menu's check in the menu's column: unstated, no row
+/// would be marked. The mark's ink begins 10 from the panel's edge, 5 from the
+/// item's (MENUS-4.2), on macOS 27 13 and 8 (MAC-58.20), so its square begins
+/// before it: with the ink's own distance as the square's the mark ran into
+/// the label.
+#[test]
+fn a_pop_up_s_chosen_row_has_the_menu_s_check() {
+    for (preset, theme) in every_theme() {
+        let none = WidgetState::NONE;
+        let (side, first, room, ink_at) = match preset {
+            Preset::MacosGoldenGate => (16.0_f32, 0.25, 12.0, 8.0),
+            Preset::MacosTahoe => (16.0, 0.25, 6.0, 5.0),
+            _ => (14.0, 0.233, 8.0, 5.0_f32),
+        };
+        let check = theme.menu.check(none);
+        assert_eq!((check.size, check.stroke_width), (side, Some(2.0)));
+        assert!(!check.stated.contains(IconStated::COLOR), "{preset:?}");
+        assert_eq!(theme.combo_box.item_check(none), check, "{preset:?}");
+
+        let column = theme.menu.check_column;
+        let ink = column.map(|[inset, _]| inset + first * side - 1.0);
+        assert!(
+            ink.is_some_and(|ink| (ink - ink_at).abs() < 0.05),
+            "{preset:?}: {ink:?}"
+        );
+        assert_eq!(column.map(|[_, room]| room), Some(room), "{preset:?}");
+        let place = column.map(|[inset, room]| RowCheckPlace::Leading { inset, room });
+        assert_eq!(theme.combo_box.item_check_place, place, "{preset:?}");
+    }
+}
+
+/// An overlay knob comes with a scroll and with the pointer on its bar
+/// (measured/macos-rows.md MAC-34.4, MAC-CTL-10.1): with the scroll alone, a
+/// bar at the view's edge could not be grabbed but during one.
+#[test]
+fn the_pointer_on_the_bar_shows_the_overlay_knob() {
+    for (preset, theme) in every_theme() {
+        assert_eq!(
+            theme.scrollbar.reveal,
+            Some(ScrollbarReveal::ScrollOrBar),
+            "{preset:?}"
+        );
+    }
+}
+
 /// The sheet fades in, on macOS 26 growing too (measured/macos.md R5); under
 /// Reduce Motion it comes in one frame (macos.md E49), and
 /// `MotionPreference::None` sets `DialogEntranceStyle::None` as well. The
@@ -2618,7 +2695,7 @@ fn a_palette_s_surfaces_are_the_controls() {
             );
         }
         let flat = |state| {
-            let query = ButtonQuery::new(state).variant(ButtonVariant::Flat);
+            let query = ButtonQuery::flat().state(state);
             theme.button.label(query).color
         };
         let (placeholder, flat_alpha) = match (preset, scheme) {
@@ -4414,7 +4491,7 @@ fn golden_gate_s_sizes_are_the_ones_read() {
         assert_eq!(tip.corners, Corners::uniform(5.0));
         assert_eq!((tip.padding.top, tip.padding.bottom), (3.0, 3.0));
         // MAC-58.20, MAC-57.16, MAC-57.8.
-        assert_eq!(theme.menu.check_column, Some([8.0, 12.0]));
+        assert_eq!(theme.menu.check_column, Some([5.0, 12.0]));
         assert_eq!(theme.toolbar.item_gap, Some(8.0));
         let tab = theme.tab.tab(WidgetState::NONE).padding;
         assert_eq!((tab.left, tab.right), (14.0, 14.0));
