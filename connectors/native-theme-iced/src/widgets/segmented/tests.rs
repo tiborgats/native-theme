@@ -1203,6 +1203,76 @@ fn todays_tracks_fill_and_line_are_iceds_one_quad() -> TestResult {
     Ok(())
 }
 
+/// Under a theme whose segments stand on their own (kde-breeze) and under one
+/// that draws today's control (adwaita) a segment goes along its transition
+/// to its fill under the pointer and to the chosen one's, asking for frames
+/// until it stands; one that states that it has no fades changes at once.
+/// Without the code each fill is whole in the first frame.
+#[test]
+fn a_segment_goes_along_its_transition() -> TestResult {
+    use crate::widgets::text_field::tests::{Timed, assert_between};
+    use native_theme::{Paint, PartPatch, SegmentedControlRule, ThemePatch, Timing, Transition};
+    let transition = Transition {
+        duration_ms: 100,
+        delay_ms: 0,
+        timing: Timing::Linear,
+    };
+    let themed = |preset, still: bool| {
+        let rule = |states: WidgetState, r, g, b| {
+            let part = PartPatch::new()
+                .fill(Paint::Solid(native_theme::Color::rgb(r, g, b)))
+                .transition(Some(transition));
+            let part = if still { part.fades(None) } else { part };
+            SegmentedControlRule::new().states(states).segment(part)
+        };
+        let patch = ThemePatch::new()
+            .segmented_control(rule(WidgetState::NONE, 0.0, 0.0, 0.0))
+            .segmented_control(rule(WidgetState::HOVER, 1.0, 0.0, 0.0))
+            .segmented_control(rule(WidgetState::SELECTED, 0.0, 0.0, 1.0));
+        native_theme::Theme::preset(preset)
+            .with_patch(patch)
+            .resolve(&ThemeContext::light())
+    };
+    let control = |r: &ResolvedTheme, selected| -> Result<El<'static>, crate::Unmapped> {
+        let labels = LABELS.iter().map(|t| whole(t)).collect();
+        Ok(framed(Segmented::new(r, labels, selected, |_| ())?, None))
+    };
+    let away = mouse::Cursor::Unavailable;
+    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
+        let r = themed(preset, false);
+        let mut t = Timed::new(control(&r, 0)?, SIZE)?;
+        let boxes = segments(&t.window);
+        let (Some(first), Some(second)) = (boxes.first(), boxes.get(1)) else {
+            return Err("no segments".into());
+        };
+        // Above the label.
+        let inside = |b: &Rectangle| (b.center_x() as u32, b.y as u32 + 4);
+        let (first, over) = (inside(first), mouse::Cursor::Available(second.center()));
+        let second = inside(second);
+        let what = format!("{preset:?}");
+        let [black, red, blue] = [[0, 0, 0], [255, 0, 0], [0, 0, 255]];
+        assert_between(t.at(0, away).px(second), black, black, 0.0, &what);
+        assert!(!t.redraw, "{what}: at rest");
+        assert_between(t.at(100, over).px(second), black, red, 0.0, &what);
+        assert!(t.redraw, "{what}: on its way");
+        assert_between(t.at(150, over).px(second), black, red, 0.5, &what);
+        assert_between(t.at(200, over).px(second), black, red, 1.0, &what);
+        assert!(!t.redraw, "{what}: there");
+        let _ = t.at(300, away);
+        let _ = t.at(500, away);
+        t.window.rebuild(control(&r, 1)?);
+        let _ = t.at(600, away);
+        assert_between(t.at(625, away).px(second), black, blue, 0.25, &what);
+        assert_between(t.px(first), blue, black, 0.25, &what);
+
+        let mut t = Timed::new(control(&themed(preset, true), 0)?, SIZE)?;
+        let _ = t.at(0, away);
+        assert_between(t.at(100, over).px(second), black, red, 1.0, &what);
+        assert!(!t.redraw, "{what}: at once");
+    }
+    Ok(())
+}
+
 /// A segment focused under kde-breeze keeps no focus through a theme that
 /// states no `button.interaction`.
 #[test]

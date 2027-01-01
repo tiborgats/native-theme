@@ -247,17 +247,15 @@ impl Appear {
 /// motion `r` was resolved for; and where `r` was resolved for
 /// `MotionPreference::Full`, of a part the widgets draw without motion
 /// that states no fades, a `transition` of more than 0 ms in any state (a
-/// segmented control's segment, a menu's panel and items, a list's rows
-/// and highlight, with the `iced_aw` feature the date picker's panel,
-/// `calendar.popup`, …), and `menu.exit_transition`, as a menu comes and
+/// menu's panel, a group box, with the `iced_aw` feature the date picker's
+/// panel, `calendar.popup`, …), and `menu.exit_transition`, as a menu comes and
 /// goes at once. Under less motion a connector animates nothing, so none
 /// of these is named. A radio button's dot is drawn without motion but
 /// where the theme states `radio.dot_reveal` `BreezeGrow` and the dot's
 /// transition is its indicator's in every state: the dot then grows and
 /// fades by the indicator's transition. A part with one changes at once
 /// and keeps the rest of its look. Under `kde-breeze` at
-/// `MotionPreference::Full`: `segmented_control.segment(NONE).transition`
-/// (100 ms, kde-more.md K34), `menu.panel(NONE).transition`,
+/// `MotionPreference::Full`: `menu.panel(NONE).transition`,
 /// `menu.exit_transition` and, with `iced_aw`, `calendar.popup.transition`
 /// (K859).
 ///
@@ -282,8 +280,8 @@ pub fn transitions_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
 /// without motion mixes nothing, so where `r` was resolved for
 /// `MotionPreference::Full` any fade of it that names a property is named:
 /// a combo box's field, rows and arrow, a menu's panel, items, separators
-/// and icons, a menu bar's bar and items, a segmented control's segments,
-/// an expander's frame, header and arrow, a list's and a table's rows,
+/// and icons, a menu bar's bar and items, a segmented control's track, an
+/// expander's frame, header and arrow, a list's and a table's rows,
 /// highlight and focus frame, a radio button's dot, a splitter's handle, a
 /// slider's and a scroll bar's groove, a tool bar, a status bar, a
 /// dialog's panel, a link's box, the window's frame, with the `iced_aw`
@@ -332,6 +330,7 @@ fn read_motions(r: &ResolvedTheme) {
         let _ = super::progress_bar::progress_bar_look(r, enabled);
     }
     let _ = super::drop_down::drop_down_look(r);
+    let _ = super::segmented::segmented_look(r);
     let _ = super::text_field::FieldFades::input(r);
     let _ = super::text_field::FieldFades::text_area(r);
     let _ = super::steps::step_arrow_fades(r);
@@ -485,7 +484,7 @@ const POINTERS: [WidgetState; 3] = [WidgetState::NONE, WidgetState::HOVER, Widge
 /// a radio button's dot ([`RADIO_DOT`]), a message's box
 /// ([`MESSAGE_KINDS`]) and the parts only `iced_aw`'s widgets draw, read
 /// beside them.
-const STILL_PARTS: [((&str, &str), Part); 46] = [
+const STILL_PARTS: [((&str, &str), Part); 45] = [
     (
         (
             "input.step_button(NONE).transition",
@@ -688,13 +687,6 @@ const STILL_PARTS: [((&str, &str), Part); 46] = [
             "segmented_control.track(NONE).fades",
         ),
         |r, s| r.segmented_control.track(s),
-    ),
-    (
-        (
-            "segmented_control.segment(NONE).transition",
-            "segmented_control.segment(NONE).fades",
-        ),
-        |r, s| r.segmented_control.segment(s),
     ),
     (
         (
@@ -1033,14 +1025,11 @@ mod tests {
     }
 
     /// The transitions kde-breeze states on what the widgets draw without
-    /// motion, sorted: the segment's (K34), the menu's panel's and exit, and
-    /// with `iced_aw` the date picker's panel's (K859).
+    /// motion, sorted: the menu's panel's and exit, and with `iced_aw` the
+    /// date picker's panel's (K859).
     fn breeze_still() -> Vec<&'static str> {
-        let mut homes = vec![
-            "menu.exit_transition",
-            "menu.panel(NONE).transition",
-            "segmented_control.segment(NONE).transition",
-        ];
+        #[allow(unused_mut, reason = "the iced_aw part is added with its feature")]
+        let mut homes = vec!["menu.exit_transition", "menu.panel(NONE).transition"];
         #[cfg(feature = "iced_aw")]
         homes.push("calendar.popup.transition");
         homes.sort_unstable();
@@ -1112,17 +1101,16 @@ mod tests {
 
     /// A part or an icon the widgets draw without motion names every fade
     /// it states that names a property, and, where it states none, its
-    /// transition: a segment's fade, which keeps its K34 transition unread,
-    /// the menu's panel's, drawn at once by the menu though the drop-down's
-    /// list is kde-breeze's own, and the fades of a combo box's field and
-    /// arrow, a radio button's dot, a list's highlight, a menu bar's item,
-    /// an expander's header and a splitter's handle; a splitter's handle
-    /// with a transition and no fades names the transition.
+    /// transition: the menu's panel's fade, drawn at once by the menu though
+    /// the drop-down's list is kde-breeze's own, which keeps its transition
+    /// unread, and the fades of a menu's separator and icon, a radio
+    /// button's dot, a segmented control's track and a slider's tick; a
+    /// slider's tick with a transition and no fades names the transition.
     #[test]
     fn a_part_drawn_without_motion_names_its_fades_and_transition() {
         use native_theme::{
-            ExpanderRule, FadeDrawn, FlagFade, IconPatch, IconStated, ListRule, MenuBarRule,
-            PartStated, SegmentedControlRule, SplitterRule,
+            FadeDrawn, FlagFade, IconPatch, IconStated, PartStated, SegmentedControlRule,
+            SliderRule,
         };
         let transition = Transition {
             duration_ms: 100,
@@ -1141,10 +1129,9 @@ mod tests {
         let fill = || PartPatch::new().fades(Some([on_hover(PartStated::FILL)].into()));
         let r = patched(
             ThemePatch::new()
-                .segmented_control(SegmentedControlRule::new().segment(fill()))
-                .menu(MenuRule::new().panel(fill()))
-                .combo_box(
-                    ComboBoxRule::new().field(fill()).chevron(
+                .segmented_control(SegmentedControlRule::new().track(fill()))
+                .menu(
+                    MenuRule::new().panel(fill()).separator(fill()).icon(
                         IconPatch::new().fades(Some(
                             [FlagFade::new(
                                 WidgetState::HOVER,
@@ -1158,43 +1145,51 @@ mod tests {
                     ),
                 )
                 .radio(RadioRule::new().dot(fill()))
-                .list(ListRule::new().highlight(fill()))
-                .menu_bar(MenuBarRule::new().item(fill()))
-                .expander(ExpanderRule::new().header(fill()))
-                .splitter(SplitterRule::new().handle(fill())),
+                .slider(SliderRule::new().tick(fill())),
         );
         let named = fades_unmapped(&r);
         for home in [
-            "segmented_control.segment(NONE).fades",
+            "segmented_control.track(NONE).fades",
             "menu.panel(NONE).fades",
-            "combo_box.field(NONE).fades",
-            "combo_box.chevron(NONE).fades",
+            "menu.separator(NONE).fades",
+            "menu.icon(NONE).fades",
             "radio.dot(NONE).fades",
-            "list.highlight(NONE).fades",
-            "menu_bar.item(NONE).fades",
-            "expander.header(NONE).fades",
-            "splitter.handle(NONE).fades",
+            "slider.tick(NONE).fades",
         ] {
             assert!(named.contains(&Unmapped(home)), "{home} in {named:?}");
         }
         let moved = transitions_unmapped(&r);
         for home in [
-            "segmented_control.segment(NONE).transition",
             "menu.panel(NONE).transition",
             "radio.dot(NONE).transition",
-            "splitter.handle(NONE).transition",
+            "slider.tick(NONE).transition",
         ] {
             assert!(!moved.contains(&Unmapped(home)), "{home} in {moved:?}");
         }
-        let handle = || PartPatch::new().transition(Some(transition));
-        let r = patched(ThemePatch::new().splitter(SplitterRule::new().handle(handle())));
-        assert_eq!(r.splitter.handle(WidgetState::NONE).stated_fades(), None);
-        assert!(transitions_unmapped(&r).contains(&Unmapped("splitter.handle(NONE).transition")));
-        assert!(!fades_unmapped(&r).contains(&Unmapped("splitter.handle(NONE).fades")));
+        let tick = || PartPatch::new().transition(Some(transition));
+        let r = patched(ThemePatch::new().slider(SliderRule::new().tick(tick())));
+        assert_eq!(r.slider.tick(WidgetState::NONE).stated_fades(), None);
+        assert!(transitions_unmapped(&r).contains(&Unmapped("slider.tick(NONE).transition")));
+        assert!(!fades_unmapped(&r).contains(&Unmapped("slider.tick(NONE).fades")));
         // A part that states that it has no fades reads no transition.
-        let r =
-            patched(ThemePatch::new().splitter(SplitterRule::new().handle(handle().fades(None))));
-        assert!(!transitions_unmapped(&r).contains(&Unmapped("splitter.handle(NONE).transition")));
+        let r = patched(ThemePatch::new().slider(SliderRule::new().tick(tick().fades(None))));
+        assert!(!transitions_unmapped(&r).contains(&Unmapped("slider.tick(NONE).transition")));
+    }
+
+    /// A part whose look goes along its transition names none: kde-breeze's
+    /// segment of a segmented control (100 ms, K34). Without the code its
+    /// transition is named.
+    #[test]
+    fn a_part_that_moves_names_no_transition() {
+        let r = kde(MotionPreference::Full);
+        let moved = transitions_unmapped(&r);
+        for (home, part) in [(
+            "segmented_control.segment(NONE).transition",
+            r.segmented_control.segment(WidgetState::NONE),
+        )] {
+            assert!(part.transition.is_some_and(|t| t.duration_ms > 0), "{home}");
+            assert!(!moved.contains(&Unmapped(home)), "{home} in {moved:?}");
+        }
     }
 
     /// A transition of 100 ms on a linear curve, or on `timing`.
@@ -1316,15 +1311,15 @@ mod tests {
     /// property; one whose curve draws none is named all the same.
     #[test]
     fn under_less_motion_a_still_part_names_only_an_undrawable_curve() {
-        use native_theme::{FadeDrawn, FlagFade, IconPatch, IconStated, SplitterRule};
+        use native_theme::{FadeDrawn, FlagFade, IconPatch, IconStated, SliderRule};
         let reduced = |patch: ThemePatch| {
             let context = ThemeContext::light().with_motion(MotionPreference::Reduced);
             Theme::preset(Preset::KdeBreeze)
                 .with_patch(patch)
                 .resolve(&context)
         };
-        let handle = |p: PartPatch| ThemePatch::new().splitter(SplitterRule::new().handle(p));
-        let chevron = |timing| {
+        let tick = |p: PartPatch| ThemePatch::new().slider(SliderRule::new().tick(p));
+        let menu_icon = |timing| {
             let fade = FlagFade::new(
                 WidgetState::HOVER,
                 WidgetState::NONE,
@@ -1333,24 +1328,24 @@ mod tests {
                 hundred_ms(timing),
             );
             let icon = IconPatch::new().fades(Some([fade].into()));
-            ThemePatch::new().combo_box(ComboBoxRule::new().chevron(icon))
+            ThemePatch::new().menu(MenuRule::new().icon(icon))
         };
-        let moving = |timing| handle(PartPatch::new().transition(Some(hundred_ms(timing))));
-        let fading = |timing| handle(fill_fade(hundred_ms(timing)));
-        let transition = Unmapped("splitter.handle(NONE).transition");
-        let fades = Unmapped("splitter.handle(NONE).fades");
-        let icon = Unmapped("combo_box.chevron(NONE).fades");
+        let moving = |timing| tick(PartPatch::new().transition(Some(hundred_ms(timing))));
+        let fading = |timing| tick(fill_fade(hundred_ms(timing)));
+        let transition = Unmapped("slider.tick(NONE).transition");
+        let fades = Unmapped("slider.tick(NONE).fades");
+        let icon = Unmapped("menu.icon(NONE).fades");
         assert!(!transitions_unmapped(&reduced(moving(Timing::Linear))).contains(&transition));
         assert!(!fades_unmapped(&reduced(fading(Timing::Linear))).contains(&fades));
-        assert!(!fades_unmapped(&reduced(chevron(Timing::Linear))).contains(&icon));
+        assert!(!fades_unmapped(&reduced(menu_icon(Timing::Linear))).contains(&icon));
         let broken = Timing::CubicBezier(2.0, 0.0, 0.5, 1.0);
         assert!(transitions_unmapped(&reduced(moving(broken))).contains(&transition));
         assert!(fades_unmapped(&reduced(fading(broken))).contains(&fades));
-        assert!(fades_unmapped(&reduced(chevron(broken))).contains(&icon));
+        assert!(fades_unmapped(&reduced(menu_icon(broken))).contains(&icon));
         // The same under full motion are named.
         assert!(transitions_unmapped(&patched(moving(Timing::Linear))).contains(&transition));
         assert!(fades_unmapped(&patched(fading(Timing::Linear))).contains(&fades));
-        assert!(fades_unmapped(&patched(chevron(Timing::Linear))).contains(&icon));
+        assert!(fades_unmapped(&patched(menu_icon(Timing::Linear))).contains(&icon));
     }
 
     /// So does a part drawn with motion: under less motion a fade of a
