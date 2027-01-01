@@ -506,7 +506,9 @@ where it selects none (a clear from code), a range then running from the
 current item, else from the item at the view's top left corner (K1266); with several columns a plain left press on a selected column
 selects it alone at the press (K446's wait for the release ran rows); and
 removing the current row of a table that selects columns or nothing makes the
-next row current by K275's rule, the selection untouched. Ctrl+A is
+next row current by K275's rule, the selection untouched. While a menu is open
+over the table or the list Ctrl+A selects nothing, and once it is closed every
+row, with no click between (K1300). Ctrl+A is
 the key in A's place on a Latin key map as egui reads it; on another script's
 key map (K1271, not measured) egui's own reading stands. The table's
 documentation (`Table::selection`) states each rule.

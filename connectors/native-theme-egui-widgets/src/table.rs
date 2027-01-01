@@ -1404,7 +1404,9 @@ fn key_went_down(input: &egui::InputState, before: egui::Modifiers) -> bool {
 /// one moved or chose it, the row the last one chose and whether Ctrl was held for it, and where
 /// a Tab leaves, whether it is a Shift+Tab. Where the table keeps its selection (`acts`, [`Table::selection`]), what
 /// each key does to it, in their order, and Ctrl+A taken too where several lines may be
-/// selected (`all`).
+/// selected (`all`), which selects nothing while a popup is open over the view: KDE's context
+/// menu has the key and does nothing with it, and the view has it again once the menu is closed
+/// (kde-more.md K1300).
 fn take_keys(
     ui: &egui::Ui,
     cursor: &mut Cursor,
@@ -1413,6 +1415,7 @@ fn take_keys(
     (mut acts, all): (Option<&mut Vec<select::Act>>, bool),
 ) -> (bool, Option<(usize, bool)>, Option<bool>) {
     let shape = (rows, cursor.columns, cursor.page, (rtl, list));
+    let behind = popups::open_over(ui);
     let (mut moved_any, mut chosen, mut moving, mut left) = (false, None, false, None);
     ui.input_mut(|i| {
         i.events.retain(|event| {
@@ -1430,7 +1433,7 @@ fn take_keys(
             }
             let plain = !modifiers.alt && !modifiers.shift;
             if all && *key == egui::Key::A && modifiers.ctrl && !modifiers.mac_cmd && plain {
-                if let Some(acts) = acts.as_deref_mut() {
+                if let Some(acts) = acts.as_deref_mut().filter(|_| !behind) {
                     acts.push(select::Act::All);
                 }
                 return false;

@@ -1976,9 +1976,11 @@ fn a_clicked_hyperlink_is_visited() -> TestResult {
 }
 
 /// T3: a switch focused with Tab has its track ringed, and no widget paints a ring of its own.
+/// Under material-3: kde-breeze's has no ring, its lines show the focus (kde-more.md K1294;
+/// `segments::the_switch_outlines_each_state`).
 #[test]
 fn the_switch_rings_its_track() -> TestResult {
-    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let theme = NtTheme::preset(Preset::Material3);
     let r = light(&theme);
     let ctx = installed(&theme);
     let add = |ui: &mut egui::Ui| ui.add(Switch::new(&mut false).label("A long label"));
