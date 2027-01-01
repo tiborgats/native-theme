@@ -37,6 +37,10 @@
 //   wheel_lines      RW7: SPI_GETWHEELSCROLLLINES as found, then set to 1 and
 //                    10 (put back after): the offset after each notch of a
 //                    ScrollViewer 200 and one 400 high, a ListView, a TextBox
+//   title_bar_maximized  the system's title bar of the maximized window, light
+//                    and with DWMWA_USE_IMMERSIVE_DARK_MODE set to 1, active
+//                    and inactive: its box, a row through its middle, and a
+//                    column from its top to 24 below it, left of the middle
 // At a display scale above 100 % the host's window is enlarged to the work
 // area first (W-105: 800 x 600 device px hold 387 x 264 at 200 %).
 using System.Globalization;
@@ -75,6 +79,75 @@ public partial class App
         await Rw7Case("ring_return", RingReturnCase);
         await Rw7Case("context_press", ContextPressCase);
         await Rw7Case("wheel_lines", WheelLinesCase);
+        await Rw7Case("title_bar_maximized", TitleBarMaximizedCase);
+    }
+
+    private async Task TitleBarMaximizedCase()
+    {
+        Toml.Section section = Probe("rw", "title_bar_maximized");
+        IntPtr hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
+        if (window!.AppWindow.Presenter is not OverlappedPresenter presenter)
+        {
+            section.Str("error", "the window's presenter is no OverlappedPresenter");
+            return;
+        }
+        int read = NativeRw.DwmGetWindowAttribute(hwnd, NativeRw.DWMWA_USE_IMMERSIVE_DARK_MODE, out uint before, sizeof(uint));
+        section.Str("immersive_dark_mode_before", read == 0 ? $"0x{before:X8}" : $"error 0x{read:X8}");
+        section.Num("rasterization_scale", root!.XamlRoot.RasterizationScale);
+        MovePointer(0, DisplayArea.Primary.WorkArea.Height / 2);
+        presenter.Maximize();
+        try
+        {
+            foreach ((string scheme, uint dark) in new[] { ("light", 0u), ("dark", 1u) })
+            {
+                uint wanted = dark;
+                int set = NativeRw.DwmSetWindowAttribute(hwnd, NativeRw.DWMWA_USE_IMMERSIVE_DARK_MODE, ref wanted, sizeof(uint));
+                section.Str($"{scheme}.set", set == 0 ? "ok" : $"error 0x{set:X8}");
+                window.Activate();
+                await Task.Delay(SettleMilliseconds);
+                ReadMaximized(section, $"{scheme}_active", hwnd, presenter);
+                Window other = new() { Title = "native-theme other window", Content = new Grid() };
+                other.AppWindow.MoveAndResize(new RectInt32(560, 480, 400, 240));
+                try
+                {
+                    other.Activate();
+                    await Task.Delay(SettleMilliseconds);
+                    ReadMaximized(section, $"{scheme}_inactive", hwnd, presenter);
+                }
+                finally
+                {
+                    other.Close();
+                    window.Activate();
+                    window.AppWindow.MoveInZOrderAtTop();
+                    await Task.Delay(SettleMilliseconds);
+                }
+            }
+        }
+        finally
+        {
+            uint back = read == 0 ? before : 0;
+            int restored = NativeRw.DwmSetWindowAttribute(hwnd, NativeRw.DWMWA_USE_IMMERSIVE_DARK_MODE, ref back, sizeof(uint));
+            section.Str("immersive_dark_mode_restored", restored == 0 ? $"0x{back:X8}" : $"error 0x{restored:X8}");
+            presenter.Restore();
+            await Task.Delay(SettleMilliseconds);
+        }
+    }
+
+    private void ReadMaximized(Toml.Section section, string state, IntPtr hwnd, OverlappedPresenter presenter)
+    {
+        section.Str($"{state}.presenter", presenter.State.ToString());
+        ReadTitleBar(section, state, hwnd);
+        RectInt32 frame = WindowDevice();
+        int below = ClientOrigin().Y;
+        using System.Drawing.Bitmap shot = Grab();
+        int x = frame.X + frame.Width / 3;
+        List<string> column = new();
+        for (int y = Math.Max(0, frame.Y); y < below + Px(24); y++)
+        {
+            column.Add($"{y}: {Pixel(shot, x, y)}");
+        }
+        section.Num($"{state}.column_x", x);
+        section.StrArray($"{state}.column", column);
     }
 
     private async Task InRoomyWindow(string name, Func<Task> pass)
