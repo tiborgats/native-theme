@@ -389,8 +389,8 @@ pub(super) fn golden_gate(accent: Color, scheme: Scheme, contrast: Contrast) -> 
             line(accent, 1.0, 20.0),
         ),
     };
-    // Under Increase Contrast over the window #4169cb, which the switched on button's mix misses by 2
-    // levels of blue, and #2e69aa, which it gives: the switch's own reading and the later one
+    // Under Increase Contrast over the window #4169cb, which the switched on button's mix misses by
+    // 2 levels of blue, and #2e69aa, which it gives: the switch's own reading and the later one
     // (derived, macos-rows.md MAC-58.50; the button's, MAC-57.28).
     let switch_disabled = match (contrast, scheme) {
         (Contrast::Normal, _) => switch_disabled,
