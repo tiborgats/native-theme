@@ -7,11 +7,14 @@ use native_theme::icons::{IconSetChoice, default_icon_choice};
 #[cfg(feature = "watch")]
 use native_theme::watch::UnwatchedSettings;
 use native_theme::{AccessibilityPreferences, icons::IconSet};
-use native_theme::{Contrast, Direction, MotionPreference, Palette, Preset, Scheme, ThemeContext};
+use native_theme::{
+    Contrast, Direction, DisplayBackend, MotionPreference, Palette, Preset, Scheme, ThemeContext,
+};
 use native_theme_egui::{NativeThemeUiExt as _, ThemeAtlas};
 use native_theme_showcase_support::capture::{Content, FrameCapture};
 use native_theme_showcase_support::cli::{self, Output, Outputs};
 use native_theme_showcase_support::{CAPTURE_WAIT, Kind, dump, rows, title_bar};
+use raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
 
 use crate::chrome::{self, Action, InspectorTab, PaletteState};
 use crate::{CliArgs, SCREENSHOT_DELAY_S, apply_cli_args, demo, elements, info, pages};
@@ -121,6 +124,9 @@ pub(crate) struct Settings {
     /// (`Context::pixels_per_point`), which the themes are resolved at; `None` until the window
     /// tells it.
     pub display_scale: Option<f32>,
+    /// What draws the window on Linux ([`display_backend`]), which the themes are resolved with;
+    /// `None` on the other systems and for a window without a handle, a test's.
+    pub display_backend: Option<DisplayBackend>,
     pub page: Page,
     pub screenshot: Option<String>,
     /// `native_theme::icons::list_freedesktop_themes()`, read once.
@@ -138,6 +144,7 @@ impl Settings {
             icon_follows_theme: true,
             prefs: None,
             display_scale: None,
+            display_backend: None,
             page: Page::Basic,
             screenshot: None,
             installed_themes: native_theme::icons::list_freedesktop_themes(),
@@ -470,24 +477,38 @@ pub(crate) fn palette_rows() -> Vec<(Option<&'static str>, String)> {
         .collect()
 }
 
+/// What draws the window of the handle `window` on Linux (`ThemeContext::with_display_backend`):
+/// an X server, Xwayland in a Wayland session too, or a Wayland compositor; `None` for any other
+/// handle.
+pub(crate) fn display_backend(window: RawWindowHandle) -> Option<DisplayBackend> {
+    match window {
+        RawWindowHandle::Xlib(_) | RawWindowHandle::Xcb(_) => Some(DisplayBackend::X11),
+        RawWindowHandle::Wayland(_) => Some(DisplayBackend::Wayland),
+        _ => None,
+    }
+}
+
 /// The context a 0.8.0 theme is installed in (0.8.0 spec §6): `base`, the desktop's as the 0.8.0
 /// model read it -- where the read failed, the default context every preset alone is resolved
 /// in (`Theme::preset`) -- in `scheme`, for an active window, left to right as the
 /// showcase lays itself out, with `prefs` as its text scale, motion, contrast and reduced
 /// transparency: the accessibility preferences the theme is installed with, the OS's with the
-/// user's over them ([`App::rebuild_atlas`]), and at `display_scale`, the window's
-/// (`Settings::display_scale`). A preference set keeps
+/// user's over them ([`App::rebuild_atlas`]), and at the scale and with the display backend of
+/// the window (`Settings::display_scale`, `Settings::display_backend`). A preference set keeps
 /// the desktop's own level where that is one of its kind (a contrast `Increased`, a motion
 /// `None`), as the gpui and iced showcases' (`Showcase::context`, `context`).
 pub(crate) fn context(
     base: Option<&ThemeContext>,
     scheme: Scheme,
     prefs: &AccessibilityPreferences,
-    display_scale: Option<f32>,
+    (display_scale, display_backend): (Option<f32>, Option<DisplayBackend>),
 ) -> ThemeContext {
     let mut ctx = base.cloned().unwrap_or_default();
     if let Some(scale) = display_scale {
         ctx = ctx.with_display_scale(scale);
+    }
+    if let Some(backend) = display_backend {
+        ctx = ctx.with_display_backend(backend);
     }
     ctx.scheme = scheme;
     ctx.text_scale = prefs.text_scaling_factor;
@@ -842,6 +863,9 @@ impl App {
         let mut settings = Settings::initial();
         // eframe tells egui the window's scale before it makes the application.
         settings.display_scale = Some(cc.egui_ctx.pixels_per_point());
+        // The window stands already too, so no frame is drawn without its backend told.
+        let window = cc.window_handle().ok();
+        settings.display_backend = window.and_then(|window| display_backend(window.as_raw()));
         apply_cli_args(&mut settings, cli);
         let mut default_preset = Preset::detect().as_str().to_owned();
         #[cfg(feature = "watch")]
@@ -999,9 +1023,9 @@ impl App {
     /// light theme's text where `system-fonts` is on (`native_theme_egui::font_plan_from_system`), and the
     /// OS colour mode: the desktop's scheme where the 0.8.0 model read it, else
     /// `detect::system_is_dark`. With the atlas comes, for `default`, the platform preset it
-    /// builds on (`Theme::preset_id`). It reads `theme`, `palette`, `prefs` and `display_scale` alone, not
-    /// `mode`, which the watcher's selection relies on: a mode switch publishes nothing to it,
-    /// as the atlas holds a theme for each scheme.
+    /// builds on (`Theme::preset_id`). It reads `theme`, `palette`, `prefs`, `display_scale` and
+    /// `display_backend` alone, not `mode`, which the watcher's selection relies on: a mode
+    /// switch publishes nothing to it, as the atlas holds a theme for each scheme.
     pub(crate) fn rebuild_atlas(
         settings: &Settings,
         system: &System,
@@ -1038,8 +1062,9 @@ impl App {
             preferences_of,
         );
         let asked = effective_preferences(&os, settings.prefs.as_ref());
+        let window = (settings.display_scale, settings.display_backend);
         let slot = |scheme| {
-            let ctx = context(base.as_ref(), scheme, &asked, settings.display_scale);
+            let ctx = context(base.as_ref(), scheme, &asked, window);
             let resolved = Box::new(theme.resolve(&ctx));
             let mut inactive_ctx = ctx.clone();
             inactive_ctx.window_active = false;
