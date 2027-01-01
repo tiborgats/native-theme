@@ -10,7 +10,7 @@ use iced_core::renderer::{self, Quad};
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
     Clipboard, Color, Element, Event, Length, Padding, Point, Rectangle, Shell, Size, Theme,
-    Vector, Widget, image, input_method, keyboard, mouse, overlay, svg, text, touch,
+    Vector, Widget, gradient, image, input_method, keyboard, mouse, overlay, svg, text, touch,
 };
 use iced_widget::Space;
 use native_theme::icons::IconSet;
@@ -63,6 +63,9 @@ pub(crate) struct DialogLook {
     /// Which lines that is and when they are drawn,
     /// `dialog.area_line_placement`.
     area_lines: Option<DialogAreaLinePlacement>,
+    /// How far above the footer's line its colour runs out to nothing,
+    /// `dialog.area_line_shade`; `None` where it is stated as 0 too.
+    area_line_shade: Option<f32>,
     paddings: Paddings,
     /// The panel's least and greatest size, where stated.
     min: [Option<f32>; 2],
@@ -353,6 +356,7 @@ pub(crate) fn dialog_look(r: &ResolvedTheme) -> Mapped<DialogLook> {
         scrim: r.colors.scrim.map(to_color),
         area_line,
         area_lines: d.area_line_placement,
+        area_line_shade: d.area_line_shade.filter(|height| *height > 0.0),
         paddings: Paddings::of(r),
         min: d.panel.min_size,
         max: d.panel.max_size,
@@ -1342,8 +1346,14 @@ where
     /// The lines of `panel`, whose content's tree is `body_tree`: under the
     /// header and in the footer's first rows while the content scrolls, on
     /// the last rows above the footer alone while more of it lies below, or
-    /// in the footer's first rows alone always ([`DialogLook::area_lines`]).
-    fn area_lines(&self, panel: Layout<'_>, body_tree: Option<&Tree>) -> Vec<(Rectangle, Color)> {
+    /// in the footer's first rows alone always ([`DialogLook::area_lines`]);
+    /// with the footer's the place of the shade above it
+    /// ([`DialogLook::area_line_shade`]).
+    fn area_lines(
+        &self,
+        panel: Layout<'_>,
+        body_tree: Option<&Tree>,
+    ) -> Vec<(Rectangle, Color, Option<Rectangle>)> {
         let mut parts = panel.children();
         let (Some((width, color)), Some(body), Some(footer)) =
             (self.look.area_line, parts.next(), parts.nth(1))
@@ -1376,10 +1386,30 @@ where
             (has_header && !over_more && !always).then(|| line(body.y - around.top - width));
         let rise = if over_more { width } else { 0.0 };
         let over = (self.has_footer).then(|| line(footer.bounds().y - below.top - rise));
-        (under.into_iter().chain(over))
-            .map(|line| (line, color))
+        let shade = |line: Rectangle| {
+            (self.look.area_line_shade).map(|height| Rectangle {
+                y: line.y - height,
+                height,
+                ..line
+            })
+        };
+        (under.into_iter().map(|line| (line, color, None)))
+            .chain(over.map(|line| (line, color, shade(line))))
             .collect()
     }
+}
+
+/// The shade in `bounds`: `color` at its foot, running out to nothing at its
+/// top, in a layer of its own over the one the content scrolls in.
+fn paint_shade(renderer: &mut impl renderer::Renderer, bounds: Rectangle, color: Color) {
+    let shade = gradient::Linear::new(iced_core::Radians(0.0))
+        .add_stop(0.0, color)
+        .add_stop(1.0, Color { a: 0.0, ..color });
+    let quad = Quad {
+        bounds,
+        ..Quad::default()
+    };
+    renderer.with_layer(bounds, |renderer| renderer.fill_quad(quad, shade));
 }
 
 impl<'a, Message, Renderer> Widget<Message, Theme, Renderer> for Dialog<'a, Message, Renderer>
@@ -1890,8 +1920,11 @@ where
                         part.as_widget()
                             .draw(tree, renderer, theme, &style, layout, cursor, &view);
                     }
-                    for (line, color) in self.area_lines(panel, trees.first()) {
+                    for (line, color, shade) in self.area_lines(panel, trees.first()) {
                         fill(renderer, line, color);
+                        if let Some(bounds) = shade {
+                            paint_shade(renderer, bounds, ink(color));
+                        }
                     }
                 });
             });
