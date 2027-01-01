@@ -261,7 +261,7 @@ use crate::window::{CaptionButtonKind, CaptionLayout, EdgeFlags, WindowChrome};
 
 mod accents;
 
-use accents::AccentPaints;
+use accents::{AccentPaints, Stops};
 
 // ---------------------------------------------------------------------------
 // The constants
@@ -317,10 +317,12 @@ struct SchemeColors {
     button_destructive_foreground: Color,
     /// The destructive button's fill; `None` where it is the push button's.
     button_destructive: Option<Color>,
-    checkbox_unchecked: Color,
-    checkbox_unchecked_border: Color,
+    /// The unchecked box's or circle's fill, from its top to its bottom.
+    checkbox_unchecked: Stops,
+    /// The unchecked box's edge; the circle's is its sides'.
+    checkbox_unchecked_border: FieldEdge,
     /// The unchecked box's edge pressed; `None` where it is the rest one.
-    checkbox_pressed_border: Option<Color>,
+    checkbox_pressed_border: Option<FieldEdge>,
     /// The unchecked radio button's edge pressed; `None` where it is the
     /// rest one.
     radio_pressed_border: Option<Color>,
@@ -328,9 +330,9 @@ struct SchemeColors {
     checkbox_pressed: Color,
     /// The unchecked box's or circle's fill disabled.
     checkbox_disabled: Color,
-    /// The disabled box's or circle's edge, checked or not; `#00000000`
-    /// where no edge shows.
-    checkbox_disabled_border: Color,
+    /// The disabled box's edge, checked or not, the circle's its sides';
+    /// `#00000000` where no edge shows.
+    checkbox_disabled_border: FieldEdge,
     /// The checked box's or circle's fill disabled, measured, where the
     /// generation does not draw it on the accent; `None` where it does
     /// ([`AccentPaints::check_disabled`]).
@@ -540,7 +542,7 @@ const fn panel_shadow(line: f32, alpha: f32, blur: f32, down: f32) -> Shadow {
     ]
 }
 
-/// The colours of a text field's line, side by side.
+/// The colours of a text field's or a check box's line, side by side.
 #[derive(Clone, Copy)]
 struct FieldEdge {
     top: Color,
@@ -550,6 +552,9 @@ struct FieldEdge {
 }
 
 impl FieldEdge {
+    /// No line that shows.
+    const NONE: Self = Self::all(srgb8(0x0000_0000));
+
     /// One colour on all four sides.
     const fn all(color: Color) -> Self {
         Self {
@@ -689,16 +694,22 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // `checkbox.unchecked_background`: platform-facts.md (§2.5): ← background_color, the unchecked
     // box measured white on macOS 14 and 15 (os-probe run 40348854007,
     // renders/aqua/checkbox-regular-off@2x.png; the radio's the same)
-    checkbox_unchecked: srgb8(0xffff_ffff),
-    // `checkbox.unchecked_border_color`: platform-facts.md (§2.5): ← border.color, the box's 1 pt
-    // edge, #d6d6d6 on the sides and the bottom, darker at the top (#c3c3c3), which one colour
-    // cannot carry (measured, os-probe run 40348854007, renders/aqua/checkbox-regular-off@2x.png;
-    // the radio's within 4 levels)
-    checkbox_unchecked_border: srgb8(0xd6d6_d6ff),
-    // `checkbox.indicator(PRESSED).stroke`: the pressed box's outer row #c7c7c7 (top #b3b3b3),
-    // at rest #d1d1d1 (#bcbcbc), one row in each (measured, os-probe run 45198750893, macOS 15,
-    // `*.pressed.checkbox_off` against `*.normal.checkbox_off` `edge_*`)
-    checkbox_pressed_border: Some(srgb8(0xc7c7_c7ff)),
+    checkbox_unchecked: &[(0.0, 0xffff_ffff)],
+    // `checkbox.indicator(NONE).stroke`, `(PRESSED)`: the box's outer row #d1d1d1, darker at the
+    // top (#bcbcbc); pressed #c7c7c7 (top #b3b3b3), one row in each (measured, os-probe run
+    // 45198750893, macOS 15, `*.normal.checkbox_off`, `*.pressed.checkbox_off` `edge_*`;
+    // fits-accents.md, L192). At two pixels a point, at rest alone, #d6d6d6 (top #c3c3c3) (os-probe
+    // run 40348854007, renders/aqua/checkbox-regular-off@2x.png; the radio's within 4 levels)
+    checkbox_unchecked_border: FieldEdge {
+        top: srgb8(0xbcbc_bcff),
+        side: srgb8(0xd1d1_d1ff),
+        bottom: srgb8(0xd1d1_d1ff),
+    },
+    checkbox_pressed_border: Some(FieldEdge {
+        top: srgb8(0xb3b3_b3ff),
+        side: srgb8(0xc7c7_c7ff),
+        bottom: srgb8(0xc7c7_c7ff),
+    }),
     // `radio.indicator(PRESSED).stroke`: the pressed circle's left edge #c5c5c5f8 (top #b2b2b2f8),
     // at rest #cfcfcff8 (#bbbbbbf8), the side read as the box's is (measured, os-probe run
     // 45345116763, macOS 15, `*.pressed.radio_off` against `*.normal.radio_off` `edge_*`)
@@ -713,7 +724,11 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // `checkbox.indicator(DISABLED).stroke`: #d1d1d180 on the sides and the bottom (top #bbbbbb80),
     // checked or not; the circle's #d0d0d07c (top #bbbbbb7c) (measured, the same run,
     // `*.normal.checkbox_disabled_{off,on}`, `*.normal.radio_disabled_off` `edge_*`)
-    checkbox_disabled_border: srgb8(0xd1d1_d180),
+    checkbox_disabled_border: FieldEdge {
+        top: srgb8(0xbbbb_bb80),
+        side: srgb8(0xd1d1_d180),
+        bottom: srgb8(0xd1d1_d180),
+    },
     // `checkbox.indicator(DISABLED|CHECKED).fill`: not the accent: the unchecked one's white at
     // alpha 128/255 (measured, the same run, `*.normal.checkbox_disabled_on`,
     // `*.normal.radio_disabled_on` `fill`), the same under every accent (MAC-50.4)
@@ -1127,15 +1142,15 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `v0.8.0-rc1` at `78ee0efd`, `button.label.text.fill` preset:macos-monterey scheme:dark
     // variants [flat], row MAC-B01); disabled, the push button's, as in the light scheme
     button_flat_foreground: Some((srgb8(0xffff_ff8c), srgb8(0xffff_ffd8), None)),
-    // `checkbox.unchecked_background`: platform-facts.md (§2.5): ← background_color, white at alpha
-    // 55/255 at the box's centre, a gradient from 40/255 at its top to 71/255 at its bottom, not
-    // controlBackgroundColor (measured, os-probe run 40348854007,
-    // renders/darkAqua/checkbox-regular-off@2x.png; the radio's the same); over background_color
-    // #5e5e5e
-    checkbox_unchecked: srgb8(0xffff_ff37),
+    // `checkbox.indicator(NONE).fill`: white from alpha 33/255 at the top to 73/255 at the bottom,
+    // not controlBackgroundColor (measured, os-probe run 40348854007,
+    // renders/darkAqua/checkbox-regular-off@2x.png, the radio's the same; fits-accents.md, L191;
+    // its first row is a lighter line, #ffffff2e, left out)
+    checkbox_unchecked: &[(0.0, 0xffff_ff21), (1.0, 0xffff_ff49)],
     // `checkbox.unchecked_border_color`: platform-facts.md (§2.5): ← border.color, none: the fill
-    // runs to the box's edge, a faint dark rim outside it (measured, the same render)
-    checkbox_unchecked_border: srgb8(0x0000_0000),
+    // runs to the box's edge, a faint dark rim outside it (measured, the same render;
+    // `checkbox_shadow`)
+    checkbox_unchecked_border: FieldEdge::NONE,
     // `checkbox.indicator(PRESSED).stroke`: as at rest: every pressed edge pixel is the pressed
     // fill #ffffff5c (top #ffffff62), so no line of its own shows (measured, os-probe run
     // 45198750893, macOS 15, `*.pressed.checkbox_off` `edge_*`)
@@ -1154,7 +1169,7 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `checkbox.indicator(DISABLED).stroke`: none: every edge pixel is within 6 alpha levels of the
     // fill (#ffffff17 to #ffffff1b; the circle's #ffffff18, #f6f6f61c), so no line of its own shows
     // (measured, the same run, `*.normal.{checkbox,radio}_disabled_{off,on}` `edge_*`)
-    checkbox_disabled_border: srgb8(0x0000_0000),
+    checkbox_disabled_border: FieldEdge::NONE,
     // `checkbox.indicator(DISABLED|CHECKED).fill`: not the accent: white at alpha 33/255 in the
     // box's middle row, the same under every accent (measured, MAC-50.4; fits-accents.md, 2.3)
     checkbox_checked_disabled: Some(srgb8(0xffff_ff21)),
@@ -1589,10 +1604,10 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // fill, systemFillColor's value #00000019 (measured, renders/aqua/checkbox-regular-off@2x.png;
     // probe); the probe's window is never ordered front, so this is the box of a window that is not
     // key
-    checkbox_unchecked: srgb8(0x0000_0019),
+    checkbox_unchecked: &[(0.0, 0x0000_0019)],
     // `checkbox.unchecked_border_color`: platform-facts.md (§2.5): macOS 26: none (measured), no
     // edge pixel differs from the fill; the same caveat
-    checkbox_unchecked_border: srgb8(0x0000_0000),
+    checkbox_unchecked_border: FieldEdge::NONE,
     // `checkbox.indicator(PRESSED).stroke`: as at rest: every pressed edge pixel is the fill
     // (measured, os-probe run 45198750893, macOS 26, `*.pressed.checkbox_*` `edge_*`)
     checkbox_pressed_border: None,
@@ -1608,7 +1623,7 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     checkbox_disabled: srgb8(0x0000_000d),
     // `checkbox.indicator(DISABLED).stroke`: none: every edge pixel is the fill, checked or not
     // (measured, the same run, `*.normal.{checkbox,radio}_disabled_{off,on}` `edge_*`)
-    checkbox_disabled_border: srgb8(0x0000_0000),
+    checkbox_disabled_border: FieldEdge::NONE,
     checkbox_checked_disabled: None,
     // `checkbox.checkmark(DISABLED|CHECKED).color`, `radio.dot(DISABLED|CHECKED).fill`: #fefefe80
     // (measured, the same run, `*.normal.checkbox_disabled_on`, `*.normal.radio_disabled_on`
@@ -2001,10 +2016,10 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // fill, systemFillColor's value #ffffff19 (measured,
     // renders/darkAqua/checkbox-regular-off@2x.png; probe); the probe's window is never ordered
     // front, so this is the box of a window that is not key
-    checkbox_unchecked: srgb8(0xffff_ff19),
+    checkbox_unchecked: &[(0.0, 0xffff_ff19)],
     // `checkbox.unchecked_border_color`: platform-facts.md (§2.5): macOS 26: none (measured), no
     // edge pixel differs from the fill; the same caveat
-    checkbox_unchecked_border: srgb8(0x0000_0000),
+    checkbox_unchecked_border: FieldEdge::NONE,
     // `checkbox.indicator(PRESSED).stroke`: as at rest: every pressed edge pixel is the fill
     // (measured, os-probe run 45198750893, macOS 26, `*.pressed.checkbox_*` `edge_*`)
     checkbox_pressed_border: None,
@@ -2020,7 +2035,7 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     checkbox_disabled: srgb8(0xffff_ff0d),
     // `checkbox.indicator(DISABLED).stroke`: none: every edge pixel is the fill, checked or not
     // (measured, the same run, `*.normal.{checkbox,radio}_disabled_{off,on}` `edge_*`)
-    checkbox_disabled_border: srgb8(0x0000_0000),
+    checkbox_disabled_border: FieldEdge::NONE,
     checkbox_checked_disabled: None,
     // `checkbox.checkmark(DISABLED|CHECKED).color`, `radio.dot(DISABLED|CHECKED).fill`: #fdffff80
     // (measured, the same run, `*.normal.checkbox_disabled_on`, `*.normal.radio_disabled_on`
@@ -4699,8 +4714,9 @@ fn button(
 /// The box of a check box or the circle of a radio button, which 0.7.2's
 /// `checkbox.*` serves both: the unchecked fill in the unchecked outline,
 /// with its shadow where it casts one ([`SchemeColors::checkbox_shadow`]), of
-/// an exact size; hovered and pressed, the fills `states` gives;
-/// checked or half checked, the accent's fills ([`AccentPaints::check`]) with
+/// an exact size, its line in `edges`; hovered as at rest, pressed in the
+/// scheme's pressed fill; checked or half checked, the accent's fills
+/// ([`AccentPaints::check`]) with
 /// no line: the checked box's edge pixels are its fill's (os-probe run
 /// 45198750893, macOS 26, and on macOS 15 shades of it, `*.normal.checkbox_on`
 /// `edge_*`), and the checked circle, whose edge was not read there, shares
@@ -4710,17 +4726,17 @@ fn indicator(
     g: &Generation,
     paints: &AccentPaints,
     layout: &LayoutMetrics,
-    states: IndicatorFills,
+    edges: IndicatorEdges,
 ) -> RuleBuilder<PartStyle, PartProp> {
     let size = Some(g.checkbox_indicator_width);
+    let line = |edge: FieldEdge| edge.stroke(layout.border_width, StrokeAlign::Inside);
+    let unchecked = PartProp::Fill(accents::gradient(c.checkbox_unchecked, None));
     // Hovered, the edge as at rest (os-probe run 45198750893, macOS 15 and 26,
     // `*.hovered.checkbox_off` and `…checkbox_on` differ from the normal capture in 0 pixels);
     // pressed, the measured edge where the generation states one, else as at rest (macOS 26:
     // every pressed edge pixel is the fill, `*.pressed.checkbox_*` `edge_*`).
-    let rest_edge = outline(layout, c.checkbox_unchecked_border);
-    let pressed_edge = states
-        .pressed_border
-        .map_or_else(|| rest_edge.clone(), |color| outline(layout, color));
+    let rest_edge = line(edges.rest);
+    let pressed_edge = line(edges.pressed.unwrap_or(edges.rest));
     // Disabled, the measured fills and edge (os-probe run 45345116763, macOS 15 and 26,
     // `*.normal.{checkbox,radio}_disabled_{off,on}` `fill`, `edge_*`); checked, the generation's
     // own fill or the accent's. A half checked box was not read disabled: it takes the checked
@@ -4732,7 +4748,7 @@ fn indicator(
     let on = [WidgetState::CHECKED, WidgetState::INDETERMINATE];
     let indicator = RuleBuilder::new(PartStyle::default())
         .base([
-            fill(c.checkbox_unchecked),
+            unchecked.clone(),
             rest_edge.clone(),
             PartProp::MinSize([size; 2]),
             PartProp::MaxSize([size; 2]),
@@ -4753,11 +4769,11 @@ fn indicator(
         )
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
-            states.hover.map(fill).into_iter().chain([rest_edge]),
+            [unchecked, rest_edge],
         )
         .rule(
             RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
-            states.pressed.map(fill).into_iter().chain([pressed_edge]),
+            [fill(c.checkbox_pressed), pressed_edge],
         )
         .rules(
             on.map(RuleSelector::on),
@@ -4769,10 +4785,7 @@ fn indicator(
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
-            [
-                fill(c.checkbox_disabled),
-                outline(layout, c.checkbox_disabled_border),
-            ],
+            [fill(c.checkbox_disabled), line(edges.disabled)],
         )
         .rules(
             on.map(|on| RuleSelector::on(on | WidgetState::DISABLED)),
@@ -4789,25 +4802,13 @@ fn indicator(
     })
 }
 
-/// The fills [`indicator`] states for the hovered and the pressed unchecked
-/// box or circle, and its pressed edge; `None` where it states none (the
-/// edge: as at rest).
+/// The line of an [`indicator`] at rest, pressed (`None`: as at rest) and
+/// disabled.
 #[derive(Clone, Copy)]
-struct IndicatorFills {
-    hover: Option<Color>,
-    pressed: Option<Color>,
-    pressed_border: Option<Color>,
-}
-
-/// The fills of the check box and the radio button, which AppKit draws
-/// alike: hovered, the unchecked fill; pressed, the scheme's pressed fills;
-/// the pressed edge `pressed_border`, each part's own.
-fn check_fills(c: &SchemeColors, pressed_border: Option<Color>) -> IndicatorFills {
-    IndicatorFills {
-        hover: Some(c.checkbox_unchecked),
-        pressed: Some(c.checkbox_pressed),
-        pressed_border,
-    }
+struct IndicatorEdges {
+    rest: FieldEdge,
+    pressed: Option<FieldEdge>,
+    disabled: FieldEdge,
 }
 
 /// The label of a check box or a radio button: the UI font in its colour;
@@ -4873,8 +4874,12 @@ fn checkbox(
     // Hovered, the box's fill as at rest (`*.hovered.checkbox_off`, `…checkbox_on` differ in 0
     // pixels), where 0.7.2 macos-monterey.toml states an uncited hover fill (#e0e0e5 / #444446);
     // pressed, the measured fills and edge.
-    let states = check_fills(c, c.checkbox_pressed_border);
-    let indicator = indicator(c, g, paints, layout, states).base([PartProp::Corners(
+    let edges = IndicatorEdges {
+        rest: c.checkbox_unchecked_border,
+        pressed: c.checkbox_pressed_border,
+        disabled: c.checkbox_disabled_border,
+    };
+    let indicator = indicator(c, g, paints, layout, edges).base([PartProp::Corners(
         Corners::uniform(g.checkbox_corner_radius),
     )]);
     let indicator = g
@@ -4950,10 +4955,15 @@ fn radio(
     // (os-probe run 45345116763, macOS 15 and 26: `*.hovered.radio_off` and `…radio_on` differ
     // from the normal capture in 0 pixels; `*.pressed.radio_off` `fill` #f2f2f2 / #ffffff5c on
     // macOS 15, #00000030 / #ffffff30 on macOS 26); pressed, the circle's own measured edge.
-    let states = check_fills(c, c.radio_pressed_border);
+    // A circle has no sides to colour apart: its whole line is the box's sides'.
+    let edges = IndicatorEdges {
+        rest: FieldEdge::all(c.checkbox_unchecked_border.side),
+        pressed: c.radio_pressed_border.map(FieldEdge::all),
+        disabled: FieldEdge::all(c.checkbox_disabled_border.side),
+    };
     RadioWidget::new(
         WidgetOrigin::Native,
-        indicator(c, g, paints, layout, states).build(),
+        indicator(c, g, paints, layout, edges).build(),
         dot,
         check_label(roles, typography).build(),
         check_row().build(),

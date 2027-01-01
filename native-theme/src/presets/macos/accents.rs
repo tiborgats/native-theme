@@ -87,13 +87,13 @@ fn entry<T: Copy>(table: &Table<T>, accent: Color, scheme: Scheme) -> Option<T> 
 }
 
 /// A gradient's stops from the top (0) to the bottom (1), or one colour.
-type Stops = &'static [(f32, u32)];
+pub(super) type Stops = &'static [(f32, u32)];
 
 /// The paint of `stops`, at `alpha` in place of its own where given: one
 /// colour for one stop, else the gradient, over its middle colour where it is
 /// opaque, which stands for it where no gradient is drawn
 /// ([`Paint::fallback_color`]).
-fn gradient(stops: Stops, alpha: Option<u8>) -> Paint {
+pub(super) fn gradient(stops: Stops, alpha: Option<u8>) -> Paint {
     let color = |rgba: u32| {
         let color = srgb8(rgba);
         alpha.map_or(color, |a| color.with_alpha(f32::from(a) / 255.0))

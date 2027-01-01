@@ -537,7 +537,7 @@ fn the_one_pixel_line_is_the_controls_alone() {
             ];
             assert_eq!(edges, [Stroke::None, Stroke::None], "{preset:?} {state:?}");
         }
-        let unchecked = theme.checkbox.indicator(WidgetState::NONE).stroke;
+        let unchecked = theme.radio.indicator(WidgetState::NONE).stroke;
         assert_eq!(width(&unchecked), Some(1.0), "{preset:?}");
         assert_eq!(theme.layout.border_width, 1.0, "{preset:?}");
         let sidebar = theme.sidebar.container(WidgetState::NONE).stroke;
@@ -713,6 +713,59 @@ fn a_checked_indicator_keeps_its_fill_under_the_pointer() {
         monterey.checkbox.indicator(WidgetState::HOVER),
         monterey.checkbox.indicator(WidgetState::NONE)
     );
+}
+
+/// The unchecked box of macOS 15: in light its line is darker at the top than
+/// on the other sides, in every state (fits-accents.md, L192), in dark its
+/// fill a white that grows denser downwards (L191). One colour for either
+/// drew the top edge as light as the sides, and the dark box flat.
+#[test]
+fn monterey_s_unchecked_box_is_shaded() {
+    let light = Theme::preset(Preset::MacosMonterey).resolve(&ThemeContext::light());
+    for (state, top, side) in [
+        (WidgetState::NONE, 0xbcbc_bcff, 0xd1d1_d1ff),
+        (WidgetState::HOVER, 0xbcbc_bcff, 0xd1d1_d1ff),
+        (WidgetState::PRESSED, 0xb3b3_b3ff, 0xc7c7_c7ff),
+        (WidgetState::DISABLED, 0xbbbb_bb80, 0xd1d1_d180),
+    ] {
+        let edge = light.checkbox.indicator(state).stroke;
+        let Stroke::Complex(sides) = &edge else {
+            panic!("{state:?}: {edge:?}");
+        };
+        for (line, want) in [
+            (&sides.top, top),
+            (&sides.right, side),
+            (&sides.bottom, side),
+            (&sides.left, side),
+        ] {
+            assert_eq!(line.width, 1.0, "{state:?}");
+            assert_eq!(solid(&line.paint), Some(srgb8(want)), "{state:?}");
+        }
+        let circle = stroke_color(&light.radio.indicator(state).stroke);
+        let want = if state == WidgetState::PRESSED {
+            0xc5c5_c5f8
+        } else {
+            side
+        };
+        assert_eq!(circle, Some(srgb8(want)), "{state:?}");
+    }
+    let dark = Theme::preset(Preset::MacosMonterey).resolve(&ThemeContext::dark());
+    for state in [WidgetState::NONE, WidgetState::HOVER] {
+        for fill in [
+            dark.checkbox.indicator(state).fill,
+            dark.radio.indicator(state).fill,
+        ] {
+            let Paint::Complex(complex) = &fill else {
+                panic!("{state:?}: {fill:?}");
+            };
+            let [PaintLayer::LinearGradient { stops, .. }] = &*complex.layers else {
+                panic!("{state:?}: {fill:?}");
+            };
+            let stops: Vec<_> = stops.iter().map(|s| (s.offset, s.color)).collect();
+            let want = [(0.0, srgb8(0xffff_ff21)), (1.0, srgb8(0xffff_ff49))];
+            assert_eq!(stops, want, "{state:?}");
+        }
+    }
 }
 
 /// The radio button takes the check box's measured fills: hovered as at
@@ -2287,7 +2340,7 @@ fn a_palette_recolours_what_it_states_and_nothing_else() {
                 Some(t.input.text(none).color),
                 Some(t.input.placeholder(none).color),
                 solid(&t.checkbox.indicator(none).fill),
-                stroke_color(&t.checkbox.indicator(none).stroke),
+                stroke_color(&t.radio.indicator(none).stroke),
                 solid(&t.switch.track(none).fill),
                 solid(&t.switch.track(WidgetState::DISABLED).fill),
                 solid(&t.switch.thumb(none).fill),

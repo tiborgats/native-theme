@@ -42413,6 +42413,132 @@ at = "menu.item(HOVER).fill"
 value = "#177be4bf"
 source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.1"
 
+[[entry]]
+row = "limits L192"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "checkbox.indicator(NONE).stroke.top.paint"
+value = "#bcbcbc"
+source = "fits-accents.md, 4, L192"
+
+[[entry]]
+row = "limits L192"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "checkbox.indicator(NONE).stroke.left.paint"
+value = "#d1d1d1"
+source = "fits-accents.md, 4, L192"
+
+[[entry]]
+row = "limits L192"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "checkbox.indicator(NONE).stroke.right.paint"
+value = "#d1d1d1"
+source = "fits-accents.md, 4, L192"
+
+[[entry]]
+row = "limits L192"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "checkbox.indicator(NONE).stroke.bottom.paint"
+value = "#d1d1d1"
+source = "fits-accents.md, 4, L192"
+
+[[entry]]
+row = "limits L192"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "checkbox.indicator(PRESSED).stroke.top.paint"
+value = "#b3b3b3"
+source = "fits-accents.md, 4, L192"
+
+[[entry]]
+row = "limits L192"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "checkbox.indicator(PRESSED).stroke.left.paint"
+value = "#c7c7c7"
+source = "fits-accents.md, 4, L192"
+
+[[entry]]
+row = "limits L192"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "checkbox.indicator(PRESSED).stroke.right.paint"
+value = "#c7c7c7"
+source = "fits-accents.md, 4, L192"
+
+[[entry]]
+row = "limits L192"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "checkbox.indicator(PRESSED).stroke.bottom.paint"
+value = "#c7c7c7"
+source = "fits-accents.md, 4, L192"
+
+[[entry]]
+row = "limits L192"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "checkbox.indicator(DISABLED).stroke.top.paint"
+value = "#bbbbbb80"
+source = "fits-accents.md, 4, L192"
+
+[[entry]]
+row = "limits L192"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "checkbox.indicator(DISABLED).stroke.left.paint"
+value = "#d1d1d180"
+source = "fits-accents.md, 4, L192"
+
+[[entry]]
+row = "limits L192"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "checkbox.indicator(DISABLED).stroke.right.paint"
+value = "#d1d1d180"
+source = "fits-accents.md, 4, L192"
+
+[[entry]]
+row = "limits L192"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "checkbox.indicator(DISABLED).stroke.bottom.paint"
+value = "#d1d1d180"
+source = "fits-accents.md, 4, L192"
+
+[[entry]]
+row = "limits L191"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "checkbox.indicator(NONE).fill"
+value = [{ kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#ffffff21" }, { offset = 1.0, color = "#ffffff49" }] }]
+source = "fits-accents.md, 4, L191"
+
+[[entry]]
+row = "limits L191"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "radio.indicator(NONE).fill"
+value = [{ kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#ffffff21" }, { offset = 1.0, color = "#ffffff49" }] }]
+source = "fits-accents.md, 4, L191"
+
 # native-theme 0.8.4, unit A1: the icon of a row of a combo box's open list (K1282, K993)
 
 [[entry]]
