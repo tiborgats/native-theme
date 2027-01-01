@@ -1429,9 +1429,10 @@ let controls: Column<'_, Message> = column![
   handle in iced's own colour where the theme states none, the groove and the
   handle as wide as the theme states them in each of these states (a bar
   that widens under the pointer grows from the area's edge, by the part's
-  `transition`, and moves no content), the handle in the middle of the groove
-  or, in a floating bar as wide off the bar as under the pointer
-  (windows-11's), as far from the area's edge as it is there, a floating
+  `transition`, and moves no content), the handle as far from the area's edge
+  as `scrollbar.thumb`'s margin on that side says in each of them (the right
+  one, the left one from right to left, the bottom one of a flat bar), in the
+  middle of the groove where the theme states none, a floating
   groove going to its state's look by its `transition`, beside the
   content or, under
   `scrollbar.overlay_mode`, over it while the pointer is there, or, where

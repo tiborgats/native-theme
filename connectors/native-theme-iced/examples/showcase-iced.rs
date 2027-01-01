@@ -6442,7 +6442,8 @@ fn list_frame_room(r: &native_theme::ResolvedTheme) -> f32 {
 /// connector's `widgets::scroll` places them: the groove in the room the
 /// scroll area keeps beside the rows' view, the handle as long as the view's
 /// share of the rows, at least `scrollbar.min_thumb_length`, and
-/// [`bar_widths`] wide, centred in the groove inside its line. `None` where
+/// [`bar_widths`] wide, `scrollbar.thumb`'s margin from the view's edge, or
+/// centred in the groove inside its line where that is unstated. `None` where
 /// the bar floats (`scrollbar.overlay_mode`): it is then drawn under the
 /// pointer alone, as egui and gpui draw theirs.
 fn list_bar_parts(
@@ -6473,8 +6474,18 @@ fn list_bar_parts(
     let long = (groove.height * view.height / rows.height)
         .max(r.scrollbar.min_thumb_length)
         .min(groove.height);
+    let part = r
+        .scrollbar
+        .thumb(StyleQuery::new(WidgetState::NONE).orientation(Orientation::Vertical));
+    let over = match r.context.direction {
+        Direction::Rtl if part.stated.contains(PartStated::MARGIN_LEFT) => part.margin.left,
+        Direction::Ltr if part.stated.contains(PartStated::MARGIN_RIGHT) => {
+            width - part.margin.right - thumb
+        }
+        _ => before + (width - before - after - thumb) / 2.0,
+    };
     let handle = iced::Rectangle {
-        x: groove.x + before + (width - before - after - thumb) / 2.0,
+        x: groove.x + over,
         width: thumb,
         height: long,
         ..groove

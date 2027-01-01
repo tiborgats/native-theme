@@ -5,31 +5,78 @@ use native_theme::{Corners, PartPatch, ScrollbarRule, Timing, Transition};
 
 use super::*;
 
-/// windows-11's bar is 12 wide off and under the pointer, its handle 2 and
-/// 6, both 3 from the area's edge (windows-rows.md W-55), at the right, the
-/// bottom and, from right to left, the left one. Centred in both, the handle
-/// is 5 from it off the bar.
+/// The handle stands as far from the area's edge as `scrollbar.thumb`'s
+/// margin says, off the bar and held, at the right, the bottom and, from
+/// right to left, the left one: windows-11's 2 and 6 wide, both 3 from it
+/// (windows-rows.md W-55), adwaita's 3 and 8 wide, 4 and 8 from it
+/// (GN-84.19), macos-monterey's 7 and 11 wide, both 2 from it (MAC-CTL-10.1).
+/// In the middle of its bar, windows-11's is 5 from it off the bar,
+/// macos-monterey's 4.5 and 2.5.
 #[test]
-fn a_handle_keeps_its_distance_from_the_edge_in_a_bar_as_wide() -> TestResult {
-    let r = native_theme::Theme::preset(Preset::Windows11).resolve(&ThemeContext::light());
-    let mut ours = scroll::<(), iced::Renderer>(&r, WidgetState::NONE, Scroll::Both, Space::new())?;
-    assert!(ours.look.overlay);
-    assert_eq!(ours.look.at_rest(), [[12.0, 2.0]; 2]);
+fn a_handle_stands_its_margin_from_the_edge() -> TestResult {
     let area = Rectangle::new(Point::ORIGIN, Size::new(200.0, 200.0));
     let content = Size::new(1000.0, 1000.0);
-    for (rtl, thick) in [(false, 2.0), (false, 6.0), (true, 2.0), (true, 6.0)] {
-        ours.look.rtl = rtl;
-        let bars = ours.bars(area, area, content, Vector::ZERO, [[12.0, thick]; 2]);
-        let vertical = bars.vertical.ok_or("no vertical bar")?.handle;
-        let horizontal = bars.horizontal.ok_or("no horizontal bar")?.handle;
-        let from_edge = if rtl {
-            vertical.x
-        } else {
-            200.0 - vertical.x - vertical.width
-        };
-        assert_eq!((from_edge, vertical.width), (3.0, thick), "{rtl}");
-        let from_edge = 200.0 - horizontal.y - horizontal.height;
-        assert_eq!((from_edge, horizontal.height), (3.0, thick), "{rtl}");
+    for (preset, want) in [
+        (Preset::Windows11, [[3.0, 2.0], [3.0, 6.0]]),
+        (Preset::Adwaita, [[4.0, 3.0], [8.0, 8.0]]),
+        (Preset::MacosMonterey, [[2.0, 7.0], [2.0, 11.0]]),
+    ] {
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            let context = ThemeContext::light().with_direction(direction);
+            let r = native_theme::Theme::preset(preset).resolve(&context);
+            let ours =
+                scroll::<(), iced::Renderer>(&r, WidgetState::NONE, Scroll::Both, Space::new())?;
+            assert!(ours.look.overlay, "{preset:?}");
+            for (pointer, want) in [0, 3].into_iter().zip(want) {
+                let [vertical, horizontal] = &*ours.look.bars;
+                let widths = [vertical, horizontal]
+                    .map(|bar| bar.widths(pointer).map(|w| w.map(|w| w.across)));
+                let [Some(vertical), Some(horizontal)] = widths else {
+                    return Err("no such pointer".into());
+                };
+                let widths = [vertical, horizontal];
+                let bars = ours.bars(area, area, content, Vector::ZERO, widths);
+                let vertical = bars.vertical.ok_or("no vertical bar")?.handle;
+                let horizontal = bars.horizontal.ok_or("no horizontal bar")?.handle;
+                let what = format!("{preset:?} {direction:?} {pointer}");
+                let from_edge = match direction {
+                    Direction::Rtl => vertical.x,
+                    _ => 200.0 - vertical.x - vertical.width,
+                };
+                assert_eq!([from_edge, vertical.width], want, "{what}");
+                let from_edge = 200.0 - horizontal.y - horizontal.height;
+                assert_eq!([from_edge, horizontal.height], want, "{what}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// In a bar beside the content too the margin is the one on the side at the
+/// area's edge, counted from the groove's side whatever its line takes: the
+/// right one, the left one from right to left, the bottom one. kde-breeze,
+/// which states none, has its handle, 8 wide in 21, in the middle of the 20
+/// its line leaves.
+#[test]
+fn a_margin_is_the_one_at_the_areas_edge() -> TestResult {
+    use native_theme::Edges;
+    let themed = |direction, margin| {
+        let thumb = PartPatch::new().margin(margin);
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .with_patch(ThemePatch::new().scrollbar(ScrollbarRule::new().thumb(thumb)))
+            .resolve(&ThemeContext::light().with_direction(direction));
+        scroll_look(&r, WidgetState::NONE)
+    };
+    let centred = scroll_look(&kde(), WidgetState::NONE)?.bars[0].at_rest();
+    assert_eq!(centred, [21.0, 8.0, 6.0]);
+    for (direction, margin) in [
+        (Direction::Ltr, Edges::new(0.0, 2.0, 3.0, 1.0)),
+        (Direction::Rtl, Edges::new(0.0, 1.0, 3.0, 2.0)),
+    ] {
+        let look = themed(direction, margin)?;
+        let [vertical, horizontal] = look.at_rest();
+        assert_eq!(vertical, [21.0, 8.0, 2.0], "{direction:?}");
+        assert_eq!(horizontal, [21.0, 8.0, 3.0], "{direction:?}");
     }
     Ok(())
 }

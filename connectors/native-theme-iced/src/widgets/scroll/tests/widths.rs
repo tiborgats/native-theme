@@ -95,9 +95,11 @@ fn a_bar_is_as_wide_as_stated_under_the_pointer() -> TestResult {
     Ok(())
 }
 
-/// Each width is gone to by the part's transition: half-way through it the
-/// groove reaches 17.5 into the area. Without it the bar is 24 wide in the
-/// first frame.
+/// Each width is gone to by the part's transition, and the handle's margin
+/// by the handle's: half-way through it the
+/// groove reaches 17.5 into the area and the handle, 5.5 wide, stands 6 from
+/// its edge, 4 off the bar and 8 on it. Without it the bar is 24 wide in the
+/// first frame, and the handle ends 8 from the edge.
 #[test]
 fn a_bar_widens_over_the_stated_transition() -> TestResult {
     let mut s = followed(&theme(Some(Transition {
@@ -112,6 +114,8 @@ fn a_bar_widens_over_the_stated_transition() -> TestResult {
     let _ = s.at(200, on);
     assert!(same(Some(s.px((184, 150))), Some(GROOVE)));
     assert!(same(Some(s.px((181, 150))), Some([255; 3])));
+    assert!(same(Some(s.px((193, 20))), Some(HANDLE)));
+    assert!(same(Some(s.px((194, 20))), Some(GROOVE)));
     assert_eq!(drawn(s.at(300, on)), widened());
     assert!(!s.redraw, "nothing to draw further");
     Ok(())
@@ -146,7 +150,7 @@ fn a_wide_bar_leaves_the_other_as_it_is() -> TestResult {
     let mut ours =
         scroll::<(), iced::Renderer>(&theme(None), WidgetState::NONE, Scroll::Both, Space::new())?;
     let area = Rectangle::new(Point::ORIGIN, Size::new(200.0, 200.0));
-    let wide = [[24.0, 8.0], [11.0, 3.0]];
+    let wide = [[24.0, 8.0, 8.0], [11.0, 3.0, 4.0]];
     for (rtl, left, start, corner) in [(false, 176.0, 0.0, 189.0), (true, 0.0, 11.0, 0.0)] {
         ours.look.rtl = rtl;
         let bars = ours.bars(area, area, Size::new(1000.0, 1000.0), Vector::ZERO, wide);

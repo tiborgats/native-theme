@@ -258,35 +258,28 @@ pub(crate) struct BarLook {
     pub(crate) painted: Option<f32>,
     /// The handle's thickness by [`POINTER`]'s index.
     pub(crate) handles: [Width; 4],
-    /// How far the line of the groove at rest reaches into it at each end
-    /// across the bar: left and right of a vertical bar, top and bottom of a
-    /// horizontal one. None where the groove is painted narrower than it is:
-    /// the handle keeps its place in the groove's own width.
-    pub(crate) inside: [f32; 2],
+    /// How far the handle stands from the groove's side at the area's edge
+    /// ([`handle_margin`]) by [`POINTER`]'s index, gone to by the handle's
+    /// motion.
+    pub(crate) margins: [Width; 4],
 }
 
 impl BarLook {
-    /// The groove's thickness and the handle's with the pointer off the bar.
-    pub(crate) fn at_rest(&self) -> [f32; 2] {
-        let ([groove, ..], [handle, ..]) = (&self.grooves, &self.handles);
-        [groove.across, handle.across]
+    /// The groove's thickness, the handle's and its distance from the area's
+    /// edge with the pointer off the bar.
+    pub(crate) fn at_rest(&self) -> [f32; 3] {
+        let ([groove, ..], [handle, ..], [margin, ..]) =
+            (&self.grooves, &self.handles, &self.margins);
+        [groove.across, handle.across, margin.across]
     }
 
-    /// The groove's thickness and the handle's with the pointer's index into
-    /// [`POINTER`].
-    fn widths(&self, pointer: usize) -> Option<[Width; 2]> {
-        Some([*self.grooves.get(pointer)?, *self.handles.get(pointer)?])
-    }
-
-    /// The handle's thickness with the pointer on it, where the groove is as
-    /// thick then as off the bar: the handle of such a bar laid over the
-    /// content grows away from the area's edge, as far from it off the bar
-    /// as in the groove's middle (windows-11's 2 and 6 in 12, both 3 from
-    /// the edge: windows-rows.md W-55). `None` where the groove widens with
-    /// its handle (GNOME's), which is in the middle of it in both.
-    fn widened(&self) -> Option<f32> {
-        let ([off, _, on, _], [_, _, handle, _]) = (&self.grooves, &self.handles);
-        (off.across == on.across).then_some(handle.across)
+    /// [`Self::at_rest`]'s three with the pointer's index into [`POINTER`].
+    fn widths(&self, pointer: usize) -> Option<[Width; 3]> {
+        Some([
+            *self.grooves.get(pointer)?,
+            *self.handles.get(pointer)?,
+            *self.margins.get(pointer)?,
+        ])
     }
 
     /// Where the groove at `groove` of a bar, `vertical` or not, is painted.
@@ -335,7 +328,7 @@ pub(crate) struct ScrollLook {
 
 impl ScrollLook {
     /// [`BarLook::at_rest`] of each bar, the vertical one's first.
-    fn at_rest(&self) -> [[f32; 2]; 2] {
+    fn at_rest(&self) -> [[f32; 3]; 2] {
         let [vertical, horizontal] = &*self.bars;
         [vertical.at_rest(), horizontal.at_rest()]
     }
@@ -372,7 +365,7 @@ impl ScrollLook {
 
 /// The fill of iced's own scroller at rest, which
 /// [`crate::styles::scrollable`] too draws a handle in where the theme
-/// states none (the macos presets' off the handle).
+/// states none.
 fn iced_scroller(theme: &Theme) -> Option<Color> {
     match iced_rail(theme).scroller.background {
         Background::Color(color) => Some(color),
@@ -402,8 +395,24 @@ fn rail_look(part: PartStyle, radius: f32, home: &'static str) -> Mapped<Look> {
     }
 }
 
-/// [`BarLook::inside`] of the groove `track` of a bar, vertical or not: its
-/// line lies inside its edge, whatever its alignment.
+/// The margin `thumb` states on the side at the area's edge of a bar,
+/// vertical or not, in a theme that reads `direction`: the right one of a
+/// vertical bar, the left one from right to left, the bottom one of a
+/// horizontal bar. `None` where it states none there.
+fn handle_margin(thumb: &PartStyle, vertical: bool, direction: Direction) -> Option<f32> {
+    let margin = &thumb.margin;
+    let (side, distance) = match (vertical, direction) {
+        (true, Direction::Rtl) => (PartStated::MARGIN_LEFT, margin.left),
+        (true, _) => (PartStated::MARGIN_RIGHT, margin.right),
+        (false, _) => (PartStated::MARGIN_BOTTOM, margin.bottom),
+    };
+    thumb.stated.contains(side).then_some(distance)
+}
+
+/// How far the line of the groove `track` of a bar, vertical or not, reaches
+/// into it at each end across the bar, left and right of a vertical bar, top
+/// and bottom of a horizontal one: it lies inside the groove's edge,
+/// whatever its alignment.
 fn line_inside(track: &PartStyle, vertical: bool) -> [f32; 2] {
     if !track.stated.contains(PartStated::STROKE) {
         return [0.0; 2];
@@ -441,7 +450,9 @@ fn line_inside(track: &PartStyle, vertical: bool) -> [f32; 2] {
 /// The groove's thickness and the handle's are their least sizes across
 /// the bar in the same states, iced's own 10 where unstated
 /// (`Scrollbar::default`), gone to by the part's transition, at once where
-/// it states its fades; the
+/// it states its fades; the handle as far from the groove's side at the
+/// area's edge as its margin there says ([`handle_margin`]), in the middle of
+/// the groove where unstated; the
 /// handle at least `scrollbar.min_thumb_length` long; the bars float where
 /// `scrollbar.overlay_mode` says; the vertical bar at the left from right
 /// to left; the wheel at an inner area's end as `layout.scroll_chaining`
@@ -525,11 +536,36 @@ fn scroll_look_with(
         let track_at_rest = track(off, off_home)?;
         let painted = (s.track_painted_width)
             .filter(|width| *width >= 0.0 && grooves.iter().any(|groove| *width < groove.across));
-        let inside = if track_at_rest.draws_line() && painted.is_none() {
+        // A handle whose margin is unstated is in the middle of what the
+        // line of the groove at rest leaves of it; in the middle of the
+        // groove where that is painted narrower than it is.
+        let [before, after] = if track_at_rest.draws_line() && painted.is_none() {
             line_inside(&s.track(q(WidgetState::NONE)), vertical)
         } else {
             [0.0; 2]
         };
+        let direction = r.context.direction;
+        let at_edge = if vertical && direction == Direction::Rtl {
+            before
+        } else {
+            after
+        };
+        let margin = |flags: WidgetState, groove: &Width, handle: &Width| {
+            let stated = handle_margin(&s.thumb(q(view | flags)), vertical, direction);
+            let room = groove.across - before - after - handle.across;
+            Width {
+                across: stated.unwrap_or(at_edge + room / 2.0),
+                ..*handle
+            }
+        };
+        let ([g_off, g_beside, g_on, g_held], [h_off, h_beside, h_on, h_held]) =
+            (&grooves, &handles);
+        let margins = [
+            margin(POINTER[0], g_off, h_off),
+            margin(POINTER[1], g_beside, h_beside),
+            margin(POINTER[2], g_on, h_on),
+            margin(POINTER[3], g_held, h_held),
+        ];
         let fades = match other.map(|look| &*look.bars) {
             Some([of, _]) if vertical => of.fades.clone(),
             Some([_, of]) => of.fades.clone(),
@@ -558,7 +594,7 @@ fn scroll_look_with(
             grooves,
             painted,
             handles,
-            inside,
+            margins,
         })
     };
     if !(s.min_thumb_length.is_finite() && s.min_thumb_length >= 0.0) {
@@ -599,9 +635,9 @@ fn scroll_look_with(
 /// and a handle are as thick as the theme states them off the bar, on the
 /// groove, on the handle and held (GNOME's floating bar widens under the
 /// pointer): a bar grows from the area's edge over the content, whose room
-/// stays what the bar at rest leaves it. The handle is in the middle of the
-/// groove; that of a floating bar as thick off the bar as on the handle
-/// (windows-11's) stays as far from the area's edge as it is there. A
+/// stays what the bar at rest leaves it. The handle stands as far from the
+/// area's edge as `scrollbar.thumb`'s margin on that side says in each of
+/// these states, in the middle of the groove where it is unstated. A
 /// floating bar's groove goes to its state's look by its transition. A press
 /// on the handle holds it where it was pressed, in a floating bar one beside
 /// it too, at any place across the bar; a press on the groove moves
@@ -868,12 +904,13 @@ struct State {
     pointer: Option<([usize; 2], bool)>,
     /// Each handle's fades, the vertical bar's first.
     fades: [Fades; 2],
-    /// Each bar's groove's and handle's thickness on their way to the
-    /// pointer's, the vertical bar's first.
-    glides: [Option<[Fade<f32>; 2]>; 2],
-    /// Those thicknesses at the last frame: what the bars are drawn in and
-    /// answer the pointer by.
-    widths: Option<[[f32; 2]; 2]>,
+    /// Each bar's groove's and handle's thickness and the handle's distance
+    /// from the area's edge on their way to the pointer's
+    /// ([`BarLook::widths`]), the vertical bar's first.
+    glides: [Option<[Fade<f32>; 3]>; 2],
+    /// Those three at the last frame: what the bars are drawn in and answer
+    /// the pointer by.
+    widths: Option<[[f32; 3]; 2]>,
     /// Each floating bar's groove's look on its way to the pointer's, and
     /// that look at the last frame, the vertical bar's first.
     tracks: [Option<(Fade<Look>, Look)>; 2],
@@ -1031,7 +1068,8 @@ where
 
     /// The bars of the area `area` whose `Scrollable` shows `view` of
     /// content of `content`'s size at `offset`, each bar's groove and handle
-    /// as thick as `widths` says ([`State::widths`]): a bar for each way the
+    /// as thick and the handle as far from the area's edge as `widths` says
+    /// ([`State::widths`]): a bar for each way the
     /// area scrolls and the content is larger than the view. A bar grows
     /// from the area's edge; its length and the square between two stay
     /// those of the bars at rest.
@@ -1041,11 +1079,13 @@ where
         view: Rectangle,
         content: Size,
         offset: Vector,
-        widths: [[f32; 2]; 2],
+        widths: [[f32; 3]; 2],
     ) -> Bars {
-        let [v_look, h_look] = &*self.look.bars;
-        let [[v_rest, _], [h_rest, _]] = self.look.at_rest();
-        let [[v_groove, v_handle], [h_groove, h_handle]] = widths;
+        let [[v_rest, ..], [h_rest, ..]] = self.look.at_rest();
+        let [
+            [v_groove, v_handle, v_margin],
+            [h_groove, h_handle, h_margin],
+        ] = widths;
         let v = self.direction.vertical() && content.height > view.height;
         let h = self.direction.horizontal() && content.width > view.width;
         let gv = if v { v_rest } else { 0.0 };
@@ -1060,14 +1100,13 @@ where
         };
         let y = |height: f32| room.y + room.height - height;
         let start = if self.look.rtl { room.x + gv } else { room.x };
-        let widened = |bar: &BarLook| bar.widened().filter(|_| self.look.overlay);
         let vertical = v.then(|| {
             self.bar(
                 Rectangle::new(
                     Point::new(x(v_groove), room.y),
                     Size::new(v_groove, room.height - gh),
                 ),
-                (v_handle, widened(v_look), v_look.inside),
+                [v_handle, v_margin],
                 (view.height, content.height, offset.y),
                 true,
             )
@@ -1078,7 +1117,7 @@ where
                     Point::new(start, y(h_groove)),
                     Size::new(room.width - gv, h_groove),
                 ),
-                (h_handle, widened(h_look), h_look.inside),
+                [h_handle, h_margin],
                 (view.width, content.width, offset.x),
                 false,
             )
@@ -1090,17 +1129,14 @@ where
         }
     }
 
-    /// The bar in `groove` with a handle `thumb` thick, kept off the
-    /// groove's line by `inside` ([`BarLook::inside`]), for a view `view`
-    /// long over content `content` long at `offset`: the handle its share
-    /// of the groove, at least the least length and at most the groove,
-    /// placed by the offset, centred across the groove's inside; where
-    /// `widened` holds a thickness ([`BarLook::widened`]), as far from the
-    /// area's edge as one that thick.
+    /// The bar in `groove` with a handle `thumb` thick, `margin` from the
+    /// groove's side at the area's edge, for a view `view` long over content
+    /// `content` long at `offset`: the handle its share of the groove, at
+    /// least the least length and at most the groove, placed by the offset.
     fn bar(
         &self,
         groove: Rectangle,
-        (thumb, widened, inside): (f32, Option<f32>, [f32; 2]),
+        [thumb, margin]: [f32; 2],
         (view, content, offset): (f32, f32, f32),
         vertical: bool,
     ) -> Bar {
@@ -1123,15 +1159,10 @@ where
         } else {
             0.0
         };
-        let [before, after] = inside;
-        let free = across - before - after;
-        let widest = widened.unwrap_or(thumb).min(free);
-        let to_edge = (widest - thumb).max(0.0) / 2.0;
-        let middle = before + (free - thumb) / 2.0;
         let over = if vertical && self.look.rtl {
-            middle - to_edge
+            margin
         } else {
-            middle + to_edge
+            across - margin - thumb
         };
         let handle = if vertical {
             Rectangle::new(
@@ -1298,7 +1329,7 @@ where
         );
         let mut room = Size::ZERO;
         if !self.look.overlay {
-            let [[v_groove, _], [h_groove, _]] = self.look.at_rest();
+            let [[v_groove, ..], [h_groove, ..]] = self.look.at_rest();
             for _ in 0..3 {
                 let (v, h) = overflow(&inner);
                 let want = Size::new(
@@ -1602,7 +1633,7 @@ where
             }
             state.widths = Some(widths);
             for ((bar, track), at) in look.bars.iter().zip(&mut state.tracks).zip(pointer.0) {
-                let (Some(asked), Some([groove, _]), true) =
+                let (Some(asked), Some([groove, ..]), true) =
                     (bar.tracks.get(at), bar.widths(at), look.overlay)
                 else {
                     *track = None;

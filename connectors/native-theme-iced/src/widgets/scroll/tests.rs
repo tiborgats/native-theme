@@ -922,7 +922,7 @@ fn the_notch_after_the_inner_end_moves_the_outer() -> TestResult {
 #[test]
 fn the_wheel_over_a_bar_scrolls_its_area() -> TestResult {
     let r = kde();
-    let [groove, _] = scroll_look(&r, WidgetState::UNFOCUSED_VIEW)?.bars[0].at_rest();
+    let [groove, ..] = scroll_look(&r, WidgetState::UNFOCUSED_VIEW)?.bars[0].at_rest();
     assert!(groove > 0.0);
     let mut window = Window::new(nested(&r)?, WINDOW)?;
     let on_bar = at(150.0 - groove / 2.0, 150.0);
@@ -974,10 +974,11 @@ fn no_chaining_keeps_only_the_wheel_along_the_area() -> TestResult {
     Ok(())
 }
 
-/// The handle keeps off the groove's line: one on the vertical groove's
-/// left side moves it 1 px right, whose corners round or not (a line that
-/// ends in a round one is drawn where the window's scale is stated), and one
-/// of no width by nothing.
+/// The handle, 8 wide in the groove's 21 and of no stated margin, keeps off
+/// the groove's line: one on the vertical groove's left side moves it half a
+/// pixel right, to 6 from the right side, whose corners round or not (a line
+/// that ends in a round one is drawn where the window's scale is stated), and
+/// one of no width by nothing.
 #[test]
 fn the_handle_keeps_off_only_a_drawn_line() -> TestResult {
     let left = |width| native_theme::StrokeSide {
@@ -988,7 +989,12 @@ fn the_handle_keeps_off_only_a_drawn_line() -> TestResult {
         width: 0.0,
         paint: Paint::None,
     };
-    for (corners, width) in [(None, 1.0), (Some(4.0), 1.0), (None, 0.0), (Some(4.0), 0.0)] {
+    for (corners, width, margin) in [
+        (None, 1.0, 6.0),
+        (Some(4.0), 1.0, 6.0),
+        (None, 0.0, 6.5),
+        (Some(4.0), 0.0, 6.5),
+    ] {
         let line = Stroke::sides(none(), none(), none(), left(width), StrokeAlign::Inside);
         let mut part = native_theme::PartPatch::new().stroke(line);
         if let Some(radius) = corners {
@@ -1000,7 +1006,7 @@ fn the_handle_keeps_off_only_a_drawn_line() -> TestResult {
             .resolve(&ThemeContext::light());
         let look = scroll_look(&r, WidgetState::UNFOCUSED_VIEW)?;
         let what = format!("corners {corners:?}, a line of {width}");
-        assert_eq!(look.bars[0].inside, [width, 0.0], "{what}");
+        assert_eq!(look.bars[0].at_rest(), [21.0, 8.0, margin], "{what}");
         for track in &look.bars[0].tracks {
             assert_eq!(track.line_width(), width, "{what}");
         }
@@ -1062,26 +1068,32 @@ fn floating_bars_show_while_the_pointer_is_over() -> TestResult {
     Ok(())
 }
 
-/// Under macos-tahoe, which states no fill for a handle off the pointer,
-/// the handle is in iced's own scroller's colour while the pointer is over
-/// the area and off its bar.
+/// A handle of no stated fill (none of the presets') is in iced's own
+/// scroller's colour while the pointer is over the area and off its bar.
 #[test]
 fn an_unstated_handle_is_iceds_own() -> TestResult {
     let mut r = native_theme::Theme::preset(Preset::MacosTahoe).resolve(&ThemeContext::light());
     assert!(r.scrollbar.overlay_mode);
     r.scrollbar.reveal = None;
-    let look = scroll_look(&r, WidgetState::NONE)?;
-    let [bar, _] = &*look.bars;
-    let [off_the_bar, ..] = &bar.thumbs;
-    assert_eq!(off_the_bar.fill(), None);
-    let content = Size::new(100.0, 1000.0);
-    let area = area(&r, WidgetState::NONE, Scroll::Vertical, content)?;
-    let mut window = Window::new(area, WINDOW)?;
+    let mut look = scroll_look(&r, WidgetState::NONE)?;
+    let unstated = Look::of(&PartStyle::default(), "scrollbar.thumb(NONE)", None)?;
+    assert_eq!(unstated.fill(), None);
+    for bar in look.bars.iter_mut() {
+        bar.thumbs = std::array::from_fn(|_| unstated.clone());
+    }
+    let [_, handle, margin] = look.bars[0].at_rest();
+    let area = scroll_with(
+        look,
+        Scroll::Vertical,
+        Space::new().width(100.0).height(1000.0),
+    )
+    .width(200.0)
+    .height(200.0);
+    let mut window = Window::new(area.into(), WINDOW)?;
     let over = at(50.0, 50.0);
     let _ = redraw(&mut window, over);
     let shot = window.shot_under(1.0, over);
-    let [groove, _] = bar.at_rest();
-    let x = (200.0 - groove / 2.0) as u32;
+    let x = (200.0 - margin - handle / 2.0) as u32;
     let own = Theme::Light.extended_palette().background.strongest.color;
     let [red, green, blue, _] = own.into_rgba8();
     assert!(same(
