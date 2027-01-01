@@ -1172,9 +1172,10 @@ jobs:
       # every write, read-back, press and exit status, and the step's result
       # says at its end whether any failed.
       # `keys` runs the cases of the keys and presses of AppKit's own list,
-      # tree, source list, menu and pop-up button into keys/ltr/<case>/, and
-      # the menu's once more right to left into keys/rtl/ (by the process's
-      # own arguments, as the reads-rtl pass; no setting is changed for it).
+      # tree, source list, menu, pop-up button, combo box and text field into
+      # keys/ltr/<case>/, and the menu's once more right to left into keys/rtl/
+      # (by the process's own arguments, as the reads-rtl pass; no setting is
+      # changed for it); each must read the layout direction its folder names.
       - name: Run the remaining cases, the keys cases, or the controls under Show borders (macOS)
         if: runner.os == 'macOS' && (matrix.pass == 'remaining' || matrix.pass == 'show-borders' || matrix.pass == 'keys')
         continue-on-error: true
@@ -1220,7 +1221,8 @@ jobs:
           # or menus) into <root>/<state>/<case>/, a second time where the
           # first fails; the probe's process must read Increase Contrast and
           # Reduce Transparency as `want_contrast` and `want_transparency`
-          # say, or the case is a failure.
+          # say, or the case is a failure; a keys case also the layout
+          # direction of its state, ltr or rtl.
           want_contrast=false
           want_transparency=false
           extra=""
@@ -1248,6 +1250,14 @@ jobs:
                 fail "$1/$2: the probe does not read $line: $(grep "^${line%% *} = " "$out/probe.toml" | sort -u | tr '\n' ' ')"
               fi
             done
+            case "$1" in
+              ltr) direction="left to right" ;;
+              rtl) direction="right to left" ;;
+              *) return ;;
+            esac
+            if ! grep -qx "application_layout_direction = \"$direction\"" "$out/probe.toml"; then
+              fail "$1/$2: the probe's process does not run $direction"
+            fi
           }
           # write_bool <key> <true or false> <read-back>
           write_bool() {
@@ -1297,7 +1307,7 @@ jobs:
             fi
             unit_tests
           elif [ "$pass" = keys ]; then
-            for case in keys-list keys-tree keys-source-list keys-menu keys-popup; do run_case ltr "$case"; done
+            for case in keys-list keys-tree keys-source-list keys-menu keys-popup keys-fields; do run_case ltr "$case"; done
             extra="-AppleLanguages (he) -AppleTextDirection YES -NSForceRightToLeftWritingDirection YES"
             say "rtl: the probe's arguments: $extra"
             run_case rtl keys-menu

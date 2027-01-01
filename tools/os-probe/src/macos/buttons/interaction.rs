@@ -740,6 +740,12 @@ fn list_table(pass: &Pass<'_>, ui: &Ui, table: &NSTableView) -> Table {
 
 /// Pump the run loop for `span` in 5 ms steps.
 fn pump_for(app: &NSApplication, span: Duration) {
+    pump_with(app, span, |_| {});
+}
+
+/// Pump the run loop for `span` in 5 ms steps, `note` given each event the
+/// application takes out of its queue before it is sent.
+fn pump_with(app: &NSApplication, span: Duration, mut note: impl FnMut(&NSEvent)) {
     let start = Instant::now();
     let mode = ffi::default_run_loop_mode();
     while start.elapsed() < span {
@@ -750,6 +756,7 @@ fn pump_for(app: &NSApplication, span: Duration) {
             mode,
             true,
         ) {
+            note(&event);
             app.sendEvent(&event);
         }
         app.updateWindows();

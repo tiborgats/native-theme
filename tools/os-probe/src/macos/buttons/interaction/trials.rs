@@ -704,7 +704,7 @@ fn disabled_list(pass: &Pass<'_>, window: &NSWindow, table: &NSTableView) -> Tab
 /// that held the word and the shortest that started a new one.
 const TYPE_PAUSES_MS: [u32; 11] = [200, 400, 600, 800, 1000, 1250, 1500, 2000, 2500, 3000, 4000];
 const TYPE_ROUNDS: u32 = 2;
-const TYPE_BISECTIONS: u32 = 6;
+pub(super) const TYPE_BISECTIONS: u32 = 6;
 
 /// The rest before each trial, longer than every pause tried, and the time
 /// a typed letter is given before the selection is read.
@@ -713,7 +713,7 @@ const TYPE_READ: Duration = Duration::from_millis(150);
 
 /// What the "e" did, by the row it left selected.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Typed {
+pub(super) enum Typed {
     /// beta: "e" joined "b".
     Held,
     /// echo: "e" started a new word.
@@ -748,13 +748,13 @@ fn b_arrived(row: isize) -> bool {
 /// The longest measured pause that held the word and the shortest that
 /// started a new one, in milliseconds, of the trials so far.
 #[derive(Default)]
-struct Bounds {
-    held: Option<f64>,
-    new_word: Option<f64>,
+pub(super) struct Bounds {
+    pub(super) held: Option<f64>,
+    pub(super) new_word: Option<f64>,
 }
 
 impl Bounds {
-    fn note(&mut self, outcome: Option<(Typed, f64)>) {
+    pub(super) fn note(&mut self, outcome: Option<(Typed, f64)>) {
         match outcome {
             Some((Typed::Held, ms)) => self.held = Some(self.held.map_or(ms, |h| h.max(ms))),
             Some((Typed::NewWord, ms)) => {
@@ -766,7 +766,7 @@ impl Bounds {
 
     /// The pause halfway between the two, where both are known and do not
     /// cross.
-    fn middle_ms(&self) -> Option<u32> {
+    pub(super) fn middle_ms(&self) -> Option<u32> {
         let (held, new_word) = (self.held?, self.new_word?);
         if held >= new_word {
             return None;

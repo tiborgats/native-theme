@@ -4,7 +4,7 @@
 //! `disabled`, `sizes`, `overlay-handle`, `sidebar-divider`) are
 //! [`controls::remaining`], the posted trials (`tooltip`, `cmd-click`,
 //! `type-select`, `drag-axes`) [`interaction::trials`], the keys and presses
-//! of a list, a tree, a menu and a pop-up button (`keys-…`)
+//! of a list, a tree, a menu, a pop-up button and text fields (`keys-…`)
 //! [`interaction::keys`]; this module starts them and holds the reads both
 //! share.
 
