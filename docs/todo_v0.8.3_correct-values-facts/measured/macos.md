@@ -74,7 +74,7 @@ The rows E1 to E22 of [macos.md](../macos.md), section *Measured in December 202
 |---|---|---|---|
 | A1. §1 row macOS 34 (RM1; b1571) | ANSWERED | Pressed, not checked, 15: fill #d2d2d2 / #4e4e4e, icon #3c3c3c / #e5e5e5; 26: fill #e6e6e6 / #484848 (MAC-34.1, which gives no icon value for 26) | The row gets the verdict UNSTATED with these values. The fills are what the presets state |
 | A2. §1 row macOS 48, on 15 | ANSWERED | Alert 9.25, sheet 9.75, popover 9.25, window 9.75 to 10 (F2D-4, MAC-18.3, 18.4, 43.2) | M keeps 10 for all three. Its menu is 5.0 to 5.5. T: see R1 |
-| A3. §2.2 `marks.mixed` | ANSWERED | 15: 8.5 x 2; 26: 6 x 2, round ends; centred; white, #dce8fa in 15 D (MAC-10, MAC-RDS-3.1, 3.2) | Value named; `Lines` with `round_ends` says it |
+| A3. §2.2 `marks.mixed` | ANSWERED | 15: 8.5 x 2; 26: 6 x 2, round ends; centred; white, #dce8fa in 15 D (MAC-10, MAC-RDS-3.1, 3.2) | Value named; `Lines` with `round` says it |
 | A4. §2.2 `menu.submenu_arrow`, `check_column`, `submenu_offset`, `section_label` | ANSWERED | Chevron 6 x 9 in the label's colour (MENUS-4.4). A check column adds 8 (15) / 6 (26) (4.2). The submenu overlaps by 5, first items level (4.5). A heading exists (MAC-23.1) | Values named; L71 and b2600 get the overlap 5 |
 | A5. FM 29 and b877: the window's fill, another wallpaper | ANSWERED | A yellow desktop picture tints 15 by up to 16 (L) and 26 (D) levels, 26 D by 25 to 26, 26 L not at all; RT off (MAC-41.1). RT on: content #f6f6f6 / #282828 on 15 (MAC-25.1) | The tint is the desktop's and is not stated. C2 still chooses between the reported #ececec and the drawn #f6f6f6 |
 | A6. §2.2 `spinner.room`, period | ANSWERED | No room beyond the 32 px frame (MAC-33.5); period 800 ms (MAC-33.4) | `room` unstated; `period_ms` 800 |
