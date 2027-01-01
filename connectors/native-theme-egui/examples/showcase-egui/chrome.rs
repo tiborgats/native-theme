@@ -878,7 +878,16 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui, shrink: f32) {
     let gap_unstated = toolbar_gap_unstated(ui);
     let toolbar_row = |ui: &mut egui::Ui, bar: demo::Applied, registry: &mut Registry| {
         fit_row(ui, shrink);
-        ui.horizontal(|ui| {
+        // egui centres each widget in the row as high as it is when the widget is laid, so a
+        // label before a taller icon button would stand above its middle: the row starts at the
+        // tallest button's height of the last pass
+        let tallest_key = egui::Id::unique(("chrome state", "chrome.toolbar tallest"));
+        let kept = ui.ctx().data(|d| d.get_temp::<f32>(tallest_key));
+        let bar_height = ui.spacing().interact_size.y;
+        let laid = bar_height.max(kept.unwrap_or_default());
+        ui.spacing_mut().interact_size.y = laid;
+        let mut tallest = 0.0_f32;
+        let row = ui.horizontal(|ui| {
             // `TOOLBAR_GAP` where the theme states neither gap, at the chrome's toolbar alone:
             // the Basic page's icon row keeps the scope's own, as gpui's has no constant.
             if gap_unstated {
@@ -945,6 +954,7 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui, shrink: f32) {
                     })
                 };
                 demo::remember_state(ui, key, was, &response);
+                tallest = tallest.max(demo::tool_box_height(response.rect, r, pushed));
                 if pushed {
                     registry.pushed_tool_last(RoleVariant::Normal);
                 } else {
@@ -971,8 +981,15 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui, shrink: f32) {
                 x: ui.available_width(),
                 ..egui::Vec2::ZERO
             });
-        })
-        .response
+        });
+        if kept != Some(tallest) {
+            ui.ctx().data_mut(|d| d.insert_temp(tallest_key, tallest));
+        }
+        if bar_height.max(tallest) != laid {
+            ui.ctx()
+                .request_discard("the toolbar's buttons are centred in the tallest one's row");
+        }
+        row.response
     };
     let row = demo::scoped_container(
         registry,

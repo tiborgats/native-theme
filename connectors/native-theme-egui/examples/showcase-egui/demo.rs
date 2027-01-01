@@ -2536,6 +2536,37 @@ pub(crate) fn tool_least_size<'a>(
     }
 }
 
+/// The height a tool button of `rect`, its frame, takes in its bar's row: the frame and the
+/// margin above and below it, in the whole points the widgets crate lays it in
+/// (`native_theme_egui_widgets::button::in_tool_margin`): `toolbar.button(NONE).margin` of the
+/// installed 0.8.0 theme `r`, or `button.body(NONE).margin` for one drawn as a push button
+/// (`pushed`, [`text_tool_pushed`]), none on a side the theme states none on.
+pub(crate) fn tool_box_height(
+    rect: egui::Rect,
+    r: Option<&native_theme::ResolvedTheme>,
+    pushed: bool,
+) -> f32 {
+    use native_theme::{PartStated, WidgetState as S};
+    let margin = r.map(|r| {
+        let part = if pushed {
+            r.button.body(S::NONE)
+        } else {
+            r.toolbar.button(S::NONE)
+        };
+        let side = |bit, v: f32| part.stated.contains(bit).then_some(v.max(0.0));
+        let sides = [
+            side(PartStated::MARGIN_TOP, part.margin.top),
+            None,
+            side(PartStated::MARGIN_BOTTOM, part.margin.bottom),
+            None,
+        ];
+        native_theme_egui::convert::to_margin(egui::Margin::ZERO, sides)
+            .sum()
+            .y
+    });
+    rect.height() + margin.unwrap_or_default()
+}
+
 /// `image`, a tool button's icon fitted in `size` square ([`role_image`]), in that square: the
 /// image in its own shape in the middle of it, as `chrome::place_icon` places the icon. egui lays
 /// an image in the size it fits to, which is no square for an icon that is not, an SF Symbol's
