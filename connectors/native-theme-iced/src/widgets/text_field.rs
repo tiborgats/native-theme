@@ -1212,7 +1212,7 @@ where
             state.changed = blink.key(state.changed, typed, self.typing, key, now);
             shell.request_redraw();
             matches!(key, keyboard::Event::KeyPressed { .. })
-                && !Typed::restarts_at_press(self.typing)
+                && !Typed::restarts_at_change(self.typing)
         } else {
             false
         };
