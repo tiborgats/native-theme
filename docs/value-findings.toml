@@ -30324,7 +30324,7 @@ value = 3.5
 source = "macos.md 1, 2; backlog 2418 (the fit of the measured box, as circles)"
 
 [[entry]]
-row = "macOS 1"
+row = "macOS 2"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -30333,7 +30333,7 @@ value = 5.5
 source = "macos.md 1, 2; backlog 2418 (the fit of the measured box, as circles)"
 
 [[entry]]
-row = "macOS 1"
+row = "macOS 2"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -30360,7 +30360,7 @@ value = 16.0
 source = "macos.md 3, 4: an NSButton's least width with an empty title"
 
 [[entry]]
-row = "macOS 3"
+row = "macOS 4"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -30369,7 +30369,7 @@ value = 34.0
 source = "macos.md 3, 4: an NSButton's least width with an empty title"
 
 [[entry]]
-row = "macOS 3"
+row = "macOS 4"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -30540,7 +30540,7 @@ value = 16.0
 source = "measured/macos-rows.md MAC-RDS-1.8"
 
 [[entry]]
-row = "macOS R3"
+row = "backlog 1005"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -30549,7 +30549,7 @@ value = "#ff3b30"
 source = "measured/macos.md R3; measured/macos-rows.md MAC-27.1 (the alert's destructive button)"
 
 [[entry]]
-row = "macOS R3"
+row = "backlog 1005"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -30558,7 +30558,7 @@ value = "#f01e14"
 source = "measured/macos.md R3; measured/macos-rows.md MAC-27.1 (the alert's destructive button)"
 
 [[entry]]
-row = "macOS R3"
+row = "backlog 1005"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -30567,7 +30567,7 @@ value = "#ff383c"
 source = "measured/macos.md R3; measured/macos-rows.md MAC-27.1 (the alert's destructive button)"
 
 [[entry]]
-row = "macOS R3"
+row = "backlog 1005"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -30576,7 +30576,7 @@ value = "#f01e14"
 source = "measured/macos.md R3; measured/macos-rows.md MAC-27.1 (the alert's destructive button)"
 
 [[entry]]
-row = "macOS R3"
+row = "backlog 1005"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -30585,7 +30585,7 @@ value = "#f5c3c4"
 source = "measured/macos-rows.md MAC-27.1, over the opaque panel (Reduce Transparency on)"
 
 [[entry]]
-row = "macOS R3"
+row = "backlog 1005"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -30684,7 +30684,7 @@ value = "#ffffff20"
 source = "measured/macos.md A26; measured/macos-rows.md MAC-CTL-3.1, 3.2"
 
 [[entry]]
-row = "macOS 12"
+row = "macOS E4"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -30693,7 +30693,7 @@ value = "#0000000a"
 source = "measured/macos.md A26; measured/macos-rows.md MAC-CTL-3.1, 3.2"
 
 [[entry]]
-row = "macOS 12"
+row = "macOS E4"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -30792,7 +30792,7 @@ value = "#ffffff06"
 source = "measured/macos.md R13; macos.md E5; measured/macos-rows.md MAC-CTL-4.1, 4.3"
 
 [[entry]]
-row = "macOS 13"
+row = "macOS E5"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -30801,7 +30801,7 @@ value = "#ffffff80"
 source = "measured/macos.md R13; macos.md E5; measured/macos-rows.md MAC-CTL-4.1, 4.3"
 
 [[entry]]
-row = "macOS 13"
+row = "macOS E5"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -30828,7 +30828,7 @@ value = 1.0
 source = "macos.md 36, 37: from the 1 pt line's inner edge"
 
 [[entry]]
-row = "macOS 36"
+row = "macOS 63"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -30837,7 +30837,7 @@ value = 4.0
 source = "macos.md 36, 37: from the 1 pt line's inner edge"
 
 [[entry]]
-row = "macOS 36"
+row = "macOS 63"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -31080,7 +31080,7 @@ value = "outside"
 source = "macos.md 105: one pixel outside the frame"
 
 [[entry]]
-row = "macOS A24"
+row = "backlog 812"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -31089,7 +31089,7 @@ value = 5.0
 source = "measured/macos-rows.md TEXT-1.1; backlog 812"
 
 [[entry]]
-row = "macOS A24"
+row = "backlog 812"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -31098,7 +31098,7 @@ value = 5.0
 source = "measured/macos-rows.md TEXT-1.1; backlog 812"
 
 [[entry]]
-row = "macOS A24"
+row = "backlog 812"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -31107,7 +31107,7 @@ value = 5.0
 source = "measured/macos-rows.md TEXT-1.1; backlog 812"
 
 [[entry]]
-row = "macOS A24"
+row = "backlog 812"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -31116,7 +31116,7 @@ value = 5.0
 source = "measured/macos-rows.md TEXT-1.1; backlog 812"
 
 [[entry]]
-row = "macOS A24"
+row = "backlog 812"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -31125,7 +31125,7 @@ value = 0.0
 source = "measured/macos-rows.md TEXT-1.1; backlog 812"
 
 [[entry]]
-row = "macOS A24"
+row = "backlog 812"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -31134,7 +31134,7 @@ value = 0.0
 source = "measured/macos-rows.md TEXT-1.1; backlog 812"
 
 [[entry]]
-row = "macOS A24"
+row = "backlog 812"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -31143,7 +31143,7 @@ value = 0.0
 source = "measured/macos-rows.md TEXT-1.1; backlog 812"
 
 [[entry]]
-row = "macOS A24"
+row = "backlog 812"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -31152,7 +31152,7 @@ value = 0.0
 source = "measured/macos-rows.md TEXT-1.1; backlog 812"
 
 [[entry]]
-row = "macOS A24"
+row = "backlog 812"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -31161,7 +31161,7 @@ value = "#ffffff"
 source = "measured/macos-rows.md TEXT-1.3"
 
 [[entry]]
-row = "macOS A24"
+row = "backlog 812"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -31170,7 +31170,7 @@ value = "#1e1e1e"
 source = "measured/macos-rows.md TEXT-1.3"
 
 [[entry]]
-row = "macOS A24"
+row = "backlog 812"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -31179,7 +31179,7 @@ value = "#ffffff"
 source = "measured/macos-rows.md TEXT-1.3"
 
 [[entry]]
-row = "macOS A24"
+row = "backlog 812"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -31188,7 +31188,7 @@ value = "#1e1e1e"
 source = "measured/macos-rows.md TEXT-1.3"
 
 [[entry]]
-row = "macOS A24"
+row = "macOS 45"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -31197,7 +31197,7 @@ value = 22.0
 source = "measured/macos-rows.md MAC-CTL-5.1"
 
 [[entry]]
-row = "macOS A24"
+row = "macOS 45"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -31206,7 +31206,7 @@ value = 22.0
 source = "measured/macos-rows.md MAC-CTL-5.1"
 
 [[entry]]
-row = "macOS A24"
+row = "macOS 106"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -31215,7 +31215,7 @@ value = 24.0
 source = "measured/macos-rows.md MAC-CTL-5.1"
 
 [[entry]]
-row = "macOS A24"
+row = "macOS 106"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -31224,7 +31224,7 @@ value = 24.0
 source = "measured/macos-rows.md MAC-CTL-5.1"
 
 [[entry]]
-row = "macOS A24"
+row = "macOS 45"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -31233,7 +31233,7 @@ value = 5.0
 source = "measured/macos-rows.md MAC-CTL-5.1"
 
 [[entry]]
-row = "macOS A24"
+row = "macOS 45"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -31251,7 +31251,7 @@ value = "#00000042"
 source = "macos.md 14 to 17, 118"
 
 [[entry]]
-row = "macOS 14"
+row = "macOS 15"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -31260,7 +31260,7 @@ value = "#ffffff"
 source = "macos.md 14 to 17, 118"
 
 [[entry]]
-row = "macOS 14"
+row = "macOS 16"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -31269,7 +31269,7 @@ value = "#00000040"
 source = "macos.md 14 to 17, 118"
 
 [[entry]]
-row = "macOS 14"
+row = "macOS 16"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -31278,7 +31278,7 @@ value = "#ffffff"
 source = "macos.md 14 to 17, 118"
 
 [[entry]]
-row = "macOS 14"
+row = "macOS 17"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -31287,7 +31287,7 @@ value = "#0000007f"
 source = "macos.md 14 to 17: the pressed chevron, in light"
 
 [[entry]]
-row = "macOS 14"
+row = "macOS 17"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -31476,7 +31476,7 @@ value = "none"
 source = "macos.md 47"
 
 [[entry]]
-row = "macOS 19"
+row = "macOS 79"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -31485,7 +31485,7 @@ value = "unstated"
 source = "macos.md 19, 79: fins, no stroked ring"
 
 [[entry]]
-row = "macOS 19"
+row = "macOS 79"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -31512,7 +31512,7 @@ value = "unstated"
 source = "macos.md 19, 79: fins, no stroked ring"
 
 [[entry]]
-row = "macOS A6"
+row = "macOS E29"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -31521,7 +31521,7 @@ value = 800
 source = "measured/macos.md A6; measured/macos-rows.md MAC-33.4"
 
 [[entry]]
-row = "macOS A6"
+row = "macOS E29"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -31530,7 +31530,7 @@ value = 800
 source = "measured/macos.md A6; measured/macos-rows.md MAC-33.4"
 
 [[entry]]
-row = "macOS A6"
+row = "macOS E29"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -31539,7 +31539,7 @@ value = 800
 source = "measured/macos.md A6; measured/macos-rows.md MAC-33.4"
 
 [[entry]]
-row = "macOS A6"
+row = "macOS E29"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -31548,7 +31548,7 @@ value = 800
 source = "measured/macos.md A6; measured/macos-rows.md MAC-33.4"
 
 [[entry]]
-row = "macOS A6"
+row = "macOS E29"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -31557,7 +31557,7 @@ value = "unstated"
 source = "measured/macos.md A6; measured/macos-rows.md MAC-33.5"
 
 [[entry]]
-row = "macOS A6"
+row = "macOS E29"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -31566,7 +31566,7 @@ value = "unstated"
 source = "measured/macos.md A6; measured/macos-rows.md MAC-33.5"
 
 [[entry]]
-row = "macOS A6"
+row = "macOS E29"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -31575,7 +31575,7 @@ value = "unstated"
 source = "measured/macos.md A6; measured/macos-rows.md MAC-33.5"
 
 [[entry]]
-row = "macOS A6"
+row = "macOS E29"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -31638,7 +31638,7 @@ value = "#ffffff1a"
 source = "macos.md 100, 101; measured/macos-rows.md MAC-CTL-9.1, 9.2"
 
 [[entry]]
-row = "macOS 100"
+row = "macOS 101"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -31647,7 +31647,7 @@ value = "#0000000f"
 source = "macos.md 100, 101; measured/macos-rows.md MAC-CTL-9.1, 9.2"
 
 [[entry]]
-row = "macOS 100"
+row = "macOS 101"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -31764,7 +31764,7 @@ value = 8.0
 source = "macos.md 74; measured/macos-rows.md MAC-CTL-9.1, 9.2"
 
 [[entry]]
-row = "macOS R4"
+row = "macOS E50"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -31773,7 +31773,7 @@ value = 2670
 source = "measured/macos.md R4; measured/macos-rows.md MAC-49.1"
 
 [[entry]]
-row = "macOS R4"
+row = "macOS E50"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -31782,7 +31782,7 @@ value = 2670
 source = "measured/macos.md R4; measured/macos-rows.md MAC-49.1"
 
 [[entry]]
-row = "macOS R4"
+row = "macOS E50"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -31791,7 +31791,7 @@ value = 1900
 source = "measured/macos.md R4; measured/macos-rows.md MAC-49.1"
 
 [[entry]]
-row = "macOS R4"
+row = "macOS E50"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -31800,7 +31800,7 @@ value = 1900
 source = "measured/macos.md R4; measured/macos-rows.md MAC-49.1"
 
 [[entry]]
-row = "macOS R4"
+row = "macOS E50"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -31809,7 +31809,7 @@ value = "unstated"
 source = "measured/macos.md R4: no stripes"
 
 [[entry]]
-row = "macOS R4"
+row = "macOS E50"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -31818,7 +31818,7 @@ value = "unstated"
 source = "measured/macos.md R4: no stripes"
 
 [[entry]]
-row = "macOS R4"
+row = "macOS E50"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -31827,7 +31827,7 @@ value = "unstated"
 source = "measured/macos.md R4: no stripes"
 
 [[entry]]
-row = "macOS R4"
+row = "macOS E50"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -31854,7 +31854,7 @@ value = 7.0
 source = "macos.md 23, 24; measured/macos-rows.md MAC-CTL-10.1 (overlay, at rest)"
 
 [[entry]]
-row = "macOS 22"
+row = "macOS 24"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -31863,7 +31863,7 @@ value = 6.0
 source = "macos.md 23, 24; measured/macos-rows.md MAC-CTL-10.1 (overlay, at rest)"
 
 [[entry]]
-row = "macOS 22"
+row = "macOS 24"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -31908,7 +31908,7 @@ value = 11.0
 source = "macos.md 23, 24"
 
 [[entry]]
-row = "macOS 23"
+row = "macOS 117"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -31917,7 +31917,7 @@ value = 11.0
 source = "macos.md 23, 24"
 
 [[entry]]
-row = "macOS 23"
+row = "macOS 117"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -31926,7 +31926,7 @@ value = 11.0
 source = "macos.md 23, 24"
 
 [[entry]]
-row = "macOS 23"
+row = "macOS 117"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -31935,7 +31935,7 @@ value = 11.0
 source = "macos.md 23, 24"
 
 [[entry]]
-row = "macOS 23"
+row = "macOS 117"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -31944,7 +31944,7 @@ value = 11.0
 source = "macos.md 23, 24"
 
 [[entry]]
-row = "macOS 23"
+row = "macOS 67"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -31953,7 +31953,7 @@ value = 11.0
 source = "macos.md 23, 24; backlog 413"
 
 [[entry]]
-row = "macOS 23"
+row = "macOS 67"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -31962,7 +31962,7 @@ value = 11.0
 source = "macos.md 23, 24; backlog 413"
 
 [[entry]]
-row = "macOS 23"
+row = "macOS 67"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -31971,7 +31971,7 @@ value = 11.0
 source = "macos.md 23, 24; backlog 413"
 
 [[entry]]
-row = "macOS 23"
+row = "macOS 67"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -31980,7 +31980,7 @@ value = 11.0
 source = "macos.md 23, 24; backlog 413"
 
 [[entry]]
-row = "macOS L198"
+row = "limits L198"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -31989,7 +31989,7 @@ value = 20.0
 source = "measured/macos-rows.md MAC-CTL-10.3; limits L198"
 
 [[entry]]
-row = "macOS L198"
+row = "limits L198"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -31998,7 +31998,7 @@ value = 20.0
 source = "measured/macos-rows.md MAC-CTL-10.3; limits L198"
 
 [[entry]]
-row = "macOS L198"
+row = "limits L198"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -32007,7 +32007,7 @@ value = 20.0
 source = "measured/macos-rows.md MAC-CTL-10.3; limits L198"
 
 [[entry]]
-row = "macOS L198"
+row = "limits L198"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -32628,7 +32628,7 @@ value = "primary_right"
 source = "macos.md 91; measured/macos-rows.md F2D-2.1"
 
 [[entry]]
-row = "macOS A7"
+row = "macOS E25"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -32637,7 +32637,7 @@ value = "centered"
 source = "measured/macos.md A7; measured/macos-rows.md MAC-18.1, 18.6"
 
 [[entry]]
-row = "macOS A7"
+row = "macOS E25"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -32646,7 +32646,7 @@ value = "centered"
 source = "measured/macos.md A7; measured/macos-rows.md MAC-18.1, 18.6"
 
 [[entry]]
-row = "macOS A7"
+row = "macOS E25"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -32655,7 +32655,7 @@ value = "centered"
 source = "measured/macos.md A7; measured/macos-rows.md MAC-18.1, 18.6"
 
 [[entry]]
-row = "macOS A7"
+row = "macOS E25"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -32664,7 +32664,7 @@ value = "centered"
 source = "measured/macos.md A7; measured/macos-rows.md MAC-18.1, 18.6"
 
 [[entry]]
-row = "macOS R5"
+row = "macOS E49"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -32673,7 +32673,7 @@ value = "fade"
 source = "measured/macos.md R5; measured/macos-rows.md MAC-28.1, 37.1"
 
 [[entry]]
-row = "macOS R5"
+row = "macOS E49"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -32682,7 +32682,7 @@ value = "fade"
 source = "measured/macos.md R5; measured/macos-rows.md MAC-28.1, 37.1"
 
 [[entry]]
-row = "macOS R5"
+row = "macOS E49"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -32691,7 +32691,7 @@ value = "scale_fade"
 source = "measured/macos.md R5; measured/macos-rows.md MAC-28.1, 37.1"
 
 [[entry]]
-row = "macOS R5"
+row = "macOS E49"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -32844,7 +32844,7 @@ value = 21.0
 source = "measured/macos.md R1; measured/macos-rows.md MAC-18.4, 18.9"
 
 [[entry]]
-row = "macOS A30"
+row = "macOS E25"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -32853,7 +32853,7 @@ value = 12.0
 source = "measured/macos.md A30; measured/macos-rows.md MAC-18.5, 18.10"
 
 [[entry]]
-row = "macOS A30"
+row = "macOS E25"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -32862,7 +32862,7 @@ value = 12.0
 source = "measured/macos.md A30; measured/macos-rows.md MAC-18.5, 18.10"
 
 [[entry]]
-row = "macOS A30"
+row = "macOS E25"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -32871,7 +32871,7 @@ value = 10.0
 source = "measured/macos.md A30; measured/macos-rows.md MAC-18.5, 18.10"
 
 [[entry]]
-row = "macOS A30"
+row = "macOS E25"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -32880,7 +32880,7 @@ value = 10.0
 source = "measured/macos.md A30; measured/macos-rows.md MAC-18.5, 18.10"
 
 [[entry]]
-row = "macOS A30"
+row = "macOS E25"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -32889,7 +32889,7 @@ value = 28.0
 source = "measured/macos.md A30; measured/macos-rows.md MAC-18.5, 18.10 (26: 24 and 25 on its two edges)"
 
 [[entry]]
-row = "macOS A30"
+row = "macOS E25"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -32898,7 +32898,7 @@ value = 28.0
 source = "measured/macos.md A30; measured/macos-rows.md MAC-18.5, 18.10 (26: 24 and 25 on its two edges)"
 
 [[entry]]
-row = "macOS A30"
+row = "macOS E25"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -32907,7 +32907,7 @@ value = 24.0
 source = "measured/macos.md A30; measured/macos-rows.md MAC-18.5, 18.10 (26: 24 and 25 on its two edges)"
 
 [[entry]]
-row = "macOS A30"
+row = "macOS E25"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -33276,7 +33276,7 @@ value = 14.0
 source = "macos.md E22; measured/macos-rows.md MAC-46.1"
 
 [[entry]]
-row = "macOS A4"
+row = "macOS 81"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -33285,7 +33285,7 @@ value = "mark"
 source = "measured/macos-rows.md MENUS-4.2: a bare mark, nothing where off"
 
 [[entry]]
-row = "macOS A4"
+row = "macOS 81"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -33294,7 +33294,7 @@ value = "mark"
 source = "measured/macos-rows.md MENUS-4.2: a bare mark, nothing where off"
 
 [[entry]]
-row = "macOS A4"
+row = "macOS 81"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -33303,7 +33303,7 @@ value = "mark"
 source = "measured/macos-rows.md MENUS-4.2: a bare mark, nothing where off"
 
 [[entry]]
-row = "macOS A4"
+row = "macOS 81"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -33312,7 +33312,7 @@ value = "mark"
 source = "measured/macos-rows.md MENUS-4.2: a bare mark, nothing where off"
 
 [[entry]]
-row = "macOS A4"
+row = "macOS 81"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -33321,7 +33321,7 @@ value = 5.0
 source = "measured/macos-rows.md MENUS-4.2: the mark's ink 10 from the panel, less the item's inset 5"
 
 [[entry]]
-row = "macOS A4"
+row = "macOS 81"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -33330,7 +33330,7 @@ value = 5.0
 source = "measured/macos-rows.md MENUS-4.2: the mark's ink 10 from the panel, less the item's inset 5"
 
 [[entry]]
-row = "macOS A4"
+row = "macOS 81"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -33339,7 +33339,7 @@ value = 5.0
 source = "measured/macos-rows.md MENUS-4.2: the mark's ink 10 from the panel, less the item's inset 5"
 
 [[entry]]
-row = "macOS A4"
+row = "macOS 81"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -33348,7 +33348,7 @@ value = 5.0
 source = "measured/macos-rows.md MENUS-4.2: the mark's ink 10 from the panel, less the item's inset 5"
 
 [[entry]]
-row = "macOS A4"
+row = "macOS 81"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -33357,7 +33357,7 @@ value = 8.0
 source = "measured/macos.md A4; measured/macos-rows.md MENUS-4.2"
 
 [[entry]]
-row = "macOS A4"
+row = "macOS 81"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -33366,7 +33366,7 @@ value = 8.0
 source = "measured/macos.md A4; measured/macos-rows.md MENUS-4.2"
 
 [[entry]]
-row = "macOS A4"
+row = "macOS 81"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -33375,7 +33375,7 @@ value = 6.0
 source = "measured/macos.md A4; measured/macos-rows.md MENUS-4.2"
 
 [[entry]]
-row = "macOS A4"
+row = "macOS 81"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -33384,7 +33384,7 @@ value = 6.0
 source = "measured/macos.md A4; measured/macos-rows.md MENUS-4.2"
 
 [[entry]]
-row = "macOS A4"
+row = "backlog 2600"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -33393,7 +33393,7 @@ value = -5.0
 source = "measured/macos.md A4; measured/macos-rows.md MENUS-4.5"
 
 [[entry]]
-row = "macOS A4"
+row = "backlog 2600"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -33402,7 +33402,7 @@ value = -5.0
 source = "measured/macos.md A4; measured/macos-rows.md MENUS-4.5"
 
 [[entry]]
-row = "macOS A4"
+row = "backlog 2600"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -33411,7 +33411,7 @@ value = -5.0
 source = "measured/macos.md A4; measured/macos-rows.md MENUS-4.5"
 
 [[entry]]
-row = "macOS A4"
+row = "backlog 2600"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -33420,7 +33420,7 @@ value = -5.0
 source = "measured/macos.md A4; measured/macos-rows.md MENUS-4.5"
 
 [[entry]]
-row = "macOS A4"
+row = "backlog 2600"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -33429,7 +33429,7 @@ value = -5.0
 source = "measured/macos-rows.md MENUS-4.5: the first item, 5 below the panel's top, level with the opening one"
 
 [[entry]]
-row = "macOS A4"
+row = "backlog 2600"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -33438,7 +33438,7 @@ value = -5.0
 source = "measured/macos-rows.md MENUS-4.5: the first item, 5 below the panel's top, level with the opening one"
 
 [[entry]]
-row = "macOS A4"
+row = "backlog 2600"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -33447,7 +33447,7 @@ value = -5.0
 source = "measured/macos-rows.md MENUS-4.5: the first item, 5 below the panel's top, level with the opening one"
 
 [[entry]]
-row = "macOS A4"
+row = "backlog 2600"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -33456,7 +33456,7 @@ value = -5.0
 source = "measured/macos-rows.md MENUS-4.5: the first item, 5 below the panel's top, level with the opening one"
 
 [[entry]]
-row = "macOS A4"
+row = "backlog 2600"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -33465,7 +33465,7 @@ value = 9.0
 source = "measured/macos-rows.md MENUS-4.4: a chevron 6 x 9"
 
 [[entry]]
-row = "macOS A4"
+row = "backlog 2600"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -33474,7 +33474,7 @@ value = 9.0
 source = "measured/macos-rows.md MENUS-4.4: a chevron 6 x 9"
 
 [[entry]]
-row = "macOS A4"
+row = "backlog 2600"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -33483,7 +33483,7 @@ value = 9.0
 source = "measured/macos-rows.md MENUS-4.4: a chevron 6 x 9"
 
 [[entry]]
-row = "macOS A4"
+row = "backlog 2600"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -33492,7 +33492,7 @@ value = 9.0
 source = "measured/macos-rows.md MENUS-4.4: a chevron 6 x 9"
 
 [[entry]]
-row = "macOS A4"
+row = "backlog 2600"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -33501,7 +33501,7 @@ value = "#000000d8"
 source = "measured/macos-rows.md MENUS-4.4: the label's colour"
 
 [[entry]]
-row = "macOS A4"
+row = "backlog 2600"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -33510,7 +33510,7 @@ value = "#ffffffd8"
 source = "measured/macos-rows.md MENUS-4.4: the label's colour"
 
 [[entry]]
-row = "macOS A4"
+row = "backlog 2600"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -33519,7 +33519,7 @@ value = "#000000d8"
 source = "measured/macos-rows.md MENUS-4.4: the label's colour"
 
 [[entry]]
-row = "macOS A4"
+row = "backlog 2600"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -33528,7 +33528,7 @@ value = "#ffffffd8"
 source = "measured/macos-rows.md MENUS-4.4: the label's colour"
 
 [[entry]]
-row = "macOS A4"
+row = "macOS 80"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -33537,7 +33537,7 @@ value = 5.0
 source = "measured/macos-rows.md MENUS-4.8: a 1 px line in the middle of 11"
 
 [[entry]]
-row = "macOS A4"
+row = "macOS 80"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -33546,7 +33546,7 @@ value = 5.0
 source = "measured/macos-rows.md MENUS-4.8: a 1 px line in the middle of 11"
 
 [[entry]]
-row = "macOS A4"
+row = "macOS 80"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -33555,7 +33555,7 @@ value = 5.0
 source = "measured/macos-rows.md MENUS-4.8: a 1 px line in the middle of 11"
 
 [[entry]]
-row = "macOS A4"
+row = "macOS 80"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -33564,7 +33564,7 @@ value = 5.0
 source = "measured/macos-rows.md MENUS-4.8: a 1 px line in the middle of 11"
 
 [[entry]]
-row = "macOS A4"
+row = "macOS 80"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -33573,7 +33573,7 @@ value = 14.0
 source = "measured/macos-rows.md MENUS-4.8"
 
 [[entry]]
-row = "macOS A4"
+row = "macOS 80"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -33582,7 +33582,7 @@ value = 14.0
 source = "measured/macos-rows.md MENUS-4.8"
 
 [[entry]]
-row = "macOS A4"
+row = "macOS 80"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -33591,7 +33591,7 @@ value = 16.0
 source = "measured/macos-rows.md MENUS-4.8"
 
 [[entry]]
-row = "macOS A4"
+row = "macOS 80"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -33600,7 +33600,7 @@ value = 16.0
 source = "measured/macos-rows.md MENUS-4.8"
 
 [[entry]]
-row = "macOS A4"
+row = "macOS 80"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -33609,7 +33609,7 @@ value = 1.0
 source = "measured/macos-rows.md MENUS-4.8"
 
 [[entry]]
-row = "macOS A4"
+row = "macOS 80"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -33618,7 +33618,7 @@ value = 1.0
 source = "measured/macos-rows.md MENUS-4.8"
 
 [[entry]]
-row = "macOS A4"
+row = "macOS 80"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -33627,7 +33627,7 @@ value = 1.0
 source = "measured/macos-rows.md MENUS-4.8"
 
 [[entry]]
-row = "macOS A4"
+row = "macOS 80"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -33636,7 +33636,7 @@ value = 1.0
 source = "measured/macos-rows.md MENUS-4.8"
 
 [[entry]]
-row = "macOS A4"
+row = "macOS E31"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -33645,7 +33645,7 @@ value = "#0000003f"
 source = "measured/macos-rows.md MENUS-4.1, 4.6: the disabled item's colour"
 
 [[entry]]
-row = "macOS A4"
+row = "macOS E31"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -33654,7 +33654,7 @@ value = "#ffffff3f"
 source = "measured/macos-rows.md MENUS-4.1, 4.6: the disabled item's colour"
 
 [[entry]]
-row = "macOS A4"
+row = "macOS E31"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -33663,7 +33663,7 @@ value = "#0000003f"
 source = "measured/macos-rows.md MENUS-4.1, 4.6: the disabled item's colour"
 
 [[entry]]
-row = "macOS A4"
+row = "macOS E31"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -33672,7 +33672,7 @@ value = "#ffffff3f"
 source = "measured/macos-rows.md MENUS-4.1, 4.6: the disabled item's colour"
 
 [[entry]]
-row = "macOS O8"
+row = "macOS E11"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -33681,7 +33681,7 @@ value = "#ececec"
 source = "measured/macos-rows.md MENUS-5.1: a pop-up's list is a menu"
 
 [[entry]]
-row = "macOS O8"
+row = "macOS E11"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -33690,7 +33690,7 @@ value = "#323232"
 source = "measured/macos-rows.md MENUS-5.1: a pop-up's list is a menu"
 
 [[entry]]
-row = "macOS O8"
+row = "macOS E11"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -33699,7 +33699,7 @@ value = "#f2f2f2"
 source = "measured/macos-rows.md MENUS-5.1: a pop-up's list is a menu"
 
 [[entry]]
-row = "macOS O8"
+row = "macOS E11"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -33708,7 +33708,7 @@ value = "#141414"
 source = "measured/macos-rows.md MENUS-5.1: a pop-up's list is a menu"
 
 [[entry]]
-row = "macOS O8"
+row = "macOS E11"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -33717,7 +33717,7 @@ value = 4.0
 source = "measured/macos-rows.md MENUS-5.1, 3.1"
 
 [[entry]]
-row = "macOS O8"
+row = "macOS E11"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -33726,7 +33726,7 @@ value = 4.0
 source = "measured/macos-rows.md MENUS-5.1, 3.1"
 
 [[entry]]
-row = "macOS O8"
+row = "macOS E11"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -33735,7 +33735,7 @@ value = 7.0
 source = "measured/macos-rows.md MENUS-5.1, 3.1"
 
 [[entry]]
-row = "macOS O8"
+row = "macOS E11"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -33767,8 +33767,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "layout.corner_radius_lg"
-value = 17.0
-source = "macos.md 48, 49; measured/macos.md R1: the plain window's"
+value = 16.0
+source = "fits.md C4: the system's own radius, 16.02 left free; macos.md 49"
 
 [[entry]]
 row = "macOS 48"
@@ -33776,8 +33776,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "layout.corner_radius_lg"
-value = 17.0
-source = "macos.md 48, 49; measured/macos.md R1: the plain window's"
+value = 16.0
+source = "fits.md C4: the system's own radius, 16.02 left free; macos.md 49"
 
 [[entry]]
 row = "macOS 48"
@@ -33803,8 +33803,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "window.frame(normal).corners"
-value = 17.0
-source = "macos.md 48, 49; measured/macos.md R1; measured/macos-rows.md F2W-6.1, 6.2"
+value = 16.0
+source = "fits.md C4: the system's own radius, 16.02 left free; macos.md 49"
 
 [[entry]]
 row = "macOS 48"
@@ -33812,11 +33812,11 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "window.frame(normal).corners"
-value = 17.0
-source = "macos.md 48, 49; measured/macos.md R1; measured/macos-rows.md F2W-6.1, 6.2"
+value = 16.0
+source = "fits.md C4: the system's own radius, 16.02 left free; macos.md 49"
 
 [[entry]]
-row = "macOS 72"
+row = "macOS 39"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -33825,7 +33825,7 @@ value = 700
 source = "macos.md 72"
 
 [[entry]]
-row = "macOS 72"
+row = "macOS 39"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -34877,7 +34877,7 @@ value = true
 source = "macos.md E16; measured/macos-rows.md F2I-6.1"
 
 [[entry]]
-row = "macOS A8"
+row = "macOS E42"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -34886,7 +34886,7 @@ value = true
 source = "measured/macos.md A8; measured/macos-rows.md MAC-RDS-5.2"
 
 [[entry]]
-row = "macOS A8"
+row = "macOS E42"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -34895,7 +34895,7 @@ value = true
 source = "measured/macos.md A8; measured/macos-rows.md MAC-RDS-5.2"
 
 [[entry]]
-row = "macOS A8"
+row = "macOS E42"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -34904,7 +34904,7 @@ value = true
 source = "measured/macos.md A8; measured/macos-rows.md MAC-RDS-5.2"
 
 [[entry]]
-row = "macOS A8"
+row = "macOS E42"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -34913,7 +34913,7 @@ value = true
 source = "measured/macos.md A8; measured/macos-rows.md MAC-RDS-5.2"
 
 [[entry]]
-row = "macOS A8"
+row = "macOS E44"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -34922,7 +34922,7 @@ value = false
 source = "measured/macos.md A8; measured/macos-rows.md MAC-34.3"
 
 [[entry]]
-row = "macOS A8"
+row = "macOS E44"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -34931,7 +34931,7 @@ value = false
 source = "measured/macos.md A8; measured/macos-rows.md MAC-34.3"
 
 [[entry]]
-row = "macOS A8"
+row = "macOS E44"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -34940,7 +34940,7 @@ value = false
 source = "measured/macos.md A8; measured/macos-rows.md MAC-34.3"
 
 [[entry]]
-row = "macOS A8"
+row = "macOS E44"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -34949,7 +34949,7 @@ value = false
 source = "measured/macos.md A8; measured/macos-rows.md MAC-34.3"
 
 [[entry]]
-row = "macOS A8"
+row = "macOS E43"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -34958,7 +34958,7 @@ value = false
 source = "measured/macos.md A8; measured/macos-rows.md F2I-8.3"
 
 [[entry]]
-row = "macOS A8"
+row = "macOS E43"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -34967,7 +34967,7 @@ value = false
 source = "measured/macos.md A8; measured/macos-rows.md F2I-8.3"
 
 [[entry]]
-row = "macOS A8"
+row = "macOS E43"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -34976,7 +34976,7 @@ value = false
 source = "measured/macos.md A8; measured/macos-rows.md F2I-8.3"
 
 [[entry]]
-row = "macOS A8"
+row = "macOS E43"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -34985,7 +34985,7 @@ value = false
 source = "measured/macos.md A8; measured/macos-rows.md F2I-8.3"
 
 [[entry]]
-row = "macOS A14"
+row = "macOS 119"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -34994,7 +34994,7 @@ value = "#ffff00"
 source = "measured/macos.md A14; measured/macos-rows.md MAC-47.1"
 
 [[entry]]
-row = "macOS A14"
+row = "macOS 119"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -35003,7 +35003,7 @@ value = "#ffff00"
 source = "measured/macos.md A14; measured/macos-rows.md MAC-47.1"
 
 [[entry]]
-row = "macOS A14"
+row = "macOS 119"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -35012,7 +35012,7 @@ value = "#ffff00"
 source = "measured/macos.md A14; measured/macos-rows.md MAC-47.1"
 
 [[entry]]
-row = "macOS A14"
+row = "macOS 119"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -35021,7 +35021,7 @@ value = "#ffff00"
 source = "measured/macos.md A14; measured/macos-rows.md MAC-47.1"
 
 [[entry]]
-row = "macOS A15"
+row = "macOS E40"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -35030,7 +35030,7 @@ value = "#ff6c64"
 source = "measured/macos.md A15; measured/macos-rows.md MAC-32.1"
 
 [[entry]]
-row = "macOS A15"
+row = "macOS E40"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -35039,21 +35039,21 @@ value = "#dc7b7b"
 source = "measured/macos.md A15; measured/macos-rows.md MAC-32.1"
 
 [[entry]]
-row = "macOS A15"
+row = "macOS E40"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "colors.spelling_error"
-value = "#ff6c64"
+value = "#ff736b"
 source = "measured/macos.md A15; measured/macos-rows.md MAC-32.1"
 
 [[entry]]
-row = "macOS A15"
+row = "macOS E40"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "colors.spelling_error"
-value = "#dc7b7b"
+value = "#d37676"
 source = "measured/macos.md A15; measured/macos-rows.md MAC-32.1"
 
 [[entry]]
@@ -35093,7 +35093,7 @@ value = "#1414149c"
 source = "macos.md E12; measured/macos-rows.md MAC-18.2, 18.7; open entries (521)"
 
 [[entry]]
-row = "macOS A18"
+row = "macOS 51"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -35102,7 +35102,7 @@ value = "grayscale"
 source = "measured/macos.md A18; measured/macos-rows.md MAC-7.1"
 
 [[entry]]
-row = "macOS A18"
+row = "macOS 51"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -35111,7 +35111,7 @@ value = "grayscale"
 source = "measured/macos.md A18; measured/macos-rows.md MAC-7.1"
 
 [[entry]]
-row = "macOS A18"
+row = "macOS 51"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -35120,7 +35120,7 @@ value = "grayscale"
 source = "measured/macos.md A18; measured/macos-rows.md MAC-7.1"
 
 [[entry]]
-row = "macOS A18"
+row = "macOS 51"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -35129,7 +35129,7 @@ value = "grayscale"
 source = "measured/macos.md A18; measured/macos-rows.md MAC-7.1"
 
 [[entry]]
-row = "macOS R3"
+row = "backlog 1005"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -35138,7 +35138,7 @@ value = "unstated"
 source = "measured/macos.md R3; backlog 1005: no source shows text on a status colour"
 
 [[entry]]
-row = "macOS R3"
+row = "backlog 1005"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -35147,7 +35147,7 @@ value = "unstated"
 source = "measured/macos.md R3; backlog 1005: no source shows text on a status colour"
 
 [[entry]]
-row = "macOS R3"
+row = "backlog 1005"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -35156,7 +35156,7 @@ value = "unstated"
 source = "measured/macos.md R3; backlog 1005: no source shows text on a status colour"
 
 [[entry]]
-row = "macOS R3"
+row = "backlog 1005"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -35165,7 +35165,7 @@ value = "unstated"
 source = "measured/macos.md R3; backlog 1005: no source shows text on a status colour"
 
 [[entry]]
-row = "macOS R3"
+row = "backlog 1005"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -35174,7 +35174,7 @@ value = "unstated"
 source = "measured/macos.md R3; backlog 1005: no source shows text on a status colour"
 
 [[entry]]
-row = "macOS R3"
+row = "backlog 1005"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -35183,7 +35183,7 @@ value = "unstated"
 source = "measured/macos.md R3; backlog 1005: no source shows text on a status colour"
 
 [[entry]]
-row = "macOS R3"
+row = "backlog 1005"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -35192,7 +35192,7 @@ value = "unstated"
 source = "measured/macos.md R3; backlog 1005: no source shows text on a status colour"
 
 [[entry]]
-row = "macOS R3"
+row = "backlog 1005"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -35201,7 +35201,7 @@ value = "unstated"
 source = "measured/macos.md R3; backlog 1005: no source shows text on a status colour"
 
 [[entry]]
-row = "macOS R3"
+row = "backlog 1005"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -35210,7 +35210,7 @@ value = "unstated"
 source = "measured/macos.md R3; backlog 1005: no source shows text on a status colour"
 
 [[entry]]
-row = "macOS R3"
+row = "backlog 1005"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -35219,7 +35219,7 @@ value = "unstated"
 source = "measured/macos.md R3; backlog 1005: no source shows text on a status colour"
 
 [[entry]]
-row = "macOS R3"
+row = "backlog 1005"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -35228,7 +35228,7 @@ value = "unstated"
 source = "measured/macos.md R3; backlog 1005: no source shows text on a status colour"
 
 [[entry]]
-row = "macOS R3"
+row = "backlog 1005"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -35237,7 +35237,7 @@ value = "unstated"
 source = "measured/macos.md R3; backlog 1005: no source shows text on a status colour"
 
 [[entry]]
-row = "macOS R3"
+row = "backlog 1005"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -35246,7 +35246,7 @@ value = "unstated"
 source = "measured/macos.md R3; backlog 1005: no source shows text on a status colour"
 
 [[entry]]
-row = "macOS R3"
+row = "backlog 1005"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -35255,7 +35255,7 @@ value = "unstated"
 source = "measured/macos.md R3; backlog 1005: no source shows text on a status colour"
 
 [[entry]]
-row = "macOS R3"
+row = "backlog 1005"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -35264,7 +35264,7 @@ value = "unstated"
 source = "measured/macos.md R3; backlog 1005: no source shows text on a status colour"
 
 [[entry]]
-row = "macOS R3"
+row = "backlog 1005"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -35273,7 +35273,7 @@ value = "unstated"
 source = "measured/macos.md R3; backlog 1005: no source shows text on a status colour"
 
 [[entry]]
-row = "macOS R2"
+row = "macOS E1"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -35282,7 +35282,7 @@ value = 4.0
 source = "measured/macos.md R2; macos.md E1; measured/macos-rows.md MAC-3.1, F2F-3.3"
 
 [[entry]]
-row = "macOS R2"
+row = "macOS E1"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -35291,7 +35291,7 @@ value = 4.0
 source = "measured/macos.md R2; macos.md E1; measured/macos-rows.md MAC-3.1, F2F-3.3"
 
 [[entry]]
-row = "macOS R2"
+row = "macOS E1"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -35300,7 +35300,7 @@ value = 4.0
 source = "measured/macos.md R2; macos.md E1; measured/macos-rows.md MAC-3.1, F2F-3.3"
 
 [[entry]]
-row = "macOS R2"
+row = "macOS E1"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -35309,7 +35309,7 @@ value = 4.0
 source = "measured/macos.md R2; macos.md E1; measured/macos-rows.md MAC-3.1, F2F-3.3"
 
 [[entry]]
-row = "macOS R2"
+row = "macOS E1"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -35318,7 +35318,7 @@ value = -1.0
 source = "measured/macos.md R2"
 
 [[entry]]
-row = "macOS R2"
+row = "macOS E1"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -35327,7 +35327,7 @@ value = -1.0
 source = "measured/macos.md R2"
 
 [[entry]]
-row = "macOS R2"
+row = "macOS E1"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -35336,7 +35336,7 @@ value = -1.0
 source = "measured/macos.md R2"
 
 [[entry]]
-row = "macOS R2"
+row = "macOS E1"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -35363,7 +35363,7 @@ value = 1.0
 source = "macos.md 41, 42"
 
 [[entry]]
-row = "macOS 41"
+row = "macOS 42"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -35372,7 +35372,7 @@ value = 1.0
 source = "macos.md 41, 42"
 
 [[entry]]
-row = "macOS 41"
+row = "macOS 42"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -35489,7 +35489,7 @@ value = 16.0
 source = "macos.md 53, 54"
 
 [[entry]]
-row = "macOS 114"
+row = "macOS 54"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -35498,7 +35498,7 @@ value = 13.0
 source = "macos.md 114: preferredFontForTextStyle's defaultLineHeightForFont"
 
 [[entry]]
-row = "macOS 114"
+row = "macOS 54"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -35507,7 +35507,7 @@ value = 13.0
 source = "macos.md 114: preferredFontForTextStyle's defaultLineHeightForFont"
 
 [[entry]]
-row = "macOS 114"
+row = "macOS 54"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -35516,7 +35516,7 @@ value = 13.0
 source = "macos.md 114: preferredFontForTextStyle's defaultLineHeightForFont"
 
 [[entry]]
-row = "macOS 114"
+row = "macOS 54"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -35525,7 +35525,7 @@ value = 13.0
 source = "macos.md 114: preferredFontForTextStyle's defaultLineHeightForFont"
 
 [[entry]]
-row = "macOS 114"
+row = "macOS 54"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -35534,7 +35534,7 @@ value = 16.0
 source = "macos.md 114: preferredFontForTextStyle's defaultLineHeightForFont"
 
 [[entry]]
-row = "macOS 114"
+row = "macOS 54"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -35543,7 +35543,7 @@ value = 16.0
 source = "macos.md 114: preferredFontForTextStyle's defaultLineHeightForFont"
 
 [[entry]]
-row = "macOS 114"
+row = "macOS 54"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -35552,7 +35552,7 @@ value = 16.0
 source = "macos.md 114: preferredFontForTextStyle's defaultLineHeightForFont"
 
 [[entry]]
-row = "macOS 114"
+row = "macOS 54"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -35633,7 +35633,7 @@ value = 32.0
 source = "macos.md 114: preferredFontForTextStyle's defaultLineHeightForFont"
 
 [[entry]]
-row = "macOS 55"
+row = "macOS E6"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -35642,7 +35642,7 @@ value = 20.0
 source = "macos.md E6; measured/macos-rows.md MAC-6.1"
 
 [[entry]]
-row = "macOS 55"
+row = "macOS E6"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -35651,7 +35651,7 @@ value = 20.0
 source = "macos.md E6; measured/macos-rows.md MAC-6.1"
 
 [[entry]]
-row = "macOS 55"
+row = "macOS E6"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -35660,7 +35660,7 @@ value = 20.0
 source = "macos.md E6; measured/macos-rows.md MAC-6.1"
 
 [[entry]]
-row = "macOS 55"
+row = "macOS E6"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -36101,7 +36101,7 @@ value = "#ffffff19"
 source = "macos.md E3; measured/macos-rows.md MAC-CTL-11.2"
 
 [[entry]]
-row = "macOS A12"
+row = "macOS E18"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -36110,7 +36110,7 @@ value = false
 source = "measured/macos.md A12; measured/macos-rows.md MAC-34.2"
 
 [[entry]]
-row = "macOS A12"
+row = "macOS E18"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -36119,7 +36119,7 @@ value = false
 source = "measured/macos.md A12; measured/macos-rows.md MAC-34.2"
 
 [[entry]]
-row = "macOS A12"
+row = "macOS E18"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -36128,7 +36128,7 @@ value = false
 source = "measured/macos.md A12; measured/macos-rows.md MAC-34.2"
 
 [[entry]]
-row = "macOS A12"
+row = "macOS E18"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -36137,7 +36137,7 @@ value = false
 source = "measured/macos.md A12; measured/macos-rows.md MAC-34.2"
 
 [[entry]]
-row = "macOS A12"
+row = "macOS E18"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -36146,7 +36146,7 @@ value = false
 source = "measured/macos.md A12; measured/macos-rows.md MAC-34.2"
 
 [[entry]]
-row = "macOS A12"
+row = "macOS E18"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -36155,7 +36155,7 @@ value = false
 source = "measured/macos.md A12; measured/macos-rows.md MAC-34.2"
 
 [[entry]]
-row = "macOS A12"
+row = "macOS E18"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -36164,7 +36164,7 @@ value = false
 source = "measured/macos.md A12; measured/macos-rows.md MAC-34.2"
 
 [[entry]]
-row = "macOS A12"
+row = "macOS E18"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -36173,7 +36173,7 @@ value = false
 source = "measured/macos.md A12; measured/macos-rows.md MAC-34.2"
 
 [[entry]]
-row = "macOS A12"
+row = "macOS E18"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -36182,7 +36182,7 @@ value = true
 source = "measured/macos.md A12; measured/macos-rows.md MAC-CTL-11.4"
 
 [[entry]]
-row = "macOS A12"
+row = "macOS E18"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -36191,7 +36191,7 @@ value = true
 source = "measured/macos.md A12; measured/macos-rows.md MAC-CTL-11.4"
 
 [[entry]]
-row = "macOS A12"
+row = "macOS E18"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -36200,7 +36200,7 @@ value = true
 source = "measured/macos.md A12; measured/macos-rows.md MAC-CTL-11.4"
 
 [[entry]]
-row = "macOS A12"
+row = "macOS E18"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -36209,7 +36209,7 @@ value = true
 source = "measured/macos.md A12; measured/macos-rows.md MAC-CTL-11.4"
 
 [[entry]]
-row = "macOS A12"
+row = "macOS E18"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -36218,7 +36218,7 @@ value = 7.0
 source = "measured/macos-rows.md MAC-CTL-11.4: a chevron 7 x 4"
 
 [[entry]]
-row = "macOS A12"
+row = "macOS E18"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -36227,7 +36227,7 @@ value = 7.0
 source = "measured/macos-rows.md MAC-CTL-11.4: a chevron 7 x 4"
 
 [[entry]]
-row = "macOS A12"
+row = "macOS E18"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -36236,7 +36236,7 @@ value = 7.0
 source = "measured/macos-rows.md MAC-CTL-11.4: a chevron 7 x 4"
 
 [[entry]]
-row = "macOS A12"
+row = "macOS E18"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -36461,7 +36461,7 @@ value = "underline"
 source = "macos.md 64; measured/macos-rows.md TEXT-2.2"
 
 [[entry]]
-row = "macOS A29"
+row = "macOS 47"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -36470,7 +36470,7 @@ value = 0.0
 source = "measured/macos.md A29; measured/macos-rows.md MAC-31.1"
 
 [[entry]]
-row = "macOS A29"
+row = "macOS 47"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -36479,7 +36479,7 @@ value = 0.0
 source = "measured/macos.md A29; measured/macos-rows.md MAC-31.1"
 
 [[entry]]
-row = "macOS A29"
+row = "macOS 47"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -36488,7 +36488,7 @@ value = 0.0
 source = "measured/macos.md A29; measured/macos-rows.md MAC-31.1"
 
 [[entry]]
-row = "macOS A29"
+row = "macOS 47"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -36578,7 +36578,7 @@ value = "#d9d9d9e6"
 source = "measured/macos.md R11; measured/macos-rows.md MAC-31.1 (Reduce Transparency off; 26's first reading of its range)"
 
 [[entry]]
-row = "macOS 69"
+row = "macOS 70"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -36596,7 +36596,7 @@ value = "#e0e0e0e6"
 source = "measured/macos.md R11; measured/macos-rows.md MAC-31.1 (Reduce Transparency off; 26's first reading of its range)"
 
 [[entry]]
-row = "macOS 69"
+row = "macOS 70"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -36614,7 +36614,7 @@ value = "#000000d8"
 source = "macos.md 69 (controlTextColor); 26 the ink read, measured/macos-rows.md MAC-31.1"
 
 [[entry]]
-row = "macOS 69"
+row = "macOS 70"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -36632,7 +36632,7 @@ value = "#3f3f3f"
 source = "macos.md 69 (controlTextColor); 26 the ink read, measured/macos-rows.md MAC-31.1"
 
 [[entry]]
-row = "macOS 69"
+row = "macOS 70"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -36911,7 +36911,7 @@ value = "#ffffff0d"
 source = "macos.md 107, 108"
 
 [[entry]]
-row = "macOS 107"
+row = "macOS 108"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -36920,7 +36920,7 @@ value = "#00000013"
 source = "macos.md 107, 108"
 
 [[entry]]
-row = "macOS 107"
+row = "macOS 108"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -37028,7 +37028,7 @@ value = 1.0
 source = "macos.md 95"
 
 [[entry]]
-row = "macOS O12"
+row = "macOS 44"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -37037,7 +37037,7 @@ value = 5.0
 source = "measured/macos-rows.md MAC-RDS-2.2 (26 fits 5.875, as 106's 6 does)"
 
 [[entry]]
-row = "macOS O12"
+row = "macOS 44"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -37046,7 +37046,7 @@ value = 5.0
 source = "measured/macos-rows.md MAC-RDS-2.2 (26 fits 5.875, as 106's 6 does)"
 
 [[entry]]
-row = "macOS O12"
+row = "macOS 44"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -37055,7 +37055,7 @@ value = 6.0
 source = "measured/macos-rows.md MAC-RDS-2.2 (26 fits 5.875, as 106's 6 does)"
 
 [[entry]]
-row = "macOS O12"
+row = "macOS 44"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -37136,7 +37136,7 @@ value = 36.0
 source = "macos.md E21; measured/macos-rows.md MAC-17.1"
 
 [[entry]]
-row = "macOS 34"
+row = "macOS E24"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -37145,7 +37145,7 @@ value = "#3c3c3c"
 source = "macos.md 34, E24; backlog 1571"
 
 [[entry]]
-row = "macOS 34"
+row = "macOS E24"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -37154,7 +37154,7 @@ value = "#e5e5e5"
 source = "macos.md 34, E24; backlog 1571"
 
 [[entry]]
-row = "macOS 311"
+row = "macOS 86"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -37163,7 +37163,7 @@ value = "synthesized"
 source = "macos.md 86; open entries (311): macOS has no status bar widget"
 
 [[entry]]
-row = "macOS 311"
+row = "macOS 86"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -37172,7 +37172,7 @@ value = "synthesized"
 source = "macos.md 86; open entries (311): macOS has no status bar widget"
 
 [[entry]]
-row = "macOS 311"
+row = "macOS 86"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -37181,7 +37181,7 @@ value = "synthesized"
 source = "macos.md 86; open entries (311): macOS has no status bar widget"
 
 [[entry]]
-row = "macOS 311"
+row = "macOS 86"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -37190,7 +37190,7 @@ value = "synthesized"
 source = "macos.md 86; open entries (311): macOS has no status bar widget"
 
 [[entry]]
-row = "macOS A16"
+row = "backlog 829"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -37199,7 +37199,7 @@ value = "#00000008"
 source = "measured/macos.md A16; measured/macos-rows.md MAC-CTL-13.1, 13.2; backlog 829"
 
 [[entry]]
-row = "macOS A16"
+row = "backlog 829"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -37208,7 +37208,7 @@ value = "#ffffff08"
 source = "measured/macos.md A16; measured/macos-rows.md MAC-CTL-13.1, 13.2; backlog 829"
 
 [[entry]]
-row = "macOS A16"
+row = "backlog 829"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -37217,7 +37217,7 @@ value = "#00000008"
 source = "measured/macos.md A16; measured/macos-rows.md MAC-CTL-13.1, 13.2; backlog 829"
 
 [[entry]]
-row = "macOS A16"
+row = "backlog 829"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -37226,7 +37226,7 @@ value = "#ffffff08"
 source = "measured/macos.md A16; measured/macos-rows.md MAC-CTL-13.1, 13.2; backlog 829"
 
 [[entry]]
-row = "macOS A16"
+row = "backlog 829"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -37235,7 +37235,7 @@ value = "#00000013"
 source = "measured/macos.md A16; measured/macos-rows.md MAC-CTL-13.1"
 
 [[entry]]
-row = "macOS A16"
+row = "backlog 829"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -37244,7 +37244,7 @@ value = "#ffffff26"
 source = "measured/macos.md A16; measured/macos-rows.md MAC-CTL-13.1"
 
 [[entry]]
-row = "macOS A16"
+row = "backlog 829"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -37253,7 +37253,7 @@ value = "none"
 source = "measured/macos.md A16; measured/macos-rows.md MAC-CTL-13.2"
 
 [[entry]]
-row = "macOS A16"
+row = "backlog 829"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -37262,7 +37262,7 @@ value = "none"
 source = "measured/macos.md A16; measured/macos-rows.md MAC-CTL-13.2"
 
 [[entry]]
-row = "macOS A16"
+row = "backlog 829"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -37271,7 +37271,7 @@ value = 5.0
 source = "measured/macos.md A16"
 
 [[entry]]
-row = "macOS A16"
+row = "backlog 829"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -37280,7 +37280,7 @@ value = 5.0
 source = "measured/macos.md A16"
 
 [[entry]]
-row = "macOS A16"
+row = "backlog 829"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -37289,7 +37289,7 @@ value = 12.0
 source = "measured/macos.md A16"
 
 [[entry]]
-row = "macOS A16"
+row = "backlog 829"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -37298,7 +37298,7 @@ value = 12.0
 source = "measured/macos.md A16"
 
 [[entry]]
-row = "macOS A17"
+row = "macOS E34"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -37307,7 +37307,7 @@ value = "#b2d7ff"
 source = "measured/macos.md A17; measured/macos-rows.md MAC-CTL-6.1; backlog 4148"
 
 [[entry]]
-row = "macOS A17"
+row = "macOS E34"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -37316,7 +37316,7 @@ value = "#2491ff56"
 source = "measured/macos.md A17; measured/macos-rows.md MAC-CTL-6.1; backlog 4148"
 
 [[entry]]
-row = "macOS A17"
+row = "macOS E34"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -37325,7 +37325,7 @@ value = "#b2dbff"
 source = "measured/macos.md A17; measured/macos-rows.md MAC-CTL-6.1; backlog 4148"
 
 [[entry]]
-row = "macOS A17"
+row = "macOS E34"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -37334,7 +37334,7 @@ value = "#133e60"
 source = "measured/macos.md A17; measured/macos-rows.md MAC-CTL-6.1; backlog 4148"
 
 [[entry]]
-row = "macOS A17"
+row = "macOS E34"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -37343,7 +37343,7 @@ value = 4.0
 source = "measured/macos-rows.md MAC-CTL-6.1"
 
 [[entry]]
-row = "macOS A17"
+row = "macOS E34"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -37352,7 +37352,7 @@ value = 4.0
 source = "measured/macos-rows.md MAC-CTL-6.1"
 
 [[entry]]
-row = "macOS A17"
+row = "macOS E34"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -37361,7 +37361,7 @@ value = 4.0
 source = "measured/macos-rows.md MAC-CTL-6.1"
 
 [[entry]]
-row = "macOS A17"
+row = "macOS E34"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -37370,7 +37370,7 @@ value = 4.0
 source = "measured/macos-rows.md MAC-CTL-6.1"
 
 [[entry]]
-row = "macOS A17"
+row = "macOS E34"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -37379,7 +37379,7 @@ value = 15.0
 source = "measured/macos-rows.md MAC-CTL-6.1"
 
 [[entry]]
-row = "macOS A17"
+row = "macOS E34"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -37388,7 +37388,7 @@ value = 15.0
 source = "measured/macos-rows.md MAC-CTL-6.1"
 
 [[entry]]
-row = "macOS A17"
+row = "macOS E34"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -37397,7 +37397,7 @@ value = 15.0
 source = "measured/macos-rows.md MAC-CTL-6.1"
 
 [[entry]]
-row = "macOS A17"
+row = "macOS E34"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -37406,7 +37406,7 @@ value = 15.0
 source = "measured/macos-rows.md MAC-CTL-6.1"
 
 [[entry]]
-row = "macOS A17"
+row = "macOS E34"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -37415,7 +37415,7 @@ value = "#1b2126"
 source = "measured/macos-rows.md MAC-CTL-6.1"
 
 [[entry]]
-row = "macOS A17"
+row = "macOS E34"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -37424,7 +37424,7 @@ value = "#f3f9ffe5"
 source = "measured/macos-rows.md MAC-CTL-6.1"
 
 [[entry]]
-row = "macOS A17"
+row = "macOS E34"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -37433,7 +37433,7 @@ value = "#1b2126"
 source = "measured/macos-rows.md MAC-CTL-6.1"
 
 [[entry]]
-row = "macOS A17"
+row = "macOS E34"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -37442,7 +37442,7 @@ value = "#dce2e7"
 source = "measured/macos-rows.md MAC-CTL-6.1"
 
 [[entry]]
-row = "macOS A17"
+row = "macOS E34"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -37451,7 +37451,7 @@ value = "#0000007f"
 source = "measured/macos-rows.md MAC-CTL-7.1: every reading is secondaryLabelColor over its ground"
 
 [[entry]]
-row = "macOS A17"
+row = "macOS E34"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -37460,7 +37460,7 @@ value = "#ffffff8c"
 source = "measured/macos-rows.md MAC-CTL-7.1: every reading is secondaryLabelColor over its ground"
 
 [[entry]]
-row = "macOS A17"
+row = "macOS E34"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -37469,7 +37469,7 @@ value = "#0000007f"
 source = "measured/macos-rows.md MAC-CTL-7.1: every reading is secondaryLabelColor over its ground"
 
 [[entry]]
-row = "macOS A17"
+row = "macOS E34"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -37478,7 +37478,7 @@ value = "#ffffff8c"
 source = "measured/macos-rows.md MAC-CTL-7.1: every reading is secondaryLabelColor over its ground"
 
 [[entry]]
-row = "macOS A17"
+row = "macOS E34"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
@@ -37487,7 +37487,7 @@ value = 16.0
 source = "measured/macos-rows.md MAC-CTL-7.1: 7 and 3 and 6"
 
 [[entry]]
-row = "macOS A17"
+row = "macOS E34"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
@@ -37496,7 +37496,7 @@ value = 16.0
 source = "measured/macos-rows.md MAC-CTL-7.1: 7 and 3 and 6"
 
 [[entry]]
-row = "macOS A17"
+row = "macOS E34"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
@@ -37505,7 +37505,7 @@ value = 16.0
 source = "measured/macos-rows.md MAC-CTL-7.1: 7 and 3 and 6"
 
 [[entry]]
-row = "macOS A17"
+row = "macOS E34"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
@@ -37538,17 +37538,555 @@ row = "macOS E17"
 reason = "ProgressShortFill has Breeze's cut alone; the accent cap at value 0 (6 px on 15, about 4 on 26) has no form in the model"
 
 [[not_taken]]
-row = "macOS E16 (linger)"
-reason = "EVENTS-1.3: the tip stands at least 1022 ms after the pointer has left; its end was not read on 26"
+row = "macOS E16"
+reason = "linger: EVENTS-1.3: the tip stands at least 1022 ms after the pointer has left; its end was not read on 26"
 
 [[not_taken]]
-row = "macOS R5 (times)"
-reason = "a Transition needs a curve and none is fitted: 15 fades in 150 to 200 ms and out 217 to 300; 26 rests after 184 to 216 ms, from 0.84"
+row = "macOS E49"
+reason = "times: a Transition needs a curve and none is fitted: 15 fades in 150 to 200 ms and out 217 to 300; 26 rests after 184 to 216 ms, from 0.84"
 
 [[not_taken]]
-row = "macOS A17 (calendar)"
-reason = "the graphical picker is 139 x 148 (MAC-CTL-8.1); its cells were not read and the model has no whole size"
+row = "macOS E34"
+reason = "calendar: the graphical picker is 139 x 148 (MAC-CTL-8.1); its cells were not read and the model has no whole size"
 
 [[not_taken]]
-row = "macOS A12 (sort arrow)"
-reason = "its strongest pixel #a0a0a0 / #777777 is antialiased ink, not its colour"
+row = "macOS E18"
+reason = "sort arrow: its strongest pixel #a0a0a0 / #777777 is antialiased ink, not its colour"
+
+[[entry]]
+row = "macOS E30"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "segmented_control.segment_gap"
+value = 0.0
+source = "macos.md E30"
+
+[[entry]]
+row = "macOS E30"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "segmented_control.segment_gap"
+value = 0.0
+source = "macos.md E30"
+
+[[entry]]
+row = "macOS E31"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "menu.section_label.color"
+value = "#0000003f"
+source = "macos.md E31: a disabled item's colour"
+
+[[entry]]
+row = "macOS E31"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "menu.section_label.color"
+value = "#ffffff3f"
+source = "macos.md E31: a disabled item's colour"
+
+[[entry]]
+row = "macOS E35"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.button_icons"
+value = false
+source = "macos.md E35"
+
+[[entry]]
+row = "macOS E35"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.button_icons"
+value = false
+source = "macos.md E35"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "progress_bar.indeterminate_ignores_motion"
+value = true
+source = "macos.md E49; measured/macos-rows.md MAC-49.1"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "progress_bar.indeterminate_ignores_motion"
+value = true
+source = "macos.md E49; measured/macos-rows.md MAC-49.1"
+
+[[entry]]
+row = "macOS E30"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "segmented_control.segment_gap"
+value = 0.0
+source = "macos.md E30"
+
+[[entry]]
+row = "macOS E30"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "segmented_control.segment_gap"
+value = 0.0
+source = "macos.md E30"
+
+[[entry]]
+row = "macOS E31"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "menu.section_label.color"
+value = "#0000003f"
+source = "macos.md E31: a disabled item's colour"
+
+[[entry]]
+row = "macOS E31"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "menu.section_label.color"
+value = "#ffffff3f"
+source = "macos.md E31: a disabled item's colour"
+
+[[entry]]
+row = "macOS E35"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.button_icons"
+value = false
+source = "macos.md E35"
+
+[[entry]]
+row = "macOS E35"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.button_icons"
+value = false
+source = "macos.md E35"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "progress_bar.indeterminate_ignores_motion"
+value = true
+source = "macos.md E49; measured/macos-rows.md MAC-49.1"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "progress_bar.indeterminate_ignores_motion"
+value = true
+source = "macos.md E49; measured/macos-rows.md MAC-49.1"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "button.body(NONE; size=Mini).min_size[1]"
+value = 13.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.1"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "button.body(NONE; size=Mini).min_size[1]"
+value = 13.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.1"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "button.body(NONE; size=Mini).min_size[1]"
+value = 16.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.2"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "button.body(NONE; size=Mini).min_size[1]"
+value = 16.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.2"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "button.body(NONE; size=Mini).corners"
+value = 4.0
+source = "fits.md C2; macos.md E48"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "button.body(NONE; size=Mini).corners"
+value = 4.0
+source = "fits.md C2; macos.md E48"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "button.body(NONE; size=Small).min_size[1]"
+value = 16.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.1"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "button.body(NONE; size=Small).min_size[1]"
+value = 16.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.1"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "button.body(NONE; size=Small).min_size[1]"
+value = 20.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.2"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "button.body(NONE; size=Small).min_size[1]"
+value = 20.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.2"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "button.body(NONE; size=Small).corners"
+value = 5.0
+source = "fits.md C2; macos.md E48"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "button.body(NONE; size=Small).corners"
+value = 5.0
+source = "fits.md C2; macos.md E48"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "button.body(NONE; size=Large).min_size[1]"
+value = 28.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.1"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "button.body(NONE; size=Large).min_size[1]"
+value = 28.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.1"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "button.body(NONE; size=Large).min_size[1]"
+value = 28.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.2"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "button.body(NONE; size=Large).min_size[1]"
+value = 28.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.2"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "button.body(NONE; size=Large).corners"
+value = 14.0
+source = "fits.md C2; macos.md E48"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "button.body(NONE; size=Large).corners"
+value = 14.0
+source = "fits.md C2; macos.md E48"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "input.field(NONE; size=Mini).min_size[1]"
+value = 15.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.6"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "input.field(NONE; size=Mini).min_size[1]"
+value = 15.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.6"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "input.field(NONE; size=Mini).min_size[1]"
+value = 19.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.6"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "input.field(NONE; size=Mini).min_size[1]"
+value = 19.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.6"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "input.field(NONE; size=Small).min_size[1]"
+value = 19.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.6"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "input.field(NONE; size=Small).min_size[1]"
+value = 19.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.6"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "input.field(NONE; size=Small).min_size[1]"
+value = 22.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.6"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "input.field(NONE; size=Small).min_size[1]"
+value = 22.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.6"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "input.field(NONE; size=Large).min_size[1]"
+value = 21.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.6"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "input.field(NONE; size=Large).min_size[1]"
+value = 21.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.6"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "input.field(NONE; size=Large).min_size[1]"
+value = 24.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.6"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "input.field(NONE; size=Large).min_size[1]"
+value = 24.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.6"
+
+[[not_taken]]
+row = "macOS E31"
+reason = "menu.section: the model's section has a line to the item's end, which an AppKit heading has not; its size and weight are unknown"
+
+[[not_taken]]
+row = "macOS E45"
+reason = "no line under composed text: the field, a decoration, has no form for none; the text's own fill has no field"
+
+[[not_taken]]
+row = "macOS E48"
+reason = "switch: the tracks of the other sizes are read, their knobs are not"
+
+[[entry]]
+row = "macOS 6"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "icons.theme"
+value = "sf-symbols"
+source = "macos.md 6, its choice (b): AppKit names no theme, the field names the set to load"
+
+[[entry]]
+row = "macOS 99"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "icons.theme"
+value = "sf-symbols"
+source = "macos.md 6, its choice (b): AppKit names no theme, the field names the set to load"
+
+[[entry]]
+row = "macOS 6"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "icons.theme"
+value = "sf-symbols"
+source = "macos.md 6, its choice (b): AppKit names no theme, the field names the set to load"
+
+[[entry]]
+row = "macOS 99"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "icons.theme"
+value = "sf-symbols"
+source = "macos.md 6, its choice (b): AppKit names no theme, the field names the set to load"
+
+[[entry]]
+row = "macOS 6"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "icons.theme"
+value = "sf-symbols"
+source = "macos.md 6, its choice (b): AppKit names no theme, the field names the set to load"
+
+[[entry]]
+row = "macOS 99"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "icons.theme"
+value = "sf-symbols"
+source = "macos.md 6, its choice (b): AppKit names no theme, the field names the set to load"
+
+[[entry]]
+row = "macOS 6"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "icons.theme"
+value = "sf-symbols"
+source = "macos.md 6, its choice (b): AppKit names no theme, the field names the set to load"
+
+[[entry]]
+row = "macOS 99"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "icons.theme"
+value = "sf-symbols"
+source = "macos.md 6, its choice (b): AppKit names no theme, the field names the set to load"
+
+[[entry]]
+row = "macOS 29"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "colors.window.background"
+value = "#ececec"
+source = "macos.md 29: windowBackgroundColor as the API gives it; the drawn one follows the wallpaper and a setting"
+
+[[entry]]
+row = "macOS 29"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "colors.window.background"
+value = "#323232"
+source = "macos.md 29: windowBackgroundColor as the API gives it; the drawn one follows the wallpaper and a setting"
+
+[[entry]]
+row = "macOS 118"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "expander.arrow(NONE).color"
+value = "#00000042"
+source = "macos.md 118, 14, 15: stated by the preset"
+
+[[entry]]
+row = "macOS 118"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "expander.arrow(NONE).color"
+value = "#ffffff"
+source = "macos.md 118, 14, 15: stated by the preset"
+
+[[not_taken]]
+row = "macOS 35"
+reason = "a gradient: no source gives it in one colour; unit M2"
