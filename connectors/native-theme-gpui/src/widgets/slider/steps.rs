@@ -52,13 +52,19 @@ pub(super) fn key_delta(
 /// `SliderInteraction::NsSlider`).
 const APPKIT_ARROW: f32 = 0.05;
 
+/// Whether no modifier is held, or Option alone.
+fn option_at_most(held: &Modifiers) -> bool {
+    !held.modified() || *held == Modifiers::alt()
+}
+
 /// [`key_delta`] under the slider rules of `of` (`slider.interaction`):
 /// WinUI 3's slider takes no Page Up and no Page Down; AppKit's moves by a
-/// twentieth of the range with Right, with Option as without it, and
-/// by no less than one step, as the value stands on the steps, and goes to
+/// twentieth of the range with Right, alone and with Option, where it lies
+/// from left to right, and by no less than one step, as the value stands on the steps, and goes to
 /// its ends with Page Up and Page Down; GTK's keys are [`gtk_delta`]'s. Every
-/// other toolkit's keys, and those of WinUI's and AppKit's no row reads, Left
-/// under AppKit's among them, are gpui-base's.
+/// other toolkit's keys, and those of WinUI's and AppKit's no row reads, are
+/// gpui-base's: under AppKit's Left, and Right from right to left, on a
+/// vertical slider and with any other modifier.
 pub(super) fn key_delta_of(
     of: Option<Toolkit>,
     keystroke: &Keystroke,
@@ -72,21 +78,8 @@ pub(super) fn key_delta_of(
     match of {
         Some(Toolkit::WinUi) if matches!(key, "pageup" | "pagedown") => None,
         Some(Toolkit::AppKit) => match key {
-            "right" => {
-                let plain = Keystroke {
-                    modifiers: Modifiers {
-                        alt: false,
-                        ..keystroke.modifiers
-                    },
-                    ..keystroke.clone()
-                };
-                key_delta(
-                    &plain,
-                    vertical,
-                    rtl,
-                    (range * APPKIT_ARROW).max(step),
-                    range,
-                )
+            "right" if !vertical && !rtl && option_at_most(&keystroke.modifiers) => {
+                Some((range * APPKIT_ARROW).max(step))
             }
             "pageup" if !keystroke.modifiers.modified() => Some(range),
             "pagedown" if !keystroke.modifiers.modified() => Some(-range),

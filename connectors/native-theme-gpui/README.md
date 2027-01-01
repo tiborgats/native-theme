@@ -552,7 +552,8 @@ focus (gnome-rows.md GN-89.25, GN-89.26). Under `WinUiButton` Space holds each
 of them down from the key's press, a `Switch` without drawing it pressed, and acts at its release, another key between
 the two dropping it, Enter does the same on a `Button` and a segment and
 nothing on the others, a left press gives the focus, the keypad's `+` and `-`
-check and uncheck a `Checkbox`, and a `RadioGroup`'s arrows stop at its ends
+check and uncheck a `Checkbox`, and a `RadioGroup`'s arrows stop at its ends,
+Right and Left going to the radio that lies there (none in one column; windows.md E144),
 and with Control move the focus alone. Under `NsButton` a press of the pointer
 gives none of them the focus. Where `button.takes_tab` is false, Tab passes
 all of them by, and a `Slider` and a `DropDown` too. The `Slider` and the number field
@@ -1235,8 +1236,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `slider.interaction` `QSlider`, hovered as gpui-component's elsewhere,
   but that WinUI's (`WinUiSlider`) takes the focus and the thumb at a left
   press anywhere on it and no page key, and AppKit's (`NsSlider`) takes the
-  focus at no press, moves a twentieth of its range by Right, no less
-  than one step, and goes to its ends by Page Up and Page Down;
+  focus at no press, moves a twentieth of its range by Right from left to
+  right, alone and with Option, no less than one step, and goes to its ends by Page Up and Page Down;
   and only under `QSlider` a slider of one value takes the wheel over it, three
   single steps a notch, a page step with Control or Shift, sideways too, and
   no touchpad's turn in pixels (K919, K1013), gives the focus at every
@@ -1314,9 +1315,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   Windows and macOS the main keyboard's check and uncheck a `Checkbox` under
   `WinUiButton` too. A modifier key pressed alone while Space or Enter is held
   does not drop the press, as gpui tells it as no key's press. Which key works
-  a focused button under `NsButton`, and a slider's Left, Up, Down, Home, End and the
-  press on its rail under `NsSlider`, were not measured: gpui's and
-  gpui-base's own stand. `Radio`s outside a `RadioGroup` leave the arrow keys
+  a focused button under `NsButton`, and under `NsSlider` a slider's Left, Up,
+  Down, Home and End, its Right from right to left, on a vertical one and with
+  a modifier other than Option, and the press on its rail, were not measured:
+  gpui's and gpui-base's own stand. `Radio`s outside a `RadioGroup` leave the arrow keys
   alone, where WinUI's move the focus among those of one parent, round the
   ends, and choose nothing: gpui hands an element that renders neither its
   parent nor its siblings (`RenderOnce::render`), and gpui-base's radios know

@@ -172,26 +172,41 @@ fn a_press_gives_the_focus_under_winui_and_never_under_appkit(base: &mut TestApp
     }
 }
 
+/// The radio of a group at `ix`, chosen where `chosen` says so, which it sets
+/// as it is chosen.
+fn radio_at(ix: usize, chosen: &Rc<Cell<usize>>) -> Radio {
+    let chosen = chosen.clone();
+    Radio::new(("radio", ix))
+        .label("Label")
+        .checked(chosen.get() == ix)
+        .on_change(move |_, window, _| {
+            chosen.set(ix);
+            window.refresh();
+        })
+}
+
 /// Three radios of a group, the middle one chosen, each noting its index.
 fn radios(chosen: Rc<Cell<usize>>) -> AnyElement {
     RadioGroup::new("g")
-        .children([0, 1, 2].map(|ix| {
-            let chosen = chosen.clone();
-            Radio::new(("radio", ix))
-                .label("Label")
-                .checked(chosen.get() == ix)
-                .on_change(move |_, window, _| {
-                    chosen.set(ix);
-                    window.refresh();
-                })
-        }))
+        .children([0, 1, 2].map(|ix| radio_at(ix, &chosen)))
         .into_any_element()
 }
 
-/// A window of [`radios`] with `edit` made to kde-breeze's theme, its group
+/// Five radios of a group in two columns, its last row one alone.
+fn radios_in_columns(chosen: Rc<Cell<usize>>) -> AnyElement {
+    RadioGroup::new("g")
+        .axis(gpui::Axis::Horizontal)
+        .flex_wrap()
+        .w(px(200.))
+        .children([0, 1, 2, 3, 4].map(|ix| radio_at(ix, &chosen).w(px(100.))))
+        .into_any_element()
+}
+
+/// A window of `radios` with `edit` made to kde-breeze's theme, its group
 /// reached by Tab where it can be.
 fn radio_window(
     cx: &mut TestAppContext,
+    radios: fn(Rc<Cell<usize>>) -> AnyElement,
     edit: impl FnOnce(&mut native_theme::ResolvedTheme),
 ) -> (&mut VisualTestContext, Rc<Cell<usize>>) {
     let chosen = Rc::new(Cell::new(1));
@@ -218,26 +233,55 @@ fn settle(cx: &mut VisualTestContext) {
     redraw(cx);
 }
 
-/// WinUI's arrows choose as they go and stop at the group's ends, where
-/// gpui-base's go round; with Ctrl they move the focus alone, where
-/// gpui-base's do nothing.
+/// What is chosen after each of `keys`.
+fn steps(cx: &mut VisualTestContext, chosen: &Cell<usize>, keys: &[&'static str]) -> Vec<usize> {
+    keys.iter()
+        .map(|key| {
+            activate_key(cx, key);
+            settle(cx);
+            chosen.get()
+        })
+        .collect()
+}
+
+/// windows.md E144: in two columns Right and Left choose the radio that lies
+/// there, from right to left too, and none at a row's end; Down and Up the
+/// next and the one before, across the rows. By the group's order Right at a
+/// row's end would go on to the next row, and from right to left back.
+#[gpui::test]
+fn winuis_right_goes_to_the_radio_that_lies_there(base: &mut TestAppContext) {
+    for direction in [
+        gpui_base::LayoutDirection::Ltr,
+        gpui_base::LayoutDirection::Rtl,
+    ] {
+        let mut base = base.clone();
+        let (cx, chosen) = radio_window(&mut base, radios_in_columns, |r| {
+            r.button.interaction = Some(WINUI);
+        });
+        cx.update(|_, cx| direction.set_global(cx));
+        settle(cx);
+        let keys = [
+            "right", "left", "left", "right", "down", "right", "down", "right",
+        ];
+        let went = steps(cx, &chosen, &keys);
+        cx.update(|_, cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+        assert_eq!(went, [1, 0, 0, 1, 2, 3, 4, 4], "{direction:?}");
+    }
+}
+
+/// WinUI's Down and Up choose as they go and stop at the group's ends, where
+/// gpui-base's go round, and Right and Left find none beside them in one
+/// column; with Ctrl they move the focus alone, where gpui-base's do nothing.
 #[gpui::test]
 fn winuis_arrows_stop_at_a_radio_groups_ends(base: &mut TestAppContext) {
     let mut wrapped = base.clone();
-    let steps = |cx: &mut VisualTestContext, chosen: &Cell<usize>, keys: &[&str]| {
-        keys.iter()
-            .map(|key| {
-                activate_key(cx, key);
-                settle(cx);
-                chosen.get()
-            })
-            .collect::<Vec<_>>()
-    };
-    let keys = ["down", "right", "up", "left", "up"];
-    let (cx, chosen) = radio_window(&mut wrapped, |r| r.button.interaction = None);
-    assert_eq!(steps(cx, &chosen, &keys), [2, 0, 2, 1, 0], "gpui-base's");
-    let (cx, chosen) = radio_window(base, |r| r.button.interaction = Some(WINUI));
-    assert_eq!(steps(cx, &chosen, &keys), [2, 2, 1, 0, 0], "WinUI's");
+    let keys = ["down", "right", "down", "up", "left", "up", "up"];
+    let (cx, chosen) = radio_window(&mut wrapped, radios, |r| r.button.interaction = None);
+    let want = [2, 0, 1, 0, 2, 1, 0];
+    assert_eq!(steps(cx, &chosen, &keys), want, "gpui-base's");
+    let (cx, chosen) = radio_window(base, radios, |r| r.button.interaction = Some(WINUI));
+    let want = [2, 2, 2, 1, 1, 0, 0];
+    assert_eq!(steps(cx, &chosen, &keys), want, "WinUI's");
     assert_eq!(steps(cx, &chosen, &["ctrl-down"]), [0], "the focus alone");
     assert_eq!(steps(cx, &chosen, &["space"]), [1], "where it went");
 }
@@ -403,6 +447,25 @@ fn a_sliders_keys_are_its_toolkits(base: &mut TestAppContext) {
             );
         }
     }
+}
+
+/// AppKit's Right was measured from left to right, alone and with Option:
+/// from right to left it is gpui-base's step down, and with another modifier
+/// nothing. With the twentieth taken there too the value would be 45.
+#[gpui::test]
+fn appkits_right_is_its_own_from_left_to_right_alone(cx: &mut TestAppContext) {
+    let (cx, state) = slider_under(cx, SliderInteraction::NsSlider);
+    focus_next(cx);
+    for key in ["shift-right", "ctrl-right", "alt-shift-right"] {
+        cx.simulate_keystrokes(key);
+        assert_eq!(slider_value(cx, &state), 50., "{key}");
+    }
+    cx.update(|_, cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+    redraw(cx);
+    cx.simulate_keystrokes("right");
+    let mirrored = slider_value(cx, &state);
+    cx.update(|_, cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+    assert_eq!(mirrored, 49., "from right to left");
 }
 
 /// A left press on the rail and on the thumb itself: WinUI's gives the focus
