@@ -184,15 +184,21 @@ pub enum CornerCurve {
 /// the edge, where its mirror image begins. The corner never leaves its
 /// quarter of the box and runs from one edge to the other without turning
 /// back.
-/// It gives the alpha of every corner pixel of macOS 26's push button and
-/// unchecked check box within one step of 255 (fits.md C1).
 ///
-/// `None` where the radius or a side is not a number above 0.
+/// The curve without that cut gives the alpha of every corner pixel of macOS
+/// 26's push button and unchecked check box, each in four sizes, within one
+/// step of 255: `fit_corner.py` computed it (fits.md C1). This function, with
+/// the cut, is compared with fewer of them: the upper rows of the regular and
+/// the large check box, and the first three columns of the large push
+/// button's pill, where the cut shows.
+///
+/// `None` where the radius or a side is not above 0, or a side is not
+/// finite; an infinite radius is cut as any other that is too long.
 #[must_use]
 pub fn continuous_corner(radius: f32, size: [f32; 2]) -> Option<[[[f32; 2]; 4]; 3]> {
     let above_zero = |v: f32| v.is_finite() && v > 0.0;
     let [width, height] = size;
-    if !(above_zero(radius) && above_zero(width) && above_zero(height)) {
+    if !(radius > 0.0 && above_zero(width) && above_zero(height)) {
         return None;
     }
     let radius = radius.min(width / 2.0).min(height / 2.0);
@@ -684,8 +690,9 @@ mod tests {
     }
 
     /// The corner stays in its box: it starts in the middle of a short edge,
-    /// the radius cut to half the shorter side; nothing is drawn from a
-    /// radius or a side that is none.
+    /// the radius cut to half the shorter side, an infinite one too, which
+    /// otherwise drew no corner at all; nothing is drawn from a radius or a
+    /// side that is none.
     #[test]
     fn the_continuous_corner_fits_its_box() {
         let ends = |radius, size| {
@@ -694,7 +701,17 @@ mod tests {
         assert_eq!(ends(10.0, [100.0, 100.0]), Some([15.2866; 2]));
         assert_eq!(ends(10.0, [100.0, 24.0]), Some([12.0, 15.2866]));
         assert_eq!(ends(20.0, [100.0, 20.0]), Some([10.0, 15.2866]));
-        for (radius, side) in [(0.0, 10.0), (f32::NAN, 10.0), (4.0, 0.0), (4.0, -1.0)] {
+        assert_eq!(
+            continuous_corner(f32::INFINITY, [100.0, 20.0]),
+            continuous_corner(10.0, [100.0, 20.0])
+        );
+        for (radius, side) in [
+            (0.0, 10.0),
+            (f32::NAN, 10.0),
+            (4.0, 0.0),
+            (4.0, -1.0),
+            (4.0, f32::INFINITY),
+        ] {
             assert_eq!(continuous_corner(radius, [side, 10.0]), None);
         }
     }
