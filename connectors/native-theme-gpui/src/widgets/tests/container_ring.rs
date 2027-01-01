@@ -1,6 +1,6 @@
 //! The ring round a check box or a radio button with its label, where the
 //! theme states a `Ring` for its container, and a ring's two offsets (0.8.4
-//! spec, "Rings and lines", K3). No preset states one: a theme patch does.
+//! spec, "Rings and lines", K3), stated here by a theme patch.
 
 use std::sync::Arc;
 
@@ -142,7 +142,11 @@ fn a_containers_ring_goes_round_the_control_by_two_offsets(cx: &mut TestAppConte
 /// gpui-component rounds the row.
 #[gpui::test]
 fn a_containers_ring_follows_its_corners(cx: &mut TestAppContext) {
-    let unstated = with_containers(Preset::Adwaita, PartPatch::new().focus(Some(two_offsets())));
+    // adwaita's containers state corners of their own (gnome-rows.md GN-15).
+    let unstated = with_containers(
+        Preset::MacosTahoe,
+        PartPatch::new().focus(Some(two_offsets())),
+    );
     for own in [6.0, 0.0] {
         assert_ne!(unstated.layout.corner_radius, 2.0 * own, "precondition");
     }

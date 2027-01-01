@@ -5949,6 +5949,8 @@ fn a_focused_tabs_ring_is_painted_over_its_fill(cx: &mut TestAppContext) {
             cx.simulate_keystrokes(key);
             redraw(cx);
         }
+        // The ring comes over 200 ms (gnome.md E28).
+        overlay::later(cx, 250);
         let scale = cx.update(|window, _| window.scale_factor());
         let tab = bounds(cx, name).scale(scale);
         // The draw order: by the quads' `order`, as `scene_quads` is not in
@@ -6941,7 +6943,7 @@ fn click_on(cx: &mut VisualTestContext, selector: &'static str) {
 /// and Shift+Tab (gpui-base 0.10.0 `src/root.rs:44-45`). The plugin still
 /// decides for the text field, which gpui-component bands on any focus; since
 /// 0.13.0 its button and switch show their band only while the last input was
-/// the keyboard, so a pointer move takes it off them, not off the field. Under adwaita,
+/// the keyboard, so a pointer move takes it off them, not off the field. Under macos-tahoe,
 /// which leaves the field unset, the plugin writes nothing: the band stays
 /// as `apply` set it, or as the application wrote it after.
 #[gpui::test]
@@ -7004,7 +7006,7 @@ fn upstreams_band_shows_after_a_key_only_where_the_theme_says_so(cx: &mut TestAp
         "a mouse move with the field focused",
     );
 
-    apply_light(cx, Preset::Adwaita);
+    apply_light(cx, Preset::MacosTahoe);
     let opened = band_window(cx);
     assert!(opened.is_some(), "the field has a focus handle");
     let Some(w) = opened else {
@@ -7012,18 +7014,18 @@ fn upstreams_band_shows_after_a_key_only_where_the_theme_says_so(cx: &mut TestAp
     };
     let cx = &mut VisualTestContext::from_window(w.window, cx);
     activate(cx);
-    assert_band(cx, true, None, "adwaita: start");
+    assert_band(cx, true, None, "macos-tahoe: start");
     click_on(cx, "band-field");
     assert_band(
         cx,
         true,
         Some("band-field"),
-        "adwaita: a click into the field",
+        "macos-tahoe: a click into the field",
     );
     cx.simulate_keystrokes("tab");
-    assert_band(cx, true, Some("band-button"), "adwaita: Tab");
+    assert_band(cx, true, Some("band-button"), "macos-tahoe: Tab");
 
-    apply_light(cx, Preset::Adwaita);
+    apply_light(cx, Preset::MacosTahoe);
     cx.update(|_, cx| gpui_component::Theme::global_mut(cx).focus_ring = false);
     let opened = band_window(cx);
     assert!(opened.is_some(), "the field has a focus handle");
@@ -7037,7 +7039,7 @@ fn upstreams_band_shows_after_a_key_only_where_the_theme_says_so(cx: &mut TestAp
         cx,
         false,
         None,
-        "adwaita, the band written off after apply: Tab",
+        "macos-tahoe, the band written off after apply: Tab",
     );
 }
 
@@ -7045,7 +7047,7 @@ fn upstreams_band_shows_after_a_key_only_where_the_theme_says_so(cx: &mut TestAp
 /// window made inactive keeps the band a Tab put round the button; made
 /// active again, it gives the focus back as no key's, so the plugin turns
 /// gpui-component's band off while the button keeps the focus, until a key
-/// moves the focus. Under adwaita, which states no trigger, the plugin writes
+/// moves the focus. Under macos-tahoe, which states no trigger, the plugin writes
 /// nothing and the band stays as `apply` set it.
 #[gpui::test]
 fn a_window_made_active_again_takes_upstreams_band_off(cx: &mut TestAppContext) {
@@ -7072,7 +7074,7 @@ fn a_window_made_active_again_takes_upstreams_band_off(cx: &mut TestAppContext) 
     assert!(focused_is(cx, &w.field), "Shift+Tab focused the field");
     assert_band(cx, true, Some("band-field"), "Shift+Tab after it");
 
-    apply_light(cx, Preset::Adwaita);
+    apply_light(cx, Preset::MacosTahoe);
     let opened = band_window(cx);
     assert!(opened.is_some(), "the field has a focus handle");
     let Some(w) = opened else {
@@ -7081,11 +7083,11 @@ fn a_window_made_active_again_takes_upstreams_band_off(cx: &mut TestAppContext) 
     let cx = &mut VisualTestContext::from_window(w.window, cx);
     activate(cx);
     cx.simulate_keystrokes("tab");
-    assert!(band_flag(cx), "adwaita: Tab");
+    assert!(band_flag(cx), "macos-tahoe: Tab");
     cx.deactivate_window();
     activate(cx);
     redraw(cx);
-    assert!(band_flag(cx), "adwaita: the window made active again");
+    assert!(band_flag(cx), "macos-tahoe: the window made active again");
 }
 
 /// Decision 18: each window's `Root` sets `Theme::focus_ring` for its own
@@ -8490,7 +8492,8 @@ fn own_ring() -> std::sync::Arc<native_theme::FocusIndicator> {
 }
 
 /// adwaita, patched to state `focus` on the check box's indicator, the
-/// switch's track and the slider's thumb: `own` for each.
+/// switch's track and the slider's thumb: `own` for each; and none for the
+/// check box's container, whose ring would go round its row beside them.
 fn with_own_rings(
     own: Option<std::sync::Arc<native_theme::FocusIndicator>>,
 ) -> native_theme::ResolvedTheme {
@@ -8502,7 +8505,11 @@ fn with_own_rings(
     let focus = || PartPatch::new().focus(own.clone());
     r.apply_patch(
         &ThemePatch::new()
-            .checkbox(CheckboxRule::new().indicator(focus()))
+            .checkbox(
+                CheckboxRule::new()
+                    .container(PartPatch::new().focus(None))
+                    .indicator(focus()),
+            )
             .switch(SwitchRule::new().track(focus()))
             .slider(SliderRule::new().thumb(focus())),
     );
@@ -8574,7 +8581,8 @@ fn a_part_that_states_its_own_ring_draws_it(cx: &mut TestAppContext) {
 }
 
 /// A mixed check box reads its indicator's focus ring at `INDETERMINATE` where
-/// a rule for `INDETERMINATE` states one: adwaita patched to state the
+/// a rule for `INDETERMINATE` states one: macos-tahoe, which states no ring
+/// for the whole check box (adwaita does, GN-15), patched to state the
 /// indicator's own ring for `INDETERMINATE` alone, the focused mixed box draws
 /// it round the indicator, and a focused checked box keeps the global ring
 /// round its row.
@@ -8583,7 +8591,7 @@ fn a_mixed_box_draws_the_ring_stated_for_the_indeterminate_state(cx: &mut TestAp
     use native_theme::{
         CheckboxRule, PartPatch, Preset, Theme as NtTheme, ThemeContext, ThemePatch, WidgetState,
     };
-    let mut r = NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let mut r = NtTheme::preset(Preset::MacosTahoe).resolve(&ThemeContext::light());
     r.apply_patch(
         &ThemePatch::new().checkbox(
             CheckboxRule::new()
@@ -8592,7 +8600,7 @@ fn a_mixed_box_draws_the_ring_stated_for_the_indeterminate_state(cx: &mut TestAp
         ),
     );
     let global = FocusRing::of(&r).ok().flatten();
-    assert!(global.is_some(), "adwaita states a global ring");
+    assert!(global.is_some(), "macos-tahoe states a global ring");
     let cx = window_with_preset_resolved(
         cx,
         &r,
