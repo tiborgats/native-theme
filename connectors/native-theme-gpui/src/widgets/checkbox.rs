@@ -517,6 +517,8 @@ struct GroupRadio {
     checked: bool,
     disabled: bool,
     on_change: Option<ChangeHandler>,
+    /// Where its row was laid, once it was.
+    place: Rc<Cell<Option<Bounds<Pixels>>>>,
 }
 
 /// A group's radios, in its order.
@@ -687,14 +689,17 @@ impl Parts {
             .clone();
         self.offer(mark, round, &focus_handle, window, cx);
         self.tab_stop &= takes_tab(cx);
-        if let Some(group) = self.group.take() {
+        let place = self.group.take().map(|group| {
+            let place = Rc::<Cell<Option<Bounds<Pixels>>>>::default();
             group.borrow_mut().push(GroupRadio {
                 focus: focus_handle.clone(),
                 checked: self.checked,
                 disabled: self.disabled,
                 on_change: self.on_change.clone(),
+                place: place.clone(),
             });
-        }
+            place
+        });
         let focused = focus_handle.is_focused(window);
         let seen = super::focus_seen((self.id.clone(), "focus-visible"), focused, window, cx);
         // The indicator's own ring where stated, round it; the container's where stated, round
@@ -820,6 +825,7 @@ impl Parts {
             .children(indicator)
             .children(label)
             .children(beyond)
+            .children(place.map(recorded_at))
             .children(line.map(|line| line.painter(label_box, [px(0.); 4])))
             .refine_style(&style)
             // The ring follows the row, for a radio as for a checkbox, as
@@ -829,8 +835,8 @@ impl Parts {
     }
 }
 
-/// A box over the whole of its parent, a label, that hands `at` the
-/// parent's bounds as it is laid out.
+/// A box over the whole of its parent, a label or a radio's row, that hands
+/// `at` the parent's bounds as it is laid out.
 fn recorded_at(at: Rc<Cell<Option<Bounds<Pixels>>>>) -> impl IntoElement {
     canvas(move |bounds, _, _| at.set(Some(bounds)), |_, (), _, _| {})
         .absolute()
@@ -2585,7 +2591,8 @@ impl RenderOnce for Radio {
 /// (gpui-base 0.12.0 `src/radio_group.rs:15-32`, `:188-252`;
 /// `src/radio.rs:203-218`). Standalone radios keep their own settings.
 /// Where the theme states `button.interaction` `WinUiButton` the arrows stop
-/// at the ends, and with Ctrl they move the focus alone; where
+/// at the ends, Right and Left go to the radio that lies there, in one column
+/// to none, and with Ctrl they move the focus alone; where
 /// `button.takes_tab` is false Tab reaches none of the radios.
 pub struct RadioGroup {
     id: ElementId,
@@ -2684,13 +2691,38 @@ fn laid_group<E: Styled + ParentElement + InteractiveElement>(
     .children(radios)
 }
 
+/// The radios of a group that lie to the right of the one at `at`, or to its
+/// left where not `right`, as high as a part of it, the nearest first: none
+/// in a group of one column.
+fn beside(radios: &[GroupRadio], at: usize, right: bool) -> Vec<usize> {
+    let place = |ix: usize| radios.get(ix).and_then(|radio| radio.place.get());
+    let Some(from) = place(at) else {
+        return Vec::new();
+    };
+    let mut there: Vec<(Pixels, usize)> = (0..radios.len())
+        .filter_map(|ix| {
+            let to = place(ix)?;
+            let away = if right {
+                to.left() - from.left()
+            } else {
+                from.left() - to.left()
+            };
+            let level = to.top() < from.bottom() && from.top() < to.bottom();
+            (level && away > px(0.)).then_some((away, ix))
+        })
+        .collect();
+    there.sort_unstable();
+    there.into_iter().map(|(_, ix)| ix).collect()
+}
+
 /// An arrow key in a group of `radios`, one of which has the focus: Down and
 /// Right move the focus to the next enabled one and Up and Left to the one
 /// before, Left and Right swapped from right to left, and check it, as
 /// gpui-base's group does (`radio_group.rs`, `handle_key_down`). Under WinUI
-/// 3's rules (`winui`, native-theme `ButtonInteraction::WinUiButton`) the
-/// group's ends do not lead into each other, and with Ctrl the focus moves
-/// alone.
+/// 3's rules (`winui`, native-theme `ButtonInteraction::WinUiButton`,
+/// windows.md E144) Right and Left go to the radio that lies there
+/// ([`beside`]), the group's ends do not lead into each other, and with Ctrl
+/// the focus moves alone.
 fn arrow_in_group(
     radios: &GroupRadios,
     winui: bool,
@@ -2704,13 +2736,15 @@ fn arrow_in_group(
         return;
     }
     let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
-    let forward = match stroke.key.as_str() {
+    let key = stroke.key.as_str();
+    let forward = match key {
         "down" => true,
         "up" => false,
         "right" => !rtl,
         "left" => rtl,
         _ => return,
     };
+    let by_place = winui && matches!(key, "right" | "left");
     let target = {
         let radios = radios.borrow();
         let Some(at) = radios.iter().position(|r| r.focus.is_focused(window)) else {
@@ -2718,6 +2752,7 @@ fn arrow_in_group(
         };
         let (before, after) = (0..at, at.saturating_add(1)..radios.len());
         let order: Vec<usize> = match (forward, winui) {
+            _ if by_place => beside(&radios, at, key == "right"),
             (true, true) => after.collect(),
             (true, false) => after.chain(before).collect(),
             (false, true) => before.rev().collect(),

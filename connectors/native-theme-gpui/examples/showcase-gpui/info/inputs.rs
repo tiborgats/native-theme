@@ -2805,7 +2805,7 @@ fn slider_keys(info: WidgetInfo, range: bool, r: Option<&NtTheme>) -> WidgetInfo
             "Left/Down and Right/Up step it, Home and End go to the ends, Page Up and Page Down do nothing (slider.interaction WinUiSlider)"
         }
         (false, Some(SliderInteraction::NsSlider)) => {
-            "Right moves it a twentieth of its range and no less than a step, with Option too, Left, Down and Up step it, Page Up and Page Down, End and Home go to the ends (slider.interaction NsSlider)"
+            "Right moves it a twentieth of its range and no less than a step, with Option too, from left to right; from right to left Right, and Left, Down and Up, step it; Page Up and Page Down, End and Home go to the ends (slider.interaction NsSlider)"
         }
         (false, Some(SliderInteraction::GtkScale)) => {
             "Left/Down/- and Right/Up/+ step it, with Control ten steps, Page Up and Page Down ten, with Control to the left and to the right, Home and End go to the ends (slider.interaction GtkScale)"
@@ -2832,7 +2832,7 @@ fn radio_keys(r: &NtTheme) -> &'static str {
     }
     match r.button.interaction {
         Some(native_theme::ButtonInteraction::WinUiButton) => {
-            "the group is one Tab stop, and the arrow keys move the focus and the selection to the next or previous enabled radio, stopping at the ends, with Control the focus alone (button.interaction WinUiButton; native-theme-gpui/widgets/checkbox.rs, RadioGroup)"
+            "the group is one Tab stop; Down and Up move the focus and the selection to the next or previous enabled radio, stopping at the ends, Right and Left to the one that lies there, with Control the focus alone (button.interaction WinUiButton; native-theme-gpui/widgets/checkbox.rs, RadioGroup)"
         }
         _ => {
             "the group is one Tab stop, and the arrow keys move the focus and the selection to the next or previous enabled radio (gpui-base/radio_group.rs, RadioGroup)"
