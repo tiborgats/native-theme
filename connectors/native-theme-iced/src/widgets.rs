@@ -32,6 +32,7 @@ mod frames;
 mod gray;
 mod group_box;
 mod least;
+mod linger;
 mod list;
 mod main_window;
 mod mark;
@@ -97,6 +98,7 @@ pub use boxes::{
 pub(crate) use button::KINDS as BUTTON_KINDS;
 #[cfg(feature = "spinner")]
 pub(crate) use button::own_colors_at;
+pub(crate) use button::{AnswerRule, ButtonAnswers, KeyPress};
 pub use button::{
     Button, ButtonKind, Icon, button_kind_body, button_kind_content_min_size, button_kind_padding,
     button_margin, own_colors_icon, text_icon, tool_button_icon_box, tool_button_margin,
@@ -104,11 +106,9 @@ pub use button::{
 };
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use button::{button_look, header_look as expander_header_look};
-pub(crate) use button::{is_gtk_key, states_gtk_buttons, states_qt_buttons};
 #[cfg(feature = "iced_aw")]
 pub use calendar::{calendar_days_unmapped, date_picker};
 pub use check_row::CheckRow;
-pub(crate) use checkbox::is_click_key;
 pub use checkbox::{Checkbox, Checked, Radio};
 #[cfg(test)]
 pub(crate) use checkbox::{Control, IndicatorFades, toggle_look};
@@ -116,7 +116,7 @@ pub use combo_box::ComboBox;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use dialog::dialog_look;
 pub use dialog::{
-    Dialog, DialogButton, dialog_button_icon, dialog_button_theme, dialog_text_align,
+    Dialog, DialogButton, DialogHolds, dialog_button_icon, dialog_button_theme, dialog_text_align,
 };
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use drop_down::drop_down_look;
@@ -139,7 +139,9 @@ pub use mark::{Turn, expander_arrow, mark};
 pub use marked::mnemonic_line_unmapped;
 #[cfg(feature = "iced_aw")]
 pub use menu::menu_bar_title_unmapped;
-pub use message::message_label_align;
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) use message::message_icon_paints;
+pub use message::{message_icon, message_label_align};
 pub use mnemonic::MnemonicLine;
 pub(crate) use mnemonic::{
     Dispatch, deferred, defers, dispatch, dispatched, dispatching, forwarding, lend,

@@ -8,10 +8,12 @@ use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, assert_be
 
 mod gtk;
 mod pressed;
+mod reveal;
 mod ring_tests;
 mod switch_pressed;
 mod switch_track;
 mod thumb_inset;
+mod winui;
 
 const SIZE: Size = Size::new(240.0, 60.0);
 const ID: &str = "check";

@@ -12,11 +12,13 @@ use crate::widgets::text_field::tests::{El, Swatch, TestResult, Window, kde};
 mod fading;
 mod gtk;
 mod keys;
+mod linger;
 mod lit;
 mod margin;
 mod over_list;
 mod press;
 mod shapes;
+mod unroll;
 mod winui;
 
 const SIZE: Size = Size::new(500.0, 400.0);
@@ -7633,7 +7635,7 @@ fn a_panels_fill_and_line_are_iceds_one_quad() -> TestResult {
             }
             seen += 1;
             let mut recorder = Recorder::default();
-            paint_panel(&mut recorder, &Theme::Light, &look, edge);
+            paint_panel(&mut recorder, &Theme::Light, &look, edge, None);
             let one = (recorder.0.iter())
                 .filter(|(quad, own)| quad.bounds == edge && quad.border == line && *own == fill)
                 .count();
@@ -7670,7 +7672,7 @@ fn a_panels_gradient_is_drawn() -> TestResult {
     let edge = Rectangle::new(Point::new(3.0, 3.0), Size::new(90.0, 60.0));
     let mut recorder = Recorder::default();
     with_scale(Some(1.0), || {
-        paint_panel(&mut recorder, &Theme::Light, &look, edge);
+        paint_panel(&mut recorder, &Theme::Light, &look, edge, None);
     });
     // The red of the last quad over the panel's middle column in `row`.
     let red = |row: f32| {

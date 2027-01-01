@@ -13,6 +13,8 @@ use crate::widgets::text_field::tests::{
     lined, reddened,
 };
 
+mod corners;
+mod join;
 mod place;
 mod rule;
 mod winui;

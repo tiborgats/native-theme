@@ -15,8 +15,7 @@ use iced_widget::button::{self, Status};
 use iced_widget::container;
 use native_theme::{Direction, GroupPosition, ResolvedTheme, StyleQuery, WidgetState};
 
-use super::button::is_gtk_key;
-use super::checkbox::is_click_key;
+use super::button::{AnswerRule, ButtonAnswers, KeyPress};
 use super::paint_margin::PaintMargin;
 use super::text_field::{state_mut, state_of};
 use crate::fade::{PartFade, PartMoves};
@@ -215,17 +214,15 @@ pub(crate) struct SegmentedLook {
     /// it (K180), so
     /// every segment's edges fall on whole pixels.
     pub(crate) whole_pixels: bool,
-    /// Whether the theme states `button.interaction` `QAbstractButton`: a
-    /// segment is chosen at the pointer's release over the one pressed,
-    /// Space and Select choose the focused one at the key's release and a
-    /// press gives it the focus (K177); else, a control iced lacks, a left
-    /// press chooses at once and no key does (`native_theme`'s
-    /// `ButtonWidget::interaction`).
-    pub(crate) qt: bool,
-    /// Whether it states `GtkButton`: the pointer as Qt's, Space and Return
-    /// choosing the focused segment at the key's press, and Right and Left
-    /// moving the focus alone (gnome-rows.md GN-89.25, GN-89.26).
-    pub(crate) gtk: bool,
+    /// `button.interaction` and `button.takes_tab`. Under `QAbstractButton`,
+    /// `GtkButton` and `WinUiButton` a segment is chosen at the pointer's
+    /// release over the one pressed, and the press gives it the focus; the
+    /// keys choose the focused one as a toggle button's
+    /// ([`ButtonAnswers::key`]; K177, gnome-rows.md GN-89.26), and under
+    /// GTK's Right and Left move the focus alone. Else, a control iced
+    /// lacks, a left press chooses at once and gives no focus
+    /// (`native_theme`'s `ButtonWidget::interaction`).
+    pub(crate) answers: ButtonAnswers,
 }
 
 /// The [`SegmentedLook`] of `r`: where `segmented_control.segment_gap` is
@@ -391,8 +388,7 @@ pub(crate) fn segmented_look(r: &ResolvedTheme) -> Mapped<SegmentedLook> {
         ],
         rtl: r.context.direction == Direction::Rtl,
         whole_pixels: super::drop_down::bounding::whole_pixels(r),
-        qt: super::button::states_qt_buttons(r),
-        gtk: super::button::states_gtk_buttons(r),
+        answers: ButtonAnswers::of(r),
     })
 }
 
@@ -442,7 +438,9 @@ fn track_look(
 /// theme states `button.interaction` `GtkButton`, Space and Return choose the
 /// focused segment at the key's press, doing nothing on the chosen one, and
 /// Right and Left move the focus alone to the segment beside it, going on at
-/// the control's end (gnome-rows.md GN-89.26). From
+/// the control's end (gnome-rows.md GN-89.26); where `WinUiButton`, Enter
+/// chooses as Space does; where `NsButton`, a press never gives the focus.
+/// Under `button.takes_tab` `false` no segment is a Tab stop. From
 /// right to left (the theme's context) the first segment stands right-most.
 ///
 /// Where the theme states `segmented_control.segment_gap`, each segment is
@@ -662,7 +660,8 @@ impl<Message, Renderer> Segmented<'_, Message, Renderer> {
                 if held || (pressed && over) {
                     flags |= WidgetState::PRESSED;
                 }
-                if over && (pressed || state.pressed.is_none() || !self.look.qt) {
+                let qt = self.look.answers.rule == AnswerRule::Qt;
+                if over && (pressed || state.pressed.is_none() || !qt) {
                     flags |= WidgetState::HOVER;
                 }
                 if let Some(focus) = state.focus.get(i)
@@ -838,12 +837,13 @@ where
         // Under no `button.interaction` its segments, iced's buttons, take
         // no focus (iced_widget 0.14.2 `src/button.rs` reports none).
         if self.enabled
-            && (self.look.qt || self.look.gtk)
             && let Some(state) = state_mut::<State>(tree)
         {
             for (i, (focus, segment)) in state.focus.iter_mut().zip(layout.children()).enumerate() {
                 let id = if i == 0 { self.id.as_ref() } else { None };
-                operation.focusable(id, segment.bounds(), focus);
+                if self.look.answers.reports(*focus) {
+                    operation.focusable(id, segment.bounds(), focus);
+                }
             }
         }
         operation.container(self.id.as_ref(), layout.bounds());
@@ -875,8 +875,8 @@ where
         viewport: &Rectangle,
     ) {
         let enabled = self.enabled;
-        let (qt, gtk) = (self.look.qt, self.look.gtk);
-        let takes_focus = qt || gtk;
+        let answers = self.look.answers;
+        let takes_focus = answers.press_focuses();
         let Some(state) = state_mut::<State>(tree) else {
             return;
         };
@@ -893,7 +893,7 @@ where
             }
             // A theme switched to one that states no interaction leaves no
             // focus, as the segments take none there.
-            if !enabled || !takes_focus {
+            if !enabled || !answers.holds_focus() {
                 focus.unfocus();
             }
         }
@@ -945,9 +945,9 @@ where
         }
         if enabled && !shell.is_event_captured() {
             match event {
-                // Where the theme states no `button.interaction`, a press
-                // chooses at once and gives no focus; the segment is drawn
-                // pressed while it is held.
+                // Where the theme states no `button.interaction`, or
+                // `NsButton`, a press chooses at once and gives no focus;
+                // the segment is drawn pressed while it is held.
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
                 | Event::Touch(touch::Event::FingerPressed { .. })
                     if !takes_focus =>
@@ -986,7 +986,7 @@ where
                     key: keyboard::Key::Named(named),
                     repeat,
                     ..
-                }) if gtk && is_gtk_key(*named) => {
+                }) if answers.key(*named, true) == Some(KeyPress::Acts) => {
                     if let Some(i) = focused {
                         if !repeat && i != self.selected {
                             shell.publish((self.on_select)(i));
@@ -1004,7 +1004,7 @@ where
                         ),
                     modifiers,
                     ..
-                }) if gtk && modifiers.is_empty() => {
+                }) if answers.rule == AnswerRule::Gtk && modifiers.is_empty() => {
                     let right = *named == keyboard::key::Named::ArrowRight;
                     let to = focused.and_then(|i| {
                         if right == self.look.rtl {
@@ -1028,10 +1028,12 @@ where
                     key: keyboard::Key::Named(named),
                     repeat,
                     ..
-                }) if qt && is_click_key(*named) => {
+                }) if answers.key(*named, true) == Some(KeyPress::Holds) => {
                     if let Some(i) = focused {
+                        // The other of WinUI's two keys is another key.
                         if !repeat {
-                            state.key_held = Some(i);
+                            let drops = state.key_held.is_some() && answers.another_key_drops();
+                            state.key_held = (!drops).then_some(i);
                         }
                         shell.capture_event();
                     }
@@ -1039,13 +1041,18 @@ where
                 Event::Keyboard(keyboard::Event::KeyReleased {
                     key: keyboard::Key::Named(named),
                     ..
-                }) if is_click_key(*named) => {
+                }) if answers.key(*named, true) == Some(KeyPress::Holds) => {
                     if let Some(i) = state.key_held.take() {
                         if focused == Some(i) {
                             shell.publish((self.on_select)(i));
                         }
                         shell.capture_event();
                     }
+                }
+                Event::Keyboard(keyboard::Event::KeyPressed { .. })
+                    if state.key_held.is_some() && answers.another_key_drops() =>
+                {
+                    state.key_held = None;
                 }
                 // Escape while the key holds a segment pressed lets it go
                 // without choosing it, as `QAbstractButton` does.

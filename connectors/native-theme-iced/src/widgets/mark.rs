@@ -246,11 +246,17 @@ impl Written {
     /// pixels, as a dash pattern counts in widths of the pen (K178);
     /// boxes whole.
     pub(crate) fn drawn_along(&self, progress: f32) -> Self {
+        match self.stroke {
+            Some(width) => self.drawn_to(progress * width),
+            None => self.clone(),
+        }
+    }
+
+    /// The mark with `share` of its lines' length drawn from their start;
+    /// boxes whole.
+    pub(crate) fn drawn_to(&self, share: f32) -> Self {
         let whole = self.clone();
-        let Some(share) = self.stroke.map(|width| progress * width) else {
-            return whole;
-        };
-        if share >= 1.0 {
+        if share >= 1.0 || self.stroke.is_none() {
             return whole;
         }
         match svg_along(&self.shape, self.size, self.stroke, self.turn, share) {

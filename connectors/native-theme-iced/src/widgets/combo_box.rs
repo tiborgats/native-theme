@@ -34,13 +34,15 @@ use crate::fade::{Fades, PartFade};
 use crate::focus_ring::{Focus, FocusRing, RingLook, Side, rings_stay};
 use crate::opacity::ink;
 
+mod corners;
 #[cfg(test)]
 mod tests;
 
 /// An editable combo box in the theme's look: a [`TextField`] whose text
 /// stands in the text field's padding, as the model states an editable
 /// combo box's (`native_theme`'s `ComboBoxWidget` docs: its padding and its
-/// line the text field's), laid short of the arrow's column (`combo_box.arrow_area_width`, the
+/// line the text field's), its corners `combo_box.edit_field`'s, or
+/// `combo_box.field`'s where the theme states none of its own, laid short of the arrow's column (`combo_box.arrow_area_width`, the
 /// field's trailing padding grown by it; where `combo_box.edit_arrow_inset`
 /// is stated, the text runs to the column, which stands that far from the
 /// trailing edge), the arrow drawn centred in it
@@ -180,6 +182,7 @@ where
         value: &str,
         on_select: impl Fn(T) -> Message + 'a,
     ) -> Mapped<Self> {
+        let r = &*corners::with_edit_corners(r);
         let mut look = Box::new(drop_down_look(r)?);
         if r.combo_box.edit_list_as_plain == Some(true) {
             look.margin = field_margin(r)?;

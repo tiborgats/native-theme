@@ -20,11 +20,8 @@ use native_theme::{IconStated, ResolvedTheme, WidgetState};
 use super::{MenuLook, Spots};
 use crate::Mapped;
 use crate::opacity::ink;
+use crate::widgets::appear::unroll;
 use crate::widgets::mark::{MarkPaint, Turn, Written};
-
-/// How often the pointer resting on a scroller scrolls the rows a step:
-/// about every 50 ms (kde-more.md K1005).
-const STEP_EVERY: Duration = Duration::from_millis(50);
 
 /// How much less than its window's height a menu cut to it is, where its
 /// scrollers are `QMenu`'s: one pixel (kde-more.md K1005, amended: 599 high
@@ -61,6 +58,9 @@ pub(super) struct Scrollers {
     paint: MarkPaint,
     /// The arrow's size where stated, for the renderer's own chevron.
     size: Option<f32>,
+    /// How often the pointer resting on a scroller scrolls the rows a step:
+    /// `menu.scroll_step_ms`.
+    every: Option<Duration>,
 }
 
 impl Scrollers {
@@ -95,6 +95,9 @@ impl Scrollers {
             arrows,
             paint: MarkPaint::of(&arrow),
             size,
+            every: (r.menu.scroll_step_ms)
+                .filter(|ms| *ms > 0)
+                .map(|ms| Duration::from_millis(u64::from(ms))),
         }))
     }
 
@@ -124,6 +127,19 @@ pub(super) struct Laid {
     pads: [f32; 2],
     /// The scrollers' height, where the theme states `QMenu`'s.
     reach: Option<f32>,
+    /// How often a resting pointer steps the rows ([`Scrollers`]).
+    every: Option<Duration>,
+    /// The part of the rows' view a page key turns them by, where it is
+    /// [`Scroll::turn`]'s: [`page_scroll`].
+    turn: Option<f32>,
+}
+
+/// The part of its view Page Up and Page Down scroll a menu of `r` by:
+/// `menu.page_scroll`.
+pub(super) fn page_scroll(r: &ResolvedTheme) -> Option<f32> {
+    r.menu
+        .page_scroll
+        .filter(|part| part.is_finite() && *part > 0.0)
 }
 
 impl Laid {
@@ -350,17 +366,20 @@ impl Scroll {
         }))
     }
 
-    /// The rows a view's height further down, or up, as GTK's page keys turn
-    /// them (gnome-rows.md GN-89.15); whether they moved.
+    /// The rows `menu.page_scroll` of their view further down, or up, as
+    /// GTK's page keys turn them (gnome-rows.md GN-89.15), and as they are
+    /// where the theme states no part; whether they moved.
     pub(super) fn turn(&mut self, down: bool) -> bool {
-        let to = match &self.laid {
-            Some(laid) => {
-                let (top, bottom) = laid.view(self.offset);
-                let page = if down { bottom - top } else { top - bottom };
-                (self.offset + page).clamp(0.0, laid.end.max(0.0))
-            }
-            None => return false,
+        let Some(laid) = &self.laid else {
+            return false;
         };
+        let Some(part) = laid.turn else {
+            return false;
+        };
+        let (top, bottom) = laid.view(self.offset);
+        let page = (bottom - top) * part;
+        let by = if down { page } else { -page };
+        let to = (self.offset + by).clamp(0.0, laid.end.max(0.0));
         self.go(to)
     }
 
@@ -411,16 +430,20 @@ impl Scroll {
     }
 
     /// The pointer on the bottom scroller (`down`) or the top one at `now`:
-    /// a step each [`STEP_EVERY`] since it came there. Whether the rows
-    /// moved, and when the next step is due.
+    /// a step each `menu.scroll_step_ms` since it came there, none where the
+    /// theme states no such time. Whether the rows moved, and when the next
+    /// step is due.
     fn hover(&mut self, down: bool, now: Instant) -> (bool, Option<Instant>) {
+        let Some(every) = self.laid.as_ref().and_then(|laid| laid.every) else {
+            return (false, None);
+        };
         let (since, mut done) = match self.hover {
             Some(hover) if hover.down == down => (hover.since, hover.done),
             _ => (now, 0),
         };
         let gone = now.saturating_duration_since(since).as_secs_f64();
         // `as` saturates: a count past `u32::MAX` steps is not reached.
-        let due = (gone / STEP_EVERY.as_secs_f64()).floor() as u32;
+        let due = (gone / every.as_secs_f64()).floor() as u32;
         let mut moved = false;
         while done < due {
             if !self.step(down) {
@@ -430,7 +453,7 @@ impl Scroll {
             done = done.saturating_add(1);
         }
         self.hover = Some(Hover { down, since, done });
-        let next = STEP_EVERY
+        let next = every
             .checked_mul(done.saturating_add(1))
             .and_then(|after| since.checked_add(after));
         (moved, next)
@@ -477,7 +500,7 @@ impl Scroll {
 /// renderer's chevron) centred in it, pointing the way it scrolls. A step
 /// brings the next hidden row's edge to the scroller's height from the
 /// menu's outer edge ([`Laid::step`]); the pointer resting on a scroller
-/// scrolls a step every 50 ms, a wheel's line a step; a row under a
+/// scrolls a step every `menu.scroll_step_ms`, a wheel's line a step; a row under a
 /// scroller is not under the pointer, and a press or a release on a
 /// scroller goes to no row. Elsewhere the menu is cut to its window and
 /// scrolled by the wheel as `iced_aw`'s `Menu` scrolls. The keys are the
@@ -582,6 +605,8 @@ where
                 .collect(),
             pads: self.pads,
             reach,
+            every: self.scrollers.as_ref().and_then(|s| s.every),
+            turn: self.look.page_scroll,
         });
         let up = -scroll.offset;
         let nodes = nodes
@@ -789,6 +814,13 @@ where
         };
         let shift = (self.spots.try_borrow().ok())
             .and_then(|record| record.moves.get(self.depth).copied().flatten());
+        let (window, cut) = match self.spots.try_borrow() {
+            Ok(record) => (
+                record.menus.get(self.depth).copied().flatten(),
+                record.cuts.get(self.depth).copied().flatten(),
+            ),
+            Err(_) => (None, None),
+        };
         let ground = match scrollers.fill {
             Some(fill) => Background::Color(fill),
             None => {
@@ -813,7 +845,7 @@ where
                 continue;
             };
             let rect = shift.map_or(rect, |shift| shift.shown(rect));
-            renderer.with_layer(rect, |renderer| {
+            unroll::drawn(cut, renderer, window.unwrap_or(rect), rect, |renderer| {
                 renderer.fill_quad(
                     renderer::Quad {
                         bounds: rect,

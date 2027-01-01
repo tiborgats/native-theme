@@ -114,6 +114,13 @@ const UNREAD_HOMES: &[UnreadHomes] = &[
              application's own text",
     },
     UnreadHomes {
+        homes: &["expander.content*"],
+        kind: "no widget",
+        why: "the connector has an expander's header and frame (`widgets::Button::expander_header`, \
+             `styles::expander_frame`) and no expander: what stands open under the header is the \
+             application's own",
+    },
+    UnreadHomes {
         homes: &["list.drop_indicator*"],
         kind: "no widget",
         why: "no list, table or tree of the connector takes a dragged row, so none marks where \
@@ -172,15 +179,15 @@ const UNREAD_HOMES: &[UnreadHomes] = &[
     UnreadHomes {
         homes: &[
             "message.label*",
-            "message.icon*",
             "message.container(NONE).fill*",
             "message.container(DISABLED).stroke*",
             "message.container(NONE; variant=Information).stroke.color",
         ],
         kind: "no widget",
         why: "a message is the application's `widgets::part_box` of `message.container` with its \
-             own icon and text; `styles::container_status` takes the line and the corners of the \
-             error, success and warning kinds alone and fills with the status role",
+             own text and `widgets::message_icon`; `styles::container_status` takes the line and \
+             the corners of the error, success and warning kinds alone and fills with the status \
+             role",
     },
     // States iced or the connector's widget does not have.
     UnreadHomes {
@@ -279,12 +286,13 @@ const UNREAD_HOMES: &[UnreadHomes] = &[
             "calendar.day_label(DISABLED).*",
             "calendar.day_label(HOVER; variant=OtherMonth).*",
             "calendar.day_label(NONE; variant=Today).*",
+            "calendar.weekday_label*",
         ],
         kind: "no receiver",
         why: "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and \
              with no line, and tells none as today's, pressed or disabled, nor another month's \
-             under the pointer, and shows no calendar on a page \
-             (src/widgets/calendar.rs, `calendar_days_unmapped`)",
+             under the pointer, draws the weekdays' names in a day's own text, and shows no \
+             calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)",
     },
     UnreadHomes {
         homes: &[
@@ -295,8 +303,9 @@ const UNREAD_HOMES: &[UnreadHomes] = &[
             "calendar.year_popup*",
         ],
         kind: "no receiver",
-        why: "`iced_aw`'s date picker draws no shadow and knows no holiday, no day it refuses and \
-             no year's own field (`iced_aw-0.14.1/src/style/date_picker.rs`, `Style`)",
+        why: "`iced_aw`'s date picker draws no shadow and knows no holiday, no day it refuses, \
+             whose fill and line (`refused_day_strike`) have no day to lie on, and no year's own \
+             field (`iced_aw-0.14.1/src/style/date_picker.rs`, `Style`)",
     },
     // Roles.
     UnreadHomes {
@@ -1137,6 +1146,19 @@ impl Reading {
                 None,
             ),
         );
+        for kind in [
+            StatusKind::Error,
+            StatusKind::Warning,
+            StatusKind::Success,
+            StatusKind::Information,
+        ] {
+            for state in [WidgetState::NONE, WidgetState::DISABLED] {
+                x.accessor(
+                    &format!("crate::widgets::message_icon ({kind:?}, {state:?})"),
+                    crate::widgets::message_icon_paints(r, kind, state),
+                );
+            }
+        }
         // What the button draws outside its style function, by kind,
         // unchecked and checked, at rest, hovered, pressed and disabled: the
         // focused line, the icon's colour, the shadow.
@@ -1561,6 +1583,13 @@ impl Reading {
         x.accessor(
             "crate::switch (thumb's shadows)",
             crate::switch_thumb::ThumbShadows::of(r, crate::mapping::switch_look(r).thumb_diameter),
+        );
+        // The marks the theme states, whether or not the context asks for
+        // them, over the window.
+        x.accessor(
+            "crate::switch (marks)",
+            crate::mapping::stated(r.colors.window.background, "colors.window.background")
+                .and_then(|window| crate::switch_mark::Marks::stated(r, crate::to_color(window))),
         );
         // The expander's arrow at rest and hovered, closed and open: its
         // paint where stated; and what its header draws beside its style

@@ -36,6 +36,8 @@ fn laid(count: usize, height: f32, reach: Option<f32>) -> Laid {
         spans,
         pads: [margin, margin],
         reach,
+        every: Some(Duration::from_millis(50)),
+        turn: None,
     }
 }
 
@@ -190,6 +192,55 @@ fn the_pointer_on_a_scroller_steps_every_50_ms() -> TestResult {
     assert!(moved);
     assert_eq!(scroll.offset, 52.0, "up: row 2's top at 10");
     Ok(())
+}
+
+/// The time between two steps is `menu.scroll_step_ms`, and a theme that
+/// states none has a resting pointer scroll nothing; a fixed 50 ms would
+/// step twice by 120 under each.
+#[test]
+fn the_themes_time_is_a_scrollers_step() -> TestResult {
+    for (ms, steps, next_ms) in [(Some(80), 1, Some(160)), (None, 0, None)] {
+        let mut r = kde();
+        r.menu.scroll_step_ms = ms;
+        let every = Scrollers::of(&r, true)?.ok_or("no scrollers")?.every;
+        let menu = laid(60, 599.0, Some(10.0));
+        let mut scroll = Scroll {
+            laid: Some(Laid { every, ..menu }),
+            ..Scroll::default()
+        };
+        let start = Instant::now();
+        let later = |ms: u64| start.checked_add(Duration::from_millis(ms));
+        let _ = scroll.hover(true, start);
+        let (_, next) = scroll.hover(true, later(120).ok_or("no instant")?);
+        let want = if steps == 1 { 24.0 } else { 0.0 };
+        assert_eq!(scroll.offset, want, "{ms:?}");
+        assert_eq!(next, next_ms.and_then(later), "{ms:?}");
+    }
+    Ok(())
+}
+
+/// Page Down scrolls the rows by `menu.page_scroll` of their view, and not
+/// at all where the theme states no part; a whole view would be 591 under
+/// each.
+#[test]
+fn the_themes_part_is_a_page() {
+    for (part, want) in [(Some(0.9), 531.9), (Some(0.5), 295.5), (None, 0.0)] {
+        let mut r = kde();
+        r.menu.page_scroll = part;
+        let menu = laid(60, 599.0, None);
+        let mut scroll = Scroll {
+            laid: Some(Laid {
+                turn: page_scroll(&r),
+                ..menu
+            }),
+            ..Scroll::default()
+        };
+        assert_eq!(scroll.turn(true), part.is_some(), "{part:?}");
+        let off = (scroll.offset - want).abs();
+        assert!(off < 0.01, "{part:?}: {}", scroll.offset);
+        let _ = scroll.turn(false);
+        assert_eq!(scroll.offset, 0.0, "{part:?}: back");
+    }
 }
 
 /// K1005: the scrollers' chevrons lie where QMenu's lie in its menu 599

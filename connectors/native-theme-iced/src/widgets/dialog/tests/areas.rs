@@ -3,6 +3,34 @@
 
 use super::*;
 
+/// Above the footer's line its colour runs out to nothing over the height the
+/// theme states (`dialog.area_line_shade`, GN-92.11), over the content that
+/// scrolls: of a black line over content of white the four pixels above it
+/// are an eighth, three, five and seven eighths white from the line up, the
+/// fifth is white. A line without a shade has white next to it.
+#[test]
+fn the_footers_line_has_its_shade() -> TestResult {
+    for height in [None, Some(4.0)] {
+        let mut r = kde();
+        r.dialog.area_line = Some(Stroke::uniform(1.0, native_theme::Color::BLACK));
+        r.dialog.area_line_placement = Some(DialogAreaLinePlacement::FooterOverMore);
+        r.dialog.area_line_shade = height;
+        r.dialog.panel.fill = Paint::solid(native_theme::Color::WHITE);
+        let mut stage = Stage::settled(App::new(r, Content::Box(200.0, 600.0)))?;
+        let (at, ok) = (panel(&mut stage)?, stage.bounds("ok")?);
+        // The footer begins 8 above the buttons, the line on the row above.
+        let (x, line) = (at.x + 60.0, ok.y - 9.0);
+        assert_eq!(stage.px(x, line), [0; 3]);
+        for (up, white) in [(1.0, 0.125), (2.0, 0.375), (3.0, 0.625), (4.0, 0.875)] {
+            let share = height.map_or(1.0, |_| white);
+            let what = format!("{height:?}: {up} up");
+            assert_between(stage.px(x, line - up), [0; 3], [255; 3], share, &what);
+        }
+        assert_eq!(stage.px(x, line - 5.0), [255; 3], "{height:?}");
+    }
+    Ok(())
+}
+
 /// From the panel's outer edge the line lies inside the paddings
 /// (Kirigami, K255); else they count from the line's inner edge, as a
 /// part's: with a line of 3, the header's content lies 3 further down and

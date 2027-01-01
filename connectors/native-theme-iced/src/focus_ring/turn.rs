@@ -1,6 +1,7 @@
 //! How a focus's indicator comes (`FocusIndicator::transition`) and goes
 //! (`FocusIndicator::exit_transition`): its colours' alphas along the stated
-//! curve, turned round from where they stand. One that states no way in is
+//! curve, turned round from where they stand, and by the same share a ring's
+//! edges from outside their places (`FocusIndicator::travel`). One that states no way in is
 //! there at once, one that states no way out gone at once; under a theme that
 //! states neither nothing is kept and no frame asked for.
 
@@ -33,7 +34,8 @@ pub(crate) trait Indicator: Copy {
     fn motion(&self) -> Option<Motion>;
     /// How it goes; `None` at once.
     fn exit(&self) -> Option<Motion>;
-    /// It with each colour's alpha times `weight`.
+    /// It with each colour's alpha times `weight`, and, a ring that travels
+    /// (`FocusIndicator::travel`), as far in as `weight` of its way.
     fn at(self, weight: f32) -> Self;
 }
 
@@ -55,10 +57,11 @@ impl Indicator for RingLook {
     }
 
     fn at(self, weight: f32) -> Self {
+        let ring = self.travelled(weight);
         Self {
-            color: self.color.scale_alpha(weight),
-            inner: (self.inner).map(|(color, width)| (color.scale_alpha(weight), width)),
-            ..self
+            color: ring.color.scale_alpha(weight),
+            inner: (ring.inner).map(|(color, width)| (color.scale_alpha(weight), width)),
+            ..ring
         }
     }
 }

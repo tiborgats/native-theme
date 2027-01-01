@@ -130,6 +130,10 @@ fn widget_failures(r: &ResolvedTheme, check: &mut impl FnMut(&str, Result<(), cr
             "switch_over",
             crate::switch_over::<(), ()>(r, on, None, backdrop).map(drop),
         );
+        check(
+            "switch_with_label",
+            crate::switch_with_label::<(), ()>(r, on, Some(()), |switch| switch).map(drop),
+        );
         let radio: iced_widget::Radio<'_, (), iced_core::Theme, ()> =
             iced_widget::Radio::new("", 1, on.then_some(1), |_| ());
         check("radio", crate::radio(r, radio, on).map(drop));

@@ -32,6 +32,10 @@ pub(crate) mod pixels;
 
 use self::pixels::whole_length;
 
+/// How far off each other, in logical pixels, a layout's sums leave two
+/// lengths that are the same ([`Look::circle_in`]).
+const CIRCLE_TOLERANCE: f32 = 0.01;
+
 /// What [`paint_part`] draws of a part, read from its style
 /// ([`Look::of`]).
 #[derive(Clone, Debug, PartialEq)]
@@ -588,6 +592,18 @@ impl Look {
         }
     }
 
+    /// How far in from the part's edge its line reaches on each side, top,
+    /// right, bottom, left; 0 on a side none is drawn on.
+    fn line_reach(&self) -> [f32; 4] {
+        self.line_sides().map(|width| {
+            if width > 0.0 {
+                under_line(width, LineAlign::Outside, self.inset)
+            } else {
+                0.0
+            }
+        })
+    }
+
     /// The width of the line drawn on each side, top, right, bottom, left;
     /// 0 on a side none is drawn on.
     pub(crate) fn line_sides(&self) -> [f32; 4] {
@@ -634,6 +650,23 @@ impl Look {
     pub(crate) fn radius(&self) -> f32 {
         let [top_left, ..] = self.radii;
         top_left
+    }
+
+    /// This look as it fills a box of `size`: where that is as wide as high
+    /// and every corner reaches half its side, a circle, its corners
+    /// circular whatever curve they state; the continuous curve, cut at half
+    /// the height, is none in a square.
+    pub(crate) fn circle_in(self, size: Size) -> Self {
+        let half = size.height / 2.0;
+        let square = (size.width - size.height).abs() < CIRCLE_TOLERANCE;
+        let is_circle = square
+            && (self.radii)
+                .iter()
+                .all(|radius| *radius > half - CIRCLE_TOLERANCE);
+        Self {
+            continuous: self.continuous && !is_circle,
+            ..self
+        }
     }
 
     /// This look with its fill, where it has one, composited over `under`,
@@ -1040,6 +1073,25 @@ fn under_line(width: f32, align: LineAlign, inset: Option<f32>) -> f32 {
     }
 }
 
+/// The box a part's inner shadows lie in and count from, inside a line that
+/// reaches `line` in from the part's edges (top, right, bottom, left;
+/// `ShadowLayer::inset`), and its corners, each of `radii` less by the wider
+/// of the two sides it joins, as [`body`] rounds a fill's.
+fn inside_line(bounds: Rectangle, radii: [f32; 4], line: [f32; 4]) -> (Rectangle, [f32; 4]) {
+    let [top, right, bottom, left] = line;
+    let [top_left, top_right, bottom_right, bottom_left] = radii;
+    let less = |radius: f32, a: f32, b: f32| (radius - a.max(b)).max(0.0);
+    (
+        grown(bounds, line.map(|width| -width)),
+        [
+            less(top_left, left, top),
+            less(top_right, top, right),
+            less(bottom_right, right, bottom),
+            less(bottom_left, bottom, left),
+        ],
+    )
+}
+
 /// `bounds` grown by `top`, `right`, `bottom` and `left` (shrunk where
 /// negative).
 fn grown(bounds: Rectangle, [top, right, bottom, left]: [f32; 4]) -> Rectangle {
@@ -1076,7 +1128,8 @@ pub(crate) fn snapped_as_iced() -> bool {
 
 /// Draws `look` on `bounds`, each side of it on the physical pixels
 /// ([`on_pixels`]), at the scale [`crate::scale::current`] gives:
-/// the outer shadows, the fill, the inner shadows, the stroke. Each colour
+/// the outer shadows, the fill, the inner shadows, which lie in the line and
+/// count from its inner edge, the stroke. Each colour
 /// is multiplied by [`crate::opacity::current`] only as it is handed to the
 /// renderer: the shapes, the way the line is drawn and the shadow's key in
 /// the cache are the whole look's, so a fade computes no cells anew. A part
@@ -1221,8 +1274,9 @@ fn paint_part_cut<Renderer: iced_core::Renderer>(
     // is handed.
     let whole = look.on_whole_pixels();
     let look = whole.as_ref().unwrap_or(look);
-    // An inner shadow lies between the fill and the line.
+    // An inner shadow lies between the fill and the line, in the line.
     let one_shape = inner.is_empty() && look.line_is_fill();
+    let (within, corners) = inside_line(bounds, radii, look.line_reach());
     // A style function's fill and line, under no raster rule of the theme,
     // are iced's own quad: snapped once, the line where the fill is not.
     // As two quads iced rounds each to whole pixels by itself, and the fill
@@ -1429,7 +1483,7 @@ fn paint_part_cut<Renderer: iced_core::Renderer>(
         if crate::opacity::current() < 1.0
             && let Some(under) = passes(QtLaid::Under)
             && let Some(pen) = passes(QtLaid::Pen)
-            && faded_as_one_picture(renderer, (bounds, radii), [&under, &pen], &inner, scale)
+            && faded_as_one_picture(renderer, (within, corners), [&under, &pen], &inner, scale)
         {
             return false;
         }
@@ -1443,7 +1497,7 @@ fn paint_part_cut<Renderer: iced_core::Renderer>(
             scale,
         ) {
             let (s, moved) = (device_scale(scale), crate::scale::scrolled());
-            inner_shadow_cells((bounds, radii), &inner, scale, |edges, color| {
+            inner_shadow_cells((within, corners), &inner, scale, |edges, color| {
                 renderer.fill_quad(
                     quad(on_device(edges, s, moved), Border::default()),
                     ink(color),
@@ -1521,7 +1575,7 @@ fn paint_part_cut<Renderer: iced_core::Renderer>(
                 scale,
             )
         {
-            shadows(renderer, bounds, radii, &inner, Over::default());
+            shadows(renderer, within, corners, &inner, Over::default());
             return false;
         }
         let fading = crate::opacity::current() < 1.0;
@@ -1549,7 +1603,7 @@ fn paint_part_cut<Renderer: iced_core::Renderer>(
                 for strip in open_strips(bounds, depths, drawn) {
                     renderer.fill_quad(quad(strip, Border::default()), ink(fill));
                 }
-                shadows(renderer, bounds, radii, &inner, Over::default());
+                shadows(renderer, within, corners, &inner, Over::default());
                 return false;
             };
             // The quad cut to the part less the open sides' bands, and each
@@ -1581,7 +1635,7 @@ fn paint_part_cut<Renderer: iced_core::Renderer>(
                 && let Some(cut) = out(bounds)
             {
                 renderer.with_layer(cut, |renderer| {
-                    shadows(renderer, bounds, radii, &inner, Over::default());
+                    shadows(renderer, within, corners, &inner, Over::default());
                 });
             }
             return true;
@@ -1602,7 +1656,7 @@ fn paint_part_cut<Renderer: iced_core::Renderer>(
             }
         }
         body(renderer, bounds, radii, insets, fill);
-        shadows(renderer, bounds, radii, &inner, Over::default());
+        shadows(renderer, within, corners, &inner, Over::default());
         return false;
     }
     if let Some(fill) = fill {
@@ -1614,7 +1668,7 @@ fn paint_part_cut<Renderer: iced_core::Renderer>(
         body(renderer, bounds, radii, insets, fill);
     }
     // An inner layer leaves the edge's pixels clear, whatever lies over it.
-    shadows(renderer, bounds, radii, &inner, Over::default());
+    shadows(renderer, within, corners, &inner, Over::default());
     if let Some(line) = look.line.as_ref().filter(|_| !one_shape) {
         stroke(renderer, bounds, radii, (line, look.inset), 1.0);
     }

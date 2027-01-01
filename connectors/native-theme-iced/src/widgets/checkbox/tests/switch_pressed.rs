@@ -180,6 +180,32 @@ fn a_held_switchs_thumb_is_filled_as_stated() -> TestResult {
     Ok(())
 }
 
+/// Under `WinUiButton` Space holds a switch without drawing it pressed; the
+/// pointer does draw it so. Without the rule Space would show the pressed
+/// fill too.
+#[test]
+fn winuis_space_draws_no_switch_pressed() -> TestResult {
+    let fill = |color: ModelColor| PartPatch::new().fill(Paint::solid(color));
+    let (rest, pressed) = (
+        ModelColor::rgb(0.0, 0.0, 0.0),
+        ModelColor::rgb(0.0, 1.0, 0.0),
+    );
+    let patch = ThemePatch::new()
+        .switch(SwitchRule::new().thumb(fill(rest)))
+        .switch((SwitchRule::new().states(WidgetState::PRESSED)).thumb(fill(pressed)));
+    let mut r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    r.button.interaction = Some(native_theme::ButtonInteraction::WinUiButton);
+    assert_eq!(thumb_held(&r, false, true)?, [OFF; 3], "by Space");
+    assert_eq!(
+        thumb_held(&r, false, false)?,
+        [OFF, PRESSED, OFF],
+        "by the pointer"
+    );
+    Ok(())
+}
+
 /// Under the pointer, held or not, the thumb is filled as
 /// `switch.thumb(HOVER)` states it where the theme states none pressed:
 /// adwaita's dark one, off, white where it is #d2d2d2 at rest; away from it,

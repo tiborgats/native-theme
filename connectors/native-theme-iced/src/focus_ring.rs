@@ -24,7 +24,7 @@ use iced_core::{
     Background, Border, Clipboard, Color, Element, Event, Length, Padding, Rectangle, Shell, Size,
     Theme, Vector, keyboard, mouse, overlay, renderer, window,
 };
-use native_theme::WidgetState;
+use native_theme::{FocusTravel, WidgetState};
 
 use crate::fade::Motion;
 use crate::opacity::ink;
@@ -34,6 +34,8 @@ use crate::scale::{device_scale, span};
 #[cfg(test)]
 mod ring_box_tests;
 mod timeout;
+#[cfg(test)]
+mod travel_tests;
 mod turn;
 
 pub(crate) use timeout::{LastKey, Stays, lines_stay, rings_stay};
@@ -78,6 +80,10 @@ pub struct RingLook {
     pub(crate) motion: Option<Motion>,
     /// `focus_ring.exit_transition`: how the ring goes; `None` at once.
     pub(crate) exit: Option<Motion>,
+    /// `focus_ring.travel`: how far outside their places the ring's outer and
+    /// inner edges begin to come and end to go, both finite; `None` where it
+    /// comes and goes at its place.
+    pub(crate) travel: Option<FocusTravel>,
 }
 
 /// A side of a field's part.
@@ -118,6 +124,7 @@ pub(crate) fn ring_look_from(
         timeout_ms: None,
         motion: None,
         exit: None,
+        travel: None,
     })
 }
 
@@ -129,6 +136,35 @@ impl RingLook {
         Self {
             inner: inner.filter(|(_, width)| width.is_finite() && *width > 0.0),
             corners,
+            ..self
+        }
+    }
+
+    /// This ring as far in as `share` of its way, 1 at its place: the outer
+    /// edge [`travel`](Self::travel)'s `outer` times `1 − share` outside its
+    /// place and the inner edge its `inner` times that, the line between them
+    /// not below 0 wide, the curves concentric with those at its place and
+    /// the second ring inside the line as ever.
+    fn travelled(self, share: f32) -> Self {
+        let Some(travel) = self.travel else {
+            return self;
+        };
+        let left = 1.0 - share;
+        let (outer, inner) = (travel.outer * left, travel.inner * left);
+        let width = (self.width + outer - inner).max(0.0);
+        // The inner edge's way, held at the outer edge where the line is gone.
+        let way = self.width + outer - width;
+        let grown = |corner: f32| (corner + way).max(0.0);
+        Self {
+            width,
+            offset: self.offset + way,
+            offset_sides: self.offset_sides.map(|beside| beside + way),
+            corners: self.corners.map(|r| Radius {
+                top_left: grown(r.top_left),
+                top_right: grown(r.top_right),
+                bottom_right: grown(r.bottom_right),
+                bottom_left: grown(r.bottom_left),
+            }),
             ..self
         }
     }
@@ -488,6 +524,18 @@ impl Focus {
         if self.key_last {
             self.by_key = true;
         } else {
+            self.keyless();
+        }
+    }
+
+    /// Takes the focus by a pointer's press, or keeps it there, as a key
+    /// gives it where the press followed one pressed at `after`
+    /// ([`LastKey::pressed`]).
+    pub(crate) fn pressed(&mut self, after: Option<Instant>) {
+        if let Some(pressed) = after {
+            self.focus_after_key(pressed);
+        } else {
+            self.field = true;
             self.keyless();
         }
     }

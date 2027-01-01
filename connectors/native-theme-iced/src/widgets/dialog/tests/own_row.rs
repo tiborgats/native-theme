@@ -260,7 +260,7 @@ fn the_title_stands_as_the_theme_aligns_it() -> TestResult {
         let app = &stage.app;
         let dialog = Dialog::new(&app.r, app.window()?, app.body()?)?.title("Title");
         let dialog = match has_body_text {
-            Some(has_body_text) => dialog.has_body_text(has_body_text),
+            Some(has_body_text) => dialog.holds(text_of(has_body_text.into())),
             None => dialog,
         };
         let mut view: View<'_> = dialog.into();
@@ -302,31 +302,98 @@ fn the_title_stands_as_the_theme_aligns_it() -> TestResult {
     Ok(())
 }
 
+/// A dialog of a body text `lines` lines long, 0 without one.
+fn text_of(lines: u32) -> DialogHolds {
+    DialogHolds {
+        body_lines: lines,
+        ..DialogHolds::default()
+    }
+}
+
 /// Where the content's own text and icon stand: in the middle for `Center`,
-/// and for `StartWithBody` in a dialog without a body text; else at the
+/// for `StartWithBody` in a dialog without a body text or the check box that
+/// keeps it from being shown again, and for macOS 27's `StartWithContent`
+/// (MAC-58.8) in one of a text shorter than it names alone; else at the
 /// start, the right side from right to left. Without the argument an icon
 /// under a title alone stands at the start.
 #[test]
 fn a_bodys_text_stands_as_the_theme_aligns_it() {
     use crate::widgets::dialog_text_align;
     use iced_core::alignment::Horizontal;
-    use native_theme::DialogTextAlign::{Center, Start, StartWithBody};
+    use native_theme::DialogTextAlign::{Center, Start, StartWithBody, StartWithContent};
     let mut r = kde();
     r.dialog.text_align = None;
-    assert_eq!(dialog_text_align(&r, true), None);
-    let (left, middle, right) = (Horizontal::Left, Horizontal::Center, Horizontal::Right);
-    for (align, has_body_text, ltr, rtl) in [
-        (Center, true, middle, middle),
-        (Center, false, middle, middle),
-        (Start, true, left, right),
-        (Start, false, left, right),
-        (StartWithBody, true, left, right),
-        (StartWithBody, false, middle, middle),
+    assert_eq!(dialog_text_align(&r, text_of(1)), None);
+    let check_box = DialogHolds {
+        check_box: true,
+        ..text_of(0)
+    };
+    let control = DialogHolds {
+        control: true,
+        ..text_of(1)
+    };
+    let twelve = StartWithContent { body_lines: 12 };
+    for (align, holds, centred) in [
+        (Center, text_of(1), true),
+        (Center, text_of(0), true),
+        (Start, text_of(1), false),
+        (Start, text_of(0), false),
+        (StartWithBody, text_of(1), false),
+        (StartWithBody, check_box, false),
+        (StartWithBody, text_of(0), true),
+        (twelve, text_of(0), true),
+        (twelve, text_of(11), true),
+        (twelve, text_of(12), false),
+        (twelve, check_box, false),
+        (twelve, control, false),
     ] {
         r.dialog.text_align = Some(align);
-        r.context.direction = Direction::Ltr;
-        assert_eq!(dialog_text_align(&r, has_body_text), Some(ltr));
-        r.context.direction = Direction::Rtl;
-        assert_eq!(dialog_text_align(&r, has_body_text), Some(rtl));
+        for (direction, start) in [
+            (Direction::Ltr, Horizontal::Left),
+            (Direction::Rtl, Horizontal::Right),
+        ] {
+            r.context.direction = direction;
+            let want = if centred { Horizontal::Center } else { start };
+            assert_eq!(dialog_text_align(&r, holds), Some(want), "{align:?}");
+        }
     }
+}
+
+/// In a column of three the rejecting button stands 16 under the one over
+/// it where the others are 6 apart, macOS 27's alert; in a column of two,
+/// and where the theme states no such space, 6 too.
+#[test]
+fn the_cancelling_button_stands_apart_in_a_column_of_three() -> TestResult {
+    fn three(app: &App) -> Mapped<View<'_>> {
+        by_roles(
+            app,
+            &[
+                (Role::Accept, "OK"),
+                (Role::Reject, "Cancel"),
+                (Role::Action, "First"),
+            ],
+        )
+    }
+    let cases: [(fn(&App) -> Mapped<View<'_>>, Option<f32>, &[&str], f32); 3] = [
+        (three, Some(16.0), &["OK", "First", "Cancel"], 16.0),
+        (three, None, &["OK", "First", "Cancel"], 6.0),
+        (two, Some(16.0), &["OK", "Cancel"], 6.0),
+    ];
+    for (view, cancel_gap, labels, last) in cases {
+        let mut r = kde();
+        r.dialog.button_row_max = Some(1);
+        r.dialog.button_stack_gap = Some(6.0);
+        r.dialog.button_stack_cancel_gap = cancel_gap;
+        let mut stage = stage(r, view)?;
+        let mut above: Option<Rectangle> = None;
+        for label in labels {
+            let button = stage.bounds(label)?;
+            if let Some(above) = above {
+                let gap = if *label == "Cancel" { last } else { 6.0 };
+                assert_about(button.y, above.y + above.height + gap);
+            }
+            above = Some(button);
+        }
+    }
+    Ok(())
 }

@@ -17,7 +17,9 @@ mod chosen;
 mod fading;
 mod frame;
 mod icons;
+mod linger;
 mod rule;
+mod unroll;
 mod winui;
 
 const ID: &str = "drop-down";

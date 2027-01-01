@@ -14,11 +14,15 @@ use crate::widgets::text_line::TextLines;
 use crate::widgets::text_line::tests::texts;
 use crate::widgets::tool_bar;
 
+mod circle;
+mod fill_alone;
 mod gtk;
 mod held;
 mod moves;
 mod pressed_toggle;
+mod titled;
 mod tool_focus;
+mod winui;
 
 const SIZE: Size = Size::new(320.0, 120.0);
 const ID: &str = "button";

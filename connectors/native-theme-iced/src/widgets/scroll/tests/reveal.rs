@@ -88,6 +88,77 @@ fn a_hidden_bar_comes_with_a_scroll_and_goes_after_the_wait() -> TestResult {
     Ok(())
 }
 
+/// How dark the bar's handle is in the frame `ms` after `start`: 0 with no
+/// bar drawn.
+fn darkness(
+    window: &mut Window<'_>,
+    (start, ms): (Instant, u64),
+) -> Result<f32, Box<dyn std::error::Error>> {
+    let at = start + Duration::from_millis(ms);
+    let _ = window.frame(at, mouse::Cursor::Unavailable);
+    let shot = window.shot(1.0);
+    // On the handle, 40 long, after one notch of 60 and after two.
+    let handle = window.pixel(&shot, 1.0, 190, 38).ok_or("no pixel")?;
+    Ok(handle.iter().map(|c| f32::from(255 - c)).sum())
+}
+
+/// A bar that hides comes over `scrollbar.reveal_transition` and goes over
+/// `scrollbar.hide_transition` after the wait, half drawn half way, a scroll
+/// while it goes turning it round from where it stands. Unread it is whole
+/// and gone at once. The way out runs for a user who asks for reduced motion
+/// too, as the theme states it then, and not for one who asks for none.
+#[test]
+fn a_bar_fades_in_and_out() -> TestResult {
+    let linear = |duration_ms| {
+        Some(native_theme::Transition {
+            duration_ms,
+            delay_ms: 0,
+            timing: native_theme::Timing::Linear,
+        })
+    };
+    let mut r = hiding(Some(ScrollbarReveal::Scroll), Some(1000));
+    r.scrollbar.reveal_transition = linear(200);
+    r.scrollbar.hide_transition = linear(400);
+    let down = mouse::ScrollDelta::Lines { x: 0.0, y: -1.0 };
+    let mut window = window_of(&r)?;
+    let start = Instant::now();
+    // Each part fades by itself, so the groove shows through the handle.
+    let near = |got: f32, want: f32| (got - want).abs() <= want * 0.1 + 4.0;
+    assert_eq!(darkness(&mut window, (start, 0))?, 0.0, "hidden");
+    wheel(&mut window, down);
+    assert_eq!(darkness(&mut window, (start, 1000))?, 0.0, "it sets off");
+    let coming = darkness(&mut window, (start, 1100))?;
+    let whole = darkness(&mut window, (start, 1200))?;
+    assert!(whole > 0.0, "drawn");
+    assert!(near(coming, whole / 2.0), "half in: {coming} of {whole}");
+    assert_eq!(darkness(&mut window, (start, 1999))?, whole, "shown");
+    assert_eq!(darkness(&mut window, (start, 2000))?, whole, "it sets off");
+    let going = darkness(&mut window, (start, 2200))?;
+    assert!(near(going, whole / 2.0), "half out: {going} of {whole}");
+    wheel(&mut window, down);
+    let turned = darkness(&mut window, (start, 2200))?;
+    assert!(near(turned, going), "turned round: {turned}");
+    assert_eq!(darkness(&mut window, (start, 2400))?, whole, "back");
+    let _ = darkness(&mut window, (start, 3200))?;
+    assert_eq!(darkness(&mut window, (start, 3600))?, 0.0, "gone");
+
+    for (motion, fades) in [
+        (native_theme::MotionPreference::Reduced, true),
+        (native_theme::MotionPreference::None, false),
+    ] {
+        r.context.motion = motion;
+        let mut window = window_of(&r)?;
+        let _ = darkness(&mut window, (start, 0))?;
+        wheel(&mut window, down);
+        let shown = darkness(&mut window, (start, 1000))?;
+        assert!(shown > 0.0, "{motion:?}: it comes at once");
+        let _ = darkness(&mut window, (start, 2000))?;
+        let going = darkness(&mut window, (start, 2200))?;
+        assert_eq!(going > 0.0, fades, "{motion:?}: {going}");
+    }
+    Ok(())
+}
+
 /// The pointer on a hidden bar's strip shows it under `ScrollOrBar`, and
 /// under `ScrollOrPointer` as a move in the view, not under `Scroll`; on a
 /// bar that shows it keeps it under each, without asking for a further

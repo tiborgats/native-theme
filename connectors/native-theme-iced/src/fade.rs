@@ -353,12 +353,25 @@ impl Motion {
         transition: Option<Transition>,
         home: &'static str,
     ) -> Option<Self> {
+        let full = r.context.motion == MotionPreference::Full;
+        Self::as_stated(r, transition, home).filter(|_| full)
+    }
+
+    /// [`Self::of`] of a transition drawn as the theme states it under
+    /// `MotionPreference::Reduced` too, and at once under `None` alone: a
+    /// hiding scroll bar's way out, which WinUI fades with the system's
+    /// animations off as with them on (windows-rows.md W-99).
+    pub(crate) fn as_stated(
+        r: &ResolvedTheme,
+        transition: Option<Transition>,
+        home: &'static str,
+    ) -> Option<Self> {
         let transition = transition?;
         let Some(curve) = Curve::of(transition.timing) else {
             note(&UNDRAWN, home);
             return None;
         };
-        if r.context.motion != MotionPreference::Full || transition.duration_ms == 0 {
+        if r.context.motion == MotionPreference::None || transition.duration_ms == 0 {
             return None;
         }
         Some(Self {

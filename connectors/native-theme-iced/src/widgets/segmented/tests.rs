@@ -13,6 +13,7 @@ use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
 
 mod gtk;
 mod margin;
+mod winui;
 
 const SIZE: Size = Size::new(400.0, 120.0);
 const ID: &str = "segments";

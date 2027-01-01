@@ -107,8 +107,8 @@ use native_theme_showcase_support::status;
 use native_theme_showcase_support::status::DrawnFamily as FontDrawing;
 use native_theme_showcase_support::values::{StatedFont, Styled, ruled_style};
 use native_theme_showcase_support::{
-    CAPTURE_WAIT, DIALOG_PADDING_PX, INFO_SETTLE, Kind, WINDOW_SIZE_PX, capture, dump, rows,
-    title_bar, values,
+    CAPTURE_WAIT, DIALOG_PADDING_PX, INFO_SETTLE, Kind, TOOLBAR_GAP, TOOLBAR_PADDING,
+    WINDOW_SIZE_PX, capture, dump, rows, title_bar, values,
 };
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -116,6 +116,8 @@ use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
+#[path = "showcase-iced/expander_content.rs"]
+mod expander_content;
 #[path = "showcase-iced/letters.rs"]
 mod letters;
 #[path = "showcase-iced/painted_image.rs"]
@@ -426,8 +428,8 @@ const INSPECTOR_TABS_ID: &str = "showcase-inspector-tabs";
 /// `None` through `with_gap`), and the inspector's Theme tab says the
 /// distance is not stated. The exceptions are the page's sections, which
 /// touched with no space between them and take the showcase's own
-/// ([`own_section_gap`]), and the chrome bars and the dialog, each falling
-/// back on gpui's own value where the theme states none
+/// ([`section_gap_of`]), and the chrome bars and the dialog, each falling
+/// back on the showcases' own value where the theme states none
 /// ([`MENU_BAR_PADDING`], [`TOOLBAR_PADDING`], [`TOOLBAR_GAP`],
 /// [`THEME_SETTINGS_GAP`], [`status_bar_padding`], [`DIALOG_PADDING_PX`]).
 struct Gaps {
@@ -439,7 +441,7 @@ struct Gaps {
     /// Padding inside the main window, `layout.window_margin`.
     window: f32,
     /// Space between major content sections, `layout.section_gap`, or the
-    /// showcase's own where that is unstated ([`own_section_gap`]).
+    /// showcase's own where that is unstated ([`section_gap_of`]).
     section: f32,
 }
 
@@ -452,23 +454,25 @@ impl Gaps {
             widget: layout.widget_gap.unwrap_or_default(),
             container: layout.container_margin.unwrap_or_default(),
             window: layout.window_margin.unwrap_or_default(),
-            section: layout.section_gap.unwrap_or_else(|| own_section_gap(r)),
+            section: section_gap_of(r),
         }
     }
 }
 
-/// The space between a page's sections where the theme states none
-/// (macos-tahoe: no source gives macOS 26's, `docs/platform-facts.md`
-/// §2.20), the showcase's own: a blank line of the body's text, which grows
-/// with it. The pages' Widget Info names it ([`layout_gap_route`]).
-fn own_section_gap(r: &native_theme::ResolvedTheme) -> f32 {
-    line_box(&r.typography, &r.typography.body)
+/// The space between two sections: `layout.section_gap`, and where the theme
+/// states none (macos-tahoe: no source gives macOS 26's,
+/// `docs/platform-facts.md` §2.20) the three showcases' own, a line of the
+/// body's text (`native_theme_showcase_support::section_gap`). The pages'
+/// Widget Info names it ([`layout_gap_route`]).
+fn section_gap_of(r: &native_theme::ResolvedTheme) -> f32 {
+    let line = line_box(&r.typography, &r.typography.body);
+    native_theme_showcase_support::section_gap(r.layout.section_gap, line)
 }
 
 /// How one layout distance reads in the inspector's Theme tab: the
 /// platform's value, or `not stated` where it states none, as Widget Info
 /// prints it ([`values::NOT_STATED`]): none is drawn for it, a section gap
-/// aside, for which the pages take their own ([`own_section_gap`]).
+/// aside, for which the pages take their own ([`section_gap_of`]).
 fn layout_value(stated: Option<f32>) -> String {
     match stated {
         Some(v) => px_text(v),
@@ -513,19 +517,6 @@ fn card_padding(r: &native_theme::ResolvedTheme) -> Padding {
 /// is the showcases' own choice, not a platform's value, and the row's Widget
 /// Info says so.
 const MENU_BAR_PADDING: f32 = 8.0;
-
-/// The toolbar's padding on a side the theme leaves unstated twice over,
-/// neither `toolbar.bar(NONE).padding` nor `layout.container_margin` stating it
-/// (unstated-sizes spec §3.1): the gpui showcase's `TOOLBAR_PADDING`
-/// (`showcase-gpui/demo.rs`), the showcases' own choice, which the toolbar's
-/// Widget Info names.
-const TOOLBAR_PADDING: f32 = 8.0;
-
-/// The gap between the toolbar's items where the theme leaves it unstated
-/// twice over, neither `toolbar.item_gap` nor `layout.widget_gap` stating it:
-/// the gpui showcase's `TOOLBAR_GAP` (`showcase-gpui/demo.rs`), the
-/// showcases' own choice, which the toolbar's Widget Info names.
-const TOOLBAR_GAP: f32 = 4.0;
 
 /// The gap between the theme settings' rows, and between each row's label
 /// and its control, where `layout.widget_gap` is unstated (unstated-sizes spec §3.1): the
@@ -7054,9 +7045,11 @@ fn tool_button_widget<'a>(
 
 /// A toolbar's button showing its text alone where the theme draws such a
 /// button as a push button (`toolbar.text_button_as_push_button`, adwaita,
-/// GN-51): the connector's `widgets::Button` of `ButtonKind::Toolbar`,
-/// which draws that form (the plain button's look, padding and least size),
-/// checked while selected, in the tool button's margin
+/// GN-51) or with a line of its own (`toolbar.text_button_stroke`,
+/// macos-monterey, MAC-54.2): the connector's `widgets::Button` of
+/// `ButtonKind::Toolbar`, which draws that form (the plain button's look,
+/// padding and least size; the tool button's with the line), checked while
+/// selected, in the tool button's margin
 /// (`widgets::button_margin`) and recorded as its frame inside it. Where
 /// the connector maps no such button (`native_theme_iced::Unmapped`), the
 /// button is not drawn and a line naming why stands in its place.
@@ -7066,10 +7059,12 @@ fn text_tool_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, M
     let label = TextLine::new(r, &spec.font, spec.label);
     let made = Button::new(r, ButtonKind::Toolbar, label)
         .and_then(|button| Ok((button, button_margin(r, ButtonKind::Toolbar)?)));
+    // The tool button lays its own margin, the push button not.
+    let pushed = r.toolbar.text_button_as_push_button == Some(true);
     let (button, frame): (Element<'a, Message>, _) = match made {
         Ok((button, margin)) => (
             container(button.checked(spec.selected).on_press_maybe(spec.action))
-                .padding(margin)
+                .padding(if pushed { margin } else { Padding::ZERO })
                 .into(),
             Some(margin),
         ),
@@ -7205,7 +7200,10 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
                 )
             }
         }
-        None if spec.toolbar && r.toolbar.text_button_as_push_button == Some(true) => {
+        None if spec.toolbar
+            && (r.toolbar.text_button_as_push_button == Some(true)
+                || r.toolbar.text_button_stroke.is_some()) =>
+        {
             return text_tool_button(state, spec);
         }
         None => {
@@ -9380,8 +9378,8 @@ fn info_text<'a>(
         .wrapping(text::Wrapping::None)
 }
 
-/// A layout gap of Widget Info: the theme's, or none where it states none,
-/// as the gpui and egui showcases' Widget Info lay it out.
+/// The gap between two rows of Widget Info: the theme's, or none where it
+/// states none, as the gpui and egui showcases' Widget Info lay it out.
 fn info_gap(stated: Option<f32>) -> f32 {
     stated.unwrap_or_default()
 }
@@ -9395,7 +9393,7 @@ fn info_gap(stated: Option<f32>) -> f32 {
 /// nothing for, the "Not themeable" section. Every line in the side panel's
 /// label, `sidebar.item_label(NONE)` ([`info_text`]), the swatch its line box
 /// square, the title and the section names at [`HEADING_WEIGHT`]
-/// ([`info_gap`] for the gaps). The layout the gpui and egui showcases'
+/// ([`info_gap`] and [`section_gap_of`] for the gaps). The layout the gpui and egui showcases'
 /// Widget Info has.
 fn element_info_view<'a>(
     state: &'a State,
@@ -9404,7 +9402,7 @@ fn element_info_view<'a>(
 ) -> Element<'a, Message> {
     let r = state.shown();
     let widget_gap = info_gap(r.layout.widget_gap);
-    let section_gap = info_gap(r.layout.section_gap);
+    let section_gap = section_gap_of(r);
     let (ink, muted) = info_inks(r);
     let label = r.sidebar.item_label(WidgetState::NONE);
     let regular = label.weight;
@@ -12991,7 +12989,7 @@ fn layout_gap_route(home: &str) -> Option<&'static str> {
         "layout.window_margin" => "the page's padding",
         "layout.section_gap" => {
             "Row/Column::spacing between the columns and between the groups; where unstated the \
-             showcase's own, a line of typography.body (own_section_gap)"
+             showcase's own, a line of typography.body (section_gap_of)"
         }
         _ => return None,
     })
@@ -13897,7 +13895,19 @@ fn expander_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Opti
             "the header row's spacing, expander.arrow_gap; layout.widget_gap where unstated"
         }
         "expander.content_indent" => {
-            "the body's left padding, expander.content_indent; under the title where unstated"
+            "the body's left padding, expander.content_indent; under the title where unstated; \
+             expander.content(NONE).padding.left where the theme states that"
+        }
+        "expander.content(NONE).fill" => {
+            "expander_content::view: background of the open content's box, from the header's \
+             foot to the frame's inside, expander.content(NONE).fill"
+        }
+        "expander.content(NONE).padding.top"
+        | "expander.content(NONE).padding.right"
+        | "expander.content(NONE).padding.bottom"
+        | "expander.content(NONE).padding.left" => {
+            "expander_content::view: the body's padding in the open content's box, the side of \
+             expander.content(NONE).padding"
         }
         "expander.frame_enabled" => {
             "one frame round header and body where true (styles::expander_frame); none where \
@@ -13994,7 +14004,7 @@ fn chrome_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Option
         "toolbar.item_gap" => format!(
             "ToolbarLayout: toolbar.item_gap (native_theme_iced::toolbar_item_gap), the buttons' \
              Row::spacing; layout.widget_gap where unstated, and TOOLBAR_GAP, {TOOLBAR_GAP}px, \
-             gpui's showcase constant, where that is unstated too"
+             the showcase's own, where that is unstated too"
         )
         .into(),
         "toolbar.bar(NONE).stroke.width" => {
@@ -14009,7 +14019,7 @@ fn chrome_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Option
         | "toolbar.bar(NONE).padding.left" => format!(
             "widgets::tool_bar: the side of toolbar.bar(NONE).padding; where unstated \
              ToolbarLayout's round the items, layout.container_margin, and \
-             TOOLBAR_PADDING, {TOOLBAR_PADDING}px, gpui's showcase constant, where that is \
+             TOOLBAR_PADDING, {TOOLBAR_PADDING}px, the showcase's own, where that is \
              unstated too"
         )
         .into(),
@@ -17287,8 +17297,9 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
         .into(),
     );
 
-    // The connector's switch on the installed 0.8.0 theme ([`switch`]),
-    // whose track takes `switch.track(NONE).min_size[0]`: iced's toggler
+    // The connector's switch on the installed 0.8.0 theme
+    // ([`labelled_switch`]), whose track takes
+    // `switch.track(NONE).min_size[0]`: iced's toggler
     // draws every track twice its height. The label is the switch's,
     // `switch.label(state)` in its state's colour ([`switch_label`]),
     // laid out by [`switch_row`]: on `switch.label_side`'s side,
@@ -17300,15 +17311,17 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
                   label: &'a str,
                   enabled: bool|
      -> Element<'a, Message> {
-        let label = switch_label(next, label, on, enabled);
         let parts = |name: &str| listed_part(id, name);
-        let (drawn, seat) = switch(next, on, enabled.then_some(Message::BasicHeld));
-        let (laid, switch_at, label_at) = switch_row(
-            next,
-            probe(probe_id, Length::Shrink, drawn),
-            label,
-            Length::Fixed(BASIC_WIDTH),
-        );
+        let lay = |drawn: Element<'a, Message>| {
+            switch_row(
+                next,
+                probe(probe_id, Length::Shrink, drawn),
+                switch_label(next, label, on, enabled),
+                Length::Fixed(BASIC_WIDTH),
+            )
+        };
+        let (laid, seat) = labelled_switch(next, on, enabled.then_some(Message::BasicHeld), lay);
+        let (switch_at, label_at) = switch_places(next);
         let mut control = tagged(id, laid);
         if let Some((track, seat)) = parts("track").zip(seat) {
             // The track, centred in the switch on its axis.
@@ -17590,7 +17603,13 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
                 Some(body_id) => tagged(body_id, body).into(),
                 None => body.into(),
             };
-            item = item.push(container(body).padding(Padding::ZERO.left(body_inset)));
+            // The content's own box begins at the header's foot.
+            item = if expander_content::is_stated(next) {
+                item.spacing(0.0)
+                    .push(expander_content::view(next, body, body_inset))
+            } else {
+                item.push(container(body).padding(Padding::ZERO.left(body_inset)))
+            };
         }
         let item: Element<'a, Message> = match x.frame_enabled {
             Some(true) => outlined(container(item), frame_line)
@@ -18272,10 +18291,9 @@ fn switch_label<'a>(
         })
 }
 
-/// A switch laid out with its label on the installed 0.8.0 theme, and the
-/// layout paths of the switch and of the label in it: the label on
-/// `switch.label_side`'s side, after the switch where unstated as iced's
-/// toggler draws it (iced_widget 0.14.2 `src/toggler.rs`, `layout`), and
+/// A switch laid out with its label on the installed 0.8.0 theme, the two at
+/// [`switch_places`]: the label on `switch.label_side`'s side, after the
+/// switch where unstated as iced's toggler draws it (iced_widget 0.14.2 `src/toggler.rs`, `layout`), and
 /// `switch.label_gap` from it ([`TOGGLER_LABEL_GAP`] where unstated). Where
 /// `switch.label_gap_stretches` is true the two lie at the ends of `width`,
 /// the application's layout width (spec §5, the switch's label), the gap
@@ -18286,32 +18304,35 @@ fn switch_row<'a>(
     switch: Element<'a, Message>,
     label: iced::widget::Text<'a>,
     width: Length,
-) -> (Element<'a, Message>, &'static [usize], &'static [usize]) {
+) -> Element<'a, Message> {
     let s = &r.switch;
     let leading = s.label_side == Some(native_theme::LabelSide::Leading);
     let gap = s.label_gap.unwrap_or(TOGGLER_LABEL_GAP);
-    let row = if s.label_gap_stretches == Some(true) {
+    let laid = if s.label_gap_stretches == Some(true) {
         let label = container(label).width(Fill);
         if leading {
-            (row![label, switch].width(width), &[1][..], &[0, 0][..])
+            row![label, switch].width(width)
         } else {
-            (
-                row![switch, label.align_right(Fill)].width(width),
-                &[0][..],
-                &[1, 0][..],
-            )
+            row![switch, label.align_right(Fill)].width(width)
         }
     } else if leading {
-        (row![label, switch], &[1][..], &[0][..])
+        row![label, switch]
     } else {
-        (row![switch, label], &[0][..], &[1][..])
+        row![switch, label]
     };
-    let (laid, switch_at, label_at) = row;
-    (
-        laid.spacing(gap).align_y(iced::Alignment::Center).into(),
-        switch_at,
-        label_at,
-    )
+    laid.spacing(gap).align_y(iced::Alignment::Center).into()
+}
+
+/// The layout paths of the switch and of the label in a [`switch_row`].
+fn switch_places(r: &native_theme::ResolvedTheme) -> (&'static [usize], &'static [usize]) {
+    let s = &r.switch;
+    let leading = s.label_side == Some(native_theme::LabelSide::Leading);
+    match (s.label_gap_stretches == Some(true), leading) {
+        (true, true) => (&[1], &[0, 0]),
+        (true, false) => (&[0], &[1, 0]),
+        (false, true) => (&[1], &[0]),
+        (false, false) => (&[0], &[1]),
+    }
 }
 
 /// What [`themed_radio`] draws a radio button with.
@@ -18421,6 +18442,24 @@ fn switch<'a>(
                 .into(),
             None,
         ),
+    }
+}
+
+/// [`switch`] with the label `lay` lays beside it ([`switch_row`]), by
+/// `native_theme_iced::switch_with_label`: the focus ring round the two where
+/// the theme states it there.
+fn labelled_switch<'a>(
+    r: &native_theme::ResolvedTheme,
+    on: bool,
+    on_toggle: Option<Message>,
+    lay: impl Fn(Element<'a, Message>) -> Element<'a, Message>,
+) -> (Element<'a, Message>, Option<SwitchSeat>) {
+    match native_theme_iced::switch_with_label(r, on, on_toggle.clone(), &lay) {
+        Ok(labelled) => (labelled, switch_seat(r)),
+        Err(_) => {
+            let (own, seat) = switch(r, on, on_toggle);
+            (lay(own), seat)
+        }
     }
 }
 
@@ -18864,8 +18903,8 @@ fn switch_rows(r: &native_theme::ResolvedTheme) -> [(&'static str, String); 5] {
 /// ([`switch_row`]) and the state glyphs. Of iced's own toggler where
 /// `toggler`, which draws its label after the track and no wider than its
 /// content whatever the theme states (iced_widget 0.14.2 `src/toggler.rs`,
-/// `layout`); neither it nor the connector's switch draws a glyph on the
-/// track. What iced cannot draw is reported not mapped at its home.
+/// `layout`) and no glyph on the track. What iced cannot draw is reported not
+/// mapped at its home.
 fn switch_label_rows(
     r: &native_theme::ResolvedTheme,
     toggler: bool,
@@ -18948,12 +18987,19 @@ fn switch_label_rows(
                       switch.label_gap_stretches unstated"
             .to_owned(),
     };
-    let glyphs = match s.show_state_glyphs {
-        Some(true) => "not mapped: switch.show_state_glyphs is true; neither iced's toggler \
-                       nor native_theme_iced::switch draws a glyph on the track"
-            .to_owned(),
-        Some(false) => "none, switch.show_state_glyphs false".to_owned(),
-        None => "none, iced's own: switch.show_state_glyphs unstated".to_owned(),
+    let glyphs = match (s.show_state_glyphs, toggler) {
+        (Some(true), true) => {
+            "not mapped: switch.show_state_glyphs is true; iced's Toggler draws no glyph on \
+             the track"
+                .to_owned()
+        }
+        (Some(true), false) => {
+            "switch.on_mark and switch.off_mark, each where it states a fill or a line, \
+             switch.show_state_glyphs true"
+                .to_owned()
+        }
+        (Some(false), _) => "none, switch.show_state_glyphs false".to_owned(),
+        (None, _) => "none, iced's own: switch.show_state_glyphs unstated".to_owned(),
     };
     [
         ("label", font),
@@ -19907,7 +19953,32 @@ fn toggle_widget_rows(
         Some(Presses::GtkButton) => {
             "Space and Return press it at the key's press, as GTK's check box"
         }
+        Some(Presses::WinUiButton) if radio => {
+            "Space chooses it at its release, another key letting it go, and the arrows move the \
+             focus through its widgets::radio_group and choose, with Ctrl moving it alone, as \
+             WinUI's radio buttons"
+        }
+        Some(Presses::WinUiButton) => {
+            "Space presses it at its release, another key letting it go, and the keypad's + \
+             checks it and - unchecks it, neither a mixed one, as WinUI's check box"
+        }
+        Some(Presses::NsButton) => {
+            "Space and Select press it at their release, the connector's own: AppKit's keys are \
+             not measured"
+        }
         _ => "none: the theme states no button.interaction",
+    };
+    let by = match (r.button.interaction, r.button.takes_tab) {
+        (None, _) => "it takes no focus: the theme states no button.interaction",
+        (Some(Presses::NsButton), Some(false)) => {
+            "neither a press nor Tab focuses it, as the theme states button.takes_tab false"
+        }
+        (Some(Presses::NsButton), _) => "Tab focuses it and a press does not",
+        (_, Some(false)) => "a press focuses it and Tab does not (button.takes_tab)",
+        (_, _) if radio && r.button.interaction == Some(Presses::WinUiButton) => {
+            "a press focuses it, and Tab the group's chosen one"
+        }
+        (_, _) => "Tab and a press focus it",
     };
     [
         (
@@ -19925,17 +19996,55 @@ fn toggle_widget_rows(
             format!(
                 "crate::widgets::{widget} (ring) — round the {} where {table}.indicator(FOCUSED) \
                  states its own focus, else focus_ring round the whole control, shown by \
-                 focus_ring.trigger; {}",
-                if radio { "circle" } else { "box" },
-                if r.button.interaction.is_some() {
-                    "Tab and a press focus it"
-                } else {
-                    "it takes no focus: the theme states no button.interaction"
-                }
+                 focus_ring.trigger; {by}",
+                if radio { "circle" } else { "box" }
             ),
         ),
         ("keys", keys.to_owned()),
     ]
+}
+
+/// What gives `widgets::Slider` the focus under `r`, for the Widget Info.
+fn slider_focus(r: &native_theme::ResolvedTheme) -> &'static str {
+    use native_theme::SliderInteraction as Moves;
+    let tab = r.button.takes_tab != Some(false);
+    match r.slider.interaction {
+        Some(Moves::QSlider | Moves::WinUiSlider | Moves::GtkScale) if tab => {
+            "Tab and a press focus it"
+        }
+        Some(Moves::QSlider | Moves::WinUiSlider | Moves::GtkScale) => {
+            "a press focuses it and Tab does not (button.takes_tab)"
+        }
+        Some(Moves::NsSlider) if tab => "Tab focuses it and a press does not",
+        Some(Moves::NsSlider) => {
+            "neither a press nor Tab focuses it, as the theme states button.takes_tab false"
+        }
+        _ => "it takes no focus: the theme states no slider.interaction",
+    }
+}
+
+/// The keys `widgets::Slider` takes under `r`, for the Widget Info.
+fn slider_keys(r: &native_theme::ResolvedTheme) -> &'static str {
+    use native_theme::SliderInteraction as Moves;
+    match r.slider.interaction {
+        Some(Moves::QSlider) => {
+            "the arrows by its single step, Page Up and Page Down by its page step, Home and End \
+             to its ends"
+        }
+        Some(Moves::WinUiSlider) => {
+            "the arrows by its single step, Home and End to its ends, as WinUI's Slider"
+        }
+        Some(Moves::NsSlider) => {
+            "Left and Right by 5 % of its range, Page Up to its greatest value and Page Down to \
+             its least, as AppKit's NSSlider; Up and Down with the pointer over it, as iced's own"
+        }
+        Some(Moves::GtkScale) => {
+            "the arrows, + and - by its step, with Ctrl by its page step, Page Up and Page Down \
+             by its page step, Home and End to its ends, as GTK's GtkScale; the wheel over it by \
+             its page step, without the focus too"
+        }
+        _ => "Up and Down with the pointer over it, as iced's own",
+    }
 }
 
 /// The Widget Info of the Selection page's check boxes where they are the
@@ -20902,7 +21011,7 @@ fn iced_toggler_info(state: &State) -> String {
 fn combo_box_info(state: &State) -> String {
     let next = state.shown();
     let c = &next.combo_box;
-    let input_radius_s = input_corners(state);
+    let radius_s = stated_rows::edit_corners(next).unwrap_or_else(|| input_corners(state));
     let none = WidgetState::NONE;
     let stated = !c.list(none).stated.is_empty();
     let (panel, panel_home) = if stated {
@@ -21011,7 +21120,7 @@ fn combo_box_info(state: &State) -> String {
         "ComboBox (searchable dropdown)",
         &colours,
         &[
-            ("border-radius", &input_radius_s),
+            ("border-radius", &radius_s),
             ("text", text.as_str()),
             ("arrow column", column.as_str()),
             ("list rows", rows.as_str()),
@@ -21202,7 +21311,7 @@ fn view_selection(state: &State) -> Element<'_, Message> {
     );
 
     // The page's switch is the connector's on the installed 0.8.0 theme, as
-    // the Basic page's ([`switch`]): its track
+    // the Basic page's ([`labelled_switch`]): its track
     // `switch.track(NONE).min_size`, its label the switch's
     // ([`switch_label`]) laid out by [`switch_row`], the two at the
     // ends of the column where `switch.label_gap_stretches` is true. iced's
@@ -21213,23 +21322,20 @@ fn view_selection(state: &State) -> Element<'_, Message> {
     // whatever the theme states (iced_widget 0.14.2 `src/toggler.rs`,
     // `layout`); the toggler [`toggler_size`] tall, its thumb inset by
     // `native_theme_iced::styles::toggler`'s padding ratio.
-    let switch_row = switch_row(
+    let (labelled, _) = labelled_switch(
         next,
-        probe(
-            probes::TOGGLER,
-            Length::Shrink,
-            switch(
+        state.toggler_enabled,
+        Some(Message::TogglerToggled(!state.toggler_enabled)),
+        |switch| {
+            switch_row(
                 next,
-                state.toggler_enabled,
-                Some(Message::TogglerToggled(!state.toggler_enabled)),
+                probe(probes::TOGGLER, Length::Shrink, switch),
+                switch_label(next, "Feature flag enabled", state.toggler_enabled, true),
+                Fill,
             )
-            .0,
-        ),
-        switch_label(next, "Feature flag enabled", state.toggler_enabled, true),
-        Fill,
-    )
-    .0;
-    let switch = hoverable(UnlistedKey::Switch, switch_row);
+        },
+    );
+    let switch = hoverable(UnlistedKey::Switch, labelled);
     let label_style = next.switch.label(WidgetState::NONE);
     let (label_size, label_line) = stated_text_box(&label_style, typography);
     let own_toggler = toggler(state.toggler_enabled)
@@ -21576,15 +21682,11 @@ fn slider_widget_rows(
             format!(
                 "crate::widgets::Slider ({o}, ring) — round the handle where \
                  slider.thumb(FOCUSED) states its own focus, else focus_ring round the slider, \
-                 shown by focus_ring.trigger; Tab and a press focus it"
+                 shown by focus_ring.trigger; {}",
+                slider_focus(r)
             ),
         ),
-        (
-            "keys",
-            "the arrows by its step, Page Up and Page Down by its shift step (its step where \
-             none), Home and End to its ends"
-                .to_owned(),
-        ),
+        ("keys", slider_keys(r).to_owned()),
     ];
     if specs.iter().any(|spec| spec.marks.is_some()) {
         let row = if slider_marks_drawn(r, orientation) {
@@ -22586,7 +22688,8 @@ fn role_dialog<'a>(state: &'a State, window: Element<'a, Message>) -> Element<'a
         .body(r);
         // The body stands where `dialog.text_align` puts it: in the middle
         // of the dialog only as wide as its room.
-        let line = match native_theme_iced::widgets::dialog_text_align(r, true) {
+        let holds = stated_rows::ROLE_DIALOG_HOLDS;
+        let line = match native_theme_iced::widgets::dialog_text_align(r, holds) {
             Some(align @ iced::alignment::Horizontal::Center) => line.width(Fill).align_x(align),
             Some(align) => line.align_x(align),
             None => line,
@@ -22616,6 +22719,7 @@ fn role_dialog<'a>(state: &'a State, window: Element<'a, Message>) -> Element<'a
         Ok(dialog) => {
             let dialog = dialog
                 .title("Dialog")
+                .holds(stated_rows::ROLE_DIALOG_HOLDS)
                 .on_dismiss(Message::CloseRoleDialog)
                 .open(state.role_dialog);
             role_dialog_buttons_tagged(r, dialog.into())
@@ -25429,6 +25533,18 @@ fn group_box_info(state: &State) -> String {
         Some(align) => format!("{align:?}, group_box.title_align"),
         None => "where reading starts: group_box.title_align unstated".to_owned(),
     };
+    let (place, title_room) = if g.title_placement == Some(native_theme::TitlePlacement::Above) {
+        (
+            "on top of the box: group_box.title_placement Above",
+            "group_box.title_padding from the box's side, its bottom down to the box",
+        )
+    } else {
+        (
+            "inside the box, above the content",
+            "group_box.title_padding inside the line, its bottom down to the content; \
+             the container's padding where unstated",
+        )
+    };
     widget_tooltip(
         "Group box (native_theme_iced::widgets::group_box)",
         &colours,
@@ -25438,15 +25554,12 @@ fn group_box_info(state: &State) -> String {
                 "title's font",
                 "group_box.title(NONE)'s, typography.body's where it states none",
             ),
-            (
-                "title's room",
-                "group_box.title_padding inside the line, its bottom down to the content; \
-                 the container's padding where unstated",
-            ),
+            ("title's place", place),
+            ("title's room", title_room),
             (
                 "content's room",
                 "group_box.container(NONE).padding inside the line, on all four sides \
-                 where there is no title",
+                 where there is no title in it",
             ),
             (
                 "unstated",
@@ -33931,7 +34044,7 @@ mod tests {
         ("basic.radios", "themed_radio(next,", "radio"),
         (
             "basic.switches",
-            "switch(next, on, enabled.then_some(Message::BasicHeld))",
+            "labelled_switch(next, on, enabled.then_some(Message::BasicHeld), lay)",
             "toggler",
         ),
         (
@@ -34090,7 +34203,7 @@ mod tests {
         ("checkbox_over", "checkbox"),
         ("themed_checkbox", "checkbox"),
         ("themed_radio", "radio"),
-        ("switch", "toggler"),
+        ("labelled_switch", "toggler"),
         ("button_default", "button"),
         // `styles::aw::menu`'s style without `iced_aw`'s shadow under a
         // panel whose shadow the theme states, which the entries paint.
@@ -35082,10 +35195,8 @@ mod tests {
                 Some((number.parse().ok()?, rems))
             })
         };
-        let pairs: [(&str, f32, bool); 10] = [
+        let pairs: [(&str, f32, bool); 8] = [
             ("MENU_BAR_PADDING", MENU_BAR_PADDING, false),
-            ("TOOLBAR_PADDING", TOOLBAR_PADDING, false),
-            ("TOOLBAR_GAP", TOOLBAR_GAP, false),
             ("THEME_SETTINGS_GAP", THEME_SETTINGS_GAP, false),
             ("SWATCH_GAP_X", SWATCH_GAP_X, false),
             ("SWATCH_GAP_Y", SWATCH_GAP_Y, false),
@@ -38929,9 +39040,9 @@ mod tests {
     /// label gap before the switch, and the Basic page's before its track;
     /// `switch.label_gap_stretches` true puts the label and the switch at
     /// the two ends of the row, the label first where it leads, the switch
-    /// first where it trails; `switch.show_state_glyphs` true is reported
-    /// not mapped, and iced's own Toggler reports a leading or stretching
-    /// label not mapped. The label's colour is the rule's where a rule
+    /// first where it trails; `switch.show_state_glyphs` true names the two
+    /// marks, and iced's own Toggler reports it, and a leading or stretching
+    /// label, not mapped. The label's colour is the rule's where a rule
     /// states `switch.label(DISABLED).color` (kde-breeze's), else the
     /// enabled colour, or iced's own where the theme states no colour, each
     /// faded by `switch.disabled_opacity`, the whole switch faded as one; a
@@ -39012,9 +39123,13 @@ mod tests {
         let mut glyphs = page_state("kde-breeze", Tab::Selection);
         splice_next(&mut glyphs, |r| r.switch.show_state_glyphs = Some(true));
         let info = unlisted_info(&glyphs, UnlistedKey::Switch);
+        if !info.contains("state glyphs: switch.on_mark and switch.off_mark") {
+            faults.push(format!("the switch's info names no marks:\n{info}"));
+        }
+        let info = unlisted_info(&glyphs, UnlistedKey::IcedToggler);
         if !info.contains("state glyphs: not mapped: switch.show_state_glyphs is true") {
             faults.push(format!(
-                "the switch's info reports no unmapped glyphs:\n{info}"
+                "iced's Toggler's info reports no unmapped glyphs:\n{info}"
             ));
         }
 
@@ -40396,6 +40511,52 @@ mod tests {
                 ));
             }
         }
+        Ok(())
+    }
+
+    /// An open expander's content stands in the box the theme states
+    /// (`expander.content`, windows.md E141, E26): from the header's foot,
+    /// its fill round the text, which is its padding in from the frame's
+    /// inside. Without the code the text stands at `expander.content_indent`
+    /// a gap below the header, on the frame's fill.
+    #[test]
+    fn an_expanders_content_has_its_own_box() -> Result<(), String> {
+        let patch = native_theme::ThemePatch::from_toml(
+            "[[widgets.expander.rules]]\ncontent.fill = \"#13579b\"\n\
+             content.padding = { top = 16.0, right = 16.0, bottom = 16.0, left = 16.0 }\n",
+        )
+        .map_err(|error| format!("the patch: {error:?}"))?;
+        let mut state = page_state("adwaita", Tab::Basic);
+        state.basic_details_open = true;
+        splice_next(&mut state, |r| r.apply_patch(&patch));
+        let size = Size::new(WINDOW_SIZE.0, 2000.0);
+        let (image, rects, scale) = frame_of(&state, view(&state), size);
+        let get = |id: &str| (rects.get(id).copied()).ok_or(format!("{id} is not drawn"));
+        let (item, body) = (
+            get("basic.expander.details")?,
+            get("basic.expander.details.body")?,
+        );
+        let line = native_theme_iced::stroke_width_of(
+            &state.shown().expander.container(WidgetState::NONE),
+        )
+        .unwrap_or_default();
+        assert!(
+            (body.x - (item.x + line + 16.0)).abs() < 0.01,
+            "{body:?} in {item:?}"
+        );
+        let beside = Rectangle::new(
+            Point::new(body.x - 12.0, body.y - 12.0),
+            Size::new(8.0, body.height + 24.0),
+        );
+        let pixels = pixels_in(&image, beside, scale);
+        assert!(!pixels.is_empty());
+        assert!(
+            pixels
+                .iter()
+                .all(|pixel| *pixel == [0x13, 0x57, 0x9b, 0xff]),
+            "the fill round the text: {:?}",
+            pixels.first()
+        );
         Ok(())
     }
 
@@ -47887,6 +48048,7 @@ mod tests {
     /// `TextArea`, or iced's editor), with `styles::text_editor`.
     const DRAWN_THROUGH: &[(&str, &str)] = &[
         ("switch", "styles::toggler"),
+        ("labelled_switch", "styles::toggler"),
         ("themed_radio", "styles::radio"),
         ("themed_checkbox", "styles::checkbox"),
         ("showcase_tooltip", "styles::tooltip"),
@@ -51980,6 +52142,22 @@ mod tests {
         );
     }
 
+    /// Under macos-tahoe the space between sections is the number the three
+    /// showcases share, the one showcase-support gives for a line of the
+    /// body's text, on the pages and in Widget Info, and a stated one is the
+    /// theme's. A choice of this showcase's own would part from it.
+    #[test]
+    fn the_section_gap_is_the_showcases_one() {
+        let mut theme =
+            native_theme::Theme::preset(Preset::MacosTahoe).resolve(&ThemeContext::default());
+        let line = line_box(&theme.typography, &theme.typography.body);
+        let shared = native_theme_showcase_support::section_gap(None, line);
+        assert_eq!(section_gap_of(&theme), shared);
+        assert_eq!(Gaps::from_next(&theme).section, shared);
+        theme.layout.section_gap = Some(3.0);
+        assert_eq!(section_gap_of(&theme), 3.0);
+    }
+
     /// Under macos-tahoe, which states no `layout.section_gap`, the Basic
     /// page's groups stand a line of the body's text apart, and its columns
     /// too; drawn with none between them they touched.
@@ -51988,7 +52166,7 @@ mod tests {
         let mut state = loaded("macos-tahoe", false);
         state.active_tab = Tab::Basic;
         state.side_panel_visible = false;
-        let line = own_section_gap(state.shown());
+        let line = section_gap_of(state.shown());
         let (_, rects, _) = basic_frame(&state);
         let rect = |id: &str| match rects.get(id) {
             Some(rect) => *rect,

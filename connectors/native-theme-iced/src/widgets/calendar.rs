@@ -68,10 +68,15 @@ where
 /// `calendar.container`; of `calendar.day` a size, a line and corners in any
 /// state, a fill of another month's days, and a fill of its own for a
 /// pressed and for a disabled day; of `calendar.day_label` a size and a
-/// weight, and a colour of its own for those two; and what today has unlike
-/// another day of the month. The fill and the colour of a day at rest,
-/// chosen and under the pointer are [`crate::styles::aw::date_picker`]'s.
-/// Empty where the theme states none of them.
+/// weight, and a colour of its own for those two; what today has unlike
+/// another day of the month; and the line over a day that cannot be chosen
+/// (`calendar.refused_day_strike`). The weekdays' names it draws as the
+/// days' numbers (`day_labels` there), in a day's colour at rest and in the
+/// same font and size, so of `calendar.weekday_label` a size, a weight and a
+/// colour that is not a day's are not drawn. The fill and the colour of a day
+/// at rest, chosen and under the pointer are
+/// [`crate::styles::aw::date_picker`]'s. Empty where the theme states none of
+/// them.
 ///
 /// Requires the `iced_aw` feature.
 #[must_use]
@@ -111,6 +116,8 @@ pub fn calendar_days_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
         })
     };
     let page = &c.container;
+    let (names, day) = (&c.weekday_label, c.day_label(WidgetState::NONE));
+    let names_as_days = day.stated.contains(TextStated::COLOR) && day.color == names.color;
     [
         (
             !page.stated.is_empty() || page.min_size != [None, None],
@@ -157,6 +164,22 @@ pub fn calendar_days_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
         (
             numbers(TextStated::WEIGHT),
             "calendar.day_label(NONE).weight",
+        ),
+        (
+            names.stated.contains(TextStated::COLOR) && !names_as_days,
+            "calendar.weekday_label.color",
+        ),
+        (
+            names.stated.contains(TextStated::SIZE_PX),
+            "calendar.weekday_label.size_px",
+        ),
+        (
+            names.stated.contains(TextStated::WEIGHT),
+            "calendar.weekday_label.weight",
+        ),
+        (
+            c.refused_day_strike.is_some(),
+            "calendar.refused_day_strike",
         ),
     ]
     .into_iter()

@@ -19,6 +19,7 @@ use crate::widgets::text_field::tests::{
     assert_focus_fades_from_the_hovered_line, kde, lined,
 };
 
+mod fills;
 mod frame;
 mod rule;
 

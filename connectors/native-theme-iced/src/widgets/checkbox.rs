@@ -21,6 +21,7 @@ use native_theme::{
     StyleQuery, TextStated, TextStyle, WidgetState, indicator_passes,
 };
 
+use super::button::{AnswerRule, ButtonAnswers, KeyPress};
 use super::mark::{MarkPaint, Turn, Written};
 use super::mnemonic::{Disabled, MnemonicLine, Spot, owner, publishes};
 use super::row::PASSING;
@@ -38,6 +39,10 @@ use crate::scale::on_pixels;
 use crate::toolkit::styles::{composite_over, faded_as_one};
 use crate::undrawn::Undrawn;
 use crate::{Mapped, RingHomes, part_ring_look, text_color_of, to_color};
+
+mod reveal;
+
+use reveal::{Drawn, MarkComes};
 
 /// A check box's state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -204,6 +209,8 @@ pub(crate) struct IndicatorFades {
     way: PartFade,
     check: Option<CheckFade>,
     dot: PartFade,
+    /// How far the mark is drawn, where it comes by a motion of its own.
+    drawn: Drawn,
 }
 
 /// The change of a check between off and on or partial, made at the first
@@ -245,8 +252,17 @@ impl IndicatorFades {
         if on {
             check.flag = to;
         }
+        let drawing = (self.drawn).frame(toggle.mark_comes, (check.shown.0, to), now);
         check.shown = (to, now);
-        fading || check.progress.running(now).is_some()
+        fading || drawing || check.progress.running(now).is_some()
+    }
+
+    /// The share of its lines a mark that comes by a motion of its own is
+    /// drawn to at the last frame; `None` whole, and where `state`'s check is
+    /// not the last frame's.
+    fn drawn(&self, state: WidgetState) -> Option<f32> {
+        let (shown, now) = self.check.as_ref()?.shown;
+        self.drawn.share(now).filter(|_| shown == check_of(state))
     }
 
     /// While the check changes between off and on, the flag it runs to or
@@ -296,10 +312,8 @@ pub(crate) struct ToggleLook {
     /// [`super::mark()`] draws; else none on, where iced's own check stands
     /// ([`iced_check`]), and [`minus`] mixed.
     pub(crate) marks: [Option<Written>; 2],
-    /// `checkbox.check_reveal` `DrawnAlong`: a check box's mark is drawn
-    /// along its lines while the check changes, the partial mark only at
-    /// the end (K178); else either mark is whole at once.
-    pub(crate) drawn_along: bool,
+    /// How a check box's mark comes as the box is checked.
+    pub(crate) mark_comes: MarkComes,
     /// The focus ring at `FOCUSED` and at `FOCUS_VISIBLE`.
     pub(crate) rings: (Option<RingLook>, Option<RingLook>),
     /// The rings go round the indicator, whose part states its own focus;
@@ -316,17 +330,13 @@ pub(crate) struct ToggleLook {
     /// fades in and out with the check's change (K179); else it is whole,
     /// or gone, from the change's first frame.
     pub(crate) dot_grows: bool,
-    /// Whether the theme states `button.interaction` `QAbstractButton`:
-    /// the control toggles at the pointer's release, Space and Select
-    /// toggle it at the key's release and a press gives it the focus
-    /// (K177); else it answers as iced's own `checkbox` and `radio`: at a
-    /// left press, no key, no focus at a press. Held, it is drawn pressed
-    /// either way.
-    pub(crate) qt: bool,
-    /// Whether it states `GtkButton`: as Qt's, but Space and Return toggle
-    /// the control at the key's press, and do nothing on a chosen radio
-    /// button (gnome-rows.md GN-89.25, GN-89.26).
-    pub(crate) gtk: bool,
+    /// `button.interaction` and `button.takes_tab`. Under `QAbstractButton`,
+    /// `GtkButton` and `WinUiButton` the control toggles at the pointer's
+    /// release and a press gives it the focus; the keys toggle it as
+    /// [`ButtonAnswers::key`] says (K177, gnome-rows.md GN-89.25, GN-89.26).
+    /// Else it answers as iced's own `checkbox` and `radio`, at a left
+    /// press that gives no focus. Held, it is drawn pressed either way.
+    pub(crate) answers: ButtonAnswers,
 }
 
 impl ToggleLook {
@@ -782,18 +792,13 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
         size,
         gap,
         marks,
-        drawn_along: control == Control::Checkbox
-            && matches!(
-                r.checkbox.check_reveal,
-                Some(native_theme::MarkReveal::DrawnAlong)
-            ),
+        mark_comes: MarkComes::of(r, control),
         rings,
         ring_on_indicator,
         fade,
         rtl: r.context.direction == Direction::Rtl,
         dot_grows,
-        qt: super::button::states_qt_buttons(r),
-        gtk: super::button::states_gtk_buttons(r),
+        answers: ButtonAnswers::of(r),
     })
 }
 
@@ -869,7 +874,12 @@ pub(crate) fn fade_needs_window(look: &ToggleLook) -> Mapped<()> {
 /// application (a dialog's default
 /// button). Where the theme states `button.interaction` `GtkButton`, Space
 /// and Return toggle it at the key's press and the release does nothing
-/// (gnome-rows.md GN-89.26). Off and mixed ask
+/// (gnome-rows.md GN-89.26); where `WinUiButton`, Space alone toggles it at
+/// its release, another key pressed meanwhile letting it go, and the
+/// keypad's `+` checks it and `-` unchecks it at the key's press, neither on
+/// a mixed one; where `NsButton`, a press toggles it and gives no focus, and
+/// the keys are those above, as no source gives macOS'. Under
+/// `button.takes_tab` `false` Tab passes it by. Off and mixed ask
 /// `true`, on asks `false`. A check box with no message is disabled: no
 /// Tab stop, no focus. A disabled box is faded as one over the window
 /// where `checkbox.disabled_opacity` is below 1 ([`Checkbox::backdrop`]),
@@ -1011,7 +1021,10 @@ impl<'a, Message, Renderer> Checkbox<'a, Message, Renderer> {
 /// release; Enter is left to the application. Where the theme states
 /// `button.interaction` `GtkButton`, Space and Return send it at the key's
 /// press, and nothing while it is selected, and the arrow keys go through
-/// the buttons of a [`super::radio_group`] (gnome-rows.md GN-89.26). A radio
+/// the buttons of a [`super::radio_group`] (gnome-rows.md GN-89.26); where
+/// `WinUiButton`, Space alone sends it, at its release, and the group's
+/// arrows too; where `NsButton`, a press sends it and gives no focus. Under
+/// `button.takes_tab` `false` Tab passes it by. A radio
 /// button with no message is disabled: drawn in `radio.*(DISABLED)`, no
 /// Tab stop, no focus.
 ///
@@ -1138,38 +1151,48 @@ struct State {
     mnemonic: Option<MnemonicEffect>,
     /// An arrow brought the focus from another radio button of the group,
     /// marked by [`super::RadioGroup`] and taken on the same key press.
-    arrived: bool,
+    arrived: Option<Arrival>,
+    /// Another radio button of its group is the group's Tab stop, as
+    /// [`super::RadioGroup`] said last.
+    passed_by: bool,
 }
 
-/// What an enabled radio button of GTK's hands an operation
-/// (`Operation::custom`), for the arrows of the group it stands in
-/// ([`super::RadioGroup`]): whether it holds the focus, which the operation
-/// may take from it, and whether the operation gives it the focus.
+/// What an arrow does that brings the focus to a radio button.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Arrival {
+    /// It chooses the button too.
+    Chooses,
+    /// It moves the focus alone.
+    Alone,
+}
+
+/// What an enabled radio button of GTK's or WinUI's hands an operation
+/// (`Operation::custom`), for the group it stands in
+/// ([`super::RadioGroup`]): whether it is the chosen one, whether it holds
+/// the focus, which the operation may take from it, whether the operation
+/// gives it the focus, and whether the Tab key passes it by.
 pub(crate) struct RadioSpot {
+    pub(crate) chosen: bool,
     pub(crate) focused: bool,
-    pub(crate) goes_here: bool,
-}
-
-/// Whether `named` clicks a focused check box, radio button or switch:
-/// Space and Select, Qt's `ButtonPressKeys`, as KDE's platform theme
-/// gives them, on which `QAbstractButton` acts at the key's release
-/// (K177). Enter is not one: it goes
-/// on to the dialog's default button.
-pub(crate) fn is_click_key(named: keyboard::key::Named) -> bool {
-    matches!(
-        named,
-        keyboard::key::Named::Space | keyboard::key::Named::Select
-    )
+    pub(crate) goes_here: Option<Arrival>,
+    pub(crate) passed_by: bool,
 }
 
 impl<Message, Renderer> Toggle<'_, Message, Renderer> {
-    /// Whether the theme gives it the focus while it is enabled.
-    fn takes_focus(&self) -> bool {
-        self.look.qt || self.look.gtk
-    }
-
     fn enabled(&self) -> bool {
         self.message.is_some()
+    }
+
+    /// Whether the Tab key reaches the control, which `state` is of.
+    fn is_tab_stop(&self, state: &State) -> bool {
+        self.enabled() && self.look.answers.is_tab_stop() && !state.passed_by
+    }
+
+    /// Whether it says to the group it stands in that it is a radio button
+    /// of it, for the arrows.
+    fn goes_by_arrows(&self) -> bool {
+        self.control == Control::Radio
+            && matches!(self.look.answers.rule, AnswerRule::Gtk | AnswerRule::WinUi)
     }
 
     /// The pointer's state, an index of [`POINTER`]: pressed while Space or
@@ -1231,7 +1254,8 @@ where
             indicator: IndicatorFades::default(),
             container: Fades::default(),
             mnemonic: None,
-            arrived: false,
+            arrived: None,
+            passed_by: false,
         })
     }
 
@@ -1314,7 +1338,7 @@ where
                 },
             };
             let control = MnemonicControl::new(Some(mark), self.enabled(), true, kind);
-            let takes_focus = self.enabled() && self.takes_focus();
+            let takes_focus = state_of::<State>(tree).is_some_and(|state| self.is_tab_stop(state));
             let mut spot = Spot::new(control, takes_focus, owner(tree, 0));
             operation.custom(self.id.as_ref(), bounds, &mut spot);
             if spot.set
@@ -1325,24 +1349,29 @@ where
         }
         if !self.enabled() {
             operation.custom(self.id.as_ref(), bounds, &mut Disabled(self.id.clone()));
-        } else if self.takes_focus()
-            && let Some(state) = state_mut::<State>(tree)
-        {
+        } else if let Some(state) = state_mut::<State>(tree) {
             // iced 0.14's own `checkbox` and `radio` take no focus
             // (iced_widget 0.14.2 `src/checkbox.rs`, `src/radio.rs`).
-            operation.focusable(self.id.as_ref(), bounds, &mut state.focus);
-            if self.control == Control::Radio && self.look.gtk {
+            if self.look.answers.reports(state.focus) && (state.focus.field || !state.passed_by) {
+                operation.focusable(self.id.as_ref(), bounds, &mut state.focus);
+            }
+            if self.goes_by_arrows() {
                 let mut spot = RadioSpot {
+                    chosen: self.check > 0,
                     focused: state.focus.field,
-                    goes_here: false,
+                    goes_here: None,
+                    passed_by: state.passed_by,
                 };
                 operation.custom(self.id.as_ref(), bounds, &mut spot);
-                if spot.goes_here {
-                    state.arrived = true;
+                state.passed_by = spot.passed_by;
+                if spot.goes_here.is_some() {
+                    state.arrived = spot.goes_here;
                     state.focus.focus();
                 } else if !spot.focused {
                     state.focus.unfocus();
                 }
+            } else {
+                state.passed_by = false;
             }
         }
         operation.container(self.id.as_ref(), bounds);
@@ -1418,16 +1447,18 @@ where
         }
         // A theme switched to one that states no interaction leaves no
         // focus, as the box takes none there.
-        if !self.takes_focus() {
+        let answers = self.look.answers;
+        if !answers.holds_focus() {
             state.focus.unfocus();
         }
         // The focus an arrow brought from another radio button of the group
-        // chooses this one, which that press of the key tells
-        // ([`super::RadioGroup`]).
+        // chooses this one where the arrow does, which that press of the key
+        // tells ([`super::RadioGroup`]).
         if let Event::Keyboard(keyboard::Event::KeyPressed { .. }) = event
-            && std::mem::take(&mut state.arrived)
+            && let Some(arrived) = state.arrived.take()
         {
             if self.check == 0
+                && arrived == Arrival::Chooses
                 && let Some(message) = &self.message
             {
                 shell.publish(message.clone());
@@ -1457,10 +1488,10 @@ where
         // Where the theme states no `button.interaction`, iced's own
         // `checkbox`'s and `radio`'s: toggled at a left press, no key, no
         // focus at a press (iced_widget 0.14.2 `src/checkbox.rs`,
-        // `src/radio.rs`, `update`). The release then only ends the pressed
-        // look, whoever captured it.
-        let (qt, gtk) = (self.look.qt, self.look.gtk);
-        if !(qt || gtk)
+        // `src/radio.rs`, `update`); under `NsButton` the pointer's are
+        // these too. The release then only ends the pressed look, whoever
+        // captured it.
+        if !answers.press_focuses()
             && matches!(
                 event,
                 Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
@@ -1477,7 +1508,7 @@ where
                 | Event::Touch(touch::Event::FingerPressed { .. }) => {
                     if cursor.is_over(bounds) {
                         state.pressed = true;
-                        if qt || gtk {
+                        if answers.press_focuses() {
                             state.focus.focus();
                         } else if let Some(message) = &self.message {
                             shell.publish(message.clone());
@@ -1502,7 +1533,7 @@ where
                     key: keyboard::Key::Named(named),
                     repeat,
                     ..
-                }) if gtk && state.focus.field && super::button::is_gtk_key(*named) => {
+                }) if state.focus.field && answers.key(*named, false) == Some(KeyPress::Acts) => {
                     let chosen = self.control == Control::Radio && self.check > 0;
                     if !repeat
                         && !chosen
@@ -1516,7 +1547,7 @@ where
                     key: keyboard::Key::Named(named),
                     repeat,
                     ..
-                }) if qt && state.focus.field && is_click_key(*named) => {
+                }) if state.focus.field && answers.key(*named, false) == Some(KeyPress::Holds) => {
                     if !repeat {
                         state.key_held = true;
                     }
@@ -1525,7 +1556,7 @@ where
                 Event::Keyboard(keyboard::Event::KeyReleased {
                     key: keyboard::Key::Named(named),
                     ..
-                }) if state.key_held && is_click_key(*named) => {
+                }) if state.key_held && answers.key(*named, false) == Some(KeyPress::Holds) => {
                     state.key_held = false;
                     if state.focus.field
                         && let Some(message) = &self.message
@@ -1533,6 +1564,27 @@ where
                         shell.publish(message.clone());
                     }
                     shell.capture_event();
+                }
+                // The keypad's `+` checks a check box that is not mixed and
+                // `-` unchecks it, each at its press.
+                Event::Keyboard(keyboard::Event::KeyPressed { .. })
+                    if state.focus.field
+                        && self.control == Control::Checkbox
+                        && self.check < 2
+                        && answers.keypad_checks(event).is_some() =>
+                {
+                    state.key_held = false;
+                    if answers.keypad_checks(event) != Some(self.check > 0)
+                        && let Some(message) = &self.message
+                    {
+                        shell.publish(message.clone());
+                    }
+                    shell.capture_event();
+                }
+                Event::Keyboard(keyboard::Event::KeyPressed { .. })
+                    if state.key_held && answers.another_key_drops() =>
+                {
+                    state.key_held = false;
                 }
                 // Escape while the key holds the control pressed lets it go
                 // without toggling it, as `QAbstractButton` does.
@@ -1720,7 +1772,10 @@ where
 /// `checkbox.check_reveal` `DrawnAlong`, towards checked the mark is drawn
 /// along its lines ([`Written::drawn_along`]) at `c` of its opacity
 /// (iced's own glyph, whole, at `c` of its colour's alpha) and towards
-/// partially checked there is no mark yet (K178); where it states none,
+/// partially checked there is no mark yet (K178); where it states
+/// `checkbox.check_reveal_transition` too, the mark is drawn from unchecked
+/// to checked by that, at its whole opacity, iced's glyph and the partial
+/// mark whole at once (windows.md E146); where it states no reveal,
 /// either mark is whole at once (gnome-rows.md GN-92.9); towards off there
 /// is none; where the theme states `radio.dot_reveal` `BreezeGrow` the dot is
 /// `c` of its size at opacity `c` both ways (K179), else whole towards
@@ -1757,8 +1812,12 @@ pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
     match (control, check) {
         (Control::Checkbox, 1) => {
             let color = look.mark.over(text_color);
-            let coming = changing.filter(|_| toggle.drawn_along);
-            match (toggle.marks.first().and_then(Option::as_ref), coming) {
+            let coming = changing.filter(|_| toggle.mark_comes == MarkComes::WithFade);
+            let mark = toggle.marks.first().and_then(Option::as_ref);
+            let in_part = fades
+                .drawn(state)
+                .and_then(|share| mark.map(|mark| mark.drawn_to(share)));
+            match (in_part.as_ref().or(mark), coming) {
                 (Some(mark), Some(c)) => {
                     let opacity = Some(look.mark.opacity.map_or(c, |own| own * c));
                     mark.drawn_along(c)
@@ -1778,7 +1837,7 @@ pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
             }
         }
         (Control::Checkbox, 2) => {
-            let is_coming = changing.is_some() && toggle.drawn_along;
+            let is_coming = changing.is_some() && toggle.mark_comes == MarkComes::WithFade;
             if let Some(mark) = toggle.marks.get(1).and_then(Option::as_ref)
                 && !is_coming
             {
