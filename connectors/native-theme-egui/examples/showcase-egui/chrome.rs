@@ -650,11 +650,7 @@ pub(crate) fn toggle_label_colour(
     } else {
         RoleVariant::Normal
     };
-    let mut style = (**ui.style()).clone();
-    if let Some(modifier) = native_theme_egui::role_modifier(ui, Role::Button, variant) {
-        modifier.apply(&mut style);
-    }
-    let mut visuals = style.visuals;
+    let mut visuals = demo::scope_style(ui, Role::Button, variant).visuals;
     let scheme = ui.ctx().theme();
     let state = if pressed {
         WidgetState::HOVER | WidgetState::PRESSED
@@ -2239,7 +2235,8 @@ fn message(
                         room,
                         egui::TextStyle::Body,
                     );
-                    ui.add_space(before * (room - laid.size().x).max(0.0));
+                    let spare = (room - laid.size().x).max(0.0);
+                    ui.add_space(before * spare);
                 }
                 demo::contained(reg, ui, words, |ui, _| {
                     let label = egui::Label::new(text);

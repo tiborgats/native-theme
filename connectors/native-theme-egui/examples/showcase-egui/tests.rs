@@ -17613,6 +17613,15 @@ fn showcase_sources() -> Vec<(String, String)> {
         .collect()
 }
 
+/// Whether the file at `path` holds the showcase's tests: `tests.rs`, or one of the folder `tests`.
+fn holds_tests(path: &str) -> bool {
+    let path = Path::new(path);
+    path.ends_with("tests.rs")
+        || path
+            .parent()
+            .is_some_and(|folder| folder.ends_with("tests"))
+}
+
 /// The body of every string literal in `raw`, comments and char literals skipped: the walk
 /// `blanked` makes, keeping what it blanks between the quotes.
 fn string_literals(raw: &str) -> Vec<String> {
@@ -17855,7 +17864,7 @@ fn only_app_adopt_installs_or_clears_an_atlas() {
     let mut in_adopt = 0;
     let mut adopt_clears_the_cache = false;
     for (path, source) in showcase_sources() {
-        if path.ends_with("tests.rs") {
+        if holds_tests(&path) {
             continue;
         }
         // `App::adopt_pair`'s body, from its first brace to the one that closes it.
@@ -18249,10 +18258,10 @@ fn the_showcase_hardcodes_no_style_values() {
     );
     let mut findings = Vec::new();
     let mut calls_seen = 0usize;
-    // The tests' own pointer offsets are not style values: `tests.rs` is not scanned.
+    // The tests' own pointer offsets and window sizes are not style values: they are not scanned.
     for (path, source) in showcase_sources()
         .into_iter()
-        .filter(|(path, _)| !path.ends_with("tests.rs"))
+        .filter(|(path, _)| !holds_tests(path))
     {
         calls_seen += SIZE_CALLS
             .iter()
