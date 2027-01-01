@@ -195,8 +195,10 @@ pub struct ButtonWidget {
     pub origin: WidgetOrigin,
     /// The space between the icon and the label, in logical pixels.
     pub icon_text_gap: f32,
-    /// The opacity of the whole disabled button drawn as one group; `None`
-    /// where no source states it.
+    /// The opacity of the disabled button; `None` where no source states it.
+    /// A part for which the theme states a disabled colour of its own, other
+    /// than the enabled one, is drawn in that colour as stated and not faded
+    /// again; the opacity fades every other part, those drawn as one group.
     pub disabled_opacity: Option<f32>,
     /// Whether the label's box, all its lines together, is rounded up to an
     /// even number of logical pixels in height and in width; beside an icon
@@ -343,8 +345,11 @@ pub struct CheckboxWidget {
     pub origin: WidgetOrigin,
     /// The space between the indicator and the label, in logical pixels.
     pub label_gap: f32,
-    /// The opacity of the whole disabled check box drawn as one group;
-    /// `None` where no source states it.
+    /// The opacity of the disabled check box; `None` where no source states
+    /// it. A part for which the theme states a disabled colour of its own,
+    /// other than the enabled one, is drawn in that colour as stated and not
+    /// faded again; the opacity fades every other part, those drawn as one
+    /// group.
     pub disabled_opacity: Option<f32>,
     /// The alpha at which the platform lays the checked line's colour over
     /// the unchecked fill to make the checked fill, where it paints the
@@ -493,8 +498,11 @@ pub struct RadioWidget {
     pub origin: WidgetOrigin,
     /// The space between the indicator and the label, in logical pixels.
     pub label_gap: f32,
-    /// The opacity of the whole disabled radio button drawn as one group;
-    /// `None` where no source states it.
+    /// The opacity of the disabled radio button; `None` where no source
+    /// states it. A part for which the theme states a disabled colour of its
+    /// own, other than the enabled one, is drawn in that colour as stated and
+    /// not faded again; the opacity fades every other part, those drawn as
+    /// one group.
     pub disabled_opacity: Option<f32>,
     /// The alpha at which the platform lays the checked line's colour over
     /// the unchecked fill to make the checked fill, where it paints the

@@ -366,8 +366,8 @@ fn read_fonts() -> (crate::OsFont, crate::OsFont) {
     )
 }
 
-/// The macOS system UI font as Core Text resolves it: its family name and
-/// the file it lives in (egui connector spec §8.2).
+/// A macOS system font as Core Text resolves it: its family name and the
+/// file it lives in (egui connector spec §8.2).
 #[cfg(all(target_os = "macos", feature = "system-fonts"))]
 pub(crate) struct SystemUiFont {
     /// Core Text's family name for the font (`kCTFontFamilyNameAttribute`).
@@ -377,14 +377,16 @@ pub(crate) struct SystemUiFont {
 }
 
 /// Ask Core Text which font is the system UI font — `CTFontUIFontType::System`
-/// at the type's default size, no language — and, for `italic`, its italic
-/// variant (the upright font where Core Text has none). `None` where Core
-/// Text returns none, an attribute is missing or is not the type the
-/// attribute documents, or the URL is not a file path. `CTFont::family_name`
-/// is not used: its binding `expect`s a non-null result (objc2-core-text
-/// 0.3.2 `src/generated/CTFont.rs` lines 977–983).
+/// at the type's default size, no language — for `monospaced`, its
+/// monospaced variant, and, for `italic`, that font's italic one (the
+/// upright font where Core Text has none). `None` where Core Text returns
+/// none, has no monospaced variant where that is asked for, an attribute is
+/// missing or is not the type the attribute documents, or the URL is not a
+/// file path. `CTFont::family_name` is not used: its binding `expect`s a
+/// non-null result (objc2-core-text 0.3.2 `src/generated/CTFont.rs` lines
+/// 977–983).
 #[cfg(all(target_os = "macos", feature = "system-fonts"))]
-pub(crate) fn system_ui_font(italic: bool) -> Option<SystemUiFont> {
+pub(crate) fn system_ui_font(monospaced: bool, italic: bool) -> Option<SystemUiFont> {
     use objc2_core_foundation::{CFString, CFURL};
     use objc2_core_text::{
         CTFont, CTFontSymbolicTraits, CTFontUIFontType, kCTFontFamilyNameAttribute,
@@ -394,18 +396,18 @@ pub(crate) fn system_ui_font(italic: bool) -> Option<SystemUiFont> {
     // (0.0 = the type's default) and an optional language; a null language
     // is documented as allowed, and the binding maps a NULL result to None.
     let upright = unsafe { CTFont::new_ui_font_for_language(CTFontUIFontType::System, 0.0, None) }?;
-    let font = if italic {
+    let variant = |font: &CTFont, wanted: CTFontSymbolicTraits| {
         // SAFETY: a null matrix is documented as allowed by the binding's
-        // safety note; the value and mask both name the italic trait.
-        let slanted = unsafe {
-            upright.copy_with_symbolic_traits(
-                0.0,
-                std::ptr::null(),
-                CTFontSymbolicTraits::ItalicTrait,
-                CTFontSymbolicTraits::ItalicTrait,
-            )
-        };
-        slanted.unwrap_or(upright)
+        // safety note; the value and mask both name the wanted trait.
+        unsafe { font.copy_with_symbolic_traits(0.0, std::ptr::null(), wanted, wanted) }
+    };
+    let upright = if monospaced {
+        variant(&upright, CTFontSymbolicTraits::MonoSpaceTrait)?
+    } else {
+        upright
+    };
+    let font = if italic {
+        variant(&upright, CTFontSymbolicTraits::ItalicTrait).unwrap_or(upright)
     } else {
         upright
     };

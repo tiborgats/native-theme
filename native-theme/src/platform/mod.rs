@@ -51,6 +51,9 @@
 //! hovered tool button's icon, was written on this branch in the same clean
 //! room from a measured table alone, `tests/fixtures/kde-icon-active.txt`
 //! (kde-more.md K268).
+//!
+//! The `windows-11` preset's text scale, `winui_text_scale`, is the formula
+//! of WinUI's source (MIT), its test the sizes WinUI measured.
 
 pub(crate) mod adw_standalone;
 pub(crate) mod android_non_linear;
@@ -74,6 +77,11 @@ pub(crate) mod qt_lighter;
 pub(crate) mod qt_tint;
 #[cfg(test)]
 pub(crate) mod vectors;
+#[allow(
+    dead_code,
+    reason = "the `windows-11` builder takes it with the values of its type ramp"
+)]
+pub(crate) mod winui_text_scale;
 
 /// The kind of colour role a KDE effect applies to (`kde_selection_inactive`'s
 /// `role_kind`).

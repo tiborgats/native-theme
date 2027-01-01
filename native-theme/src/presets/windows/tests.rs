@@ -22,6 +22,17 @@ fn the_status_bar_states_no_line() {
     }
 }
 
+/// What no source gives stays unstated: a tag, which WinUI does not have (windows.md E96), and the
+/// times a tooltip and a popover leave in (E76, E77).
+#[test]
+fn a_tag_and_the_exits_without_a_source_are_unstated() {
+    for theme in both_schemes() {
+        assert_eq!(theme.tag, TagWidget::unstated(WidgetOrigin::Native));
+        assert_eq!(theme.tooltip.exit_transition, None);
+        assert_eq!(theme.popover.exit_transition, None);
+    }
+}
+
 #[test]
 fn the_preset_defines_the_normal_contrast_alone() {
     assert_eq!(CONTRAST_LEVELS, &[Contrast::Normal]);
@@ -33,9 +44,7 @@ fn the_preset_defines_the_normal_contrast_alone() {
 #[test]
 fn the_constant_colours_are_their_8_bit_channels() {
     assert_eq!(LIGHT.window_foreground.to_srgb8(), [0x00, 0x00, 0x00, 0xe4]);
-    assert_eq!(DARK.checkbox_hover.to_srgb8(), [0xff, 0xff, 0xff, 0x0b]);
-    assert_eq!(DARK.switch_hover_on, None);
-    assert_eq!(DARK.scrollbar_thumb, None);
+    assert_eq!(DARK.alt_fill_tertiary.to_srgb8(), [0xff, 0xff, 0xff, 0x0b]);
 }
 
 /// The push button's and the text field's outlines lie outside their fills
@@ -69,18 +78,25 @@ fn the_default_button_and_the_text_field_fill_to_the_outline_s_inner_edge() {
             align(&theme.button.body(ButtonQuery::primary()).stroke),
             Some(StrokeAlign::Inside)
         );
-        for state in [WidgetState::NONE, WidgetState::FOCUSED] {
-            assert_eq!(
-                align(&theme.input.field(state).stroke),
-                Some(StrokeAlign::Outside),
-                "{state:?}"
-            );
-        }
+        assert_eq!(
+            align(&theme.input.field(WidgetState::NONE).stroke),
+            Some(StrokeAlign::Outside)
+        );
+        // Focused, TextControlBorderThemeThicknessFocused = 1,1,1,2 (windows.md D22).
+        let focused = theme.input.field(WidgetState::FOCUSED).stroke;
+        assert!(
+            matches!(&focused, Stroke::Complex(s) if s.align == StrokeAlign::Outside
+                && [s.top.width, s.right.width, s.bottom.width, s.left.width] == [1.0, 1.0, 2.0, 1.0]),
+            "{focused:?}"
+        );
     }
 }
 
+/// The primary button is the accent's fill, at 0.9 hovered and 0.8 pressed,
+/// and disabled `AccentFillColorDisabled` in `TextOnAccentFillColorDisabled`
+/// (windows.md X11).
 #[test]
-fn a_primary_button_keeps_the_accent_fill_until_disabled() {
+fn a_primary_button_is_the_accent_until_disabled() {
     for (theme, c) in both_schemes()
         .iter()
         .zip([constants(Scheme::Light), constants(Scheme::Dark)])
@@ -89,26 +105,24 @@ fn a_primary_button_keeps_the_accent_fill_until_disabled() {
             .button
             .body(ButtonQuery::new(WidgetState::CHECKED))
             .fill;
-        for state in [
-            WidgetState::HOVER,
-            WidgetState::PRESSED,
-            WidgetState::CHECKED,
+        for (state, opacity) in [
+            (WidgetState::HOVER, ACCENT_FILL_SECONDARY_OPACITY),
+            (WidgetState::PRESSED, ACCENT_FILL_TERTIARY_OPACITY),
+            (WidgetState::CHECKED, 1.0),
         ] {
             let query = ButtonQuery::primary().state(state);
-            assert_eq!(theme.button.body(query).fill, accent_fill, "{state:?}");
+            assert_eq!(
+                solid(&theme.button.body(query).fill),
+                solid(&accent_fill).map(|accent| accent.mul_alpha(opacity)),
+                "{state:?}"
+            );
         }
         let disabled = ButtonQuery::primary().state(WidgetState::DISABLED);
         assert_eq!(
             theme.button.body(disabled).fill,
-            theme
-                .button
-                .body(ButtonQuery::new(WidgetState::DISABLED))
-                .fill
+            Paint::Solid(c.accent_fill_disabled)
         );
-        assert_eq!(
-            theme.button.label(disabled).color,
-            theme.colors.disabled_text
-        );
+        assert_eq!(theme.button.label(disabled).color, c.accent_text_disabled);
         let pressed_hover = ButtonQuery::new(WidgetState::PRESSED | WidgetState::HOVER);
         assert_eq!(
             theme.button.body(pressed_hover),
@@ -259,9 +273,14 @@ fn a_selected_item_wins_over_the_pointer() {
     for theme in both_schemes() {
         let selected = WidgetState::SELECTED;
         let hovered = selected | WidgetState::HOVER;
-        let row = |state| theme.list.highlight(ListQuery::new(state));
-        assert_eq!(row(hovered), row(selected));
-        assert_eq!(theme.sidebar.item(hovered), theme.sidebar.item(selected));
+        // ListViewItemBackgroundSelectedPointerOver, …SelectedPressed (windows.md E10, E14).
+        let row = |state| theme.list.highlight(ListQuery::new(state)).fill;
+        let item = |state| theme.sidebar.item(state).fill;
+        for fills in [&row as &dyn Fn(WidgetState) -> Paint, &item] {
+            assert_ne!(fills(hovered), fills(selected));
+            assert_eq!(fills(hovered), fills(WidgetState::PRESSED));
+            assert_eq!(fills(selected | WidgetState::PRESSED), fills(selected));
+        }
         assert_ne!(theme.tab.tab(WidgetState::HOVER), theme.tab.tab(selected));
         assert_eq!(theme.tab.tab(hovered), theme.tab.tab(selected));
         assert_eq!(theme.tab.label(hovered), theme.tab.label(selected));
@@ -580,24 +599,24 @@ fn a_palette_s_border_is_the_neutral_elevation_border_on_four_sides() {
     }
 }
 
+/// A checked tool bar button is the accent's fill, at 0.9 hovered and 0.8
+/// pressed (AppBarToggleButton_themeresources.xaml at microsoft-ui-xaml
+/// 2.7.2).
 #[test]
-fn a_checked_toolbar_button_keeps_its_fill() {
+fn a_checked_toolbar_button_keeps_the_accent_under_the_pointer() {
     for theme in both_schemes() {
         let checked = theme.toolbar.button(WidgetState::CHECKED);
-        for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+        for (state, opacity) in [
+            (WidgetState::HOVER, ACCENT_FILL_SECONDARY_OPACITY),
+            (WidgetState::PRESSED, ACCENT_FILL_TERTIARY_OPACITY),
+        ] {
             assert_ne!(theme.toolbar.button(state), checked, "{state:?}");
             assert_eq!(
-                theme.toolbar.button(state | WidgetState::CHECKED).fill,
-                checked.fill,
+                solid(&theme.toolbar.button(state | WidgetState::CHECKED).fill),
+                solid(&checked.fill).map(|c| c.mul_alpha(opacity)),
                 "{state:?}"
             );
         }
-        assert_eq!(
-            theme
-                .toolbar
-                .button(WidgetState::HOVER | WidgetState::CHECKED),
-            checked
-        );
         assert_eq!(
             theme
                 .toolbar
@@ -674,6 +693,8 @@ fn right_to_left_mirrors_the_unequal_sides() {
         same.toolbar = ltr.toolbar.clone();
         same.combo_box = ltr.combo_box.clone();
         same.expander = ltr.expander.clone();
+        same.tab = ltr.tab.clone();
+        same.message = ltr.message.clone();
         assert_eq!(same, ltr);
     }
 }
@@ -725,25 +746,32 @@ fn at_text_scale_2_every_font_size_is_doubled() -> TestResult {
     Ok(())
 }
 
-/// `MotionPreference::None` sets the dialog's entrance to
-/// `DialogEntranceStyle::None`; WinUI's `ScaleFade` stays under full and
-/// under reduced motion. The preset states no motion token.
+/// With *Animation effects* off every change between states ends at once
+/// (windows.md E101): `MotionPreference::Reduced`, which the reader gives for
+/// it, collapses the exits as `None` does. The preset states no motion token
+/// and no entrance of the dialog.
 #[test]
-fn no_motion_removes_the_dialog_s_entrance() {
+fn reduced_motion_ends_every_change_at_once() {
     let resolve = |motion: MotionPreference| {
         Theme::preset(Preset::Windows11).resolve(&ThemeContext::light().with_motion(motion))
     };
-    let none = resolve(MotionPreference::None);
-    assert_eq!(none.dialog.entrance, Some(DialogEntranceStyle::None));
-    assert_eq!(none.motion_tokens, MotionTokens::default());
-    for motion in [MotionPreference::Full, MotionPreference::Reduced] {
+    let exits = |theme: &ResolvedTheme| {
+        [
+            theme.menu.exit_transition,
+            theme.combo_box.list_exit_transition,
+            theme.dialog.exit_transition,
+        ]
+        .map(|exit| exit.map(|t| (t.duration_ms, t.delay_ms)))
+    };
+    assert_eq!(
+        exits(&resolve(MotionPreference::Full)),
+        [MENU_EXIT, COMBO_BOX_LIST_EXIT, DIALOG_EXIT,].map(|t| Some((t.duration_ms, t.delay_ms)))
+    );
+    for motion in [MotionPreference::None, MotionPreference::Reduced] {
         let theme = resolve(motion);
-        assert_eq!(
-            theme.dialog.entrance,
-            Some(DialogEntranceStyle::ScaleFade),
-            "{motion:?}"
-        );
+        assert_eq!(exits(&theme), [Some((0, 0)); 3], "{motion:?}");
         assert_eq!(theme.motion_tokens, MotionTokens::default(), "{motion:?}");
+        assert_eq!(theme.dialog.entrance, None, "{motion:?}");
     }
 }
 
@@ -892,7 +920,7 @@ fn a_high_contrast_check_box_takes_the_system_colours() {
     let normal = theme.resolve(&ThemeContext::light());
     assert_eq!(
         normal.checkbox.indicator(WidgetState::HOVER).fill,
-        solid(LIGHT.checkbox_hover)
+        solid(LIGHT.alt_fill_tertiary)
     );
 }
 
@@ -1426,6 +1454,473 @@ fn a_high_contrast_combo_box_takes_the_button_text_and_the_grey_text() {
     }
 }
 
+/// The colours a contrast theme gives.
+#[derive(Clone, Copy, Debug)]
+struct ContrastTheme {
+    scheme: Scheme,
+    window: Color,
+    window_text: Color,
+    face: Color,
+    button_text: Color,
+    highlight: Color,
+    highlight_text: Color,
+    gray: Color,
+}
+
+impl ContrastTheme {
+    /// The themes of the rows below: *High Contrast Black* and *High Contrast
+    /// White* as read on Windows 11 (windows-rows.md W-50, W-80), and seven
+    /// colours of their own in either scheme, which tell apart what the two
+    /// have alike.
+    fn all() -> [Self; 4] {
+        let apart = |scheme| Self {
+            scheme,
+            window: hex(0x01),
+            window_text: hex(0x02),
+            face: hex(0x03),
+            button_text: hex(0x04),
+            highlight: hex(0x05),
+            highlight_text: hex(0x06),
+            gray: hex(0x07),
+        };
+        [
+            Self {
+                scheme: Scheme::Dark,
+                window: hex(0x202020),
+                window_text: hex(0xffffff),
+                face: hex(0x202020),
+                button_text: hex(0xffffff),
+                highlight: hex(0x8ee3f0),
+                highlight_text: hex(0x263b50),
+                gray: hex(0xa6a6a6),
+            },
+            Self {
+                scheme: Scheme::Light,
+                window: hex(0xfffaef),
+                window_text: hex(0x3d3d3d),
+                face: hex(0xfffaef),
+                button_text: hex(0x202020),
+                highlight: hex(0x903909),
+                highlight_text: hex(0xfff5e3),
+                gray: hex(0x676767),
+            },
+            apart(Scheme::Light),
+            apart(Scheme::Dark),
+        ]
+    }
+
+    /// The preset under this theme.
+    fn resolve(&self) -> ResolvedTheme {
+        use crate::reader::{OsColors, OsSelectionColors, OsSurfaceOverrides};
+        let surface = |background, foreground| {
+            Some(SurfaceColors {
+                background: Some(background),
+                foreground: Some(foreground),
+                ..SurfaceColors::default()
+            })
+        };
+        let colors = OsColors {
+            surfaces: Some(OsSurfaceOverrides {
+                window: surface(self.window, self.window_text),
+                button: surface(self.face, self.button_text),
+                ..OsSurfaceOverrides::default()
+            }),
+            selection: Some(OsSelectionColors::new(
+                Some(self.highlight),
+                Some(self.highlight_text),
+                None,
+                None,
+            )),
+            disabled_text: Some(self.gray),
+            ..OsColors::default()
+        };
+        let system = SystemOverrides {
+            color_schemes: vec![((self.scheme, Contrast::High), colors)],
+            ..SystemOverrides::default()
+        };
+        Theme::preset(Preset::Windows11)
+            .with_system_overrides(system)
+            .resolve(
+                &ThemeContext::default()
+                    .with_scheme(self.scheme)
+                    .with_contrast(Contrast::High),
+            )
+    }
+
+    /// Each row's colour is the one it names.
+    fn check(&self, rows: &[(&str, Option<Color>, Color)]) {
+        for (cell, got, want) in rows {
+            assert_eq!(*got, Some(*want), "{cell} in {self:?}");
+        }
+    }
+}
+
+/// The fill and the outline of a part.
+fn look(part: &PartStyle) -> (Option<Color>, Option<Color>) {
+    (solid(&part.fill), stroke_color(&part.stroke))
+}
+
+const HOVER: WidgetState = WidgetState::HOVER;
+const PRESSED: WidgetState = WidgetState::PRESSED;
+const SELECTED: WidgetState = WidgetState::SELECTED;
+const CHECKED: WidgetState = WidgetState::CHECKED;
+const DISABLED: WidgetState = WidgetState::DISABLED;
+const REST: WidgetState = WidgetState::NONE;
+
+/// windows.md, *High contrast*: the lists, the menus, the side bar and the
+/// combo box, each cell (D33, E9).
+#[test]
+fn contrast_themes_colour_lists_and_menus() {
+    for t in ContrastTheme::all() {
+        let theme = t.resolve();
+        let (list, menu, bar) = (&theme.list, &theme.menu, &theme.menu_bar);
+        let (sidebar, combo) = (&theme.sidebar, &theme.combo_box);
+        let item = |state| ListQuery::new(state);
+        t.check(&[
+            (
+                "list text",
+                Some(list.item_label(item(REST)).color),
+                t.button_text,
+            ),
+            (
+                "menu text",
+                Some(menu.item_label(REST).color),
+                t.button_text,
+            ),
+            (
+                "menu shortcut",
+                Some(menu.shortcut(REST).color),
+                t.window_text,
+            ),
+            ("menu outline", look(&menu.panel(REST)).1, t.window_text),
+            (
+                "menu separator",
+                look(&menu.separator(REST)).0,
+                t.window_text,
+            ),
+            (
+                "open submenu",
+                Some(menu.item_label(WidgetState::OPEN).color),
+                t.highlight,
+            ),
+            (
+                "open arrow",
+                Some(menu.submenu_arrow(WidgetState::OPEN).color),
+                t.highlight,
+            ),
+            (
+                "menu bar text",
+                Some(bar.item_label(REST).color),
+                t.button_text,
+            ),
+            (
+                "side bar header",
+                Some(sidebar.section_header(REST).color),
+                t.button_text,
+            ),
+            ("combo fill", look(&combo.field(REST)).0, t.face),
+            ("combo fill, hovered", look(&combo.field(HOVER)).0, t.window),
+            ("combo fill, pressed", look(&combo.field(PRESSED)).0, t.face),
+            ("combo list", look(&combo.list(REST)).0, t.face),
+            (
+                "combo list outline",
+                look(&combo.list(REST)).1,
+                t.button_text,
+            ),
+        ]);
+        for state in [HOVER, PRESSED] {
+            t.check(&[
+                (
+                    "list row",
+                    look(&list.highlight(item(state))).0,
+                    t.highlight,
+                ),
+                (
+                    "list row text",
+                    Some(list.item_label(item(state)).color),
+                    t.highlight_text,
+                ),
+                ("menu item", look(&menu.item(state)).0, t.highlight),
+                (
+                    "menu item text",
+                    Some(menu.item_label(state).color),
+                    t.highlight_text,
+                ),
+                (
+                    "menu shortcut",
+                    Some(menu.shortcut(state).color),
+                    t.highlight_text,
+                ),
+                (
+                    "menu bar item text",
+                    Some(bar.item_label(state).color),
+                    t.highlight,
+                ),
+            ]);
+        }
+        for state in [HOVER, PRESSED, SELECTED] {
+            t.check(&[
+                ("side bar item", look(&sidebar.item(state)).0, t.highlight),
+                (
+                    "side bar item text",
+                    Some(sidebar.item_label(state).color),
+                    t.highlight_text,
+                ),
+                ("combo item", look(&combo.item(state)).0, t.highlight),
+                (
+                    "combo item text",
+                    Some(combo.item_label(state).color),
+                    t.highlight_text,
+                ),
+            ]);
+        }
+        assert!(
+            matches!(menu.panel(REST).stroke, Stroke::Uniform { width, .. } if width == 2.0 * theme.layout.border_width)
+        );
+        for panel in [
+            &menu.panel(REST),
+            &combo.list(REST),
+            &theme.popover.panel,
+            &theme.tooltip.panel,
+            &theme.dialog.panel,
+        ] {
+            assert_eq!(panel.shadows, None);
+        }
+    }
+}
+
+/// windows.md, *High contrast*: the switch, the slider and the scroll bar,
+/// each cell (D33).
+#[test]
+fn contrast_themes_colour_switch_slider_and_scroll_bar() {
+    for t in ContrastTheme::all() {
+        let theme = t.resolve();
+        let track = |state| look(&theme.switch.track(state));
+        let thumb = |state| look(&theme.switch.thumb(state)).0;
+        t.check(&[
+            ("off track", track(REST).0, t.face),
+            ("off outline", track(REST).1, t.button_text),
+            ("off thumb", thumb(REST), t.button_text),
+            ("off track, disabled", track(DISABLED).0, t.window),
+            ("off outline, disabled", track(DISABLED).1, t.gray),
+            ("off thumb, disabled", thumb(DISABLED), t.gray),
+            ("on track", track(CHECKED).0, t.highlight),
+            ("on outline", track(CHECKED).1, t.highlight),
+            ("on thumb", thumb(CHECKED), t.highlight_text),
+            ("on track, disabled", track(CHECKED | DISABLED).0, t.window),
+            ("on outline, disabled", track(CHECKED | DISABLED).1, t.gray),
+            ("on thumb, disabled", thumb(CHECKED | DISABLED), t.gray),
+            ("groove", look(&theme.slider.track(REST)).0, t.button_text),
+            (
+                "groove, disabled",
+                look(&theme.slider.track(DISABLED)).0,
+                t.gray,
+            ),
+            (
+                "filled part",
+                look(&theme.slider.active_track(REST)).0,
+                t.highlight,
+            ),
+            (
+                "filled part, disabled",
+                look(&theme.slider.active_track(DISABLED)).0,
+                t.gray,
+            ),
+            ("handle", look(&theme.slider.thumb(REST)).0, t.button_text),
+            (
+                "scroll thumb",
+                look(&theme.scrollbar.thumb(REST)).0,
+                t.button_text,
+            ),
+            (
+                "scroll thumb, disabled",
+                look(&theme.scrollbar.thumb(DISABLED)).0,
+                t.gray,
+            ),
+        ]);
+        for state in [HOVER, PRESSED] {
+            t.check(&[
+                ("off track", track(state).0, t.highlight_text),
+                ("off outline", track(state).1, t.highlight),
+                ("off thumb", thumb(state), t.highlight),
+                ("on track", track(CHECKED | state).0, t.face),
+                ("on outline", track(CHECKED | state).1, t.button_text),
+                ("on thumb", thumb(CHECKED | state), t.button_text),
+            ]);
+        }
+        let width = theme.layout.border_width;
+        assert_eq!(
+            theme.switch.track(CHECKED).stroke,
+            Stroke::uniform(width, t.highlight)
+        );
+        assert_eq!(
+            theme.slider.track(REST).min_size,
+            [None, Some(HIGH_CONTRAST_SLIDER_TRACK_HEIGHT)]
+        );
+    }
+}
+
+/// windows.md, *High contrast*: the tab, the expander, the segmented control
+/// (backlog 1636), the link (D34), the disabled field (D35) and the tool
+/// bar's button, each cell.
+#[test]
+fn contrast_themes_colour_tabs_links_and_fields() {
+    for t in ContrastTheme::all() {
+        let theme = t.resolve();
+        let tab = |state: WidgetState| look(&theme.tab.tab(state)).0;
+        let tab_text = |state: WidgetState| Some(theme.tab.label(state).color);
+        let expander = &theme.expander;
+        let (segments, link) = (&theme.segmented_control, &theme.link);
+        t.check(&[
+            ("tab", tab(REST), t.face),
+            ("tab text", tab_text(REST), t.window_text),
+            ("selected tab", tab(SELECTED), t.window),
+            ("selected tab text", tab_text(SELECTED), t.highlight),
+            ("expander header", look(&expander.header(REST)).0, t.face),
+            (
+                "expander text",
+                Some(expander.header_label(REST).color),
+                t.button_text,
+            ),
+            (
+                "expander outline",
+                look(&expander.container(REST)).1,
+                t.button_text,
+            ),
+            (
+                "expander text, disabled",
+                Some(expander.header_label(DISABLED).color),
+                t.gray,
+            ),
+            (
+                "expander outline, disabled",
+                look(&expander.container(DISABLED)).1,
+                t.gray,
+            ),
+            (
+                "segment text",
+                Some(segments.label(REST).color),
+                t.button_text,
+            ),
+            (
+                "segment text, disabled",
+                Some(segments.label(DISABLED).color),
+                t.gray,
+            ),
+            (
+                "selected segment's outline",
+                look(&segments.segment(SELECTED)).1,
+                t.window_text,
+            ),
+            (
+                "link, hovered",
+                Some(link.label(HOVER).color),
+                t.window_text,
+            ),
+            (
+                "link, pressed",
+                Some(link.label(PRESSED).color),
+                t.highlight,
+            ),
+            ("link, disabled", Some(link.label(DISABLED).color), t.gray),
+            (
+                "field outline, disabled",
+                look(&theme.input.field(DISABLED)).1,
+                t.gray,
+            ),
+            (
+                "field text, disabled",
+                Some(theme.input.text(DISABLED).color),
+                t.gray,
+            ),
+        ]);
+        for state in [HOVER, PRESSED] {
+            t.check(&[
+                ("tab", tab(state), t.highlight),
+                ("tab text", tab_text(state), t.highlight_text),
+                ("expander header", look(&expander.header(state)).0, t.face),
+                (
+                    "expander text",
+                    Some(expander.header_label(state).color),
+                    t.highlight,
+                ),
+                (
+                    "expander outline",
+                    look(&expander.container(state)).1,
+                    t.highlight,
+                ),
+                (
+                    "tool button",
+                    look(&theme.toolbar.button(state)).0,
+                    t.highlight,
+                ),
+            ]);
+        }
+        for state in [HOVER, PRESSED, SELECTED] {
+            t.check(&[
+                ("segment", look(&segments.segment(state)).0, t.highlight),
+                (
+                    "segment text",
+                    Some(segments.label(state).color),
+                    t.highlight_text,
+                ),
+            ]);
+        }
+        assert!(
+            matches!(expander.container(REST).stroke, Stroke::Uniform { width, .. } if width == 2.0 * theme.layout.border_width)
+        );
+    }
+}
+
+/// The message, the badge, the breadcrumb and the calendar's popup under a
+/// contrast theme (the `HighContrast` dictionaries of InfoBar, InfoBadge,
+/// BreadcrumbBar and CalendarView at microsoft-ui-xaml 2.7.2).
+#[test]
+fn contrast_themes_colour_messages_and_badges() {
+    for t in ContrastTheme::all() {
+        let theme = t.resolve();
+        for kind in STATUS_KINDS {
+            t.check(&[
+                ("message", look(&theme.message.container(kind)).0, t.window),
+                (
+                    "message outline",
+                    look(&theme.message.container(kind)).1,
+                    t.button_text,
+                ),
+                (
+                    "message text",
+                    Some(theme.message.label(kind).color),
+                    t.window_text,
+                ),
+                (
+                    "message icon",
+                    Some(theme.message.icon(kind).color),
+                    t.highlight,
+                ),
+                ("badge", look(&theme.badge.container(kind)).0, t.highlight),
+                (
+                    "badge text",
+                    Some(theme.badge.label(kind).color),
+                    t.highlight_text,
+                ),
+            ]);
+        }
+        let crumb = |state: WidgetState| Some(theme.breadcrumb.item_label(state).color);
+        t.check(&[
+            ("breadcrumb", crumb(REST), t.button_text),
+            ("breadcrumb, hovered", crumb(HOVER), t.highlight),
+            ("breadcrumb, pressed", crumb(PRESSED), t.highlight),
+            ("breadcrumb, disabled", crumb(DISABLED), t.gray),
+            ("calendar popup", look(&theme.calendar.popup).0, t.face),
+            (
+                "calendar popup's outline",
+                look(&theme.calendar.popup).1,
+                t.button_text,
+            ),
+        ]);
+    }
+}
+
 /// Under high contrast every outline is uniform, also where the system
 /// states some of its colours alone (no highlight, no window text): the
 /// hovered push button's, the primary button's, a checked push button's and
@@ -1695,8 +2190,11 @@ fn accent_fills(theme: &ResolvedTheme) -> [(&'static str, Option<Color>); 10] {
         ),
         ("spinner", Some(theme.spinner.color)),
         (
-            "focused text field's outline",
-            stroke_color(&theme.input.field(WidgetState::FOCUSED).stroke),
+            "focused text field's line",
+            match &theme.input.field(WidgetState::FOCUSED).stroke {
+                Stroke::Complex(sides) => solid(&sides.bottom.paint),
+                stroke => stroke_color(stroke),
+            },
         ),
     ]
 }
@@ -1746,6 +2244,7 @@ fn an_explicit_accent_is_written_as_given() {
         want.accent.fill = accent;
         want.accent.foreground = text_on_accent(accent, scheme);
         want.info.fill = accent;
+        want.info.origin = RoleOrigin::Custom;
         want.selection.background = accent;
         want.selection.unfocused_background = Some(accent);
         want.text_selection.background = accent;
@@ -1945,7 +2444,7 @@ fn a_palette_recolours_what_it_states_and_nothing_else() {
                 stroke_color(&theme.button.body(ButtonQuery::new(none)).stroke),
                 p.border,
             ),
-            ("separator", Some(theme.separator.color), p.border),
+            ("separator", Some(theme.separator.color), p.divider),
             ("list's grid", Some(theme.list.grid_color), p.border),
         ] {
             assert_eq!(got, Some(want), "{scheme:?} {name}");

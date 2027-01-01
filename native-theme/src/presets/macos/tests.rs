@@ -1,8 +1,7 @@
 use super::*;
 
-use crate::motion::DialogEntranceStyle;
 use crate::preset::Theme;
-use crate::query::{ButtonQuery, ListQuery, ListVariant, MotionPreference};
+use crate::query::{ButtonQuery, InputQuery, ListQuery, ListVariant, StyleQuery};
 use crate::style::{IconStated, PartStated};
 use crate::window::WindowState;
 
@@ -32,10 +31,11 @@ fn the_tool_bar_states_no_line_and_no_corners() {
 }
 
 /// The status bar states no line: macOS has no window status-bar widget (platform-facts.md
-/// §2.14), so `← defaults.border` is no source for one.
+/// §2.14), so `← defaults.border` is no source for one, and the widget is synthesized.
 #[test]
 fn the_status_bar_states_no_line() {
     for (preset, theme) in every_theme() {
+        assert_eq!(theme.status_bar.origin, WidgetOrigin::Synthesized);
         let bar = &theme.status_bar.bar;
         assert!(!bar.stated.contains(PartStated::STROKE), "{preset:?}");
         assert_eq!(bar.stroke, Stroke::None, "{preset:?}");
@@ -66,7 +66,96 @@ fn the_constant_colours_are_their_8_bit_channels() {
         TAHOE_DARK.slider_disabled_fill.to_srgb8(),
         [0xff, 0xff, 0xff, 0x1f]
     );
-    assert_eq!(TAHOE_LIGHT.combo_disabled, None);
+}
+
+/// The destructive button is lettered in its red until it is disabled, on
+/// `macos-tahoe` on its tint; where no fill of its own is stated, it has the
+/// push button's.
+#[test]
+fn a_destructive_button_is_lettered_in_its_red_until_disabled() {
+    for (preset, scheme) in every_scheme() {
+        let theme = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
+        let c = constants(preset, scheme);
+        let plain = |state| theme.button.parts(ButtonQuery::new(state));
+        let red = |state| theme.button.parts(ButtonQuery::destructive().state(state));
+        for state in [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED] {
+            assert_eq!(
+                red(state).label.color,
+                c.button_destructive_foreground,
+                "{preset:?} {scheme:?} {state:?}"
+            );
+            assert_eq!(
+                solid(&red(state).body.fill),
+                c.button_destructive.or(solid(&plain(state).body.fill)),
+                "{preset:?} {scheme:?} {state:?}"
+            );
+        }
+        let disabled = WidgetState::DISABLED;
+        assert_eq!(red(disabled).label.color, plain(disabled).label.color);
+        assert_eq!(red(disabled).body.fill, plain(disabled).body.fill);
+    }
+}
+
+/// The token's fill and rim, measured on the default accent, are stated on it
+/// alone: under another accent neither is.
+#[test]
+fn the_token_s_tint_is_the_default_accent_s_alone() {
+    for (preset, scheme) in every_scheme() {
+        let ctx = ThemeContext::default().with_scheme(scheme);
+        let c = constants(preset, scheme);
+        let token = |theme: &ResolvedTheme| theme.tag.container(WidgetState::NONE);
+        let plain = token(&Theme::preset(preset).resolve(&ctx));
+        assert_eq!(solid(&plain.fill), c.tag_fill, "{preset:?} {scheme:?}");
+        assert_eq!(
+            plain.stated.contains(PartStated::STROKE),
+            c.tag_rim.is_some(),
+            "{preset:?} {scheme:?}"
+        );
+        let red = token(&Theme::preset(preset).with_accent(hex(RED)).resolve(&ctx));
+        assert!(
+            !red.stated.intersects(PartStated::FILL | PartStated::STROKE),
+            "{preset:?} {scheme:?}"
+        );
+    }
+}
+
+/// The push button and the text field have their heights in every control
+/// size, and the search field its own (macos.md E48; measured/macos-rows.md
+/// MAC-RDS-1.1, 1.2, 1.6).
+#[test]
+fn the_control_sizes_state_their_heights() {
+    for preset in [Preset::MacosMonterey, Preset::MacosTahoe] {
+        let theme = Theme::preset(preset).resolve(&ThemeContext::light());
+        let (button, input) = match preset {
+            Preset::MacosTahoe => ([16.0, 20.0, 24.0, 28.0], [19.0, 22.0, 24.0, 24.0]),
+            _ => ([13.0, 16.0, 20.0, 28.0], [15.0, 19.0, 21.0, 21.0]),
+        };
+        let sizes = [
+            ControlSize::Mini,
+            ControlSize::Small,
+            ControlSize::Regular,
+            ControlSize::Large,
+        ];
+        for ((size, button), input) in sizes.into_iter().zip(button).zip(input) {
+            let body = theme
+                .button
+                .body(ButtonQuery::new(WidgetState::NONE).size(size));
+            assert_eq!(body.min_size[1], Some(button), "{preset:?} {size:?}");
+            let field = theme
+                .input
+                .field(InputQuery::new(WidgetState::NONE).size(size));
+            assert_eq!(field.min_size[1], Some(input), "{preset:?} {size:?}");
+        }
+        let g = generation(preset);
+        let search = theme
+            .input
+            .field(InputQuery::new(WidgetState::NONE).variant(InputVariant::Search));
+        assert_eq!(
+            (search.min_size[1], search.corners),
+            (Some(g.search_min_height), g.search_corners),
+            "{preset:?}"
+        );
+    }
 }
 
 #[test]
@@ -428,6 +517,15 @@ fn the_toolbar_button_takes_its_measured_states() -> TestResult {
             [icon, icon_hover],
             "{preset:?} {scheme:?}"
         );
+        let pressed = t.button_icon(WidgetState::PRESSED);
+        assert_eq!(
+            pressed
+                .from_state
+                .contains(IconStated::COLOR)
+                .then_some(pressed.color),
+            c.toolbar_icon_pressed,
+            "{preset:?} {scheme:?}"
+        );
         let (icon, hover_icon, pressed_icon) = c.toolbar_checked_icon;
         for (state, icon) in [
             (checked, icon),
@@ -516,18 +614,24 @@ fn the_scroll_handle_follows_the_scroller_s_style() {
     for (preset, scheme) in every_scheme() {
         let ctx = ThemeContext::default().with_scheme(scheme);
         let c = constants(preset, scheme);
-        for (overlay, rest, active, track) in [
+        let g = generation(preset);
+        for (overlay, rest, active, track, widths) in [
             (
                 true,
                 None,
                 c.scrollbar_thumb_overlay_active,
                 c.scrollbar_track,
+                [
+                    g.scrollbar_overlay_thumb_width,
+                    g.scrollbar_overlay_active_thumb_width,
+                ],
             ),
             (
                 false,
                 Some(c.scrollbar_thumb_legacy),
                 c.scrollbar_thumb_legacy_active,
                 c.scrollbar_track_legacy,
+                [g.scrollbar_legacy_thumb_width; 2],
             ),
         ] {
             let system = SystemOverrides {
@@ -558,6 +662,25 @@ fn the_scroll_handle_follows_the_scroller_s_style() {
                     Some(active),
                     "{preset:?} {scheme:?} overlay {overlay} {state:?}"
                 );
+            }
+            for (state, width) in [
+                (WidgetState::NONE, widths[0]),
+                (WidgetState::HOVER, widths[1]),
+                (WidgetState::PRESSED, widths[1]),
+            ] {
+                for (orientation, size) in [
+                    (Orientation::Vertical, [Some(width), None]),
+                    (Orientation::Horizontal, [None, Some(width)]),
+                ] {
+                    let thumb = theme
+                        .scrollbar
+                        .thumb(StyleQuery::from(state).orientation(orientation));
+                    assert_eq!(
+                        (thumb.min_size, thumb.max_size),
+                        (size, size),
+                        "{preset:?} {scheme:?} overlay {overlay} {state:?} {orientation:?}"
+                    );
+                }
             }
         }
     }
@@ -701,10 +824,70 @@ fn an_inactive_window_has_its_preset_s_inactive_title_bar() {
     }
 }
 
-/// Right to left moves the pop-up button's padding from its left to its
-/// right side, and changes nothing else.
+/// The close, the minimize and the zoom button lead the title bar, circles of
+/// their size, each in its colour in the key window and all in one in
+/// another, the zoomed window's button the zoom button's; the title is
+/// dimmed there, unless a palette states the text (macos.md E15).
 #[test]
-fn right_to_left_mirrors_the_pop_up_button_s_padding_alone() {
+fn the_title_bar_holds_its_buttons_and_its_title() {
+    const KINDS: [CaptionButtonKind; 3] = [
+        CaptionButtonKind::Close,
+        CaptionButtonKind::Minimize,
+        CaptionButtonKind::Maximize,
+    ];
+    let state = WindowState::default();
+    for (preset, scheme) in every_scheme() {
+        let c = constants(preset, scheme);
+        let g = generation(preset);
+        for active in [true, false] {
+            let ctx = ThemeContext::default()
+                .with_scheme(scheme)
+                .with_window_active(active);
+            let theme = Theme::preset(preset).resolve(&ctx);
+            let window = &theme.window;
+            assert_eq!(
+                window.caption_layout,
+                Some(CaptionLayout::new(Arc::from(KINDS), Arc::from([])))
+            );
+            let button = |kind| window.caption_button(kind, WidgetState::NONE);
+            for (at, kind) in KINDS.into_iter().enumerate() {
+                let style = button(kind);
+                let size = [Some(g.caption_button_diameter); 2];
+                assert_eq!((style.min_size, style.max_size), (size, size));
+                assert_eq!(style.corners, Corners::pill());
+                assert_eq!(
+                    style.margin,
+                    Edges::new(g.caption_button_gap, 0.0, 0.0, g.caption_button_gap)
+                );
+                let (fill, edge) = if active {
+                    c.caption_buttons[at]
+                } else {
+                    c.caption_buttons_inactive
+                };
+                assert_eq!(
+                    (solid(&style.fill), stroke_color(&style.stroke)),
+                    (Some(fill), edge),
+                    "{preset:?} {scheme:?} {kind:?} active {active}"
+                );
+            }
+            assert_eq!(
+                button(CaptionButtonKind::Restore),
+                button(CaptionButtonKind::Maximize)
+            );
+            let title = c.title_inactive.filter(|_| !active).unwrap_or(c.foreground);
+            assert_eq!(window.title(state).color, title, "{preset:?} {scheme:?}");
+            let p = distinct_palette(scheme);
+            let recoloured = Theme::preset(preset).with_palette(p.clone()).resolve(&ctx);
+            assert_eq!(recoloured.window.title(state).color, p.foreground);
+        }
+    }
+}
+
+/// Right to left moves the pop-up button's padding from its left to its
+/// right side, and, as the title bar follows the whole context's direction,
+/// the margin of its buttons likewise; it changes nothing else.
+#[test]
+fn right_to_left_mirrors_the_pop_up_button_s_and_the_title_bar_s_sides_alone() {
     for preset in [Preset::MacosMonterey, Preset::MacosTahoe] {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let theme = Theme::preset(preset);
@@ -716,9 +899,20 @@ fn right_to_left_mirrors_the_pop_up_button_s_padding_alone() {
             assert_eq!(r.padding.top, l.padding.top, "{preset:?}");
             assert_eq!(r.padding.bottom, l.padding.bottom, "{preset:?}");
             assert_ne!(r.stated, l.stated, "{preset:?}");
+            let close = |t: &ResolvedTheme| {
+                t.window
+                    .caption_button(CaptionButtonKind::Close, WidgetState::NONE)
+            };
+            let (l, r) = (close(&ltr).margin, close(&rtl).margin);
+            assert_eq!(
+                [r.top, r.right, r.bottom, r.left],
+                [l.top, l.left, l.bottom, l.right],
+                "{preset:?}"
+            );
             let mut same = rtl.clone();
             same.context = ltr.context.clone();
             same.combo_box = ltr.combo_box.clone();
+            same.window = ltr.window.clone();
             assert_eq!(same, ltr, "{preset:?}");
         }
     }
@@ -778,21 +972,31 @@ fn at_text_scale_2_every_font_size_is_doubled() -> TestResult {
     Ok(())
 }
 
-/// `MotionPreference::None` sets the dialog's entrance to
-/// `DialogEntranceStyle::None`; under full and reduced motion it stays
-/// unstated, as the presets state none. The presets state no motion token.
+/// The sheet fades in, on macOS 26 growing too (measured/macos.md A10); under
+/// Reduce Motion it comes in one frame (macos.md E49), and
+/// `MotionPreference::None` sets `DialogEntranceStyle::None` as well. The
+/// presets state no motion token.
 #[test]
-fn no_motion_sets_no_dialog_entrance() {
+fn the_dialog_enters_as_its_generation_s_and_at_once_under_less_motion() {
     for preset in [Preset::MacosMonterey, Preset::MacosTahoe] {
         let resolve = |motion: MotionPreference| {
             Theme::preset(preset).resolve(&ThemeContext::light().with_motion(motion))
         };
-        let none = resolve(MotionPreference::None);
-        assert_eq!(none.dialog.entrance, Some(DialogEntranceStyle::None));
-        assert_eq!(none.motion_tokens, MotionTokens::default());
-        for motion in [MotionPreference::Full, MotionPreference::Reduced] {
+        let full = match preset {
+            Preset::MacosTahoe => DialogEntranceStyle::ScaleFade,
+            _ => DialogEntranceStyle::Fade,
+        };
+        for (motion, entrance) in [
+            (MotionPreference::Full, full),
+            (MotionPreference::Reduced, DialogEntranceStyle::None),
+            (MotionPreference::None, DialogEntranceStyle::None),
+        ] {
             let theme = resolve(motion);
-            assert_eq!(theme.dialog.entrance, None, "{preset:?} {motion:?}");
+            assert_eq!(
+                theme.dialog.entrance,
+                Some(entrance),
+                "{preset:?} {motion:?}"
+            );
             assert_eq!(theme.motion_tokens, MotionTokens::default());
         }
     }
@@ -1194,14 +1398,35 @@ fn a_palette_states_its_roles() {
         assert_eq!(colors.focus_ring, ring(p.accent), "{preset:?} {scheme:?}");
         assert_eq!(colors.caret, p.caret);
         assert_eq!(colors.link, p.link);
-        for (status, fill) in [
-            (colors.error, p.error),
-            (colors.warning, p.warning),
-            (colors.success, p.success),
-            (colors.info, p.info),
+        for (kind, status, fill, foreground) in [
+            (
+                StatusKind::Error,
+                colors.error,
+                p.error,
+                RequiredValue::DEFAULT_ERROR_FOREGROUND,
+            ),
+            (
+                StatusKind::Warning,
+                colors.warning,
+                p.warning,
+                RequiredValue::DEFAULT_WARNING_FOREGROUND,
+            ),
+            (
+                StatusKind::Success,
+                colors.success,
+                p.success,
+                RequiredValue::DEFAULT_SUCCESS_FOREGROUND,
+            ),
+            (
+                StatusKind::Information,
+                colors.info,
+                p.info,
+                RequiredValue::DEFAULT_INFORMATION_FOREGROUND,
+            ),
         ] {
             assert_eq!(status.fill, fill, "{preset:?} {scheme:?}");
-            assert_eq!(status.foreground, c.status_foreground);
+            assert_eq!(status.foreground, foreground);
+            assert!(!theme.states(RequiredValue::StatusForeground(kind)));
             assert_eq!(status.origin, RoleOrigin::Custom);
         }
         assert_eq!(colors.disabled_text, c.disabled_text);
@@ -1243,14 +1468,13 @@ fn a_palette_recolours_what_it_states_and_nothing_else() {
                 solid(&theme.menu_bar.bar(none).fill),
                 p.window_bg,
             ),
-            ("tab bar", solid(&theme.tab.bar(none).fill), p.window_bg),
-            ("toolbar", solid(&theme.toolbar.bar(none).fill), p.window_bg),
-            ("status bar", solid(&theme.status_bar.bar.fill), p.window_bg),
             (
-                "segmented control",
-                solid(&theme.segmented_control.track(none).fill),
+                "pop-up button's list",
+                solid(&theme.combo_box.list(none).fill),
                 p.window_bg,
             ),
+            ("toolbar", solid(&theme.toolbar.bar(none).fill), p.window_bg),
+            ("status bar", solid(&theme.status_bar.bar.fill), p.window_bg),
             (
                 "list",
                 solid(&theme.list.container(ListQuery::new(none)).fill),
@@ -1276,8 +1500,8 @@ fn a_palette_recolours_what_it_states_and_nothing_else() {
             ),
             ("separator", Some(theme.separator.color), p.border),
             (
-                "progress bar's groove",
-                solid(&theme.progress_bar.track(none).fill),
+                "path control's item",
+                Some(theme.breadcrumb.item_label(none).color),
                 p.foreground_muted,
             ),
             (
@@ -1346,6 +1570,9 @@ fn a_palette_recolours_what_it_states_and_nothing_else() {
                 solid(&t.switch.track(WidgetState::DISABLED).fill),
                 solid(&t.switch.thumb(none).fill),
                 solid(&t.slider.track(none).fill),
+                solid(&t.progress_bar.track(none).fill),
+                solid(&t.segmented_control.track(none).fill),
+                solid(&t.text_area.field(none).fill),
                 solid(&t.slider.active_track(WidgetState::DISABLED).fill),
                 solid(&t.combo_box.field(none).fill),
                 Some(t.combo_box.label(none).color),
