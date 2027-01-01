@@ -245,8 +245,8 @@ use crate::style::{
 };
 use crate::typography::{MnemonicUnderline, TextRendering, Typography};
 use crate::widgets::{
-    BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, RichTextWidget,
-    TagWidget,
+    ArcMotion, ArcTurns, BadgeWidget, BreadcrumbWidget, BusyMotion, BusySegment, CalendarWidget,
+    GroupBoxWidget, MessageWidget, RichTextWidget, TagWidget,
 };
 use crate::widgets::{
     ButtonFocus, ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget,
@@ -1531,6 +1531,28 @@ const PROGRESS_BAR_TRACK_CORNER_RADIUS: f32 = 0.5;
 // a busy bar's motion is a state's own, which the animations setting does not end
 // (windows.md E101)
 const PROGRESS_BAR_IGNORES_MOTION: bool = true;
+// the cycle of a busy bar and its two segments: 0.4 of the bar from -0.4 to 1.2 of it in 0 to
+// 1500 ms, 0.6 of it from -0.9 to 0.996 in 750 to 2000 ms, each on (0.4, 0, 0.6, 1)
+// (windows.md E69)
+const PROGRESS_BAR_BUSY_PERIOD_MS: u32 = 2000;
+const PROGRESS_BAR_BUSY_SEGMENTS: [BusySegment; 2] = [
+    BusySegment {
+        length: 0.4,
+        from: -0.4,
+        to: 1.2,
+        start_ms: 0,
+        end_ms: 1500,
+        timing: Timing::CubicBezier(0.4, 0.0, 0.6, 1.0),
+    },
+    BusySegment {
+        length: 0.6,
+        from: -0.9,
+        to: 0.996,
+        start_ms: 750,
+        end_ms: 2000,
+        timing: Timing::CubicBezier(0.4, 0.0, 0.6, 1.0),
+    },
+];
 // `progress_bar.border.line_width`: platform-facts.md (§2.10): ProgressBarBorderThemeThickness = 0
 // (1 in high contrast)
 const PROGRESS_BAR_BORDER_WIDTH: f32 = 0.0;
@@ -1559,6 +1581,18 @@ const SPINNER_MIN_DIAMETER: f32 = 16.0;
 const SPINNER_STROKE_WIDTH: f32 = 3.0;
 // the ring's box (windows.md E72)
 const SPINNER_ROOM: f32 = 32.0;
+// the arc grows from 0 to 180 degrees in 1000 ms and shrinks to 0 in 1000, its trailing end 450
+// degrees further, then 630: its middle turns 540 in each, once round in 2000 / 3 ms
+// (windows.md E71)
+const SPINNER_PERIOD_MS: f32 = 2000.0 / 3.0;
+const SPINNER_ARC_MOTION: ArcMotion = ArcMotion {
+    least: 0.0,
+    greatest: 180.0,
+    grow_ms: 1000,
+    shrink_ms: 1000,
+    rest_ms: 0,
+    turns: ArcTurns::Middle,
+};
 
 // the panel: MenuFlyoutPresenterThemePadding 0,2,0,2 (windows.md W-1, W-45), in OverlayCornerRadius
 const MENU_PANEL_PADDING: Edges = Edges::symmetric(2.0, 0.0);
@@ -4642,7 +4676,8 @@ fn slider(c: &SchemeColors, hc: &HighContrast, roles: &ColorRoles) -> SliderWidg
 /// outline, in the default border colour, its own corners, no shadow,
 /// unpadded, of an exact height and any length (windows.md D24); the progress
 /// in the accent's fill, thicker than the groove (X8); a busy bar's motion,
-/// which runs whatever the motion preference is (E101). It has no disabled
+/// two segments over no groove (E69), which runs whatever the motion
+/// preference is (E101). It has no disabled
 /// look: WinUI's template holds no such state (backlog 586). Under high
 /// contrast the groove is the window colour in a 1 px outline
 /// ([`HighContrast`]).
@@ -4666,6 +4701,13 @@ fn progress_bar(c: &SchemeColors, hc: &HighContrast, roles: &ColorRoles) -> Prog
             PartProp::MinSize([None, Some(PROGRESS_BAR_TRACK_HEIGHT)]),
             PartProp::MaxSize([None, Some(PROGRESS_BAR_TRACK_HEIGHT)]),
         ])
+        // The groove is not drawn under a busy bar's segments (windows.md E69); the outline, the
+        // root's own, stays (ProgressBar.xaml, `ProgressBarTrack.Opacity`, at microsoft-ui-xaml
+        // 2.7.2).
+        .rule(
+            RuleSelector::on(WidgetState::INDETERMINATE),
+            [PartProp::Fill(Paint::None)],
+        )
         .build();
     let progress = RuleBuilder::new(PartStyle::default())
         .base([
@@ -4677,6 +4719,8 @@ fn progress_bar(c: &SchemeColors, hc: &HighContrast, roles: &ColorRoles) -> Prog
         .build();
     let mut bar = ProgressBarWidget::new(WidgetOrigin::Native, track, progress, None);
     bar.indeterminate_ignores_motion = Some(PROGRESS_BAR_IGNORES_MOTION);
+    bar.indeterminate_period_ms = Some(PROGRESS_BAR_BUSY_PERIOD_MS);
+    bar.busy_motion = Some(BusyMotion::Segments(Arc::from(PROGRESS_BAR_BUSY_SEGMENTS)));
     bar
 }
 
@@ -4730,7 +4774,8 @@ fn splitter(c: &SchemeColors, hc: &HighContrast, roles: &ColorRoles) -> Splitter
     splitter
 }
 
-/// The spinner, in the accent's fill.
+/// The spinner (ProgressRing; windows.md E71, E72), in the accent's fill: its
+/// box, and its arc's motion.
 fn spinner(c: &SchemeColors) -> SpinnerWidget {
     let mut spinner = SpinnerWidget::new(
         WidgetOrigin::Native,
@@ -4741,6 +4786,8 @@ fn spinner(c: &SchemeColors) -> SpinnerWidget {
         None,
     );
     spinner.room = Some(SPINNER_ROOM);
+    spinner.period_ms = Some(SPINNER_PERIOD_MS);
+    spinner.arc_motion = Some(SPINNER_ARC_MOTION);
     spinner
 }
 

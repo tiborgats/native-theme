@@ -1533,6 +1533,44 @@ fn only_a_selected_item_has_the_bar() {
     }
 }
 
+/// A busy bar draws WinUI's two segments and no groove (windows.md E69); with
+/// the groove's fill left as at rest they would run on a grey line. Its
+/// outline, 1 wide under a contrast theme, stays. The spinner's middle turns
+/// once in 2000 / 3 ms (E71).
+#[test]
+fn busy_bars_and_spinners_move_as_winui_s() {
+    for theme in both_schemes() {
+        let bar = &theme.progress_bar;
+        let busy = bar.track(WidgetState::INDETERMINATE);
+        assert_eq!(busy.fill, Paint::None);
+        assert!(busy.stated.contains(PartStated::FILL));
+        assert_ne!(bar.track(REST).fill, Paint::None);
+        assert_eq!(bar.indeterminate_period_ms, Some(2000));
+        let curve = Timing::CubicBezier(0.4, 0.0, 0.6, 1.0);
+        assert_eq!(
+            bar.busy_motion,
+            Some(BusyMotion::Segments(Arc::from([
+                BusySegment::new(0.4, -0.4, 1.2, 0, 1500, curve),
+                BusySegment::new(0.6, -0.9, 0.996, 750, 2000, curve),
+            ])))
+        );
+        let spinner = &theme.spinner;
+        assert!(
+            spinner
+                .period_ms
+                .is_some_and(|period| (period - 666.666_7).abs() < 0.001)
+        );
+        assert_eq!(
+            spinner.arc_motion,
+            Some(ArcMotion::new(0.0, 180.0, 1000, 1000, 0, ArcTurns::Middle))
+        );
+    }
+    for t in ContrastTheme::all() {
+        let busy = t.resolve().progress_bar.track(WidgetState::INDETERMINATE);
+        assert_eq!(busy.stroke, Stroke::uniform(1.0, t.window_text));
+    }
+}
+
 /// A tab's upper corners are round in every state, a hovered one's fill with
 /// them (windows-rows.md W-116); on the selected tab alone, a hovered one
 /// would be square.

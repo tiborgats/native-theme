@@ -38573,3 +38573,105 @@ scheme = "dark"
 at = "combo_box.item(NONE).margin.left"
 value = 5.0
 source = "W-116: ComboBoxItem LayoutRoot margin 5,2,5,2"
+
+# the busy bar and the spinner's arc
+
+[[entry]]
+row = "Windows E69"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "progress_bar.indeterminate_period_ms"
+value = 2000
+source = "ProgressBar.xaml, Indeterminate: 2 s"
+test = "src/presets/windows/tests.rs::busy_bars_and_spinners_move_as_winui_s"
+
+[[entry]]
+row = "Windows E69"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "progress_bar.indeterminate_period_ms"
+value = 2000
+source = "ProgressBar.xaml, Indeterminate: 2 s"
+test = "src/presets/windows/tests.rs::busy_bars_and_spinners_move_as_winui_s"
+
+[[entry]]
+row = "Windows E69"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "progress_bar.busy_motion"
+value = { segments = [{ length = 0.4, from = -0.4, to = 1.2, start_ms = 0, end_ms = 1500, timing = { cubic_bezier = [0.4, 0.0, 0.6, 1.0] } }, { length = 0.6, from = -0.9, to = 0.996, start_ms = 750, end_ms = 2000, timing = { cubic_bezier = [0.4, 0.0, 0.6, 1.0] } }] }
+source = "ProgressBar.xaml, Indeterminate; ProgressBar.cpp: 0.4 and 0.6 of the width"
+test = "src/presets/windows/tests.rs::busy_bars_and_spinners_move_as_winui_s"
+
+[[entry]]
+row = "Windows E69"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "progress_bar.busy_motion"
+value = { segments = [{ length = 0.4, from = -0.4, to = 1.2, start_ms = 0, end_ms = 1500, timing = { cubic_bezier = [0.4, 0.0, 0.6, 1.0] } }, { length = 0.6, from = -0.9, to = 0.996, start_ms = 750, end_ms = 2000, timing = { cubic_bezier = [0.4, 0.0, 0.6, 1.0] } }] }
+source = "ProgressBar.xaml, Indeterminate; ProgressBar.cpp: 0.4 and 0.6 of the width"
+test = "src/presets/windows/tests.rs::busy_bars_and_spinners_move_as_winui_s"
+
+[[entry]]
+row = "Windows E69"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "progress_bar.track(INDETERMINATE).fill"
+value = "none"
+source = "ProgressBarTrack.Opacity 0 in Indeterminate"
+test = "src/presets/windows/tests.rs::busy_bars_and_spinners_move_as_winui_s"
+
+[[entry]]
+row = "Windows E69"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "progress_bar.track(INDETERMINATE).fill"
+value = "none"
+source = "ProgressBarTrack.Opacity 0 in Indeterminate"
+test = "src/presets/windows/tests.rs::busy_bars_and_spinners_move_as_winui_s"
+
+[[entry]]
+row = "Windows E71"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "spinner.period_ms"
+value = 666.6666666666666
+source = "the arc's middle turns 540 degrees in each 1000 ms"
+test = "src/presets/windows/tests.rs::busy_bars_and_spinners_move_as_winui_s"
+
+[[entry]]
+row = "Windows E71"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "spinner.period_ms"
+value = 666.6666666666666
+source = "the arc's middle turns 540 degrees in each 1000 ms"
+test = "src/presets/windows/tests.rs::busy_bars_and_spinners_move_as_winui_s"
+
+[[entry]]
+row = "Windows E71"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "spinner.arc_motion"
+value = { least = 0.0, greatest = 180.0, grow_ms = 1000, shrink_ms = 1000, rest_ms = 0, turns = "middle" }
+source = "ProgressRingIndeterminate.cpp"
+test = "src/presets/windows/tests.rs::busy_bars_and_spinners_move_as_winui_s"
+
+[[entry]]
+row = "Windows E71"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "spinner.arc_motion"
+value = { least = 0.0, greatest = 180.0, grow_ms = 1000, shrink_ms = 1000, rest_ms = 0, turns = "middle" }
+source = "ProgressRingIndeterminate.cpp"
+test = "src/presets/windows/tests.rs::busy_bars_and_spinners_move_as_winui_s"
