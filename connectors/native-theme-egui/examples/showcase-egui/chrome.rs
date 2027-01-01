@@ -2576,6 +2576,10 @@ pub(crate) fn preferences(app: &mut App, ui: &mut egui::Ui) {
     if let Some(colour) = r.and_then(|r| native_theme_egui::window_title_bar_text_color(r).ok()) {
         title = title.color(colour);
     }
+    let title = match r {
+        Some(r) => native_theme_egui::window_title(r, title),
+        None => egui::Atoms::new(title),
+    };
     // `dialog.panel.max_size[0]`, where the theme states it.
     let dialog_width = r.and_then(|r| r.dialog.panel.max_size[0]);
     // The user's request: the preferences the install asked for are the effective ones, which

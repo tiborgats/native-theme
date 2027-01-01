@@ -9,7 +9,9 @@ use native_theme::icons::IconSet;
 use native_theme::{DialogButtonOrder, DialogButtonRole, IconStated, ResolvedTheme, WidgetState};
 use native_theme_egui::{NativeThemeResponseExt as _, NativeThemeUiExt as _};
 use native_theme_egui::{Role, RoleVariant, Surface};
-use native_theme_egui::{dialog_button_order, to_color32, window_title_bar_text_color};
+use native_theme_egui::{
+    dialog_button_order, to_color32, window_title, window_title_bar_text_color,
+};
 use native_theme_egui_widgets::dialog::{self, Dialog};
 use native_theme_egui_widgets::menu;
 
@@ -114,6 +116,10 @@ pub(crate) fn show(
     if let Some(color) = r.and_then(|r| window_title_bar_text_color(r).ok()) {
         title = title.color(color);
     }
+    let title = match r {
+        Some(r) => window_title(r, title),
+        None => egui::Atoms::new(title),
+    };
     let window_open = &mut state.window_open;
     let window = demo::surfaced(
         reg,

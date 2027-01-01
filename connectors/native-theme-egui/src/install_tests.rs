@@ -22,6 +22,7 @@ mod side_panel;
 mod splitter;
 mod tabs;
 mod text;
+mod window_title;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 

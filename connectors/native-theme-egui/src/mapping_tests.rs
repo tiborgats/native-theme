@@ -2027,8 +2027,9 @@ const MODEL_ONLY: &[&str] = &[
     // a table's grid line width, the line between two titles and the line under the header
     // (kde.md B22, kde-more.md K818)
     "list.grid_width",
-    // 0.8.4, K6: the strip a splitter is taken hold of in, where a dialog stands, how wide a
-    // side bar is and the icon of a drop-down's row
+    // 0.8.4, K6: the strip a splitter is taken hold of in, where a dialog and a window's title
+    // stand, how wide a side bar is and the icon of a drop-down's row
+    "window.title_place",
     "combo_box.item_icon(NONE).opacity",
     "combo_box.item_icon(NONE).size",
     "combo_box.item_icon_room",

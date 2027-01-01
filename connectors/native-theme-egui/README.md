@@ -405,6 +405,7 @@ Free functions at the crate root expose tokens that don't fit in `egui::Style`:
 `text_area_line`,
 `expander_icon`, `text_role_font` / `text_role_line_height` /
 `text_role_weight`, `window_title_bar_font` / `window_title_bar_text_color`,
+`window_title` (the title of an egui `Window` where `window.title_place` says),
 `dialog_button_order`, `list_header_height` / `list_header_font` /
 `list_header_hover_background` / `list_header_active_background`,
 `default_button`, `flat_button`, `drop_zone`, `mixed_checkbox`,
@@ -1125,6 +1126,10 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   `toolbar.extension_arrow` (no toolbar gathers the items it has no room for
   into a menu). Neither the gpui nor the iced connector has these widgets
   either.
+- **The title of an egui `Window`:** egui centres it between its two buttons and
+  takes no place for it; `window_title` gives the title as contents that fill
+  that room, the text at the end `window.title_place` names. An
+  `auto_sized` window's stays in the middle: it has no width to place it in.
 - **The window's title bar:** the window system draws it (eframe's
   `ViewportBuilder::with_decorations(true)`), and egui hands it light or dark
   alone (`ViewportCommand::SetTheme`, `Options::sync_window_theme`), not the

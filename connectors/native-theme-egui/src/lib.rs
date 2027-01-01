@@ -117,6 +117,7 @@ mod tooltip;
 #[cfg(feature = "watch")]
 mod watch;
 pub mod widgets;
+mod window_title;
 
 pub use accessors::DefaultButton;
 pub use atlas::Note;
@@ -138,6 +139,7 @@ pub use side_panel::sidebar_panel;
 pub use tooltip::{NativeThemeResponseExt, native_tooltip};
 #[cfg(feature = "watch")]
 pub use watch::{RebuildError, ThemeWatcher};
+pub use window_title::window_title;
 #[cfg(test)]
 mod tripwires;
 
