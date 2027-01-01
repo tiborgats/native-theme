@@ -31,6 +31,7 @@ mod drop_down;
 mod frames;
 mod gray;
 mod group_box;
+mod least;
 mod list;
 mod main_window;
 mod mark;
@@ -106,6 +107,7 @@ pub use drop_down::{DropDown, drop_down_rows_unmapped};
 #[cfg(feature = "iced_aw")]
 pub use frames::{labeled_frame, slide_bar};
 pub use group_box::{group_box, group_box_checkable, group_box_mnemonic};
+pub use least::box_at_least;
 pub use list::List;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use list::{list_look, row_states as list_row_states};

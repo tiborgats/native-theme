@@ -1335,6 +1335,10 @@ let controls: Column<'_, Message> = column![
   included), fill, stroke and corners as the theme states them, and its text
   colour; pad the content by the part's padding (`padding_of`) to keep it
   off the stroke.
+- `widgets::box_at_least` — any widget laid out at least as wide and as high
+  as a `min_size`, its own box grown to it: iced's `PickList` at
+  `combo_box.field(NONE).min_size` and its `ProgressBar` at
+  `progress_bar.track(NONE).min_size`, which have no setter for a least size.
 - `window_scale` / `window_scale_ruled` / `window_scale_ruled_at` / `window_scale_changes` — hand the part painter the
   window's scale, which it draws shadows on. Wrap each window's `view` in
   `window_scale`, with the scale `iced::window::scale_factor` gives times the
@@ -2157,7 +2161,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   of its own with a 2 px line at its foot, a fixed height with no setting,
   where KDE's line is the font's underline thickness, at least 1 px.
   `focus_ring` supports `Ring` indicators only
-  (`Fill`/`Underline` return `Unmapped`), and draws a ring one width and
+  (`Fill`/`Underline` return `Unmapped`; the heavier line under WinUI's
+  focused field is no focus mark but `input.field(FOCUSED)`'s own stroke,
+  which `widgets::TextField` and the crate's other fields draw side by side,
+  and iced's own `TextInput` as one line all round), and draws a ring one width and
   colour all round: a per-side ring stroke that `Stroke::prevailing` does not
   reduce, a line on one edge among them, is drawn all round in its widest
   painted side's width and colour, which `focus_ring_width` gives too.
@@ -2333,7 +2340,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `TabBar` draws the selected tab under the pointer as an unselected one
   (its `Hovered` status), and a tab's border all round or not at all, so
   kde-breeze's selected tab has none there; `widgets::TabBar` draws both;
-  iced's menu `Style` has one radius for both the popup and its highlighted row, and
+  `[toolkit]` iced's menu `Style` has one radius for both the popup and its
+  highlighted row (`overlay::menu::Style::border`), so `styles::menu` gives
+  the row's where the theme states it, else the menu panel's, and never the
+  popover's; `widgets::DropDown` and `widgets::ComboBox` round the two apart,
+  the panel in the popover's corners where the menu states none;
   `iced_aw` draws a menu's highlight outline only under `DrawPath::Backdrop`;
   neither iced's nor `iced_aw`'s menu style has a shortcut, a disabled
   label, a separator or a bar title's colour: the rows of `widgets::menu`
@@ -2375,8 +2386,12 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   premultiplied pixels as straight ones, and in the connector's widgets where
   no `widgets::window_scale` states the scale, under which they draw such an
   icon as an image of its pixels (`widgets::own_colors_icon` alone); and
-  minimum widths have no receiver on iced's own `PickList` or
-  `ProgressBar` (`widgets::ProgressBar` keeps the stated one).
+  iced's own `PickList` and `ProgressBar` have no setter for a least size, so
+  they keep the platform's only inside `widgets::box_at_least`
+  (`widgets::DropDown` and `widgets::ProgressBar` keep it by themselves), and
+  `[toolkit]` `iced_aw`'s `TabBar` keeps none for a tab, whose height is its
+  label's and whose `tab_width` is a fixed extent (`widgets::TabBar` keeps
+  both).
   iced's `PickList` and `ComboBox` lay their menu's rows out at an infinite
   width, so a long label runs under the arrow and out of the menu uncut, and
   paint the first and last highlighted rows over the menu's line; the
