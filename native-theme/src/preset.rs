@@ -2622,19 +2622,22 @@ mod tests {
     /// The design ruling on the class (d) items, items 19 and 18: kde-breeze states that its busy
     /// bar's stripes move whatever the motion preference is (kde-more.md K56, K110), in the
     /// reading direction (K56; K532) and that a full-screen window has no title bar (K107);
-    /// windows-11 that its bar moves too (windows.md E101), and the macOS presets that their busy
-    /// bar runs on under Reduce Motion (macos.md E49); no other bundled preset states any of them.
+    /// adwaita that its bar moves too (gnome.md E74) and that a full-screen window keeps its
+    /// header bar (E16); windows-11 that its bar moves too (windows.md E101), and the macOS
+    /// presets that their busy bar runs on under Reduce Motion (macos.md E49); no other bundled
+    /// preset states any of them.
     #[test]
     fn the_busy_bar_s_motion_and_the_full_screen_title_bar_are_stated_where_read() {
         for preset in Preset::ALL {
             for ctx in [ThemeContext::light(), ThemeContext::dark()] {
                 let t = Theme::preset(*preset).resolve(&ctx);
                 let kde = *preset == Preset::KdeBreeze;
+                let gnome = *preset == Preset::Adwaita;
                 let windows = *preset == Preset::Windows11;
                 let macos = matches!(preset, Preset::MacosMonterey | Preset::MacosTahoe);
                 assert_eq!(
                     t.progress_bar.indeterminate_ignores_motion,
-                    (kde || windows || macos).then_some(true),
+                    (kde || gnome || windows || macos).then_some(true),
                     "{preset:?}"
                 );
                 assert_eq!(
@@ -2644,7 +2647,7 @@ mod tests {
                 );
                 assert_eq!(
                     t.window.fullscreen_title_bar,
-                    kde.then_some(false),
+                    (kde || gnome).then_some(gnome),
                     "{preset:?}"
                 );
             }

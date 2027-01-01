@@ -483,10 +483,12 @@ fn the_new_widgets_state_nothing_in_the_other_presets() {
         StatusKind::Success,
         StatusKind::Information,
     ];
-    for preset in Preset::ALL
-        .iter()
-        .filter(|preset| !matches!(preset, Preset::KdeBreeze | Preset::Windows11))
-    {
+    for preset in Preset::ALL.iter().filter(|preset| {
+        !matches!(
+            preset,
+            Preset::KdeBreeze | Preset::Windows11 | Preset::Adwaita
+        )
+    }) {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let theme = crate::Theme::preset(*preset).resolve(&ctx);
             let at = format!("{preset:?} {:?}", ctx.scheme);
@@ -684,8 +686,8 @@ fn windows_11_states_what_it_has_read_of_the_new_widgets() {
     }
 }
 
-/// Design run 6's additions (C1 to C6): a preset other than `kde-breeze` states none of them but
-/// the three exits `windows-11` has read (windows.md E18, E74, E75).
+/// Design run 6's additions (C1 to C6): a preset other than `kde-breeze` and `adwaita` states none
+/// of them but the three exits `windows-11` has read (windows.md E18, E74, E75).
 #[test]
 fn design_run_6_s_additions_are_unstated_in_the_other_presets() {
     use crate::motion::Timing;
@@ -696,7 +698,7 @@ fn design_run_6_s_additions_are_unstated_in_the_other_presets() {
     };
     for preset in Preset::ALL
         .iter()
-        .filter(|preset| !matches!(preset, Preset::KdeBreeze))
+        .filter(|preset| !matches!(preset, Preset::KdeBreeze | Preset::Adwaita))
     {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let theme = crate::Theme::preset(*preset).resolve(&ctx);

@@ -1276,8 +1276,9 @@ fn a_patch_states_the_popup_placement() {
     );
 }
 
-/// `layout.context_menu_dismissal`: kde-breeze states it (K705, K706), every other preset states
-/// none and takes it from a patch, and a patch that states nothing leaves it.
+/// `layout.context_menu_dismissal`: kde-breeze (K705, K706) and adwaita (gnome.md E34) state it,
+/// every other preset states none and takes it from a patch, and a patch that states nothing leaves
+/// it.
 #[test]
 fn a_patch_states_the_context_menu_dismissal() {
     assert_eq!(
@@ -1285,7 +1286,7 @@ fn a_patch_states_the_context_menu_dismissal() {
         Some(ContextMenuDismissal::OutsidePressConsumed)
     );
     for &preset in Preset::ALL {
-        if preset != Preset::KdeBreeze {
+        if !matches!(preset, Preset::KdeBreeze | Preset::Adwaita) {
             let theme = Theme::preset(preset).resolve_current();
             assert_eq!(theme.layout.context_menu_dismissal, None, "{preset:?}");
             let patched = Theme::preset(preset)
@@ -1527,19 +1528,19 @@ fn a_patch_states_the_dialog_title_placement() {
     );
 }
 
-/// A test that a datum is stated by kde-breeze, by no other preset but windows-11 where
-/// `windows` gives its value, by a patch over a preset that states none, and not by an empty patch
-/// or by `$other`, a neighbouring field alone.
+/// A test that a datum is stated by kde-breeze, by no other preset but those `also` names, each
+/// with its value, by a patch over a preset that states none (ios-13), and not by an empty patch or
+/// by `$other`, a neighbouring field alone.
 macro_rules! a_patch_states {
     ($(#[$doc:meta])* $name:ident: $($field:ident).+ = $value:expr; $other:expr; $stating:expr) => {
         a_patch_states! {
             $(#[$doc])*
-            $name: $($field).+ = $value; $other; $stating; windows: None
+            $name: $($field).+ = $value; $other; $stating; also: []
         }
     };
     (
         $(#[$doc:meta])* $name:ident: $($field:ident).+ = $value:expr; $other:expr; $stating:expr;
-        windows: $windows:expr
+        also: [$($preset:ident => $also:expr),* $(,)?]
     ) => {
         $(#[$doc])*
         #[test]
@@ -1548,21 +1549,21 @@ macro_rules! a_patch_states {
             for &preset in Preset::ALL {
                 let want = match preset {
                     Preset::KdeBreeze => Some($value),
-                    Preset::Windows11 => $windows,
+                    $(Preset::$preset => Some($also),)*
                     _ => None,
                 };
                 let theme = Theme::preset(preset).resolve_current();
                 assert_eq!(theme.$($field).+, want, "{preset:?}");
             }
-            let adwaita = |patch: ThemePatch| {
-                Theme::preset(Preset::Adwaita)
+            let ios = |patch: ThemePatch| {
+                Theme::preset(Preset::Ios13)
                     .with_patch(patch)
                     .resolve_current()
                     .$($field).+
             };
-            assert_eq!(adwaita(ThemePatch::new()), None);
-            assert_eq!(adwaita($other), None);
-            assert_eq!(adwaita($stating), Some($value));
+            assert_eq!(ios(ThemePatch::new()), None);
+            assert_eq!(ios($other), None);
+            assert_eq!(ios($stating), Some($value));
         }
     };
 }
@@ -1581,7 +1582,11 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().list(
         ListPatch::new().interaction(crate::ListInteraction::QtItemView),
     ));
-    windows: Some(crate::ListInteraction::WinUiListView)
+    also: [
+        Windows11 => crate::ListInteraction::WinUiListView,
+        // gnome.md E35
+        Adwaita => crate::ListInteraction::GtkListBox,
+    ]
 }
 
 a_patch_states! {
@@ -1593,7 +1598,11 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().sidebar(
         SidebarPatch::new().interaction(crate::SidebarInteraction::KPageView),
     ));
-    windows: Some(crate::SidebarInteraction::WinUiNavigationView)
+    also: [
+        Windows11 => crate::SidebarInteraction::WinUiNavigationView,
+        // gnome.md E35
+        Adwaita => crate::SidebarInteraction::GtkListBox,
+    ]
 }
 
 a_patch_states! {
@@ -1603,7 +1612,11 @@ a_patch_states! {
     menu.interaction = crate::MenuInteraction::QMenu;
     widgets(WidgetPatchMap::new().menu(MenuPatch::new().label_inset(4.0)));
     widgets(WidgetPatchMap::new().menu(MenuPatch::new().interaction(crate::MenuInteraction::QMenu)));
-    windows: Some(crate::MenuInteraction::WinUiMenuFlyout)
+    also: [
+        Windows11 => crate::MenuInteraction::WinUiMenuFlyout,
+        // gnome.md E35
+        Adwaita => crate::MenuInteraction::GtkPopoverMenu,
+    ]
 }
 
 a_patch_states! {
@@ -1615,7 +1628,11 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().combo_box(
         ComboBoxPatch::new().interaction(crate::ComboBoxInteraction::QComboBox),
     ));
-    windows: Some(crate::ComboBoxInteraction::WinUiComboBox)
+    also: [
+        Windows11 => crate::ComboBoxInteraction::WinUiComboBox,
+        // gnome.md E35
+        Adwaita => crate::ComboBoxInteraction::GtkDropDown,
+    ]
 }
 
 a_patch_states! {
@@ -1627,7 +1644,11 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().input(
         InputPatch::new().interaction(crate::InputInteraction::QLineEdit),
     ));
-    windows: Some(crate::InputInteraction::WinUiTextBox)
+    also: [
+        Windows11 => crate::InputInteraction::WinUiTextBox,
+        // gnome.md E35
+        Adwaita => crate::InputInteraction::GtkEntry,
+    ]
 }
 
 a_patch_states! {
@@ -1892,7 +1913,7 @@ a_patch_states! {
     menu.shortcut_gap = 3.0;
     widgets(WidgetPatchMap::new().menu(MenuPatch::new().label_inset(4.0)));
     widgets(WidgetPatchMap::new().menu(MenuPatch::new().shortcut_gap(3.0)));
-    windows: Some(24.0)
+    also: [Windows11 => 24.0]
 }
 
 a_patch_states! {
@@ -2329,10 +2350,10 @@ fn a_patch_with_a_nan_cover_leaves_the_edge_fills() {
 }
 
 /// The metrics of KDE spec §2.7's new widgets, set by a patch over a preset that states none of
-/// them (`adwaita` reads none of the five yet).
+/// them (`ios-13`).
 #[test]
 fn a_patch_states_each_new_widget_s_metric() {
-    let theme = Theme::preset(Preset::Adwaita)
+    let theme = Theme::preset(Preset::Ios13)
         .with_patch(
             ThemePatch::new().widget_rules(
                 WidgetPatchMap::new()
@@ -2445,7 +2466,7 @@ fn spacing_scale_scales_the_title_padding_and_not_the_arrow_room() {
 }
 
 /// Design run 6's metrics (C2, C3, C4, C6), set by a patch over a preset that states none of them
-/// (`adwaita`); a calendar's negative size or margin and a transition's curve that is not finite
+/// (`ios-13`); a calendar's negative size or margin and a transition's curve that is not finite
 /// are refused.
 #[test]
 fn a_patch_states_the_exits_the_dialog_s_size_the_calendar_and_the_spinner_s_fade()
@@ -2455,7 +2476,7 @@ fn a_patch_states_the_exits_the_dialog_s_size_the_calendar_and_the_spinner_s_fad
         delay_ms: 0,
         timing: Timing::QuartOut,
     };
-    let theme = Theme::preset(Preset::Adwaita)
+    let theme = Theme::preset(Preset::Ios13)
         .with_patch(
             ThemePatch::new().widget_rules(
                 WidgetPatchMap::new()

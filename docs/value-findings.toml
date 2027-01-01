@@ -45833,42 +45833,6 @@ row = "GNOME 1.1"
 release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
-at = "tab.tab_label(HOVER).color"
-value = "#000006cc"
-source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
-
-[[entry]]
-row = "GNOME 1.1"
-release = "0.8.4"
-preset = "adwaita"
-scheme = "dark"
-at = "tab.tab_label(HOVER).color"
-value = "#ffffff"
-source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
-
-[[entry]]
-row = "GNOME 1.1"
-release = "0.8.4"
-preset = "adwaita"
-scheme = "light"
-at = "tab.tab_label(SELECTED).color"
-value = "#000006cc"
-source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
-
-[[entry]]
-row = "GNOME 1.1"
-release = "0.8.4"
-preset = "adwaita"
-scheme = "dark"
-at = "tab.tab_label(SELECTED).color"
-value = "#ffffff"
-source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
-
-[[entry]]
-row = "GNOME 1.1"
-release = "0.8.4"
-preset = "adwaita"
-scheme = "light"
 at = "window.title(normal).color"
 value = "#000006cc"
 source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
@@ -50323,3 +50287,2986 @@ at = "text_area.interaction"
 value = "win_ui_text_box"
 source = "windows.md E67, from the source of WinUI 2.7.2; one variant holds the rows of its control"
 test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.label(HOVER).color"
+value = "#000006cc"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.label(HOVER).color"
+value = "#ffffff"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.label(SELECTED).color"
+value = "#000006cc"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.label(SELECTED).color"
+value = "#ffffff"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+# 0.8.4, unit G2: GNOME's sizes, lines and text (gnome.md parts 1 to 3 and *Measured in December 2026*,
+# measured/gnome.md)
+
+[[entry]]
+row = "GNOME 1.12"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "typography.caption.defined_size.pt"
+value = 9.02
+source = "gnome.md 1.12: libadwaita's 82 % (_labels.scss:71) x the UI font's 11 pt"
+
+[[entry]]
+row = "GNOME 1.12"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "typography.caption.defined_size.pt"
+value = 9.02
+source = "gnome.md 1.12: libadwaita's 82 % (_labels.scss:71) x the UI font's 11 pt"
+
+[[entry]]
+row = "GNOME 1.12"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "typography.title1.defined_size.pt"
+value = 14.96
+source = "gnome.md 1.12: libadwaita's 136 % (_labels.scss:42) x the UI font's 11 pt"
+
+[[entry]]
+row = "GNOME 1.12"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "typography.title1.defined_size.pt"
+value = 14.96
+source = "gnome.md 1.12: libadwaita's 136 % (_labels.scss:42) x the UI font's 11 pt"
+
+[[entry]]
+row = "GNOME 1.12"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.title.defined_size.pt"
+value = 14.96
+source = "gnome.md 1.12: libadwaita's 136 % (_labels.scss:42) x the UI font's 11 pt; adw-alert-dialog.ui:46"
+
+[[entry]]
+row = "GNOME 1.12"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.title.defined_size.pt"
+value = 14.96
+source = "gnome.md 1.12: libadwaita's 136 % (_labels.scss:42) x the UI font's 11 pt; adw-alert-dialog.ui:46"
+
+[[entry]]
+row = "GNOME 1.12"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "typography.display.defined_size.pt"
+value = 19.91
+source = "gnome.md 1.12: libadwaita's 181 % (_labels.scss:37) x the UI font's 11 pt"
+
+[[entry]]
+row = "GNOME 1.12"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "typography.display.defined_size.pt"
+value = 19.91
+source = "gnome.md 1.12: libadwaita's 181 % (_labels.scss:37) x the UI font's 11 pt"
+
+[[entry]]
+row = "GNOME 1.11"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "typography.line_height_multiplier"
+value = 1.21
+source = "gnome.md 1.11, its choice (a): Adwaita Sans's own box, (1984 + 494 + 0) / 2048 = 1.20996"
+
+[[entry]]
+row = "GNOME 1.11"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "typography.line_height_multiplier"
+value = 1.21
+source = "gnome.md 1.11, its choice (a): Adwaita Sans's own box, (1984 + 494 + 0) / 2048 = 1.20996"
+
+[[entry]]
+row = "GNOME 1.13"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "icons.sizes.dialog"
+value = "unstated"
+source = "gnome.md 1.13: GTK has the sizes normal and large only, 16 and 32 (gtkenums.h:216-238, _common.scss:34-41)"
+
+[[entry]]
+row = "GNOME 1.13"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "icons.sizes.dialog"
+value = "unstated"
+source = "gnome.md 1.13: GTK has the sizes normal and large only, 16 and 32 (gtkenums.h:216-238, _common.scss:34-41)"
+
+[[entry]]
+row = "GNOME 1.13"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "icons.sizes.panel"
+value = "unstated"
+source = "gnome.md 1.13: GTK has the sizes normal and large only, 16 and 32 (gtkenums.h:216-238, _common.scss:34-41)"
+
+[[entry]]
+row = "GNOME 1.13"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "icons.sizes.panel"
+value = "unstated"
+source = "gnome.md 1.13: GTK has the sizes normal and large only, 16 and 32 (gtkenums.h:216-238, _common.scss:34-41)"
+
+[[entry]]
+row = "GNOME 1.14"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.body(NONE).min_size[0]"
+value = 50.0
+source = "gnome.md 1.14: min-width 16 + padding 17 + 17, the whole box (_buttons.scss:21, :72-75; gtksizerequest.c:297-298)"
+
+[[entry]]
+row = "GNOME 1.14"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.body(NONE).min_size[0]"
+value = 50.0
+source = "gnome.md 1.14: min-width 16 + padding 17 + 17, the whole box (_buttons.scss:21, :72-75; gtksizerequest.c:297-298)"
+
+[[entry]]
+row = "GNOME 1.15"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.icon_text_gap"
+value = 6.0
+source = "gnome.md 1.15: buttoncontent > box { border-spacing: 6px } (_buttons.scss:626-628)"
+
+[[entry]]
+row = "GNOME 1.15"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.icon_text_gap"
+value = 6.0
+source = "gnome.md 1.15: buttoncontent > box { border-spacing: 6px } (_buttons.scss:626-628)"
+
+[[entry]]
+row = "GNOME 1.24"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.container(NONE).stroke"
+value = "none"
+source = "gnome.md 1.24: a list sets border-color alone, no width, style, radius or shadow (_lists.scss:5-38)"
+
+[[entry]]
+row = "GNOME 1.24"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.container(NONE).stroke"
+value = "none"
+source = "gnome.md 1.24: a list sets border-color alone, no width, style, radius or shadow (_lists.scss:5-38)"
+
+[[entry]]
+row = "GNOME 1.24"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.container(NONE).corners"
+value = "none"
+source = "gnome.md 1.24: a list sets border-color alone, no width, style, radius or shadow (_lists.scss:5-38)"
+
+[[entry]]
+row = "GNOME 1.24"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.container(NONE).corners"
+value = "none"
+source = "gnome.md 1.24: a list sets border-color alone, no width, style, radius or shadow (_lists.scss:5-38)"
+
+[[entry]]
+row = "GNOME 1.24"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.container(NONE).shadows"
+value = "none"
+source = "gnome.md 1.24: a list sets border-color alone, no width, style, radius or shadow (_lists.scss:5-38)"
+
+[[entry]]
+row = "GNOME 1.24"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.container(NONE).shadows"
+value = "none"
+source = "gnome.md 1.24: a list sets border-color alone, no width, style, radius or shadow (_lists.scss:5-38)"
+
+[[entry]]
+row = "GNOME 1.25"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tooltip.panel.shadows"
+value = "none"
+source = "gnome.md 1.25: box-shadow: none (_tooltip.scss:15)"
+
+[[entry]]
+row = "GNOME 1.25"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tooltip.panel.shadows"
+value = "none"
+source = "gnome.md 1.25: box-shadow: none (_tooltip.scss:15)"
+
+[[entry]]
+row = "GNOME 1.26"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.item(NONE).corners"
+value = 9.0
+source = "gnome.md 1.26: border-radius: $menu_radius, 9 (_menus.scss:138, _common.scss:10)"
+
+[[entry]]
+row = "GNOME 1.26"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.item(NONE).corners"
+value = 9.0
+source = "gnome.md 1.26: border-radius: $menu_radius, 9 (_menus.scss:138, _common.scss:10)"
+
+[[entry]]
+row = "GNOME 1.28"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "checkbox.label_gap"
+value = 4.0
+source = "gnome.md 1.28: border-spacing: 4px (_checks.scss:4); measured/gnome-rows.md GN-41"
+
+[[entry]]
+row = "GNOME 1.28"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "checkbox.label_gap"
+value = 4.0
+source = "gnome.md 1.28: border-spacing: 4px (_checks.scss:4); measured/gnome-rows.md GN-41"
+
+[[entry]]
+row = "GNOME 1.28"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "radio.label_gap"
+value = 4.0
+source = "gnome.md 1.28: border-spacing: 4px (_checks.scss:4); measured/gnome-rows.md GN-41"
+
+[[entry]]
+row = "GNOME 1.28"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "radio.label_gap"
+value = 4.0
+source = "gnome.md 1.28: border-spacing: 4px (_checks.scss:4); measured/gnome-rows.md GN-41"
+
+[[entry]]
+row = "GNOME 1.29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.item_gap"
+value = 8.0
+source = "gnome.md 1.29: 4 + 4 of margin (_notebook.scss:181-184)"
+
+[[entry]]
+row = "GNOME 1.29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.item_gap"
+value = 8.0
+source = "gnome.md 1.29: 4 + 4 of margin (_notebook.scss:181-184)"
+
+[[entry]]
+row = "GNOME 1.30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.tick_length"
+value = 6.0
+source = "gnome.md 1.30: $_marks_length: 6px (_scale.scss:21, :119-121)"
+
+[[entry]]
+row = "GNOME 1.30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.tick_length"
+value = 6.0
+source = "gnome.md 1.30: $_marks_length: 6px (_scale.scss:21, :119-121)"
+
+[[entry]]
+row = "GNOME 1.31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "progress_bar.track(NONE).corners"
+value = 99.0
+source = "gnome.md 1.31: a pill, border-radius 99px (_scale.scss:3, :14)"
+
+[[entry]]
+row = "GNOME 1.31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "progress_bar.track(NONE).corners"
+value = 99.0
+source = "gnome.md 1.31: a pill, border-radius 99px (_scale.scss:3, :14)"
+
+[[entry]]
+row = "GNOME 1.31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "progress_bar.fill(NONE).corners"
+value = 99.0
+source = "gnome.md 1.31: the progress too (_progress-bar.scss:33-35)"
+
+[[entry]]
+row = "GNOME 1.31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "progress_bar.fill(NONE).corners"
+value = 99.0
+source = "gnome.md 1.31: the progress too (_progress-bar.scss:33-35)"
+
+[[entry]]
+row = "GNOME 1.32"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "progress_bar.track(NONE).min_size[0]"
+value = 150.0
+source = "gnome.md 1.32: &.horizontal > trough { min-width: 150px } (_progress-bar.scss:3-5)"
+
+[[entry]]
+row = "GNOME 1.32"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "progress_bar.track(NONE).min_size[0]"
+value = 150.0
+source = "gnome.md 1.32: &.horizontal > trough { min-width: 150px } (_progress-bar.scss:3-5)"
+
+[[entry]]
+row = "GNOME 1.33"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "progress_bar.track(NONE).shadows"
+value = "none"
+source = "gnome.md 1.33: a box-shadow only under prefers-contrast: more (_scale.scss:1-17)"
+
+[[entry]]
+row = "GNOME 1.33"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "progress_bar.track(NONE).shadows"
+value = "none"
+source = "gnome.md 1.33: a box-shadow only under prefers-contrast: more (_scale.scss:1-17)"
+
+[[entry]]
+row = "GNOME 2.14"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "layout.widget_gap"
+value = 6.0
+source = "gnome.md 2.14, its choice (a): border-spacing 6px (_preferences.scss:7-9)"
+
+[[entry]]
+row = "GNOME 2.14"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "layout.widget_gap"
+value = 6.0
+source = "gnome.md 2.14, its choice (a): border-spacing 6px (_preferences.scss:7-9)"
+
+[[entry]]
+row = "GNOME 2.15"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "layout.container_margin"
+value = 12.0
+source = "gnome.md 2.15, its choice (a): margin 24px 12px, the sides' (_preferences.scss:1-3)"
+
+[[entry]]
+row = "GNOME 2.15"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "layout.container_margin"
+value = 12.0
+source = "gnome.md 2.15, its choice (a): margin 24px 12px, the sides' (_preferences.scss:1-3)"
+
+[[entry]]
+row = "GNOME 2.15"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "layout.window_margin"
+value = 12.0
+source = "gnome.md 2.15, its choice (a): margin 24px 12px, the sides' (_preferences.scss:1-3)"
+
+[[entry]]
+row = "GNOME 2.15"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "layout.window_margin"
+value = 12.0
+source = "gnome.md 2.15, its choice (a): margin 24px 12px, the sides' (_preferences.scss:1-3)"
+
+[[entry]]
+row = "GNOME 2.16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "layout.section_gap"
+value = 24.0
+source = "gnome.md 2.16, its choice (a): border-spacing 24px between preferences groups (_preferences.scss:1-3)"
+
+[[entry]]
+row = "GNOME 2.16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "layout.section_gap"
+value = 24.0
+source = "gnome.md 2.16, its choice (a): border-spacing 24px between preferences groups (_preferences.scss:1-3)"
+
+[[entry]]
+row = "GNOME 2.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.row(NONE).padding.top"
+value = 2.0
+source = "gnome.md 2.18: > row { padding: 2px } (_lists.scss:16-17)"
+
+[[entry]]
+row = "GNOME 2.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.row(NONE).padding.top"
+value = 2.0
+source = "gnome.md 2.18: > row { padding: 2px } (_lists.scss:16-17)"
+
+[[entry]]
+row = "GNOME E37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.row(NONE; variant=Table).padding.top"
+value = 8.0
+source = "gnome.md E37: measured/gnome-rows.md GN-49: a cell padded 8 above and below (_column-view.scss:86)"
+
+[[entry]]
+row = "GNOME E37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.row(NONE; variant=Table).padding.top"
+value = 8.0
+source = "gnome.md E37: measured/gnome-rows.md GN-49: a cell padded 8 above and below (_column-view.scss:86)"
+
+[[entry]]
+row = "GNOME E37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.row(NONE; variant=Table).padding.bottom"
+value = 8.0
+source = "gnome.md E37: measured/gnome-rows.md GN-49: a cell padded 8 above and below (_column-view.scss:86)"
+
+[[entry]]
+row = "GNOME E37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.row(NONE; variant=Table).padding.bottom"
+value = 8.0
+source = "gnome.md E37: measured/gnome-rows.md GN-49: a cell padded 8 above and below (_column-view.scss:86)"
+
+[[entry]]
+row = "GNOME 2.20"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.min_thumb_length"
+value = 40.0
+source = "gnome.md 2.20: min-height 40px (_scrolling.scss:2-3)"
+
+[[entry]]
+row = "GNOME 2.20"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.min_thumb_length"
+value = 40.0
+source = "gnome.md 2.20: min-height 40px (_scrolling.scss:2-3)"
+
+[[entry]]
+row = "GNOME 2.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Vertical).min_size[0]"
+value = 11.0
+source = "gnome.md 2.19, 2.20, E38: measured/gnome-rows.md GN-26, GN-84.19: an overlay bar at rest 11 wide with a handle of 3, 24 and 8 under the pointer"
+
+[[entry]]
+row = "GNOME 2.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Vertical).min_size[0]"
+value = 11.0
+source = "gnome.md 2.19, 2.20, E38: measured/gnome-rows.md GN-26, GN-84.19: an overlay bar at rest 11 wide with a handle of 3, 24 and 8 under the pointer"
+
+[[entry]]
+row = "GNOME 2.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.track(HOVER; orientation=Vertical).min_size[0]"
+value = 24.0
+source = "gnome.md 2.19, 2.20, E38: measured/gnome-rows.md GN-26, GN-84.19: an overlay bar at rest 11 wide with a handle of 3, 24 and 8 under the pointer"
+
+[[entry]]
+row = "GNOME 2.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.track(HOVER; orientation=Vertical).min_size[0]"
+value = 24.0
+source = "gnome.md 2.19, 2.20, E38: measured/gnome-rows.md GN-26, GN-84.19: an overlay bar at rest 11 wide with a handle of 3, 24 and 8 under the pointer"
+
+[[entry]]
+row = "GNOME E38"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.thumb(NONE; orientation=Vertical).min_size[0]"
+value = 3.0
+source = "gnome.md 2.19, 2.20, E38: measured/gnome-rows.md GN-26, GN-84.19: an overlay bar at rest 11 wide with a handle of 3, 24 and 8 under the pointer"
+
+[[entry]]
+row = "GNOME E38"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.thumb(NONE; orientation=Vertical).min_size[0]"
+value = 3.0
+source = "gnome.md 2.19, 2.20, E38: measured/gnome-rows.md GN-26, GN-84.19: an overlay bar at rest 11 wide with a handle of 3, 24 and 8 under the pointer"
+
+[[entry]]
+row = "GNOME E38"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.thumb(HOVER; orientation=Vertical).min_size[0]"
+value = 8.0
+source = "gnome.md 2.19, 2.20, E38: measured/gnome-rows.md GN-26, GN-84.19: an overlay bar at rest 11 wide with a handle of 3, 24 and 8 under the pointer"
+
+[[entry]]
+row = "GNOME E38"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.thumb(HOVER; orientation=Vertical).min_size[0]"
+value = 8.0
+source = "gnome.md 2.19, 2.20, E38: measured/gnome-rows.md GN-26, GN-84.19: an overlay bar at rest 11 wide with a handle of 3, 24 and 8 under the pointer"
+
+[[entry]]
+row = "GNOME E38"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.thumb(PRESSED; orientation=Vertical).min_size[0]"
+value = 8.0
+source = "gnome.md 2.19, 2.20, E38: measured/gnome-rows.md GN-26, GN-84.19: an overlay bar at rest 11 wide with a handle of 3, 24 and 8 under the pointer"
+
+[[entry]]
+row = "GNOME E38"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.thumb(PRESSED; orientation=Vertical).min_size[0]"
+value = 8.0
+source = "gnome.md 2.19, 2.20, E38: measured/gnome-rows.md GN-26, GN-84.19: an overlay bar at rest 11 wide with a handle of 3, 24 and 8 under the pointer"
+
+[[entry]]
+row = "GNOME E55"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tooltip.panel.max_size[0]"
+value = 470.0
+source = "gnome.md 2.22, E55: text wraps at 50 digits of 9 px, 10 of padding each side: 50 x 9 + 20 = 470 at Adwaita Sans 11; measured/gnome-rows.md GN-85"
+
+[[entry]]
+row = "GNOME E55"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tooltip.panel.max_size[0]"
+value = 470.0
+source = "gnome.md 2.22, E55: text wraps at 50 digits of 9 px, 10 of padding each side: 50 x 9 + 20 = 470 at Adwaita Sans 11; measured/gnome-rows.md GN-85"
+
+[[entry]]
+row = "GNOME E55"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tooltip.panel.max_size[0]"
+context = { text_scale = 1.5 }
+value = 720.0
+source = "gnome.md E55: a digit 14 px at text scale 1.5: 50 x 14 + 20 = 720; measured/gnome-rows.md GN-85"
+
+[[entry]]
+row = "GNOME E55"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tooltip.panel.max_size[0]"
+context = { text_scale = 1.5 }
+value = 720.0
+source = "gnome.md E55: a digit 14 px at text scale 1.5: 50 x 14 + 20 = 720; measured/gnome-rows.md GN-85"
+
+[[entry]]
+row = "GNOME 2.30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.item(NONE).min_size[1]"
+value = 32.0
+source = "gnome.md 2.30, E39: min-height 32px, a floor (_menus.scss:135); measured/gnome-rows.md GN-83.1: 32, 32, 36 at text scale 1, 1.5, 2"
+
+[[entry]]
+row = "GNOME 2.30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.item(NONE).min_size[1]"
+value = 32.0
+source = "gnome.md 2.30, E39: min-height 32px, a floor (_menus.scss:135); measured/gnome-rows.md GN-83.1: 32, 32, 36 at text scale 1, 1.5, 2"
+
+[[entry]]
+row = "GNOME E39"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.item(NONE).max_size[1]"
+value = "unstated"
+source = "gnome.md 2.30, E39: min-height 32px, a floor (_menus.scss:135); measured/gnome-rows.md GN-83.1: 32, 32, 36 at text scale 1, 1.5, 2"
+
+[[entry]]
+row = "GNOME E39"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.item(NONE).max_size[1]"
+value = "unstated"
+source = "gnome.md 2.30, E39: min-height 32px, a floor (_menus.scss:135); measured/gnome-rows.md GN-83.1: 32, 32, 36 at text scale 1, 1.5, 2"
+
+[[entry]]
+row = "GNOME 2.31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.icon_text_gap"
+value = 6.0
+source = "gnome.md 2.31, its choice (a): > box { border-spacing: 6px } (_menus.scss:225-227)"
+
+[[entry]]
+row = "GNOME 2.31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.icon_text_gap"
+value = 6.0
+source = "gnome.md 2.31, its choice (a): > box { border-spacing: 6px } (_menus.scss:225-227)"
+
+[[entry]]
+row = "GNOME 2.33"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.tab(NONE).min_size[0]"
+value = 54.0
+source = "gnome.md 2.33: 30 + 12 + 12 (_notebook.scss:122-123)"
+
+[[entry]]
+row = "GNOME 2.33"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.tab(NONE).min_size[0]"
+value = 54.0
+source = "gnome.md 2.33: 30 + 12 + 12 (_notebook.scss:122-123)"
+
+[[entry]]
+row = "GNOME 2.34"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.tab(NONE).min_size[1]"
+value = 37.0
+source = "gnome.md 2.34: 30 + 3 + 4 (_notebook.scss:121, :123, :209)"
+
+[[entry]]
+row = "GNOME 2.34"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.tab(NONE).min_size[1]"
+value = 37.0
+source = "gnome.md 2.34: 30 + 3 + 4 (_notebook.scss:121, :123, :209)"
+
+[[entry]]
+row = "GNOME 2.36"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.tab(NONE).padding.bottom"
+value = 4.0
+source = "gnome.md 2.36: &.top > tabs > tab { padding-bottom: 4px } (_notebook.scss:209)"
+
+[[entry]]
+row = "GNOME 2.36"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.tab(NONE).padding.bottom"
+value = 4.0
+source = "gnome.md 2.36: &.top > tabs > tab { padding-bottom: 4px } (_notebook.scss:209)"
+
+[[entry]]
+row = "GNOME 2.43"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.panel.min_size[0]"
+value = 300.0
+source = "gnome.md 2.43: 300 px (adw-alert-dialog.c:175-178)"
+
+[[entry]]
+row = "GNOME 2.43"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.panel.min_size[0]"
+value = 300.0
+source = "gnome.md 2.43: 300 px (adw-alert-dialog.c:175-178)"
+
+[[entry]]
+row = "GNOME 2.43"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.panel.max_size[0]"
+value = 372.0
+source = "gnome.md 2.43: 372 sp (adw-alert-dialog.c:704)"
+
+[[entry]]
+row = "GNOME 2.43"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.panel.max_size[0]"
+value = 372.0
+source = "gnome.md 2.43: 372 sp (adw-alert-dialog.c:704)"
+
+[[entry]]
+row = "GNOME E40"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.panel.max_size[0]"
+context = { text_scale = 1.5 }
+value = 558.0
+source = "gnome.md E40, 2.43: 372 sp grows with the text scale: 372 x 1.5"
+
+[[entry]]
+row = "GNOME E40"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.panel.max_size[0]"
+context = { text_scale = 1.5 }
+value = 558.0
+source = "gnome.md E40, 2.43: 372 sp grows with the text scale: 372 x 1.5"
+
+[[entry]]
+row = "GNOME 2.44"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.panel.min_size[1]"
+value = "unstated"
+source = "gnome.md 2.44: sized to its content, no height of its own (adw-alert-dialog.c:763-765)"
+
+[[entry]]
+row = "GNOME 2.44"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.panel.min_size[1]"
+value = "unstated"
+source = "gnome.md 2.44: sized to its content, no height of its own (adw-alert-dialog.c:763-765)"
+
+[[entry]]
+row = "GNOME 2.44"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.panel.max_size[1]"
+value = "unstated"
+source = "gnome.md 2.44: sized to its content, no height of its own (adw-alert-dialog.c:763-765)"
+
+[[entry]]
+row = "GNOME 2.44"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.panel.max_size[1]"
+value = "unstated"
+source = "gnome.md 2.44: sized to its content, no height of its own (adw-alert-dialog.c:763-765)"
+
+[[entry]]
+row = "GNOME 2.46"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.icon.size"
+value = "unstated"
+source = "gnome.md 2.46: an AdwAlertDialog has no image (adw-alert-dialog.ui:13-99)"
+
+[[entry]]
+row = "GNOME 2.46"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.icon.size"
+value = "unstated"
+source = "gnome.md 2.46: an AdwAlertDialog has no image (adw-alert-dialog.ui:13-99)"
+
+[[entry]]
+row = "GNOME 2.50"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.field(NONE).min_size[0]"
+value = 36.0
+source = "gnome.md 2.50: 16 + 10 + 10 (_buttons.scss:21-22; _dropdowns.scss:1-18 adds none)"
+
+[[entry]]
+row = "GNOME 2.50"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.field(NONE).min_size[0]"
+value = 36.0
+source = "gnome.md 2.50: 16 + 10 + 10 (_buttons.scss:21-22; _dropdowns.scss:1-18 adds none)"
+
+[[entry]]
+row = "GNOME 2.54"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "expander.header(NONE).min_size[1]"
+value = 54.0
+source = "gnome.md 2.54: 50 + the row's 2 + 2 (_lists.scss:133, :16-17); measured/gnome-rows.md GN-54"
+
+[[entry]]
+row = "GNOME 2.54"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "expander.header(NONE).min_size[1]"
+value = 54.0
+source = "gnome.md 2.54: 50 + the row's 2 + 2 (_lists.scss:133, :16-17); measured/gnome-rows.md GN-54"
+
+[[entry]]
+row = "GNOME 3.9"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.thumb(NONE).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#0000061a", inset = false }, { offset_x = 0.0, offset_y = 2.0, blur = 4.0, spread = 0.0, color = "#00000633", inset = false }]
+source = "gnome.md 3.9: 0 0 0 1px #0000061a, 0 2px 4px #00000633 (_scale.scss:31, :51)"
+
+[[entry]]
+row = "GNOME 3.9"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.thumb(NONE).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#0000061a", inset = false }, { offset_x = 0.0, offset_y = 2.0, blur = 4.0, spread = 0.0, color = "#00000633", inset = false }]
+source = "gnome.md 3.9: 0 0 0 1px #0000061a, 0 2px 4px #00000633 (_scale.scss:31, :51)"
+
+[[entry]]
+row = "GNOME 3.13"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.frame(normal).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 14.0, spread = 5.0, color = "#00000026", inset = false }, { offset_x = 0.0, offset_y = 0.0, blur = 5.0, spread = 2.0, color = "#0000001a", inset = false }, { offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#0000000d", inset = false }]
+source = "gnome.md 3.13: 0 0 14px 5px, 0 0 5px 2px and the 1 px outside (_window.scss:3-5); fits.md S1; measured/gnome-rows.md GN-64"
+
+[[entry]]
+row = "GNOME 3.13"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.frame(normal).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 14.0, spread = 5.0, color = "#00000026", inset = false }, { offset_x = 0.0, offset_y = 0.0, blur = 5.0, spread = 2.0, color = "#0000001a", inset = false }, { offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#0000000d", inset = false }]
+source = "gnome.md 3.13: 0 0 14px 5px, 0 0 5px 2px and the 1 px outside (_window.scss:3-5); fits.md S1; measured/gnome-rows.md GN-64"
+
+[[entry]]
+row = "GNOME E4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.frame(normal).shadows"
+context = { window_active = false }
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 10.0, spread = 5.0, color = "#00000014", inset = false }, { offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#0000000d", inset = false }]
+source = "gnome.md E4: measured/gnome-rows.md GN-64: 0 0 10px 5px at 8 %, 0 0 0 1px at 5 %; fits.md S1"
+
+[[entry]]
+row = "GNOME E4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.frame(normal).shadows"
+context = { window_active = false }
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 10.0, spread = 5.0, color = "#00000014", inset = false }, { offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#0000000d", inset = false }]
+source = "gnome.md E4: measured/gnome-rows.md GN-64: 0 0 10px 5px at 8 %, 0 0 0 1px at 5 %; fits.md S1"
+
+[[entry]]
+row = "GNOME 3.13"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.frame(normal).stroke"
+value = { width = 1.0, color = "#ffffff12", align = "inside" }
+source = "gnome.md 3.13: outline 1px solid RGB(255 255 255 / 7%) inside (_window.scss:6-10, _colors.scss:303); measured/gnome-rows.md GN-64"
+
+[[entry]]
+row = "GNOME 3.13"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.frame(normal).stroke"
+value = { width = 1.0, color = "#ffffff12", align = "inside" }
+source = "gnome.md 3.13: outline 1px solid RGB(255 255 255 / 7%) inside (_window.scss:6-10, _colors.scss:303); measured/gnome-rows.md GN-64"
+
+[[entry]]
+row = "GNOME 3.13"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.panel.shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 14.0, spread = 2.0, color = "#00000608", inset = false }, { offset_x = 0.0, offset_y = 0.0, blur = 5.0, spread = 2.0, color = "#0000061a", inset = false }, { offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#0000000d", inset = false }]
+source = "gnome.md 3.13: _dialogs.scss:78-82; measured/gnome-rows.md GN-56; fits.md S2"
+
+[[entry]]
+row = "GNOME 3.13"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.panel.shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 14.0, spread = 2.0, color = "#00000608", inset = false }, { offset_x = 0.0, offset_y = 0.0, blur = 5.0, spread = 2.0, color = "#0000061a", inset = false }, { offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#0000000d", inset = false }]
+source = "gnome.md 3.13: _dialogs.scss:78-82; measured/gnome-rows.md GN-56; fits.md S2"
+
+[[entry]]
+row = "GNOME 3.13"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.panel.stroke"
+value = { width = 1.0, color = "#ffffff12", align = "inside" }
+source = "gnome.md 3.13: _dialogs.scss:78-82; measured/gnome-rows.md GN-56; fits.md S2"
+
+[[entry]]
+row = "GNOME 3.13"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.panel.stroke"
+value = { width = 1.0, color = "#ffffff12", align = "inside" }
+source = "gnome.md 3.13: _dialogs.scss:78-82; measured/gnome-rows.md GN-56; fits.md S2"
+
+[[entry]]
+row = "GNOME 3.20"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "typography.monospace.line_height"
+value = 18.333333333333332
+source = "gnome.md 3.20: Adwaita Mono's own box, (965 + 285) / 1000 = 1.25, x 11 pt x 96 / 72"
+
+[[entry]]
+row = "GNOME 3.20"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "typography.monospace.line_height"
+value = 18.333333333333332
+source = "gnome.md 3.20: Adwaita Mono's own box, (965 + 285) / 1000 = 1.25, x 11 pt x 96 / 72"
+
+[[entry]]
+row = "GNOME 3.20"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "typography.caption.line_height"
+value = 16.837333333333333
+source = "gnome.md 3.20: .caption { line-height: 140% } (_labels.scss:69-73) x 9.02 pt x 96 / 72"
+
+[[entry]]
+row = "GNOME 3.20"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "typography.caption.line_height"
+value = 16.837333333333333
+source = "gnome.md 3.20: .caption { line-height: 140% } (_labels.scss:69-73) x 9.02 pt x 96 / 72"
+
+[[entry]]
+row = "GNOME 3.21"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "card.container(NONE).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#00000608", inset = false }, { offset_x = 0.0, offset_y = 1.0, blur = 3.0, spread = 1.0, color = "#00000612", inset = false }, { offset_x = 0.0, offset_y = 2.0, blur = 6.0, spread = 2.0, color = "#00000608", inset = false }]
+source = "gnome.md 3.21: .card's three box shadows (_misc.scss:206-208); fits.md S4"
+
+[[entry]]
+row = "GNOME 3.21"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "card.container(NONE).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#00000608", inset = false }, { offset_x = 0.0, offset_y = 1.0, blur = 3.0, spread = 1.0, color = "#00000612", inset = false }, { offset_x = 0.0, offset_y = 2.0, blur = 6.0, spread = 2.0, color = "#00000608", inset = false }]
+source = "gnome.md 3.21: .card's three box shadows (_misc.scss:206-208); fits.md S4"
+
+[[entry]]
+row = "GNOME 3.21"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "expander.container(NONE).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#00000608", inset = false }, { offset_x = 0.0, offset_y = 1.0, blur = 3.0, spread = 1.0, color = "#00000612", inset = false }, { offset_x = 0.0, offset_y = 2.0, blur = 6.0, spread = 2.0, color = "#00000608", inset = false }]
+source = "gnome.md 3.21: .card's three box shadows (_misc.scss:206-208); fits.md S4; list.boxed-list extends %card (_lists.scss:520-521)"
+
+[[entry]]
+row = "GNOME 3.21"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "expander.container(NONE).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#00000608", inset = false }, { offset_x = 0.0, offset_y = 1.0, blur = 3.0, spread = 1.0, color = "#00000612", inset = false }, { offset_x = 0.0, offset_y = 2.0, blur = 6.0, spread = 2.0, color = "#00000608", inset = false }]
+source = "gnome.md 3.21: .card's three box shadows (_misc.scss:206-208); fits.md S4; list.boxed-list extends %card (_lists.scss:520-521)"
+
+[[entry]]
+row = "GNOME 3.21"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "expander.container(NONE).stroke"
+value = "none"
+source = "gnome.md 3.21: .card's three box shadows (_misc.scss:206-208); fits.md S4: the 1 px is the first shadow, outside the box"
+
+[[entry]]
+row = "GNOME 3.21"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "expander.container(NONE).stroke"
+value = "none"
+source = "gnome.md 3.21: .card's three box shadows (_misc.scss:206-208); fits.md S4: the 1 px is the first shadow, outside the box"
+
+[[entry]]
+row = "GNOME 3.21"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "popover.panel.shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#0000000d", inset = false }, { offset_x = 0.0, offset_y = 1.0, blur = 5.0, spread = 1.0, color = "#00000017", inset = false }, { offset_x = 0.0, offset_y = 2.0, blur = 14.0, spread = 3.0, color = "#0000000d", inset = false }]
+source = "gnome.md 3.21, E5: 0 0 0 1px, 0 1px 5px 1px, 0 2px 14px 3px (_popovers.scss:19-21); measured/gnome-rows.md GN-47, GN-55; fits.md S3"
+
+[[entry]]
+row = "GNOME 3.21"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "popover.panel.shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#0000000d", inset = false }, { offset_x = 0.0, offset_y = 1.0, blur = 5.0, spread = 1.0, color = "#00000017", inset = false }, { offset_x = 0.0, offset_y = 2.0, blur = 14.0, spread = 3.0, color = "#0000000d", inset = false }]
+source = "gnome.md 3.21, E5: 0 0 0 1px, 0 1px 5px 1px, 0 2px 14px 3px (_popovers.scss:19-21); measured/gnome-rows.md GN-47, GN-55; fits.md S3"
+
+[[entry]]
+row = "GNOME 3.21"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "popover.panel.stroke"
+value = "none"
+source = "gnome.md 3.21, E5: 0 0 0 1px, 0 1px 5px 1px, 0 2px 14px 3px (_popovers.scss:19-21); measured/gnome-rows.md GN-47, GN-55; fits.md S3: the 1 px is the first shadow, outside the box"
+
+[[entry]]
+row = "GNOME 3.21"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "popover.panel.stroke"
+value = "none"
+source = "gnome.md 3.21, E5: 0 0 0 1px, 0 1px 5px 1px, 0 2px 14px 3px (_popovers.scss:19-21); measured/gnome-rows.md GN-47, GN-55; fits.md S3: the 1 px is the first shadow, outside the box"
+
+[[entry]]
+row = "GNOME E5"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.panel(NONE).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#0000000d", inset = false }, { offset_x = 0.0, offset_y = 1.0, blur = 5.0, spread = 1.0, color = "#00000017", inset = false }, { offset_x = 0.0, offset_y = 2.0, blur = 14.0, spread = 3.0, color = "#0000000d", inset = false }]
+source = "gnome.md 3.21, E5: 0 0 0 1px, 0 1px 5px 1px, 0 2px 14px 3px (_popovers.scss:19-21); measured/gnome-rows.md GN-47, GN-55; fits.md S3"
+
+[[entry]]
+row = "GNOME E5"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.panel(NONE).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#0000000d", inset = false }, { offset_x = 0.0, offset_y = 1.0, blur = 5.0, spread = 1.0, color = "#00000017", inset = false }, { offset_x = 0.0, offset_y = 2.0, blur = 14.0, spread = 3.0, color = "#0000000d", inset = false }]
+source = "gnome.md 3.21, E5: 0 0 0 1px, 0 1px 5px 1px, 0 2px 14px 3px (_popovers.scss:19-21); measured/gnome-rows.md GN-47, GN-55; fits.md S3"
+
+[[entry]]
+row = "GNOME E5"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.panel(NONE).corners"
+value = 15.0
+source = "gnome.md 3.21, E5: 0 0 0 1px, 0 1px 5px 1px, 0 2px 14px 3px (_popovers.scss:19-21); measured/gnome-rows.md GN-47, GN-55; fits.md S3"
+
+[[entry]]
+row = "GNOME E5"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.panel(NONE).corners"
+value = 15.0
+source = "gnome.md 3.21, E5: 0 0 0 1px, 0 1px 5px 1px, 0 2px 14px 3px (_popovers.scss:19-21); measured/gnome-rows.md GN-47, GN-55; fits.md S3"
+
+[[entry]]
+row = "GNOME 3.22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.container(NONE).stroke.right.paint"
+value = "#00000612"
+source = "gnome.md 3.22: the side bar's inner edge alone (_sidebars.scss:21-39, _colors.scss:52, :114)"
+
+[[entry]]
+row = "GNOME 3.22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.container(NONE).stroke.right.paint"
+value = "#0000065c"
+source = "gnome.md 3.22: the side bar's inner edge alone (_sidebars.scss:21-39, _colors.scss:52, :114)"
+
+[[entry]]
+row = "GNOME 3.22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.container(NONE).stroke.right.width"
+value = 1.0
+source = "gnome.md 3.22: the side bar's inner edge alone (_sidebars.scss:21-39, _colors.scss:52, :114)"
+
+[[entry]]
+row = "GNOME 3.22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.container(NONE).stroke.right.width"
+value = 1.0
+source = "gnome.md 3.22: the side bar's inner edge alone (_sidebars.scss:21-39, _colors.scss:52, :114)"
+
+[[entry]]
+row = "GNOME 3.22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.container(NONE).stroke.left.width"
+value = 0.0
+source = "gnome.md 3.22: the side bar's inner edge alone (_sidebars.scss:21-39, _colors.scss:52, :114)"
+
+[[entry]]
+row = "GNOME 3.22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.container(NONE).stroke.left.width"
+value = 0.0
+source = "gnome.md 3.22: the side bar's inner edge alone (_sidebars.scss:21-39, _colors.scss:52, :114)"
+
+[[entry]]
+row = "GNOME 3.22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.container(NONE).stroke.top.width"
+value = 0.0
+source = "gnome.md 3.22: the side bar's inner edge alone (_sidebars.scss:21-39, _colors.scss:52, :114)"
+
+[[entry]]
+row = "GNOME 3.22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.container(NONE).stroke.top.width"
+value = 0.0
+source = "gnome.md 3.22: the side bar's inner edge alone (_sidebars.scss:21-39, _colors.scss:52, :114)"
+
+[[entry]]
+row = "GNOME 3.22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.container(NONE).stroke.bottom.width"
+value = 0.0
+source = "gnome.md 3.22: the side bar's inner edge alone (_sidebars.scss:21-39, _colors.scss:52, :114)"
+
+[[entry]]
+row = "GNOME 3.22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.container(NONE).stroke.bottom.width"
+value = 0.0
+source = "gnome.md 3.22: the side bar's inner edge alone (_sidebars.scss:21-39, _colors.scss:52, :114)"
+
+[[entry]]
+row = "GNOME 3.22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.container(NONE).stroke.left.paint"
+context = { direction = "rtl" }
+value = "#00000612"
+source = "gnome.md 3.22: the side bar's inner edge alone (_sidebars.scss:21-39, _colors.scss:52, :114); right to left the other side"
+
+[[entry]]
+row = "GNOME 3.22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.container(NONE).stroke.left.paint"
+context = { direction = "rtl" }
+value = "#0000065c"
+source = "gnome.md 3.22: the side bar's inner edge alone (_sidebars.scss:21-39, _colors.scss:52, :114); right to left the other side"
+
+[[entry]]
+row = "GNOME E1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.track(NONE; orientation=Horizontal).min_size[1]"
+value = 4.0
+source = "gnome.md E1: measured/gnome-rows.md GN-43: a trough 4 high, radius 2"
+
+[[entry]]
+row = "GNOME E1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.track(NONE; orientation=Horizontal).min_size[1]"
+value = 4.0
+source = "gnome.md E1: measured/gnome-rows.md GN-43: a trough 4 high, radius 2"
+
+[[entry]]
+row = "GNOME E1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.track(NONE).corners"
+value = 2.0
+source = "gnome.md E1: measured/gnome-rows.md GN-43: a trough 4 high, radius 2"
+
+[[entry]]
+row = "GNOME E1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.track(NONE).corners"
+value = 2.0
+source = "gnome.md E1: measured/gnome-rows.md GN-43: a trough 4 high, radius 2"
+
+[[entry]]
+row = "GNOME E1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.active_track(NONE).corners"
+value = 2.0
+source = "gnome.md E1: measured/gnome-rows.md GN-43: a trough 4 high, radius 2"
+
+[[entry]]
+row = "GNOME E1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.active_track(NONE).corners"
+value = 2.0
+source = "gnome.md E1: measured/gnome-rows.md GN-43: a trough 4 high, radius 2"
+
+[[entry]]
+row = "GNOME E3"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.frame(maximized).corners"
+value = "none"
+source = "gnome.md E3, E16, E72: measured/gnome-rows.md GN-67: maximized and full screen square, no line, no shadow"
+
+[[entry]]
+row = "GNOME E3"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.frame(maximized).corners"
+value = "none"
+source = "gnome.md E3, E16, E72: measured/gnome-rows.md GN-67: maximized and full screen square, no line, no shadow"
+
+[[entry]]
+row = "GNOME E3"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.frame(maximized).stroke"
+value = "none"
+source = "gnome.md E3, E16, E72: measured/gnome-rows.md GN-67: maximized and full screen square, no line, no shadow"
+
+[[entry]]
+row = "GNOME E3"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.frame(maximized).stroke"
+value = "none"
+source = "gnome.md E3, E16, E72: measured/gnome-rows.md GN-67: maximized and full screen square, no line, no shadow"
+
+[[entry]]
+row = "GNOME E3"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.frame(maximized).shadows"
+value = "none"
+source = "gnome.md E3, E16, E72: measured/gnome-rows.md GN-67: maximized and full screen square, no line, no shadow"
+
+[[entry]]
+row = "GNOME E3"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.frame(maximized).shadows"
+value = "none"
+source = "gnome.md E3, E16, E72: measured/gnome-rows.md GN-67: maximized and full screen square, no line, no shadow"
+
+[[entry]]
+row = "GNOME E3"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.frame(fullscreen).corners"
+value = "none"
+source = "gnome.md E3, E16, E72: measured/gnome-rows.md GN-67: maximized and full screen square, no line, no shadow"
+
+[[entry]]
+row = "GNOME E3"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.frame(fullscreen).corners"
+value = "none"
+source = "gnome.md E3, E16, E72: measured/gnome-rows.md GN-67: maximized and full screen square, no line, no shadow"
+
+[[entry]]
+row = "GNOME E3"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.frame(fullscreen).stroke"
+value = "none"
+source = "gnome.md E3, E16, E72: measured/gnome-rows.md GN-67: maximized and full screen square, no line, no shadow"
+
+[[entry]]
+row = "GNOME E3"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.frame(fullscreen).stroke"
+value = "none"
+source = "gnome.md E3, E16, E72: measured/gnome-rows.md GN-67: maximized and full screen square, no line, no shadow"
+
+[[entry]]
+row = "GNOME E3"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.frame(fullscreen).shadows"
+value = "none"
+source = "gnome.md E3, E16, E72: measured/gnome-rows.md GN-67: maximized and full screen square, no line, no shadow"
+
+[[entry]]
+row = "GNOME E3"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.frame(fullscreen).shadows"
+value = "none"
+source = "gnome.md E3, E16, E72: measured/gnome-rows.md GN-67: maximized and full screen square, no line, no shadow"
+
+[[entry]]
+row = "GNOME E16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.tiled.squares_every_corner"
+value = true
+source = "gnome.md E16: measured/gnome-rows.md GN-67: a tiled window square, without its shadow; the header bar stays in full screen"
+
+[[entry]]
+row = "GNOME E16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.tiled.squares_every_corner"
+value = true
+source = "gnome.md E16: measured/gnome-rows.md GN-67: a tiled window square, without its shadow; the header bar stays in full screen"
+
+[[entry]]
+row = "GNOME E16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.tiled.keeps_shadows"
+value = false
+source = "gnome.md E16: measured/gnome-rows.md GN-67: a tiled window square, without its shadow; the header bar stays in full screen"
+
+[[entry]]
+row = "GNOME E16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.tiled.keeps_shadows"
+value = false
+source = "gnome.md E16: measured/gnome-rows.md GN-67: a tiled window square, without its shadow; the header bar stays in full screen"
+
+[[entry]]
+row = "GNOME E16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.fullscreen_title_bar"
+value = true
+source = "gnome.md E16: measured/gnome-rows.md GN-67: a tiled window square, without its shadow; the header bar stays in full screen"
+
+[[entry]]
+row = "GNOME E16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.fullscreen_title_bar"
+value = true
+source = "gnome.md E16: measured/gnome-rows.md GN-67: a tiled window square, without its shadow; the header bar stays in full screen"
+
+[[entry]]
+row = "GNOME E6"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "segmented_control.segment(SELECTED).shadows"
+value = [{ offset_x = 0.0, offset_y = 1.0, blur = 3.0, spread = 1.0, color = "#00000612", inset = false }, { offset_x = 0.0, offset_y = 2.0, blur = 6.0, spread = 2.0, color = "#00000608", inset = false }]
+source = "gnome.md E6: measured/gnome-rows.md GN-83.7: the selected toggle's two shadows; fits.md S4"
+
+[[entry]]
+row = "GNOME E6"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "segmented_control.segment(SELECTED).shadows"
+value = [{ offset_x = 0.0, offset_y = 1.0, blur = 3.0, spread = 1.0, color = "#00000612", inset = false }, { offset_x = 0.0, offset_y = 2.0, blur = 6.0, spread = 2.0, color = "#00000608", inset = false }]
+source = "gnome.md E6: measured/gnome-rows.md GN-83.7: the selected toggle's two shadows; fits.md S4"
+
+[[entry]]
+row = "GNOME E7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "segmented_control.segment_gap"
+value = 3.0
+source = "gnome.md E7: measured/gnome-rows.md GN-83.7: 1 x 22 in the 3 px gap"
+
+[[entry]]
+row = "GNOME E7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "segmented_control.segment_gap"
+value = 3.0
+source = "gnome.md E7: measured/gnome-rows.md GN-83.7: 1 x 22 in the 3 px gap"
+
+[[entry]]
+row = "GNOME E7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "segmented_control.separator(NONE).min_size[1]"
+value = 22.0
+source = "gnome.md E7: measured/gnome-rows.md GN-83.7: 1 x 22 in the 3 px gap"
+
+[[entry]]
+row = "GNOME E7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "segmented_control.separator(NONE).min_size[1]"
+value = 22.0
+source = "gnome.md E7: measured/gnome-rows.md GN-83.7: 1 x 22 in the 3 px gap"
+
+[[entry]]
+row = "GNOME E7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "segmented_control.separator(NONE).max_size[1]"
+value = 22.0
+source = "gnome.md E7: measured/gnome-rows.md GN-83.7: 1 x 22 in the 3 px gap"
+
+[[entry]]
+row = "GNOME E7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "segmented_control.separator(NONE).max_size[1]"
+value = 22.0
+source = "gnome.md E7: measured/gnome-rows.md GN-83.7: 1 x 22 in the 3 px gap"
+
+[[entry]]
+row = "GNOME E12"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "colors.scrim"
+value = "#00000624"
+source = "gnome.md E12: measured/gnome-rows.md GN-14: the dimming behind a dialog"
+
+[[entry]]
+row = "GNOME E12"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "colors.scrim"
+value = "#00000680"
+source = "gnome.md E12: measured/gnome-rows.md GN-14: the dimming behind a dialog"
+
+[[entry]]
+row = "GNOME E15"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.caption_button(Close).fill"
+value = "#00000614"
+source = "gnome.md E15: measured/gnome-rows.md GN-19, GN-84.9: a 24 x 24 circle at (5, 5) in a 34 x 34 box, fg 10 % at rest, 15 % hovered, 30 % pressed, icon 8 x 8 at 0.8"
+
+[[entry]]
+row = "GNOME E15"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.caption_button(Close).fill"
+value = "#ffffff1a"
+source = "gnome.md E15: measured/gnome-rows.md GN-19, GN-84.9: a 24 x 24 circle at (5, 5) in a 34 x 34 box, fg 10 % at rest, 15 % hovered, 30 % pressed, icon 8 x 8 at 0.8"
+
+[[entry]]
+row = "GNOME E15"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.caption_button(Close).min_size[0]"
+value = 24.0
+source = "gnome.md E15: measured/gnome-rows.md GN-19, GN-84.9: a 24 x 24 circle at (5, 5) in a 34 x 34 box, fg 10 % at rest, 15 % hovered, 30 % pressed, icon 8 x 8 at 0.8"
+
+[[entry]]
+row = "GNOME E15"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.caption_button(Close).min_size[0]"
+value = 24.0
+source = "gnome.md E15: measured/gnome-rows.md GN-19, GN-84.9: a 24 x 24 circle at (5, 5) in a 34 x 34 box, fg 10 % at rest, 15 % hovered, 30 % pressed, icon 8 x 8 at 0.8"
+
+[[entry]]
+row = "GNOME E15"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.caption_button(Close).min_size[1]"
+value = 24.0
+source = "gnome.md E15: measured/gnome-rows.md GN-19, GN-84.9: a 24 x 24 circle at (5, 5) in a 34 x 34 box, fg 10 % at rest, 15 % hovered, 30 % pressed, icon 8 x 8 at 0.8"
+
+[[entry]]
+row = "GNOME E15"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.caption_button(Close).min_size[1]"
+value = 24.0
+source = "gnome.md E15: measured/gnome-rows.md GN-19, GN-84.9: a 24 x 24 circle at (5, 5) in a 34 x 34 box, fg 10 % at rest, 15 % hovered, 30 % pressed, icon 8 x 8 at 0.8"
+
+[[entry]]
+row = "GNOME E15"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.caption_button(Close).margin.top"
+value = 5.0
+source = "gnome.md E15: measured/gnome-rows.md GN-19, GN-84.9: a 24 x 24 circle at (5, 5) in a 34 x 34 box, fg 10 % at rest, 15 % hovered, 30 % pressed, icon 8 x 8 at 0.8"
+
+[[entry]]
+row = "GNOME E15"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.caption_button(Close).margin.top"
+value = 5.0
+source = "gnome.md E15: measured/gnome-rows.md GN-19, GN-84.9: a 24 x 24 circle at (5, 5) in a 34 x 34 box, fg 10 % at rest, 15 % hovered, 30 % pressed, icon 8 x 8 at 0.8"
+
+[[entry]]
+row = "GNOME E15"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.caption_button(Close).fill"
+context = { window_active = false }
+value = "#0000060a"
+source = "gnome.md E15: measured/gnome-rows.md GN-19, GN-84.9: a 24 x 24 circle at (5, 5) in a 34 x 34 box, fg 10 % at rest, 15 % hovered, 30 % pressed, icon 8 x 8 at 0.8; in an inactive window at half (measured/gnome.md R13; GN-5: the close button's circle 0.5)"
+
+[[entry]]
+row = "GNOME E15"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.caption_button(Close).fill"
+context = { window_active = false }
+value = "#ffffff0d"
+source = "gnome.md E15: measured/gnome-rows.md GN-19, GN-84.9: a 24 x 24 circle at (5, 5) in a 34 x 34 box, fg 10 % at rest, 15 % hovered, 30 % pressed, icon 8 x 8 at 0.8; in an inactive window at half (measured/gnome.md R13; GN-5: the close button's circle 0.5)"
+
+[[entry]]
+row = "GNOME E18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "toolbar.separator(NONE).fill"
+value = "#0000061f"
+source = "gnome.md E18: measured/gnome-rows.md GN-51: 1 x 34, fg 15 %"
+
+[[entry]]
+row = "GNOME E18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "toolbar.separator(NONE).fill"
+value = "#ffffff26"
+source = "gnome.md E18: measured/gnome-rows.md GN-51: 1 x 34, fg 15 %"
+
+[[entry]]
+row = "GNOME E18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "toolbar.separator(NONE).min_size[0]"
+value = 1.0
+source = "gnome.md E18: measured/gnome-rows.md GN-51: 1 x 34, fg 15 %"
+
+[[entry]]
+row = "GNOME E18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "toolbar.separator(NONE).min_size[0]"
+value = 1.0
+source = "gnome.md E18: measured/gnome-rows.md GN-51: 1 x 34, fg 15 %"
+
+[[entry]]
+row = "GNOME E18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "toolbar.separator(NONE).min_size[1]"
+value = 34.0
+source = "gnome.md E18: measured/gnome-rows.md GN-51: 1 x 34, fg 15 %"
+
+[[entry]]
+row = "GNOME E18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "toolbar.separator(NONE).min_size[1]"
+value = 34.0
+source = "gnome.md E18: measured/gnome-rows.md GN-51: 1 x 34, fg 15 %"
+
+[[entry]]
+row = "GNOME E19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.close_button(HOVER).fill"
+value = "#0000060e"
+source = "gnome.md E19: measured/gnome-rows.md GN-46, GN-83.14: a 24 px circle, hovered fg 7 %, pressed fg 16 %"
+
+[[entry]]
+row = "GNOME E19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.close_button(HOVER).fill"
+value = "#ffffff12"
+source = "gnome.md E19: measured/gnome-rows.md GN-46, GN-83.14: a 24 px circle, hovered fg 7 %, pressed fg 16 %"
+
+[[entry]]
+row = "GNOME E19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.close_button(PRESSED).fill"
+value = "#00000621"
+source = "gnome.md E19: measured/gnome-rows.md GN-46, GN-83.14: a 24 px circle, hovered fg 7 %, pressed fg 16 %"
+
+[[entry]]
+row = "GNOME E19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.close_button(PRESSED).fill"
+value = "#ffffff29"
+source = "gnome.md E19: measured/gnome-rows.md GN-46, GN-83.14: a 24 px circle, hovered fg 7 %, pressed fg 16 %"
+
+[[entry]]
+row = "GNOME E19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.close_button(NONE).min_size[0]"
+value = 24.0
+source = "gnome.md E19: measured/gnome-rows.md GN-46, GN-83.14: a 24 px circle, hovered fg 7 %, pressed fg 16 %"
+
+[[entry]]
+row = "GNOME E19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.close_button(NONE).min_size[0]"
+value = 24.0
+source = "gnome.md E19: measured/gnome-rows.md GN-46, GN-83.14: a 24 px circle, hovered fg 7 %, pressed fg 16 %"
+
+[[entry]]
+row = "GNOME E20"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.item_gap"
+value = 2.0
+source = "gnome.md E20: measured/gnome-rows.md GN-50, GN-83.11: rows 2 apart, the icon 16 at 14, the label 12 after it, the section header Bold 11"
+
+[[entry]]
+row = "GNOME E20"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.item_gap"
+value = 2.0
+source = "gnome.md E20: measured/gnome-rows.md GN-50, GN-83.11: rows 2 apart, the icon 16 at 14, the label 12 after it, the section header Bold 11"
+
+[[entry]]
+row = "GNOME E20"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.icon_inset"
+value = 14.0
+source = "gnome.md E20: measured/gnome-rows.md GN-50, GN-83.11: rows 2 apart, the icon 16 at 14, the label 12 after it, the section header Bold 11"
+
+[[entry]]
+row = "GNOME E20"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.icon_inset"
+value = 14.0
+source = "gnome.md E20: measured/gnome-rows.md GN-50, GN-83.11: rows 2 apart, the icon 16 at 14, the label 12 after it, the section header Bold 11"
+
+[[entry]]
+row = "GNOME E20"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.icon_text_gap"
+value = 12.0
+source = "gnome.md E20: measured/gnome-rows.md GN-50, GN-83.11: rows 2 apart, the icon 16 at 14, the label 12 after it, the section header Bold 11"
+
+[[entry]]
+row = "GNOME E20"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.icon_text_gap"
+value = 12.0
+source = "gnome.md E20: measured/gnome-rows.md GN-50, GN-83.11: rows 2 apart, the icon 16 at 14, the label 12 after it, the section header Bold 11"
+
+[[entry]]
+row = "GNOME E20"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.item_icon(NONE).size"
+value = 16.0
+source = "gnome.md E20: measured/gnome-rows.md GN-50, GN-83.11: rows 2 apart, the icon 16 at 14, the label 12 after it, the section header Bold 11"
+
+[[entry]]
+row = "GNOME E20"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.item_icon(NONE).size"
+value = 16.0
+source = "gnome.md E20: measured/gnome-rows.md GN-50, GN-83.11: rows 2 apart, the icon 16 at 14, the label 12 after it, the section header Bold 11"
+
+[[entry]]
+row = "GNOME E20"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.section_header(NONE).weight"
+value = 700
+source = "gnome.md E20: measured/gnome-rows.md GN-50, GN-83.11: rows 2 apart, the icon 16 at 14, the label 12 after it, the section header Bold 11"
+
+[[entry]]
+row = "GNOME E20"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.section_header(NONE).weight"
+value = 700
+source = "gnome.md E20: measured/gnome-rows.md GN-50, GN-83.11: rows 2 apart, the icon 16 at 14, the label 12 after it, the section header Bold 11"
+
+[[entry]]
+row = "GNOME E21"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.item_icon(NONE).size"
+value = 16.0
+source = "gnome.md E21: measured/gnome-rows.md GN-83.11: a row's icon 16 at 14, 12 before the text"
+
+[[entry]]
+row = "GNOME E21"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.item_icon(NONE).size"
+value = 16.0
+source = "gnome.md E21: measured/gnome-rows.md GN-83.11: a row's icon 16 at 14, 12 before the text"
+
+[[entry]]
+row = "GNOME E21"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.sort_arrow(NONE).color"
+value = "#00000621"
+source = "gnome.md E21: measured/gnome-rows.md GN-49: the arrow at 0.128 of #000006, 0.16 of white: fg 16 %"
+
+[[entry]]
+row = "GNOME E21"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.sort_arrow(NONE).color"
+value = "#ffffff29"
+source = "gnome.md E21: measured/gnome-rows.md GN-49: the arrow at 0.128 of #000006, 0.16 of white: fg 16 %"
+
+[[entry]]
+row = "GNOME E22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "input.wheel_steps"
+value = true
+source = "gnome.md E22: measured/gnome-rows.md GN-23: a wheel notch steps the field by 1"
+
+[[entry]]
+row = "GNOME E22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "input.wheel_steps"
+value = true
+source = "gnome.md E22: measured/gnome-rows.md GN-23: a wheel notch steps the field by 1"
+
+[[entry]]
+row = "GNOME E23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "timings.spin_repeat_delay_ms"
+value = 500
+source = "gnome.md E23: measured/gnome-rows.md GN-84.11, GN-84.12: 500 / 50 ms and 500 / 30 ms"
+
+[[entry]]
+row = "GNOME E23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "timings.spin_repeat_delay_ms"
+value = 500
+source = "gnome.md E23: measured/gnome-rows.md GN-84.11, GN-84.12: 500 / 50 ms and 500 / 30 ms"
+
+[[entry]]
+row = "GNOME E23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "timings.spin_repeat_interval_ms"
+value = 50
+source = "gnome.md E23: measured/gnome-rows.md GN-84.11, GN-84.12: 500 / 50 ms and 500 / 30 ms"
+
+[[entry]]
+row = "GNOME E23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "timings.spin_repeat_interval_ms"
+value = 50
+source = "gnome.md E23: measured/gnome-rows.md GN-84.11, GN-84.12: 500 / 50 ms and 500 / 30 ms"
+
+[[entry]]
+row = "GNOME E23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "timings.key_repeat_delay_ms"
+value = 500
+source = "gnome.md E23: measured/gnome-rows.md GN-84.11, GN-84.12: 500 / 50 ms and 500 / 30 ms"
+
+[[entry]]
+row = "GNOME E23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "timings.key_repeat_delay_ms"
+value = 500
+source = "gnome.md E23: measured/gnome-rows.md GN-84.11, GN-84.12: 500 / 50 ms and 500 / 30 ms"
+
+[[entry]]
+row = "GNOME E23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "timings.key_repeat_interval_ms"
+value = 30
+source = "gnome.md E23: measured/gnome-rows.md GN-84.11, GN-84.12: 500 / 50 ms and 500 / 30 ms"
+
+[[entry]]
+row = "GNOME E23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "timings.key_repeat_interval_ms"
+value = 30
+source = "gnome.md E23: measured/gnome-rows.md GN-84.11, GN-84.12: 500 / 50 ms and 500 / 30 ms"
+
+[[entry]]
+row = "GNOME E24"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "timings.scrollbar_auto_hide_ms"
+value = 2000
+source = "gnome.md E24: measured/gnome-rows.md GN-84.19: about 2000 ms"
+
+[[entry]]
+row = "GNOME E24"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "timings.scrollbar_auto_hide_ms"
+value = 2000
+source = "gnome.md E24: measured/gnome-rows.md GN-84.19: about 2000 ms"
+
+[[entry]]
+row = "GNOME E26"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "typography.mnemonic_underline"
+value = "while_alt_held"
+source = "gnome.md E26: measured/gnome-rows.md GN-35, GN-84.14: on Alt, gone at its release"
+
+[[entry]]
+row = "GNOME E26"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "typography.mnemonic_underline"
+value = "while_alt_held"
+source = "gnome.md E26: measured/gnome-rows.md GN-35, GN-84.14: on Alt, gone at its release"
+
+[[entry]]
+row = "GNOME E27"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "typography.font_whole_pixels"
+value = false
+source = "gnome.md E27: measured/gnome-rows.md GN-7"
+
+[[entry]]
+row = "GNOME E27"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "typography.font_whole_pixels"
+value = false
+source = "gnome.md E27: measured/gnome-rows.md GN-7"
+
+[[entry]]
+row = "GNOME E32"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "rich_text.block_spacing"
+value = 0.0
+source = "gnome.md E32: measured/gnome-rows.md GN-62, GN-83.16: no room between a label's blocks"
+
+[[entry]]
+row = "GNOME E32"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "rich_text.block_spacing"
+value = 0.0
+source = "gnome.md E32: measured/gnome-rows.md GN-62, GN-83.16: no room between a label's blocks"
+
+[[entry]]
+row = "GNOME E54"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "popover.arrow.fill"
+value = "#ffffff"
+source = "gnome.md E54: measured/gnome-rows.md GN-85: the panel's own fill, 24 wide at the panel, 12 high, no line, no shadow"
+
+[[entry]]
+row = "GNOME E54"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "popover.arrow.fill"
+value = "#36363a"
+source = "gnome.md E54: measured/gnome-rows.md GN-85: the panel's own fill, 24 wide at the panel, 12 high, no line, no shadow"
+
+[[entry]]
+row = "GNOME E54"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "popover.arrow.min_size[0]"
+value = 24.0
+source = "gnome.md E54: measured/gnome-rows.md GN-85: 24 wide at the panel, 12 high"
+
+[[entry]]
+row = "GNOME E54"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "popover.arrow.min_size[0]"
+value = 24.0
+source = "gnome.md E54: measured/gnome-rows.md GN-85: 24 wide at the panel, 12 high"
+
+[[entry]]
+row = "GNOME E54"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "popover.arrow.min_size[1]"
+value = 12.0
+source = "gnome.md E54: measured/gnome-rows.md GN-85: 24 wide at the panel, 12 high"
+
+[[entry]]
+row = "GNOME E54"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "popover.arrow.min_size[1]"
+value = 12.0
+source = "gnome.md E54: measured/gnome-rows.md GN-85: 24 wide at the panel, 12 high"
+
+[[entry]]
+row = "GNOME E58"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.rows_end_at_last_column"
+value = true
+source = "gnome.md E58: measured/gnome-rows.md GN-85: rows end at the last column's far edge"
+
+[[entry]]
+row = "GNOME E58"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.rows_end_at_last_column"
+value = true
+source = "gnome.md E58: measured/gnome-rows.md GN-85: rows end at the last column's far edge"
+
+[[entry]]
+row = "GNOME E59"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.section_label.color"
+value = "#00000670"
+source = "gnome.md E59: measured/gnome-rows.md GN-85: Bold 11 at 0.55 of the text"
+
+[[entry]]
+row = "GNOME E59"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.section_label.color"
+value = "#ffffff8c"
+source = "gnome.md E59: measured/gnome-rows.md GN-85: Bold 11 at 0.55 of the text"
+
+[[entry]]
+row = "GNOME E59"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.section_label.weight"
+value = 700
+source = "gnome.md E59: measured/gnome-rows.md GN-85: Bold 11 at 0.55 of the text"
+
+[[entry]]
+row = "GNOME E59"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.section_label.weight"
+value = 700
+source = "gnome.md E59: measured/gnome-rows.md GN-85: Bold 11 at 0.55 of the text"
+
+[[entry]]
+row = "GNOME E60"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "calendar.popup.fill"
+value = "#ffffff"
+source = "gnome.md E60: measured/gnome-rows.md GN-85: a calendar in a popover stands on its panel, 8 of padding round it"
+
+[[entry]]
+row = "GNOME E60"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "calendar.popup.fill"
+value = "#36363a"
+source = "gnome.md E60: measured/gnome-rows.md GN-85: a calendar in a popover stands on its panel, 8 of padding round it"
+
+[[entry]]
+row = "GNOME E60"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "calendar.popup.padding.top"
+value = 8.0
+source = "gnome.md E60: measured/gnome-rows.md GN-85"
+
+[[entry]]
+row = "GNOME E60"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "calendar.popup.padding.top"
+value = 8.0
+source = "gnome.md E60: measured/gnome-rows.md GN-85"
+
+[[entry]]
+row = "GNOME E64"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "colors.spelling_error"
+value = "#e01b24"
+source = "gnome.md E64: measured/gnome-rows.md GN-83.25"
+
+[[entry]]
+row = "GNOME E64"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "colors.spelling_error"
+value = "#e01b24"
+source = "gnome.md E64: measured/gnome-rows.md GN-83.25"
+
+[[entry]]
+row = "GNOME E65"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tooltip.glides"
+value = false
+source = "gnome.md E65: measured/gnome-rows.md GN-84.3: one goes, the next appears in its own place"
+
+[[entry]]
+row = "GNOME E65"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tooltip.glides"
+value = false
+source = "gnome.md E65: measured/gnome-rows.md GN-84.3: one goes, the next appears in its own place"
+
+[[entry]]
+row = "GNOME E66"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "layout.overscroll"
+value = false
+source = "gnome.md E66: measured/gnome-rows.md GN-84.18"
+
+[[entry]]
+row = "GNOME E66"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "layout.overscroll"
+value = false
+source = "gnome.md E66: measured/gnome-rows.md GN-84.18"
+
+[[entry]]
+row = "GNOME E68"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "layout.scroll_chaining"
+value = true
+source = "gnome.md E68: measured/gnome-rows.md GN-25"
+
+[[entry]]
+row = "GNOME E68"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "layout.scroll_chaining"
+value = true
+source = "gnome.md E68: measured/gnome-rows.md GN-25"
+
+[[entry]]
+row = "GNOME E69"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "layout.scroll_edge_fade"
+value = false
+source = "gnome.md E69: measured/gnome-rows.md GN-83.9"
+
+[[entry]]
+row = "GNOME E69"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "layout.scroll_edge_fade"
+value = false
+source = "gnome.md E69: measured/gnome-rows.md GN-83.9"
+
+[[entry]]
+row = "GNOME E67"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "message.container(NONE).fill"
+value = "#d4d4d7"
+source = "gnome.md E67: measured/gnome-rows.md GN-60: AdwBanner, 46 high"
+
+[[entry]]
+row = "GNOME E67"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "message.container(NONE).fill"
+value = "#3d3d42"
+source = "gnome.md E67: measured/gnome-rows.md GN-60: AdwBanner, 46 high"
+
+[[entry]]
+row = "GNOME E67"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "message.container(NONE).min_size[1]"
+value = 46.0
+source = "gnome.md E67: measured/gnome-rows.md GN-60: AdwBanner, 46 high"
+
+[[entry]]
+row = "GNOME E67"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "message.container(NONE).min_size[1]"
+value = 46.0
+source = "gnome.md E67: measured/gnome-rows.md GN-60: AdwBanner, 46 high"
+
+[[entry]]
+row = "GNOME E67"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "badge.container(NONE).fill"
+value = "#3584e4"
+source = "gnome.md E67: the view switcher's badge, 14 x 13, the accent, Bold 6.6 white; measured/gnome-rows.md GN-60"
+
+[[entry]]
+row = "GNOME E67"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "badge.container(NONE).fill"
+value = "#3584e4"
+source = "gnome.md E67: the view switcher's badge, 14 x 13, the accent, Bold 6.6 white; measured/gnome-rows.md GN-60"
+
+[[entry]]
+row = "GNOME E67"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "badge.label(NONE).color"
+value = "#ffffff"
+source = "gnome.md E67: the view switcher's badge, 14 x 13, the accent, Bold 6.6 white; measured/gnome-rows.md GN-60"
+
+[[entry]]
+row = "GNOME E67"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "badge.label(NONE).color"
+value = "#ffffff"
+source = "gnome.md E67: the view switcher's badge, 14 x 13, the accent, Bold 6.6 white; measured/gnome-rows.md GN-60"
+
+[[entry]]
+row = "GNOME E67"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "badge.label(NONE).weight"
+value = 700
+source = "gnome.md E67: the view switcher's badge, 14 x 13, the accent, Bold 6.6 white; measured/gnome-rows.md GN-60"
+
+[[entry]]
+row = "GNOME E67"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "badge.label(NONE).weight"
+value = 700
+source = "gnome.md E67: the view switcher's badge, 14 x 13, the accent, Bold 6.6 white; measured/gnome-rows.md GN-60"
+
+[[entry]]
+row = "GNOME E74"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "progress_bar.indeterminate_ignores_motion"
+value = true
+source = "gnome.md E74: measured/gnome-rows.md GN-84.17: the busy bar moves with the animations off"
+
+[[entry]]
+row = "GNOME E74"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "progress_bar.indeterminate_ignores_motion"
+value = true
+source = "gnome.md E74: measured/gnome-rows.md GN-84.17: the busy bar moves with the animations off"
+
+[[entry]]
+row = "GNOME 1.9"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "colors.shadow"
+value = "unstated"
+source = "gnome.md 1.9, its choice (a): no shadow colour in the stylesheet; every shadow is its part's own layers"
+
+[[entry]]
+row = "GNOME 1.9"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "colors.shadow"
+value = "unstated"
+source = "gnome.md 1.9, its choice (a): no shadow colour in the stylesheet; every shadow is its part's own layers"
+
+[[entry]]
+row = "GNOME E61"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "spinner.color"
+value = "#000006c5"
+source = "derived from gnome.md E61 (measured/gnome-rows.md GN-57, GN-84.15, GN-85): the arc's pixels are the text's colour at 0.8, the ring's at 0.12; the theme draws the arc over the ring, so its alpha a holds a + 0.12 (1 - a) = 0.8: a = (0.8 - 0.12) / (1 - 0.12) = 0.773, c5"
+
+[[entry]]
+row = "GNOME E61"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "spinner.color"
+value = "#ffffff"
+source = "derived from gnome.md E61 (measured/gnome-rows.md GN-57, GN-84.15, GN-85): the arc's pixels are the text's colour at 1, which over the ring's 0.15 is an alpha of (1 - 0.15) / (1 - 0.15) = 1"
+
+[[entry]]
+row = "GNOME E61"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "spinner.ring_color"
+value = "#0000061f"
+source = "gnome.md E61: measured/gnome-rows.md GN-57, GN-84.15, GN-85: the ring in the text's colour at 15 %"
+
+[[entry]]
+row = "GNOME E61"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "spinner.ring_color"
+value = "#ffffff26"
+source = "gnome.md E61: measured/gnome-rows.md GN-57, GN-84.15, GN-85: the ring in the text's colour at 15 %"
+
+[[entry]]
+row = "GNOME E61"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "spinner.kind"
+value = "arc"
+source = "gnome.md E61: measured/gnome-rows.md GN-57, GN-84.15, GN-85: a ring and an arc on it"
+
+[[entry]]
+row = "GNOME E61"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "spinner.kind"
+value = "arc"
+source = "gnome.md E61: measured/gnome-rows.md GN-57, GN-84.15, GN-85: a ring and an arc on it"
+
+[[entry]]
+row = "GNOME E61"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "spinner.period_ms"
+value = 1170.0
+source = "gnome.md E61: measured/gnome-rows.md GN-57, GN-84.15, GN-85: a turn in 1170 ms"
+
+[[entry]]
+row = "GNOME E61"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "spinner.period_ms"
+value = 1170.0
+source = "gnome.md E61: measured/gnome-rows.md GN-57, GN-84.15, GN-85: a turn in 1170 ms"
+
+[[entry]]
+row = "GNOME E74"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "spinner.ignores_motion"
+value = true
+source = "gnome.md E74: measured/gnome-rows.md GN-84.15: the spinner turns with the animations off"
+
+[[entry]]
+row = "GNOME E74"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "spinner.ignores_motion"
+value = true
+source = "gnome.md E74: measured/gnome-rows.md GN-84.15: the spinner turns with the animations off"
+
+[[entry]]
+row = "GNOME E62"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "progress_bar.indeterminate_period_ms"
+value = 3100
+source = "gnome.md E62: measured/gnome-rows.md GN-84.17, GN-85: there and back in 3100 ms"
+
+[[entry]]
+row = "GNOME E62"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "progress_bar.indeterminate_period_ms"
+value = 3100
+source = "gnome.md E62: measured/gnome-rows.md GN-84.17, GN-85: there and back in 3100 ms"
+
+[[entry]]
+row = "GNOME E26"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "typography.mnemonic_delay_ms"
+value = 300
+source = "gnome.md E26: measured/gnome-rows.md GN-84.14: 300 ms after Alt goes down"
+
+[[entry]]
+row = "GNOME E26"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "typography.mnemonic_delay_ms"
+value = 300
+source = "gnome.md E26: measured/gnome-rows.md GN-84.14: 300 ms after Alt goes down"
+
+[[entry]]
+row = "GNOME E34"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "layout.context_menu_dismissal"
+value = "outside_press_consumed"
+source = "gnome.md E34: measured/gnome-rows.md GN-84.8: a press outside closes the menu and does not reach what is under it"
+
+[[entry]]
+row = "GNOME E34"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "layout.context_menu_dismissal"
+value = "outside_press_consumed"
+source = "gnome.md E34: measured/gnome-rows.md GN-84.8: a press outside closes the menu and does not reach what is under it"
+
+[[entry]]
+row = "GNOME E34"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "motion_tokens.theme_change"
+value = "instant"
+source = "gnome.md E34: measured/gnome-rows.md GN-84.10: a change of scheme shows at once"
+
+[[entry]]
+row = "GNOME E34"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "motion_tokens.theme_change"
+value = "instant"
+source = "gnome.md E34: measured/gnome-rows.md GN-84.10: a change of scheme shows at once"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.interaction"
+value = "gtk_popover_menu"
+source = "gnome.md E35: measured/gnome-rows.md GN-27, GN-84.7, GN-84.8"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.interaction"
+value = "gtk_popover_menu"
+source = "gnome.md E35: measured/gnome-rows.md GN-27, GN-84.7, GN-84.8"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.interaction"
+value = "gtk_drop_down"
+source = "gnome.md E35: measured/gnome-rows.md GN-28, GN-83.6"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.interaction"
+value = "gtk_drop_down"
+source = "gnome.md E35: measured/gnome-rows.md GN-28, GN-83.6"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.interaction"
+value = "gtk_list_box"
+source = "gnome.md E35: measured/gnome-rows.md GN-29"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.interaction"
+value = "gtk_list_box"
+source = "gnome.md E35: measured/gnome-rows.md GN-29"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.interaction"
+value = "gtk_list_box"
+source = "gnome.md E35: measured/gnome-rows.md GN-83.19"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.interaction"
+value = "gtk_list_box"
+source = "gnome.md E35: measured/gnome-rows.md GN-83.19"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "splitter.grab_width"
+value = 13.0
+source = "gnome.md E35: measured/gnome-rows.md GN-83.23: a press from 5 px before the 1 px handle to 7 after it drags it"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "splitter.grab_width"
+value = 13.0
+source = "gnome.md E35: measured/gnome-rows.md GN-83.23: a press from 5 px before the 1 px handle to 7 after it drags it"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "timings.menu_hover_open_ms"
+value = 0
+source = "measured/gnome-rows.md GN-84.7: a nested submenu is mapped on the first frame after the pointer arrives"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "timings.menu_hover_open_ms"
+value = 0
+source = "measured/gnome-rows.md GN-84.7: a nested submenu is mapped on the first frame after the pointer arrives"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "timings.menu_hover_close_ms"
+value = 97
+source = "measured/gnome-rows.md GN-84.7: it closes about 97 ms after the pointer moved to another item"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "timings.menu_hover_close_ms"
+value = 97
+source = "measured/gnome-rows.md GN-84.7: it closes about 97 ms after the pointer moved to another item"
+
+[[entry]]
+row = "GNOME E65"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "timings.tooltip_reshow_delay_ms"
+value = 75
+source = "gnome.md E65: measured/gnome-rows.md GN-84.3: about 75 ms after the pointer stops on the neighbour"
+
+[[entry]]
+row = "GNOME E65"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "timings.tooltip_reshow_delay_ms"
+value = 75
+source = "gnome.md E65: measured/gnome-rows.md GN-84.3: about 75 ms after the pointer stops on the neighbour"
+
+[[entry]]
+row = "GNOME E70"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "typography.composition_underline"
+value = "unstated"
+source = "gnome.md E70: measured/gnome-rows.md GN-75: the session's input method draws its text plain"
+
+[[entry]]
+row = "GNOME E70"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "typography.composition_underline"
+value = "unstated"
+source = "gnome.md E70: measured/gnome-rows.md GN-75: the session's input method draws its text plain"
+
+[[entry]]
+row = "GNOME GN-48"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu_bar.item_label(NONE).weight"
+value = 400
+source = "measured/gnome-rows.md GN-48: a title in the UI font"
+
+[[entry]]
+row = "GNOME GN-48"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu_bar.item_label(NONE).weight"
+value = 400
+source = "measured/gnome-rows.md GN-48: a title in the UI font"
+
+[[entry]]
+row = "GNOME E20"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.item(NONE).min_size[1]"
+value = 42.0
+source = "gnome.md E20: measured/gnome-rows.md GN-50: an AdwSidebar's item 42 high"
+
+[[entry]]
+row = "GNOME E20"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.item(NONE).min_size[1]"
+value = 42.0
+source = "gnome.md E20: measured/gnome-rows.md GN-50: an AdwSidebar's item 42 high"
+
+[[entry]]
+row = "GNOME E28"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "focus_ring.transition"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 0.6666666666666666, 0.6666666666666666, 1.0] } }
+source = "gnome.md E28: measured/gnome-rows.md GN-84.13: the ring comes in 200 ms, on the curve of measured/gnome.md R2 (GN-73), an ease-out quadratic = Bezier (1/3, 2/3, 2/3, 1) (computed); the 3.4 px it moves in from have no field"
+
+[[entry]]
+row = "GNOME E28"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "focus_ring.transition"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 0.6666666666666666, 0.6666666666666666, 1.0] } }
+source = "gnome.md E28: measured/gnome-rows.md GN-84.13: the ring comes in 200 ms, on the curve of measured/gnome.md R2 (GN-73), an ease-out quadratic = Bezier (1/3, 2/3, 2/3, 1) (computed); the 3.4 px it moves in from have no field"
+
+[[entry]]
+row = "GNOME E22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "input.step_button(NONE).fill"
+value = "none"
+source = "gnome.md E22: measured/gnome-rows.md GN-39: no fill at rest"
+
+[[entry]]
+row = "GNOME E22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "input.step_button(NONE).fill"
+value = "none"
+source = "gnome.md E22: measured/gnome-rows.md GN-39: no fill at rest"
+
+[[entry]]
+row = "GNOME E22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "input.step_button(NONE).stroke.left.width"
+value = 1.0
+source = "gnome.md E22: measured/gnome-rows.md GN-39: 1 px at the start of each button"
+
+[[entry]]
+row = "GNOME E22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "input.step_button(NONE).stroke.left.width"
+value = 1.0
+source = "gnome.md E22: measured/gnome-rows.md GN-39: 1 px at the start of each button"
+
+[[entry]]
+row = "GNOME E22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "input.step_button(NONE).stroke.left.paint"
+value = "#00000614"
+source = "gnome.md E22: measured/gnome-rows.md GN-39: the line fg 10 %"
+
+[[entry]]
+row = "GNOME E22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "input.step_button(NONE).stroke.left.paint"
+value = "#ffffff1a"
+source = "gnome.md E22: measured/gnome-rows.md GN-39: the line fg 10 %"
+
+[[entry]]
+row = "GNOME E22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "input.step_button(NONE).stroke.right.width"
+value = 0.0
+source = "gnome.md E22: measured/gnome-rows.md GN-39: a line at the start of each button alone"
+
+[[entry]]
+row = "GNOME E22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "input.step_button(NONE).stroke.right.width"
+value = 0.0
+source = "gnome.md E22: measured/gnome-rows.md GN-39: a line at the start of each button alone"
+
+[[entry]]
+row = "GNOME E22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "input.step_button(HOVER).fill"
+value = "#00000614"
+source = "gnome.md E22: measured/gnome-rows.md GN-39: a hovered button filled with fg 10 %"
+
+[[entry]]
+row = "GNOME E22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "input.step_button(HOVER).fill"
+value = "#ffffff1a"
+source = "gnome.md E22: measured/gnome-rows.md GN-39: a hovered button filled with fg 10 %"
+
+[[entry]]
+row = "GNOME E38"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.track_painted_width"
+value = 8.0
+source = "gnome.md E38: measured/gnome-rows.md GN-84.19: the trough of a widened bar 8 wide in the bar's 24"
+
+[[entry]]
+row = "GNOME E38"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.track_painted_width"
+value = 8.0
+source = "gnome.md E38: measured/gnome-rows.md GN-84.19: the trough of a widened bar 8 wide in the bar's 24"
