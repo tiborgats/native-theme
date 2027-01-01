@@ -422,19 +422,20 @@ fn without_an_interaction_a_press_chooses_and_no_key_does() -> TestResult {
     Ok(())
 }
 
-/// Under a theme that states no `button.interaction` a segment held by the
-/// pointer is drawn as `segment(PRESSED)` states it, the selected one as
-/// `PRESSED` with `SELECTED`, until the release or while the pointer is
-/// off it; it is still chosen at the press. It was drawn hovered.
-#[test]
-fn without_an_interaction_a_held_segment_is_drawn_pressed() -> TestResult {
-    use native_theme::{Color as Model, Paint, PartPatch, SegmentedControlRule, ThemePatch};
-    let [pressed, both, selected] = [
-        Model::new(1.0, 0.0, 0.0, 1.0),
-        Model::new(0.0, 0.0, 1.0, 1.0),
-        Model::new(0.0, 1.0, 0.0, 1.0),
-    ];
-    let rule = |states: WidgetState, color: Model| {
+/// What [`pressed_in_colors`] fills a segment in: pressed, pressed and
+/// selected, and selected.
+const PRESSED_FILLS: [native_theme::Color; 3] = [
+    native_theme::Color::new(1.0, 0.0, 0.0, 1.0),
+    native_theme::Color::new(0.0, 0.0, 1.0, 1.0),
+    native_theme::Color::new(0.0, 1.0, 0.0, 1.0),
+];
+
+/// Adwaita, which states no `button.interaction`, its segments filled in
+/// [`PRESSED_FILLS`].
+fn pressed_in_colors() -> ResolvedTheme {
+    use native_theme::{Paint, PartPatch, SegmentedControlRule, ThemePatch};
+    let [pressed, both, selected] = PRESSED_FILLS;
+    let rule = |states: WidgetState, color| {
         SegmentedControlRule::new()
             .states(states)
             .segment(PartPatch::new().fill(Paint::Solid(color)))
@@ -443,9 +444,20 @@ fn without_an_interaction_a_held_segment_is_drawn_pressed() -> TestResult {
         .segmented_control(rule(WidgetState::PRESSED, pressed))
         .segmented_control(rule(WidgetState::SELECTED, selected))
         .segmented_control(rule(WidgetState::SELECTED | WidgetState::PRESSED, both));
-    let r = native_theme::Theme::preset(Preset::Adwaita)
+    native_theme::Theme::preset(Preset::Adwaita)
         .with_patch(patch)
-        .resolve(&ThemeContext::light());
+        .resolve(&ThemeContext::light())
+}
+
+/// Under a theme that states no `button.interaction` a segment held by the
+/// pointer is drawn as `segment(PRESSED)` states it, the selected one as
+/// `PRESSED` with `SELECTED`, until the release or while the pointer is
+/// off it; it is still chosen at the press. It was drawn hovered.
+#[test]
+fn without_an_interaction_a_held_segment_is_drawn_pressed() -> TestResult {
+    use native_theme::Color as Model;
+    let [pressed, both, selected] = PRESSED_FILLS;
+    let r = pressed_in_colors();
     assert_eq!(r.button.interaction, None);
     let (mut window, chosen) = window_of(&r, 0, true)?;
     let boxes = segments(&window);
@@ -473,6 +485,63 @@ fn without_an_interaction_a_held_segment_is_drawn_pressed() -> TestResult {
     let away = mouse::Cursor::Unavailable;
     assert!(is(&mut window, first, away, selected), "chosen, at rest");
     assert_eq!(*chosen.borrow(), vec![1, 0]);
+    Ok(())
+}
+
+/// Presses the second segment of a control of [`pressed_in_colors`] below
+/// `above`, lets the button go with the pointer `outside` the control or over
+/// the segment, and asserts that the segment, hovered again, is not drawn
+/// pressed. Returns whether the release was captured.
+fn let_go(above: El<'static>, outside: bool) -> Result<bool, Box<dyn std::error::Error>> {
+    let r = pressed_in_colors();
+    assert_eq!(r.button.interaction, None);
+    let labels = LABELS.iter().map(|t| whole(t)).collect();
+    let control: El<'static> = Segmented::new(&r, labels, 0, |_| ())?.into();
+    let page: El<'static> = iced_widget::column![above, framed(control, None)].into();
+    let mut window = Window::new(page, SIZE)?;
+    let segment = (Layout::new(&window.node).children().nth(1))
+        .and_then(|framed| framed.children().next())
+        .and_then(|control| control.children().nth(1))
+        .map(|segment| segment.bounds())
+        .ok_or("no second segment")?;
+    let over = mouse::Cursor::Available(segment.center());
+    let [pressed, ..] = PRESSED_FILLS;
+    let is_pressed = |window: &mut Window<'_>| {
+        let shot = window.shot_under(1.0, over);
+        // Above the label.
+        let at = px(window, &shot, segment.center_x(), segment.y + 3.0);
+        near(at, to_color(pressed), 2.0)
+    };
+    let button = mouse::Button::Left;
+    let _ = window.event(Event::Mouse(mouse::Event::ButtonPressed(button)), over);
+    assert!(is_pressed(&mut window), "held");
+    let at = if outside {
+        mouse::Cursor::Available(Point::new(segment.center_x(), SIZE.height - 1.0))
+    } else {
+        over
+    };
+    let released = window.event(Event::Mouse(mouse::Event::ButtonReleased(button)), at);
+    assert!(!is_pressed(&mut window), "drawn pressed after its release");
+    Ok(released.captured)
+}
+
+/// A segment pressed is let go by a release outside the control too. Ended
+/// by a release over it alone, it was drawn pressed whenever the pointer
+/// came back.
+#[test]
+fn a_release_outside_the_control_lets_the_segment_go() -> TestResult {
+    let captured = let_go(iced_widget::space().into(), true)?;
+    assert!(!captured, "the release does nothing else");
+    Ok(())
+}
+
+/// A release another widget captures lets the segment go too, as the
+/// slider's drag ends at one. Read only where no widget had captured it, it
+/// left the segment drawn pressed.
+#[test]
+fn a_release_another_widget_captures_lets_the_segment_go() -> TestResult {
+    let above = El::new(crate::widgets::slider::tests::TakesReleases);
+    assert!(let_go(above, false)?, "the widget above takes the release");
     Ok(())
 }
 
