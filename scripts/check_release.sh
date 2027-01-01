@@ -1765,7 +1765,7 @@ run_tests "test (native-theme-iced, iced_aw, watch, native)" \
 run_tests "test (iced showcase, default features, iced_aw)" \
     cargo_tests -p native-theme-iced --features iced_aw --example showcase-iced
 run_check "test count (iced showcase, iced_aw, watch, native)" \
-    bash -c 'out=$(cargo test -p native-theme-iced --features iced_aw,watch,native --example showcase-iced -- --list 2>&1); listed=$(printf "%s\n" "$out" | grep -c ": test$"); printf "%s showcase tests listed\n" "$listed"; if [ "$listed" -eq 0 ]; then printf "%s\n" "$out"; exit 1; fi'
+    bash scripts/check_tests_listed.sh -p native-theme-iced --features iced_aw,watch,native --example showcase-iced
 run_check "clippy (native-theme-iced, iced_aw, watch, native)" \
     cargo clippy -p native-theme-iced --all-targets --features iced_aw,watch,native -- -D warnings
 # The `Spinner` without the bundled icon sets: the showcase's required

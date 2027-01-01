@@ -19,10 +19,12 @@ and its command). It is CI's where
   * ci.yml runs the same command on its Linux runner, read from the file
     itself: every `run:` line of every job, for each entry of its matrix whose
     `if:` holds, `for` loops over literal words unrolled. Two commands are the
-    same where program, subcommand and arguments are, whatever the order of the
-    options and of the features. A step that denies warnings needs a CI command
+    same where program, subcommand, arguments and toolchain are, whatever the
+    order of the options and of the features; the toolchain is the one the
+    job's last `dtolnay/rust-toolchain` step before the command sets up, and a
+    step's is stable. A step that denies warnings needs a CI command
     that does (`-- -D warnings`, or RUSTFLAGS or RUSTDOCFLAGS in the command or
-    in the job's or step's `env:`). A CI command under NT_NO_GPU=1 skips the
+    in the workflow's, job's or step's `env:`). A CI command under NT_NO_GPU=1 skips the
     tests that need a GPU adapter, so it is the same only as a step in CI's
     runner environment (scripts/run_in_runner_env.sh), which sets it too; or
   * a `[[covered]]` entry of scripts/ci_split.toml names it, with the CI
@@ -44,7 +46,13 @@ would pass its warnings.
 
 ci.yml is read by a reader of the shapes it uses, not by a YAML library
 (Python has none of its own); a line or an expression of another shape is an
-error, never skipped.
+error, never skipped. Nor is there a reader of shell: a `run:` line is a plain
+command of cargo, python3 or scripts/, a `for` over literal words, or one of
+OTHER_LINES, which cannot keep another from running or hide its failure.
+Anything else (`if`, `exit`, a function, a heredoc, `set`, a pipe) is an error,
+and so are a `shell:` key, an environment variable that is not one of
+KNOWN_VARIABLES, an action that is not one of ACTIONS, and a workflow that does
+not run on every push to main and every pull request.
 
 Exits 0 when every step is in one of the two, 1 with each problem listed, 2
 when an input cannot be read. Requires Python 3.11 (`tomllib`), and for
@@ -158,6 +166,28 @@ def fill(text, names):
 
 # ── ci.yml ──────────────────────────────────────────────────────────────────
 
+# The variables its `env:` may set and a command may state: the colour changes
+# nothing, the others `canonical` reads.
+KNOWN_VARIABLES = {"CARGO_TERM_COLOR", "RUSTFLAGS", "RUSTDOCFLAGS", "NT_NO_GPU"}
+
+# The actions its steps may use, and what their `with:` may hold.
+TOOLCHAIN_ACTION = "dtolnay/rust-toolchain"
+ACTIONS = {
+    "actions/checkout": set(),
+    "Swatinem/rust-cache": set(),
+    TOOLCHAIN_ACTION: {"components", "targets"},
+}
+
+# A compared command: words alone, no quote, expansion or operator.
+PLAIN_COMMAND = re.compile(r"(?:cargo|python3|(?:bash )?scripts/[\w./-]+)(?: [\w./,:=+-]+)*")
+
+# The other lines a `run:` block may hold.
+OTHER_LINES = re.compile(
+    r"rustup target add [\w -]+"
+    r"|sudo apt-get update && sudo apt-get install -y [\w .-]+"
+    r"|git fetch --no-tags --depth=1 origin tag v[\d.]+"
+)
+
 
 def scalar(text):
     text = text.strip()
@@ -213,7 +243,7 @@ def steps_of(lines):
             steps[-1].append(line)
         elif line.strip() and not line.strip().startswith("#"):
             raise Failure(f"{CI}: line not read: {line!r}")
-    keys = {"name", "uses", "with", "run", "if", "env", "shell"}
+    keys = {"name", "uses", "with", "run", "if", "env"}
     out = []
     for step in steps:
         # A comment between two steps stands at the next step's own indent.
@@ -234,7 +264,37 @@ def environment(entry, names):
     if not lines:
         return {}
     indent = len(lines[0]) - len(lines[0].lstrip(" "))
-    return {key: fill(scalar(value), names) for key, value, _ in blocks(lines, indent)}
+    found = {key: fill(scalar(value), names) for key, value, _ in blocks(lines, indent)}
+    if unknown := set(found) - KNOWN_VARIABLES:
+        raise Failure(f"{CI}: an env's variable not read: {', '.join(sorted(unknown))}")
+    return found
+
+
+def triggered(below):
+    """Refuses an `on:` under which a push to main or a pull request may run
+    nothing."""
+    events = {}
+    for event, value, lines in blocks(below, 2):
+        if value:
+            raise Failure(f"{CI}: the trigger {event} not read: {value!r}")
+        events[event] = {key: value for key, value, _ in blocks(lines, 4)}
+    for event in ("push", "pull_request"):
+        if event not in events:
+            raise Failure(f"{CI}: it does not run on {event}")
+    for event, filters in events.items():
+        if filters and (event, filters) != ("push", {"branches": "[main]"}):
+            raise Failure(f"{CI}: the trigger {event}'s {', '.join(sorted(filters))} not read")
+
+
+def used_toolchain(step):
+    """The toolchain a step's `uses:` sets up, None where it sets none up."""
+    action, _, version = scalar(step["uses"][0]).partition("@")
+    if action not in ACTIONS:
+        raise Failure(f"{CI}: an action not read: {action!r}")
+    given = {key for key, _, _ in blocks(step["with"][1], 10)} if "with" in step else set()
+    if unknown := given - ACTIONS[action]:
+        raise Failure(f"{CI}: {action}'s {', '.join(sorted(unknown))} not read")
+    return version if action == TOOLCHAIN_ACTION else None
 
 
 def matrix_entries(below):
@@ -291,13 +351,17 @@ def unrolled(script):
 
 
 def ci_commands(text):
-    """Every command ci.yml runs: (runner, its environment, the line), the
-    runner "linux", "windows" or "macos"."""
-    top = {key: below for key, _, below in blocks(text.split("\n"), 0)}
-    if "jobs" not in top:
-        raise Failure(f"{CI}: no jobs")
+    """Every command ci.yml runs: (runner, its environment, its toolchain, the
+    line), the runner "linux", "windows" or "macos"."""
+    top = {key: (value, below) for key, value, below in blocks(text.split("\n"), 0)}
+    if unknown := set(top) - {"name", "on", "env", "jobs"}:
+        raise Failure(f"{CI}: the key not read: {', '.join(sorted(unknown))}")
+    if "jobs" not in top or "on" not in top or top["on"][0]:
+        raise Failure(f"{CI}: its jobs or its triggers not read")
+    triggered(top["on"][1])
+    workflow_env = environment(top["env"], {}) if "env" in top else {}
     found = []
-    for job, value, below in blocks(top["jobs"], 2):
+    for job, value, below in blocks(top["jobs"][1], 2):
         keys = {key: (value, lines) for key, value, lines in blocks(below, 4)}
         if unknown := set(keys) - {"name", "runs-on", "needs", "strategy", "env", "steps"}:
             raise Failure(f"{CI}: the job {job}'s key not read: {', '.join(sorted(unknown))}")
@@ -312,16 +376,20 @@ def ci_commands(text):
             if runner is None:
                 raise Failure(f"{CI}: the job {job}'s runner not read: {image!r}")
             names["runner.os"] = {"linux": "Linux", "windows": "Windows", "macos": "macOS"}[runner]
-            job_env = environment(keys["env"], names) if "env" in keys else {}
+            job_env = workflow_env | (environment(keys["env"], names) if "env" in keys else {})
+            # Before a job sets one up, the image's own, a stable one.
+            toolchain = STABLE
             for step in steps_of(keys["steps"][1]):
-                if "run" not in step:
-                    continue
                 if "if" in step:
                     condition = scalar(step["if"][0])
                     if m := re.fullmatch(r"\$\{\{(.*)\}\}", condition):
                         condition = m.group(1)
                     if not evaluate(condition, names):
                         continue
+                if "uses" in step:
+                    toolchain = used_toolchain(step) or toolchain
+                if "run" not in step:
+                    continue
                 env = dict(job_env)
                 if "env" in step:
                     env |= environment(step["env"], names)
@@ -332,7 +400,11 @@ def ci_commands(text):
                     raise Failure(f"{CI}: a run's line not read: {lines[0]!r}")
                 else:
                     script = value
-                found += [(runner, env, line) for line in unrolled(fill(script, names))]
+                for line in unrolled(fill(script, names)):
+                    if PLAIN_COMMAND.fullmatch(line):
+                        found.append((runner, env, toolchain, line))
+                    elif not OTHER_LINES.fullmatch(line):
+                        raise Failure(f"{CI}: a run's line not read: {line!r}")
     return found
 
 
@@ -340,11 +412,12 @@ def ci_commands(text):
 
 VALUED = {"-p", "--package", "--features", "--example", "--test", "--target", "--exclude"}
 DENIAL = {"-Dwarnings", "-D warnings"}
+STABLE = "stable"
 
 
-def canonical(command, env=None):
+def canonical(command, env=None, toolchain=STABLE):
     """(the command in one spelling, whether it denies warnings, whether it
-    skips the tests that need a GPU adapter)."""
+    skips the tests that need a GPU adapter, its toolchain)."""
     env = dict(env or {})
     try:
         words = shlex.split(command)
@@ -358,6 +431,8 @@ def canonical(command, env=None):
             env.pop(words.pop(0), None)
         elif word != "env":
             name, _, value = word.partition("=")
+            if name not in KNOWN_VARIABLES:
+                raise Failure(f"{name} not read, in {command!r}")
             env[name] = value
     if words[:1] == ["scripts/run_in_runner_env.sh"] and words[1:2] != ["--prepare"]:
         words[0] = "cargo"
@@ -368,8 +443,10 @@ def canonical(command, env=None):
         words.pop(0)
     if words[:2] == ["python3", "-I"]:
         words.pop(1)
+    if words[:1] == ["cargo"] and words[1:2] and words[1].startswith("+"):
+        toolchain = words.pop(1)[1:]
     if not words or words[0] not in ("cargo", "python3") and not words[0].startswith("scripts/"):
-        return " ".join(command.split()), False, False
+        return " ".join(command.split()), False, False, toolchain
     denies = False
     if words[:2] == ["cargo", "doc"]:
         denies = env.get("RUSTDOCFLAGS") in DENIAL
@@ -395,7 +472,8 @@ def canonical(command, env=None):
                 value = ",".join(sorted(value.split(",")))
             word = f"{word} {value}"
         options.append(word)
-    return " ".join(words[:head] + sorted(options) + after), denies, env.get("NT_NO_GPU") == "1"
+    spelling = " ".join(words[:head] + sorted(options) + after)
+    return spelling, denies, env.get("NT_NO_GPU") == "1", toolchain
 
 
 ENCODED = {"RUSTFLAGS": "CARGO_ENCODED_RUSTFLAGS", "RUSTDOCFLAGS": "CARGO_ENCODED_RUSTDOCFLAGS"}
@@ -420,6 +498,7 @@ def same(step, ci):
         step[0] == ci[0]
         and (ci[1] or not step[1])
         and (step[2] or not ci[2])
+        and step[3] == ci[3]
     )
 
 
@@ -469,8 +548,8 @@ def split(listing, ci_text, table):
     if not steps:
         raise Failure("check_release.sh --list-steps names no step")
     runs = {"linux": [], "windows": [], "macos": []}
-    for runner, env, line in ci_commands(ci_text):
-        runs[runner].append(canonical(line, env))
+    for runner, env, toolchain, line in ci_commands(ci_text):
+        runs[runner].append(canonical(line, env, toolchain))
     if not runs["linux"]:
         raise Failure(f"{CI}: no command read")
 
@@ -531,6 +610,8 @@ SELF_TEST_CI = """\
 name: CI
 on:
   push:
+    branches: [main]
+  pull_request:
 env:
   CARGO_TERM_COLOR: always
 
@@ -550,6 +631,9 @@ jobs:
       RUSTFLAGS: -Dwarnings
     steps:
       - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
       - run: cargo clippy -p ${{ matrix.package }} --all-targets
       # a comment of the next step
       - name: Only b
@@ -610,8 +694,9 @@ def self_test():
     failures = []
     count = 0
 
-    def case(label, wanted, steps=SELF_TEST_STEPS, ci=SELF_TEST_CI, table=None):
-        """`wanted`: the local steps, or a part of the one problem or error."""
+    def case(label, wanted, steps=SELF_TEST_STEPS, ci=SELF_TEST_CI, table=None, number=1):
+        """`wanted`: the local steps, or a part of the last of the `number`
+        problems, or of the error."""
         nonlocal count
         count += 1
         listing = "".join(f"{name}\t{command}\n" for name, command in steps)
@@ -622,8 +707,8 @@ def self_test():
         if isinstance(wanted, list):
             if problems or names != wanted:
                 failures.append(f"{label}: got {names}, {problems}")
-        elif len(problems) != 1 or wanted not in problems[0]:
-            failures.append(f"{label}: wanted one problem with {wanted!r}, got {problems}")
+        elif len(problems) != number or wanted not in problems[-1]:
+            failures.append(f"{label}: wanted {number} problem(s), the last with {wanted!r}, got {problems}")
 
     def table_with(change):
         table = copy.deepcopy(SELF_TEST_TABLE)
@@ -646,7 +731,41 @@ def self_test():
     case("a feature CI's command lacks", "'lint a' is in neither",
          steps=step_as("lint a", "cargo clippy -p crate-a --all-targets --features z -- -D warnings"))
     case("CI no longer denies warnings", "'lint a' is in neither",
-         ci=ci_as("      RUSTFLAGS: -Dwarnings\n", "      OTHER: x\n"))
+         ci=ci_as("      RUSTFLAGS: -Dwarnings\n", "      RUSTFLAGS: -Wunused\n"))
+    b_run = "        run: cargo test -p crate-b\n"
+    for label, lines, wanted in (
+        ("in an if that never holds", ("if false; then", "  cargo test -p crate-b", "fi"), "'if false; then'"),
+        ("after an exit", ("exit 0", "cargo test -p crate-b"), "'exit 0'"),
+        ("in a function never called", ("unused() {", "  cargo test -p crate-b", "}"), "'unused() {'"),
+        ("in a heredoc", ("cat <<'EOF'", "cargo test -p crate-b", "EOF"), '"cat <<\'EOF\'"'),
+        ("after set +e", ("set +e", "cargo test -p crate-b", "true"), "'set +e'"),
+        ("before an operator that ends the block", ("cargo fmt && exit 0", "cargo test -p crate-b"),
+         "'cargo fmt && exit 0'"),
+        ("whose failure is hidden", ("cargo test -p crate-b || true",), "'cargo test -p crate-b || true'"),
+    ):
+        case(f"CI's command {label}", f"a run's line not read: {wanted}",
+             ci=ci_as(b_run, "        run: |\n" + "".join(f"          {line}\n" for line in lines)))
+    case("CI's command in a shell of its own", "a step's key not read: shell",
+         ci=ci_as(b_run, b_run + "        shell: bash {0}\n"))
+    case("CI's command on another toolchain", "'test b' is in neither", number=2,
+         ci=ci_as("      - if: ${{ !cancelled() }}\n",
+                  "      - uses: dtolnay/rust-toolchain@1.88.0\n      - if: ${{ !cancelled() }}\n"))
+    case("a toolchain given beside the action's version", "dtolnay/rust-toolchain's toolchain not read",
+         ci=ci_as("          components: clippy\n", "          toolchain: 1.88.0\n"))
+    case("an action the script does not know", "an action not read: 'some/action'",
+         ci=ci_as("      - uses: actions/checkout@v6\n", "      - uses: some/action@v1\n"))
+    case("the whole workflow skips GPU tests", "'test b' is in neither", number=4,
+         ci=ci_as("  CARGO_TERM_COLOR: always\n", '  NT_NO_GPU: "1"\n'))
+    case("a step's variable the script does not know", "variable not read: CARGO_BUILD_TARGET",
+         ci=ci_as(b_run, b_run + "        env:\n          CARGO_BUILD_TARGET: t\n"))
+    case("CI no longer runs on a push", "does not run on push",
+         ci=ci_as("  push:\n    branches: [main]\n", ""))
+    case("CI no longer runs on a pull request", "does not run on pull_request",
+         ci=ci_as("  pull_request:\n", "  workflow_call:\n"))
+    case("CI runs for some paths alone", "the trigger pull_request's paths not read",
+         ci=ci_as("  pull_request:\n", "  pull_request:\n    paths: [src]\n"))
+    case("a shell for the whole workflow", "the key not read: defaults",
+         ci=ci_as("\njobs:\n", "\ndefaults:\n  run:\n    shell: sh\njobs:\n"))
     case("CI drops a matrix entry", "'lint a' is in neither",
          ci=ci_as('          - { name: "a", package: "crate-a" }\n', ""))
     case("CI's step under another condition", "'strict b' is in neither",
@@ -654,7 +773,7 @@ def self_test():
     case("CI's loop loses a word", "'strict b' is in neither",
          ci=ci_as("in t-one t-two; do", "in t-one; do"))
     case("CI's command in a comment", "'test b' is in neither",
-         ci=ci_as("        run: cargo test -p crate-b\n", "        run: true # cargo test -p crate-b\n"))
+         ci=ci_as(b_run, "        run: |\n          cargo fmt\n          # cargo test -p crate-b\n"))
     case("a command that skips GPU tests does not stand for one that runs them",
          "'test a' is in neither",
          table=table_with(lambda t: t["covered"].pop(0)))

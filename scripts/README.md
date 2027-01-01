@@ -478,7 +478,13 @@ stale entry. So a new step of `check_release.sh` fails here until it has its
 place. It fails too on a step that denies warnings through `RUSTFLAGS` or
 `RUSTDOCFLAGS` without unsetting the `CARGO_ENCODED_` variable that Cargo reads
 in its place. `ci.yml` is read by a reader of the shapes it uses: a line of another
-shape is an error (exit 2), never skipped.
+shape is an error (exit 2), never skipped. It reads no shell: a `run:` line must
+be a plain command, a `for` over literal words or one of three known
+preparations, so an `if`, an `exit`, a function, a heredoc, `set` or a pipe is
+such an error, and so are a `shell:` key, an unknown variable in an `env:`, an
+unknown action, and a workflow that no longer runs on every push to `main` and
+every pull request. A command on another toolchain than the stable one is not a
+step's.
 
 `--local-steps` prints the steps CI does not run, which `--beside-ci` reads;
 `--self-test` runs the reading and the comparison on synthetic input.
@@ -491,6 +497,18 @@ nothing.
 ```sh
 python3 -I scripts/check_ci_split.py
 python3 -I scripts/check_ci_split.py --local-steps
+```
+
+## check_tests_listed.sh
+
+Fails where `cargo test <args>` has no test to run, as cargo leaves out a target
+whose required features are off without a word. Prints the number of tests
+listed, and cargo's output where it failed or named none (exit 1).
+`check_release.sh` (every mode but `--beside-ci`) and `ci.yml` hold the iced
+showcase, which requires `iced_aw`, to it.
+
+```sh
+./scripts/check_tests_listed.sh -p native-theme-iced --features iced_aw --example showcase-iced
 ```
 
 ## check_release_self_test.py

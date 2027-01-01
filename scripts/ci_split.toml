@@ -169,10 +169,6 @@ ci = [
 rest = ["host tests (native-theme-egui-widgets, library)"]
 why = "the same commands, but the runner has other fonts: a test that needs the measured face skips itself there"
 
-[[covered]]
-steps = ["test count (iced showcase, iced_aw, watch, native)"]
-ci = ["out=$(cargo test -p native-theme-iced --features iced_aw,watch,native --example showcase-iced -- --list 2>&1) || true"]
-why = "the same count of the same list (the step The iced showcase lists its tests)"
 
 [[covered]]
 steps = ["CI's runner environment, prepared"]
