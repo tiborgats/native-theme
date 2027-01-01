@@ -160,14 +160,14 @@
       }
     },
     "body": {
-      "family": "Segoe UI",
+      "family": "Yu Gothic UI",
       "color": "#ffffff",
-      "size_px": 12.0,
+      "size_px": 14.0,
       "weight": 400,
       "style": "normal",
-      "line_height": 17.16,
+      "line_height": 20.019999,
       "defined_size": {
-        "pt": 9.0
+        "pt": 10.5
       }
     },
     "callout": null,
@@ -329,13 +329,13 @@
     },
     "tools_area": {},
     "title": {
-      "family": "Segoe UI",
+      "family": "Yu Gothic UI",
       "color": "#ffffff",
-      "size_px": 12.0,
-      "weight": 700,
+      "size_px": 14.0,
+      "weight": 400,
       "style": "normal",
       "defined_size": {
-        "pt": 9.0
+        "pt": 10.5
       }
     },
     "caption_button": {
@@ -661,13 +661,13 @@
     },
     "label": {
       "base": {
-        "family": "Segoe UI",
+        "family": "Yu Gothic UI",
         "color": "#ffffff",
-        "size_px": 12.0,
+        "size_px": 14.0,
         "weight": 400,
         "style": "normal",
         "defined_size": {
-          "pt": 9.0
+          "pt": 10.5
         }
       },
       "rules": [
@@ -942,13 +942,13 @@
     },
     "text": {
       "base": {
-        "family": "Segoe UI",
+        "family": "Yu Gothic UI",
         "color": "#ffffff",
-        "size_px": 12.0,
+        "size_px": 14.0,
         "weight": 400,
         "style": "normal",
         "defined_size": {
-          "pt": 9.0
+          "pt": 10.5
         }
       },
       "rules": [
@@ -1162,13 +1162,13 @@
     },
     "text": {
       "base": {
-        "family": "Segoe UI",
+        "family": "Yu Gothic UI",
         "color": "#ffffff",
-        "size_px": 12.0,
+        "size_px": 14.0,
         "weight": 400,
         "style": "normal",
         "defined_size": {
-          "pt": 9.0
+          "pt": 10.5
         }
       },
       "rules": [
@@ -1508,13 +1508,13 @@
     },
     "label": {
       "base": {
-        "family": "Segoe UI",
+        "family": "Yu Gothic UI",
         "color": "#ffffff",
-        "size_px": 12.0,
+        "size_px": 14.0,
         "weight": 400,
         "style": "normal",
         "defined_size": {
-          "pt": 9.0
+          "pt": 10.5
         }
       },
       "rules": [
@@ -1734,13 +1734,13 @@
     },
     "label": {
       "base": {
-        "family": "Segoe UI",
+        "family": "Yu Gothic UI",
         "color": "#ffffff",
-        "size_px": 12.0,
+        "size_px": 14.0,
         "weight": 400,
         "style": "normal",
         "defined_size": {
-          "pt": 9.0
+          "pt": 10.5
         }
       },
       "rules": [
@@ -1887,13 +1887,13 @@
     },
     "label": {
       "base": {
-        "family": "Segoe UI",
+        "family": "Yu Gothic UI",
         "color": "#ffffff",
-        "size_px": 12.0,
+        "size_px": 14.0,
         "weight": 400,
         "style": "normal",
         "defined_size": {
-          "pt": 9.0
+          "pt": 10.5
         }
       },
       "rules": [
@@ -2239,13 +2239,13 @@
     },
     "label": {
       "base": {
-        "family": "Segoe UI",
+        "family": "Yu Gothic UI",
         "color": "#ffffffc5",
-        "size_px": 12.0,
+        "size_px": 14.0,
         "weight": 400,
         "style": "normal",
         "defined_size": {
-          "pt": 9.0
+          "pt": 10.5
         }
       },
       "rules": [
@@ -2343,13 +2343,13 @@
     },
     "item_label": {
       "base": {
-        "family": "Segoe UI",
+        "family": "Yu Gothic UI",
         "color": "#ffffff",
-        "size_px": 12.0,
+        "size_px": 14.0,
         "weight": 400,
         "style": "normal",
         "defined_size": {
-          "pt": 9.0
+          "pt": 10.5
         }
       },
       "rules": [
@@ -2516,13 +2516,13 @@
     },
     "item_label": {
       "base": {
-        "family": "Segoe UI",
+        "family": "Yu Gothic UI",
         "color": "#ffffff",
-        "size_px": 12.0,
+        "size_px": 14.0,
         "weight": 400,
         "style": "normal",
         "defined_size": {
-          "pt": 9.0
+          "pt": 10.5
         }
       },
       "rules": [
@@ -2562,13 +2562,13 @@
     },
     "header_label": {
       "base": {
-        "family": "Segoe UI",
+        "family": "Yu Gothic UI",
         "color": "#ffffff",
-        "size_px": 12.0,
+        "size_px": 14.0,
         "weight": 400,
         "style": "normal",
         "defined_size": {
-          "pt": 9.0
+          "pt": 10.5
         }
       }
     },
@@ -2652,13 +2652,13 @@
     },
     "item_label": {
       "base": {
-        "family": "Segoe UI",
+        "family": "Yu Gothic UI",
         "color": "#ffffff",
-        "size_px": 12.0,
+        "size_px": 14.0,
         "weight": 400,
         "style": "normal",
         "defined_size": {
-          "pt": 9.0
+          "pt": 10.5
         }
       },
       "rules": [
@@ -2819,13 +2819,13 @@
     },
     "button_label": {
       "base": {
-        "family": "Segoe UI",
+        "family": "Yu Gothic UI",
         "color": "#ffffff",
-        "size_px": 12.0,
+        "size_px": 14.0,
         "weight": 400,
         "style": "normal",
         "defined_size": {
-          "pt": 9.0
+          "pt": 10.5
         }
       },
       "rules": [
@@ -2914,13 +2914,13 @@
       "fill": "#202020"
     },
     "label": {
-      "family": "Segoe UI",
+      "family": "Yu Gothic UI",
       "color": "#ffffff",
-      "size_px": 10.666667,
+      "size_px": 14.0,
       "weight": 400,
       "style": "normal",
       "defined_size": {
-        "pt": 8.0
+        "pt": 10.5
       }
     },
     "separator": {},
@@ -3064,13 +3064,13 @@
     },
     "label": {
       "base": {
-        "family": "Segoe UI",
+        "family": "Yu Gothic UI",
         "color": "#ffffff",
-        "size_px": 12.0,
+        "size_px": 14.0,
         "weight": 400,
         "style": "normal",
         "defined_size": {
-          "pt": 9.0
+          "pt": 10.5
         }
       },
       "rules": [
@@ -3218,13 +3218,13 @@
     },
     "label": {
       "base": {
-        "family": "Segoe UI",
+        "family": "Yu Gothic UI",
         "color": "#ffffff",
-        "size_px": 12.0,
+        "size_px": 14.0,
         "weight": 400,
         "style": "normal",
         "defined_size": {
-          "pt": 9.0
+          "pt": 10.5
         }
       },
       "rules": [
@@ -3321,13 +3321,13 @@
     },
     "header_label": {
       "base": {
-        "family": "Segoe UI",
+        "family": "Yu Gothic UI",
         "color": "#ffffff",
-        "size_px": 12.0,
+        "size_px": 14.0,
         "weight": 400,
         "style": "normal",
         "defined_size": {
-          "pt": 9.0
+          "pt": 10.5
         }
       },
       "rules": [
@@ -3401,13 +3401,13 @@
     },
     "arrow": {},
     "text": {
-      "family": "Segoe UI",
+      "family": "Yu Gothic UI",
       "color": "#ffffff",
-      "size_px": 12.0,
+      "size_px": 14.0,
       "weight": 400,
       "style": "normal",
       "defined_size": {
-        "pt": 9.0
+        "pt": 10.5
       }
     }
   },
@@ -3459,7 +3459,7 @@
       ]
     },
     "title": {
-      "family": "Segoe UI",
+      "family": "Yu Gothic UI",
       "color": "#ffffff",
       "size_px": 20.0,
       "weight": 600,
@@ -3469,13 +3469,13 @@
       }
     },
     "body": {
-      "family": "Segoe UI",
+      "family": "Yu Gothic UI",
       "color": "#ffffff",
-      "size_px": 12.0,
+      "size_px": 14.0,
       "weight": 400,
       "style": "normal",
       "defined_size": {
-        "pt": 9.0
+        "pt": 10.5
       }
     },
     "icon": {
@@ -3506,13 +3506,13 @@
       ]
     },
     "text": {
-      "family": "Segoe UI",
+      "family": "Yu Gothic UI",
       "color": "#ffffff",
-      "size_px": 10.666667,
+      "size_px": 12.0,
       "weight": 400,
       "style": "normal",
       "defined_size": {
-        "pt": 8.0
+        "pt": 9.0
       }
     }
   },
@@ -3597,9 +3597,9 @@
         ]
       ],
       "base": {
-        "family": "Segoe UI",
+        "family": "Yu Gothic UI",
         "color": "#99ebff",
-        "size_px": 12.0,
+        "size_px": 14.0,
         "weight": 400,
         "style": "normal",
         "decoration": {
@@ -3608,7 +3608,7 @@
           "thickness": null
         },
         "defined_size": {
-          "pt": 9.0
+          "pt": 10.5
         }
       },
       "rules": [

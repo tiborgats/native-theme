@@ -286,7 +286,7 @@
     "width": null,
     "blink_on_ms": 1200,
     "blink_off_ms": 1200,
-    "blink_timeout_ms": null,
+    "blink_timeout_ms": 4800,
     "shape": null,
     "shown_in_read_only": null,
     "direction_mark": null

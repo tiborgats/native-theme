@@ -52,6 +52,11 @@ pub enum Error {
         /// Why watching is unavailable.
         reason: String,
     },
+    /// The system refused to give a window's title bar a scheme.
+    TitleBar {
+        /// The system's reason.
+        reason: String,
+    },
     /// No bundled preset has this name.
     UnknownPreset {
         /// The requested name.
@@ -88,7 +93,7 @@ impl Error {
     /// The coarse category of this error:
     ///
     /// - [`ErrorKind::Platform`] — `FeatureDisabled`, `PlatformUnsupported`,
-    ///   `ReaderFailed`, `WatchUnavailable`
+    ///   `ReaderFailed`, `WatchUnavailable`, `TitleBar`
     /// - [`ErrorKind::Parse`] — `UnknownPreset`, `UnknownPalette`,
     ///   `InvalidColor`, `Toml` (feature `toml`)
     /// - [`ErrorKind::Validation`] — `InvalidTheme`
@@ -99,7 +104,8 @@ impl Error {
             Error::FeatureDisabled { .. }
             | Error::PlatformUnsupported { .. }
             | Error::ReaderFailed { .. }
-            | Error::WatchUnavailable { .. } => ErrorKind::Platform,
+            | Error::WatchUnavailable { .. }
+            | Error::TitleBar { .. } => ErrorKind::Platform,
             Error::UnknownPreset { .. }
             | Error::UnknownPalette { .. }
             | Error::InvalidColor { .. } => ErrorKind::Parse,
@@ -126,6 +132,9 @@ impl fmt::Display for Error {
             }
             Error::WatchUnavailable { reason } => {
                 write!(f, "theme watching unavailable: {reason}")
+            }
+            Error::TitleBar { reason } => {
+                write!(f, "the title bar's scheme was not set: {reason}")
             }
             Error::UnknownPreset { name } => write!(f, "unknown preset \"{name}\""),
             Error::UnknownPalette { name } => write!(f, "unknown palette \"{name}\""),
