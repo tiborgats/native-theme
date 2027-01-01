@@ -1818,6 +1818,7 @@ pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
             "dialog.entrance_fade_transition",
             r.dialog.entrance_fade_transition,
         ),
+        ("dialog.scrim_transition", r.dialog.scrim_transition),
         ("dialog.exit_transition", r.dialog.exit_transition),
         ("focus_ring.transition", r.focus_ring.transition),
         ("focus_ring.exit_transition", r.focus_ring.exit_transition),

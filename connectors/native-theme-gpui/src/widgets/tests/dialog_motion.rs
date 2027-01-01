@@ -106,6 +106,64 @@ fn a_dialog_grows_from_its_stated_scale(cx: &mut TestAppContext) {
     assert_eq!(asked, 0, "nothing moves any more");
 }
 
+/// The alpha of the scrim, the topmost fill as large as the window, as a part
+/// of `colors.scrim`'s own.
+fn dimmed(cx: &mut VisualTestContext) -> Option<f32> {
+    let (whole, view) = cx.update(|window, cx| {
+        use gpui_component::ActiveTheme as _;
+        (cx.theme().overlay.a, window.viewport_size())
+    });
+    super::overlay::fills(cx)
+        .into_iter()
+        .rfind(|(b, _)| {
+            (b.size.width - view.width).abs() < px(1.)
+                && (b.size.height - view.height).abs() < px(1.)
+        })
+        .map(|(_, fill)| fill.a / whole)
+}
+
+/// MAC-60.37: the scrim comes along `dialog.scrim_transition`, a quarter of
+/// it over when the dialog's own shorter fade is half over and half over when
+/// the dialog is whole; it goes with the dialog's exit. Without the datum it
+/// stands at the dialog's opacity.
+#[gpui::test]
+fn a_dialogs_scrim_comes_by_its_own_time(cx: &mut TestAppContext) {
+    let patch = || {
+        DialogPatch::new()
+            .entrance(DialogEntranceStyle::Fade)
+            .entrance_transition(over(100, Timing::Linear))
+            .exit_transition(over(100, Timing::Linear))
+    };
+    for (own, [half, whole]) in [(Some(200), [0.25, 0.5]), (None, [0.5, 1.0])] {
+        let mut r = theme(patch());
+        r.dialog.entrance_fade_transition = None;
+        r.dialog.scrim_transition = own.map(|ms| over(ms, Timing::Linear));
+        let (mut cx, _) = themed(cx, &r);
+        let cx = &mut cx;
+        open(cx, |dialog| sample(dialog, 40.));
+        let stands = |cx: &mut VisualTestContext, what: &str, want: f32| {
+            let share = dimmed(cx);
+            assert!(
+                share.is_some_and(|share| (share - want).abs() < 0.02),
+                "{own:?}, {what}: {share:?}, not {want}"
+            );
+        };
+        later(cx, 50);
+        stands(cx, "50 ms in", half);
+        later(cx, 50);
+        stands(cx, "100 ms in", whole);
+        settle(cx);
+        cx.update(close_dialog);
+        cx.run_until_parked();
+        redraw(cx);
+        later(cx, 50);
+        stands(cx, "50 ms out", 0.5);
+        later(cx, 50);
+        later(cx, 1);
+        assert!(cx.debug_bounds("native-dialog-0").is_none(), "gone");
+    }
+}
+
 /// The size comes along the entrance and the opacity along its own shorter
 /// transition: half grown, the dialog is whole. Closed there, each goes back
 /// from where it stands, the growth in the half of the exit's time it came

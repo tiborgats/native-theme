@@ -489,6 +489,9 @@ pub struct DialogLook {
     /// `dialog.entrance_fade_transition`, by which the opacity comes; the
     /// outer `None` where unstated, for the entrance's own.
     fade: Option<Option<Motion>>,
+    /// `dialog.scrim_transition`, by which the scrim comes; the outer `None`
+    /// where unstated, for the panel's opacity's.
+    scrim: Option<Option<Motion>>,
     /// `dialog.exit_transition`; `None`, at once.
     leave: Option<Motion>,
     title: LabelFont,
@@ -633,6 +636,7 @@ impl DialogLook {
             .entrance_fade_transition
             .filter(|_| way != Way::Still)
             .map(|t| Motion::drawn(Some(t)));
+        let scrim = d.scrim_transition.map(|t| Motion::drawn(Some(t)));
         let leave = Motion::drawn(d.exit_transition);
         let centred = match d.placement {
             None => false,
@@ -724,6 +728,7 @@ impl DialogLook {
             way,
             enter,
             fade,
+            scrim,
             leave,
             title: LabelFont::of(&d.title, lines, "dialog.title")?,
             title_colour: crate::text_color_of(&d.title),
@@ -1597,17 +1602,23 @@ impl DialogLayer {
         };
         let key = gpui::ElementId::from(("native-dialog", id));
         // How far it has come on its way, and how much of it is drawn: that
-        // comes by a motion of its own where one is stated, and both go by
-        // the same. Turned round on their ways in, they end apart. Each is
-        // kept whatever the theme states, which may change while it is open.
+        // comes by a motion of its own where one is stated, the scrim as the
+        // panel's opacity or by its own, and all go by the same. Turned round
+        // on their ways in, they end apart. Each is kept whatever the theme
+        // states, which may change while it is open.
         let transition = look.transition(open.leaving);
         let fade = match look.fade {
             Some(fade) if !open.leaving => Motion::policy(fade),
             _ => transition.clone(),
         };
+        let dim = match look.scrim {
+            Some(scrim) if !open.leaving => Motion::policy(scrim),
+            _ => fade.clone(),
+        };
         let share = Fade::kept(key.clone(), open.leaving, transition, window, cx);
         let drawn = Fade::kept((key.clone(), "fade"), open.leaving, fade, window, cx);
-        if share.or(drawn).is_none() {
+        let dimmed = Fade::kept((key.clone(), "scrim"), open.leaving, dim, window, cx);
+        if share.or(drawn).or(dimmed).is_none() {
             let before = self.host.update(cx, |host, _| host.remove(id));
             give_back(&self.host, before, window, cx);
             return None;
@@ -1615,6 +1626,7 @@ impl DialogLayer {
         let share = share.unwrap_or_default();
         let come = share.clamp(0.0, 1.0);
         let opacity = drawn.unwrap_or_default().clamp(0.0, 1.0);
+        let dimmed = dimmed.unwrap_or_default().clamp(0.0, 1.0);
         if !open.entered.replace(true) {
             // Its Tab stops are known once this frame is drawn.
             let (focus, again) = (open.focus.clone(), open.again);
@@ -1762,7 +1774,7 @@ impl DialogLayer {
             .id("native-dialog-scrim")
             .size_full()
             .occlude()
-            .bg(cx.theme().overlay.opacity(opacity))
+            .bg(cx.theme().overlay.opacity(dimmed))
             .when(closable && topmost, |scrim| {
                 // Kirigami's dialog closes on the release outside (K189), of
                 // the right and the middle button as of the left (K942),
