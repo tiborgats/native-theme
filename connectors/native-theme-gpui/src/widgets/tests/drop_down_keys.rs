@@ -801,6 +801,50 @@ fn windowss_editable_tells_typing_from_taking_out(cx: &mut TestAppContext) {
     assert_eq!(now(cx, &edited.opened), (None, Some(1)), "the row moved to");
 }
 
+/// E123 completes what is typed alone: undo takes back the completion, then
+/// what was typed, redo and a paste put in what they hold and no more, and a
+/// letter typed after them is completed again. Completed as typing is, "n"
+/// would become Nord at every undo, and Adwaita never come back.
+#[gpui::test]
+fn windowss_editable_completes_no_undo_and_no_paste(cx: &mut TestAppContext) {
+    let (cx, edited) = windowss_editable(cx);
+    let input = edited.input();
+    let select_all = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            input.update(cx, |input, cx| {
+                let end = input.value().len();
+                input.set_selected_range(0..end, cx);
+            });
+        });
+    };
+    let redo = if cfg!(target_os = "macos") {
+        "cmd-shift-z"
+    } else {
+        "ctrl-y"
+    };
+    select_all(cx);
+    cx.simulate_input("n");
+    settle(cx);
+    assert_eq!(text(cx, &edited).0, "Nord", "typed");
+    for (key, shown) in [
+        ("secondary-z", "n"),
+        ("secondary-z", "Adwaita"),
+        (redo, "n"),
+        (redo, "Nord"),
+    ] {
+        press(cx, key);
+        assert_eq!(text(cx, &edited).0, shown, "{key}");
+    }
+    select_all(cx);
+    cx.write_to_clipboard(gpui::ClipboardItem::new_string("No".to_string()));
+    press(cx, "secondary-v");
+    assert_eq!(text(cx, &edited).0, "No", "pasted");
+    cx.simulate_input("r");
+    settle(cx);
+    assert_eq!(text(cx, &edited).0, "Nord", "typed after it");
+    assert!(edited.opened.log.borrow().is_empty(), "nothing taken yet");
+}
+
 /// E60: the arrow opens the editable one's list at the release.
 #[gpui::test]
 fn windowss_editable_arrow_opens_at_the_release(cx: &mut TestAppContext) {

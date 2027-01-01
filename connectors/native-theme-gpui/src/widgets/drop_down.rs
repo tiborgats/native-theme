@@ -18,7 +18,7 @@ use gpui::{
 use gpui_base::{Align, DeferredPopover, GlobalState, Placement, Positioner};
 use gpui_component::input::{
     Enter, Escape, Input, InputEditsEvent, InputEvent, InputState, MoveDown, MovePageDown,
-    MovePageUp, MoveUp,
+    MovePageUp, MoveUp, Paste, Redo, Undo,
 };
 use gpui_component::list::{List, ListDelegate, ListState};
 use gpui_component::searchable_list::{
@@ -365,6 +365,9 @@ pub struct DropDownState<D: SearchableListDelegate> {
     searched: SharedString,
     stands_for: Option<IndexPath>,
     taken: SharedString,
+    /// Whether the edits told now are an undo's, a redo's or a paste's
+    /// ([`Self::edits_untyped`]).
+    untyped: bool,
     /// The focus on a row of GNOME's searched list, which its search field
     /// has given up ([`Self::gtk_key`]).
     rows_focus: FocusHandle,
@@ -475,6 +478,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             searched: SharedString::default(),
             stands_for: None,
             taken: SharedString::default(),
+            untyped: false,
             rows_focus: cx.focus_handle(),
             searchable: false,
             before: None,
@@ -1268,12 +1272,28 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         true
     }
 
+    /// An undo, a redo or a paste begins in WinUI 3's editable combo box,
+    /// whose edits are no typing ([`Self::on_typed`]).
+    fn edits_untyped(&mut self, cx: &mut Context<Self>) {
+        self.untyped = true;
+        let state = cx.weak_entity();
+        // gpui runs what was deferred and tells events in the order they came:
+        // the action's edits after the first of these, before the second.
+        cx.defer(move |cx| {
+            cx.defer(move |cx| {
+                // The state is gone where its drop-down was dropped meanwhile.
+                let _ = state.update(cx, |state, _| state.untyped = false);
+            });
+        });
+    }
+
     /// An edit of WinUI 3's editable combo box's text (windows.md E58, E106,
-    /// E123). Text put in, wherever it was, completes the whole to the first
-    /// enabled row that begins so, that row's own letters, all after the
-    /// caret selected. After text taken out only a row of just that title is
-    /// looked for, and nothing completed. An open list's current row is the
-    /// one found, or none.
+    /// E123). Text typed, an input method's too, wherever it was, completes
+    /// the whole to the first enabled row that begins so, that row's own
+    /// letters, all after the caret selected. After text taken out, an undo, a
+    /// redo or a paste only a row of just that title is looked for, and
+    /// nothing completed. An open list's current row is the one found, or
+    /// none.
     fn on_typed(
         &mut self,
         input: &Entity<InputState>,
@@ -1284,10 +1304,11 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         if !winui(cx) {
             return;
         }
-        let put_in = event
-            .edits()
-            .last()
-            .is_some_and(|(edit, _)| edit.new_end_byte > edit.start_byte);
+        let put_in = !self.untyped
+            && event
+                .edits()
+                .last()
+                .is_some_and(|(edit, _)| edit.new_end_byte > edit.start_byte);
         let (text, caret, composing) = {
             let input = input.read(cx);
             (input.value(), input.cursor(), input.is_composing())
@@ -3040,9 +3061,9 @@ fn wheel_steps<D: SearchableListDelegate>(
 ///   and the arrow does at the release; the wheel over it, while it has the
 ///   focus, chooses as a [`DropDown`]'s (E122); the text keeps the focus, and what is
 ///   typed in it is completed to the first row that begins so, what follows
-///   the caret selected, and what is taken out of it is not (E123); on the
-///   open list Up, Down and the page keys write the row they move to into the
-///   text; Enter, F4 and the focus leaving take the text, choosing the row of
+///   the caret selected, and a text with something taken out, pasted, undone
+///   or redone is not (E123); on the open list Up, Down and the page keys
+///   write the row they move to into the text; Enter, F4 and the focus leaving take the text, choosing the row of
 ///   that title, and Escape brings back the text taken last, which an empty
 ///   text does too (E121).
 #[derive(IntoElement)]
@@ -3375,7 +3396,11 @@ fn win_editing<D: SearchableListDelegate>(
     let (up, down) = (moves("up"), moves("down"));
     let (page_up, page_down) = (moves("pageup"), moves("pagedown"));
     let (back, keys) = (state.clone(), state.clone());
+    let (undone, redone, pasted) = (state.clone(), state.clone(), state.clone());
     field
+        .capture_action(move |_: &Undo, _, cx| undone.update(cx, |s, cx| s.edits_untyped(cx)))
+        .capture_action(move |_: &Redo, _, cx| redone.update(cx, |s, cx| s.edits_untyped(cx)))
+        .capture_action(move |_: &Paste, _, cx| pasted.update(cx, |s, cx| s.edits_untyped(cx)))
         .capture_action(move |_: &MoveUp, window, cx| up(window, cx))
         .capture_action(move |_: &MoveDown, window, cx| down(window, cx))
         .when(open, |field| {
