@@ -4,7 +4,7 @@
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{Direction, Preset, Theme as NtTheme};
 
-use super::{TestResult, atlas_of, installed_atlas, on_x11, pass};
+use super::{TestResult, atlas_of, installed_atlas, on_x11, pass, patched_theme};
 use crate::menu::ContextMenu;
 
 /// The window's room in points.

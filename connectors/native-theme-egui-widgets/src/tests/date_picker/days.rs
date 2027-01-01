@@ -174,8 +174,8 @@ fn a_days_line_lies_where_the_theme_states_it() -> TestResult {
         .map(|x| picture.at(egui::Color32::WHITE, egui::pos2(x, y)))
         // a pixel at an edge can be a step or two off
         .filter_map(|color| match [color.r(), color.g(), color.b()] {
-            [200.., ..=55, ..=55] => Some("fill"),
-            [..=55, 200.., ..=55] => Some("line"),
+            [200..=255, ..=55, ..=55] => Some("fill"),
+            [..=55, 200..=255, ..=55] => Some("line"),
             _ => None,
         })
         .take(4)

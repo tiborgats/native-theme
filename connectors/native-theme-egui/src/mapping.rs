@@ -1863,7 +1863,9 @@ pub fn text_area_margin(r: &ResolvedTheme) -> Mapped<egui::Margin> {
 /// 0.37.0): egui's own frame for a mutable text,
 /// `StyleProvider<TextEditStyle>`'s (`egui-0.37.0/src/theme/default_style.rs`),
 /// but for its inner margin, [`input_margin`] where egui's is the scope's
-/// `button_padding`, and its focus stroke. egui outlines a field in the
+/// `button_padding` (its top and bottom raised together as the scope raises
+/// its own, where the text would lie above the middle of the least height),
+/// and its focus stroke. egui outlines a field in the
 /// `Active` state of the previous pass's response — pressed, focused or
 /// clicked (`egui-0.37.0/src/widget_style/mod.rs`, `Response::widget_state`)
 /// — in `visuals.selection.stroke`, the selected text's colour, which the
@@ -1954,7 +1956,10 @@ pub fn input_frame(ui: &egui::Ui, id: egui::Id, r: &ResolvedTheme) -> Mapped<egu
         ui,
         id,
         &crate::accessors::FieldFrameSource {
-            margin: input_margin(r)?,
+            margin: crate::accessors::in_field_height(
+                input_margin(r)?,
+                ui.spacing().button_padding.y,
+            ),
             focus,
             own: None,
             strokeless,

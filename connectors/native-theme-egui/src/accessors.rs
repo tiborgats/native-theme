@@ -161,6 +161,22 @@ pub(crate) fn input_margin_from(button: &Padded, input: &Padded) -> egui::Margin
     to_margin(input_cell_margin(button, input), input.framed())
 }
 
+/// `margin` with its top and bottom each raised by the same whole points, so that the two are
+/// together twice `cell`, the «input» cell's `button_padding.y`, where they are less: the cell
+/// raises it where the theme's padding leaves the text above the middle of the least height
+/// (`style::roles`, `field_height`), which a frame handed to the field would not follow.
+pub(crate) fn in_field_height(margin: egui::Margin, cell: f32) -> egui::Margin {
+    let lacks = 2.0 * cell - (margin.topf() + margin.bottomf());
+    let raise = (lacks / 2.0).floor().max(0.0);
+    let raised = [
+        Some(margin.topf() + raise),
+        None,
+        Some(margin.bottomf() + raise),
+        None,
+    ];
+    to_margin(margin, raised)
+}
+
 /// [`crate::text_area_margin`] from [`crate::input_margin`] and the multi-line
 /// field's padding, with its line side by side where it lies on some sides only.
 pub(crate) fn text_area_margin_from(input: egui::Margin, text_area: &Padded) -> egui::Margin {

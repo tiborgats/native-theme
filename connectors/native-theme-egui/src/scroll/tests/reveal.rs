@@ -94,7 +94,7 @@ fn a_move_in_the_view_shows_the_bar_too() {
 #[test]
 fn a_move_beside_the_view_shows_nothing() {
     let ctx = overlaid("reveal = \"scroll_or_pointer\"\n").ctx;
-    let mut frame = |ms: f64, events: Vec<Event>| {
+    let frame = |ms: f64, events: Vec<Event>| {
         let input = egui::RawInput {
             time: Some(2.0 + ms / 1000.0),
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 400.0))),
@@ -129,7 +129,7 @@ fn a_move_beside_the_view_shows_nothing() {
         (view, handle.expect("a bar over the content") > 0)
     };
     // the pointer's move, and the bar 400 ms later, past its fade
-    let mut after = |ms: f64, at: Pos2| {
+    let after = |ms: f64, at: Pos2| {
         frame(ms - 400.0, to(at));
         for before in [300.0, 200.0, 100.0] {
             frame(ms - before, vec![]);

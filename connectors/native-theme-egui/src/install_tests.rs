@@ -5707,7 +5707,10 @@ fn field_insets(
 /// width (0 where it states no stroke), a side the theme states is w + that side's padding with
 /// `input_frame`; drawn plain, an axis with both sides stated is w + their mean, the pair rule
 /// (`convert::button_padding_outside`), so the two ways agree on every preset but windows-11,
-/// whose sides differ. On an unstated side the two ways
+/// whose sides differ. Where that padding leaves the text above the middle of the least height
+/// (`interact_size.y`), both ways have the half, in whole points, of what the text leaves of it
+/// above and below. Where the field's lines differ from side to side (macos-monterey's dark one),
+/// which the caller paints, `input_frame` adds each side its own. On an unstated side the two ways
 /// agree, and the cell's `button_padding` component is the base style's. The bottom is
 /// asserted through the height: the larger of `interact_size.y` and the top, the text's row
 /// and the expected bottom. Every expected value passes through egui's own rounding
@@ -5757,24 +5760,35 @@ fn e6_a_resting_field_keeps_the_platform_padding_either_way() -> TestResult {
             let unstated = through_egui(egui::Margin::from(base));
             let one = |v: f32| through_egui(egui::Margin::from(v));
             let two = |v: egui::Vec2| through_egui(egui::Margin::from(v));
-            // the accessor way: each stated side its own
-            let accessor_want = [
-                left.map(|v| one(v).left),
-                right.map(|v| one(v).right),
-                top.map(|v| one(v).top),
-                bottom.map(|v| one(v).bottom),
-            ];
-            // the plain way: an axis with both sides stated takes their mean
+            let plain = field_insets(&atlas, t, scheme, false);
+            let framed = field_insets(&atlas, t, scheme, true);
             let x = pair(left, right);
             let y = pair(top, bottom);
+            // half of what the text leaves of the least height, and by how much it is more than
+            // the padding
+            let room = ((cell.spacing.interact_size.y - plain.row) / 2.0).floor();
+            let raise = y.map(|v| (room - v).floor().max(0.0)).unwrap_or_default();
+            // the accessor way: each stated side its own, with its own line where the lines
+            // differ from side to side
+            let own = if w.is_none() {
+                crate::edge_strokes_of(&field).map(|line| line.unwrap_or_default().width)
+            } else {
+                [0.0; 4]
+            };
+            let accessor_want = [
+                left.map(|v| one(v + own[3]).left),
+                right.map(|v| one(v + own[1]).right),
+                top.map(|v| one(v + own[0] + raise).top),
+                bottom.map(|v| one(v + own[2] + raise).bottom),
+            ];
+            // the plain way: an axis with both sides stated takes their mean
+            let y = y.map(|v| v.max(room));
             let plain_want = [
                 x.map(|v| two(egui::vec2(v, 0.0)).left),
                 x.map(|v| two(egui::vec2(v, 0.0)).right),
                 y.map(|v| two(egui::vec2(0.0, v)).top),
                 y.map(|v| two(egui::vec2(0.0, v)).bottom),
             ];
-            let plain = field_insets(&atlas, t, scheme, false);
-            let framed = field_insets(&atlas, t, scheme, true);
             let tag = format!("{preset:?} {scheme:?}");
             if left.is_some() != right.is_some() || top.is_some() != bottom.is_some() {
                 faults.push(format!(
@@ -5856,7 +5870,10 @@ fn e6_a_resting_field_keeps_the_platform_padding_either_way() -> TestResult {
 /// (`Margin::from(f32)`, `epaint-0.37.0/src/margin.rs`): the half-point stroke width of
 /// macos-monterey's and macos-tahoe's input field beside their stated sides leaves the
 /// component on a half point, and windows-11's top and bottom, 6 / 7 with the stroke, leave
-/// their mean there.
+/// their mean there. Two cells differ from the accessor: where the theme's lines differ from side
+/// to side (macos-monterey's dark field) the accessor has each side's own and the cell none; and
+/// the cell's vertical padding is the larger where the theme's is less than half of what the text
+/// leaves of the least height, by which [`crate::input_frame`] raises the accessor's.
 #[test]
 fn the_field_accessors_take_the_input_cell_s_padding_where_none_is_stated() -> TestResult {
     use native_theme::WidgetState;
@@ -5868,15 +5885,27 @@ fn the_field_accessors_take_the_input_cell_s_padding_where_none_is_stated() -> T
                 faults.push(format!("{preset:?} {scheme:?}: no 0.8.0 theme"));
                 continue;
             };
-            let cell = egui::Margin::from(
-                atlas
-                    .scheme(scheme)
-                    .cell(Role::Input, RoleVariant::Normal)
-                    .spacing
-                    .button_padding,
-            );
+            let padding = atlas
+                .scheme(scheme)
+                .cell(Role::Input, RoleVariant::Normal)
+                .spacing
+                .button_padding;
+            let cell = egui::Margin::from(padding);
+            let field = t.input.field(WidgetState::NONE);
             let input = crate::input_margin(t)?;
+            let framed = crate::accessors::in_field_height(input, padding.y);
             let area = crate::text_area_margin(t)?;
+            // the mean of the two lines of an axis that the cell leaves out
+            let lines = |a: usize, b: usize| match crate::stroke_width_of(&field) {
+                Some(_) => 0.0,
+                None => {
+                    let sides = crate::edge_strokes_of(&field);
+                    f32::midpoint(
+                        sides[a].unwrap_or_default().width,
+                        sides[b].unwrap_or_default().width,
+                    )
+                }
+            };
             let stated = |v: Option<f32>| v.is_some_and(f32::is_finite);
             let [ip_top, ip_right, ip_bottom, ip_left] =
                 crate::padding_of(&t.input.field(WidgetState::NONE));
@@ -5923,15 +5952,15 @@ fn the_field_accessors_take_the_input_cell_s_padding_where_none_is_stated() -> T
                     ip_right,
                     input.leftf(),
                     input.rightf(),
-                    cell.left,
+                    egui::Margin::from(padding.x + lines(3, 1)).left,
                 ),
                 (
                     "y",
                     ip_top,
                     ip_bottom,
-                    input.topf(),
-                    input.bottomf(),
-                    cell.top,
+                    framed.topf(),
+                    framed.bottomf(),
+                    egui::Margin::from(padding.y + lines(0, 2)).top,
                 ),
             ];
             for (axis, a, b, got_a, got_b, want) in pairs {
