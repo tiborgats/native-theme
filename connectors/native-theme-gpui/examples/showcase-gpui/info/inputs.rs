@@ -1642,29 +1642,34 @@ fn native_indicator(
             .any(|query| indicator(query).from_state.contains(bit))
     };
     // A disabled fill a rule states replaces the box's;
-    // with none the fill is gpui-component's own disabled one, a checked
-    // box's and a radio's the enabled fill at half alpha, an unchecked box's
-    // the enabled fill (CheckboxLook::of).
+    // with none the fill is the enabled one dimmed once, at half strength as
+    // gpui-component's own or by the theme's opacity (CheckboxLook::of).
     let stated_disabled = disabled && ruled(PartStated::FILL);
-    let dimmed = disabled && !stated_disabled && (checked || radio);
+    let dimmed = disabled && !stated_disabled;
     let info = info.color(match (radio, stated_disabled, checked) {
         (false, false, true) if dimmed => claim(
-            "fill, disabled, none stated: the enabled fill at half alpha, gpui-component's own",
+            "fill, disabled, none stated: the enabled fill, dimmed once",
             "checkbox.indicator(CHECKED).fill",
             look.fill,
             "native-theme-gpui/widgets/checkbox.rs:228",
         ),
         (true, false, true) if dimmed => claim(
-            "fill, disabled, none stated: the enabled fill at half alpha, gpui-component's own",
+            "fill, disabled, none stated: the enabled fill, dimmed once",
             "radio.indicator(CHECKED).fill",
             look.fill,
             "native-theme-gpui/widgets/checkbox.rs:229",
         ),
         (true, false, false) if dimmed => claim(
-            "fill, disabled, none stated: the enabled fill at half alpha, gpui-component's own",
+            "fill, disabled, none stated: the enabled fill, dimmed once",
             "radio.indicator(NONE).fill",
             look.fill,
             "native-theme-gpui/widgets/checkbox.rs:222",
+        ),
+        (false, false, false) if dimmed => claim(
+            "fill, disabled, none stated: the enabled fill, dimmed once",
+            "checkbox.indicator(NONE).fill",
+            look.fill,
+            "native-theme-gpui/widgets/checkbox.rs:221",
         ),
         (false, true, false) => claim(
             "fill",
@@ -1726,25 +1731,25 @@ fn native_indicator(
             "hover, checkbox.indicator(HOVER|CHECKED).fill in place of the fill",
             "checkbox.indicator(HOVER|CHECKED).fill",
             look.hover_fill,
-            "native-theme-gpui/widgets/checkbox.rs:966",
+            "native-theme-gpui/widgets/checkbox.rs:946",
         ),
         (true, true) if checked => stated_claim(
             "hover, radio.indicator(HOVER|CHECKED).fill in place of the fill",
             "radio.indicator(HOVER|CHECKED).fill",
             look.hover_fill,
-            "native-theme-gpui/widgets/checkbox.rs:968",
+            "native-theme-gpui/widgets/checkbox.rs:948",
         ),
         (false, true) => stated_claim(
             "hover, checkbox.indicator(HOVER).fill over the fill",
             "checkbox.indicator(HOVER).fill",
             look.hover_fill,
-            "native-theme-gpui/widgets/checkbox.rs:965",
+            "native-theme-gpui/widgets/checkbox.rs:945",
         ),
         (true, true) => stated_claim(
             "hover, radio.indicator(HOVER).fill over the fill",
             "radio.indicator(HOVER).fill",
             look.hover_fill,
-            "native-theme-gpui/widgets/checkbox.rs:967",
+            "native-theme-gpui/widgets/checkbox.rs:947",
         ),
         (false, false) => stated_claim(
             "hover, none stated: the fill at rest",
@@ -1791,8 +1796,8 @@ fn native_indicator(
         ),
     });
     // Disabled, the stroke a rule states for `DISABLED`; with none
-    // gpui-component's own disabled border, the enabled one at half alpha
-    // (CheckboxLook::of).
+    // the enabled one dimmed once, and none round a checked box in the box's
+    // own colour where that is gpui-component's dimming (CheckboxLook::of).
     let stroked_disabled = disabled && ruled(PartStated::STROKE);
     let info = info.colors(match (radio, checked, disabled, stroked_disabled) {
         (false, false, _, true) => edge_claim(
@@ -1800,52 +1805,52 @@ fn native_indicator(
             "checkbox.indicator(DISABLED).stroke.color",
             Some(look.border),
             width,
-            "native-theme-gpui/widgets/checkbox.rs:328",
+            "native-theme-gpui/widgets/checkbox.rs:320",
         ),
         (false, true, _, true) => edge_claim(
             "border",
             "checkbox.indicator(DISABLED|CHECKED).stroke.color",
             Some(look.border),
             width,
-            "native-theme-gpui/widgets/checkbox.rs:330",
+            "native-theme-gpui/widgets/checkbox.rs:322",
         ),
         (true, false, _, true) => edge_claim(
             "border",
             "radio.indicator(DISABLED).stroke.color",
             Some(look.border),
             width,
-            "native-theme-gpui/widgets/checkbox.rs:332",
+            "native-theme-gpui/widgets/checkbox.rs:324",
         ),
         (true, true, _, true) => edge_claim(
             "border",
             "radio.indicator(DISABLED|CHECKED).stroke.color",
             Some(look.border),
             width,
-            "native-theme-gpui/widgets/checkbox.rs:333",
+            "native-theme-gpui/widgets/checkbox.rs:325",
         ),
         (false, true, true, false) => edge_claim(
-            "border, disabled, none stated: the enabled border at half alpha, gpui-component's own",
+            "border, disabled, none stated: the enabled border, dimmed once",
             "checkbox.indicator(CHECKED).stroke.color",
             Some(look.border),
             width,
             "native-theme-gpui/widgets/checkbox.rs:243",
         ),
         (true, true, true, false) => edge_claim(
-            "border, disabled, none stated: the enabled border at half alpha, gpui-component's own",
+            "border, disabled, none stated: the enabled border, dimmed once",
             "radio.indicator(CHECKED).stroke.color",
             Some(look.border),
             width,
             "native-theme-gpui/widgets/checkbox.rs:244",
         ),
         (false, false, true, false) => edge_claim(
-            "border, disabled, none stated: the enabled border at half alpha, gpui-component's own",
+            "border, disabled, none stated: the enabled border, dimmed once",
             "checkbox.indicator(NONE).stroke.color",
             Some(look.border),
             width,
             "native-theme-gpui/widgets/checkbox.rs:250",
         ),
         (true, false, true, false) => edge_claim(
-            "border, disabled, none stated: the enabled border at half alpha, gpui-component's own",
+            "border, disabled, none stated: the enabled border, dimmed once",
             "radio.indicator(NONE).stroke.color",
             Some(look.border),
             width,
@@ -1881,8 +1886,7 @@ fn native_indicator(
         ),
     });
     // Disabled, the mark a rule states for `DISABLED`; with none,
-    // gpui-component's own disabled mark, the enabled one at half alpha
-    // (CheckboxLook::of).
+    // the enabled one dimmed once (CheckboxLook::of).
     let mark_ruled = disabled
         && two_queries(
             WidgetState::DISABLED,
@@ -1904,22 +1908,22 @@ fn native_indicator(
             "mark",
             "checkbox.checkmark(DISABLED|CHECKED).color",
             checked.then_some(look.mark),
-            "native-theme-gpui/widgets/checkbox.rs:908",
+            "native-theme-gpui/widgets/checkbox.rs:893",
         ),
         (true, true, true) => stated_claim(
             "mark",
             "radio.dot(DISABLED|CHECKED).fill",
             checked.then_some(look.mark),
-            "native-theme-gpui/widgets/checkbox.rs:311",
+            "native-theme-gpui/widgets/checkbox.rs:304",
         ),
         (false, true, false) => stated_claim(
-            "mark, disabled, none stated: the enabled mark at half alpha, gpui-component's own",
+            "mark, disabled, none stated: the enabled mark, dimmed once",
             "checkbox.checkmark(CHECKED).color",
             checked.then_some(look.mark),
             "native-theme-gpui/widgets/checkbox.rs:203",
         ),
         (true, true, false) => stated_claim(
-            "mark, disabled, none stated: the enabled mark at half alpha, gpui-component's own",
+            "mark, disabled, none stated: the enabled mark, dimmed once",
             "radio.dot(CHECKED).fill",
             checked.then_some(look.mark),
             "native-theme-gpui/widgets/checkbox.rs:198",
@@ -1938,7 +1942,7 @@ fn native_indicator(
         ),
     });
     // Disabled, the label a rule states for `DISABLED`; with none,
-    // gpui-component's own muted_foreground (CheckboxLook::of).
+    // the enabled one dimmed once (CheckboxLook::of).
     let label_ruled = two_queries(WidgetState::DISABLED, off)
         .into_iter()
         .any(|query| {
@@ -1951,35 +1955,41 @@ fn native_indicator(
             .contains(TextStated::COLOR)
         });
     info.color(match (radio, disabled, label_ruled, checked) {
-        (_, true, false, _) => claim(
-            "label, disabled, none stated: gpui-component's own muted_foreground",
-            "colors.window.foreground_muted",
+        (false, true, false, _) => claim(
+            "label, disabled, none stated: the enabled label, dimmed once",
+            "checkbox.label(NONE).color",
             look.label,
-            "native-theme-gpui/widgets/checkbox.rs:945",
+            "native-theme-gpui/widgets/checkbox.rs:258",
+        ),
+        (true, true, false, _) => claim(
+            "label, disabled, none stated: the enabled label, dimmed once",
+            "radio.label(NONE).color",
+            look.label,
+            "native-theme-gpui/widgets/checkbox.rs:258",
         ),
         (false, true, true, false) => claim(
             "label",
             "checkbox.label(DISABLED).color",
             look.label,
-            "native-theme-gpui/widgets/checkbox.rs:271",
+            "native-theme-gpui/widgets/checkbox.rs:267",
         ),
         (false, true, true, true) => claim(
             "label",
             "checkbox.label(DISABLED|CHECKED).color",
             look.label,
-            "native-theme-gpui/widgets/checkbox.rs:272",
+            "native-theme-gpui/widgets/checkbox.rs:268",
         ),
         (true, true, true, false) => claim(
             "label",
             "radio.label(DISABLED).color",
             look.label,
-            "native-theme-gpui/widgets/checkbox.rs:273",
+            "native-theme-gpui/widgets/checkbox.rs:269",
         ),
         (true, true, true, true) => claim(
             "label",
             "radio.label(DISABLED|CHECKED).color",
             look.label,
-            "native-theme-gpui/widgets/checkbox.rs:274",
+            "native-theme-gpui/widgets/checkbox.rs:270",
         ),
         (false, false, _, _) => claim(
             "label",
@@ -2059,7 +2069,7 @@ pub fn native_radio_column(
                 "unselected hover, radio.indicator(HOVER).fill over an unselected fill",
                 "radio.indicator(HOVER).fill",
                 unselected.hover_fill,
-                "native-theme-gpui/widgets/checkbox.rs:967",
+                "native-theme-gpui/widgets/checkbox.rs:947",
             )
         } else {
             stated_claim(
@@ -2151,8 +2161,7 @@ pub fn native_switch(
     // Each claim names the home SwitchLook::of reads in this state and
     // cites the line that spells it (widgets/switch.rs,
     // SwitchLook::of); a state no rule states reads as the switch at
-    // rest. A disabled track no rule states is gpui-component's own, the
-    // enabled track at half alpha.
+    // rest. A disabled track no rule states is the enabled one dimmed once.
     let off = WidgetState::DISABLED
         | if checked {
             WidgetState::CHECKED
@@ -2164,13 +2173,13 @@ pub fn native_switch(
         .any(|query| r.switch.track(query).from_state.contains(PartStated::FILL));
     let info = info.color(match (checked, disabled && !track_ruled, disabled) {
         (false, true, _) => claim(
-            "track, disabled, none stated: the enabled track at half alpha, gpui-component's own",
+            "track, disabled, none stated: the enabled track, dimmed once",
             "switch.track(NONE).fill",
             look.track,
             "native-theme-gpui/widgets/switch.rs:177",
         ),
         (true, true, _) => claim(
-            "track, disabled, none stated: the enabled track at half alpha, gpui-component's own",
+            "track, disabled, none stated: the enabled track, dimmed once",
             "switch.track(CHECKED).fill",
             look.track,
             "native-theme-gpui/widgets/switch.rs:178",
@@ -2340,45 +2349,39 @@ pub fn native_switch(
         ),
     });
     // The label at the switch's own home where the theme states its colour,
-    // else gpui-component's own, the window's text its switch inherits,
-    // disabled muted_foreground (gpui-component/switch.rs, Switch::render),
-    // at the homes the connector fills those tokens from.
+    // else gpui-component's own, the window's text its switch inherits, at
+    // the home the connector fills that token from; disabled where no rule
+    // states it, the enabled one dimmed once.
     let info = info.color(match SwitchLook::label_home(r, checked, disabled) {
         Ok(SwitchLabelHome::Rest) => claim(
             "label",
             "switch.label(NONE).color",
             look.label,
-            "native-theme-gpui/widgets/switch.rs:354",
+            "native-theme-gpui/widgets/switch.rs:351",
         ),
         Ok(SwitchLabelHome::Checked) => claim(
             "label",
             "switch.label(CHECKED).color",
             look.label,
-            "native-theme-gpui/widgets/switch.rs:355",
+            "native-theme-gpui/widgets/switch.rs:352",
         ),
         Ok(SwitchLabelHome::Disabled) => claim(
             "label",
             "switch.label(DISABLED).color",
             look.label,
-            "native-theme-gpui/widgets/switch.rs:356",
+            "native-theme-gpui/widgets/switch.rs:353",
         ),
         Ok(SwitchLabelHome::DisabledChecked) => claim(
             "label",
             "switch.label(DISABLED|CHECKED).color",
             look.label,
-            "native-theme-gpui/widgets/switch.rs:357",
-        ),
-        Ok(SwitchLabelHome::WindowForegroundMuted) => claim(
-            "label",
-            "colors.window.foreground_muted",
-            look.label,
-            "native-theme-gpui/widgets/switch.rs:411",
+            "native-theme-gpui/widgets/switch.rs:354",
         ),
         _ => claim(
             "label",
             "colors.window.foreground",
             look.label,
-            "native-theme-gpui/widgets/switch.rs:405",
+            "native-theme-gpui/widgets/switch.rs:413",
         ),
     });
     let thumb_home = if checked {

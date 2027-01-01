@@ -401,25 +401,20 @@ pub(crate) fn input_height(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// option, where a rule states it for `DISABLED` (module doc of `next`), else
 /// unset, so the fill at rest stands in as on the 0.7.2 path. A disabled
 /// field fades by `input.disabled_opacity`, an opaque fill and the text on it
-/// as one ([`faded_field`]); the text is halved by gpui-base on top of that,
-/// as every disabled field's is (gpui-base `input/base/element.rs`,
-/// `TextElement::prepaint`). Its line is `input.field(DISABLED).stroke.color`,
-/// the one at rest where no rule states it for `DISABLED`, or the `input`
-/// token's `colors.window.border` where gpui cannot draw it: upstream's own
-/// is halved already, and the opacity would fade it again.
+/// as one ([`faded_field`]), its line too ([`disabled_field_line`]); gpui-base
+/// halves the text again (`input/base/element.rs`, `TextElement::prepaint`).
 pub(crate) fn input_fill(r: &ResolvedTheme, disabled: bool) -> Mapped<StyleRefinement> {
     let i = &r.input;
-    let off = i.field(WidgetState::DISABLED);
     let field = geometry::FieldFill {
         rest: fill(&i.field(WidgetState::NONE), "input.field(NONE).fill")?,
-        disabled_fill: state_fill_of(&off, "input.field(DISABLED).fill")?,
-        disabled_line: line_of(&off, "input.field(DISABLED).stroke.color")
-            .map(|(_, line)| line)
-            .or_else(|| r.colors.window.border.map(hsla)),
+        disabled_fill: state_fill_of(
+            &i.field(WidgetState::DISABLED),
+            "input.field(DISABLED).fill",
+        )?,
+        disabled_line: disabled_field_line(r),
         disabled_text: text_color(&i.text(WidgetState::DISABLED), "input.text(DISABLED).color")?,
         disabled_opacity: stated(i.disabled_opacity, "input.disabled_opacity")?,
     };
-
     Ok(geometry::field_fill(&faded_field(r, field), disabled))
 }
 
@@ -468,8 +463,7 @@ pub(crate) fn combobox(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 
 /// [`super::geometry::combo_box_fill`]: `combo_box.disabled_background` as
 /// [`input_fill`] reads the input's, an opaque fill and the text on it
-/// faded as one too; upstream's line stands, in the `input` token, which the
-/// trigger's opacity alone fades.
+/// faded as one too; upstream's line stands, faded by that opacity alone.
 pub(crate) fn combo_box_fill(r: &ResolvedTheme, disabled: bool) -> Mapped<StyleRefinement> {
     let c = &r.combo_box;
     let field = geometry::FieldFill {
@@ -1767,6 +1761,19 @@ fn faded_field(r: &ResolvedTheme, field: geometry::FieldFill) -> geometry::Field
         disabled_text: text,
         ..field
     }
+}
+
+/// A disabled text field's line: `input.field(DISABLED).stroke.color`, the
+/// one at rest where no rule states it for `DISABLED`, or the `input` token's
+/// `colors.window.border` where gpui cannot draw it. Upstream's own is halved
+/// already, and `input.disabled_opacity` would fade it again.
+fn disabled_field_line(r: &ResolvedTheme) -> Option<Hsla> {
+    line_of(
+        &r.input.field(WidgetState::DISABLED),
+        "input.field(DISABLED).stroke.color",
+    )
+    .map(|(_, line)| line)
+    .or_else(|| r.colors.window.border.map(hsla))
 }
 
 #[cfg(test)]

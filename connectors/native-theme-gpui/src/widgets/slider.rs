@@ -13,12 +13,12 @@ use gpui_base::{
 };
 use gpui_component::{ActiveTheme as _, StyledExt as _};
 
-use native_theme::WidgetState;
+use native_theme::{PartStated, WidgetState};
 
 use super::frame::Fading;
 use super::{
-    A11yDisabled, FrameParts, Part, PartBounds, PartFrame, ThemeSource, faded, length, over,
-    part_bounds,
+    A11yDisabled, FrameParts, KIT_DISABLED, Part, PartBounds, PartFrame, ThemeSource, faded,
+    length, over, part_bounds,
 };
 use crate::{Mapped, control_line, fill, state_fill_of, state_stroke_color, stated};
 
@@ -62,8 +62,8 @@ pub struct SliderLook {
     /// The thumb's outline, which the model does not state: gpui-component's
     /// fill colour at half alpha (gpui-component's, slider.rs:268-271).
     pub outline: Hsla,
-    /// The whole control's opacity: `slider.disabled_opacity` when disabled,
-    /// on top of the disabled colours (docs/platform-facts.md §2.1.6), else 1.
+    /// The whole control's opacity: disabled, `slider.disabled_opacity` on
+    /// top of the disabled colours, or gpui-component's own half; else 1.
     pub opacity: f32,
 }
 
@@ -225,7 +225,7 @@ impl SliderLook {
     /// gives the enabled part, the disabled colour's `None`), the hovered
     /// thumb's fill where a rule states it for `HOVER`, the rail's thickness
     /// (its minimum height, an exact thickness being stated as its minimum
-    /// and maximum), the thumb's minimum width and `slider.disabled_opacity`.
+    /// and maximum), the thumb's minimum width and its opacity (`fade_of`).
     ///
     /// # Errors
     ///
@@ -269,7 +269,7 @@ impl SliderLook {
                         rest_thumb.min_size[0],
                         "slider.thumb(NONE).min_size[0]",
                     )?,
-                    disabled_opacity: s.disabled_opacity,
+                    disabled_opacity: fade_of(s),
                 },
                 disabled,
             ),
@@ -1283,5 +1283,22 @@ impl RenderOnce for Slider {
                 root.track_focus(&focus_handle.tab_stop(true))
             })
             .into_any_element()
+    }
+}
+
+/// What fades the disabled slider `s` as a whole: `slider.disabled_opacity`
+/// (docs/platform-facts.md §2.1.6), or where that fades nothing and no rule
+/// states a fill of it for `DISABLED`, gpui-component's own half, its
+/// disabled slider being the enabled one at it ([`KIT_DISABLED`]; 0.8.0 spec
+/// §10, rule 0).
+fn fade_of(s: &native_theme::SliderWidget) -> Option<f32> {
+    let off = WidgetState::DISABLED;
+    let stated = [s.track(off), s.active_track(off), s.thumb(off)]
+        .iter()
+        .any(|part| part.from_state.contains(PartStated::FILL));
+    match s.disabled_opacity {
+        Some(opacity) if opacity < 1.0 || stated => Some(opacity),
+        None if stated => None,
+        _ => Some(KIT_DISABLED),
     }
 }

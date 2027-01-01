@@ -710,17 +710,17 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "basic.checkboxes.disabled.mark",
         &["checkbox.label(DISABLED|CHECKED).color"],
-        "not drawn: a disabled checked box's mark is checkbox.checkmark(DISABLED|CHECKED).color where a rule states it for DISABLED, else the checked mark faded by DISABLED_INDICATOR_ALPHA, never the label's colour (native-theme-gpui widgets/checkbox.rs, checked_disabled_mark)",
+        "not drawn: a disabled checked box's mark is checkbox.checkmark(DISABLED|CHECKED).color where a rule states it for DISABLED, else the checked mark dimmed once, never the label's colour (native-theme-gpui widgets/checkbox.rs, checked_disabled_mark)",
     ),
     (
         "basic.checkboxes.disabled",
         &["checkbox.label(DISABLED|CHECKED).color"],
-        "gpui: the disabled checked box's label, checkbox.label(DISABLED|CHECKED).color where a rule states it for DISABLED by 0.8.0 spec §2's two queries; else gpui-component's own muted_foreground, colors.window.foreground_muted (CheckboxLook::of; native-theme-gpui widgets/checkbox.rs, disabled_label)",
+        "gpui: the disabled checked box's label, checkbox.label(DISABLED|CHECKED).color where a rule states it for DISABLED by 0.8.0 spec §2's two queries; else the enabled label dimmed once (CheckboxLook::of; native-theme-gpui widgets/checkbox.rs, disabled_label)",
     ),
     (
         "",
         &["checkbox.label(DISABLED).color"],
-        "gpui: checkbox.label(DISABLED).color (radio.label(DISABLED)), a disabled control's label where a rule states it for DISABLED; else gpui-component's own muted_foreground, colors.window.foreground_muted (CheckboxLook::of)",
+        "gpui: checkbox.label(DISABLED).color (radio.label(DISABLED)), a disabled control's label where a rule states it for DISABLED; else the enabled label dimmed once (CheckboxLook::of)",
     ),
     (
         "",
@@ -2560,7 +2560,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["switch.label(DISABLED|CHECKED).color"],
-        "gpui: switch.label(DISABLED|CHECKED).color, a disabled switch's label when on (SwitchLabelHome::DisabledChecked), where a rule for DISABLED states the colour, asked with DISABLED alone; else gpui-component's own muted_foreground, colors.window.foreground_muted (SwitchLook::of)",
+        "gpui: switch.label(DISABLED|CHECKED).color, a disabled switch's label when on (SwitchLabelHome::DisabledChecked), where a rule for DISABLED states the colour, asked with DISABLED alone; else the enabled label dimmed once (SwitchLook::of)",
     ),
     (
         "",
@@ -2570,7 +2570,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["switch.track(DISABLED|CHECKED).fill"],
-        "gpui: switch.track(DISABLED|CHECKED).fill, a disabled switch's track when on, where a rule states it for DISABLED; else gpui-component's own, the enabled track at half alpha (SwitchLook::of)",
+        "gpui: switch.track(DISABLED|CHECKED).fill, a disabled switch's track when on, where a rule states it for DISABLED; else the enabled track dimmed once (SwitchLook::of)",
     ),
     (
         "",
