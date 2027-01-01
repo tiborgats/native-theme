@@ -1080,6 +1080,44 @@ fn the_menu_key_opens_the_places_context_menu(base: &mut TestAppContext) {
     );
 }
 
+/// A [`KeyMenuSlot`] whose element is no longer drawn opens nothing and
+/// leaves the focus. Held strongly, the menu would be built and take the
+/// focus, with no element to draw it.
+#[gpui::test]
+fn a_slot_whose_element_is_gone_opens_no_menu(base: &mut TestAppContext) {
+    let slot = KeyMenuSlot::new();
+    let shown = Rc::new(Cell::new(true));
+    let (filled, drawn) = (slot.clone(), shown.clone());
+    let cx = window_with(
+        base,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |_, _| {
+            if drawn.get() {
+                div()
+                    .size(px(50.))
+                    .native_context_menu(|b| b.item(MenuItem::new("Cut")))
+                    .key_menu(&filled)
+                    .into_any_element()
+            } else {
+                div().into_any_element()
+            }
+        }),
+    );
+    let menu = KeyMenu {
+        at: gpui::point(px(10.), px(10.)),
+        item: None,
+        ends_at: false,
+    };
+    shown.set(false);
+    repaint(cx);
+    repaint(cx);
+    cx.run_until_parked();
+    let (opened, focused) =
+        cx.update(|window, cx| (slot.open(menu, window, cx), window.focused(cx).is_some()));
+    assert!(!opened, "the menu of an element gone");
+    assert!(!focused, "the focus went to it");
+}
+
 /// KQ-72.3 (K1220): with no current cell the Menu key opens the menu at
 /// the table's middle; while it is open nothing is current, and after it
 /// closes the first row is current with nothing selected.
