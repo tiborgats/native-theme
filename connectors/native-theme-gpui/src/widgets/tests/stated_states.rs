@@ -1,13 +1,18 @@
 //! Looks the theme states for a state are drawn in it, whatever
 //! `interaction` the theme states: a switch pressed, on and off (D6), a
-//! slider's rail and filled part hovered and pressed (D9).
+//! slider's rail and filled part hovered and pressed (D9), an open
+//! expander's arrow (D11).
 
 use gpui::{Modifiers, MouseButton};
-use native_theme::{Color, Paint, PartPatch, ResolvedTheme, SliderRule, SwitchRule, ThemePatch};
+use native_theme::{
+    Color, ExpanderRule, IconPatch, MarkShape, Paint, PartPatch, ResolvedTheme, SliderRule,
+    SwitchRule, ThemePatch,
+};
 
 use super::fades::{filled, off, pass};
 use super::*;
-use crate::widgets::{Slider, Switch};
+use crate::widgets::expander::arrow_colours;
+use crate::widgets::{Expander, ExpanderItem, ExpanderLook, Slider, Switch};
 
 /// Colours no preset states.
 const CYAN: Color = Color::new(0.0, 1.0, 1.0, 1.0);
@@ -151,5 +156,63 @@ fn a_sliders_rail_answers_the_pointer_as_stated(cx: &mut TestAppContext) {
         pass(cx, 200);
         assert_eq!(drawn(cx, pressed), [false; 2], "{what}: released");
         assert_eq!(drawn(cx, hovered), [false; 2], "{what}: left");
+    }
+}
+
+/// D11: an open item's arrow is drawn in the colour the theme states with
+/// OPEN, with the pointer on its row and off it, and a closed one's is not.
+/// Without it the open item's arrow had the closed one's colour. The mark is
+/// a box, which a test reads as a quad under both engines.
+#[gpui::test]
+fn an_open_items_arrow_is_coloured_as_stated(cx: &mut TestAppContext) {
+    let mut r = breeze_with(
+        &ThemePatch::new().expander(
+            ExpanderRule::new()
+                .states(WidgetState::OPEN)
+                .arrow(IconPatch::new().color(CYAN)),
+        ),
+    );
+    r.marks.arrow = Some(MarkShape::Boxes {
+        boxes: std::sync::Arc::new([[0.0, 0.0, 1.0, 1.0]]),
+        corner_radius: 0.0,
+    });
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(|_, _| {
+            Expander::new("e")
+                .item(ExpanderItem::new("Details").open(true).child("Content"))
+                .item(ExpanderItem::new("More").child("More content"))
+                .into_any_element()
+        }),
+    );
+    off(cx);
+    let cyan = crate::hsla(CYAN);
+    let arrows = ["e-arrow-0", "e-arrow-1"].map(|arrow| bounds(cx, arrow));
+    assert!(filled(cx, arrows[0], cyan), "the open arrow");
+    assert!(!filled(cx, arrows[1], cyan), "the closed arrow");
+    cx.simulate_mouse_move(arrows[0].center(), None, Modifiers::default());
+    pass(cx, 200);
+    assert!(filled(cx, arrows[0], cyan), "the open arrow, hovered");
+}
+
+/// What the presets state of it: adwaita's open arrow is in the accent's
+/// standalone colour (gnome.md 1.22), and kde-breeze, which states no OPEN,
+/// draws an open item's as a closed one's.
+#[test]
+fn adwaitas_open_arrow_is_the_accents_and_breezes_is_unchanged() {
+    let own = gpui::hsla(0.3, 1.0, 0.5, 1.0);
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let colours = |r: &ResolvedTheme| {
+            let look = ExpanderLook::of(r).expect("the expander maps");
+            arrow_colours(r, &look, WidgetState::NONE, own)
+        };
+        let r = preset_resolved(Preset::Adwaita, &ctx);
+        let [closed, open] = colours(&r);
+        let stated = r.expander.arrow(WidgetState::OPEN);
+        assert_eq!(open[0], crate::icon_color(&stated), "adwaita, open");
+        assert_ne!(open[0], closed[0], "adwaita, closed");
+        let [closed, open] = colours(&preset_resolved(Preset::KdeBreeze, &ctx));
+        assert_eq!(open, closed, "kde-breeze");
     }
 }
