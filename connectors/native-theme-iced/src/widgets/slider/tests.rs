@@ -1944,6 +1944,43 @@ fn less_motion_changes_the_handles_line_at_once() -> TestResult {
     Ok(())
 }
 
+/// windows-11's slider is as thick as `slider.container` states it at least,
+/// 32, the 22 px handle in its middle, marks or none, so that the ring round
+/// the whole slider, 2 inside it above and below, leaves the handle free,
+/// at the ends too where it is horizontal. Without the least size read the
+/// slider is 22 thick and the ring's two lines cross the handle.
+#[test]
+fn windows_s_ring_round_the_slider_leaves_the_handle_free() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Windows11).resolve(&ThemeContext::light());
+    let seen = Rc::new(Cell::new(0.0));
+    for (vertical, value) in [(false, 0.0), (false, 5.0), (false, 10.0), (true, 5.0)] {
+        let what = format!("vertical {vertical}, at {value}");
+        let ours = || -> Mapped<Ours> {
+            let ours = slider(&r, value, &seen)?;
+            Ok(if vertical { ours.vertical() } else { ours })
+        };
+        let window = Window::new(framed(ours()?), if vertical { TALL } else { WIDE })?;
+        let b = bounds(&window).ok_or("no slider")?;
+        let across = |size: Rectangle| if vertical { size.width } else { size.height };
+        assert_eq!(across(b), 32.0, "{what}");
+
+        let marked = ours()?.ticks([5.0], TickSide::Below);
+        for ours in [ours()?, marked] {
+            let geometry = ours.geometry(b).ok_or("no geometry")?;
+            assert_eq!((geometry.centre, geometry.across), (16.0, 32.0), "{what}");
+            let handle = ours.handle(&geometry).ok_or("no handle")?;
+            assert_eq!(across(handle), 22.0, "{what}");
+            let [whole, own] = ours.look().ok_or("no look")?.rings;
+            assert_eq!(own, (None, None), "{what}: the handle's own ring");
+            let ring = whole.1.ok_or("no ring for a key's focus")?;
+            let (inner, _) = ring.inner_quad(b).ok_or("no inner line")?;
+            let free = inner.bounds.shrink(inner.border.width);
+            assert!(handle.is_within(&free), "{what}: {handle:?} in {free:?}");
+        }
+    }
+    Ok(())
+}
+
 /// Every bundled preset's slider maps along both orientations.
 #[test]
 fn every_preset_maps_its_slider() -> TestResult {

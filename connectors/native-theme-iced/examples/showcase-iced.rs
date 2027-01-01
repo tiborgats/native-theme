@@ -13443,8 +13443,8 @@ fn slider_route(r: &native_theme::ResolvedTheme, home: &str) -> Option<String> {
                  (ICED_SLIDER_HANDLE) where unstated"
             }
             "slider.thumb(NONE).min_size[1]" => {
-                "crate::widgets::Slider: the handle's thickness, the slider's where it is \
-                 thicker than the groove; slider_sizes: the thumb the parts lay out, iced's \
+                "crate::widgets::Slider: the handle's thickness, the slider's where the groove \
+                 and slider.container's least are less; slider_sizes: the thumb the parts lay out, iced's \
                  own 14 (ICED_SLIDER_HANDLE) where unstated"
             }
             "slider.thumb(NONE).max_size[0]" | "slider.thumb(NONE).max_size[1]" => {

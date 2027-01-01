@@ -1349,7 +1349,9 @@ let controls: Column<'_, Message> = column![
   under each value, in `slider.tick(CHECKED)`'s colour up to the value.
   The handle is centred in its space, `slider.thumb`'s size with its margin
   on both sides, whose ends are the slider's (kde-breeze: 20 across, 23 with
-  marks on one side, 26 with both, the end marks 10 inside); with marks
+  marks on one side, 26 with both, the end marks 10 inside); the slider is
+  at least as thick as `slider.container` states, the groove and the handle
+  in its middle (windows-11: 32); with marks
   above (left of) the groove alone, the groove lies 1 px nearer them and the
   slider's edge cuts them, as Breeze draws them. Where
   the theme states no corners for the groove or the filled part, they are

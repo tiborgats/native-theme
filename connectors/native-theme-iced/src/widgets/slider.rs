@@ -139,6 +139,9 @@ pub(crate) struct SliderLook {
     space: [f32; 2],
     /// The groove's thickness across the slider.
     groove: f32,
+    /// The whole slider's least thickness, the groove and the handle in its
+    /// middle; 0 where unstated.
+    least: f32,
     /// A mark's length, across the slider.
     tick_length: f32,
     /// A mark's length where the marks stand above (left of) the groove
@@ -183,7 +186,8 @@ pub(crate) struct SliderLook {
 /// least size, iced's own handle's where unstated, and its space, that size
 /// with `slider.thumb`'s margin on both sides; the groove's least size
 /// across the slider (its height horizontal, its width vertical), iced's
-/// own rail's where unstated; a mark `slider.tick_length` long
+/// own rail's where unstated; `slider.container`'s least size across the
+/// slider, the whole slider's; a mark `slider.tick_length` long
 /// (`slider.tick_length_above_only` where the marks stand above or left of
 /// the groove alone, where stated) and as thick
 /// as `slider.tick`'s least size along the slider, 1 px where unstated;
@@ -232,6 +236,7 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
     let space = [handle[0] + around, handle[1] + beside];
     let radius = handle[0].min(handle[1]) / 2.0;
     let [_, groove] = screen(s.track(q(WidgetState::NONE)).min_size);
+    let [_, least] = screen(s.container(q(WidgetState::NONE)).min_size);
     let tick = s.tick(q(WidgetState::NONE));
     let [thickness, _] = screen(tick.min_size);
     let tick_margin = if vertical {
@@ -291,6 +296,7 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
         handle,
         space,
         groove,
+        least: least.unwrap_or_default(),
         tick_length: s.tick_length,
         tick_length_above_only: s.tick_length_above_only.unwrap_or(s.tick_length),
         tick_thickness: thickness.unwrap_or(MARK_LINE),
@@ -633,9 +639,10 @@ where
     }
 
     /// The slider's geometry in `bounds`: across it, the handle's space,
-    /// the groove and, on each side that has them, the marks with their
+    /// the groove, the whole slider's least thickness, each with the groove
+    /// in its middle, and, on each side that has them, the marks with their
     /// margins; where marks stand above (left of) the groove alone and
-    /// reach beyond the handle's space, the slider as large as with marks
+    /// reach beyond those, the slider as large as with marks
     /// `slider.tick_length` long and the groove's centre nearer them by
     /// what `slider.tick_length_above_only` takes off that length (S §3.1;
     /// kde-more.md K130: in 23 rows the groove at 9 to 14, the marks at 0
@@ -645,7 +652,7 @@ where
         let side = self.ticks.1;
         let marked = !self.ticks.0.is_empty();
         let [_, space] = look.space;
-        let half = (space / 2.0).max(look.groove / 2.0);
+        let half = space.max(look.groove).max(look.least) / 2.0;
         let reach =
             look.groove / 2.0 + look.tick_margin[0] + look.tick_length + look.tick_margin[1];
         let extent = |shown: bool| {
