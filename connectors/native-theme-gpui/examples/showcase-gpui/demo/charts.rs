@@ -1,6 +1,6 @@
-//! The Charts page's charts that stand in a file of their own beside
-//! `demo.rs`: the `RadialBarChart`, the `ScatterChart`, and the
-//! `CandlestickChart` with price lines and a y axis, each with its sample.
+//! Three charts of the Charts page, each with its sample: the
+//! `RadialBarChart`, the `ScatterChart`, and the `CandlestickChart` with
+//! price lines and a y axis.
 
 use gpui::{App, Div, Entity, Hsla, Stateful, prelude::*};
 use gpui_component::{

@@ -14580,7 +14580,7 @@ fn the_diffs_decorated_line_is_painted_in_its_claim(cx: &mut TestAppContext) {
 /// did not parse would leave the Diff empty.
 #[test]
 fn the_second_diffs_annotations_stand_under_their_lines() {
-    use crate::demo_diff::{SPLIT_DIFF_PATH, SPLIT_DIFF_SAMPLE, annotations};
+    use crate::demo::diff::{SPLIT_DIFF_PATH, SPLIT_DIFF_SAMPLE, annotations};
 
     let files = gpui_component::diff::DiffFile::parse(SPLIT_DIFF_SAMPLE);
     let files = files.unwrap_or_default();
@@ -16304,7 +16304,7 @@ fn the_scatter_charts_dots_are_its_claimed_colours(cx: &mut TestAppContext) {
             .filter(|q| q.background.as_solid() == Some(colour))
             .count()
     };
-    let points = crate::demo_charts::SCATTER_POINTS.len();
+    let points = crate::demo::charts::SCATTER_POINTS.len();
     assert_eq!(
         (filled(first), filled(second), dots.len()),
         (points, points, 2 * points),
@@ -16398,7 +16398,7 @@ fn the_radial_bars_and_the_price_lines_are_their_claimed_colours(cx: &mut TestAp
 /// another price, turns this red.
 #[test]
 fn the_price_lines_are_the_samples_averages() {
-    let days = crate::demo_charts::priced_days();
+    let days = crate::demo::charts::priced_days();
     let close_to = |got: Option<f64>, want: Option<f64>| match (got, want) {
         (Some(got), Some(want)) => (got - want).abs() < 1e-9,
         (None, None) => true,
@@ -19197,7 +19197,7 @@ fn the_editors_language_marks_every_place_of_a_local() {
     use lsp_types::DocumentHighlightKind;
     let text = Rope::from(crate::support::EDITOR_SAMPLE);
     let marked = |code: &str| -> Vec<(usize, usize, bool)> {
-        crate::demo_editor::highlights(&text, in_the_sample(code))
+        crate::demo::editor::highlights(&text, in_the_sample(code))
             .into_iter()
             .map(|mark| {
                 (
@@ -19241,7 +19241,7 @@ fn the_editors_language_marks_every_place_of_a_local() {
 /// a signature that fell behind the source would be shown as its own.
 #[test]
 fn the_editors_language_gives_applys_signature() {
-    use crate::demo_editor::{APPLY_PARAMETERS, APPLY_SIGNATURE, signature, signature_place};
+    use crate::demo::editor::{APPLY_PARAMETERS, APPLY_SIGNATURE, signature, signature_place};
     use gpui_component::input::Rope;
     let sample = crate::support::EDITOR_SAMPLE;
     let text = Rope::from(sample);
@@ -19280,7 +19280,7 @@ fn the_editors_language_gives_applys_signature() {
 /// refuses what is no name, and has no edits for a word no `let` declares.
 #[test]
 fn the_editors_language_renames_a_local_at_every_place() {
-    use crate::demo_editor::{NO_NAME, rename_edits};
+    use crate::demo::editor::{NO_NAME, rename_edits};
     use gpui_component::input::{Rope, RopeExt as _};
     let text = Rope::from(crate::support::EDITOR_SAMPLE);
     let edits = |code: &str, name: &str| {
@@ -19310,7 +19310,7 @@ fn the_editors_language_renames_a_local_at_every_place() {
 #[test]
 fn the_editors_crate_names_are_declared_as_it_says() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    for known in &crate::demo_editor::CRATE_NAMES {
+    for known in &crate::demo::editor::CRATE_NAMES {
         let source = match known.from {
             "native_theme" => "../../native-theme/src/preset.rs",
             "native_theme_gpui" => "src/mapping.rs",
@@ -19334,7 +19334,7 @@ fn the_editors_language_describes_the_name_under_the_pointer() {
     use gpui_component::input::{Rope, RopeExt as _};
     let text = Rope::from(crate::support::EDITOR_SAMPLE);
     let said = |at: usize| {
-        crate::demo_editor::hover(&text, at).map(|hover| {
+        crate::demo::editor::hover(&text, at).map(|hover| {
             let range = hover.range.map(|range| {
                 text.position_to_offset(&range.start)..text.position_to_offset(&range.end)
             });
@@ -19370,7 +19370,7 @@ fn the_editors_language_describes_the_name_under_the_pointer() {
 /// it out of one that does not.
 #[test]
 fn the_editors_language_completes_the_word_at_the_caret() {
-    use crate::demo_editor::{completion_place, completions};
+    use crate::demo::editor::{completion_place, completions};
     use gpui_component::input::{Rope, RopeExt as _};
     use lsp_types::{CompletionTextEdit, InsertTextFormat};
     let sample = crate::support::EDITOR_SAMPLE;
@@ -19452,7 +19452,7 @@ fn the_sample_with_theme_inlined() -> String {
 /// the `let`, and the disabled one has none.
 #[test]
 fn the_editors_code_action_inlines_the_local_read_once() {
-    use crate::demo_editor::{code_actions, inline_edits};
+    use crate::demo::editor::{code_actions, inline_edits};
     let sample = crate::support::EDITOR_SAMPLE;
     let offered: Vec<_> = code_actions(sample)
         .into_iter()
@@ -36680,8 +36680,8 @@ fn a_disabled_fields_edge_swatch_is_its_faded_edge(cx: &mut TestAppContext) {
 /// page lays them out; a distance of another role is a named constant of
 /// the showcase's, with its comment and its info line (unstated-sizes spec §3.1).
 ///
-/// The gate reads `pages/`, `demo.rs`, the `demo_` files beside it and
-/// `demo/`, whose builders lay out much of the pages' content. A `_0` size sets none and passes. A distance inside
+/// The gate reads `pages/`, `demo.rs` and `demo/`, whose builders lay out
+/// much of the pages' content. A `_0` size sets none and passes. A distance inside
 /// a widget sample the showcase builds -- a cell's, a card's, a slide's
 /// padding -- is a named constant too, its info naming it; in `demo.rs` a
 /// call that is upstream's own value, kept so the sample shows upstream's
@@ -36701,15 +36701,15 @@ fn no_page_spaces_by_a_bare_rem_multiple() {
     let read: Vec<_> = sources
         .iter()
         .filter(|(path, _)| {
-            ["pages/", "demo/", "demo_"]
+            ["pages/", "demo/"]
                 .iter()
                 .any(|start| path.starts_with(start))
                 || path == "demo.rs"
         })
         .collect();
     assert!(
-        read.len() >= 12,
-        "the page files and demo.rs were not found: {:?}",
+        read.len() >= 12 && read.iter().any(|(path, _)| path.starts_with("demo/")),
+        "the page files, demo.rs and demo/ were not found: {:?}",
         read.iter().map(|(path, _)| path).collect::<Vec<_>>()
     );
     // The name of the last `fn` item that starts before `at`.

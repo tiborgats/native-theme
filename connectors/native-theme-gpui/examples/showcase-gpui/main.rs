@@ -42,10 +42,9 @@
 //! (`native_theme_showcase_support`); `app.rs` the `Showcase` view, its
 //! state and theme switching; `pages/` one module per page; `chrome.rs` and
 //! `demo.rs` the window's chrome and the helpers that build a widget with
-//! its info, `demo/` one module per group of samples that keeps a state of
-//! its own, `demo_charts.rs` and `demo_diff.rs` beside them the helpers of
-//! three more charts and a second Diff, and `demo_editor.rs` what the code
-//! editor answers about its sample; `info/` what each widget reports;
+//! its info, `demo/` one module per group of samples with a state or sample
+//! content of its own, `demo/editor.rs` what the code editor answers about
+//! its sample; `info/` what each widget reports;
 //! `inspector.rs` the inspector; `elements.rs` the elements the three showcases share; `host.rs`
 //! the actions hosted around the whole window; `speech.rs` the synthetic
 //! audio input and the silent recognizer the Inputs page's SpeechWaveform
@@ -63,9 +62,6 @@ extern crate gpui_kit as gpui;
 mod app;
 mod chrome;
 mod demo;
-mod demo_charts;
-mod demo_diff;
-mod demo_editor;
 mod elements;
 #[cfg(feature = "widgets")]
 mod frames;

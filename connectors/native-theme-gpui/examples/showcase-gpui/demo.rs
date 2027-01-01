@@ -154,8 +154,11 @@ use crate::{
     STATUS_HOVERED, STATUS_MIDDLE, TREE_DEMO, probe,
 };
 
+pub(crate) mod charts;
 pub(crate) mod data_kit;
+pub(crate) mod diff;
 pub(crate) mod dock_kit;
+pub(crate) mod editor;
 pub(crate) mod inputs_kit;
 pub(crate) mod layout_kit;
 

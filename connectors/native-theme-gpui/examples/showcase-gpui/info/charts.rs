@@ -6,13 +6,13 @@
 use gpui_component::{Colorize as _, theme::Theme};
 
 use super::{WidgetInfo, claim, percent_text, px_text};
+use crate::demo::charts::{
+    PRICE_LINES, RADIAL_BARS, RADIAL_MAX_VALUE, SCATTER_POINTS, SCATTER_SERIES, priced_days,
+};
 use crate::demo::{
     AREA_FILL_OPACITY, BAR_SERIES, PIE_INNER_RADIUS, PIE_OUTER_RADIUS, PIE_PAD_ANGLE, PIE_SLICES,
     RADAR_DIMENSIONS, RADAR_FILL_OPACITY, RADAR_MAX_VALUE, RADAR_SERIES, SAMPLE_MONTHS,
     SAMPLE_MONTHS_AREA, SAMPLE_OHLC, SANKEY_LINKS, SANKEY_NODES,
-};
-use crate::demo_charts::{
-    PRICE_LINES, RADIAL_BARS, RADIAL_MAX_VALUE, SCATTER_POINTS, SCATTER_SERIES, priced_days,
 };
 
 /// `months` as the text of a "data" note: each month with its value.

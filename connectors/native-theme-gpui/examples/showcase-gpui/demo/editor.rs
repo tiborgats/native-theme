@@ -1,7 +1,7 @@
-//! What the Typography page's code editor answers about its sample, in a
-//! file of its own beside `demo.rs`: a language provider that reads
-//! `EDITOR_SAMPLE` as text, so that the editor's own popovers and highlights
-//! have something to show, and the buttons that open the ones no key opens.
+//! What the Typography page's code editor answers about its sample: a
+//! language provider that reads `EDITOR_SAMPLE` as text, so that the
+//! editor's own popovers and highlights have something to show, and the
+//! buttons that open the ones no key opens.
 
 use std::{ops::Range, rc::Rc};
 

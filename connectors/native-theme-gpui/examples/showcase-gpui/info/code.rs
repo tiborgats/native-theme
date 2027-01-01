@@ -4,7 +4,7 @@
 use gpui_component::theme::Theme;
 
 use super::{WidgetInfo, claim, px_text};
-use crate::demo_diff::{COLUMN_NOTE_LINE, FULL_WIDTH_NOTE_LINE};
+use crate::demo::diff::{COLUMN_NOTE_LINE, FULL_WIDTH_NOTE_LINE};
 
 /// The `Diff` with its two sides beside each other, no marker between its
 /// hunks and two annotations, in the connector's `widgets::diff_sized` where
@@ -118,7 +118,7 @@ pub fn split_diff(t: &Theme, sized: bool) -> WidgetInfo {
 }
 
 /// What the code editor draws for the caret's place and in the popovers
-/// `demo_editor::SampleLanguage` answers for, added to its `info`.
+/// `demo::editor::SampleLanguage` answers for, added to its `info`.
 pub fn editor_language(info: WidgetInfo, t: &Theme) -> WidgetInfo {
     info.color(claim(
         "bracket pair's outline, foreground at 50%",
@@ -257,7 +257,7 @@ pub fn editor_language(info: WidgetInfo, t: &Theme) -> WidgetInfo {
     )
     .instance(
         "places of a name",
-        "the names the sample declares by let, each place in the text, the let itself as written (demo_editor::SampleLanguage)",
+        "the names the sample declares by let, each place in the text, the let itself as written (demo::editor::SampleLanguage)",
     )
     .instance(
         "signature help",

@@ -1,6 +1,6 @@
-//! The Typography page's second `Diff`, in a file of its own beside
-//! `demo.rs`: two hunks side by side with no separator between them, and an
-//! annotation across both columns beside one in its line's column.
+//! The Typography page's second `Diff`: two hunks side by side with no
+//! separator between them, and an annotation across both columns beside one
+//! in its line's column.
 
 use gpui::{App, Context, Div, Entity, Pixels, Stateful, div, prelude::*};
 use gpui_component::{
