@@ -45,6 +45,12 @@ pub fn questionnaire(
             "gpui-component/questionnaire/components.rs:794",
         ))
         .color(claim(
+            "answer's line while its question shows an error, destructive (questionnaire/components.rs:792)",
+            "danger",
+            t.danger,
+            "gpui-component/theme/mod.rs:596",
+        ))
+        .color(claim(
             "chosen answer's fill",
             "muted",
             t.muted,
@@ -122,7 +128,7 @@ pub fn questionnaire(
         .not_themeable("answers", "cards of upstream's own, which take a StyleRefinement each; native-theme states no questionnaire, and the cards are neither its radio nor its check box")
         .not_themeable("own icons", super::own_icons("the mark of a chosen answer among several, Check (gpui-component/questionnaire/components.rs, QuestionnaireChoice::render)"))
         .instance("questions", format!("{questions}, shown one at a time: the first takes one answer and must have it, the second takes several and one the user types"))
-        .instance("keys", "the letter beside an answer chooses it, the arrow keys move between answers, Enter goes on (gpui-base/questionnaire/keyboard.rs, handle_key_down)")
+        .instance("keys", "the letter beside an answer chooses it, except in the field, which takes it as text. Up and Down move between answers, out of the field only while it is empty. Left goes back a question and Right on where the answer allows it, but on an answer of a question that takes one they move between its answers. Enter goes on from a chosen answer or from the field once filled in, Ctrl+Enter (Cmd+Enter on macOS) from anywhere in the question (gpui-base/questionnaire/keyboard.rs, handle_key_down)")
         .instance("buttons and field", "QuestionnairePrevious, QuestionnaireSkip, QuestionnaireNext and QuestionnaireSubmit are upstream's outline and primary Buttons, and QuestionnaireInput its Input, each in the theme's geometry");
     match failure {
         Some(failure) => info.instance(

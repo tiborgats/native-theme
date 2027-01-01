@@ -210,7 +210,9 @@ pub(crate) fn questionnaire(
                 .child(refined(QuestionnaireNext::new(state), button.as_ref()))
                 .child(refined(QuestionnaireSubmit::new(state), button.as_ref())),
         )
-        .when(complete, |sample| sample.child("The answers are sent."))
+        .when(complete, |sample| {
+            sample.child("All questions are answered.")
+        })
         .when_some(kit.failure.as_ref(), |sample, failure| {
             sample.child(
                 div()

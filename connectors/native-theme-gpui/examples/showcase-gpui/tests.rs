@@ -7786,9 +7786,10 @@ fn the_sidebar_samples_icons_fit_their_items(cx: &mut TestAppContext) {
 }
 
 /// The Inputs page's Questionnaire: upstream's state takes the showcase's
-/// questions; the first, unanswered, holds the user back with an error; a
+/// questions; the first, unanswered, holds the user back with an error, its
+/// answers outlined in the `danger` the sample's info claims for them; a
 /// click on an answer goes on to the second, which can be left unanswered,
-/// and then the answers are sent.
+/// and then the questionnaire is complete.
 #[gpui::test]
 fn the_questionnaire_asks_its_questions_in_turn(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
@@ -7820,6 +7821,24 @@ fn the_questionnaire_asks_its_questions_in_turn(cx: &mut TestAppContext) {
     cx.update(|window, cx| state.update(cx, |state, cx| state.go_next(window, cx)));
     assert_eq!(current(&mut cx).as_deref(), Some("scheme"));
     assert_eq!(alerts(&mut cx), 1, "no error for the missing answer");
+    let sample = crate::demo::questionnaire::QUESTIONNAIRE;
+    let claimed = settle_on(&mut cx, &showcase, sample).and_then(|info| {
+        info.colors
+            .iter()
+            .find(|c| c.role.starts_with("answer's line while"))
+            .map(|c| c.value)
+    });
+    let within = bounds_of(&mut cx, sample);
+    let outlined = cx.update(|window, _| {
+        let within = within.scale(window.scale_factor());
+        scene_quads(window).into_iter().any(|q| {
+            Some(q.border_color) == claimed
+                && q.border_widths.left.0 > 0.
+                && q.bounds.top() >= within.top()
+                && q.bounds.bottom() <= within.bottom()
+        })
+    });
+    assert!(outlined, "no answer is outlined in the {claimed:?} claimed");
     click(&mut cx, "inputs-questionnaire-dark");
     cx.run_until_parked();
     draw(&mut cx);
@@ -7831,7 +7850,7 @@ fn the_questionnaire_asks_its_questions_in_turn(cx: &mut TestAppContext) {
     click(&mut cx, "inputs-questionnaire-sizes");
     cx.update(|window, cx| state.update(cx, |state, cx| state.submit(window, cx)));
     let complete = cx.update(|_, cx| state.read(cx).is_complete());
-    assert!(complete, "the answers are not sent");
+    assert!(complete, "the questionnaire is not complete");
 }
 
 /// Questions upstream's state refuses are reported, and the sample keeps
