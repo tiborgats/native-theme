@@ -84,6 +84,30 @@ fn the_bar_comes_and_goes_as_the_theme_says() {
     }
 }
 
+/// For a user who asked for less motion a bar that hides goes as the theme still states it then, as
+/// Windows' does with its animations off (W-99), half of it there half way; where the application
+/// asked for no motion it is gone at once. Were it gone at once for both, half way nothing of it
+/// would be left.
+#[test]
+fn a_bar_goes_slowly_under_less_motion_where_the_theme_says_so() {
+    for (motion, half) in [
+        (MotionPreference::Full, 0.5),
+        (MotionPreference::Reduced, 0.5),
+        (MotionPreference::None, 0.0),
+    ] {
+        let mut r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        r.context.motion = motion;
+        r.scrollbar.hide_transition = Some(native_theme::Transition {
+            duration_ms: 400,
+            delay_ms: 0,
+            timing: native_theme::Timing::Linear,
+        });
+        let way = super::super::reveal::goes(&r).unwrap();
+        let left = way.map_or(0.0, |way| 1.0 - way.gone(200.0));
+        assert!((left - half).abs() < 1e-6, "{motion:?}: {left}");
+    }
+}
+
 /// A way no curve can be drawn of is noted at its home; the bar is then there and gone at once.
 #[test]
 fn a_bars_way_without_a_curve_is_noted() {

@@ -121,18 +121,39 @@ fn win_uis_press_takes_the_knob_and_the_focus() {
     assert!(!native_theme_egui::focus_by_key(&rig.ctx, laid.id));
     rig.run(moved(at(0.25)));
     assert!(rig.value < 60.0, "{}", rig.value);
+    rig.run(press(at(0.25), egui::PointerButton::Primary, false));
+    assert!(!native_theme_egui::focus_by_key(&rig.ctx, laid.id));
 }
 
-/// Right and Left move an `NSSlider` by 5 % of its range, with Option too, Page Up goes to the
-/// greatest value and Page Down to the least, and a press gives no focus. Were the keys egui's,
-/// Right would move the knob by a point and the page keys do nothing.
+/// The ring a press on WinUI's slider does not show shows from the key that then moves the knob;
+/// one that moves nothing shows none. Without the code the ring stays away as long as the slider
+/// keeps the focus.
+#[test]
+fn a_key_after_the_press_shows_win_uis_ring() {
+    let mut rig = Rig::new(Preset::Windows11, "win_ui_slider", Direction::Ltr);
+    let laid = rig.run(idle());
+    let by_key = |rig: &Rig| native_theme_egui::focus_by_key(&rig.ctx, laid.id);
+    rig.run(moved(laid.rect.center()));
+    rig.run(pointer(laid.rect.center(), true));
+    rig.run(pointer(laid.rect.center(), false));
+    assert!(rig.ctx.memory(|m| m.has_focus(laid.id)));
+    assert!(!by_key(&rig), "after the press");
+    rig.key(egui::Key::PageUp);
+    assert!(!by_key(&rig), "after a key WinUI's slider has no use for");
+    rig.key(egui::Key::ArrowRight);
+    assert!(by_key(&rig), "after Right");
+}
+
+/// Right moves an `NSSlider` up by 5 % of its range, with Option too, Page Up goes to the greatest
+/// value and Page Down to the least, and a press gives no focus; Left, which was not measured,
+/// moves the knob by egui's one point. Were the keys egui's, Right would move it by a point too and
+/// the page keys do nothing.
 #[test]
 fn app_kits_keys_move_by_a_twentieth() {
     use egui::Key;
     let mut rig = Rig::new(Preset::MacosTahoe, "ns_slider", Direction::Ltr).focused();
     for (key, want) in [
         (Key::ArrowRight, 110.0),
-        (Key::ArrowLeft, 100.0),
         (Key::PageUp, 200.0),
         (Key::ArrowRight, 200.0),
         (Key::PageDown, 0.0),
@@ -147,6 +168,8 @@ fn app_kits_keys_move_by_a_twentieth() {
     }
     rig.run(option);
     assert!((rig.value - 10.0).abs() < 1e-9, "Option: {}", rig.value);
+    let left = rig.key(Key::ArrowLeft);
+    assert!(left < 10.0 && left > 5.0, "Left: {left}");
     let mut pressed = Rig::new(Preset::MacosTahoe, "ns_slider", Direction::Ltr);
     let laid = pressed.run(idle());
     pressed.run(moved(laid.rect.center()));

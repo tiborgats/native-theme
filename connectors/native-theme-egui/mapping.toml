@@ -6457,7 +6457,7 @@ tested_by = "T18(i)"
 
 ["scrollbar.hide_transition"]
 verdict   = "derived"
-note      = "a home of the 0.8.0 model alone: how a bar that hides goes, `timings.scrollbar_auto_hide_ms` after the last event that shows it, as scrollbar.reveal_transition has it come"
+note      = "a home of the 0.8.0 model alone: how a bar that hides goes, `timings.scrollbar_auto_hide_ms` after the last event that shows it, as scrollbar.reveal_transition has it come, but as stated under MotionPreference::Reduced too, where windows-11 goes on stating it (windows-rows.md W-99)"
 tested_by = "T18(i)"
 
 ["scrollbar.track_painted_width"]

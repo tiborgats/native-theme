@@ -64,7 +64,7 @@ pub const GTK_STEP: f64 = 1.0;
 /// makes one of 0 to 100 by 1 (gnome-rows.md GN-93.1).
 pub const GTK_PAGE: f64 = 10.0;
 
-/// The share of its range one Left or Right moves an `NSSlider` by (macos-rows.md F2I-9.1).
+/// The share of its range one Right moves an `NSSlider` by (macos-rows.md F2I-9.1).
 const APP_KIT_KEY_SHARE: f64 = 0.05;
 
 /// egui's knob radius is the slider's height over this (`SliderGeometry::handle_radius`,
@@ -278,9 +278,11 @@ impl Ticks {
 /// Where it states `WinUiSlider` (windows-11, windows.md E145), Right and Up move the focused
 /// slider one single step up and Left and Down one down (from right to left Left up and Right
 /// down), Home goes to the least value and End to the greatest; a left press gives the focus, moves
-/// the knob to the pointer and drags it on, no other button does anything. Where it states
-/// `NsSlider` (macOS, macos-rows.md F2I-9.1, MAC-48.2), Right and Left move it by 5 % of its range,
-/// Page Up goes to the greatest value and Page Down to the least.
+/// the knob to the pointer and drags it on, its ring shown from the next key that moves it; no
+/// other button does anything. Where it states `NsSlider` (macOS, macos-rows.md F2I-9.1, MAC-48.2),
+/// Right moves it up by 5 % of its range (from right to left Left), Page Up goes to the greatest
+/// value and Page Down to the least; the other keys, Left among them, were not measured and are
+/// egui's.
 ///
 /// Where it states `GtkScale` (adwaita, gnome-rows.md GN-93.1 to GN-93.3), in the application's
 /// steps: with the focus, Right, Up and `+` one single step up, Left, Down and `-` one down, with
@@ -1339,11 +1341,11 @@ fn win_ui_pointer(ui: &egui::Ui, response: &egui::Response, track: &Track, value
         .map_or(value, |x| track.value_of(x))
 }
 
-/// `value` after this pass's keys measured of a focused `NSSlider`, which are used: Right and Left
-/// [`APP_KIT_KEY_SHARE`] of its range up and down (from right to left Left up and Right down),
-/// whatever modifier is held (macos-rows.md F2I-9.1), Page Up the greatest value and Page Down the
-/// least (MAC-48.2); then after the keys and the AccessKit requests egui's own slider answers.
-/// Right and Left move no focus, on an upright slider either.
+/// `value` after this pass's keys measured of a focused `NSSlider`, which are used: Right
+/// [`APP_KIT_KEY_SHARE`] of its range up (from right to left Left), whatever modifier is held
+/// (macos-rows.md F2I-9.1), Page Up the greatest value and Page Down the least (MAC-48.2); then
+/// after the keys, the other arrow among them, and the AccessKit requests egui's own slider
+/// answers. Right and Left move no focus, on an upright slider either.
 fn app_kit_keys(ui: &egui::Ui, response: &egui::Response, track: &Track, value: f64) -> f64 {
     use egui::Key;
     let (lo, hi) = sorted(&track.range);
@@ -1351,10 +1353,10 @@ fn app_kit_keys(ui: &egui::Ui, response: &egui::Response, track: &Track, value: 
     let mut value = value;
     if focused {
         let step = APP_KIT_KEY_SHARE * (hi - lo);
-        let (up, down) = if rtl(ui) {
-            (Key::ArrowLeft, Key::ArrowRight)
+        let up = if rtl(ui) {
+            Key::ArrowLeft
         } else {
-            (Key::ArrowRight, Key::ArrowLeft)
+            Key::ArrowRight
         };
         ui.ctx().input_mut(|i| {
             i.events.retain(|event| {
@@ -1366,7 +1368,6 @@ fn app_kit_keys(ui: &egui::Ui, response: &egui::Response, track: &Track, value: 
                 };
                 let moved = match *key {
                     k if k == up => value + step,
-                    k if k == down => value - step,
                     Key::PageUp => hi,
                     Key::PageDown => lo,
                     _ => return true,
@@ -1840,8 +1841,12 @@ fn slider_ui(
             *value = qt_wheel(ui, &response, &track, *value, steps);
         }
         Model::WinUi(step) => {
-            *value = win_ui_pointer(ui, &response, &track, *value);
-            *value = step_keys(ui, &response, &track, *value, (step, None));
+            let at = win_ui_pointer(ui, &response, &track, *value);
+            *value = step_keys(ui, &response, &track, at, (step, None));
+            if *value != at && response.has_focus() {
+                // a key that moves the knob shows the ring a press did not (E145)
+                native_theme_egui::focus_item_moved(ui.ctx(), response.id, true);
+            }
         }
         Model::AppKit | Model::Own => {
             if let Some(pointer) = response.interact_pointer_pos()

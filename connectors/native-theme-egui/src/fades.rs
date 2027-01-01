@@ -243,11 +243,27 @@ impl Motion {
         transition: Option<Transition>,
         home: &'static str,
     ) -> Mapped<Option<Self>> {
+        let stated = Self::but_under_none(r, transition, home)?;
+        Ok(stated.filter(|_| r.context.motion == MotionPreference::Full))
+    }
+
+    /// As [`Self::of`], but under [`MotionPreference::Reduced`] as the theme states it, for what a
+    /// platform goes on moving for a user who asked for less motion (a hiding scroll bar of
+    /// Windows, windows-rows.md W-99), its theme stating 0 ms for what it does not.
+    pub(crate) fn but_under_none(
+        r: &ResolvedTheme,
+        transition: Option<Transition>,
+        home: &'static str,
+    ) -> Mapped<Option<Self>> {
         let Some(transition) = transition else {
             return Ok(None);
         };
         let curve = Curve::of(transition.timing).ok_or(Unmapped(home))?;
-        if r.context.motion != MotionPreference::Full || transition.duration_ms == 0 {
+        let stops = !matches!(
+            r.context.motion,
+            MotionPreference::Full | MotionPreference::Reduced
+        );
+        if stops || transition.duration_ms == 0 {
             return Ok(None);
         }
         Ok(Some(Self {
