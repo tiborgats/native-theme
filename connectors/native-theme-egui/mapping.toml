@@ -8756,6 +8756,7 @@ homes     = [
   "checkbox.checkmark(*).*",
   "checkbox.container(*).*",
   "checkbox.check_reveal",
+  "checkbox.check_reveal_transition",
   "checkbox.checked_fill_alpha",
   "checkbox.hover_line_over",
 ]
