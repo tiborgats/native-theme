@@ -13,9 +13,10 @@ impl Look {
     /// Paints [`PartFrame::casting`](super::PartFrame)'s `shadows` of the
     /// look on `bounds`, faded as [`Look::paint`] fades it, and by the cube
     /// of `shown` too: gpui's own, which lie under the whole box, where an
-    /// opaque box covers them, and elsewhere as the theme's are painted,
-    /// outside the box alone. So none shows through a part seen through, and
-    /// those round a continuous corner follow it.
+    /// opaque box covers them, in an element that does not fade it, and
+    /// elsewhere as the theme's are painted, outside the box alone. So none
+    /// shows through a part seen through, and those round a continuous
+    /// corner follow it.
     pub(super) fn cast(
         &self,
         shadows: &[BoxShadow],
@@ -30,7 +31,9 @@ impl Look {
             None => (self.opacity, 1.0),
         };
         let under = self.under(fade, window.scale_factor());
-        let filled = self.fill.is_some_and(|fill| fill.a * fade >= 1.0);
+        let filled = self
+            .fill
+            .is_some_and(|fill| fill.a * fade * self.around >= 1.0);
         let covered = filled && under.is_some_and(|under| under >= 1.0);
         if covered && !self.continuous {
             let faded: Vec<_> = shadows

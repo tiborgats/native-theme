@@ -1556,6 +1556,7 @@ impl DialogLayer {
             body: &open.body,
             most,
             rules,
+            opacity,
         }
         .drawn(window, cx)?;
         keys::claim(cx);
@@ -1772,6 +1773,8 @@ struct Panel<'a> {
     most: Size<Pixels>,
     /// Whose keys it keeps, for its Tab order.
     rules: DialogRules,
+    /// The opacity of the element round it.
+    opacity: f32,
 }
 
 impl Panel<'_> {
@@ -2022,7 +2025,8 @@ impl Panel<'_> {
             padded(
                 PartFrame::new(&look.panel, "dialog.panel")
                     .ok()?
-                    .casting(&look.panel, shadows::modal()),
+                    .casting(&look.panel, shadows::modal())
+                    .faded_by(self.opacity),
                 look.bands.map(|v| px(*v)),
             )
             .flex()

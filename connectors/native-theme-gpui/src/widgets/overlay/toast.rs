@@ -379,6 +379,7 @@ fn card(
     let frame = PartFrame::new(&look.panel, "popover.panel")
         .ok()?
         .casting(&look.panel, shadows::toast(opacity))
+        .faded_by(opacity)
         .flex()
         .flex_row_dir(cx)
         .items_start()

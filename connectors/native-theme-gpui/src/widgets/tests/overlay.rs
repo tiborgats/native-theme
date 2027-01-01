@@ -2189,6 +2189,39 @@ fn the_entrance_at_half_time_and_at_zero_duration(cx: &mut TestAppContext) {
     assert_eq!(bounds(&mut window, "native-dialog-0"), rest);
 }
 
+/// A dialog whose theme states an entrance and no shadow (adwaita,
+/// windows-11, material-3) casts its shadow outside the panel while it
+/// fades: half way in, it is quads round the panel. As gpui's shadow, which
+/// lies under the whole box, it darkened the panel, and no quad lay there.
+#[gpui::test]
+fn a_fading_dialogs_shadow_lies_outside_it(cx: &mut TestAppContext) {
+    for preset in [Preset::Adwaita, Preset::Windows11, Preset::Material3] {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        let panel = &r.dialog.panel;
+        assert!(
+            !panel.stated.contains(native_theme::PartStated::SHADOWS),
+            "precondition: {preset:?} states no shadow of it"
+        );
+        let entrance = r.dialog.entrance_transition.expect("a stated entrance");
+        let (mut window, _) = themed(cx, &r);
+        open(&mut window, |dialog| sample(dialog, 40.));
+        later(&mut window, u64::from(entrance.duration_ms) / 2);
+        let panel = bounds(&mut window, "native-dialog-0");
+        let filled = fills(&mut window);
+        assert!(
+            filled
+                .iter()
+                .any(|(b, c)| (b.size.width - panel.size.width).abs() <= px(1.)
+                    && (b.size.height - panel.size.height).abs() <= px(1.)
+                    && c.a > 0.0
+                    && c.a < 1.0),
+            "precondition: {preset:?}'s panel {panel:?} is on its way: {filled:?}"
+        );
+        let (below, _) = super::cast::cut_shadow(&mut window, panel);
+        assert!(below.is_some(), "{preset:?}: no quad below the panel");
+    }
+}
+
 /// K62, K189: leaving is the entrance backwards; the page gets the pointer
 /// and the focus back only once the dialog is gone.
 #[gpui::test]

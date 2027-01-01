@@ -197,6 +197,8 @@ pub struct PartFrame {
     appear: Option<ElementId>,
     /// [`PartFrame::shown_by`]'s.
     share: Option<f32>,
+    /// [`PartFrame::faded_by`]'s, 1 where nothing round it fades it.
+    around: f32,
     /// [`PartFrame::casting`]'s.
     cast: Vec<BoxShadow>,
     content: Div,
@@ -444,6 +446,15 @@ impl PartFrame {
         self
     }
 
+    /// Drawn in an element of the opacity `around`, which gpui lays over what
+    /// the frame paints and gives no one to read: its shadow is cut out of a
+    /// fill seen through by it, too.
+    #[must_use]
+    pub(super) fn faded_by(mut self, around: f32) -> Self {
+        self.around = around.clamp(0.0, 1.0);
+        self
+    }
+
     /// Casts `shadows` where `part`, the frame's, leaves its shadow unstated
     /// ([`Look::cast`]); a stated one, none too, stands.
     #[must_use]
@@ -649,6 +660,7 @@ impl PartFrame {
                 by_fades: false,
                 fine: false,
                 qt_corners: false,
+                around: 1.0,
                 inset: None,
                 home: "",
             })
@@ -786,6 +798,7 @@ impl PartFrame {
             told: None,
             appear: None,
             share: None,
+            around: 1.0,
             cast: Vec::new(),
             content,
             hitbox: None,
@@ -1077,6 +1090,7 @@ impl Element for PartFrame {
         }
         for look in &mut looks {
             look.qt_corners = qt_corners;
+            look.around = self.around;
         }
         if let Some(look) = looks.first().filter(|_| !self.cast.is_empty()) {
             look.cast(&self.cast, bounds, laid.shown, window);
@@ -1184,6 +1198,9 @@ struct Look {
     /// (`layout.raster_rule` `QtRaster`, [`RoundBox::inside`]); set where
     /// the look is painted.
     qt_corners: bool,
+    /// The opacity of the element round the part ([`PartFrame::faded_by`]);
+    /// set where the look is painted.
+    around: f32,
     /// How far inside the box the line's centre line lies, where the theme
     /// states it (`PartStyle::stroke_inset`); `None`: half the line's width.
     inset: Option<f32>,
@@ -1244,6 +1261,7 @@ impl Look {
             by_fades: part.stated_fades().is_some(),
             fine: false,
             qt_corners: false,
+            around: 1.0,
             inset,
             home,
         })
@@ -1626,6 +1644,7 @@ impl Look {
     /// covers; by the least, none does. `None` where nothing is laid over
     /// that share.
     fn under(&self, fade: f32, scale: f32) -> Option<f32> {
+        let fade = fade * self.around;
         let fill = match self.fill {
             Some(fill) => fill.a * fade,
             // A part that states no fill paints none over the edge pixel:
@@ -1955,6 +1974,7 @@ pub(crate) fn paint_fill_under(
         by_fades: false,
         fine: false,
         qt_corners: false,
+        around: 1.0,
         inset: None,
         home: "paint_fill_under",
     };
