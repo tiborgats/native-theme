@@ -8,6 +8,8 @@
 #          "windows: " or "macos: " before one names its runner, else Linux
 #   rest   where CI leaves a part out: the [[local]] steps that do it
 #   why    how the commands cover the step
+#   A step ci.yml runs as it stands needs no entry, and may have one with a
+#   rest alone: its tests find less on the runner than on a desktop.
 #
 # [[local]]: CI does not do it; check_release.sh --beside-ci does.
 #   steps, why
@@ -86,13 +88,19 @@ why = "the default features and one more each, which add tests and take none awa
 [[covered]]
 steps = ["test (native-theme-gpui, native, watch)"]
 ci = ["NT_NO_GPU=1 cargo test -p native-theme-gpui --features native,watch"]
-rest = ["host tests (native-theme-gpui, library)"]
-why = "the runner has no GPU adapter, no desktop and other fonts: the tests that need them skip themselves there, all in the library"
+rest = [
+    "host tests (native-theme-gpui, library)",
+    "host tests (gpui showcase)",
+]
+why = "the runner has no GPU adapter, no desktop and other fonts: the tests that need them, in the library and the showcase, skip themselves there or check less"
 
 [[covered]]
 steps = ["test (native-theme-gpui, gpui-fast, native, watch)"]
 ci = ["NT_NO_GPU=1 cargo test -p native-theme-gpui --features gpui-fast,native,watch --all-targets"]
-rest = ["host tests (native-theme-gpui, gpui-fast, library)"]
+rest = [
+    "host tests (native-theme-gpui, gpui-fast, library)",
+    "host tests (gpui showcase, gpui-fast)",
+]
 why = "as on official GPUI; the tests that read a frame back read each core's own"
 
 [[covered]]
@@ -104,7 +112,11 @@ ci = [
     "NT_NO_GPU=1 cargo test -p native-theme-gpui --all-targets --no-default-features --features gpui-pre,material-icons,lucide-icons,system-icons,svg-rasterize,system-fonts",
     "NT_NO_GPU=1 cargo test -p native-theme-gpui --example showcase-gpui --no-default-features --features gpui-fast,material-icons,lucide-icons,system-icons,svg-rasterize,system-fonts",
 ]
-why = "the tests that need a GPU adapter are in the module widgets, which neither configuration has"
+rest = [
+    "host tests (gpui showcase)",
+    "host tests (gpui showcase, gpui-fast)",
+]
+why = "the tests that need a GPU adapter are in the module widgets, which neither configuration has; the showcase's own tests run on a desktop too, with that module, but those of the menus and the table it draws without it, which only the runner runs"
 
 [[covered]]
 steps = [
@@ -119,8 +131,43 @@ ci = [
     "NT_NO_GPU=1 cargo test -p native-theme-iced --features iced_aw,watch,native",
     "NT_NO_GPU=1 cargo test -p native-theme-iced --features iced_aw --example showcase-iced",
 ]
-rest = ["host tests (native-theme-iced, library)"]
-why = "the runner has no GPU adapter, no desktop and other fonts: the tests that need them skip themselves there, all in the library, whose fullest configuration holds them all"
+rest = [
+    "host tests (native-theme-iced, library)",
+    "host tests (iced showcase)",
+]
+why = "the runner has no GPU adapter, no desktop and other fonts: the tests that need them, in the library and the showcase, skip themselves there or check less; on a desktop each runs in the connector's fullest configuration"
+
+[[covered]]
+steps = [
+    "test (native-theme-egui)",
+    "test (native-theme-egui, no features)",
+    "test (native-theme-egui, all features)",
+]
+ci = [
+    "cargo test -p native-theme-egui",
+    "cargo test -p native-theme-egui --no-default-features",
+    "cargo test -p native-theme-egui --all-features",
+]
+rest = [
+    "host tests (native-theme-egui, library)",
+    "host tests (native-theme-egui, every theme maps)",
+    "host tests (egui showcase)",
+]
+why = "the same commands, but the runner has no desktop and other fonts: the library's, the showcase's and every_theme_maps' tests check the icon themes and the faces the system has"
+
+[[covered]]
+steps = [
+    "test (native-theme-egui-widgets)",
+    "test (native-theme-egui-widgets, no features)",
+    "test (native-theme-egui-widgets, all features)",
+]
+ci = [
+    "cargo test -p native-theme-egui-widgets",
+    "cargo test -p native-theme-egui-widgets --no-default-features",
+    "cargo test -p native-theme-egui-widgets --all-features",
+]
+rest = ["host tests (native-theme-egui-widgets, library)"]
+why = "the same commands, but the runner has other fonts: a test that needs the measured face skips itself there"
 
 [[covered]]
 steps = ["test count (iced showcase, iced_aw, watch, native)"]
@@ -202,11 +249,16 @@ why = "the tests pass on the runner by skipping themselves, as it lacks the meas
 steps = [
     "host tests (native-theme-gpui, library)",
     "host tests (native-theme-gpui, gpui-fast, library)",
+    "host tests (gpui showcase)",
+    "host tests (gpui showcase, gpui-fast)",
     "host tests (native-theme-iced, library)",
+    "host tests (iced showcase)",
     "host tests (native-theme-egui, library)",
+    "host tests (native-theme-egui, every theme maps)",
+    "host tests (egui showcase)",
     "host tests (native-theme-egui-widgets, library)",
 ]
-why = "the tests that skip themselves on the runner, for want of a GPU adapter, an icon theme or a font"
+why = "the targets whose tests skip themselves or check less on the runner, for want of a GPU adapter, an icon theme or a font"
 
 [[local]]
 steps = ["known errors: none open for this release"]

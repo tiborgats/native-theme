@@ -28,13 +28,14 @@ and its command). It is CI's where
   * a `[[covered]]` entry of scripts/ci_split.toml names it, with the CI
     commands that do its work in another form, each of which ci.yml must run,
     and, where CI leaves part of it out, the steps that do the rest (`rest`),
-    each one of --beside-ci's.
+    each one of --beside-ci's. With a `rest` it may also name a step whose
+    command ci.yml runs as it stands, where the tests find less on the runner.
 
 Every other step must be named by a `[[local]]` entry, with the reason CI does
 not run it: --beside-ci runs it. So a step added to check_release.sh, or a
 command changed or removed in ci.yml, fails here until one of the two runs it,
-and a table entry for a step CI runs itself, or that no longer exists, is stale
-and fails too.
+and a table entry for a step that no longer exists, or, without a `rest`, for
+one CI runs itself, is stale and fails too.
 
 A step that denies warnings through RUSTFLAGS or RUSTDOCFLAGS must unset
 CARGO_ENCODED_RUSTFLAGS or CARGO_ENCODED_RUSTDOCFLAGS (`env -u`), which Cargo
@@ -337,7 +338,7 @@ def ci_commands(text):
 
 # ── Commands compared ───────────────────────────────────────────────────────
 
-VALUED = {"-p", "--package", "--features", "--example", "--target", "--exclude"}
+VALUED = {"-p", "--package", "--features", "--example", "--test", "--target", "--exclude"}
 DENIAL = {"-Dwarnings", "-D warnings"}
 
 
@@ -490,7 +491,7 @@ def split(listing, ci_text, table):
                     problems.append(f"{TABLE}: no step is named {name!r} ([[{kind}]])")
                 elif name in places:
                     problems.append(f"{TABLE}: {name!r} is named twice")
-                elif name in in_ci:
+                elif name in in_ci and not entry.get("rest"):
                     problems.append(f"{TABLE}: {name!r} needs no [[{kind}]] entry, ci.yml runs its command")
                 places.setdefault(name, kind)
     for entry in covered:
@@ -666,6 +667,10 @@ def self_test():
          table=table_with(lambda t: t["covered"][0].update(rest=["test b"])))
     case("an entry for a step CI runs itself", "'test b' needs no [[local]] entry",
          table=table_with(lambda t: t["local"][0]["steps"].append("test b")))
+    case("an entry for the rest of a step CI runs itself", ["gpu a", "stamp"],
+         table=table_with(lambda t: t["covered"].append({
+             "steps": ["test b"], "ci": ["cargo test -p crate-b"], "rest": ["gpu a"],
+             "why": "the runner has fewer fonts"})))
     case("an entry for a step that is gone", "no step is named 'gone'",
          table=table_with(lambda t: t["local"][0]["steps"].append("gone")))
     case("a step named twice in the table", "'stamp' is named twice",

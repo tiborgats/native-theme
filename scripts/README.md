@@ -381,9 +381,11 @@ With `--beside-ci` it runs only the steps CI does not run, so that nothing CI
 passes is run here again. Started on the pushed commit together with CI, it is
 the release's other half: a release needs both green on its commit, and no full
 run. `check_ci_split.py` (below) decides which steps those are and ends the run
-before its first step where one is in neither. It adds five steps only it has,
-each connector's library tests on this host, since the tests that need a GPU
-adapter, an icon theme or a font skip themselves on CI's runner. The summary
+before its first step where one is in neither. It adds ten steps only it has,
+on this host: the tests of each connector's library and showcase, the gpui
+ones on both cores, and the egui connector's `every_theme_maps`, since on CI's
+runner a test that needs a GPU adapter, an icon theme or a font skips itself or
+checks less. The summary
 counts CI's steps without running them. The full run, with no argument, has
 every step, for a tree CI cannot run on. `--list-steps` runs nothing and prints
 every step of every mode, its description, a tab and its command.
@@ -462,7 +464,8 @@ compares the two, options and features in any order, a step that denies warnings
 only with a command that does. A step whose command CI does not run as it stands
 needs an entry in `ci_split.toml`, with its reason: `[[covered]]` names the CI
 commands that do its work in another form, and the steps that do what those
-leave out; `[[local]]` leaves it to `--beside-ci`. It fails on a step in
+leave out (such an entry may also name a step CI runs as it stands, whose tests
+find less on the runner); `[[local]]` leaves it to `--beside-ci`. It fails on a step in
 neither, on a CI command an entry names and `ci.yml` no longer runs, and on a
 stale entry. So a new step of `check_release.sh` fails here until it has its
 place. It fails too on a step that denies warnings through `RUSTFLAGS` or

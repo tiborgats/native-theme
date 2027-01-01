@@ -42,9 +42,9 @@
 #                  which those are, from ci.yml itself and scripts/ci_split.toml
 #                  (its docstring says how); a step that is in neither ends the
 #                  run before its first step. It adds the steps only it has:
-#                  the connectors' library tests on this host, as those that
-#                  need a GPU adapter, a desktop's icon themes or its fonts
-#                  skip themselves on CI's runner.
+#                  the connectors' and the showcases' tests on this host, as
+#                  on CI's runner those that need a GPU adapter, a desktop's
+#                  icon themes or its fonts skip themselves or check less.
 #   (no argument)  the full run: every section below, for a tree CI cannot
 #                  run on. No rule asks for it: CI and --beside-ci together
 #                  are the release's check.
@@ -1785,26 +1785,41 @@ egui_widgets_noto_figures_ran() {
 run_check "Noto Sans figures ran (native-theme-egui-widgets)" egui_widgets_noto_figures_ran
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Section: the connectors' library tests on this host (--beside-ci alone)
+# Section: the connectors' tests on this host (--beside-ci alone)
 #
 # CI runs every test of the connectors, but on a runner without a GPU adapter
-# (NT_NO_GPU=1), a desktop's icon themes or its fonts, where the tests that
-# need one skip themselves and pass. They are in the libraries, in tests that
-# also check what CI can, so no list of them is kept: each connector's library
-# tests run once here, in the features the steps above built them with, the
-# gpui connector's on GPUI Fast too, whose frames the GPU tests read on
-# either core. The full run has them among its other test steps.
+# (NT_NO_GPU=1), a desktop's icon themes or its fonts, where a test that needs
+# one skips itself and passes, or checks the presets and the faces the runner
+# has. Such tests are in the libraries, in the showcases (the iced one's
+# `the_spinner_comes_from_the_chosen_icon_theme` and
+# `the_status_bar_names_the_drawn_family`, for two) and in the egui
+# connector's tests/every_theme_maps.rs, which maps every preset with the
+# faces the system has; they also check what CI can, so no list of them is
+# kept: each of these targets runs once here, the libraries in the features
+# the steps above built them with, the showcases with every feature CI tests
+# them with, the gpui connector's library and showcase on both cores. The
+# full run has them among its other test steps.
 # ─────────────────────────────────────────────────────────────────────────────
 if [[ $BESIDE_CI || $LIST_STEPS ]]; then
-    print_section "The connectors' library tests on this host"
+    print_section "The connectors' tests on this host"
     run_tests "host tests (native-theme-gpui, library)" \
         cargo test -p native-theme-gpui --lib
     run_tests "host tests (native-theme-gpui, gpui-fast, library)" \
         cargo test -p native-theme-gpui --lib --features gpui-fast,native,watch
+    run_tests "host tests (gpui showcase)" \
+        cargo test -p native-theme-gpui --example showcase-gpui --features native,watch
+    run_tests "host tests (gpui showcase, gpui-fast)" \
+        cargo test -p native-theme-gpui --example showcase-gpui --features gpui-fast,native,watch
     run_tests "host tests (native-theme-iced, library)" \
         cargo test -p native-theme-iced --lib --features iced_aw,watch,native
+    run_tests "host tests (iced showcase)" \
+        cargo test -p native-theme-iced --example showcase-iced --features iced_aw,watch,native
     run_tests "host tests (native-theme-egui, library)" \
         cargo test -p native-theme-egui --lib --features system-fonts
+    run_tests "host tests (native-theme-egui, every theme maps)" \
+        cargo test -p native-theme-egui --test every_theme_maps --all-features
+    run_tests "host tests (egui showcase)" \
+        cargo test -p native-theme-egui --example showcase-egui --all-features
     run_tests "host tests (native-theme-egui-widgets, library)" \
         cargo test -p native-theme-egui-widgets --lib --all-features
 fi
