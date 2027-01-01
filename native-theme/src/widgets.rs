@@ -86,7 +86,7 @@ pub use calendar::{
 };
 pub use card::{CardParts, CardWidget};
 pub use combo_box::{
-    ColorSwatch, ComboBoxInteraction, ComboBoxParts, ComboBoxWidget, RowCheckPlace,
+    ColorSwatch, ComboBoxInteraction, ComboBoxParts, ComboBoxWidget, RowCheckPlacement,
 };
 pub use dialog::{DialogButtonPlaces, DialogInteraction, DialogWidget};
 pub use expander::{ExpanderParts, ExpanderWidget};
@@ -98,8 +98,8 @@ pub use menu_bar::{MenuBarParts, MenuBarWidget};
 pub use message::{MessageParts, MessageWidget};
 pub use popover::PopoverWidget;
 pub use progress_bar::{
-    BusyMotion, BusySegment, ProgressBarParts, ProgressBarWidget, ProgressLabelLayout,
-    ProgressShortFill, ProgressStripes,
+    IndeterminateMotion, IndeterminateSegment, ProgressBarParts, ProgressBarWidget,
+    ProgressLabelLayout, ProgressShortFill, ProgressStripes,
 };
 pub use rich_text::{RichTextLayout, RichTextWidget};
 pub use segmented_control::{SegmentedControlParts, SegmentedControlWidget};
@@ -112,7 +112,7 @@ pub use status_bar::StatusBarWidget;
 pub use switch::{SlideFill, SwitchParts, SwitchWidget};
 pub use tab::{TabInteraction, TabLayout, TabParts, TabWidget};
 pub use tag::{TagParts, TagWidget};
-pub use toolbar::{ButtonFocus, ToolbarLayout, ToolbarParts, ToolbarWidget};
+pub use toolbar::{ToolbarButtonFocus, ToolbarLayout, ToolbarParts, ToolbarWidget};
 
 /// A part rule set that states nothing: an empty base style, no rule.
 fn unstated_part<M>() -> PartRules<M> {
@@ -1280,6 +1280,9 @@ pub enum ListInteraction {
     ///   at least one row on. They select as Down does.
     /// * **The focus alone** (E36): with Ctrl these keys move it and leave
     ///   the selection.
+    /// * **Shift** (E109) changes nothing where one row is selected at a
+    ///   time: with a key that moves, with Ctrl and such a key, with Enter,
+    ///   Space or a click it is as without it.
     /// * **Enter and Space** (E38) select the focused row at the press and
     ///   change nothing on a selected one; Ctrl+Space turns its selection
     ///   over, the one selected row's too. Alt+Space is the window's.
@@ -1291,7 +1294,11 @@ pub enum ListInteraction {
     ///   click.
     /// * **Tab** (E41): the list is one stop. Tab into it focuses the
     ///   selected row, and where none is, selects nothing; the next Tab
-    ///   leaves it.
+    ///   leaves it. With none selected (E107) Tab and Shift+Tab alike focus
+    ///   the row that had the focus last, or, where none had it, the first
+    ///   row that can take it, a disabled one passed. A header that can take
+    ///   the focus comes before the rows, with Shift a footer. A list that
+    ///   keeps its last row in view starts at that one.
     /// * **A row shown in part** is scrolled whole at once when the release
     ///   focuses it, and when a key does (E35, E42).
     /// * **Several selected rows** (E43), in the two modes WinUI has for
@@ -1307,10 +1314,8 @@ pub enum ListInteraction {
     ///   the key's press, the Menu key at its release; a touch held for 500
     ///   ms opens it too.
     ///
-    /// Not read: Shift with these keys where one row is selected at a time,
-    /// the row Tab focuses where none is selected, a tree's keys. WinUI has
-    /// no table with columns (E102), so what a table adds to a list is not
-    /// stated.
+    /// Not read: a tree's keys. WinUI has no table with columns (E102), so
+    /// what a table adds to a list is not stated.
     WinUiListView,
 }
 
@@ -1814,6 +1819,14 @@ pub enum TooltipDismissal {
     /// click, a key (a modifier alone too), the wheel or a change of the
     /// focus ends it.
     ///
+    /// A key cancels a tooltip that is still to come (K1284): any key
+    /// received before
+    /// [`UiTimings::tooltip_show_ms`](crate::UiTimings::tooltip_show_ms) has
+    /// passed, a letter wherever the focus is, a modifier alone and Escape.
+    /// The tooltip comes neither at its time nor later, until the pointer
+    /// moves inside the control, and then after the whole time again. Qt
+    /// Quick's tooltip comes at its time whatever is pressed.
+    ///
     /// A tooltip hidden by the window going inactive does not come back by
     /// itself when the window is active again with the pointer still on the
     /// control: it waits for a move of the pointer inside the control, and
@@ -1826,7 +1839,8 @@ pub enum TooltipDismissal {
     /// from the last tooltip (K1063: a move 300 ms after the window came
     /// back, its tooltip 684 to 982 ms after the move, 0 of 12 shown at rest).
     ///
-    /// Not measured: a window switch under Plasma's own window manager.
+    /// Not measured: a window switch under Plasma's own window manager, and a
+    /// key at the very end of the wait.
     QToolTip,
     /// GTK 4's tooltip, as GNOME runs it (gnome-rows.md GN-92.19 to
     /// GN-92.21):

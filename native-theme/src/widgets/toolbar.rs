@@ -17,7 +17,7 @@ use crate::style::{IconStyle, PartStyle, TextStyle};
     derive(serde::Serialize, serde::Deserialize),
     serde(rename_all = "snake_case")
 )]
-pub enum ButtonFocus {
+pub enum ToolbarButtonFocus {
     /// Nothing: the button is no Tab stop, and a press leaves the focus
     /// where it is (KDE's Qt Widgets, kde-more.md K140).
     Never,
@@ -100,7 +100,7 @@ pub struct ToolbarWidget {
     pub item_gap: Option<f32>,
     /// What gives a button the keyboard focus; `None` where no source states
     /// it.
-    pub button_focus: Option<ButtonFocus>,
+    pub button_focus: Option<ToolbarButtonFocus>,
     /// The room a button keeps beside its label, in advances of its label
     /// font's space, each rounded to a whole pixel, halves up: the label
     /// takes its width and this room, alone, beside the button's icon or

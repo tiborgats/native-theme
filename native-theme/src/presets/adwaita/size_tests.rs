@@ -142,7 +142,7 @@ fn the_caret_is_1_wide_on_a_line_of_18_and_2_on_one_of_27() {
     // A letter starts a text view's blink anew, an entry's not (GN-86.7).
     assert_eq!(
         theme.text_area.caret_typing,
-        Some(CaretTyping::RestartsAtPress)
+        Some(CaretTyping::RestartsAtKey)
     );
 }
 
@@ -176,8 +176,14 @@ fn an_entry_s_ring_comes_with_a_click_too() -> TestResult {
 fn a_number_field_s_buttons_are_gn_39_s() {
     for (theme, layer) in both_schemes().into_iter().zip([0x0000_0614, 0xffff_ff1a]) {
         let input = &theme.input;
-        assert_eq!(input.step_buttons, Some(StepButtons::Row));
-        assert_eq!(input.step_column, Some([0.0, 33.0, 34.0]));
+        assert_eq!(
+            input.step_buttons,
+            Some(StepButtons::Row {
+                inset: 0.0,
+                button_width: 33.0,
+                button_height: 34.0,
+            })
+        );
         let line = |color: Color| left_line(1.0, color);
         let stated = |state: WidgetState| PartProp::Stroke(input.step_button(state).stroke);
         assert_eq!(stated(WidgetState::NONE), line(srgb8(layer)));
@@ -370,9 +376,9 @@ fn a_dialog_comes_and_goes_on_a_spring() {
     assert_eq!(dialog.button.stated, PartStated::CORNERS);
     assert_eq!(
         dialog.button_row_shares,
-        Some(DialogButtonShares::Equal { least: 1 })
+        Some(DialogButtonShares::Equal { min_shares: 1 })
     );
-    assert_eq!(dialog.button_row_most, None);
+    assert_eq!(dialog.button_row_max, None);
     assert_eq!(dialog.text_align, Some(DialogTextAlign::Center));
     let still = at(&ThemeContext::light().with_motion(MotionPreference::None)).dialog;
     assert_eq!(still.entrance_transition, Some(spring(0)));
@@ -444,7 +450,7 @@ fn an_editable_drop_down_s_arrow_has_a_button_s_fills() -> TestResult {
         .into_iter()
         .zip([[0xdddd_ddff, 0xbebe_c0ff], [0x4343_46ff, 0x6464_67ff]])
     {
-        let area = |state: WidgetState| theme.combo_box.edit_arrow_area(state);
+        let area = |state: WidgetState| theme.combo_box.edit_arrow_button(state);
         let window = theme.colors.window.background.ok_or("no window")?;
         let Paint::Solid(entry) = theme.input.field(WidgetState::NONE).fill else {
             return Err("the entry has no fill".into());
@@ -495,8 +501,8 @@ fn a_drop_down_s_chosen_row_and_a_menu_s_checked_item_have_a_check() {
         // the mark's path at 12.9, labels at 34 (GN-47)
         assert_eq!(theme.menu.check_column, Some([9.0, 22.0]));
         assert_eq!(
-            theme.combo_box.item_check_place,
-            Some(RowCheckPlace::Trailing)
+            theme.combo_box.item_check_placement,
+            Some(RowCheckPlacement::Trailing)
         );
         let list = theme.combo_box.list(WidgetState::NONE);
         assert_eq!(list.max_size, [None, Some(400.0)]);
@@ -751,7 +757,10 @@ fn the_widgets_answer_as_gtk_s() {
     assert_eq!(theme.input.interaction, Some(InputInteraction::GtkEntry));
     assert_eq!(theme.dialog.interaction, None);
     assert_eq!(theme.calendar.interaction, None);
-    assert_eq!(theme.toolbar.button_focus, Some(ButtonFocus::TabAndClick));
+    assert_eq!(
+        theme.toolbar.button_focus,
+        Some(ToolbarButtonFocus::TabAndClick)
+    );
     assert_eq!(theme.menu.shortcut_gap, Some(12.0));
     assert_eq!(theme.dialog.title_close_gap, Some(6.0));
     assert_eq!(

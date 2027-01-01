@@ -1,7 +1,7 @@
 use super::*;
 use crate::macos::NumberDefault::{Absent, NotANumber, Number};
 use crate::macos::{AccessibilityOptions, Scrollbar, UnwatchedMacosSettings, WidgetFontData};
-use crate::{ButtonFocus, Color, FontSize, ResolvedTheme, Theme};
+use crate::{Color, FontSize, ResolvedTheme, Theme, ToolbarButtonFocus};
 
 /// A font as 0.7.2's macOS reader tests make one (`macos.rs`,
 /// `sample_widget_fonts`, `sample_light_defaults`): a family, a size in
@@ -402,7 +402,7 @@ fn each_setting_changes_its_own_rows_alone() {
             assert_eq!(default.switch.show_state_glyphs, Some(false), "{at}");
             assert_eq!(
                 default.toolbar.button_focus,
-                Some(ButtonFocus::Never),
+                Some(ToolbarButtonFocus::Never),
                 "{at}"
             );
             assert_eq!(default.typography.rendering.smoothing, None, "{at}");
@@ -420,10 +420,10 @@ fn each_setting_changes_its_own_rows_alone() {
             let mut keyboard = theme_of(&keyboard);
             assert_eq!(
                 keyboard.toolbar.button_focus,
-                Some(ButtonFocus::Tab),
+                Some(ToolbarButtonFocus::Tab),
                 "{at}"
             );
-            keyboard.toolbar.button_focus = Some(ButtonFocus::Never);
+            keyboard.toolbar.button_focus = Some(ToolbarButtonFocus::Never);
             assert_eq!(keyboard, default, "{at}");
 
             let mut smoothing = settings.clone();

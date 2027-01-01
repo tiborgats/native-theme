@@ -1,5 +1,5 @@
 //! Where a spinner's arc and a busy bar's pieces stand at a moment:
-//! `SpinnerWidget::arc_ends` and `ProgressBarWidget::busy_spans`.
+//! `SpinnerWidget::arc_ends` and `ProgressBarWidget::indeterminate_spans`.
 
 use super::*;
 use crate::motion::Timing;
@@ -119,9 +119,9 @@ fn an_arc_without_a_motion_or_a_period_is_not_placed() {
     assert_eq!(spinner.arc_ends(ms(100)), Some([100.0, 120.0]));
 }
 
-fn bar(motion: Option<BusyMotion>, period_ms: Option<u32>) -> ProgressBarWidget {
+fn bar(motion: Option<IndeterminateMotion>, period_ms: Option<u32>) -> ProgressBarWidget {
     let mut bar = ProgressBarWidget::unstated(WidgetOrigin::Native);
-    bar.busy_motion = motion;
+    bar.indeterminate_motion = motion;
     bar.indeterminate_period_ms = period_ms;
     bar
 }
@@ -130,7 +130,7 @@ fn bar(motion: Option<BusyMotion>, period_ms: Option<u32>) -> ProgressBarWidget 
 /// at both ends.
 #[test]
 fn a_sliding_segment_goes_to_and_fro() {
-    let bar = bar(Some(BusyMotion::Slide { length: 0.2 }), Some(1000));
+    let bar = bar(Some(IndeterminateMotion::Slide { length: 0.2 }), Some(1000));
     for (at, span) in [
         (0, [0.0, 0.2]),
         (250, [0.4, 0.6]),
@@ -139,7 +139,7 @@ fn a_sliding_segment_goes_to_and_fro() {
         (1000, [0.0, 0.2]),
         (1125, [0.2, 0.4]),
     ] {
-        let drawn = bar.busy_spans(ms(at));
+        let drawn = bar.indeterminate_spans(ms(at));
         assert!(
             drawn.as_deref().is_some_and(|drawn| close(drawn, &[span])),
             "{at}: {drawn:?}"
@@ -151,7 +151,7 @@ fn a_sliding_segment_goes_to_and_fro() {
 /// MAC-49.1): four quarters, nothing at the start and at the half.
 #[test]
 fn a_growing_fill_shrinks_into_the_other_end_and_comes_back() {
-    let bar = bar(Some(BusyMotion::GrowShrink), Some(2000));
+    let bar = bar(Some(IndeterminateMotion::GrowShrink), Some(2000));
     for (at, spans) in [
         (0, vec![]),
         (125, vec![[0.0, 0.25]]),
@@ -163,7 +163,7 @@ fn a_growing_fill_shrinks_into_the_other_end_and_comes_back() {
         (1625, vec![[0.0, 0.75]]),
         (2125, vec![[0.0, 0.25]]),
     ] {
-        let drawn = bar.busy_spans(ms(at));
+        let drawn = bar.indeterminate_spans(ms(at));
         assert!(
             drawn.as_deref().is_some_and(|drawn| close(drawn, &spans)),
             "{at}: {drawn:?}"
@@ -176,9 +176,9 @@ fn a_growing_fill_shrinks_into_the_other_end_and_comes_back() {
 #[test]
 fn segments_move_in_their_own_times_cut_to_the_bar() {
     let curve = Timing::CubicBezier(0.4, 0.0, 0.6, 1.0);
-    let segments = BusyMotion::Segments(Arc::from([
-        BusySegment::new(0.4, -0.4, 1.2, 0, 1500, curve),
-        BusySegment::new(0.6, -0.9, 0.996, 750, 2000, curve),
+    let segments = IndeterminateMotion::Segments(Arc::from([
+        IndeterminateSegment::new(0.4, -0.4, 1.2, 0, 1500, curve),
+        IndeterminateSegment::new(0.6, -0.9, 0.996, 750, 2000, curve),
     ]));
     let bar = bar(Some(segments), Some(2000));
     for (at, spans) in [
@@ -188,7 +188,7 @@ fn segments_move_in_their_own_times_cut_to_the_bar() {
         (1999, vec![[0.996, 1.0]]),
         (2750, vec![[0.4, 0.8]]),
     ] {
-        let drawn = bar.busy_spans(ms(at));
+        let drawn = bar.indeterminate_spans(ms(at));
         assert!(
             drawn.as_deref().is_some_and(|drawn| close(drawn, &spans)),
             "{at}: {drawn:?}"
@@ -200,16 +200,16 @@ fn segments_move_in_their_own_times_cut_to_the_bar() {
 /// short by the next round.
 #[test]
 fn segments_follow_their_own_curves() {
-    let segments = BusyMotion::Segments(Arc::from([
-        BusySegment::new(0.1, 0.9, 0.0, 0, 1000, Timing::Linear),
-        BusySegment::new(0.1, 0.0, 0.8, 0, 2000, Timing::QuadInOut),
+    let segments = IndeterminateMotion::Segments(Arc::from([
+        IndeterminateSegment::new(0.1, 0.9, 0.0, 0, 1000, Timing::Linear),
+        IndeterminateSegment::new(0.1, 0.0, 0.8, 0, 2000, Timing::QuadInOut),
     ]));
     let bar = bar(Some(segments), Some(1000));
     for (at, spans) in [
         (500, [[0.45, 0.55], [0.1, 0.2]]),
         (1500, [[0.45, 0.55], [0.1, 0.2]]),
     ] {
-        let drawn = bar.busy_spans(ms(at));
+        let drawn = bar.indeterminate_spans(ms(at));
         assert!(
             drawn.as_deref().is_some_and(|drawn| close(drawn, &spans)),
             "{at}: {drawn:?}"
@@ -222,22 +222,22 @@ fn segments_follow_their_own_curves() {
 #[test]
 fn a_busy_bar_without_a_motion_or_a_cycle_is_not_placed() {
     let undrawn = Timing::CubicBezier(2.0, 0.0, 0.5, 1.0);
-    let undrawn = BusyMotion::Segments(Arc::from([
-        BusySegment::new(0.1, 0.0, 0.9, 0, 400, Timing::Linear),
-        BusySegment::new(0.1, 0.0, 0.9, 500, 900, undrawn),
+    let undrawn = IndeterminateMotion::Segments(Arc::from([
+        IndeterminateSegment::new(0.1, 0.0, 0.9, 0, 400, Timing::Linear),
+        IndeterminateSegment::new(0.1, 0.0, 0.9, 500, 900, undrawn),
     ]));
     for bar in [
         bar(None, Some(1000)),
-        bar(Some(BusyMotion::GrowShrink), None),
-        bar(Some(BusyMotion::GrowShrink), Some(0)),
+        bar(Some(IndeterminateMotion::GrowShrink), None),
+        bar(Some(IndeterminateMotion::GrowShrink), Some(0)),
         bar(Some(undrawn.clone()), Some(1000)),
     ] {
-        assert_eq!(bar.busy_spans(ms(600)), None);
+        assert_eq!(bar.indeterminate_spans(ms(600)), None);
     }
     // Out of that segment's time too, where the other one alone would stand.
     for at in [200, 450, 950] {
         assert_eq!(
-            bar(Some(undrawn.clone()), Some(1000)).busy_spans(ms(at)),
+            bar(Some(undrawn.clone()), Some(1000)).indeterminate_spans(ms(at)),
             None
         );
     }

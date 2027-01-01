@@ -424,7 +424,7 @@
       "bottom": 0.0,
       "left": 0.0
     },
-    "title_place": "center",
+    "title_align": "center",
     "inactive_content_opacity": null,
     "frame": {
       "fill": "#31363b",
@@ -1445,12 +1445,13 @@
   "input": {
     "origin": "native",
     "disabled_opacity": 1.0,
-    "step_column": [
-      2.0,
-      20.0,
-      20.0
-    ],
-    "step_buttons": "column",
+    "step_buttons": {
+      "column": {
+        "inset": 2.0,
+        "width": 20.0,
+        "height": 20.0
+      }
+    },
     "text_box_height": 18.0,
     "wheel_steps": true,
     "interaction": "q_line_edit",
@@ -1743,7 +1744,6 @@
   "text_area": {
     "origin": "native",
     "disabled_opacity": 1.0,
-    "step_column": null,
     "step_buttons": null,
     "text_box_height": null,
     "wheel_steps": null,
@@ -3175,7 +3175,7 @@
     "label_end_inset": 2.0,
     "label_layout": "q_progress_bar",
     "short_fill": "breeze_cut",
-    "busy_motion": null,
+    "indeterminate_motion": null,
     "track": {
       "base": {
         "fill": "#4b5055",
@@ -7419,7 +7419,7 @@
     "edit_arrow_focus": null,
     "interaction": "q_combo_box",
     "chevron_shape": null,
-    "item_check_place": null,
+    "item_check_placement": null,
     "field": {
       "exclusive": [
         [
@@ -7853,10 +7853,10 @@
         }
       ]
     },
-    "arrow_area": {
+    "arrow_button": {
       "base": {}
     },
-    "edit_arrow_area": {
+    "edit_arrow_button": {
       "base": {}
     },
     "item_icon": {
@@ -8545,7 +8545,7 @@
     "title_close_gap": 4.0,
     "button_row_stacks": false,
     "button_row_shares": "equal_up_to_natural",
-    "button_row_most": null,
+    "button_row_max": null,
     "button_stack_gap": null,
     "text_align": "start",
     "interaction": "kirigami_dialog",
