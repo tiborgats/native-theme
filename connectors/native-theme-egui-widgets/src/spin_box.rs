@@ -639,6 +639,7 @@ impl SpinBox<'_> {
             trailing: column.distance + column.width + column.gap,
             bare: None,
             least: None,
+            corners: None,
             escape: self.steps.keeps_escape(r),
         };
         let mut asked = Asked::default();

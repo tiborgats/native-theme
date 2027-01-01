@@ -558,6 +558,12 @@ note     = "a home of the 0.8.0 model alone: new in 0.8.4, the box behind an edi
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: combo_box::ComboBox::show_editable; egui has no editable drop-down"
 
+["combo_box.edit_field(NONE).corners"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: new in 0.8.4, the corners of an editable drop-down's box, its focus rings and the box behind its arrow (MAC-RDS-2.6, fits.md C8); unstated, combo_box.field's"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::ComboBox::show_editable; egui has no editable drop-down"
+
 ["combo_box.edit_list_as_plain"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no open list; whether an editable drop-down's list stands round the field a plain one would have in its place (kde-more.md K981), else round its own"

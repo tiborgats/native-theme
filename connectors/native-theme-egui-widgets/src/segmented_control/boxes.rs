@@ -4,13 +4,13 @@
 
 use std::sync::Arc;
 
-use native_theme_egui::convert::{clamp_length, u8_from_f32_saturating};
+use native_theme_egui::convert::clamp_length;
 use native_theme_egui::egui;
 use native_theme_egui::egui::accesskit;
 use native_theme_egui::egui::epaint::MarginF32;
 use native_theme_egui::native_theme::{
-    CornerRadius, Direction, GroupPosition, PartStated, PartStyle,
-    ResolvedTheme as NtResolvedTheme, StyleQuery, TextStyle, WidgetState,
+    Direction, GroupPosition, PartStated, PartStyle, ResolvedTheme as NtResolvedTheme, StyleQuery,
+    TextStyle, WidgetState,
 };
 use native_theme_egui::{Note, disabled_label, focus_by_key, padding_of, register_focus_shape};
 
@@ -79,7 +79,7 @@ pub(super) fn noted(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) {
         let _ = reads::fill(&segment(state), home, unmapped);
     }
     let rest = segment(WidgetState::NONE);
-    if rest.stated.contains(PartStated::CORNERS) && corners_of(&rest).is_none() {
+    if rest.stated.contains(PartStated::CORNERS) && reads::corner_radii(&rest).is_none() {
         unmapped.push(Note::unmapped("segmented_control.segment(NONE).corners"));
     }
 }
@@ -88,24 +88,6 @@ pub(super) fn noted(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) {
 fn line_of(part: &PartStyle) -> Option<egui::Stroke> {
     let width = reads::stroke_width_of(part).and_then(scope::length)?;
     Some(egui::Stroke::new(width, reads::stroke_color_of(part)?))
-}
-
-/// `part`'s corners, each its own, where stated so or as one radius.
-fn corners_of(part: &PartStyle) -> Option<egui::CornerRadius> {
-    match part.corners.radius {
-        CornerRadius::PerCorner {
-            top_left,
-            top_right,
-            bottom_right,
-            bottom_left,
-        } if part.stated.contains(PartStated::CORNERS) => Some(egui::CornerRadius {
-            nw: u8_from_f32_saturating(top_left),
-            ne: u8_from_f32_saturating(top_right),
-            sw: u8_from_f32_saturating(bottom_left),
-            se: u8_from_f32_saturating(bottom_right),
-        }),
-        _ => reads::radius_of(part).map(|r| egui::CornerRadius::same(u8_from_f32_saturating(r))),
-    }
 }
 
 /// The place of segment `i` of `count` in the whole control, wrapped or not.
@@ -377,7 +359,8 @@ pub(super) fn show(
             let parts_of = (&rest, &part);
             let ((fill, line), _) =
                 motion::shown(ui.ctx(), (response.id, None), r, parts_of, state, at);
-            let corners = corners_of(&part).unwrap_or_else(|| outer_corners(ui, place, laying.rtl));
+            let corners =
+                reads::corner_radii(&part).unwrap_or_else(|| outer_corners(ui, place, laying.rtl));
             register_focus_shape(ui.ctx(), response.id, response.rect, corners);
             let label = if state.contains(WidgetState::DISABLED) {
                 reads::text_color_of(&disabled_label(

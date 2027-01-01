@@ -132,7 +132,12 @@ pub(crate) fn shapes_shown(
         return Vec::new();
     }
     let rect = on_pixels(painter, rect);
-    let outline = Outline::stated_box(rect, part, egui::CornerRadius::ZERO);
+    // corners that differ are none of `Outline::stated_box`'s one radius
+    let outline = Outline::stated_box(
+        rect,
+        part,
+        reads::corner_radii(part).unwrap_or(egui::CornerRadius::ZERO),
+    );
     match outline.part_shape(painter, part, fill, line) {
         Some(shape) => vec![shape],
         None => outline.shapes_at(painter, fill, line, (under_line(part), line_inset(part))),

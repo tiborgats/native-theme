@@ -1,7 +1,10 @@
 //! The editable drop-down: a text field with the drop-down's arrow and list.
 
 use native_theme_egui::egui;
-use native_theme_egui::native_theme::{Direction, ResolvedTheme as NtResolvedTheme, WidgetState};
+use native_theme_egui::native_theme::{
+    CornerRadius, Corners, Direction, PartStated, PartStyle, ResolvedTheme as NtResolvedTheme,
+    WidgetState,
+};
 use native_theme_egui::{
     NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtlas, register_popup,
 };
@@ -20,7 +23,7 @@ use crate::keyboard;
 use crate::keys;
 use crate::marks::{self, Arrow};
 use crate::parts::Parts;
-use crate::{scope, small_parts};
+use crate::{reads, scope, small_parts};
 
 /// What an editable drop-down answers ([`ComboBox::show_editable`]).
 #[derive(Clone, Debug)]
@@ -41,6 +44,8 @@ impl ComboBox {
     /// wide as that drop-down ([`Self::width`]), without rows egui's `Spacing::text_edit_width`;
     /// `combo_box.edit_height` high where the theme states it (kde-breeze: the whole
     /// `QComboBox`, not the text field's height, kde-more.md K254), else as high as the text field.
+    /// The corners `combo_box.edit_field` states, else `combo_box.field`'s, are the frame's, its
+    /// focus rings' and, at the end, those of an arrow's box there that states none of its own.
     ///
     /// Closed, Up and Page Up take the row before, Down and Page Down the next, and Alt+Down and
     /// F4 open the list, whose keys are [`Self::show_index`]'s, where the installed theme states
@@ -244,6 +249,7 @@ impl ComboBox {
             least: r
                 .and_then(|r| r.combo_box.edit_height)
                 .and_then(scope::length),
+            corners: r.and_then(field_corners),
             // GN-23 and F2I-1.7; under WinUI's the field takes its text back (E58)
             escape: model.is_some(),
         };
@@ -474,6 +480,59 @@ impl ComboBox {
     }
 }
 
+/// The corners `part` states.
+fn stated_corners(part: &PartStyle) -> Option<Corners> {
+    let stated = part.stated.contains(PartStated::CORNERS);
+    stated.then_some(part.corners)
+}
+
+/// The corners of the field: `combo_box.edit_field`'s where it states them, else the plain
+/// drop-down's (`combo_box.field`, macOS 15's `NSComboBox`, `combo_box.edit_field`'s doc); `None`
+/// where neither does, which keeps the text field's.
+fn field_corners(r: &NtResolvedTheme) -> Option<Corners> {
+    let (edit, plain) = (
+        r.combo_box.edit_field(WidgetState::NONE),
+        r.combo_box.field(WidgetState::NONE),
+    );
+    stated_corners(&edit).or_else(|| stated_corners(&plain))
+}
+
+/// The box `end` behind the arrow with the corners [`field_corners`] at the field's trailing end,
+/// the left one from right to left (`rtl`), and square ones at the text, where `end` states none
+/// of its own and stands at that end, no margin between.
+fn ended(end: PartStyle, r: &NtResolvedTheme, rtl: bool) -> PartStyle {
+    let [top, right, bottom, left] = small_parts::margin(&end).map(Option::unwrap_or_default);
+    let beside = if rtl { left } else { right };
+    if end.stated.contains(PartStated::CORNERS) || [top, beside, bottom] != [0.0; 3] {
+        return end;
+    }
+    let Some(corners) = field_corners(r) else {
+        return end;
+    };
+    let whole = reads::with_corners(PartStyle::default(), Some(corners));
+    let Some([top_left, top_right, bottom_right, bottom_left]) =
+        native_theme_egui::corners_of(&whole)
+    else {
+        return end;
+    };
+    let radius = if rtl {
+        CornerRadius::PerCorner {
+            top_left,
+            top_right: 0.0,
+            bottom_right: 0.0,
+            bottom_left,
+        }
+    } else {
+        CornerRadius::PerCorner {
+            top_left: 0.0,
+            top_right,
+            bottom_right,
+            bottom_left: 0.0,
+        }
+    };
+    reads::with_corners(end, Some(Corners { radius, ..corners }))
+}
+
 /// The column the arrow stands in, at the field's trailing end: `combo_box.arrow_area_width`
 /// wide, `combo_box.edit_arrow_inset` from the edge
 /// (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K250, K160), else where the plain
@@ -648,7 +707,8 @@ fn draw_arrow(
             let rtl = r.context.direction == Direction::Rtl;
             let boxed = if !end.stated.is_empty() {
                 if let Some(place) = small_parts::end_area(&end, frame, rtl) {
-                    small_parts::paint(ui, place, at, |q| r.combo_box.edit_arrow_button(q));
+                    let end = |q: WidgetState| ended(r.combo_box.edit_arrow_button(q), r, rtl);
+                    small_parts::paint(ui, place, at, end);
                 }
                 None
             } else {
@@ -679,7 +739,8 @@ fn draw_arrow(
 
 /// A [`Note::Unmapped`] where `combo_box.edit_chevron` states a fade the arrow does not draw, and
 /// where `combo_box.edit_height` is stated as no length, so that the field is the text field's
-/// height.
+/// height, or `combo_box.edit_field`'s corners as concentric ones, so that the field has the text
+/// field's.
 pub(super) fn noted(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) {
     let arrow = r.combo_box.edit_chevron(WidgetState::NONE);
     marks::noted_fades(r, &arrow, "combo_box.edit_chevron(NONE).fades", unmapped);
@@ -688,5 +749,9 @@ pub(super) fn noted(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) {
         .is_some_and(|height| scope::length(height).is_none())
     {
         unmapped.push(Note::unmapped("combo_box.edit_height"));
+    }
+    let field = r.combo_box.edit_field(WidgetState::NONE);
+    if stated_corners(&field).is_some() && reads::corner_radii(&field).is_none() {
+        unmapped.push(Note::unmapped("combo_box.edit_field(NONE).corners"));
     }
 }

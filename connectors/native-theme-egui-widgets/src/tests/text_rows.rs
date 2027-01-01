@@ -402,6 +402,7 @@ fn a_fields_text_is_on_its_row() -> TestResult {
             trailing: 0.0,
             bare: None,
             least: None,
+            corners: None,
             escape: false,
         };
         let (response, _) = field.show(ui, text, &[], |_, _, _| {});
