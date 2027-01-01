@@ -79,9 +79,9 @@ Each comes with its patch, its key in theme files and the snapshots.
 | `expander.arrow_button(query)` | part rules: the box round the arrow | Windows | Windows E26 |
 | `spinner.ring_color` | `Option<Color>`: the full ring under the arc, with the arc's width | GNOME | GNOME 3.10 |
 | `spinner.spokes`, `SpinnerKind::Spokes` | `Option<SpinnerSpokes>`: `length`, `width` as parts of the diameter, `opacities` one per spoke | macOS (iOS in 0.8.5) | macOS 19, 79 |
-| `spinner.arc_motion` | `Option<ArcMotion>`: `least` and `greatest` in degrees; `grow_ms`, `shrink_ms`, `rest_ms`; linear in between, the difference to the recording written beside the value. `period_ms` is one turn of the arc's trailing end, about 1170 ms; the other end follows from the length | GNOME (GN-84.15); Windows if F1 reads it | backlog 385 |
+| `spinner.arc_motion` | `Option<ArcMotion>`: `least` and `greatest` in degrees; `grow_ms`, `shrink_ms`, `rest_ms`; linear in between, the difference to the recording written beside the value. `turns`: `TrailingEnd` or `Middle`, the point of the arc that turns evenly, `period_ms` being its one turn; the ends follow from the length | GNOME (GN-84.15: `TrailingEnd`, about 1170 ms); Windows (E71: 0 to 180 degrees, 1000 ms each way, no rest, `Middle`, 2000 / 3 ms: the middle turns 540 degrees in each half) | backlog 385 |
 | `spinner.ignores_motion` | `Option<bool>`: goes on under reduced motion, as `progress_bar.indeterminate_ignores_motion`. All three connectors stop the spinner today | GNOME, for both | GN-31, GN-72 |
-| `progress_bar.busy_motion` | `Option<BusyMotion>`: `Slide { length }`, to and fro; `GrowShrink`. `indeterminate_period_ms`, which exists, is the full cycle, there and back | GNOME, macOS; Windows by F1 | GN-84.17, macOS R4 |
+| `progress_bar.busy_motion` | `Option<BusyMotion>`: `Slide { length }`, to and fro; `GrowShrink`; `Segments`, a list of `BusySegment { length, from, to, start_ms, end_ms, timing }`, lengths and left edges as parts of the bar's width, each moving one way and out of sight before and after. `indeterminate_period_ms`, which exists, is the full cycle. Under `Segments` the groove is drawn only where the theme states its fill | GNOME, macOS; Windows (E69: two segments) | GN-84.17, macOS R4 |
 | `FocusIndicator::timeout_ms` | `Option<u32>`: how long the ring stays after the last key | GNOME (3000) | backlog 2122 |
 | `CaretSpec::fade_ms` | `Option<u32>`: how long each edge of a blink fades | GNOME (300), macOS (120) | backlog 1689 |
 | `dialog.entrance_scale` | `Option<f32>`: where `ScaleFade` starts | GNOME, macOS 26 | limits, design run 6 |
@@ -247,7 +247,7 @@ The size is the builder's; the reader's caption, message, menu and status fonts 
 | tooltip delay (backlog 5467) | twice `UISettings::MouseHoverTime`; the next tip after once | `tooltip_show_ms`, `tooltip_reshow_delay_ms`; the window in which it holds is the preset's, from A26 |
 | double click (backlog 5892) | `UISettings::DoubleClickTime` | `double_click_ms` |
 | drag distance (L181) | `SM_CXDRAG` through `logical_system_metric` | `drag_threshold_px` |
-| the caret's rules (V9) | `SM_CARETBLINKINGENABLED` the same way; the time-out computed: the whole blink periods in 5 s, at least 3 | the caret's three fields |
+| the caret's rules (V9) | `SM_CARETBLINKINGENABLED` the same way; the time-out computed: the whole blink periods (on and off) that fit in 5 s, and 3 only where none fits, as WinUI's code has it | the caret's three fields |
 | the accent on title bars (V13) | `ColorPrevalence` under `HKCU\Software\Microsoft\Windows\DWM`, with the safe `windows-registry` crate | the active title bar: the plain accent, white text, in both schemes; the inactive one does not change (W-86, W-97) |
 | a submenu's delay (E22) | `MenuShowDelay`, the registry the same way | `menu_hover_open_ms` |
 
