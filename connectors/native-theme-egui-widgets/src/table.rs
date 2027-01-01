@@ -126,10 +126,10 @@ impl<'a> Table<'a> {
     /// `list.interaction` `QtItemView`; [`Look::selected_rows`] and [`Look::selected_columns`]
     /// read it, and the `selected` an application gives [`Rows::row`] is not read. The keys and
     /// presses change it as KDE's view (kde-more.md K274, K277, K1172, K1173; probes Q77 and
-    /// Q78, KQ-77.1 to KQ-77.13, KQ-78.1 to KQ-78.7): a plain move, Tab (as Right, from a row's
+    /// Q78, K1258 to K1270, K1273 to K1279): a plain move, Tab (as Right, from a row's
     /// end to the next row's start), Shift+Tab (as Left) or a click selects its row (its
-    /// column) alone, the anchor set there (KQ-77.2); a middle press acts as a left one, a
-    /// press on a selected row among several keeping them until its release (KQ-77.4), any
+    /// column) alone, the anchor set there (K1259); a middle press acts as a left one, a
+    /// press on a selected row among several keeping them until its release (K1261), any
     /// release over the row, a press held long as a short one (K474, held 1 s), one moved on
     /// the row or dragged off it and back chosen at its release over it, a release off the
     /// row changing nothing (those three not measured; the same for the Ctrl press below); a
@@ -137,42 +137,42 @@ impl<'a> Table<'a> {
     /// waited (not a scroll still moving at the press, nor the table's own to its current row)
     /// choose nothing at the release (not measured; [`Look::chosen_by_release`]).
     /// Ctrl+Tab and Ctrl+Shift+Tab move as Tab and Shift+Tab and change the selection as a
-    /// Ctrl move (KQ-78.2; the anchor after them not measured, moved as by the Ctrl arrows);
+    /// Ctrl move (K1274; the anchor after them not measured, moved as by the Ctrl arrows);
     /// Ctrl+Shift+Home and Ctrl+Shift+End act as Ctrl+Home and Ctrl+End, no range selected
-    /// (K1173, KQ-78.3). One line at a time, Ctrl turns the line over, a Ctrl move inside the
+    /// (K1173, K1275). One line at a time, Ctrl turns the line over, a Ctrl move inside the
     /// selected line deselecting it and one to another selecting that alone, Ctrl+Space and a
     /// Ctrl+click turning it off and on, a Ctrl press on the selected row deselecting it at its
     /// release over the row, not at the press (K447), and Space selects the current line alone
-    /// (K274 (1), KQ-78.1, KQ-78.2); one column at a time a click with Shift or Ctrl selects its
-    /// column alone (KQ-78.4's set-up, K1276), a Ctrl+click on the selected column turning it off (not
+    /// (K274 (1), K1273, K1274); one column at a time a click with Shift or Ctrl selects its
+    /// column alone (K1276's set-up), a Ctrl+click on the selected column turning it off (not
     /// measured; off at the press, where a row's waits for its release, K447). Several, a Ctrl
     /// move, Ctrl with a page key too, goes
-    /// without selecting, the anchor moved (K1173, KQ-77.11, KQ-78.3); Ctrl+click and Ctrl+Space turn
+    /// without selecting, the anchor moved (K1173, K1268, K1275); Ctrl+click and Ctrl+Space turn
     /// their line over and keep the others; Space adds the current line, the others kept, and
-    /// on a selected one changes nothing (KQ-77.1, KQ-77.3, KQ-78.1); Shift with a move or a
+    /// on a selected one changes nothing (K1258, K1260, K1273); Shift with a move or a
     /// click selects the range from the anchor besides what the last Ctrl+click left, the
-    /// Ctrl+clicked line itself not kept (K1172, K1173, KQ-77.11, KQ-78.3), after Ctrl+A the
+    /// Ctrl+clicked line itself not kept (K1172, K1173, K1268, K1275), after Ctrl+A the
     /// anchor's range only (K1173), and where no anchor is kept
     /// from the current item, else from the item at the view's top left corner, nothing
-    /// selected where no item lies there (KQ-77.9); Ctrl+A selects every line that is not
-    /// disabled, the current item kept, none made current where none is (KQ-77.12); a right
+    /// selected where no item lies there (K1266); Ctrl+A selects every line that is not
+    /// disabled, the current item kept, none made current where none is (K1269); a right
     /// press without Shift or Ctrl selects an unselected row alone and keeps a selection it
-    /// lands in, its row the anchor a later range runs from (K380, KQ-77.10, KQ-77.13), with
-    /// either it moves the current item alone, the context menu still asked for (KQ-77.6,
+    /// lands in, its row the anchor a later range runs from (K380, K1267, K1270), with
+    /// either it moves the current item alone, the context menu still asked for (K1263,
     /// which ran views selecting several rows; one row at a time not measured, alike).
     /// Shift is not read one row at a time (K282). A column-selecting table is a row-selecting
-    /// one with rows and columns traded for the keys (K1182, KQ-77.1), its selected columns'
+    /// one with rows and columns traded for the keys (K1182, K1258), its selected columns'
     /// cells filled and their titles `SELECTED` (K1182, K1183); a right press there makes the
     /// pressed cell current and asks for the menu, one column at a time selecting the column
     /// alone whatever is held, several without Shift or Ctrl an unselected column alone and
-    /// keeping a selection it lands in, with them nothing (KQ-78.4); a left press on a title of a
+    /// keeping a selection it lands in, with them nothing (K1276); a left press on a title of a
     /// table that selects columns or nothing makes the column's first cell, row 0, current,
     /// disabled or not, and chooses the column as a click does, with Shift the range from the
     /// anchor column, with Ctrl the column turned over where several are selected (K1182 to
-    /// K1184, KQ-77.7, KQ-77.8); a press on a title of a row-selecting table gives the focus
+    /// K1184, K1264, K1265); a press on a title of a row-selecting table gives the focus
     /// alone (K274 (3)), one on a column's resize handle changes neither the current item nor
     /// the selection, in every mode, and gives the focus with nothing made current (K276,
-    /// KQ-78.5, KQ-78.7). A table that
+    /// K1277, K1279). A table that
     /// selects nothing rings its current cell whenever it has the focus (K1184). A disabled
     /// row is never selected, and leaves the selection as it is laid disabled (K773).
     ///
@@ -181,8 +181,8 @@ impl<'a> Table<'a> {
     /// [`Table::rows_removed`], [`Table::rows_reordered`]) move the selected rows with their
     /// rows, the removed ones dropped; the current row removed, one row at a time the row made
     /// current in its place is selected alone (K275 (7)), several at a time the row above is
-    /// current, keeping its own state, the others kept (KQ-77.5; `ContiguousSelection` alike,
-    /// KQ-78.6). Rows replaced ([`Table::rows_key`])
+    /// current, keeping its own state, the others kept (K1262; `ContiguousSelection` alike,
+    /// K1278). Rows replaced ([`Table::rows_key`])
     /// leave nothing selected; rows past [`Table::row_count`] are dropped. Untold changes leave
     /// the selection on the rows' old numbers: without `row_count` or `rows_key`, rows the
     /// application removed stay selected by number and are selected again when rows come back
@@ -191,8 +191,8 @@ impl<'a> Table<'a> {
     /// Not measured, and left as egui's own model leaves them, the selection and the anchor
     /// unchanged: a click with Shift and Ctrl together; a middle press with Shift or Ctrl; in a
     /// column-selecting table a click on a cell with Shift (a Ctrl+click turns the column over,
-    /// as KQ-78.4's set-up selected columns), a middle press, and
-    /// Ctrl+Shift+Home and Ctrl+Shift+End (KQ-78.3 ran rows and cells); one column at a time
+    /// as K1276's set-up selected columns), a middle press, and
+    /// Ctrl+Shift+Home and Ctrl+Shift+End (K1275 ran rows and cells); one column at a time
     /// (`SingleSelection`, which Q77 did not run) Shift with a key or a title, and
     /// Ctrl with a title or a key to another row (Ctrl+Up, Ctrl+Down, the page keys);
     /// a title pressed with another button. Not measured either, and done as stated: one column
@@ -203,12 +203,12 @@ impl<'a> Table<'a> {
     /// and Ctrl+Shift+Space, which act as Space and Ctrl+Space (K282 ran the arrows); the
     /// anchor after [`Table::select`], at the lowest line it selects and none where it selects
     /// none (a clear from code), a range then running from the current item, else the item at
-    /// the view's top left corner (KQ-77.9); several columns at a time, a plain left press on a
+    /// the view's top left corner (K1266); several columns at a time, a plain left press on a
     /// selected column, which selects it alone at the press (K446's wait for the release ran
     /// rows); and the current row removed in a table that selects columns or nothing, the
     /// next row made current by K275 (7)'s rule ([`Table::rows_removed`]), the selection
     /// untouched. Where a right press in a column-selecting table
-    /// leaves the anchor (not run in KQ-78.4: kept where the press keeps the selection). Where
+    /// leaves the anchor (not run in K1276: kept where the press keeps the selection). Where
     /// Tab with Ctrl leaves the table (Tab does at a disabled row 0 or 11, K277) is not
     /// measured: as Tab. Measured with one row removed at a time alone: where a disabled row
     /// lies above the current row, or several rows are removed at once, the current item moves
@@ -217,7 +217,7 @@ impl<'a> Table<'a> {
     /// selected, where a Space leaves the anchor (not measured; not moved). Ctrl+A where one
     /// line is selected at a time is
     /// left to the application. Ctrl+A is the key in A's place on a Latin key map as egui reads
-    /// it (`Key::A`); on a key map of another script, not measured (KQ-77.14), egui's own
+    /// it (`Key::A`); on a key map of another script, not measured (K1271), egui's own
     /// reading of the key stands. Without the theme's item view the application's `selected`
     /// stands, as without it.
     pub fn selection(mut self, selection: Selection) -> Self {
@@ -272,7 +272,7 @@ impl<'a> Table<'a> {
     /// own edge, as KDE's, where egui would keep the cells' `item_spacing` between them
     /// (kde-more.md K298). In a table keeping several rows ([`Selection::Rows`]) one row removed,
     /// the current one, makes the row above current in its place, where one lies above and is
-    /// not disabled (KQ-77.5), chosen by none and scrolled to by nothing (KQ-77.5 ran all rows
+    /// not disabled (K1262), chosen by none and scrolled to by nothing (K1262 ran all rows
     /// in view: a scrolling view not measured). Untold, the current item keeps its row's
     /// number, and none is current where the rows end before it ([`Table::row_count`]).
     pub fn rows_removed(mut self, at: usize, count: usize) -> Self {
@@ -595,7 +595,7 @@ fn focus_view(
 
 /// A press on a row left to its release ([`Cursor::release`]): a left press without Ctrl or
 /// Shift on a row the application showed selected, or a middle one without them, which acts as
-/// the left (KQ-77.4), which its release chooses ([`Look::chosen_by_release`]), or a Ctrl press
+/// the left (K1261), which its release chooses ([`Look::chosen_by_release`]), or a Ctrl press
 /// on the row a table keeping one row ([`Selection::Row`]) holds selected, which its release
 /// turns over (K447).
 #[derive(Clone, Copy, Debug)]
@@ -1045,7 +1045,7 @@ impl Change {
 /// how many rows further down that row lay before the removal: the removed rows where it
 /// follows them, none where it lay before them. Where `above` (a table selecting several rows,
 /// [`Selection::Rows`]) and one row is removed, the current one, the row above it is current,
-/// in the same column, chosen by none (KQ-77.5); where none lies above or it is disabled, not
+/// in the same column, chosen by none (K1262); where none lies above or it is disabled, not
 /// measured, as without `above`. Where `given` holds the disabled rows as they are after all of
 /// `changes` ([`Table::disabled_rows`]), they replace `disabled`, read in place of the moved
 /// ones by the last change.
@@ -1133,7 +1133,7 @@ fn changed(
                 });
                 cursor.pressed_row = cursor.pressed_row.and_then(moved);
                 // one row removed in a table selecting several rows: the row above is current,
-                // not chosen (KQ-77.5); its row disabled, not measured, as a single selection
+                // not chosen (K1262); its row disabled, not measured, as a single selection
                 let up = at
                     .checked_sub(1)
                     .filter(|row| above && count == 1 && !disabled.contains(row));
@@ -1570,7 +1570,7 @@ fn show_themed<R>(
         .unwrap_or_default();
     let picked_before = picked.set.clone();
     // rows inserted or removed move the current item with its row (kde-more.md K275 (7), K277;
-    // KQ-77.5 where several rows are selected)
+    // K1262 where several rows are selected)
     let above = mode == Some(Selection::Rows);
     let after_removal = changed(
         &mut cursor,
@@ -1688,7 +1688,7 @@ fn show_themed<R>(
         ahead = removed;
         // the row made current in the removed one's place selected alone, one row at a time
         // (K275 (7)); where several may be selected, the selection only moves with its rows
-        // (KQ-77.5; the cases it did not run as well)
+        // (K1262; the cases it did not run as well)
         let one = mode.filter(|mode| *mode == Selection::Row);
         if let Some((mode, at)) = one.zip(cursor.current) {
             let chose = select::Act::Chose {
@@ -1711,7 +1711,7 @@ fn show_themed<R>(
     }
     // the menu the Menu key opened with no current item closed: the first row that is not
     // disabled is current, its first cell, nothing selected, as KDE's view takes the focus back
-    // from it (kde-more.md KQ-72.3); a popup open in the pass after the key is that menu, and
+    // from it (kde-more.md K1220); a popup open in the pass after the key is that menu, and
     // none open then means the application opened none
     let popup_open = egui::Popup::is_any_open(&ctx);
     cursor.after_menu = match kept.after_menu {
@@ -4166,10 +4166,10 @@ impl Look {
     /// application keeps the selection, it selects that row alone, as a `QTableWidget` that
     /// selects one row selects it at once (kde-more.md K285, K298); where the table keeps it
     /// ([`Table::selection`]), the table has selected it already one row at a time, and leaves
-    /// its state as it was in every other mode (KQ-78.6: row 0 removed among several, the next
+    /// its state as it was in every other mode (K1278: row 0 removed among several, the next
     /// row keeping its own; one column or several, or nothing, not measured). The row reports
     /// no click for it. `None` in every other pass, where one row removed in a table keeping
-    /// several ([`Selection::Rows`]) made the row above current, chosen by none (KQ-77.5), and
+    /// several ([`Selection::Rows`]) made the row above current, chosen by none (K1262), and
     /// without an atlas.
     #[must_use]
     pub fn chosen_by_removal(&self) -> Option<usize> {
@@ -4190,18 +4190,18 @@ impl Look {
     /// focused view asks for its context menu, read once the body is laid: the centre of the
     /// current item's cell as Qt's `QRect::center` gives it, `(left + right − 1) / 2` across
     /// and down in the body's viewport, rounded toward zero, so one further in above or left of
-    /// it (KQ-72.2), whatever the pointer's place, as KDE's view sends its context menu event
+    /// it (K1219), whatever the pointer's place, as KDE's view sends its context menu event
     /// (kde-more.md K1185); an application opens its menu there
     /// ([`ContextMenu::by_key`](crate::menu::ContextMenu::by_key)). Where the current item's row
     /// is scrolled out of the rows laid, still its cell's centre, the cell placed from a laid
     /// row's by the rows' pitch, outside the view too (K1185: above the window, the menu opening
-    /// there; KQ-72.2); with no current item, `(width / 2, (height − 1) / 2)` from the top left
+    /// there; K1219); with no current item, `(width / 2, (height − 1) / 2)` from the top left
     /// corner of the view's rectangle, its frame, header and scroll bar in it, as the last pass
-    /// laid it (none in the table's first pass), rounded down (KQ-72.3, which K1185's table
+    /// laid it (none in the table's first pass), rounded down (K1220, which K1185's table
     /// fits; [`views::menu_key_point`]), and once the popup the application opened there is
     /// closed (`egui::Popup::is_any_open`: one open in the next pass, none open later) the first
     /// row that is not disabled is current, its first cell, nothing selected, as KDE's view after
-    /// its menu (KQ-72.3). Shift+F10 asks for none (K1185, KQ-72.4). Where the theme states
+    /// its menu (K1220). Shift+F10 asks for none (K1185, K1221). Where the theme states
     /// `list.interaction` `QtItemView`; `None` in every other pass, where the current row is a
     /// disabled one (not measured, probe Q72 read none: egui's own, which asks for no menu by
     /// the key), where no row laid places the current item's column, where the current row is
@@ -4248,7 +4248,7 @@ impl Look {
     /// ([`Response::clicked`](egui::Response::clicked)) comes at the release, as egui reads a
     /// click and a double click from one flag it sets there: a press of the left button, or of
     /// the right one without Ctrl or Shift on a row the application does not show selected
-    /// (K380; KQ-77.6), or of the middle one without them, which acts as the left (KQ-77.4; in a
+    /// (K380; K1263), or of the middle one without them, which acts as the left (K1261; in a
     /// table selecting columns neither the right nor the middle, not measured). A left or a
     /// middle press without Ctrl or Shift on a
     /// row the application shows selected, one of several too, chooses nothing here and keeps
@@ -4281,7 +4281,7 @@ impl Look {
             .map(|(row, _, _)| row)
     }
 
-    /// The row a left or a middle press (KQ-77.4) without Ctrl or Shift on a row the
+    /// The row a left or a middle press (K1261) without Ctrl or Shift on a row the
     /// application showed selected left to its release ([`Look::chosen_by_press`]), in the pass
     /// of a release over it, read once the body is laid: an application that selects at the
     /// press selects it alone here, as a row-selecting `QTableWidget` in `ExtendedSelection` does
@@ -4525,7 +4525,7 @@ impl Look {
         }
         // a left press on a title of a table that selects columns or nothing makes (0, column)
         // current, row 0 disabled too, the column chosen with the press's Shift or Ctrl where
-        // the table selects columns (kde-more.md K1182 to K1184, KQ-77.7, KQ-77.8; the other
+        // the table selects columns (kde-more.md K1182 to K1184, K1264, K1265; the other
         // buttons not measured); one on a column's resize handle, which egui_extras lays over
         // the titles' edges, changes nothing (K276)
         let (pressed, ctrl, shift) = response.ctx.input(|i| {
@@ -5589,9 +5589,9 @@ impl Rows<'_> {
     /// Ctrl on an enabled row the application does not show selected reports a click as a left
     /// one, the application selecting the row alone; a right one on a selected row, one of
     /// several too, none, the selection kept (K300, K380), and with Shift or Ctrl none, the
-    /// selection kept, the current item moved alone (KQ-77.6, which ran views selecting several
+    /// selection kept, the current item moved alone (K1263, which ran views selecting several
     /// rows; one row at a time not measured, alike); a middle press acts as a left
-    /// one (KQ-77.4), on a selected row among several leaving its release to choose it
+    /// one (K1261), on a selected row among several leaving its release to choose it
     /// ([`Look::chosen_by_release`]), with Shift or Ctrl (not measured) choosing nothing; in a
     /// table that selects columns ([`Table::selection`]) the right and the middle presses choose
     /// nothing (not measured); its own right click kept for a context menu; the view taking
@@ -5977,9 +5977,9 @@ impl Rows<'_> {
         }
         // a right or a middle click on an enabled row the application does not show selected
         // chooses it as a left one, the press having made its cell current, as a table's in KDE
-        // (kde-more.md K300, K293's rule; not with Shift or Ctrl, KQ-77.6); a right one on a
+        // (kde-more.md K300, K293's rule; not with Shift or Ctrl, K1263); a right one on a
         // selected row, one of several too, chooses nothing, the selection kept and the row
-        // current (K380), a middle one leaves it to its release (KQ-77.4); its own click
+        // current (K380), a middle one leaves it to its release (K1261); its own click
         // stays, for the application's context menu; not the release of a double click's second
         // press, which chooses nothing (K560); egui's long touch on the row held, its secondary
         // click (`Response::secondary_clicked`), as a plain right one; of several clicks in the
@@ -6005,8 +6005,8 @@ impl Rows<'_> {
                 self.look.double_clicked.set(Some((index, button)));
             }
         }
-        // not with Shift or Ctrl held (KQ-77.6), nor in a column-selecting table, which chooses
-        // no row (its right press selects columns, KQ-78.4)
+        // not with Shift or Ctrl held (K1263), nor in a column-selecting table, which chooses
+        // no row (its right press selects columns, K1276)
         let (ctrl, shift) = ctx.input(|i| (i.modifiers.ctrl, i.modifiers.shift));
         let columns = self.look.mode.is_some_and(Selection::columns);
         let plain = !ctrl && !shift && !columns;
@@ -6114,13 +6114,13 @@ impl Rows<'_> {
             .map_or(index, |(first, _)| first);
         let (current, cells) = self.track(index, &response, (before, laid), (&on.presses, dead));
         // each press's and release's choice, in their order, in the cell the press made
-        // current, where the table keeps its selection (a middle press as a left one, KQ-77.4;
+        // current, where the table keeps its selection (a middle press as a left one, K1261;
         // one with Shift or Ctrl not measured, egui's own model, where it chooses nothing); a
-        // right press without them on a selected row makes it the anchor (KQ-77.10)
+        // right press without them on a selected row makes it the anchor (K1267)
         let at = self.look.cursor.get().current;
         let at = at.filter(|&(row, _)| row == index).unwrap_or((index, 0));
         // the line a range starts at where none is kept: the current item's before the press,
-        // else the one at the view's top left corner (KQ-77.9)
+        // else the one at the view's top left corner (K1266)
         let from = |mode: Selection| {
             let corner = corner_place(&cells, self.painter.clip_rect(), self.look.rtl)
                 .map(|place| self.look.column_of(place, cells.len()));
@@ -6159,7 +6159,7 @@ impl Rows<'_> {
                 } else if !held.ctrl && !held.shift && !columns && selected {
                     Some(select::Act::Anchor { at })
                 } else if columns {
-                    // a right press in a column-selecting table (KQ-78.4): one column at a time
+                    // a right press in a column-selecting table (K1276): one column at a time
                     // the pressed column alone, whatever is held; several, without Shift or
                     // Ctrl, an unselected column alone and a selected one keeping the
                     // selection, with them nothing
@@ -6363,9 +6363,9 @@ impl Rows<'_> {
     /// Whether a press of `button` on the enabled row `index`, which the application shows
     /// `selected` or not, chooses it at the press, as a row-selecting `QTableWidget` in
     /// `ExtendedSelection` answers (kde-more.md K300, K380, K446, K447): a right press without
-    /// Ctrl or Shift on a row not selected (KQ-77.6), none in a table selecting columns (not
+    /// Ctrl or Shift on a row not selected (K1263), none in a table selecting columns (not
     /// measured); a left press, or a middle one without Ctrl or Shift, which acts as the left
-    /// (KQ-77.4), but one without Ctrl or Shift on a selected row, which
+    /// (K1261), but one without Ctrl or Shift on a selected row, which
     /// keeps the selection and leaves the row to its release ([`Look::chosen_by_release`]), and,
     /// one row at a time kept by the table ([`Selection::Row`]), a left press with Ctrl alone on
     /// the selected row, which leaves it selected and its release over the row deselects it
@@ -6393,13 +6393,13 @@ impl Rows<'_> {
         }
         let plain = !held.ctrl && !held.shift;
         // a column-selecting table's right press chooses no row, its columns chosen where its
-        // row is laid (KQ-78.4); its middle press is not measured
+        // row is laid (K1276); its middle press is not measured
         let columns = self.look.mode.is_some_and(Selection::columns);
-        // the middle button without Shift or Ctrl as the left (KQ-77.4); its double click's
+        // the middle button without Shift or Ctrl as the left (K1261); its double click's
         // second as before (K564)
         let as_left = button == Middle && plain && !columns && !double;
         if button != Primary && !as_left {
-            // a right press with Shift or Ctrl moves the current item alone (KQ-77.6); a middle
+            // a right press with Shift or Ctrl moves the current item alone (K1263); a middle
             // one with them is not measured, egui's own model choosing nothing
             let chooses = button == Secondary && plain;
             return Pressed {
@@ -6558,7 +6558,7 @@ impl Rows<'_> {
                 }
                 PointerStep::Release { pos, button, click } => {
                     // a left release, or a middle one, the middle press acting as the left
-                    // (KQ-77.4), over the row, as [`Look::chosen_by_release`] states it; a
+                    // (K1261), over the row, as [`Look::chosen_by_release`] states it; a
                     // touch held past egui's click duration is none; over the row wherever in
                     // its room, a widget of its cells there too, as egui gives the release to
                     // the widget pressed (`interaction::interact`, `PointerEvent::Released`)
@@ -6732,7 +6732,7 @@ impl Rows<'_> {
         if !dead {
             self.look.current_cell.set(Some(cell));
             // the Menu key on the focused view: its context menu event at the current item's
-            // centre, `QRect::center` (K1185, KQ-72.1)
+            // centre, `QRect::center` (K1185, K1218)
             if self.look.qt && self.look.focused && views::menu_key_taken(ctx) {
                 self.look
                     .menu_key
@@ -6751,11 +6751,11 @@ impl Rows<'_> {
 }
 
 /// The place among a row's `cells` of the cell at the left edge of the `view`, where a range
-/// with no anchor starts (kde-more.md KQ-77.9): the one whose room, widened at its left by the
+/// with no anchor starts (kde-more.md K1266): the one whose room, widened at its left by the
 /// room the row's leading cell keeps from the view's leading edge (the leftmost cell's from
 /// the left edge, from right to left (`rtl`) the rightmost's from the right edge), holds that
 /// edge; none where no cell does, as where right to left the cells do not reach the view's
-/// left edge, which KDE's view leaves no anchor at (KQ-77.9).
+/// left edge, which KDE's view leaves no anchor at (K1266).
 fn corner_place(cells: &[egui::Rect], view: egui::Rect, rtl: bool) -> Option<usize> {
     let inset = if rtl {
         let right = cells.iter().map(|cell| cell.right()).reduce(f32::max)?;

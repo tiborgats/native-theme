@@ -79,11 +79,13 @@ Each comes with its patch, its key in theme files and the snapshots.
 | `expander.arrow_button(query)` | part rules: the box round the arrow | Windows | Windows E26 |
 | `spinner.ring_color` | `Option<Color>`: the full ring under the arc, with the arc's width | GNOME | GNOME 3.10 |
 | `spinner.spokes`, `SpinnerKind::Spokes` | `Option<SpinnerSpokes>`: `length`, `width` as parts of the diameter, `opacities` one per spoke | macOS (iOS in 0.8.5) | macOS 19, 79 |
-| `spinner.arc_motion` | `Option<ArcMotion>`: `least` and `greatest` in degrees; `grow_ms`, `shrink_ms`, `rest_ms`; linear in between, the difference to the recording written beside the value. `period_ms` is one turn of the arc's trailing end, about 1170 ms; the other end follows from the length | GNOME (GN-84.15); Windows if F1 reads it | backlog 385 |
+| `spinner.arc_motion` | `Option<ArcMotion>`: `least` and `greatest` in degrees; `grow_ms`, `shrink_ms`, `rest_ms`; linear in between, the difference to the recording written beside the value. `turns`: `TrailingEnd` or `Middle`, the point of the arc that turns evenly, `period_ms` being its one turn; the ends follow from the length | GNOME (GN-84.15: `TrailingEnd`, about 1170 ms); Windows (E71: 0 to 180 degrees, 1000 ms each way, no rest, `Middle`, 2000 / 3 ms: the middle turns 540 degrees in each half) | backlog 385 |
 | `spinner.ignores_motion` | `Option<bool>`: goes on under reduced motion, as `progress_bar.indeterminate_ignores_motion`. All three connectors stop the spinner today | GNOME, for both | GN-31, GN-72 |
-| `progress_bar.busy_motion` | `Option<BusyMotion>`: `Slide { length }`, to and fro; `GrowShrink`. `indeterminate_period_ms`, which exists, is the full cycle, there and back | GNOME, macOS; Windows by F1 | GN-84.17, macOS R4 |
+| `progress_bar.busy_motion` | `Option<BusyMotion>`: `Slide { length }`, to and fro; `GrowShrink`; `Segments`, a list of `BusySegment { length, from, to, start_ms, end_ms, timing }`, lengths and left edges as parts of the bar's width, each moving one way and out of sight before and after. `indeterminate_period_ms`, which exists, is the full cycle. Under `Segments` the groove is drawn only where the theme states its fill | GNOME, macOS; Windows (E69: two segments) | GN-84.17, macOS R4 |
 | `FocusIndicator::timeout_ms` | `Option<u32>`: how long the ring stays after the last key | GNOME (3000) | backlog 2122 |
 | `CaretSpec::fade_ms` | `Option<u32>`: how long each edge of a blink fades | GNOME (300), macOS (120) | backlog 1689 |
+| `MarkShape::Lines { round }` | takes `round_ends`' place: a line's ends **and** its corners are round; false is square ends and mitred corners | GNOME, Windows, macOS: round; KDE: false | fits M1 to M17 |
+| `CaretTyping::Unaffected` | typing leaves the blink alone, the caret only moves. The caret's width needs no field: the preset computes int(line x 0.04 + 1) from the field's line height | GNOME (GN-34, GN-74) | backlog 1649 |
 | `dialog.entrance_scale` | `Option<f32>`: where `ScaleFade` starts | GNOME, macOS 26 | limits, design run 6 |
 | `sidebar.width` | becomes `Option<SidebarWidth>`: `Fixed(px)` or `Fraction { of_window, least, greatest }` | GNOME (0.25, 180, 280, the two growing with the text scale: R10), macOS (0.15, 140, none), Windows (320), KDE as today | backlog 4220 |
 | `toolbar.button_focus` | replaces `button_takes_focus`: an `Option` of `Never`, `Tab`, `TabAndClick` | all | backlog 2214, W-67 |
@@ -247,7 +249,7 @@ The size is the builder's; the reader's caption, message, menu and status fonts 
 | tooltip delay (backlog 5467) | twice `UISettings::MouseHoverTime`; the next tip after once | `tooltip_show_ms`, `tooltip_reshow_delay_ms`; the window in which it holds is the preset's, from A26 |
 | double click (backlog 5892) | `UISettings::DoubleClickTime` | `double_click_ms` |
 | drag distance (L181) | `SM_CXDRAG` through `logical_system_metric` | `drag_threshold_px` |
-| the caret's rules (V9) | `SM_CARETBLINKINGENABLED` the same way; the time-out computed: the whole blink periods in 5 s, at least 3 | the caret's three fields |
+| the caret's rules (V9) | `SM_CARETBLINKINGENABLED` the same way; the time-out computed: the whole blink periods (on and off) that fit in 5 s, and 3 only where none fits, as WinUI's code has it | the caret's three fields |
 | the accent on title bars (V13) | `ColorPrevalence` under `HKCU\Software\Microsoft\Windows\DWM`, with the safe `windows-registry` crate | the active title bar: the plain accent, white text, in both schemes; the inactive one does not change (W-86, W-97) |
 | a submenu's delay (E22) | `MenuShowDelay`, the registry the same way | `menu_hover_open_ms` |
 
@@ -302,8 +304,8 @@ system is switched to light, and the title bar stays dark (W-97 shows that the i
 **Values** (M1): the rows for 12 to 15 (`macos-monterey`) and 26 (`macos-tahoe`). One preset still covers 12 to 15. No machine
 with 12, 13 or 14 can be had (R17): they stay `[unknown]`, and the README says "measured on 14 and 15" (L150). Decided:
 
-- **Corners of 26** are stated per part (R1): the plain window 17 (`corner_radius_lg`), alert and sheet 26, popover 21, menu
-  12. With the unified tool bar a window has 27; the preset stands for the plain one, whose title bar the showcases have.
+- **Corners of 26** are stated per part (R1): the plain window 16 (`corner_radius_lg`), alert and sheet 26, popover 21, menu
+  12, each with the continuous curve (fits C1 to C7). With the unified tool bar a window has 26; the preset stands for the plain one, whose title bar the showcases have.
 - **The tool bar** is the unified style, 52 high with the title bar in it (R16), as AppKit's default.
 - **`combo_box`** is the pop-up button; an `NSComboBox`'s own list is not modelled (R15).
 - **`icons.sizes.toolbar`** is the size of a symbol, 20: the sets the presets name on macOS are symbols (E6).
@@ -315,11 +317,12 @@ with 12, 13 or 14 can be had (R17): they stay `[unknown]`, and the README says "
 - **Motion:** a sheet fades on 15 and scales from 0.84 on 26; both at once under reduced motion.
 
 **Accent and gradients** (M2). The relation between the accent AppKit reports and what it paints (macOS 35, 40; backlog 5821,
-5863) is fitted to the accents of run RM7: in light, and for the checked fills of 26, one mix towards white or black per
-painted part, two where it is a gradient. In dark no such mix fits (the switch of 15 misses by 22, the slider and the menu's
-highlight by 23): there each channel gets a linear relation of its own. The fit has to give every measured accent within 2 of 255; the fitting script is committed with its input.
-It counts only with all the accents of run RM7: two accents alone
-would satisfy any line. Where neither form does, or the run gives nothing, the measured pairs stay as a table and an accent of the user's own takes the reported colour. The
+5863) was fitted to eight accents of run RM7
+([fits-accents.md](todo_v0.8.3_correct-values-facts/fits-accents.md), with its script), within 2 of 255, each accent left out in turn
+included. macOS 26 and 27 follow mixes and lines, but for 26's highlighted menu row; the accented parts of 15 follow none, so they and
+that row are tables, gradient stops per accent. An accent no table holds takes the reported colour there. The focus ring in light
+is the line with graphite as its one exception, for which AppKit reports an opaque grey: without it the line gives every accent
+exactly and a left-out one within 1. The
 menu's highlight follows the accent too (E7). Under a palette, fields, buttons, pop-ups, the title bar, a list's header and its alternate rows take the
 palette's surfaces, a placeholder the palette's text at the preset's alpha, and text on an accent is white where that has a
 contrast of at least 3.0 (the ratio Windows' preset uses), else black (backlog 5821). The selection of text keeps its pale variant, computed from the accent by the same fit.
@@ -334,9 +337,9 @@ with the setting on and an accent of the user's own.
 | setting | read by | effect |
 |---|---|---|
 | reduced transparency | read already | the opaque look of the panels, above |
-| differentiate without colour | `accessibilityDisplayShouldDifferentiateWithoutColor`, safe | run RM8 |
-| the shapes of toolbar buttons | no public call is known; run RM8 looks for the user default | run RM8; L194 |
-| bold text | run RM8 looks whether macOS has it; if not, the flag's documentation says so | - |
+| differentiate without colour | `accessibilityDisplayShouldDifferentiateWithoutColor`, safe | only the switches change: a bar in one that is on, a ring in one that is off (MAC-53.1 to 53.3; macOS 27 as 26, MAC-56.3) |
+| the shapes of toolbar buttons | no public call is known; the user default `showToolbarButtonShapes` of `com.apple.universalaccess`, 1 is on, absent before (MAC-54.1); that an application can read it is not verified | macOS 15: a button with only an icon gets the 1 pt outline a titled one has at rest (MAC-54.2, L194); 26: none seen (MAC-54.3); 27: `[unknown]`, the switch is gone and a switch "Show borders" was not pressed (run 53059862067, MAC-56.4) |
+| bold text | no such setting found on macOS 15, 26 or 27 (Accessibility, Display, and AppKit's headers; MAC-55.1, 56.5) | none; the flag's documentation says so |
 | full keyboard access | the user default `AppleKeyboardUIMode`: 2 is on (MAC-21.1, 30.1). Not `NSApplication`'s own call: it creates the application object before gpui does, and gpui then finds the wrong one | which controls take the focus by Tab (E19): `toolbar.button_focus` |
 | font smoothing | the user default `AppleFontSmoothing`, safe; absent means unstated | `typography.rendering.smoothing` |
 | colours beyond sRGB | convert to `NSColorSpace::extendedSRGBColorSpace` and keep the numbers, not 8 bits (L180) | a connector that takes sRGB alone clamps |
@@ -389,17 +392,18 @@ three questions decided there.
 Made in advance, from 24 to 27 December, each with its rows: GNOME (runs on this machine and in a GNOME session), Windows RW1 to
 RW6 but for what follows, macOS RM1 to RM6. What is left:
 
-| run | what | state on 31 December |
+| run | what | state on 31 December, the first two rows on 1 January |
 |---|---|---|
-| RM7, RM8 and RM1's rest | the controls and an open menu under each accent and a highlight colour; the three switches of §5; L193, L195, L199; a tooltip with reduced transparency | being prepared, macOS 15 and 26 |
-| RM10 | every pass on macOS 27 | started 23:50, waits for GitHub's Mac |
+| RM7, RM8 and RM1's rest | the controls and an open menu under each accent and a highlight colour; the three switches of §5; L193, L195, L199; a tooltip with reduced transparency | found, macOS 15, 26 and 27: MAC-50 to MAC-56 (runs 53052267363, 53055070374, 52070988181, 53059862067, 53068466399), the fits in [fits-accents.md](todo_v0.8.3_correct-values-facts/fits-accents.md). `[unknown]` on 27: the dark tooltip with reduced transparency (none showed in runs 53059862067 and 53068466399) and what "Show borders" does (run 53059862067, not pressed) |
+| RM10 | every pass on macOS 27 | accents, settings and the tooltip with reduced transparency found: the row above. The other passes: run 53051111562, its rows not written yet |
 | RM9 | accent, scroll bar style and contrast changed by a script while our watcher runs; the version without the `macos` feature. What needs a display at 2x cannot be had on a runner: `[unknown]` | with M3 and M4, it runs our own code |
 | RW7 | a Chinese line and the text rendering in each toolkit; W5's test; the ring after a return to the window; a press outside a context menu; the wheel's lines a notch | with W3 and W5 |
 | GNOME | the popover's arrow, a tooltip's greatest width, a toast's shadow | F1, on this machine |
 | KDE (F4) | one offscreen probe: the width of a Hebrew header title, the text's place in an editable drop-down, a disabled icon in a drop-down's list | before E3 needs them |
 
 **Fits** (F5), on captures we have, no run: the shadows' layers of the three platforms (K4), macOS 26's corner, the marks, the
-spring of GNOME's dialog and macOS 26's sheet. A curve no fit settles is stated by its duration alone.
+spring of GNOME's dialog and macOS 26's sheet: done, [fits.md](todo_v0.8.3_correct-values-facts/fits.md). GNOME's dialog is
+stated as `Timing::Spring` (T2). A curve no fit settles is stated by its duration alone (macOS 26's sheet, 217 ms).
 
 A value none of these gives becomes `[unknown]` with the run that failed. No unit waits for one more run. Two reads would
 need a call of the probe that acts on the system (the find bar's steady highlight, a trackpad's overscroll): they stay

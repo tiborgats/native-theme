@@ -1,0 +1,87 @@
+one translucent fill, 2x; differences in steps of 255 as drawn (half a step is rounding)
+push-mini: box 46.0 x 16.0 pt, radius 4.0 pt; with the radius free 4.030
+  circle                                                     greatest   2.58  rms  0.36
+  path, r cut                                                greatest   0.83  rms  0.12
+  path, start cut                                            greatest   0.83  rms  0.12
+  path, start cut, rounded to whole steps                    greatest      1
+push-small: box 55.0 x 20.0 pt, radius 5.0 pt; with the radius free 5.040
+  circle                                                     greatest   3.56  rms  0.43
+  path, r cut                                                greatest   1.28  rms  0.16
+  path, start cut                                            greatest   1.28  rms  0.16
+  path, start cut, rounded to whole steps                    greatest      1
+push-regular: box 65.0 x 24.0 pt, radius 6.0 pt; with the radius free 6.006
+  circle                                                     greatest   3.04  rms  0.35
+  path, r cut                                                greatest   0.66  rms  0.08
+  path, start cut                                            greatest   0.66  rms  0.08
+  path, start cut, rounded to whole steps                    greatest      1
+push-large: box 69.0 x 28.0 pt, radius 14.0 pt; with the radius free 14.029
+  circle                                                     greatest   8.57  rms  0.98
+  path, r cut                                                greatest  20.00  rms  6.63
+  path, start cut                                            greatest   1.30  rms  0.15
+  path, start cut, rounded to whole steps                    greatest      1
+checkbox-off-mini: box 12.0 x 12.0 pt, radius 3.5 pt; with the radius free 3.535
+  circle                                                     greatest   2.77  rms  0.49
+  path, r cut                                                greatest   1.16  rms  0.17
+  path, start cut                                            greatest   1.16  rms  0.17
+  path, start cut, rounded to whole steps                    greatest      1
+checkbox-off-small: box 14.0 x 14.0 pt, radius 4.5 pt; with the radius free 4.537
+  circle                                                     greatest   3.73  rms  0.64
+  path, r cut                                                greatest   0.94  rms  0.19
+  path, start cut                                            greatest   0.94  rms  0.19
+  path, start cut, rounded to whole steps                    greatest      1
+checkbox-off-regular: box 16.0 x 16.0 pt, radius 5.5 pt; with the radius free 5.525
+  circle                                                     greatest   4.33  rms  0.68
+  path, r cut                                                greatest   6.13  rms  1.02
+  path, start cut                                            greatest   1.06  rms  0.16
+  path, start cut, rounded to whole steps                    greatest      1
+checkbox-off-large: box 18.0 x 18.0 pt, radius 6.5 pt; with the radius free 6.531
+  circle                                                     greatest   4.91  rms  0.77
+  path, r cut                                                greatest  13.46  rms  2.13
+  path, start cut                                            greatest   1.49  rms  0.16
+  path, start cut, rounded to whole steps                    greatest      1
+  superellipse n 2.67 e 1.27, the six with room              greatest   1.29  rms  0.17
+opaque, painted in several passes; differences in steps of 255
+  checked mini: a second pass of alpha 0.82                  greatest   6.48  rms  0.94
+  checked small: a second pass of alpha 0.80                 greatest   2.78  rms  0.49
+  checked regular: a second pass of alpha 0.82               greatest   8.33  rms  0.96
+  checked large: a second pass of alpha 0.82                 greatest   4.57  rms  0.67
+window, 1x, differences in steps of 255
+  plain: circle, edge 1.0, radius free 16.92                 greatest  96.03  rms  7.43
+  plain: circle, edge 1.0, radius 16                         greatest 123.17  rms 10.45
+  toolbar_unified_compact: circle, edge 1.0, radius free 20.98 greatest 116.08  rms  9.92
+  toolbar_unified_compact: circle, edge 1.0, radius 20       greatest 141.42  rms 13.10
+  toolbar_unified: circle, edge 1.0, radius free 27.07       greatest 142.44  rms 13.61
+  toolbar_unified: circle, edge 1.0, radius 26               greatest 165.82  rms 17.10
+  plain: circle, edge 2.2, radius free 16.28                 greatest  81.18  rms  5.69
+  plain: circle, edge 2.2, radius 16                         greatest  87.00  rms  6.08
+  toolbar_unified_compact: circle, edge 2.2, radius free 20.37 greatest  98.17  rms  7.90
+  toolbar_unified_compact: circle, edge 2.2, radius 20       greatest 106.00  rms  8.40
+  toolbar_unified: circle, edge 2.2, radius free 26.44       greatest 125.23  rms 11.36
+  toolbar_unified: circle, edge 2.2, radius 26               greatest 134.00  rms 12.19
+  plain: path, edge 1.0, radius free 16.81                   greatest  41.95  rms  3.79
+  plain: path, edge 1.0, radius 16                           greatest  77.21  rms  7.37
+  toolbar_unified_compact: path, edge 1.0, radius free 20.81 greatest  51.46  rms  4.95
+  toolbar_unified_compact: path, edge 1.0, radius 20         greatest  83.49  rms  8.85
+  toolbar_unified: path, edge 1.0, radius free 26.88         greatest  60.98  rms  6.59
+  toolbar_unified: path, edge 1.0, radius 26                 greatest  79.75  rms 10.74
+  plain: path, edge 2.2, radius free 16.02                   greatest  12.03  rms  0.87
+  plain: path, edge 2.2, radius 16                           greatest  11.65  rms  0.88
+  toolbar_unified_compact: path, edge 2.2, radius free 20.06 greatest   9.95  rms  0.77
+  toolbar_unified_compact: path, edge 2.2, radius 20         greatest  11.55  rms  0.95
+  toolbar_unified: path, edge 2.2, radius free 26.11         greatest  13.59  rms  1.26
+  toolbar_unified: path, edge 2.2, radius 26                 greatest  17.80  rms  1.72
+  plain: superellipse n 3.79 e 1.76, edge 1.0                greatest  56.11  rms  3.19
+  toolbar_unified_compact: superellipse n 3.79 e 1.76, edge 1.0 greatest  56.45  rms  3.61
+  toolbar_unified: superellipse n 3.79 e 1.76, edge 1.0      greatest  57.84  rms  5.48
+  plain: superellipse n 2.91 e 1.36, edge 2.2                greatest  28.16  rms  1.94
+  toolbar_unified_compact: superellipse n 2.91 e 1.36, edge 2.2 greatest  30.67  rms  2.35
+  toolbar_unified: superellipse n 2.91 e 1.36, edge 2.2      greatest  40.97  rms  3.75
+glass panels, 1x, the covered part estimated from what shows through; radius free, edge 2.2
+  alert: path, radius 26.40, rms 0.018 of 1
+  alert: circle, radius 26.77, rms 0.052 of 1
+  sheet: path, radius 26.23, rms 0.016 of 1
+  sheet: circle, radius 26.61, rms 0.049 of 1
+  popover: path, radius 21.21, rms 0.034 of 1
+  popover: circle, radius 21.29, rms 0.047 of 1
+  menu: path, radius 12.17, rms 0.011 of 1
+  menu: circle, radius 12.44, rms 0.018 of 1

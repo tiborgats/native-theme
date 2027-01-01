@@ -6,8 +6,9 @@ use native_theme_egui::native_theme::fonts::{
     MnemonicControlKind, MnemonicEffect, MnemonicLineHost,
 };
 use native_theme_egui::native_theme::{
-    ButtonQuery, Direction, IconStyle, PartStated, PartStyle, ResolvedTheme as NtResolvedTheme,
-    StyleQuery, TextStated, TextStyle, WholePixelCentring, WidgetState,
+    ButtonFocus, ButtonQuery, Direction, IconStyle, PartStated, PartStyle,
+    ResolvedTheme as NtResolvedTheme, StyleQuery, TextStated, TextStyle, WholePixelCentring,
+    WidgetState,
 };
 use native_theme_egui::stroke_color_over;
 use native_theme_egui::{Note, Role, ThemeAtlas};
@@ -32,7 +33,7 @@ pub enum ButtonKind {
     Flat,
     /// A tool bar's button: `toolbar.button`, `.button_label` and `.button_icon`, its frame
     /// hidden at rest while it is off unless the theme fills it at rest, and out of the Tab
-    /// order where the theme says (`toolbar.button_takes_focus`). It is padded by the toolbar
+    /// order where the theme says (`toolbar.button_focus`). It is padded by the toolbar
     /// scope's `spacing.button_padding` (`toolbar.button(NONE).padding` inside its line) where the
     /// theme states it, else by `button.body(NONE).padding`, its left and its top side, laid inside
     /// `toolbar.button(NONE).margin` where the theme states it, its own height, its content,
@@ -163,7 +164,7 @@ impl<'a> Button<'a> {
         button
     }
 
-    /// Keeps a tool button in the Tab order whatever `toolbar.button_takes_focus` says, for one
+    /// Keeps a tool button in the Tab order whatever `toolbar.button_focus` says, for one
     /// that stands in no tool bar.
     pub(crate) fn tab_stop(mut self) -> Self {
         self.tab_stop = true;
@@ -529,8 +530,9 @@ impl egui::Widget for Button<'_> {
             ButtonKind::Tool => Role::Toolbar,
             _ => Role::Button,
         };
-        let skips_tab =
-            kind == ButtonKind::Tool && !tab_stop && r.toolbar.button_takes_focus == Some(false);
+        let skips_tab = kind == ButtonKind::Tool
+            && !tab_stop
+            && r.toolbar.button_focus == Some(ButtonFocus::Never);
         // a bar's button of a text and no image drawn as a push button where the theme says so
         // (`toolbar.text_button_as_push_button`, GN-51): the push button's scope, look, padding,
         // margin and least size, still the bar's in its keys, focus and place in the bar

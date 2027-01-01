@@ -5,7 +5,8 @@ The controls pass of `tools/os-probe` (`native-theme-os-probe --button-pass --co
 `.github/workflows/os-probe.yml` to repeat the macOS 26 job of run 45208260830, which captured nothing:
 <https://github.com/tiborgats/native-theme/actions/runs/45217592058>. Its first attempt's macOS 26 job was never given
 a runner; the second attempt (`gh run rerun --failed`) is green. GitHub deletes the run's artifacts after 90 days; this
-folder keeps them whole, as the run uploaded them (PNGs byte for byte).
+folder keeps the rest as the run uploaded it. The PNG captures are not kept: `CAPTURES.sha256` holds the SHA-256 and path of each
+(`docs/evidence/README.md`).
 
 | Folder | Preset | Runner | Xcode | Rust |
 |---|---|---|---|---|

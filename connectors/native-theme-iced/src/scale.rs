@@ -105,7 +105,7 @@ pub(crate) fn menu_key_at(point: Point) {
 /// and y + (h − 1) / 2 of the box in the view, the half rounded down where
 /// that centre lies at or past the view's left or top edge and up where
 /// before it. A row 24 high at −72 in a view at 2 opens at −58, not at the
-/// −59 of rounding down (probe Q72, KQ-72.1, KQ-72.2; KQ-65.4).
+/// −59 of rounding down (probe Q72, K1218, K1219; K1185).
 pub(crate) fn menu_key_item_point(item: Rectangle, scrolled: Vector, view: Point) -> Point {
     let centre = |start: f32, length: f32, origin: f32| {
         let (start, half) = (start - origin, (length - 1.0) / 2.0);
@@ -124,7 +124,7 @@ pub(crate) fn menu_key_item_point(item: Rectangle, scrolled: Vector, view: Point
 
 /// Where the Menu key opens the context menu round an item view at `view`
 /// in the window with no current item: w / 2 and (h − 1) / 2 of the view,
-/// rounded down, in both directions (probe Q72, KQ-72.3).
+/// rounded down, in both directions (probe Q72, K1220).
 pub(crate) fn menu_key_view_point(view: Rectangle) -> Point {
     Point::new(
         view.x + (view.width / 2.0).floor(),
@@ -140,7 +140,7 @@ pub(crate) fn take_menu_key_at() -> Option<Point> {
 /// States `closed` as what the context menu round the item view that took
 /// the Menu key with no item current sets when the menu it opens closes, as
 /// Qt's view, given the focus back by the closed menu, makes its first item
-/// current, nothing selected (probe Q72, KQ-72.3; KQ-65.4); read and cleared
+/// current, nothing selected (probe Q72, K1220; K1185); read and cleared
 /// by that context menu ([`take_menu_key_closing`]).
 pub(crate) fn menu_key_closing(closed: Rc<Cell<bool>>) {
     MENU_KEY_CLOSING.with(|closing| closing.replace(Some(closed)));
@@ -1686,7 +1686,7 @@ mod tests {
         assert_eq!(seen.get(), Some((Some((76.0, 50.0)), false)));
     }
 
-    /// KQ-72.2: the list's row 1, 24 high, scrolled to row 4 in a view whose
+    /// K1219: the list's row 1, 24 high, scrolled to row 4 in a view whose
     /// top is at 2, lies at −72 to −49 in the view; Qt opens the menu at y
     /// −58 (−121 / 2 truncated, −60, then + 2), rounding down in the window
     /// would give −59; row 11 below, scrolled to 0, at 277. Across, a cell

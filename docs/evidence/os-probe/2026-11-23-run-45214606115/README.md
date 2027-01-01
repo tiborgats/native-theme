@@ -14,7 +14,8 @@ capture (green on both images: macOS 26 wrote 4 of its 5 toolbar captures, one `
 | `switch-label-macos-15/` | `macos-monterey` | macOS 15.8.2 | Xcode 16.4, macosx 15.5 (24F74) |
 | `switch-label-macos-26/` | `macos-tahoe` | macOS 26.7.2 | Xcode 26.6, macosx 26.5 (25F70) |
 
-Kept here, per image folder: the job's whole artifact and `measure.toml`, the output of
+Kept here, per image folder: the job's artifact without its PNG captures (`CAPTURES.sha256` holds the SHA-256
+and path of each) and `measure.toml`, the output of
 
 `python3 -I docs/evidence/os-probe/2026-11-23-run-45214606115/analysis/measure_switch_label.py docs/evidence/os-probe/2026-11-23-run-45214606115/switch-label-macos-15`
 

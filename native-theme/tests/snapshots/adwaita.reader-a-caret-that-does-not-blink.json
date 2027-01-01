@@ -11,6 +11,8 @@
     "differentiate_without_color": false,
     "window_active": true,
     "text_scale": 1.0,
+    "text_scale_in_x11_font": false,
+    "display_backend": null,
     "direction": "ltr",
     "display_scale": null,
     "decoration_direction": null
@@ -205,7 +207,8 @@
     "font_dpi": 96.0,
     "font_whole_pixels": null,
     "text_metrics": null,
-    "mnemonic_line": null
+    "mnemonic_line": null,
+    "mnemonic_delay_ms": null
   },
   "icons": {
     "set": "freedesktop",
@@ -248,6 +251,7 @@
     "tooltip_linger_ms": null,
     "double_click_ms": null,
     "drag_threshold_px": null,
+    "drag_rule": null,
     "double_click_distance_px": null,
     "scrollbar_auto_hide_ms": null,
     "menu_hover_open_ms": null,
@@ -276,14 +280,17 @@
     },
     "inner_stroke": "none",
     "offset": -2.0,
+    "offset_sides": null,
     "corners": null,
-    "trigger": null
+    "trigger": null,
+    "timeout_ms": null
   },
   "caret": {
     "width": null,
     "blink_on_ms": 600,
     "blink_off_ms": 0,
     "blink_timeout_ms": 10000,
+    "fade_ms": null,
     "shape": null,
     "shown_in_read_only": null,
     "direction_mark": null
@@ -302,6 +309,7 @@
     "tools_area_placement": null,
     "window_icon_rule": null,
     "frame_borders": null,
+    "title_place": null,
     "frame": {
       "fill": "#fafafb",
       "stroke": {
@@ -468,8 +476,10 @@
               },
               "inner_stroke": "none",
               "offset": 1.0,
+              "offset_sides": null,
               "corners": null,
-              "trigger": null
+              "trigger": null,
+              "timeout_ms": null
             }
           }
         },
@@ -616,6 +626,7 @@
     "origin": "native",
     "disabled_opacity": 0.5,
     "step_column": null,
+    "step_buttons": null,
     "text_box_height": null,
     "wheel_steps": null,
     "interaction": null,
@@ -744,6 +755,7 @@
     "origin": "native",
     "disabled_opacity": 0.5,
     "step_column": null,
+    "step_buttons": null,
     "text_box_height": null,
     "wheel_steps": null,
     "interaction": null,
@@ -1295,8 +1307,10 @@
           },
           "inner_stroke": "none",
           "offset": 1.0,
+          "offset_sides": null,
           "corners": null,
-          "trigger": null
+          "trigger": null,
+          "timeout_ms": null
         }
       },
       "rules": [
@@ -1516,8 +1530,10 @@
           },
           "inner_stroke": "none",
           "offset": 0.0,
+          "offset_sides": null,
           "corners": null,
-          "trigger": null
+          "trigger": null,
+          "timeout_ms": null
         }
       },
       "rules": [
@@ -1545,7 +1561,13 @@
         }
       ]
     },
+    "thumb_dot": {
+      "base": {}
+    },
     "tick": {
+      "base": {}
+    },
+    "container": {
       "base": {}
     }
   },
@@ -1559,6 +1581,7 @@
     "label_end_inset": null,
     "label_layout": null,
     "short_fill": null,
+    "busy_motion": null,
     "track": {
       "base": {
         "fill": "#929292",
@@ -1957,6 +1980,9 @@
           }
         }
       ]
+    },
+    "separator": {
+      "base": {}
     }
   },
   "menu": {
@@ -2134,6 +2160,7 @@
     "header_line_placement": null,
     "header_min_section_size": null,
     "interaction": null,
+    "takes_focus_at_press": null,
     "container": {
       "base": {
         "fill": "#fafafb",
@@ -2288,6 +2315,9 @@
     },
     "drop_indicator": {
       "base": {}
+    },
+    "selection_indicator": {
+      "base": {}
     }
   },
   "sidebar": {
@@ -2400,12 +2430,15 @@
     },
     "item_focus": {
       "base": {}
+    },
+    "selection_indicator": {
+      "base": {}
     }
   },
   "toolbar": {
     "origin": "native",
     "item_gap": 6.0,
-    "button_takes_focus": null,
+    "button_focus": null,
     "button_label_spaces": null,
     "item_centring": null,
     "layout": null,
@@ -2568,6 +2601,8 @@
     "disabled_opacity": 0.5,
     "row_padding": null,
     "first_row_padding": null,
+    "item_icon_text_gap": null,
+    "item_icon_room": null,
     "max_rows": null,
     "swatch": null,
     "list_exit_transition": null,
@@ -2575,6 +2610,7 @@
     "edit_list_as_plain": null,
     "edit_focus": null,
     "interaction": null,
+    "chevron_shape": null,
     "field": {
       "base": {
         "fill": "srgb(0, 0, 0.023529412, 0.080000006)",
@@ -2691,6 +2727,15 @@
     },
     "placeholder": {
       "base": {}
+    },
+    "arrow_area": {
+      "base": {}
+    },
+    "item_icon": {
+      "base": {}
+    },
+    "selection_indicator": {
+      "base": {}
     }
   },
   "segmented_control": {
@@ -2735,8 +2780,10 @@
           },
           "inner_stroke": "none",
           "offset": 0.0,
+          "offset_sides": null,
           "corners": null,
-          "trigger": null
+          "trigger": null,
+          "timeout_ms": null
         }
       },
       "rules": [
@@ -2844,6 +2891,9 @@
       "base": {
         "fill": "#0000061f"
       }
+    },
+    "indicator": {
+      "base": {}
     }
   },
   "expander": {
@@ -2900,8 +2950,10 @@
           },
           "inner_stroke": "none",
           "offset": -1.0,
+          "offset_sides": null,
           "corners": null,
-          "trigger": null
+          "trigger": null,
+          "timeout_ms": null
         }
       },
       "rules": [
@@ -2970,6 +3022,9 @@
         "size": 16.0,
         "color": "#2e3436"
       }
+    },
+    "arrow_button": {
+      "base": {}
     }
   },
   "card": {
@@ -3020,6 +3075,7 @@
     "button_align": null,
     "entrance": "scale_fade",
     "entrance_distance": null,
+    "entrance_scale": null,
     "entrance_transition": null,
     "exit_transition": null,
     "window_margin": null,
@@ -3080,7 +3136,8 @@
     },
     "icon": {
       "size": 32.0
-    }
+    },
+    "button_row": {}
   },
   "tooltip": {
     "origin": "native",
@@ -3127,11 +3184,16 @@
     "room": null,
     "icon_sizes": null,
     "period_ms": null,
-    "fade": null
+    "fade": null,
+    "ring_color": null,
+    "spokes": null,
+    "arc_motion": null,
+    "ignores_motion": null
   },
   "splitter": {
     "origin": "native",
     "divider_width": 1.0,
+    "grab_width": null,
     "handle": {
       "base": {
         "fill": "#0000061f"
@@ -3160,6 +3222,9 @@
           }
         }
       ]
+    },
+    "grip": {
+      "base": {}
     }
   },
   "separator": {

@@ -7484,7 +7484,9 @@ fn a_spin_box_s_arrows_are_breeze_s() {
             assert_eq!(arrow(state).color, hex(disabled), "{state:?}");
         }
         assert_eq!(theme.input.step_column, Some([2.0, 20.0, 20.0]));
+        assert_eq!(theme.input.step_buttons, Some(StepButtons::Column));
         assert_eq!(theme.text_area.step_column, None);
+        assert_eq!(theme.text_area.step_buttons, None);
         assert!(
             theme
                 .text_area
@@ -7705,10 +7707,9 @@ fn the_focus_rings_the_indicator_and_the_handle() {
 fn breeze_s_marks_and_menu_checks() {
     for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
         let lines = |shape: &Option<MarkShape>| match shape {
-            Some(MarkShape::Lines { lines, round_ends }) => Some((
-                lines.iter().map(|l| l.to_vec()).collect::<Vec<_>>(),
-                *round_ends,
-            )),
+            Some(MarkShape::Lines { lines, round }) => {
+                Some((lines.iter().map(|l| l.to_vec()).collect::<Vec<_>>(), *round))
+            }
             _ => None,
         };
         assert_eq!(
@@ -10084,14 +10085,15 @@ fn the_helper_text_is_the_window_s_inactive_text() {
 #[test]
 fn the_small_fields_are_kde_s() {
     for (theme, stripe) in both_schemes().iter().zip([0xbadc_efff, 0x294d_61ff]) {
-        assert_eq!(theme.toolbar.button_takes_focus, Some(false));
+        assert_eq!(theme.toolbar.button_focus, Some(ButtonFocus::Never));
         assert_eq!(theme.timings.menu_hover_close_ms, Some(300));
+        assert_eq!(theme.timings.drag_rule, Some(DragRule::Manhattan));
         assert_eq!(theme.combo_box.list_enter_reaches_parent, Some(true));
         assert_eq!(theme.list.grid_shown, Some(true));
         assert_eq!(theme.list.alternate_rows, Some(false));
         assert_eq!(theme.list.ascending_arrow_up, Some(true));
         assert_eq!(theme.tooltip.glides, Some(false));
-        assert_eq!(theme.sidebar.width, Some(300.0));
+        assert_eq!(theme.sidebar.width, Some(SidebarWidth::Fixed(300.0)));
         assert_eq!(theme.segmented_control.segment_gap, Some(-1.0));
         assert_eq!(
             theme.colors.spelling_error,
@@ -13892,15 +13894,15 @@ fn the_caret_beyond_its_blink_is_qt_s() {
 
 /// Probe Q32 (kde-more.md K747 to K752, #197): the device row a selected alternate row's edge
 /// cuts, where it goes to that row, reads one tint per scale, edge and cover, light and dark,
-/// with the view's focus and without it (KQ-32.1's tables, the pixels of
+/// with the view's focus and without it (K747's tables, the pixels of
 /// `out_q32_rows_{single,scroll}[_focus]_{light,dark}_x*.txt`), at 1.25 too (K751); a cover the
 /// device row's centre leaves in the neighbour, a top edge's cover of 1/2, 0.7's ties (K752),
 /// 1.25's cover of 1/2 and every edge at 1.5 (the plain fill, K751) state none, and so do a
 /// selected plain row, a list, a hovered, pressed, disabled or dragged row, one showing the
 /// keyboard focus or a drop target, a scale no probe read, and colours no probe read; a cover a
-/// connector computes from a row's place matches the entry it means. Probe Q35 (K766) read the
-/// same at 0.95, 0.85, 0.65, 0.55, 1.1, 1.2, 1.75 and 2.25 (KQ-35.1's tables), probe Q38 (K849
-/// to K851) at 0.45, 0.4, 0.35, 0.3, 0.25, 1.3, 1.4, 1.6, 1.8 and 2.5 (KQ-38.1's and KQ-38.2's
+/// connector computes from a row's place matches the entry it means. Probe Q35 read the
+/// same at 0.95, 0.85, 0.65, 0.55, 1.1, 1.2, 1.75 and 2.25 (K766's tables), probe Q38 (K849
+/// to K851) at 0.45, 0.4, 0.35, 0.3, 0.25, 1.3, 1.4, 1.6, 1.8 and 2.5 (K849's and K850's
 /// tables), probe Q44 (K998) at 0.5, 1.05 to 1.95 and 2.05 to 2.95 (`rows44/analysis/an_B.txt`).
 #[test]
 fn a_selected_alternate_row_s_edge_reads_q32_s_tints() -> TestResult {
@@ -13912,7 +13914,7 @@ fn a_selected_alternate_row_s_edge_reads_q32_s_tints() -> TestResult {
     };
     let selected = WidgetState::SELECTED;
     let unfocused = WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW;
-    // KQ-32.1's tables: light focused, light not focused, dark focused, dark not focused
+    // K747's tables: light focused, light not focused, dark focused, dark not focused
     let measured: [(f32, RowEdge, f32, [u32; 4]); 245] = [
         (0.9, Top, 0.6, [0x46b1e9, 0xc4e1f5, 0x3ca7df, 0x1b3f53]),
         (0.9, Top, 0.7, [0x48b2ea, 0xc5e1f5, 0x3ba6dd, 0x1b3f52]),
@@ -13944,7 +13946,7 @@ fn a_selected_alternate_row_s_edge_reads_q32_s_tints() -> TestResult {
         (0.6, Bottom, 0.8, [0x4fb5ea, 0xc7e2f5, 0x3aa0d6, 0x1b3e50]),
         (1.25, Top, 0.75, [0x42b0ea, 0xc3e1f5, 0x3dabe5, 0x1b4054]),
         (1.25, Bottom, 0.75, [0x42b0ea, 0xc3e1f5, 0x3dabe5, 0x1b4054]),
-        // KQ-35.1's tables (K766), the same order
+        // K766's tables, the same order
         (0.95, Top, 0.55, [0x42b0e9, 0xc4e0f5, 0x3caae3, 0x1b4054]),
         (0.95, Top, 0.6, [0x44b0e9, 0xc4e1f5, 0x3ca8e1, 0x1b4053]),
         (0.95, Top, 0.65, [0x45b1e9, 0xc4e1f5, 0x3ba8e0, 0x1b3f52]),
@@ -14028,7 +14030,7 @@ fn a_selected_alternate_row_s_edge_reads_q32_s_tints() -> TestResult {
         (1.1, Bottom, 0.9, [0x43b0ea, 0xc4e1f5, 0x3caae3, 0x1b4053]),
         (1.2, Top, 0.8, [0x43b0e9, 0xc3e1f5, 0x3ca9e2, 0x1c4053]),
         (1.2, Bottom, 0.8, [0x43b0e9, 0xc3e1f5, 0x3ca9e2, 0x1b4053]),
-        // KQ-38.1's and KQ-38.2's tables (K849, K850), the same order
+        // K849's and K850's tables, the same order
         (0.45, Top, 0.55, [0x58b9ec, 0xcae3f6, 0x399acd, 0x1b3c4e]),
         (0.45, Top, 0.6, [0x58b9eb, 0xcae3f5, 0x389acc, 0x1b3c4e]),
         (0.45, Top, 0.65, [0x57b8eb, 0xcae3f5, 0x389acd, 0x1b3c4d]),
@@ -18566,29 +18568,69 @@ fn the_title_bar_s_sizes_are_stated_in_q52_s_default_cases_alone() {
     );
 }
 
-/// K993 (probe Q44): a combo box's row theme icon is the list's item icon: unchanged at rest,
-/// current and hovered, greyed at half its alpha in a disabled row (the rule fits the theme
-/// icons; K993's pattern pixmap greys otherwise). It held before K993: the test confirms it.
+/// K993 (probe Q44) and K1282 (probe Q79): a combo box's row theme icon is unchanged at rest,
+/// current and hovered, and greyed at half its alpha in a disabled row, the pointer on it or not
+/// (the rule fits the theme icons; K993's pattern pixmap greys otherwise); the list's item icon is
+/// the same.
 #[test]
 fn a_combo_box_row_theme_icon_is_k993_s() {
-    for theme in both_schemes() {
+    for (theme, text) in both_schemes().iter().zip([0x25, 0xfc]) {
         let scheme = theme.context.scheme;
+        let icons = |state: WidgetState| {
+            [
+                theme.combo_box.item_icon(state),
+                theme.list.item_icon(state),
+            ]
+        };
         for state in [WidgetState::NONE, WidgetState::SELECTED, WidgetState::HOVER] {
-            let icon = theme.list.item_icon(state);
-            assert!(
-                !icon.stated.intersects(
-                    IconStated::OPACITY | IconStated::RENDERING_MODE | IconStated::COLOR
-                ),
-                "{scheme:?} {state:?}"
-            );
+            for icon in icons(state) {
+                assert_eq!(icon.stated, IconStated::default(), "{scheme:?} {state:?}");
+            }
         }
-        let disabled = theme.list.item_icon(WidgetState::DISABLED);
-        assert_eq!(disabled.opacity, 0.5, "{scheme:?}");
-        assert_eq!(
-            disabled.rendering_mode,
-            IconRenderingMode::Grayscale,
-            "{scheme:?}"
-        );
+        for state in [
+            WidgetState::DISABLED,
+            WidgetState::DISABLED | WidgetState::HOVER,
+        ] {
+            for icon in icons(state) {
+                assert_eq!(icon.opacity, 0.5, "{scheme:?} {state:?}");
+                assert_eq!(
+                    icon.rendering_mode,
+                    IconRenderingMode::Grayscale,
+                    "{scheme:?} {state:?}"
+                );
+                let gray = Color::from_srgb8(text, text, text, 255);
+                assert_eq!(icon.color, gray, "{scheme:?}");
+            }
+        }
+    }
+}
+
+/// K1282 (probe Q79): in a combo box's list the text starts 6 after its row's icon, where a list's
+/// starts 7 after, and a row with a 16 px icon is 32 high, the first 33, a row without one 30 and
+/// 31.
+#[test]
+fn a_combo_box_row_with_an_icon_is_k1282_s() {
+    for theme in both_schemes() {
+        let combo_box = &theme.combo_box;
+        assert_eq!(combo_box.item_icon_text_gap, Some(6.0));
+        assert_eq!(theme.list.icon_text_gap, Some(7.0));
+        let line = theme.typography.body.line_height;
+        let content = combo_box
+            .item_icon_room
+            .zip(theme.list.icon_size)
+            .map(|(room, icon)| line.max(icon) + room);
+        let high = |padding: Option<Edges>, content: Option<f32>| {
+            padding
+                .zip(content)
+                .map(|(padding, content)| padding.top + content + padding.bottom)
+        };
+        for (padding, plain, with_icon) in [
+            (combo_box.row_padding, 30.0, 32.0),
+            (combo_box.first_row_padding, 31.0, 33.0),
+        ] {
+            assert_eq!(high(padding, Some(line)), Some(plain));
+            assert_eq!(high(padding, content), Some(with_icon));
+        }
     }
 }
 

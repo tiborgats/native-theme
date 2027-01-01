@@ -132,6 +132,7 @@ fn tab_getters_evaluate_their_rule_sets() {
                     close_icon: tabs.close_icon(query),
                     scroll_button: tabs.scroll_button(query),
                     scroll_arrow: tabs.scroll_arrow(query),
+                    separator: tabs.separator(query),
                 }
             );
         }
@@ -184,6 +185,7 @@ fn sidebar_getters_evaluate_their_rule_sets() {
                 item_label: sidebar.item_label(query),
                 item_icon: sidebar.item_icon(query),
                 section_header: sidebar.section_header(query),
+                selection_indicator: sidebar.selection_indicator(query),
             }
         );
     }
@@ -297,6 +299,28 @@ fn the_unstated_widgets_state_nothing() {
     assert_eq!(theme.tab.item_gap, None);
     assert_eq!(theme.tab.indicator_side, None);
     assert_eq!(theme.tab.active_outward_corner_radius, None);
+}
+
+/// gnome-rows.md GN-83.10: a quarter of the window, at least 180 and at most 280 (197.5 in 790,
+/// 280 in 1390); macos.md's least width without a greatest one; a fixed width.
+#[test]
+fn a_sidebar_s_width_follows_the_window() {
+    let width = |of_window, least, greatest| SidebarWidth::Fraction {
+        of_window,
+        least,
+        greatest,
+    };
+    for (width, window, expected) in [
+        (width(0.25, 180.0, Some(280.0)), 400.0, 180.0),
+        (width(0.25, 180.0, Some(280.0)), 790.0, 197.5),
+        (width(0.25, 180.0, Some(280.0)), 1390.0, 280.0),
+        (width(0.5, 140.0, None), 100.0, 140.0),
+        (width(0.5, 140.0, None), 4000.0, 2000.0),
+        (SidebarWidth::Fixed(300.0), 100.0, 300.0),
+        (SidebarWidth::Fixed(300.0), 4000.0, 300.0),
+    ] {
+        assert_eq!(width.in_window(window), expected, "{width:?} in {window}");
+    }
 }
 
 // Spec §1, "Thread safety & traits".
