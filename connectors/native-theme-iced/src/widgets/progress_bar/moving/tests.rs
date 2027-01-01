@@ -252,6 +252,18 @@ fn less_motion_fills_the_bar_and_asks_no_frame() -> TestResult {
     Ok(())
 }
 
+/// A list of no piece is no motion: the bar is filled whole and asks no
+/// frame, where it would be empty and ask for each.
+#[test]
+fn a_list_of_no_piece_stands_still() -> TestResult {
+    let mut r = stated(two(), blue(), &ThemeContext::light());
+    r.progress_bar.busy_motion = Some(BusyMotion::Segments([].into()));
+    let mut window = busy(&r)?;
+    assert_eq!(pieces(&mut window, 500, BLUE), [(0, 200)]);
+    assert_eq!(window.asked, window::RedrawRequest::Wait);
+    Ok(())
+}
+
 /// A known value is no matter of the busy bar's motion, and one out of view
 /// asks no frame.
 #[test]

@@ -24,8 +24,8 @@ impl Moving {
     /// The motion `r`'s busy bar states, its parts asked with `state`, its
     /// groove on corners of `radius` where the theme states none; `None`
     /// where the theme states no motion. It stands still under less motion
-    /// unless the theme states that it ignores it, and where the period is
-    /// unstated or 0.
+    /// unless the theme states that it ignores it, where the period is
+    /// unstated or 0, and where it states a list of no piece.
     ///
     /// # Errors
     ///
@@ -46,8 +46,10 @@ impl Moving {
             .at_opacity(part_opacity(r, state, flags, |s| bar.track(s), home)?);
         let filled = groove.fill().is_some_and(|fill| fill.a > 0.0);
         let shown = filled || !matches!(motion, BusyMotion::Segments(_));
-        let moves = bar.indeterminate_ignores_motion == Some(true)
-            || r.context.motion == MotionPreference::Full;
+        let empty = matches!(motion, BusyMotion::Segments(segments) if segments.is_empty());
+        let moves = !empty
+            && (bar.indeterminate_ignores_motion == Some(true)
+                || r.context.motion == MotionPreference::Full);
         Ok(Some(Self {
             groove: Some(groove).filter(|_| shown),
             bar: (timed && moves).then(|| Box::new(bar.clone())),
