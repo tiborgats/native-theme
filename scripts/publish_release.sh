@@ -197,12 +197,12 @@ if [ -z "$remote_tag_commit" ] && [ "$(git rev-parse HEAD)" = "$commit" ]; then
     }
     printf '%s\n' "$known_errors" | grep -E '^(note|known errors)' || true
     ok "no known error of $version open"
-    unstated=$(python3 -I scripts/check_unstated_properties.py 2>&1) || {
+    unstated=$(python3 -I scripts/check_unstated_properties.py --version "$version" 2>&1) || {
         printf '%s\n' "$unstated" >&2
         die "properties left out by a corrected preset have no reason (above): docs/unstated-properties.toml; nothing was changed"
     }
     ok "every property a corrected preset leaves out has its reason"
-    contrast=$(python3 -I scripts/check_contrast.py 2>&1) || {
+    contrast=$(python3 -I scripts/check_contrast.py --version "$version" 2>&1) || {
         printf '%s\n' "$contrast" >&2
         die "texts of a corrected preset below 4.5 are not judged (above): docs/contrast.toml; nothing was changed"
     }
