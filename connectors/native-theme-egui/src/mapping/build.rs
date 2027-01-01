@@ -3067,8 +3067,8 @@ fn focus_part(
 
 /// The part that holds a whole control, asked at `state`, with the homes of its focus's fields and
 /// of its corners at `FOCUSED` and at `FOCUS_VISIBLE`, where it states a focus: a check box's or a
-/// radio button's indicator and its label, a slider's rail and its handles, a list's rows, a side
-/// bar's items. `None` where it states nothing of one, and for any other role. Its ring
+/// radio button's indicator and its label, a slider's rail and its handles, a switch's track and
+/// its label, a list's rows, a side bar's items. `None` where it states nothing of one, and for any other role. Its ring
 /// (`FocusKind::Ring`) goes round the whole control.
 fn focus_container(
     r: &ResolvedTheme,
@@ -3098,6 +3098,14 @@ fn focus_container(
             [
                 "slider.container(FOCUSED).corners",
                 "slider.container(FOCUS_VISIBLE).corners",
+            ],
+        ),
+        crate::Role::Switch => (
+            r.switch.container(state),
+            part_ring_homes!("switch.container"),
+            [
+                "switch.container(FOCUSED).corners",
+                "switch.container(FOCUS_VISIBLE).corners",
             ],
         ),
         crate::Role::List => (

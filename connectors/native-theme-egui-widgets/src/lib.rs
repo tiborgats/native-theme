@@ -303,8 +303,7 @@ pub use scope::row_room;
 /// length egui's whole-point margin holds is noted: a tool button ([`button::ButtonKind::Tool`],
 /// [`button::in_tool_margin`]) then has no margin; a `toolbar.image_button_width` that is no
 /// finite length is noted too, an image alone then in its padding. Empty where every
-/// value they read is mapped. The switch's state glyphs are
-/// [`switch::Switch::glyphs_unmapped`]'s.
+/// value they read is mapped.
 #[must_use]
 pub fn fills_unmapped(r: &connector::native_theme::ResolvedTheme) -> Vec<connector::Note> {
     let mut unmapped = Vec::new();

@@ -36,7 +36,7 @@ pub(crate) struct FocusRingSource {
     pub corners_path: &'static str,
     /// The corners of the whole control and their home, where the ring is stated on the part
     /// that holds it (`checkbox.container`, `radio.container`, `slider.container`,
-    /// `list.container`, `sidebar.container`).
+    /// `switch.container`, `list.container`, `sidebar.container`).
     pub around: Option<(RingCorners, &'static str)>,
     /// How long the ring stays after the last key press, where the theme states it.
     pub timeout_ms: Option<u32>,
@@ -622,7 +622,7 @@ pub fn register_focus_item(
 
 /// Tell the install plugin that widget `id` is, for **this pass**, a part of the control whose
 /// box is `rect`: a handle of its slider, a cell of its table. The ring the theme states on the
-/// part that holds that whole control (`slider.container`, `list.container`,
+/// part that holds that whole control (`slider.container`, `switch.container`, `list.container`,
 /// `sidebar.container`) goes round `rect`, beside the ring of the widget's own part and also
 /// where [`register_focus_shape`] gave it none, and may be painted past `shown`, where the control
 /// is shown, as an item's is past its view ([`register_focus_item`]). In a list's or a side bar's scope, which holds widgets of

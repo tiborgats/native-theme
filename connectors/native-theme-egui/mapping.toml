@@ -8380,6 +8380,7 @@ homes     = [
   "slider.container(*).focus",
   "tab.tab(NONE).focus",
   "switch.track(*).focus",
+  "switch.container(*).focus",
   "combo_box.field(*).focus",
   "segmented_control.segment(*).focus",
   "expander.header(*).focus",
@@ -8754,11 +8755,13 @@ homes     = [
   "switch.label_gap_stretches",
   "switch.label_side",
   "switch.show_state_glyphs",
+  "switch.on_mark(*).*",
+  "switch.off_mark(*).*",
   "switch.thumb_inset",
 ]
 verdict   = "unmappable"
 sub_tag   = "widgets-crate"
-upstream  = "native-theme-egui-widgets: Switch: its track, its thumb and its label in each state; egui has no switch"
+upstream  = "native-theme-egui-widgets: Switch: its track, its thumb, its label and its two marks in each state; egui has no switch"
 
 [[groups]]
 homes     = [

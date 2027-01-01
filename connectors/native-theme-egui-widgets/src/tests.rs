@@ -116,6 +116,7 @@ mod small_parts;
 mod spin_box;
 mod spinner;
 mod spinner_lines;
+mod switch_marks;
 mod switch_track;
 mod tab_rows;
 #[cfg(feature = "tables")]

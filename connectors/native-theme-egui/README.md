@@ -1238,7 +1238,8 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   `radio.container` is no ring: the `Expander`, `CheckBox` and `RadioButton` of
   `native-theme-egui-widgets` draw it, egui's own `CollapsingHeader`,
   `Checkbox` and `RadioButton` do not. A `FocusKind::Ring` stated on
-  `checkbox.container`, `radio.container` or `slider.container` goes round the
+  `checkbox.container`, `radio.container`, `slider.container` or
+  `switch.container` goes round the
   whole widget, its label included, beside the ring the indicator or the handle
   states; where it states no corners of its own, the container's grow by the
   offset. A container that states no focus, a line or a fill, beside an indicator
