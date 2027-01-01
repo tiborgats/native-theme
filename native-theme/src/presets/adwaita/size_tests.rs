@@ -421,6 +421,53 @@ fn a_drop_down_s_chosen_row_has_no_fill() {
     }
 }
 
+/// An editable drop-down's arrow is a button of 36 beside the entry (GN-92.28): over the window and
+/// the entry's fill it comes to the colours read there, hovered, and pressed or with the list open,
+/// each within the step of 8 bits the two layers round by. Without the part the arrow kept the
+/// entry's fill in each state.
+#[test]
+fn an_editable_drop_down_s_arrow_has_a_button_s_fills() -> TestResult {
+    const HOVER: WidgetState = WidgetState::HOVER;
+    const PRESSED: WidgetState = WidgetState::PRESSED;
+    const OPEN: WidgetState = WidgetState::OPEN;
+    for (theme, [hovered, pressed]) in both_schemes()
+        .into_iter()
+        .zip([[0xdddd_ddff, 0xbebe_c0ff], [0x4343_46ff, 0x6464_67ff]])
+    {
+        let area = |state: WidgetState| theme.combo_box.edit_arrow_area(state);
+        let window = theme.colors.window.background.ok_or("no window")?;
+        let Paint::Solid(entry) = theme.input.field(WidgetState::NONE).fill else {
+            return Err("the entry has no fill".into());
+        };
+        let below = entry.composite_over(window);
+        for (state, want) in [
+            (HOVER, hovered),
+            (HOVER | PRESSED, pressed),
+            (OPEN, pressed),
+            (OPEN | HOVER, pressed),
+        ] {
+            let Paint::Solid(layer) = area(state).fill else {
+                return Err(format!("no fill at {state:?}").into());
+            };
+            let got = layer.composite_over(below).to_srgb8();
+            let want = srgb8(want).to_srgb8();
+            let near = got
+                .iter()
+                .zip(want)
+                .all(|(got, want)| got.abs_diff(want) <= 1);
+            assert!(near, "{state:?}: {got:?}, not {want:?}");
+        }
+        for state in [WidgetState::NONE, WidgetState::DISABLED | HOVER] {
+            assert_eq!(area(state).fill, Paint::None, "{state:?}");
+        }
+        let rest = area(WidgetState::NONE);
+        assert_eq!(rest.min_size, [Some(36.0), None]);
+        assert_eq!(rest.max_size, rest.min_size);
+        assert_eq!(rest.margin, Edges::ZERO);
+    }
+    Ok(())
+}
+
 /// The chosen row's check is the check box's path in the text's colour at the row's end, and the
 /// list is at most 400 high (GN-83.6); a menu's check is that path too and states no colour
 /// (fits.md M1). Without the mark's place no row of the list would show which one is chosen.

@@ -890,12 +890,6 @@ row = "measured/gnome-rows.md GN-92.28"
 reason = "the ring has the entry's own corners: 9 at its start, square at the arrow"
 
 [[reason]]
-presets = ["adwaita"]
-properties = ["combo_box.edit_arrow_area"]
-row = "measured/gnome-rows.md GN-92.28"
-reason = "the arrow of a GtkComboBox with an entry is a button beside the entry, no box behind an arrow in the field"
-
-[[reason]]
 presets = ["kde-breeze"]
 properties = ["combo_box.edit_arrow_focus"]
 row = "kde-more.md K948"

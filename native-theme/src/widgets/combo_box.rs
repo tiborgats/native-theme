@@ -169,22 +169,32 @@ pub enum ComboBoxInteraction {
     /// * No key pressed while the list is open reaches the window or the
     ///   dialog (GN-86.4): the first Escape closes the list alone, the next
     ///   one the dialog; from the search field none closes either.
-    /// * **With an entry** (GN-92.22 to GN-92.29): `GtkDropDown` has none, so
-    ///   this is the deprecated `GtkComboBox`'s.
+    /// * **With an entry** (GN-92.22 to GN-92.29, GN-92.31 to GN-92.35):
+    ///   `GtkDropDown` has none, so this is the deprecated `GtkComboBox`'s.
     ///   * The press on the arrow gives the arrow's button the focus, from
-    ///     the entry too, and opens nothing; the release on the arrow opens
-    ///     the list. Let go off the arrow the press opens nothing, and the
-    ///     focus stays on the arrow.
+    ///     the entry too, and opens nothing, however long it is held; the
+    ///     release on the arrow opens the list, drawn off it and back too.
+    ///     Let go off the arrow, where a row would stand as well, the press
+    ///     opens and takes nothing, and the focus stays on the arrow.
     ///   * Closed, Alt+Down opens the list from the entry and from the arrow,
-    ///     Space and Return from the arrow. Down and Up take the next and the
-    ///     previous row's text, from either, where the focus stays, nothing
-    ///     selected and the caret at the start. F4 does nothing. Typed text
-    ///     chooses no row, a row's own text neither.
+    ///     Space, Return and the keypad's Enter from the arrow. In the entry
+    ///     Space is a letter, and Return and Enter are its `activate`, which
+    ///     changes nothing. F4 does nothing.
+    ///   * Down and Up take the next and the previous row's text, and nothing
+    ///     at the last and the first, Page Up and Page Down the first and the
+    ///     last row's, from the entry and from the arrow; Home and End too
+    ///     from the arrow, while in the entry they move the caret. The focus
+    ///     stays where it is, nothing is selected, and the caret is at the
+    ///     start. Disabled rows are stepped over.
+    ///   * Typed text chooses no row, a row's own text neither. With no row
+    ///     chosen Down takes the first row's text and Up the last, whatever
+    ///     is typed.
     ///   * Open, the focus is on the first row, whichever is chosen and
-    ///     however the list was opened, and that row alone is marked, by the
-    ///     fill of the pointer's row, without a check: Down and then Return
-    ///     choose the second. The entry's text, its caret and its selection
-    ///     stay meanwhile. A row is taken, and the list closes, at the press.
+    ///     however the list was opened, the first enabled one where rows are
+    ///     disabled, and that row alone is marked, by the fill of the
+    ///     pointer's row, without a check: Down and then Return choose the
+    ///     second. The entry's text, its caret and its selection stay
+    ///     meanwhile. A row is taken, and the list closes, at the press.
     ///   * A press outside the open list closes it, on the entry and on the
     ///     arrow too; it reaches nothing else, and its release does nothing,
     ///     so a second click on the arrow does not open the list again.
@@ -193,13 +203,12 @@ pub enum ComboBoxInteraction {
     ///     whole text selected and the caret at its end.
     ///
     /// Not measured: Left and Right on the marked row, Page Up but on the
-    /// first row, where it does nothing. With an entry: the press on the
-    /// arrow moved off it and back, or drawn onto a row and let go there; a
-    /// click in another window, one of the other buttons, and a click under
-    /// GNOME's own compositor; Down on the last row, Up on the first, either
-    /// over a typed text that is no row's, Space and Return in the entry,
-    /// and the keypad's Enter; on the open list, every key but Down, Return
-    /// and Escape; a list that scrolls.
+    /// first row, where it does nothing. With an entry: a click in another
+    /// window, one of the other buttons, a touch, and a click or a drag under
+    /// GNOME's own compositor; on the closed box the keys with Ctrl or Shift,
+    /// Alt+Up, and a text brought back by Ctrl+Z; on the open list, every key
+    /// but Down, Up, Return and Escape; a click on a disabled row, and a list
+    /// without an enabled one; a list that scrolls.
     GtkDropDown,
     /// AppKit's `NSPopUpButton`, on macOS 15 and 26 (macos-rows.md
     /// F2I-5.1): Space, Down and Option+Down open the list; a letter on the
@@ -716,8 +725,9 @@ impl ComboBoxWidget {
     /// middle of the arrow's column. It is asked as
     /// [`edit_chevron`](Self::edit_chevron) is: `HOVER` and `PRESSED` with
     /// the pointer on that column alone, `FOCUSED` while the text has the
-    /// focus. Where it states nothing, as where no source states it, an
-    /// editable combo box has the plain one's box.
+    /// focus; and with `OPEN` while the list is open. Where it states
+    /// nothing, as where no source states it, an editable combo box has the
+    /// plain one's box.
     #[must_use]
     pub fn edit_arrow_area(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.edit_arrow_area.eval(&query.into())
