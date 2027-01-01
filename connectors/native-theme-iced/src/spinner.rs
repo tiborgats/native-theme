@@ -271,11 +271,21 @@ impl Spinner {
     }
 
     /// Whether the spinner [`Self::view`] makes with this `reduce_motion`
-    /// turns, and so needs a redraw while it shows: always, but under
-    /// reduced motion only where the theme states that it goes on
-    /// (`spinner.ignores_motion`).
+    /// turns, and so needs a redraw while it shows: under reduced motion only
+    /// where the theme states that it goes on (`spinner.ignores_motion`), and
+    /// never one told that nothing runs ([`Self::running`]) that is gone at
+    /// once. One that fades out turns until it is gone, which the spinner,
+    /// made anew for each view, cannot tell: an application that follows this
+    /// stops its timer the delay and the duration of `spinner.fade` after it
+    /// has stopped the spinner.
     #[must_use]
     pub fn is_moving(&self, reduce_motion: bool) -> bool {
+        let shows = self.running || (self.fade.is_some() && !reduce_motion);
+        shows && self.turns(reduce_motion)
+    }
+
+    /// Whether what it draws turns while it shows.
+    fn turns(&self, reduce_motion: bool) -> bool {
         !reduce_motion || self.ignores_motion
     }
 
@@ -315,7 +325,7 @@ impl Spinner {
 
     /// The element of [`Spinner::view`].
     fn shown(&self, elapsed: Duration, reduce_motion: bool) -> Shown {
-        let moving = self.is_moving(reduce_motion);
+        let moving = self.turns(reduce_motion);
         // Held still, all but the arc stand as they start.
         let elapsed = if moving { elapsed } else { Duration::ZERO };
         let picture = match &self.drawn {

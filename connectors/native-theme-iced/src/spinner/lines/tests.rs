@@ -131,6 +131,27 @@ fn a_still_arc_stands_at_its_longest_unless_it_ignores_motion() -> TestResult {
     Ok(())
 }
 
+/// A spinner told that nothing runs needs no timer once it is gone: at once
+/// where the theme states no fade, or under less motion; while it may still
+/// fade it does.
+#[test]
+fn a_stopped_spinner_needs_no_timer() -> TestResult {
+    let mut r = stated(SpinnerPatch::new().ignores_motion(true));
+    for fades in [false, true] {
+        r.spinner.fade = fades.then_some(native_theme::Transition {
+            duration_ms: 200,
+            delay_ms: 0,
+            timing: native_theme::Timing::Linear,
+        });
+        let spinner = crate::spinner(&r, IconSet::SfSymbols, None)?;
+        assert!(spinner.is_moving(false) && spinner.is_moving(true));
+        let stopped = spinner.running(false);
+        assert_eq!(stopped.is_moving(false), fades);
+        assert!(!stopped.is_moving(true));
+    }
+    Ok(())
+}
+
 /// An arc with a rest and no time to shrink in is at its least length again
 /// in the moment it has grown: the still one stands just before, half the
 /// ring long. At that moment itself it would be the dot of its rest.
