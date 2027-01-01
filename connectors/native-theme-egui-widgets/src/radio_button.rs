@@ -220,7 +220,10 @@ fn add_circle(
     };
     let add = |ui: &mut egui::Ui, text: egui::WidgetText| {
         let add = |ui: &mut egui::Ui| match room {
-            Some(room) => add_label(ui, (room, past), checked, text, &own),
+            Some(room) => {
+                let sense = keys::sense(ui, id, past);
+                add_label(ui, (room, sense), checked, text, &own)
+            }
             None => keys::passing_by(ui, past, id, |ui| {
                 ui.add(egui::RadioButton::new(checked, text))
             }),
@@ -340,10 +343,10 @@ fn paint_circle(ui: &egui::Ui, place: egui::Rect, own: &egui::style::WidgetVisua
 
 /// The label `text` of a radio button, `checked` or not, after its circle's place in `room`, in
 /// the look `own` of egui's, as egui's `RadioButton` lays them
-/// (`egui/src/widgets/radio_button.rs`); one Tab goes past where `past`.
+/// (`egui/src/widgets/radio_button.rs`), sensing `sense`.
 fn add_label(
     ui: &mut egui::Ui,
-    (room, past): (Room, bool),
+    (room, sense): (Room, egui::Sense),
     checked: bool,
     text: egui::WidgetText,
     own: &egui::style::WidgetVisuals,
@@ -359,7 +362,7 @@ fn add_label(
         ),
         ..Default::default()
     };
-    let layout = (layout, keys::sense(past));
+    let layout = (layout, sense);
     let response = room.add(ui, text.into_atoms(), ui.spacing().icon_width, layout);
     let enabled = ui.is_enabled();
     response.widget_info(|| {

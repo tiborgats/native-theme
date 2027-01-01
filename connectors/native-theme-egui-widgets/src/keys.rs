@@ -32,7 +32,7 @@ use native_theme_egui::{ThemeAtlas, egui};
 
 mod passed_by;
 
-pub(crate) use passed_by::{passed_by, passing_by, sense};
+pub(crate) use passed_by::{no_stop, passed_by, passing_by, sense};
 
 /// What Space, or an Enter that presses as Space does, did to a widget in this pass.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

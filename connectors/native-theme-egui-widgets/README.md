@@ -844,14 +844,14 @@ egui_extras' own `TableBuilder::striped`.
   (F2F-2.1), and as with egui's own widgets its click takes the focus from a field beside it.
 - Where the theme states `button.takes_tab` `false` (macOS without its full keyboard access,
   F2F-1.1) Tab goes past this crate's buttons, check boxes, radio buttons, switches, segments,
-  expander headers, sliders and drop-downs; with no focus they take no key. egui's own widgets,
-  which the application adds, take it still, and so does an expander where the theme states
+  expander headers, sliders and drop-downs; with no focus they take no key, and one the
+  application gives them they keep, until Tab takes it on. egui's own widgets, which the application adds, take it still, and so does an expander where the theme states
   none of `expander.arrow_side`, `arrow_gap`, `content_indent`, `frame_enabled` and a box
   round its arrow.
 - A slider under `ns_slider` has egui's own Left, Up and Down, Home and End, press on its
   groove, Right with a modifier other than Option, the page keys with any, and every key from
-  right to left, none of which was measured. One under `gtk_scale` lacks the slower drag of a knob held still
-  for over a second, of which GN-93.3 measured no rule, and a touchpad's scrolling over it goes to
+  right to left, none of which was measured. One under `gtk_scale` lacks the slower drag of a
+  knob held still for over a second, of which GN-93.3 measured no rule, and a touchpad's scrolling over it goes to
   the view round it; an upright one has its least value at the bottom, as every slider of this
   crate, where GTK's has it at the top.
 - A button's Space and Escape (K177, K178) are Qt's only where the theme

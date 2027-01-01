@@ -1815,7 +1815,7 @@ fn slider_ui(
     let old = *value;
     *value = clamp_to(*value, range);
     let sizes = Sizes::of(ui, p.g, p.marks, p.axis);
-    let sense = if passed_by(ui) {
+    let sense = if keys::no_stop(ui, ui.next_auto_id(), passed_by(ui)) {
         egui::Sense::DRAG
     } else {
         egui::Sense::drag()
@@ -2642,13 +2642,18 @@ fn range_ui(
             egui::Vec2::splat(sizes.thumb),
         )
     };
-    let sense = if passed_by(ui) {
-        egui::Sense::hover()
-    } else {
-        egui::Sense::focusable_noninteractive()
+    let past = passed_by(ui);
+    let knob = |ui: &egui::Ui, v: f64, name: &str| {
+        let id = response.id.with(name);
+        let sense = if keys::no_stop(ui, id, past) {
+            egui::Sense::hover()
+        } else {
+            egui::Sense::focusable_noninteractive()
+        };
+        ui.interact(knob_rect(v), id, sense)
     };
-    let low_response = ui.interact(knob_rect(*ends.low), response.id.with("low"), sense);
-    let high_response = ui.interact(knob_rect(*ends.high), response.id.with("high"), sense);
+    let low_response = knob(ui, *ends.low, "low");
+    let high_response = knob(ui, *ends.high, "high");
     for (handle, handle_response) in [(Handle::Low, &low_response), (Handle::High, &high_response)]
     {
         if let Some(stepped) = track.stepped(ui, handle_response, ends.get(handle)) {

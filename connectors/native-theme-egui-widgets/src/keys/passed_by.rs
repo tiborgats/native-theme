@@ -1,6 +1,7 @@
 //! Controls Tab does not reach (`button.takes_tab` `false`, macOS without its full keyboard
 //! access: F2F-1.2). One whose sense the crate chooses senses no focus ([`sense`]); one of egui's,
-//! whose sense is egui's own, hands the focus on ([`passing_by`]).
+//! whose sense is egui's own, hands the focus on ([`passing_by`]). Either keeps one the program
+//! gives it, which Tab and Shift+Tab then take on from it.
 
 use native_theme_egui::egui::{self, FocusDirection, Id};
 use native_theme_egui::native_theme::ResolvedTheme;
@@ -11,13 +12,21 @@ pub(crate) fn passed_by(r: &ResolvedTheme) -> bool {
     r.button.takes_tab == Some(false)
 }
 
-/// What a control that is clicked senses, one of those Tab goes past where `past`.
-pub(crate) fn sense(past: bool) -> egui::Sense {
-    if past {
+/// What the control `id` that is clicked senses, one of those Tab goes past where `past`, asked as
+/// it is laid: no focus then, so that Tab gives it none, but while it has one, which the program
+/// gave it and egui would take from a widget that senses none.
+pub(crate) fn sense(ui: &egui::Ui, id: Id, past: bool) -> egui::Sense {
+    if no_stop(ui, id, past) {
         egui::Sense::CLICK
     } else {
         egui::Sense::click()
     }
+}
+
+/// Whether the control `id`, one of those Tab goes past where `past`, is to sense no focus in this
+/// pass ([`sense`]).
+pub(crate) fn no_stop(ui: &egui::Ui, id: Id, past: bool) -> bool {
+    past && !ui.memory(|m| m.has_focus(id))
 }
 
 /// The controls Tab went past one after another, and the last pass it went past one in.

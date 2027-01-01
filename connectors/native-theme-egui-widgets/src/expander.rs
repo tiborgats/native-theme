@@ -889,7 +889,7 @@ fn header(
             .max(galley.size().y + top + bottom),
     };
     let (_, rect) = ui.allocate_space(egui::vec2(width, height));
-    let sense = keys::sense(keys::passed_by(r));
+    let sense = keys::sense(ui, id, keys::passed_by(r));
     // WinUI's header is a toggle button, with its model's keys (windows.md E144); the others'
     // headers, of which `button.interaction` does not speak, keep egui's
     let toggles = r.button.interaction == Some(ButtonInteraction::WinUiButton);

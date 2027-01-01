@@ -645,11 +645,11 @@ fn switch_ui(
     }
 
     let id = ui.next_auto_id();
-    let sense = keys::sense(resolved.is_some_and(keys::passed_by));
+    let past = resolved.is_some_and(keys::passed_by);
     let (mut prepared, press) = keys::add(ui, id, keys::Enter::Passes, |ui, press| {
         let prepared = egui::WidgetAtom::new(atoms)
             .gap(if stretched { 0.0 } else { gap })
-            .sense(sense)
+            .sense(keys::sense(ui, id, past))
             .min_size(min_size)
             .allocate(ui);
         (prepared, press)

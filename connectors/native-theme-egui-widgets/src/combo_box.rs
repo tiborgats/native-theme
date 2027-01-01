@@ -586,6 +586,9 @@ impl ComboBox {
                     if held && !open {
                         model.keep_focus(&ctx, button_id);
                     }
+                    if !open {
+                        ctx.data_mut(|d| d.insert_temp(focused_key(popup), held));
+                    }
                     let focused = held && !popups::open_over(ui);
                     if !open && focused && model.opens(&ctx) {
                         egui::Popup::open_id(&ctx, popup);
@@ -750,8 +753,10 @@ impl ComboBox {
                     }
                     if let Some(model) = model.filter(|_| open) {
                         model.closed(&ctx, button_id);
-                        // the focus it held for its list, which Tab gives it not
-                        if past {
+                        // the focus it held for its list alone, which Tab gives it not
+                        let focused = focused_key(popup_id(button_id));
+                        let had = ctx.data(|d| d.get_temp::<bool>(focused)) == Some(true);
+                        if past && !had {
                             ctx.memory_mut(|m| m.surrender_focus(button_id));
                         }
                     }
@@ -1659,6 +1664,11 @@ fn line(ui: &egui::Ui, list: &egui::Style) -> f32 {
 /// Where [`row`] keeps the open list `popup`'s [`Current`].
 fn current_key(popup: egui::Id) -> egui::Id {
     popup.with("native_theme_egui_widgets::combo_box::Current")
+}
+
+/// Where a drop-down keeps whether it had the focus before its list `popup` opened.
+fn focused_key(popup: egui::Id) -> egui::Id {
+    popup.with("native_theme_egui_widgets::combo_box::focused")
 }
 
 /// An open list's current row, by its number, and its rows of the last pass and of this one.
