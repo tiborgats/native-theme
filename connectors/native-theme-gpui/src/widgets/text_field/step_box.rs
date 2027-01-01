@@ -13,6 +13,7 @@ use native_theme::{
 
 use super::super::sidebar::mirrored;
 use super::{FrameParts, PartFrame};
+use crate::Mapped;
 
 /// The home of a step button's box.
 const HOME: &str = "input.step_button";
@@ -95,6 +96,21 @@ impl StepBox {
                 bound,
                 outer: outer_radius(r),
             })
+    }
+
+    /// Whether the box of each button can be drawn, `row` telling that they
+    /// stand beside each other.
+    ///
+    /// # Errors
+    ///
+    /// `input.step_button` where gpui cannot draw one in one of its looks.
+    pub(super) fn drawable(&self, row: bool) -> Mapped<()> {
+        for to in [Placement::Top, Placement::Bottom] {
+            let face = self.of_button(to, false, row);
+            face.frames(&self.open)?;
+            face.frames(&self.bound)?;
+        }
+        Ok(())
     }
 
     /// The box of the increment (`to` the top) or the decrement, a child of
@@ -193,33 +209,39 @@ pub(super) struct StepFace {
     rtl: bool,
 }
 
+impl StepFace {
+    /// The frames that draw the box in the looks `parts`, the lower first.
+    fn frames(&self, parts: &FrameParts) -> Mapped<Vec<PartFrame>> {
+        let rtl = self.rtl;
+        let parts = each(parts, |part| if rtl { mirrored(part) } else { part });
+        let frame = |id: &'static str, parts: &FrameParts| -> Mapped<PartFrame> {
+            Ok(PartFrame::answering(id, parts, HOME)?.absolute().inset_0())
+        };
+        let states_corners = parts.rest.stated.contains(PartStated::CORNERS);
+        match self.corners.filter(|_| !states_corners) {
+            // A line on some sides only has no round corner, so it is drawn
+            // over the round fill and not round it.
+            Some(radius) => Ok(vec![
+                frame("box", &each(&parts, |part| rounded_fill(part, radius)))?,
+                frame("box-line", &each(&parts, line_alone))?,
+            ]),
+            None => Ok(vec![frame("box", &parts)?]),
+        }
+    }
+}
+
 impl RenderOnce for StepFace {
     fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
         let parts = match window.text_style().background_color {
             Some(_) => &self.looks.bound,
             None => &self.looks.open,
         };
-        let rtl = self.rtl;
-        let parts = each(parts, |part| if rtl { mirrored(part) } else { part });
-        let frame = |id: &'static str, parts: &FrameParts| {
-            PartFrame::answering(id, parts, HOME)
-                .ok()
-                .map(|frame| frame.absolute().inset_0())
-        };
-        let states_corners = parts.rest.stated.contains(PartStated::CORNERS);
-        let frames = match self.corners.filter(|_| !states_corners) {
-            // A line on some sides only has no round corner, so it is drawn
-            // over the round fill and not round it.
-            Some(radius) => [
-                frame("box", &each(&parts, |part| rounded_fill(part, radius))),
-                frame("box-line", &each(&parts, line_alone)),
-            ],
-            None => [frame("box", &parts), None],
-        };
+        // A box that cannot be drawn has no element ([`StepBox::drawable`]).
+        let frames = self.frames(parts).unwrap_or_default();
         div()
             .absolute()
             .inset_0()
             .debug_selector(|| "native-step-box".into())
-            .children(frames.into_iter().flatten())
+            .children(frames)
     }
 }

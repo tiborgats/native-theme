@@ -206,6 +206,26 @@ fn a_step_buttons_box_is_the_themes(cx: &mut TestAppContext) {
     }
 }
 
+/// A box gpui cannot draw, a line on one side round stated corners, is named
+/// at its home, and the buttons are drawn as without one. Without the report
+/// nothing says that the theme's box is missing, and an empty element stands
+/// where component's fills would be.
+#[gpui::test]
+fn a_box_that_cannot_be_drawn_is_named(cx: &mut TestAppContext) {
+    let good = in_a_row(Some(PLACE), boxed());
+    assert_eq!(TextField::step_button_unmapped(&good), None);
+    let round = boxed().input(
+        InputRule::new().step_button(PartPatch::new().corners(native_theme::Corners::uniform(4.0))),
+    );
+    let bad = in_a_row(Some(PLACE), round);
+    assert_eq!(
+        TextField::step_button_unmapped(&bad).map(|unmapped| unmapped.home()),
+        Some("input.step_button")
+    );
+    let (cx, _) = drawn(cx, &bad, true);
+    assert!(cx.debug_bounds(BOX).is_none());
+}
+
 /// A theme that states neither keeps its column of arrows, with no box in
 /// it: every preset today.
 #[gpui::test]

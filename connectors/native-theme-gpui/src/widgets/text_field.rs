@@ -110,7 +110,7 @@ use step_box::StepBox;
 ///   touching, the decrement before the increment in the reading direction,
 ///   lettered with a minus and a plus, icons and no marks. Under each
 ///   glyph is `input.step_button`'s box, its fill and its line, where the
-///   theme states them. The value takes `geometry::input`'s
+///   theme states them ([`TextField::step_button_unmapped`]). The value takes `geometry::input`'s
 ///   refinement, as a single-line field's caller hands it: `number` takes
 ///   no `Input` to refine.
 /// * **Time:** gpui-base's `TimeField`, with `geometry::input`'s refinement
@@ -217,6 +217,22 @@ impl TextField {
         .filter(|(_, stated)| !stated)
         .map(|(home, _)| crate::Unmapped(home))
         .collect()
+    }
+
+    /// `input.step_button` where `r` states the step buttons' box in a form
+    /// gpui cannot draw, in one of the field's states: the buttons are then
+    /// drawn as where the theme states none. `None` where the box is the
+    /// theme's or the theme states none.
+    #[must_use]
+    pub fn step_button_unmapped(r: &ResolvedTheme) -> Option<crate::Unmapped> {
+        let row = step_box::is_row(r);
+        [
+            WidgetState::NONE,
+            WidgetState::FOCUSED,
+            WidgetState::DISABLED,
+        ]
+        .into_iter()
+        .find_map(|state| Steps::boxed(r, state)?.drawable(row).err())
     }
 
     /// The number field of `state`, KDE's spin box: drawn as
@@ -954,10 +970,8 @@ impl Steps {
             _ => None,
         };
         let marked = mark.is_some();
-        let face = StepBox::of(r, state, |state| {
-            let dim = stand(Kind::Line.dim(r), r, state);
-            dim.part(state, |s| r.input.step_button(s))
-        });
+        // One gpui cannot draw is named (`TextField::step_button_unmapped`).
+        let face = Self::boxed(r, state).filter(|face| face.drawable(row).is_ok());
         Self {
             mark,
             row,
@@ -977,6 +991,20 @@ impl Steps {
                 .map(Tint::disabled_by_text),
             own,
         }
+    }
+
+    /// The buttons' boxes `r` states for a field at `state`.
+    fn boxed(r: &ResolvedTheme, state: WidgetState) -> Option<StepBox> {
+        let off = state.contains(WidgetState::DISABLED);
+        StepBox::of(r, state, |at| {
+            let dim = Kind::Line.dim(r);
+            let dim = if off {
+                Kind::Line.on_field(dim, r, at)
+            } else {
+                dim
+            };
+            dim.part(at, |s| r.input.step_button(s))
+        })
     }
 
     /// The room the column takes from the value at the trailing end: its
