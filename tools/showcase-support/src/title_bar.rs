@@ -1,8 +1,9 @@
 //! The title bar Windows draws for a showcase's window, in the scheme the
 //! showcase shows.
 //!
-//! Every toolkit gives it the system's scheme again when Windows reports a
-//! changed setting, whatever the showcase shows. So each showcase calls
+//! Every toolkit gives it the system's scheme again, whatever the showcase
+//! shows: gpui when the system's changes, winit, which egui and iced stand on,
+//! whenever Windows reports a changed setting. So each showcase calls
 //! [`show_scheme`] once its window is open, when the scheme it shows changes,
 //! at each event of the theme's watcher, at each activation of the window and
 //! at the toolkit's own event for a change of the system's scheme. A change
