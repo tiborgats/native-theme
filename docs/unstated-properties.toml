@@ -61,6 +61,24 @@ row = 'todo_v0.8.4_desktops-spec.md "| addition | type | filled by | for |"'
 reason = "a part or a rule of GNOME or Windows: the table names who fills each, and macOS is not among them"
 
 [[reason]]
+presets = ["windows-11"]
+properties = ["combo_box.arrow_area"]
+row = "measured/windows-rows.md W-129"
+reason = "a plain box has nothing behind its arrow; an editable one's box is combo_box.edit_arrow_area"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["combo_box.edit_arrow_area"]
+row = "kde-more.md K160"
+reason = "what a state changes at the editable box's arrow is the arrow's own ink"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["combo_box.edit_arrow_area"]
+row = "measured/macos-rows.md MAC-RTL-2.4"
+reason = "the editable box's accent button up to macOS 15 is combo_box.arrow_area, which an editable box has too where this part states nothing; on 26 the row has the arrow's ink alone"
+
+[[reason]]
 presets = ["macos-*"]
 properties = ["combo_box.arrow_area"]
 row = 'todo_v0.8.4_desktops-spec.md "| macOS 12 to 15 | macOS 112 |"'
@@ -855,7 +873,7 @@ reason = "the arrow stands after the text in the field's own padding, with no ar
 
 [[reason]]
 presets = ["adwaita"]
-properties = ["combo_box.edit_chevron"]
+properties = ["combo_box.{edit_chevron,edit_arrow_area}"]
 row = "gnome.md E35; measured/gnome-rows.md GN-83.6"
 reason = "the control measured is GtkDropDown, a button whose text cannot be edited"
 
@@ -1198,11 +1216,6 @@ reason = "the user's own setting in the fonts page, which fontconfig carries"
 presets = ["windows-11"]
 properties = ["window.title_bar_maximized.{min_size,stroke}"]
 question = "a maximized window's title bar was never captured: how high is it, and is there a line under it? To measure: the table of the report A4-windows (winui-host, a maximized window, active and not, light and dark)"
-
-[[open]]
-presets = ["windows-11"]
-properties = ["combo_box.arrow_area"]
-question = "an editable combo box alone has a box behind its arrow, filled as it is hovered and pressed (measured/windows-rows.md W-128), and this part is behind a plain box's arrow too: a part of the editable one's own?"
 
 [[open]]
 presets = ["windows-11"]

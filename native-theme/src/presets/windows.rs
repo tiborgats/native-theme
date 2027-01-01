@@ -1994,6 +1994,11 @@ const COMBO_BOX_LIST_EXIT: Transition = Transition {
 const COMBO_BOX_ARROW_SIZE: f32 = 12.0;
 // `combo_box.arrow_area_width`: windows.md U41
 const COMBO_BOX_ARROW_AREA_WIDTH: f32 = 38.0;
+// `combo_box.edit_arrow_area`: DropDownOverlay's Width, its CornerRadius
+// (ComboBoxDropDownButtonBackgroundCornerRadius) and its Margin (windows-rows.md W-129)
+const COMBO_BOX_EDIT_ARROW_AREA_WIDTH: f32 = 30.0;
+const COMBO_BOX_EDIT_ARROW_AREA_CORNER_RADIUS: f32 = 4.0;
+const COMBO_BOX_EDIT_ARROW_AREA_MARGIN: Edges = Edges::all(4.0);
 // `combo_box.border.padding.top`: windows.md U41
 const COMBO_BOX_PADDING_TOP: f32 = 5.0;
 // `combo_box.border.padding.right`: windows.md U41
@@ -6890,6 +6895,35 @@ fn combo_box(
             )],
         )
         .build();
+    // DropDownOverlay, an editable box's alone: clear at rest, ComboBoxDropDownBackgroundPointerOver
+    // = SubtleFillColorSecondary hovered, …PointerPressed = SubtleFillColorTertiary pressed and, with
+    // the focus in the text, ComboBoxFocusedDropDownBackgroundPointerPressed =
+    // ControlAltFillColorQuarternary, each set without a fade; under high contrast the window's
+    // colour hovered and the button face pressed (windows-rows.md W-129).
+    let overlay = |states| RuleSelector::on(states).except(WidgetState::DISABLED);
+    let edit_arrow_area = RuleBuilder::new(PartStyle::default())
+        .base([
+            PartProp::Fill(Paint::None),
+            PartProp::Stroke(Stroke::None),
+            corners(COMBO_BOX_EDIT_ARROW_AREA_CORNER_RADIUS),
+            PartProp::Margin(COMBO_BOX_EDIT_ARROW_AREA_MARGIN),
+            PartProp::MinSize([Some(COMBO_BOX_EDIT_ARROW_AREA_WIDTH), None]),
+            PartProp::MaxSize([Some(COMBO_BOX_EDIT_ARROW_AREA_WIDTH), None]),
+            PartProp::Transition(Some(AT_ONCE)),
+        ])
+        .rule(
+            overlay(WidgetState::HOVER),
+            [fill(hc.window.unwrap_or(c.subtle_fill))],
+        )
+        .rule(
+            overlay(WidgetState::PRESSED),
+            [fill(hc.button_face.unwrap_or(c.subtle_fill_pressed))],
+        )
+        .rule(
+            overlay(WidgetState::FOCUSED | WidgetState::PRESSED),
+            [fill(hc.button_face.unwrap_or(c.alt_fill_quarternary))],
+        )
+        .build();
     let list = RuleBuilder::new(PartStyle::default())
         .base([
             fill(hc.button_face.unwrap_or(c.acrylic_fill)),
@@ -6947,6 +6981,7 @@ fn combo_box(
         Some(roles.disabled_opacity),
     );
     combo_box.edit_chevron = edit_chevron;
+    combo_box.edit_arrow_area = edit_arrow_area;
     combo_box.placeholder = placeholder;
     combo_box.list = list;
     combo_box.item = item;

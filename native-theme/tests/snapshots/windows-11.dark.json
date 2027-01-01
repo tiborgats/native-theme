@@ -4537,6 +4537,68 @@
     "arrow_area": {
       "base": {}
     },
+    "edit_arrow_area": {
+      "base": {
+        "fill": "none",
+        "stroke": "none",
+        "corners": 4.0,
+        "margin": {
+          "top": 4.0,
+          "right": 4.0,
+          "bottom": 4.0,
+          "left": 4.0
+        },
+        "min_size": [
+          30.0,
+          "none"
+        ],
+        "max_size": [
+          30.0,
+          "none"
+        ],
+        "transition": {
+          "duration_ms": 0,
+          "delay_ms": 0,
+          "timing": "linear"
+        }
+      },
+      "rules": [
+        {
+          "states": [
+            "hover"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "edit_arrow_area": {
+            "fill": "#ffffff0f"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "edit_arrow_area": {
+            "fill": "#ffffff0a"
+          }
+        },
+        {
+          "states": [
+            "pressed",
+            "focused"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "edit_arrow_area": {
+            "fill": "#ffffff12"
+          }
+        }
+      ]
+    },
     "item_icon": {
       "base": {}
     },

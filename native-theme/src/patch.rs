@@ -1571,6 +1571,7 @@ widget_patch! {
             edit_chevron: IconPatch,
             placeholder: TextPatch,
             arrow_area: PartPatch,
+            edit_arrow_area: PartPatch,
             item_icon: IconPatch,
             item_check: IconPatch,
             selection_indicator: PartPatch,

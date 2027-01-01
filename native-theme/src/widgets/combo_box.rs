@@ -408,6 +408,7 @@ pub struct ComboBoxWidget {
     pub(crate) edit_chevron: IconRules,
     pub(crate) placeholder: TextRules,
     pub(crate) arrow_area: PartRules,
+    pub(crate) edit_arrow_area: PartRules,
     pub(crate) item_icon: IconRules,
     pub(crate) item_check: IconRules,
     pub(crate) selection_indicator: PartRules,
@@ -444,6 +445,8 @@ pub struct ComboBoxParts {
     pub placeholder: TextStyle,
     /// The box behind the chevron.
     pub arrow_area: PartStyle,
+    /// The box behind the chevron of an editable combo box.
+    pub edit_arrow_area: PartStyle,
     /// A row of the open list's leading icon.
     pub item_icon: IconStyle,
     /// The mark of the open list's chosen row.
@@ -493,6 +496,7 @@ impl ComboBoxWidget {
             edit_chevron: unstated_icon(),
             placeholder: unstated_text(),
             arrow_area: unstated_part(),
+            edit_arrow_area: unstated_part(),
             item_icon: unstated_icon(),
             item_check: unstated_icon(),
             selection_indicator: unstated_part(),
@@ -666,10 +670,28 @@ impl ComboBoxWidget {
     /// column. The chevron stands in the middle of the box, or of the column
     /// where the box states neither a size, a fill nor a line; the field then
     /// shows behind it. An editable combo box has the same box behind its
-    /// arrow (macOS's button, macos-rows.md MAC-RTL-2.4).
+    /// arrow (macOS's button, macos-rows.md MAC-RTL-2.4) where
+    /// [`edit_arrow_area`](Self::edit_arrow_area) states nothing.
     #[must_use]
     pub fn arrow_area(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.arrow_area.eval(&query.into())
+    }
+
+    /// The style for `query` of the box behind the chevron of an editable
+    /// combo box, in place of [`arrow_area`](Self::arrow_area): its fill,
+    /// line and corners, and its `margin`, its distance from the field's
+    /// edges, the field's line within it. It stands at the trailing edge, as
+    /// wide as its `min_size` states, which the `max_size` equals, and as
+    /// high as the field less the margin above and below, or as the
+    /// `min_size` states, in the middle of that. The chevron stays in the
+    /// middle of the arrow's column. It is asked as
+    /// [`edit_chevron`](Self::edit_chevron) is: `HOVER` and `PRESSED` with
+    /// the pointer on that column alone, `FOCUSED` while the text has the
+    /// focus. Where it states nothing, as where no source states it, an
+    /// editable combo box has the plain one's box.
+    #[must_use]
+    pub fn edit_arrow_area(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.edit_arrow_area.eval(&query.into())
     }
 
     /// The chevron's style for `query`.
@@ -710,6 +732,7 @@ impl ComboBoxWidget {
             edit_chevron: self.edit_chevron.eval(&query),
             placeholder: self.placeholder.eval(&query),
             arrow_area: self.arrow_area.eval(&query),
+            edit_arrow_area: self.edit_arrow_area.eval(&query),
             item_icon: self.item_icon.eval(&query),
             item_check: self.item_check.eval(&query),
             selection_indicator: self.selection_indicator.eval(&query),
@@ -729,6 +752,10 @@ impl ComboBoxWidget {
             ("combo_box.edit_chevron", self.edit_chevron.dead_rules()),
             ("combo_box.placeholder", self.placeholder.dead_rules()),
             ("combo_box.arrow_area", self.arrow_area.dead_rules()),
+            (
+                "combo_box.edit_arrow_area",
+                self.edit_arrow_area.dead_rules(),
+            ),
             ("combo_box.item_icon", self.item_icon.dead_rules()),
             ("combo_box.item_check", self.item_check.dead_rules()),
             (

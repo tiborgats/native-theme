@@ -7647,6 +7647,9 @@
     "arrow_area": {
       "base": {}
     },
+    "edit_arrow_area": {
+      "base": {}
+    },
     "item_icon": {
       "base": {},
       "rules": [
