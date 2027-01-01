@@ -81,9 +81,10 @@ pub struct SystemOverrides {
     pub menu_font: Option<OsFont>, // KDE `[General] menuFont`, Windows `lfMenuFont`, macOS `NSFont.menuFontOfSize`
     /// The toolbar font (KDE `[General] toolBarFont`).
     pub toolbar_font: Option<OsFont>, // KDE `[General] toolBarFont`
-    /// The title bar font (KDE `[WM] activeFont`, GNOME `titlebar-font`,
-    /// Windows `lfCaptionFont`, macOS `NSFont.titleBarFontOfSize`).
-    pub title_bar_font: Option<OsFont>, // KDE `[WM] activeFont`, GNOME `titlebar-font`, Windows `lfCaptionFont`, macOS `NSFont.titleBarFontOfSize`
+    /// The title bar font (KDE `[WM] activeFont`, Windows `lfCaptionFont`,
+    /// macOS `NSFont.titleBarFontOfSize`); GNOME's reader states none, since
+    /// libadwaita's title is the UI font, bold.
+    pub title_bar_font: Option<OsFont>, // KDE `[WM] activeFont`, Windows `lfCaptionFont`, macOS `NSFont.titleBarFontOfSize`
     /// The status bar font (Windows `lfStatusFont`, "the font used in status
     /// bars and tooltips").
     pub status_bar_font: Option<OsFont>, // Windows `lfStatusFont` ("the font used in status bars and tooltips")
@@ -92,7 +93,8 @@ pub struct SystemOverrides {
     /// The font DPI.
     pub font_dpi: Option<f32>,
     /// How text is rendered (KDE `[General] XftAntialias`, `XftHintStyle`,
-    /// `XftSubPixel`); `typography.rendering`.
+    /// `XftSubPixel`; GNOME `font-hinting` where `font-rendering` is
+    /// 'manual'); `typography.rendering`.
     pub text_rendering: Option<TextRendering>,
     /// The icon theme.
     pub icon_theme: Option<Arc<str>>,
@@ -169,7 +171,7 @@ pub struct SystemOverrides {
     /// The double-click interval, in milliseconds.
     pub double_click_ms: Option<u32>,
     /// The distance a press must move to start a drag, in logical pixels
-    /// (KDE `[KDE] StartDragDist`).
+    /// (KDE `[KDE] StartDragDist`, GNOME `drag-threshold`).
     pub drag_threshold_px: Option<f32>,
     /// How far the pointer may move between the two presses of a double
     /// click, on each axis, in logical pixels (Qt's `QT_DBL_CLICK_DIST`

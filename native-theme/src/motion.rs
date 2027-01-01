@@ -323,8 +323,9 @@ pub struct UiTimings {
     /// states it: a connector then keeps its toolkit's own distance and
     /// rule.
     ///
-    /// kde-breeze states it, 10 without a reader (K83) and the KDE session's
-    /// setting with one; no other preset states it.
+    /// kde-breeze states it, 10 without a reader (K83), and adwaita, 8
+    /// (gnome.md E25), each the session's setting with one; no other preset
+    /// states it.
     pub drag_threshold_px: Option<f32>,
     /// How a press's move is measured against
     /// [`drag_threshold_px`](Self::drag_threshold_px), read only where that
@@ -387,10 +388,11 @@ pub struct UiTimings {
     /// Whether a mouse press on a control held however long still clicks at
     /// its release inside the control: `Some(true)` where it does, with no
     /// time limit; `None` where no source states it (the toolkit's own
-    /// limit). Of the bundled presets only `kde-breeze` states it: Qt's push
-    /// button, tool button and check box click once at every hold of 0.1, 1,
-    /// 3 and 10 s released inside (kde-more.md K759: 96 of 96 holds, real X
-    /// input, light and dark, scales 1 and 2).
+    /// limit). Of the bundled presets `adwaita` (gnome.md E25) and
+    /// `kde-breeze` state it: Qt's push button, tool button and check box
+    /// click once at every hold of 0.1, 1, 3 and 10 s released inside
+    /// (kde-more.md K759: 96 of 96 holds, real X input, light and dark,
+    /// scales 1 and 2).
     pub long_press_clicks: Option<bool>,
     /// How a tab slides into its place while the tabs of a bar are dragged
     /// to a new order; `None` where no source states it (the toolkit's

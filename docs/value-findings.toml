@@ -35877,3 +35877,203 @@ scheme = "dark"
 at = "list.highlight(SELECTED|PRESSED).fill"
 value = "#3584e463"
 source = "gnome.md 3.7: the accent at 39 %: 0.39 x 255 = 99.45, 0x63"
+
+[[entry]]
+row = "GNOME 4.1"
+release = "0.8.4"
+test = "the_title_is_the_ui_font_in_bold"
+
+[[entry]]
+row = "GNOME 4.2"
+release = "0.8.4"
+test = "a_free_colour_is_shown_as_the_accent_measured_for_it"
+
+[[entry]]
+row = "GNOME 4.3"
+release = "0.8.4"
+test = "the_accent_is_the_portals_one_of_nine_then_gsettings"
+
+[[entry]]
+row = "backlog 1671"
+release = "0.8.4"
+test = "the_icon_theme_holds_in_both_schemes"
+
+[[entry]]
+row = "GNOME E25"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "timings.double_click_ms"
+value = 400
+source = "gnome.md E25: measured/gnome-rows.md GN-1: the schema's default"
+
+[[entry]]
+row = "GNOME E25"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "timings.double_click_ms"
+value = 400
+source = "gnome.md E25: measured/gnome-rows.md GN-1: the schema's default"
+
+[[entry]]
+row = "GNOME E25"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "timings.drag_threshold_px"
+value = 8.0
+source = "gnome.md E25: measured/gnome-rows.md GN-1: the schema's default"
+
+[[entry]]
+row = "GNOME E25"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "timings.drag_threshold_px"
+value = 8.0
+source = "gnome.md E25: measured/gnome-rows.md GN-1: the schema's default"
+
+[[entry]]
+row = "GNOME E25"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "timings.long_press_clicks"
+value = true
+source = "gnome.md E25: measured/gnome-rows.md GN-24"
+
+[[entry]]
+row = "GNOME E25"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "timings.long_press_clicks"
+value = true
+source = "gnome.md E25: measured/gnome-rows.md GN-24"
+
+[[entry]]
+row = "GNOME E57"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "timings.drag_rule"
+value = "per_axis"
+source = "gnome.md E57: measured/gnome-rows.md GN-85: more than 8 along x or along y; (8, 8) starts nothing"
+
+[[entry]]
+row = "GNOME E57"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "timings.drag_rule"
+value = "per_axis"
+source = "gnome.md E57: measured/gnome-rows.md GN-85: more than 8 along x or along y; (8, 8) starts nothing"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.show_state_glyphs"
+value = false
+source = "gnome.md E30: measured/gnome-rows.md GN-83.24, GN-84.22: off by default"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.show_state_glyphs"
+value = false
+source = "gnome.md E30: measured/gnome-rows.md GN-83.24, GN-84.22: off by default"
+
+[[entry]]
+row = "GNOME E71"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.show_state_glyphs"
+value = false
+source = "gnome.md E71: measured/gnome-rows.md GN-83.24, GN-84.22: off by default"
+
+[[entry]]
+row = "GNOME E71"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.show_state_glyphs"
+value = false
+source = "gnome.md E71: measured/gnome-rows.md GN-83.24, GN-84.22: off by default"
+
+[[entry]]
+row = "backlog 31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "typography.rendering.antialiasing"
+value = "grayscale"
+source = "measured/gnome.md R1: measured/gnome-rows.md GN-6, GN-71: grey whatever the settings say"
+
+[[entry]]
+row = "backlog 31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "typography.rendering.antialiasing"
+value = "grayscale"
+source = "measured/gnome.md R1: measured/gnome-rows.md GN-6, GN-71: grey whatever the settings say"
+
+[[entry]]
+row = "backlog 31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "typography.rendering.hinting"
+value = "slight"
+source = "measured/gnome.md R1: measured/gnome-rows.md GN-6, GN-71: slight under 'automatic' rendering"
+
+[[entry]]
+row = "backlog 31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "typography.rendering.hinting"
+value = "slight"
+source = "measured/gnome.md R1: measured/gnome-rows.md GN-6, GN-71: slight under 'automatic' rendering"
+
+[[entry]]
+row = "backlog 5892"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "layout.cursor_theme"
+value = "Adwaita"
+source = "measured/gnome-rows.md GN-1: the schema's default"
+
+[[entry]]
+row = "backlog 5892"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "layout.cursor_theme"
+value = "Adwaita"
+source = "measured/gnome-rows.md GN-1: the schema's default"
+
+[[entry]]
+row = "backlog 5892"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "layout.cursor_size_px"
+value = 24.0
+source = "measured/gnome-rows.md GN-1: the schema's default"
+
+[[entry]]
+row = "backlog 5892"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "layout.cursor_size_px"
+value = 24.0
+source = "measured/gnome-rows.md GN-1: the schema's default"

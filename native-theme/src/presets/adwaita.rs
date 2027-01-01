@@ -13,8 +13,10 @@
 //! info status, and, through libadwaita's standalone colour (the
 //! `adw_standalone` kernel), the focus ring and the links;
 //! from the UI font, the body and the type scale libadwaita sizes as a share
-//! of it; the monospace and the title bar fonts, the overlay scroll bars, the
-//! icon theme and the caret's blink as given.
+//! of it; the monospace font, the text's hinting, the overlay scroll bars, the
+//! icon and cursor themes, the title bar's buttons, the mouse's settings, the
+//! switch's marks and the caret's blink as given, the icon theme in both
+//! schemes.
 //!
 //! The active palette ([`ResolveInputs::palette`]) and then an explicit
 //! accent ([`ResolveInputs::accent`]) are laid over the system's settings
@@ -176,7 +178,8 @@ use crate::layout::{
 };
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
-    CaretSpec, DialogEntranceStyle, MotionTokens, ThemeChangePolicy, Timing, Transition, UiTimings,
+    CaretSpec, DialogEntranceStyle, DragRule, MotionTokens, ThemeChangePolicy, Timing, Transition,
+    UiTimings,
 };
 use crate::paint::Paint;
 use crate::palette::Palette;
@@ -203,7 +206,7 @@ use crate::style::{
     DecorationKind, FocusIndicator, FocusKind, FocusTrigger, FontSize, FontStyle, IconStyle,
     PartStyle, TextDecoration, TextStated, TextStyle,
 };
-use crate::typography::{MnemonicUnderline, TextRendering, Typography};
+use crate::typography::{Antialiasing, FontHinting, MnemonicUnderline, TextRendering, Typography};
 use crate::widgets::{
     ArcMotion, ArcTurns, BusyMotion, CaretTyping, ComboBoxInteraction, InputInteraction,
     ListInteraction, MenuInteraction, ProgressLabelLayout, SidebarInteraction, SidebarWidth,
@@ -220,7 +223,7 @@ use crate::widgets::{
     SeparatorWidget, SidebarWidget, SliderWidget, SpinnerWidget, SplitterWidget, StatusBarWidget,
     SwitchWidget, TabInteraction, TabLayout, TabWidget, ToolbarWidget, TooltipWidget, WidgetOrigin,
 };
-use crate::window::{EdgeFlags, TiledFrame, WindowChrome};
+use crate::window::{CaptionButtonKind, CaptionLayout, EdgeFlags, TiledFrame, WindowChrome};
 
 // ---------------------------------------------------------------------------
 // The constants
@@ -1127,6 +1130,14 @@ const ICON_SET: IconSet = IconSet::Freedesktop;
 // org.gnome.desktop.interface.gschema.xml.in:86-87)
 const ICON_THEME: &str = "Adwaita";
 
+/// The pointer's theme.
+// `layout.cursor_theme`: gnome-rows.md GN-1 (measured): the schema's default
+const CURSOR_THEME: &str = "Adwaita";
+
+/// The pointer's size.
+// `layout.cursor_size_px`: gnome-rows.md GN-1 (measured): the schema's default
+const CURSOR_SIZE: f32 = 24.0;
+
 /// A toolbar icon's size.
 // `defaults.icon_sizes.toolbar`: -gtk-icon-size's initial value, 16px (GTK 4.24.1
 // gtk/gtkcssstylepropertyimpl.c:1285-1290)
@@ -1165,6 +1176,14 @@ const SECTION_GAP: f32 = 24.0;
 /// The delay before a tooltip shows.
 // `tooltip.show_delay`: platform-facts.md (§2.7): GTK HOVER_TIMEOUT 500 (gtktooltip.c:71-73)
 const TOOLTIP_SHOW_MS: u32 = 500;
+
+/// The double-click interval.
+// `timings.double_click_ms`: gnome.md E25; gnome-rows.md GN-1 (measured): the schema's default
+const DOUBLE_CLICK_MS: u32 = 400;
+
+/// The distance that starts a drag, along either axis.
+// `timings.drag_threshold_px`: gnome.md E25; gnome-rows.md GN-1 (measured): the schema's default
+const DRAG_THRESHOLD: f32 = 8.0;
 
 /// The delay before the next control's tooltip shows, one just shown.
 // `timings.tooltip_reshow_delay_ms`: gnome.md E65; gnome-rows.md GN-84.3 (measured): about 75 ms
@@ -2432,10 +2451,9 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         text_scale: ctx.text_scale,
     };
     let ui_size = system.and_then(|s| s.ui_font.as_ref()?.size);
-    // The system's icon theme, unless the system was read in the other
-    // scheme (spec §6, resolution step 2); the sizes stay the preset's.
+    // The system's icon theme, in the scheme it was not read in too: `icon-theme` is one setting for
+    // both. The sizes stay the preset's.
     let icon_theme = system
-        .filter(|s| s.scheme.is_none_or(|scheme| scheme == ctx.scheme))
         .and_then(|s| s.icon_theme.clone())
         .unwrap_or_else(|| Arc::from(ICON_THEME));
     // No source the builder reads states a policy of GNOME's for reduced motion: `Reduced`
@@ -2460,8 +2478,10 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         scroll_chaining: Some(true),
         // gnome.md E66; gnome-rows.md GN-84.18 (measured): the value stops at the end
         overscroll: Some(false),
-        cursor_size_px: None,
-        cursor_theme: None,
+        cursor_size_px: system.and_then(|s| s.cursor_size_px).or(Some(CURSOR_SIZE)),
+        cursor_theme: system
+            .and_then(|s| s.cursor_theme.clone())
+            .or_else(|| Some(Arc::from(CURSOR_THEME))),
         popup_placement: None,
         // gnome.md E34; gnome-rows.md GN-84.8 (measured)
         context_menu_dismissal: Some(ContextMenuDismissal::OutsidePressConsumed),
@@ -2498,9 +2518,14 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             tooltip_reshow_ms: None,
             tooltip_reshow_delay_ms: Some(TOOLTIP_RESHOW_DELAY_MS),
             tooltip_linger_ms: None,
-            double_click_ms: None,
-            drag_threshold_px: None,
-            drag_rule: None,
+            double_click_ms: system
+                .and_then(|s| s.double_click_ms)
+                .or(Some(DOUBLE_CLICK_MS)),
+            drag_threshold_px: system
+                .and_then(|s| s.drag_threshold_px)
+                .or(Some(DRAG_THRESHOLD)),
+            // gnome.md E57; gnome-rows.md GN-85 (measured): more than the distance along x or y
+            drag_rule: Some(DragRule::PerAxis),
             double_click_distance_px: None,
             scrollbar_auto_hide_ms: Some(SCROLLBAR_AUTO_HIDE_MS),
             menu_hover_open_ms: Some(MENU_HOVER_OPEN_MS),
@@ -2510,7 +2535,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             spin_repeat_delay_ms: Some(SPIN_REPEAT_DELAY_MS),
             spin_repeat_interval_ms: Some(SPIN_REPEAT_INTERVAL_MS),
             row_reveal_extra_ms: None,
-            long_press_clicks: None,
+            // gnome.md E25; gnome-rows.md GN-24 (measured)
+            long_press_clicks: Some(true),
             tab_slide: None,
         },
         motion_tokens: motion_tokens(
@@ -2578,6 +2604,13 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 units,
             ),
             &layout,
+            // `window.caption_layout`: gnome-rows.md GN-1, GN-19 (measured): the schema's default
+            // 'appmenu:close', one close button at the end
+            system
+                .and_then(|s| s.caption_layout.clone())
+                .unwrap_or_else(|| {
+                    CaptionLayout::new(Arc::from([]), Arc::from([CaptionButtonKind::Close]))
+                }),
             ctx.window_active,
             motion,
         ),
@@ -2594,7 +2627,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             c,
             &colors,
             &typography,
-            system.and_then(|s| s.switch_state_glyphs),
+            // gnome.md E30, E71; gnome-rows.md GN-83.24 (measured): none unless the setting is on
+            system.and_then(|s| s.switch_state_glyphs).or(Some(false)),
             motion,
         ),
         dialog: dialog(
@@ -2921,7 +2955,16 @@ fn typography(c: &SchemeColors, system: Option<&SystemOverrides>, text_scale: f3
         line_height_multiplier: LINE_HEIGHT,
         fallbacks: Arc::from([]),
         emoji_family: None,
-        rendering: TextRendering::default(),
+        // measured/gnome.md R1; gnome-rows.md GN-6, GN-71: grey with slight hinting, whatever the
+        // settings say but 'manual' rendering's hinting, which the reader reads
+        rendering: system.and_then(|s| s.text_rendering).unwrap_or_else(|| {
+            TextRendering::new(
+                Some(Antialiasing::Grayscale),
+                Some(FontHinting::Slight),
+                None,
+                None,
+            )
+        }),
         composition_underline: None,
         // gnome.md E26; gnome-rows.md GN-35 (measured): shown while Alt is held, a tap shows none
         mnemonic_underline: Some(MnemonicUnderline::WhileAltHeld),
@@ -3917,9 +3960,9 @@ fn tooltip(
     tooltip
 }
 
-/// The window's title: the UI font at its weight, with the system's title
-/// bar font `title_font` laid over it where given ([`laid_over`]; 0.7.2's
-/// reader states `window.title_bar_font`).
+/// The window's title: the UI font at its weight (gnome.md 4.1), with the
+/// title bar font `title_font` laid over it where an application states one
+/// ([`laid_over`]); GNOME's reader states none.
 fn window_title(
     typography: &Typography,
     title_font: Option<&OsFont>,
@@ -3938,13 +3981,15 @@ fn window_title(
 /// title bar kept, and tiled, square with no shadow; the title bar in the window's background with no
 /// outline, the active one in a palette's own colour where it states one;
 /// each caption button a circle in the window's text, translucent, its icon
-/// smaller; its `title` ([`window_title`]), centred. An inactive window's
+/// smaller, the title bar's `buttons` of them; its `title`
+/// ([`window_title`]), centred. An inactive window's
 /// title and caption buttons are at [`BACKDROP_OPACITY`].
 fn window(
     c: &SchemeColors,
     roles: &ColorRoles,
     mut title: TextStyle,
     layout: &LayoutMetrics,
+    buttons: CaptionLayout,
     active: bool,
     motion: Motion,
 ) -> WindowChrome {
@@ -4020,7 +4065,7 @@ fn window(
         .build();
     let mut window = WindowChrome::new(
         WidgetOrigin::Native,
-        None,
+        Some(buttons),
         frame,
         frame_maximized,
         title_bar.clone(),
