@@ -3,6 +3,8 @@ use native_theme::{Preset, ThemeContext, Transition};
 use super::*;
 use crate::widgets::text_field::tests::{TestResult, Timed, Window, assert_between, kde};
 
+mod above;
+
 const WIDTH: f32 = 200.0;
 const AWAY: mouse::Cursor = mouse::Cursor::Unavailable;
 

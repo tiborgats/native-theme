@@ -53,6 +53,9 @@ pub(crate) struct ProgressBarLook {
     /// as the wider of it and "100%" on whole pixels, as high as "100%",
     /// the groove on a whole pixel in it (K237).
     qt_label: bool,
+    /// `progress_bar.label_layout` `GtkProgressBar`: the text above the
+    /// groove, which is as long as the bar.
+    label_above: bool,
     /// `progress_bar.short_fill` `BreezeCut` (K924): a filled part shorter
     /// than it is high is drawn that high long and cut at the value.
     short_cut: bool,
@@ -163,6 +166,10 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<Prog
             bar.label_layout,
             Some(native_theme::ProgressLabelLayout::QProgressBar)
         ),
+        label_above: matches!(
+            bar.label_layout,
+            Some(native_theme::ProgressLabelLayout::GtkProgressBar)
+        ),
         short_cut: matches!(
             bar.short_fill,
             Some(native_theme::ProgressShortFill::BreezeCut)
@@ -257,7 +264,10 @@ impl ProgressBar {
     /// as the wider of the text and "100%", on whole pixels, the text
     /// centred in it, and an empty text keeps its room; else the box is the
     /// text's own. The bar is then as high as the text where
-    /// that is higher than the groove, which lies in the middle. A bar
+    /// that is higher than the groove, which lies in the middle. Where it
+    /// states `GtkProgressBar` the text stands above the groove instead,
+    /// from the side reading starts at, `progress_bar.label_gap` between the
+    /// two and the groove as long as the bar. A bar
     /// whose value is unknown shows none and keeps none. The text is lettered
     /// in `typography.body` where the theme states no letters for
     /// `progress_bar.label`; its font is the theme's with the `system-fonts`
@@ -509,10 +519,31 @@ where
             let groove = layout::Node::new(size);
             return layout::Node::with_children(size, vec![groove]);
         };
+        let [gap, inset] = look.label_room;
+        if look.label_above {
+            let height = label_box.height + gap + look.height;
+            let size = limits.resolve(self.width, height, Size::new(0.0, height));
+            let text = Widget::<Message, Theme, Renderer>::layout(
+                &mut line,
+                tree,
+                renderer,
+                &layout::Limits::new(Size::ZERO, Size::new(size.width, label_box.height)),
+            );
+            let start = if look.rtl {
+                size.width - text.size().width
+            } else {
+                0.0
+            };
+            let groove = layout::Node::new(Size::new(size.width, look.height))
+                .move_to(Point::new(0.0, size.height - look.height));
+            return layout::Node::with_children(
+                size,
+                vec![groove, text.move_to(Point::new(start, 0.0))],
+            );
+        }
         let room = label_box.width;
         let height = look.height.max(label_box.height);
         let size = limits.resolve(self.width, height, Size::new(0.0, height));
-        let [gap, inset] = look.label_room;
         let width = (size.width - room - gap - inset).max(0.0);
         let text = Widget::<Message, Theme, Renderer>::layout(
             &mut line,

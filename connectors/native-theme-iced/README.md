@@ -1200,7 +1200,9 @@ let controls: Column<'_, Message> = column![
   theme states none for it), centred in the room of "100%" or its
   own where the theme states `progress_bar.label_layout` `QProgressBar`
   (K237), else in its own, `label_gap` from the groove (`layout.widget_gap`
-  where unstated) and `label_end_inset` from the bar's edge;
+  where unstated) and `label_end_inset` from the bar's edge; where it
+  states `GtkProgressBar`, above the groove, which is then as long as the
+  bar;
   `enabled(false)` draws the parts as stated with `DISABLED`. Where the theme
   states no corners for `progress_bar.fill`, the filled part takes the
   groove's. A filled part
