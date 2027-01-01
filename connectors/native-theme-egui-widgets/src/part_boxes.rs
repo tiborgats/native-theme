@@ -4,9 +4,13 @@
 //! painted ([`crate::indicator::Outline::paint_part`]), those egui paints for it in their place
 //! once they are ([`restate`]).
 
+use std::borrow::Cow;
+
 use native_theme_egui::egui;
 use native_theme_egui::egui::epaint::RectShape;
-use native_theme_egui::native_theme::{Color, Paint, PartStated, PartStyle, Stroke, StrokeSide};
+use native_theme_egui::native_theme::{
+    Color, CornerCurve, Paint, PartStated, PartStyle, Stroke, StrokeSide,
+};
 use native_theme_egui::{PixelGrid, needs_part_box, part_box, stroke_color_over};
 
 use crate::reads;
@@ -112,6 +116,21 @@ pub(crate) fn shape(
 
 /// How far apart two places, in points, are one: below a pixel at any scale.
 const PLACE: f32 = 0.1;
+
+/// `part` as a tool button's box `rect` draws it: a square whose radius is half its side is a
+/// circle, where the theme states the continuous curve too (`ToolbarWidget::button`).
+pub(crate) fn tool_box(part: &PartStyle, rect: egui::Rect) -> Cow<'_, PartStyle> {
+    let square = (rect.width() - rect.height()).abs() < PLACE;
+    let half = 0.5 * rect.width().min(rect.height());
+    let round = native_theme_egui::corners_of(part)
+        .is_some_and(|radii| radii.iter().all(|radius| *radius > half - PLACE));
+    if !(square && round) || part.corners.curve == CornerCurve::Circular {
+        return Cow::Borrowed(part);
+    }
+    let mut part = part.clone();
+    part.corners.curve = CornerCurve::Circular;
+    Cow::Owned(part)
+}
 
 /// Draws the rectangle egui painted round `rect` in `ui`'s layer since `first` was the next
 /// shape as `part`, whose box it is, states it ([`shape`]); nothing changes where it states no

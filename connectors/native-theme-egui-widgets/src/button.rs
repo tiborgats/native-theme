@@ -1,5 +1,7 @@
 //! [`Button`]: egui's button in the theme's look of the state it is in, on or off.
 
+use std::borrow::Cow;
+
 use native_theme_egui::convert::to_corner_radius;
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::fonts::{
@@ -839,8 +841,13 @@ impl egui::Widget for Button<'_> {
                     let _ = keys::click_let_go(&mut response, r, false);
                     let visuals = ui.style().interact_selectable(&response, on);
                     let rect = response.rect.expand(visuals.expansion);
-                    slot.fill(ui, &look.body, layers::Drawn::boxed(rect, &visuals));
-                    part_boxes::restate(ui, first, rect, &look.body);
+                    let body = if tool {
+                        part_boxes::tool_box(&look.body, rect)
+                    } else {
+                        Cow::Borrowed(&look.body)
+                    };
+                    slot.fill(ui, &body, layers::Drawn::boxed(rect, &visuals));
+                    part_boxes::restate(ui, first, rect, &body);
                     let lines = text::next_shape(ui);
                     if let Some((marked, galley, true)) = &underlined {
                         if kind == ButtonKind::Tool {
