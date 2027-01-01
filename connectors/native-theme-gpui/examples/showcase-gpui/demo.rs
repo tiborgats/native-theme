@@ -373,7 +373,7 @@ fn window_icon_lead(
     match resolved(cx).map(|r| (r, native_theme_gpui::icons::window_icon(r, icon))) {
         Some((r, Ok(Some(lead)))) => {
             let line = format!(
-                "laid out in the title bar's direction, {:?}: ThemeContext::title_bar_direction, the context's decoration_direction where set, else its direction; the showcase lays itself out left to right (app.rs, context) and leaves decoration_direction None, so its title bars are laid out left to right (kde-more.md K972)",
+                "laid out in the title bar's direction, {:?}: ThemeContext::title_bar_direction, the context's decoration_direction where set, else its direction; the showcase's context takes the direction the showcase is laid out in (app.rs, context) and leaves decoration_direction None, so its title bars follow the layout (kde-more.md K972)",
                 r.context.title_bar_direction()
             );
             let gap = match metric(cx, native_theme_gpui::geometry::widget_gap) {
