@@ -22,7 +22,7 @@ use num_traits::{Bounded, Num, NumAssignOps};
 use super::super::row::over_the_parts;
 use super::super::steps::{StepArrows, StepColumn, StepFade, StepPaints, letter_color};
 use super::super::text_field::{FieldFades, field_state, field_status, state_mut, state_of};
-use crate::fade::Fades;
+use crate::fade::PartFade;
 
 /// The step buttons' style where their letters stay: no fill of their own
 /// and the letters in the arrows' colour at rest and disabled, of a disabled
@@ -113,7 +113,7 @@ struct State {
     held: Option<usize>,
     /// What the last redraw request showed.
     shown: Option<Shown>,
-    line: Fades,
+    line: PartFade,
     arrows: [StepFade; 2],
 }
 

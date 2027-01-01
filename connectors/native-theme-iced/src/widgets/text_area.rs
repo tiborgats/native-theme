@@ -29,7 +29,7 @@ use super::text_field::{
     BoxLine, FieldFades, TextLook, area_lines, field_rings, field_state, field_status, frame_look,
     state_mut, state_of, text_look,
 };
-use crate::fade::Fades;
+use crate::fade::PartFade;
 use crate::focus_ring::{FocusRing, RingLook};
 use crate::opacity::ink;
 use crate::paint::paint_part;
@@ -366,7 +366,7 @@ struct State {
     /// The area's state at the last redraw request, as iced keeps its own
     /// status, and its line's fades.
     shown: Option<WidgetState>,
-    fades: Fades,
+    fades: PartFade,
     /// The last left press in the area, as iced's editor counts its clicks.
     last_click: Option<mouse::Click>,
     /// End's press still to come, at the next redraw request
@@ -501,7 +501,7 @@ impl State {
             caret_at: None,
             flag: None,
             shown: None,
-            fades: Fades::default(),
+            fades: PartFade::default(),
             last_click: None,
             end_pending: None,
             moved: false,

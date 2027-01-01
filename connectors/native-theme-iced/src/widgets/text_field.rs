@@ -26,7 +26,7 @@ use super::caret_flag::{caret_flag, draw_flag};
 use super::tab_moves::TabFocus;
 use super::text_area::on_device_columns;
 use crate::LineAlign;
-use crate::fade::{Fades, FlagRuns, MIXED, faded_look};
+use crate::fade::{PartFade, PartMoves};
 use crate::focus_ring::{FocusRing, RingLook};
 use crate::mapping::ramp::Ramp;
 use crate::opacity::{Faded as _, ink};
@@ -142,44 +142,60 @@ pub(crate) fn state_mut<T: 'static>(tree: &mut Tree) -> Option<&mut T> {
 /// What iced paints of a field's box: its fill and its line.
 pub(crate) type FieldBox = (Background, Border);
 
-/// A field's fades, whose frame iced paints from a style closure: the
-/// closure answers the fill and the line the fades give in place of the
+/// How a field goes from one state's look to the next's, by its fades, else
+/// by its transition, whose frame iced paints from a style closure: the
+/// closure answers the fill and the line on their way in place of the
 /// style's own ([`Self::faded`]).
 pub(crate) struct FieldFades {
-    runs: Option<FlagRuns>,
+    moves: Option<PartMoves>,
     drawn: Rc<Cell<Option<FieldBox>>>,
 }
 
 impl FieldFades {
-    /// The fades of `part`, a field at rest, stated at `home`.
-    fn of(r: &ResolvedTheme, part: &native_theme::PartStyle, home: &'static str) -> Self {
+    /// The changes of a field, `part` its style by state, stated at `homes`.
+    fn of(
+        r: &ResolvedTheme,
+        homes: (&'static str, &'static str),
+        part: impl Fn(WidgetState) -> native_theme::PartStyle,
+    ) -> Self {
+        let states = [
+            field_state(true, false, false),
+            field_state(true, false, true),
+            field_state(true, true, false),
+            field_state(true, true, true),
+            field_state(false, false, false),
+        ];
         Self {
-            runs: FlagRuns::of(r, part.stated_fades(), home, MIXED),
+            moves: PartMoves::of(r, homes, states, part),
             drawn: Rc::new(Cell::new(None)),
         }
     }
 
     /// `input.field`'s.
     pub(crate) fn input(r: &ResolvedTheme) -> Self {
-        let field = r.input.field(WidgetState::NONE);
-        Self::of(r, &field, "input.field(NONE).fades")
+        let homes = ("input.field(NONE).transition", "input.field(NONE).fades");
+        Self::of(r, homes, |state| r.input.field(state))
     }
 
     /// `text_area.field`'s.
     pub(crate) fn text_area(r: &ResolvedTheme) -> Self {
-        let field = r.text_area.field(WidgetState::NONE);
-        Self::of(r, &field, "text_area.field(NONE).fades")
+        let homes = (
+            "text_area.field(NONE).transition",
+            "text_area.field(NONE).fades",
+        );
+        Self::of(r, homes, |state| r.text_area.field(state))
     }
 
     /// The look at `state` of a field whose look at any state `look`
-    /// gives, by its fades' progress in `fades`.
+    /// gives, as `way` shows it.
     pub(crate) fn look(
         &self,
-        fades: &Fades,
+        way: &PartFade,
         state: WidgetState,
         look: impl Fn(WidgetState) -> Look,
     ) -> Look {
-        faded_look(self.runs.as_ref(), fades, state, look)
+        way.look(self.moves.as_ref(), state, &look)
+            .unwrap_or_else(|| look(state))
     }
 
     /// What a style closure answers for its fill and its line in place of
@@ -197,18 +213,16 @@ impl FieldFades {
         }
     }
 
-    /// The frame at `now` of a field at `state`, its progress in `fades`,
-    /// asking for the next one while a fade runs.
+    /// The frame at `now` of a field at `state`, `way` taken on, asking for
+    /// the next one while it runs.
     pub(crate) fn frame<Message>(
         &self,
-        fades: &mut Fades,
+        way: &mut PartFade,
         state: WidgetState,
         now: Instant,
         shell: &mut Shell<'_, Message>,
     ) {
-        if let Some(runs) = &self.runs
-            && fades.frame(runs, state, now).1
-        {
+        if way.frame(self.moves.as_ref(), state, now) {
             shell.request_redraw();
         }
     }
@@ -217,12 +231,12 @@ impl FieldFades {
     /// `own` giving the style's at any state.
     pub(crate) fn draw(
         &self,
-        fades: &Fades,
+        way: &PartFade,
         state: WidgetState,
         own: impl Fn(WidgetState) -> FieldBox,
     ) {
-        self.drawn.set(self.runs.as_ref().map(|runs| {
-            let look = faded_look(Some(runs), fades, state, |x| {
+        self.drawn.set(self.moves.as_ref().map(|_| {
+            let look = self.look(way, state, |x| {
                 let (fill, line) = own(x);
                 Look::of_style(Some(fill), line, Arc::from([]), crate::LineAlign::Inside)
             });
@@ -406,7 +420,7 @@ pub(crate) fn box_look(
     fades: &FieldFades,
     aligns: &[BoxLine; 5],
     theme: &Theme,
-    progress: &Fades,
+    progress: &PartFade,
     state: WidgetState,
 ) -> Look {
     frame_look(fades, aligns, progress, state, |x| {
@@ -419,7 +433,7 @@ pub(crate) fn box_look(
 pub(crate) fn frame_look(
     fades: &FieldFades,
     lines: &[BoxLine; 5],
-    progress: &Fades,
+    progress: &PartFade,
     state: WidgetState,
     own: impl Fn(WidgetState) -> FieldBox,
 ) -> Look {
@@ -910,7 +924,7 @@ struct State<P: text::Paragraph> {
     /// `draw`).
     composing: bool,
     /// The line's fades.
-    fades: Fades,
+    fades: PartFade,
 }
 
 impl<P: text::Paragraph> State<P> {
@@ -927,7 +941,7 @@ impl<P: text::Paragraph> State<P> {
             seen: (false, cursor::Cursor::default()),
             shown: None,
             composing: false,
-            fades: Fades::default(),
+            fades: PartFade::default(),
         }
     }
 

@@ -528,6 +528,48 @@ fn the_focus_fade_starts_from_the_hovered_line() -> TestResult {
     assert_focus_fades_from_the_hovered_line(field, SIZE, (0, 10), Point::new(80.0, 10.0), ID)
 }
 
+/// A field and a text area whose part states a transition and no fades go
+/// along it from white to red under the pointer, over 100 ms. Without the
+/// code each is red at the first frame, and no list names the transition.
+#[test]
+fn a_field_goes_along_its_transition() -> TestResult {
+    use native_theme::InputRule;
+
+    let hover = WidgetState::HOVER;
+    let field = reddened(Preset::Adwaita, hover, |patch, states, part| {
+        patch.input(InputRule::new().states(states).field(part))
+    });
+    let area = reddened(Preset::Adwaita, hover, |patch, states, part| {
+        patch.text_area(InputRule::new().states(states).field(part))
+    });
+    let content = iced_widget::text_editor::Content::new();
+    let area: El<'_> = crate::widgets::TextArea::new(&area, &content)?
+        .on_action(|_| ())
+        .height(Length::Fixed(100.0))
+        .into();
+    for (element, what) in [(ours(&field, "", |field| field)?, "field"), (area, "area")] {
+        let mut t = Timed::new(element, SIZE)?;
+        let point = (80, 10);
+        let over = mouse::Cursor::Available(Point::new(80.0, 10.0));
+        for (ms, cursor, share) in [
+            (0, mouse::Cursor::Unavailable, 0.0),
+            (1000, over, 0.0),
+            (1050, over, 0.5),
+            (1200, over, 1.0),
+        ] {
+            let shown = t.at(ms, cursor).px(point);
+            assert_between(
+                shown,
+                [255; 3],
+                [255, 0, 0],
+                share,
+                &format!("{what}, {ms}"),
+            );
+        }
+    }
+    Ok(())
+}
+
 /// Where a theme states a fade of a field's fill, the fill fades as its
 /// line does: half-way 50 ms after the pointer came, whole at 100 ms and
 /// half-way back 50 ms after it left.
@@ -1846,7 +1888,7 @@ fn a_fields_fill_ends_where_its_parts_line_lies() -> TestResult {
                 &field.fades,
                 &field.aligns,
                 &Theme::Light,
-                &Fades::default(),
+                &PartFade::default(),
                 state,
             );
             let theirs = Look::of(&part, "input.field(..)", None)?;
