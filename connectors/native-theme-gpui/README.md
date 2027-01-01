@@ -669,6 +669,12 @@ up, and GPUI picks the raster size (`icons::to_image_source` documents it).
   dialog or sheet, which stays modal; `contrast` selects the theme's own
   raised-contrast colours where its preset or the system states them.
   Re-resolve and re-`apply` whenever a setting changes.
+- **Font families:** `font_family(&family)` gives the name GPUI draws a stated
+  family by, as `apply` and the builders ask it: on macOS GPUI's names of the
+  system fonts for "SF Pro" and "SF Mono"; on Windows "Segoe UI Variable
+  Text", DirectWrite's name of the text design, for "Segoe UI Variable"; and
+  with feature `system-fonts` the family the platform substitutes for one the
+  system lacks. Name a family to GPUI yourself through it.
 - **Display scale:** `Theme::from_system()` cannot know the window's scale,
   so an application that builds its context sets it from the window it
   draws in, `ctx.with_display_scale(window.scale_factor())`, and resolves

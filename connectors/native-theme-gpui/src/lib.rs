@@ -298,16 +298,50 @@ pub(crate) fn ui_font_family(family: &std::sync::Arc<str>, macos: bool) -> Share
 /// The platform is asked once per family and the answer kept for the
 /// process, so a caller may ask every frame. The first ask for a family runs
 /// on the calling thread: one `fc-match` process, with a 2 s timeout.
+///
+/// On Windows, "Segoe UI Variable" (caselessly) becomes the name DirectWrite
+/// has its text design under, "Segoe UI Variable Text", where no family is
+/// substituted for it.
 #[must_use]
 pub fn font_family(family: &std::sync::Arc<str>) -> SharedString {
     let alias = ui_font_family(family, cfg!(target_os = "macos"));
     if alias.as_ref() != family.as_ref() {
         return alias;
     }
-    match substituted_family(family) {
+    let drawn = segoe_ui_variable(family, cfg!(target_os = "windows"));
+    let asked = match drawn {
+        Some(_) => SEGOE_UI_VARIABLE,
+        None => family.as_ref(),
+    };
+    match substituted_family(asked) {
         Some(substitute) => SharedString::from(substitute),
-        None => alias,
+        None => drawn.map_or(alias, SharedString::from),
     }
+}
+
+/// Windows 11's variable interface font, by the family its `name` table
+/// states, which WinUI and a font database such as fontdb know it by.
+const SEGOE_UI_VARIABLE: &str = "Segoe UI Variable";
+
+/// On Windows (`windows`), DirectWrite's name of the design `family` means
+/// where it means one of "Segoe UI Variable", caselessly: that name itself
+/// is the text design, and each design's own name is that design's.
+///
+/// gpui names a family to DirectWrite, which splits this one by its optical
+/// sizes into three families and has none under the whole name: asked for
+/// that, gpui draws the static Segoe UI (windows.md W-94). The platform is
+/// a parameter so the unit test runs on every platform.
+fn segoe_ui_variable(family: &str, windows: bool) -> Option<&'static str> {
+    const TEXT: &str = "Segoe UI Variable Text";
+    [
+        (SEGOE_UI_VARIABLE, TEXT),
+        (TEXT, TEXT),
+        ("Segoe UI Variable Small", "Segoe UI Variable Small"),
+        ("Segoe UI Variable Display", "Segoe UI Variable Display"),
+    ]
+    .into_iter()
+    .find(|(name, _)| windows && name.eq_ignore_ascii_case(family))
+    .map(|(_, design)| design)
 }
 
 /// [`font_family`]'s substitute for `family`, asked of the platform once.
@@ -1237,6 +1271,45 @@ mod tests {
             let family = std::sync::Arc::<str>::from(name);
             assert_eq!(ui_font_family(&family, true).as_ref(), name);
             assert_eq!(ui_font_family(&family, false).as_ref(), name);
+        }
+    }
+
+    /// On Windows, WinUI's name of its font becomes DirectWrite's name of the
+    /// text design, and a design's own name stays; elsewhere, and for every
+    /// other family, nothing is renamed. Without it gpui draws the static
+    /// Segoe UI on Windows 11 (windows.md W-94). The platform is a parameter,
+    /// so this runs everywhere.
+    #[test]
+    fn the_windows_variable_font_is_directwrites_name_only_on_windows() {
+        for (stated, drawn) in [
+            ("Segoe UI Variable", "Segoe UI Variable Text"),
+            ("segoe ui variable", "Segoe UI Variable Text"),
+            ("Segoe UI Variable Text", "Segoe UI Variable Text"),
+            ("Segoe UI Variable Small", "Segoe UI Variable Small"),
+            ("Segoe UI Variable Display", "Segoe UI Variable Display"),
+        ] {
+            assert_eq!(segoe_ui_variable(stated, true), Some(drawn), "{stated}");
+            assert_eq!(segoe_ui_variable(stated, false), None, "{stated}");
+        }
+        for stated in ["Segoe UI", "Segoe UI Variable Static", "Noto Sans"] {
+            assert_eq!(segoe_ui_variable(stated, true), None, "{stated}");
+        }
+    }
+
+    /// Where the system has "Segoe UI Variable" or names no other family for
+    /// it, `font_family` gives the design's name on Windows and the stated
+    /// one elsewhere; where the platform substitutes a family, as on Windows
+    /// 10, that one.
+    #[test]
+    fn segoe_ui_variable_is_renamed_after_the_platform_is_asked() {
+        let family = std::sync::Arc::<str>::from("Segoe UI Variable");
+        let drawn = font_family(&family);
+        match substituted_family(&family) {
+            Some(substitute) => assert_eq!(drawn.as_ref(), substitute),
+            None if cfg!(target_os = "windows") => {
+                assert_eq!(drawn.as_ref(), "Segoe UI Variable Text");
+            }
+            None => assert_eq!(drawn.as_ref(), "Segoe UI Variable"),
         }
     }
 
