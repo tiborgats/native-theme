@@ -2351,7 +2351,8 @@ pub(crate) fn spinner_look(r: &ResolvedTheme) -> Mapped<crate::spinner::Look> {
         Some(SpinnerKind::Arc) => Wanted::Arc,
         Some(_) => return Err(Unmapped("spinner.kind")),
     };
-    let period_ms = match s.period_ms {
+    // A turn is counted in whole milliseconds here, as an animated icon's.
+    let period_ms = match s.period_ms.map(|ms| ms.round() as u32) {
         Some(ms) => Some(std::num::NonZeroU32::new(ms).ok_or(Unmapped("spinner.period_ms"))?),
         None => None,
     };
