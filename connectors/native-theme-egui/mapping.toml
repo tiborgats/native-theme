@@ -2275,7 +2275,7 @@ sinks   = [
 ]
 note    = "one home read in two contexts: the active window's title bar (0.7.2 window.title_bar_background) is egui's open widget fill, the inactive window's (0.7.2 window.inactive_title_bar_background) the window_title_bar frame's fill; a window without the keyboard focus is drawn in the styles of the themes for an inactive window (E9), whose open widget fill and window_title_bar frame fill are both the inactive window's"
 
-["window.title_place"]
+["window.title_align"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [window] has no place of the title; native_theme_egui::window_title places the title of an egui Window, in the middle where unstated; the application's own window's title is the window system's"
 sub_tag  = "egui-limited"

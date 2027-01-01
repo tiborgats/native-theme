@@ -463,7 +463,7 @@ Free functions at the crate root expose tokens that don't fit in `egui::Style`:
 `text_area_line`,
 `expander_icon`, `text_role_font` / `text_role_line_height` /
 `text_role_weight`, `window_title_bar_font` / `window_title_bar_text_color`,
-`window_title` (the title of an egui `Window` where `window.title_place` says),
+`window_title` (the title of an egui `Window` where `window.title_align` says),
 `mark_matches` (a search's matches on `colors.find_highlight`, in a label or a
 `TextEdit`'s layouter),
 `dialog_button_order`, `list_header_height` / `list_header_font` /
@@ -1404,7 +1404,7 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   true it jumps there as where it is false (KDE's).
 - **The title of an egui `Window`:** egui centres it between its two buttons and
   takes no place for it; `window_title` gives the title as contents that fill
-  that room, the text at the end `window.title_place` names. Not
+  that room, the text at the end `window.title_align` names. Not
   for an `auto_sized` window, which is as wide as its contents: the title would
   take all the width there is.
 - **The window's title bar:** the window system draws it (eframe's
