@@ -11,6 +11,8 @@ use super::*;
 use crate::widgets::drop_down::tests::{framed, key_event, near, send, send_told};
 use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
 
+mod gtk;
+
 const SIZE: Size = Size::new(400.0, 120.0);
 const ID: &str = "segments";
 const LABELS: [&str; 3] = ["Day", "Week", "Month"];
@@ -382,7 +384,7 @@ fn every_segment_a_tab_stop_space_chooses() -> TestResult {
     Ok(())
 }
 
-/// Where the theme states no `button.interaction` (adwaita), the control,
+/// Where the theme states no `button.interaction`, the control,
 /// which iced lacks, keeps a press choosing a segment and binds no key
 /// (`native_theme`'s `ButtonWidget::interaction`): a left press chooses at
 /// the press and gives no focus, its release does nothing, its segments
@@ -390,8 +392,8 @@ fn every_segment_a_tab_stop_space_chooses() -> TestResult {
 /// Space, Select or Enter.
 #[test]
 fn without_an_interaction_a_press_chooses_and_no_key_does() -> TestResult {
-    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert_eq!(r.button.interaction, None);
+    let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.button.interaction = None;
     let (mut window, chosen) = window_of(&r, 0, true)?;
     let second = *segments(&window).get(1).ok_or("no second segment")?;
     let at = mouse::Cursor::Available(second.center());

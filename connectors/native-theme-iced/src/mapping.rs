@@ -1400,6 +1400,14 @@ fn switch_look_of(
 /// a focus that followed a click only where the ring is not keyboard-only.
 /// A disabled switch is no Tab stop and holds no focus.
 ///
+/// Where the theme states `button.interaction` `GtkButton` (gnome-rows.md
+/// GN-89.25, GN-89.26) a press gives it no focus and it changes at the
+/// release over it, drawn pressed meanwhile; dragged to its other half or
+/// past its end, the half it is let go on says whether it is on, the thumb
+/// staying where it is until then; Space and Return toggle it at the key's
+/// press. Where the theme states no `button.interaction` it takes no focus
+/// and no key, as iced's toggler.
+///
 /// Toggled, its thumb slides to the other end as `switch.thumb`'s
 /// `transition` states, back from where it stands when toggled again on the
 /// way. While it slides the track holds the unchecked fill, over it the
@@ -1461,7 +1469,8 @@ where
                 WidgetState::FOCUS_VISIBLE,
             )?),
             pointed: Box::new(styles::toggler_with(r, backdrop, WidgetState::HOVER)?),
-            pressed: Box::new(styles::toggler_pressed_over(r, backdrop)?),
+            pressed: Box::new(styles::toggler_pressed_over(r, backdrop, false)?),
+            clicked: Box::new(styles::toggler_pressed_over(r, backdrop, true)?),
         },
         is_toggled,
         on_toggle,
@@ -1492,6 +1501,7 @@ pub(crate) fn switch_slide(r: &ResolvedTheme) -> crate::SwitchSlide {
             Some(native_theme::SlideFill::BreezeTrack)
         ),
         qt: crate::widgets::states_qt_buttons(r),
+        gtk: crate::widgets::states_gtk_buttons(r),
     }
 }
 

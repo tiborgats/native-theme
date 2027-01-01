@@ -1755,7 +1755,9 @@ pub(crate) fn toggler_with(
 /// states it, without `HOVER` (Breeze draws a hover look only for the
 /// pointer, all-lanes item 8a), its lines and the thumb's as they are
 /// pressed with the keyboard's focus; the look at rest where the theme
-/// states nothing for a pressed track.
+/// states nothing for a pressed track. With `by_pointer` the look of a
+/// switch the pointer on it holds pressed, as GTK's: in every query `HOVER`
+/// with `PRESSED`, and no focus.
 ///
 /// # Errors
 ///
@@ -1763,12 +1765,17 @@ pub(crate) fn toggler_with(
 pub(crate) fn toggler_pressed_over(
     r: &ResolvedTheme,
     backdrop: iced_core::Color,
+    by_pointer: bool,
 ) -> Mapped<impl Fn(&Theme, bool) -> iced_widget::toggler::Style + use<>> {
     use iced_widget::toggler::Status;
     let s = &r.switch;
-    let pressed = WidgetState::PRESSED;
+    let (pressed, focus) = if by_pointer {
+        (WidgetState::PRESSED | WidgetState::HOVER, WidgetState::NONE)
+    } else {
+        (WidgetState::PRESSED, WidgetState::FOCUS_VISIBLE)
+    };
     let pressed_on = asking(pressed | WidgetState::CHECKED, pressed);
-    let mut source = switch_source_with(r, pressed | WidgetState::FOCUS_VISIBLE)?;
+    let mut source = switch_source_with(r, pressed | focus)?;
     source.track_borders.hovered = source.track_borders.rest;
     source.thumb_borders.hovered = source.thumb_borders.rest;
     source.hovered_checked_background = flagged(

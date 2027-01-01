@@ -1692,7 +1692,7 @@ impl Reading {
                 .background
                 .map(crate::to_color)
                 .ok_or(crate::Unmapped("colors.window.background"))
-                .and_then(|window| crate::mapping::styles::toggler_pressed_over(r, window)),
+                .and_then(|window| crate::mapping::styles::toggler_pressed_over(r, window, false)),
             &[false, true],
             toggler_texts,
         );

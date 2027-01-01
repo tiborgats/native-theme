@@ -304,6 +304,10 @@ pub(crate) struct ToggleLook {
     /// (K177); else it answers as iced's own `checkbox` and `radio`: at a
     /// left press, no key, no focus at a press.
     pub(crate) qt: bool,
+    /// Whether it states `GtkButton`: as Qt's, but Space and Return toggle
+    /// the control at the key's press, and do nothing on a chosen radio
+    /// button (gnome-rows.md GN-89.25, GN-89.26).
+    pub(crate) gtk: bool,
 }
 
 impl ToggleLook {
@@ -752,6 +756,7 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
                 Some(native_theme::DotReveal::BreezeGrow)
             ),
         qt: super::button::states_qt_buttons(r),
+        gtk: super::button::states_gtk_buttons(r),
     })
 }
 
@@ -825,7 +830,9 @@ pub(crate) fn fade_needs_window(look: &ToggleLook) -> Mapped<()> {
 /// Qt's buttons, the box drawn pressed while the key is held and let go
 /// untoggled by Escape or the focus leaving; Enter is left to the
 /// application (a dialog's default
-/// button): off and mixed ask
+/// button). Where the theme states `button.interaction` `GtkButton`, Space
+/// and Return toggle it at the key's press and the release does nothing
+/// (gnome-rows.md GN-89.26). Off and mixed ask
 /// `true`, on asks `false`. A check box with no message is disabled: no
 /// Tab stop, no focus. A disabled box is faded as one over the window
 /// where `checkbox.disabled_opacity` is below 1 ([`Checkbox::backdrop`]),
@@ -962,7 +969,10 @@ impl<'a, Message, Renderer> Checkbox<'a, Message, Renderer> {
 /// A left press anywhere on it gives it the focus and a press elsewhere
 /// takes it away; a click sends its message, and so do Space and Select
 /// while it holds the focus, once for each press of the key, at its
-/// release; Enter is left to the application. A radio
+/// release; Enter is left to the application. Where the theme states
+/// `button.interaction` `GtkButton`, Space and Return send it at the key's
+/// press, and nothing while it is selected, and the arrow keys go through
+/// the buttons of a [`super::radio_group`] (gnome-rows.md GN-89.26). A radio
 /// button with no message is disabled: drawn in `radio.*(DISABLED)`, no
 /// Tab stop, no focus.
 ///
@@ -1084,6 +1094,18 @@ struct State {
     /// What Alt and the label's letter does to it, marked by the window
     /// (`super::mnemonic::dispatch`) and taken on the same key press.
     mnemonic: Option<MnemonicEffect>,
+    /// An arrow brought the focus from another radio button of the group,
+    /// marked by [`super::RadioGroup`] and taken on the same key press.
+    arrived: bool,
+}
+
+/// What an enabled radio button of GTK's hands an operation
+/// (`Operation::custom`), for the arrows of the group it stands in
+/// ([`super::RadioGroup`]): whether it holds the focus, which the operation
+/// may take from it, and whether the operation gives it the focus.
+pub(crate) struct RadioSpot {
+    pub(crate) focused: bool,
+    pub(crate) goes_here: bool,
 }
 
 /// Whether `named` clicks a focused check box, radio button or switch:
@@ -1099,6 +1121,11 @@ pub(crate) fn is_click_key(named: keyboard::key::Named) -> bool {
 }
 
 impl<Message, Renderer> Toggle<'_, Message, Renderer> {
+    /// Whether the theme gives it the focus while it is enabled.
+    fn takes_focus(&self) -> bool {
+        self.look.qt || self.look.gtk
+    }
+
     fn enabled(&self) -> bool {
         self.message.is_some()
     }
@@ -1162,6 +1189,7 @@ where
             indicator: IndicatorFades::default(),
             container: Fades::default(),
             mnemonic: None,
+            arrived: false,
         })
     }
 
@@ -1244,7 +1272,8 @@ where
                 },
             };
             let control = MnemonicControl::new(Some(mark), self.enabled(), true, kind);
-            let mut spot = Spot::new(control, self.enabled() && self.look.qt, owner(tree, 0));
+            let takes_focus = self.enabled() && self.takes_focus();
+            let mut spot = Spot::new(control, takes_focus, owner(tree, 0));
             operation.custom(self.id.as_ref(), bounds, &mut spot);
             if spot.set
                 && let Some(state) = state_mut::<State>(tree)
@@ -1254,12 +1283,25 @@ where
         }
         if !self.enabled() {
             operation.custom(self.id.as_ref(), bounds, &mut Disabled(self.id.clone()));
-        } else if self.look.qt
+        } else if self.takes_focus()
             && let Some(state) = state_mut::<State>(tree)
         {
             // iced 0.14's own `checkbox` and `radio` take no focus
             // (iced_widget 0.14.2 `src/checkbox.rs`, `src/radio.rs`).
             operation.focusable(self.id.as_ref(), bounds, &mut state.focus);
+            if self.control == Control::Radio && self.look.gtk {
+                let mut spot = RadioSpot {
+                    focused: state.focus.field,
+                    goes_here: false,
+                };
+                operation.custom(self.id.as_ref(), bounds, &mut spot);
+                if spot.goes_here {
+                    state.arrived = true;
+                    state.focus.focus();
+                } else if !spot.focused {
+                    state.focus.unfocus();
+                }
+            }
         }
         operation.container(self.id.as_ref(), bounds);
         let (Some(child), Some(label)) = (tree.children.first_mut(), layout.children().nth(1))
@@ -1332,8 +1374,24 @@ where
         }
         // A theme switched to one that states no interaction leaves no
         // focus, as the box takes none there.
-        if !self.look.qt {
+        if !self.takes_focus() {
             state.focus.unfocus();
+        }
+        // The focus an arrow brought from another radio button of the group
+        // chooses this one, which that press of the key tells
+        // ([`super::RadioGroup`]).
+        if let Event::Keyboard(keyboard::Event::KeyPressed { .. }) = event
+            && std::mem::take(&mut state.arrived)
+        {
+            if self.check == 0
+                && let Some(message) = &self.message
+            {
+                shell.publish(message.clone());
+            }
+            state.focus.by_key = true;
+            shell.capture_event();
+            shell.request_redraw();
+            return;
         }
         if let (Some(child), Some(label)) = (tree.children.first_mut(), layout.children().nth(1)) {
             self.label.as_widget_mut().update(
@@ -1356,13 +1414,13 @@ where
         // `checkbox`'s and `radio`'s: toggled at a left press, no key, no
         // focus at a press (iced_widget 0.14.2 `src/checkbox.rs`,
         // `src/radio.rs`, `update`).
-        let qt = self.look.qt;
+        let (qt, gtk) = (self.look.qt, self.look.gtk);
         if enabled && !shell.is_event_captured() {
             match event {
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
                 | Event::Touch(touch::Event::FingerPressed { .. }) => {
                     if cursor.is_over(bounds) {
-                        if qt {
+                        if qt || gtk {
                             state.focus.focus();
                             state.pressed = true;
                         } else if let Some(message) = &self.message {
@@ -1384,6 +1442,20 @@ where
                     }
                 }
                 Event::Touch(touch::Event::FingerLost { .. }) => state.pressed = false,
+                Event::Keyboard(keyboard::Event::KeyPressed {
+                    key: keyboard::Key::Named(named),
+                    repeat,
+                    ..
+                }) if gtk && state.focus.field && super::button::is_gtk_key(*named) => {
+                    let chosen = self.control == Control::Radio && self.check > 0;
+                    if !repeat
+                        && !chosen
+                        && let Some(message) = &self.message
+                    {
+                        shell.publish(message.clone());
+                    }
+                    shell.capture_event();
+                }
                 Event::Keyboard(keyboard::Event::KeyPressed {
                     key: keyboard::Key::Named(named),
                     repeat,

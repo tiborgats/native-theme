@@ -14,6 +14,7 @@ use crate::widgets::text_line::TextLines;
 use crate::widgets::text_line::tests::texts;
 use crate::widgets::tool_bar;
 
+mod gtk;
 mod held;
 
 const SIZE: Size = Size::new(320.0, 120.0);
@@ -1130,7 +1131,7 @@ fn space_and_enter_press_once_for_each_press() -> TestResult {
     Ok(())
 }
 
-/// Where the theme states no `button.interaction` (adwaita), a button
+/// Where the theme states no `button.interaction`, a button
 /// answers as iced's own `button` (iced_widget 0.14.2 `src/button.rs`,
 /// `update`): a left press and its release over it click it once, the
 /// press giving no focus; it is no Tab stop, takes no focus and no Space,
@@ -1138,8 +1139,8 @@ fn space_and_enter_press_once_for_each_press() -> TestResult {
 /// at a left press alone and takes no key.
 #[test]
 fn without_an_interaction_a_button_is_iceds_own() -> TestResult {
-    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert_eq!(r.button.interaction, None);
+    let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.button.interaction = None;
     let none = mouse::Cursor::Unavailable;
     let press = |button| Event::Mouse(mouse::Event::ButtonPressed(button));
     let release = |button| Event::Mouse(mouse::Event::ButtonReleased(button));

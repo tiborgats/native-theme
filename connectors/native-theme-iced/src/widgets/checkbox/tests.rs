@@ -6,6 +6,7 @@ use native_theme::{Preset, ThemeContext};
 use super::*;
 use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, assert_between, kde};
 
+mod gtk;
 mod ring_tests;
 
 const SIZE: Size = Size::new(240.0, 60.0);
@@ -659,7 +660,7 @@ fn a_held_space_draws_no_hover_line_with_the_pointer_away() -> TestResult {
     Ok(())
 }
 
-/// Where the theme states no `button.interaction` (adwaita), the check
+/// Where the theme states no `button.interaction`, the check
 /// box, the radio button and the switch answer as iced's own `checkbox`,
 /// `radio` and `toggler` (iced_widget 0.14.2: each toggles at a left
 /// press): a left press toggles, its release does nothing, the press gives
@@ -667,8 +668,8 @@ fn a_held_space_draws_no_hover_line_with_the_pointer_away() -> TestResult {
 /// Space, Select or Enter.
 #[test]
 fn without_an_interaction_the_toggles_are_iceds_own() -> TestResult {
-    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert_eq!(r.button.interaction, None);
+    let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.button.interaction = None;
     let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
     let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
     let keys = [key::Named::Space, key::Named::Select, key::Named::Enter];
@@ -2227,7 +2228,7 @@ fn a_mixed_box_shows_a_mark_under_every_preset() -> TestResult {
                 // Where no `button.interaction` is stated a press toggles at
                 // once, the box never drawn pressed.
                 let pointer = match shown {
-                    Shown::Pressed if !toggle_look(&r, Control::Checkbox)?.qt => WidgetState::HOVER,
+                    Shown::Pressed if r.button.interaction.is_none() => WidgetState::HOVER,
                     shown => shown.flags(),
                 };
                 let mark = r.checkbox.checkmark(state | pointer);

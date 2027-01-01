@@ -331,6 +331,11 @@ pub(crate) struct ButtonLook {
     /// left button alone, no key, no focus at a press (an expander's
     /// header toggling at a left press, which iced lacks).
     pub(crate) qt: bool,
+    /// Whether the theme states `button.interaction` `GtkButton`: Space and
+    /// Return act at the key's press and a press of the pointer gives the
+    /// focus (gnome-rows.md GN-89.25, GN-89.26); never for an expander's
+    /// header, which was not measured.
+    pub(crate) gtk: bool,
 }
 
 impl ButtonLook {
@@ -357,6 +362,7 @@ impl ButtonLook {
             underline: None,
             fades: None,
             qt: false,
+            gtk: false,
         }
     }
 
@@ -644,6 +650,7 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
             MIXED,
         ),
         qt: states_qt_buttons(r),
+        gtk: states_gtk_buttons(r),
     })
 }
 
@@ -653,6 +660,26 @@ pub(crate) fn states_qt_buttons(r: &ResolvedTheme) -> bool {
     matches!(
         r.button.interaction,
         Some(native_theme::ButtonInteraction::QAbstractButton)
+    )
+}
+
+/// Whether `r` states `button.interaction` `GtkButton`: GTK's keys and
+/// presses for every button-like widget but an expander's header
+/// (gnome-rows.md GN-89.25, GN-89.26).
+pub(crate) fn states_gtk_buttons(r: &ResolvedTheme) -> bool {
+    matches!(
+        r.button.interaction,
+        Some(native_theme::ButtonInteraction::GtkButton)
+    )
+}
+
+/// Whether `named` acts at its press on a focused button, check box, radio
+/// button, switch or segment of GTK's (gnome-rows.md GN-89.26), the keypad's
+/// Enter being `Enter` to iced.
+pub(crate) fn is_gtk_key(named: keyboard::key::Named) -> bool {
+    matches!(
+        named,
+        keyboard::key::Named::Space | keyboard::key::Named::Enter
     )
 }
 
@@ -872,7 +899,9 @@ where
 /// holds it pressed, drawn so, and clicks it at the key's release, as
 /// `QAbstractButton` does; Escape, or the focus leaving, while it is held
 /// lets it go unclicked. Enter presses it once for each press of the key.
-/// A button without a
+/// Where the theme states `button.interaction` `GtkButton`, Space acts as
+/// Enter does, at the key's press (gnome-rows.md GN-89.26); where it states
+/// none the button takes no focus and no key, as iced's. A button without a
 /// message is disabled: no Tab stop, no focus. A toolbar's button is no Tab
 /// stop where `toolbar.button_focus` is `Some(ButtonFocus::Never)`.
 ///
@@ -1550,10 +1579,10 @@ impl<Message, Renderer> ButtonWidget<'_, Message, Renderer> {
 
     /// Whether the button is a Tab stop and takes the focus: enabled, of a
     /// kind that does, and where the theme states `button.interaction`
-    /// `QAbstractButton`; iced 0.14's own `button` takes none (iced_widget
-    /// 0.14.2 `src/button.rs`, `operate`, reports no focusable).
+    /// `QAbstractButton` or `GtkButton`; iced 0.14's own `button` takes none
+    /// (iced_widget 0.14.2 `src/button.rs`, `operate`, reports no focusable).
     fn focusable(&self) -> bool {
-        self.enabled && self.look.takes_focus && self.look.qt
+        self.enabled && self.look.takes_focus && (self.look.qt || self.look.gtk)
     }
 
     fn status(&self, state: &State, bounds: Rectangle, cursor: mouse::Cursor) -> Status {
@@ -1774,7 +1803,7 @@ where
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
                 | Event::Touch(touch::Event::FingerPressed { .. }) => {
                     if cursor.is_over(bounds) {
-                        if qt && focusable && !self.look.acts_at_press {
+                        if focusable && !self.look.acts_at_press {
                             state.focus.focus();
                         }
                         if let Some(message) = self.on_press.as_ref().filter(|_| self.enabled) {
@@ -1831,12 +1860,13 @@ where
                     state.key_held = false;
                     shell.capture_event();
                 }
+                // KDE's expander header, and every button of GTK's.
                 Event::Keyboard(keyboard::Event::KeyPressed {
                     key:
                         keyboard::Key::Named(keyboard::key::Named::Space | keyboard::key::Named::Enter),
                     repeat,
                     ..
-                }) if qt && focusable && state.focus.field => {
+                }) if focusable && state.focus.field => {
                     if !repeat && let Some(message) = &self.on_press {
                         shell.publish(message.clone());
                     }

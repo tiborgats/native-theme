@@ -237,6 +237,11 @@ pub(crate) struct SwitchSlide {
     /// focus, and Space and Select toggle it at the key's release (K177);
     /// else, as iced's own `toggler`, no key and no focus at a press.
     pub(crate) qt: bool,
+    /// `button.interaction` `GtkButton`: a click or a drag to the other half
+    /// changes it at the release, the press giving no focus, and Space and
+    /// Return toggle it at the key's press (gnome-rows.md GN-89.25,
+    /// GN-89.26).
+    pub(crate) gtk: bool,
 }
 
 /// [`switch_over()`] at `look`'s sizes, its thumb sliding by `slide`,
@@ -280,7 +285,7 @@ type SwitchStyle<'a> = Box<
 >;
 
 /// The track's look a [`SwitchBox`] takes, off or on, while a key holds it
-/// pressed.
+/// pressed, or the pointer under `GtkButton`.
 #[cfg(feature = "widgets")]
 type PressedStyle<'a> = Box<dyn Fn(&iced_core::Theme, bool) -> iced_widget::toggler::Style + 'a>;
 
@@ -294,6 +299,8 @@ pub(crate) struct SwitchStyles<'a> {
     pub(crate) pointed: SwitchStyle<'a>,
     /// While a key holds it pressed.
     pub(crate) pressed: PressedStyle<'a>,
+    /// While the pointer on it holds it pressed, under `GtkButton`.
+    pub(crate) clicked: PressedStyle<'a>,
 }
 
 /// The switch [`switch_over()`] draws: one widget, as iced's `Toggler` is
@@ -324,10 +331,40 @@ struct SwitchState {
     focus: focus_ring::Focus,
     /// Space or Select went down while focused and is not yet released.
     key_held: bool,
+    /// The pointer's press on it under `GtkButton`, until its release.
+    press: Option<SwitchPress>,
     /// With whether the pointer was on it, which a disabled one's status
     /// does not tell.
     last_status: Option<(iced_widget::toggler::Status, bool)>,
     thumb: Option<SwitchThumb>,
+}
+
+/// A press of the pointer on a switch of GTK's.
+#[cfg(feature = "widgets")]
+#[derive(Clone, Copy)]
+struct SwitchPress {
+    /// Whether it began on the right half.
+    right: bool,
+    /// Whether the pointer has been on the other half since, or past the
+    /// switch's left or right edge: the half it is let go on then says which
+    /// way the switch stands, and no click toggles it.
+    dragged: bool,
+}
+
+#[cfg(feature = "widgets")]
+impl SwitchPress {
+    /// The press with the pointer at `at`, over a switch at `bounds`.
+    fn moved(self, bounds: iced_core::Rectangle, at: iced_core::Point) -> Self {
+        let outside = at.x < bounds.x || at.x > bounds.x + bounds.width;
+        Self {
+            dragged: self.dragged || outside || Self::on_right(bounds, at) != self.right,
+            ..self
+        }
+    }
+
+    fn on_right(bounds: iced_core::Rectangle, at: iced_core::Point) -> bool {
+        at.x >= bounds.center_x()
+    }
 }
 
 /// Where a switch's thumb is, made at the first frame.
@@ -341,6 +378,29 @@ struct SwitchThumb {
 
 #[cfg(feature = "widgets")]
 impl<Message> SwitchBox<'_, Message> {
+    /// Whether the theme gives it the focus while it is enabled.
+    fn takes_focus(&self) -> bool {
+        self.slide.qt || self.slide.gtk
+    }
+
+    /// Whether `press`, let go with the pointer at `at` over a switch at
+    /// `bounds`, changes the switch: dragged, where the half it is let go on
+    /// is the other state's, however far above or below; else let go inside
+    /// it (gnome-rows.md GN-89.25).
+    fn changes(
+        &self,
+        press: SwitchPress,
+        bounds: iced_core::Rectangle,
+        at: iced_core::Point,
+    ) -> bool {
+        if press.dragged {
+            let on = SwitchPress::on_right(bounds, at) != self.slide.rtl;
+            on != self.is_toggled
+        } else {
+            bounds.contains(at)
+        }
+    }
+
     fn height(&self) -> f32 {
         let [off, on] = self.diameters;
         self.track_height
@@ -475,6 +535,7 @@ where
         iced_core::widget::tree::State::new(SwitchState {
             focus: focus_ring::Focus::default(),
             key_held: false,
+            press: None,
             last_status: None,
             thumb: None,
         })
@@ -497,7 +558,7 @@ where
         // iced 0.14's own `toggler` takes no focus (iced_widget 0.14.2
         // `src/toggler.rs` reports no focusable).
         if self.on_toggle.is_some()
-            && self.slide.qt
+            && self.takes_focus()
             && let Some(state) = widgets::state_mut::<SwitchState>(tree)
         {
             operation.focusable(None, layout.bounds(), &mut state.focus);
@@ -536,7 +597,7 @@ where
             return;
         };
         let before = state.focus;
-        let held_before = state.key_held;
+        let held_before = (state.key_held, state.press.is_some());
         state
             .focus
             .see(event, &[focus_ring::rings_stay(self.rings)], shell);
@@ -555,16 +616,52 @@ where
         // one captured it: iced's `Column` hands every child each event.
         // A theme switched to one that states no interaction leaves no
         // focus, as the switch takes none there.
-        if self.on_toggle.is_none() || !self.slide.qt || (pressed && !cursor.is_over(bounds)) {
+        if self.on_toggle.is_none() || !self.takes_focus() || (pressed && !cursor.is_over(bounds)) {
             state.focus.unfocus();
         }
         if self.on_toggle.is_none() {
             state.key_held = false;
         }
+        if self.on_toggle.is_none() || !self.slide.gtk {
+            state.press = None;
+        }
+        if let (Some(press), Some(at)) = (&mut state.press, cursor.position()) {
+            *press = press.moved(bounds, at);
+        }
         if let Some(on_toggle) = &self.on_toggle
             && !shell.is_event_captured()
         {
             match event {
+                // GTK's waits for the release, and takes no focus.
+                _ if pressed && self.slide.gtk && cursor.is_over(bounds) => {
+                    state.press = cursor.position().map(|at| SwitchPress {
+                        right: SwitchPress::on_right(bounds, at),
+                        dragged: false,
+                    });
+                    shell.capture_event();
+                }
+                Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+                | Event::Touch(touch::Event::FingerLifted { .. })
+                    if state.press.is_some() =>
+                {
+                    if let (Some(press), Some(at)) = (state.press.take(), cursor.position())
+                        && self.changes(press, bounds, at)
+                    {
+                        shell.publish(on_toggle.clone());
+                    }
+                    shell.capture_event();
+                }
+                Event::Touch(touch::Event::FingerLost { .. }) => state.press = None,
+                Event::Keyboard(keyboard::Event::KeyPressed {
+                    key: keyboard::Key::Named(named),
+                    repeat,
+                    ..
+                }) if self.slide.gtk && state.focus.field && widgets::is_gtk_key(*named) => {
+                    if !repeat {
+                        shell.publish(on_toggle.clone());
+                    }
+                    shell.capture_event();
+                }
                 // A press toggles it, as iced's `Toggler`
                 // (`toggler.rs:333-343`), and gives it the focus where the
                 // theme states `button.interaction` `QAbstractButton`.
@@ -625,7 +722,7 @@ where
             }
         } else if state.last_status.is_some_and(|last| last != shown)
             || state.focus != before
-            || state.key_held != held_before
+            || (state.key_held, state.press.is_some()) != held_before
         {
             shell.request_redraw();
         }
@@ -670,7 +767,15 @@ where
             Some(position) => self.parts(bounds, position),
             None => self.parts(bounds, self.end()),
         };
-        let held = widgets::state_of::<SwitchState>(tree).is_some_and(|state| state.key_held);
+        // Held by a key with the pointer away, or by the pointer on it.
+        let over = cursor.is_over(bounds);
+        let held = widgets::state_of::<SwitchState>(tree)
+            .filter(|_| self.on_toggle.is_some())
+            .and_then(|state| match (state.key_held, state.press) {
+                (true, _) if !over => Some(&self.styles.pressed),
+                (_, Some(_)) if over => Some(&self.styles.clicked),
+                _ => None,
+            });
         let style = if self.on_toggle.is_none() && cursor.is_over(bounds) {
             &self.styles.pointed
         } else if focus.is_some_and(|focus| focus.field && focus.window && focus.by_key) {
@@ -679,8 +784,8 @@ where
             &self.styles.own
         };
         let look = |is_toggled: bool| {
-            if held && self.on_toggle.is_some() && !cursor.is_over(bounds) {
-                return (self.styles.pressed)(theme, is_toggled);
+            if let Some(held) = held {
+                return held(theme, is_toggled);
             }
             let status = match self.status(bounds, cursor) {
                 Status::Active { .. } => Status::Active { is_toggled },
