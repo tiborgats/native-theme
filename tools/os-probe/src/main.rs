@@ -438,7 +438,7 @@ fn run(options: &Options) -> ExitCode {
         return ExitCode::FAILURE;
     }
     if let Some(case) = options.remaining
-        && let Some(reason) = remaining_error(&doc)
+        && let Some(reason) = remaining_error(&doc, case)
     {
         eprintln!("the remaining case {case} failed: {reason}");
         return ExitCode::FAILURE;
@@ -557,18 +557,158 @@ fn specimens_error(doc: &toml::Table) -> Option<String> {
     checked.err()
 }
 
-/// Why a remaining case's output is a failure, where it is:
-/// `[macos.button_pass.remaining]` missing or holding an `error`. An error
-/// below it, of one trial or one control, is that one's alone.
+/// The trials and the buttons of the tool tip case (`TIP_TRIALS` and `TIPS`
+/// in `macos/buttons/interaction/trials.rs`).
 #[cfg(any(target_os = "macos", target_os = "windows", test))]
-fn remaining_error(doc: &toml::Table) -> Option<String> {
+const TIP_TRIALS: [&str; 4] = ["dark", "light", "dark_again", "dark_application"];
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
+const TIP_BUTTONS: [&str; 3] = ["words", "blocks", "lines"];
+
+/// Why the output of the remaining case `case` is a failure, where it is:
+/// `[macos.button_pass.remaining]` missing or in error, a capture of a
+/// window that was not key (`all_captures_key`), or what the case is run for
+/// not there. The sheets are taken as the controls pass takes its own
+/// (`targets_error`, `states_error`), `sizes` in each size the system has; a
+/// tool tip needs its text and its captures, in one of its tries; no click,
+/// typed or dragged trial may be in error or lack an event; every capture of
+/// the overlay handle and of the side bar's divider must be there.
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
+fn remaining_error(doc: &toml::Table, case: &str) -> Option<String> {
     let path = "[macos.button_pass.remaining]";
-    doc.get("macos")
+    let checked = doc
+        .get("macos")
         .and_then(|macos| macos.get("button_pass"))
-        .and_then(|pass| pass.get("remaining"))
-        .ok_or(format!("{path} is missing"))
-        .and_then(|case| table_without_error(case, path))
-        .err()
+        .ok_or("[macos.button_pass] is missing".to_owned())
+        .and_then(|pass| table_without_error(pass, "[macos.button_pass]"))
+        .and_then(|pass| {
+            let t = child(pass, "remaining", "[macos.button_pass]")?;
+            match case {
+                "tooltip" => tips_error(t, path)?,
+                "cmd-click" => {
+                    for (name, trial) in child(t, "trials", path)? {
+                        trial_error(trial, "events_made", &format!("{path}.trials.{name}"))?;
+                    }
+                    let disabled = child(t, "disabled", path)?;
+                    for key in CONTROLS_APPEARANCES {
+                        let at = format!("{path}.disabled");
+                        let per = child(disabled, key, &at)?;
+                        for state in ["enabled", "disabled"] {
+                            picture_error(per, state, &format!("{at}.{key}"))?;
+                        }
+                    }
+                }
+                "type-select" => {
+                    for key in ["steps", "bisection"] {
+                        let at = format!("{path}.{key}");
+                        let trials = t
+                            .get(key)
+                            .and_then(toml::Value::as_array)
+                            .ok_or(format!("{at} is missing"))?;
+                        for (i, trial) in trials.iter().enumerate() {
+                            trial_error(trial, "keys_made", &format!("{at}[{i}]"))?;
+                        }
+                    }
+                }
+                "drag-axes" => {
+                    for (name, trial) in child(t, "trials", path)? {
+                        trial_error(trial, "events_made", &format!("{path}.trials.{name}"))?;
+                    }
+                }
+                "destructive" => {
+                    targets_error(t, path)?;
+                    states_error(t, path)?;
+                }
+                "disabled" => states_error(t, path)?,
+                "sizes" => {
+                    for size in ["mini", "small", "regular", "large", "extraLarge"] {
+                        let at = format!("{path}.{size}");
+                        let per = t.get(size).ok_or(format!("{at} is missing"))?;
+                        // A size the system has not is a text that says so.
+                        if !per.is_str() {
+                            states_error(table_without_error(per, &at)?, &at)?;
+                        }
+                    }
+                }
+                "overlay-handle" => {
+                    for key in CONTROLS_APPEARANCES {
+                        let at = format!("{path}.{key}");
+                        let per = child(t, key, path)?;
+                        first_error(per, &at)?;
+                        for backdrop in std::iter::once("window").chain(OVER_BACKDROPS) {
+                            picture_error(per, backdrop, &at)?;
+                        }
+                    }
+                }
+                "sidebar-divider" => {
+                    for key in CONTROLS_APPEARANCES {
+                        picture_error(t, key, path)?;
+                    }
+                }
+                other => return Err(format!("no remaining case is named {other}")),
+            }
+            if pass.get("all_captures_key").and_then(toml::Value::as_bool) != Some(true) {
+                return Err("all_captures_key is not true: a window captured was not key".into());
+            }
+            Ok(())
+        });
+    checked.err()
+}
+
+/// The table `key` of `table`, which stands at `path`, without an `error`.
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
+fn child<'a>(table: &'a toml::Table, key: &str, path: &str) -> Result<&'a toml::Table, String> {
+    let at = format!("{path}.{key}");
+    table
+        .get(key)
+        .ok_or(format!("{at} is missing"))
+        .and_then(|value| table_without_error(value, &at))
+}
+
+/// An error (the reason) where the capture `key` of `table` is missing or
+/// was not decoded.
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
+fn picture_error(table: &toml::Table, key: &str, path: &str) -> Result<(), String> {
+    if decoded(child(table, key, path)?) {
+        Ok(())
+    } else {
+        Err(format!("{path}.{key} has no capture"))
+    }
+}
+
+/// An error (the reason) where one of the tool tip case's trials lacks a
+/// button's tip: its texts, or its frame captured over black and over white.
+/// A try before the one that showed it may have failed.
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
+fn tips_error(case: &toml::Table, path: &str) -> Result<(), String> {
+    for trial in TIP_TRIALS {
+        let per = child(case, trial, path)?;
+        for button in TIP_BUTTONS {
+            let at = format!("{path}.{trial}");
+            let tip = child(per, button, &at)?;
+            let at = format!("{at}.{button}");
+            if tip.get("text").and_then(toml::Value::as_array).is_none() {
+                return Err(format!("{at} has no text: no tool tip was read"));
+            }
+            let colours = child(tip, "colours", &at)?;
+            for backdrop in ["over_black", "over_white"] {
+                picture_error(colours, backdrop, &format!("{at}.colours"))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// An error (the reason) where a posted trial is no table, holds an error as
+/// `first_error` takes it, or its `made` (whether its events were made) is
+/// not true.
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
+fn trial_error(trial: &toml::Value, made: &str, path: &str) -> Result<(), String> {
+    first_error(table_without_error(trial, path)?, path)?;
+    if trial.get(made).and_then(toml::Value::as_bool) == Some(true) {
+        Ok(())
+    } else {
+        Err(format!("{path}.{made} is not true"))
+    }
 }
 
 /// An error (the reason) where, in one of the sheet's appearances, its
@@ -662,18 +802,24 @@ fn backdrop_flag_error(shows: &toml::Table, path: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether `t` holds a capture that was written (its `file` names one, not
+/// why there is none) and decoded.
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
+fn decoded(t: &toml::Table) -> bool {
+    t.get("file")
+        .and_then(toml::Value::as_str)
+        .is_some_and(|file| !file.starts_with("unavailable: "))
+        && t.get("pixels_wh").and_then(toml::Value::as_array).is_some()
+        && !t.contains_key("capture")
+        && !t.contains_key("decode")
+}
+
 /// An error (the reason) where `state` lacks a decoded capture: its own
 /// `file` or `window.file`, and `<backdrop>.file` for each of
 /// `OVER_BACKDROPS`; a capture counts only where its table also holds the
 /// decoded size (`pixels_wh`) and no `capture` or `decode` error.
 #[cfg(any(target_os = "macos", target_os = "windows", test))]
 fn captures_error(state: &toml::Table, path: &str) -> Result<(), String> {
-    let decoded = |t: &toml::Table| {
-        t.get("file").and_then(toml::Value::as_str).is_some()
-            && t.get("pixels_wh").and_then(toml::Value::as_array).is_some()
-            && !t.contains_key("capture")
-            && !t.contains_key("decode")
-    };
     let file = |t: Option<&toml::Value>| t.and_then(toml::Value::as_table).is_some_and(decoded);
     let window = decoded(state) || file(state.get("window"));
     let missing: Vec<&str> = std::iter::once(("window", window))
@@ -1113,18 +1259,161 @@ mod tests {
         assert!(parse(&["--button-pass", "--remaining", "others"]).is_err());
     }
 
-    /// A remaining case fails where its table is missing or in error, and not
-    /// where one of its trials is.
+    const REMAINS: &str = "macos.button_pass.remaining";
+
+    /// A remaining case's whole output: `text` below the pass, every capture
+    /// taken of a key window.
+    fn remaining_doc(text: &str) -> Result<toml::Table, String> {
+        format!("[macos.button_pass]\nall_captures_key = true\n[{REMAINS}]\n{text}")
+            .parse()
+            .map_err(|e: toml::de::Error| e.to_string())
+    }
+
+    /// The sheets' cases fail as the controls pass's sheets do, `sizes` not
+    /// on a size the system has not.
     #[test]
-    fn a_remaining_case_fails_on_its_own_error_alone() -> Result<(), String> {
-        let doc = |text: &str| -> Result<toml::Table, String> {
-            text.parse().map_err(|e: toml::de::Error| e.to_string())
-        };
-        let case = "[macos.button_pass.remaining]\ncase = \"tooltip\"\n";
-        let trial = "[macos.button_pass.remaining.dark]\nerror = \"unavailable: x\"\n";
-        remaining_error(&doc(&format!("{case}{trial}"))?).map_or(Ok(()), Err)?;
-        fails(remaining_error(&doc(&format!("{case}error = \"unavailable: x\"\n"))?).is_some())?;
-        fails(remaining_error(&toml::Table::new()).is_some())
+    fn a_remaining_sheet_fails_on_a_missing_state() -> Result<(), String> {
+        let sheet = |name: &str| sheet_text(name, &[("destructive", true, true)]);
+        let bare = |name: &str| sheet_text(name, &[]);
+        let sizes: String = ["mini", "small", "regular", "large"]
+            .iter()
+            .map(|size| bare(&format!("{REMAINS}.{size}")))
+            .collect();
+        for (case, text) in [
+            ("destructive", sheet(REMAINS)),
+            ("disabled", bare(REMAINS)),
+            (
+                "sizes",
+                format!("extraLarge = \"unavailable: extraLarge needs macOS 26\"\n{sizes}"),
+            ),
+        ] {
+            let whole = || remaining_doc(&text);
+            remaining_error(&whole()?, case).map_or(Ok(()), Err)?;
+            let at = if case == "sizes" {
+                format!("{REMAINS}.small.darkAqua")
+            } else {
+                format!("{REMAINS}.darkAqua")
+            };
+            let mut doc = whole()?;
+            remove(&mut doc, &at, "highlighted")?;
+            fails(remaining_error(&doc, case).is_some())?;
+            let mut doc = whole()?;
+            set(
+                &mut doc,
+                "macos.button_pass",
+                "all_captures_key",
+                false.into(),
+            )?;
+            fails(remaining_error(&doc, case).is_some())?;
+            fails(remaining_error(&toml::Table::new(), case).is_some())?;
+        }
+        // No button was placed, and none pressed.
+        fails(remaining_error(&remaining_doc(&bare(REMAINS))?, "destructive").is_some())?;
+        let mut doc = remaining_doc(&sheet(REMAINS))?;
+        remove(&mut doc, &format!("{REMAINS}.aqua.pressed"), "destructive")?;
+        fails(remaining_error(&doc, "destructive").is_some())
+    }
+
+    /// A tool tip that showed in a later try is no failure; one that did not
+    /// show is, and so is a trial or a capture that is not there.
+    #[test]
+    fn the_tooltip_case_fails_where_a_tip_was_not_read() -> Result<(), String> {
+        let mut text = String::new();
+        for trial in TIP_TRIALS {
+            for button in TIP_BUTTONS {
+                let at = format!("{REMAINS}.{trial}.{button}");
+                text.push_str(&format!(
+                    "[{at}]\ntries = [{{ error = \"unavailable: x\" }}, {{ shown_after_ms = 1.0 }}]\ntext = []\n"
+                ));
+                for backdrop in ["over_black", "over_white"] {
+                    text.push_str(&format!(
+                        "[{at}.colours.{backdrop}]\nfile = \"a.png\"\npixels_wh = [2, 2]\n"
+                    ));
+                }
+            }
+        }
+        remaining_error(&remaining_doc(&text)?, "tooltip").map_or(Ok(()), Err)?;
+        for (at, key) in [
+            (format!("{REMAINS}.dark.words"), "text"),
+            (format!("{REMAINS}.dark_application"), "lines"),
+            (REMAINS.to_owned(), "light"),
+            (format!("{REMAINS}.light.blocks.colours.over_white"), "file"),
+        ] {
+            let mut doc = remaining_doc(&text)?;
+            remove(&mut doc, &at, key)?;
+            fails(remaining_error(&doc, "tooltip").is_some())?;
+        }
+        Ok(())
+    }
+
+    /// A posted trial in error, one whose events were not made and a missing
+    /// capture each fail their case.
+    #[test]
+    fn a_posted_case_fails_on_any_trial() -> Result<(), String> {
+        let picture = "file = \"a.png\"\npixels_wh = [2, 2]\n";
+        let trials = format!("[{REMAINS}.trials.a]\nevents_made = true\n");
+        let mut disabled = String::new();
+        let mut handles = String::new();
+        let mut divider = String::new();
+        for key in CONTROLS_APPEARANCES {
+            for state in ["enabled", "disabled"] {
+                disabled.push_str(&format!("[{REMAINS}.disabled.{key}.{state}]\n{picture}"));
+            }
+            for backdrop in std::iter::once("window").chain(OVER_BACKDROPS) {
+                handles.push_str(&format!("[{REMAINS}.{key}.{backdrop}]\n{picture}"));
+            }
+            divider.push_str(&format!("[{REMAINS}.{key}]\n{picture}"));
+        }
+        let typed = "steps = [{ keys_made = true }]\nbisection = []\n".to_owned();
+        let clicked = format!("{trials}{disabled}");
+        for (case, text, at, key) in [
+            (
+                "cmd-click",
+                &clicked,
+                format!("{REMAINS}.trials.a"),
+                "events_made",
+            ),
+            (
+                "cmd-click",
+                &clicked,
+                format!("{REMAINS}.disabled.aqua"),
+                "disabled",
+            ),
+            (
+                "drag-axes",
+                &trials,
+                format!("{REMAINS}.trials.a"),
+                "events_made",
+            ),
+            ("type-select", &typed, REMAINS.to_owned(), "bisection"),
+            (
+                "overlay-handle",
+                &handles,
+                format!("{REMAINS}.darkAqua.over_grey"),
+                "pixels_wh",
+            ),
+            (
+                "sidebar-divider",
+                &divider,
+                format!("{REMAINS}.aqua"),
+                "file",
+            ),
+        ] {
+            remaining_error(&remaining_doc(text)?, case).map_or(Ok(()), Err)?;
+            let mut doc = remaining_doc(text)?;
+            remove(&mut doc, &at, key)?;
+            fails(remaining_error(&doc, case).is_some())?;
+        }
+        let refused = "steps = [{ error = \"unavailable: x\" }]\nbisection = []\n";
+        fails(remaining_error(&remaining_doc(refused)?, "type-select").is_some())?;
+        let mut doc = remaining_doc(&handles)?;
+        set(
+            &mut doc,
+            &format!("{REMAINS}.aqua.window"),
+            "file",
+            "unavailable: x".into(),
+        )?;
+        fails(remaining_error(&doc, "overlay-handle").is_some())
     }
 
     const CONTROLS: &str = "macos.button_pass.controls";

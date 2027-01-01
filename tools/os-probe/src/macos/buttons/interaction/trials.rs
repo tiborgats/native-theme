@@ -515,7 +515,7 @@ pub(in crate::macos::buttons) fn cmd_click_table(pass: &Pass<'_>) -> Table {
         &mut t,
         "method",
         out::text(format!(
-            "a titled window holding a view-based NSTableView of {} rows in a scroll view at {} (allowsMultipleSelection YES, no action and no double action); per trial the rows `chosen` selected and the table made first responder, then two left clicks on row {CLICK_ROW} (0-based) posted at the HID event tap, Command held where `command` is true, each press held {} ms, each event's click state (kCGMouseEventClickState) as `click_states` says: a posted event keeps what it is given, so a pair counted as the system counts a second quick press (1, 2) and an uncounted one (1, 1) are both tried; the second press {} ms after the first (quick) or after doubleClickInterval and 300 ms; clickCounts: clickCount of each left mouse-down's NSEvent as AppKit delivered it; selected_rows after the first click, after the second, and once doubleClickInterval and 300 ms have passed (later); clickedRow; pictures <trial>/before.png, after-first.png (the slow pairs), after-second.png, later.png. A row whose selection the first click changed and the second changed back toggled again; the table's double action is not set and so not measured. disabled: after the trials, per appearance, row {CLICK_ROW} alone chosen, the table enabled and then not (setEnabled:), its views with their texts' colours and the window captured (disabled/<appearance>/enabled.png, disabled.png)",
+            "a titled window holding a view-based NSTableView of {} rows in a scroll view at {} (allowsMultipleSelection YES, no action and no double action); per trial (trials) the rows `chosen` selected and the table made first responder, then two left clicks on row {CLICK_ROW} (0-based) posted at the HID event tap, Command held where `command` is true, each press held {} ms, each event's click state (kCGMouseEventClickState) as `click_states` says: a posted event keeps what it is given, so a pair counted as the system counts a second quick press (1, 2) and an uncounted one (1, 1) are both tried; the second press {} ms after the first (quick) or after doubleClickInterval and 300 ms; clickCounts: clickCount of each left mouse-down's NSEvent as AppKit delivered it; selected_rows after the first click, after the second, and once doubleClickInterval and 300 ms have passed (later); clickedRow; pictures <trial>/before.png, after-first.png (the slow pairs), after-second.png, later.png. A row whose selection the first click changed and the second changed back toggled again; the table's double action is not set and so not measured. disabled: after the trials, per appearance, row {CLICK_ROW} alone chosen, the table enabled and then not (setEnabled:), its views with their texts' colours and the window captured (disabled/<appearance>/enabled.png, disabled.png)",
             ROWS.len(),
             rect_text(LIST_FRAME),
             CLICK_HOLD.as_millis(),
@@ -545,6 +545,7 @@ pub(in crate::macos::buttons) fn cmd_click_table(pass: &Pass<'_>) -> Table {
     let (table, source) = list_in(pass, &content, LIST_FRAME, None);
     let _ = pass.present(&window, &mut t);
     pass.settle(&window, SETTLE_STEPS);
+    let mut trials = Table::new();
     for pair in &CLICK_PAIRS {
         let mut r = Table::new();
         out::put(&mut r, "command", out::boolean(pair.command));
@@ -587,7 +588,7 @@ pub(in crate::macos::buttons) fn cmd_click_table(pass: &Pass<'_>) -> Table {
         out::put_table(&mut r, "before", state(Some("before.png"), Vec::new()));
         if let Some(reason) = pass.posts_error(&window, &[at], false) {
             out::put(&mut r, "error", out::unavailable(reason));
-            out::put_table(&mut t, pair.name, r);
+            out::put_table(&mut trials, pair.name, r);
             continue;
         }
         let flags = if pair.command {
@@ -613,7 +614,7 @@ pub(in crate::macos::buttons) fn cmd_click_table(pass: &Pass<'_>) -> Table {
                 "error",
                 out::unavailable(format!("before the second click: {reason}")),
             );
-            out::put_table(&mut t, pair.name, r);
+            out::put_table(&mut trials, pair.name, r);
             continue;
         }
         out::put(
@@ -635,8 +636,9 @@ pub(in crate::macos::buttons) fn cmd_click_table(pass: &Pass<'_>) -> Table {
         );
         let counts = pump_clicks(pass.app, click_rest());
         out::put_table(&mut r, "later", state(Some("later.png"), counts));
-        out::put_table(&mut t, pair.name, r);
+        out::put_table(&mut trials, pair.name, r);
     }
+    out::put_table(&mut t, "trials", trials);
     out::put_table(&mut t, "disabled", disabled_list(pass, &window, &table));
     close(&window);
     keep(source);
@@ -1059,6 +1061,12 @@ pub(in crate::macos::buttons) fn drag_axes_table(pass: &Pass<'_>) -> Table {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_tip_trials_and_buttons_are_those_the_check_asks_for() {
+        assert_eq!(TIP_TRIALS.map(|(name, _, _)| name), crate::TIP_TRIALS);
+        assert_eq!(TIPS.map(|(name, _, _, _)| name), crate::TIP_BUTTONS);
+    }
 
     #[test]
     fn the_rows_that_tell_a_held_word_from_a_new_one() {

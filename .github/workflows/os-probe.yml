@@ -1194,6 +1194,19 @@ jobs:
             if kill -0 "$pid" 2>/dev/null; then kill -9 "$pid"; wait "$pid" 2>/dev/null; return 124; fi
             wait "$pid"
           }
+          # quit_apps: every application process (an
+          # /Applications/<name>.app/Contents/MacOS/ path, as the focus-rings
+          # pass takes them) is listed and quit, TERM and after 5 s KILL: a
+          # window of another application over the probe's refuses its clicks.
+          quit_apps() {
+            pattern='/Applications/[^/]+[.]app/Contents/MacOS/'
+            say "applications running: $(ps -axo pid=,comm= | grep -E "$pattern" | tr '\n' ';')"
+            for signal in TERM KILL; do
+              apps="$(ps -axo pid=,comm= | grep -E "$pattern" | awk '{print $1}')"
+              if [ -n "$apps" ]; then kill -s $signal $apps; say "kill -s $signal: exit $?"; sleep 5; fi
+            done
+            if ps -axo comm= | grep -qE "$pattern"; then fail "an application process is still running: $(ps -axo comm= | grep -E "$pattern" | tr '\n' ';')"; fi
+          }
           # run_case <state> <case>: the case (or the pass specimens, dialogs
           # or menus) into <root>/<state>/<case>/, a second time where the
           # first fails.
@@ -1246,6 +1259,7 @@ jobs:
           } 2>&1 | tee -a "$log"
           write_bool reduceTransparency false 0
 
+          quit_apps
           if [ "$pass" = remaining ]; then
             for case in tooltip destructive cmd-click type-select drag-axes disabled sizes overlay-handle sidebar-divider; do
               run_case rt-off "$case"
@@ -1361,6 +1375,7 @@ jobs:
             # first (a press of Increase contrast may have turned it on).
             state() {
               write_bool reduceTransparency false 0
+              quit_apps
               for case in specimens sizes destructive disabled tooltip; do run_case "$1" "$case"; done
               if [ "$1" != baseline ]; then run_case "$1" dialogs; run_case "$1" menus; fi
             }
