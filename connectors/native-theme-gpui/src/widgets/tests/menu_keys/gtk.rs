@@ -557,6 +557,48 @@ fn gnomes_held_key_opens_no_menu_again(base: &mut TestAppContext) {
     }
 }
 
+/// A press on GNOME's title whose release never came is over at the next
+/// press in the window and as the window is deactivated: the button let go
+/// over an item it was not pressed on then runs nothing. Kept, the item would
+/// run as if the press on the title had gone on to it (GN-89.22).
+#[gpui::test]
+fn gnomes_lost_release_of_a_title_runs_nothing(base: &mut TestAppContext) {
+    for pressed in [true, false] {
+        let mut base = base.clone();
+        let ran = Rc::new(Cell::new(0));
+        let noted = ran.clone();
+        let (cx, bar, _) = bar_window_of(&mut base, GTK, |bar| {
+            bar.menu("File", move |b| {
+                let noted = noted.clone();
+                b.item(MenuItem::new("Gone").disabled(true))
+                    .item(MenuItem::new("Quit").on_click(move |_, _| noted.set(noted.get() + 1)))
+            })
+        });
+        let title = centre(bounds(cx, "native-menu-title-0"));
+        cx.simulate_mouse_move(title, None, Modifiers::none());
+        cx.simulate_mouse_down(title, MouseButton::Left, Modifiers::none());
+        assert!(open_in(cx, &bar).is_some(), "precondition: {pressed}");
+        later(cx, 1000);
+        let gone = centre(bounds(cx, "native-menu-row-0-0"));
+        let item = centre(bounds(cx, "native-menu-row-0-1"));
+        cx.simulate_mouse_move(gone, None, Modifiers::none());
+        redraw(cx);
+        if pressed {
+            cx.simulate_mouse_down(gone, MouseButton::Left, Modifiers::none());
+        } else {
+            cx.deactivate_window();
+            cx.update(|window, _| window.activate_window());
+            cx.run_until_parked();
+        }
+        redraw(cx);
+        assert!(open_in(cx, &bar).is_some(), "still open: {pressed}");
+        cx.simulate_mouse_move(item, Some(MouseButton::Left), Modifiers::none());
+        redraw(cx);
+        cx.simulate_mouse_up(item, MouseButton::Left, Modifiers::none());
+        assert_eq!(ran.get(), 0, "a press: {pressed}");
+    }
+}
+
 /// GN-89.22: a press on GNOME's title opens its menu, which a second press
 /// closes; the other buttons and the pointer alone open nothing, and with a
 /// menu open the pointer goes on to another title. The press let go over an

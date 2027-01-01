@@ -4856,9 +4856,13 @@ impl Render for MenuBar {
         // (windows.md E116; which one is not read). GNOME's is too, but no
         // stop of Tab (gnome-rows.md GN-89.23).
         let (winui, focuses) = (winui(cx), title_focuses(cx));
-        if gtk(cx) {
+        // A press on a title whose release never came is over.
+        let lost = gtk(cx).then(|| {
             self.hear_f10(window, cx);
-        }
+            let held = self.title_held.clone();
+            let id = ("native-menu-bar-lost", cx.entity_id());
+            super::list_select::losses(id, window, cx, move |_| held.set(false))
+        });
         let focused = focuses && !self.disabled && self.focus.is_focused(window);
         if focuses && self.lit.is_some() && !focused {
             self.lit = None;
@@ -5144,6 +5148,7 @@ impl Render for MenuBar {
             )
             .child(own_focus)
             .children(titles)
+            .children(lost)
             .children(popups)
     }
 }
