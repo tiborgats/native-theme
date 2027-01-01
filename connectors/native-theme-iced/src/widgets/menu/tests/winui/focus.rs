@@ -217,9 +217,23 @@ fn a_closed_menu_gives_its_title_the_focus_back() -> TestResult {
 /// letter: Right comes to a title with no entries, which opens nothing, and
 /// goes on from it; a key the title does not take gives the keys back to the
 /// field. Without the keys lent to the title the second Right would be the
-/// field's.
+/// field's; handed to the title after the field it would move the field's
+/// caret too, as Right does once the field has the keys again. Down on a
+/// lent title opens its menu.
 #[test]
 fn an_empty_title_has_the_keys_while_a_field_has_the_focus() -> TestResult {
+    use iced_widget::text_input::{self, Value, cursor};
+    type Input = text_input::State<<iced::Renderer as iced_core::text::Renderer>::Paragraph>;
+    fn caret(tree: &Tree) -> Option<usize> {
+        if tree.tag == tree::Tag::of::<Input>() {
+            let input = tree.state.downcast_ref::<Input>();
+            return match input.cursor().state(&Value::new("abc")) {
+                cursor::State::Index(at) => Some(at),
+                cursor::State::Selection { .. } => None,
+            };
+        }
+        tree.children.iter().find_map(caret)
+    }
     let mut r = kde();
     r.menu.interaction = Some(MenuInteraction::WinUiMenuFlyout);
     let menus = vec![
@@ -227,7 +241,7 @@ fn an_empty_title_has_the_keys_while_a_field_has_the_focus() -> TestResult {
         ("&Empty", Vec::new()),
         ("&View", rows(&r)),
     ];
-    let field = iced_widget::text_input("", "")
+    let field = iced_widget::text_input("", "abc")
         .id(widget::Id::new("field"))
         .on_input(|_| ())
         .width(200.0);
@@ -238,12 +252,30 @@ fn an_empty_title_has_the_keys_while_a_field_has_the_focus() -> TestResult {
     let _ = typed_at(&mut window, letter("f", Modifiers::ALT), AWAY);
     assert_eq!(open_title(&window)?, Some(0), "Alt+F");
     for (title, what) in [(1, "the first Right"), (2, "the second")] {
+        window.operate(
+            &mut widget::operation::text_input::move_cursor_to_front::<()>(widget::Id::new(
+                "field",
+            )),
+        );
         let _ = key_at(&mut window, Named::ArrowRight, AWAY);
         assert_eq!(open_title(&window)?, None, "{what}");
         assert_eq!(bar_kept(&window)?.1, Some(title), "{what}");
+        assert_eq!(caret(&window.tree), Some(0), "{what}: the field's caret");
     }
     let _ = key_at(&mut window, Named::Home, AWAY);
     assert_eq!(bar_kept(&window)?.1, None, "after Home");
     assert!(window.focused().is_some(), "the field's focus");
+    let _ = key_at(&mut window, Named::ArrowRight, AWAY);
+    assert_eq!(caret(&window.tree), Some(1), "the field has the keys again");
+
+    let _ = typed_at(&mut window, letter("f", Modifiers::ALT), AWAY);
+    for (key, open) in [
+        (Named::ArrowRight, None),
+        (Named::ArrowRight, None),
+        (Named::ArrowDown, Some(2)),
+    ] {
+        let _ = key_at(&mut window, key, AWAY);
+        assert_eq!(open_title(&window)?, open, "{key:?}");
+    }
     Ok(())
 }

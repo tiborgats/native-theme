@@ -3585,6 +3585,9 @@ where
             };
             operation.custom(None, layout.bounds(), &mut bar);
         }
+        if let Some(wait) = state_mut::<Wait>(tree) {
+            wait.take_lent(&self.keys, layout.bounds(), operation);
+        }
         if let Some(child) = tree.children.first_mut() {
             self.content
                 .as_widget_mut()

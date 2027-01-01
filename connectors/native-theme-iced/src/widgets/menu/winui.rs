@@ -346,6 +346,33 @@ impl Wait {
         self.at = Some(title).filter(|_| !self.others);
         self.lent = false;
     }
+
+    /// Hands `operation` the title that has the focused widget's keys
+    /// ([`Self::lent`]) in a bar laid out at `bounds`, its titles' entries
+    /// `keys`, and acts on the press it is given as [`Titles::closed`] does:
+    /// the title whose menu opens opens it at the next event.
+    pub(super) fn take_lent(
+        &mut self,
+        keys: &[Vec<KeyEntry>],
+        bounds: Rectangle,
+        operation: &mut dyn widget::Operation,
+    ) {
+        let Some(at) = self.at.filter(|_| self.lent) else {
+            return;
+        };
+        let mut lent = crate::widgets::mnemonic::Lent {
+            takes: |event| on_title(event, 0, 1).is_some(),
+            pressed: None,
+        };
+        operation.custom(None, bounds, &mut lent);
+        match (lent.pressed).and_then(|event| on_title(&event, at, keys.len())) {
+            Some(OnTitle::To(title)) => self.at = Some(title),
+            Some(OnTitle::Open) if keys.get(at).is_some_and(|rows| !rows.is_empty()) => {
+                self.switch = Some(at);
+            }
+            Some(OnTitle::Open) | None => {}
+        }
+    }
 }
 
 /// The title beside `title` of `count`, on its right or its left, round at

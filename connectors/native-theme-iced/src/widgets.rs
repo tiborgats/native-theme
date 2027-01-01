@@ -121,7 +121,7 @@ pub use marked::mnemonic_line_unmapped;
 pub use menu::menu_bar_title_unmapped;
 pub use mnemonic::MnemonicLine;
 pub(crate) use mnemonic::{
-    Dispatch, deferred, defers, dispatch, dispatched, dispatching, forwarding,
+    Dispatch, deferred, defers, dispatch, dispatched, dispatching, forwarding, lend,
 };
 pub use number_field::{FieldNumber, NumberField, NumberFieldFault};
 pub use popover::{Popover, popover};
