@@ -2387,16 +2387,6 @@ fn a_disabled_slider_fades_as_one() -> TestResult {
     let rail = ground.blend(track);
     let fill = rail.blend(trailing);
     let knob = ground.lerp_to_gamma(ground.blend(thumb), 0.5);
-    // The knob's outline: the slider's `Disabled` cell's `inactive` stroke, over the fill.
-    let mut outline = egui::Stroke::NONE;
-    let _ = response(&ctx, at(0.0), |ui| {
-        ui.native_scope(Role::Slider, RoleVariant::Disabled, |ui| {
-            outline = ui.visuals().widgets.inactive.fg_stroke
-        })
-        .response
-    });
-    assert!(outline.width > 0.0);
-    let ring = ground.lerp_to_gamma(ground.blend(outline.color), 0.5);
     // Disabled by its own `.enabled(false)`, and under a disabled `Ui`, whose `disabled_alpha`
     // it is faded by.
     type Add = Box<dyn Fn(&mut egui::Ui) -> egui::Response>;
@@ -2417,6 +2407,34 @@ fn a_disabled_slider_fades_as_one() -> TestResult {
             .into_iter()
             .find(|c| c.fill == knob)
             .ok_or_else(|| format!("{knob:?} in {:#?}", circles(&out)))?;
+        assert_eq!(
+            disc.stroke,
+            egui::Stroke::NONE,
+            "adwaita's knob has no line"
+        );
+    }
+
+    // Where the theme says nothing of the knob's line (ios-13) it is egui's, the slider's
+    // `Disabled` cell's `inactive` stroke, faded with the slider.
+    {
+        let theme = NtTheme::preset(Preset::Ios13);
+        let r = light(&theme);
+        let sl = crate::slider::Look::of(&r);
+        assert_eq!(sl.thumb_border_color, None, "the case this covers");
+        let opacity = r.slider.disabled_opacity.ok_or("no opacity")?;
+        assert!(opacity < 1.0);
+        let ground = sl.background.ok_or("no window background")?;
+        let ctx = installed(&theme);
+        let mut outline = egui::Stroke::NONE;
+        let _ = response(&ctx, at(0.0), |ui| {
+            ui.native_scope(Role::Slider, RoleVariant::Disabled, |ui| {
+                outline = ui.visuals().widgets.inactive.fg_stroke
+            })
+            .response
+        });
+        assert!(outline.width > 0.0);
+        let ring = ground.lerp_to_gamma(ground.blend(outline.color), opacity);
+        let (disc, _) = slider_knob(&ctx, at(0.0), false)?;
         assert_eq!(disc.stroke, egui::Stroke::new(outline.width, ring));
     }
 
@@ -3045,13 +3063,22 @@ fn a_stated_zero_width_draws_no_knob_outline() -> TestResult {
 
 /// S7: a disabled knob is outlined in the rest colour, faded as the slider is (here by a
 /// `slider.disabled_opacity` of 0.5 over the window), with the pointer on it and the focus
-/// requested: hover and focus are ignored.
+/// requested: hover and focus are ignored. The theme states no line of the disabled knob's own,
+/// as kde-breeze does, which would not be faded.
 #[test]
 fn a_disabled_knob_takes_the_rest_outline_faded() -> TestResult {
     use crate::slider::{Geometry, Look};
     let opacity = 0.5_f32;
-    let theme = NtTheme::preset(Preset::KdeBreeze)
-        .with_transform(move |r| r.slider.disabled_opacity = Some(opacity));
+    let theme = patched_theme(
+        Preset::Material3,
+        "[[widgets.slider.rules]]\nstates = []\n\
+         thumb.stroke = { width = 1.0, color = \"#334455\" }\n\n\
+         [[widgets.slider.rules]]\nstates = [\"hover\"]\n\
+         thumb.stroke = { width = 1.0, color = \"#f0a014\" }\n\n\
+         [[widgets.slider.rules]]\nstates = [\"focused\"]\n\
+         thumb.stroke = { width = 1.0, color = \"#14a0f0\" }\n",
+    )
+    .with_transform(move |r| r.slider.disabled_opacity = Some(opacity));
     let r = light(&theme);
     let (sl, g) = (Look::of(&r), Geometry::of(&r, 1.0).ok_or("no geometry")?);
     let rest = sl.thumb_border_color.ok_or("no rest outline")?;
