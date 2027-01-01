@@ -247,7 +247,7 @@ pub mod rasterize;
 pub(crate) mod sficons;
 /// Windows platform theme reader.
 #[cfg(target_os = "windows")]
-#[cfg_attr(not(feature = "windows"), allow(dead_code))]
+#[cfg_attr(not(feature = "windows"), allow(dead_code, unused_variables))]
 pub(crate) mod windows;
 #[cfg(not(target_os = "windows"))]
 #[allow(dead_code, unused_variables)]

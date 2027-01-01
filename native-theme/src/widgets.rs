@@ -1803,6 +1803,52 @@ pub enum TooltipDismissal {
     ///
     /// Not measured: a window switch under Plasma's own window manager.
     QToolTip,
+    /// GTK 4's tooltip, as GNOME runs it (gnome-rows.md GN-92.19 to
+    /// GN-92.21):
+    ///
+    /// * **What closes it**, at once: a press of the left or the right button
+    ///   on its control, any key at its press (a modifier alone, Escape and
+    ///   Tab too, whichever control has the focus), and a step of the wheel,
+    ///   whether anything scrolls or not.
+    /// * **The window losing the focus** closes nothing, and the next
+    ///   control's tooltip comes in that window too.
+    /// * **The same control** is, after such a closing, as one the pointer has
+    ///   just come onto: the pointer's next move on it starts the wait for
+    ///   its tooltip, and without a move none comes back.
+    /// * **The time in which the next tooltip comes sooner**
+    ///   ([`UiTimings::tooltip_reshow_ms`](crate::UiTimings::tooltip_reshow_ms))
+    ///   counts from the closing, whatever closed it: a press, a key or the
+    ///   wheel does not end it.
+    ///
+    /// Not measured: a touch, another button, a click or a key off the
+    /// control, what each does to a tooltip that is still waiting to be
+    /// shown, whether a first tooltip comes in a window without the focus,
+    /// the window getting the focus back, and the window's focus under
+    /// GNOME's own compositor.
+    GtkTooltip,
+    /// WinUI 3's `ToolTip`, as the source of WinUI 2.7.2 has it
+    /// (windows-rows.md W-125, W-126):
+    ///
+    /// * **What closes it**: the press of the left button on its control,
+    ///   where the control captures the pointer as a button does, and not the
+    ///   right button's; of the keys Ctrl alone, at its release, with no Alt,
+    ///   Shift or Windows key, and the keyboard focus leaving its control, as
+    ///   Tab makes it; the wheel only where it moves the control, by more
+    ///   than half a pixel, and not where nothing scrolls.
+    /// * **The window losing the focus** closes it where its control has the
+    ///   keyboard focus, as the focus leaves that too, and not elsewhere.
+    /// * **The same control** has no tooltip after such a closing before the
+    ///   pointer has left it and come back.
+    /// * **The time in which the next tooltip comes sooner**
+    ///   ([`UiTimings::tooltip_reshow_ms`](crate::UiTimings::tooltip_reshow_ms))
+    ///   counts from the closing, whatever closed it: a press, a key or a
+    ///   scroll does not end it.
+    ///
+    /// Not read: how soon after a step of the wheel the moved control closes
+    /// it, whether the release of a press or a scroll under a pointer at rest
+    /// counts as the pointer coming onto the control anew, and what a key
+    /// does to a tooltip that is still waiting to be shown. Nothing was run.
+    WinUiToolTip,
 }
 
 /// A tooltip. Its greatest width is `panel.max_size[0]`.
@@ -1826,6 +1872,11 @@ pub struct TooltipWidget {
     /// the audited toolkits, egui hides a tooltip only after a click or a
     /// scroll, `containers/tooltip.rs` `should_show_tooltip`; gpui's and
     /// iced's were not recorded).
+    ///
+    /// The macOS presets state none: on macOS the pointer alone was moved,
+    /// and no press, key, wheel or loss of the focus tried on a shown
+    /// tooltip (macos-rows.md EVENTS-1.1 to EVENTS-1.4). ios-13 and
+    /// material-3 state none, as no row was read for them.
     pub dismissal: Option<TooltipDismissal>,
     /// The panel.
     pub panel: PartStyle,

@@ -169,9 +169,20 @@ pub enum ComboBoxInteraction {
     /// * No key pressed while the list is open reaches the window or the
     ///   dialog (GN-86.4): the first Escape closes the list alone, the next
     ///   one the dialog; from the search field none closes either.
+    /// * **With an entry** (GN-92.22): `GtkDropDown` has none, so this is the
+    ///   deprecated `GtkComboBox`'s. The press on the arrow gives the arrow's
+    ///   button the focus, from the entry too, and opens nothing. The release
+    ///   opens the list, and the focus goes to its first row, whichever is
+    ///   chosen: Down and then Return choose the second. The entry's text,
+    ///   its caret and its selection stay meanwhile. As the list closes, by
+    ///   Escape, by a row chosen or by a second click on the arrow, the focus
+    ///   goes to the entry, wherever it was before, its whole text selected
+    ///   and the caret at its end.
     ///
     /// Not measured: Left and Right on the marked row, Page Up but on the
-    /// first row, where it does nothing.
+    /// first row, where it does nothing; with an entry, a list opened by the
+    /// keyboard, a press let go off the arrow, a click outside the open list
+    /// and a typed text that is no row's.
     GtkDropDown,
     /// AppKit's `NSPopUpButton`, on macOS 15 and 26 (macos-rows.md
     /// F2I-5.1): Space, Down and Option+Down open the list; a letter on the
@@ -222,12 +233,21 @@ pub enum ComboBoxInteraction {
     ///   mark, so two rows can be marked, and the pointer leaving the list
     ///   changes neither. A row is chosen at the release. A press outside
     ///   closes the list, nothing chosen.
+    /// * **The arrow of an editable box** (W-127): the press moves no focus
+    ///   and opens nothing; the release opens the list, or closes the open
+    ///   one. While the list is open the focus is in the text box, whether it
+    ///   was there before or not, its whole text selected, where the pointer
+    ///   was no finger. Escape closes the list with the value it had at the
+    ///   opening, and a chosen row's text stands in the box selected.
     /// * **The wheel** (E61): over a focused, closed box a notch chooses the
     ///   next or the previous row; over one without the focus it scrolls
     ///   what is round it. On the open list it scrolls nothing outside.
     ///
-    /// Not read: the page keys in an editable box, Up on a closed box with
-    /// no row chosen, where the caret stands in a text a key wrote.
+    /// Not read: typed letters on the open list, the page keys in an
+    /// editable box, whether F4, Alt+Up, Alt+Down and Tab choose the focused
+    /// row as they close the list, and whether after Escape and after a click
+    /// on a row the focus is in an editable box's text at once or first on
+    /// the box.
     WinUiComboBox,
 }
 
