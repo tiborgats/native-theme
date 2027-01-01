@@ -213,10 +213,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 549, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 555, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1201,
+        1207,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -539,7 +539,7 @@ fn verdict_totals_match_the_specification() {
         [8, 76, 53, 92],
         [15, 150, 46, 90],
         [3, 87, 63, 80],
-        [5, 38, 35, 68],
+        [5, 38, 41, 68],
         [0, 98, 39, 50],
     ];
     assert_eq!(expected.len(), GROUPS.len());
@@ -1602,9 +1602,16 @@ const HOMES: &[&str] = &[
 /// and the six fills of a hovered, pressed and focused text field and text area, derived; and the
 /// four widths of a scroll bar and its handle under the pointer, derived; and the fill of a
 /// drop-down's chosen row, scoped; and the two of a slider's least thickness, scoped; and the fill
-/// of a scroll bar's groove under the pointer and its transition, derived. Each row has no `leaf`
-/// and notes why.
+/// of a scroll bar's groove under the pointer and its transition, derived; and the six distances
+/// of its handle from the view's edge, derived. Each row has no `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
+    // how far a scroll bar's handle stands from the view's edge
+    "scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Horizontal).margin.bottom",
+    "scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).margin.left",
+    "scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).margin.right",
+    "scrollbar.thumb(NONE; orientation=Horizontal).margin.bottom",
+    "scrollbar.thumb(NONE; orientation=Vertical).margin.left",
+    "scrollbar.thumb(NONE; orientation=Vertical).margin.right",
     "scrollbar.track(HOVER_WITHIN).fill",
     "scrollbar.track(NONE).transition",
     "scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Horizontal).min_size[1]",

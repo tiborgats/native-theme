@@ -11,7 +11,7 @@
 use egui::epaint::RectShape;
 use egui::{Color32, Context, Event, Pos2, Rect, ScrollArea, Shape, Stroke, pos2, vec2};
 use native_theme::{
-    Direction, MotionPreference, Orientation, Preset, ResolvedTheme, StyleQuery, Theme,
+    Direction, MotionPreference, Orientation, PartStated, Preset, ResolvedTheme, StyleQuery, Theme,
     ThemeContext, WidgetState as S,
 };
 

@@ -378,16 +378,21 @@ before it and `.paint(ui, view, focused)` after it, in the same `Ui`, whose
 `spacing.scroll` is another in between; a popup egui lays such an area in
 itself, as its `ComboBox` does, takes `ScrollBars::popup_style`.
 
+The handle stands as far from the view's edge as its margin on that side states
+in the bar's state (windows-11's 3, adwaita's 4 at rest and 8 under the
+pointer): the right one of a vertical bar, the left one from right to left,
+where egui still keeps the bar at the right, and the bottom one of a horizontal
+bar. Where the theme states none it is in the middle of the bar, or of what the
+groove's lines leave of it (kde-breeze's).
+
 A bar laid over the content (`scrollbar.overlay_mode`) is hidden until the view
 scrolls, or also until the pointer moves in it, as `scrollbar.reveal` says, and
 hides `timings.scrollbar_auto_hide_ms` after the last such event, but not under
 the pointer; where the theme does not state both, egui shows it while the
 pointer is over the view. Hidden, it still takes a press, as egui's does. Bar
 and handle are as wide as the theme states at rest and under the pointer
-(adwaita's 11 with a handle of 3, and 24 with one of 8), the handle in the
-middle of the bar; in a bar as wide in both, where it is in the middle under the
-pointer (windows-11's). They widen over the handle's transition, or egui's own
-time where the theme states none. The groove has its state's fill, adwaita's
+(adwaita's 11 with a handle of 3, and 24 with one of 8). They widen over the
+handle's transition, or egui's own time where the theme states none. The groove has its state's fill, adwaita's
 trough and windows-11's bar under the pointer, which comes by the groove's own
 transition, or as the bar widens where the theme states none. All of the bar
 as it is drawn takes the press: one in line with the handle holds the handle

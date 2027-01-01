@@ -13,7 +13,7 @@ use native_theme::{
     Direction, Orientation, PartStated, PartStyle, ResolvedTheme, StyleQuery, WidgetState,
 };
 
-use crate::convert::to_corner_radius;
+use crate::convert::{clamp_length, to_corner_radius};
 use crate::fades::Blend as _;
 use crate::mapping::{
     edge_shapes, edge_strokes_of, fill_insets_of, fill_of, radius_of, stroke_color_of,
@@ -280,6 +280,26 @@ fn pressed_on(ui: &Ui, groove: Rect) -> bool {
     ui.input(|i| i.pointer.any_pressed()) && ui.rect_contains_pointer(groove)
 }
 
+/// The distance `thumb`, `scrollbar.thumb` of a bar along `orientation`, states between the
+/// handle and the groove's side at the view's edge: its margin on the right of an upright bar, on
+/// the left from right to left, and at the bottom of a flat one. `None` where that side is
+/// unstated. egui keeps an upright bar at the right from right to left too, where this distance is
+/// then from its right edge.
+pub(crate) fn edge_margin(
+    thumb: &PartStyle,
+    orientation: Orientation,
+    direction: Direction,
+) -> Option<f32> {
+    let (side, margin) = if orientation != Orientation::Vertical {
+        (PartStated::MARGIN_BOTTOM, thumb.margin.bottom)
+    } else if direction == Direction::Rtl {
+        (PartStated::MARGIN_LEFT, thumb.margin.left)
+    } else {
+        (PartStated::MARGIN_RIGHT, thumb.margin.right)
+    };
+    thumb.stated.contains(side).then_some(margin)
+}
+
 /// The width [`ScrollBars::begin`] has egui hold a bar laid over the content in, `None` where no
 /// theme states it.
 fn widest_bar(ctx: &Context) -> Option<f32> {
@@ -513,9 +533,13 @@ impl Bar {
             (self.grown(ui, track.rect, share), share)
         };
         if !scroll.floating {
-            handle.rect = handle
-                .rect
-                .translate(self.beside_lines(groove, &track_part));
+            let rest = r.scrollbar.thumb(self.query(WidgetState::NONE));
+            let margin = edge_margin(&rest, self.orientation, r.context.direction);
+            let by = match margin.filter(|margin| margin.is_finite()) {
+                Some(margin) => self.to_margin(groove, handle.rect, clamp_length(margin) * share),
+                None => self.beside_lines(groove, &track_part),
+            };
+            handle.rect = handle.rect.translate(by);
         }
         let (state, near) = match over {
             Some((state, across)) => (state, across.near),
@@ -656,6 +680,21 @@ impl Bar {
             part.stroke = mirrored(&part.stroke);
         }
         part
+    }
+
+    /// How far `handle` stands from where it is `margin` from the side of `groove` at the view's
+    /// edge, or as far from it as the groove has room for.
+    fn to_margin(&self, groove: Rect, handle: Rect, margin: f32) -> Vec2 {
+        let (groove_ends, handle_ends, free) = (
+            groove.max,
+            handle.max,
+            (groove.size() - handle.size()).max(Vec2::ZERO),
+        );
+        if self.is_vertical() {
+            Vec2::new(groove_ends.x - margin.min(free.x) - handle_ends.x, 0.0)
+        } else {
+            Vec2::new(0.0, groove_ends.y - margin.min(free.y) - handle_ends.y)
+        }
     }
 
     /// How far the handle stands from the middle of the `groove`, where egui puts it: it is in

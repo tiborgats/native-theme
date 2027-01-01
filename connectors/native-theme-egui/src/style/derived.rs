@@ -28,7 +28,10 @@ pub(crate) fn apply_base(style: &mut egui::Style, src: &BaseSource, notes: &mut 
     if let (Some(groove), Some(thumb)) = (src.groove_width, src.thumb_width) {
         let widened = src.widened_bar.unwrap_or([groove, thumb]);
         let widened = src.overlay_scrollbar.then_some(widened);
-        scrollbar_widths(style, groove, thumb, widened, notes);
+        let written = scrollbar_widths(style, groove, thumb, widened, notes);
+        if let Some(margin) = src.thumb_margin.filter(|_| written) {
+            scrollbar_margin(style, margin, notes);
+        }
     }
     let [_, _, pressed] = src.thumb;
     if let Some(pressed) = pressed {
@@ -96,12 +99,13 @@ pub(crate) fn apply_role(
 
 // ---- D1: scrollbar groove and thumb widths (§6.5) ---------------------------------------------
 
-/// The layout reserves the platform groove while the painted bar is the thumb, centred in it:
+/// The layout reserves the platform groove while the painted bar is the thumb, centred in it
+/// unless the theme states its margin ([`scrollbar_margin`]):
 /// `allocated_width()` is `bar_inner_margin + bar_width + bar_outer_margin`
 /// (`egui/src/style.rs:656-662`). The finiteness test runs on both leaves before any arithmetic:
 /// a non-finite width leaves the whole `ScrollStyle` as the starting style has it — egui's
 /// `ScrollStyle::floating()`, its `Default` (`egui/src/style.rs:585-589`) — never a `0.0` bar.
-/// Both widths must be stated: [`apply_base`] calls this only then.
+/// Both widths must be stated: [`apply_base`] calls this only then. Whether it wrote them.
 ///
 /// `widened` is the groove and the thumb under the pointer of a bar laid over the content, `None`
 /// for one beside it. egui paints such a bar's groove and thumb in one width, from
@@ -115,7 +119,7 @@ fn scrollbar_widths(
     thumb: (f32, &'static str),
     widened: Option<[(f32, &'static str); 2]>,
     notes: &mut Vec<Note>,
-) {
+) -> bool {
     let mut finite = true;
     for (width, path) in [groove, thumb]
         .into_iter()
@@ -127,7 +131,7 @@ fn scrollbar_widths(
         }
     }
     if !finite {
-        return;
+        return false;
     }
     let across = |(groove, _): (f32, &str), (thumb, _): (f32, &str)| {
         let g = clamp_length(groove);
@@ -150,6 +154,26 @@ fn scrollbar_widths(
         scroll.bar_inner_margin = pad; // `:518`
         scroll.bar_outer_margin = pad; // `:522`
     }
+    true
+}
+
+/// The thumb `margin` from the view's edge, in the room [`scrollbar_widths`] left beside it in
+/// its groove, or as far as that goes. egui has one margin for both bars, the upright one's here;
+/// a margin that is not finite leaves the thumb in the middle.
+fn scrollbar_margin(
+    style: &mut egui::Style,
+    (margin, path): (f32, &'static str),
+    notes: &mut Vec<Note>,
+) {
+    if !margin.is_finite() {
+        sanitised(path, notes);
+        return;
+    }
+    let scroll = &mut style.spacing.scroll;
+    let free = scroll.bar_inner_margin + scroll.bar_outer_margin;
+    let outer = clamp_length(margin).min(free);
+    scroll.bar_outer_margin = outer; // `:522`
+    scroll.bar_inner_margin = free - outer; // `:518`
 }
 
 // ---- D5, D6, D7: the remaining indicator fallbacks (§6.9) --------------------------------------
@@ -710,6 +734,33 @@ mod tests {
         assert_eq!(sc.dormant_handle_opacity, own.dormant_handle_opacity);
         assert_eq!(sc.active_handle_opacity, own.active_handle_opacity);
         assert_eq!(sc.interact_handle_opacity, own.interact_handle_opacity);
+    }
+
+    /// A stated margin is egui's outer one, no more than the room beside the thumb, and the rest of
+    /// that room its inner one; one that is not finite is noted and leaves the thumb in the middle.
+    /// Without the code both margins are 6.5.
+    #[test]
+    fn d1_a_stated_margin_is_the_outer_one() {
+        for (margin, want, noted) in [
+            (3.0, (10.0, 3.0), 0),
+            (-1.0, (13.0, 0.0), 0),
+            (40.0, (0.0, 13.0), 0),
+            (f32::NAN, (6.5, 6.5), 1),
+        ] {
+            let mut s = start();
+            let mut notes = Vec::new();
+            assert!(scrollbar_widths(
+                &mut s,
+                (21.0, GROOVE),
+                (8.0, THUMB),
+                None,
+                &mut notes
+            ));
+            scrollbar_margin(&mut s, (margin, THUMB), &mut notes);
+            let sc = &s.spacing.scroll;
+            assert_eq!((sc.bar_inner_margin, sc.bar_outer_margin), want, "{margin}");
+            assert_eq!(sanitised(&notes, THUMB), noted, "{margin}");
+        }
     }
 
     /// Every bundled preset whose bar lies over the content has its thumb's two widths in the

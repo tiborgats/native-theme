@@ -2135,6 +2135,20 @@ fn vertical_track(r: &ResolvedTheme, state: NtState) -> native_theme::PartStyle 
         .track(native_theme::StyleQuery::new(state).orientation(vertical))
 }
 
+/// Whether the theme states how far a vertical bar's handle stands from the view's edge, which
+/// egui's outer margin then is.
+fn handle_margin(r: &ResolvedTheme) -> bool {
+    use native_theme::PartStated;
+    let vertical = native_theme::Orientation::Vertical;
+    let query = native_theme::StyleQuery::new(NtState::NONE).orientation(vertical);
+    let side = if r.context.direction == native_theme::Direction::Rtl {
+        PartStated::MARGIN_LEFT
+    } else {
+        PartStated::MARGIN_RIGHT
+    };
+    r.scrollbar.thumb(query).stated.contains(side)
+}
+
 /// Where the list whose frame is `frame`, its rows `rows` laid in view (each its number and its
 /// rectangle), paints its solid bar, `style`'s, at rest (egui-0.38.0
 /// `src/containers/scroll_area.rs`, `Prepared::end`, `calculate_handle_rect`): the groove at the
@@ -2142,7 +2156,7 @@ fn vertical_track(r: &ResolvedTheme, state: NtState) -> native_theme::PartStyle 
 /// less the bar's inner and outer margins, as long as the view's share of the rows, measured on
 /// the groove, and at least `handle_min_length`, at the groove's top while nothing is scrolled.
 /// The crate's list moves the thumb across to the middle of what the line of the theme `r`'s
-/// track leaves of the groove, on whole physical pixels. `None` for a floating bar, which is not
+/// track leaves of the groove where its margin is unstated, on whole physical pixels. `None` for a floating bar, which is not
 /// shown at rest, and with no row laid.
 fn scroll_bar(
     ui: &egui::Ui,
@@ -2176,6 +2190,7 @@ fn scroll_bar(
     );
     let thumb = egui::Rect::from_x_y_ranges(cross, start..=start + length);
     let [_, right, _, left] = r
+        .filter(|r| !handle_margin(r))
         .map(|r| native_theme_egui::edge_strokes_of(&vertical_track(r, view_state(ui))))
         .unwrap_or_default()
         .map(|line| line.map(|line| line.width).unwrap_or_default());

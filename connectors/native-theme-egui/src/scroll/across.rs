@@ -1,12 +1,12 @@
 //! How wide a bar laid over the content and its handle are, at rest and under the pointer, and
 //! where the handle lies across the bar: `scrollbar.track`'s and `scrollbar.thumb`'s least size
-//! in the bar's state. egui draws such a bar's groove and handle in one width, which goes from
-//! one to another under the pointer.
+//! and the handle's margin in the bar's state. egui draws such a bar's groove and handle in one
+//! width, which goes from one to another under the pointer.
 
 use egui::{Rect, Ui};
 use native_theme::{Orientation, PartStyle, ResolvedTheme, StyleQuery, WidgetState};
 
-use super::{Bar, THUMB_TRANSITION_HOME};
+use super::{Bar, THUMB_TRANSITION_HOME, edge_margin};
 use crate::convert::clamp_length;
 use crate::fades::Blend;
 use crate::{Motion, fade};
@@ -20,8 +20,9 @@ pub(super) struct Across {
     /// The bar, from the view's edge.
     pub bar: f32,
     pub handle: f32,
-    /// Between the handle and the view's edge.
-    pub outer: f32,
+    /// Between the handle and the view's edge; `None` where the theme states no margin of the
+    /// handle's there: it is in the middle of the bar.
+    pub outer: Option<f32>,
     /// Whether the pointer is on the bar or holds it, 1 or 0, and between them on the way.
     pub near: f32,
 }
@@ -33,7 +34,10 @@ impl Blend for Across {
         Self {
             bar: width(self.bar, to.bar),
             handle: width(self.handle, to.handle),
-            outer: width(self.outer, to.outer),
+            outer: match (self.outer, to.outer) {
+                (Some(from), Some(to)) => Some(width(from, to)),
+                (_, to) => to,
+            },
             near: self.near.part_way(&to.near, t).clamp(0.0, 1.0),
         }
     }
@@ -41,12 +45,10 @@ impl Blend for Across {
 
 impl Across {
     /// A bar that scrolls along `orientation` in `state`, the handle no wider than it; `None`
-    /// where the theme states not both widths. The handle is in the middle of a bar that widens
-    /// with it (adwaita's: 3 in 11 at rest, 8 in 24 under the pointer); in one as wide in both
-    /// states it is as far from the view's edge as the widened handle, which is in the middle
-    /// (windows-11's 2 and 6 in 12, both 3 from it).
+    /// where the theme states not both widths. The handle is as far from the view's edge as its
+    /// margin in `state` says ([`edge_margin`]), no farther than the bar has room for.
     fn of(orientation: Orientation, r: &ResolvedTheme, state: WidgetState) -> Option<Self> {
-        let width = |part: PartStyle| {
+        let width = |part: &PartStyle| {
             let [width, height] = part.min_size;
             let across = if orientation == Orientation::Vertical {
                 width
@@ -55,23 +57,17 @@ impl Across {
             };
             across.filter(|w| w.is_finite()).map(clamp_length)
         };
-        let at = |state| {
-            let query = StyleQuery::new(state).orientation(orientation);
-            let own = width(r.scrollbar.track(query))?;
-            let handle = width(r.scrollbar.thumb(query))?;
-            Some((own, handle.min(own)))
-        };
-        let (own, handle) = at(state)?;
-        let (widened, wide) = at(WIDENED)?;
-        let centred = if own == widened {
-            wide.max(handle)
-        } else {
-            handle
-        };
+        let query = StyleQuery::new(state).orientation(orientation);
+        let own = width(&r.scrollbar.track(query))?;
+        let thumb = r.scrollbar.thumb(query);
+        let handle = width(&thumb)?.min(own);
+        let margin = edge_margin(&thumb, orientation, r.context.direction);
         Some(Self {
             bar: own,
             handle,
-            outer: 0.5 * (own - centred),
+            outer: margin
+                .filter(|margin| margin.is_finite())
+                .map(|margin| clamp_length(margin).min(own - handle)),
             near: if state.contains(WidgetState::HOVER_WITHIN) {
                 1.0
             } else {
@@ -128,7 +124,7 @@ impl Across {
             Self {
                 bar: go("bar", goes.bar),
                 handle: go("handle", goes.handle),
-                outer: go("outer", goes.outer),
+                outer: goes.outer.map(|outer| go("outer", outer)),
                 near: go("near", goes.near),
             }
         };
@@ -143,6 +139,9 @@ impl Across {
 
     /// The handle, as long as `along` and where that is.
     pub(super) fn handle_of(&self, bar: &Bar, ui: &Ui, along: Rect) -> Rect {
-        bar.from_edge(ui, along, self.outer, self.handle)
+        match self.outer {
+            Some(outer) => bar.from_edge(ui, along, outer, self.handle),
+            None => bar.narrowed(self.groove_of(bar, ui, along), self.handle),
+        }
     }
 }

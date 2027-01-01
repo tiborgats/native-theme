@@ -110,12 +110,23 @@ fn a_floating_bar_is_as_wide_as_the_theme_states_at_rest_and_under_the_pointer()
                 (bar, handle)
             };
             let (rest, wide) = (widths(S::NONE), widths(S::HOVER | S::HOVER_WITHIN));
-            let wide_from = 0.5 * (wide.0 - wide.1);
-            let rest_from = if rest.0 == wide.0 {
-                wide_from
-            } else {
-                0.5 * (rest.0 - rest.1)
+            let from = |state: S, (bar, handle): (f32, f32)| {
+                let thumb = r
+                    .scrollbar
+                    .thumb(StyleQuery::new(state).orientation(orientation));
+                let (side, margin) = if horizontal {
+                    (PartStated::MARGIN_BOTTOM, thumb.margin.bottom)
+                } else {
+                    (PartStated::MARGIN_RIGHT, thumb.margin.right)
+                };
+                if thumb.stated.contains(side) {
+                    margin
+                } else {
+                    0.5 * (bar - handle)
+                }
             };
+            let rest_from = from(S::NONE, rest);
+            let wide_from = from(S::HOVER | S::HOVER_WITHIN, wide);
             let groove = |bar: f32| {
                 let painted = r
                     .scrollbar
@@ -161,6 +172,88 @@ fn a_floating_bar_is_as_wide_as_the_theme_states_at_rest_and_under_the_pointer()
         }
     }
     assert!(seen.contains(&Preset::Adwaita) && seen.contains(&Preset::Windows11));
+}
+
+/// `preset` resolved in `direction` with the patch `patch`.
+fn patched(preset: Preset, patch: &str, direction: Direction) -> ResolvedTheme {
+    let patch = native_theme::ThemePatch::from_toml(patch).unwrap();
+    let theme = Theme::preset(preset).with_patch(patch);
+    theme.resolve(&ThemeContext::light().with_direction(direction))
+}
+
+/// The margins a rule states for every state, each side another.
+const MARGINS: &str = "[[widgets.scrollbar.rules]]\n\
+    thumb.margin = { top = 9.0, right = 1.0, bottom = 2.0, left = 4.0 }\n";
+
+/// A handle over the content stands as far from the view's edge as the margin it states on that
+/// side, at rest and under the pointer: 1 on the right of an upright bar, 4 on the left from right
+/// to left, where egui keeps the bar at the right, 2 at the bottom of a flat one. Without the code
+/// it is 3 from it in every one of them, in the middle of the widened bar.
+#[test]
+fn a_floating_handle_stands_at_its_stated_margin() {
+    for (horizontal, direction, want) in [
+        (false, Direction::Ltr, 1.0),
+        (false, Direction::Rtl, 4.0),
+        (true, Direction::Ltr, 2.0),
+        (true, Direction::Rtl, 2.0),
+    ] {
+        let mut r = patched(Preset::Windows11, MARGINS, direction);
+        assert!(r.scrollbar.overlay_mode, "the premise");
+        r.scrollbar.reveal = None;
+        let (_, mut view) = view_of(Preset::Windows11, horizontal);
+        view.ctx = installed(&r);
+        let at = format!("{direction:?}, horizontal {horizontal}");
+        let (_, handle) = settled(&mut view, horizontal, 0.0, VIEW.center());
+        assert!(
+            handle.iter().any(|drawn| close(*drawn, (want, want + 2.0))),
+            "{at}, at rest: {handle:?}"
+        );
+        settled(&mut view, horizontal, 2000.0, on_bar(horizontal, 5.0));
+        let on = on_bar(horizontal, want + 3.0);
+        let (_, handle) = settled(&mut view, horizontal, 4000.0, on);
+        assert!(
+            handle.iter().any(|drawn| close(*drawn, (want, want + 6.0))),
+            "{at}, pointed: {handle:?}"
+        );
+    }
+}
+
+/// One whose theme states no margin is in the middle of its bar, in one as wide at rest as under
+/// the pointer too. Without the code it is as far from the edge as the widened one: 6.5.
+#[test]
+fn a_floating_handle_without_a_margin_is_in_the_middle() {
+    let widths = "[widgets.scrollbar]\noverlay_mode = true\n\
+        [[widgets.scrollbar.rules]]\n\
+        thumb.stroke = \"none\"\nthumb.min_size = [4.0, \"none\"]\n\
+        [[widgets.scrollbar.rules]]\nstates = [\"hover\"]\n\
+        thumb.min_size = [8.0, \"none\"]\n";
+    let mut r = patched(Preset::KdeBreeze, widths, Direction::Ltr);
+    r.scrollbar.reveal = None;
+    let (_, mut view) = view_of(Preset::Windows11, false);
+    view.ctx = installed(&r);
+    let (track, handle) = settled(&mut view, false, 0.0, VIEW.center());
+    assert!(close(track, (0.0, 21.0)), "{track:?}");
+    assert!(laid(&handle, (8.5, 12.5)), "{handle:?}");
+}
+
+/// A handle beside the content too, in the room egui takes the press of it in: 1 from the view's
+/// edge, 4 from right to left, in kde-breeze's groove of 21. Without the code it is beside the
+/// middle, 6 from the edge, and a press on it there moves nothing.
+#[test]
+fn a_handle_beside_the_content_stands_at_its_stated_margin() {
+    for (direction, want) in [(Direction::Ltr, 1.0), (Direction::Rtl, 4.0)] {
+        let mut view = View::new(&patched(Preset::KdeBreeze, MARGINS, direction), true);
+        let bar = view.at(0.0, to(AWAY));
+        assert_eq!(bar.groove.width(), 21.0, "{direction:?}");
+        let from = VIEW.right() - bar.handle.right();
+        assert!((from - want).abs() < 0.01, "{direction:?}: {from}");
+        assert_eq!(bar.handle.width(), 8.0, "{direction:?}");
+        let on = pos2(bar.handle.right() - 1.0, bar.handle.center().y);
+        view.at(100.0, to(on));
+        view.at(110.0, button(on, true));
+        view.at(120.0, to(on + vec2(0.0, 40.0)));
+        assert!(view.offset.y > 0.0, "{direction:?}: {:?}", view.offset);
+    }
 }
 
 /// The bar widens over the time the theme states for its handle, adwaita's 200 ms: between its

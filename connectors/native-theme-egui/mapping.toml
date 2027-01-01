@@ -6115,6 +6115,36 @@ sinks   = [
   { path = "spacing.scroll.bar_outer_margin", when = "overlay mode, §6.5" },
 ]
 
+["scrollbar.thumb(NONE; orientation=Vertical).margin.right"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: how far the handle stands from the view's edge, and as far as its groove has room for, drawn by `native_scroll` and `ScrollBars`, and of a bar beside the content written to spacing.scroll.bar_outer_margin, the rest of its room to bar_inner_margin; unstated, in the middle of the groove, or of what the groove's lines leave of it"
+tested_by = "T18(i)"
+
+["scrollbar.thumb(NONE; orientation=Vertical).margin.left"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: as scrollbar.thumb(NONE; orientation=Vertical).margin.right, from right to left, where egui keeps the bar at the right of the content and the distance is from its right edge"
+tested_by = "T18(i)"
+
+["scrollbar.thumb(NONE; orientation=Horizontal).margin.bottom"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: as scrollbar.thumb(NONE; orientation=Vertical).margin.right, of the horizontal bar, drawn by `native_scroll` and `ScrollBars`; egui has one margin for both, the vertical bar's"
+tested_by = "T18(i)"
+
+["scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).margin.right"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: how far the handle of a bar laid over the content stands from the view's edge with the pointer on it, drawn by `native_scroll` and `ScrollBars` on its way there as the bar widens, and written to spacing.scroll.bar_outer_margin, the rest of its room to bar_inner_margin"
+tested_by = "T18(i)"
+
+["scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).margin.left"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: as scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).margin.right, from right to left, where egui keeps the bar at the right of the content"
+tested_by = "T18(i)"
+
+["scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Horizontal).margin.bottom"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: as scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).margin.right, of the horizontal bar, drawn by `native_scroll` and `ScrollBars`"
+tested_by = "T18(i)"
+
 ["scrollbar.thumb(HOVER_WITHIN).fill"]
 verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: the handle with the pointer on its bar, off the handle, in a view with and without the focus, drawn by `native_scroll` and `ScrollBars`; egui's handle has no such state"
