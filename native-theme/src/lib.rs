@@ -365,10 +365,10 @@ pub use rules::{
     ButtonMatcher, IconProp, ListMatcher, PartProp, RuleSelector, RuleSet, TextProp, VariantMatcher,
 };
 pub use style::{
-    DecorationKind, FadeDrawn, FlagFade, FocusIndicator, FocusKind, FocusTrigger, FontSize,
-    FontStyle, FontWidth, IconRenderingMode, IconStated, IconStyle, IndicatorFill, IndicatorPass,
-    PartClip, PartStated, PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle,
-    fade_states, indicator_passes, scrollbar_thumb_line_states,
+    DecorationKind, FadeDrawn, FlagFade, FocusIndicator, FocusKind, FocusTravel, FocusTrigger,
+    FontSize, FontStyle, FontWidth, IconRenderingMode, IconStated, IconStyle, IndicatorFill,
+    IndicatorPass, PartClip, PartStated, PartStyle, RippleSpec, TextDecoration, TextStated,
+    TextStyle, fade_states, indicator_passes, scrollbar_thumb_line_states,
 };
 pub use typography::{
     Antialiasing, FontHinting, MnemonicLinePlacement, MnemonicUnderline, SubpixelOrder,

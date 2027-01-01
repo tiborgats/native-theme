@@ -2,8 +2,9 @@
 //! state none of it.
 
 use crate::preset::{Preset, Theme};
-use crate::query::ThemeContext;
+use crate::query::{ThemeContext, WidgetState};
 use crate::reader::SystemOverrides;
+use crate::style::FocusTravel;
 use crate::widgets::{ButtonInteraction, ResolvedTheme, SliderInteraction};
 
 /// The macOS presets, oldest first.
@@ -54,6 +55,25 @@ fn windows_and_macos_state_their_interactions() {
             _ => None,
         };
         assert_eq!(theme.button.takes_tab, tab, "{preset:?}");
+    }
+}
+
+/// The focus ring comes in from outside its place: GNOME's line from nothing (gnome-rows.md
+/// GN-84.13), macOS' wash shrinking onto the control (macos-rows.md MAC-60.41, MAC-16.2), on every
+/// ring of theirs, a field's too; no source reads it of the others.
+#[test]
+fn rings_travel_in() {
+    for (preset, theme) in every_theme() {
+        let want = match preset {
+            Preset::Adwaita => Some(FocusTravel::new(4.0, 6.0)),
+            _ if MACOS.contains(&preset) => Some(FocusTravel::new(10.7, 0.0)),
+            _ => None,
+        };
+        assert_eq!(theme.focus_ring.travel, want, "{preset:?}");
+        let field = theme.input.field(WidgetState::NONE).focus;
+        if let Some(ring) = field {
+            assert_eq!(ring.travel, want, "{preset:?}");
+        }
     }
 }
 

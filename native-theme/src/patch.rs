@@ -42,8 +42,8 @@ use super::rules::{
     TextProp,
 };
 use super::style::{
-    FlagFade, FocusIndicator, FontStyle, FontWidth, IconRenderingMode, IconStated, IconStyle,
-    PartClip, PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle,
+    FlagFade, FocusIndicator, FocusTravel, FontStyle, FontWidth, IconRenderingMode, IconStated,
+    IconStyle, PartClip, PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle,
 };
 use super::typography::{MnemonicLinePlacement, MnemonicUnderline, TextMetrics, Typography};
 use super::widgets::{
@@ -2420,6 +2420,13 @@ impl Finite for FocusIndicator {
             && self.corners.all_finite()
             && self.transition.all_finite()
             && self.exit_transition.all_finite()
+            && self.travel.all_finite()
+    }
+}
+
+impl Finite for FocusTravel {
+    fn all_finite(&self) -> bool {
+        self.outer.is_finite() && self.inner.is_finite()
     }
 }
 
@@ -4145,6 +4152,10 @@ pub(crate) mod check {
         }
         if let Some(value) = &focus.transition {
             transition(&format!("{path}.transition"), value)?;
+        }
+        if let Some(travel) = &focus.travel {
+            size(&format!("{path}.travel.outer"), &travel.outer)?;
+            size(&format!("{path}.travel.inner"), &travel.inner)?;
         }
         match &focus.exit_transition {
             Some(value) => transition(&format!("{path}.exit_transition"), value),

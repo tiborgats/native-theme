@@ -92757,3 +92757,75 @@ scheme = "dark"
 at = "button.takes_tab"
 value = true
 source = "kde-more.md K205 (check box and radio button), K918 (the slider): Tab gives the focus"
+
+[[entry]]
+row = "GNOME E28"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "focus_ring.travel"
+value = { outer = 4.0, inner = 6.0 }
+source = "gnome-rows.md GN-84.13, worked out: at the share 0.156 the outer edge 3.376 out = 4 x (1 - 0.156), the line 0.31 wide = 2 x 0.156"
+
+[[entry]]
+row = "GNOME E28"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "focus_ring.travel"
+value = { outer = 4.0, inner = 6.0 }
+source = "gnome-rows.md GN-84.13, worked out: at the share 0.156 the outer edge 3.376 out = 4 x (1 - 0.156), the line 0.31 wide = 2 x 0.156"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "focus_ring.travel"
+value = { outer = 10.7, inner = 0.0 }
+source = "macos-rows.md MAC-60.41, worked out: 15.2 (1 - alpha)^2.69 at the states alpha 0.11 and 0.55, the nearest 10.74 (1 - alpha); MAC-16.2: the inner edge at the bezel"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "focus_ring.travel"
+value = { outer = 10.7, inner = 0.0 }
+source = "macos-rows.md MAC-60.41, worked out: 15.2 (1 - alpha)^2.69 at the states alpha 0.11 and 0.55, the nearest 10.74 (1 - alpha); MAC-16.2: the inner edge at the bezel"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "focus_ring.travel"
+value = { outer = 10.7, inner = 0.0 }
+source = "macos-rows.md MAC-60.41, worked out: 15.2 (1 - alpha)^2.69 at the states alpha 0.11 and 0.55, the nearest 10.74 (1 - alpha); MAC-16.2: the inner edge at the bezel"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "focus_ring.travel"
+value = { outer = 10.7, inner = 0.0 }
+source = "macos-rows.md MAC-60.41, worked out: 15.2 (1 - alpha)^2.69 at the states alpha 0.11 and 0.55, the nearest 10.74 (1 - alpha); MAC-16.2: the inner edge at the bezel"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "focus_ring.travel"
+value = { outer = 10.7, inner = 0.0 }
+source = "macos-rows.md MAC-60.41, worked out: 15.2 (1 - alpha)^2.69 at the states alpha 0.11 and 0.55, the nearest 10.74 (1 - alpha); MAC-16.2: the inner edge at the bezel"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "focus_ring.travel"
+value = { outer = 10.7, inner = 0.0 }
+source = "macos-rows.md MAC-60.41, worked out: 15.2 (1 - alpha)^2.69 at the states alpha 0.11 and 0.55, the nearest 10.74 (1 - alpha); MAC-16.2: the inner edge at the bezel"

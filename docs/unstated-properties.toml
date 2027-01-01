@@ -693,7 +693,7 @@ reason = "no row of this platform names it"
 presets = ["windows-11"]
 properties = [
   "combo_box.{item_check,item_check_placement}",
-  "focus_ring.{transition,exit_transition}",
+  "focus_ring.{transition,exit_transition,travel}",
   "input.step_arrow",
   "layout.context_menu_dismissal",
   "list.icon_size",
@@ -1779,3 +1779,9 @@ reason = "a line 1 wide, which its least size states: no corner to round and no 
 presets = ["macos-*"]
 properties = ["sidebar.item.focus"]
 question = "a table shows the focus by its selection's colour and draws no ring (MAC-30.3): does a source list too, and what is the fill of its chosen row without the focus? To measure: a source list with a chosen row, focused and not"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["focus_ring.travel"]
+row = "kde-more.md K51"
+reason = "the frame is there at once, at its place: the painter that draws it uses no animation engine"

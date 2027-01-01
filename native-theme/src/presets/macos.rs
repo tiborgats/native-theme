@@ -287,7 +287,7 @@ use crate::rules::{
     TextProp,
 };
 use crate::style::{
-    DecorationKind, FocusIndicator, FocusKind, FocusTrigger, FontSize, FontStyle,
+    DecorationKind, FocusIndicator, FocusKind, FocusTravel, FocusTrigger, FontSize, FontStyle,
     IconRenderingMode, IconStyle, PartStyle, TextDecoration, TextStated, TextStyle,
 };
 use crate::typography::{Antialiasing, MnemonicUnderline, TextRendering, Typography};
@@ -4523,6 +4523,13 @@ const RING_COMES: Transition = Transition {
     timing: Timing::CubicBezier(0.42, 0.0, 1.0, 1.0),
 };
 
+/// How far outside its place the focus ring begins as it comes: a broad wash
+/// that shrinks onto the control, its inner edge at the control throughout.
+// `focus_ring.travel`: measured/macos-rows.md MAC-60.41, MAC-16.2 (measured), worked out: the outer
+// edge lies 15.2 (1 − alpha)^2.69 out, and 10.7 (1 − alpha) is the straight way nearest to it at the
+// two states the system draws before the last, alpha 0.11 and 0.55; the inner edge stays at the bezel
+const RING_TRAVEL: FocusTravel = FocusTravel::new(10.7, 0.0);
+
 /// A menu and the pop-up button's list as they close, Reduce Motion on or off
 /// (measured, measured/macos-rows.md MAC-60.32).
 const MENU_CLOSES: Transition = Transition {
@@ -5980,12 +5987,13 @@ fn control_ring(g: &Generation, roles: &ColorRoles, motion: Motion) -> FocusIndi
     timed(ring, motion)
 }
 
-/// `ring` as AppKit brings it and takes it away: over [`RING_COMES`], and
-/// gone in one frame, Reduce Motion on or off (measured,
+/// `ring` as AppKit brings it and takes it away: over [`RING_COMES`] from
+/// [`RING_TRAVEL`] outside, and gone in one frame, Reduce Motion on or off (measured,
 /// measured/macos-rows.md MAC-16.1, MAC-16.3, RUNA-3.1, RUNA-3.4, MAC-60.41).
 fn timed(mut ring: FocusIndicator, motion: Motion) -> FocusIndicator {
     ring.transition = Some(transition(RING_COMES, motion));
     ring.exit_transition = Some(AT_ONCE);
+    ring.travel = Some(RING_TRAVEL);
     ring
 }
 

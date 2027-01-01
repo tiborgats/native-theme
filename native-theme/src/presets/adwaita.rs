@@ -212,8 +212,8 @@ use crate::rules::{
     TextProp,
 };
 use crate::style::{
-    DecorationKind, FocusIndicator, FocusKind, FocusTrigger, FontSize, FontStyle, IconStyle,
-    PartStyle, TextDecoration, TextStated, TextStyle,
+    DecorationKind, FocusIndicator, FocusKind, FocusTravel, FocusTrigger, FontSize, FontStyle,
+    IconStyle, PartStyle, TextDecoration, TextStated, TextStyle,
 };
 use crate::typography::{
     Antialiasing, FontHinting, MnemonicUnderline, TextCoverage, TextRendering, Typography,
@@ -850,6 +850,13 @@ const PRIMARY_BUTTON_FOCUS_RING_OFFSET: f32 = 1.0;
 // `focus_ring.timeout_ms`: gnome-rows.md GN-32, GN-84.13 (measured on buttons): about 3 s, 2.9 to
 // 3.7 s after the key on a clock of whole seconds
 const FOCUS_RING_TIMEOUT_MS: u32 = 3000;
+
+/// How far outside its place the focus ring begins: its line comes in from
+/// nothing.
+// `focus_ring.travel`: gnome-rows.md GN-84.13 (measured): at the share 0.156 of its colour the
+// ring's outer edge is 3.376 out, 4 × (1 − 0.156), and its line 0.31 wide, 2 × 0.156, so the inner
+// edge comes the line's 2 further
+const FOCUS_RING_TRAVEL: FocusTravel = FocusTravel::new(4.0, 4.0 + FOCUS_RING_WIDTH);
 
 /// The alpha of `currentColor` in the layer over a hovered checked or mixed
 /// check, radio or switch: `color-mix(in srgb, currentColor 10%,
@@ -3436,6 +3443,7 @@ fn keyboard_ring(roles: &ColorRoles, offset: f32, motion: Motion) -> FocusIndica
     ring.transition = Some(transition(STATE_TRANSITION, motion));
     // `focus_ring.exit_transition`: gnome-rows.md GN-84.13, GN-92.16 (measured): the reverse
     ring.exit_transition = ring.transition;
+    ring.travel = Some(FOCUS_RING_TRAVEL);
     ring
 }
 

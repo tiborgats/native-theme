@@ -1903,6 +1903,7 @@ fn a_part_with_its_own_ring_offset_states_its_ring() -> TestResult {
             global.timeout_ms = Some(3000);
             global.transition = Some(STATE_TRANSITION);
             global.exit_transition = Some(STATE_TRANSITION);
+            global.travel = Some(FocusTravel::new(4.0, 6.0));
             assert_eq!(theme.focus_ring, global);
             // An editable combo box has an entry's ring round its text and the keyboard's round
             // its arrow (gnome-rows.md GN-92.28); without them one stood round the whole box.
