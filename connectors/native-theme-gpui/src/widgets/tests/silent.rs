@@ -783,6 +783,7 @@ mod shadows {
             silent: &[
                 Preset::MacosMonterey,
                 Preset::MacosTahoe,
+                Preset::MacosGoldenGate,
                 Preset::Material3,
                 Preset::Ios13,
             ],
