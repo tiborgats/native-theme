@@ -857,6 +857,88 @@ fn the_line_above_the_footer_goes_at_the_bodys_end() -> TestResult {
     Ok(())
 }
 
+/// The line goes in the pass that paints the body at its end, not in the one before it, which has
+/// the wheel's way and paints the body where it was: in each pass it stands while the body's end
+/// is painted below the edge it scrolls under.
+#[test]
+fn the_line_above_the_footer_goes_with_the_painted_body() -> TestResult {
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[widgets.dialog]\narea_line_placement = \"footer_over_more\"\n",
+    );
+    let color = egui::Color32::from_rgb(0xc2, 0xc5, 0xc9);
+    let mut stage = Stage::of(&theme);
+    stage.body.y = 900.0;
+    let over = stage.settled().place()?.center();
+    let _ = stage.pass(0.0, enter(over));
+    let wheel = egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -5000.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let mut wheel = vec![wheel];
+    let mut stood = Vec::new();
+    for i in 1..60 {
+        let shown = stage.pass(20.0 * f64::from(i), std::mem::take(&mut wheel));
+        // the footer's padding to the button's box, its frame 1 inside (K261)
+        let edge = shown.button("Yes")?.top() - 9.0;
+        let below = stage.body_at.get().bottom() - edge >= 0.5;
+        let drawn = rects(&shown.out).iter().any(|r| r.fill == color);
+        assert_eq!(drawn, below, "pass {i}: {:?}, {edge}", stage.body_at.get());
+        stood.push(drawn);
+    }
+    assert!(stood.contains(&true) && stood.contains(&false), "{stood:?}");
+    Ok(())
+}
+
+/// windows-rows.md W-16, W-39: windows-11's line stands above the command area alone, in a dialog
+/// whose body scrolls and in one whose body does not, in a row of its own over the area's fill,
+/// 24 above the buttons; drawn while the body scrolls alone, the second had none.
+#[test]
+fn windows_line_stands_over_the_command_area_always() -> TestResult {
+    let theme = NtTheme::preset(Preset::Windows11);
+    let r = light(&theme);
+    let color = match r.dialog.area_line {
+        Some(native_theme_egui::native_theme::Stroke::Uniform { color, .. }) => {
+            crate::reads::to_color32(color)
+        }
+        other => return Err(format!("{other:?}").into()),
+    };
+    let row = match r.dialog.button_row.fill {
+        native_theme_egui::native_theme::Paint::Solid(fill) => crate::reads::to_color32(fill),
+        ref other => return Err(format!("{other:?}").into()),
+    };
+    let pad = r.dialog.footer_padding.ok_or("no footer padding")?.top;
+    for tall in [60.0, 900.0] {
+        let mut stage = Stage::of(&theme);
+        stage.body.y = tall;
+        let shown = stage.settled();
+        let panel = shown.place()?;
+        let lines: Vec<egui::Rect> = rects(&shown.out)
+            .into_iter()
+            .filter(|r| r.fill == color && close_to(r.rect.height(), 1.0))
+            .map(|r| r.rect)
+            .collect();
+        let [line] = lines.as_slice() else {
+            return Err(format!("{tall}: {lines:?}").into());
+        };
+        assert!(close_to(line.left(), panel.left() + 1.0), "{line:?}");
+        assert!(close_to(line.right(), panel.right() - 1.0), "{line:?}");
+        // the panel's whole shape, cut at the footer's top (`Panel::fill_row`)
+        let over_fill = shown.out.shapes.iter().any(|s| {
+            let mut shapes = flat_shape(s.shape.clone()).into_iter();
+            close_to(s.clip_rect.top(), line.top())
+                && shapes.any(|s| as_rect(&s).is_some_and(|r| r.fill == row))
+        });
+        assert!(over_fill, "{tall}: {line:?}");
+        let gap = shown.button("Yes")?.top() - line.bottom();
+        assert!(close_to(gap, pad), "{tall}: {gap}, not {pad}");
+    }
+    Ok(())
+}
+
 /// K189: the panel keeps 8 from the edges of a window smaller than its content, and its body
 /// scrolls; the scrim still covers the whole window.
 #[test]

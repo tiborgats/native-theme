@@ -875,7 +875,7 @@ upstream = "native-theme-egui-widgets: dialog::Dialog (the 0.8.3 spec's E16); eg
 
 ["dialog.area_line_placement"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no line between its areas; under the header and above the footer while the body scrolls, or above the footer alone while more of it lies below (gnome-rows.md GN-92.11)"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no line between its areas; under the header and above the footer while the body scrolls, or above the footer alone while more of it lies below (gnome-rows.md GN-92.11), or there always (windows-rows.md W-39)"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: dialog::Dialog; egui's Modal has one area"
 
