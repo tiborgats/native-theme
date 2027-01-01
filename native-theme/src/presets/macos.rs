@@ -616,15 +616,6 @@ enum PanelRim {
 }
 
 impl PanelRim {
-    /// A line whose top and bottom differ from its sides.
-    const fn lit(ends: u32, side: u32) -> Self {
-        Self::Line(FieldEdge {
-            top: srgb8(ends),
-            side: srgb8(side),
-            bottom: srgb8(ends),
-        })
-    }
-
     /// The panel's stroke; `None` where it is not stated.
     fn stroke(self) -> Option<PartProp> {
         match self {
@@ -5443,8 +5434,8 @@ fn scrollbar(
     )
 }
 
-/// The tooltip: its fill with no line inside its edge, the one it has being
-/// the first layer of its shadow, square, with its padding above and
+/// The tooltip: its fill, with the line inside its edge in dark, the one
+/// outside it being the first layer of its shadow, square, with its padding above and
 /// below, `macos-monterey`'s across and the greatest width; the one panel
 /// moves from control to control; its text in
 /// the UI font's family, weight and style at the tooltip's size (0.7.2:
