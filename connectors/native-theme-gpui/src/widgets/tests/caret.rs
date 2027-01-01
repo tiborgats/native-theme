@@ -509,13 +509,13 @@ fn an_applications_blink_stays_gpui_bases_where_typing_leaves_it_alone(cx: &mut 
 }
 
 /// The presets that state neither a width other than gpui-base's, a fade nor
-/// unequal times keep gpui-base's caret, kde-breeze's among them.
+/// unequal times, nor GTK's answer to keys, keep gpui-base's caret,
+/// kde-breeze's among them; adwaita, which fades its own, does not.
 #[gpui::test]
 fn gpui_bases_caret_stays_where_it_is_the_themes(cx: &mut TestAppContext) {
     cx.update(gpui_component::init);
     for preset in [
         Preset::KdeBreeze,
-        Preset::Adwaita,
         Preset::Windows11,
         Preset::Material3,
         Preset::MacosTahoe,
