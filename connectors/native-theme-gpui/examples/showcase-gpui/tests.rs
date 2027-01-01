@@ -13784,6 +13784,9 @@ fn a_tree_row_follows_the_trees_focus_and_shows_its_icon(cx: &mut TestAppContext
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     use_preset(&mut cx, &showcase, "kde-breeze");
     choose_icon_theme(&mut cx, &showcase, "gpui-component built-in (Lucide)");
+    // A view has the focus in the active window alone, and gpui opens a test
+    // window inactive.
+    cx.update(|window, _| window.activate_window());
     show(&mut cx, &showcase, Page::Data);
     let fill = |cx: &mut VisualTestContext, row: &'static str| {
         settle_on(cx, &showcase, row)
@@ -40945,7 +40948,14 @@ fn a_raster_sets_icons_on_the_other_pages(cx: &mut TestAppContext) {
     );
     for (page, frame, name) in [
         (Page::Inputs, "inputs-input-groups", "raster-Search"),
-        (Page::Data, "data-attachment-complete", "raster-Inbox"),
+        // The last picture of the name on the page, which the selector finds:
+        // the first card's of the group below the single Attachments, built as
+        // they are (`demo::attachment_with`).
+        (
+            Page::Data,
+            crate::demo::chat_kit::FILES[0].0,
+            "raster-Inbox",
+        ),
         (Page::Feedback, "feedback-empty", "raster-Inbox"),
         (
             Page::Feedback,
