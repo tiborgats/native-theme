@@ -2177,6 +2177,7 @@ fn show_themed<R>(
             open_right: !rtl || across,
             corners: to_corner_radius(egui::CornerRadius::ZERO, inner),
             sticks_out: Cell::new(0.0),
+            sticks_down: Cell::new((0.0, 0.0)),
             titles: RefCell::new(Vec::new()),
             pending: RefCell::new(Vec::new()),
             body_painter: RefCell::new(None),
@@ -3176,6 +3177,28 @@ impl Scrolled {
     }
 }
 
+/// A row's `rect` cut to `table` across, and down where the margins of the first and the last row
+/// stick out of it by no more than `sticks` ([`Look::sticks_down`]). One the view cuts, which
+/// reaches further, keeps its height, so that its margin, its corners and its line lie at the
+/// row's own edges, with the rows of `table` it is clipped to.
+fn within_table(
+    rect: egui::Rect,
+    table: egui::Rect,
+    sticks: (f32, f32),
+) -> (egui::Rect, Option<egui::Rect>) {
+    let (mut top, mut bottom) = (rect.top(), rect.bottom());
+    if table.top() - top <= sticks.0 {
+        top = top.max(table.top());
+    }
+    if bottom - table.bottom() <= sticks.1 {
+        bottom = bottom.min(table.bottom());
+    }
+    let across = rect.x_range().intersection(table.x_range());
+    let cut = top < table.top() || bottom > table.bottom();
+    let seen = cut.then(|| egui::Rect::from_x_y_ranges(egui::Rangef::EVERYTHING, table.y_range()));
+    (egui::Rect::from_x_y_ranges(across, top..=bottom), seen)
+}
+
 /// `clip` widened across `x`.
 fn widen(clip: &mut egui::Rect, x: egui::Rangef) {
     clip.min.x = clip.min.x.min(x.min);
@@ -3786,6 +3809,10 @@ pub struct Look {
     /// egui_extras trims from its fills: its right margin with `TableBuilder::edge_margin` off,
     /// as the first title laid this pass tells, else 0.
     sticks_out: Cell<f32>,
+    /// How far the first row's cells stick out of the table at its top and the last one's at its
+    /// foot, which egui_extras trims from their fills too: their margins with
+    /// `TableBuilder::edge_margin` off down, else 0.
+    sticks_down: Cell<(f32, f32)>,
     /// The titles laid this pass, drawn once the table's rectangle is known.
     titles: RefCell<Vec<Titled>>,
     /// The rows drawn this pass, filled once the table's rectangle is known.
@@ -4164,6 +4191,7 @@ impl Look {
             open_right: true,
             corners: v.table.corner_radius,
             sticks_out: Cell::new(0.0),
+            sticks_down: Cell::new((0.0, 0.0)),
             titles: RefCell::new(Vec::new()),
             pending: RefCell::new(Vec::new()),
             body_painter: RefCell::new(None),
@@ -5310,6 +5338,13 @@ impl Look {
         self.content_top.set(area.map(|area| area.max_rect.top()));
         // with `TableBuilder::edge_margin` off the edge cells' margins stick out of the room
         let sticks_out = table.left() < self.inside.left() - 0.5;
+        self.sticks_down
+            .set(if table.top() < self.inside.top() - 0.5 {
+                let margin = ui.visuals().table.cell_margin;
+                (margin.topf(), margin.bottomf())
+            } else {
+                (0.0, 0.0)
+            });
         // the vertical bar's room: what egui's scroll area cuts from the body's clip at the
         // right for it (`ScrollArea::begin`, `current_bar_use`), the table `Ui`'s clip less the
         // body's, neither rounded
@@ -5399,7 +5434,8 @@ impl Look {
 
     /// The fills of the rows drawn this pass, in the slots they reserved, each row's cells cut
     /// to `table`, the table's own rectangle, as egui_extras trims the edge cells' fills with
-    /// `TableBuilder::edge_margin` off (`StripLayout::add`); where given, each across `view` too;
+    /// `TableBuilder::edge_margin` off (`StripLayout::add`), a row the view cuts drawn as the
+    /// whole row's part in view ([`within_table`]); where given, each across `view` too;
     /// the lines egui_extras draws between two columns in the row's cells and those in the gaps
     /// above and below the row (`TableStyle::row_stroke`, `StripLayout::add_row_line`), told by
     /// where they lie, set again in the table's frame ([`grid_line`]), where given across `view`,
@@ -5505,7 +5541,8 @@ impl Look {
                 rect.min.x = rect.min.x.min(view.min);
                 rect.max.x = rect.max.x.max(view.max);
             }
-            let pieces = self.row_shapes(r, &row, rect.intersect(table), &unfaded);
+            let (rect, seen) = within_table(rect, table, self.sticks_down.get());
+            let pieces = self.row_shapes(r, &row, rect, &unfaded);
             let mut clips = Vec::with_capacity(ROW_PIECES);
             for (i, (at, (shapes, clip))) in (row.slot.0..row.end.0).zip(pieces).enumerate() {
                 let at = egui::layers::ShapeIdx(at);
@@ -5520,7 +5557,7 @@ impl Look {
                         if let Some(view) = view {
                             widen(&mut drawn.clip_rect, view);
                         }
-                        if let Some(clip) = clip {
+                        for clip in [clip, seen].into_iter().flatten() {
                             drawn.clip_rect = drawn.clip_rect.intersect(clip);
                         }
                     });

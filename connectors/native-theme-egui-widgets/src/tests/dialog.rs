@@ -739,10 +739,13 @@ fn a_dialog_without_buttons_has_no_footer() -> TestResult {
 }
 
 /// Where the theme states no padding of the header and the footer, `dialog.panel`'s goes round
-/// the whole dialog once.
+/// the whole dialog once: windows-11's without the two.
 #[test]
 fn without_area_paddings_one_goes_round_the_whole() -> TestResult {
-    let theme = NtTheme::preset(Preset::Windows11);
+    let theme = NtTheme::preset(Preset::Windows11).with_transform(|r| {
+        r.dialog.header_padding = None;
+        r.dialog.footer_padding = None;
+    });
     let r = light(&theme);
     assert_eq!(r.dialog.header_padding.zip(r.dialog.footer_padding), None);
     let stage = Stage::of(&theme);

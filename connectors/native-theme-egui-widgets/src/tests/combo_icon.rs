@@ -75,10 +75,11 @@ fn near(a: f32, b: f32) -> bool {
 /// The icon stands at the row's padding in the theme's size, the text the stated gap after it,
 /// and its row is as high as the larger of the line and the icon and the stated room. Without the
 /// fields' readers the icon would fill the row's width, egui's own gap after it, and the row be as
-/// high as that.
+/// high as that. Rooms that leave the same whole number of pixels over and under the icon, which
+/// egui draws on whole ones.
 #[test]
 fn a_rows_icon_has_the_stated_size_gap_and_room() -> TestResult {
-    for (size, gap, room) in [(12.0, 9.0, 5.0), (40.0, 2.0, 0.0)] {
+    for (size, gap, room) in [(12.0, 9.0, 6.0), (40.0, 2.0, 0.0)] {
         let theme = patched_theme(
             Preset::KdeBreeze,
             &format!(

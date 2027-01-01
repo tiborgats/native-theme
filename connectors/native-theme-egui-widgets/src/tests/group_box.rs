@@ -156,7 +156,7 @@ fn a_title_wider_than_its_contents_widens_the_box() -> TestResult {
 #[test]
 fn a_title_without_align_or_padding() -> TestResult {
     let theme = patched_theme(
-        Preset::Adwaita,
+        Preset::Ios13,
         "[[widgets.group_box.rules]]\nstates = []\n\
          container.padding = { top = 9.0, right = 12.0, bottom = 9.0, left = 12.0 }\n",
     );
@@ -284,7 +284,7 @@ fn a_disabled_box_takes_the_disabled_colours() -> TestResult {
 #[test]
 fn unstated_is_eguis_own_group() {
     for ctx in [bare as fn() -> egui::Context, || {
-        installed(&NtTheme::preset(Preset::Adwaita))
+        installed(&NtTheme::preset(Preset::Ios13))
     }] {
         let (ours, a) = response(&ctx(), at(1.0), |ui| {
             group_box(ui, Some("Network"), |ui| ui.label("Proxy")).response

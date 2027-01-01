@@ -1111,8 +1111,11 @@ fn arrows(
     });
     let halves = halves.map(|(half, step, at)| {
         let id = field.with(if step > 0.0 { "up" } else { "down" });
+        // the drags too, which egui gives the field under it else: a press on the arrow would focus
+        // it under every model and a move after it select its text
+        let sense = egui::Sense::CLICK | egui::Sense::DRAG;
         let response = ui
-            .interact(half, id, egui::Sense::CLICK)
+            .interact(half, id, sense)
             .on_hover_cursor(egui::CursorIcon::Default);
         (response, step, at)
     });
@@ -1196,8 +1199,9 @@ fn arrows(
         } else {
             let mut state = WidgetState::NONE;
             let down = held.filter(|held| held.up == up);
-            if response.hovered() || down.is_some() && pointer.is_some_and(|pos| half.contains(pos))
-            {
+            let over = pointer.is_some_and(|pos| half.contains(pos));
+            // one dragged counts as hovered wherever the pointer is
+            if response.hovered() && !response.dragged() || down.is_some() && over {
                 state |= WidgetState::HOVER;
             }
             if let Some(held) = down {

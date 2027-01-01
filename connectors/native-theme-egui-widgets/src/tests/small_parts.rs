@@ -442,7 +442,7 @@ fn a_drop_downs_chevron_stands_in_its_box() -> Result<(), String> {
 fn a_widgets_own_arrow_is_drawn_in_place_of_the_themes() -> Result<(), String> {
     let line = "{ lines = [[[0.5, 0.1], [0.5, 0.9]]], round = false }";
     let wide =
-        "[marks]\narrow = { lines = [[[0.1, 0.4], [0.5, 0.6], [0.9, 0.4]]], round = false }\n";
+        "[marks]\narrow = { lines = [[[0.2, 0.4], [0.5, 0.6], [0.8, 0.4]]], round = false }\n";
     type Shown = fn(&mut egui::Ui) -> egui::Response;
     let upright = |patch: &str, add: Shown| -> Result<bool, String> {
         let mut theme = patched_theme(Preset::MacosTahoe, patch);

@@ -179,7 +179,7 @@ fn the_container_s_sides_go_with_the_indicator() -> TestResult {
 /// egui's own in the same scope.
 #[test]
 fn without_a_container_the_layout_is_egui_s() {
-    let theme = NtTheme::preset(Preset::Adwaita);
+    let theme = NtTheme::preset(Preset::Ios13);
     let r = light(&theme);
     for container in [r.checkbox.container(S::NONE), r.radio.container(S::NONE)] {
         assert_eq!(container.min_size, [None; 2]);

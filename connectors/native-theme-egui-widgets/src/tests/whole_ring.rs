@@ -89,8 +89,13 @@ fn a_ring_on_the_container_goes_round_box_and_label() -> TestResult {
         } else {
             r.checkbox.indicator(S::FOCUS_VISIBLE)
         })?;
+        // away from the window's edge, which cuts every ring
+        let inside = move |ui: &mut egui::Ui| {
+            ui.add_space(20.0);
+            add(ui)
+        };
         for (rtl, theme) in both_ways(&ringed_whole(Some(7.0), None)) {
-            let mut scene = Scene::new(&theme, row(rtl, add));
+            let mut scene = Scene::new(&theme, row(rtl, inside));
             let (out, widget) = scene.at(0.0, tab_events());
             assert!(widget.has_focus(), "{name}");
             let at = widget.rect.expand2(egui::vec2(7.0, 3.0));
@@ -146,15 +151,23 @@ fn a_container_s_ring_of_one_offset_and_its_own_corners() {
     }
 }
 
-/// A theme that states a ring neither on the indicator nor on the container (adwaita) has its
+/// A theme that states a ring neither on the indicator nor on the container (windows-11) has its
 /// one ring round the whole of our check box and radio button, from right to left too, where
 /// they name the indicator's place only for a ring of the indicator's own.
 #[test]
 fn the_scheme_s_ring_goes_round_the_whole_control_both_ways() -> TestResult {
-    let adwaita = NtTheme::preset(Preset::Adwaita);
-    let r = light(&adwaita);
+    let windows = NtTheme::preset(Preset::Windows11);
+    let r = light(&windows);
+    for part in [
+        r.checkbox.indicator(S::FOCUS_VISIBLE),
+        r.checkbox.container(S::FOCUS_VISIBLE),
+        r.radio.indicator(S::FOCUS_VISIBLE),
+        r.radio.container(S::FOCUS_VISIBLE),
+    ] {
+        assert_eq!(part.focus, None, "the case");
+    }
     let Stroke::Uniform { width, .. } = r.focus_ring.stroke else {
-        return Err("adwaita's ring is one line".into());
+        return Err("windows-11's outer ring is one line".into());
     };
     let colour = native_theme_egui::focus_ring_color(&r);
     let offset = r.focus_ring.offset;
@@ -167,7 +180,7 @@ fn the_scheme_s_ring_goes_round_the_whole_control_both_ways() -> TestResult {
         }),
     ];
     for (name, add) in ours {
-        for (rtl, theme) in both_ways(&adwaita) {
+        for (rtl, theme) in both_ways(&windows) {
             let mut scene = Scene::new(&theme, row(rtl, add));
             let (out, widget) = scene.at(0.0, tab_events());
             let at: Vec<_> = rings(&out, (width, colour, offset))

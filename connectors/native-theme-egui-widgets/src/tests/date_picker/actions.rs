@@ -173,8 +173,9 @@ fn the_calendars_panel_has_its_own_line_or_none() -> TestResult {
             egui::Stroke::new(3.0, fill.blend(half)),
         ),
     ] {
+        // ios-13 states no line of the calendar's own
         let theme = patched_theme(
-            Preset::Adwaita,
+            Preset::Ios13,
             &format!(
                 "[widgets.calendar]\npopup = {{ fill = \"#102030\"{own} }}\n\n\
                  [[widgets.menu.rules]]\nstates = []\n\

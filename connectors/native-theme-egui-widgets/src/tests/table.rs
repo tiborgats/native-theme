@@ -845,8 +845,9 @@ fn the_pointer_lights_a_row_or_the_cell_as_the_theme_says() -> TestResult {
             let cell_rule = r.list.interaction == Some(ListInteraction::QtItemView);
             let (rest, d) = drawn_at(&ctx, idle(), true, None);
             let row = d.rows.get(1).ok_or("row 1")?.rect;
-            let spots =
-                [row.left() + 20.0, row.right() - 6.0].map(|x| egui::pos2(x, row.bottom() - 3.0));
+            // inside the highlight, which macOS insets in the row
+            let end = row.right() - r.list.highlight(q(S::NONE, false)).margin.right;
+            let spots = [row.left() + 20.0, end - 6.0].map(|x| egui::pos2(x, row.bottom() - 3.0));
             let [first, _] = spots;
             let hover = egui::RawInput {
                 events: vec![egui::Event::PointerMoved(first)],
@@ -2167,6 +2168,14 @@ fn a_sorted_title_has_an_arrow_under_every_theme() -> TestResult {
                             )),
                             _ => None,
                         },
+                        // the ground drawn over the frame's rounded corner, at the title's own
+                        egui::Shape::Mesh(m)
+                            if m.vertices
+                                .iter()
+                                .any(|v| v.pos.distance(title.left_top()) <= 1.0) =>
+                        {
+                            None
+                        }
                         // `marks.arrow`, its tip above or below the middle of its box
                         egui::Shape::Mesh(m) if title.contains(m.calc_bounds().center()) => {
                             let place = m.calc_bounds();

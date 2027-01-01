@@ -264,8 +264,9 @@ fn a_vertical_slider_turns_the_marks_and_the_keys() -> TestResult {
 }
 
 /// A disabled slider's marks take `slider.tick(DISABLED)`'s fill and, passed,
-/// `slider.tick(DISABLED|CHECKED)`'s: painted as stated where `slider.disabled_opacity` is 1,
-/// faded over the window as the rail is where it is below 1.
+/// `slider.tick(DISABLED|CHECKED)`'s, painted as stated. Under a `slider.disabled_opacity` below 1
+/// a colour of the disabled mark's own stays as stated, and one that is the enabled mark's is
+/// faded over the window as the rail is.
 #[test]
 fn disabled_marks_take_the_disabled_fills() -> TestResult {
     let theme = kde(true);
@@ -288,22 +289,31 @@ fn disabled_marks_take_the_disabled_fills() -> TestResult {
     let fills: Vec<_> = marks(&out, t).iter().map(|m| m.fill).collect();
     assert_eq!(fills, vec![off_passed, off]);
 
-    // faded by a `slider.disabled_opacity` of 0.5, test data (kde-breeze dims by colour)
+    // a `slider.disabled_opacity` of 0.5, test data (kde-breeze dims by colour)
     let opacity = 0.5_f32;
-    let faded = NtTheme::preset(Preset::KdeBreeze)
-        .with_transform(move |r| r.slider.disabled_opacity = Some(opacity));
-    let ctx = installed(&faded);
-    let (out, _) = response(&ctx, at(0.0), |ui| {
-        ui.add(
-            Slider::new(&mut value, 0.0..=100.0)
-                .enabled(false)
-                .ticks([100.0], TickSide::Below),
-        )
-    });
     let ground = sl.background.ok_or("no window background")?;
-    let want = ground.lerp_to_gamma(ground.blend(off), opacity);
-    let fills: Vec<_> = marks(&out, t).iter().map(|m| m.fill).collect();
-    assert_eq!(fills, vec![want]);
+    let red = egui::Color32::RED;
+    let same = "[[widgets.slider.rules]]\nstates = []\ntick.fill = \"#ff0000\"\n\n\
+                [[widgets.slider.rules]]\nstates = [\"disabled\"]\ntick.fill = \"#ff0000\"\n";
+    for (theme, want) in [
+        (NtTheme::preset(Preset::KdeBreeze), off),
+        (
+            patched_theme(Preset::KdeBreeze, same),
+            ground.lerp_to_gamma(red, opacity),
+        ),
+    ] {
+        let faded = theme.with_transform(move |r| r.slider.disabled_opacity = Some(opacity));
+        let ctx = installed(&faded);
+        let (out, _) = response(&ctx, at(0.0), |ui| {
+            ui.add(
+                Slider::new(&mut value, 0.0..=100.0)
+                    .enabled(false)
+                    .ticks([100.0], TickSide::Below),
+            )
+        });
+        let fills: Vec<_> = marks(&out, t).iter().map(|m| m.fill).collect();
+        assert_eq!(fills, vec![want]);
+    }
     Ok(())
 }
 
@@ -350,12 +360,12 @@ fn no_call_no_mark_and_no_place_no_mark() -> TestResult {
 }
 
 /// A theme that states a mark's length and fill but no least width has no mark: no source
-/// gives one, and egui's slider draws none; the slider is not taller. macOS Tahoe states the
+/// gives one, and egui's slider draws none; the slider is not taller. windows-11 states the
 /// length (platform-facts.md §2.9) and no width; the fill is laid over it here.
 #[test]
 fn no_stated_width_no_mark() -> TestResult {
     let theme = patched_theme(
-        Preset::MacosTahoe,
+        Preset::Windows11,
         "[[widgets.slider.rules]]\nstates = []\ntick.fill = \"#ff0000\"\n",
     );
     let r = light(&theme);

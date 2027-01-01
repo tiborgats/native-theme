@@ -649,6 +649,33 @@ fn a_rows_text_is_the_drop_downs_own() -> TestResult {
     Ok(())
 }
 
+/// The chosen row is drawn in the fill the theme states for it, at rest and under the pointer
+/// (windows-11's `combo_box.item(SELECTED)` and `(HOVER|SELECTED)`). Asked without `SELECTED` it
+/// was the hovered row's fill at rest and under the pointer.
+#[test]
+fn the_chosen_row_has_its_own_fill_at_rest_and_under_the_pointer() -> TestResult {
+    let theme = NtTheme::preset(Preset::Windows11);
+    let r = light(&theme);
+    let fill = |state: WidgetState| {
+        crate::reads::fill_of(&r.combo_box.item(state), "combo_box.item.fill")
+            .ok()
+            .flatten()
+    };
+    let (chosen, hover) = (WidgetState::SELECTED, WidgetState::HOVER);
+    assert_ne!(fill(hover | chosen), fill(hover), "the case");
+    let ctx = installed_still(&theme);
+    let show = |input| response(&ctx, input, |ui| combo_box::row(ui, true, "Row"));
+    let (_, row) = show(idle());
+    for (input, state) in [(idle(), chosen), (moved(row.rect.center()), hover | chosen)] {
+        let _ = show(input.clone());
+        let (out, _) = show(input);
+        let want = fill(state).ok_or(format!("no fill at {state:?}"))?;
+        let drawn: Vec<_> = rects(&out).into_iter().map(|rect| rect.fill).collect();
+        assert!(drawn.contains(&want), "{state:?}: {want:?} in {drawn:?}");
+    }
+    Ok(())
+}
+
 /// The open list's rows are `combo_box.item` and their text `combo_box.item_label` alone, no
 /// list view's row, highlight or label under them (kde-more.md K862: the popup's rows are no
 /// list view's): kde-breeze's rows hold nothing its item leaves unstated, and where a theme

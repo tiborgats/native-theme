@@ -67,7 +67,12 @@ impl TwoTitles {
 
     /// Opens the first title's menu by a click.
     fn open(&mut self, direction: Direction) {
-        let pos = self.titles[0].rect.center();
+        self.open_at(0, direction);
+    }
+
+    /// Opens the menu of the title `at` by a click.
+    fn open_at(&mut self, at: usize, direction: Direction) {
+        let pos = self.titles[at].rect.center();
         for pressed in [true, false] {
             let button = egui::Event::PointerButton {
                 pos,
@@ -100,7 +105,8 @@ fn offset(offset: &str) -> NtTheme {
 }
 
 /// Without its reader the menu would stand under the title's left edge in every case; from right
-/// to left it is mirrored, K810's menu with its right edge on the title's.
+/// to left it is mirrored, K810's menu with its right edge on the title's. The second title's: the
+/// first stands at the screen's edge, past which egui opens no menu.
 #[test]
 fn a_titles_menu_stands_at_the_stated_offset() -> TestResult {
     for (theme, x, y) in [
@@ -110,8 +116,8 @@ fn a_titles_menu_stands_at_the_stated_offset() -> TestResult {
     ] {
         for direction in [Direction::Ltr, Direction::Rtl] {
             let mut bar = TwoTitles::of(&theme, direction);
-            bar.open(direction);
-            let (title, menu) = bar.menu(0).ok_or("no menu")?;
+            bar.open_at(1, direction);
+            let (title, menu) = bar.menu(1).ok_or("no menu")?;
             let across = if direction == Direction::Rtl {
                 title.right() - menu.right()
             } else {
