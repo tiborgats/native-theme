@@ -36907,3 +36907,131 @@ scheme = "dark"
 at = "colors.shadow"
 value = "#00000045"
 source = "fits.md S6: the menu's layer"
+
+# the marks, each in its square of 12
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "marks.check"
+value = { lines = [[[0.12, 0.557], [0.376, 0.803], [0.885, 0.3]]], round = true }
+source = "fits.md M5, the points with round corners: the glyph E73E"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "marks.check"
+value = { lines = [[[0.12, 0.557], [0.376, 0.803], [0.885, 0.3]]], round = true }
+source = "fits.md M5, the points with round corners: the glyph E73E"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "checkbox.checkmark(CHECKED).size"
+value = 12.0
+source = "W-7: the glyph at 12"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.checkmark(CHECKED).size"
+value = 12.0
+source = "W-7: the glyph at 12"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "checkbox.checkmark(CHECKED).stroke_width"
+value = 1.23
+source = "fits.md M5"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.checkmark(CHECKED).stroke_width"
+value = 1.23
+source = "fits.md M5"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "marks.mixed"
+value = { boxes = [[0.156, 0.448, 0.692, 0.104]], corner_radius = 0.052 }
+source = "fits.md M7: the glyph E9AE"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "marks.mixed"
+value = { boxes = [[0.156, 0.448, 0.692, 0.104]], corner_radius = 0.052 }
+source = "fits.md M7: the glyph E9AE"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "marks.arrow"
+value = { lines = [[[0.213, 0.359], [0.5, 0.644], [0.787, 0.359]]], round = true }
+source = "fits.md M8, the points with round ends and corners, nearer to the capture than square ones: the glyph E70D"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "marks.arrow"
+value = { lines = [[[0.213, 0.359], [0.5, 0.644], [0.787, 0.359]]], round = true }
+source = "fits.md M8, the points with round ends and corners, nearer to the capture than square ones: the glyph E70D"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.arrow(NONE).stroke_width"
+value = 1.0
+source = "fits.md M8"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.arrow(NONE).stroke_width"
+value = 1.0
+source = "fits.md M8"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.chevron(NONE).stroke_width"
+value = 1.0
+source = "fits.md M8"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.chevron(NONE).stroke_width"
+value = 1.0
+source = "fits.md M8"

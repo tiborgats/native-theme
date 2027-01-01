@@ -219,7 +219,7 @@ use crate::layout::{
     ArrowSide, DialogButtonOrder, DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle,
     TitleAlign,
 };
-use crate::marks::Marks;
+use crate::marks::{MarkShape, Marks};
 use crate::motion::{CaretSpec, MotionTokens, Timing, Transition, UiTimings};
 use crate::paint::Paint;
 use crate::palette::Palette;
@@ -1400,6 +1400,15 @@ const BUTTON_PADDING_BOTTOM: f32 = 6.0;
 
 // `checkbox.indicator_width`: 0.7.2 windows-11.toml (uncited)
 const CHECKBOX_INDICATOR_SIZE: f32 = 20.0;
+// `marks`: the glyphs E73E, E9AE and E70D fitted to the captures as lines with round ends and
+// corners and as a box, each in its square of 12 (fits.md M5, M7, M8)
+const CHECK_MARK_SIZE: f32 = 12.0;
+const CHECK_MARK_STROKE_WIDTH: f32 = 1.23;
+const CHECK_MARK_LINE: [[f32; 2]; 3] = [[0.12, 0.557], [0.376, 0.803], [0.885, 0.3]];
+const MIXED_MARK_BOX: [f32; 4] = [0.156, 0.448, 0.692, 0.104];
+const MIXED_MARK_CORNER_RADIUS: f32 = 0.052;
+const ARROW_MARK_LINE: [[f32; 2]; 3] = [[0.213, 0.359], [0.5, 0.644], [0.787, 0.359]];
+const ARROW_MARK_STROKE_WIDTH: f32 = 1.0;
 // `checkbox.radio_dot_diameter`: platform-facts.md (§2.5): RadioButtonCheckGlyphSize = 12
 const RADIO_DOT_SIZE: f32 = 12.0;
 // the dot hovered or disabled, and pressed (windows.md E1, W-50)
@@ -2057,7 +2066,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             direction_mark: None,
         },
         elevations: Arc::from([]),
-        marks: Marks::default(),
+        marks: marks(),
         unstated: Unstated::default(),
         button: button(c, &hc, &colors, inputs.palette, &typography, &layout),
         checkbox: checkbox(c, &hc, &colors, &typography, &layout),
@@ -2519,6 +2528,28 @@ fn laid_over(base: TextStyle, os: Option<&OsFont>, units: FontUnits) -> TextStyl
         font.style = style;
     }
     font
+}
+
+/// The marks: the check box's check, its mixed bar and the arrow of a
+/// drop-down field and an expander. A menu's check is another glyph, thinner
+/// and smaller (fits.md M6), and a submenu's arrow another too; the model has
+/// no shape of their own for either.
+fn marks() -> Marks {
+    let line = |points: [[f32; 2]; 3]| {
+        let points: Arc<[[f32; 2]]> = Arc::from(points);
+        MarkShape::Lines {
+            lines: Arc::from([points]),
+            round: true,
+        }
+    };
+    Marks {
+        check: Some(line(CHECK_MARK_LINE)),
+        mixed: Some(MarkShape::Boxes {
+            boxes: Arc::from([MIXED_MARK_BOX]),
+            corner_radius: MIXED_MARK_CORNER_RADIUS,
+        }),
+        arrow: Some(line(ARROW_MARK_LINE)),
+    }
 }
 
 /// The colour roles of one scheme from its colours `c`. The window's surface
@@ -3532,7 +3563,11 @@ fn checkbox(
     // SystemColorHighlightTextColor pressed (:162, :163), outside it as the checked mark (:250,
     // :251).
     let checkmark = RuleBuilder::new(IconStyle::default())
-        .base([IconProp::Color(roles.accent.foreground)])
+        .base([
+            IconProp::Size(CHECK_MARK_SIZE),
+            IconProp::StrokeWidth(Some(CHECK_MARK_STROKE_WIDTH)),
+            IconProp::Color(roles.accent.foreground),
+        ])
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [IconProp::Color(roles.accent.foreground)],
@@ -5680,7 +5715,11 @@ fn combo_box(
         .build();
     // ComboBoxDropDownGlyphForeground = TextFillColorSecondary (windows.md W-11).
     let chevron = RuleBuilder::new(IconStyle::default())
-        .base([IconProp::Size(COMBO_BOX_ARROW_SIZE), IconProp::Color(muted)])
+        .base([
+            IconProp::Size(COMBO_BOX_ARROW_SIZE),
+            IconProp::StrokeWidth(Some(ARROW_MARK_STROKE_WIDTH)),
+            IconProp::Color(muted),
+        ])
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
             [IconProp::Color(c.disabled_text)],
@@ -5944,6 +5983,7 @@ fn expander(
     let arrow = RuleBuilder::new(IconStyle::default())
         .base([
             IconProp::Size(EXPANDER_ARROW_SIZE),
+            IconProp::StrokeWidth(Some(ARROW_MARK_STROKE_WIDTH)),
             IconProp::Color(hc.button_text.unwrap_or(c.window_foreground)),
         ])
         .rules(
