@@ -1,5 +1,6 @@
-//! A press in the room round a text field's text.
+//! A press in the room round a text field's text, and a drag from there.
 
+use gpui::MouseButton;
 use gpui_component::input::{Input, InputState};
 
 use super::*;
@@ -7,6 +8,96 @@ use crate::widgets::TextField;
 
 /// The field's wrapper's debug selector.
 const FIELD: &str = "pressed-field";
+
+/// A window under kde-breeze with a field 200 wide holding `text`, and its
+/// state.
+fn with_text<'a>(
+    cx: &'a mut TestAppContext,
+    text: &'static str,
+) -> (&'a mut VisualTestContext, Entity<InputState>) {
+    let held: Rc<RefCell<Option<Entity<InputState>>>> = Rc::default();
+    let kept = held.clone();
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |window, cx| {
+            let state = window.use_keyed_state("state", cx, |window, cx| {
+                InputState::new(window, cx).default_value(text)
+            });
+            *kept.borrow_mut() = Some(state.clone());
+            div()
+                .w(px(200.))
+                .debug_selector(|| FIELD.into())
+                .child(TextField::input(&state, Input::new(&state)))
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let state = held.borrow().clone().expect("the field was built");
+    (cx, state)
+}
+
+/// A drag begun in the padding selects from the place of the press to the
+/// pointer, the caret at the pointer's end, until the button is let go; one
+/// without the button selects nothing. Without the field's own drag the
+/// selection stays empty: gpui-base's begins in the text alone.
+#[gpui::test]
+fn a_drag_from_beside_the_text_selects(cx: &mut TestAppContext) {
+    let (cx, state) = with_text(cx, "ab");
+    let field = bounds(cx, FIELD);
+    let middle = centre(field).y;
+    let left = point(field.left() + px(1.), middle);
+    let right = point(field.right() - px(1.), middle);
+    let read = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            let s = state.read(cx);
+            (s.selected_range(), s.is_selection_reversed())
+        })
+    };
+    let (button, none) = (MouseButton::Left, Modifiers::default());
+    for (from, to, reversed) in [(left, right, false), (right, left, true)] {
+        cx.simulate_mouse_down(from, button, none);
+        redraw(cx);
+        assert!(read(cx).0.is_empty(), "the press alone: {from:?}");
+        cx.simulate_mouse_move(to, button, none);
+        redraw(cx);
+        assert_eq!(read(cx), (0..2, reversed), "{from:?} to {to:?}");
+        cx.simulate_mouse_up(to, button, none);
+        cx.simulate_mouse_move(from, None, none);
+        redraw(cx);
+        assert_eq!(read(cx), (0..2, reversed), "after the release");
+    }
+}
+
+/// A text longer than the field scrolls with a drag past its end, and back
+/// with one past its start. Without the offset set after the selection the
+/// field scrolls to where the drag began.
+#[gpui::test]
+fn a_drag_past_the_field_scrolls_a_long_text(cx: &mut TestAppContext) {
+    let text = "abcdefghij abcdefghij abcdefghij abcdefghij abcdefghij abcdefghij";
+    let (cx, state) = with_text(cx, text);
+    let field = bounds(cx, FIELD);
+    let middle = centre(field).y;
+    let (button, none) = (MouseButton::Left, Modifiers::default());
+    let scrolled = |cx: &mut VisualTestContext| cx.update(|_, cx| state.read(cx).scroll_offset().x);
+    cx.simulate_mouse_down(point(field.left() + px(1.), middle), button, none);
+    redraw(cx);
+    assert_eq!(scrolled(cx), px(0.), "precondition: seen from its start");
+    for _ in 0..3 {
+        cx.simulate_mouse_move(point(field.right() + px(40.), middle), button, none);
+        redraw(cx);
+    }
+    let far = scrolled(cx);
+    assert!(
+        far <= px(-120.),
+        "the pointer 40 past the end, thrice: {far:?}"
+    );
+    let range = cx.update(|_, cx| state.read(cx).selected_range());
+    assert!(range.start == 0 && range.end < text.len(), "{range:?}");
+    cx.simulate_mouse_move(point(field.left() - px(60.), middle), button, none);
+    redraw(cx);
+    assert!(scrolled(cx) >= far + px(60.), "back");
+}
 
 /// A press on the frame's edge gives the field the focus and puts the caret
 /// at the end of the text nearest to it: at the left edge before the text,

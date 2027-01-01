@@ -81,8 +81,8 @@ use step_box::StepBox;
 ///   height. The `Input` has to take `geometry::input`'s refinement, which
 ///   lays its text in the theme's font.
 /// * **A press beside the text:** in the frame's line or padding, puts the
-///   caret at the place in the text nearest to the pointer, where
-///   component's field gives the focus alone.
+///   caret at the place in the text nearest to the pointer, and a drag from
+///   there selects from it, where component's field gives the focus alone.
 /// * **Selected text:** one decoration over the selection, in
 ///   `colors.text_selection.foreground`, beside the application's own
 ///   ([`TextField::decorations`]): the state holds one list. A masked field
@@ -2127,7 +2127,14 @@ fn layered<S: press::Pressed>(
             caret::restart(clock, cx);
         }
     };
-    let beside = room.map(|room| press::area(state, room));
+    let anchor = window
+        .use_keyed_state((id.clone(), "press"), cx, |_, _| press::Anchor::default())
+        .read(cx)
+        .clone();
+    if off {
+        anchor.set(None);
+    }
+    let beside = room.map(|room| press::area(state, room, anchor));
     let state = state.clone();
     let editor = canvas(
         move |_, window, cx| {
