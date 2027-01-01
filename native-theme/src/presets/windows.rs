@@ -2633,8 +2633,9 @@ fn laid_over(base: TextStyle, os: Option<&OsFont>, units: FontUnits) -> TextStyl
 
 /// The marks: the check box's check, its mixed bar and the arrow of a
 /// drop-down field and an expander. A menu's check is another glyph, thinner
-/// and smaller (fits.md M6), and a submenu's arrow another too; the model has
-/// no shape of their own for either.
+/// and smaller (fits.md M6), and a submenu's arrow another too; neither is
+/// read well enough to state, so a menu draws these, known to be wrong there
+/// (docs/value-findings.toml, Windows X5).
 fn marks() -> Marks {
     let line = |points: [[f32; 2]; 3]| {
         let points: Arc<[[f32; 2]]> = Arc::from(points);

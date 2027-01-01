@@ -39439,3 +39439,13 @@ at = "combo_box.selection_indicator(SELECTED).margin.left"
 value = 1.0
 source = "W-118: inside the line of the row"
 test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
+
+# known wrong: the two glyphs of a menu
+
+[[not_taken]]
+row = "Windows X5"
+reason = "known wrong, the check of a menu item: a menu draws marks.check, the mark of the check box (fits.md M5); WinUI draws a thinner and smaller one (the glyph E73E at 12, W-4; fits.md M6), whose stroke the kept capture does not settle, 0.57 or 0.84. menu.check_shape stays unstated until the next Windows run has read the glyph"
+
+[[not_taken]]
+row = "Windows X5"
+reason = "known wrong, the arrow of a submenu: a menu draws marks.arrow turned, the arrow of a drop-down field (the glyph E70D, fits.md M8); WinUI draws the glyph E974 at 12 (W-3), which was not fitted. menu.submenu_arrow_shape stays unstated until the next Windows run has read the glyph"
