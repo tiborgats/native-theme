@@ -315,6 +315,11 @@ pub(crate) struct Motion {
 }
 
 impl Motion {
+    /// What its curve shows at `position`, the share of its duration passed.
+    fn value(self, position: f32) -> f32 {
+        self.curve.at(position, self.duration)
+    }
+
     /// The motion of a part's `transition`, stated at `home`, in a theme
     /// `r`: `None`, at once, where it is unstated or 0 ms long, or where
     /// the theme was resolved for less motion than `MotionPreference::Full`
@@ -403,12 +408,9 @@ impl<T: Blend> Fade<T> {
     /// The look at `now`.
     pub(crate) fn look(&self, now: Instant) -> T {
         match self.motion {
-            Some(motion) => self.left.blend(
-                &self.goes_to,
-                motion
-                    .curve
-                    .at(self.position_at(motion, now), motion.duration),
-            ),
+            Some(motion) => self
+                .left
+                .blend(&self.goes_to, motion.value(self.position_at(motion, now))),
             None => self.target().clone(),
         }
     }
@@ -436,7 +438,8 @@ impl<T: Blend> Fade<T> {
 
     /// Sets off towards `look` at `now`, by `motion`: nothing where it is on
     /// its way there already; back from where it stands where `look` is the
-    /// one it left; else from the look it shows now. At once where `motion`
+    /// one it left and `motion` shows the same there as the running one; else
+    /// from the look it shows now. At once where `motion`
     /// is `None`, also one on its way there: a user who asks for less
     /// motion during it.
     pub(crate) fn go(&mut self, look: T, motion: Option<Motion>, now: Instant) {
@@ -452,10 +455,12 @@ impl<T: Blend> Fade<T> {
         } else {
             &self.goes_to
         };
-        if self.is_running(now) && *other == look {
-            if let Some(running) = self.motion {
-                self.position = self.position_at(running, now);
-            }
+        let back = (self.motion)
+            .filter(|_| self.is_running(now) && *other == look)
+            .map(|running| (running, self.position_at(running, now)))
+            .filter(|(running, at)| motion.value(*at) == running.value(*at));
+        if let Some((_, at)) = back {
+            self.position = at;
             self.forward = !self.forward;
         } else {
             self.left = self.look(now);
@@ -498,7 +503,13 @@ fn progress_at(at: f32, on: bool, mark: Instant, motion: Motion, now: Instant) -
 /// reads the curve at the progress towards off.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Crossing {
+    /// How far towards on it was at `mark`; of its way, where it set off
+    /// `from` what it showed.
     at: f32,
+    /// What it showed as it turned round by a motion that shows something
+    /// else there: it goes on from that, the curve read at the progress of
+    /// its way. `None` where its curve has it.
+    from: Option<f32>,
     on: bool,
     mark: Instant,
     /// `None` where it stands at its end.
@@ -509,7 +520,8 @@ impl Crossing {
     /// Standing at off or on.
     pub(crate) fn settled(on: bool, now: Instant) -> Self {
         Self {
-            at: if on { 1.0 } else { 0.0 },
+            at: end(on),
+            from: None,
             on,
             mark: now,
             motion: None,
@@ -524,19 +536,36 @@ impl Crossing {
             *self = Self::settled(on, now);
             return;
         };
-        if self.on != on {
-            *self = Self {
-                at: self.position(now),
-                on,
-                mark: now,
-                motion: Some(motion),
-            };
+        if self.on == on {
+            return;
         }
+        let (at, from) = match self.running(now) {
+            None => (end(self.on), None),
+            Some(_) if self.from.is_none() && self.shows_as(motion, now) => {
+                (self.position(now), None)
+            }
+            Some(shown) => (0.0, Some(shown)),
+        };
+        *self = Self {
+            at,
+            from,
+            on,
+            mark: now,
+            motion: Some(motion),
+        };
+    }
+
+    /// Whether `motion` shows at the progress it has at `now` what its own
+    /// does.
+    fn shows_as(&self, motion: Motion, now: Instant) -> bool {
+        let at = self.position(now);
+        (self.motion).is_none_or(|own| own.value(at) == motion.value(at))
     }
 
     fn position(&self, now: Instant) -> f32 {
+        let towards = self.on || self.from.is_some();
         match self.motion {
-            Some(motion) => progress_at(self.at, self.on, self.mark, motion, now),
+            Some(motion) => progress_at(self.at, towards, self.mark, motion, now),
             None => self.at,
         }
     }
@@ -546,9 +575,17 @@ impl Crossing {
     pub(crate) fn running(&self, now: Instant) -> Option<f32> {
         let motion = self.motion?;
         let position = self.position(now);
-        let end = if self.on { 1.0 } else { 0.0 };
-        (position != end).then(|| motion.curve.at(position, motion.duration))
+        let value = motion.value(position);
+        match self.from {
+            None => (position != end(self.on)).then_some(value),
+            Some(from) => (position < 1.0).then(|| from.blend(&end(self.on), value)),
+        }
     }
+}
+
+/// Where a check's change ends: 1 on, 0 off.
+fn end(on: bool) -> f32 {
+    if on { 1.0 } else { 0.0 }
 }
 
 /// A part's stated fades (the shared specification's §2.5, R13), each with
@@ -1247,6 +1284,43 @@ mod tests {
         assert!(near(check.running(start + ms(250)), 0.5));
         check.go(true, None, start + ms(250));
         assert_eq!(check.running(start + ms(250)), None);
+    }
+
+    /// Turned back by a motion with another curve, a fade and a check go on
+    /// from what they show: a quarter in by a linear motion, back by a quad
+    /// one they show a quarter, half of it half the quad's time later, and
+    /// end with it. On the quad's curve at that place they would jump to an
+    /// eighth.
+    #[test]
+    fn a_turn_by_another_motion_goes_on_from_the_look_shown() {
+        let start = Instant::now();
+        let linear = Some(motion(100, Timing::Linear));
+        let quad = Some(motion(100, Timing::QuadInOut));
+        let mut fade = Fade::new(0.0_f32, start);
+        let mut check = Crossing::settled(false, start);
+        fade.go(1.0, linear, start);
+        check.go(true, linear, start);
+        fade.go(0.0, quad, start + ms(25));
+        check.go(false, quad, start + ms(25));
+        for (after, want) in [(0, 0.25), (50, 0.125)] {
+            let now = start + ms(25 + after);
+            assert!((fade.look(now) - want).abs() < 1e-4, "after {after}");
+            let shown = check.running(now);
+            assert!(
+                shown.is_some_and(|shown| (shown - want).abs() < 1e-4),
+                "{shown:?} after {after}"
+            );
+        }
+        assert_eq!(fade.look(start + ms(125)), 0.0);
+        assert_eq!(check.running(start + ms(125)), None);
+        // Back on its way by the linear one, from an eighth.
+        check.go(true, linear, start + ms(75));
+        let shown = check.running(start + ms(75));
+        assert!(
+            shown.is_some_and(|shown| (shown - 0.125).abs() < 1e-4),
+            "{shown:?}"
+        );
+        assert_eq!(check.running(start + ms(175)), None);
     }
 
     /// A curve that turns back keeps its time: a quad fade turned back at
