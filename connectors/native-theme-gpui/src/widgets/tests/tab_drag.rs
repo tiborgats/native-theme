@@ -93,7 +93,9 @@ fn drag_window<'a>(
                     if !moved.follows {
                         return;
                     }
-                    moved.order.borrow_mut().swap(from, to);
+                    let mut order = moved.order.borrow_mut();
+                    let tab = order.remove(from);
+                    order.insert(to, tab);
                     if moved.selected.get() == from {
                         moved.selected.set(to);
                     }

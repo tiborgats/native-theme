@@ -1178,11 +1178,14 @@ impl TabBar {
     /// gpui-component's bar stands in, its own `TabBar::on_reorder`, which
     /// moves a tab at the drop.
     ///
-    /// `handler` is called with the dragged tab's index and the index it
-    /// moves to, a neighbour's, each time the two swap places, as
-    /// `QTabBar::tabMoved` is: the application moves its tab there, and the
-    /// selected index with it, before the bar is drawn again; a bar whose
-    /// labels do not follow ends the drag, every tab in its slot.
+    /// `handler` is called with the dragged tab's index, `from`, and the
+    /// index it moves to, `to`: the application removes its tab at `from`
+    /// and inserts it at `to`, and keeps its selected index on the same tab,
+    /// before the bar is drawn again. Under `QTabBar` it is called each time
+    /// the dragged tab and a neighbour swap places, as `QTabBar::tabMoved`
+    /// is, `to` always that neighbour's index, and a bar whose labels do not
+    /// follow ends the drag, every tab in its slot; from gpui-component's
+    /// bar `to` may be any index, `from` itself among them.
     ///
     /// A left press on a tab makes it current at the press, through
     /// [`on_click`](Self::on_click) (kde-more.md K976, K1175). Once the
