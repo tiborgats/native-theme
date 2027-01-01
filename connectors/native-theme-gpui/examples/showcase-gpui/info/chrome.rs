@@ -2954,6 +2954,9 @@ pub fn preferences_settings(t: &Theme) -> WidgetInfo {
         )
 }
 
+/// What the Preferences sheet's "Right to left" switch sets.
+pub const LAYOUT_DIRECTION: &str = "gpui-base's LayoutDirection global, which gpui-component's and the connector's widgets and the showcase's own rows follow, and the direction of the ThemeContext the installed native theme is then resolved for again (Showcase::install). The showcase starts left to right whatever the desktop's language; the desktop's own settings are not changed";
+
 /// One of the Preferences sheet's switches, `checked` or not, `disabled`
 /// while no native theme is installed, its checked track handed the
 /// installed 0.8.0 theme `native`'s `switch.track(CHECKED).fill` through

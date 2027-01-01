@@ -16,7 +16,7 @@ use gpui::{
     AnyElement, AvailableSpace, Axis, Context, IntoElement, ParentElement, Pixels, Styled, Window,
     div, prelude::*, px, size,
 };
-use gpui_component::{ActiveTheme as _, h_flex, v_flex};
+use gpui_component::{ActiveTheme as _, v_flex};
 
 use native_theme::icons::IconRole;
 
@@ -26,7 +26,7 @@ use crate::demo::{
     SpinnerKind, TypeRole,
 };
 use crate::elements;
-use crate::support::{metric, value, with_gap, with_padding};
+use crate::support::{NativeStyled as _, h_row, metric, value, with_gap, with_padding};
 
 /// The width, in logical pixels, of the Basic page's text fields, drop-down,
 /// number input, slider and progress bar, and of a switch whose label and
@@ -395,14 +395,14 @@ impl Showcase {
         // A heading over its rows, `widget_gap` apart.
         let group = |(id, text): BasicGroup, rows: Vec<AnyElement>| {
             with_gap(v_flex(), widget_gap)
-                .items_start()
+                .items_start_dir(cx)
                 .child(demo::heading(ui, cx, id, text))
                 .children(rows)
         };
         // Controls side by side, `widget_gap` apart, wrapping onto the next
         // line where their column is too narrow for them, as the iced
         // (`Row::wrap`) and egui (`horizontal_wrapped`) pages wrap them.
-        let row = || with_gap(h_flex(), widget_gap).flex_wrap().items_center();
+        let row = || with_gap(h_row(cx), widget_gap).flex_wrap().items_center();
         let button = |(id, label, kind, state): BasicButton| {
             demo::button(
                 ui,
@@ -767,7 +767,7 @@ impl Showcase {
                 vec![
                     // As the toolbar's buttons are spaced: `toolbar.item_gap`,
                     // `layout.widget_gap` where the theme states none.
-                    with_gap(h_flex(), tool_gap.or(widget_gap))
+                    with_gap(h_row(cx), tool_gap.or(widget_gap))
                         .flex_wrap()
                         .items_center()
                         .children(ICON_BUTTONS.map(|(id, role, name, listed)| {
@@ -959,7 +959,7 @@ impl Showcase {
                     .relative()
                     .flex_1()
                     .min_w_0()
-                    .items_start()
+                    .items_start_dir(cx)
                     .child(elements::record(ui, listed))
                     .children(
                         members
@@ -970,7 +970,7 @@ impl Showcase {
             .collect::<Vec<_>>();
         // The page is the columns' row, inside the window margin.
         with_padding(div(), window_margin).flex_1().child(
-            with_gap(h_flex(), section_gap)
+            with_gap(h_row(cx), section_gap)
                 .relative()
                 .w_full()
                 .items_start()

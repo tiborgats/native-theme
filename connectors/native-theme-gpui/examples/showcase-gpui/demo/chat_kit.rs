@@ -5,6 +5,7 @@
 use std::rc::Rc;
 
 use gpui::{App, Div, Entity, Rems, SharedString, Stateful, Window, div, prelude::*, rems};
+use gpui_base::LogicalStyledExt as _;
 use gpui_component::{
     ActiveTheme, IconName,
     attachment::{AttachmentActions, AttachmentGroup, AttachmentStatus},
@@ -156,7 +157,7 @@ pub(crate) fn bubble_group(ui: &Entity<InfoRegistry>, cx: &App) -> Stateful<Div>
                             .alignment(MessageAlignment::End)
                             .child(
                                 div()
-                                    .flex()
+                                    .flex_row_dir(cx)
                                     .gap(REACTIONS_GAP)
                                     .debug_selector(|| BUBBLE_REACTIONS.into())
                                     .children(REACTIONS),

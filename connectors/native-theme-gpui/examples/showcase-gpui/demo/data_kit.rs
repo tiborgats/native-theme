@@ -24,7 +24,7 @@ use super::{
 };
 use crate::app::Showcase;
 use crate::info::{self, InfoExt, InfoRegistry, WidgetInfo};
-use crate::support::{cell_middle, data_table_stripes, refined, resolved};
+use crate::support::{NativeStyled as _, cell_middle, data_table_stripes, refined, resolved};
 
 /// The ids and debug selectors of the samples, and the prefixes of their
 /// cells' (`{prefix}-{row}-{column}`) and rows' (`{prefix}-{row}`), which the
@@ -481,7 +481,7 @@ pub(crate) fn pick_list(ui: &Entity<InfoRegistry>, cx: &App, kit: &DataKit) -> S
         &mut list_info,
     )
     .info(ui, PICK_LIST, list_info)
-    .self_start()
+    .self_start_dir(cx)
     .debug_selector(|| PICK_LIST.into())
 }
 
@@ -507,6 +507,6 @@ pub(crate) fn pick_tree(ui: &Entity<InfoRegistry>, cx: &App, kit: &DataKit) -> S
         &mut tree_info,
     )
     .info(ui, PICK_TREE, tree_info)
-    .self_start()
+    .self_start_dir(cx)
     .debug_selector(|| PICK_TREE.into())
 }

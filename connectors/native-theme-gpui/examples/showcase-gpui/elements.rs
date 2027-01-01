@@ -345,6 +345,32 @@ pub fn label_of(button_id: &str) -> Option<&'static str> {
         .map(|(_, element)| *element)
 }
 
+/// The Buttons whose tooltips the showcase builds are elements of the list,
+/// as (Button id, the bubble's element id, its text's).
+const BUBBLES: &[(&str, &str, &str)] = &[(
+    "basic-button-tooltip",
+    "basic.buttons.tooltip.bubble",
+    "basic.buttons.tooltip.bubble.text",
+)];
+
+/// The elements of the list the tooltip of the Button `button_id` is: its
+/// bubble and the bubble's text.
+pub fn bubble_of(button_id: &str) -> Option<[&'static str; 2]> {
+    BUBBLES
+        .iter()
+        .find(|(id, ..)| *id == button_id)
+        .map(|(_, bubble, text)| [*bubble, *text])
+}
+
+/// The bubble of the tooltip ([`bubble_of`]) of the Button that is `button`
+/// of the list, where it has one.
+pub fn bubble_under(button: &ShowcaseElement) -> Option<&'static ShowcaseElement> {
+    BUBBLES
+        .iter()
+        .find(|(id, ..)| listed_for(id) == Some(button.id.as_str()))
+        .and_then(|(_, bubble, _)| element(bubble))
+}
+
 /// What records the parts of the theme-drawn Button `button_id`, reporting
 /// itself as `info_id`, that are elements of the list: its label as its
 /// element ([`LABELS`]), and its frame as the element the Button is
@@ -433,6 +459,11 @@ pub fn named_ids() -> Vec<&'static str> {
     let mut ids: Vec<&'static str> = LISTED.iter().map(|(_, id)| *id).collect();
     ids.extend(LABELS.iter().map(|(_, id)| *id));
     ids.extend(ICONS.iter().map(|(_, id)| *id));
+    ids.extend(
+        BUBBLES
+            .iter()
+            .flat_map(|(_, bubble, text)| [*bubble, *text]),
+    );
     #[cfg(feature = "widgets")]
     ids.extend(
         PARTS
