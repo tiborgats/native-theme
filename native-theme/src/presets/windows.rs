@@ -2121,7 +2121,6 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         radio: radio(c, &hc, &colors, &typography, &layout),
         scrollbar: scrollbar(
             c,
-            &hc,
             system
                 .and_then(|s| s.scrollbar_width_px)
                 .unwrap_or(SCROLLBAR_GROOVE_WIDTH),
@@ -4161,17 +4160,12 @@ fn across_in(
 /// 2 px indicator while the pointer is not on the bar and 6 px wide with it
 /// there (`HOVER_WITHIN`; E32); a transparent groove, filled while the pointer
 /// is on the bar (E3, R8). Each of an exact thickness across the bar. Under
-/// high contrast the handle is the button text, hovered and pressed the
-/// highlight, disabled the grey text, and the filled groove the window's
-/// colour (`ScrollBarThumbFillPointerOver`, `…Pressed`,
-/// `ScrollBarTrackFillPointerOver`, ScrollBar_themeresources.xaml at
-/// microsoft-ui-xaml 2.7.2; windows.md, *High contrast*).
-fn scrollbar(
-    c: &SchemeColors,
-    hc: &HighContrast,
-    groove_width: f32,
-    min_thumb_length: f32,
-) -> ScrollbarWidget {
+/// high contrast the handle is the button text, hovered and pressed too, as
+/// the thumb's templates have no state for either, disabled the grey text, and
+/// the filled groove the window's colour (`ScrollBarTrackFillPointerOver`,
+/// ScrollBar_themeresources.xaml at microsoft-ui-xaml 2.7.2; windows.md, *High
+/// contrast*).
+fn scrollbar(c: &SchemeColors, groove_width: f32, min_thumb_length: f32) -> ScrollbarWidget {
     let track = across(
         RuleBuilder::new(PartStyle::default()).base([fill(SUBTLE_FILL_TRANSPARENT)]),
         groove_width,
@@ -4187,13 +4181,6 @@ fn scrollbar(
         SCROLLBAR_INDICATOR_WIDTH,
     );
     let thumb = across_in(thumb, WidgetState::HOVER_WITHIN, SCROLLBAR_THUMB_WIDTH)
-        .rules(
-            hc.highlight.into_iter().flat_map(|_| {
-                [WidgetState::HOVER, WidgetState::PRESSED]
-                    .map(|state| RuleSelector::on(state).except(WidgetState::DISABLED))
-            }),
-            hc.highlight.map(fill),
-        )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
             [fill(c.strong_fill_disabled)],
@@ -4832,21 +4819,17 @@ fn menu(
     let icon = RuleBuilder::new(IconStyle::default())
         .base([IconProp::Size(MENU_ICON_SIZE)])
         .build();
-    // MenuFlyoutSubItemChevron, pressed TextFillColorTertiary (windows.md W-3).
+    // MenuFlyoutSubItemChevron, drawn hovered and pressed as at rest (windows-rows.md W-76).
     let submenu_arrow = RuleBuilder::new(IconStyle::default())
         .base([
             IconProp::Size(MENU_ARROW_SIZE),
             IconProp::Color(hc.button_text.unwrap_or(c.window_foreground_muted)),
         ])
         .rules(
-            hc.highlight_text.map(|_| on(WidgetState::HOVER)),
+            hc.highlight_text
+                .into_iter()
+                .flat_map(|_| [on(WidgetState::HOVER), on(WidgetState::PRESSED)]),
             hc.highlight_text.map(IconProp::Color),
-        )
-        .rule(
-            on(WidgetState::PRESSED),
-            [IconProp::Color(
-                hc.highlight_text.unwrap_or(c.text_tertiary),
-            )],
         )
         .rule(
             on(WidgetState::OPEN),

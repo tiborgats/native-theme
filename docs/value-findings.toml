@@ -37829,8 +37829,8 @@ row = "Windows E14"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
-at = "sidebar.width"
-value = { fixed = 320.0 }
+at = "sidebar.width.fixed"
+value = 320.0
 source = "W-23: OpenPaneLength 320"
 
 [[entry]]
@@ -37838,8 +37838,8 @@ row = "Windows E14"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
-at = "sidebar.width"
-value = { fixed = 320.0 }
+at = "sidebar.width.fixed"
+value = 320.0
 source = "W-23: OpenPaneLength 320"
 
 [[entry]]
@@ -37951,3 +37951,91 @@ scheme = "dark"
 at = "splitter.grip(NONE).corners"
 value = 2.0
 source = "E84: corners 2"
+
+# under contrast themes: the tooltip casts no shadow, a submenu arrow and the scroll thumb keep their colours
+
+[[entry]]
+row = "Windows E9"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tooltip.panel.shadows"
+value = "none"
+source = "E9, W-57: no popup has a shadow"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows E9"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tooltip.panel.shadows"
+value = "none"
+source = "E9, W-57: no popup has a shadow"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.submenu_arrow(PRESSED).color"
+value = "#0000009e"
+source = "W-76: held pressed as at rest"
+test = "src/presets/windows/tests.rs::a_pressed_submenu_arrow_keeps_its_colour"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.submenu_arrow(PRESSED).color"
+value = "#ffffffc5"
+source = "W-76: held pressed as at rest"
+test = "src/presets/windows/tests.rs::a_pressed_submenu_arrow_keeps_its_colour"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(HOVER).fill"
+value = "#202020"
+source = "D13, D33: the system colour button text; the thumb has no state for either"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(HOVER).fill"
+value = "#ffffff"
+source = "D13, D33: the system colour button text; the thumb has no state for either"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(PRESSED).fill"
+value = "#202020"
+source = "D13, D33: the system colour button text; the thumb has no state for either"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(PRESSED).fill"
+value = "#ffffff"
+source = "D13, D33: the system colour button text; the thumb has no state for either"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
