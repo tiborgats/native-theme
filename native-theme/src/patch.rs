@@ -1554,6 +1554,7 @@ widget_patch! {
             item_centring: WholePixelCentring => none,
             layout: ToolbarLayout => none,
             menu_arrow_room: f32 => size,
+            image_button_width: f32 => size,
             text_button_as_push_button: bool => none,
         }
     }
