@@ -1251,12 +1251,12 @@ pub fn drawn_dialog(
         )
         .config(
             "buttons in a column",
-            match r.dialog.button_row_most {
-                Some(most) => format!(
-                    "more than {most} (dialog.button_row_most), {}px apart, each the row's width, OK on top and Cancel lowest",
+            match r.dialog.button_row_max {
+                Some(max) => format!(
+                    "more than {max} (dialog.button_row_max),{}px apart, each the row's width, OK on top and Cancel lowest",
                     px_text(r.dialog.button_stack_gap.unwrap_or(r.dialog.button_gap))
                 ),
-                None => "never by their number: the theme states no dialog.button_row_most".to_string(),
+                None => "never by their number: the theme states no dialog.button_row_max".to_string(),
             },
         )
         .config(
