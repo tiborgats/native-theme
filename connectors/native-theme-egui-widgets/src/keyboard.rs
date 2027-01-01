@@ -94,7 +94,7 @@ impl egui::Plugin for Keyboard {
 
 /// Whether `event` is left in the input while a popup that reads `keys` has the keyboard: a
 /// release and a modifier pressed alone are.
-fn goes_on(event: &Event, keys: &[Key]) -> bool {
+pub(crate) fn goes_on(event: &Event, keys: &[Key]) -> bool {
     match event {
         Event::Key {
             key,
@@ -116,6 +116,12 @@ fn is_shortcut(key: Key, modifiers: Modifiers) -> bool {
     let mut name = key.name().chars();
     let letter = name.next().is_some_and(|c| c.is_ascii_alphabetic()) && name.next().is_none();
     letter && (modifiers.ctrl || modifiers.command || modifiers.mac_cmd)
+}
+
+/// Whether `key` is a function key, F1 to F35.
+pub(crate) fn is_function(key: Key) -> bool {
+    let number = key.name().strip_prefix('F').unwrap_or_default();
+    number.starts_with(|c: char| c.is_ascii_digit())
 }
 
 /// egui's keys of the modifiers, and the locks, which egui-winit sends as presses too.
@@ -208,6 +214,19 @@ mod tests {
             (Event::PointerGone, true),
         ] {
             assert_eq!(goes_on(&event, &[Key::ArrowDown]), goes, "{event:?}");
+        }
+    }
+
+    /// F4 and F12 are function keys, the letter F and the Home key are none.
+    #[test]
+    fn a_function_key_is_told_by_its_name() {
+        for (key, is) in [
+            (Key::F4, true),
+            (Key::F12, true),
+            (Key::F, false),
+            (Key::Home, false),
+        ] {
+            assert_eq!(is_function(key), is, "{key:?}");
         }
     }
 }

@@ -10,13 +10,15 @@ use native_theme_egui::{padding_of, register_popup, stroke_color_over, stroke_wi
 
 use crate::marks::{self, Arrow};
 use crate::parts::Parts;
-use crate::{button, fade, keys, layers, look as pass, motion, reads, scope, text};
+use crate::{button, fade, keys, layers, look as pass, motion, popups, reads, scope, text};
 
 mod bars;
 mod color;
 mod edit;
+mod gtk;
 mod items;
 mod pop_up;
+mod win_ui;
 
 pub use color::{color_row, color_text_row};
 pub use edit::Edited;
@@ -71,7 +73,14 @@ const ACTIVE: WidgetState = WidgetState::PRESSED
 ///
 /// Under `NsPopUpButton` the press opens the list, and of the closed drop-down's keys Down, with
 /// Option too, and Space do (MENUS-5.1, F2I-5.1); the list has one current row too. Under
-/// `GtkDropDown` Down and Up do nothing on the closed one (GN-28, GN-83.6); all else is egui's.
+/// `GtkDropDown` Space and Enter open the closed one and Up and Down move the focus, as egui's do
+/// (GN-86.1). Under `WinUiComboBox` Enter, Space, F4, Alt+Down and Alt+Up open it (windows.md
+/// E56), and the last three close the open list, as Tab does, which goes on (E103).
+///
+/// Under these three the open list has the keyboard alone: a key its model does not read does
+/// nothing, only Ctrl or Cmd with a letter goes on to the application, and Escape closes the list
+/// and nothing round it (GN-86.4). The rows [`ComboBox::show_ui`] does not know are the
+/// application's: there the arrows, Enter and Space are egui's.
 ///
 /// `.enabled(false)` (or a disabled calling `Ui`) enters the role's `Disabled`
 /// scope and fades the control by `combo_box.disabled_opacity`.
@@ -201,7 +210,13 @@ impl ComboBox {
         ui: &mut egui::Ui,
         contents: impl FnOnce(&mut egui::Ui) -> R,
     ) -> egui::InnerResponse<Option<R>> {
-        self.drop_down(ui, |_, _| None, contents)
+        let keys = |ui: &egui::Ui, id: egui::Id| {
+            if PopUp::in_ctx(ui.ctx()) == Some(PopUp::WinUi) {
+                win_ui::closes(ui.ctx(), id);
+            }
+            None
+        };
+        self.drop_down(ui, keys, contents)
     }
 
     /// [`Self::show_ui`], an enabled drop-down of an atlas reading its `keys` first: they are
@@ -209,7 +224,7 @@ impl ComboBox {
     fn drop_down<R>(
         self,
         ui: &mut egui::Ui,
-        keys: impl FnOnce(&egui::Context, egui::Id) -> Option<Shown>,
+        keys: impl FnOnce(&egui::Ui, egui::Id) -> Option<Shown>,
         contents: impl FnOnce(&mut egui::Ui) -> R,
     ) -> egui::InnerResponse<Option<R>> {
         let ComboBox {
@@ -292,7 +307,7 @@ impl ComboBox {
                 // of one of its own (`IdSalt::new`, `egui-0.38.0/src/id_salt.rs`), which
                 // `show_ui_dyn` makes persistent (`egui-0.38.0/src/containers/combo_box.rs:262`).
                 let button_id = ui.make_persistent_id(egui::IdSalt::new(id_salt));
-                let keyed = ui.is_enabled().then(|| keys(ui.ctx(), button_id));
+                let keyed = ui.is_enabled().then(|| keys(ui, button_id));
                 let shown = keyed.flatten().unwrap_or(Shown {
                     text: selected_text,
                     color: selected_color,
@@ -538,9 +553,10 @@ impl ComboBox {
                 if closed_focus && items::opening(&ctx) {
                     egui::Popup::open_id(&ctx, popup_id(button_id));
                 }
-                if let Some(model) = resolved.and_then(PopUp::of).filter(|_| ui.is_enabled()) {
+                let model = resolved.and_then(PopUp::of);
+                if let Some(model) = model.filter(|_| ui.is_enabled()) {
                     let popup = popup_id(button_id);
-                    let focused = ctx.memory(|m| m.has_focus(button_id));
+                    let focused = ctx.memory(|m| m.has_focus(button_id)) && !popups::open_over(ui);
                     if !open && focused && model.opens(&ctx) {
                         egui::Popup::open_id(&ctx, popup);
                     }
@@ -548,8 +564,12 @@ impl ComboBox {
                 }
                 let on_a_row = open && items::row_has_focus(&ctx, popup_id(button_id));
                 let mut list_bars = None;
+                let knows = !rows.is_empty();
                 let contents = |ui: &mut egui::Ui| {
                     register_popup(ui, Role::ComboBoxList);
+                    if let Some(model) = model {
+                        model.own_keyboard(ui, button_id, knows);
+                    }
                     list_bars = Some(bars::ListBars::begin(ui));
                     let Some(list) = qt_sized else {
                         return contents(ui);
@@ -651,6 +671,9 @@ impl ComboBox {
                     let asked = color::asked(&ctx, popup_id(button_id));
                     if on_a_row && !asked && items::enter_passes(&ctx) {
                         keys::let_enter_pass(&ctx);
+                    }
+                    if let Some(model) = model.filter(|_| open) {
+                        model.closed(&ctx, button_id);
                     }
                     // a list opened again starts at the chosen row ([`row`])
                     ui.ctx()

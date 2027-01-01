@@ -678,6 +678,12 @@ struct Wheel {
     taken: bool,
 }
 
+/// The whole notches the wheel was turned over the widget `id`, no number field, up above zero, as
+/// [`wheel_asked`] counts them.
+pub(crate) fn notches(ui: &egui::Ui, id: egui::Id) -> Option<f64> {
+    wheel_asked(ui, id, Steps::Stock)
+}
+
 /// The steps the wheel asks of the enabled field `id` in this pass, one a whole notch, the parts
 /// of one added up, a notch [`Steps::one`]; `None` where it was not turned over the field. The page round the field does not scroll by it. It is asked only while the
 /// field is enabled: a pass in which the field is disabled, as one without the field, drops the

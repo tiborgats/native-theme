@@ -9,6 +9,7 @@ use crate::combo_box::Item;
 use crate::reads;
 
 mod models;
+mod open_lists;
 
 const FRUITS: [&str; 5] = ["Apple", "Banana", "Blueberry", "Cherry", "Banana split"];
 

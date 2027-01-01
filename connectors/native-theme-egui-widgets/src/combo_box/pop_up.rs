@@ -1,20 +1,36 @@
-//! The drop-down under the models of GTK and AppKit (`combo_box.interaction` `GtkDropDown`, GN-28
-//! and GN-83.6, and `NsPopUpButton`, F2I-5): what its keys and its press do where they are not
-//! egui's `ComboBox`'s. Space opens the closed drop-down under both, and GTK's Enter and its
-//! click too, as egui's do.
+//! The drop-down under the models of GTK, AppKit and WinUI (`combo_box.interaction` `GtkDropDown`,
+//! [`gtk`], `NsPopUpButton`, F2I-5, and `WinUiComboBox`, [`win_ui`]): what its keys and
+//! its press do where they are not egui's `ComboBox`'s. Space opens the closed drop-down under
+//! each, and GTK's and WinUI's Enter and their click too, as egui's do. The open list has the
+//! keyboard alone ([`keyboard`]).
 
 use native_theme_egui::ThemeAtlas;
-use native_theme_egui::egui::{self, Key};
+use native_theme_egui::egui::{self, Event, Key};
 use native_theme_egui::native_theme::{ComboBoxInteraction, ResolvedTheme};
 
-use super::items::row_has_focus;
+use super::{gtk, win_ui};
+use crate::keyboard;
 
 /// Whose drop-down it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum PopUp {
     Gtk,
     AppKit,
+    WinUi,
 }
+
+/// The keys left to egui's input while an open list moves the focus among its rows itself, which
+/// tells their press from a repeat ([`key_events`]).
+const ROW_KEYS: [Key; 2] = [Key::Enter, Key::Space];
+
+/// The keys left to an open list whose rows egui moves the focus among, and to AppKit's.
+const LIST_KEYS: [Key; 5] = [
+    Key::ArrowDown,
+    Key::ArrowUp,
+    Key::Enter,
+    Key::Space,
+    Key::Escape,
+];
 
 impl PopUp {
     /// The model `r` states; `None` under Qt's and where it states none.
@@ -22,6 +38,7 @@ impl PopUp {
         match r.combo_box.interaction? {
             ComboBoxInteraction::GtkDropDown => Some(Self::Gtk),
             ComboBoxInteraction::NsPopUpButton => Some(Self::AppKit),
+            ComboBoxInteraction::WinUiComboBox => Some(Self::WinUi),
             _ => None,
         }
     }
@@ -32,17 +49,23 @@ impl PopUp {
     }
 
     /// Whether a key of this pass opens the focused, closed drop-down: AppKit's Down, with
-    /// Option too (F2I-5.1). GTK's Down, with Alt too, and Up do nothing (GN-28, GN-83.6). Those
-    /// keys are used, and egui's move of its focus by them is called off.
+    /// Option too (F2I-5.1), and WinUI's ([`win_ui::opens`]), used, egui's move of its focus by
+    /// them called off. GTK's opens by Space and Return alone, and its Up and Down move the focus,
+    /// as egui's do (GN-86.1).
     pub(super) fn opens(self, ctx: &egui::Context) -> bool {
-        let down = taken(ctx, |key, held| {
-            key == Key::ArrowDown && !held.ctrl && !held.command && !held.shift
-        });
-        let up = self == Self::Gtk && taken(ctx, |key, held| key == Key::ArrowUp && !held.any());
-        if down || up {
-            ctx.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
+        match self {
+            Self::Gtk => false,
+            Self::WinUi => win_ui::opens(ctx, false),
+            Self::AppKit => {
+                let down = taken(ctx, |key, held| {
+                    key == Key::ArrowDown && !held.ctrl && !held.command && !held.shift
+                });
+                if down {
+                    ctx.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
+                }
+                down
+            }
         }
-        down && self == Self::AppKit
     }
 
     /// Opens the list `popup` of the drop-down whose button egui laid as `last` at the left
@@ -52,10 +75,46 @@ impl PopUp {
             crate::popups::open_at_press(ctx, popup, last);
         }
     }
+
+    /// The list `list` of the drop-down `id` is drawn in this pass and has the keyboard in the
+    /// next. The focus is in the list, or on the drop-down that keeps it for the rows, whoever
+    /// had it as a click opened the list. `knows` where the drop-down knows its rows and moves
+    /// the focus of GTK's and WinUI's list among them itself.
+    pub(super) fn own_keyboard(self, list: &egui::Ui, id: egui::Id, knows: bool) {
+        let (ctx, layer) = (list.ctx(), list.layer_id());
+        let inside = |held: egui::Id| ctx.read_response(held).is_some_and(|r| r.layer_id == layer);
+        let held = ctx.memory(|m| m.focused());
+        if !held.is_some_and(|held| held == id || inside(held)) {
+            ctx.memory_mut(|m| m.request_focus(id));
+        }
+        let keys: &'static [Key] = if self != Self::AppKit && knows {
+            &ROW_KEYS
+        } else {
+            &LIST_KEYS
+        };
+        keyboard::own(ctx, layer, Some(id), keys);
+    }
+
+    /// What the drop-down `id` does as its open list closed in this pass: the focus the list had
+    /// comes back to it, and the Escape that closed it is used, so that it closes nothing round
+    /// it.
+    pub(super) fn closed(self, ctx: &egui::Context, id: egui::Id) {
+        let popup = super::popup_id(id);
+        win_ui::forget(ctx, popup);
+        gtk::forget(ctx, popup);
+        let inside = |held: egui::Id| {
+            ctx.read_response(held)
+                .is_some_and(|r| r.layer_id.id == popup)
+        };
+        if ctx.memory(|m| m.focused()).is_none_or(inside) {
+            ctx.memory_mut(|m| m.request_focus(id));
+        }
+        let _ = taken(ctx, |key, held| key == Key::Escape && held.is_none());
+    }
 }
 
 /// Takes this pass's presses of the keys `take` answers `true` for; whether there was one.
-fn taken(ctx: &egui::Context, take: impl Fn(Key, egui::Modifiers) -> bool) -> bool {
+pub(super) fn taken(ctx: &egui::Context, take: impl Fn(Key, egui::Modifiers) -> bool) -> bool {
     ctx.input_mut(|i| {
         let before = i.events.len();
         i.events.retain(|event| {
@@ -75,31 +134,42 @@ pub(super) fn field_opens(ctx: &egui::Context) -> bool {
     taken(ctx, |key, held| key == Key::ArrowDown && !held.any())
 }
 
-/// Where the row of the open list `popup` last under the pointer is kept.
-fn under_key(popup: egui::Id) -> egui::Id {
-    popup.with("native_theme_egui_widgets::combo_box::under the pointer")
+/// The keys pressed and the text typed in this pass for an open list that moves the focus among
+/// its rows itself, none of it left to egui: a popup's that has the keyboard, and those a pass
+/// before it had it left in the input. A modifier alone and a shortcut go on.
+pub(super) fn key_events(ctx: &egui::Context) -> Vec<Event> {
+    let mut events = keyboard::dropped(ctx);
+    ctx.input_mut(|i| {
+        i.events.retain(|event| {
+            let goes_on = keyboard::goes_on(event, &[]);
+            if !goes_on {
+                events.push(event.clone());
+            }
+            goes_on
+        });
+    });
+    events
 }
 
-/// Keeps `row`, which answered `response`, as the one last under the pointer where it is under it.
-pub(super) fn under_pointer(row: usize, response: &egui::Response) {
-    if response.hovered() {
-        let key = under_key(response.layer_id.id);
-        response.ctx.data_mut(|d| d.insert_temp(key, row));
+/// How many of the `rows` of an open list are whole in view, a row on the view's edge within
+/// half a point.
+pub(super) fn whole_rows(ui: &egui::Ui, rows: &[egui::Response]) -> usize {
+    let view = ui.clip_rect().y_range();
+    let whole = |row: &&egui::Response| {
+        row.rect.top() >= view.min - 0.5 && row.rect.bottom() <= view.max + 0.5
+    };
+    rows.iter().filter(whole).count()
+}
+
+/// Gives the focus to the row `at` of the `rows` of an open list, and scrolls it into view where
+/// it is not the one `shown` last.
+pub(super) fn show_row(rows: &[egui::Response], at: Option<usize>, shown: Option<usize>) {
+    if let Some(row) = at.and_then(|at| rows.get(at)) {
+        if !row.has_focus() {
+            row.request_focus();
+        }
+        if at != shown {
+            row.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
+        }
     }
-}
-
-/// The row of `len` Enter chooses in this pass in the open list `popup` under GTK's model: the
-/// one last under the pointer, though the pointer has left the list (GN-28), the key used.
-/// `None` where the pointer was on none, and where an arrow gave a row egui's focus, whose Enter
-/// is egui's.
-pub(super) fn entered(ctx: &egui::Context, popup: egui::Id, len: usize) -> Option<usize> {
-    let row = ctx
-        .data(|d| d.get_temp::<usize>(under_key(popup)))
-        .filter(|row| *row < len && !row_has_focus(ctx, popup))?;
-    taken(ctx, |key, held| key == Key::Enter && !held.any()).then_some(row)
-}
-
-/// Forgets the row last under the pointer in the list `popup`, which is closed.
-pub(super) fn forget(ctx: &egui::Context, popup: egui::Id) {
-    ctx.data_mut(|d| d.remove::<usize>(under_key(popup)));
 }

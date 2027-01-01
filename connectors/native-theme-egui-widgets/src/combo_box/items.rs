@@ -6,8 +6,10 @@ use std::cell::Cell;
 use native_theme_egui::ThemeAtlas;
 use native_theme_egui::egui;
 
-use super::pop_up::{self, PopUp};
+use super::pop_up::PopUp;
 use super::{ComboBox, Current, Shown, color, current_key, lights_one_row_in, list_row, popup_id};
+use super::{gtk, win_ui};
+use crate::keyboard;
 
 /// A row of a drop-down that knows its rows ([`ComboBox::show_index`],
 /// [`ComboBox::show_editable`]).
@@ -43,7 +45,7 @@ impl Item {
     }
 
     /// The row's [`Self::id`], else its text and colour.
-    fn key(&self) -> egui::Id {
+    pub(super) fn key(&self) -> egui::Id {
         self.id.unwrap_or_else(|| {
             let color = self.color.map(|color| color.to_array());
             egui::Id::unique((&self.text, color))
@@ -106,8 +108,19 @@ impl ComboBox {
     ///
     /// Under `NsPopUpButton` the open list's keys are a menu's (F2I-11): Down and Up move the
     /// highlight and stay at an end, a letter moves it to the first row that starts with it, Enter
-    /// and Space choose its row, Escape closes the list. Under `GtkDropDown` Enter chooses the row
-    /// last under the pointer (GN-28). The closed drop-down's keys are [`ComboBox`]'s.
+    /// and Space choose its row, Escape closes the list. The closed drop-down's keys are
+    /// [`ComboBox`]'s.
+    ///
+    /// Under `GtkDropDown` the open list has a mark, drawn as the chosen row, which the arrows,
+    /// Home, End, the page keys, Space and the pointer move; the focus starts on the first row, and
+    /// an arrow marks its row before it moves. Enter alone chooses the marked row, Tab walks the
+    /// focus round the rows, a letter does nothing and Escape closes the list (GN-28, GN-86.2).
+    ///
+    /// Under `WinUiComboBox` Down, Up, Home, End, a letter and the wheel over the focused, closed
+    /// drop-down choose a row at once, Page Up and Page Down do not (windows.md E56, E57, E61).
+    /// The open list's keys move the focus alone and Enter and Space choose its row; F4, Alt+Up,
+    /// Alt+Down and Tab close and choose none; a letter chooses at once and leaves the list open,
+    /// and Escape brings back the row it opened with (E59, E103, E105).
     ///
     /// Where a row has a colour ([`Item::color`]) it is a drop-down of colours
     /// ([`Self::selected_color`]): each row is a [`color_row`](super::color_row) or a
@@ -131,19 +144,30 @@ impl ComboBox {
         let was_open = Cell::new(false);
         let keyed = lights_one_row_in(ui.ctx());
         let model = PopUp::in_ctx(ui.ctx());
-        let keys = |ctx: &egui::Context, id: egui::Id| {
+        let keys = |ui: &egui::Ui, id: egui::Id| {
+            let ctx = ui.ctx();
             let popup = popup_id(id);
             was_open.set(egui::Popup::is_id_open(ctx, popup));
             let picked = if model == Some(PopUp::Gtk) {
+                let done = if was_open.get() {
+                    gtk::open(ctx, popup, &items, chosen.get())
+                } else {
+                    Done::default()
+                };
+                if done.closed {
+                    egui::Popup::close_id(ctx, popup);
+                    PopUp::Gtk.closed(ctx, id);
+                }
+                done.chosen
+            } else if model == Some(PopUp::WinUi) {
                 if was_open.get() {
-                    let row = pop_up::entered(ctx, popup, items.len());
-                    if row.is_some() {
+                    let done = win_ui::open(ctx, (id, popup), &items, chosen.get());
+                    if done.closed {
                         egui::Popup::close_id(ctx, popup);
                     }
-                    row
+                    done.chosen
                 } else {
-                    pop_up::forget(ctx, popup);
-                    None
+                    win_ui::closed(ui, id, &items, Some(chosen.get()))
                 }
             } else if !keyed {
                 None
@@ -181,7 +205,7 @@ impl ComboBox {
         }
         let mut response = combo
             .drop_down(ui, keys, |ui| {
-                if let Some(row) = rows(ui, &items, Some(chosen.get()), keyed) {
+                if let Some(row) = rows(ui, &items, Some(chosen.get()), (keyed, false)) {
                     chosen.set(row);
                 }
             })
@@ -221,7 +245,7 @@ fn close_unseen(ctx: &egui::Context, popup: egui::Id) {
 
 /// Where a key goes among the rows.
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Move {
+pub(super) enum Move {
     Next,
     Previous,
     First,
@@ -232,7 +256,7 @@ enum Move {
 
 impl Move {
     /// The row it goes to from the row `at`; `None` where no enabled row lies there.
-    fn to(&self, items: &[Item], at: Option<usize>) -> Option<usize> {
+    pub(super) fn to(&self, items: &[Item], at: Option<usize>) -> Option<usize> {
         let enabled = |(row, item): (usize, &Item)| item.enabled.then_some(row);
         let mut rows = items.iter().enumerate().filter_map(enabled);
         let after = |row: &usize| at.is_none_or(|at| *row > at);
@@ -254,6 +278,19 @@ impl Move {
             }
         }
     }
+}
+
+/// Where the row `row` of the rows `before` is among the rows `keys` ([`Item::key`]): the place
+/// stays with its item while that is among them, wherever it now stands, as QMenu's current row
+/// stays with its action; among rows alike, the n-th of them stays the n-th.
+pub(super) fn place_of(before: &[egui::Id], keys: &[egui::Id], row: usize) -> Option<usize> {
+    let item = before.get(row)?;
+    let nth = before.iter().take(row).filter(|key| *key == item).count();
+    keys.iter()
+        .enumerate()
+        .filter(|(_, key)| *key == item)
+        .nth(nth)
+        .map(|(at, _)| at)
 }
 
 /// What the keys of a pass did to an open list.
@@ -393,23 +430,9 @@ pub(super) fn open_keys(
         } else if current.items.is_empty() {
             current.row.filter(|row| *row < items.len())
         } else {
-            // other rows: the place stays with its item while that is among them, wherever it
-            // now stands, as QMenu's current row stays with its action; among rows alike, the
-            // n-th of them stays the n-th
-            current.row.and_then(|row| {
-                let item = current.items.get(row)?;
-                let nth = current
-                    .items
-                    .iter()
-                    .take(row)
-                    .filter(|key| *key == item)
-                    .count();
-                keys.iter()
-                    .enumerate()
-                    .filter(|(_, key)| *key == item)
-                    .nth(nth)
-                    .map(|(at, _)| at)
-            })
+            current
+                .row
+                .and_then(|row| place_of(&current.items, &keys, row))
         };
         if place != current.row {
             current.row = place;
@@ -421,7 +444,7 @@ pub(super) fn open_keys(
     }
     let mut row = current.row.or(selected);
     let passes = qt && enter_passes(ctx);
-    taken(ctx, |event| {
+    let mut answer = |event: &egui::Event| {
         if done.closed {
             // the list is closed: what follows is not its
             return false;
@@ -468,7 +491,7 @@ pub(super) fn open_keys(
                     egui::Key::Enter => return true,
                     egui::Key::Space if field => return false,
                     egui::Key::Space | egui::Key::Tab => return true,
-                    _ => return false,
+                    _ => return field && keyboard::is_function(*key),
                 }
             }
             egui::Event::Text(_) if field => return false,
@@ -487,7 +510,14 @@ pub(super) fn open_keys(
             moved = true;
         }
         true
-    });
+    };
+    // AppKit's list has the keyboard, which keeps what is typed for it
+    for event in keyboard::dropped(ctx) {
+        if matches!(event, egui::Event::Text(_)) {
+            answer(&event);
+        }
+    }
+    taken(ctx, answer);
     if moved {
         let pointer = ctx.input(|i| i.pointer.latest_pos());
         current.go(row, pointer, ctx.cumulative_pass_nr());
@@ -563,18 +593,24 @@ fn of_colors(items: &[Item]) -> bool {
 }
 
 /// The rows of an open list, and the one clicked in this pass; `keyed` where the list's keys
-/// move its current row.
+/// move its current row, `field` where the drop-down is editable.
 pub(super) fn rows(
     ui: &mut egui::Ui,
     items: &[Item],
     chosen: Option<usize>,
-    keyed: bool,
+    (keyed, field): (bool, bool),
 ) -> Option<usize> {
     let colors = of_colors(items);
-    let gtk = PopUp::in_ctx(ui.ctx()) == Some(PopUp::Gtk);
+    let model = PopUp::in_ctx(ui.ctx());
+    let marked = if model == Some(PopUp::Gtk) && !field {
+        gtk::mark(ui.ctx(), ui.layer_id().id, items, chosen)
+    } else {
+        chosen
+    };
     let mut clicked = None;
+    let mut laid = Vec::new();
     for (row, item) in items.iter().enumerate() {
-        let is_chosen = chosen == Some(row);
+        let is_chosen = marked == Some(row);
         let text = item.text.as_str();
         let response = ui
             .add_enabled_ui(item.enabled, |ui| {
@@ -585,12 +621,17 @@ pub(super) fn rows(
                 }
             })
             .inner;
-        if gtk {
-            pop_up::under_pointer(row, &response);
-        }
         if response.clicked() {
             clicked = Some(row);
         }
+        laid.push(response);
+    }
+    match model {
+        Some(PopUp::WinUi) if clicked.is_none() => {
+            win_ui::laid(ui, items, chosen, (&laid, !field));
+        }
+        Some(PopUp::Gtk) if clicked.is_none() && !field => gtk::laid(ui, items, chosen, &laid),
+        _ => {}
     }
     clicked
 }

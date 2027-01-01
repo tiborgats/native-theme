@@ -580,7 +580,7 @@ egui_extras' own `TableBuilder::striped`.
   on its arrow. An application opts in under any preset by stating the datum in
   a theme file or a patch (`[widgets.list] interaction = "qt_item_view"`).
 - A list and a table under GTK's and AppKit's models (`list.interaction`
-  `gtk_list_box`, GN-29, and `ns_table_view`, F2I-3; no preset states them yet)
+  `gtk_list_box`, GN-29, and `ns_table_view`, F2I-3)
   have one current row. GTK's: Down, Up, Home, End, Page Down and Page Up (the
   whole rows in view less one) select the row they go to, Ctrl moves the focus
   alone, Space selects the focused row, Left and Right do nothing, the left
@@ -623,13 +623,34 @@ egui_extras' own `TableBuilder::striped`.
   press opens the list (MENUS-5.1), and Space, Down and Option+Down do on the
   closed one, an editable one's list Down alone (F2I-5); the open list has one
   current row, the chosen one as it opens, and a menu's keys (F2I-11): Down stops
-  at the last row and a letter goes to the first that begins with it. Under
-  `gtk_drop_down` Down, Up, Alt+Down and F4 do nothing on the closed one, which
-  Space, Enter and the button's release open, and Enter in the open list chooses
-  the row last under the pointer (GN-28, GN-83.6). Not measured, and chosen here,
-  for the open list under `ns_pop_up_button`: Up goes back and stops at the first
-  row, Enter and Space choose the row, and in an editable one what is typed is
-  the field's.
+  at the last row and a letter goes to the first that begins with it. Not
+  measured, and chosen here: Up goes back and stops at the first row, Enter and
+  Space choose the row, and in an editable one what is typed is the field's.
+- Under `gtk_drop_down` (GN-28, GN-86) Space, Enter and the button's release open
+  the closed drop-down, and Up and Down move the focus to the widget beside it. In
+  the open list of `show_index` the focus starts on the first row, whichever is
+  chosen, and the keys move a mark, drawn as the chosen row: an arrow marks the
+  focused row before it moves, Up and Down then go on without wrap, Home, End, Page
+  Up, Page Down and Space mark too, and so does the row the pointer comes to. Enter
+  alone chooses the marked row; Tab walks the focus round the rows; a letter does
+  nothing; Escape closes the list, which keeps its mark for the next time. Not
+  measured: Page Up as Page Down mirrored, and a list with a search field.
+- Under `win_ui_combo_box` (windows.md E56 to E61, E103 to E106) Down, Up, Home,
+  End, a typed word (letters within a second) and a notch of the wheel choose on the
+  focused, closed drop-down at once; Enter, Space, F4, Alt+Down, Alt+Up and the
+  button's release open the list. There the focus starts on the chosen row and Up,
+  Down, Home, End and the page keys move it alone, Enter and Space choose, F4,
+  Alt+Up, Alt+Down and Tab close and choose none, a letter chooses at once, and
+  Escape brings back the row the list opened with. An editable one opens by Down, Up
+  and F4, completes what is typed with the first row that begins so, and in its open
+  list the keys write the row into the text, which F4, Tab and Enter keep and Escape
+  takes back. Not done: letters with an accent as those without (the width and the
+  case of letters are not counted, as in WinUI), and Ctrl with Enter or Space, which
+  clears WinUI's choice: a row's number says no "none". Chosen here: a page is the
+  rows whole in view, and Home and End in an editable one's open list are the text's.
+- An open list under these three has the keyboard alone, as a menu has (below), and
+  the Escape that closes it closes nothing round it (GN-86.4). Where the rows are
+  the application's (`show_ui`), the arrows, Enter and Space among them are egui's.
 - A menu under them (`menu.interaction` `gtk_popover_menu`, GN-27, and `ns_menu`,
   F2I-11 and MENUS-4.7) has one highlighted row the pointer and the keys share,
   Right opens a submenu, where egui's focus alone does, and Left closes it. GTK's

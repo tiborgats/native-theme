@@ -1,0 +1,576 @@
+//! The drop-down under WinUI's model (`combo_box.interaction` `WinUiComboBox`, windows.md E56 to
+//! E61 and E103 to E106): its keys, closed and open, plain and editable, and the wheel.
+
+use native_theme_egui::egui::text::{CCursor, CCursorRange};
+use native_theme_egui::egui::{self, Event, FocusDirection, Id, Key, Modifiers};
+
+use super::items::{Done, Item, Move, place_of};
+use super::pop_up::{key_events, show_row, taken, whole_rows};
+use crate::{keyboard, popups, spin_box};
+
+/// How many seconds after a letter the next one still belongs to its word (E57).
+const WORD: f64 = 1.0;
+
+/// The letters typed on a drop-down that are one word, and the time of the last.
+#[derive(Clone, Debug, Default)]
+struct Word {
+    letters: String,
+    last: f64,
+}
+
+impl Word {
+    fn key(id: Id) -> Id {
+        id.with("native_theme_egui_widgets::combo_box::win_ui::Word")
+    }
+
+    /// The word typed on the drop-down `id`.
+    fn of(ctx: &egui::Context, id: Id) -> Self {
+        ctx.data(|d| d.get_temp(Self::key(id))).unwrap_or_default()
+    }
+
+    fn keep(self, ctx: &egui::Context, id: Id) {
+        ctx.data_mut(|d| d.insert_temp(Self::key(id), self));
+    }
+
+    /// Whether a letter typed at `now` belongs to it: a pass's time is given in seconds, the
+    /// pause is in whole milliseconds.
+    fn is_open(&self, now: f64) -> bool {
+        let pause = (1000.0 * (now - self.last)).round();
+        !self.letters.is_empty() && pause <= 1000.0 * WORD
+    }
+
+    /// Adds `text` typed at `now` and answers the enabled row of `items` that begins with the
+    /// word, round the end, from the row `from`, with a new word from the one after it (E57,
+    /// E105); `None` where none does, and for a space that is no letter of an open word.
+    fn find(
+        &mut self,
+        (text, now): (&str, f64),
+        items: &[Item],
+        from: Option<usize>,
+    ) -> Option<usize> {
+        let goes_on = self.is_open(now);
+        if !goes_on {
+            self.letters.clear();
+            if text.trim().is_empty() {
+                return None;
+            }
+        }
+        self.letters.push_str(&folded(text));
+        self.last = now;
+        let after = |row: &usize| match from {
+            Some(from) if goes_on => *row >= from,
+            Some(from) => *row > from,
+            None => true,
+        };
+        let begins = beginning(items, &self.letters);
+        let next = begins.iter().copied().find(after);
+        next.or(begins.first().copied())
+    }
+}
+
+/// `text` as a search compares it: the case of its letters not counted, nor the width of the
+/// Latin ones (U+FF01 to U+FF5E are U+0021 to U+007E in full width).
+fn folded(text: &str) -> String {
+    let narrow = |c: char| match u32::from(c) {
+        code @ 0xFF01..=0xFF5E => char::from_u32(code - 0xFEE0).unwrap_or(c),
+        _ => c,
+    };
+    text.chars()
+        .map(narrow)
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// The enabled rows of `items` whose text begins with `letters`, which are [`folded`].
+fn beginning(items: &[Item], letters: &str) -> Vec<usize> {
+    let begins = |(row, item): (usize, &Item)| {
+        (item.enabled && folded(&item.text).starts_with(letters)).then_some(row)
+    };
+    items.iter().enumerate().filter_map(begins).collect()
+}
+
+/// Whether Alt alone is held.
+fn only_alt(held: Modifiers) -> bool {
+    held.alt && !(held.ctrl || held.shift || held.command || held.mac_cmd)
+}
+
+/// Whether a key of this pass opens the focused, closed drop-down where egui's click does not:
+/// F4, Alt+Down and Alt+Up (E56), and in an editable one (`field`) Down and Up too (E58). Those
+/// keys are used, and egui's move of its focus by them is called off.
+pub(super) fn opens(ctx: &egui::Context, field: bool) -> bool {
+    let opens = taken(ctx, |key, held| match key {
+        Key::F4 => held.is_none(),
+        Key::ArrowDown | Key::ArrowUp => only_alt(held) || field && held.is_none(),
+        _ => false,
+    });
+    if opens {
+        ctx.memory_mut(|memory| memory.move_focus(FocusDirection::None));
+    }
+    opens
+}
+
+/// What the keys of this pass and the wheel choose on the closed drop-down `id` of `items`, whose
+/// chosen row is `chosen`, where it has the focus: Down, Up, Home and End the next, the previous,
+/// the first and the last enabled row, no wrap (E56), a letter the next row that begins with the
+/// word (E57), a notch over it the next or the previous one (E61). While a word is open Space is
+/// a letter of it and Enter does nothing. Those keys are used.
+pub(super) fn closed(
+    ui: &egui::Ui,
+    id: Id,
+    items: &[Item],
+    chosen: Option<usize>,
+) -> Option<usize> {
+    let ctx = ui.ctx();
+    if !ctx.memory(|m| m.has_focus(id)) || popups::open_over(ui) {
+        return None;
+    }
+    let now = ctx.input(|i| i.time);
+    let mut word = Word::of(ctx, id);
+    let (mut row, mut moving) = (chosen, false);
+    ctx.input_mut(|i| {
+        i.events.retain(|event| {
+            let to = match event {
+                Event::Text(text) => word.find((text.as_str(), now), items, row),
+                Event::Key {
+                    key,
+                    pressed: true,
+                    modifiers,
+                    ..
+                } if modifiers.is_none() => {
+                    let step = match key {
+                        Key::Space | Key::Enter if word.is_open(now) => return false,
+                        Key::ArrowDown => Move::Next,
+                        Key::ArrowUp => Move::Previous,
+                        Key::Home => Move::First,
+                        Key::End => Move::Last,
+                        _ => return true,
+                    };
+                    moving = true;
+                    step.to(items, row)
+                }
+                _ => return true,
+            };
+            row = to.or(row);
+            false
+        });
+    });
+    word.keep(ctx, id);
+    if moving {
+        ctx.memory_mut(|memory| memory.move_focus(FocusDirection::None));
+    }
+    let row = turned(ui, id, items, row);
+    row.filter(|_| row != chosen)
+}
+
+/// The row the wheel turned over the focused, closed drop-down `id` goes to from `row` in this
+/// pass, `row` where it was not (E61).
+pub(super) fn turned(
+    ui: &egui::Ui,
+    id: Id,
+    items: &[Item],
+    mut row: Option<usize>,
+) -> Option<usize> {
+    let Some(notches) = spin_box::notches(ui, id) else {
+        return row;
+    };
+    let step = if notches > 0.0 {
+        Move::Previous
+    } else {
+        Move::Next
+    };
+    let mut left = notches.abs();
+    for _ in items {
+        if left < 1.0 {
+            break;
+        }
+        left -= 1.0;
+        row = step.to(items, row).or(row);
+    }
+    row
+}
+
+/// An open list, as it was last laid.
+#[derive(Clone, Debug)]
+struct List {
+    /// The row the focus is on; in an editable drop-down's the one of the text.
+    at: Option<usize>,
+    /// The one last scrolled into view.
+    shown: Option<usize>,
+    /// The chosen row, and the one chosen as the list opened.
+    chosen: Option<usize>,
+    before: Option<usize>,
+    /// The rows, each by what makes it the same one ([`Item::id`]).
+    items: Vec<Id>,
+    /// How many rows are whole in view.
+    whole: usize,
+    pass: u64,
+}
+
+impl List {
+    fn key(popup: Id) -> Id {
+        popup.with("native_theme_egui_widgets::combo_box::win_ui::List")
+    }
+
+    /// The list `popup` of `items`, the focus on the chosen row as it opens, on the first enabled
+    /// one where that is none (E60). Rows put in or taken out move its places with their rows,
+    /// and a row the program chose takes the focus.
+    fn of(ctx: &egui::Context, popup: Id, items: &[Item], chosen: Option<usize>) -> Self {
+        let pass = ctx.cumulative_pass_nr();
+        let chosen = chosen.filter(|row| *row < items.len());
+        let keys: Vec<Id> = items.iter().map(Item::key).collect();
+        let kept = ctx
+            .data(|d| d.get_temp::<Self>(Self::key(popup)))
+            .filter(|list| list.pass.saturating_add(1) >= pass);
+        let mut list = kept.unwrap_or_else(|| Self {
+            at: chosen,
+            shown: None,
+            chosen,
+            before: chosen,
+            items: keys.clone(),
+            whole: 0,
+            pass,
+        });
+        if list.items != keys {
+            let place = |row: Option<usize>| place_of(&list.items, &keys, row?);
+            let (at, shown) = (place(list.at), place(list.shown));
+            let (was, before) = (place(list.chosen), place(list.before));
+            (list.at, list.shown) = (at, shown);
+            (list.chosen, list.before) = (was, before);
+            list.items = keys;
+        }
+        if list.chosen != chosen {
+            (list.at, list.chosen) = (chosen, chosen);
+        }
+        let enabled = |row: &usize| items.get(*row).is_some_and(|item| item.enabled);
+        list.at = list
+            .at
+            .filter(enabled)
+            .or_else(|| Move::First.to(items, None));
+        list.pass = pass;
+        list
+    }
+
+    /// The row a key that moves goes to from `at`; `None` at an end, and for another key. A page
+    /// is as many rows as are whole in view.
+    fn moved(&self, key: Key, items: &[Item], at: Option<usize>) -> Option<usize> {
+        let paged = |step: Move| {
+            let mut row = at;
+            for _ in 0..self.whole.max(1) {
+                row = step.to(items, row).or(row);
+            }
+            row
+        };
+        match key {
+            Key::ArrowDown => Move::Next.to(items, at),
+            Key::ArrowUp => Move::Previous.to(items, at),
+            Key::Home => Move::First.to(items, at),
+            Key::End => Move::Last.to(items, at),
+            Key::PageDown => paged(Move::Next),
+            Key::PageUp => paged(Move::Previous),
+            _ => None,
+        }
+    }
+}
+
+/// Forgets the list `popup`, which is closed.
+pub(super) fn forget(ctx: &egui::Context, popup: Id) {
+    ctx.data_mut(|d| d.remove::<List>(List::key(popup)));
+}
+
+/// What the keys of this pass do to the open list `popup` of the plain drop-down `id` of `items`,
+/// whose chosen row is `chosen`: Up, Down, Home, End and the page keys move the focus alone;
+/// Enter and Space take its row and close, not one still held since it opened the list; F4,
+/// Alt+Up, Alt+Down and Tab close and take nothing, and Tab goes on to the next control (E59,
+/// E103). A letter chooses the next row that begins with the word at once, the focus going to it,
+/// and Escape closes and brings back the row chosen as the list opened (E105). Any other key does
+/// nothing, Ctrl with Enter or Space too, as [`ComboBox::show_index`] has no number for no row.
+///
+/// [`ComboBox::show_index`]: super::ComboBox::show_index
+pub(super) fn open(
+    ctx: &egui::Context,
+    (id, popup): (Id, Id),
+    items: &[Item],
+    chosen: usize,
+) -> Done {
+    let now = ctx.input(|i| i.time);
+    let mut list = List::of(ctx, popup, items, Some(chosen));
+    let mut word = Word::of(ctx, id);
+    let mut row = list.chosen;
+    let mut done = Done::default();
+    let mut leaves = None;
+    for event in &key_events(ctx) {
+        let (key, held, repeat) = match event {
+            Event::Text(text) => {
+                if let Some(to) = word.find((text.as_str(), now), items, row) {
+                    row = Some(to);
+                    list.at = row;
+                }
+                continue;
+            }
+            Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                repeat,
+                ..
+            } => (*key, *modifiers, *repeat),
+            _ => continue,
+        };
+        match key {
+            Key::Space if held.is_none() && word.is_open(now) => {}
+            Key::Enter | Key::Space => {
+                if held.is_none() && !repeat {
+                    row = list.at.or(row);
+                    done.closed = true;
+                }
+            }
+            Key::F4 if held.is_none() => done.closed = true,
+            Key::ArrowDown | Key::ArrowUp if only_alt(held) => done.closed = true,
+            Key::Escape if held.is_none() => {
+                row = list.before.or(row);
+                done.closed = true;
+            }
+            Key::Tab if held.is_none() || held.shift_only() => {
+                leaves = Some(held.shift);
+                done.closed = true;
+            }
+            _ if held.is_none() => list.at = list.moved(key, items, list.at).or(list.at),
+            _ => {}
+        }
+        if done.closed {
+            break;
+        }
+    }
+    done.chosen = row.filter(|_| row != list.chosen);
+    list.chosen = row;
+    if done.closed {
+        word = Word::default();
+        forget(ctx, popup);
+        leave(ctx, id, leaves);
+    } else {
+        ctx.data_mut(|d| d.insert_temp(List::key(popup), list));
+    }
+    word.keep(ctx, id);
+    done
+}
+
+/// Gives the focus of a closed list to its drop-down `id`, which is laid later in the pass, and
+/// at a Tab, backwards or not (`leaves`), on from it.
+fn leave(ctx: &egui::Context, id: Id, leaves: Option<bool>) {
+    ctx.memory_mut(|memory| {
+        memory.request_focus(id);
+        match leaves {
+            Some(true) => memory.move_focus(FocusDirection::Previous),
+            Some(false) => memory.move_focus(FocusDirection::Next),
+            None => {}
+        }
+    });
+}
+
+/// Closes the open list of the drop-down `id`, whose rows are the application's, at F4, Alt+Up,
+/// Alt+Down and Tab, as [`open`] does.
+pub(super) fn closes(ctx: &egui::Context, id: Id) {
+    let popup = super::popup_id(id);
+    if !egui::Popup::is_id_open(ctx, popup) {
+        return;
+    }
+    for event in keyboard::dropped(ctx) {
+        let Event::Key {
+            key,
+            pressed: true,
+            modifiers,
+            ..
+        } = event
+        else {
+            continue;
+        };
+        let leaves = match key {
+            Key::F4 if modifiers.is_none() => None,
+            Key::ArrowDown | Key::ArrowUp if only_alt(modifiers) => None,
+            Key::Tab if modifiers.is_none() || modifiers.shift_only() => Some(modifiers.shift),
+            _ => continue,
+        };
+        egui::Popup::close_id(ctx, popup);
+        leave(ctx, id, leaves);
+        return;
+    }
+}
+
+/// After the `rows` of an open list were laid: the focus goes to the row it is on, where the
+/// drop-down is not editable (`focuses`), and a row the focus or the choice came to is scrolled
+/// into view.
+pub(super) fn laid(
+    ui: &egui::Ui,
+    items: &[Item],
+    chosen: Option<usize>,
+    (rows, focuses): (&[egui::Response], bool),
+) {
+    if ui.is_sizing_pass() {
+        return;
+    }
+    let (ctx, popup) = (ui.ctx(), ui.layer_id().id);
+    let mut list = List::of(ctx, popup, items, chosen);
+    list.whole = whole_rows(ui, rows);
+    if focuses {
+        show_row(rows, list.at, list.shown);
+        list.shown = list.at;
+    } else {
+        let row = list.chosen.and_then(|row| rows.get(row));
+        if let Some(row) = row.filter(|_| list.chosen != list.shown) {
+            row.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
+        }
+        list.shown = list.chosen;
+    }
+    ctx.data_mut(|d| d.insert_temp(List::key(popup), list));
+}
+
+/// What the keys of a pass do to an editable drop-down whose list is open.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Edit {
+    /// The row whose text the field takes.
+    pub(super) row: Option<usize>,
+    pub(super) closed: bool,
+    /// The field takes back the text the list opened with.
+    pub(super) back: bool,
+    /// The focus goes on to the next control, by egui.
+    pub(super) leaves: bool,
+}
+
+/// What the keys of this pass do to the open list `popup` of an editable drop-down of `items`
+/// whose field holds `text`, its row `chosen`: Up and Down, with Alt too, and the page keys write
+/// the row they go to into the text; F4, Tab and Enter close with it, and an Enter on a text that
+/// is no row's goes on to the field; Escape closes and brings back the text of the opening (E59,
+/// E104). The function keys do nothing, and every other key is the field's.
+pub(super) fn field_open(
+    ctx: &egui::Context,
+    popup: Id,
+    items: &[Item],
+    (chosen, text): (Option<usize>, &str),
+) -> Edit {
+    let list = List::of(ctx, popup, items, chosen);
+    let mut edit = Edit::default();
+    let mut row = list.chosen;
+    ctx.input_mut(|i| {
+        i.events.retain(|event| {
+            let Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } = event
+            else {
+                return true;
+            };
+            if edit.closed {
+                return true;
+            }
+            let none = modifiers.is_none();
+            match key {
+                Key::ArrowDown | Key::ArrowUp if none || only_alt(*modifiers) => {
+                    row = list.moved(*key, items, row).or(row);
+                    edit.row = row;
+                    false
+                }
+                Key::PageDown | Key::PageUp if none => {
+                    row = list.moved(*key, items, row).or(row);
+                    edit.row = row;
+                    false
+                }
+                Key::F4 if none => {
+                    edit.closed = true;
+                    false
+                }
+                Key::Escape if none => {
+                    (edit.row, edit.closed, edit.back) = (None, true, true);
+                    false
+                }
+                Key::Enter if none => {
+                    edit.closed = true;
+                    edit.row.is_none() && !items.iter().any(|item| item.text == text)
+                }
+                Key::Tab if none || modifiers.shift_only() => {
+                    (edit.closed, edit.leaves) = (true, true);
+                    true
+                }
+                _ => !keyboard::is_function(*key),
+            }
+        });
+    });
+    edit
+}
+
+/// Where a text taken back at Escape is kept: for a field's id the one it had as it took the
+/// focus, or as Enter or a closing list took one (E58); for a list's the one it opened with.
+fn back_key(id: Id) -> Id {
+    id.with("native_theme_egui_widgets::combo_box::win_ui::back")
+}
+
+/// The text kept for `id` ([`keep_back`]).
+pub(super) fn back(ctx: &egui::Context, id: Id) -> Option<String> {
+    ctx.data(|d| d.get_temp(back_key(id)))
+}
+
+/// Keeps `text` as the one `id` takes back ([`back`]).
+pub(super) fn keep_back(ctx: &egui::Context, id: Id, text: &str) {
+    ctx.data_mut(|d| d.insert_temp(back_key(id), text.to_owned()));
+}
+
+/// The text Escape brings back to the closed field `id`, which holds `text`; the key is used
+/// where that is another one.
+pub(super) fn reverted(ctx: &egui::Context, id: Id, text: &str) -> Option<String> {
+    let back = back(ctx, id).filter(|back| back != text)?;
+    taken(ctx, |key, held| key == Key::Escape && held.is_none()).then_some(back)
+}
+
+/// Completes `text`, typed in this pass at the end of the field `id`, with the first enabled row
+/// of `items` that begins with it, the added part selected (E58).
+pub(super) fn complete(ctx: &egui::Context, id: Id, items: &[Item], text: &mut String) {
+    let Some(mut state) = egui::text_edit::TextEditState::load(ctx, id) else {
+        return;
+    };
+    let typed = CCursor::end_of_str(text);
+    let at_end = state.cursor.char_range().is_some_and(|range| {
+        range.primary.index == typed.index && range.secondary.index == typed.index
+    });
+    if text.is_empty() || !at_end {
+        return;
+    }
+    let begins = beginning(items, &folded(text));
+    let Some(item) = begins.first().and_then(|row| items.get(*row)) else {
+        return;
+    };
+    text.clone_from(&item.text);
+    let added = CCursorRange::two(typed, CCursor::end_of_str(text));
+    state.cursor.set_char_range(Some(added));
+    state.store(ctx, id);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// E57: a letter goes round the rows that begin with it, letters within a second are one
+    /// word, a space one of its letters, and neither case nor the letters' width counts; E105: a
+    /// new word starts after the row, a longer one at it. Were a longer word started after the
+    /// row, "bl" would go from "Blue" to "Black".
+    #[test]
+    fn letters_go_to_the_next_row_that_begins_with_their_word() {
+        let items = ["Apple", "Blue", "Black", "Blue sky", "Cherry"]
+            .map(|text| Item::from(text).enabled(text != "Cherry"));
+        let mut word = Word::default();
+        for (text, now, from, want) in [
+            ("b", 10.0, Some(0), Some(1)),
+            ("l", 10.5, Some(1), Some(1)),
+            ("A", 11.5, Some(1), Some(2)),
+            ("b", 13.0, Some(3), Some(1)),
+            ("lue", 13.1, Some(1), Some(1)),
+            (" ", 13.2, Some(1), Some(3)),
+            (" ", 20.0, Some(3), None),
+            ("\u{ff22}", 20.1, None, Some(1)),
+            ("c", 30.0, Some(1), None),
+        ] {
+            let found = word.find((text, now), &items, from);
+            assert_eq!(found, want, "{text:?} at {now} from {from:?}");
+        }
+    }
+}

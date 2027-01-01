@@ -10,6 +10,7 @@ use super::items::{
     Item, ListKeys, close, closed_keys, grab, hold_focus, items, open_keys, opening, rows,
 };
 use super::pop_up::{PopUp, field_opens};
+use super::win_ui;
 use super::{
     ComboBox, EndRoom, Sides, arrow_box, field_end, forget_rows, list_role, popup_id, q_combo_box,
     qt_list_inside, qt_rows, rows_width, shown_height,
@@ -45,7 +46,12 @@ impl ComboBox {
     /// `combo_box.interaction` `QComboBox`; where it states none, a press on the arrow opens the
     /// list and one on a row chooses it, and the keys are the text field's. Under `NsPopUpButton`
     /// Down opens the closed list, Option+Down does nothing (F2I-5.2), and of the open one's keys
-    /// Space and the letters are the field's.
+    /// Space and the letters are the field's. Under `WinUiComboBox` Down, Up, with Alt too, and F4
+    /// open it, a typed letter completes the text with the first row that begins so, the added
+    /// part selected, and Escape brings back the text the field took the focus with or Enter took
+    /// (windows.md E58); in the open list Up, Down and the page keys write their row into the
+    /// text, F4, Tab and Enter close with it, [`Edited::activated`] telling the Enter on a text
+    /// that is no row's, and Escape brings back the text of the opening (E104, E106).
     /// [`Self::selected_text`], [`Self::selected_image`] and [`Self::truncate`] do nothing here.
     /// Without an atlas the field
     /// and the list are in egui's own look.
@@ -75,10 +81,36 @@ impl ComboBox {
         let mut picked = None;
         let mut passed = false;
         let qt = r.is_some_and(q_combo_box);
-        let app_kit = r.and_then(PopUp::of) == Some(PopUp::AppKit);
+        let model = r.and_then(PopUp::of);
+        let app_kit = model == Some(PopUp::AppKit);
         let keyed = qt || app_kit;
+        let focused = ctx.memory(|m| m.has_focus(id));
+        // under WinUI's model ([`win_ui`]): the Tab that closed the list, which takes the focus
+        // on, and the text that Escape brings back
+        let mut leaves = false;
         if was_open && !enabled {
             egui::Popup::close_id(&ctx, popup);
+        } else if was_open && model == Some(PopUp::WinUi) {
+            let done = win_ui::field_open(&ctx, popup, &items, (chosen, text.as_str()));
+            picked = done.row;
+            leaves = done.leaves;
+            if let Some(back) = win_ui::back(&ctx, popup).filter(|_| done.back) {
+                *text = back;
+                cursor_at_end(&ctx, id, text);
+            }
+            if done.closed {
+                egui::Popup::close_id(&ctx, popup);
+            }
+        } else if enabled && focused && model == Some(PopUp::WinUi) {
+            if let Some(back) = win_ui::reverted(&ctx, id, text) {
+                *text = back;
+                cursor_at_end(&ctx, id, text);
+            }
+            if win_ui::opens(&ctx, true) && !items.is_empty() {
+                egui::Popup::open_id(&ctx, popup);
+            }
+            let row = win_ui::turned(ui, id, &items, chosen);
+            picked = row.filter(|_| row != chosen);
         } else if was_open && keyed {
             hold_focus(&ctx, id);
             let whose = if qt {
@@ -116,6 +148,13 @@ impl ComboBox {
             }
         };
         take(picked, &mut chosen, text);
+        // a letter typed in this pass, which completes the text under WinUI's model
+        let typed = model == Some(PopUp::WinUi)
+            && ui.input(|i| {
+                let letter = |event: &egui::Event| matches!(event, egui::Event::Text(_));
+                i.events.iter().any(letter)
+            });
+        let taken = text.clone();
 
         let column = Column::of(ui, r);
         let width = self.width.or_else(|| {
@@ -145,7 +184,8 @@ impl ComboBox {
             least: r
                 .and_then(|r| r.combo_box.edit_height)
                 .and_then(scope::length),
-            escape: false,
+            // GN-23 and F2I-1.7; under WinUI's the field takes its text back (E58)
+            escape: model.is_some(),
         };
         let mut arrow = None;
         let first = crate::text::next_shape(ui);
@@ -173,12 +213,18 @@ impl ComboBox {
             hold_focus(&ctx, id);
         }
         let activated = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if activated && qt {
+        if activated && (qt || model == Some(PopUp::WinUi)) {
             ctx.memory_mut(|m| m.request_focus(id));
+        }
+        if typed && *text != taken {
+            win_ui::complete(&ctx, id, &items, text);
+        }
+        if typed && let Some(row) = items.iter().position(|item| item.text == *text) {
+            chosen = Some(row);
         }
 
         if let Some(arrow) = arrow.filter(|_| enabled) {
-            if arrow.clicked() && keyed {
+            if arrow.clicked() && (keyed || model == Some(PopUp::WinUi)) {
                 ctx.memory_mut(|m| m.request_focus(id));
             }
             let modifier = self.popup_style.or_else(|| {
@@ -213,7 +259,7 @@ impl ComboBox {
                 let list = |ui: &mut egui::Ui, area: egui::ScrollArea| {
                     ui.native_scroll(area, true, |ui| {
                         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                        rows(ui, &items, chosen, keyed)
+                        rows(ui, &items, chosen, (keyed, true))
                     })
                 };
                 match inside {
@@ -232,11 +278,22 @@ impl ComboBox {
             take(clicked.and_then(|out| out.inner), &mut chosen, text);
         }
         let open = egui::Popup::is_id_open(&ctx, popup);
-        if keyed && was_open && !open {
-            close(&ctx, id);
+        if was_open && !open {
+            if keyed {
+                close(&ctx, id);
+            }
+            if let Some(model) = model.filter(|_| !leaves) {
+                model.closed(&ctx, id);
+            }
         }
         if !open {
             forget_rows(&ctx, popup);
+        }
+        if model == Some(PopUp::WinUi) && !open {
+            win_ui::keep_back(&ctx, popup, text);
+            if was_open || activated || !focused {
+                win_ui::keep_back(&ctx, id, text);
+            }
         }
         ctx.data_mut(|d| match chosen {
             Some(row) => {

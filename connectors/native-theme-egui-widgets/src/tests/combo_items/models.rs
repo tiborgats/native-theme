@@ -3,11 +3,12 @@
 
 use super::*;
 
-const GTK: &str = "[widgets.combo_box]\ninteraction = \"gtk_drop_down\"\n";
-const APP_KIT: &str = "[widgets.combo_box]\ninteraction = \"ns_pop_up_button\"\n";
+pub(super) const GTK: &str = "[widgets.combo_box]\ninteraction = \"gtk_drop_down\"\n";
+pub(super) const APP_KIT: &str = "[widgets.combo_box]\ninteraction = \"ns_pop_up_button\"\n";
+pub(super) const WIN_UI: &str = "[widgets.combo_box]\ninteraction = \"win_ui_combo_box\"\n";
 
 /// A drop-down under kde-breeze's look with the model `patch` states, "Banana" chosen.
-fn combo(patch: &str, editable: bool) -> Combo {
+pub(super) fn combo(patch: &str, editable: bool) -> Combo {
     Combo::of(
         installed(&patched_theme(Preset::KdeBreeze, patch)),
         editable,
@@ -15,7 +16,7 @@ fn combo(patch: &str, editable: bool) -> Combo {
 }
 
 /// The passes an opened list takes to stand drawn at rest.
-fn rest(combo: &mut Combo) {
+pub(super) fn rest(combo: &mut Combo) {
     for _ in 0..3 {
         combo.frame(idle());
     }
@@ -86,15 +87,16 @@ fn an_open_app_kit_list_has_a_menus_keys() -> TestResult {
 }
 
 /// AppKit's list opens at the press and stays open at its release, a click or one long after; at
-/// GTK's, and where the theme states no model, it opens at the release.
+/// GTK's and WinUI's (E60), and where the theme states no model, it opens at the release.
 #[test]
 fn a_press_opens_by_the_model() -> TestResult {
-    let adwaita = || Combo::of(installed(&NtTheme::preset(Preset::Adwaita)), false);
+    let silent = || Combo::of(installed(&NtTheme::preset(Preset::Ios13)), false);
     for held in [0, 8] {
         for (name, mut combo, at_press) in [
             ("AppKit", combo(APP_KIT, false), true),
             ("GTK", combo(GTK, false), false),
-            ("silent", adwaita(), false),
+            ("WinUI", combo(WIN_UI, false), false),
+            ("silent", silent(), false),
         ] {
             let at = combo.rect.center();
             combo.frame(moved(at));
@@ -125,7 +127,7 @@ fn enter_chooses_the_row_last_under_the_pointer_under_gtk() -> TestResult {
         ("GTK", combo(GTK, false), (3, false)),
         (
             "silent",
-            Combo::of(installed(&NtTheme::preset(Preset::Adwaita)), false),
+            Combo::of(installed(&NtTheme::preset(Preset::Ios13)), false),
             (1, true),
         ),
     ] {
