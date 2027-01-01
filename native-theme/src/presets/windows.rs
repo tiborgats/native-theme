@@ -5696,6 +5696,8 @@ fn tab(
                 },
                 curve: CornerCurve::Circular,
             }),
+            // TabContainer has a margin in the selected states alone (windows.md E140).
+            PartProp::Margin(Edges::ZERO),
             // each state's look at once (windows.md E132)
             PartProp::Transition(Some(AT_ONCE)),
         ])
@@ -6898,6 +6900,8 @@ fn segmented_control(
             PartProp::Fill(Paint::None),
             PartProp::Stroke(Stroke::None),
             PartProp::Shadows(None),
+            // An item has no margin; the 1 between two is SEGMENT_GAP (windows.md E133).
+            PartProp::Margin(Edges::ZERO),
             PartProp::Transition(Some(transition(BRUSH_TRANSITION, motion))),
         ])
         // PART_Hover, which the pointer fills, inside an item that is not selected (windows.md

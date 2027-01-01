@@ -63842,6 +63842,42 @@ value = "#ffffffcc"
 source = "windows.md E137: ComboBoxDropDownGlyphForegroundFocusedPressed"
 
 [[entry]]
+row = "Windows E133"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.segment(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "windows.md E133: no Margin on the item; items 59 wide at 0, 60, 120"
+
+[[entry]]
+row = "Windows E133"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.segment(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "windows.md E133: no Margin on the item; items 59 wide at 0, 60, 120"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.tab(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "windows.md E140: no Margin on TabContainer at rest; drawn at 0, 0 of its tab"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.tab(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "windows.md E140: no Margin on TabContainer at rest; drawn at 0, 0 of its tab"
+
+[[entry]]
 row = "backlog 31"
 release = "0.8.4"
 preset = "kde-breeze"

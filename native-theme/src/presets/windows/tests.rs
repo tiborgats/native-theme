@@ -3830,6 +3830,13 @@ fn rooms_and_corners_are_winui_s() {
             ("button", theme.button.body(ButtonQuery::new(REST))),
             ("combo box", theme.combo_box.field(REST)),
             ("open list", theme.combo_box.list(REST)),
+            ("segment", theme.segmented_control.segment(REST)),
+            (
+                "selected segment",
+                theme.segmented_control.segment(SELECTED),
+            ),
+            ("tab", theme.tab.tab(REST)),
+            ("hovered tab", theme.tab.tab(HOVER)),
         ] {
             assert!(part.stated.contains(PartStated::MARGIN_TOP), "{name}");
             assert_eq!(part.margin, Edges::ZERO, "{name}");
