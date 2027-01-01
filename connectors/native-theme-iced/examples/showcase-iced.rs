@@ -453,7 +453,7 @@ impl Gaps {
 /// prints it ([`values::NOT_STATED`]): none is drawn for it.
 fn layout_value(stated: Option<f32>) -> String {
     match stated {
-        Some(v) => format!("{v:.0}px"),
+        Some(v) => px_text(v),
         None => values::NOT_STATED.to_string(),
     }
 }
@@ -16029,11 +16029,17 @@ fn tooltip_gap_line(state: &State) -> String {
     format!("gap to its control: {}", tooltip_gap_text(state))
 }
 
-/// A distance as Widget Info prints one that need not be whole: to a tenth
-/// of a pixel, a whole one without its `.0` (`10px`, `16.5px`).
+/// A length as the showcase prints every one, so that a hairline's half
+/// pixel does not read `0px`: to a tenth of a pixel, a whole one without its
+/// `.0` (`10px`, `16.5px`).
 fn px_text(px: f32) -> String {
+    format!("{}px", tenths_text(px))
+}
+
+/// [`px_text`] without its unit, for the first side of `a×bpx`.
+fn tenths_text(px: f32) -> String {
     let tenths = format!("{px:.1}");
-    format!("{}px", tenths.strip_suffix(".0").unwrap_or(&tenths))
+    tenths.strip_suffix(".0").unwrap_or(&tenths).to_owned()
 }
 
 /// The Basic page's tab row: the connector's `widgets::TabBar` of
@@ -18079,12 +18085,13 @@ fn slider_size_rows(r: &native_theme::ResolvedTheme, orientation: Orientation) -
         ),
     };
     let row = |stated: Option<f32>, own: f32, home: &str, iced: &str| match stated {
-        Some(px) => format!("{px:.0}px, {home}"),
+        Some(px) => format!("{}, {home}", px_text(px)),
         None if unmapped => format!(
-            "{own:.0}px, iced's own {iced}: iced's own slider style, the theme lacks a value \
-             {style} needs"
+            "{}, iced's own {iced}: iced's own slider style, the theme lacks a value \
+             {style} needs",
+            px_text(own)
         ),
-        None => format!("{own:.0}px, iced's own {iced}: {home} unstated"),
+        None => format!("{}, iced's own {iced}: {home} unstated", px_text(own)),
     };
     let thumb = if widget {
         let [along, across] = handle.map(|side| side.unwrap_or(ICED_SLIDER_HANDLE));
@@ -18097,7 +18104,11 @@ fn slider_size_rows(r: &native_theme::ResolvedTheme, orientation: Orientation) -
         } else {
             ", iced's own HandleShape::Circle on a side unstated"
         };
-        format!("{along:.0}×{across:.0}px along×across, crate::widgets::Slider: {home}{own}")
+        format!(
+            "{}×{} along×across, crate::widgets::Slider: {home}{own}",
+            tenths_text(along),
+            px_text(across)
+        )
     } else {
         let [diameter, _] = handle;
         row(
@@ -18336,14 +18347,15 @@ fn toggler_paints(state: &State) -> Vec<Paint> {
 /// its style's, with what the theme lacks.
 fn switch_rows(r: &native_theme::ResolvedTheme) -> [(&'static str, String); 5] {
     let gap = match r.switch.label_gap {
-        Some(gap) => format!("{gap:.0}px, switch.label_gap"),
+        Some(gap) => format!("{}, switch.label_gap", px_text(gap)),
         None => format!(
-            "{TOGGLER_LABEL_GAP:.0}px, iced's toggler's own (Toggler::DEFAULT_SIZE / 2): \
-             switch.label_gap unstated"
+            "{}, iced's toggler's own (Toggler::DEFAULT_SIZE / 2): \
+             switch.label_gap unstated",
+            px_text(TOGGLER_LABEL_GAP)
         ),
     };
     let s = &r.switch;
-    let px = |v: Option<f32>| v.map_or_else(|| "unstated".to_owned(), |v| format!("{v:.0}px"));
+    let px = |v: Option<f32>| v.map_or_else(|| "unstated".to_owned(), px_text);
     match native_theme_iced::switch::<Message, iced::Renderer>(r, false, None) {
         Ok(_) => {
             let [width, height] = s.track(WidgetState::NONE).min_size;
@@ -18382,8 +18394,9 @@ fn switch_rows(r: &native_theme::ResolvedTheme) -> [(&'static str, String); 5] {
                 (
                     "track",
                     format!(
-                        "{:.0} x {own:.0}px, iced's own toggler (2 x Toggler::DEFAULT_SIZE): {why}",
-                        2.0 * own
+                        "{} x {}, iced's own toggler (2 x Toggler::DEFAULT_SIZE): {why}",
+                        tenths_text(2.0 * own),
+                        px_text(own)
                     ),
                 ),
                 ("on thumb size", format!("iced's own toggler's: {why}")),
@@ -18540,7 +18553,7 @@ fn button_min_size_row(
     r: &native_theme::ResolvedTheme,
     kind: native_theme_iced::widgets::ButtonKind,
 ) -> String {
-    let axis = |v: Option<f32>| v.map_or_else(|| "unstated".to_owned(), |v| format!("{v:.0}px"));
+    let axis = |v: Option<f32>| v.map_or_else(|| "unstated".to_owned(), px_text);
     let (home, body) = native_theme_iced::widgets::button_kind_body(r, kind);
     let [width, height] = body.min_size;
     format!(
@@ -18565,7 +18578,7 @@ fn push_button_min_size_row(
     if !maps_button(r, kind) {
         return button_min_size_row(r, kind);
     }
-    let axis = |v: Option<f32>| v.map_or_else(|| "unstated".to_owned(), |v| format!("{v:.0}px"));
+    let axis = |v: Option<f32>| v.map_or_else(|| "unstated".to_owned(), px_text);
     let (home, body) = native_theme_iced::widgets::button_kind_body(r, kind);
     let [width, height] = body.min_size;
     format!(
@@ -19236,8 +19249,8 @@ fn view_inputs(state: &State) -> Element<'_, Message> {
     // The corners the caption names: the field's own where the theme
     // states them, iced's own field's where not.
     let radius = match native_theme_iced::radius_of(&input_field) {
-        Some(radius) => format!("input.field(NONE).corners: {radius:.0}px"),
-        None => format!("corners: iced's own {ICED_FIELD_RADIUS:.0}px"),
+        Some(radius) => format!("input.field(NONE).corners: {}", px_text(radius)),
+        None => format!("corners: iced's own {}", px_text(ICED_FIELD_RADIUS)),
     };
     let themed_field = |placeholder: &'static str, secure: bool, id: Option<&'static str>| {
         themed_text_field(
@@ -19477,19 +19490,20 @@ fn checkbox_widget_info(state: &State) -> String {
     .into_iter()
     .flatten()
     .collect();
-    let box_size = check_box_size(next);
+    let box_size = px_text(check_box_size(next));
     let box_s = match c.indicator(off).min_size[0] {
-        Some(_) => format!("{box_size:.0}px, checkbox.indicator(NONE).min_size[0]"),
+        Some(_) => format!("{box_size}, checkbox.indicator(NONE).min_size[0]"),
         None => format!(
-            "{box_size:.0}px, iced's own Checkbox size: checkbox.indicator(NONE).min_size[0] \
+            "{box_size}, iced's own Checkbox size: checkbox.indicator(NONE).min_size[0] \
              unstated"
         ),
     };
-    let gap_s = format!("{:.0}px, checkbox.label_gap", c.label_gap);
+    let gap_s = format!("{}, checkbox.label_gap", px_text(c.label_gap));
     let check_s = match drawn_check_side(next) {
         Some(side) => format!(
-            "marks.check written at {side:.0}px, checkbox.checkmark(<state>|CHECKED)'s size and \
-             stroke width, in its colour (the label's where unstated), centred on the box"
+            "marks.check written at {}, checkbox.checkmark(<state>|CHECKED)'s size and \
+             stroke width, in its colour (the label's where unstated), centred on the box",
+            px_text(side)
         ),
         None => "iced's own check glyph, as the theme states no marks.check or not its size \
                  and line"
@@ -19599,17 +19613,17 @@ fn radio_widget_info(state: &State) -> String {
     .collect();
     type IcedRadio = iced::widget::Radio<'static, Message>;
     let circle_s = match o.indicator(off).min_size[0] {
-        Some(width) => format!("{width:.0}px, radio.indicator(NONE).min_size[0]"),
+        Some(width) => format!("{}, radio.indicator(NONE).min_size[0]", px_text(width)),
         None => format!(
-            "{:.0}px, iced's own Radio::DEFAULT_SIZE: radio.indicator(NONE).min_size[0] unstated",
-            IcedRadio::DEFAULT_SIZE
+            "{}, iced's own Radio::DEFAULT_SIZE: radio.indicator(NONE).min_size[0] unstated",
+            px_text(IcedRadio::DEFAULT_SIZE)
         ),
     };
     let dot_s = match o.dot(off).min_size[0] {
-        Some(dot) => format!("{dot:.0}px, radio.dot(NONE).min_size[0], centred"),
+        Some(dot) => format!("{}, radio.dot(NONE).min_size[0], centred", px_text(dot)),
         None => "half the circle, as iced's own: radio.dot(NONE).min_size[0] unstated".to_owned(),
     };
-    let gap_s = format!("{:.0}px, radio.label_gap", o.label_gap);
+    let gap_s = format!("{}, radio.label_gap", px_text(o.label_gap));
     let label_s = themed_font_row("radio.label(NONE)", &o.label(off));
     let widget = toggle_widget_rows("Radio", "radio", "off | on");
     let mut config: Vec<(&str, &str)> = vec![
@@ -19661,12 +19675,12 @@ fn checkbox_info(state: &State) -> String {
     // installed 0.8.0 theme: `checkbox.label_gap` and
     // [`check_box_size`], the box's side, which `Checkbox::size`
     // (checkbox.rs:176, laid out at :287) takes.
-    let label_gap_s = format!("{:.0}px, checkbox.label_gap", next.checkbox.label_gap);
-    let box_size = check_box_size(next);
+    let label_gap_s = format!("{}, checkbox.label_gap", px_text(next.checkbox.label_gap));
+    let box_size = px_text(check_box_size(next));
     let indicator_width_s = match next.checkbox.indicator(WidgetState::NONE).min_size[0] {
-        Some(_) => format!("{box_size:.0}px, checkbox.indicator(NONE).min_size[0]"),
+        Some(_) => format!("{box_size}, checkbox.indicator(NONE).min_size[0]"),
         None => format!(
-            "{box_size:.0}px, iced's own Checkbox::DEFAULT_SIZE: \
+            "{box_size}, iced's own Checkbox::DEFAULT_SIZE: \
              checkbox.indicator(NONE).min_size[0] unstated"
         ),
     };
@@ -19736,7 +19750,8 @@ fn radio_info(state: &State) -> String {
     // own, half the circle (radio.rs:409).
     let next = state.shown();
     type IcedRadio = iced::widget::Radio<'static, Message>;
-    let own = |value: f32, name: &str, why: &str| format!("{value:.0}px, iced's own {name}: {why}");
+    let own =
+        |value: f32, name: &str, why: &str| format!("{}, iced's own {name}: {why}", px_text(value));
     let (own_size, own_spacing) = (IcedRadio::DEFAULT_SIZE, IcedRadio::DEFAULT_SPACING);
     // Whether the connector dresses the page's radios: one built as
     // [`view_selection`] builds them, handed to [`themed_radio`].
@@ -19757,9 +19772,9 @@ fn radio_info(state: &State) -> String {
     let dressed = drawn == RadioDrawn::Dressed;
     let (label_gap_s, indicator_width_s, dot_s) = if dressed {
         (
-            format!("{:.0}px, radio.label_gap", next.radio.label_gap),
+            format!("{}, radio.label_gap", px_text(next.radio.label_gap)),
             match next.radio.indicator(WidgetState::NONE).min_size[0] {
-                Some(width) => format!("{width:.0}px, radio.indicator(NONE).min_size[0]"),
+                Some(width) => format!("{}, radio.indicator(NONE).min_size[0]", px_text(width)),
                 None => own(
                     own_size,
                     "Radio::DEFAULT_SIZE",
@@ -19768,7 +19783,7 @@ fn radio_info(state: &State) -> String {
             },
             next.radio.dot(WidgetState::NONE).min_size[0]
                 .filter(|d| d.is_finite() && *d >= 0.0)
-                .map(|d| format!("{d:.0}px, radio.dot(NONE).min_size[0]")),
+                .map(|d| format!("{}, radio.dot(NONE).min_size[0]", px_text(d))),
         )
     } else {
         let why = "the theme lacks a value native_theme_iced::radio needs";
@@ -19858,7 +19873,7 @@ fn pick_list_info(state: &State) -> String {
         style().err(),
     );
     // The arrow [`arrow_handle`] draws, at [`arrow_size`].
-    let arrow_size_s = format!("{:.0}px", arrow_size(next));
+    let arrow_size_s = px_text(arrow_size(next));
     let rows = themed_font_row(
         "combo_box.label(NONE)",
         &next.combo_box.label(WidgetState::NONE),
@@ -19989,7 +20004,8 @@ fn colour_combo_box_info(state: &State) -> String {
     let width = match next.combo_box.text_end_room {
         Some(room) => format!(
             "as its rows: the leading padding, the widest row's text and \
-             combo_box.text_end_room ({room:.0}px) after it"
+             combo_box.text_end_room ({}) after it",
+            px_text(room)
         ),
         None => "as its rows, as iced's PickList: the widest row's text, the padding and \
                  the arrow's column; combo_box.text_end_room unstated"
@@ -20092,7 +20108,7 @@ fn toggler_rows(r: &native_theme::ResolvedTheme) -> [(&'static str, String); 4] 
             ("border-radius", format!("iced's own toggler's: {why}")),
             (
                 "track height",
-                format!("{own:.0}px, iced's own Toggler::DEFAULT_SIZE: {why}"),
+                format!("{}, iced's own Toggler::DEFAULT_SIZE: {why}", px_text(own)),
             ),
             ("on thumb size", format!("iced's own toggler's: {why}")),
             ("off thumb size", format!("iced's own toggler's: {why}")),
@@ -20102,22 +20118,25 @@ fn toggler_rows(r: &native_theme::ResolvedTheme) -> [(&'static str, String); 4] 
     let track = s.track(WidgetState::NONE);
     let height = track.min_size[1];
     let radius = match native_theme_iced::radius_of(&track) {
-        Some(radius) => format!("{radius:.0}px, switch.track(NONE).corners"),
+        Some(radius) => format!("{}, switch.track(NONE).corners", px_text(radius)),
         None => "iced's own, round ends: switch.track(NONE).corners unstated".to_owned(),
     };
     let size = match height {
-        Some(px) => format!("{px:.0}px, switch.track(NONE).min_size[1]"),
+        Some(px) => format!("{}, switch.track(NONE).min_size[1]", px_text(px)),
         None => format!(
-            "{own:.0}px, iced's own Toggler::DEFAULT_SIZE: switch.track(NONE).min_size[1] \
-             unstated"
+            "{}, iced's own Toggler::DEFAULT_SIZE: switch.track(NONE).min_size[1] \
+             unstated",
+            px_text(own)
         ),
     };
     let thumb = |state: WidgetState, home: &str| match (height, s.thumb(state).min_size[0]) {
         (Some(track), Some(px)) if track > 0.0 && (0.0..=track).contains(&px) => {
-            format!("{px:.0}px, {home}")
+            format!("{}, {home}", px_text(px))
         }
         (Some(track), Some(px)) => format!(
-            "{px:.0}px ({home}) does not fit the {track:.0}px track: iced's own padding ratio"
+            "{} ({home}) does not fit the {} track: iced's own padding ratio",
+            px_text(px),
+            px_text(track)
         ),
         _ => format!("iced's own padding ratio: {home} or switch.track(NONE).min_size[1] unstated"),
     };
@@ -20257,16 +20276,17 @@ fn combo_box_info(state: &State) -> String {
     let text = themed_font_row("input.text(NONE)", &next.input.text(none));
     let column = match c.edit_arrow_inset {
         Some(inset) => format!(
-            "combo_box.arrow_area_width wide, combo_box.edit_arrow_inset ({inset:.0}px) from \
-             the trailing edge; the text runs to it"
+            "combo_box.arrow_area_width wide, combo_box.edit_arrow_inset ({}) from \
+             the trailing edge; the text runs to it",
+            px_text(inset)
         ),
         None => "combo_box.arrow_area_width wide, where a drop-down's stands: \
                  combo_box.edit_arrow_inset unstated"
             .to_owned(),
     };
     let rows = format!(
-        "{:.0}px, {}'s size, in the field's font",
-        label.size_px,
+        "{}, {}'s size, in the field's font",
+        px_text(label.size_px),
         if stated {
             "list.item_label(NONE)"
         } else {
@@ -20862,11 +20882,11 @@ fn slider_info(state: &State) -> String {
 fn progress_bar_info(state: &State) -> String {
     // The girth the page lays the bars out at, [`progress_girth`].
     let next = state.shown();
-    let girth = progress_girth(next);
+    let girth = px_text(progress_girth(next));
     let bar_girth_s = match next.progress_bar.track(WidgetState::NONE).min_size[1] {
-        Some(_) => format!("{girth:.0}px, progress_bar.track(NONE).min_size[1]"),
+        Some(_) => format!("{girth}, progress_bar.track(NONE).min_size[1]"),
         None => format!(
-            "{girth:.0}px, iced's own ProgressBar::DEFAULT_GIRTH: \
+            "{girth}, iced's own ProgressBar::DEFAULT_GIRTH: \
              progress_bar.track(NONE).min_size[1] unstated"
         ),
     };
@@ -21357,7 +21377,10 @@ fn tooltip_info(state: &State) -> String {
         (
             "max width",
             panel.max_size[0].map(|width| {
-                format!("{width:.0}px, tooltip.panel.max_size[0]: its text wraps inside it")
+                format!(
+                    "{}, tooltip.panel.max_size[0]: its text wraps inside it",
+                    px_text(width)
+                )
             }),
             "tooltip.panel.max_size[0]",
         ),
@@ -22042,7 +22065,7 @@ fn view_display(state: &State) -> Element<'_, Message> {
     // them, iced's own container's, square, where not
     // (`container::Style::default()`).
     let card_radius = match native_theme_iced::radius_of(&next.card.container(WidgetState::NONE)) {
-        Some(radius) => format!("card.container(NONE).corners: {radius:.0}px"),
+        Some(radius) => format!("card.container(NONE).corners: {}", px_text(radius)),
         None => "corners: iced's own, square".to_owned(),
     };
     // The cards, the Spacing & Layout boxes among them, are padded as every
@@ -22107,9 +22130,10 @@ fn view_display(state: &State) -> Element<'_, Message> {
         title("Divider Rules"),
         text(format!(
             "iced takes a rule's thickness as the constructor's argument, and the \
-             platform states exactly one: separator.thickness ({thickness:.0}px). \
+             platform states exactly one: separator.thickness ({}). \
              Three rules at that width would be three copies of the same line, so \
-             here is the one:"
+             here is the one:",
+            px_text(thickness)
         ))
         .body(next),
         divider(),
@@ -22390,8 +22414,8 @@ fn grid_info(state: &State) -> String {
 fn pane_grid_info(state: &State) -> String {
     let next = state.shown();
     let divider_width_s = format!(
-        "{:.0}px, splitter.divider_width",
-        next.splitter.divider_width
+        "{}, splitter.divider_width",
+        px_text(next.splitter.divider_width)
     );
     let title_s = themed_font_row("typography.body", &next.typography.body);
     let controls_s = themed_font_row("button.label(NONE)", &next.button.label(WidgetState::NONE));
@@ -22549,7 +22573,7 @@ fn style_weight_label(style: &TextStyle) -> String {
 /// The Widget Info of the Layout page's table.
 fn table_info(state: &State) -> String {
     let next = state.shown();
-    let line_width_s = format!("{:.0}px, separator.thickness", next.separator.thickness);
+    let line_width_s = format!("{}, separator.thickness", px_text(next.separator.thickness));
     let pad = layout_cell_padding(next);
     let header_pad = layout_header_padding(next);
     let header_pad_s = format!(
@@ -34277,7 +34301,7 @@ mod tests {
                 (
                     match max_width {
                         Some(width) => {
-                            format!("max width: {width:.0}px, tooltip.panel.max_size[0]")
+                            format!("max width: {}, tooltip.panel.max_size[0]", px_text(width))
                         }
                         None => "max width: none: tooltip.panel.max_size[0] unstated".to_owned(),
                     },
@@ -36999,8 +37023,7 @@ mod tests {
                 }
             }
             drop(ui);
-            let axis =
-                |v: Option<f32>| v.map_or_else(|| "unstated".to_owned(), |v| format!("{v:.0}px"));
+            let axis = |v: Option<f32>| v.map_or_else(|| "unstated".to_owned(), px_text);
             use native_theme_iced::widgets::ButtonKind;
             let (buttons, disabled) = (button_info(&state), disabled_buttons_info(&state));
             for (info, row, kind) in [
@@ -46544,6 +46567,35 @@ mod tests {
         }
     }
 
+    /// A length of half a pixel reads `0.5px` in the Theme tab and in Widget
+    /// Info, and a whole one has no `.0`; printed to the whole pixel a half
+    /// one read `0px`, as if nothing were drawn.
+    #[test]
+    fn half_a_pixel_reads_as_half_a_pixel() {
+        for (px, expected) in [
+            (0.0, "0px"),
+            (0.5, "0.5px"),
+            (1.0, "1px"),
+            (1.5, "1.5px"),
+            (16.0, "16px"),
+        ] {
+            assert_eq!(layout_value(Some(px)), expected);
+        }
+        let mut state = page_state("kde-breeze", Tab::Layout);
+        splice_next(&mut state, |r| {
+            r.separator.thickness = 0.5;
+            r.splitter.divider_width = 1.5;
+            r.radio.label_gap = 7.5;
+        });
+        for (info, row) in [
+            (table_info(&state), "0.5px, separator.thickness"),
+            (pane_grid_info(&state), "1.5px, splitter.divider_width"),
+            (radio_widget_info(&state), "7.5px, radio.label_gap"),
+        ] {
+            assert!(info.contains(row), "no {row:?} in {info}");
+        }
+    }
+
     /// The slider's Widget Info sizes are what `native_theme_iced::styles::slider`
     /// gives iced on the installed 0.8.0 theme, and `widgets::Slider` draws:
     /// a stated rail and handle, with their homes; the vertical slider's
@@ -47824,12 +47876,12 @@ mod tests {
                 ) {
                     (Ok(_), Some(seat)) => vec![
                         format!(
-                            "  off thumb size: {:.0}px, switch.thumb(NONE).min_size[0]",
-                            seat.thumb_off
+                            "  off thumb size: {}, switch.thumb(NONE).min_size[0]",
+                            px_text(seat.thumb_off)
                         ),
                         format!(
-                            "  on thumb size: {:.0}px, switch.thumb(CHECKED).min_size[0]",
-                            seat.thumb_on
+                            "  on thumb size: {}, switch.thumb(CHECKED).min_size[0]",
+                            px_text(seat.thumb_on)
                         ),
                     ],
                     (Ok(_), None) => {
@@ -47865,10 +47917,10 @@ mod tests {
                         (Ok(_), Some(track), Some(off))
                             if track > 0.0 && (0.0..=track).contains(&off) =>
                         {
-                            l.contains(&format!("{off:.0}px, {leaf}"))
+                            l.contains(&format!("{}, {leaf}", px_text(off)))
                         }
                         (Ok(_), Some(_), Some(off)) => {
-                            l.contains(&format!("{off:.0}px ({leaf}"))
+                            l.contains(&format!("{} ({leaf}", px_text(off)))
                                 && l.ends_with(" track: iced's own padding ratio")
                         }
                         (Ok(_), _, _) => l.contains("iced's own padding ratio"),
@@ -50974,8 +51026,7 @@ mod tests {
                     .position(|(text, _)| text == name)
                     .and_then(|at| found.get(at + 1))
                     .map(|(text, _)| text.clone());
-                let expected =
-                    stated.map_or_else(|| values::NOT_STATED.to_string(), |v| format!("{v:.0}px"));
+                let expected = stated.map_or_else(|| values::NOT_STATED.to_string(), px_text);
                 assert_eq!(shown, Some(expected), "{preset}: {name}");
             }
         }
