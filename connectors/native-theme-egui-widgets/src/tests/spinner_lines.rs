@@ -124,8 +124,7 @@ fn each_spoke_has_its_opacity_and_the_wheel_turns() -> TestResult {
     Ok(())
 }
 
-/// Under less motion the arc stands as long as it grows, from the top, and the wheel with its
-/// first spoke at the top, and no frame is asked for; both go on where the theme states
+/// Under less motion the arc and the wheel stand still and no frame is asked for; both go on where the theme states
 /// `spinner.ignores_motion` true. Without the code they stand still there too.
 #[test]
 fn a_spinner_stands_still_unless_it_ignores_the_motion() -> TestResult {
@@ -141,13 +140,37 @@ fn a_spinner_stands_still_unless_it_ignores_the_motion() -> TestResult {
                 assert_eq!(!same, moves, "{preset:?} {motion:?} {ignores}");
                 let asked = if moves { Duration::ZERO } else { Duration::MAX };
                 assert_eq!(delay, asked, "{preset:?} {motion:?} {ignores}");
-                if preset == Preset::Adwaita && !moves {
-                    let shown = |degrees| a.at(WHITE, on(rect, 14.0, degrees));
-                    assert_eq!([0.0, 50.0, 103.5].map(shown), [BLACK; 3]);
-                    assert_eq!([-20.0, 125.0].map(shown), [RED; 2]);
-                }
             }
         }
+    }
+    Ok(())
+}
+
+/// Standing still, the arc is where its motion has it when it has just grown, 400 ms in: GNOME's
+/// 103.5 degrees from 400 / 1170 of a turn on, Windows' 180 about the half turn its middle has
+/// made; so it is too where the arc rests and has no time to shrink in, whose length is the least
+/// again at that moment. Without the code it starts at the top, or is a dot.
+#[test]
+fn a_still_arc_is_where_it_is_longest() -> TestResult {
+    let from = 360.0 * 400.0 / 1170.0;
+    let gnome = [from, from + 103.5];
+    let windows = "[widgets.spinner]\nkind = \"arc\"\ncolor = \"#000000\"\n\
+        ring_color = \"#ff0000\"\ndiameter = 32.0\nstroke_width = 4.0\nperiod_ms = 666.6667\n\
+        arc_motion = { least = 0.0, greatest = 180.0, grow_ms = 1000, shrink_ms = 1000, \
+        rest_ms = 0, turns = \"middle\" }\n";
+    for (patch, [from, to]) in [
+        (GNOME.to_owned(), gnome),
+        (GNOME.replace("shrink_ms = 550", "shrink_ms = 0"), gnome),
+        (windows.to_owned(), [90.0, 270.0]),
+    ] {
+        let theme = patched_theme(Preset::Adwaita, &patch);
+        let still = atlas_of(&theme, |c| c.with_motion(MotionPreference::Reduced));
+        let (picture, rect, _) = drawn(&installed_atlas(&still), 8.1)?;
+        let shown = |degrees| picture.at(WHITE, on(rect, 14.0, degrees));
+        let along = [from, 0.5 * (from + to), to];
+        assert_eq!(along.map(shown), [BLACK; 3], "{patch}");
+        let beside = [from - 20.0, to + 20.0];
+        assert_eq!(beside.map(shown), [RED; 2], "{patch}");
     }
     Ok(())
 }

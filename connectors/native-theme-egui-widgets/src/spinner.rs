@@ -55,8 +55,8 @@ const EGUI_STROKE: f32 = 3.0;
 /// `SpinnerWidget::arc_ends` has it at the context's time (`spinner.arc_motion`, turning in
 /// `spinner.period_ms`), egui's own sweep below where the theme states no such motion, once round
 /// in the stated period. Where it is `Spokes`, it is the wheel `spinner.spokes` states, turning
-/// clockwise in the period, once a second where that is unstated. Standing still, the arc is as
-/// long as it grows, from the top, and the wheel's first spoke is at the top. A wheel that cannot
+/// clockwise in the period, once a second where that is unstated. Standing still, the arc is where
+/// its motion has it at its longest, and the wheel's first spoke is at the top. A wheel that cannot
 /// be drawn or an arc's motion without a period is noted ([`crate::fills_unmapped`]).
 ///
 /// **The icon set's indicator** for every other kind. Where the atlas's icon set has an animated
@@ -223,16 +223,26 @@ pub(crate) fn noted(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) {
 
 /// Where the arc the theme states stands at `time`, in degrees clockwise from the top: by its
 /// motion (`SpinnerWidget::arc_ends`), or, where `spinner.kind` is `Arc` and no motion is stated
-/// that gives its ends, by egui's own sweep, once round in the stated period; `still`, as long as
-/// it grows, from the top. `None` where the theme states no arc of its own.
+/// that gives its ends, by egui's own sweep, once round in the stated period; `still`, where its
+/// motion has it at its longest, egui's sweep from the top. `None` where the theme states no arc
+/// of its own.
 fn arc_ends(r: &NtResolvedTheme, still: bool, time: f64) -> Option<[f32; 2]> {
     let s = &r.spinner;
     if !matches!(s.kind, None | Some(SpinnerKind::Arc)) {
         return None;
     }
     let elapsed = Duration::try_from_secs_f64(time.max(0.0)).unwrap_or_default();
-    if let Some((motion, ends)) = s.arc_motion.zip(s.arc_ends(elapsed)) {
-        return Some(if still { [0.0, motion.greatest] } else { ends });
+    if let Some((mut motion, ends)) = s.arc_motion.zip(s.arc_ends(elapsed)) {
+        if !still {
+            return Some(ends);
+        }
+        // one that does not shrink is at its least length again where its growth ends: with any
+        // time to shrink in it is at its greatest there
+        motion.shrink_ms = motion.shrink_ms.max(1);
+        let grown = Duration::from_millis(u64::from(motion.grow_ms));
+        let mut longest = s.clone();
+        longest.arc_motion = Some(motion);
+        return longest.arc_ends(grown);
     }
     s.kind?;
     let (turned, grown) = match turn(r).filter(|_| !still) {

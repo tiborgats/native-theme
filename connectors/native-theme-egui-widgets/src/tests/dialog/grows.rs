@@ -118,6 +118,25 @@ fn the_dialog_shrinks_as_it_leaves() -> TestResult {
     Ok(())
 }
 
+/// Past its size, at 200 ms, a click on the part of the panel that stands over its laid place is a
+/// click on the dialog and does not close it; the same place once it stands at its size is the
+/// window's, and there it does. Without the code it closes in both.
+#[test]
+fn a_click_on_the_grown_panel_does_not_close_it() -> TestResult {
+    for (ms, closes) in [(200.0, false), (1000.0, true)] {
+        let mut stage = Stage::of(&grows(Some(0.8)));
+        stage.body = egui::vec2(560.0, 60.0);
+        let _ = stage.pass(0.0, vec![]);
+        let place = stage.pass(150.0, vec![]).place()?;
+        // it is drawn 0.2 x 0.0743 larger then
+        let over = 0.5 * place.width() * 0.2 * 0.074_302;
+        assert!(over > 3.0, "{place:?}");
+        let _ = click(&stage, ms, place.right_center() + egui::vec2(3.0, 0.0));
+        assert_eq!(stage.closed.get(), closes, "{ms}");
+    }
+    Ok(())
+}
+
 /// A start scale that is no size above 0 is noted at its home; one that is, and none, are not.
 /// Without the note nothing says why the dialog only fades.
 #[test]

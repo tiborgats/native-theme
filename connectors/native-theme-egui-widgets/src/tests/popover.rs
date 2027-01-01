@@ -151,6 +151,51 @@ fn without_an_arrow_the_popup_is_eguis() -> TestResult {
     Ok(())
 }
 
+/// Near the window's lower edge the popup stands above its anchor, the arrow at its foot; where it
+/// may stand below alone, egui moves it up over the anchor, and it has no arrow. Without the
+/// second rule the arrow would point up into the popup's own anchor from a panel that lies on it.
+#[test]
+fn at_the_windows_edge_the_popup_turns_or_has_no_arrow() -> TestResult {
+    let ctx = installed_still(&patched_theme(Preset::Adwaita, ARROW));
+    for turns in [true, false] {
+        let mut last = None;
+        for step in 1..=4_u8 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(800.0, 360.0),
+                )),
+                ..at(f64::from(step) + if turns { 0.0 } else { 10.0 })
+            };
+            let _ = pass(&ctx, input, |ui| {
+                let anchor = ui.allocate_rect(ANCHOR, egui::Sense::click());
+                let frame = ui.native_frame(Surface::Popover);
+                let mut popup = egui::Popup::from_response(&anchor)
+                    .id(egui::Id::unique(("edge", turns)))
+                    .align(egui::RectAlign::BOTTOM);
+                if !turns {
+                    popup = popup.align_alternatives(&[]);
+                }
+                let size = egui::vec2(120.0, 90.0);
+                last = popover::show(popup, frame, |ui| ui.allocate_space(size).1);
+            });
+        }
+        let popup = last.ok_or("the popup is open")?.response;
+        let parts = Parts::of(&popup).ok_or("no parts")?;
+        let panel = parts.get("panel").ok_or("no panel")?;
+        let arrow = parts.get("arrow");
+        if turns {
+            let arrow = arrow.ok_or("no arrow")?;
+            assert!(panel.bottom() < ANCHOR.top(), "{panel:?}");
+            assert!((arrow.bottom() - ANCHOR.top()).abs() <= 1.0, "{arrow:?}");
+        } else {
+            assert!(panel.intersects(ANCHOR), "{panel:?}");
+            assert_eq!(arrow, None);
+        }
+    }
+    Ok(())
+}
+
 /// An arrow with a line of its own has it along its two free sides, inside them, and none at the
 /// panel; one whose fill is unstated has the panel's. Without the code neither is drawn.
 #[test]

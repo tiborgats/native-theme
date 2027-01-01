@@ -24,7 +24,8 @@ const FILL_HOME: &str = "popover.arrow.fill";
 /// pointer over the arrow is over the popup.
 ///
 /// Where the theme states no arrow, where the popup lies over its anchor or at a corner of it,
-/// and with no atlas installed, the popup is egui's own.
+/// and with no atlas installed, the popup is egui's own. A popup no side of its anchor has room
+/// for, which egui moves into the window over the anchor, has no arrow either.
 ///
 /// Give the popup its role as any other ([`native_theme_egui::register_popup`]); the arrow then
 /// comes and goes with it. `frame` is the theme's panel,
@@ -56,10 +57,14 @@ pub fn show<R>(
     if let Some(painter) = painter {
         let panel = inside(shown.response.rect, room.into());
         let panel = panel.round_to_pixels(painter.pixels_per_point());
-        let at = arrow.paint(&painter, side, (panel, &frame), anchor);
         let mut parts = Parts::default();
         parts.push("panel", panel);
-        parts.push("arrow", at);
+        // not where egui moved the popup into the window, over its anchor; a point, as both are
+        // laid on egui's grid and on pixels
+        if side.apart(panel, anchor) + 1.0 >= arrow.height {
+            let at = arrow.paint(&painter, side, (panel, &frame), anchor);
+            parts.push("arrow", at);
+        }
         parts.store(painter.ctx(), shown.response.id);
     }
     Some(shown)
@@ -104,6 +109,16 @@ impl Side {
                 stated(Self::Left, margin.left),
             ],
         )
+    }
+
+    /// How far this side of `panel` stands from `anchor`, below 0 where it lies over it.
+    fn apart(self, panel: egui::Rect, anchor: egui::Rect) -> f32 {
+        match self {
+            Self::Top => panel.top() - anchor.bottom(),
+            Self::Bottom => anchor.top() - panel.bottom(),
+            Self::Left => panel.left() - anchor.right(),
+            Self::Right => anchor.left() - panel.right(),
+        }
     }
 
     /// The point `along` this side of `panel`, `out` of it.

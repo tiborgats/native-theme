@@ -1126,6 +1126,10 @@ impl<'a> Dialog<'a> {
             .then(|| dialog_scale(r?, gone))
             .flatten()
             .map(|scale| (response.inner.1.center(), scale));
+        let drawn = size.map(|(middle, scale)| {
+            let laid = response.inner.1.size();
+            egui::Rect::from_center_size(middle, egui::vec2(laid.x * scale, laid.y * scale))
+        });
         if opacity < 1.0 || off_pixel != egui::Vec2::ZERO || size.is_some() {
             let rise = way.and_then(|way| way.rise).filter(|_| opacity < 1.0);
             let offset = rise.map_or(egui::Vec2::ZERO, |rise| {
@@ -1189,7 +1193,7 @@ impl<'a> Dialog<'a> {
         if open
             && let Some(on_close) = on_close
             && (close_button.is_some_and(|(_, clicked)| clicked)
-                || closes(&response, popup_pressed))
+                || closes(&response, popup_pressed, drawn))
         {
             on_close();
         }
@@ -1448,13 +1452,21 @@ impl Panel<'_> {
 }
 
 /// `egui::ModalResponse::should_close`, but for a click outside the panel while a popup is open,
-/// or was when it went down: it closes the popup alone.
-fn closes<R>(modal: &egui::ModalResponse<R>, popup_pressed: bool) -> bool {
-    let outside = modal.backdrop_response.clicked() && !modal.any_popup_open && !popup_pressed;
-    let escape = || {
-        let ctx = &modal.response.ctx;
-        ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+/// or was when it went down: it closes the popup alone; and but for a click on the panel where it
+/// is `drawn` larger than it is laid, as its entrance overshoots; `None` at its own size.
+fn closes<R>(
+    modal: &egui::ModalResponse<R>,
+    popup_pressed: bool,
+    drawn: Option<egui::Rect>,
+) -> bool {
+    let ctx = &modal.response.ctx;
+    let on_panel = || {
+        let at = ctx.input(|i| i.pointer.interact_pos());
+        drawn.zip(at).is_some_and(|(drawn, at)| drawn.contains(at))
     };
+    let outside =
+        modal.backdrop_response.clicked() && !modal.any_popup_open && !popup_pressed && !on_panel();
+    let escape = || ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
     outside
         || modal.response.should_close()
         || (modal.is_top_modal && !modal.any_popup_open && escape())
