@@ -4,7 +4,7 @@
 //! one to another under the pointer.
 
 use egui::{Rect, Ui};
-use native_theme::{PartStyle, ResolvedTheme, WidgetState};
+use native_theme::{Orientation, PartStyle, ResolvedTheme, StyleQuery, WidgetState};
 
 use super::{Bar, THUMB_TRANSITION_HOME};
 use crate::convert::clamp_length;
@@ -40,20 +40,25 @@ impl Blend for Across {
 }
 
 impl Across {
-    /// `bar` in `state`, the handle no wider than it; `None` where the theme states not both
-    /// widths. The handle is in the middle of a bar that widens with it (adwaita's: 3 in 11 at
-    /// rest, 8 in 24 under the pointer); in one as wide in both states it is as far from the
-    /// view's edge as the widened handle, which is in the middle (windows-11's 2 and 6 in 12,
-    /// both 3 from it).
-    fn of(bar: &Bar, r: &ResolvedTheme, state: WidgetState) -> Option<Self> {
+    /// A bar that scrolls along `orientation` in `state`, the handle no wider than it; `None`
+    /// where the theme states not both widths. The handle is in the middle of a bar that widens
+    /// with it (adwaita's: 3 in 11 at rest, 8 in 24 under the pointer); in one as wide in both
+    /// states it is as far from the view's edge as the widened handle, which is in the middle
+    /// (windows-11's 2 and 6 in 12, both 3 from it).
+    fn of(orientation: Orientation, r: &ResolvedTheme, state: WidgetState) -> Option<Self> {
         let width = |part: PartStyle| {
             let [width, height] = part.min_size;
-            let across = if bar.is_vertical() { width } else { height };
+            let across = if orientation == Orientation::Vertical {
+                width
+            } else {
+                height
+            };
             across.filter(|w| w.is_finite()).map(clamp_length)
         };
         let at = |state| {
-            let own = width(r.scrollbar.track(bar.query(state)))?;
-            let handle = width(r.scrollbar.thumb(bar.query(state)))?;
+            let query = StyleQuery::new(state).orientation(orientation);
+            let own = width(r.scrollbar.track(query))?;
+            let handle = width(r.scrollbar.thumb(query))?;
             Some((own, handle.min(own)))
         };
         let (own, handle) = at(state)?;
@@ -75,10 +80,23 @@ impl Across {
         })
     }
 
+    /// The widest the theme states either bar, away from the pointer and under it: egui has one
+    /// width for both. `None` where it states not both widths of one of them.
+    pub(super) fn widest(r: &ResolvedTheme) -> Option<f32> {
+        let held = WIDENED | WidgetState::PRESSED;
+        let mut widest = 0.0_f32;
+        for orientation in [Orientation::Horizontal, Orientation::Vertical] {
+            for state in [WidgetState::NONE, WidgetState::HOVER_WITHIN, WIDENED, held] {
+                widest = widest.max(Self::of(orientation, r, state)?.bar);
+            }
+        }
+        Some(widest)
+    }
+
     /// `bar`'s state in this pass and how it is drawn across, `handle` egui's rectangle of its
     /// handle; `None` where the theme states not both widths. The pointer is on the bar where it
-    /// is on what the last pass showed of it, so a bar that widens under it stays, or in the
-    /// strip egui takes a press in. The widths
+    /// is on what the last pass drew of it, where egui takes a press too ([`Bar::sensed_in`]), so
+    /// a bar that widens under it stays. The widths
     /// change as the handle does, by its transition, at once where it states its fades, none of
     /// which names a width; where it states neither, over the style's `animation_time`, as
     /// egui's own bar widens.
@@ -89,13 +107,13 @@ impl Across {
         handle: Rect,
         focused: bool,
     ) -> Option<(WidgetState, Self)> {
-        let rest = Self::of(bar, r, WidgetState::NONE)?;
+        let rest = Self::of(bar.orientation, r, WidgetState::NONE)?;
         let key = bar.id.with("native_theme_scroll_across");
         let last = ui.data(|data| data.get_temp::<Self>(key)).unwrap_or(rest);
         let on = last.handle_of(bar, ui, handle);
-        let whole = last.groove_of(bar, ui, bar.strip).union(bar.strip);
+        let whole = bar.senses(last.groove_of(bar, ui, bar.strip));
         let state = bar.state(ui, on, whole, focused);
-        let goes = Self::of(bar, r, state)?;
+        let goes = Self::of(bar.orientation, r, state)?;
         let ctx = ui.ctx();
         let part = r.scrollbar.thumb(bar.query(state));
         let fades = part.stated_fades().is_some();

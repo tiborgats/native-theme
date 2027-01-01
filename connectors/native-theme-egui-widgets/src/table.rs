@@ -2194,6 +2194,7 @@ fn show_themed<R>(
             header_height: header.0,
             header_overrun: header.1,
             caller: (own.widgets.hovered.fg_stroke, own.widgets.active.fg_stroke),
+            scroll: ui.spacing().scroll,
             // the scope's two of a table are the theme's own table rows'; a list's are egui's
             own_fills: if given.list {
                 (own.widgets.hovered.weak_bg_fill, own.selection.bg_fill)
@@ -3768,6 +3769,8 @@ pub struct Look {
     /// The scope's `widgets.hovered.fg_stroke` and `widgets.active.fg_stroke`, which the
     /// splitter's replace in the table's `Ui`.
     caller: (egui::Stroke, egui::Stroke),
+    /// The scope's scroll style, which `ScrollBars::begin` changes in the table's `Ui`.
+    scroll: egui::style::ScrollStyle,
     /// The scope's hovered and selected row fills, where the theme states no highlight.
     own_fills: (egui::Color32, egui::Color32),
     stripe: egui::Color32,
@@ -4219,6 +4222,7 @@ impl Look {
             header_height: own,
             header_overrun: 0.0,
             caller: (v.widgets.hovered.fg_stroke, v.widgets.active.fg_stroke),
+            scroll: ui.spacing().scroll,
             own_fills: (v.table_hovered_row_fill(), v.table_selected_row_fill()),
             stripe: v.table_stripe_fill(),
             striped: striped.unwrap_or(v.table_striped()),
@@ -5388,6 +5392,12 @@ impl Look {
         ui.visuals_mut().table.column_stroke = self.column;
         let widgets = &mut ui.visuals_mut().widgets;
         (widgets.hovered.fg_stroke, widgets.active.fg_stroke) = self.caller;
+        // a scroll area in a cell, its own bar as the scope has it
+        let scroll = &mut ui.spacing_mut().scroll;
+        *scroll = egui::style::ScrollStyle {
+            fade: scroll.fade,
+            ..self.scroll
+        };
         let r = self.themed.as_ref().and_then(Themed::theme);
         let mut view = WidgetState::NONE;
         if !ui.is_enabled() {

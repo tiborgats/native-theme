@@ -374,7 +374,9 @@ A view inside another takes the wheel alone until it is at its end, and then the
 outer one, where the theme says so (`layout.scroll_chaining`): a notch that
 still moves the inner one is used up there. A widget that shows its
 `ScrollArea` itself, as `egui_extras`' table does, takes `ScrollBars::begin(ui)`
-before it and `.paint(ui, focused)` after it, in the same `Ui`.
+before it and `.paint(ui, view, focused)` after it, in the same `Ui`, whose
+`spacing.scroll` is another in between; a popup egui lays such an area in
+itself, as its `ComboBox` does, takes `ScrollBars::popup_style`.
 
 A bar laid over the content (`scrollbar.overlay_mode`) is hidden until the view
 scrolls, or also until the pointer moves in it, as `scrollbar.reveal` says, and
@@ -385,7 +387,12 @@ and handle are as wide as the theme states at rest and under the pointer
 (adwaita's 11 with a handle of 3, and 24 with one of 8), the handle in the
 middle of the bar; in a bar as wide in both, where it is in the middle under the
 pointer (windows-11's). They widen over the handle's transition, or egui's own
-time where the theme states none.
+time where the theme states none. The groove has its state's fill, adwaita's
+trough and windows-11's bar under the pointer, which comes by the groove's own
+transition, or as the bar widens where the theme states none. All of the bar
+as it is drawn takes the press: one in line with the handle holds the handle
+where it is, one elsewhere on the groove brings the handle's middle there, and
+what lies under the rest of the widened bar keeps its own.
 
 A `ScrollArea` shown without either keeps egui's bar in the theme's sizes and
 fills: the groove painted over its whole width, in a bar laid over the content
@@ -1035,10 +1042,13 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   (egui's `ScrollArea` has no side option); its line is drawn on the inner side.
   egui senses the pointer in the handle's strip alone, not in the rest of the
   groove beside it, so a press there moves nothing; it still lights the handle
-  and counts as a press on the bar. In a bar laid over the content the strip is
-  the handle's under the pointer, also while the handle is narrower: adwaita's,
-  8 to 16 from the view's edge, begins beside its handle at rest. A theme whose wheel stays in a view at its
-  end is reported as a `Note::Unmapped`.
+  and counts as a press on the bar. A bar laid over the content is sensed on all
+  of its width by `native_scroll` and `ScrollBars`; in an area shown without
+  either the strip is the handle's under the pointer, also while the handle is
+  narrower: adwaita's, 8 to 16 from the view's edge, begins beside its handle at
+  rest. As everywhere, egui gives a press within its `interact_radius` (5) of a
+  bar to the bar where nothing else lies under it. A theme whose wheel stays in
+  a view at its end is reported as a `Note::Unmapped`.
 - **The mark on a splitter's line:** egui's panel paints its line alone, so
   `splitter.grip` is drawn by a call of its own, `splitter_grip`, after the
   panel and what lies beside it are shown. It follows the pointer at once,
