@@ -4,6 +4,7 @@
 //! opened after it, and gpui-component's own overlays with the same title,
 //! body and buttons where there is none.
 
+mod button_row;
 pub(super) mod centred;
 mod sheet;
 mod toast;
@@ -172,7 +173,9 @@ impl RoleRow {
 /// What [`open_dialog`]'s closure is given and returns: a title, a body
 /// (its children), an accepting and a rejecting button.
 ///
-/// The theme draws it from `dialog.*` and `colors.scrim`. Escape and the
+/// The theme draws it from `dialog.*` and `colors.scrim`, its buttons' row
+/// on `dialog.button_row`'s fill where that is stated, at the panel's foot.
+/// Escape and the
 /// close button reject it, as its rejecting button does. Its keys and its
 /// scrim are `dialog.interaction`'s:
 ///
@@ -406,6 +409,9 @@ pub struct DialogLook {
     /// `RoundedHalfUp` (K269 (4)), else half the spare room as gpui lays it.
     title_centring: Centring,
     panel: PartStyle,
+    /// `dialog.button_row`'s fill under the whole buttons' row, rounded as
+    /// the panel's lower corners inside its line, where stated.
+    button_row: Option<PartStyle>,
     /// The panel's own sides, unstated ones gpui-component's 16 px.
     padding: Edges<f32>,
     /// How deep the panel's line lies inside its edge, on each side.
@@ -582,6 +588,11 @@ impl DialogLook {
                 Some(_) => return Err(Unmapped("dialog.title_placement")),
             },
             panel: d.panel.clone(),
+            button_row: button_row::of(
+                &d.button_row,
+                &d.panel,
+                [bands.top, bands.right, bands.bottom, bands.left],
+            )?,
             padding,
             bands,
             rows,
@@ -1892,6 +1903,9 @@ impl Panel<'_> {
             .flex()
             .flex_col()
             .flex_shrink(1.0)
+            // A row with a fill of its own stands at the panel's foot, a
+            // panel higher than its content too.
+            .when(look.button_row.is_some(), |body| body.flex_grow(1.0))
             .min_h_0()
             .child(
                 scroll_area(
@@ -1987,6 +2001,7 @@ impl Panel<'_> {
             };
             row.items_center()
                 .gap(px(look.button_gap))
+                .children(look.button_row.as_ref().and_then(button_row::drawn))
                 .children(buttons)
                 .children(line("native-dialog-footer-line").map(|line| line.top_0()))
         });

@@ -1446,6 +1446,63 @@ fn a_dialog_is_at_most_as_high_as_stated(cx: &mut TestAppContext) {
     }
 }
 
+/// The buttons' row lies on `dialog.button_row`'s fill from the panel's line
+/// to its line and down to its foot, rounded there as the panel inside its
+/// line, in a panel higher than its content too. Without it the panel's fill
+/// shows behind the buttons.
+#[gpui::test]
+fn a_dialogs_buttons_lie_on_their_rows_fill(cx: &mut TestAppContext) {
+    use native_theme::{Color, DialogPatch, Paint, PartPatch, ThemePatch};
+    let ink = Color::rgb(1.0, 0.0, 1.0);
+    let row = PartPatch::new().fill(Paint::Solid(ink));
+    for least in [None, Some(400.)] {
+        for stated in [false, true] {
+            let mut r = preset_resolved(Preset::Windows11, &ThemeContext::light());
+            if stated {
+                let dialog = DialogPatch::new().button_row(row.clone());
+                r.apply_patch(&ThemePatch::new().dialog(dialog));
+                r.dialog.panel.min_size[1] = least;
+            }
+            let (mut cx, _) = themed(cx, &r);
+            open(&mut cx, |dialog| sample(dialog, 50.));
+            settle(&mut cx);
+            settle(&mut cx);
+            repaint(&mut cx);
+            let panel = bounds(&mut cx, "native-dialog-0");
+            let found: Vec<gpui::Quad> = cx.update(|window, _| {
+                let fill = crate::hsla(ink);
+                let inked = |quad: &gpui::Quad| quad.background.as_solid() == Some(fill);
+                scene_quads(window).into_iter().filter(inked).collect()
+            });
+            if !stated {
+                assert!(found.is_empty(), "no fill stated: {found:?}");
+                continue;
+            }
+            assert_eq!(found.len(), 1, "one row: {found:?}");
+            let line = crate::stroke_width_of(&r.dialog.panel).unwrap_or_default();
+            let radius = crate::radius_of(&r.dialog.panel).unwrap_or_default();
+            let scale = cx.update(|window, _| window.scale_factor());
+            for quad in found {
+                let near = |device: f32, b: f32| (device / scale - b).abs() <= 1.0;
+                let (b, p) = (quad.bounds, panel);
+                assert!(
+                    near(b.left().0, f32::from(p.left()) + line)
+                        && near(b.right().0, f32::from(p.right()) - line)
+                        && near(b.bottom().0, f32::from(p.bottom()) - line),
+                    "{b:?} at the foot of {p:?}"
+                );
+                let corners = quad.corner_radii;
+                assert_eq!((corners.top_left.0, corners.top_right.0), (0.0, 0.0));
+                let inside = (radius - line).max(0.0);
+                assert!(
+                    near(corners.bottom_left.0, inside) && near(corners.bottom_right.0, inside),
+                    "{corners:?} inside a corner of {radius}"
+                );
+            }
+        }
+    }
+}
+
 /// A body higher than its room scrolls under bars that lie over it too.
 #[gpui::test]
 fn a_long_body_scrolls_under_adwaita(cx: &mut TestAppContext) {
