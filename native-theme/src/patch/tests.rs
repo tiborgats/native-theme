@@ -1705,7 +1705,11 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().button(ButtonPatch::new().even_label_box(true)));
     widgets(WidgetPatchMap::new().button(
         ButtonPatch::new().interaction(crate::ButtonInteraction::QAbstractButton),
-    ))
+    ));
+    also: [
+        // gnome-rows.md GN-89.25, GN-89.26
+        Adwaita => crate::ButtonInteraction::GtkButton,
+    ]
 }
 
 a_patch_states! {
