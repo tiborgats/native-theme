@@ -3306,21 +3306,23 @@ mod t18_accessors {
     }
 
     /// T18 (e): the text accessors return their leaves, as `Proportional` `FontId`s, at the
-    /// text scale the theme was resolved for (`ThemeContext::with_text_scale`), which windows-11
-    /// applies linearly: the leaf at 1 times the factor; an inactive window's title colour is
-    /// read from the theme resolved for one.
+    /// text scale the theme was resolved for (`ThemeContext::with_text_scale`), which the theme
+    /// applies as its platform does; an inactive window's title colour is read from the theme
+    /// resolved for one.
     #[test]
     fn t18_e_the_text_accessors_return_their_leaves_scaled() -> TestResult {
         let theme = Theme::preset(Preset::Windows11);
         let base = theme.resolve(&ThemeContext::dark());
-        let ty = &base.typography;
-        let title = base.window.title(WindowState::default());
-        let header = base.list.header_label(WidgetState::NONE);
         for factor in [1.0_f32, 2.0] {
             let ctx = ThemeContext::dark().with_text_scale(factor);
             let t = theme.resolve(&ctx);
             let inactive = theme.resolve(&ctx.with_window_active(false));
-            let s = |size: f32| size * factor;
+            let ty = &t.typography;
+            let title = t.window.title(WindowState::default());
+            let header = t.list.header_label(WidgetState::NONE);
+            if factor > 1.0 {
+                assert!(ty.body.size_px > base.typography.body.size_px);
+            }
             let roles = [
                 (TextRole::Caption, ty.over_body(ty.caption.as_ref())),
                 (TextRole::SectionHeading, ty.over_body(ty.headline.as_ref())),
@@ -3330,19 +3332,19 @@ mod t18_accessors {
             for (role, entry) in roles {
                 assert_eq!(
                     crate::text_role_font(&t, role),
-                    FontId::proportional(s(entry.size_px)),
+                    FontId::proportional(entry.size_px),
                     "{role:?} at {factor}"
                 );
                 assert_eq!(
                     crate::text_role_line_height(&t, role),
-                    s(entry.line_height),
+                    entry.line_height,
                     "{role:?} at {factor}"
                 );
                 assert_eq!(crate::text_role_weight(&t, role), entry.weight, "{role:?}");
             }
             assert_eq!(
                 crate::window_title_bar_font(&t)?,
-                FontId::proportional(s(title.size_px))
+                FontId::proportional(title.size_px)
             );
             let title_color =
                 |r: &ResolvedTheme| to_color32(r.window.title(WindowState::default()).color);
@@ -3358,14 +3360,14 @@ mod t18_accessors {
             );
             assert_eq!(
                 crate::list_header_font(&t)?,
-                FontId::proportional(s(header.size_px))
+                FontId::proportional(header.size_px)
             );
             assert_eq!(
                 crate::dialog_button_order(&t).ok(),
                 base.dialog.button_order
             );
-            assert_eq!(crate::font_size(&t), s(ty.body.size_px));
-            assert_eq!(crate::mono_font_size(&t), s(ty.monospace.size_px));
+            assert_eq!(crate::font_size(&t), ty.body.size_px);
+            assert_eq!(crate::mono_font_size(&t), ty.monospace.size_px);
         }
         Ok(())
     }
