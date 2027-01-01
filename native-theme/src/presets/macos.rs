@@ -507,7 +507,7 @@ struct SchemeColors {
     toolbar_button_rest: Option<Color>,
     /// The line of a toolbar button that is not checked; `None` where it is
     /// not stated.
-    toolbar_button_edge: Option<ControlEdge>,
+    toolbar_button_edge: Option<FieldEdge>,
     /// The line of a toolbar button that is not checked where the user has
     /// the shapes of toolbar buttons shown; `None` where the setting changes
     /// nothing.
@@ -665,33 +665,17 @@ impl FieldEdge {
     }
 }
 
-/// A control's line, 1 wide.
-#[derive(Clone, Copy)]
-struct ControlEdge {
-    rest: FieldEdge,
-    /// Disabled; `None` where it is the rest one.
-    disabled: Option<FieldEdge>,
-}
-
-impl ControlEdge {
-    /// The line at rest.
-    fn stroke(self) -> PartProp {
-        self.rest.stroke(1.0)
-    }
-
-    /// The line of a disabled control.
-    fn disabled_stroke(self) -> PartProp {
-        self.disabled.unwrap_or(self.rest).stroke(1.0)
-    }
-}
-
 /// The lines AppKit draws round its controls under Increase Contrast alone,
 /// 1 wide.
 #[derive(Clone, Copy)]
 struct ContrastEdges {
     /// The push button's and the pop-up button's.
-    control: Option<ControlEdge>,
-    /// The switch's while it is off; disabled, none.
+    control: Option<FieldEdge>,
+    /// The same disabled, and the segmented control's. Where it was read, each
+    /// of the other controls keeps its line too while it is disabled; where
+    /// not, each disabled control has the normal level's look.
+    disabled: Option<FieldEdge>,
+    /// The switch's while it is off.
     switch: Option<FieldEdge>,
     /// The slider's knob's.
     slider_thumb: Option<FieldEdge>,
@@ -703,10 +687,18 @@ impl ContrastEdges {
     /// There is none.
     const NONE: Self = Self {
         control: None,
+        disabled: None,
         switch: None,
         slider_thumb: None,
         progress_bar: None,
     };
+
+    /// The stroke of a disabled push or pop-up button: its line, or the normal
+    /// level's none.
+    fn disabled_control(&self) -> PartProp {
+        self.disabled
+            .map_or(PartProp::Stroke(Stroke::None), |edge| edge.stroke(1.0))
+    }
 }
 
 /// The line just inside a panel's edge, 1 wide.
@@ -2649,13 +2641,10 @@ const GOLDEN_GATE_LIGHT: SchemeColors = SchemeColors {
     toolbar_button_hover: srgb8(0xefef_efff),
     toolbar_button_pressed: srgb8(0xe5e5_e5ff),
     // `toolbar.button.stroke`: the line outside it (measured, measured/macos-rows.md MAC-57.17)
-    toolbar_button_edge: Some(ControlEdge {
-        rest: FieldEdge {
-            top: srgb8(0xeded_edff),
-            side: srgb8(0xc1c1_c1ff),
-            bottom: srgb8(0xeaea_eaff),
-        },
-        disabled: None,
+    toolbar_button_edge: Some(FieldEdge {
+        top: srgb8(0xeded_edff),
+        side: srgb8(0xc1c1_c1ff),
+        bottom: srgb8(0xeaea_eaff),
     }),
     // `toolbar.button_label.color`, `toolbar.button_icon.color` at rest, hovered and pressed:
     // #000000; disabled #aeaeae and #adadad (measured, measured/macos-rows.md MAC-57.19)
@@ -2747,13 +2736,10 @@ const GOLDEN_GATE_DARK: SchemeColors = SchemeColors {
     toolbar_button_pressed: srgb8(0x5454_54ff),
     // `toolbar.button.stroke`: the line outside it at the sides alone (measured,
     // measured/macos-rows.md MAC-57.17)
-    toolbar_button_edge: Some(ControlEdge {
-        rest: FieldEdge {
-            top: srgb8(0x0000_0000),
-            side: srgb8(0x0d0d_0dff),
-            bottom: srgb8(0x0000_0000),
-        },
-        disabled: None,
+    toolbar_button_edge: Some(FieldEdge {
+        top: srgb8(0x0000_0000),
+        side: srgb8(0x0d0d_0dff),
+        bottom: srgb8(0x0000_0000),
     }),
     // `toolbar.button_label.color`, `toolbar.button_icon.color` at rest, hovered and pressed:
     // #ffffff; disabled #747474 both (measured, measured/macos-rows.md MAC-57.19)
@@ -4567,10 +4553,7 @@ fn same_srgb8(a: Color, b: Color) -> bool {
 /// icon alone (measured/macos-rows.md MAC-54.2).
 fn show_button_shapes(c: &mut SchemeColors) {
     if let Some(color) = c.toolbar_button_shape {
-        c.toolbar_button_edge = Some(ControlEdge {
-            rest: FieldEdge::all(color),
-            disabled: None,
-        });
+        c.toolbar_button_edge = Some(FieldEdge::all(color));
     }
 }
 
@@ -4724,11 +4707,7 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, ctx: &ThemeContext, expli
         }
     }
     c.tab_selected_edge = c.tab_selected_edge.map(|edge| edge.recoloured(p.border));
-    c.toolbar_button_edge = c.toolbar_button_edge.map(|edge| ControlEdge {
-        rest: edge.rest.recoloured(p.border),
-        disabled: edge.disabled.map(|edge| edge.recoloured(p.border)),
-        ..edge
-    });
+    c.toolbar_button_edge = c.toolbar_button_edge.map(|edge| edge.recoloured(p.border));
     c.menu_separator = None;
     c.surface = p.view_bg;
     c.list_background = p.view_bg;
@@ -5239,7 +5218,7 @@ fn button(
     // `key.push.<appearance>.normal.regular-plain.stroke` absent). Under Increase Contrast, the
     // line of [`ContrastEdges::control`]; on the accent's fills, the accent's own.
     let edge = c.contrast_edges.control;
-    let stroke = edge.map_or(PartProp::Stroke(Stroke::None), ControlEdge::stroke);
+    let stroke = edge.map_or(PartProp::Stroke(Stroke::None), |edge| edge.stroke(1.0));
     let on_accent_stroke = edge.map(|_| paints.contrast_stroke());
     // Hovered, the bezel as at rest: hover draws nothing on a push button, every hovered push
     // button differs from its normal capture in 0 pixels (`docs/facts/macos/state-models.toml` on
@@ -5351,12 +5330,14 @@ fn button(
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
-            std::iter::once(fill(c.button_disabled)).chain(edge.map(ControlEdge::disabled_stroke)),
+            std::iter::once(fill(c.button_disabled))
+                .chain(edge.map(|_| c.contrast_edges.disabled_control())),
         )
         .rule(flat(WidgetState::DISABLED), [PartProp::Fill(Paint::None)])
         .rule(
             RuleSelector::on(WidgetState::CHECKED | WidgetState::DISABLED),
-            [painted(&paints.toggle_disabled)],
+            std::iter::once(painted(&paints.toggle_disabled))
+                .chain(c.contrast_edges.disabled.map(|_| paints.contrast_stroke())),
         )
         // The borderless button (`bordered` NO) draws no outline, after the push button's rules
         // so that its own win: on macOS 15 at rest, pressed and disabled (measured, os-probe run
@@ -5545,7 +5526,10 @@ fn indicator(
         )
         .rules(
             on.map(|on| RuleSelector::on(on | WidgetState::DISABLED)),
-            checked_disabled.map(PartProp::Fill),
+            checked_disabled
+                .map(PartProp::Fill)
+                .into_iter()
+                .chain(paints.edge.map(|_| paints.contrast_stroke())),
         );
     g.check_sizes.into_iter().fold(indicator, |rules, check| {
         rules.rule(
@@ -6396,11 +6380,21 @@ fn slider(
     // as at rest.
     let rest_thumb = c.slider_thumb.or(roles.view.background);
     let pressed_thumb = c.slider_thumb_pressed.or(rest_thumb);
+    let edge = c.contrast_edges.slider_thumb;
     let thumb = square(
-        RuleBuilder::new(PartStyle::default())
-            .base(rest_thumb.map(fill))
-            .base(c.contrast_edges.slider_thumb.map(|edge| edge.stroke(1.0))),
+        RuleBuilder::new(PartStyle::default()).base(rest_thumb.map(fill)),
         g.slider_thumb_diameter,
+    )
+    .rules(
+        edge.map(|_| {
+            let every = RuleSelector::on(WidgetState::NONE);
+            if c.contrast_edges.disabled.is_some() {
+                every
+            } else {
+                every.except(WidgetState::DISABLED)
+            }
+        }),
+        edge.map(|edge| edge.stroke(1.0)),
     )
     .rules(
         rest_thumb.map(|_| RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED)),
@@ -7021,7 +7015,7 @@ fn toolbar(
             PartProp::MinSize([None, Some(g.toolbar_button_min_height)]),
             rest_fill.clone(),
         ])
-        .base(c.toolbar_button_edge.map(ControlEdge::stroke))
+        .base(c.toolbar_button_edge.map(|edge| edge.stroke(1.0)))
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(c.toolbar_button_hover)],
@@ -7125,7 +7119,8 @@ fn popover(
 /// ([`ContrastEdges::switch`]), off in its fill,
 /// `macos-monterey`'s hovered off fill, on in the accent's fill
 /// ([`AccentPaints::switch`]), whether hovered or not, pressed and disabled
-/// in its own; disabled, off in its fill; a knob of an exact diameter, on and off (0.7.2:
+/// in its own; disabled, off in its fill, its line kept where
+/// [`ContrastEdges::disabled`] says so; a knob of an exact diameter, on and off (0.7.2:
 /// `unchecked_thumb_diameter` and `unchecked_thumb_background` are
 /// `thumb_diameter` and `thumb_background` where unset), in its colour with
 /// no outline, disabled in the preset's disabled colour where the scheme
@@ -7186,7 +7181,10 @@ fn switch(
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
-            std::iter::once(fill(c.switch_disabled_unchecked)).chain(edge.map(|_| no_stroke)),
+            std::iter::once(fill(c.switch_disabled_unchecked)).chain(
+                edge.filter(|_| c.contrast_edges.disabled.is_none())
+                    .map(|_| no_stroke),
+            ),
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED | WidgetState::CHECKED),
@@ -7395,7 +7393,7 @@ fn combo_box(
     // `edge_*`), and on macOS 26 the pop-up's edge pixels are its fill (the same run). Under
     // Increase Contrast, the line of [`ContrastEdges::control`].
     let edge = c.contrast_edges.control;
-    let stroke = edge.map_or(PartProp::Stroke(Stroke::None), ControlEdge::stroke);
+    let stroke = edge.map_or(PartProp::Stroke(Stroke::None), |edge| edge.stroke(1.0));
     // Hovered and pressed, the edge as at rest: the hovered pop-up differs from its normal
     // capture in 0 pixels, the highlighted one's edge pixels are the rest ones (macOS 15), the
     // pressed one's uncovered edge is its fill (macOS 26) (os-probe runs 45198750893 and
@@ -7448,7 +7446,7 @@ fn combo_box(
                     c.button_shadow
                         .map(|layers| shadows(Some(disabled_shadow(layers)))),
                 )
-                .chain(edge.map(ControlEdge::disabled_stroke)),
+                .chain(edge.map(|_| c.contrast_edges.disabled_control())),
         )
         .build();
     // Hovered, the label as at rest (`*.hovered.popup` differs in 0 pixels, the same runs);
@@ -7636,6 +7634,12 @@ fn segmented_control(
                 [PartProp::Corners(Corners::uniform(radius))],
             )
         })
+        .rules(
+            c.contrast_edges
+                .disabled
+                .map(|_| RuleSelector::on(WidgetState::DISABLED)),
+            [c.contrast_edges.disabled_control()],
+        )
         .build();
     let (selected, selected_pressed) = match c.segmented_active {
         Some((rest, pressed)) => (Some(fill(rest)), Some(fill(pressed))),

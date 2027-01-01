@@ -18,7 +18,7 @@
 //! presets is the same in both.
 
 use super::translucent::{self, TranslucentLook, lit_ends, lit_top};
-use super::{ContrastEdges, ControlEdge, FieldEdge, PanelRim, SchemeColors, panel_shadow, srgb8};
+use super::{ContrastEdges, FieldEdge, PanelRim, SchemeColors, panel_shadow, srgb8};
 
 /// What the three presets share in light, laid over `normal`.
 const fn light(normal: SchemeColors) -> SchemeColors {
@@ -192,14 +192,13 @@ pub(super) const MONTEREY_LIGHT: SchemeColors = {
         contrast_edges: ContrastEdges {
             // the pop-up button's, whose bezel is the push button's (measured/macos.md 25); its
             // lower line, not read, is the sides' (measured, measured/macos-rows.md MAC-CTC-2.1)
-            control: Some(ControlEdge {
-                rest: FieldEdge {
-                    top: srgb8(0x0000_007e),
-                    side: srgb8(0x0000_00a8),
-                    bottom: srgb8(0x0000_00a8),
-                },
-                disabled: None,
+            control: Some(FieldEdge {
+                top: srgb8(0x0000_007e),
+                side: srgb8(0x0000_00a8),
+                bottom: srgb8(0x0000_00a8),
             }),
+            // no disabled control was read
+            disabled: None,
             // (measured, measured/macos-rows.md MAC-CTC-2.3), the lower lines as above
             switch: Some(FieldEdge {
                 top: srgb8(0x0000_00af),
@@ -276,10 +275,8 @@ pub(super) const MONTEREY_DARK: SchemeColors = {
         button_flat_foreground: Some((srgb8(0xffff_ffb2), srgb8(0xffff_ffff), None)),
         on_accent: Some(srgb8(0xffff_ffff)),
         contrast_edges: ContrastEdges {
-            control: Some(ControlEdge {
-                rest: FieldEdge::all(srgb8(0xffff_ffa6)),
-                disabled: None,
-            }),
+            control: Some(FieldEdge::all(srgb8(0xffff_ffa6))),
+            disabled: None,
             // read at the top
             switch: Some(FieldEdge::all(srgb8(0xffff_ff8d))),
             slider_thumb: Some(FieldEdge {
@@ -344,10 +341,8 @@ pub(super) const TAHOE_LIGHT: SchemeColors = {
     SchemeColors {
         contrast_edges: ContrastEdges {
             // (measured, measured/macos-rows.md MAC-57.27)
-            control: Some(ControlEdge {
-                rest: FieldEdge::all(srgb8(0x0000_00d2)),
-                disabled: Some(FieldEdge::all(srgb8(0x0000_006a))),
-            }),
+            control: Some(FieldEdge::all(srgb8(0x0000_00d2))),
+            disabled: Some(FieldEdge::all(srgb8(0x0000_006a))),
             // (measured, measured/macos-rows.md MAC-CTC-3.4), the lower line, not read, the sides'
             switch: Some(FieldEdge {
                 top: srgb8(0x0000_00ff),
@@ -360,8 +355,11 @@ pub(super) const TAHOE_LIGHT: SchemeColors = {
             progress_bar: None,
         },
         segmented_rim: Some(FieldEdge::all(srgb8(0x0000_00d2))),
-        // (measured, measured/macos-rows.md MAC-57.27)
+        // (measured, measured/macos-rows.md MAC-57.27); a disabled one has a line too, whose
+        // colour the row does not give, as it gives none of a disabled switch's and a disabled
+        // knob's: each is the one at rest
         checkbox_unchecked_border: FieldEdge::all(srgb8(0x0000_00f9)),
+        checkbox_disabled_border: FieldEdge::all(srgb8(0x0000_00f9)),
         // (measured, measured/macos-rows.md MAC-57.29)
         input_edge: FieldEdge::all(srgb8(0x0000_00a7)),
         // (measured, measured/macos-rows.md MAC-57.30)
@@ -379,10 +377,7 @@ pub(super) const TAHOE_LIGHT: SchemeColors = {
         // `toolbar.button.fill`, `toolbar.button.stroke` at rest (measured, measured/macos-rows.md
         // MAC-57.32)
         toolbar_button_rest: Some(srgb8(0xf8f8_f8ff)),
-        toolbar_button_edge: Some(ControlEdge {
-            rest: FieldEdge::all(srgb8(0x0d0d_0dff)),
-            disabled: None,
-        }),
+        toolbar_button_edge: Some(FieldEdge::all(srgb8(0x0d0d_0dff))),
         menu_rim,
         popover_rim,
         dialog_rim,
@@ -414,16 +409,15 @@ pub(super) const TAHOE_DARK: SchemeColors = {
     let dialog_rim = PanelRim::Line(FieldEdge::all(srgb8(0xfafa_fafd)));
     SchemeColors {
         contrast_edges: ContrastEdges {
-            control: Some(ControlEdge {
-                rest: FieldEdge::all(srgb8(0xffff_ffd3)),
-                disabled: Some(FieldEdge::all(srgb8(0xffff_ff6a))),
-            }),
+            control: Some(FieldEdge::all(srgb8(0xffff_ffd3))),
+            disabled: Some(FieldEdge::all(srgb8(0xffff_ff6a))),
             switch: Some(FieldEdge::all(srgb8(0xf3f3_f3e2))),
             slider_thumb: Some(FieldEdge::all(srgb8(0xffff_fff2))),
             progress_bar: None,
         },
         segmented_rim: Some(FieldEdge::all(srgb8(0xffff_ffd3))),
         checkbox_unchecked_border: FieldEdge::all(srgb8(0xffff_ffec)),
+        checkbox_disabled_border: FieldEdge::all(srgb8(0xffff_ffec)),
         input_edge: FieldEdge::all(srgb8(0xf2f2_f2af)),
         segment_separator: srgb8(0xffff_ffb6),
         // #6c6c6c over the window's #1b1b1b
@@ -433,10 +427,7 @@ pub(super) const TAHOE_DARK: SchemeColors = {
         sidebar_pressed: None,
         toolbar_checked_hover: None,
         toolbar_button_rest: Some(srgb8(0x1515_15ff)),
-        toolbar_button_edge: Some(ControlEdge {
-            rest: FieldEdge::all(srgb8(0xe8e8_e8ff)),
-            disabled: None,
-        }),
+        toolbar_button_edge: Some(FieldEdge::all(srgb8(0xe8e8_e8ff))),
         menu_rim,
         popover_rim,
         dialog_rim,
@@ -484,13 +475,10 @@ pub(super) const GOLDEN_GATE_LIGHT: SchemeColors = SchemeColors {
     // `toolbar.button.fill` at rest and its side line, the other two the normal level's (measured,
     // measured/macos-rows.md MAC-57.32)
     toolbar_button_rest: Some(srgb8(0xfafa_faff)),
-    toolbar_button_edge: Some(ControlEdge {
-        rest: FieldEdge {
-            top: srgb8(0xeded_edff),
-            side: srgb8(0xc3c3_c3ff),
-            bottom: srgb8(0xeaea_eaff),
-        },
-        disabled: None,
+    toolbar_button_edge: Some(FieldEdge {
+        top: srgb8(0xeded_edff),
+        side: srgb8(0xc3c3_c3ff),
+        bottom: srgb8(0xeaea_eaff),
     }),
     translucent: TranslucentLook {
         // (measured, measured/macos-rows.md MAC-58.15)

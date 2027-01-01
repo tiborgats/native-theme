@@ -4293,32 +4293,24 @@ fn increase_contrast_gives_app_kit_s_colours() {
 fn increase_contrast_draws_a_line_round_the_controls() {
     let same = |line: u32| [line; 3];
     for ((preset, scheme), want) in every_scheme().into_iter().zip([
-        // The push button and the pop-up button, the push button disabled, the switch off and the
-        // slider's knob, each at its top, its side and its bottom.
+        // The push button and the pop-up button, the switch off and the slider's knob, each at its
+        // top, its side and its bottom.
         Some([
-            [0x0000_007e, 0x0000_00a8, 0x0000_00a8],
             [0x0000_007e, 0x0000_00a8, 0x0000_00a8],
             [0x0000_00af, 0x0000_00df, 0x0000_00df],
             [0x0000_009f, 0x0000_0073, 0x0000_0073],
         ]),
         Some([
             same(0xffff_ffa6),
-            same(0xffff_ffa6),
             same(0xffff_ff8d),
             [0xffff_ff9e, 0xffff_ff6f, 0xffff_ff6f],
         ]),
         Some([
             same(0x0000_00d2),
-            same(0x0000_006a),
             [0x0000_00ff, 0x0000_00ee, 0x0000_00ee],
             same(0x0000_00f4),
         ]),
-        Some([
-            same(0xffff_ffd3),
-            same(0xffff_ff6a),
-            same(0xf3f3_f3e2),
-            same(0xffff_fff2),
-        ]),
+        Some([same(0xffff_ffd3), same(0xf3f3_f3e2), same(0xffff_fff2)]),
         None,
         None,
     ]) {
@@ -4326,16 +4318,15 @@ fn increase_contrast_draws_a_line_round_the_controls() {
         let lines = |theme: &ResolvedTheme| {
             [
                 theme.button.body(ButtonQuery::new(WidgetState::NONE)),
-                theme.button.body(ButtonQuery::new(WidgetState::DISABLED)),
                 theme.switch.track(WidgetState::NONE),
                 theme.slider.thumb(WidgetState::NONE),
             ]
             .map(|part| line_colours(&part.stroke))
         };
         let normal = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
-        assert_eq!(lines(&normal), [[None; 3]; 4], "{at}");
+        assert_eq!(lines(&normal), [[None; 3]; 3], "{at}");
         let theme = Theme::preset(preset).resolve(&increased(scheme));
-        let want = want.map_or([[None; 3]; 4], |want| {
+        let want = want.map_or([[None; 3]; 3], |want| {
             want.map(|line| line.map(|color| Some(srgb8(color))))
         });
         assert_eq!(lines(&theme), want, "{at}");
@@ -4358,8 +4349,74 @@ fn increase_contrast_draws_a_line_round_the_controls() {
                 "{at} {state:?}"
             );
         }
-        let off = theme.switch.track(WidgetState::DISABLED);
-        assert_eq!(off.stroke, Stroke::None, "{at}");
+    }
+}
+
+/// Under Increase Contrast macOS 26's disabled controls keep their line, the
+/// buttons' and the segments' at half its strength (MAC-57.27); macOS 15's
+/// were not read, so each has the normal level's look, a button no line and a
+/// box its faint one. Before, macOS 26's disabled switch and box had none, and
+/// macOS 15's disabled button and knob the full line.
+#[test]
+fn increase_contrast_keeps_the_disabled_lines_as_read() {
+    let disabled = WidgetState::DISABLED;
+    let on = WidgetState::CHECKED | disabled;
+    for (preset, scheme) in every_scheme() {
+        let at = format!("{preset:?} {scheme:?}");
+        let normal = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
+        let theme = Theme::preset(preset).resolve(&increased(scheme));
+        let parts = |theme: &ResolvedTheme| {
+            [
+                theme.button.body(ButtonQuery::new(disabled)),
+                theme.combo_box.field(disabled),
+                theme.switch.track(disabled),
+                theme.slider.thumb(disabled),
+                theme.checkbox.indicator(disabled),
+                theme.radio.indicator(disabled),
+                theme.button.body(ButtonQuery::new(on)),
+                theme.switch.track(on),
+                theme.checkbox.indicator(on),
+                theme.radio.indicator(on),
+            ]
+        };
+        let (half, switch, [knob, empty], held) = match (preset, scheme) {
+            (Preset::MacosTahoe, Scheme::Light) => (
+                0x0000_006a,
+                [0x0000_00ff, 0x0000_00ee, 0x0000_00ee],
+                [0x0000_00f4, 0x0000_00f9],
+                0x0000_24ff,
+            ),
+            (Preset::MacosTahoe, Scheme::Dark) => (
+                0xffff_ff6a,
+                [0xf3f3_f3e2; 3],
+                [0xffff_fff2, 0xffff_ffec],
+                0xcfff_ffff,
+            ),
+            _ => {
+                for (part, (got, want)) in parts(&theme).iter().zip(&parts(&normal)).enumerate() {
+                    assert_eq!(got.stroke, want.stroke, "{at}, part {part}");
+                    assert_eq!(
+                        got.stated.contains(PartStated::STROKE),
+                        want.stated.contains(PartStated::STROKE),
+                        "{at}, part {part}"
+                    );
+                }
+                continue;
+            }
+        };
+        let want = [
+            [half; 3], [half; 3], switch, [knob; 3], [empty; 3], [empty; 3], [held; 3], [held; 3],
+            [held; 3], [held; 3],
+        ];
+        for (part, (style, want)) in parts(&theme).iter().zip(want).enumerate() {
+            for (got, want) in line_colours(&style.stroke).into_iter().zip(want) {
+                assert!(within(got, want, 1), "{at}, part {part}: {got:?}");
+            }
+        }
+        let track = theme.segmented_control.track(disabled);
+        for got in line_colours(&track.stroke) {
+            assert!(within(got, half, 0), "{at}: {got:?}");
+        }
     }
 }
 
