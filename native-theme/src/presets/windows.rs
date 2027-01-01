@@ -5899,6 +5899,12 @@ fn dialog(
     ));
     dialog.placement = Some(DialogPlacement::Centered);
     dialog.button_icons = Some(false);
+    // `dialog.button_row_shares`, `dialog.text_align`: windows-rows.md W-16, W-39;
+    // ContentDialog_themeresources.xaml at microsoft-ui-xaml 2.7.2: the columns of the buttons `*`
+    // and 8 apart, a lone button in the last of two (`PrimaryVisible`, `SecondaryVisible`,
+    // `CloseVisible`); the title's `HorizontalAlignment` Left
+    dialog.button_row_shares = Some(DialogButtonShares::Equal { least: 2 });
+    dialog.text_align = Some(DialogTextAlign::Start);
     dialog.exit_transition = Some(transition(DIALOG_EXIT, motion));
     dialog
 }
