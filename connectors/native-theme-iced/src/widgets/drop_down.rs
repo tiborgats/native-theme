@@ -133,6 +133,11 @@ pub(crate) struct ListLook {
     /// A row at rest, the current one, and the current one pressed, with
     /// their text's colour.
     pub(crate) rows: [RowLook; 3],
+    /// The chosen row in the states of `rows`, asked with `SELECTED`. `None`
+    /// where it is drawn as another: in a menu's rows, and under
+    /// `ComboBoxInteraction::QComboBox`, whose view selects the current row,
+    /// so `SELECTED` is that one's.
+    pub(crate) chosen: Option<[RowLook; 3]>,
     /// The bar at the start of the chosen row, `combo_box.selection_indicator`
     /// with `SELECTED`, in the states of `rows`.
     pub(crate) bars: [Option<Bar>; 3],
@@ -682,6 +687,13 @@ const ROW_HOMES: [&str; 3] = [
     "combo_box.item(HOVER|PRESSED)",
 ];
 
+/// The same of the chosen row.
+const CHOSEN_HOMES: [&str; 3] = [
+    "combo_box.item(SELECTED)",
+    "combo_box.item(HOVER|SELECTED)",
+    "combo_box.item(HOVER|PRESSED|SELECTED)",
+];
+
 /// The same where it does not: the menu's items.
 const MENU_ROW_HOMES: [&str; 3] = [
     "menu.item(NONE)",
@@ -722,7 +734,8 @@ pub(super) fn menu_panel(r: &ResolvedTheme) -> PartStyle {
 /// The open list of `r`. Where the theme states `combo_box.list(NONE)`:
 /// that panel, as wide as the field; rows `combo_box.item(q)` alone, their
 /// text `combo_box.item_label(q)` alone, as the popup's rows are no list
-/// view's (K132, K862): a text colour they leave unstated the colour iced
+/// view's (K132, K862), the chosen one's with `SELECTED`
+/// ([`ListLook::chosen`]): a text colour they leave unstated the colour iced
 /// hands the list, a highlight they leave unstated not drawn, each named by
 /// [`drop_down_rows_unmapped`]; its margin its room round the field
 /// ([`ListLook::room`]); the row padding `combo_box.row_padding`, else the
@@ -775,6 +788,20 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
     };
     let [rest, current, pressed] = ROW;
     let [rest_home, current_home, pressed_home] = if stated { ROW_HOMES } else { MENU_ROW_HOMES };
+    let qt = matches!(
+        c.interaction,
+        Some(native_theme::ComboBoxInteraction::QComboBox)
+    );
+    let chosen = if stated && !qt {
+        let [rest_home, current_home, pressed_home] = CHOSEN_HOMES;
+        Some([
+            row(rest | WidgetState::SELECTED, rest_home)?,
+            row(current | WidgetState::SELECTED, current_home)?,
+            row(pressed | WidgetState::SELECTED, pressed_home)?,
+        ])
+    } else {
+        None
+    };
     let bar = |flags: WidgetState| {
         Bar::of(
             &c.selection_indicator(WidgetState::SELECTED | flags),
@@ -810,6 +837,7 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
             row(current, current_home)?,
             row(pressed, pressed_home)?,
         ],
+        chosen,
         bars: [bar(rest)?, bar(current)?, bar(pressed)?],
         row_padding,
         first_row_padding,
@@ -1421,7 +1449,12 @@ impl<Renderer: text::Renderer> Rows<'_, Renderer> {
                     .get(usize::from(current))
                     .and_then(|row| row.get(pointer))
             }
-            None => self.look.rows.get(self.row_state(index, under)),
+            None => {
+                let chosen = (self.look.chosen.as_ref()).filter(|_| self.selected == Some(index));
+                chosen
+                    .unwrap_or(&self.look.rows)
+                    .get(self.row_state(index, under))
+            }
         }
     }
 

@@ -133,6 +133,67 @@ fn the_chosen_row_has_the_bar() -> TestResult {
     Ok(())
 }
 
+/// The chosen row is drawn in `combo_box.item(SELECTED)` and lettered in
+/// `combo_box.item_label(SELECTED)`, the keys on it or on the next: windows-11
+/// fills it apart, where it was a row at rest. Under Qt's combo box
+/// `SELECTED` is the current row's, which is drawn so already, and the
+/// chosen one the keys have left is at rest.
+#[test]
+fn the_chosen_row_has_its_own_fill() -> TestResult {
+    for context in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = Theme::preset(Preset::Windows11).resolve(&context);
+        let c = &r.combo_box;
+        let list = drop_down_look(&r)?.list;
+        let chosen = list.chosen.ok_or("no chosen row")?;
+        for ((flags, home), (row, other)) in
+            (ROW.into_iter().zip(CHOSEN_HOMES)).zip(chosen.iter().zip(&list.rows))
+        {
+            let asked = flags | WidgetState::SELECTED;
+            let own = RowLook::of(&c.item(asked), home, Some(&c.item_label(asked)))?;
+            assert_eq!(row, &own, "{home}");
+            assert_ne!(row, other, "{home}");
+        }
+    }
+    let red = native_theme::Color::rgb(1.0, 0.0, 0.0);
+    let rule = ComboBoxRule::new()
+        .states(WidgetState::SELECTED)
+        .item(PartPatch::new().fill(Paint::solid(red)));
+    for (preset, is_filled) in [(Preset::Windows11, true), (Preset::KdeBreeze, false)] {
+        let r = Theme::preset(preset)
+            .with_patch(ThemePatch::new().combo_box(rule.clone()))
+            .resolve(&ThemeContext::light());
+        let all: Vec<String> = ["One", "Two", "Three"].map(str::to_owned).into();
+        let ours = DropDown::new(&r, &all, all.get(1), |_| ())?;
+        let page = crate::widgets::window_scale(Some(1.0), framed(ours, None));
+        let mut window = Window::new(page, SIZE)?;
+        let at = field(&window).ok_or("no field")?;
+        let _ = press(&mut window, at.center());
+        let down = keyboard::Key::Named(key::Named::ArrowDown);
+        let _ = send(
+            &mut window,
+            key_event(down, None, false),
+            mouse::Cursor::Unavailable,
+        );
+        let (_, rows) = list(&mut window).ok_or("no list")?;
+        let pixels = shot(&mut window);
+        let found: Vec<f32> = (rows.y as u32..(rows.y + rows.height) as u32)
+            .map(|y| y as f32)
+            .filter(|y| {
+                let mut columns = (rows.x as u32..(rows.x + rows.width) as u32).map(|x| x as f32);
+                columns.any(|x| px(&pixels, x, *y) == Some([255, 0, 0]))
+            })
+            .collect();
+        assert_eq!(!found.is_empty(), is_filled, "{preset:?}");
+        let third = rows.height / 3.0;
+        let second = rows.y + third - 1.0..rows.y + third + third + 1.0;
+        assert!(
+            found.iter().all(|y| second.contains(y)),
+            "{preset:?}: {found:?}"
+        );
+    }
+    Ok(())
+}
+
 /// The rows of a colour combo box are rows of a combo box: the chosen one
 /// has the bar over its colour's box, the other none.
 #[test]

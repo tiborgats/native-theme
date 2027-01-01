@@ -271,25 +271,10 @@ const UNREAD_HOMES: &[UnreadHomes] = &[
     },
     // States the connector could draw and does not.
     UnreadHomes {
-        homes: &["combo_box.item(SELECTED).*"],
-        kind: "not read",
-        why: "the open list of `widgets::DropDown` and `ComboBox` tells the chosen row by its \
-             mark and its bar: away from the pointer its row is filled as one at rest, which is \
-             wrong on windows-11; kde-breeze states so the current row, drawn as the hovered one",
-    },
-    UnreadHomes {
         homes: &["expander.arrow(PRESSED).*"],
         kind: "not read",
         why: "`widgets::expander_arrow` is told whether it is hovered and open, not that its \
              header is pressed",
-    },
-    UnreadHomes {
-        homes: &[
-            "button.body(DISABLED; variant=Flat).fill",
-            "button.body(DISABLED|CHECKED; variant=Flat).fill",
-        ],
-        kind: "not read",
-        why: "`styles::button_flat` draws a disabled flat button unchecked and with no fill",
     },
     UnreadHomes {
         homes: &["button.body(NONE; variant=Flat).fill"],
@@ -1849,6 +1834,13 @@ impl Reading {
                 drop_down
                     .as_ref()
                     .map(|look| look.list.rows.get(row).cloned()),
+            );
+            x.accessor(
+                &format!("crate::widgets::DropDown, ComboBox (chosen row, {name})"),
+                drop_down.as_ref().map(|look| {
+                    let chosen = look.list.chosen.as_ref()?;
+                    chosen.get(row).cloned()
+                }),
             );
         }
         x.accessor(
