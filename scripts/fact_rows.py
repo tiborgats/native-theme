@@ -63,11 +63,11 @@ CORRECTED: dict[str, str] = {
     "windows-11": "windows.rs",
     "macos-monterey": "macos.rs",
     "macos-tahoe": "macos.rs",
+    "macos-golden-gate": "macos.rs",
 }
 # The presets with snapshots that are not corrected yet, each with the release
 # that corrects it.
 LATER: dict[str, str] = {
-    "macos-golden-gate": "0.8.4",
     "ios-13": "0.8.5",
     "material-3": "0.8.5",
 }

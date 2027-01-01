@@ -279,7 +279,7 @@ impl SpinnerWidget {
             ArcTurns::Middle => (turned - length / 2.0).rem_euclid(360.0),
         };
         // Just under 360 may round to it.
-        let trailing = trailing as f32 % 360.0;
+        let trailing = (trailing as f32).rem_euclid(360.0);
         Some([trailing, trailing + length as f32])
     }
 

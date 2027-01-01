@@ -5,6 +5,7 @@
 use super::tests::{distinct_palette, solid};
 use super::*;
 
+use crate::palette::MIN_CHOSEN_TEXT_CONTRAST;
 use crate::preset::Theme;
 use crate::query::{ButtonQuery, ListQuery};
 use crate::style::PartStated;
@@ -495,23 +496,12 @@ fn the_text_s_layers_are_derived_from_the_text() {
     }
 }
 
-/// A status's text on a palette's fill is the preset's where its contrast is
-/// at least 3:1, else black or white, whichever is stronger; a translucent
-/// fill is judged over the window. Kept always, white would stand on pale
-/// yellow.
+/// A status's text on a palette's fill is the preset's where it is readable
+/// there, else one that is. Kept always, white would stand on pale yellow.
 #[test]
 fn a_status_s_text_is_readable_on_a_palette_s_fill() {
     let pale = srgb8(0xf8f0_c0ff);
     let dark = srgb8(0x4000_00ff);
-    let ground = Color::WHITE;
-    assert_eq!(status_text(Color::WHITE, dark, ground), Color::WHITE);
-    assert_eq!(status_text(Color::WHITE, pale, ground), Color::BLACK);
-    let text = srgb8(0x0000_06cc);
-    assert_eq!(status_text(text, pale, ground), text);
-    assert_eq!(status_text(text, dark, ground), Color::WHITE);
-    let veil = srgb8(0xffff_ff1a);
-    assert_eq!(status_text(text, veil, Color::BLACK), Color::WHITE);
-
     for scheme in SCHEMES {
         let mut p = distinct_palette(scheme);
         p.warning = pale;
@@ -530,8 +520,12 @@ fn a_status_s_text_is_readable_on_a_palette_s_fill() {
         ] {
             let text = status.foreground.composite_over(status.fill);
             let ratio = text.contrast_ratio(status.fill);
-            assert!(ratio >= MIN_TEXT_CONTRAST, "{scheme:?} {name}: {ratio}");
+            assert!(
+                ratio >= MIN_CHOSEN_TEXT_CONTRAST,
+                "{scheme:?} {name}: {ratio}"
+            );
         }
+        assert_eq!(roles.success.foreground, Color::WHITE, "{scheme:?}");
     }
 }
 

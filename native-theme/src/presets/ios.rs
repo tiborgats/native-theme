@@ -1172,9 +1172,10 @@ fn roles(c: &SchemeColors, palette: Option<&Palette>) -> ColorRoles {
     } else {
         RoleOrigin::SystemColor
     };
+    // On a palette's colour the crate chooses the text ([`Palette::text_on`]).
     let status = |fill, foreground| StatusColors {
         fill,
-        foreground,
+        foreground: palette.map_or(foreground, |p| p.text_on(fill, foreground)),
         standalone: None,
         origin,
     };

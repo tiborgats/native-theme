@@ -2655,8 +2655,10 @@ fn only_the_single_line_field_states_its_text_s_box() {
         if *preset != Preset::KdeBreeze {
             let theme = Theme::preset(*preset).resolve(&ThemeContext::light());
             assert_eq!(theme.input.text_box_height, None, "{preset:?}");
-            let placeholder = theme.input.placeholder(WidgetState::NONE);
-            assert_eq!(placeholder.centre_baseline, None, "{preset:?}");
+            let baseline = theme.input.placeholder(WidgetState::NONE).centre_baseline;
+            // gnome-rows.md GN-91.1, windows-rows.md W-122, macos-rows.md MAC-60.6
+            let desktop = !matches!(preset, Preset::Ios13 | Preset::Material3);
+            assert_eq!(baseline.is_some(), desktop, "{preset:?}");
             assert_eq!(theme.text_area.text_box_height, None, "{preset:?}");
         }
     }
@@ -4702,8 +4704,8 @@ fn a_slider_handle_s_hover_outline_wins_over_its_focus_outline() {
 /// An open menu-bar title is filled over a hovered one.
 #[test]
 fn an_open_menu_bar_title_is_filled_over_a_hovered_one() {
-    let (c, colors, ..) = distinct_decorations();
-    let menu_bar = menu_bar(&c, &colors, true);
+    let (c, colors, typography, _) = distinct_decorations();
+    let menu_bar = menu_bar(&c, &colors, &typography.body, true);
     let fill = |state| solid(&menu_bar.item(state).fill);
     assert_eq!(fill(WidgetState::HOVER), Some(DECORATION_HOVER));
     assert_eq!(
@@ -5384,6 +5386,10 @@ fn right_to_left_is_left_to_right_mirrored() {
             assert_eq!(rtl.tab.bar(query), padded(ltr.tab.bar(query)), "{scheme:?}");
         }
         assert_ne!(rtl.tab, ltr.tab, "{scheme:?}");
+        // kde-more.md K341: a tab's close button keeps its room on the label's side.
+        let close = |theme: &ResolvedTheme| theme.tab.close_button(WidgetState::NONE).margin;
+        assert_ne!(close(&rtl), close(&ltr), "{scheme:?}");
+        assert_eq!(close(&rtl), physical_edges(close(&ltr), Direction::Rtl));
         // kde-more.md K1283: an unselected end tab's round corner is at its bar's end: a tab's
         // upper left corner right to left is its upper right one left to right, alone in its bar
         // and selected too; nothing else of it differs.
@@ -5463,6 +5469,7 @@ fn right_to_left_is_left_to_right_mirrored() {
         rest.window.caption_button = rtl.window.caption_button.clone();
         rest.tab.bar = rtl.tab.bar.clone();
         rest.tab.tab = rtl.tab.tab.clone();
+        rest.tab.close_button = rtl.tab.close_button.clone();
         rest.expander = rtl.expander.clone();
         rest.context = rtl.context.clone();
         rest.checkbox = rtl.checkbox.clone();
@@ -6642,6 +6649,23 @@ fn a_palette_replaces_the_settings_its_slots_name() {
     );
 }
 
+/// Under a palette the close button is lit from its `error`, in an active window and in another;
+/// kept, Breeze's own #da4453 stood beside the palette's red.
+#[test]
+fn a_palette_s_error_lights_the_close_button() {
+    let p = distinct_palette();
+    let (hover, pressed) = (WidgetState::HOVER, WidgetState::PRESSED);
+    for (active, lit) in [(true, close_hover_active(p.error)), (false, Some(p.error))] {
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_palette(p.clone())
+            .resolve(&ThemeContext::light().with_window_active(active));
+        let close = CaptionButtonKind::Close;
+        let fill = |state| solid(&theme.window.caption_button(close, state).fill);
+        assert_eq!(fill(hover), lit, "active: {active}");
+        assert_eq!(fill(pressed), close_pressed(p.error), "active: {active}");
+    }
+}
+
 /// S §3.3, backlog 5727 c: a palette's Button set is `surface_bg` with `foreground`, and the View
 /// and the Window set's alternate backgrounds are their background mixed 4 % towards
 /// `foreground` (a rule of the palette mapping, set on Breeze's own alternates); every colour
@@ -6786,14 +6810,43 @@ fn a_palette_states_its_roles_and_their_widgets() {
     assert_eq!(colors.text_selection.foreground, p.selection_fg);
     assert_eq!(colors.focus_ring, focus_ring_of(p.selection_bg));
     assert_eq!(colors.link, p.link);
+    assert_eq!(colors.link_visited, None);
+    assert_eq!(
+        theme.link.label(WidgetState::VISITED).color,
+        p.link,
+        "a visited link"
+    );
+    assert_eq!(theme.calendar.holiday, Some(p.error));
     assert_eq!(colors.caret, p.caret);
-    for (status, fill) in [
-        (colors.error, p.error),
-        (colors.warning, p.warning),
-        (colors.success, p.success),
-        (colors.info, p.info),
+    for (kind, status, fill, text) in [
+        (
+            StatusKind::Error,
+            colors.error,
+            p.error,
+            RequiredValue::DEFAULT_ERROR_FOREGROUND,
+        ),
+        (
+            StatusKind::Warning,
+            colors.warning,
+            p.warning,
+            RequiredValue::DEFAULT_WARNING_FOREGROUND,
+        ),
+        (
+            StatusKind::Success,
+            colors.success,
+            p.success,
+            RequiredValue::DEFAULT_SUCCESS_FOREGROUND,
+        ),
+        (
+            StatusKind::Information,
+            colors.info,
+            p.info,
+            RequiredValue::DEFAULT_INFORMATION_FOREGROUND,
+        ),
     ] {
         assert_eq!(status.fill, fill);
+        assert_eq!(status.foreground, p.text_on(fill, text), "{kind:?}");
+        assert!(theme.states(RequiredValue::StatusForeground(kind)));
         assert_eq!(status.origin, RoleOrigin::Custom);
     }
     let text = |style: TextStyle| style.color;
@@ -12747,11 +12800,13 @@ fn the_calendar_is_kdatepicker_s() -> TestResult {
         let theme = Theme::preset(Preset::KdeBreeze)
             .resolve(&ThemeContext::light().with_contrast(contrast));
         assert_eq!(theme.calendar.holiday, None, "{contrast:?}");
-        // An application's own colours keep it, an accent alone does not (design run 15, Q5).
+        // An application's own colours keep a day of rest's, the palette's red, an accent alone
+        // does not (design run 15, Q5).
+        let p = distinct_palette();
         let own = Theme::preset(Preset::KdeBreeze)
-            .with_palette(distinct_palette())
+            .with_palette(p.clone())
             .resolve(&ThemeContext::light().with_contrast(contrast));
-        assert_eq!(own.calendar.holiday, Some(dark_red), "{contrast:?}");
+        assert_eq!(own.calendar.holiday, Some(p.error), "{contrast:?}");
         let accent = Theme::preset(Preset::KdeBreeze)
             .with_accent(hex(0x00e9_6432))
             .resolve(&ThemeContext::light().with_contrast(contrast));
@@ -13927,7 +13982,7 @@ fn rich_text_s_blocks_stand_one_margin_apart() {
 /// Probe Q36 (kde-more.md K803, K806 to K808): kde-breeze states that a read-only field draws no
 /// caret, that a line of both directions marks the caret with Qt's flag, that a text field keeps
 /// its caret solid while typed in and a text area shows it at each press; of the other presets
-/// adwaita alone states two of them, its own.
+/// adwaita states two of them and macOS' the first, their own.
 #[test]
 fn the_caret_beyond_its_blink_is_qt_s() {
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
@@ -13948,11 +14003,13 @@ fn the_caret_beyond_its_blink_is_qt_s() {
             let theme = Theme::preset(preset).resolve_current();
             // GNOME's: gnome-rows.md GN-34, GN-74
             let gnome = preset == Preset::Adwaita;
-            assert_eq!(
-                theme.caret.shown_in_read_only,
-                gnome.then_some(true),
-                "{preset:?}"
-            );
+            let shown = match preset {
+                Preset::Adwaita => Some(true),
+                // macos-rows.md MAC-60.11
+                Preset::MacosMonterey | Preset::MacosTahoe | Preset::MacosGoldenGate => Some(false),
+                _ => None,
+            };
+            assert_eq!(theme.caret.shown_in_read_only, shown, "{preset:?}");
             assert_eq!(theme.caret.direction_mark, None, "{preset:?}");
             assert_eq!(
                 theme.input.caret_typing,

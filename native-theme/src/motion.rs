@@ -161,7 +161,8 @@ fn spring([mass, stiffness, damping]: [f64; 3], seconds: f64) -> f64 {
 /// it stands in; `None` for a round of no length, or whose length is not
 /// finite.
 pub(crate) fn within_cycle(elapsed: std::time::Duration, cycle_ms: f64) -> Option<f64> {
-    (cycle_ms.is_finite() && cycle_ms > 0.0).then_some(elapsed.as_secs_f64() * 1000.0 % cycle_ms)
+    (cycle_ms.is_finite() && cycle_ms > 0.0)
+        .then(|| (elapsed.as_secs_f64() * 1000.0).rem_euclid(cycle_ms))
 }
 
 /// The text caret; its colour is [`ColorRoles::caret`].
@@ -348,12 +349,14 @@ pub struct UiTimings {
     /// one farther on either axis a click of its own (measured on KDE at the
     /// corner, K724: (5, 5) a double click, (5, 6) and (6, 1) not; at scale 2
     /// in logical pixels on both axes). `None` where no source states it: the
-    /// toolkit's own. Of the bundled presets only `kde-breeze` states it: Qt's
+    /// toolkit's own. Of the bundled presets two state it. `kde-breeze`: Qt's
     /// 5 px, measured on KDE, which none of the kdeglobals and `kcminputrc`
     /// keys tried changes; the KDE reader reads Qt's `QT_DBL_CLICK_DIST`,
     /// which does, as Qt reads it: at 0 only a second press on the same pixel
     /// is a double click, and a negative value acts as 0 (K725), so it is
-    /// stated 0.
+    /// stated 0. `windows-11`: 2 px, half of the rectangle round the first
+    /// press, 4 wide, whose width the Windows reader reads (`SM_CXDOUBLECLK`;
+    /// windows.md E131).
     pub double_click_distance_px: Option<f32>,
     /// The delay before an overlay scroll bar hides, in milliseconds.
     pub scrollbar_auto_hide_ms: Option<u32>,

@@ -169,8 +169,9 @@ bar's selection and the spinner stop following it.
 
 **High contrast** (G3): 1.37's table and GNOME E29 as rules of `Contrast::High`, beside what 0.8.3 built
 (`lay_high_contrast_lines_over`). The same values hold under a palette, where today pre-mixed fills keep Adwaita's
-colours (backlog 5777): each fill is computed from the palette's text colour, and the status texts take the colour of
-the preset's rule only where its contrast is at least 3.0, the ratio the code has (`MIN_TEXT_CONTRAST`); where not, black or white, whichever is stronger. A build without
+colours (backlog 5777): each fill is computed from the palette's text colour, and the status texts take the
+first of these colours whose contrast on the status fill is at least 4.5: the preset's rule's, the palette's window background, its foreground, white
+or black. With 3.0, the code's ratio before (`MIN_TEXT_CONTRAST`), adwaita's stayed below 4.5 on the bundled palettes. A build without
 `portal` gives the preset and a diagnostic instead of an error.
 
 **Motion** (K5). Buttons, a close button, check fills, a switch's track and the focus ring take 200 ms on

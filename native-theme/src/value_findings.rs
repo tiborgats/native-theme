@@ -1669,7 +1669,7 @@ mod tests {
                 entry(
                     "unstated, so",
                     "light",
-                    "layout.cursor_size_px",
+                    "dialog.button_row_most",
                     text("unstated"),
                 ),
                 "match",
@@ -1678,7 +1678,7 @@ mod tests {
                 entry(
                     "a property a part leaves unstated",
                     "light",
-                    "tab.close_button(NONE).fill",
+                    "tab.close_button(NONE).transition",
                     text("unstated"),
                 ),
                 "match",
