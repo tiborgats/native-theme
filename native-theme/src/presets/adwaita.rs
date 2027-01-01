@@ -1145,11 +1145,13 @@ const TOOLTIP_RESHOW_DELAY_MS: u32 = 75;
 const SCROLLBAR_AUTO_HIDE_MS: u32 = 2000;
 
 /// The delay before a hovered item's submenu opens.
-// `timings.menu_hover_open_ms`: gnome.md E35; gnome-rows.md GN-83.23 (measured)
+// `timings.menu_hover_open_ms`: gnome-rows.md GN-84.7 (measured): a nested submenu is there on the
+// first frame
 const MENU_HOVER_OPEN_MS: u32 = 0;
 
 /// The delay before a submenu left by the pointer closes.
-// `timings.menu_hover_close_ms`: gnome.md E35; gnome-rows.md GN-83.23 (measured)
+// `timings.menu_hover_close_ms`: gnome-rows.md GN-84.7 (measured): about 97 ms after the pointer
+// moved to another item
 const MENU_HOVER_CLOSE_MS: u32 = 97;
 
 /// How long Alt is held before the labels' mnemonics are underlined.
@@ -4061,7 +4063,7 @@ fn text_field(
         )
         .build();
     field.wheel_steps = Some(true);
-    // `input.interaction`: gnome.md E35 (measured): GTK's entry and spin button
+    // `input.interaction`: gnome-rows.md GN-23, GN-83.21 (measured): GTK's entry and spin button
     field.interaction = Some(InputInteraction::GtkEntry);
     // `input.caret_typing`: gnome-rows.md GN-34, GN-74 (measured); measured/gnome.md R12
     field.caret_typing = Some(CaretTyping::Unaffected);

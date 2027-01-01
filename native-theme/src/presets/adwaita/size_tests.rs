@@ -535,8 +535,8 @@ fn text_being_composed_is_plain() {
     }
 }
 
-/// GNOME's keys and presses are GTK's own widgets' (gnome.md E35), and a dialog and a calendar
-/// state none; with the gaps, the bar's text and the document's blocks (GN-83.2, GN-83.13,
+/// GNOME's keys and presses are GTK's own widgets' (gnome.md E35; the entry's GN-23, GN-83.21),
+/// and a dialog and a calendar state none; with the gaps, the bar's text and the document's blocks (GN-83.2, GN-83.13,
 /// GN-83.16, GN-44), and a tool bar's buttons that take the focus by Tab and by a click
 /// (GN-83.18). Unstated, a connector kept its own toolkit's.
 #[test]
