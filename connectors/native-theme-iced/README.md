@@ -529,6 +529,13 @@ let controls: Column<'_, Message> = column![
   `combo_box.list`'s transition (`menu.panel`'s in a theme without a list)
   and out over `combo_box.list_exit_transition`, taking no input on its way
   out.
+- The bar at the start of a chosen row, where the theme states one
+  (`list.selection_indicator`, `sidebar.selection_indicator`,
+  `combo_box.selection_indicator`), is drawn over the row's highlight by
+  `widgets::List`, `widgets::CheckRow`, `widgets::SideBar`, `widgets::Table`
+  (in the row's first cell) and the open list of `widgets::DropDown` and
+  `widgets::ComboBox` (on the field's choice, wherever the keys are), at the
+  right from right to left.
 - `widgets::drop_down_rows_unmapped` — where the theme states
   `combo_box.list`, the rows of that list are `combo_box.item` and
   `combo_box.item_label` alone, no list view's (K862); this names what

@@ -1,8 +1,13 @@
 //! The corners of the open list's panel and those of its rows, apart.
 
-use native_theme::{Corners, MenuRule, PartPatch, Preset, Theme, ThemeContext, ThemePatch};
+use iced_core::keyboard::{self, key};
+use native_theme::{
+    ComboBoxRule, Corners, MenuRule, Paint, PartPatch, Preset, Theme, ThemeContext, ThemePatch,
+};
 
+use super::tests::{SIZE, field, framed, key_event, list, press, px, send, shot};
 use super::*;
+use crate::widgets::text_field::tests::Window;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -69,6 +74,63 @@ fn a_menus_panel_takes_what_it_leaves_unstated() {
     let menu = MenuRule::new().panel(PartPatch::new().corners(Corners::uniform(9.0)));
     let r = with_menu(Preset::Adwaita, menu);
     assert_eq!(menu_panel(&r).corners, Corners::uniform(9.0));
+}
+
+/// Only the chosen row of an open list has the theme's bar, and keeps it
+/// while the keys are on another row; a theme that states none has none.
+/// Drawn on the current row it would leave the chosen one with Down.
+#[test]
+fn the_chosen_row_has_the_bar() -> TestResult {
+    let red = native_theme::Color::rgb(1.0, 0.0, 0.0);
+    let bar = PartPatch::new()
+        .fill(Paint::solid(red))
+        .min_size([Some(3.0), Some(16.0)]);
+    let rule = ComboBoxRule::new()
+        .states(WidgetState::SELECTED)
+        .selection_indicator(bar);
+    let r = Theme::preset(Preset::Windows11)
+        .with_patch(ThemePatch::new().combo_box(rule))
+        .resolve(&ThemeContext::light());
+    let all: Vec<String> = ["One", "Two", "Three"].map(str::to_owned).into();
+    let ours = DropDown::new(&r, &all, all.get(1), |_| ())?;
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    let at = field(&window).ok_or("no field")?;
+    let _ = press(&mut window, at.center());
+    for keys in 0..2 {
+        if keys > 0 {
+            let down = keyboard::Key::Named(key::Named::ArrowDown);
+            let _ = send(
+                &mut window,
+                key_event(down, None, false),
+                mouse::Cursor::Unavailable,
+            );
+        }
+        let (_, rows) = list(&mut window).ok_or("no list")?;
+        let pixels = shot(&mut window);
+        let found: Vec<f32> = (rows.y as u32..(rows.y + rows.height) as u32)
+            .map(|y| y as f32)
+            .filter(|y| {
+                let mut columns = (rows.x as u32..(rows.x + rows.width) as u32).map(|x| x as f32);
+                columns.any(|x| px(&pixels, x, *y) == Some([255, 0, 0]))
+            })
+            .collect();
+        assert_eq!(found.len(), 16, "{keys} keys: {found:?}");
+        let third = rows.height / 3.0;
+        let second = rows.y + third..rows.y + third + third;
+        assert!(
+            found.iter().all(|y| second.contains(y)),
+            "{keys}: {found:?}"
+        );
+    }
+    let silent = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    assert!(
+        drop_down_look(&silent)?
+            .list
+            .bars
+            .iter()
+            .all(Option::is_none)
+    );
+    Ok(())
 }
 
 /// A theme that states the list, kde-breeze's, keeps it as stated: a

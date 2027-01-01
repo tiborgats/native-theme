@@ -645,7 +645,7 @@ where
             &mut state.list,
             &self.look,
             moved(layout.bounds(), translation),
-            self.options,
+            (self.options, self.selected),
             &self.texts,
             Swatches::default(),
             &*self.on_select,

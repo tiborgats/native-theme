@@ -29,6 +29,7 @@ use crate::fade::FlagRuns;
 use crate::focus_ring::{Focus, RingLook, rings_stay};
 use crate::mapping::{padding_inside, padding_with};
 use crate::opacity::{ink, with_opacity};
+use crate::paint::bar::Bar;
 use crate::paint::{Look, paint_part, rounded_or};
 use crate::toolkit::styles::{composite_over, faded_as_one};
 use crate::{Mapped, RingHomes, text_color_of, to_color};
@@ -112,6 +113,9 @@ pub(crate) struct ListLook {
     /// A row at rest, the current one, and the current one pressed, with
     /// their text's colour.
     pub(crate) rows: [RowLook; 3],
+    /// The bar at the start of the chosen row, `combo_box.selection_indicator`
+    /// with `SELECTED`, in the states of `rows`.
+    bars: [Option<Bar>; 3],
     /// The room between a row's outer edge and its text.
     pub(crate) row_padding: Padding,
     /// The first row's: `combo_box.first_row_padding` where stated, else
@@ -707,6 +711,12 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
     };
     let [rest, current, pressed] = ROW;
     let [rest_home, current_home, pressed_home] = if stated { ROW_HOMES } else { MENU_ROW_HOMES };
+    let bar = |flags: WidgetState| {
+        Bar::of(
+            &c.selection_indicator(WidgetState::SELECTED | flags),
+            "combo_box.selection_indicator(..)",
+        )
+    };
     let iced_row = iced_widget::button::DEFAULT_PADDING;
     let row_padding = match c.row_padding {
         Some(edges) => padding_of(edges),
@@ -737,6 +747,7 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
             row(current, current_home)?,
             row(pressed, pressed_home)?,
         ],
+        bars: [bar(rest)?, bar(current)?, bar(pressed)?],
         row_padding,
         first_row_padding,
         row_size,
@@ -1121,6 +1132,8 @@ impl<P: text::Paragraph> ListState<P> {
 struct Rows<'b, Renderer: text::Renderer> {
     labels: &'b mut Vec<Label<Renderer::Paragraph>>,
     texts: &'b [String],
+    /// The row of the field's choice.
+    selected: Option<usize>,
     /// What the rows of a colour combo box show.
     swatches: Swatches<'b>,
     /// A colour combo box's rows, where the theme states them.
@@ -1179,12 +1192,30 @@ impl<Renderer: text::Renderer> Rows<'_, Renderer> {
                     .get(usize::from(current))
                     .and_then(|row| row.get(pointer))
             }
-            None => self.look.rows.get(match (current, pressed) {
-                (false, _) => 0,
-                (true, false) => 1,
-                (true, true) => 2,
-            }),
+            None => self.look.rows.get(self.row_state(index)),
         }
+    }
+
+    /// The index in [`ROW`] of the state row `index` is in.
+    fn row_state(&self, index: usize) -> usize {
+        let current = self.current.get() == Some(index);
+        let pressed = self.pressed.get() == Some(index);
+        match (current, pressed) {
+            (false, _) => 0,
+            (true, false) => 1,
+            (true, true) => 2,
+        }
+    }
+
+    /// The bar at the start of row `index`, where it is the field's choice
+    /// and the theme states one; a colour combo box's rows have none.
+    fn bar(&self, index: usize) -> Option<&Bar> {
+        let chosen = self.selected == Some(index) && self.colour_rows.is_none();
+        self.look
+            .bars
+            .get(self.row_state(index))
+            .filter(|_| chosen)?
+            .as_ref()
     }
 }
 
@@ -1343,6 +1374,9 @@ where
                 self.look.inner_radius,
                 look,
             );
+            if let Some(bar) = self.bar(index) {
+                bar.paint(renderer, bar.beside(look.highlight_box(row), self.look.rtl));
+            }
             let mut color = look.text().map_or(style.text_color, ink);
             if let Some(colour) = self.swatches.colour(index) {
                 let (inset, radius) = match self.colour_rows {
@@ -1544,7 +1578,8 @@ where
     Renderer: text::Renderer + 'b,
 {
     /// The list of `state` under `field` (in the window), its rows `texts`
-    /// of `options` (a row with a colour of `swatches` shown as its box),
+    /// of `options`, `selected` the field's choice (a row with a colour of
+    /// `swatches` shown as its box),
     /// the theme's colour combo box's rows where one has a colour,
     /// `on_select` of the one taken, `on_close` sent as it closes, drawn in
     /// `look` with text `size` large in `font`, the Enter on a row `asks`
@@ -1555,7 +1590,7 @@ where
         state: &'b mut ListState<Renderer::Paragraph>,
         look: &'b DropDownLook,
         field: Rectangle,
-        options: &'b [T],
+        (options, selected): (&'b [T], Option<usize>),
         texts: &'b [String],
         swatches: Swatches<'b>,
         on_select: &'b dyn Fn(T) -> Message,
@@ -1600,6 +1635,7 @@ where
         let rows = Rows {
             labels,
             texts,
+            selected,
             swatches,
             colour_rows,
             pointed,
@@ -2757,7 +2793,7 @@ where
             &mut state.list,
             &self.look,
             moved(field_in(layout.bounds(), self.look.margin), translation),
-            self.options,
+            (self.options, self.selected),
             &self.texts,
             Swatches {
                 colours: &self.swatches,

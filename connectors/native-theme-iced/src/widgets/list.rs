@@ -8,7 +8,7 @@ use iced_core::{Length, Padding, image, svg, text};
 use native_theme::{Direction, PartStated, ResolvedTheme, WidgetState};
 
 use super::mark::MarkPaint;
-use super::row::{Dim, Fitted, RowLook, part_opacity, pointed};
+use super::row::{Dim, Fitted, RowLook, part_opacity, pointed, selection_bar};
 use super::rows::{
     FOCUS, FOCUS_STATES, FrameLook, Keys, ListRow, RowPaint, RowsLook, RowsView, STATES, VIEW,
     focus_frame, focus_homes,
@@ -171,6 +171,8 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
             let under_dim = part_opacity(r, always, flags, |state| l.row(state), row_home)?;
             let highlight = |state| l.highlight(state);
             let highlight_dim = part_opacity(r, always, flags, highlight, highlight_home)?;
+            let bar = |state| l.selection_indicator(pointed(state, l.interaction.is_some()));
+            let bar = selection_bar(r, always, flags, bar, "list.selection_indicator(..)")?;
             let flags = at(flags);
             let parts = |state| [l.container(state & off), l.row(state), highlight(state)];
             Ok(RowPaint {
@@ -180,7 +182,8 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
                     highlight_home,
                     Some(&l.item_label(flags)),
                 )?
-                .at_opacity(highlight_dim),
+                .at_opacity(highlight_dim)
+                .with_bar(bar),
                 dim: dim.on(r, flags, parts),
                 dim_in_enabled: dim.on_enabled(r, flags, parts),
                 icon: MarkPaint::of(&l.item_icon(flags)),

@@ -26,7 +26,7 @@ use super::list::{focus_states, frame_room, row_states as cell_row_states, row_u
 use super::mark::{Chevron, MarkPaint, Turn, Unwritten, Written};
 use super::row::{
     Dim, Fitted, RowLook, at_a_frames_corner, edge_rows, fill_inside, inside, line_opacity,
-    on_device_rows, over_the_parts, paint_cell, paint_row, part_opacity, pointed,
+    on_device_rows, over_the_parts, paint_cell, paint_row, part_opacity, pointed, selection_bar,
 };
 use super::rows::{
     Candidate, Current, FOCUS_STATES, FrameLook, Keys, Move, POINTER, RowPaint, RowSet, STATES,
@@ -694,6 +694,11 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
             let under_dim = part_opacity(r, always, flags, row, row_home)?;
             let highlight = |state| l.highlight(table_query(state, alternate));
             let highlight_dim = part_opacity(r, always, flags, highlight, highlight_home)?;
+            let bar = |state| {
+                let state = pointed(state, l.interaction.is_some());
+                l.selection_indicator(table_query(state, alternate))
+            };
+            let bar = selection_bar(r, always, flags, bar, "list.selection_indicator(..; table)")?;
             let query = table_query(at(flags), alternate);
             let label = |state| l.item_label(table_query(state, alternate));
             let dim = Dim::of(r, always, label, |state| {
@@ -707,7 +712,8 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
                     highlight_home,
                     Some(&l.item_label(query)),
                 )?
-                .at_opacity(highlight_dim),
+                .at_opacity(highlight_dim)
+                .with_bar(bar),
                 dim: dim.on(r, at(flags), parts),
                 dim_in_enabled: dim.on_enabled(r, at(flags), parts),
                 icon: MarkPaint::default(),
@@ -4080,8 +4086,18 @@ where
                 } else {
                     far
                 };
-                let any = content.is_some() || focus.is_some() || far.is_some() || foot.is_some();
+                // A selected row's bar stands in its first cell.
+                let barred =
+                    c == 0 && paint.look.has_bar() && !matches!(self.mode, Mode::Columns(..));
+                let any = content.is_some()
+                    || focus.is_some()
+                    || far.is_some()
+                    || foot.is_some()
+                    || barred;
                 over_the_parts(renderer, cornered && any, clip, |renderer| {
+                    if barred {
+                        paint.look.paint_bar(renderer, inside, look.rtl);
+                    }
                     if let Some(((element, child), content)) = content {
                         element.as_widget().draw(
                             child,

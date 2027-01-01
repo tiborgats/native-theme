@@ -2891,6 +2891,7 @@ where
             let color = paint.ink(style.text_color);
             let cornered = at_a_frames_corner(bounds, clip, frame, look.inner_radius);
             over_the_parts(renderer, cornered, clip, |renderer| {
+                paint.look.paint_bar(renderer, bounds, look.rtl);
                 let mut parts = node.children();
                 let label = parts.next();
                 if let Some(label) = label {

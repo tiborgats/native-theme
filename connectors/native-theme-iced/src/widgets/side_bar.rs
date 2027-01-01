@@ -13,7 +13,7 @@ use native_theme::{
 
 use super::list::{focus_states, frame_room};
 use super::mark::MarkPaint;
-use super::row::{Dim, RowLook, part_opacity, pointed};
+use super::row::{Dim, RowLook, part_opacity, pointed, selection_bar};
 use super::rows::{
     FrameLook, Keys, ListRow, POINTER, RowPaint, RowsLook, RowsView, STATES, VIEW, focus_frame,
     focus_homes,
@@ -141,12 +141,15 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
         .zip(item_homes)
         .map(|((flags, _), home)| {
             let item_dim = part_opacity(r, always, flags, |state| s.item(state), home)?;
+            let bar = |state| s.selection_indicator(pointed(state, s.interaction.is_some()));
+            let bar = selection_bar(r, always, flags, bar, "sidebar.selection_indicator(..)")?;
             let flags = at(flags);
             let parts = |state| [s.container(state & off), s.item(state)];
             Ok(RowPaint {
                 under: None,
                 look: RowLook::of(&s.item(flags), home, Some(&s.item_label(flags)))?
-                    .at_opacity(item_dim),
+                    .at_opacity(item_dim)
+                    .with_bar(bar),
                 dim: dim.on(r, flags, parts),
                 dim_in_enabled: dim.on_enabled(r, flags, parts),
                 icon: MarkPaint::of(&s.item_icon(flags)),
