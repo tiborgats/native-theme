@@ -689,8 +689,8 @@ pub(crate) struct Showcase {
     /// The Data page's tables, List and Tree of several selected cells and
     /// rows.
     pub(crate) data_kit: demo::data_kit::DataKit,
-    /// The Data page's List with a separator, and its List and table that
-    /// load.
+    /// The Data page's List with a separator and its table, which the Load
+    /// button sets loading.
     pub(crate) list_kit: demo::list_kit::ListKit,
     /// Which files of the Data page's `AttachmentGroup` are pinned.
     pub(crate) chat_kit: demo::chat_kit::ChatKit,
@@ -701,6 +701,8 @@ pub(crate) struct Showcase {
     pub(crate) chat_messages: Vec<ChatMessage>,
     pub(crate) chat_scroller: Entity<MessageScrollerState>,
     /// The status the third `Attachment` card is in; clicking it advances.
+    /// It starts at one upstream draws still: a card under way animates, and
+    /// the page would draw on with nothing pressed.
     pub(crate) attachment_status: AttachmentStatus,
     /// The checkable list's checks, a row's box toggling its own, and the
     /// row selected (`demo::check_list`).
@@ -2397,7 +2399,7 @@ impl Showcase {
             page: 5,
             chat_messages: initial_chat,
             chat_scroller,
-            attachment_status: AttachmentStatus::Uploading,
+            attachment_status: AttachmentStatus::Pending,
             check_rows: ([true, false, false], Some(1)),
             toggle_bold: false,
             toggle_italic: false,

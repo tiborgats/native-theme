@@ -107,12 +107,15 @@ const PICK_ROWS: [(&str, Option<&str>); 4] = [
     ("Videos", None),
 ];
 
-/// The delegate of the two tables: [`PART_ROWS`] in [`PART_COLUMNS`].
+/// The delegate of the two tables, and of `demo::list_kit`'s:
+/// [`PART_ROWS`] in [`PART_COLUMNS`].
 pub(crate) struct PartTable {
     /// The prefix of the cells' debug selectors.
     cells: &'static str,
     /// How many of the rows the table has.
     rows: usize,
+    /// Whether the table shows placeholders in their place.
+    loading: bool,
 }
 
 impl PartTable {
@@ -122,6 +125,24 @@ impl PartTable {
             .and_then(|row| row.get(column))
             .copied()
             .unwrap_or_default()
+    }
+
+    /// The first `rows` of the parts, each cell tagged from `cells`.
+    pub(super) fn new(cells: &'static str, rows: usize) -> Self {
+        Self {
+            cells,
+            rows,
+            loading: false,
+        }
+    }
+
+    /// How many columns and rows the table has.
+    pub(super) fn size(&self) -> [usize; 2] {
+        [PART_COLUMNS.len(), self.rows]
+    }
+
+    pub(super) fn set_loading(&mut self, loading: bool) {
+        self.loading = loading;
     }
 }
 
@@ -167,6 +188,10 @@ impl TableDelegate for PartTable {
 
     fn cell_text(&self, row_ix: usize, col_ix: usize, _: &App) -> String {
         Self::text(row_ix, col_ix).into()
+    }
+
+    fn loading(&self, _: &App) -> bool {
+        self.loading
     }
 }
 
@@ -306,10 +331,7 @@ impl DataKit {
         cx: &mut Context<Showcase>,
     ) -> Self {
         let cell_table = cx.new(|cx| {
-            let cells = PartTable {
-                cells: CELL_TABLE_CELL,
-                rows: CELL_ROWS,
-            };
+            let cells = PartTable::new(CELL_TABLE_CELL, CELL_ROWS);
             let mut table = TableState::new(cells, window, cx)
                 .multiple(true)
                 .cell_selectable(true);
@@ -317,10 +339,7 @@ impl DataKit {
             table
         });
         let rows_table = cx.new(|cx| {
-            let cells = PartTable {
-                cells: ROWS_TABLE_CELL,
-                rows: PART_ROWS.len(),
-            };
+            let cells = PartTable::new(ROWS_TABLE_CELL, PART_ROWS.len());
             let mut table = TableState::new(cells, window, cx)
                 .multiple(true)
                 .frozen_rows(1);

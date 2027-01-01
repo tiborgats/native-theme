@@ -81,6 +81,10 @@ impl Showcase {
             });
             cx.notify();
         });
+        let on_load = cx.listener(|this, _ev, _w, cx| {
+            this.list_kit.load(cx);
+            cx.notify();
+        });
         let on_pin = cx.listener(|this, ix: &usize, _w, cx| {
             this.chat_kit.toggle_pin(*ix);
             cx.notify();
@@ -297,14 +301,28 @@ impl Showcase {
                 ui,
                 cx,
                 "data-heading-list-kit",
-                "List with a separator item; List and DataTable while they load",
+                "List with a separator item, and a DataTable; Load shows both as they load",
             ))
             .child(
-                with_gap(h_flex().flex_wrap(), widget_gap)
+                demo::action_button(
+                    ui,
+                    cx,
+                    list_kit::LOAD,
+                    "Load",
+                    "shows the List and the DataTable under it as they load, for a time of the showcase's own, which their infos name",
+                    on_load,
+                )
+                .self_start(),
+            )
+            .child(
+                with_gap(h_flex(), widget_gap)
                     .items_start()
-                    .child(list_kit::separated_list(ui, cx, &self.list_kit))
-                    .child(list_kit::loading_list(ui, cx, &self.list_kit))
-                    .child(list_kit::loading_table(ui, cx, &self.list_kit)),
+                    .child(list_kit::separated_list(ui, cx, &self.list_kit).flex_none())
+                    .child(
+                        list_kit::loading_table(ui, cx, &self.list_kit)
+                            .flex_1()
+                            .min_w_0(),
+                    ),
             )
             .child(demo::heading(
                 ui,
@@ -480,7 +498,7 @@ impl Showcase {
                 cx,
                 "data-heading-attachment",
                 format!(
-                    "Attachment (complete, uploading, and one at {:?} — click it)",
+                    "Attachment (complete, failed, and one at {:?} — click it)",
                     self.attachment_status
                 ),
             ))
@@ -502,11 +520,11 @@ impl Showcase {
                         ui,
                         cx,
                         DemoAttachment {
-                            id: "data-attachment-uploading",
-                            status: AttachmentStatus::Uploading,
+                            id: "data-attachment-failed",
+                            status: AttachmentStatus::Failed,
                             icon: self.sample_icon(IconName::Copy),
                             file: "breeze-palette.png",
-                            description: "uploading…".into(),
+                            description: "not uploaded".into(),
                         },
                         None::<fn(&gpui::ClickEvent, &mut Window, &mut gpui::App)>,
                     ))

@@ -10,12 +10,12 @@ use super::{
 };
 use crate::demo::{ListRowState, selected_row_shaped};
 
-/// What either of `demo::data_kit`'s `DataTable`s paints of `columns`
-/// columns and `rows` rows, whatever is selected in it; `striped` as
-/// `support::data_table_stripes` says, its Size, its text, its frame and its
-/// scroll bars by the installed theme `native`. Its geometry lines are
+/// What a `DataTable` of `demo::data_kit` or `demo::list_kit` paints of
+/// `columns` columns and `rows` rows, whatever is selected in it; `striped`
+/// as `support::data_table_stripes` says, its Size, its text, its frame and
+/// its scroll bars by the installed theme `native`. Its geometry lines are
 /// recorded where the builders are applied.
-fn kit_table(
+pub(super) fn kit_table(
     t: &Theme,
     [columns, rows]: [usize; 2],
     striped: bool,

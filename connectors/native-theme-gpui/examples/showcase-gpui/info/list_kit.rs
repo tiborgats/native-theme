@@ -7,17 +7,29 @@ use native_theme::ResolvedTheme as NtTheme;
 use super::{
     WidgetInfo, claim,
     data::{list_fill, list_item, scrollbar_room, table_bars, table_frame},
+    data_kit::kit_table,
 };
-use crate::demo::ListRowState;
+use crate::demo::{ListRowState, list_kit::LOADING_TIME};
+
+/// `info`, of a view the Load button sets loading, with how long it loads.
+fn loads(info: WidgetInfo) -> WidgetInfo {
+    info.instance(
+        "loading",
+        format!(
+            "for {} seconds from a press of Load, a time of the showcase's own: it has nothing to load",
+            LOADING_TIME.as_secs()
+        ),
+    )
+}
 
 /// The List of `rows` rows, one of them a separator
 /// (`demo::list_kit::separated_list`).
 pub fn separated_list(native: Option<&NtTheme>, rows: usize) -> WidgetInfo {
-    list_fill(
+    loads(list_fill(
         WidgetInfo::new("List").variant("with a separator item"),
         native,
         false,
-    )
+    ))
     .instance(
         "rows",
         format!("{rows}, the third a ListSeparatorItem; each reports itself"),
@@ -70,17 +82,38 @@ fn bars(info: WidgetInfo, t: &Theme) -> WidgetInfo {
     .not_themeable("bars' pulse", "a 2s literal, held still under reduced motion (gpui-component/skeleton.rs, RenderOnce for Skeleton)")
 }
 
-/// The List that loads (`demo::list_kit::loading_list`).
+/// The List of [`separated_list`] while it loads.
 pub fn loading_list(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
-    bars(
+    loads(bars(
         list_fill(WidgetInfo::new("List").variant("loading"), native, false),
         t,
-    )
+    ))
     .instance("rows", "three placeholders of two bars, the lower pale, in place of its items, while ListDelegate::loading is true (gpui-component/list/loading.rs, Loading)")
 }
 
-/// The DataTable that loads (`demo::list_kit::loading_table`), framed and
-/// barred by the installed theme `native`.
+/// The DataTable that the Load button sets loading, while it does not load
+/// (`demo::list_kit::loading_table`).
+pub fn loaded_table(
+    t: &Theme,
+    size: [usize; 2],
+    striped: bool,
+    native: Option<&NtTheme>,
+) -> WidgetInfo {
+    loads(kit_table(t, size, striped, native, "loaded"))
+        .color(claim(
+            "right-clicked row's outline",
+            "selection",
+            t.selection,
+            "gpui-component/table/state.rs:4403",
+        ))
+        .instance(
+            "selection",
+            "none: TableState::row_selectable and TableState::col_selectable are false",
+        )
+}
+
+/// The DataTable of [`loaded_table`] while it loads, framed and barred by
+/// the installed theme `native`.
 pub fn loading_table(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
     let (info, framed) = table_frame(WidgetInfo::new("DataTable").variant("loading"), t, native);
     let info = if framed {
@@ -88,7 +121,7 @@ pub fn loading_table(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
     } else {
         info.config("border-radius", format!("radius: {}px", t.radius.as_f32()))
     };
-    bars(table_bars(info, native.is_some(), framed), t)
+    loads(bars(table_bars(info, native.is_some(), framed), t))
         .color(claim(
             "placeholder header's bg",
             "table_head",

@@ -1,33 +1,50 @@
 //! The Data page's samples of what gpui-component's own list and table show
 //! beside their rows: a separator item, and placeholders while they load.
 
+use std::time::Duration;
+
 use gpui::{
     App, Context, Div, Entity, Focusable as _, IntoElement, Pixels, RenderOnce, SharedString,
-    Stateful, Window, prelude::*, px,
+    Stateful, Task, Window, prelude::*, px,
 };
 use gpui_component::{
     ActiveTheme, IndexPath, Selectable,
     list::{List, ListDelegate, ListSeparatorItem, ListState},
-    table::{Column, TableDelegate, TableState},
+    table::TableState,
 };
 
-use super::{ListRowState, applies, data_kit::kit_table, framed_rows, kit_row, list_gutter};
+use super::{
+    ListRowState, applies,
+    data_kit::{PartTable, kit_table},
+    framed_rows, kit_row, list_gutter,
+};
 use crate::app::Showcase;
 use crate::info::{self, InfoExt, InfoRegistry};
-use crate::support::resolved;
+use crate::support::{data_table_stripes, resolved};
 
-/// The ids and debug selectors of the samples.
+/// The ids and debug selectors of the samples, and of the button that loads
+/// them.
 pub(crate) const SEPARATED_LIST: &str = "data-separated-list";
-pub(crate) const LOADING_LIST: &str = "data-loading-list";
 pub(crate) const LOADING_TABLE: &str = "data-loading-table";
+pub(crate) const LOAD: &str = "data-load";
 
 /// The prefix of the ids and debug selectors of [`separated_list`]'s rows
-/// (`{prefix}-{row}`).
+/// (`{prefix}-{row}`), and of the debug selectors of [`loading_table`]'s
+/// cells (`{prefix}-{row}-{column}`).
 pub(crate) const SEPARATED_ROW: &str = "data-separated-list-row";
+const LOADING_TABLE_CELL: &str = "data-loading-table-cell";
 
-/// The size of the two Lists and the width of the Table: the showcase's own,
-/// as the page's other lists' (`demo::data_kit`).
+/// The size of the List: the showcase's own, as the page's other lists'
+/// (`demo::data_kit`).
 const VIEW_SIZE: [Pixels; 2] = [px(260.), px(220.)];
+
+/// How many rows [`loading_table`] has: the showcase's own.
+const TABLE_ROWS: usize = 4;
+
+/// How long the two views load once asked to ([`ListKit::load`]): the
+/// showcase's own, two pulses of upstream's placeholder bars
+/// (skeleton.rs, `RenderOnce for Skeleton`).
+pub(crate) const LOADING_TIME: Duration = Duration::from_secs(4);
 
 /// The rows of [`separated_list`].
 const ROWS: [Row; 5] = [
@@ -46,7 +63,8 @@ enum Row {
     Separator(&'static str),
 }
 
-/// The delegate of the two Lists: [`ROWS`], or none yet.
+/// The delegate of [`separated_list`]: [`ROWS`], which the List leaves out
+/// while `loading` (list/list.rs, `Render for ListState`).
 pub(crate) struct Folders {
     ui: Entity<InfoRegistry>,
     loading: bool,
@@ -56,7 +74,7 @@ impl ListDelegate for Folders {
     type Item = FolderRow;
 
     fn items_count(&self, _: usize, _: &App) -> usize {
-        if self.loading { 0 } else { ROWS.len() }
+        ROWS.len()
     }
 
     fn render_item(
@@ -164,42 +182,12 @@ impl RenderOnce for FolderRow {
     }
 }
 
-/// The delegate of [`loading_table`]: a table that reports it still loads.
-pub(crate) struct Unloaded;
-
-impl TableDelegate for Unloaded {
-    fn columns_count(&self, _: &App) -> usize {
-        1
-    }
-
-    fn rows_count(&self, _: &App) -> usize {
-        0
-    }
-
-    fn column(&self, _: usize, _: &App) -> Column {
-        Column::new("name", "Name")
-    }
-
-    fn render_td(
-        &mut self,
-        _: usize,
-        _: usize,
-        _: &mut Window,
-        _: &mut Context<TableState<Self>>,
-    ) -> impl IntoElement {
-        gpui::Empty
-    }
-
-    fn loading(&self, _: &App) -> bool {
-        true
-    }
-}
-
 /// The states of the samples of this module.
 pub(crate) struct ListKit {
     separated: Entity<ListState<Folders>>,
-    loading: Entity<ListState<Folders>>,
-    loading_table: Entity<TableState<Unloaded>>,
+    loading_table: Entity<TableState<PartTable>>,
+    /// The wait for [`LOADING_TIME`] to pass, while the two views load.
+    loading: Option<Task<()>>,
 }
 
 impl ListKit {
@@ -208,16 +196,45 @@ impl ListKit {
         window: &mut Window,
         cx: &mut Context<Showcase>,
     ) -> Self {
-        let folders = |loading| Folders {
+        let rows = Folders {
             ui: ui.clone(),
-            loading,
+            loading: false,
         };
-        let (rows, none) = (folders(false), folders(true));
+        let cells = PartTable::new(LOADING_TABLE_CELL, TABLE_ROWS);
         Self {
             separated: cx.new(|cx| ListState::new(rows, window, cx)),
-            loading: cx.new(|cx| ListState::new(none, window, cx)),
-            loading_table: cx.new(|cx| TableState::new(Unloaded, window, cx)),
+            loading_table: cx.new(|cx| {
+                TableState::new(cells, window, cx)
+                    .row_selectable(false)
+                    .col_selectable(false)
+            }),
+            loading: None,
         }
+    }
+
+    /// Show the List and the DataTable as they load, for [`LOADING_TIME`]
+    /// from now.
+    pub(crate) fn load(&mut self, cx: &mut Context<Showcase>) {
+        self.set_loading(true, cx);
+        self.loading = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(LOADING_TIME).await;
+            let _ = this.update(cx, |this, cx| {
+                this.list_kit.set_loading(false, cx);
+                this.list_kit.loading = None;
+                cx.notify();
+            });
+        }));
+    }
+
+    fn set_loading(&self, loading: bool, cx: &mut App) {
+        self.separated.update(cx, |list, cx| {
+            list.delegate_mut().loading = loading;
+            cx.notify();
+        });
+        self.loading_table.update(cx, |table, cx| {
+            table.delegate_mut().set_loading(loading);
+            cx.notify();
+        });
     }
 
     /// The List of [`separated_list`], for a self-test.
@@ -228,9 +245,14 @@ impl ListKit {
 }
 
 /// gpui-component's own `List` whose third row is a `ListSeparatorItem`,
-/// which no click and no key selects.
+/// which no click and no key selects; while it loads, three placeholder rows
+/// in place of its items.
 pub(crate) fn separated_list(ui: &Entity<InfoRegistry>, cx: &App, kit: &ListKit) -> Stateful<Div> {
-    let mut list_info = info::list_kit::separated_list(resolved(cx), ROWS.len());
+    let mut list_info = if kit.loading.is_some() {
+        info::list_kit::loading_list(cx.theme(), resolved(cx))
+    } else {
+        info::list_kit::separated_list(resolved(cx), ROWS.len())
+    };
     let focus = kit.separated.focus_handle(cx);
     let rows = List::new(&kit.separated).size_full();
     framed_rows(
@@ -245,29 +267,20 @@ pub(crate) fn separated_list(ui: &Entity<InfoRegistry>, cx: &App, kit: &ListKit)
     .debug_selector(|| SEPARATED_LIST.into())
 }
 
-/// gpui-component's own `List` while its delegate reports it loads: three
-/// placeholder rows in place of its items.
-pub(crate) fn loading_list(ui: &Entity<InfoRegistry>, cx: &App, kit: &ListKit) -> Stateful<Div> {
-    let mut list_info = info::list_kit::loading_list(cx.theme(), resolved(cx));
-    let focus = kit.loading.focus_handle(cx);
-    let rows = List::new(&kit.loading).size_full();
-    framed_rows(
-        cx,
-        LOADING_LIST,
-        &focus,
-        VIEW_SIZE,
-        (rows, false),
-        &mut list_info,
-    )
-    .info(ui, LOADING_LIST, list_info)
-    .debug_selector(|| LOADING_LIST.into())
-}
-
-/// gpui-component's own `DataTable` while its delegate reports it loads: a
-/// placeholder header and placeholder rows in place of its own.
+/// gpui-component's own `DataTable`, whose rows no click selects; while it
+/// loads, a placeholder header and placeholder rows in place of its own.
 pub(crate) fn loading_table(ui: &Entity<InfoRegistry>, cx: &App, kit: &ListKit) -> Stateful<Div> {
-    let table_info = info::list_kit::loading_table(cx.theme(), resolved(cx));
-    let label = "A table that loads";
+    let table_info = if kit.loading.is_some() {
+        info::list_kit::loading_table(cx.theme(), resolved(cx))
+    } else {
+        info::list_kit::loaded_table(
+            cx.theme(),
+            kit.loading_table.read(cx).delegate().size(),
+            data_table_stripes(cx),
+            resolved(cx),
+        )
+    };
+    let label = "Parts of the theme, loaded again";
     kit_table(
         ui,
         cx,
@@ -275,5 +288,4 @@ pub(crate) fn loading_table(ui: &Entity<InfoRegistry>, cx: &App, kit: &ListKit) 
         &kit.loading_table,
         table_info,
     )
-    .w(px(420.))
 }

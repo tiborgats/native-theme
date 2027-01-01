@@ -7881,30 +7881,98 @@ fn a_click_on_the_separator_item_selects_nothing(cx: &mut TestAppContext) {
     );
 }
 
-/// The Data page's List and DataTable that load show placeholder bars in
-/// the theme's `skeleton`, full and pale, as their infos claim, and the
-/// table its placeholder header.
+/// The Data page's Load button shows the List and the DataTable under it as
+/// they load, for the time the showcase chose: placeholder bars in the
+/// theme's `skeleton`, full and pale, as their infos then claim, and the
+/// table's placeholder header, in place of their rows, which are back after
+/// it. Without the button's handler the rows stay, and without the wait's
+/// end the bars.
 #[gpui::test]
 fn the_loading_views_show_the_themes_placeholders(cx: &mut TestAppContext) {
-    use crate::demo::list_kit::{LOADING_LIST, LOADING_TABLE};
+    use crate::demo::list_kit::{LOAD, LOADING_TABLE, LOADING_TIME, SEPARATED_LIST};
+    const ROWS: [&str; 2] = ["data-separated-list-row-0", "data-loading-table-cell-0-0"];
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     without_motion(&mut cx);
     use_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Data);
+    let rows = |cx: &mut VisualTestContext| ROWS.map(|row| cx.debug_bounds(row).is_some());
+    assert_eq!(rows(&mut cx), [true; 2], "the rows at rest");
+
+    click(&mut cx, LOAD);
+    draw(&mut cx);
+    assert_eq!(rows(&mut cx), [false; 2], "the rows while the views load");
     let (bar, head) = cx.update(|_, cx| {
         let t = gpui_component::ActiveTheme::theme(cx);
         (t.skeleton, t.table_head)
     });
-    for view in [LOADING_LIST, LOADING_TABLE] {
+    for view in [SEPARATED_LIST, LOADING_TABLE] {
         assert!(
             quads_filled_in(&mut cx, view, bar).len() >= 3
                 && !quads_filled_in(&mut cx, view, bar.opacity(0.5)).is_empty(),
             "{view} shows no placeholder bars in {bar:?}"
         );
+        let info = settle_on(&mut cx, &showcase, view);
+        assert_eq!(
+            info.and_then(|info| claim_of(&info, "skeleton")),
+            Some(bar),
+            "{view}: the bars its info claims"
+        );
     }
     assert!(
         !quads_filled_in(&mut cx, LOADING_TABLE, head).is_empty(),
         "the loading table has no placeholder header in {head:?}"
+    );
+
+    cx.executor().advance_clock(LOADING_TIME);
+    cx.run_until_parked();
+    draw(&mut cx);
+    assert_eq!(rows(&mut cx), [true; 2], "the rows once the views loaded");
+}
+
+/// Deliver up to `frames` frames, a tenth of a second apart, and say whether
+/// two after one another found nobody waiting for them: what animates asks
+/// for the next as it draws (`Window::request_animation_frame`).
+fn comes_to_rest(cx: &mut VisualTestContext, frames: usize) -> bool {
+    let mut quiet = 0;
+    for _ in 0..frames {
+        cx.executor().advance_clock(Duration::from_millis(100));
+        cx.run_until_parked();
+        let waiting = cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.run_until_parked();
+        quiet = if waiting == 0 { quiet + 1 } else { 0 };
+        if quiet == 2 {
+            return true;
+        }
+    }
+    false
+}
+
+/// The Data page with motion on asks for no frame at rest: the views that
+/// load, whose placeholder bars pulse, do so only after a press of Load and
+/// until its time has passed, and no Attachment shown from the start is
+/// under way. A view that loads from the start, or an Attachment that
+/// uploads, would keep the page drawing.
+#[gpui::test]
+fn the_data_page_asks_for_no_frame_at_rest(cx: &mut TestAppContext) {
+    use crate::demo::list_kit::{LOAD, LOADING_TIME};
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    cx.update(|_window, cx| cx.set_reduce_motion(false));
+    show(&mut cx, &showcase, Page::Data);
+    assert!(
+        comes_to_rest(&mut cx, 100),
+        "the page draws on with nothing pressed"
+    );
+    click(&mut cx, LOAD);
+    assert!(
+        !comes_to_rest(&mut cx, 20),
+        "the views that load hold still, so the test sees no animation"
+    );
+    cx.executor().advance_clock(LOADING_TIME);
+    cx.run_until_parked();
+    assert!(
+        comes_to_rest(&mut cx, 100),
+        "the page draws on once the views have loaded"
     );
 }
 
