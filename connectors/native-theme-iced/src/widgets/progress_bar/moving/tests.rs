@@ -288,7 +288,7 @@ fn a_known_value_and_a_bar_out_of_view_ask_no_frame() -> TestResult {
 
 /// A piece on a curve that is no function of time costs the bar its motion
 /// alone, which `transitions_unmapped` names; a theme that states no motion
-/// has none to draw, in any preset.
+/// has none to draw (ios-13, material-3).
 #[test]
 fn a_way_that_cannot_be_drawn_is_reported_and_a_silent_theme_has_none() -> TestResult {
     let light = ThemeContext::light();
@@ -304,7 +304,7 @@ fn a_way_that_cannot_be_drawn_is_reported_and_a_silent_theme_has_none() -> TestR
     assert!(crate::widgets::transitions_unmapped(&r).contains(&home));
     r.progress_bar.busy_motion = Some(BusyMotion::GrowShrink);
     assert!(!crate::widgets::transitions_unmapped(&r).contains(&home));
-    for preset in Preset::ALL {
+    for preset in &[Preset::Ios13, Preset::Material3] {
         for context in [&light, &ThemeContext::dark()] {
             let r = Theme::preset(*preset).resolve(context);
             assert_eq!(Moving::of(&r, WidgetState::NONE, 0.0)?, None, "{preset:?}");

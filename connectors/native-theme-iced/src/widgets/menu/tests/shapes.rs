@@ -19,7 +19,12 @@ fn shown(
     row: impl Fn() -> Entry<'static, (), iced::Renderer>,
 ) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     let mut window = bar_of(r, vec![row()])?;
-    let file = *titles(&window).first().ok_or("no title")?;
+    let titles = titles(&window);
+    let file = *match r.context.direction {
+        Direction::Rtl => titles.last(),
+        _ => titles.first(),
+    }
+    .ok_or("no title")?;
     let _ = click(&mut window, file.center());
     assert_eq!(open(&mut window).len(), 1, "one menu is open");
     Ok(shot(&mut window, mouse::Cursor::Unavailable))

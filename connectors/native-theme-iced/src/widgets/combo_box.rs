@@ -72,7 +72,7 @@ pub struct ComboBox<'a, T, Message, Renderer>
 where
     Renderer: text::Renderer,
 {
-    field: TextField<'a, Message, Renderer>,
+    field: Box<TextField<'a, Message, Renderer>>,
     options: &'a [T],
     texts: Vec<String>,
     selected: Option<usize>,
@@ -146,7 +146,7 @@ where
         Ok(Self {
             selected: texts.iter().position(|text| text == value),
             texts,
-            field,
+            field: Box::new(field),
             options,
             on_select: Box::new(on_select),
             on_input: None,
@@ -200,7 +200,7 @@ where
 
     /// The combo box as a widget: the field with its settings.
     fn built(self) -> Combo<'a, T, Message, Renderer> {
-        let mut field = self.field;
+        let mut field = *self.field;
         if let Some(font) = self.font {
             field = field.font(font);
         }

@@ -1449,10 +1449,12 @@ fn a_disabled_widget_does_not_light_up_under_the_pointer() -> TestResult {
             ("light", ThemeContext::light()),
             ("dark", ThemeContext::dark()),
         ] {
-            let r = theme(preset, &ctx);
+            let mut r = theme(preset, &ctx);
             if r.list.interaction.is_some() {
                 continue;
             }
+            // A busy bar moves by itself.
+            r.progress_bar.busy_motion = None;
             for (widget, make) in &cases {
                 let content = Text::with_text("Value");
                 let element = make(&r, false, &content).map_err(|e| format!("{e:?}"))?;

@@ -187,7 +187,8 @@ pub(crate) struct SegmentedLook {
 /// stated, every segment's part and label at each position and state
 /// ([`Look::of`]), a disabled one faded by `disabled_opacity` over the
 /// window where that is below 1, its part and its label each where the
-/// theme states it as enabled; else today's track, its padding inside its
+/// theme states it as enabled, and where nothing fades it a label as
+/// [`crate::mapping::styles::disabled_segment_labels`]; else today's track, its padding inside its
 /// outline and the separators' width. The segment's padding is its stated
 /// sides, plus its line where the segments draw their own, iced's button
 /// padding where unstated; the ring of `segmented_control.segment` at
@@ -211,6 +212,7 @@ pub(crate) fn segmented_look(r: &ResolvedTheme) -> Mapped<SegmentedLook> {
                 )?)),
                 None => None,
             };
+            let [off, off_chosen] = crate::mapping::styles::disabled_segment_labels(r);
             let table = |position: GroupPosition| -> Mapped<Vec<SegmentLook>> {
                 table_states()
                     .into_iter()
@@ -239,6 +241,14 @@ pub(crate) fn segmented_look(r: &ResolvedTheme) -> Mapped<SegmentedLook> {
                                 });
                             }
                             look = look.dimmed_over(&rest, backdrop, opacity);
+                        } else if flags.contains(WidgetState::DISABLED)
+                            && label == ink(flags.difference(WidgetState::DISABLED))
+                        {
+                            label = if flags.contains(WidgetState::SELECTED) {
+                                off_chosen
+                            } else {
+                                off
+                            };
                         }
                         Ok(SegmentLook { look, label })
                     })

@@ -351,6 +351,9 @@ pub(crate) struct MenuLook {
     /// lit run as KDE's (K555 to K578, K629 to K636, K642); else the menus
     /// take only what `iced_aw`'s take, its context menu closing at Escape.
     qt_keys: bool,
+    /// `menu.interaction` `GtkPopoverMenu`: the menus stay while the pointer
+    /// is off them, until a press (GN-84.8).
+    gtk_menus: bool,
 }
 
 /// A separator's look: its line's colour and height and its margins, top,
@@ -590,6 +593,10 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
             Some(native_theme::WholePixelCentring::OddPixelBelow)
         ),
         qt_keys: matches!(m.interaction, Some(native_theme::MenuInteraction::QMenu)),
+        gtk_menus: matches!(
+            m.interaction,
+            Some(native_theme::MenuInteraction::GtkPopoverMenu)
+        ),
     })
 }
 
@@ -4339,9 +4346,10 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
     /// another row's submenu opens in its place, and that a release reaches
     /// the item under the pointer, the submenu closed by it. A press leaves
     /// it open. Where the theme states `menu.interaction` `QMenu`, so does
-    /// a release outside the menus, which reaches the bar alone, and a
+    /// a release outside the menus, which reaches the bar alone; under it
+    /// and under `GtkPopoverMenu` a
     /// pointer off the menus and the bar reaches none of them, so the menus
-    /// stay until a press closes them, as Qt's do; else they reach
+    /// stay until a press closes them, as Qt's and GTK's do; else they reach
     /// `iced_aw`, which closes the menus 50 pixels off.
     fn handed(
         &mut self,
@@ -4362,7 +4370,14 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         let laid = self.back(cursor);
         let Some((close, left)) = left else {
             self.wait.left = None;
-            let away = self.look.qt_keys && self.close.is_some() && self.off_menus(layout, cursor);
+            // A press off GTK's menus closes them, through `iced_aw`.
+            let pressed = matches!(
+                event,
+                Event::Mouse(mouse::Event::ButtonPressed(_) | mouse::Event::ButtonReleased(_))
+                    | Event::Touch(_)
+            );
+            let stay = self.look.qt_keys || (self.look.gtk_menus && !pressed);
+            let away = stay && self.close.is_some() && self.off_menus(layout, cursor);
             return if held || away {
                 mouse::Cursor::Unavailable
             } else {

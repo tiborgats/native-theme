@@ -36,7 +36,10 @@ fn ring(timeout_ms: Option<u32>) -> FocusIndicator {
 /// state `focus` while focused, and which takes the focus: the preset states
 /// no `button.interaction`.
 fn ringed(focus: Option<FocusIndicator>, direction: Direction) -> ResolvedTheme {
-    let part = PartPatch::new().focus(focus.map(Arc::new));
+    // Corners small enough that the ring has straight sides.
+    let part = PartPatch::new()
+        .focus(focus.map(Arc::new))
+        .corners(native_theme::Corners::uniform(4.0));
     let patch = ThemePatch::new()
         .checkbox(
             CheckboxRule::new()

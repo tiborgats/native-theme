@@ -2282,6 +2282,27 @@ pub fn scrollbar(r: &ResolvedTheme) -> iced_widget::scrollable::Scrollbar {
     old::scrollbar_from(groove_width, thumb_width, s.overlay_mode)
 }
 
+/// The label's colour of a disabled segment, unselected and selected: in a
+/// control `segmented_control.disabled_opacity` fades, the one the theme
+/// states for it alone, `None` where that is the enabled one's; else the
+/// label's as [`faint_label`] dims it, a selected one's its own where
+/// [`keeps_chosen_label`].
+pub(crate) fn disabled_segment_labels(r: &ResolvedTheme) -> [Option<iced_core::Color>; 2] {
+    let s = &r.segmented_control;
+    let faded = s.disabled_opacity.is_some_and(|opacity| opacity < 1.0);
+    [WidgetState::NONE, WidgetState::SELECTED].map(|selected| {
+        let label = |state| s.label(state | selected);
+        let [rest, off] = [WidgetState::NONE, WidgetState::DISABLED].map(label);
+        let off = text_color_of(&off);
+        if faded {
+            return off.filter(|off| Some(*off) != text_color_of(&rest));
+        }
+        let keeps = keeps_chosen_label(r, selected, |q| [s.track(WidgetState::NONE), s.segment(q)]);
+        let faint = faint_label(r, label).filter(|_| !keeps);
+        off.map(|color| faint.map_or(color, |faint| faint.ink(color)))
+    })
+}
+
 /// [`SegmentedSource`] of the 0.8.0 model. The line between two segments
 /// is the separator part's fill (spec §5, notes to the table: a separator
 /// part is the line itself), and where the theme states none, the
@@ -2296,18 +2317,7 @@ fn segmented_source(r: &ResolvedTheme) -> Mapped<SegmentedSource> {
     let track = s.track(WidgetState::NONE);
     let segment = s.segment(WidgetState::NONE);
     let separator = s.separator(WidgetState::NONE);
-    let faded = s.disabled_opacity.is_some_and(|opacity| opacity < 1.0);
-    let disabled_labels = [WidgetState::NONE, WidgetState::SELECTED].map(|selected| {
-        let label = |state| s.label(state | selected);
-        let [rest, off] = [WidgetState::NONE, WidgetState::DISABLED].map(label);
-        let off = text_color_of(&off);
-        if faded {
-            return off.filter(|off| Some(*off) != text_color_of(&rest));
-        }
-        let keeps = keeps_chosen_label(r, selected, |q| [track.clone(), s.segment(q)]);
-        let faint = faint_label(r, label).filter(|_| !keeps);
-        off.map(|color| faint.map_or(color, |faint| faint.ink(color)))
-    });
+    let disabled_labels = disabled_segment_labels(r);
     Ok(SegmentedSource {
         window_background: to_color(stated(
             r.colors.window.background,

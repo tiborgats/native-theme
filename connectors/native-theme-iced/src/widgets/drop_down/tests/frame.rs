@@ -60,7 +60,7 @@ fn the_current_row_leaves_a_half_pixel_line() -> TestResult {
                     "{what}: the line at {x} of {panel:?}"
                 );
             }
-            let inside = ((panel.x + 3.0) * scale) as u32;
+            let inside = ((panel.x + 20.0) * scale) as u32;
             assert_ne!(
                 pixel(&second, inside, middle),
                 pixel(&plain, inside, middle),
@@ -76,7 +76,7 @@ fn the_current_row_leaves_a_half_pixel_line() -> TestResult {
                 pixel(&plain, across, foot),
                 "{what}: the line at the foot {foot} of {panel:?}"
             );
-            let above = ((panel.y + panel.height - 3.0) * scale) as u32;
+            let above = ((panel.y + panel.height - 12.0) * scale) as u32;
             assert_ne!(
                 pixel(&last, across, above),
                 pixel(&plain, across, above),

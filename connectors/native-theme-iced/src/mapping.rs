@@ -1787,7 +1787,8 @@ where
 /// The flares [`tab_flares`] draws: the outward radius
 /// (`tab.active_outward_corner_radius`), the selected tab's fill and
 /// outline (`tab.tab(SELECTED)`); `None` where the theme states no positive,
-/// finite radius, whatever it states for the tab. Each part is asked with
+/// finite radius, whatever it states for the tab. An outline with no bottom
+/// side has no edge for the strip to cover. Each part is asked with
 /// `DISABLED` too where not `enabled`.
 #[cfg(feature = "widgets")]
 pub(crate) fn tab_flares_look(
@@ -1816,11 +1817,14 @@ pub(crate) fn tab_flares_look(
     };
     let tab = t.tab(state);
     let selected = fill(&tab, fill_home)?;
-    let (width, outline) = match &border_stroke(&tab.stroke) {
-        _ if !tab.stated.contains(PartStated::STROKE) => {
-            return Err(Unmapped(stroke_home));
+    if !tab.stated.contains(PartStated::STROKE) {
+        return Err(Unmapped(stroke_home));
+    }
+    let open_foot = open_at_the_foot(&tab.stroke);
+    let (width, outline) = match (open_foot, border_stroke(&tab.stroke)) {
+        (Some((width, color)), _) | (None, Stroke::Uniform { width, color, .. }) => {
+            (width, to_color(color))
         }
-        Stroke::Uniform { width, color, .. } => (*width, to_color(*color)),
         _ => (0.0, IcedColor::TRANSPARENT),
     };
     let bottom_line = tab_indicator_look(r, enabled)?
@@ -1830,8 +1834,24 @@ pub(crate) fn tab_flares_look(
         width,
         selected,
         outline,
-        bottom_line,
+        bottom_line || open_foot.is_some(),
     ))
+}
+
+/// The width and colour of the left and right sides of an outline with no
+/// bottom side, as windows-11 states its selected tab's: the two sides the
+/// flares continue. `None` for any other stroke.
+#[cfg(feature = "widgets")]
+fn open_at_the_foot(stroke: &Stroke) -> Option<(f32, native_theme::Color)> {
+    let Stroke::Complex(sides) = stroke else {
+        return None;
+    };
+    match &sides.left.paint {
+        Paint::Solid(color) if sides.left == sides.right && sides.bottom.width == 0.0 => {
+            Some((sides.left.width, *color))
+        }
+        _ => None,
+    }
 }
 
 /// `tabs`, a row of tabs, with the selected tab's outward bottom corners

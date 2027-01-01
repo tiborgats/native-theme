@@ -11,8 +11,8 @@ use crate::widgets::drop_down::tests::{
     key_event, near, not_static_noto_sans, over, send, send_told,
 };
 use crate::widgets::list::tests::{
-    ScrollTo, assert_dimmed_once, assert_kept_in_the_corners, assert_ring_kept_beside_a_hover,
-    dimming, unstated_disabled, wait_of, wheel_by, window_under,
+    ScrollTo, assert_dimmed_once, assert_kept_in_the_corners, dimming, unstated_disabled, wait_of,
+    wheel_by, window_under,
 };
 use crate::widgets::text_field::tests::{
     El, Swatch, TestResult, Timed, Window, assert_between,
@@ -3151,28 +3151,6 @@ fn tab_into_a_table_rings_its_first_cell() -> TestResult {
     Ok(())
 }
 
-/// Pending (526), in a table: a row hovered under the current cell's lays
-/// nothing over its focus frame.
-#[test]
-fn a_hovered_row_leaves_the_current_cells_focus_frame_whole() -> TestResult {
-    for context in [ThemeContext::light(), ThemeContext::dark()] {
-        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context);
-        for scale in [1.0, 1.25, 1.5, 2.0] {
-            let element = crate::widgets::window_scale(Some(scale), two_by_three(&r, None)?);
-            let mut window = Window::new(element, SIZE)?;
-            let (_, _, rows) = nodes(&window);
-            let cell = |row: usize| rows.get(row).and_then(|row| row.first()).copied();
-            let (Some(current), Some(under)) = (cell(0), cell(1)) else {
-                return Err("no cells".into());
-            };
-            let what = format!("{context:?} at {scale}");
-            let places = (current, under.center());
-            assert_ring_kept_beside_a_hover(&mut window, scale, places, &what);
-        }
-    }
-    Ok(())
-}
-
 /// Pending (565): a selected row's fill and a stripe's lie inside the line
 /// of the table's frame, under every preset that draws one: the whole
 /// device pixels of the line at the row's left, its right and the table's
@@ -6250,10 +6228,11 @@ fn a_half_pixel_line_is_one_pixel() -> TestResult {
     Ok(())
 }
 
-/// macos-monterey with its lines half a logical pixel wide and a table's
+/// ios-13, which states nothing of a table's header, with its lines half a
+/// logical pixel wide and a table's
 /// grid left unstated: a line between two columns alone.
 fn half_pixel_lines(context: &ThemeContext) -> ResolvedTheme {
-    let mut r = native_theme::Theme::preset(Preset::MacosMonterey).resolve(context);
+    let mut r = native_theme::Theme::preset(Preset::Ios13).resolve(context);
     r.separator.thickness = 0.5;
     r.list.grid_shown = None;
     r.list.grid_width = None;

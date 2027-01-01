@@ -1721,7 +1721,8 @@ fn row_text_is_the_items_label() -> TestResult {
 /// `combo_box.item(q)` and their text `combo_box.item_label(q)` alone, no
 /// list view's highlight, row or label under them (K862), so kde-breeze's
 /// rows take no stroke inset and no clip of the list's highlight; and what
-/// a theme leaves of them is named, nothing under a preset.
+/// a theme leaves of them is named, nothing under a preset but the macOS
+/// ones' and windows-11's, which state no padding of a row.
 #[test]
 fn the_lists_rows_are_the_combo_boxs_items_alone() -> TestResult {
     let r = kde();
@@ -1737,14 +1738,20 @@ fn the_lists_rows_are_the_combo_boxs_items_alone() -> TestResult {
     for preset in Preset::ALL {
         for context in [ThemeContext::light(), ThemeContext::dark()] {
             let r = native_theme::Theme::preset(*preset).resolve(&context);
-            assert_eq!(drop_down_rows_unmapped(&r), [], "{preset:?}");
+            let want: &[crate::Unmapped] = match preset {
+                Preset::MacosMonterey | Preset::MacosTahoe | Preset::Windows11 => {
+                    &[crate::Unmapped("combo_box.row_padding")]
+                }
+                _ => &[],
+            };
+            assert_eq!(drop_down_rows_unmapped(&r), want, "{preset:?}");
         }
     }
-    // adwaita states neither the list nor its items: its list stated alone,
+    // ios-13 states neither the list nor its items: its list stated alone,
     // and a list view's rows padded by 8, which the popup's rows do not take.
     let list = ComboBoxRule::new().list(PartPatch::new().padding(Edges::all(2.0)));
     let rows = native_theme::ListRule::new().row(PartPatch::new().padding(Edges::all(8.0)));
-    let bare = native_theme::Theme::preset(Preset::Adwaita)
+    let bare = native_theme::Theme::preset(Preset::Ios13)
         .with_patch(ThemePatch::new().combo_box(list).list(rows))
         .resolve(&ThemeContext::light());
     assert_eq!(
@@ -1794,14 +1801,17 @@ fn a_menu_row_of_the_list_is_padded_as_the_field_where_unstated() -> TestResult 
 
 /// kde-breeze states the combo box's list: the panel is
 /// `combo_box.list(NONE)`, as wide as the field, ten rows at most.
-/// material-3 states none: the menu's panel and items, all rows, as wide as the widest
+/// Where the theme states none (adwaita with material-3's combo box): the
+/// menu's panel and items, all rows, as wide as the widest
 /// row and no narrower than the field.
 #[test]
 fn list_stated_and_unstated() -> TestResult {
     let kde = drop_down_look(&kde())?.list;
     assert!(kde.field_wide);
     assert_eq!(kde.max_rows, Some(10));
-    let silent = native_theme::Theme::preset(Preset::Material3).resolve(&ThemeContext::light());
+    let mut silent = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let material = native_theme::Theme::preset(Preset::Material3).resolve(&ThemeContext::light());
+    silent.combo_box = material.combo_box;
     let look = drop_down_look(&silent)?;
     let list_look = &look.list;
     assert!(!list_look.field_wide);

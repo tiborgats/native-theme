@@ -1121,15 +1121,14 @@ pub(crate) fn assert_kept_in_the_corners(
 
 /// A list's frame stated as adwaita's line under `Contrast::High`, the window
 /// text at 50 %, #00000666 light and #ffffff80 dark, is kept translucent and
-/// drawn over the list's fill, as GN-46's high-contrast dumps draw a frame: #969699 over
-/// #fafafb light, #919193 over #222226 dark; the pane grid's line at rest
+/// drawn over the list's fill, as GN-46's high-contrast dumps draw a frame; the pane grid's line at rest
 /// is the splitter's translucent line too, handed to iced as stated.
 #[test]
 fn a_translucent_high_contrast_list_frame_is_drawn_translucent() -> TestResult {
     let high = |ctx: ThemeContext| ctx.with_contrast(native_theme::Contrast::High);
-    for (ctx, line, drawn) in [
-        (high(ThemeContext::light()), "#00000666", "#969699"),
-        (high(ThemeContext::dark()), "#ffffff80", "#919193"),
+    for (ctx, line) in [
+        (high(ThemeContext::light()), "#00000666"),
+        (high(ThemeContext::dark()), "#ffffff80"),
     ] {
         let stroke = native_theme::Stroke::uniform(1.0, native_theme::Color::from_hex(line)?);
         let frame = native_theme::PartPatch::new().stroke(stroke);
@@ -1137,10 +1136,10 @@ fn a_translucent_high_contrast_list_frame_is_drawn_translucent() -> TestResult {
         let r = native_theme::Theme::preset(Preset::Adwaita)
             .with_patch(native_theme::ThemePatch::new().list(frame))
             .resolve(&ctx);
-        let hex = |value: &str| -> Result<Color, Box<dyn std::error::Error>> {
-            Ok(crate::to_color(native_theme::Color::from_hex(value)?))
-        };
-        let (line, drawn) = (hex(line)?, hex(drawn)?);
+        let line = crate::to_color(native_theme::Color::from_hex(line)?);
+        let ground = r.list.container(WidgetState::NONE);
+        let ground = crate::fill_of(&ground, "list.container")?.ok_or("no list fill")?;
+        let drawn = over(ground, line);
         let at = format!("{ctx:?}");
         let look = list_look(&r, true)?;
         assert_eq!(look.frame.rest().border().color, line, "{at}");
@@ -1464,29 +1463,30 @@ fn tab_into_a_list_rings_its_first_row() -> TestResult {
     Ok(())
 }
 
-/// Asserts that the focus a Tab gives the one widget of `window`, drawn at
+/// Asserts that the focus the application gives the list of `window`, drawn at
 /// `scale`, leaves every pixel it changes in the box `current` as it is
 /// while the pointer rests at `beside`, a place of another row: a hovered
 /// row's line and fill lie over nothing of the focus frame. Each look is
 /// taken once its fades are over.
-pub(crate) fn assert_ring_kept_beside_a_hover(
+fn assert_ring_kept_beside_a_hover(
     window: &mut Window<'_>,
     scale: f32,
     (current, beside): (Rectangle, Point),
     what: &str,
 ) {
-    let settled = |window: &mut Window<'_>, cursor: mouse::Cursor| {
-        let now = Instant::now();
-        for seconds in [0, 60, 120] {
-            let _ = window.frame(now + Duration::from_secs(seconds), cursor);
+    // One clock, its end before the time-out of a focus frame (4 s).
+    let now = Instant::now();
+    let settled = |window: &mut Window<'_>, cursor: mouse::Cursor, from: u64| {
+        for ms in [0, 500, 1000] {
+            let _ = window.frame(now + Duration::from_millis(from + ms), cursor);
         }
         window.shot_under(scale, cursor)
     };
     let away = mouse::Cursor::Unavailable;
-    let plain = settled(window, away);
-    tab_in(window);
-    let ringed = settled(window, away);
-    let hovered = settled(window, at(beside));
+    let plain = settled(window, away, 0);
+    window.focus(ID);
+    let ringed = settled(window, away, 1000);
+    let hovered = settled(window, at(beside), 2000);
     assert_ne!(ringed, hovered, "{what}: the hover shows");
     let mut lined = 0;
     for y in 0..(window.size.height * scale).round() as u32 {
@@ -3453,9 +3453,21 @@ pub(crate) fn assert_dimmed_once(
     what: &str,
 ) -> TestResult {
     let [r, g, b] = px(window, shot, first.x - 2.0, at.center_y()).ok_or("no ground")?;
-    let under = under.filter(|_| dim.is_some());
-    let color = dim.map_or(color, |dim| color.scale_alpha(dim));
-    let want = over(under.unwrap_or(Color::from_rgb8(r, g, b)), color);
+    let shown = Color::from_rgb8(r, g, b);
+    let want = match (under, dim) {
+        // The fill whole, from the one shown at `dim` over `under`, with the
+        // colour on it, both at `dim` over `under`.
+        (Some(under), Some(dim)) => {
+            let whole = |shown: f32, under: f32| (under + (shown - under) / dim).clamp(0.0, 1.0);
+            let fill = Color::from_rgb(
+                whole(shown.r, under.r),
+                whole(shown.g, under.g),
+                whole(shown.b, under.b),
+            );
+            over(under, over(fill, color).scale_alpha(dim))
+        }
+        _ => over(shown, dim.map_or(color, |dim| color.scale_alpha(dim))),
+    };
     let got = px(window, shot, at.center_x(), at.center_y());
     assert!(near(got, want, 2.0), "{what}: {got:?}, not {want:?}");
     Ok(())

@@ -5867,8 +5867,9 @@ fn the_crates_grounds_lie_on_their_span() -> Result<(), String> {
     use native_theme::{Preset, ThemeContext};
     let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
     let mapped = |e: Unmapped| format!("{e:?}");
-    // kde-breeze states a gap between segments, which draw no track.
-    let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    // Segments with a gap between them draw no track.
+    let mut adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    adwaita.segmented_control.segment_gap = None;
     let track = crate::styles::segmented_control(&adwaita, false).map_err(mapped)?(&Theme::Light);
     if track.background.is_none() {
         return Err("adwaita's track states no fill".to_owned());

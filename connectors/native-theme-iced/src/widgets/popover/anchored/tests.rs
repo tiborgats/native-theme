@@ -25,8 +25,7 @@ fn stated(arrow: PartPatch, motion: Option<Transition>) -> ResolvedTheme {
         .corners(Corners::uniform(5.0))
         .shadows(None)
         .padding(Edges::all(0.0))
-        .transition(motion)
-        .fades(None);
+        .transition(motion);
     let popover = PopoverPatch::new().panel(panel).arrow(arrow);
     let mut r = Model::preset(Preset::KdeBreeze)
         .with_patch(ThemePatch::new().widget_rules(WidgetPatchMap::new().popover(popover)))

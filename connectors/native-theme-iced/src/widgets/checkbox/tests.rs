@@ -772,9 +772,12 @@ fn disabled_radio_draws_disabled_parts() -> TestResult {
 #[test]
 fn an_unstated_disabled_mark_takes_the_labels_colour() -> TestResult {
     let monterey = native_theme::Theme::preset(Preset::MacosMonterey);
-    let alike = native_theme::IconPatch::new().color(native_theme::Color::rgb(1.0, 1.0, 1.0));
+    let white = native_theme::Color::rgb(1.0, 1.0, 1.0);
+    let mark = native_theme::IconPatch::new().color(white);
+    let dot = native_theme::PartPatch::new().fill(Paint::solid(white));
     let alike = native_theme::ThemePatch::new()
-        .checkbox(native_theme::CheckboxRule::new().checkmark(alike));
+        .checkbox(native_theme::CheckboxRule::new().checkmark(mark))
+        .radio(native_theme::RadioRule::new().dot(dot));
     let light = monterey.clone().resolve(&ThemeContext::light());
     let dark = monterey.with_patch(alike).resolve(&ThemeContext::dark());
     let off = WidgetState::DISABLED | WidgetState::CHECKED;
@@ -2232,13 +2235,7 @@ fn a_mixed_box_shows_a_mark_under_every_preset() -> TestResult {
                 let (Some(middle), Some(fill)) = (middle, fill) else {
                     return Err("outside the window".into());
                 };
-                // Where no `button.interaction` is stated a press toggles at
-                // once, the box never drawn pressed.
-                let pointer = match shown {
-                    Shown::Pressed if !toggle_look(&r, Control::Checkbox)?.qt => WidgetState::HOVER,
-                    shown => shown.flags(),
-                };
-                let mark = r.checkbox.checkmark(state | pointer);
+                let mark = r.checkbox.checkmark(state | shown.flags());
                 let [red, green, blue] = fill;
                 let inked =
                     composite_over(to_color(mark.color), Color::from_rgb8(red, green, blue));

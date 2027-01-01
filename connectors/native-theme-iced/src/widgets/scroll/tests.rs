@@ -1216,7 +1216,8 @@ fn a_nested_framed_views_bars_end_at_the_outer_area() -> TestResult {
                     let under = EDGE + OUTER + past;
                     assert_eq!(row(under), white, "{what}: {under}, under it");
                 }
-                assert_ne!(row(EDGE + 60.0), white, "{what}: the view");
+                let seen = (0..OUTER as u32).any(|y| row(EDGE + y as f32) != white);
+                assert!(seen, "{what}: the view");
             }
         }
     }

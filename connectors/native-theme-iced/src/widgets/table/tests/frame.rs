@@ -60,8 +60,8 @@ fn a_selected_row_leaves_a_half_pixel_frame() -> TestResult {
                 );
             }
             assert_ne!(
-                pixel(&chosen, 2.0 * scale, middle),
-                pixel(&plain, 2.0 * scale, middle),
+                pixel(&chosen, 20.0 * scale, middle),
+                pixel(&plain, 20.0 * scale, middle),
                 "{what}: the selected row's fill"
             );
 

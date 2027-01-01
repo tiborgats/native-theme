@@ -358,10 +358,16 @@ mod tests {
 
     /// `windows-11` light, resolved with `patch` laid over it, and
     /// `tab.active_outward_corner_radius` set to 4 on it, as the preset
-    /// states it (G3 T15): GPUI Kit 0.8.0 spec §12.2's theme, whatever the
+    /// states it (G3 T15), the selected tab's outline 1 wide on every side:
+    /// GPUI Kit 0.8.0 spec §12.2's theme, whatever the
     /// preset says.
     fn curving_out_with(patch: ThemePatch) -> ResolvedTheme {
+        let gray = native_theme::Color::rgb(0.8, 0.8, 0.8);
+        let outlined = TabRule::new()
+            .states(WidgetState::SELECTED)
+            .tab(PartPatch::new().stroke(Stroke::uniform(1.0, gray)));
         let mut r = Model::preset(Preset::Windows11)
+            .with_patch(ThemePatch::new().tab(outlined))
             .with_patch(patch)
             .resolve(&ThemeContext::light());
         r.tab.active_outward_corner_radius = Some(4.0);
@@ -563,6 +569,28 @@ mod tests {
             "bottom"
         );
         assert!(flares_of(&indicated(TabIndicatorSide::Top))?.strip, "top");
+        Ok(())
+    }
+
+    /// An outline with no bottom side, windows-11's own, goes on down the
+    /// flares as its left and right sides are, and has no edge for the strip
+    /// to cover.
+    #[test]
+    fn an_outline_open_at_the_foot_goes_on_down_the_flares() -> TestResult {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let mut r = Model::preset(Preset::Windows11).resolve(&context);
+            r.tab.active_outward_corner_radius = Some(4.0);
+            let Stroke::Complex(sides) = r.tab.tab(WidgetState::SELECTED).stroke else {
+                return Err("windows-11 states each side of a selected tab".into());
+            };
+            let Paint::Solid(color) = sides.left.paint else {
+                return Err("a solid line".into());
+            };
+            assert_eq!((sides.bottom.width, sides.left.width), (0.0, 1.0));
+            let look = flares_of(&r)?;
+            assert_eq!((look.width, look.outline), (1.0, to_color(color)));
+            assert!(!look.strip);
+        }
         Ok(())
     }
 

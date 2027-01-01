@@ -101,10 +101,22 @@ where
             room
         };
         let most = Size::new(widest, height);
-        let own = layout::Limits::with_compression(Size::ZERO, most, Size::new(true, true));
+        let within = |least: f32, most: Size| {
+            let least = Size::new(least, 0.0);
+            layout::Limits::with_compression(least, most, Size::new(true, true))
+        };
         let mut rows: Vec<(Vec<layout::Node>, Size)> = vec![(Vec::new(), Size::ZERO)];
         for (button, tree) in self.buttons.iter_mut().zip(trees) {
-            let node = button.as_widget_mut().layout(tree, renderer, &own);
+            // A button cut to its share fills it, though its label with the
+            // "…" is narrower.
+            let least = if self.narrow == Narrow::Shares {
+                let whole = Size::new(f32::INFINITY, height);
+                let whole = (button.as_widget_mut()).layout(tree, renderer, &within(0.0, whole));
+                whole.size().width.min(widest)
+            } else {
+                0.0
+            };
+            let node = (button.as_widget_mut()).layout(tree, renderer, &within(least, most));
             let size = node.size();
             // What only parts the buttons takes no room here.
             let is_first = |row: Size| row.width <= 0.0 || size.width <= 0.0;
