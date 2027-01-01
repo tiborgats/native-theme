@@ -1424,6 +1424,7 @@ pub use diff::diff_sized;
 mod current_item;
 mod item_selection;
 mod list_row;
+mod list_select;
 mod table;
 mod table_mirror;
 mod table_parts;
@@ -1437,6 +1438,9 @@ pub use item_selection::{
 pub use list_row::ListRow;
 #[cfg(test)]
 pub(crate) use list_row::ListRowLook;
+pub use list_select::{
+    ListSelection, RowKeyAct, RowSelection, SelectRow, SelectingList, SelectingTree, TreeSelection,
+};
 pub use table::{TableLayer, TablePlace};
 pub use table_mirror::{TableCx, TableMirror, TableSource};
 pub use table_parts::{HeadCell, TableCell, TableParts};
