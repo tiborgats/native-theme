@@ -15564,6 +15564,75 @@ fn toggling_the_collapsible_redraws_it(cx: &mut TestAppContext) {
     );
 }
 
+/// The AlertDialog has its title as its name to a screen reader, its icon is
+/// `dialog.icon`'s size, KDE's 64 and not the 32 of the icons in a dialog's
+/// window, and its two Buttons are the page's own, each as high as the
+/// theme's least height where upstream's own stand 28 high, and each
+/// answering.
+#[gpui::test]
+fn the_alert_dialog_is_named_and_holds_the_themes_icon_size_and_buttons(cx: &mut TestAppContext) {
+    use crate::demo::{ALERT_DISCARD, ALERT_KEEP};
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    without_motion(&mut cx);
+    show(&mut cx, &showcase, Page::Overlays);
+    let (stated, least) = read(&mut cx, &showcase, |_, cx| {
+        crate::support::resolved(cx).map_or((None, None), |r| {
+            (
+                Some(r.dialog.icon.size),
+                r.button.body(native_theme::WidgetState::NONE).min_size[1],
+            )
+        })
+    });
+    for (button, answer) in [(ALERT_KEEP, "Keep"), (ALERT_DISCARD, "Discard")] {
+        cx.update(|_, cx| showcase.update(cx, |this, _| this.alert_choice = None));
+        click(&mut cx, PROBE_ALERT_DIALOG);
+        draw(&mut cx);
+        assert!(a_dialog_is_open(&mut cx), "the AlertDialog did not open");
+        let named = cx.update(|window, _| {
+            gpui_kit::test::TestQueryExt::find_all_by_role(window, gpui_kit::Role::AlertDialog)
+                .into_iter()
+                .any(|dialog| dialog.label() == Some("Discard changes?"))
+        });
+        assert!(named, "no alert dialog is named by its title");
+        let icon = cx.debug_bounds("overlays-alert-dialog-icon");
+        assert_eq!(
+            icon.map(|icon| f32::from(icon.size.height)),
+            stated,
+            "the icon is not dialog.icon.size high"
+        );
+        let drawn = f32::from(bounds_of(&mut cx, button).size.height);
+        assert!(
+            least.is_some_and(|least| drawn >= least),
+            "{button} is {drawn} high, under button.body's least height {least:?}"
+        );
+        click(&mut cx, button);
+        draw(&mut cx);
+        assert!(!a_dialog_is_open(&mut cx), "{button} did not close it");
+        assert_eq!(
+            read(&mut cx, &showcase, |this, _| this.alert_choice.clone()),
+            Some(answer.into()),
+            "{button} gave another answer"
+        );
+    }
+}
+
+/// The page's own Buttons outside the Buttons page take the theme's hovered
+/// outline, which KDE states: gpui-component's `Default` variant has none to
+/// give, and reports itself as Default.
+#[gpui::test]
+fn the_overlays_triggers_take_the_themes_hovered_outline(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Overlays);
+    let info = settle_on(&mut cx, &showcase, OVERLAYS_DIALOG_TRIGGER);
+    assert_eq!(
+        info.as_ref().map(|info| info.title()).as_deref(),
+        Some("Button · Bordered"),
+        "the Dialog's trigger is not built with variants::bordered_button"
+    );
+}
+
 /// Innermost wins inside an overlay (showcase-app spec §4.3.1): the pointer over the
 /// Button in the Overlays page's Dialog shows the Button, and over the
 /// Dialog's surface beside it, the Dialog. Motion is reduced, so the
@@ -15874,7 +15943,7 @@ fn the_dialog_entrance_and_the_tooltip_delay_follow_the_theme(cx: &mut TestAppCo
         let dialogs: &[(&str, &str)] = &[
             #[cfg(not(feature = "widgets"))]
             (OVERLAYS_DIALOG_TRIGGER, "overlays-dialog-title"),
-            (PROBE_ALERT_DIALOG, "overlays-alert-dialog-title"),
+            (PROBE_ALERT_DIALOG, "overlays-alert-dialog-description"),
         ];
         for &(trigger, selector) in dialogs {
             show(&mut cx, &showcase, Page::Overlays);
@@ -17460,7 +17529,7 @@ fn the_dialog_samples_icons_follow_the_chosen_set(cx: &mut TestAppContext) {
         ),
         (
             PROBE_ALERT_DIALOG,
-            "overlays-alert-dialog-title",
+            "overlays-alert-dialog-description",
             IconName::TriangleAlert,
         ),
     ];

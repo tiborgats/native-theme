@@ -12746,15 +12746,8 @@ pub(crate) fn confirm_dialog(
         StyleRefinement::default(),
         description.record(&mut dialog_info).as_ref(),
     );
-    let size = info::built(
-        cx,
-        native_theme_gpui::geometry::icon_size_dialog,
-        "icon_size_dialog",
-    );
-    let drawn = icon.glyph_at(size.value());
-    if icon.shown() {
-        let _ = size.record(&mut dialog_info);
-    }
+    let size = message_icon_size(cx, icon.shown(), &mut dialog_info);
+    let drawn = icon.glyph_at(size.as_ref());
     if icon.shown() && gap.is_some() {
         dialog_info = dialog_info.geometry("widget_gap");
     }
@@ -12867,15 +12860,9 @@ pub(crate) fn alert_dialog(
         }
         _ => alert,
     };
-    let size = info::built(
-        cx,
-        native_theme_gpui::geometry::icon_size_dialog,
-        "icon_size_dialog",
-    );
-    let drawn = icon.glyph_at(size.value());
-    if drawn.is_some() {
-        let _ = size.record(&mut alert_info);
-    }
+    let size = message_icon_size(cx, icon.shown(), &mut alert_info);
+    let drawn = icon.glyph_at(size.as_ref());
+    let footer = alert_footer(ui, cx, &mut alert_info);
     let alert = match drawn {
         Some(drawn) => alert.icon(
             drawn
@@ -12885,16 +12872,15 @@ pub(crate) fn alert_dialog(
         None => alert,
     };
     alert
-        .title(
-            "Discard changes?"
-                .info(ui, "overlays-alert-dialog-title", alert_info.clone())
-                .debug_selector(|| "overlays-alert-dialog-title".into()),
-        )
+        // Plain text: upstream names the dialog to a screen reader from a
+        // title that is no element (dialog/dialog.rs, `plain_text`).
+        .title("Discard changes?")
         .description(
             "The edits made since the last save will be lost."
                 .info(ui, "overlays-alert-dialog-description", alert_info)
                 .debug_selector(|| "overlays-alert-dialog-description".into()),
         )
+        // What Escape and Enter run, whichever buttons the footer holds.
         .button_props(
             DialogButtonProps::default()
                 .ok_text("Discard")
@@ -12902,6 +12888,83 @@ pub(crate) fn alert_dialog(
                 .cancel_text("Keep")
                 .show_cancel(true),
         )
+        .footer(footer)
+}
+
+/// The AlertDialog's footer: upstream's `DialogFooter`, refined by
+/// `geometry::dialog_footer`, over the page's own Buttons, Keep and Discard,
+/// as high and as wide as the theme's. Each runs the action upstream's own
+/// button runs, from itself, so inside the dialog (dialog/dialog.rs,
+/// `DialogButtonProps::render_ok`).
+fn alert_footer(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    alert_info: &mut WidgetInfo,
+) -> gpui_component::dialog::DialogFooter {
+    native_info(
+        gpui_component::dialog::DialogFooter::new(),
+        cx,
+        native_theme_gpui::geometry::dialog_footer,
+        "dialog_footer",
+        alert_info,
+    )
+    .child(action_button(
+        ui,
+        cx,
+        ALERT_KEEP,
+        "Keep",
+        "cancels: dispatches Cancel, as Escape does",
+        |_, window, cx| window.dispatch_action(Box::new(gpui_base::actions::Cancel), cx),
+    ))
+    .child(action_button_of(
+        ui,
+        cx,
+        ButtonKind::Danger,
+        ALERT_DISCARD,
+        "Discard",
+        "confirms: dispatches Confirm, which runs AlertDialog::on_ok and closes the alert",
+        |_, window, cx| {
+            window.dispatch_action(
+                Box::new(gpui_base::actions::Confirm { secondary: false }),
+                cx,
+            );
+        },
+    ))
+}
+
+/// The debug selectors of the AlertDialog's two Buttons.
+pub(crate) const ALERT_KEEP: &str = "overlays-alert-dialog-keep";
+pub(crate) const ALERT_DISCARD: &str = "overlays-alert-dialog-discard";
+
+/// The size of the icon beside a dialog's message: `dialog.icon`'s where the
+/// installed 0.8.0 theme states it, else its icon sizes' dialog size
+/// (`geometry::icon_size_dialog`), which is that of the icons in a dialog's
+/// window and not of its message (KDE's are 64 and 32). Recorded in
+/// `dialog_info` where the icon is `shown`.
+fn message_icon_size(cx: &App, shown: bool, dialog_info: &mut WidgetInfo) -> Option<Size> {
+    let stated = resolved(cx)
+        .map(|r| &r.dialog.icon)
+        .filter(|icon| icon.stated.contains(native_theme::IconStated::SIZE))
+        .map(|icon| icon.size);
+    if let Some(size) = stated {
+        if shown {
+            *dialog_info = std::mem::take(dialog_info).config(
+                "icon size",
+                format!("dialog.icon.size, {}px", info::px_text(size)),
+            );
+        }
+        return Some(Size::Size(px(size)));
+    }
+    let size = info::built(
+        cx,
+        native_theme_gpui::geometry::icon_size_dialog,
+        "icon_size_dialog",
+    );
+    let value = size.value().copied();
+    if shown {
+        let _ = size.record(dialog_info);
+    }
+    value
 }
 
 /// The Overlays page's Dialog as the connector's: `dialog`, titled, holding
@@ -12927,15 +12990,8 @@ pub(crate) fn confirm_dialog(
             icon,
         ),
     };
-    let size = info::built(
-        cx,
-        native_theme_gpui::geometry::icon_size_dialog,
-        "icon_size_dialog",
-    );
-    let glyph = icon.glyph_at(size.value());
-    if icon.shown() {
-        let _ = size.record(&mut body_info);
-    }
+    let size = message_icon_size(cx, icon.shown(), &mut body_info);
+    let glyph = icon.glyph_at(size.as_ref());
     dialog
         .title("Confirm Action")
         .buttons(

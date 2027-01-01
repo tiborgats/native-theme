@@ -210,12 +210,6 @@ pub fn alert_dialog(
         t.muted_foreground,
         "gpui-component/dialog/description.rs:50",
     ))
-    .color(claim(
-        "confirm button",
-        "button_danger",
-        t.button_danger,
-        "gpui-component/button/button.rs:1134",
-    ))
     .not_themeable(
         "surface",
         if styled {
@@ -226,7 +220,7 @@ pub fn alert_dialog(
     )
     .not_themeable(
         "footer",
-        "right-aligned, and built from button_props when none is given (dialog/alert_dialog.rs, AlertDialog::build_surface; dialog/footer.rs, DialogFooter::render justify_end)",
+        "right-aligned (dialog/footer.rs, DialogFooter::render justify_end), and the page's own: one upstream builds from button_props holds its own Buttons, 28px high, which no theme reaches (dialog/alert_dialog.rs, AlertDialog::build_surface)",
     )
     .not_themeable(
         "dismissal",
@@ -238,7 +232,7 @@ pub fn alert_dialog(
     )
     .instance(
         "buttons",
-        "Keep, of the Default variant, and Discard, of the Danger variant: upstream builds both from the button props (dialog/dialog.rs, DialogButtonProps::render_ok), so they show no info of their own and report here. Enter presses the focused button, Keep as the alert opens (dialog/dialog.rs, enter_cancels_an_alert_with_a_danger_ok_button), and Escape cancels",
+        "Keep, the standard Button, and Discard, the destructive one, the page's own through AlertDialog::footer, which report themselves and run the alert's Cancel and Confirm. Enter presses the focused button, Keep as the alert opens, its first tab stop, and Escape cancels",
     )
     .instance(
         "icon",
@@ -250,7 +244,7 @@ pub fn alert_dialog(
     )
     .instance(
         "name",
-        "upstream names a dialog for assistive technology from a plain-text title (gpui-component/dialog/dialog.rs, Dialog::title); the showcase's titles are elements, which carry their Widget Info, so its dialogs have no such name",
+        "to a screen reader, its title, which is plain text and so reports nothing here: upstream names a dialog from no other (gpui-component/dialog/alert_dialog.rs, AlertDialog::title)",
     )
 }
 
