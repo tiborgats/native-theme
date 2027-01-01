@@ -20,7 +20,13 @@ pub(super) fn act(
     laid: &Laid<'_>,
     disabled: &[bool],
 ) -> Act {
-    let Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) = event else {
+    let Event::Keyboard(keyboard::Event::KeyPressed {
+        key,
+        modifiers,
+        repeat,
+        ..
+    }) = event
+    else {
         return Act::PassOn;
     };
     let view = rule == Rule::GtkView;
@@ -52,6 +58,11 @@ pub(super) fn act(
     };
     let enabled = |row: &usize| !is_disabled(disabled, *row);
     let focused = |act: fn(usize) -> Act| from.filter(enabled).map_or(Act::PassOn, act);
+    // Held on, the key is no further press: the choice turned over stays so.
+    let turned = || match focused(Act::Toggle) {
+        Act::Toggle(_) if *repeat => Act::Stay,
+        act => act,
+    };
     // Whether no row not disabled follows the current one, or comes before.
     let ends = |down: bool| {
         let at = from.unwrap_or_default();
@@ -101,8 +112,8 @@ pub(super) fn act(
         // GN-89.4, GN-89.5, GN-89.13: a list or column view's Return only
         // activates, which no message of the crate's tells.
         Named::Space if !shift => match rule {
-            _ if several => focused(Act::Toggle),
-            Rule::GtkList if control => focused(Act::Toggle),
+            _ if several => turned(),
+            Rule::GtkList if control => turned(),
             _ => focused(Act::Select),
         },
         Named::Enter if !shift && !control && !view => focused(Act::Select),

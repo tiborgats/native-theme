@@ -8,6 +8,11 @@ fn plain(named: Named) -> Event {
     key(named, Modifiers::empty())
 }
 
+/// A repeat of the key `named`, held with `modifiers`.
+fn repeated(named: Named, modifiers: Modifiers) -> Event {
+    held_key(keyboard::Key::Named(named), None, true, modifiers)
+}
+
 fn moved(window: &mut Window<'_>, position: Point) {
     let moved = Event::Mouse(mouse::Event::CursorMoved { position });
     let _ = send_told(window, moved, mouse::Cursor::Available(position));
@@ -134,7 +139,9 @@ fn several_rows_are_selected_as_in_a_list_view() -> TestResult {
         ),
         (Key(key(Named::ArrowUp, control)), vec![9, 10, 11], 10),
         (Key(key(Named::Space, none)), vec![9, 11], 10),
+        (Key(repeated(Named::Space, none)), vec![9, 11], 10),
         (Key(key(Named::Space, control)), vec![9, 10, 11], 10),
+        (Key(repeated(Named::Space, control)), vec![9, 10, 11], 10),
         (Key(key(Named::Tab, none)), vec![9, 10, 11], 11),
         (Key(key(Named::Tab, shift)), vec![9, 10, 11], 10),
         (Key(key(Named::Enter, none)), vec![9, 10, 11], 10),
@@ -162,6 +169,23 @@ fn several_rows_are_selected_as_in_a_list_view() -> TestResult {
         assert_eq!(current(&window), Some(row), "step {i}: current");
         window.rebuild(several(&r, &held)?);
     }
+    Ok(())
+}
+
+/// The repeat of a held Ctrl+Space turns the row of GTK's list box over no
+/// second time and is used up. Was it a press, the choice would flicker while
+/// the key is down.
+#[test]
+fn a_held_key_turns_a_row_over_once() -> TestResult {
+    let none = mouse::Cursor::Unavailable;
+    let (mut window, log) = GTK_LIST.window(&GTK_LIST.theme(), SIZE)?;
+    window.focus(ID);
+    let _ = send_told(&mut window, key(Named::ArrowDown, Modifiers::CTRL), none);
+    let _ = send_told(&mut window, key(Named::Space, Modifiers::CTRL), none);
+    assert_eq!(*log.borrow(), [2], "pressed");
+    let held = repeated(Named::Space, Modifiers::CTRL);
+    assert!(send_told(&mut window, held, none).0, "held: used up");
+    assert_eq!(*log.borrow(), [2], "held");
     Ok(())
 }
 
