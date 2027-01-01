@@ -227,6 +227,13 @@ impl FieldFades {
             (fill.unwrap_or_else(|| own(state).0), look.border())
         }));
     }
+
+    /// Gives the closure a field with no fill and no line: the widget has
+    /// drawn them under iced's.
+    pub(crate) fn drawn_under(&self) {
+        let none = Background::Color(Color::TRANSPARENT);
+        self.drawn.set(Some((none, Border::default())));
+    }
 }
 
 /// The line of a field's text, `input.text(NONE)`'s, as the theme `r`
@@ -273,9 +280,52 @@ pub(crate) fn field_status(state: WidgetState) -> Status {
 /// A style function of iced's field.
 type StyleFn<'a> = Rc<dyn Fn(&Theme, Status) -> text_input::Style + 'a>;
 
-/// Where a field's line lies, its centre's inset where the part states it,
-/// and the form of its line and corners.
-type BoxLine = (LineAlign, Option<f32>, Form);
+/// What of a field's frame at one state no style of iced's holds.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct BoxLine {
+    /// Where the field's line lies.
+    align: LineAlign,
+    /// Its centre's inset where the part states it.
+    inset: Option<f32>,
+    /// The form of its line and corners.
+    form: Form,
+    shadows: Arc<[ShadowLayer]>,
+}
+
+impl BoxLine {
+    /// That of `field`, the part at `home`.
+    fn of(field: &native_theme::PartStyle, home: &'static str) -> Mapped<Self> {
+        Ok(Self {
+            align: line_align_of(field, home)?,
+            inset: crate::paint::stroke_inset_of(field, home)?,
+            form: Form::of(field),
+            shadows: crate::paint::shadows_of(field, home)?,
+        })
+    }
+
+    /// Whether iced's fill and border draw the whole frame, but for where a
+    /// fill ends under an opaque line.
+    fn is_iceds(&self) -> bool {
+        self.form.is_plain() && self.shadows.is_empty()
+    }
+
+    /// This frame, a disabled field's, its shadows at the field's `opacity`
+    /// where they are `rest`'s, the enabled one's.
+    fn dimmed(mut self, rest: &Self, opacity: Option<f32>) -> Self {
+        if let Some(opacity) = opacity.filter(|o| o.is_finite() && *o < 1.0)
+            && self.shadows == rest.shadows
+        {
+            self.shadows = (rest.shadows.iter())
+                .map(|layer| {
+                    let mut layer = *layer;
+                    layer.color.a *= opacity;
+                    layer
+                })
+                .collect();
+        }
+        self
+    }
+}
 
 /// The states iced paints a field at ([`field_status`]), each with where
 /// the theme states its line.
@@ -290,27 +340,55 @@ const BOX_STATES: [(WidgetState, &str); 5] = [
     (WidgetState::DISABLED, "input.field(DISABLED).stroke"),
 ];
 
+/// [`BOX_STATES`] of a multi-line field.
+const AREA_STATES: [(WidgetState, &str); 5] = [
+    (WidgetState::NONE, "text_area.field(NONE).stroke"),
+    (WidgetState::HOVER, "text_area.field(HOVER).stroke"),
+    (WidgetState::FOCUSED, "text_area.field(FOCUSED).stroke"),
+    (
+        WidgetState::FOCUSED.union(WidgetState::HOVER),
+        "text_area.field(FOCUSED | HOVER).stroke",
+    ),
+    (WidgetState::DISABLED, "text_area.field(DISABLED).stroke"),
+];
+
 /// Where `input.field`'s line lies at each of [`BOX_STATES`], which says
 /// where the field's fill ends under an opaque one: kde-breeze's at the
 /// pen's centre line (kde-more.md K215), and how far inside the edge that
 /// centre lies where the part states it (`PartStyle::stroke_inset`: probe
-/// FP's 0.5005); and its [`Form`], the line under WinUI's focused field
-/// among it.
+/// FP's 0.5005); its [`Form`], the line under WinUI's focused field
+/// among it; and its shadows.
 ///
 /// # Errors
 ///
 /// [`Unmapped`] where the theme states an alignment iced has no form for,
-/// or an inset core refuses.
+/// an inset core refuses or a shadow the painter cannot draw.
 fn box_aligns(r: &ResolvedTheme) -> Mapped<[BoxLine; 5]> {
-    let [rest, hover, focus, both, disabled] = BOX_STATES.map(|(state, home)| {
-        let field = r.input.field(state);
-        Ok((
-            line_align_of(&field, home)?,
-            crate::paint::stroke_inset_of(&field, home)?,
-            Form::of(&field),
-        ))
-    });
-    Ok([rest?, hover?, focus?, both?, disabled?])
+    frame_lines(&r.input, BOX_STATES)
+}
+
+/// What [`box_aligns`] gives of `text_area.field`, where iced's editor
+/// cannot draw the frame by itself at some state: a side of its own, the
+/// continuous corner or a shadow; else `None`.
+///
+/// # Errors
+///
+/// As [`box_aligns`].
+pub(crate) fn area_lines(r: &ResolvedTheme) -> Mapped<Option<[BoxLine; 5]>> {
+    let lines = frame_lines(&r.text_area, AREA_STATES)?;
+    Ok((!lines.iter().all(BoxLine::is_iceds)).then_some(lines))
+}
+
+/// The [`BoxLine`]s of `input`'s field at `states`.
+fn frame_lines(
+    input: &native_theme::InputWidget,
+    states: [(WidgetState, &'static str); 5],
+) -> Mapped<[BoxLine; 5]> {
+    let [rest, hover, focus, both, disabled] =
+        states.map(|(state, home)| BoxLine::of(&input.field(state), home));
+    let rest = rest?;
+    let disabled = disabled?.dimmed(&rest, input.disabled_opacity);
+    Ok([rest, hover?, focus?, both?, disabled])
 }
 
 /// A field's fill and line at `state` in `theme`: `style`'s, by the fades'
@@ -324,14 +402,32 @@ pub(crate) fn box_look(
     progress: &Fades,
     state: WidgetState,
 ) -> Look {
-    let none: Arc<[ShadowLayer]> = Arc::from([]);
-    fades.look(progress, state, |x| {
+    frame_look(fades, aligns, progress, state, |x| {
         let own = style(theme, field_status(x));
-        let (align, inset, form) = box_align(aligns, x);
-        let fill = painted(Some(own.background));
-        Look::of_style(Some(own.background), own.border, Arc::clone(&none), *align)
-            .with_inset(*inset)
-            .with_form(form, fill)
+        (own.background, own.border)
+    })
+}
+
+/// [`box_look`] of a field whose style gives `own` at any state.
+pub(crate) fn frame_look(
+    fades: &FieldFades,
+    lines: &[BoxLine; 5],
+    progress: &Fades,
+    state: WidgetState,
+    own: impl Fn(WidgetState) -> FieldBox,
+) -> Look {
+    fades.look(progress, state, |x| {
+        let (background, border) = own(x);
+        let line = box_align(lines, x);
+        let fill = painted(Some(background));
+        Look::of_style(
+            Some(background),
+            border,
+            Arc::clone(&line.shadows),
+            line.align,
+        )
+        .with_inset(line.inset)
+        .with_form(&line.form, fill)
     })
 }
 
@@ -1426,5 +1522,7 @@ where
     }
 }
 
+#[cfg(test)]
+mod frame_tests;
 #[cfg(test)]
 pub(crate) mod tests;

@@ -59,6 +59,12 @@ impl Form {
             continuous: is_continuous(part),
         }
     }
+
+    /// Whether iced's border holds it: one line all round, or none, and
+    /// circular corners.
+    pub(crate) fn is_plain(&self) -> bool {
+        self.sides.is_none() && !self.continuous
+    }
 }
 
 /// Whether `part` states its corners on the continuous curve.

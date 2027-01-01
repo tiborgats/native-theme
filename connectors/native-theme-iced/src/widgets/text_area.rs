@@ -25,11 +25,13 @@ use super::caret_flag::{
     line_caret_flag, qt_wrap_press, visual_lines,
 };
 use super::text_field::{
-    FieldFades, TextLook, field_rings, field_state, field_status, state_mut, state_of, text_look,
+    BoxLine, FieldFades, TextLook, area_lines, field_rings, field_state, field_status, frame_look,
+    state_mut, state_of, text_look,
 };
 use crate::fade::Fades;
 use crate::focus_ring::{FocusRing, RingLook};
 use crate::opacity::ink;
+use crate::paint::paint_part;
 use crate::toolkit::styles::{InputSource, text_editor_from};
 use crate::{Mapped, RingHomes};
 
@@ -708,6 +710,9 @@ where
     selection: Rc<Cell<Option<Color>>>,
     /// The line's fades.
     fades: FieldFades,
+    /// The area's frame, drawn under iced's editor, where iced's fill and
+    /// border cannot hold it ([`area_lines`]).
+    frame: Option<Box<[BoxLine; 5]>>,
     ring: Option<RingLook>,
     key_ring: Option<RingLook>,
     /// `text_area.caret_typing`; iced's own where `None`.
@@ -864,6 +869,7 @@ where
             padding: Padding::new(ICED_EDITOR_PADDING),
             selection,
             fades,
+            frame: area_lines(r)?.map(Box::new),
             ring,
             key_ring,
             typing: r.text_area.caret_typing,
@@ -2017,14 +2023,21 @@ where
         let caret_color = self.look.caret.scale_alpha(opacity);
         self.selection
             .set((!state.window).then_some(self.look.unfocused_background));
-        self.fades.draw(
-            &state.fades,
-            state.shown.unwrap_or(WidgetState::DISABLED),
-            |x| {
-                let own = text_editor_from(&self.source)(theme, editor_status(x));
-                (own.background, own.border)
-            },
-        );
+        let at = state.shown.unwrap_or(WidgetState::DISABLED);
+        let own = |x| {
+            let own = text_editor_from(&self.source)(theme, editor_status(x));
+            (own.background, own.border)
+        };
+        match &self.frame {
+            Some(lines) => {
+                let look = frame_look(&self.fades, lines, &state.fades, at, own);
+                crate::scale::with_widget(layout.bounds(), || {
+                    paint_part(renderer, layout.bounds(), &look);
+                });
+                self.fades.drawn_under();
+            }
+            None => self.fades.draw(&state.fades, at, own),
+        }
         Widget::draw(
             editor, child, renderer, theme, style, layout, cursor, viewport,
         );
