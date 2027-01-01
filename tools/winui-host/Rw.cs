@@ -77,6 +77,7 @@
 //                      hash of their rendered pixels, the families whose
 //                      pixels equal the default's; DWrite's fallback runs
 //   title_bar_dark, dialog_modes, scroll_states  plan rwo (Rwo.cs)
+// The cases of plan rw7 (Rw7.cs) run only when named.
 using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
@@ -235,6 +236,7 @@ public partial class App
         await RwCase("slider_ring", SliderRingCase);
         await RwCase("locales", LocalesCase);
         await RwCase("language", LanguageCase);
+        await Rw7Passes();
         if (rwOnly && settingsSection is not null && !RecordOnTop(settingsSection, "after_rw"))
         {
             errors.Add("settings: another window is above the host's at its client centre after the RW passes");

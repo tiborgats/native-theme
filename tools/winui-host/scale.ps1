@@ -28,18 +28,26 @@
 # GetDpiAwarenessContextForProcess on its handle): awareness.txt. With
 # -NoHost the host is not run (RW3: its 150 and 200 % runs are in run
 # 51989850919).
+# Without -Probe the icons and the awareness are not read (run.ps1's plan
+# rw7): -BuiltHost names a host already built, -HostArguments are added to
+# its own, and -OnlyPercents are the steps measured in place of 150 and 200,
+# the display's largest step added where it is above them all, or alone
+# where it is below them all.
 # The scale and the resolution are put back at the end. Writes scale.txt
 # with every step.
 param(
     [Parameter(Mandatory = $true)] [string] $Out,
-    [Parameter(Mandatory = $true)] [string] $Probe,
-    [switch] $NoHost
+    [string] $Probe = '',
+    [switch] $NoHost,
+    [string] $BuiltHost = '',
+    [string[]] $HostArguments = @(),
+    [int[]] $OnlyPercents = @()
 )
 
 $ErrorActionPreference = 'Continue'
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
-$Probe = (Resolve-Path $Probe).Path
+if ($Probe -ne '') { $Probe = (Resolve-Path $Probe).Path }
 $log = Join-Path $Out 'scale.txt'
 function Note([string] $text) { "$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) $text" | Tee-Object -FilePath $log -Append | Out-Host }
 
@@ -454,9 +462,14 @@ if ([DisplayScale]::Largest() -lt 200) {
 $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'ARM64' } else { 'x64' }
 $rid = 'win-' + $arch.ToLowerInvariant()
 $project = Join-Path $PSScriptRoot 'WinUiHost.csproj'
-dotnet build $project -c Release -p:Platform=$arch -r $rid *>&1 | Set-Content -Path (Join-Path $Out 'build.txt')
-Note "dotnet build ($arch, $rid): exit $LASTEXITCODE"
-$hostExe = Get-ChildItem -Path (Join-Path $PSScriptRoot 'bin') -Recurse -Filter 'WinUiHost.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($BuiltHost -ne '') {
+    $hostExe = Get-Item -Path $BuiltHost
+    Note "host: $BuiltHost"
+} else {
+    dotnet build $project -c Release -p:Platform=$arch -r $rid *>&1 | Set-Content -Path (Join-Path $Out 'build.txt')
+    Note "dotnet build ($arch, $rid): exit $LASTEXITCODE"
+    $hostExe = Get-ChildItem -Path (Join-Path $PSScriptRoot 'bin') -Recurse -Filter 'WinUiHost.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+}
 if ($null -eq $hostExe) { Note 'no WinUiHost.exe: the host is not run' }
 
 $layers = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers'
@@ -478,22 +491,24 @@ function Measure-Scale([int] $percent, [bool] $withHost) {
     $dir = Join-Path $Out "$percent"
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
     Note "${percent}: $([DisplayScale]::Dpi())"
-    & $Probe icons (Join-Path $dir 'icons.txt')
-    Note "${percent}: probe_live icons exit $LASTEXITCODE"
-    if (-not (Test-Path $layers)) { New-Item -Path $layers -Force | Out-Null }
-    Set-ItemProperty -Path $layers -Name $Probe -Value '~ HIGHDPIAWARE' -Type String
-    & $Probe icons (Join-Path $dir 'icons-system-aware.txt')
-    Note "${percent}: probe_live icons with ~ HIGHDPIAWARE exit $LASTEXITCODE"
-    Remove-ItemProperty -Path $layers -Name $Probe -ErrorAction SilentlyContinue
-    if ($null -ne $perMonitor) {
-        & $perMonitor icons (Join-Path $dir 'icons-per-monitor.txt')
-        Note "${percent}: the per-monitor copy's icons exit $LASTEXITCODE"
+    if ($Probe -ne '') {
+        & $Probe icons (Join-Path $dir 'icons.txt')
+        Note "${percent}: probe_live icons exit $LASTEXITCODE"
+        if (-not (Test-Path $layers)) { New-Item -Path $layers -Force | Out-Null }
+        Set-ItemProperty -Path $layers -Name $Probe -Value '~ HIGHDPIAWARE' -Type String
+        & $Probe icons (Join-Path $dir 'icons-system-aware.txt')
+        Note "${percent}: probe_live icons with ~ HIGHDPIAWARE exit $LASTEXITCODE"
+        Remove-ItemProperty -Path $layers -Name $Probe -ErrorAction SilentlyContinue
+        if ($null -ne $perMonitor) {
+            & $perMonitor icons (Join-Path $dir 'icons-per-monitor.txt')
+            Note "${percent}: the per-monitor copy's icons exit $LASTEXITCODE"
+        }
     }
     if ($withHost -and -not $NoHost -and $null -ne $hostExe) {
         $hostDir = Join-Path $dir 'host'
         New-Item -ItemType Directory -Force -Path $hostDir | Out-Null
         Stop-Overlays
-        $process = Start-Process -FilePath $hostExe.FullName -ArgumentList @('--out', "`"$hostDir`"", '--set', "SC-$percent") -PassThru `
+        $process = Start-Process -FilePath $hostExe.FullName -ArgumentList (@('--out', "`"$hostDir`"", '--set', "SC-$percent") + $HostArguments) -PassThru `
             -RedirectStandardOutput (Join-Path $hostDir 'stdout.txt') -RedirectStandardError (Join-Path $hostDir 'stderr.txt')
         $null = $process.Handle
         if ($process.WaitForExit(1200000)) {
@@ -539,6 +554,7 @@ public static class Awareness
 '@
 
 $perMonitor = $null
+if ($Probe -ne '') {
 $mt = Get-ChildItem -Path (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin') -Recurse -Filter mt.exe -ErrorAction SilentlyContinue |
     Sort-Object { if ($_.FullName -match '\\x64\\') { 0 } else { 1 } }, { $_.FullName } | Select-Object -First 1
 if ($null -eq $mt) {
@@ -590,21 +606,27 @@ if (-not (Test-Path $layers)) { New-Item -Path $layers -Force | Out-Null }
 Read-Awareness 'plain' $Probe $false
 Read-Awareness 'system_layer' $Probe $true
 if ($null -ne $perMonitor) { Read-Awareness 'per_monitor_manifest' $perMonitor $false }
+}
 
 try {
     # The host at 100 % ran in run 51986932819 (1024 x 768): here only the
     # icons at 100 %, in the mode now set.
     # A new mode can have another recommended step, and the scale is stored
     # relative to it: 100 % is set again before the icons at 100 %.
-    if ([DisplayScale]::Current() -ne 100) {
+    if ($Probe -ne '' -and [DisplayScale]::Current() -ne 100) {
         Note "set 100 after the mode change: $([DisplayScale]::Set(100)); read back $([DisplayScale]::Get())"
         Start-Sleep -Seconds 5
     }
-    if ([DisplayScale]::Current() -eq 100) { Measure-Scale 100 $false } else { Note "100 % not reached in this mode: the icons at 100 % not measured" }
+    if ($Probe -eq '') { Note 'no probe: nothing measured at 100 %' }
+    elseif ([DisplayScale]::Current() -eq 100) { Measure-Scale 100 $false } else { Note "100 % not reached in this mode: the icons at 100 % not measured" }
     $percents = @(150, 200)
     $largest = [DisplayScale]::Largest()
     if ($largest -lt 150 -and $largest -gt 100) { $percents = @($largest) + $percents }
     elseif ($largest -gt 150 -and $largest -lt 200) { $percents = @(150, $largest, 200) }
+    if ($OnlyPercents.Count -gt 0) {
+        $percents = @($OnlyPercents | Where-Object { $_ -le $largest })
+        if ($percents.Count -eq 0 -or $largest -gt ($percents | Measure-Object -Maximum).Maximum) { $percents += $largest }
+    }
     foreach ($percent in $percents) {
         $result = [DisplayScale]::Set($percent)
         Start-Sleep -Seconds 5

@@ -68,6 +68,11 @@
 # viewer whose indicators have not shown).
 # -Plan rw3 runs set L alone with the case dialog_first (why a popup dialog's
 # first show draws no transition).
+# -Plan rw7 (Rw7.cs: what was still open on 1 January 2027, and the parts of
+# RW7 that need no showcase) builds the host with Windows App SDK 2.7.2, the
+# release the facts are read at, and runs set L-RW7 with every case of Rw7.cs;
+# then scale.ps1 raises the resolution and runs the case glyphs once at 200 %
+# and at the display's largest scale where that is larger, into scale/.
 param(
     [Parameter(Mandatory = $true)] [string] $Out,
     [string] $Plan = 'all',
@@ -81,7 +86,7 @@ $log = Join-Path $Out 'run.txt'
 function Note([string] $text) { $text | Tee-Object -FilePath $log -Append | Out-Host }
 
 if ($Plan -eq 'rw' -and $Image -eq 'windows-2025') { $Plan = 'rw2c' }
-if ($Plan -notin @('all', 'rw', 'rw1d', 'rw2b', 'rw2c', 'rw5', 'rwo', 'rwo2', 'rw3')) { Note "unknown plan $Plan"; exit 1 }
+if ($Plan -notin @('all', 'rw', 'rw1d', 'rw2b', 'rw2c', 'rw5', 'rwo', 'rwo2', 'rw3', 'rw7')) { Note "unknown plan $Plan"; exit 1 }
 Note "plan: $Plan (image '$Image')"
 
 $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'ARM64' } else { 'x64' }
@@ -91,9 +96,11 @@ Note "os: $([System.Environment]::OSVersion.VersionString)"
 Note "dotnet: $(dotnet --version)"
 
 $project = Join-Path $PSScriptRoot 'WinUiHost.csproj'
-dotnet build $project -c Release -p:Platform=$arch -r $rid *>&1 | Tee-Object -FilePath (Join-Path $Out 'build.txt')
+$sdk = @()
+if ($Plan -eq 'rw7') { $sdk = @('-p:HostWindowsAppSDKVersion=2.7.2') }
+dotnet build $project -c Release -p:Platform=$arch -r $rid @sdk *>&1 | Tee-Object -FilePath (Join-Path $Out 'build.txt')
 $build = $LASTEXITCODE
-Note "dotnet build ($arch, $rid): exit $build"
+Note "dotnet build ($arch, $rid$(if ($sdk.Count -gt 0) { ', ' + $sdk[0] })): exit $build"
 if ($build -ne 0) { exit $build }
 
 $exe = Get-ChildItem -Path (Join-Path $PSScriptRoot 'bin') -Recurse -Filter 'WinUiHost.exe' | Select-Object -First 1
@@ -372,7 +379,13 @@ $rwo2Sets = @(
 $rw3Sets = @(
     @{ Name = 'L'; Writes = $lightKeys; Args = @('--expect-theme', 'light', '--rw-case', 'dialog_first') }
 )
-$sets = switch ($Plan) { 'rw' { $rwSets } 'rwo' { $rwoSets } 'rwo2' { $rwo2Sets } 'rw3' { $rw3Sets } 'rw2b' { @($rwSets | Where-Object { $_.Name -eq 'HC-W' }) } 'rw5' { @($rwSets | Where-Object { $_.Name -eq 'TB-ACC' }) } 'rw1d' { $rw1dSets } 'rw2c' { $rw2cSets } default { $allSets } }
+# Not named L: a failed case must not keep the scale step from running.
+$rw7Args = @('--expect-theme', 'light')
+foreach ($case in 'glyphs', 'combo_keys', 'list_keys', 'sidebar_keys', 'ring_return', 'context_press', 'wheel_lines') { $rw7Args += @('--rw-case', $case) }
+$rw7Sets = @(
+    @{ Name = 'L-RW7'; Writes = $lightKeys; Args = $rw7Args }
+)
+$sets = switch ($Plan) { 'rw' { $rwSets } 'rwo' { $rwoSets } 'rwo2' { $rwo2Sets } 'rw3' { $rw3Sets } 'rw7' { $rw7Sets } 'rw2b' { @($rwSets | Where-Object { $_.Name -eq 'HC-W' }) } 'rw5' { @($rwSets | Where-Object { $_.Name -eq 'TB-ACC' }) } 'rw1d' { $rw1dSets } 'rw2c' { $rw2cSets } default { $allSets } }
 
 # The out-of-box page comes back a few seconds after explorer restarts (run
 # 51630994831: it covered the host from set D on): its processes are watched
@@ -622,6 +635,10 @@ if ($Plan -eq 'rw') {
             }
         }
     }
+}
+# Plan rw7: the glyphs at 200 % or more, with the host built above.
+if ($Plan -eq 'rw7') {
+    & (Join-Path $PSScriptRoot 'scale.ps1') -Out (Join-Path $Out 'scale') -BuiltHost $exe.FullName -HostArguments @('--rw-case', 'glyphs') -OnlyPercents @(200)
 }
 if ($Plan -ne 'all') { Effects-Read 'after the sets' }
 
