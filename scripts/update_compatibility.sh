@@ -251,7 +251,7 @@ gates_gpui() {
         cargo test -p native-theme-gpui --locked --features gpui-fast,native,watch --all-targets
     run_gate "clippy (native, watch)" \
         cargo clippy -p native-theme-gpui --all-targets --locked --features native,watch -- -D warnings
-    run_gate "documentation" env RUSTDOCFLAGS="-D warnings" \
+    run_gate "documentation" env -u CARGO_ENCODED_RUSTDOCFLAGS RUSTDOCFLAGS="-D warnings" \
         cargo doc -p native-theme-gpui --no-deps --locked
     run_gate "widget coverage" python3 scripts/check_widget_coverage.py
 }
@@ -264,9 +264,9 @@ gates_iced() {
         cargo test -p native-theme-iced --locked --features iced_aw,watch,native
     run_gate "clippy" \
         cargo clippy -p native-theme-iced --all-targets --all-features --locked -- -D warnings
-    run_gate "documentation" env RUSTDOCFLAGS="-D warnings" \
+    run_gate "documentation" env -u CARGO_ENCODED_RUSTDOCFLAGS RUSTDOCFLAGS="-D warnings" \
         cargo doc -p native-theme-iced --no-deps --locked
-    run_gate "documentation (all features)" env RUSTDOCFLAGS="-D warnings" \
+    run_gate "documentation (all features)" env -u CARGO_ENCODED_RUSTDOCFLAGS RUSTDOCFLAGS="-D warnings" \
         cargo doc -p native-theme-iced --no-deps --locked --all-features
     run_gate "widget coverage" python3 scripts/check_widget_coverage.py
 }
@@ -278,9 +278,9 @@ gates_egui() {
     run_gate "tests (all features)" cargo test -p native-theme-egui --locked --all-features
     run_gate "clippy" \
         cargo clippy -p native-theme-egui --all-targets --all-features --locked -- -D warnings
-    run_gate "documentation" env RUSTDOCFLAGS="-D warnings" \
+    run_gate "documentation" env -u CARGO_ENCODED_RUSTDOCFLAGS RUSTDOCFLAGS="-D warnings" \
         cargo doc -p native-theme-egui --no-deps --locked
-    run_gate "documentation (all features)" env RUSTDOCFLAGS="-D warnings" \
+    run_gate "documentation (all features)" env -u CARGO_ENCODED_RUSTDOCFLAGS RUSTDOCFLAGS="-D warnings" \
         cargo doc -p native-theme-egui --no-deps --locked --all-features
     run_gate "widgets crate: tests (no features)" \
         cargo test -p native-theme-egui-widgets --locked --no-default-features
@@ -288,7 +288,7 @@ gates_egui() {
         cargo test -p native-theme-egui-widgets --locked --all-features
     run_gate "widgets crate: clippy" \
         cargo clippy -p native-theme-egui-widgets --all-targets --all-features --locked -- -D warnings
-    run_gate "widgets crate: documentation" env RUSTDOCFLAGS="-D warnings" \
+    run_gate "widgets crate: documentation" env -u CARGO_ENCODED_RUSTDOCFLAGS RUSTDOCFLAGS="-D warnings" \
         cargo doc -p native-theme-egui-widgets --no-deps --locked --all-features
     run_gate "widget coverage" python3 scripts/check_widget_coverage.py
 }
@@ -440,7 +440,12 @@ self_test() {
             failures=$((failures + 1))
         fi
     }
-    synthetic() { (cd "$repo" && PATH="$work/bin:$PATH" STUB_CALLS="$calls" bash "$self" "$@" 2>&1); }
+    # The encoded variables are set, as a caller's environment may have them:
+    # Cargo reads them in place of the gates' own flags.
+    synthetic() {
+        (cd "$repo" && PATH="$work/bin:$PATH" STUB_CALLS="$calls" \
+            CARGO_ENCODED_RUSTFLAGS='' CARGO_ENCODED_RUSTDOCFLAGS='' bash "$self" "$@" 2>&1)
+    }
     commit() {
         git -C "$repo" add -A
         git -C "$repo" -c user.name=t -c user.email=t@localhost -c commit.gpgsign=false \
@@ -459,6 +464,9 @@ self_test() {
 printf '%s\n' "$*" >>"$STUB_CALLS"
 if [ "$1" = update ]; then
     echo "# updated" >>Cargo.lock
+fi
+if [ "$1" = doc ] && { [ "${RUSTDOCFLAGS-}" != "-D warnings" ] || [ -n "${CARGO_ENCODED_RUSTDOCFLAGS+set}" ]; }; then
+    echo "$*: documents without -D warnings" >>"$STUB_CALLS.undenied"
 fi
 case " $* " in
     *" ${STUB_FAILS:-none} "*) exit 1 ;;
@@ -484,6 +492,8 @@ EOF
     synthetic check >/dev/null && expect "check without a stamp" passes fails
     out=$(synthetic run) || expect "run" "$out" "exit 0"
     expect "run verifies every connector" "$(verified_by)" "native-theme-gpui native-theme-iced native-theme-egui"
+    expect "documentation that denies no warning" \
+        "$(if [ -f "$calls.undenied" ]; then cat "$calls.undenied"; fi)" ""
     expect "run restores Cargo.lock" "$(git -C "$repo" status --porcelain -- Cargo.lock)" ""
     expect "run rewrites the README" \
         "$(grep -c '^Verified against' "$repo/$(readme_of iced)")" 1

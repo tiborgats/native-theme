@@ -36,6 +36,11 @@ command changed or removed in ci.yml, fails here until one of the two runs it,
 and a table entry for a step CI runs itself, or that no longer exists, is stale
 and fails too.
 
+A step that denies warnings through RUSTFLAGS or RUSTDOCFLAGS must unset
+CARGO_ENCODED_RUSTFLAGS or CARGO_ENCODED_RUSTDOCFLAGS (`env -u`), which Cargo
+reads in the other's place: where the caller's environment had it, the step
+would pass its warnings.
+
 ci.yml is read by a reader of the shapes it uses, not by a YAML library
 (Python has none of its own); a line or an expression of another shape is an
 error, never skipped.
@@ -392,6 +397,23 @@ def canonical(command, env=None):
     return " ".join(words[:head] + sorted(options) + after), denies, env.get("NT_NO_GPU") == "1"
 
 
+ENCODED = {"RUSTFLAGS": "CARGO_ENCODED_RUSTFLAGS", "RUSTDOCFLAGS": "CARGO_ENCODED_RUSTDOCFLAGS"}
+
+
+def denial_hidden(command):
+    """The encoded variable that, set in the caller's environment, would take
+    the command's own flags away; None where it has none or unsets it."""
+    unset, given = set(), []
+    words = shlex.split(command)
+    while words and (words[0] == "env" or re.match(r"[A-Z_]+=", words[0]) or words[0] == "-u"):
+        word = words.pop(0)
+        if word == "-u" and words:
+            unset.add(words.pop(0))
+        elif word != "env":
+            given.append(word.partition("=")[0])
+    return next((ENCODED[name] for name in given if name in ENCODED and ENCODED[name] not in unset), None)
+
+
 def same(step, ci):
     return (
         step[0] == ci[0]
@@ -438,6 +460,11 @@ def split(listing, ci_text, table):
         if description in steps:
             problems.append(f"two steps are named {description!r}")
         steps[description] = canonical(command)
+        if variable := denial_hidden(command):
+            problems.append(
+                f"{description!r} sets its flags where {variable} in the caller's "
+                f"environment hides them; `env -u {variable}` unsets it"
+            )
     if not steps:
         raise Failure("check_release.sh --list-steps names no step")
     runs = {"linux": [], "windows": [], "macos": []}
@@ -655,6 +682,15 @@ def self_test():
          ci=ci_as("      - name: Elsewhere\n", "      - name: Elsewhere\n        continue-on-error: true\n"))
     case("an expression of another shape", "expression not read",
          ci=ci_as("!cancelled()", "contains(github.ref, 'x')"))
+    case("a denial the caller's environment can hide", "`env -u CARGO_ENCODED_RUSTFLAGS` unsets it",
+         steps=step_as("check a", "env RUSTFLAGS=-D\\ warnings cargo check -p crate-a --all-features"),
+         ci=ci_as("        run: cargo check -p crate-a --all-features",
+                  "        run: cargo check -p crate-a --all-features\n"
+                  "        env:\n          RUSTFLAGS: -Dwarnings"))
+    case("a documentation denial it can hide", "`env -u CARGO_ENCODED_RUSTDOCFLAGS` unsets it",
+         steps=step_as("stamp", "env -u CARGO_ENCODED_RUSTFLAGS RUSTDOCFLAGS=-Dwarnings cargo doc"))
+    case("a denial it cannot hide", ["gpu a", "stamp"],
+         steps=step_as("stamp", "env -u CARGO_ENCODED_RUSTDOCFLAGS RUSTDOCFLAGS=-Dwarnings cargo doc"))
     case("no step listed", "names no step", steps=[])
 
     for line in failures:

@@ -465,7 +465,9 @@ commands that do its work in another form, and the steps that do what those
 leave out; `[[local]]` leaves it to `--beside-ci`. It fails on a step in
 neither, on a CI command an entry names and `ci.yml` no longer runs, and on a
 stale entry. So a new step of `check_release.sh` fails here until it has its
-place. `ci.yml` is read by a reader of the shapes it uses: a line of another
+place. It fails too on a step that denies warnings through `RUSTFLAGS` or
+`RUSTDOCFLAGS` without unsetting the `CARGO_ENCODED_` variable that Cargo reads
+in its place. `ci.yml` is read by a reader of the shapes it uses: a line of another
 shape is an error (exit 2), never skipped.
 
 `--local-steps` prints the steps CI does not run, which `--beside-ci` reads;

@@ -1233,7 +1233,7 @@ for target in x86_64-pc-windows-gnu x86_64-apple-darwin; do
     run_check "system-icons ($target)" \
         cargo check --target "$target" -p native-theme --no-default-features --features system-icons
     run_check "all features, -D warnings ($target)" \
-        env RUSTFLAGS="-D warnings" cargo check --target "$target" -p native-theme --all-features
+        env -u CARGO_ENCODED_RUSTFLAGS RUSTFLAGS="-D warnings" cargo check --target "$target" -p native-theme --all-features
     if [ "$target" = "x86_64-apple-darwin" ]; then
         run_check "native-theme-egui, all targets ($target)" \
             cargo check --target "$target" -p native-theme-egui --all-targets --all-features
@@ -2118,25 +2118,25 @@ print_section "Docs"
 for crate in $WORKSPACE_CRATES; do
     if [ "$crate" = "native-theme" ]; then
         run_check "docs ($crate)" \
-            env RUSTDOCFLAGS="-D warnings" cargo doc -p "$crate" --no-deps
+            env -u CARGO_ENCODED_RUSTDOCFLAGS RUSTDOCFLAGS="-D warnings" cargo doc -p "$crate" --no-deps
         run_check "docs, private items ($crate, Linux features)" \
-            env RUSTDOCFLAGS="-D warnings" \
+            env -u CARGO_ENCODED_RUSTDOCFLAGS RUSTDOCFLAGS="-D warnings" \
             cargo doc -p "$crate" --no-deps --document-private-items --features "$NT_FEATURES"
     else
         run_check "docs, private items ($crate)" \
-            env RUSTDOCFLAGS="-D warnings" cargo doc -p "$crate" --no-deps --document-private-items
+            env -u CARGO_ENCODED_RUSTDOCFLAGS RUSTDOCFLAGS="-D warnings" cargo doc -p "$crate" --no-deps --document-private-items
     fi
 done
 # docs.rs builds native-theme-iced with every feature, and a doc item behind a
 # feature gate can only break there. No other gate documents that configuration.
 run_check "docs (native-theme-iced, all features)" \
-    env RUSTDOCFLAGS="-D warnings" cargo doc -p native-theme-iced --no-deps --all-features
+    env -u CARGO_ENCODED_RUSTDOCFLAGS RUSTDOCFLAGS="-D warnings" cargo doc -p native-theme-iced --no-deps --all-features
 # docs.rs builds native-theme-egui with every feature too (its
 # `[package.metadata.docs.rs]` says `all-features = true`).
 run_check "docs (native-theme-egui, all features)" \
-    env RUSTDOCFLAGS="-D warnings" cargo doc -p native-theme-egui --no-deps --all-features
+    env -u CARGO_ENCODED_RUSTDOCFLAGS RUSTDOCFLAGS="-D warnings" cargo doc -p native-theme-egui --no-deps --all-features
 run_check "docs (native-theme-egui-widgets, all features)" \
-    env RUSTDOCFLAGS="-D warnings" cargo doc -p native-theme-egui-widgets --no-deps --all-features
+    env -u CARGO_ENCODED_RUSTDOCFLAGS RUSTDOCFLAGS="-D warnings" cargo doc -p native-theme-egui-widgets --no-deps --all-features
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Section: archive index
