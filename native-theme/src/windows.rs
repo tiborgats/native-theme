@@ -505,6 +505,12 @@ pub(crate) const CARET_BLINK_FAILED: u32 = 0;
 /// (<https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getcaretblinktime>).
 pub(crate) const CARET_BLINK_NONE: u32 = 4_294_967_295;
 
+/// The longest blink time WinUI takes, in milliseconds; a longer one counts as
+/// this (`CTextBoxHelpers::GetCaretBlinkingPeriod`, microsoft-ui-xaml 2.7.2
+/// `src/dxaml/xcp/core/text/TextBox/TextBoxHelpers.cpp`; row V9 of the 0.8.3
+/// facts' `windows.md`).
+const CARET_BLINK_LONGEST_MS: u32 = 10_000;
+
 /// How long WinUI's caret blinks without input, in milliseconds, before the
 /// whole-period rule of [`caret_blink_timeout`] (`m_rCaretBlinkTimeout`,
 /// microsoft-ui-xaml 2.7.2 `src/dxaml/xcp/core/text/common/TextSelectionSettings.cpp`).
@@ -532,9 +538,10 @@ fn caret_blink_timeout(time: u32) -> u32 {
 /// `SM_CARETBLINKINGENABLED` (`blinking`): a caret that does not blink, by
 /// the switch or by [`CARET_BLINK_NONE`], states `caret_blink_off_ms` 0 alone;
 /// [`CARET_BLINK_FAILED`] states nothing, and the preset's blink applies; any
-/// other value states both durations, as WinUI shows and hides the caret one
-/// blink time each (`CTextBoxHelpers::GetCaretBlinkingPeriod`,
-/// microsoft-ui-xaml 2.7.2 `src/dxaml/xcp/core/text/TextBox/TextBoxHelpers.cpp`),
+/// other value, at most [`CARET_BLINK_LONGEST_MS`], states both durations, as
+/// WinUI shows and hides the caret one blink time each
+/// (`CTextBoxHelpers::GetCaretBlinkingPeriod`, microsoft-ui-xaml 2.7.2
+/// `src/dxaml/xcp/core/text/TextBox/TextBoxHelpers.cpp`),
 /// and [`caret_blink_timeout`]. The settings returned state the caret's fields
 /// and nothing else.
 pub(crate) fn caret_blink(blinking: bool, time: u32) -> crate::SystemOverrides {
@@ -543,6 +550,7 @@ pub(crate) fn caret_blink(blinking: bool, time: u32) -> crate::SystemOverrides {
         (false, _) | (_, CARET_BLINK_NONE) => caret.caret_blink_off_ms = Some(0),
         (_, CARET_BLINK_FAILED) => {}
         _ => {
+            let time = time.min(CARET_BLINK_LONGEST_MS);
             caret.caret_blink_on_ms = Some(time);
             caret.caret_blink_off_ms = Some(time);
             caret.caret_blink_timeout_ms = Some(caret_blink_timeout(time));
@@ -723,10 +731,23 @@ mod tests {
             (2_500, 5_000),
             (2_501, 15_006),
             (2_600, 15_600),
+            (10_000, 60_000),
         ] {
             assert_eq!(
                 blink(true, time),
                 (Some(time), Some(time), Some(timeout)),
+                "{time}"
+            );
+        }
+    }
+
+    /// A time above 10000 ms is 10000 ms, in all three.
+    #[test]
+    fn a_blink_time_above_the_longest_is_the_longest() {
+        for time in [10_001, CARET_BLINK_NONE - 1] {
+            assert_eq!(
+                blink(true, time),
+                (Some(10_000), Some(10_000), Some(60_000)),
                 "{time}"
             );
         }
