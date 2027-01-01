@@ -2135,8 +2135,8 @@ pub(crate) fn grown(
 const DRAWN_FILL: &str = "a fill a showcase drawing site reads";
 
 /// A part's fill as the page draws it: `native_theme_egui::fill_of`'s colour where the theme states one,
-/// `None` where it is unstated, or stated as layers that are all gradients (`Unmapped`, 0.8.0 spec
-/// §10 rule 4), egui's own then drawn there.
+/// `None` where it is unstated, or stated in a form egui cannot paint, as a radial gradient
+/// (`Unmapped`, 0.8.0 spec §10 rule 4), egui's own then drawn there.
 pub(crate) fn drawn_fill(part: &native_theme::PartStyle) -> Option<egui::Color32> {
     native_theme_egui::fill_of(part, DRAWN_FILL).ok().flatten()
 }
@@ -2378,8 +2378,8 @@ const DRAWN_FILLS: &[DrawnPart] = {
     ]
 };
 
-/// The fills of [`DRAWN_FILLS`] the theme `r` states in a form egui cannot paint, layers that
-/// are all gradients, each a [`Note::Unmapped`] at its home, which the Theme tab lists beside
+/// The fills of [`DRAWN_FILLS`] the theme `r` states in a form egui cannot paint, as a
+/// radial gradient, each a [`Note::Unmapped`] at its home, which the Theme tab lists beside
 /// the atlas's notes: the drawing site draws egui's own there ([`drawn_fill`],
 /// [`drawn_state_fill`]; 0.8.0 spec §10, rule 4).
 pub(crate) fn drawn_fills_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Note> {

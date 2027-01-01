@@ -27010,7 +27010,7 @@ fn tables_say_where_a_header_is_taller_than_its_padding() -> Result<(), String> 
 
 /// No bundled preset, light or dark, in an active or an inactive window, states a fill the
 /// showcase's own drawing sites read (`demo::drawn_fill`, `demo::drawn_state_fill`) in a form
-/// egui cannot paint, layers that are all gradients: where one did, the site would draw egui's
+/// egui cannot paint, as a radial gradient: where one did, the site would draw egui's
 /// own with only the Theme tab's note naming the home (`demo::drawn_fills_unmapped`, which
 /// holds the list of the parts the sites read).
 #[test]
@@ -27033,18 +27033,13 @@ fn no_bundled_preset_leaves_a_drawn_fill_unmapped() {
     assert!(unmapped.is_empty(), "{unmapped:#?}");
 }
 
-/// The side-panel toggle's checked fill, `button.body(CHECKED; variant=Flat).fill`
-/// (`chrome::toggle_checked`), stated as layers that are all gradients for the flat button
-/// alone, is a drawn fill `demo::drawn_fills_unmapped` reports at its home, and so are the
-/// hovered and pressed checked fills the rule answers too, which the widgets crate's button draws.
-#[test]
-fn the_toggles_checked_flat_fill_is_a_drawn_fill() -> Result<(), String> {
-    use native_theme::{
-        ButtonRule, ButtonVariant, Color, GradientStop, Paint, PaintLayer, PartPatch, Preset,
-        Theme, ThemeContext, ThemePatch, WidgetState,
-    };
-    let gradient = Paint::layers(vec![PaintLayer::LinearGradient {
-        angle_deg: 90.0,
+/// A fill with no colour egui can paint, one radial gradient: a linear one the connector draws
+/// (`native_theme_egui::part_box`), and `fill_of` gives its colour halfway.
+fn unpaintable_fill() -> native_theme::Paint {
+    use native_theme::{Color, GradientStop, Paint, PaintLayer};
+    Paint::layers(vec![PaintLayer::RadialGradient {
+        center: [0.5, 0.5],
+        radius: 0.5,
         stops: std::sync::Arc::from(vec![
             GradientStop {
                 offset: 0.0,
@@ -27056,12 +27051,23 @@ fn the_toggles_checked_flat_fill_is_a_drawn_fill() -> Result<(), String> {
             },
         ]),
         blend: Default::default(),
-    }]);
+    }])
+}
+
+/// The side-panel toggle's checked fill, `button.body(CHECKED; variant=Flat).fill`
+/// (`chrome::toggle_checked`), stated as a radial gradient for the flat button
+/// alone, is a drawn fill `demo::drawn_fills_unmapped` reports at its home, and so are the
+/// hovered and pressed checked fills the rule answers too, which the widgets crate's button draws.
+#[test]
+fn the_toggles_checked_flat_fill_is_a_drawn_fill() -> Result<(), String> {
+    use native_theme::{
+        ButtonRule, ButtonVariant, PartPatch, Preset, Theme, ThemeContext, ThemePatch, WidgetState,
+    };
     let patch = ThemePatch::new().button(
         ButtonRule::new()
             .variant(ButtonVariant::Flat)
             .states(WidgetState::CHECKED)
-            .body(PartPatch::new().fill(gradient)),
+            .body(PartPatch::new().fill(unpaintable_fill())),
     );
     let r = Theme::preset(Preset::KdeBreeze)
         .with_patch(patch)
@@ -27079,7 +27085,7 @@ fn the_toggles_checked_flat_fill_is_a_drawn_fill() -> Result<(), String> {
     Ok(())
 }
 
-/// A fill the theme states as layers that are all gradients, at a home a showcase drawing site
+/// A fill the theme states as a radial gradient, at a home a showcase drawing site
 /// reads (`tab.indicator(SELECTED).fill`, the selected tab's line), at one a companion
 /// widget reads (`switch.track(CHECKED).fill`, the switch), and at one both read
 /// (`toolbar.button(CHECKED).fill`, the tool button that is on, which `demo::DRAWN_FILLS` and the
@@ -27093,10 +27099,7 @@ fn the_theme_tab_lists_an_all_gradient_fill_at_its_home() -> Result<(), String> 
 
 /// [`the_theme_tab_lists_an_all_gradient_fill_at_its_home`]'s body.
 fn theme_tab_lists_an_all_gradient_fill_at_its_home() -> Result<(), String> {
-    use native_theme::{
-        Color, GradientStop, Paint, PaintLayer, PartPatch, SwitchRule, TabRule, ThemePatch,
-        ToolbarRule, WidgetState,
-    };
+    use native_theme::{PartPatch, SwitchRule, TabRule, ThemePatch, ToolbarRule, WidgetState};
     let homes = [
         "tab.indicator(SELECTED).fill",
         "switch.track(CHECKED).fill",
@@ -27117,21 +27120,7 @@ fn theme_tab_lists_an_all_gradient_fill_at_its_home() -> Result<(), String> {
     for home in homes {
         assert_eq!(noted(&stock, home), 0, "kde-breeze notes {home}");
     }
-    let gradient = Paint::layers(vec![PaintLayer::LinearGradient {
-        angle_deg: 90.0,
-        stops: std::sync::Arc::from(vec![
-            GradientStop {
-                offset: 0.0,
-                color: Color::new(0.1, 0.2, 0.9, 1.0),
-            },
-            GradientStop {
-                offset: 1.0,
-                color: Color::TRANSPARENT,
-            },
-        ]),
-        blend: Default::default(),
-    }]);
-    let fill = PartPatch::new().fill(gradient);
+    let fill = PartPatch::new().fill(unpaintable_fill());
     let patch = |_: &native_theme::ResolvedTheme| {
         Some(
             ThemePatch::new()
@@ -28017,8 +28006,8 @@ fn the_pages_menu_caret_loads_in_the_stated_flat_icon_colour() -> Result<(), Str
 
 /// The On toggle and the edit switch treat a checked fill egui cannot paint by one rule (0.8.0 spec
 /// §10, rule 0, per property; rule 4): under macos-tahoe light, which states the checked fills
-/// at rest, hovered and pressed for both, a `(CHECKED | HOVER)` fill patched to layers that are
-/// all gradients leaves the hovered one at the fill stated for `CHECKED` alone, that colour
+/// at rest, hovered and pressed for both, a `(CHECKED | HOVER)` fill patched to a radial
+/// gradient leaves the hovered one at the fill stated for `CHECKED` alone, that colour
 /// alone, and each label as before (the widgets crate's button,
 /// `native_theme_egui_widgets::button::Button`). Pressed, the widget asks `(CHECKED | HOVER |
 /// PRESSED)`, which that rule, laid last, answers too: the fill stated for `CHECKED` alone there
@@ -28032,23 +28021,10 @@ fn a_checked_fill_egui_cannot_paint_leaves_the_other_checked_values() -> Result<
 fn checked_fill_egui_cannot_paint() -> Result<(), String> {
     use crate::pages::basic::{edit_look, toggle_on_at};
     use native_theme::{
-        ButtonQuery, ButtonRule, Color, GradientStop, Paint, PaintLayer, PartPatch, Preset, Theme,
-        ThemeContext, ThemePatch, ToolbarRule, WidgetState as S,
+        ButtonQuery, ButtonRule, PartPatch, Preset, Theme, ThemeContext, ThemePatch, ToolbarRule,
+        WidgetState as S,
     };
-    let gradient = Paint::layers(vec![PaintLayer::LinearGradient {
-        angle_deg: 90.0,
-        stops: std::sync::Arc::from(vec![
-            GradientStop {
-                offset: 0.0,
-                color: Color::new(0.1, 0.2, 0.9, 1.0),
-            },
-            GradientStop {
-                offset: 1.0,
-                color: Color::TRANSPARENT,
-            },
-        ]),
-        blend: Default::default(),
-    }]);
+    let gradient = unpaintable_fill();
     let ctx = ThemeContext::light();
     let stock = Theme::preset(Preset::MacosTahoe).resolve(&ctx);
     let patch = ThemePatch::new()
