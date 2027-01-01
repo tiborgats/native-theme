@@ -20,7 +20,7 @@ use num_traits::FromPrimitive;
 use super::part_rings::{Rings, slider_rings};
 use super::text_field::{state_mut, state_of};
 use crate::fade::{FadedPart, Fades, MIXED};
-use crate::focus_ring::{Focus, rings_stay};
+use crate::focus_ring::{Focus, LastKey, rings_stay};
 use crate::opacity::ink;
 use crate::paint::bar::Bar;
 use crate::paint::{Look, paint_part, rounded_or, thin_pen};
@@ -191,8 +191,9 @@ enum SliderAnswers {
     /// `WinUiSlider`: the arrows a step, Home and End the ends; a left press
     /// gives the focus and puts the handle at the pointer.
     WinUi,
-    /// `NsSlider`: Left and Right [`NS_STEP`] of the range, Page Up and Page
-    /// Down its ends, no focus by a press; the rest iced's own.
+    /// `NsSlider`: Right [`NS_STEP`] of the range up, Page Up and Page Down
+    /// its ends, no focus by a press; the rest iced's own, Left too, which
+    /// does nothing.
     Ns,
     /// `GtkScale` ([`gtk`]).
     Gtk,
@@ -374,9 +375,8 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
 /// left), and Home and End to the range's ends; the page keys and the wheel
 /// do nothing. Under `NsSlider` it is iced's own slider that Tab focuses, a
 /// press giving it no focus, and Right raises the focused value by 5 % of the
-/// range and Left lowers it (the other way round from right to left, which
-/// is not measured), Page Up goes to the greatest value and Page Down to the
-/// least.
+/// range, Page Up goes to the greatest value and Page Down to the least; Left,
+/// which was not measured, does nothing, as in iced's own.
 ///
 /// Under `GtkScale` (GN-93.1 to GN-93.3) a press of any button focuses it,
 /// its ring shown for the press only where the last input before it was a key.
@@ -672,6 +672,8 @@ struct State {
     /// Under `GtkScale`, the press that is held.
     gtk: Option<gtk::Press>,
     focus: Focus,
+    /// Under `GtkScale`, by which a press's focus shows its ring.
+    last_key: LastKey,
     pointer: Option<[usize; 2]>,
     /// The handle's fades.
     fades: Fades,
@@ -838,7 +840,7 @@ where
     /// for a key that is not the focused slider's own there, and under
     /// `GtkScale`, whose keys are [`Self::gtk_keyed`]'s. From right to
     /// left Right lowers and Left raises, along either orientation (K246,
-    /// K918).
+    /// K918), but under `NsSlider`, which was measured from left to right.
     fn keyed(&self, key: &keyboard::Key, value: f64) -> Option<f64> {
         use SliderAnswers::{Gtk, Ns, Qt, Toolkit, WinUi};
         use keyboard::key::Named;
@@ -847,9 +849,10 @@ where
         let keyboard::Key::Named(named) = key else {
             return None;
         };
+        let mirrored = look.keys_rtl && look.rule != Ns;
         let named = match named {
-            Named::ArrowRight if look.keys_rtl => Named::ArrowLeft,
-            Named::ArrowLeft if look.keys_rtl => Named::ArrowRight,
+            Named::ArrowRight if mirrored => Named::ArrowLeft,
+            Named::ArrowLeft if mirrored => Named::ArrowRight,
             named => *named,
         };
         let step = match look.rule {
@@ -864,7 +867,7 @@ where
         let (_, page) = self.qt_steps();
         let moved = match (named, look.rule) {
             (Named::ArrowRight, _) | (Named::ArrowUp, Qt | WinUi) => value + step,
-            (Named::ArrowLeft, _) | (Named::ArrowDown, Qt | WinUi) => value - step,
+            (Named::ArrowLeft | Named::ArrowDown, Qt | WinUi) => value - step,
             (Named::PageUp, Qt) => value + page,
             (Named::PageDown, Qt) => value - page,
             (Named::Home, Qt | WinUi) | (Named::PageDown, Ns) => start,
@@ -1224,7 +1227,7 @@ where
     }
 }
 
-/// The part of its range Left and Right move a slider by under `NsSlider`
+/// The part of its range Right raises a slider by under `NsSlider`
 /// (`SliderInteraction::NsSlider`).
 const NS_STEP: f64 = 0.05;
 
@@ -1264,6 +1267,7 @@ where
             held: None,
             gtk: None,
             focus: Focus::default(),
+            last_key: LastKey::default(),
             pointer: None,
             fades: Fades::default(),
         })
@@ -1330,6 +1334,8 @@ where
             return;
         };
         let before = state.focus;
+        let key_before = state.last_key.pressed();
+        state.last_key.hear(event);
         let stays = self
             .look()
             .map_or([[None; 2]; 2], |look| look.rings.map(rings_stay));
@@ -1386,7 +1392,7 @@ where
             match rule {
                 SliderAnswers::Qt => self.qt_update(state, &geometry, event, cursor, shell),
                 SliderAnswers::Gtk => {
-                    let event = (event, before.key_last);
+                    let event = (event, key_before);
                     self.gtk_update(state, &geometry, event, cursor, shell);
                 }
                 SliderAnswers::Toolkit | SliderAnswers::WinUi | SliderAnswers::Ns => {

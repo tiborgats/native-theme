@@ -161,13 +161,13 @@ where
 
     /// The events under `GtkScale`. A finger's press is taken as the left
     /// button's, and a touchpad's smooth scrolling goes on to what is round
-    /// the slider; neither is measured. `after_key`: the last input before
-    /// `event` was a key.
+    /// the slider; neither is measured. `key_before`: when the last key was
+    /// pressed, with no press of the pointer since.
     pub(super) fn gtk_update(
         &mut self,
         state: &mut State,
         geometry: &Geometry,
-        (event, after_key): (&Event, bool),
+        (event, key_before): (&Event, Option<Instant>),
         cursor: mouse::Cursor,
         shell: &mut Shell<'_, Message>,
     ) where
@@ -177,12 +177,12 @@ where
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(button)) => {
                 if let Some(point) = cursor.position_over(geometry.bounds) {
-                    self.gtk_press(state, geometry, (*button, after_key), point, shell);
+                    self.gtk_press(state, geometry, (*button, key_before), point, shell);
                 }
             }
             Event::Touch(touch::Event::FingerPressed { .. }) => {
                 if let Some(point) = cursor.position_over(geometry.bounds) {
-                    let pressed = (mouse::Button::Left, after_key);
+                    let pressed = (mouse::Button::Left, key_before);
                     self.gtk_press(state, geometry, pressed, point, shell);
                 }
             }
@@ -230,17 +230,17 @@ where
     }
 
     /// The press of `button` at `point` on the slider, which gives it the
-    /// focus, as a key does where the last input before it was one
-    /// (`after_key`), so that its ring shows then alone. The left button on the handle holds it where it was taken, the
-    /// one beside it puts it at the pointer and holds it, on no step; with
-    /// Shift, or for the middle button, it moves the value one page step
-    /// towards the pointer, with Shift again and again; the right button
-    /// beside it creeps it.
+    /// focus, as a key does where a key was pressed last before it
+    /// (`key_before`), so that its ring shows then alone. The left button on
+    /// the handle holds it where it was taken, the one beside it puts it at
+    /// the pointer and holds it, on no step; with Shift, or for the middle
+    /// button, it moves the value one page step towards the pointer, with
+    /// Shift again and again; the right button beside it creeps it.
     fn gtk_press(
         &mut self,
         state: &mut State,
         geometry: &Geometry,
-        (button, after_key): (mouse::Button, bool),
+        (button, key_before): (mouse::Button, Option<Instant>),
         point: Point,
         shell: &mut Shell<'_, Message>,
     ) where
@@ -252,7 +252,7 @@ where
         }
         shell.capture_event();
         self.let_go(state, shell);
-        state.focus.pressed(after_key);
+        state.focus.pressed(key_before);
         let along = geometry.along(point);
         let Some(at) = self.position(geometry, self.value.into()) else {
             return;

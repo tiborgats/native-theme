@@ -14,8 +14,8 @@ fn with(interaction: SliderInteraction) -> ResolvedTheme {
 }
 
 /// The keys the focused slider of each takes, from 5 on a range of 0 to 10
-/// with a step of 2: WinUI's the arrows and the two ends, AppKit's Left and
-/// Right 5 % of the range and the ends by the page keys. A key that is not
+/// with a step of 2: WinUI's the arrows and the two ends, AppKit's Right 5 %
+/// of the range and the ends by the page keys. A key that is not
 /// its own goes on and changes nothing. As Qt's, each step would be 1 and
 /// every key of the list taken; as iced's own no key would be.
 #[test]
@@ -34,7 +34,7 @@ fn each_rule_has_its_keys() -> TestResult {
     let appkit = [
         (ArrowRight, Some(5.5)),
         (ArrowUp, None),
-        (ArrowLeft, Some(4.5)),
+        (ArrowLeft, None),
         (ArrowDown, None),
         (Home, None),
         (End, None),
@@ -67,15 +67,11 @@ fn each_rule_has_its_keys() -> TestResult {
     Ok(())
 }
 
-/// From right to left Right lowers the value and Left raises it under each.
-/// Unmirrored it would be the other way round.
+/// From right to left Right lowers the value and Left raises it under
+/// WinUI's and GTK's. Unmirrored it would be the other way round.
 #[test]
 fn from_right_to_left_left_raises() -> TestResult {
-    for interaction in [
-        SliderInteraction::WinUiSlider,
-        SliderInteraction::NsSlider,
-        SliderInteraction::GtkScale,
-    ] {
+    for interaction in [SliderInteraction::WinUiSlider, SliderInteraction::GtkScale] {
         let context = ThemeContext::light().with_direction(native_theme::Direction::Rtl);
         let mut r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context);
         r.slider.interaction = Some(interaction);

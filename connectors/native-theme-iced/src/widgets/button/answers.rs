@@ -113,6 +113,12 @@ impl ButtonAnswers {
         matches!(self.rule, AnswerRule::Gtk | AnswerRule::WinUi)
     }
 
+    /// Whether a switch a key holds is drawn pressed: not WinUI's
+    /// (`ButtonInteraction::WinUiButton`).
+    pub(crate) fn key_presses_a_switch(self) -> bool {
+        self.rule != AnswerRule::WinUi
+    }
+
     /// What the press of `named` does to the focused control, `pushed` where
     /// it is a push button, a toggle button or a segment: Space and Select
     /// hold it under Qt's rule (Qt's `ButtonPressKeys`, as KDE's platform

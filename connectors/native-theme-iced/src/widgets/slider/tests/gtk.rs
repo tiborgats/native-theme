@@ -337,10 +337,11 @@ fn a_press_of_any_button_gives_the_focus() -> TestResult {
     Ok(())
 }
 
-/// GN-93.3: the focus a press gives shows its ring only where the last input
-/// before the press was a key: after Tab alone, not after a second press, and
-/// a press after the pointer takes the ring of a focus by Tab away. Without
-/// the rule no press shows one, and one shown stays.
+/// GN-93.3: the focus a press gives shows its ring only where a key was
+/// pressed last before it: after Tab, the pointer moved to the slider since,
+/// and not after a second press, which takes the ring away. Without the rule
+/// no press shows one, and one shown stays; were a move the last input, none
+/// would show after it.
 #[test]
 fn a_press_shows_the_ring_where_a_key_was_before_it() -> TestResult {
     let r = gtk(false);
@@ -355,6 +356,7 @@ fn a_press_shows_the_ring_where_a_key_was_before_it() -> TestResult {
     let _ = window.event(button(Left, false), at);
     assert_eq!(by_key(&window), Some((true, false)), "no key before it");
     let _ = window.event(press(Key::Named(key::Named::Tab), Modifiers::empty()), at);
+    let _ = window.event(moved(at), at);
     let _ = window.event(button(Left, true), at);
     let _ = window.event(button(Left, false), at);
     assert_eq!(by_key(&window), Some((true, true)), "a key before it");

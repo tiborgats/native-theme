@@ -478,20 +478,22 @@ impl<Message> SwitchBox<'_, Message> {
     }
 
     /// What the track of a switch in `state` shows, the pointer `over` it or
-    /// not.
+    /// not; one a key holds as one held, but under WinUI's rule.
     fn face(&self, state: Option<&SwitchState>, over: bool) -> (switch_track::Face, bool) {
         use switch_track::Face;
         let focused = state
             .is_some_and(|state| state.focus.field && state.focus.window && state.focus.by_key);
+        let by_key =
+            state.is_some_and(|state| state.key_held) && self.slide.answers.key_presses_a_switch();
         let face = if self.on_toggle.is_none() {
             if over {
                 Face::DisabledHovered
             } else {
                 Face::Disabled
             }
-        } else if over && state.is_some_and(|state| state.pointer_held || state.key_held) {
+        } else if over && (by_key || state.is_some_and(|state| state.pointer_held)) {
             Face::PressedHovered
-        } else if state.is_some_and(|state| state.key_held) {
+        } else if by_key {
             Face::Pressed
         } else {
             match (focused, over) {
