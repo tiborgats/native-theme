@@ -44,7 +44,7 @@ impl Blend for f32 {
 /// As Breeze mixes the two colours of a fade, which K199 reads
 /// premultiplied (the clamp and the transparent result where
 /// the mixed alpha is not above 0 were read in KDE's code, not measured:
-/// the `[measure 0.8.3]` entry of claims read in Qt's code):
+/// the `(KDE K243)` entry of claims read in Qt's code):
 /// the alphas mixed, each sRGB channel mixed premultiplied by its alpha,
 /// held to `0.0..=1.0` and divided by the mixed alpha; transparent where
 /// that alpha is not above 0. So a fade from a transparent colour keeps
@@ -135,7 +135,7 @@ impl Curve {
             }
             // Robert Penner's easing equations (`easeInOutSine`,
             // `easeInOutQuad`), which Qt's `QEasingCurve` was read to
-            // follow, not measured (the `[measure 0.8.3]` entry of claims
+            // follow, not measured (the `(KDE K243)` entry of claims
             // read in Qt's code).
             Timing::SineInOut => (1.0 - (std::f32::consts::PI * t).cos()) / 2.0,
             // libadwaita's `ease_out_expo` (`src/adw-easing.c`), GNOME's
@@ -1314,7 +1314,7 @@ mod tests {
     }
 
     /// Colours fade as K199 reads Breeze's mix (the clamp: the
-    /// `[measure 0.8.3] (KDE K243)` entry, item 2): the channels
+    /// `(KDE K243)` entry, item 2): the channels
     /// premultiplied by their alphas, divided by the mixed alpha.
     /// Half-way from (0, 0.2, 1, 0) to (1, 0.6, 0, 1) that is
     /// (0.5, 0.3, 0) / 0.5 at alpha 0.5.

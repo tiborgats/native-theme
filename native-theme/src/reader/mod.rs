@@ -176,6 +176,18 @@ pub struct SystemOverrides {
     /// click, on each axis, in logical pixels (Qt's `QT_DBL_CLICK_DIST`
     /// under KDE, 0 where it is negative, as Qt acts on it).
     pub double_click_distance_px: Option<f32>,
+    /// The delay before a tooltip shows, in milliseconds (Windows); laid
+    /// over `windows-11`'s
+    /// [`tooltip_show_ms`](crate::UiTimings::tooltip_show_ms).
+    pub tooltip_show_ms: Option<u32>,
+    /// The delay before a further tooltip shows soon after another, in
+    /// milliseconds (Windows); laid over `windows-11`'s
+    /// [`tooltip_reshow_delay_ms`](crate::UiTimings::tooltip_reshow_delay_ms).
+    pub tooltip_reshow_delay_ms: Option<u32>,
+    /// Whether a switch shows glyphs for its states (GNOME); laid over
+    /// `adwaita`'s
+    /// [`show_state_glyphs`](crate::SwitchWidget::show_state_glyphs).
+    pub switch_state_glyphs: Option<bool>,
     /// How long the pointer rests on a menu's row before its submenu opens,
     /// in milliseconds (Windows `MenuShowDelay`).
     pub menu_hover_open_ms: Option<u32>,

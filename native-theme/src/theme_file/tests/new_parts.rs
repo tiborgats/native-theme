@@ -1,0 +1,810 @@
+//! The parts and fields 0.8.4 adds: each patched, written to a theme file and
+//! read back, over ios-13, which states none of them.
+
+use super::*;
+
+use crate::geometry::StrokeAlign;
+use crate::layout::TitleAlign;
+use crate::motion::DragRule;
+use crate::patch::{
+    CaretPatch, CheckboxRule, ComboBoxPatch, ComboBoxRule, DialogPatch, ExpanderRule, InputPatch,
+    ListPatch, ListRule, ProgressBarPatch, RadioRule, SegmentedControlRule, SidebarPatch,
+    SidebarRule, SliderRule, SpinnerPatch, SplitterPatch, SplitterRule, TabRule, TimingsPatch,
+    ToolbarPatch, WindowPatch,
+};
+use crate::style::PartStyle;
+use crate::typography::MnemonicUnderline;
+use crate::widgets::{
+    ArcMotion, ArcTurns, BusyMotion, BusySegment, ButtonFocus, CaretTyping, ProgressLabelLayout,
+    ResolvedTheme, SidebarWidth, SpinnerSpokes, StepButtons,
+};
+
+/// `patch` over ios-13, after a check that `file` reads as `patch` and that `patch`, written as a
+/// theme file's sections, reads back as it was.
+fn read_back(patch: &ThemePatch, file: &str) -> Result<ResolvedTheme, Box<dyn std::error::Error>> {
+    assert_eq!(&ThemePatch::from_toml(file)?, patch, "{file}");
+    let written = toml::to_string(patch)?;
+    assert_eq!(&ThemePatch::from_toml(&written)?, patch, "{written}");
+    Ok(Theme::preset(Preset::Ios13)
+        .with_patch(patch.clone())
+        .resolve_current())
+}
+
+/// A test of one optional field: ios-13 states none, `$patch` and `$file` state the same and give
+/// `$value`, and `$other`, the sections of a neighbouring field alone, gives none.
+macro_rules! a_field_is_read_back {
+    ($(#[$doc:meta])* $name:ident: $($field:ident).+ = $value:expr; $patch:expr; $file:expr; $other:expr) => {
+        $(#[$doc])*
+        #[test]
+        fn $name() -> TestResult {
+            let base = Theme::preset(Preset::Ios13).resolve_current();
+            assert_eq!(base.$($field).+, None);
+            assert_eq!(read_back(&$patch, $file)?.$($field).+, Some($value));
+            let other = ThemePatch::from_toml($other)?;
+            let other = Theme::preset(Preset::Ios13).with_patch(other).resolve_current();
+            assert_eq!(other.$($field).+, None);
+            Ok(())
+        }
+    };
+}
+
+/// Two rules for one part, as a theme file states them: the selected state's fill and size, and the
+/// fill alone while the pointer is there too.
+fn two_rules(widget: &str, part: &str) -> String {
+    format!(
+        "[[widgets.{widget}.rules]]\nstates = [\"selected\"]\n{part}.fill = \"#ff0000\"\n\
+         {part}.min_size = [3.0, 16.0]\n\n\
+         [[widgets.{widget}.rules]]\nstates = [\"selected\", \"hover\"]\n{part}.fill = \"#0000ff\"\n"
+    )
+}
+
+/// A test of each ruled part: ios-13 states nothing of it in any state; the rules of [`two_rules`]
+/// reach their own states and that part alone, the second over the first.
+macro_rules! parts_are_read_back {
+    ($($(#[$doc:meta])* $name:ident: $widget:ident.$part:ident, $rule:ident;)*) => {$(
+        $(#[$doc])*
+        #[test]
+        fn $name() -> TestResult {
+            let rule = |states, part| ThemePatch::new().$widget($rule::new().states(states).$part(part));
+            let selected = WidgetState::SELECTED;
+            let hovered = selected | WidgetState::HOVER;
+            let mut patch = rule(
+                selected,
+                PartPatch::new()
+                    .fill(Paint::Solid(RED))
+                    .min_size([Some(3.0), Some(16.0)]),
+            );
+            patch = patch.$widget(
+                $rule::new()
+                    .states(hovered)
+                    .$part(PartPatch::new().fill(Paint::Solid(BLUE))),
+            );
+            let base = Theme::preset(Preset::Ios13).resolve_current();
+            let theme = read_back(&patch, &two_rules(stringify!($widget), stringify!($part)))?;
+            for (state, fill) in [
+                (WidgetState::NONE, None),
+                (WidgetState::HOVER, None),
+                (selected, Some(Paint::Solid(RED))),
+                (selected | WidgetState::DISABLED, Some(Paint::Solid(RED))),
+                (hovered, Some(Paint::Solid(BLUE))),
+            ] {
+                let before = base.$widget.$part(state);
+                assert_eq!(before, PartStyle::default(), "{state:?}");
+                let after = theme.$widget.$part(state);
+                assert_eq!(after.stated.contains(PartStated::FILL), fill.is_some(), "{state:?}");
+                assert_eq!(after.fill, fill.clone().unwrap_or(before.fill.clone()), "{state:?}");
+                let size = if fill.is_some() { [Some(3.0), Some(16.0)] } else { [None; 2] };
+                assert_eq!(after.min_size, size, "{state:?}");
+                let mut parts = theme.$widget.parts(state);
+                assert_eq!(parts.$part, after, "{state:?}");
+                parts.$part = before;
+                assert_eq!(parts, base.$widget.parts(state), "{state:?}");
+            }
+            Ok(())
+        }
+    )*};
+}
+
+parts_are_read_back! {
+    /// `slider.thumb_dot`.
+    a_slider_s_thumb_dot_is_read_back: slider.thumb_dot, SliderRule;
+    /// `slider.container`.
+    a_slider_s_container_is_read_back: slider.container, SliderRule;
+    /// `combo_box.arrow_area`.
+    a_combo_box_s_arrow_area_is_read_back: combo_box.arrow_area, ComboBoxRule;
+    /// `combo_box.selection_indicator`.
+    a_combo_box_s_selection_indicator_is_read_back: combo_box.selection_indicator, ComboBoxRule;
+    /// `splitter.grip`.
+    a_splitter_s_grip_is_read_back: splitter.grip, SplitterRule;
+    /// `tab.separator`.
+    a_tab_s_separator_is_read_back: tab.separator, TabRule;
+    /// `segmented_control.indicator`.
+    a_segment_s_indicator_is_read_back: segmented_control.indicator, SegmentedControlRule;
+    /// `list.selection_indicator`.
+    a_list_s_selection_indicator_is_read_back: list.selection_indicator, ListRule;
+    /// `sidebar.selection_indicator`.
+    a_sidebar_s_selection_indicator_is_read_back: sidebar.selection_indicator, SidebarRule;
+    /// `expander.arrow_button`.
+    an_expander_s_arrow_button_is_read_back: expander.arrow_button, ExpanderRule;
+}
+
+/// A tab bar's line between two tabs, asked with the union of both neighbours' flags: one rule for
+/// each of selected and hovered hides it on both sides of such a tab, over the base's line.
+#[test]
+fn a_tab_s_separator_hides_beside_a_selected_and_a_hovered_tab() -> TestResult {
+    let theme = Theme::preset(Preset::Ios13)
+        .with_patch(ThemePatch::from_toml(
+            "[[widgets.tab.rules]]\nseparator.fill = \"#0000000f\"\n\
+             separator.min_size = [1.0, \"none\"]\n\n\
+             [[widgets.tab.rules]]\nstates = [\"selected\"]\nseparator.fill = \"none\"\n\n\
+             [[widgets.tab.rules]]\nstates = [\"hover\"]\nseparator.fill = \"none\"\n",
+        )?)
+        .resolve_current();
+    let (rest, selected, hovered) = (WidgetState::NONE, WidgetState::SELECTED, WidgetState::HOVER);
+    let drawn: Vec<bool> = [
+        rest | rest,
+        rest | selected,
+        selected | rest,
+        rest | hovered,
+        selected | hovered,
+    ]
+    .into_iter()
+    .map(|both| theme.tab.separator(both).fill != Paint::None)
+    .collect();
+    assert_eq!(drawn, [true, false, false, false, false]);
+    Ok(())
+}
+
+/// A row's icon in a combo box's list: stated by a state's rule, it is that part's alone, the
+/// list's icon untouched.
+#[test]
+fn a_combo_box_s_row_icon_is_read_back() -> TestResult {
+    let patch = ThemePatch::new().combo_box(
+        ComboBoxRule::new()
+            .states(WidgetState::SELECTED)
+            .item_icon(IconPatch::new().color(RED).size(16.0)),
+    );
+    let theme = read_back(
+        &patch,
+        "[[widgets.combo_box.rules]]\nstates = [\"selected\"]\n\
+         item_icon = { color = \"#ff0000\", size = 16.0 }\n",
+    )?;
+    let base = Theme::preset(Preset::Ios13).resolve_current();
+    for state in [WidgetState::NONE, WidgetState::SELECTED] {
+        assert_eq!(
+            base.combo_box.item_icon(state).stated,
+            IconStated::default()
+        );
+        assert_eq!(theme.list.item_icon(state), base.list.item_icon(state));
+    }
+    assert_eq!(
+        theme.combo_box.item_icon(WidgetState::NONE).stated,
+        IconStated::default()
+    );
+    let icon = theme.combo_box.item_icon(WidgetState::SELECTED);
+    assert_eq!((icon.color, icon.size), (RED, 16.0));
+    assert!(icon.stated.contains(IconStated::COLOR | IconStated::SIZE));
+    Ok(())
+}
+
+/// The fill of a dialog's button row: the panel's stays its own.
+#[test]
+fn a_dialog_s_button_row_is_read_back() -> TestResult {
+    let base = Theme::preset(Preset::Ios13).resolve_current();
+    assert_eq!(base.dialog.button_row, PartStyle::default());
+    let patch = ThemePatch::new().widget_rules(
+        WidgetPatchMap::new()
+            .dialog(DialogPatch::new().button_row(PartPatch::new().fill(Paint::Solid(RED)))),
+    );
+    let theme = read_back(&patch, "[widgets.dialog]\nbutton_row.fill = \"#ff0000\"\n")?;
+    assert_eq!(theme.dialog.button_row.fill, Paint::Solid(RED));
+    assert!(theme.dialog.button_row.stated.contains(PartStated::FILL));
+    assert_eq!(theme.dialog.panel, base.dialog.panel);
+    Ok(())
+}
+
+/// A combo box's own arrow beats `marks.arrow` for that part alone; it is checked as a mark is.
+#[test]
+fn a_combo_box_s_chevron_shape_is_read_back() -> TestResult {
+    let base = Theme::preset(Preset::Ios13).resolve_current();
+    assert_eq!(base.combo_box.chevron_shape, None);
+    let shape = MarkShape::Lines {
+        lines: Arc::from([
+            Arc::from([[0.2, 0.4], [0.5, 0.1], [0.8, 0.4]]),
+            Arc::from([[0.2, 0.6], [0.5, 0.9], [0.8, 0.6]]),
+        ]),
+        round_ends: true,
+    };
+    let patch = ThemePatch::new().widget_rules(
+        WidgetPatchMap::new().combo_box(ComboBoxPatch::new().chevron_shape(shape.clone())),
+    );
+    let theme = read_back(
+        &patch,
+        "[widgets.combo_box]\nchevron_shape = { lines = [[[0.2, 0.4], [0.5, 0.1], [0.8, 0.4]], \
+         [[0.2, 0.6], [0.5, 0.9], [0.8, 0.6]]], round_ends = true }\n",
+    )?;
+    assert_eq!(theme.combo_box.chevron_shape, Some(shape));
+    assert_eq!(theme.marks.arrow, base.marks.arrow);
+    assert!(
+        invalid(ThemePatch::from_toml(
+            "[widgets.combo_box]\nchevron_shape = { lines = [[[0.2, inf]]], round_ends = true }\n",
+        ))?
+        .starts_with("widgets.combo_box.chevron_shape")
+    );
+    Ok(())
+}
+
+/// A ring of WinUI's shape round a whole control, with GTK's time-out: test inputs.
+fn container_ring() -> FocusIndicator {
+    let mut ring = FocusIndicator::new(
+        FocusKind::Ring,
+        Stroke::uniform(2.0, RED),
+        Stroke::uniform(1.0, GREEN),
+        1.0,
+        Some(Corners::uniform(4.0)),
+        None,
+    );
+    ring.offset_sides = Some(5.0);
+    ring.timeout_ms = Some(3000);
+    ring
+}
+
+const CONTAINER_RING: &str = "states = [\"focus_visible\"]\n\
+     container.focus = { kind = \"ring\", stroke = { width = 2.0, color = \"#ff0000\" }, \
+     inner_stroke = { width = 1.0, color = \"#00ff00\" }, offset = 1.0, offset_sides = 5.0, \
+     corners = 4.0, timeout_ms = 3000 }\n";
+
+/// A ring on a check box's and a radio button's container, its offset at the sides and its
+/// time-out: stated by the state rule alone, and only on the container.
+#[test]
+fn a_container_ring_is_read_back() -> TestResult {
+    let part = || PartPatch::new().focus(Some(Arc::new(container_ring())));
+    let patch = ThemePatch::new()
+        .checkbox(
+            CheckboxRule::new()
+                .states(WidgetState::FOCUS_VISIBLE)
+                .container(part()),
+        )
+        .radio(
+            RadioRule::new()
+                .states(WidgetState::FOCUS_VISIBLE)
+                .container(part()),
+        );
+    let theme = read_back(
+        &patch,
+        &format!(
+            "[[widgets.checkbox.rules]]\n{CONTAINER_RING}\n[[widgets.radio.rules]]\n{CONTAINER_RING}"
+        ),
+    )?;
+    let base = Theme::preset(Preset::Ios13).resolve_current();
+    for (theme, ring) in [(&base, None), (&theme, Some(container_ring()))] {
+        for part in [
+            theme.checkbox.container(WidgetState::FOCUS_VISIBLE),
+            theme.radio.container(WidgetState::FOCUS_VISIBLE),
+        ] {
+            assert_eq!(part.focus.as_deref(), ring.as_ref());
+        }
+    }
+    for part in [
+        theme.checkbox.container(WidgetState::FOCUSED),
+        theme.checkbox.container(WidgetState::NONE),
+        theme.radio.container(WidgetState::FOCUSED),
+        theme.radio.container(WidgetState::NONE),
+    ] {
+        assert_eq!(part.focus, None);
+    }
+    assert_eq!(
+        theme.checkbox.indicator(WidgetState::FOCUS_VISIBLE),
+        base.checkbox.indicator(WidgetState::FOCUS_VISIBLE)
+    );
+    Ok(())
+}
+
+/// An indicator that states neither its offset at the sides nor a time-out is written without
+/// them, and a file without them reads as unstated.
+#[test]
+fn an_indicator_without_a_time_out_is_written_without_one() -> TestResult {
+    let ring = FocusIndicator::new(
+        FocusKind::Ring,
+        Stroke::uniform(2.0, RED),
+        Stroke::None,
+        1.0,
+        None,
+        None,
+    );
+    assert_eq!((ring.offset_sides, ring.timeout_ms), (None, None));
+    let patch = ThemePatch::new()
+        .checkbox(CheckboxRule::new().container(PartPatch::new().focus(Some(Arc::new(ring)))));
+    let written = toml::to_string(&patch)?;
+    assert!(!written.contains("timeout_ms"), "{written}");
+    assert!(!written.contains("offset_sides"), "{written}");
+    assert_eq!(ThemePatch::from_toml(&written)?, patch);
+    Ok(())
+}
+
+/// The ring's offset at the sides is a number, its time-out a whole one that is not negative; the
+/// stroke's alignment changes nothing of what is read.
+#[test]
+fn an_indicator_s_new_fields_are_checked() -> TestResult {
+    let focus = |rest: &str| {
+        format!(
+            "[[widgets.radio.rules]]\ncontainer.focus = {{ kind = \"ring\", stroke = {{ width = \
+             2.0, color = \"#ff0000\", align = \"center\" }}, inner_stroke = \"none\", offset = \
+             1.0{rest} }}"
+        )
+    };
+    assert_eq!(
+        invalid(ThemePatch::from_toml(&focus(", offset_sides = inf")))?,
+        "widgets.radio.rules[0].container.focus.offset_sides"
+    );
+    for refused in [", timeout_ms = -1", ", timeout_ms = 2.5", ", timeout = 3"] {
+        assert!(ThemePatch::from_toml(&focus(refused)).is_err(), "{refused}");
+    }
+    let theme = Theme::preset(Preset::Ios13)
+        .with_patch(ThemePatch::from_toml(&focus(""))?)
+        .resolve_current();
+    let ring = theme
+        .radio
+        .container(WidgetState::NONE)
+        .focus
+        .ok_or("no ring")?;
+    assert_eq!(
+        ring.stroke,
+        Stroke::Uniform {
+            width: 2.0,
+            color: RED,
+            align: StrokeAlign::Center
+        }
+    );
+    Ok(())
+}
+
+/// A patched ring whose offset at the sides is no number is dropped, the base's kept.
+#[test]
+fn an_indicator_of_no_finite_side_offset_is_dropped() {
+    let mut ring = container_ring();
+    ring.offset_sides = Some(f32::NAN);
+    let patch = ThemePatch::new()
+        .radio(RadioRule::new().container(PartPatch::new().focus(Some(Arc::new(ring)))));
+    assert!(patch.validate().is_err());
+    let theme = Theme::preset(Preset::Ios13)
+        .with_patch(patch)
+        .resolve_current();
+    assert_eq!(theme.radio.container(WidgetState::NONE).focus, None);
+}
+
+a_field_is_read_back! {
+    /// `caret.fade_ms`; another section's time alone states none.
+    the_caret_s_fade_is_read_back:
+    caret.fade_ms = 300;
+    ThemePatch::new().caret(CaretPatch::new().fade_ms(300));
+    "[caret]\nfade_ms = 300\n";
+    "[timings]\ntooltip_linger_ms = 300\n"
+}
+
+a_field_is_read_back! {
+    /// `splitter.grab_width`; the handle's own width states none.
+    a_splitter_s_grab_width_is_read_back:
+    splitter.grab_width = 13.0;
+    ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().splitter(SplitterPatch::new().grab_width(13.0)));
+    "[widgets.splitter]\ngrab_width = 13.0\n";
+    "[widgets.splitter]\ndivider_width = 13.0\n"
+}
+
+a_field_is_read_back! {
+    /// `dialog.entrance_scale`; the entrance's distance states none.
+    a_dialog_s_entrance_scale_is_read_back:
+    dialog.entrance_scale = 0.9;
+    ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().dialog(DialogPatch::new().entrance_scale(0.9)));
+    "[widgets.dialog]\nentrance_scale = 0.9\n";
+    "[widgets.dialog]\nentrance_distance = 9.0\n"
+}
+
+a_field_is_read_back! {
+    /// `list.takes_focus_at_press`, a stated `false` included.
+    a_list_s_focus_at_a_press_is_read_back:
+    list.takes_focus_at_press = false;
+    ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().list(ListPatch::new().takes_focus_at_press(false)));
+    "[widgets.list]\ntakes_focus_at_press = false\n";
+    "[widgets.list]\nalternate_rows = false\n"
+}
+
+a_field_is_read_back! {
+    /// `combo_box.item_icon_text_gap`; the list's gap states none.
+    a_combo_box_s_icon_gap_is_read_back:
+    combo_box.item_icon_text_gap = 6.0;
+    ThemePatch::new().widget_rules(
+        WidgetPatchMap::new().combo_box(ComboBoxPatch::new().item_icon_text_gap(6.0)),
+    );
+    "[widgets.combo_box]\nitem_icon_text_gap = 6.0\n";
+    "[widgets.list]\nicon_text_gap = 6.0\n"
+}
+
+a_field_is_read_back! {
+    /// `combo_box.item_icon_room`; the list's room states none.
+    a_combo_box_s_icon_room_is_read_back:
+    combo_box.item_icon_room = 2.0;
+    ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().combo_box(ComboBoxPatch::new().item_icon_room(2.0)));
+    "[widgets.combo_box]\nitem_icon_room = 2.0\n";
+    "[widgets.list]\nicon_room = 2.0\n"
+}
+
+a_field_is_read_back! {
+    /// `typography.mnemonic_delay_ms`; the mode alone states none.
+    the_mnemonics_delay_is_read_back:
+    typography.mnemonic_delay_ms = 300;
+    ThemePatch::new().mnemonic_delay_ms(300);
+    "[typography]\nmnemonic_delay_ms = 300\n";
+    "[typography]\nmnemonic_underline = \"while_alt_held\"\n"
+}
+
+a_field_is_read_back! {
+    /// `MnemonicUnderline::Off`; the delay alone states no mode.
+    mnemonics_switched_off_are_read_back:
+    typography.mnemonic_underline = MnemonicUnderline::Off;
+    ThemePatch::new().mnemonic_underline(MnemonicUnderline::Off);
+    "[typography]\nmnemonic_underline = \"off\"\n";
+    "[typography]\nmnemonic_delay_ms = 300\n"
+}
+
+a_field_is_read_back! {
+    /// `timings.drag_rule`; a long press alone states none.
+    the_drag_rule_is_read_back:
+    timings.drag_rule = DragRule::PerAxis;
+    ThemePatch::new().timings(TimingsPatch::new().drag_rule(DragRule::PerAxis));
+    "[timings]\ndrag_rule = \"per_axis\"\n";
+    "[timings]\nlong_press_clicks = true\n"
+}
+
+a_field_is_read_back! {
+    /// `window.title_place`; a group box's title states none.
+    the_window_title_s_place_is_read_back:
+    window.title_place = TitleAlign::Center;
+    ThemePatch::new().window(WindowPatch::new().title_place(TitleAlign::Center));
+    "[window]\ntitle_place = \"center\"\n";
+    "[widgets.group_box]\ntitle_align = \"start\"\n"
+}
+
+a_field_is_read_back! {
+    /// `toolbar.button_focus`; the room beside a label states none.
+    a_toolbar_button_s_focus_is_read_back:
+    toolbar.button_focus = ButtonFocus::TabAndClick;
+    ThemePatch::new().widget_rules(
+        WidgetPatchMap::new().toolbar(ToolbarPatch::new().button_focus(ButtonFocus::TabAndClick)),
+    );
+    "[widgets.toolbar]\nbutton_focus = \"tab_and_click\"\n";
+    "[widgets.toolbar]\nbutton_label_spaces = 3.0\n"
+}
+
+a_field_is_read_back! {
+    /// `input.step_buttons`; the column's numbers state none.
+    a_number_field_s_step_buttons_are_read_back:
+    input.step_buttons = StepButtons::Row;
+    ThemePatch::new().widget_rules(
+        WidgetPatchMap::new().input(InputPatch::new().step_buttons(StepButtons::Row)),
+    );
+    "[widgets.input]\nstep_buttons = \"row\"\n";
+    "[widgets.input]\nstep_column = [0.0, 33.0, 34.0]\n"
+}
+
+a_field_is_read_back! {
+    /// `CaretTyping::Unaffected`; a mask's character states no caret.
+    a_caret_typing_leaves_alone_is_read_back:
+    input.caret_typing = CaretTyping::Unaffected;
+    ThemePatch::new().widget_rules(
+        WidgetPatchMap::new().input(InputPatch::new().caret_typing(CaretTyping::Unaffected)),
+    );
+    "[widgets.input]\ncaret_typing = \"unaffected\"\n";
+    "[widgets.input]\npassword_mask = \"*\"\n"
+}
+
+/// `sidebar.width` in its two forms, the part of the window with a greatest width and without.
+#[test]
+fn a_sidebar_s_width_is_read_back() -> TestResult {
+    let base = Theme::preset(Preset::Ios13).resolve_current();
+    assert_eq!(base.sidebar.width, None);
+    let fraction = |greatest| SidebarWidth::Fraction {
+        of_window: 0.25,
+        least: 180.0,
+        greatest,
+    };
+    for (width, file) in [
+        (SidebarWidth::Fixed(320.0), "{ fixed = 320.0 }"),
+        (
+            fraction(Some(280.0)),
+            "{ fraction = { of_window = 0.25, least = 180.0, greatest = 280.0 } }",
+        ),
+        (
+            fraction(None),
+            "{ fraction = { of_window = 0.25, least = 180.0 } }",
+        ),
+    ] {
+        let sidebar = SidebarPatch::new().width(width);
+        let patch = ThemePatch::new().widget_rules(WidgetPatchMap::new().sidebar(sidebar));
+        let theme = read_back(&patch, &format!("[widgets.sidebar]\nwidth = {file}\n"))?;
+        assert_eq!(theme.sidebar.width, Some(width));
+    }
+    Ok(())
+}
+
+a_field_is_read_back! {
+    /// `spinner.ring_color`; the arc's own colour states none.
+    a_spinner_s_ring_is_read_back:
+    spinner.ring_color = GREEN;
+    ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().spinner(SpinnerPatch::new().ring_color(GREEN)));
+    "[widgets.spinner]\nring_color = \"#00ff00\"\n";
+    "[widgets.spinner]\ncolor = \"#00ff00\"\n"
+}
+
+a_field_is_read_back! {
+    /// `spinner.ignores_motion`; the busy bar's own states none.
+    a_spinner_that_ignores_motion_is_read_back:
+    spinner.ignores_motion = true;
+    ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().spinner(SpinnerPatch::new().ignores_motion(true)));
+    "[widgets.spinner]\nignores_motion = true\n";
+    "[widgets.progress_bar]\nindeterminate_ignores_motion = true\n"
+}
+
+a_field_is_read_back! {
+    /// `spinner.arc_motion`; the period alone states none.
+    a_spinner_s_arc_motion_is_read_back:
+    spinner.arc_motion = ArcMotion::new(0.0, 180.0, 1000, 1000, 0, ArcTurns::Middle);
+    ThemePatch::new().widget_rules(WidgetPatchMap::new().spinner(
+        SpinnerPatch::new()
+            .arc_motion(ArcMotion::new(0.0, 180.0, 1000, 1000, 0, ArcTurns::Middle)),
+    ));
+    "[widgets.spinner]\narc_motion = { least = 0.0, greatest = 180.0, grow_ms = 1000, \
+     shrink_ms = 1000, rest_ms = 0, turns = \"middle\" }\n";
+    "[widgets.spinner]\nperiod_ms = 667\n"
+}
+
+a_field_is_read_back! {
+    /// `progress_bar.label_layout` above the bar; the gap alone states none.
+    a_progress_label_above_the_bar_is_read_back:
+    progress_bar.label_layout = ProgressLabelLayout::GtkProgressBar;
+    ThemePatch::new().widget_rules(WidgetPatchMap::new().progress_bar(
+        ProgressBarPatch::new().label_layout(ProgressLabelLayout::GtkProgressBar),
+    ));
+    "[widgets.progress_bar]\nlabel_layout = \"gtk_progress_bar\"\n";
+    "[widgets.progress_bar]\nlabel_gap = 6.0\n"
+}
+
+/// The wheel of spokes with its kind.
+#[test]
+fn a_spinner_s_spokes_are_read_back() -> TestResult {
+    let base = Theme::preset(Preset::Ios13).resolve_current();
+    assert_eq!((&base.spinner.spokes, base.spinner.kind), (&None, None));
+    let spokes = SpinnerSpokes::new(0.3, 0.125, [0.5, 0.25, 0.0]);
+    let patch = ThemePatch::new().widget_rules(
+        WidgetPatchMap::new().spinner(
+            SpinnerPatch::new()
+                .kind(SpinnerKind::Spokes)
+                .spokes(spokes.clone()),
+        ),
+    );
+    let theme = read_back(
+        &patch,
+        "[widgets.spinner]\nkind = \"spokes\"\n\
+         spokes = { length = 0.3, width = 0.125, opacities = [0.5, 0.25, 0.0] }\n",
+    )?;
+    assert_eq!(theme.spinner.kind, Some(SpinnerKind::Spokes));
+    assert_eq!(theme.spinner.spokes, Some(spokes));
+    Ok(())
+}
+
+/// A busy bar's motion in its three forms, over a base that states none.
+#[test]
+fn a_busy_bar_s_motion_is_read_back() -> TestResult {
+    let base = Theme::preset(Preset::Ios13).resolve_current();
+    assert_eq!(base.progress_bar.busy_motion, None);
+    let curve = Timing::CubicBezier(0.4, 0.0, 0.6, 1.0);
+    for (motion, file) in [
+        (
+            BusyMotion::Slide { length: 0.25 },
+            "busy_motion = { slide = { length = 0.25 } }",
+        ),
+        (BusyMotion::GrowShrink, "busy_motion = \"grow_shrink\""),
+        (
+            BusyMotion::Segments(Arc::from([
+                BusySegment::new(0.5, -0.5, 1.25, 0, 1500, curve),
+                BusySegment::new(0.25, -1.0, 1.0, 750, 2000, Timing::Linear),
+            ])),
+            "busy_motion = { segments = [\
+             { length = 0.5, from = -0.5, to = 1.25, start_ms = 0, end_ms = 1500, \
+             timing = { cubic_bezier = [0.4, 0.0, 0.6, 1.0] } }, \
+             { length = 0.25, from = -1.0, to = 1.0, start_ms = 750, end_ms = 2000, \
+             timing = \"linear\" }] }",
+        ),
+    ] {
+        let bar = ProgressBarPatch::new().busy_motion(motion.clone());
+        let patch = ThemePatch::new().widget_rules(WidgetPatchMap::new().progress_bar(bar));
+        let theme = read_back(&patch, &format!("[widgets.progress_bar]\n{file}\n"))?;
+        assert_eq!(theme.progress_bar.busy_motion, Some(motion));
+    }
+    Ok(())
+}
+
+/// What a spinner's and a busy bar's motion may not state, each refused at its path, and a
+/// segment that ends with the cycle accepted.
+#[test]
+fn a_motion_that_cannot_be_drawn_is_refused() -> TestResult {
+    let arc = |least: &str, greatest: &str, times: &str| {
+        format!(
+            "[widgets.spinner]\narc_motion = {{ least = {least}, greatest = {greatest}, {times}, \
+             turns = \"trailing_end\" }}"
+        )
+    };
+    let spokes = |length: &str, width: &str, opacities: &str| {
+        format!(
+            "[widgets.spinner]\nspokes = {{ length = {length}, width = {width}, \
+             opacities = {opacities} }}"
+        )
+    };
+    let bar = |motion: &str| format!("[widgets.progress_bar]\nbusy_motion = {motion}");
+    let segment = |length: &str, from: &str, start: u32, end: u32, timing: &str| {
+        bar(&format!(
+            "{{ segments = [{{ length = {length}, from = {from}, to = 1.0, start_ms = {start}, \
+             end_ms = {end}, timing = {timing} }}] }}"
+        ))
+    };
+    let times = "grow_ms = 1, shrink_ms = 1, rest_ms = 1";
+    let cycle = |file: String| format!("{file}\nindeterminate_period_ms = 2000");
+    for (path, file) in [
+        ("spinner.arc_motion.least", arc("-1.0", "9.0", times)),
+        ("spinner.arc_motion.greatest", arc("0.0", "361.0", times)),
+        ("spinner.arc_motion.greatest", arc("9.0", "8.0", times)),
+        (
+            "spinner.arc_motion",
+            arc("0.0", "9.0", "grow_ms = 0, shrink_ms = 0, rest_ms = 0"),
+        ),
+        ("spinner.spokes.length", spokes("0.0", "0.1", "[1.0]")),
+        ("spinner.spokes.length", spokes("0.6", "0.1", "[1.0]")),
+        ("spinner.spokes.width", spokes("0.5", "1.5", "[1.0]")),
+        ("spinner.spokes.opacities", spokes("0.5", "0.1", "[]")),
+        (
+            "spinner.spokes.opacities[1]",
+            spokes("0.5", "0.1", "[1.0, 1.1]"),
+        ),
+        (
+            "progress_bar.busy_motion.slide.length",
+            bar("{ slide = { length = 0.0 } }"),
+        ),
+        (
+            "progress_bar.busy_motion.slide.length",
+            bar("{ slide = { length = 1.5 } }"),
+        ),
+        (
+            "progress_bar.busy_motion.segments",
+            bar("{ segments = [] }"),
+        ),
+        (
+            "progress_bar.busy_motion.segments[0].length",
+            segment("0.0", "0.0", 0, 9, "\"linear\""),
+        ),
+        (
+            "progress_bar.busy_motion.segments[0].from",
+            segment("0.5", "inf", 0, 9, "\"linear\""),
+        ),
+        (
+            "progress_bar.busy_motion.segments[0].end_ms",
+            segment("0.5", "0.0", 9, 9, "\"linear\""),
+        ),
+        (
+            "progress_bar.busy_motion.segments[0].timing",
+            segment("0.5", "0.0", 0, 9, "{ steps = 0 }"),
+        ),
+        (
+            "progress_bar.busy_motion.segments[0].end_ms",
+            cycle(segment("0.5", "0.0", 0, 2001, "\"linear\"")),
+        ),
+    ] {
+        assert_eq!(
+            invalid(ThemePatch::from_toml(&file))?,
+            format!("widgets.{path}"),
+            "{file}"
+        );
+    }
+    ThemePatch::from_toml(&cycle(segment("0.5", "0.0", 0, 2000, "\"linear\"")))?;
+    Ok(())
+}
+
+/// The new numbers are checked: a scale above zero, a width that is a size.
+#[test]
+fn the_new_numbers_are_checked() -> TestResult {
+    for (path, value) in [
+        ("dialog.entrance_scale", "0.0"),
+        ("dialog.entrance_scale", "-0.5"),
+        ("dialog.entrance_scale", "inf"),
+        ("splitter.grab_width", "-1.0"),
+        ("splitter.grab_width", "nan"),
+    ] {
+        let (widget, field) = path.split_once('.').ok_or("no field")?;
+        let file = format!("[widgets.{widget}]\n{field} = {value}\n");
+        assert_eq!(
+            invalid(ThemePatch::from_toml(&file))?,
+            format!("widgets.{path}"),
+            "{file}"
+        );
+    }
+    Ok(())
+}
+
+/// GNOME's and macOS's variant of each `interaction` enum of a list, a side bar, a menu, a combo
+/// box and a field, by its name in a theme file.
+#[test]
+fn a_platform_s_interaction_is_read_back() -> TestResult {
+    use crate::patch::MenuPatch;
+    use crate::{
+        ComboBoxInteraction, InputInteraction, ListInteraction, MenuInteraction, SidebarInteraction,
+    };
+    let gnome = (
+        ListInteraction::GtkListBox,
+        SidebarInteraction::GtkListBox,
+        MenuInteraction::GtkPopoverMenu,
+        ComboBoxInteraction::GtkDropDown,
+        InputInteraction::GtkEntry,
+        [
+            "gtk_list_box",
+            "gtk_list_box",
+            "gtk_popover_menu",
+            "gtk_drop_down",
+            "gtk_entry",
+        ],
+    );
+    let macos = (
+        ListInteraction::NsTableView,
+        SidebarInteraction::NsOutlineView,
+        MenuInteraction::NsMenu,
+        ComboBoxInteraction::NsPopUpButton,
+        InputInteraction::NsTextField,
+        [
+            "ns_table_view",
+            "ns_outline_view",
+            "ns_menu",
+            "ns_pop_up_button",
+            "ns_text_field",
+        ],
+    );
+    for (list, sidebar, menu, combo_box, input, names) in [gnome, macos] {
+        let patch = ThemePatch::new().widget_rules(
+            WidgetPatchMap::new()
+                .list(ListPatch::new().interaction(list))
+                .sidebar(SidebarPatch::new().interaction(sidebar))
+                .menu(MenuPatch::new().interaction(menu))
+                .combo_box(ComboBoxPatch::new().interaction(combo_box))
+                .input(InputPatch::new().interaction(input)),
+        );
+        let file: String = ["list", "sidebar", "menu", "combo_box", "input"]
+            .iter()
+            .zip(names)
+            .map(|(widget, name)| format!("[widgets.{widget}]\ninteraction = \"{name}\"\n"))
+            .collect();
+        let theme = read_back(&patch, &file)?;
+        assert_eq!(theme.list.interaction, Some(list));
+        assert_eq!(theme.sidebar.interaction, Some(sidebar));
+        assert_eq!(theme.menu.interaction, Some(menu));
+        assert_eq!(theme.combo_box.interaction, Some(combo_box));
+        assert_eq!(theme.input.interaction, Some(input));
+    }
+    Ok(())
+}
+
+/// The caret's section states the fade alone: the blink's times stay the base's, and a key it does
+/// not hold is refused.
+#[test]
+fn the_caret_s_section_holds_the_fade_alone() -> TestResult {
+    let base = Theme::preset(Preset::Ios13).resolve_current();
+    let theme = Theme::preset(Preset::Ios13)
+        .with_patch(ThemePatch::new().caret(CaretPatch::new().fade_ms(120)))
+        .resolve_current();
+    assert_eq!(theme.caret.blink_on_ms, base.caret.blink_on_ms);
+    assert_eq!(theme.caret.blink_off_ms, base.caret.blink_off_ms);
+    assert!(ThemePatch::from_toml("[caret]\nblink_on_ms = 500").is_err());
+    Ok(())
+}

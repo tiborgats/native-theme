@@ -89,6 +89,9 @@ fn combo_box_getters_evaluate_their_rule_sets() {
                 chevron: combo_box.chevron(query),
                 edit_chevron: combo_box.edit_chevron(query),
                 placeholder: combo_box.placeholder(query),
+                arrow_area: combo_box.arrow_area(query),
+                item_icon: combo_box.item_icon(query),
+                selection_indicator: combo_box.selection_indicator(query),
             }
         );
     }
@@ -126,6 +129,7 @@ fn segmented_control_getters_evaluate_their_rule_sets() {
                 segment: control.segment(query),
                 label: control.label(query),
                 separator: control.separator(query),
+                indicator: control.indicator(query),
             }
         );
     }
@@ -183,6 +187,7 @@ fn expander_getters_evaluate_their_rule_sets() {
                 header: expander.header(query),
                 header_label: expander.header_label(query),
                 arrow: expander.arrow(query),
+                arrow_button: expander.arrow_button(query),
             }
         );
     }
@@ -479,7 +484,7 @@ fn the_new_widgets_state_nothing_in_the_other_presets() {
     ];
     for preset in Preset::ALL
         .iter()
-        .filter(|preset| **preset != Preset::KdeBreeze)
+        .filter(|preset| !matches!(preset, Preset::KdeBreeze | Preset::Windows11))
     {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let theme = crate::Theme::preset(*preset).resolve(&ctx);
@@ -531,12 +536,13 @@ fn the_new_widgets_state_nothing_in_the_other_presets() {
     }
 }
 
-/// Design run 6's additions (C1 to C6): a preset other than `kde-breeze` states none of them.
+/// Design run 6's additions (C1 to C6): a preset other than `kde-breeze` and `windows-11` states
+/// none of them.
 #[test]
 fn design_run_6_s_additions_are_unstated_in_the_other_presets() {
     for preset in Preset::ALL
         .iter()
-        .filter(|preset| **preset != Preset::KdeBreeze)
+        .filter(|preset| !matches!(preset, Preset::KdeBreeze | Preset::Windows11))
     {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let theme = crate::Theme::preset(*preset).resolve(&ctx);

@@ -39,6 +39,68 @@ pub enum SidebarInteraction {
     /// Not measured: other scales than 1, the `Tree` and `Tabbed` faces, and
     /// a `KPageDialog`.
     KPageView,
+    /// libadwaita 1.10's sidebar, a `GtkListBox` of the class
+    /// `navigation-sidebar` or an `AdwSidebar`, alike but for Tab
+    /// (gnome-rows.md GN-83.19):
+    ///
+    /// * **The keys that select**: Down and Up select the next and the
+    ///   previous row, Home and End the first and the last, Page Down and
+    ///   Page Up move by a page, the focus going with the selection;
+    ///   Shift+Down acts as Down.
+    /// * **The focus alone**: Ctrl+Down and Ctrl+Up move it and leave the
+    ///   selection; Ctrl+Space and Return then select the focused row.
+    /// * **Tab** moves to the next row and selects it in a `GtkListBox` and
+    ///   leaves an `AdwSidebar`.
+    ///
+    /// Not measured: right to left.
+    GtkListBox,
+    /// AppKit's source list, an `NSTableView` or an `NSOutlineView`, on macOS
+    /// 15 and 26: it answers as
+    /// [`ListInteraction::NsTableView`](crate::ListInteraction::NsTableView)
+    /// in every case read (macos-rows.md F2I-3.1 to F2I-3.5, MAC-48.1).
+    NsOutlineView,
+}
+
+/// How wide a sidebar is ([`SidebarWidget::width`]), in logical pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case", deny_unknown_fields)
+)]
+pub enum SidebarWidth {
+    /// This width at every width of the window.
+    Fixed(f32),
+    /// A part of the window's width within two bounds.
+    Fraction {
+        /// The part, above 0 and at most 1.
+        of_window: f32,
+        /// The least width, at the theme's text scale.
+        least: f32,
+        /// The greatest width, at the theme's text scale; `None` where there
+        /// is none.
+        greatest: Option<f32>,
+    },
+}
+
+impl SidebarWidth {
+    /// The sidebar's width in a window `window_width` wide.
+    #[must_use]
+    pub fn in_window(self, window_width: f32) -> f32 {
+        match self {
+            Self::Fixed(width) => width,
+            Self::Fraction {
+                of_window,
+                least,
+                greatest,
+            } => {
+                let width = (of_window * window_width).max(least);
+                greatest.map_or(width, |greatest| width.min(greatest))
+            }
+        }
+    }
 }
 
 /// A sidebar: its panel, its items and the headers of its sections. The
@@ -51,9 +113,8 @@ pub struct SidebarWidget {
     /// The space between adjacent items, in logical pixels; `None` where no
     /// source states it.
     pub item_gap: Option<f32>,
-    /// The sidebar's width, in logical pixels; `None` where no source states
-    /// it.
-    pub width: Option<f32>,
+    /// The sidebar's width; `None` where no source states it.
+    pub width: Option<SidebarWidth>,
     /// An item's leading icon from the item's side, counted as the item's
     /// padding is, in logical pixels; `None` where no source states it (the
     /// icon stands at the item's padding).
@@ -78,6 +139,7 @@ pub struct SidebarWidget {
     pub(crate) item_icon: IconRules,
     pub(crate) section_header: TextRules,
     pub(crate) item_focus: PartRules,
+    pub(crate) selection_indicator: PartRules,
 }
 
 /// The parts of a sidebar for one query.
@@ -94,6 +156,8 @@ pub struct SidebarParts {
     pub item_icon: IconStyle,
     /// A section's header text.
     pub section_header: TextStyle,
+    /// The bar at the start of the selected item.
+    pub selection_indicator: PartStyle,
 }
 
 impl SidebarWidget {
@@ -121,6 +185,7 @@ impl SidebarWidget {
             item_icon,
             section_header,
             item_focus: unstated_part(),
+            selection_indicator: unstated_part(),
         }
     }
 
@@ -195,6 +260,14 @@ impl SidebarWidget {
         self.item_focus.eval(&query.into())
     }
 
+    /// The style for `query` of the bar at the start of the selected item,
+    /// asked with the item's flags and drawn over the [`item`](Self::item)'s
+    /// fill, as [`ListWidget::selection_indicator`](crate::ListWidget::selection_indicator).
+    #[must_use]
+    pub fn selection_indicator(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.selection_indicator.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<StyleQuery>) -> SidebarParts {
@@ -205,6 +278,7 @@ impl SidebarWidget {
             item_label: self.item_label.eval(&query),
             item_icon: self.item_icon.eval(&query),
             section_header: self.section_header.eval(&query),
+            selection_indicator: self.selection_indicator.eval(&query),
         }
     }
 
@@ -218,6 +292,10 @@ impl SidebarWidget {
             ("sidebar.item_icon", self.item_icon.dead_rules()),
             ("sidebar.section_header", self.section_header.dead_rules()),
             ("sidebar.item_focus", self.item_focus.dead_rules()),
+            (
+                "sidebar.selection_indicator",
+                self.selection_indicator.dead_rules(),
+            ),
         ]
     }
 }

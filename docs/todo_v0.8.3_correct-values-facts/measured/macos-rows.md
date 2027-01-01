@@ -414,6 +414,266 @@ identical (`diff -r`).
 | MAC-48.2 | - | slider | keys on 0 to 1000 | from 10: Right and Option-Right give 60 (a step of 50, 5 % of the range); Page Up gives 1000; Page Down from 500 gives 0; 15 and 26 (run C on 0 to 100: Right 55 from 50, Page Up 100) | - | interaction `slider_keys.range_0_to_1000`; `runD_interaction.txt` | new: an arrow moves 5 % of the range, the page keys go to the ends | `slider` keys |
 | MAC-49.1 | G19.6 | progress bar | indeterminate: period and motion | 188 grabs of the bar (150 pt wide) about 16 ms apart (8 to 76) over 3 s, the drawn part's ends followed on its middle row: 15: a segment about 40 px long (38 to 53) slides from one end to the other, squeezing to 6 px at each end where it rests about 150 to 200 ms, each way about 1.33 s, so a period of about 2.67 s (the edges repeat best at a shift of 2670 to 2678 ms, rms 1.6 to 2.0 px); 26: the filled part grows from one end to the full width, then shrinks into the other end, rests there as a 4 px dot about 95 to 150 ms, then the same from that end, a period of about 1.90 s (best shift 1900 to 1904 ms; the dot at the right end at 770 ms and again at 2675 ms); aqua and dark alike | stripes (none drawn) | controls `indeterminate_bar` (`controls_more/bar-indeterminate-NNN.png`); `runD_bar.txt` | new | `progress_bar` indeterminate motion |
 
+### MAC-50 to MAC-56: run E (0.8.4)
+
+Added 2027-01-01. Runs, in `runs/<run id>/`, branch `v0.8.4-probes`:
+
+- 53052267363 (macOS 15.8.3 24H241 and 26.7.3 25G342): passes `accents`, `events-rt-on`, and `settings` without its
+  toolbar button shapes (that run's script did not read the pane).
+- 53055070374 (the same two images): pass `settings` whole.
+- 52070988181 (2026-12-27, the same two systems): pass `controls`, read again for RM1's three limits.
+- 53059862067 (macOS 27.0.1 26A434, image `xcode-27`): passes `accents`, `settings`, `events-rt-on`; 53068466399 (the
+  same image): `events-rt-on` again.
+
+All captures: backing scale 1, so 1 pixel is 1 pt. Reduce Transparency is off in `accents`, `settings` and `controls`
+(read back 0, and `accessibilityDisplayShouldReduceTransparency = false` in each probe.toml), on in `events-rt-on`
+(read back 1); Reduce Motion is on, as the images have it; Increase Contrast is off. A colour `#rrggbbaa` is a layer:
+straight colour and alpha solved from the captures over black and over white. Coordinates are from the control's or the
+window's top left. Nothing here is fitted. Each setting was written with `defaults write`, read back with
+`defaults read`, and the images' values restored and read back at the step's end (`settings.txt`); the toolbar button
+shapes were switched on and off in System Settings itself.
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-50.1 | RM7 | the accent | reported `controlAccentColor` per `AppleAccentColor` | the same on 15 and 26; aqua / dark: absent (multicolour) #007aff / #007aff; -1 graphite #989898 / #8c8c8c; 0 red #e0383e / #ff5257; 1 orange #f7821b / #f7821b; 2 yellow #ffc726 / #ffc600; 3 green #62ba46 / #62ba46; 4 blue #007aff / #007aff; 5 purple #953d96 / #a550a7; 6 pink #f74f9e / #f74f9e | graphite with `AppleAquaColorVariant` written too (not verified whether System Settings writes it) | 53052267363 accents, `accents.tsv` and each `probe.toml` `[macos.environment.accent.*]`; the key read back by `defaults` and by the probe's process | measured; no two of the eight written values are reported alike | accent |
+| MAC-50.2 | RM7 | multicolour | against blue | no control differs in any capture, 15 and 26, aqua and dark; `controlAccentColor` the same | an application that names its own accent (the probe names none) | the same; `out/runE_same.txt` | measured: multicolour is blue here | accent |
+| MAC-50.3 | RM7 | the parts under each accent | painted colours | the tables below; every pixel column in [macos-run-e-accents.toml](macos-run-e-accents.toml) | another wallpaper (the window's background is opaque here) | 53052267363 accents, `<accent>/<appearance>/specimens/{normal,highlighted,clicked-*}-layer.png`, `menu-key-w0-layer.png`; `tools/runE_accents.py`, `tools/runE_table.py` | measured | the accent's fills |
+| MAC-50.4 | RM7 | the parts that hold no accent | which | 15: the selected segment, a toolbar button switched on, the disabled check box and radio button (on), the disabled slider's filled part. 26: the pop-up button's arrows, the disabled slider's filled part; there the selected segment, the toolbar button switched on and the disabled check box and radio button do hold it | - | the same | measured | the same |
+| MAC-50.5 | RM7 | graphite, 15 dark | fills | not grey but white layers: default button, check box and radio button #ffffff80, switch #ffffff83, slider and progress bar #ffffff8d, pop-up cell #ffffffa0; pressed: #ffffff9e, switch #ffffffa1. 15 aqua and 26 paint opaque greys | - | the same | measured | the accent's fills, graphite |
+| MAC-50.6 | RM7 | graphite | focus ring | aqua: nearly opaque, #98989df9 outermost (the other accents: about 0.49 alpha); dark: #c3c3c37c to #c7c7c785, as translucent as the other accents'; 15 and 26 | - | the same, `focus_ring.row` | measured | `focus_ring.color` |
+| MAC-50.7 | RM7, backlog 5821, 5863 | highlight colour of its own | `AppleHighlightColor` "1.000000 0.733333 0.721569 Red", accent absent | only the text field differs (the selected text's ground, #f6c4c5 aqua, #8b5759 dark: the values the red accent gives, not the #ffbbb8 written); of the NSColors `selectedTextBackgroundColor`, `selectedControlColor` (the same two values), `textInsertionPointColor` and the text view's (#e0383e, #ff5257); every accented control and the menu's row stay blue; 15 and 26 | the other highlight colours; an "Other" colour without a name | the same, `highlight-red/`; `out/runE_same.txt` | measured | selection, caret |
+| MAC-50.8 | RM7, backlog 5821 | the NSColors that follow the accent | selection, selection of text, focus ring, caret | every one of them under each start in [macos-run-e-nscolors.toml](macos-run-e-nscolors.toml); 15, 26 and 27 report the same values; the focus ring has alpha 7f but for graphite in aqua, which is an opaque #99999e; in blue, aqua / dark: `selectedContentBackgroundColor` #0064e1 / #0059d1, `selectedTextBackgroundColor` #b3d7ff / #3f638b, `keyboardFocusIndicatorColor` #0067f47f / #1aa9ff7f | the same under Increase Contrast | 53052267363 and 53059862067 accents, each `probe.toml`, `[macos.button_pass.specimens.colors.<appearance>]`; read on 2027-01-01 for the fit | measured | `roles.selection`, `roles.text_selection`, `roles.focus_ring`, `roles.caret` |
+| MAC-50.9 | backlog 5863 | a push button switched on (toggle), 15 | its fill | the gradient of the default button beside it, at most 2 of 255 away in any row but the first and the last: aqua and dark, at rest and pressed, under the default accent and the red one. In a window that is not key, default accent: #e5e5e5 aqua, #ffffff80 dark, pressed about #d6d6d6 and #ffffff9e. Against run E the blue dark button reads otherwise there: #1769e6 to #145fcd, pressed from #249ff4, run E (15.8.3) #177ae4 to #146ecd, pressed from #247bf3; the cause is not known | the other accents; macOS 12 to 14 | run 41006842699 (macOS 15.7.9), commit 4ee2b529, `docs/evidence/os-probe/2026-10-30-run-41006842699/os-probe-macos-15/button-pass{,-accent-red,-not-key}/`, `regular-toggle_on` and the default button; read on 2027-01-01 | measured: the default button's gradient | `button.body(CHECKED)` (macos-monterey) |
+| MAC-51.1 | L193 | slider, pressed, 15 | the filled part | unchanged by the press: 0 of 1904 pixels left of the knob differ, aqua and dark (rows #0a7ef8, #0a82ff, #0a82ff, #0a7ffa; dark #177be5 four times); the same under all nine accents. 26 for comparison: aqua #0077f9 to #006be1, dark #067dff to #1e8aff | macOS 12 to 14 | 52070988181 controls, `controls/{normal,clicked-slider_knob}-layer.png`; `out/runE_rm1-run1.txt`; 53052267363 accents | settles L193 for 15: no pressed colour | `slider_fill_pressed` |
+| MAC-51.2 | L199 | segment, pressed (the middle one, not selected), 15 | its sides and edges | aqua: fill #f0f0f0; left separator column #00000037 (at rest #00000023), right #00000023 then #0000000f (at rest #00000026, #0000000d); above the fill #00000002, #00000027; below it #00000050, #00000009. Dark: fill #ffffff64 (at rest #ffffff0d); left #35353535 (at rest #5a5a5a22), right #5a5a5a22 (at rest #36363634); top rows #7c7c7c48, #ebebeb72, #fafafa66; bottom #92929260, #00000006 | macOS 12 to 14; an outer segment | 52070988181 controls, `controls/clicked-segment-layer.png`; `out/runE_rm1-run1.txt` | settles L199 for 15 | `segment_edge` |
+| MAC-51.3 | L195 | toolbar button, 26 | rim over other backgrounds | it follows what lies under the glass, so it is no fixed layer. Dark at rest, body / left rim / top two rows: over the window #1a1a1a / #2f2f2f / #2a2a2a, #242424; over black #131313 / #252525 / #141414, #1b1b1b; over #808080 #585858 / #7a7a7a / #8a8a8a, #686868; over white #fdfdfd / #ffffff / #fefefe, #ffffff. Aqua: over the window and over white #fdfdfd / #ffffff; over #808080 #cccccc / #e1e1e1 / #b9b9b9, #dadada; over black as in dark. Hovered and pressed in the output | a moving or patterned background | 52070988181 controls, `controls_toolbar/<state>{,-over-black,-over-grey,-over-white}.png` (content under a transparent title bar); `out/runE_rm1-run1.txt` | measured: one value per background only | `toolbar_button_rest` (macos-tahoe) |
+| MAC-52.1 | RM1's rest, G34.1, G34.4 | tooltip, Reduce Transparency on | panel | opaque, the same on 15 and 26: aqua #f6f6f6, square corners (radius fit 0.25), text #4a4a4a; dark #383838 with two lines inside its edge, #565656 then #3e3e3e, text #ebebeb, radius fit 2.0 (rms 0.47: the two lines disturb the fit). Shadow strongest: 15 #00000035 / #0000008c, 26 #00000049 / #0000008a | the corners in dark | 53052267363 events-rt-on, `tool_tips`; `tools/runC_tooltip.py`, `out/runE_tooltip-{15,26}.txt`; with it off: MAC-31.1 | new | `tooltip` (reduced transparency) |
+| MAC-52.2 | the same | tooltip, Reduce Transparency on | sizes | as with it off: 28 x 18, two lines 74 x 32, the long tip 253 x 102, one-letter words 263 x 88 | - | the same | unchanged | `tooltip` |
+| MAC-53.1 | RM8, backlog 5923 | differentiate without colour | what it changes | the switches only: a bar in the switch that is on, a ring in the one that is off. Of the other controls, the toolbar, the menu's fills and the `NSColor`s nothing follows it, 15 and 26, aqua and dark, pressed controls too (left out as noise: at most 8 of 255 levels in one pixel of the progress bar, 4 in a toolbar symbol, 5 in the menu's layer, all seen in the button shapes' start too; and `scrubberTexturedBackgroundColor`, a pattern image whose printed address changes at each start) | controls the specimens lack (tabs, tables, a level indicator) | 53055070374 settings, `baseline/` against `differentiate-without-color/` (`accessibilityDisplayShouldDifferentiateWithoutColor = true`); `tools/runE_settings.py`, `out/runE_settings-{15,26}.txt` | measured | switch marks |
+| MAC-53.2 | RM8 | switch on, the bar | place and colour | 15 (frame 42 x 25): x 12, y 9 to 14, 1 x 6 pt, #ffffff aqua and dark; none when disabled. 26 (54 x 24): x 11 to 12, y 8 to 15, 2 x 8 pt with soft ends, #fcfcfc; drawn when disabled too, its middle rows opaque | - | the same; `tools/runE_marks.py`, `out/runE_marks-{15,26}.txt` | measured | switch marks |
+| MAC-53.3 | RM8 | switch off, the ring | place and colour | 6 x 6 pt; 15: x 26 to 31, y 9 to 14; 26: x 39 to 44, y 9 to 14; the darkest pixels over the track's own layer: 15 #00000064 on #0000001a (aqua), #ffffff65 on #ffffff1a (dark); 26 #00000058 on #0000001c (aqua), #f6f6f654 on #e4e4e41c (dark) | the line's width (under 2 px at scale 1); a disabled switch that is off | the same | measured | switch marks |
+| MAC-54.1 | RM8, L194 | toolbar button shapes | the user default | `com.apple.universalaccess`, key `showToolbarButtonShapes`, 1 when on, absent before; the switch "Show toolbar button shapes" in System Settings, Accessibility, Display; 15 and 26 | the key read from an application; `defaults write` of the key (not tried); AppKit's headers name no call for it | 53055070374 settings, `defaults-diff.txt` (the defaults before and after the press), `display-pane-pressed.txt`, `sdk-names.txt` | measured | the setting's flag |
+| MAC-54.2 | RM8, L194 | toolbar button shapes on, 15 | what it changes | the image-only toolbar button (`NSBezelStyleToolbar`) gets the 1 pt outline that a titled one has at rest without it: #dfdfdf on #ececec (aqua), #414141 on #343434 (dark), x 1 to 40, y 1 to 22 of its 42 x 25 frame, no fill. The titled button's outline moves by one level (#dfdfdf to #e0e0e0). Two `NSToolbarItem`s with an image and no view (`isBordered` NO and YES) get none | hovered | 53055070374 settings, `toolbar-button-shapes/`; `out/runE_settings-15.txt`, `out/runE_marks-15.txt` | measured | `toolbar_button_rest` |
+| MAC-54.3 | RM8, L194 | toolbar button shapes on, 26 | what it changes | nothing in the sheet: no toolbar button or item differs at rest; an item with `isBordered` NO stays without a shape | an application built another way; hovered | the same, `out/runE_settings-26.txt` | measured: no visible effect here | - |
+| MAC-55.1 | RM8 | bold text | whether macOS has it | no such switch in Accessibility, Display on 15 or 26 (the pane's text part has the text or menu bar size and "Prefer horizontal text"), and AppKit's headers (SDK 15.5 and 26.5) name no such setting; the only name with "BoldText" is a rotor type for assistive programs | the other panes of System Settings (not listed) | 53055070374 settings, `display-pane.txt`, `display-pane.png`, `sdk-names.txt` | measured: none found | the flag's documentation |
+| MAC-56.1 | RM7 | macOS 27: the accent | reported `controlAccentColor`; multicolour; highlight colour | the same values as on 15 and 26 for every `AppleAccentColor`; multicolour pixel for pixel as blue; the highlight colour changes the text field alone, as in MAC-50.7 | as MAC-50.1 | 53059862067 accents, `accents.tsv`; `out/runE_same.txt` | measured | accent |
+| MAC-56.2 | RM7 | macOS 27: the parts under each accent | against 26 | the fills of the enabled parts at rest within 1 level per channel of 26's (the switch 2), the default button, the progress bar and the toolbar buttons the same. Different: the menu's highlighted row is the reported accent, opaque (26: a layer at alpha bf); the disabled check box and radio button (on) hold no accent (#00000013 aqua, #ffffff13 dark; 26: the accent at alpha 70); the disabled switch's alpha is b4 (26: 71); the pressed toolbar button is less changed (blue #0066eb aqua, #148eff dark; 26: #0061e6, #239dff) | - | 53059862067 accents; `out/runE_accents-{26,27}.txt`; the tables below | measured | the accent's fills, 27 |
+| MAC-56.3 | RM8 | macOS 27: differentiate without colour | the marks | the switches only, at 26's places and sizes (MAC-53.2, MAC-53.3); the disabled switch's bar too | as MAC-53.1 | 53059862067 settings; `out/runE_settings-27.txt`, `out/runE_marks-27.txt` | measured | switch marks |
+| MAC-56.4 | RM8, L194 | macOS 27: toolbar button shapes | whether it is there | no: the Display pane has no "Show toolbar button shapes"; it has "Show borders" (identifier `AX_SHOW_BORDERS`), which 15 and 26 have not | what "Show borders" writes and draws (not pressed; whether it replaces the other is not verified) | 53059862067 settings, `display-pane.txt` | open | the setting's flag, 27 |
+| MAC-56.5 | RM8 | macOS 27: bold text | whether it has it | no such switch in the Display pane, no name in AppKit's headers (SDK 27.0) | the other panes | 53059862067 settings, `display-pane.txt`, `sdk-names.txt` | measured: none found | the flag's documentation |
+| MAC-56.6 | RM1's rest | macOS 27: tooltip, Reduce Transparency on | panel | aqua: opaque #f6f6f6, text #4a4a4a, round corners (radius fit 4.75, rms 0.06; 26: square), 2 pt higher than on 15 and 26: 28 x 20, two lines 74 x 34, the long tip 253 x 104, one-letter words 263 x 90; shadow strongest #00000049 | dark: in both runs no tool tip window showed within 8000 ms over any of the buttons, while aqua's did; the cause is not known. With Reduce Transparency off the dark tips showed (run 53051111562 events) | 53059862067 and 53068466399 events-rt-on; `out/runE_tooltip-27.txt` | aqua measured twice alike; dark open | `tooltip` (reduced transparency), 27 |
+
+#### The painted colours per accent (MAC-50.3)
+
+One line per part, one column per accent; `a..b` are the top and the bottom of the part (the second and the last pixel but
+one of a column the label, mark or knob does not reach); eight digits hold an alpha below ff. `focus_ring` lists the
+translucent pixels of one row across the field's left edge, outside first. `selected_text` is the ground as drawn over the
+field. `menu_row_highlighted` is the row's layer over the desktop. The full columns are in [macos-run-e-accents.toml](macos-run-e-accents.toml).
+
+##### macos-15 aqua
+
+| part | multicolour | graphite | red | orange | yellow | green | blue | purple | pink | highlight-red |
+|---|---|---|---|---|---|---|---|---|---|---|
+| controlAccentColor | 007aff | 989898 | e0383e | f7821b | ffc726 | 62ba46 | 007aff | 953d96 | f74f9e | 007aff |
+| default_button | 2790ff..037bfe | 8d8d8d..7d7d7d | e13b41..db1b20 | f7821d..f56e00 | f2bd20..f0b300 | 59b93b..3dad1a | 2790ff..037bfe | ad37b0..a016a3 | ed66a4..ea4d95 | 2790ff..037bfe |
+| push_button | ffffff | ffffff | ffffff | ffffff | ffffff | ffffff | ffffff | ffffff | ffffff | ffffff |
+| checkbox_on | 248eff..087eff | 8c8c8c..7f7f7f | e0383e..dd1e25 | f77f1a..f66f00 | f2bb1d..f1b300 | 57b738..41ae1f | 248eff..087eff | ac33af..a219a5 | ed63a3..ec4f98 | 248eff..087eff |
+| checkbox_mixed | 248eff..077eff | 8c8c8c..7f7f7f | e1383e..dc1e24 | f7801b..f57000 | f2bc1d..f0b400 | 57b738..40af1e | 248eff..077eff | ac33af..a119a5 | ed63a3..ea4f97 | 248eff..077eff |
+| radio_on | 258ffe..077eff | 8c8c8c..7f7f7f | e1383e..dc1e25 | f7801a..f57000 | f3bc1c..f0b400 | 58b838..40af1e | 258ffe..077eff | ad34af..a119a5 | ee64a3..ea5097 | 258ffe..077eff |
+| switch_on | 0279fa..248cfb | 7b7b7b..8a8a8a | d8191f..de363e | f06b00..f37d1b | ebaf00..eeb81d | 3caa19..57b438 | 0279fa..248cfb | 9d14a0..aa32ad | e54b92..ea61a1 | 0279fa..248cfb |
+| slider_fill | 0a82ff | 969696 | dd2128 | f67100 | f0b402 | 43af21 | 0a82ff | a21ca6 | eb5199 | 0a82ff |
+| progress_fill | 0a82ff | 969696 | dd2128..dd2027 | f57100 | f0b402 | 43af21 | 0a82ff | a21ca6 | eb5199..eb5198 | 0a82ff |
+| segment_selected | ffffff | ffffff | ffffff | ffffff | ffffff | ffffff | ffffff | ffffff | ffffff | ffffff |
+| popup_arrow_cell | 258eff..067dff | 8c8c8c..7e7e7e | e03940..dc1d24 | f6801c..f66f00 | f2bc1e..f0b300 | 57b83a..40ae1d | 258eff..067dff | ac34b0..a118a5 | ed64a4..eb4f97 | 258eff..067dff |
+| checkbox_disabled_on | e9e9e980..efefef80 | e9e9e980..efefef80 | e9e9e980..efefef80 | e9e9e980..efefef80 | e9e9e980..efefef80 | e9e9e980..efefef80 | e9e9e980..efefef80 | e9e9e980..efefef80 | e9e9e980..efefef80 | e9e9e980..efefef80 |
+| radio_disabled_on | e7e7e780..f1f1f180 | e7e7e780..f1f1f180 | e7e7e780..f1f1f180 | e7e7e780..f1f1f180 | e7e7e780..f1f1f180 | e7e7e780..f1f1f180 | e7e7e780..f1f1f180 | e7e7e780..f1f1f180 | e7e7e780..f1f1f180 | e7e7e780..f1f1f180 |
+| switch_disabled_on | 0278fa81..248cfb81 | 7b7b7b81..88888881 | d61a1f82..dd373d81 | f16a0081..f37f1a81 | ebae0081..efb81e81 | 3ba91a82..57b43781 | 0278fa81..248cfb81 | 9c14a081..aa31ac81 | e64b9282..e963a081 | 0278fa81..248cfb81 |
+| slider_disabled_fill | 0000000a | 0000000a | 0000000a | 0000000a | 0000000a | 0000000a | 0000000a | 0000000a | 0000000a | 0000000a |
+| toolbar_toggle_on | dfdfdf | dfdfdf | dfdfdf | dfdfdf | dfdfdf | dfdfdf | dfdfdf | dfdfdf | dfdfdf | dfdfdf |
+| toolbar_image_on | dfdfdf | dfdfdf | dfdfdf | dfdfdf | dfdfdf | dfdfdf | dfdfdf | dfdfdf | dfdfdf | dfdfdf |
+| default_button_pressed | 137cea..0067ea | 797979..696969 | cd272d..ca161a | e36e09..e16500 | dea90c..dda500 | 45a527..359f15 | 137cea..0067ea | 9a239c..931195 | d95290..d74487 | 137cea..0067ea |
+| checkbox_on_pressed | 107aeb..016aeb | 787878..6b6b6b | cd242a..cb151b | e36b06..e36400 | dea709..dea400 | 43a324..379e16 | 107aeb..016aeb | 981f9b..941196 | d94f8f..d84488 | 107aeb..016aeb |
+| checkbox_mixed_pressed | 107beb..006aeb | 787878..6b6b6b | cd242a..ca161b | e36c07..e16400 | dea709..dca500 | 43a324..359f16 | 107beb..006aeb | 981f9b..931195 | d94f8f..d74487 | 107beb..006aeb |
+| radio_on_pressed | 117bea..006aeb | 787878..6b6b6b | cd242a..ca161b | e36c06..e16500 | dfa808..dda500 | 44a424..359f16 | 117bea..006aeb | 99209b..931196 | da508f..d74488 | 117bea..006aeb |
+| toolbar_toggle_on_pressed | b9b9b9 | b9b9b9 | b9b9b9 | b9b9b9 | b9b9b9 | b9b9b9 | b9b9b9 | b9b9b9 | b9b9b9 | b9b9b9 |
+| toolbar_image_on_pressed | b9b9b9 | b9b9b9 | b9b9b9 | b9b9b9 | b9b9b9 | b9b9b9 | b9b9b9 | b9b9b9 | b9b9b9 | b9b9b9 |
+| slider_fill_pressed | 0a82ff | 969696 | dd2128 | f67100 | f0b402 | 43af21 | 0a82ff | a21ca6 | eb5199 | 0a82ff |
+| switch_on_pressed | 0065e5..1178e7 | 676767..767676 | c61619..ca222a | de6300..df6907 | d9a200..dca409 | 349c15..43a024 | 0065e5..1178e7 | 901192..971f9a | d34384..d74e8e | 0065e5..1178e7 |
+| segment_selected_pressed | f0f0f0 | f0f0f0 | f0f0f0 | f0f0f0 | f0f0f0 | f0f0f0 | f0f0f0 | f0f0f0 | f0f0f0 | f0f0f0 |
+| focus_ring | 0067f57c/0066f57f/005fe389 | 98989df9 | d421277c/d520267f/c51e2389 | ea6f007c/ed70007f/dc680089 | f3b90e7c/f3bb0e7f/e1ad0d89 | 4cab317c/4cab2e7f/479e2b89 | 0067f57c/0066f57f/005fe389 | 8427867c/8326857f/79237b89 | ec3a8e7c/ed388d7f/dc348289 | 0067f57c/0066f57f/005fe389 |
+| selected_text | b3d7ff | e0e0e0 | f6c4c5 | fddabb | ffeebe | d0eac8 | b3d7ff | dfc5e0 | fdcbe2 | f6c4c5 |
+| menu_row_highlighted | 0b82ffbf..0b83ffbd | a1a1a1d8..a0a0a0d2 | dc2028bf..e02229bc | f67100bf..f97300bd | f0b403bf..f2b603bd | 43af21bf..44b222bc | 0b82ffbf..0b83ffbd | a31ca6bf..a51ca8bd | eb5198bf..ed529abd | 0b82ffbf..0b83ffbd |
+
+##### macos-15 darkAqua
+
+| part | multicolour | graphite | red | orange | yellow | green | blue | purple | pink | highlight-red |
+|---|---|---|---|---|---|---|---|---|---|---|
+| controlAccentColor | 007aff | 8c8c8c | ff5257 | f7821b | ffc600 | 62ba46 | 007aff | a550a7 | f74f9e | 007aff |
+| default_button | 177ae4..156ecd | ffffff80 | ee4044..d63a3d | f47300..db6800 | eab004..d29f03 | 4bb22c..44a028 | 177ae4..156ecd | cc2ecb..b72ab6 | e64b91..ce4482 | 177ae4..156ecd |
+| push_button | ffffff40 | ffffff40 | ffffff40 | ffffff40 | ffffff40 | ffffff40 | ffffff40 | ffffff40 | ffffff40 | ffffff40 |
+| checkbox_on | 1768e4..1660d1 | ffffff80 | ec3f43..d93a3e | f27100..df6800 | e8ae04..d5a004 | 4baf2c..45a129 | 1768e4..1660d1 | ca2dc9..ba29b9 | e44a90..d24484 | 1768e4..1660d1 |
+| checkbox_mixed | 1768e4..1460d0 | ffffff80 | ec3f44..d83a3e | f27200..dd6900 | e8ae04..d4a003 | 4baf2d..44a128 | 1768e4..1460d0 | ca2dc9..b92ab8 | e44a90..d04484 | 1768e4..1460d0 |
+| radio_on | 1868e3..1560d1 | ffffff80 | ed3f43..d83a3e | f37200..de6900 | e8ae03..d4a004 | 4cb02c..44a129 | 1868e3..1560d1 | cb2dc8..b92ab9 | e44a8f..d04484 | 1868e3..1560d1 |
+| switch_on | 1b63ce..1e6ce5 | ffffff83 | d63f42..ed4449 | dc6b07..f37507 | d2a10b..e9af0b | 49a22e..51b133 | 1b63ce..1e6ce5 | b92fb7..cc32cb | cf4885..e54e94 | 1b63ce..1e6ce5 |
+| slider_fill | 177be5 | ffffff8d | ee4044 | f47300 | eab004 | 4cb12d | 177be5 | cc2ecb | e64b91 | 177be5 |
+| progress_fill | 177be5 | ffffff8d | ee4044 | f47300 | e9b004 | 4bb22d..4bb12d | 177be5 | cc2ecb..cc2dcb | e64b91..e54b91 | 177be5 |
+| segment_selected | e3e3e35a | e3e3e35a | e3e3e35a | e3e3e35a | e3e3e35a | e3e3e35a | e3e3e35a | e3e3e35a | e3e3e35a | e3e3e35a |
+| popup_arrow_cell | 1779e3..156fd0 | ffffffa0 | ec3f44..d93a3e | f27100..de6900 | e7ae05..d4a004 | 4baf2d..45a129 | 1779e3..156fd0 | ca2dca..b92ab9 | e44a91..d14484 | 1779e3..156fd0 |
+| checkbox_disabled_on | ffffff1e..ffffff23 | ffffff1e..ffffff23 | ffffff1e..ffffff23 | ffffff1e..ffffff23 | ffffff1e..ffffff23 | ffffff1e..ffffff23 | ffffff1e..ffffff23 | ffffff1e..ffffff23 | ffffff1e..ffffff23 | ffffff1e..ffffff23 |
+| radio_disabled_on | ffffff1e..ffffff22 | ffffff1e..ffffff22 | ffffff1e..ffffff22 | ffffff1e..ffffff22 | ffffff1e..ffffff22 | ffffff1e..ffffff22 | ffffff1e..ffffff22 | ffffff1e..ffffff22 | ffffff1e..ffffff22 | ffffff1e..ffffff22 |
+| switch_disabled_on | 1d64ce82..1f6ce682 | ffffff43 | d5414482..ed454982 | dc6c0882..f3760882 | d2a10c82..e9b10e82 | 49a32f82..50b33582 | 1d64ce82..1f6ce682 | ba31b882..cc35ca82 | ce498582..e64e9582 | 1d64ce82..1f6ce682 |
+| slider_disabled_fill | ffffff0d | ffffff0d | ffffff0d | ffffff0d | ffffff0d | ffffff0d | ffffff0d | ffffff0d | ffffff0d | ffffff0d |
+| toolbar_toggle_on | 414141 | 414141 | 414141 | 414141 | 414141 | 414141 | 414141 | 414141 | 414141 | 414141 |
+| toolbar_image_on | 414141 | 414141 | 414141 | 414141 | 414141 | 414141 | 414141 | 414141 | 414141 | 414141 |
+| default_button_pressed | 247bf3..2073e6 | ffffff9e | fd4e55..ef484e | ff7c00..f57500 | f8ba11..eab00d | 5cc03a..54b535 | 247bf3..2073e6 | d73bd9..cb36cd | f559a2..e75398 | 247bf3..2073e6 |
+| checkbox_on_pressed | 247af3..2173e8 | ffffff9e | fc4d55..f24850 | ff7b00..f77500 | f7b811..ecb00e | 5bbe3a..56b536 | 247af3..2173e8 | d73ad9..ce36cf | f458a2..e9529a | 247af3..2173e8 |
+| checkbox_mixed_pressed | 247af3..1f73e7 | ffffff9e | fc4d55..f0484f | ff7b00..f67500 | f7b811..ebb00e | 5cbe3a..55b635 | 247af3..1f73e7 | d73ad9..cc36ce | f458a2..e85399 | 247af3..1f73e7 |
+| radio_on_pressed | 257af2..2073e8 | ffffff9e | fd4e54..f0494f | ff7b00..f67500 | f7b910..ebb00e | 5cbf39..55b635 | 257af2..2073e8 | d73ad8..cc36cf | f458a1..e85399 | 257af2..2073e8 |
+| toolbar_toggle_on_pressed | 676767 | 676767 | 676767 | 676767 | 676767 | 676767 | 676767 | 676767 | 676767 | 676767 |
+| toolbar_image_on_pressed | 676767 | 676767 | 676767 | 676767 | 676767 | 676767 | 676767 | 676767 | 676767 | 676767 |
+| slider_fill_pressed | 177be5 | ffffff8d | ee4044 | f47300 | eab004 | 4cb12d | 177be5 | cc2ecb | e64b91 | 177be5 |
+| switch_on_pressed | 2676e6..2b7ef3 | ffffffa1 | ef4d53..fd525b | f47807..ff7e07 | ebb115..f7ba19 | 5ab63b..60c03f | 2676e6..2b7ef3 | cc3ccd..d83fda | e7579b..f45da5 | 2676e6..2b7ef3 |
+| segment_selected_pressed | fafafa66..ffffff64 | fafafa66..ffffff64 | fafafa66..ffffff64 | fafafa66..ffffff64 | fafafa66..ffffff64 | fafafa66..ffffff64 | fafafa66..ffffff64 | fafafa66..ffffff64 | fafafa66..ffffff64 | fafafa66..ffffff64 |
+| focus_ring | 1da9ff7c/1aabff7f/1aabff7f/30b1fc8f/ffffff0d/ffffff0d | c3c3c37c/c5c5c57f/c5c5c57f/c8c8c88f/ffffff0d/ffffff0d | ff7b7f7c/ff7a7e7f/ff7a7e7f/fd878a8e/ffffff0d/ffffff0d | ffb33a7c/ffb33a7f/ffb33a7f/fdb94d8e/ffffff0d/ffffff0d | fffb1d7c/fffb1a7f/fffb1a7f/fdf9308e/ffffff0d/ffffff0d | 8ef76b7c/8df76a7f/8df76a7f/96f5788e/ffffff0d/ffffff0d | 1da9ff7c/1aabff7f/1aabff7f/30b1fc8f/ffffff0d/ffffff0d | dc79de7c/dd78df7f/dd78df7f/de84df8f/ffffff0d/ffffff0d | ff77d67c/ff76d57f/ff76d57f/fd83d78e/ffffff0d/ffffff0d | 1da9ff7c/1aabff7f/1aabff7f/30b1fc8f/ffffff0d/ffffff0d |
+| selected_text | 3f638b | 696969 | 8b5759 | 896647 | 8b7a3f | 5c7654 | 3f638b | 705771 | 89576e | 8b5759 |
+| menu_row_highlighted | 177be4bf..177ae3bc | 737373d2..737373cf | ef4044bf..ec4044bc | f47300bf..f27200bd | eab004bf..e8af04bc | 4cb22dbf..4ab02dbd | 177be4bf..177ae3bc | cc2dcbbf..ca2dcabc | e64b92bf..e44b90bc | 177be4bf..177ae3bc |
+
+##### macos-26 aqua
+
+| part | multicolour | graphite | red | orange | yellow | green | blue | purple | pink | highlight-red |
+|---|---|---|---|---|---|---|---|---|---|---|
+| controlAccentColor | 007aff | 989898 | e0383e | f7821b | ffc726 | 62ba46 | 007aff | 953d96 | f74f9e | 007aff |
+| default_button | 007aff | 989898 | e0383e | f7821b | ffc726 | 62ba46 | 007aff | 953d96 | f74f9e | 007aff |
+| push_button | 00000013 | 00000013 | 00000013 | 00000013 | 00000013 | 00000013 | 00000013 | 00000013 | 00000013 | 00000013 |
+| checkbox_on | 0077f9 | 949494 | db373c | f17f1a | f9c225 | 60b644 | 0077f9 | 913c92 | f14d9a | 0077f9 |
+| checkbox_mixed | 0077f9 | 949494 | db373c | f17f1a | f9c225 | 60b644 | 0077f9 | 913c92 | f14d9a | 0077f9 |
+| radio_on | 0077f9 | 949494 | db373c | f17f1a | f9c225 | 60b644 | 0077f9 | 913c92 | f14d9a | 0077f9 |
+| switch_on | 0077f8..0076f7 | 939393 | da373c..d9373c | f07f1a..ef7e1a | f8c125..f7c025 | 60b544..5fb543 | 0077f8..0076f7 | 903c91 | f04d99..ef4c99 | 0077f8..0076f7 |
+| slider_fill | 0077f9 | 949494 | da363c | f17e19 | f9c125 | 5fb544 | 0077f9 | 923c92 | f14d9a | 0077f9 |
+| progress_fill | 007aff | 989898 | e0383e | f7821b | ffc726 | 62ba46 | 007aff | 953d96 | f74f9e | 007aff |
+| segment_selected | 0077f9 | 949494 | db373c | f17f1a | f9c225 | 60b644 | 0077f9 | 913c92 | f14d9a | 0077f9 |
+| popup_arrow_cell | 000000db | 000000db | 000000db | 000000db | 000000db | 000000db | 000000db | 000000db | 000000db | 000000db |
+| checkbox_disabled_on | 0076f470 | 90909071 | d6363d71 | ec7d1b70 | f2be2671 | 5db34671 | 0076f470 | 8d3b8f70 | ec4d9870 | 0076f470 |
+| radio_disabled_on | 0076f470 | 90909071 | d6363d71 | ec7d1b70 | f2be2671 | 5db34671 | 0076f470 | 8d3b8f70 | ec4d9870 | 0076f470 |
+| switch_disabled_on | 0075f171..0075ef71 | 8f8f8f72 | d5363c72..d2363c72 | ea7c1b71..e87c1b71 | f0bc2672..eeba2672 | 5cb14672 | 0075f171..0075ef71 | 8c3b8e71 | ea4d9771..e84d9771 | 0075f171..0075ef71 |
+| slider_disabled_fill | 0000001e | 0000001e | 0000001e | 0000001e | 0000001e | 0000001e | 0000001e | 0000001e | 0000001e | 0000001e |
+| toolbar_toggle_on | 007aff | 989898 | e0383e | f7821b | ffc726 | 62ba46 | 007aff | 953d96 | f74f9e | 007aff |
+| toolbar_image_on | 007aff | 989898 | e0383e | f7821b | ffc726 | 62ba46 | 007aff | 953d96 | f74f9e | 007aff |
+| default_button_pressed | 006ee6 | 898989 | ca3238 | df7518 | e6b322 | 58a83f | 006ee6 | 863787 | df478e | 006ee6 |
+| checkbox_on_pressed | 006be1 | 858585 | c53236 | d97317 | e1af21 | 57a43d | 006be1 | 833684 | d9458b | 006be1 |
+| checkbox_mixed_pressed | 006be1 | 858585 | c53236 | d97317 | e1af21 | 57a43d | 006be1 | 833684 | d9458b | 006be1 |
+| radio_on_pressed | 006be1 | 858585 | c53236 | d97317 | e1af21 | 57a43d | 006be1 | 833684 | d9458b | 006be1 |
+| toolbar_toggle_on_pressed | 0061e6 | 7f7f7f | c71f25 | de6902 | e6ae0d | 49a12d | 0061e6 | 7c247d | de3685 | 0061e6 |
+| toolbar_image_on_pressed | 0061e6 | 7f7f7f | c71f25 | de6902 | e6ae0d | 49a12d | 0061e6 | 7c247d | de3685 | 0061e6 |
+| slider_fill_pressed | 006be1 | 858585 | c53136 | d97217 | e1ae21 | 56a33d | 006be1 | 843684 | d9458b | 006be1 |
+| switch_on_pressed | 006be0..006adf | 848484 | c43236..c33236 | d87317..d77217 | e0ae21..dfad21 | 57a33d..56a33d | 006be0..006adf | 823683 | d8458a..d7448a | 006be0..006adf |
+| segment_selected_pressed | 006be1 | 858585 | c53236 | d97317 | e1af21 | 57a43d | 006be1 | 833684 | d9458b | 006be1 |
+| focus_ring | 0067f57c/0066f57f/0062ea85 | 98989df9 | d421277c/d520267f/cb1f2485 | ea6f007c/ed70007f/e26b0085 | f3b90e7c/f3bb0e7f/e8b20d85 | 4cab317c/4cab2e7f/49a32c85 | 0067f57c/0066f57f/0062ea85 | 8427867c/8326857f/7d247f85 | ec3a8e7c/ed388d7f/e2368685 | 0067f57c/0066f57f/0062ea85 |
+| selected_text | b3d7ff | e0e0e0 | f6c4c5 | fddabb | ffeebe | d0eac8 | b3d7ff | dfc5e0 | fdcbe2 | f6c4c5 |
+| menu_row_highlighted | 0b82ffbf | a2a2a2d7 | dc2028bf | f67100bf | f0b403bf | 43af21bf | 0b82ffbf | a31ca6bf | eb5198bf | 0b82ffbf |
+
+##### macos-26 darkAqua
+
+| part | multicolour | graphite | red | orange | yellow | green | blue | purple | pink | highlight-red |
+|---|---|---|---|---|---|---|---|---|---|---|
+| controlAccentColor | 007aff | 8c8c8c | ff5257 | f7821b | ffc600 | 62ba46 | 007aff | a550a7 | f74f9e | 007aff |
+| default_button | 007aff | 8c8c8c | ff5257 | f7821b | ffc600 | 62ba46 | 007aff | a550a7 | f74f9e | 007aff |
+| push_button | ffffff13 | ffffff13 | ffffff13 | ffffff13 | ffffff13 | ffffff13 | ffffff13 | ffffff13 | ffffff13 | ffffff13 |
+| checkbox_on | 077dff | 8e8e8e | ff575b | f88520 | ffc706 | 65bc4a | 077dff | a755a9 | f854a0 | 077dff |
+| checkbox_mixed | 077dff | 8e8e8e | ff575b | f88520 | ffc706 | 65bc4a | 077dff | a755a9 | f854a0 | 077dff |
+| radio_on | 077dff | 8e8e8e | ff575b | f88520 | ffc706 | 65bc4a | 077dff | a755a9 | f854a0 | 077dff |
+| switch_on | 077dfe..077cfd | 8d8d8d | fe575b..fd565a | f78420..f68420 | fec606..fdc506 | 65bb4a..64bb49 | 077dfe..077cfd | a655a8..a654a8 | f7549f..f6539f | 077dfe..077cfd |
+| slider_fill | 067dff | 8e8e8e | ff565a | f8851f | ffc706 | 65bb4a | 067dff | a654a8 | f854a0 | 067dff |
+| progress_fill | 007aff | 8c8c8c | ff5257 | f7821b | ffc600 | 62ba46 | 007aff | a550a7 | f74f9e | 007aff |
+| segment_selected | 077dff | 8e8e8e | ff575b | f88520 | ffc706 | 65bc4a | 077dff | a755a9 | f854a0 | 077dff |
+| popup_arrow_cell | ffffffdb | ffffffdb | ffffffdb | ffffffdb | ffffffdb | ffffffdb | ffffffdb | ffffffdb | ffffffdb | ffffffdb |
+| checkbox_disabled_on | 0982ff70 | 90909071 | ff5b5d70 | f8872471 | ffcb0970 | 68be4f71 | 0982ff70 | a859aa70 | f858a071 | 0982ff70 |
+| radio_disabled_on | 0982ff70 | 90909071 | ff5b5d70 | f8872471 | ffcb0970 | 68be4f71 | 0982ff70 | a859aa70 | f858a071 | 0982ff70 |
+| switch_disabled_on | 0981fd71..0980fa71 | 8f8f8f72..8e8e8e73 | fd5a5d71..fa5a5d71 | f6862472..f3862472 | fdc90971..fac70971 | 67bc4e72..67ba4e72 | 0981fd71..0980fa71 | a758a971..a458a771 | f6579f72..f4579d72 | 0981fd71..0980fa71 |
+| slider_disabled_fill | ffffff1e | ffffff1e | ffffff1e | ffffff1e | ffffff1e | ffffff1e | ffffff1e | ffffff1e | ffffff1e | ffffff1e |
+| toolbar_toggle_on | 007aff | 8c8c8c | ff5257 | f7821b | ffc600 | 62ba46 | 007aff | a550a7 | f74f9e | 007aff |
+| toolbar_image_on | 007aff | 8c8c8c | ff5257 | f7821b | ffc600 | 62ba46 | 007aff | a550a7 | f74f9e | 007aff |
+| default_button_pressed | 1987ff | 979797 | ff6367 | f88e31 | ffcc19 | 71c158 | 1987ff | ae61b0 | f860a7 | 1987ff |
+| checkbox_on_pressed | 1f8aff | 999999 | ff676b | f99136 | ffcc1e | 74c35c | 1f8aff | b066b1 | f965a9 | 1f8aff |
+| checkbox_mixed_pressed | 1f8aff | 999999 | ff676b | f99136 | ffcc1e | 74c35c | 1f8aff | b066b1 | f965a9 | 1f8aff |
+| radio_on_pressed | 1f8aff | 999999 | ff676b | f99136 | ffcc1e | 74c35c | 1f8aff | b066b1 | f965a9 | 1f8aff |
+| toolbar_toggle_on_pressed | 239dff | afafaf | ff757a | ffa53e | ffe923 | 85dd69 | 239dff | c873ca | ff72c1 | 239dff |
+| toolbar_image_on_pressed | 239dff | afafaf | ff757a | ffa53e | ffe923 | 85dd69 | 239dff | c873ca | ff72c1 | 239dff |
+| slider_fill_pressed | 1e8aff | 999999 | ff676a | f99135 | ffcc1e | 74c25c | 1e8aff | af65b0 | f965a9 | 1e8aff |
+| switch_on_pressed | 1f89fe..1f89fd | 989898 | fe676b..fd666a | f89036..f79036 | fecb1e..fdca1e | 74c25c..73c15b | 1f89fe..1f89fd | af66b0..af65b0 | f865a8..f764a8 | 1f89fe..1f89fd |
+| segment_selected_pressed | 1f8aff | 999999 | ff676b | f99136 | ffcc1e | 74c35c | 1f8aff | b066b1 | f965a9 | 1f8aff |
+| focus_ring | 1da9ff7c/1aabff7f/25affe85 | c3c3c37c/c5c5c57f/c7c7c785 | ff7b7f7c/ff7a7e7f/fe818585 | ffb33a7c/ffb33a7f/feb74385 | fffb1d7c/fffb1a7f/fefb2584 | 8ef76b7c/8df76a7f/92f67185 | 1da9ff7c/1aabff7f/25affe85 | dc79de7c/dd78df7f/de7fe085 | ff77d67c/ff76d57f/fe7bd884 | 1da9ff7c/1aabff7f/25affe85 |
+| selected_text | 3f638b | 696969 | 8b5759 | 896647 | 8b7a3f | 5c7654 | 3f638b | 705771 | 89576e | 8b5759 |
+| menu_row_highlighted | 1769e6bf | 757575d2 | ef4044bf | f47300bf | eab004bf | 4cb22dbf | 1769e6bf | cc2dcbbf | e64b92bf | 1769e6bf |
+
+##### macos-27 aqua
+
+| part | multicolour | graphite | red | orange | yellow | green | blue | purple | pink | highlight-red |
+|---|---|---|---|---|---|---|---|---|---|---|
+| controlAccentColor | 007aff | 989898 | e0383e | f7821b | ffc726 | 62ba46 | 007aff | 953d96 | f74f9e | 007aff |
+| default_button | 007aff | 989898 | e0383e | f7821b | ffc726 | 62ba46 | 007aff | 953d96 | f74f9e | 007aff |
+| push_button | 00000013 | 00000013 | 00000013 | 00000013 | 00000013 | 00000013 | 00000013 | 00000013 | 00000013 | 00000013 |
+| checkbox_on | 0077f9 | 949494 | da373d | f17f1a | f9c225 | 60b544 | 0077f9 | 913c92 | f14d9a | 0077f9 |
+| checkbox_mixed | 0077f9 | 949494 | da373d | f17f1a | f9c225 | 60b544 | 0077f9 | 913c92 | f14d9a | 0077f9 |
+| radio_on | 0077f9 | 949494 | da373d | f17f1a | f9c225 | 60b544 | 0077f9 | 913c92 | f14d9a | 0077f9 |
+| switch_on | 0077f8..0076f7 | 939393 | d9373d..d8373d | f07f1a..ef7e1a | f8c125..f7c025 | 60b444..5fb443 | 0077f8..0076f7 | 903c91 | f04d99..ef4c99 | 0077f8..0076f7 |
+| slider_fill | 0077f9 | 949494 | da373d | f17f1a | f9c225 | 60b544 | 0077f9 | 913c92 | f14d9a | 0077f9 |
+| progress_fill | 007aff | 989898 | e0383e | f7821b | ffc726 | 62ba46 | 007aff | 953d96 | f74f9e | 007aff |
+| segment_selected | 0077f9 | 949494 | da373d | f17f1a | f9c225 | 60b544 | 0077f9 | 913c92 | f14d9a | 0077f9 |
+| popup_arrow_cell | 000000db | 000000db | 000000db | 000000db | 000000db | 000000db | 000000db | 000000db | 000000db | 000000db |
+| checkbox_disabled_on | 00000013 | 00000013 | 00000013 | 00000013 | 00000013 | 00000013 | 00000013 | 00000013 | 00000013 | 00000013 |
+| radio_disabled_on | 00000013 | 00000013 | 00000013 | 00000013 | 00000013 | 00000013 | 00000013 | 00000013 | 00000013 | 00000013 |
+| switch_disabled_on | 0074f3b4..0073f3b4 | 919191b4..909090b3 | d3363ab4 | eb7d19b4..eb7b19b4 | f3bd25b4..f2bc25b4 | 5daf42b5 | 0074f3b4..0073f3b4 | 8d3a8fb4..8d3a8eb4 | eb4b96b4..ec4b95b4 | 0074f3b4..0073f3b4 |
+| slider_disabled_fill | 00000024 | 00000024 | 00000024 | 00000024 | 00000024 | 00000024 | 00000024 | 00000024 | 00000024 | 00000024 |
+| toolbar_toggle_on | 007aff | 989898 | e0383e | f7821b | ffc726 | 62ba46 | 007aff | 953d96 | f74f9e | 007aff |
+| toolbar_image_on | 007aff | 989898 | e0383e | f7821b | ffc726 | 62ba46 | 007aff | 953d96 | f74f9e | 007aff |
+| default_button_pressed | 006ee6 | 898989 | ca3238 | df7518 | e6b322 | 58a83f | 006ee6 | 863787 | df478e | 006ee6 |
+| checkbox_on_pressed | 006be1 | 858585 | c53237 | d97317 | e1af21 | 57a33d | 006be1 | 833684 | d9458b | 006be1 |
+| checkbox_mixed_pressed | 006be1 | 858585 | c53237 | d97317 | e1af21 | 57a33d | 006be1 | 833684 | d9458b | 006be1 |
+| radio_on_pressed | 006be1 | 858585 | c53237 | d97317 | e1af21 | 57a33d | 006be1 | 833684 | d9458b | 006be1 |
+| toolbar_toggle_on_pressed | 0066eb | 848484 | cc242a | e36e07 | ebb312 | 4ea632 | 0066eb | 812982 | e33b8a | 0066eb |
+| toolbar_image_on_pressed | 0066eb | 848484 | cc242a | e36e07 | ebb312 | 4ea632 | 0066eb | 812982 | e33b8a | 0066eb |
+| slider_fill_pressed | 006be1 | 858585 | c53237 | d97317 | e1af21 | 57a33d | 006be1 | 833684 | d9458b | 006be1 |
+| switch_on_pressed | 006be0..006adf | 848484 | c43237..c33237 | d87317..d77217 | e0ae21..dfad21 | 57a23d..56a23d | 006be0..006adf | 823683 | d8458a..d7448a | 006be0..006adf |
+| segment_selected_pressed | 006be1 | 858585 | c53237 | d97317 | e1af21 | 57a33d | 006be1 | 833684 | d9458b | 006be1 |
+| focus_ring | 0067f57c/0066f57f/005fe389/76adfaec/ffffffd9/ffffffd9/ffffffd9 | 98989df9/ffffffd9/ffffffd9/ffffffd9 | d421277c/d520267f/c51e2389/e8878aec/ffffffd9/ffffffd9/ffffffd9 | ea6f007c/ed70007f/dc680089/f5b276ec/ffffffd9/ffffffd9/ffffffd9 | f3b90e7c/f3bb0e7f/e1ad0d89/f9da7dec/ffffffd9/ffffffd9/ffffffd9 | 4cab317c/4cab2e7f/479e2b89/9fd28fec/ffffffd9/ffffffd9/ffffffd9 | 0067f57c/0066f57f/005fe389/76adfaec/ffffffd9/ffffffd9/ffffffd9 | 8427867c/8326857f/79237b89/bc8abdec/ffffffd9/ffffffd9/ffffffd9 | ec3a8e7c/ed388d7f/dc348289/f594c1ec/ffffffd9/ffffffd9/ffffffd9 | 0067f57c/0066f57f/005fe389/76adfaec/ffffffd9/ffffffd9/ffffffd9 |
+| selected_text | b3d7ff | e0e0e0 | f6c4c5 | fddabb | ffeebe | d0eac8 | b3d7ff | dfc5e0 | fdcbe2 | f6c4c5 |
+| menu_row_highlighted | 007aff | 989898 | e0383e | f7821b | ffc726 | 62ba46 | 007aff | 953d96 | f74f9e | 007aff |
+
+##### macos-27 darkAqua
+
+| part | multicolour | graphite | red | orange | yellow | green | blue | purple | pink | highlight-red |
+|---|---|---|---|---|---|---|---|---|---|---|
+| controlAccentColor | 007aff | 8c8c8c | ff5257 | f7821b | ffc600 | 62ba46 | 007aff | a550a7 | f74f9e | 007aff |
+| default_button | 007aff | 8c8c8c | ff5257 | f7821b | ffc600 | 62ba46 | 007aff | a550a7 | f74f9e | 007aff |
+| push_button | ffffff13 | ffffff13 | ffffff13 | ffffff13 | ffffff13 | ffffff13 | ffffff13 | ffffff13 | ffffff13 | ffffff13 |
+| checkbox_on | 067dff | 8f8f8f | ff565b | f78520 | ffc706 | 66bc4a | 067dff | a754a9 | f753a0 | 067dff |
+| checkbox_mixed | 067dff | 8f8f8f | ff565b | f78520 | ffc706 | 66bc4a | 067dff | a754a9 | f753a0 | 067dff |
+| radio_on | 067dff | 8f8f8f | ff565b | f78520 | ffc706 | 66bc4a | 067dff | a754a9 | f753a0 | 067dff |
+| switch_on | 067cfd..067cfc | 8e8e8e..8d8d8d | fd555a..fc555a | f58420..f48320 | fdc506..fcc506 | 65bb49..65ba49 | 067cfd..067cfc | a653a8..a553a7 | f5529f..f4529e | 067cfd..067cfc |
+| slider_fill | 067dff | 8f8f8f | ff565b | f78520 | ffc706 | 66bc4a | 067dff | a754a9 | f753a0 | 067dff |
+| progress_fill | 007aff | 8c8c8c | ff5257 | f7821b | ffc600 | 62ba46 | 007aff | a550a7 | f74f9e | 007aff |
+| segment_selected | 067dff | 8f8f8f | ff565b | f78520 | ffc706 | 66bc4a | 067dff | a754a9 | f753a0 | 067dff |
+| popup_arrow_cell | ffffffdb | ffffffdb | ffffffdb | ffffffdb | ffffffdb | ffffffdb | ffffffdb | ffffffdb | ffffffdb | ffffffdb |
+| checkbox_disabled_on | ffffff13 | ffffff13 | ffffff13 | ffffff13 | ffffff13 | ffffff13 | ffffff13 | ffffff13 | ffffff13 | ffffff13 |
+| radio_disabled_on | ffffff13 | ffffff13 | ffffff13 | ffffff13 | ffffff13 | ffffff13 | ffffff13 | ffffff13 | ffffff13 | ffffff13 |
+| switch_disabled_on | 0b7efdb5..0b7dfbb5 | 8f8f8fb4..8e8e8eb5 | fd595cb4..fb585cb5 | f58525b4..f38525b4 | fcc50bb5..fbc40bb5 | 67ba4eb5..67b94cb5 | 0b7efdb5..0b7dfbb5 | a758a8b5..a756a8b5 | f4589fb5..f2569fb5 | 0b7efdb5..0b7dfbb5 |
+| slider_disabled_fill | ffffff24 | ffffff24 | ffffff24 | ffffff24 | ffffff24 | ffffff24 | ffffff24 | ffffff24 | ffffff24 | ffffff24 |
+| toolbar_toggle_on | 007aff | 8c8c8c | ff5257 | f7821b | ffc600 | 62ba46 | 007aff | a550a7 | f74f9e | 007aff |
+| toolbar_image_on | 007aff | 8c8c8c | ff5257 | f7821b | ffc600 | 62ba46 | 007aff | a550a7 | f74f9e | 007aff |
+| default_button_pressed | 1987ff | 979797 | ff6367 | f88e31 | ffcc19 | 71c158 | 1987ff | ae61b0 | f860a7 | 1987ff |
+| checkbox_on_pressed | 1e8aff | 9a9a9a | ff676b | f89136 | ffcc1e | 75c35c | 1e8aff | b065b1 | f864a9 | 1e8aff |
+| checkbox_mixed_pressed | 1e8aff | 9a9a9a | ff676b | f89136 | ffcc1e | 75c35c | 1e8aff | b065b1 | f864a9 | 1e8aff |
+| radio_on_pressed | 1e8aff | 9a9a9a | ff676b | f89136 | ffcc1e | 75c35c | 1e8aff | b065b1 | f864a9 | 1e8aff |
+| toolbar_toggle_on_pressed | 148eff | a0a0a0 | ff666b | ff962f | ffda14 | 76ce5a | 148eff | b964bb | ff63b2 | 148eff |
+| toolbar_image_on_pressed | 148eff | a0a0a0 | ff666b | ff962f | ffda14 | 76ce5a | 148eff | b964bb | ff63b2 | 148eff |
+| slider_fill_pressed | 1e8aff | 9a9a9a | ff676b | f89136 | ffcc1e | 75c35c | 1e8aff | b065b1 | f864a9 | 1e8aff |
+| switch_on_pressed | 1e89fd..1e88fc | 999999..989898 | fd666a..fc666a | f69036..f58f35 | fdca1e..fcca1e | 74c15b | 1e89fd..1e88fc | af64b0..ae64af | f663a8..f563a7 | 1e89fd..1e88fc |
+| segment_selected_pressed | 1e8aff | 9a9a9a | ff676b | f89136 | ffcc1e | 75c35c | 1e8aff | b065b1 | f864a9 | 1e8aff |
+| focus_ring | 1da9ff7c/1aabff7f/24aeff85/196794ec/161616d9/161616d9/161616d9 | c3c3c37c/c5c5c57f/c7c7c785/757575ec/161616d9/161616d9/161616d9 | ff7b7f7c/ff7a7e7f/ff808485/944d4fec/161616d9/161616d9/161616d9 | ffb33a7c/ffb33a7f/ffb64385/946b2aec/161616d9/161616d9/161616d9 | fffb1d7c/fffb1a7f/fffb2485/949219ec/161616d9/161616d9/161616d9 | 8ef76b7c/8df76a7f/92f77185/569044ec/161616d9/161616d9/161616d9 | 1da9ff7c/1aabff7f/24aeff85/196794ec/161616d9/161616d9/161616d9 | dc79de7c/dd78df7f/de7fe085/824c83ec/161616d9/161616d9/161616d9 | ff77d67c/ff76d57f/ff7dd785/944b7dec/161616d9/161616d9/161616d9 | 1da9ff7c/1aabff7f/24aeff85/196794ec/161616d9/161616d9/161616d9 |
+| selected_text | 3f638b | 696969 | 8b5759 | 896647 | 8b7a3f | 5c7654 | 3f638b | 705771 | 89576e | 8b5759 |
+| menu_row_highlighted | 007aff | 8c8c8c | ff5257 | f7821b | ffc600 | 62ba46 | 007aff | a550a7 | f74f9e | 007aff |
+
 ### Counts
 
 goal.md has 383 property rows in 46 parts: KNOWN in 212, OPEN-ENTRY in 117, UNKNOWN in 77 (23 rows carry two
@@ -436,7 +696,7 @@ KNOWN, 11 OPEN-ENTRY and 10 UNKNOWN (G34.3, G46.1 and G05.6 named only by rows t
 (29 rows) name 40, 35 by a settling row: 23 KNOWN, 8 OPEN-ENTRY and 12 UNKNOWN. Together MAC-20 to MAC-49 settle 60:
 31 KNOWN, 19 OPEN-ENTRY and 19 UNKNOWN (a row with two statuses counts under each). With goal.md's own rows column
 (the 107 OPEN-ENTRY and 68 UNKNOWN still open above, reproduced by the tool with no draft rows), still open: 90
-OPEN-ENTRY and 52 UNKNOWN rows.
+OPEN-ENTRY and 52 UNKNOWN rows. MAC-50 to MAC-56 (run E) are not in these counts.
 
 ## macOS F2: the controls-contrast pass (P10a)
 

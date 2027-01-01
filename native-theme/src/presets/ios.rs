@@ -1050,6 +1050,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             tooltip_linger_ms: None,
             double_click_ms: None,
             drag_threshold_px: None,
+            drag_rule: None,
             double_click_distance_px: None,
             scrollbar_auto_hide_ms: None,
             menu_hover_open_ms: None,
@@ -1091,6 +1092,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             blink_on_ms: Some(CARET_BLINK_ON_MS),
             blink_off_ms: Some(CARET_BLINK_OFF_MS),
             blink_timeout_ms: None,
+            fade_ms: None,
             shape: None,
             shown_in_read_only: None,
             direction_mark: None,
@@ -1460,6 +1462,7 @@ fn typography(colors: &ColorRoles, units: FontUnits) -> Typography {
         font_whole_pixels: None,
         text_metrics: None,
         mnemonic_line: None,
+        mnemonic_delay_ms: None,
     }
 }
 

@@ -37,22 +37,20 @@ const LONG: u32 = 10;
 const NOTCH: f32 = 120.0;
 
 /// How many logical pixels of a touchpad's scroll are one notch: 12 of a
-/// notch's 120 parts for each, as Qt was read to count them under Wayland;
-/// not measured (the `[measure 0.8.3]` entry of claims read in Qt's code;
-/// K243 measured a high-resolution wheel's parts adding up, not a
-/// touchpad's pixels).
+/// notch's 120 parts for each, as Qt was read to count them under Wayland.
+/// Qt's spin box counts the parts alone, never the pixels (kde-more.md
+/// K1081); how many parts a touchpad's pixels come with was not measured
+/// (the `(KDE K243)` entry).
 const NOTCH_PIXELS: f32 = 10.0;
 
 /// The room between the widest number and the step column, which makes
 /// Breeze's 60 wide for 0 to 100 at 10 pt (kde-more.md K161); its split, 2
 /// for the caret and 2 a line edit keeps beside its text, was read in Qt's
-/// code, not measured (the `[measure 0.8.3]` entry of claims read in Qt's
-/// code).
+/// code, not measured (the `(KDE K243)` entry).
 const TEXT_ROOM: f32 = 4.0;
 
 /// How many characters of a range's ends the width is made for, as Qt was
-/// read to cut them; not measured (the `[measure 0.8.3]` entry of claims
-/// read in Qt's code).
+/// read to cut them; not measured (the `(KDE K243)` entry).
 const WIDEST: usize = 18;
 
 /// The width of a field of [`Length::Shrink`] where the theme states no
@@ -272,7 +270,7 @@ where
     /// How many digits stand after the separator, as KDE's double spin
     /// box's decimals do: a digit typed past them is refused, the number
     /// not rounded (K1078), and a number the field writes is rounded to
-    /// them (not measured: the `[measure 0.8.3] (KDE K243)` entry, item 1).
+    /// them (not measured: the `(KDE K243)` entry, item 1).
     /// Unset, a number is written as `T`
     /// writes itself; a whole number has none either way.
     #[must_use]

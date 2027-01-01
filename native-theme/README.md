@@ -96,11 +96,12 @@ No feature flags are required to build bundled presets or palettes; enable
   their toolkit's default there.
 - **`Preset`** — one of the 7 compiled platform presets (`Preset::ALL`,
   `Preset::detect()`, `Preset::from_name("kde-breeze")`, `as_str`,
-  `display_name`). `material-3` and `ios-13` have no OS reader and are chosen
-  explicitly: `material-3` works on any platform (its Material Symbols load
-  with the `material-icons` feature), while `ios-13` uses SF Symbols, which
-  load only on macOS: elsewhere, iOS included, its icons are `None` and never
-  replaced by another set.
+  `display_name`). `material-3` and `ios-13` have no OS reader:
+  `Preset::detect()` gives them on Android and iOS, and elsewhere an
+  application chooses them. `material-3` works on any platform (its Material
+  Symbols load with the `material-icons` feature), while `ios-13` uses SF
+  Symbols, which load only on macOS: elsewhere, iOS included, its icons are
+  `None` and never replaced by another set.
 - **`Palette`** — 20 semantic colour slots that recolour any preset while
   preserving its geometry, fonts, and materials. Apply one palette across both
   schemes (`with_palette`), or separate light and dark palettes
@@ -128,7 +129,7 @@ value.
 |---|---|---|---|
 | KDE Plasma | `kde` | `kdeglobals`, the colour scheme files, `kwinrc`'s window border size, `breezerc`'s animations and busy bars and fontconfig's hint style (plus portal accent when `portal` is enabled) | `kde-breeze` |
 | GNOME, Budgie | `portal` | XDG Desktop Portal settings and `gsettings` | `adwaita` |
-| macOS 11+ | `macos` | `NSColor` (light & dark appearances), `NSFont`, scroller style, accessibility options | `macos-monterey` (< 26; verified on 12 to 15), `macos-tahoe` (26+) |
+| macOS 11+ | `macos` | `NSColor` (light & dark appearances), `NSFont`, scroller style, accessibility options | `macos-monterey` (< 26; measured on 14 and 15), `macos-tahoe` (26+) |
 | Windows | `windows` | `UISettings`, system metrics, the family of WinUI's text, caret blink time, two registry values | `windows-11` |
 
 Colour overrides from an OS reader apply only to the `(Scheme, Contrast)` they

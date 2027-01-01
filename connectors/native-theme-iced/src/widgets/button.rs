@@ -23,8 +23,8 @@ use iced_core::{
 use iced_widget::button::{Status, Style};
 use native_theme::fonts::{MnemonicControl, MnemonicControlKind, MnemonicEffect};
 use native_theme::{
-    ButtonQuery, IconStated, IconStyle, PartStated, PartStyle, ResolvedTheme, ShadowLayer,
-    StyleQuery, WidgetState,
+    ButtonFocus, ButtonQuery, IconStated, IconStyle, PartStated, PartStyle, ResolvedTheme,
+    ShadowLayer, StyleQuery, WidgetState,
 };
 
 use self::even::EvenBox;
@@ -314,13 +314,11 @@ pub(crate) struct ButtonLook {
     pub(crate) takes_focus: bool,
     /// Whether Space presses it as `QAbstractButton` does: held down from
     /// the key's press and clicked at its release; else it acts at the
-    /// press, as KDE's expander header toggles (not measured: the
-    /// `[measure 0.8.3] (KDE K243)` entry, item 8).
+    /// press, as KDE's expander header toggles (kde-more.md K928).
     pub(crate) space_at_release: bool,
     /// Whether a press of the pointer acts at once and gives no focus, the
     /// release doing nothing, and Tab alone gives the focus, as KDE's
-    /// expander header (not measured: the `[measure 0.8.3] (KDE K243)`
-    /// entry, item 8).
+    /// expander header (kde-more.md K928).
     pub(crate) acts_at_press: bool,
     /// The line under the title an expander's header shows its focus by,
     /// in place of a ring, where the theme states one.
@@ -557,7 +555,7 @@ pub(crate) fn margin_of(part: &PartStyle, homes: [&'static str; 4]) -> Mapped<Pa
 /// icon's size at rest where stated; the focus ring of the body at
 /// `FOCUSED` and at `FOCUS_VISIBLE` ([`part_ring_look`]); and whether it
 /// takes the focus, which a toolbar's button does not where
-/// `toolbar.button_takes_focus` is `Some(false)`.
+/// `toolbar.button_focus` is `Some(ButtonFocus::Never)`.
 ///
 /// # Errors
 ///
@@ -632,7 +630,8 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
             ring(WidgetState::FOCUSED)?,
             ring(WidgetState::FOCUS_VISIBLE)?,
         ),
-        takes_focus: !(kind == ButtonKind::Toolbar && r.toolbar.button_takes_focus == Some(false)),
+        takes_focus: !(kind == ButtonKind::Toolbar
+            && r.toolbar.button_focus == Some(ButtonFocus::Never)),
         space_at_release: true,
         acts_at_press: false,
         underline: None,
@@ -875,7 +874,7 @@ where
 /// lets it go unclicked. Enter presses it once for each press of the key.
 /// A button without a
 /// message is disabled: no Tab stop, no focus. A toolbar's button is no Tab
-/// stop where `toolbar.button_takes_focus` is `Some(false)`.
+/// stop where `toolbar.button_focus` is `Some(ButtonFocus::Never)`.
 ///
 /// Its icon, before the label `button.icon_text_gap` from it, is drawn in
 /// the state's colour and opacity ([`Icon`]), as large as `button.icon`
@@ -1214,8 +1213,7 @@ where
     /// is `Trailing` (at the row's far end), else before it. A Tab stop
     /// that Space and Enter press at the key's press, and that a press of
     /// the pointer presses at once without giving it the focus, as KDE's
-    /// expander header (not measured: the `[measure 0.8.3] (KDE K243)`
-    /// entry, item 8). While it holds the focus it
+    /// expander header (kde-more.md K928). While it holds the focus it
     /// shows `expander.header(FOCUSED)`'s focus indicator where the theme
     /// states one, else the theme's `focus_ring`: a `Ring` round the
     /// header; an `Underline` under the title's box, its edges on whole
@@ -1767,7 +1765,7 @@ where
         if !shell.is_event_captured() {
             match event {
                 // KDE's expander header toggles at a press of any button
-                // (the `[measure 0.8.3] (KDE K243)` entry, item 8).
+                // (kde-more.md K928).
                 Event::Mouse(mouse::Event::ButtonPressed(_))
                     if qt && self.look.acts_at_press && cursor.is_over(bounds) =>
                 {

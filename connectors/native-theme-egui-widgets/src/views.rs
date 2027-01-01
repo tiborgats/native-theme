@@ -297,17 +297,17 @@ impl Presses {
 }
 
 /// The point at which the Menu key asks a focused item view for its context menu, in points in
-/// the window, as KDE's list, tree and table send it (kde-more.md K1185; KQ-72.1 to KQ-72.3,
+/// the window, as KDE's list, tree and table send it (kde-more.md K1185; K1218 to K1220,
 /// probe Q72): the centre of the current item's rectangle `current` as Qt's `QRect::center`
 /// gives it in the coordinates of the view's viewport, whose top left corner is `origin`
 /// (`qt_centre`), the cell's in a view of several columns, wherever it lies, out of the view
-/// too, the view not scrolled to it (KQ-72.2: the menu opens above or below the window); with
+/// too, the view not scrolled to it (K1219: the menu opens above or below the window); with
 /// no current item, `(width / 2, (height − 1) / 2)` from the top left corner of
 /// the view's rectangle `view`, its frame and a header in it, each rounded down, from right to
-/// left alike (KQ-72.3: 340 × 202 at (170, 100), 341 × 203 at (170, 101), 342 × 204 at
-/// (171, 101)). Shift+F10 asks for none (KQ-72.4). An application opens its menu there
+/// left alike (K1220: 340 × 202 at (170, 100), 341 × 203 at (170, 101), 342 × 204 at
+/// (171, 101)). Shift+F10 asks for none (K1221). An application opens its menu there
 /// ([`ContextMenu::by_key`](crate::menu::ContextMenu::by_key)), which places it from right to
-/// left as `layout.popup_placement` says (KQ-72.6).
+/// left as `layout.popup_placement` says (K1223).
 #[must_use]
 pub fn menu_key_point(
     view: egui::Rect,
@@ -328,8 +328,8 @@ pub fn menu_key_point(
 /// moved back: `o + trunc(((left − o) + (right − o) − 1) / 2)` across and down, the integer
 /// division rounding toward zero, so a rectangle above or left of the viewport's corner has its
 /// centre one further in than the floor would put it (kde-more.md K1185: the cell 100..198 ×
-/// 150..178, inclusive, at (149, 164); KQ-72.1: a list's row 0..314 × 72..95 at (157, 83) in
-/// its viewport; KQ-72.2: a list's row −72..−49 in a viewport at (2, 2) at y −58, a tree's
+/// 150..178, inclusive, at (149, 164); K1218: a list's row 0..314 × 72..95 at (157, 83) in
+/// its viewport; K1219: a list's row −72..−49 in a viewport at (2, 2) at y −58, a tree's
 /// −192..−169 under a viewport at y 32 at −148).
 pub(crate) fn qt_centre(rect: egui::Rect, origin: egui::Pos2) -> egui::Pos2 {
     let centre = |low: f32, high: f32, o: f32| o + (0.5 * ((low - o) + (high - o) - 1.0)).trunc();

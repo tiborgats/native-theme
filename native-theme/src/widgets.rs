@@ -87,27 +87,28 @@ pub use combo_box::{ColorSwatch, ComboBoxInteraction, ComboBoxParts, ComboBoxWid
 pub use dialog::{DialogButtonPlaces, DialogInteraction, DialogWidget};
 pub use expander::{ExpanderParts, ExpanderWidget};
 pub use group_box::{GroupBoxParts, GroupBoxWidget};
-pub use input::{CaretTyping, InputInteraction, InputParts, InputWidget};
+pub use input::{CaretTyping, InputInteraction, InputParts, InputWidget, StepButtons};
 pub use link::{LinkParts, LinkWidget};
 pub use menu::{MenuInteraction, MenuParts, MenuSection, MenuWidget};
 pub use menu_bar::{MenuBarParts, MenuBarWidget};
 pub use message::{MessageParts, MessageWidget};
 pub use popover::PopoverWidget;
 pub use progress_bar::{
-    ProgressBarParts, ProgressBarWidget, ProgressLabelLayout, ProgressShortFill, ProgressStripes,
+    BusyMotion, BusySegment, ProgressBarParts, ProgressBarWidget, ProgressLabelLayout,
+    ProgressShortFill, ProgressStripes,
 };
 pub use rich_text::{RichTextLayout, RichTextWidget};
 pub use segmented_control::{SegmentedControlParts, SegmentedControlWidget};
 pub use separator::SeparatorWidget;
-pub use sidebar::{SidebarInteraction, SidebarParts, SidebarWidget};
+pub use sidebar::{SidebarInteraction, SidebarParts, SidebarWidget, SidebarWidth};
 pub use slider::{SliderInteraction, SliderParts, SliderWidget};
-pub use spinner::{SpinnerKind, SpinnerWidget};
+pub use spinner::{ArcMotion, ArcTurns, SpinnerKind, SpinnerSpokes, SpinnerWidget};
 pub use splitter::{SplitterParts, SplitterWidget};
 pub use status_bar::StatusBarWidget;
 pub use switch::{SlideFill, SwitchParts, SwitchWidget};
 pub use tab::{TabInteraction, TabLayout, TabParts, TabWidget};
 pub use tag::{TagParts, TagWidget};
-pub use toolbar::{ToolbarLayout, ToolbarParts, ToolbarWidget};
+pub use toolbar::{ButtonFocus, ToolbarLayout, ToolbarParts, ToolbarWidget};
 
 /// A part rule set that states nothing: an empty base style, no rule.
 fn unstated_part<M>() -> PartRules<M> {
@@ -161,7 +162,7 @@ pub enum ButtonInteraction {
     /// * **A press of the pointer** gives a push button and a check box the
     ///   focus (K205, K731); a date picker's tool buttons take none (K272,
     ///   K330), as a tool bar's buttons state by
-    ///   [`ToolbarWidget::button_takes_focus`](crate::ToolbarWidget::button_takes_focus).
+    ///   [`ToolbarWidget::button_focus`](crate::ToolbarWidget::button_focus).
     /// * **An expander's header** (KDE's `KCollapsibleGroupBox`, K928) acts
     ///   at the press, not the release: a press of any button on its title
     ///   row, the row's empty part too, opens or closes it and gives no
@@ -437,7 +438,10 @@ impl CheckboxWidget {
         self.label.eval(&query.into())
     }
 
-    /// The style of the box of the whole control for `query`.
+    /// The style of the box of the whole control for `query`. A
+    /// [`Ring`](crate::FocusKind::Ring) in its `focus` lies round this box,
+    /// the box and the label together; one on the
+    /// [`indicator`](Self::indicator) round the box alone.
     #[must_use]
     pub fn container(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.container.eval(&query.into())
@@ -583,7 +587,10 @@ impl RadioWidget {
         self.label.eval(&query.into())
     }
 
-    /// The style of the box of the whole control for `query`.
+    /// The style of the box of the whole control for `query`. A
+    /// [`Ring`](crate::FocusKind::Ring) in its `focus` lies round this box,
+    /// the circle and the label together; one on the
+    /// [`indicator`](Self::indicator) round the circle alone.
     #[must_use]
     pub fn container(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.container.eval(&query.into())
@@ -1095,6 +1102,37 @@ pub enum ListInteraction {
     /// A key of a Russian layout was not set up); a column-selecting or
     /// empty-selecting table in light, unfocused or above scale 1.
     QtItemView,
+    /// GTK 4's `GtkListBox` that selects one row, as libadwaita 1.10 runs it
+    /// (gnome-rows.md GN-29):
+    ///
+    /// * **The keys that select**: Down and Up select the next and the
+    ///   previous row, Home and End the first and the last, Page Down and
+    ///   Page Up a row a page away; Shift+Down acts as Down, Left and Right
+    ///   do nothing.
+    /// * **The focus alone**: Ctrl+Down moves it and leaves the selection;
+    ///   Space then selects the focused row.
+    /// * **A click** selects its row at the release; while the button is
+    ///   held the row selected before stays so.
+    ///
+    /// Not measured: several selected rows, typed letters, a tree's keys.
+    GtkListBox,
+    /// AppKit's `NSTableView` and `NSOutlineView`, on macOS 15 and 26
+    /// (macos-rows.md):
+    ///
+    /// * **The keys** (F2I-3.1, F2I-3.2): Down and Up select the next and
+    ///   the previous row; End scrolls to the end and leaves the selection.
+    /// * **Typed letters** (F2I-3.3) select the first row that begins with
+    ///   them, letters typed one soon after the other together.
+    /// * **Several selected rows** (F2I-3.4): Shift+click selects the range
+    ///   from the row clicked before, Command+click adds its row.
+    /// * **A row shown in part** that is clicked is selected, and scrolled
+    ///   whole 0.45 to 0.65 s later (MAC-48.1).
+    /// * **A tree** (F2I-4.1): Right expands the selected row; Left goes from
+    ///   a child to its parent and collapses an expanded row.
+    ///
+    /// Not measured: Page Down and Home, the time after which typed letters
+    /// begin anew, Command+A in a program with a main menu (F2I-3.5).
+    NsTableView,
 }
 
 /// A list or table view. A row's and a header's least heights are
@@ -1222,6 +1260,10 @@ pub struct ListWidget {
     /// own view, or, where the toolkit has none, binds no platform key,
     /// timer or pairing rule.
     pub interaction: Option<ListInteraction>,
+    /// Whether the view takes the keyboard focus at a press on one of its
+    /// rows. `Some(false)`: the focus stays where it was and the press still
+    /// selects. `None` where no source states it (the toolkit's own).
+    pub takes_focus_at_press: Option<bool>,
     pub(crate) container: PartRules<ListMatcher>,
     pub(crate) row: PartRules<ListMatcher>,
     pub(crate) highlight: PartRules<ListMatcher>,
@@ -1235,6 +1277,7 @@ pub struct ListWidget {
     pub(crate) item_focus: PartRules<ListMatcher>,
     pub(crate) item_check: PartRules<ListMatcher>,
     pub(crate) drop_indicator: PartRules<ListMatcher>,
+    pub(crate) selection_indicator: PartRules<ListMatcher>,
 }
 
 /// The parts of a list for one query.
@@ -1267,6 +1310,8 @@ pub struct ListParts {
     pub item_check: PartStyle,
     /// The mark of where a dragged item would drop.
     pub drop_indicator: PartStyle,
+    /// The bar at the start of a selected row.
+    pub selection_indicator: PartStyle,
 }
 
 impl ListWidget {
@@ -1306,6 +1351,7 @@ impl ListWidget {
             header_line_placement: None,
             header_min_section_size: None,
             interaction: None,
+            takes_focus_at_press: None,
             container,
             row,
             highlight,
@@ -1319,6 +1365,7 @@ impl ListWidget {
             item_focus: unstated_part(),
             item_check: unstated_part(),
             drop_indicator: unstated_part(),
+            selection_indicator: unstated_part(),
         }
     }
 
@@ -1520,6 +1567,18 @@ impl ListWidget {
         self.drop_indicator.eval(&query.into())
     }
 
+    /// The style for `query` of the bar at the start of a selected row, asked
+    /// with the flags of the row's [`highlight`](Self::highlight) and drawn
+    /// over it: its colour is the `fill`, its size the `min_size`, its
+    /// `margin` its distance from the highlight's edges, the leading one from
+    /// left to right the left side and mirrored from right to left. It is
+    /// centred in the highlight's height where the margin states none above
+    /// and below. A row whose indicator states no fill has no bar.
+    #[must_use]
+    pub fn selection_indicator(&self, query: impl Into<ListQuery>) -> PartStyle {
+        self.selection_indicator.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<ListQuery>) -> ListParts {
@@ -1538,6 +1597,7 @@ impl ListWidget {
             item_focus: self.item_focus.eval(&query),
             item_check: self.item_check.eval(&query),
             drop_indicator: self.drop_indicator.eval(&query),
+            selection_indicator: self.selection_indicator.eval(&query),
         }
     }
 }
@@ -1805,6 +1865,10 @@ impl ResolvedTheme {
             ("list.item_check", self.list.item_check.dead_rules()),
             ("list.drop_indicator", self.list.drop_indicator.dead_rules()),
             (
+                "list.selection_indicator",
+                self.list.selection_indicator.dead_rules(),
+            ),
+            (
                 "window.caption_button",
                 self.window.caption_button.dead_rules(),
             ),
@@ -1833,11 +1897,14 @@ impl ResolvedTheme {
             ("slider.track", self.slider.track.dead_rules()),
             ("slider.active_track", self.slider.active_track.dead_rules()),
             ("slider.thumb", self.slider.thumb.dead_rules()),
+            ("slider.thumb_dot", self.slider.thumb_dot.dead_rules()),
             ("slider.tick", self.slider.tick.dead_rules()),
+            ("slider.container", self.slider.container.dead_rules()),
             ("progress_bar.track", self.progress_bar.track.dead_rules()),
             ("progress_bar.fill", self.progress_bar.fill.dead_rules()),
             ("progress_bar.label", self.progress_bar.label.dead_rules()),
             ("splitter.handle", self.splitter.handle.dead_rules()),
+            ("splitter.grip", self.splitter.grip.dead_rules()),
         ];
         all.extend(self.tab.dead_rules());
         all.extend(self.menu.dead_rules());

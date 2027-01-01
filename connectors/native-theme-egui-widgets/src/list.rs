@@ -304,7 +304,7 @@ impl CheckRow<'_> {
 /// `QListWidget` takes no Tab; Home and End go to the first and the last row, PageDown and
 /// PageUp a page down and up, each doing nothing where that row is disabled, from a disabled
 /// current row too. The Menu key asks for the menu at the current row's centre
-/// ([`ListOutput::menu_key_point`]; K300, KQ-72.2), as the table's.
+/// ([`ListOutput::menu_key_point`]; K300, K1219), as the table's.
 ///
 /// With [`List::selection`] the list keeps its selection itself, as the table does
 /// ([`Table::selection`](crate::table::Table::selection) states each key's and press's rule,
