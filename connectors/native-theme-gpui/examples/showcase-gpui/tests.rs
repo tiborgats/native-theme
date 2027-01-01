@@ -19119,13 +19119,28 @@ fn a_tags_painted_fill_is_its_bg_claim(cx: &mut TestAppContext) {
 /// `border` the colour of a quad's edge, the roles that say what a widget
 /// paints at rest. And how many claims of each of the two were held against
 /// the frame. A claim of a transparent colour is not: gpui paints no quad for
-/// it.
+/// it. Nor are those of a control that reports what it opens, a surface not
+/// on screen at rest, and of a target that the Attachments' scrolling row
+/// cuts off, of which gpui paints nothing outside the row.
 fn unpainted_claims(
     cx: &mut VisualTestContext,
     showcase: &Entity<Showcase>,
 ) -> (Vec<String>, [usize; 2]) {
-    let targets = read(cx, showcase, |this, cx| {
+    // The button that pushes the notification (`demo::
+    // unclosable_notification_button`) and the HoverCard's trigger
+    // (`demo::hover_card`).
+    const REPORTS_WHAT_IT_OPENS: [&str; 2] = [FEEDBACK_NOTIFY_UNCLOSABLE, "overlays-hover-card"];
+    let row = crate::demo::chat_kit::ATTACHMENT_GROUP;
+    let mut targets = read(cx, showcase, |this, cx| {
         this.info_ui.read(cx).targets_drawn()
+    });
+    let row_at = targets
+        .iter()
+        .find(|(id, ..)| id == row)
+        .map(|(_, bounds, _)| *bounds);
+    targets.retain(|(id, bounds, _)| {
+        !REPORTS_WHAT_IT_OPENS.contains(&id.as_str())
+            && (!id.starts_with(row) || row_at.is_none_or(|row_at| within(*bounds, row_at)))
     });
     let (quads, scale) = cx.update(|window, _| (scene_quads(window), window.scale_factor()));
     let mut unpainted = Vec::new();
