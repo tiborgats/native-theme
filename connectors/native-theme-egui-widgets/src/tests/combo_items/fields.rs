@@ -84,6 +84,47 @@ fn enter_keeps_the_text_typed_over_an_open_app_kit_list() {
     }
 }
 
+/// A text an input method put into AppKit's field, or the application, while a row of the open list
+/// was current leaves none: Enter keeps the text. A key that comes after a letter in one pass still
+/// moves. Were the row chosen alone asked, which is none before and after, "Apple" would take the
+/// text's place.
+#[test]
+fn a_text_put_in_leaves_no_row_of_an_app_kit_list_current() {
+    let typed = || {
+        let mut field = combo(APP_KIT, true).focused();
+        field.press(Key::ArrowDown);
+        rest(&mut field);
+        field.letter("xyz");
+        field.frame(idle());
+        field
+    };
+    for by_application in [false, true] {
+        let mut field = typed();
+        field.press(Key::ArrowDown);
+        field.frame(idle());
+        if by_application {
+            field.text = "foo".to_owned();
+            field.frame(idle());
+        } else {
+            let composed = egui::ImeEvent::Commit("\u{e9}".to_owned());
+            field.frame(egui::RawInput {
+                events: vec![egui::Event::Ime(composed)],
+                ..idle()
+            });
+        }
+        let want = field.text.clone();
+        assert!(by_application || want.contains('\u{e9}'), "{want}");
+        field.press(Key::Enter);
+        assert_eq!((field.text.as_str(), field.is_open()), (&*want, false));
+    }
+    let mut field = typed();
+    let mut events = vec![egui::Event::Text("w".to_owned())];
+    events.extend(pressed(Key::ArrowDown).events);
+    field.frame(egui::RawInput { events, ..idle() });
+    field.press(Key::Enter);
+    assert_eq!(field.text, "Apple", "Down after a letter");
+}
+
 /// A row the wheel chose on WinUI's closed field, and a text the application gave it, are the
 /// value Escape brings back. Were the text kept as the focus came alone, Escape would bring
 /// "Banana" back.

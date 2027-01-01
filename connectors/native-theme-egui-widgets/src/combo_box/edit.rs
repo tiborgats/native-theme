@@ -133,7 +133,7 @@ impl ComboBox {
             let whose = if qt {
                 ListKeys::Qt
             } else {
-                ListKeys::AppKitField
+                ListKeys::AppKitField(text.as_str())
             };
             let done = open_keys(&ctx, popup, &items, chosen, whose);
             if qt {

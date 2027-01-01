@@ -444,13 +444,13 @@ pub(super) fn closed_keys(
 
 /// Whose keys an open list has ([`open_keys`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum ListKeys {
+pub(super) enum ListKeys<'a> {
     Qt,
     /// A menu's (F2I-11), as the pop-up button's list is one.
     AppKit,
-    /// [`ListKeys::AppKit`] in the list of an editable drop-down: what is typed is the field's
-    /// (F2I-5.2).
-    AppKitField,
+    /// [`ListKeys::AppKit`] in the list of an editable drop-down whose field holds the text: what
+    /// is typed is the field's (F2I-5.2).
+    AppKitField(&'a str),
 }
 
 /// What the keys of this pass do to the open list `popup` of `items`, whose chosen row is
@@ -460,27 +460,32 @@ pub(super) enum ListKeys {
 ///
 /// Where `whose` is AppKit's, a letter goes to the first row that starts with it, not the next, and
 /// Enter and Space choose, not one still held since it opened the list; Home, End and F4 are
-/// not used. What is typed in an editable drop-down's field leaves no row current, and Enter then
-/// closes the list and chooses none.
+/// not used. A change of the text in an editable drop-down's field, by whatever means, leaves no row
+/// current, and Enter then closes the list and chooses none.
 pub(super) fn open_keys(
     ctx: &egui::Context,
     popup: egui::Id,
     items: &[Item],
     selected: Option<usize>,
-    whose: ListKeys,
+    whose: ListKeys<'_>,
 ) -> Done {
     let qt = whose == ListKeys::Qt;
-    let field = whose == ListKeys::AppKitField;
+    let text = match whose {
+        ListKeys::AppKitField(text) => Some(text),
+        ListKeys::Qt | ListKeys::AppKit => None,
+    };
+    let field = text.is_some();
     let key = current_key(popup);
     let mut current: Current = ctx
         .data(|d| d.get_temp(key))
         .unwrap_or_else(Current::opened);
-    let of = egui::Id::unique(selected);
+    let of = egui::Id::unique((selected, text));
     let keys: Vec<egui::Id> = items.iter().map(Item::key).collect();
-    let (mut moved, mut done) = (false, Done::default());
+    let (mut moved, mut typed_in, mut done) = (false, false, Done::default());
     if current.of != Some(of) || current.items != keys {
         let place = if current.of.is_some() && current.of != Some(of) {
-            // the program chose another row: the place the keys had come to ends
+            // the program chose another row, or an input method, an undo or the program changed the
+            // field's text: the place the keys had come to ends
             None
         } else if current.items.is_empty() {
             current.row.filter(|row| *row < items.len())
@@ -546,7 +551,7 @@ pub(super) fn open_keys(
                     egui::Key::Enter => return true,
                     egui::Key::Space if field => return false,
                     egui::Key::Backspace | egui::Key::Delete if field => {
-                        (row, moved) = (None, true);
+                        (row, moved, typed_in) = (None, true, true);
                         return false;
                     }
                     egui::Key::Space | egui::Key::Tab => return true,
@@ -555,7 +560,7 @@ pub(super) fn open_keys(
             }
             egui::Event::Text(_) | egui::Event::Paste(_) | egui::Event::Cut if field => {
                 // the text is no row's until the next pass finds it one (F2I-5.2)
-                (row, moved) = (None, true);
+                (row, moved, typed_in) = (None, true, true);
                 return false;
             }
             egui::Event::Text(_) => match typed(event) {
@@ -584,6 +589,11 @@ pub(super) fn open_keys(
     if moved {
         let pointer = ctx.input(|i| i.pointer.latest_pos());
         current.go(row, pointer, ctx.cumulative_pass_nr());
+        if typed_in {
+            // the field takes it later in the pass: the text it makes ends no place a key after it
+            // came to
+            current.of = None;
+        }
         ctx.data_mut(|d| d.insert_temp(key, current));
     }
     done
