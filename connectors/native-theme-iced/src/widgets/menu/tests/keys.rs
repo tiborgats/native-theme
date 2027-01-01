@@ -63,11 +63,12 @@ fn rows(r: &ResolvedTheme) -> Vec<Entry<'static, (), iced::Renderer>> {
     ]
 }
 
-/// Each key in turn in one open menu, and what it leaves. GTK: GN-27, the
-/// letters not measured; AppKit: F2I-11.1 to F2I-11.4, MENUS-4.7. Enter and
-/// Up in both are not measured and act as the connector's own choice; every
-/// other key no row reads does nothing, the open menu having the keyboard
-/// (GN-27, GN-84.8), but a shortcut of the application, which goes on.
+/// Each key in turn in one open menu, and what it leaves. GTK: GN-89.15 to
+/// GN-89.17, but Left, which closes its submenu alone; AppKit: F2I-11.1 to
+/// F2I-11.4, MENUS-4.7, its Enter and Up not measured and the connector's own
+/// choice; every other key no row reads does nothing, the open menu having
+/// the keyboard (GN-27, GN-84.8), but a shortcut of the application, which
+/// goes on.
 fn cases(rule: MenuInteraction) -> Vec<(Key, Left)> {
     use Key::{Held, Named as N, Shortcut, Typed};
     use Left::{At, Closed, GoesOn};
@@ -76,19 +77,26 @@ fn cases(rule: MenuInteraction) -> Vec<(Key, Left)> {
         vec![
             (N(Named::ArrowDown), top(1)),
             (N(Named::ArrowDown), top(4)),
-            (N(Named::ArrowDown), top(4)),
+            (N(Named::ArrowDown), top(0)),
+            (N(Named::ArrowUp), top(4)),
             (N(Named::ArrowUp), top(1)),
             (N(Named::End), top(1)),
             (N(Named::Home), top(1)),
             (Typed("n"), top(1)),
             (N(Named::PageDown), top(1)),
-            (N(Named::Space), top(1)),
-            (N(Named::ArrowLeft), top(1)),
-            (Held(Named::ArrowDown, Modifiers::CTRL), top(1)),
+            (N(Named::PageUp), top(1)),
+            (Held(Named::ArrowDown, Modifiers::CTRL), top(4)),
+            (Held(Named::ArrowUp, Modifiers::CTRL), top(1)),
             (Held(Named::ArrowDown, Modifiers::SHIFT), top(1)),
+            (N(Named::Tab), top(4)),
+            (Held(Named::Tab, Modifiers::SHIFT), top(1)),
+            (N(Named::F10), top(1)),
             (Shortcut, GoesOn),
             (N(Named::ArrowRight), At(vec![1], Some(0))),
             (N(Named::ArrowDown), At(vec![1], Some(1))),
+            (N(Named::ArrowDown), At(vec![1], Some(0))),
+            (N(Named::ArrowLeft), top(1)),
+            (N(Named::Space), At(vec![1], Some(0))),
             (N(Named::ArrowLeft), top(1)),
             (N(Named::Enter), At(vec![1], Some(0))),
             (N(Named::Enter), Closed(1)),
@@ -218,10 +226,16 @@ fn an_open_menu_keeps_the_keys_from_the_list_behind_it() -> TestResult {
         right_click(&mut window, place);
         let _ = shot(&mut window, at(place));
         assert!(window.holds_focus(), "{rule:?}: the list's focus");
+        // GTK's Space runs a row.
+        let harmless = if rule == GTK {
+            Named::Home
+        } else {
+            Named::Space
+        };
         for key in [
             Key::Named(Named::PageDown),
             Key::Named(Named::End),
-            Key::Named(Named::Space),
+            Key::Named(harmless),
             Key::Held(Named::ArrowDown, Modifiers::SHIFT),
             Key::Held(Named::ArrowDown, Modifiers::CTRL),
             Key::Typed("r"),
@@ -262,11 +276,11 @@ fn gtks_first_row_stays_current_until_the_pointer_is_on_a_row() -> TestResult {
     Ok(())
 }
 
-/// Right to left Left opens a submenu and Right closes it, under both
-/// models: the connector's choice, as KDE's menus have it, neither platform
-/// read right to left.
+/// Right to left Left opens a submenu and Right closes it under AppKit's
+/// model: the connector's choice, as KDE's menus have it, AppKit not read
+/// right to left. Under GTK's Right still opens it (GN-89.18).
 #[test]
-fn right_to_left_the_submenus_arrows_trade_places() -> TestResult {
+fn right_to_left_the_submenus_arrows_trade_places_but_gtks() -> TestResult {
     for rule in [GTK, NS] {
         let mut r = ruled(rule);
         r.context.direction = native_theme::Direction::Rtl;
@@ -281,12 +295,21 @@ fn right_to_left_the_submenus_arrows_trade_places() -> TestResult {
         }
         let recent = (Vec::new(), Some(1));
         assert_eq!(context_led(&window)?, recent, "{rule:?}: precondition");
-        let _ = key_at(&mut window, Named::ArrowRight, away);
-        assert_eq!(context_led(&window)?, recent, "{rule:?}: Right opens none");
-        let _ = key_at(&mut window, Named::ArrowLeft, away);
-        assert_eq!(context_led(&window)?.0, [1], "{rule:?}: Left opens it");
-        let _ = key_at(&mut window, Named::ArrowRight, away);
-        assert_eq!(context_led(&window)?, recent, "{rule:?}: Right closes it");
+        let (into, out) = if rule == GTK {
+            (Named::ArrowRight, Named::ArrowLeft)
+        } else {
+            (Named::ArrowLeft, Named::ArrowRight)
+        };
+        let _ = key_at(&mut window, out, away);
+        assert_eq!(
+            context_led(&window)?,
+            recent,
+            "{rule:?}: {out:?} opens none"
+        );
+        let _ = key_at(&mut window, into, away);
+        assert_eq!(context_led(&window)?.0, [1], "{rule:?}: {into:?} opens it");
+        let _ = key_at(&mut window, out, away);
+        assert_eq!(context_led(&window)?, recent, "{rule:?}: {out:?} closes it");
     }
     Ok(())
 }

@@ -76,6 +76,20 @@ thread_local! {
     /// Which way a widget that takes the key press now asks the focus to go
     /// on from it ([`leave_focus`]).
     static LEAVES: Cell<Option<bool>> = const { Cell::new(None) };
+    /// Whether a bar's title takes the focus from the widget that holds it
+    /// ([`take_focus`]).
+    static TAKES: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Asks the innermost [`window_scale`] to take the focus from the widget that
+/// holds it, for a bar's title that has it and is no widget of its own; to
+/// be called while the widgets take an event, and nothing where no
+/// [`window_scale`] is round them.
+#[cfg_attr(not(feature = "iced_aw"), allow(dead_code))]
+pub(crate) fn take_focus() {
+    if ONE_FOCUS.with(Cell::get) {
+        TAKES.with(|takes| takes.set(true));
+    }
 }
 
 /// Asks the innermost [`window_scale`] to give the focus to the control
@@ -1320,6 +1334,11 @@ where
             },
         );
         if left {
+            shell.request_redraw();
+        }
+        if TAKES.with(Cell::take) {
+            let mut unfocus = iced_core::widget::operation::focusable::unfocus::<()>();
+            self.operate(tree, layout, renderer, &mut unfocus);
             shell.request_redraw();
         }
         if let Some(next) = LEAVES.with(Cell::take)

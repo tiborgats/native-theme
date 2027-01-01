@@ -258,20 +258,9 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         let Some(deepest) = open.checked_sub(1) else {
             return;
         };
-        let mut now = Vec::with_capacity(deepest);
-        for depth in 0..deepest {
-            let Some(opener) = self.opener(depth, layout, renderer, clipboard) else {
-                return;
-            };
-            let record = self.spots.borrow();
-            let row = (record.rows.iter())
-                .find(|spot| spot.depth == depth && spot.bounds == opener)
-                .map(|spot| spot.index);
-            let Some(row) = row else {
-                return;
-            };
-            now.push(row);
-        }
+        let Some(now) = self.chain(deepest, layout, renderer, clipboard) else {
+            return;
+        };
         let was = self.wait.keyed.clone().unwrap_or_default();
         let mut focused = self.wait.focused;
         let Some(entries) = self.entries(&now) else {
@@ -312,7 +301,8 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
     /// Goes from the open title to the next on the screen's right, or its
     /// left, round at the ends, and opens its menu; one without entries
     /// opens nothing and has the focus (E55, E116), from which Left and Right
-    /// go on also where another widget held it ([`Wait::lent`]).
+    /// go on also where another widget held it ([`Wait::lent`]), which under
+    /// GTK's rule the title takes it from.
     pub(super) fn next_title(
         &mut self,
         right: bool,
@@ -328,8 +318,12 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         };
         if self.keys.get(next).is_some_and(Vec::is_empty) {
             self.close_all(layout, cursor, renderer, clipboard, shell);
-            self.wait.at = Some(next);
-            self.wait.lent = self.wait.others;
+            if gtk::is_rule(&self.look) {
+                self.wait.take_title(next);
+            } else {
+                self.wait.at = Some(next);
+                self.wait.lent = self.wait.others;
+            }
         } else {
             self.wait.switch = Some(next);
             self.wait.keyed = None;
@@ -377,7 +371,7 @@ impl Wait {
 
 /// The title beside `title` of `count`, on its right or its left, round at
 /// the ends.
-fn beside(title: usize, count: usize, right: bool) -> Option<usize> {
+pub(super) fn beside(title: usize, count: usize, right: bool) -> Option<usize> {
     let ahead = if right { 1 } else { count.checked_sub(1)? };
     title.checked_add(ahead)?.checked_rem(count)
 }
@@ -411,7 +405,8 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
             return false;
         };
         self.wait.focused.held = None;
-        if !self.trigger(row, layout, cursor, renderer, clipboard, shell) {
+        let at = (self.wait.branches.len(), row);
+        if !self.trigger(at, layout, cursor, renderer, clipboard, shell) {
             shell.request_redraw();
         }
         shell.capture_event();
@@ -456,9 +451,10 @@ pub(super) fn on_title(event: &Event, at: usize, count: usize) -> Option<OnTitle
 impl<Message, Renderer: iced_core::Renderer> Titles<'_, Message, Renderer> {
     /// Takes `event` while no menu is open: a press of the left button on a
     /// title opens its menu, and so does a key on the focused title
-    /// ([`on_title`]); a title without entries opens nothing (E55). Whether
-    /// it took it. Tab goes on and takes the focus off the title, which no
-    /// row reads.
+    /// ([`on_title`], [`gtk::on_title`]); a title without entries opens
+    /// nothing (E55). Under GTK's rule F10 gives the first title the focus
+    /// (GN-89.22). Whether it took it. Tab goes on and takes the focus off
+    /// the title, which of WinUI's no row reads (GTK's: GN-89.23).
     #[allow(clippy::too_many_arguments)]
     pub(super) fn closed(
         &mut self,
@@ -474,6 +470,21 @@ impl<Message, Renderer: iced_core::Renderer> Titles<'_, Message, Renderer> {
         let Some(wait) = state_mut::<Wait>(tree) else {
             return false;
         };
+        let (gtk, rtl) =
+            (self.look.as_deref()).map_or((false, false), |look| (gtk::is_rule(look), look.rtl));
+        let count = self.keys.len();
+        if gtk && gtk::asks_for_the_bar(event) && !shell.is_event_captured() {
+            let Some(first) = bar_order(0, count, rtl).filter(|first| *first < count) else {
+                return false;
+            };
+            if wait.at.is_none() {
+                wait.take_title(first);
+                let _took = wait.take_focus();
+                shell.request_redraw();
+            }
+            shell.capture_event();
+            return true;
+        }
         let pressed = *event == Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
         let (title, focused) = if pressed {
             let Some(title) = title_at(layout, cursor) else {
@@ -484,7 +495,12 @@ impl<Message, Renderer: iced_core::Renderer> Titles<'_, Message, Renderer> {
             let Some(at) = wait.at.filter(|_| !wait.others || wait.lent) else {
                 return false;
             };
-            match on_title(event, at, self.keys.len()) {
+            let does = if gtk {
+                gtk::on_title(event, at, count, rtl)
+            } else {
+                on_title(event, at, count)
+            };
+            match does {
                 Some(OnTitle::Open) => (at, Focused::by_key()),
                 Some(OnTitle::To(title)) => {
                     wait.at = Some(title);
@@ -511,7 +527,11 @@ impl<Message, Renderer: iced_core::Renderer> Titles<'_, Message, Renderer> {
         if self.keys.get(title).is_some_and(|rows| !rows.is_empty()) {
             self.switch(tree, title, layout, renderer, clipboard, shell, viewport);
             if let Some(wait) = state_mut::<Wait>(tree) {
-                wait.focused = focused;
+                if !gtk {
+                    wait.focused = focused;
+                } else if pressed {
+                    wait.press.begin_on_title();
+                }
             }
         }
         shell.capture_event();

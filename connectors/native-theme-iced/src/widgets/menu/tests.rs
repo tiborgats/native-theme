@@ -9,6 +9,7 @@ use crate::widgets::baseline::tests::{FIRA, Metrics, baseline_row, theme};
 use crate::widgets::drop_down::tests::{framed, send, send_told};
 use crate::widgets::text_field::tests::{El, Swatch, TestResult, Window, kde};
 
+mod gtk;
 mod keys;
 mod lit;
 mod over_list;
@@ -1441,7 +1442,7 @@ fn a_menu_takes_kdes_keys_only_where_its_interaction_is_stated() -> TestResult {
     Ok(())
 }
 
-/// Review 46, S4: under Adwaita, which states no menu model, none of
+/// Review 46, S4: under Adwaita with no menu model stated none of
 /// Qt's bindings act. With File's menu open by a click, Down, Up, End, a
 /// row's letter with Alt and without, Return and Escape make no row
 /// current, trigger nothing and leave the menu open, as `iced_aw`'s
@@ -1453,8 +1454,8 @@ fn a_menu_takes_kdes_keys_only_where_its_interaction_is_stated() -> TestResult {
 fn with_no_interaction_stated_no_key_of_qts_acts_in_a_menu() -> TestResult {
     use iced_core::keyboard::Modifiers;
     use iced_core::keyboard::key::Named;
-    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert_eq!(r.menu.interaction, None);
+    let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.menu.interaction = None;
     let (mut window, titles) = q15_bar(&r, false)?;
     let file = titles.first().ok_or("no File")?.center();
     let _ = click(&mut window, file);

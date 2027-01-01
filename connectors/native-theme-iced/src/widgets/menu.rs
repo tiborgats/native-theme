@@ -57,6 +57,7 @@ use press::Press;
 use scrolled::{Scroll, ScrolledRows, Scrollers};
 
 mod branches;
+mod gtk;
 mod keys;
 mod lit;
 mod press;
@@ -361,8 +362,8 @@ pub(crate) struct MenuLook {
     /// Qt's.
     rule: Option<native_theme::MenuInteraction>,
     /// The rings of a row and of a bar's title that has the focus a key
-    /// gave, under `WinUiMenuFlyout` ([`winui::rings`]); no other rule draws
-    /// one.
+    /// gave, under `WinUiMenuFlyout` ([`winui::rings`]), and the title's
+    /// under `GtkPopoverMenu`; no other rule draws one.
     rings: [Option<crate::RingLook>; 2],
 }
 
@@ -603,6 +604,10 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
         rule: m.interaction,
         rings: match m.interaction {
             Some(native_theme::MenuInteraction::WinUiMenuFlyout) => winui::rings(r)?,
+            Some(native_theme::MenuInteraction::GtkPopoverMenu) => {
+                let [_, title] = winui::rings(r)?;
+                [None, title]
+            }
             _ => [None, None],
         },
     })
@@ -2433,6 +2438,20 @@ fn title_style(
 /// at the release of a press that began on it. A press outside the menus
 /// closes them, which no row reads.
 ///
+/// Where it states `GtkPopoverMenu` a title opens at the press too, and a
+/// second press on it closes its menu; the menus take GTK's keys
+/// (gnome-rows.md GN-89.15 to GN-89.24): Down and Up, and Tab and Shift+Tab,
+/// go round the rows, Return and Space run one or open its submenu as they
+/// are pressed, Right opens a submenu, Left closes it, and elsewhere both go
+/// to the neighbouring title's menu, right to left the other way; Home, End
+/// and the page keys do nothing, as `iced_aw` keeps the scroll of a menu cut
+/// to its window. A row stays current when the pointer leaves it, its
+/// highlight alone going. A row runs at the release of any button that was
+/// pressed on it, or on the title that opened the menu. Escape closes every
+/// menu and, as a row that ran, gives the title the focus; F10 gives it to
+/// the first. From the widget that held it the title takes it under a
+/// [`crate::window_scale`] alone; without one that widget keeps its own.
+///
 /// From right to left the first title is the rightmost and the rows are
 /// mirrored, a submenu's arrow pointing left. `iced_aw` opens a menu and
 /// its submenus towards the window's wider side of the title, so they open
@@ -3077,9 +3096,15 @@ struct Wait {
     /// Under `WinUiMenuFlyout`, what the menus keep of the focus
     /// [`Self::keyed`] holds.
     focused: winui::Focused,
-    /// Under `WinUiMenuFlyout`, the title that has the keyboard focus with
-    /// no menu open (E55).
+    /// Under `GtkPopoverMenu`, the row last current while the pointer, which
+    /// leads, is on none ([`gtk::kept`]).
+    under: Option<Keyed>,
+    /// Under `WinUiMenuFlyout` and `GtkPopoverMenu`, the title that has the
+    /// keyboard focus with no menu open (E55, GN-89.23).
     at: Option<usize>,
+    /// Under `GtkPopoverMenu`, that title is to take the focus from another
+    /// widget at the next event ([`Self::take_focus`]).
+    takes: bool,
     /// Left or Right came to that title, which has no entries (E116), from
     /// an open menu while another widget holds the focus: the title has the
     /// keys until one it does not take gives them back.
@@ -3456,8 +3481,9 @@ where
                     return false;
                 };
                 let lights = matches!(action, Some(MnemonicAction::LightTitle(_)));
-                // WinUI's title without entries opens nothing (E55).
-                if lights && winui::is_rule(&look) {
+                // WinUI's title without entries opens nothing (E55), nor does
+                // GTK's here, which was not measured.
+                if lights && (winui::is_rule(&look) || gtk::is_rule(&look)) {
                     keep(index);
                     shell.capture_event();
                     return true;
@@ -3557,7 +3583,7 @@ where
                 .as_widget()
                 .draw(child, renderer, theme, style, layout, cursor, viewport);
         }
-        // The title that has the keyboard focus under WinUI's rule.
+        // The title that has the keyboard focus under WinUI's rule or GTK's.
         let at = state_of::<Wait>(tree).and_then(|wait| wait.at);
         if let (None, Some(at), Some(look)) = (self.open.get(), at, &self.look)
             && let Some(title) =
@@ -3613,10 +3639,13 @@ where
         if !self.enabled && !reaches_disabled(event) {
             return;
         }
-        if let (Some(held), Some(wait)) = (crate::scale::focus_held(), state_mut::<Wait>(tree)) {
-            wait.others = held;
-            if held && !wait.lent && wait.at.take().is_some() {
-                shell.request_redraw();
+        if let Some(wait) = state_mut::<Wait>(tree) {
+            let takes = wait.take_focus();
+            if let Some(held) = crate::scale::focus_held().filter(|_| !takes) {
+                wait.others = held;
+                if held && !wait.lent && wait.at.take().is_some() {
+                    shell.request_redraw();
+                }
             }
         }
         if let Some(target) = state_mut::<Wait>(tree).and_then(|wait| wait.switch.take()) {
@@ -3661,7 +3690,8 @@ where
             return;
         }
         let winui = self.look.as_deref().is_some_and(winui::is_rule);
-        if winui
+        let gtk = self.look.as_deref().is_some_and(gtk::is_rule);
+        if (winui || gtk)
             && self.enabled
             && self.open.get().is_none()
             && self.closed(
@@ -3810,7 +3840,7 @@ where
                     ..wait.kept()
                 };
                 if let Some(title) = back {
-                    wait.focus_title(title);
+                    wait.return_to(title, gtk);
                 }
             }
             shell.request_redraw();
@@ -3954,9 +3984,10 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
             .as_overlay_mut()
             .update(&resized, layout, cursor, renderer, clipboard, shell);
         let title = self.title.filter(|_| self.wait.returns);
+        self.wait.press.set_on(None);
         *self.wait = self.wait.kept();
         if let Some(title) = title {
-            self.wait.focus_title(title);
+            self.wait.return_to(title, gtk::is_rule(&self.look));
         }
         self.open.set(None);
         shell.request_redraw();
@@ -3984,10 +4015,31 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         Some(spot.bounds)
     }
 
+    /// The rows the submenus down to the open menu at `depth` opened from,
+    /// outermost first ([`Self::opener`]). None where one is not found.
+    fn chain(
+        &mut self,
+        depth: usize,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+    ) -> Option<Vec<usize>> {
+        let mut chain = Vec::with_capacity(depth);
+        for depth in 0..depth {
+            let opener = self.opener(depth, layout, renderer, clipboard)?;
+            let record = self.spots.borrow();
+            let spot =
+                (record.rows.iter()).find(|spot| spot.depth == depth && spot.bounds == opener)?;
+            chain.push(spot.index);
+        }
+        Some(chain)
+    }
+
     /// What the keys lead of the `open` menus: as last led, where the menus
     /// are the same; else from the menus as the pointer left them, each
-    /// submenu's row ([`Self::opener`]), and the row under the pointer in
-    /// the deepest menu as the current one. None where a row is not found.
+    /// submenu's row ([`Self::chain`]), and the row under the pointer in
+    /// the deepest menu as the current one, or under GTK's rule the one it
+    /// left ([`gtk::kept`]). None where a row is not found.
     fn keyed_now(
         &mut self,
         open: usize,
@@ -4002,14 +4054,7 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         {
             return Some(keyed.clone());
         }
-        let mut chain = Vec::with_capacity(deepest);
-        for depth in 0..deepest {
-            let opener = self.opener(depth, layout, renderer, clipboard)?;
-            let record = self.spots.borrow();
-            let spot =
-                (record.rows.iter()).find(|spot| spot.depth == depth && spot.bounds == opener)?;
-            chain.push(spot.index);
-        }
+        let chain = self.chain(deepest, layout, renderer, clipboard)?;
         let current = cursor.position().and_then(|point| {
             let record = self.spots.borrow();
             record
@@ -4017,6 +4062,13 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
                 .iter()
                 .find(|spot| spot.depth == deepest && spot.enabled && spot.shown.contains(point))
                 .map(|spot| spot.index)
+        });
+        let current = current.or_else(|| {
+            gtk::kept(
+                self.wait.under.as_ref(),
+                &chain,
+                self.entries(&chain).unwrap_or_default(),
+            )
         });
         Some(Keyed { chain, current })
     }
@@ -4053,7 +4105,8 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
     /// Triggers the row at `index` of the open menu at `depth`, as Return
     /// or its mnemonic triggers it (K577, K580): the row publishes its
     /// message at a redraw the open menus are handed, and every menu
-    /// closes. Whether it published.
+    /// closes, GTK's giving the title the focus (gnome-rows.md GN-89.24).
+    /// Whether it published.
     fn trigger(
         &mut self,
         (depth, index): (usize, usize),
@@ -4078,6 +4131,7 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
             std::mem::take(&mut record.acted)
         };
         if acted {
+            self.wait.returns |= gtk::is_rule(&self.look);
             self.close_all(layout, cursor, renderer, clipboard, shell);
         }
         acted
@@ -4492,7 +4546,8 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
     /// a release outside the menus, which reaches the bar alone, and a
     /// pointer off the menus and the bar reaches none of them, so the menus
     /// stay until a press closes them, as Qt's do; where it states
-    /// `WinUiMenuFlyout` the menus stay too (windows-rows.md W-76); else
+    /// `WinUiMenuFlyout` or `GtkPopoverMenu` the menus stay too
+    /// (windows-rows.md W-76, gnome-rows.md GN-89.21); else
     /// they reach `iced_aw`, which closes the menus 50 pixels off. On a row
     /// the pointer only lights it is beside the rows ([`lit`]).
     fn handed(
@@ -4510,16 +4565,20 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
                 .map(|left| (close, left)),
             None => None,
         };
+        // Off the menus GTK's submenu stays (gnome-rows.md GN-89.19).
+        let left = left.filter(|(_, left)| {
+            !(left.outside && gtk::is_rule(&self.look) && self.off_menus(layout, cursor))
+        });
         let held = self.holds(event, cursor, shell);
         let lit_alone = self.lit_alone(event, layout, cursor, renderer, clipboard);
         let laid = self.back(cursor);
-        let winui = winui::is_rule(&self.look);
+        let stays = winui::is_rule(&self.look) || gtk::is_rule(&self.look);
         let Some((close, left)) = left else {
             self.wait.left = None;
             if let Some(beside) = lit_alone {
                 return beside;
             }
-            let keeps = winui || (self.look.qt_keys && self.close.is_some());
+            let keeps = stays || (self.look.qt_keys && self.close.is_some());
             let away = keeps && self.off_menus(layout, cursor);
             return if held || away {
                 mouse::Cursor::Unavailable
@@ -4538,7 +4597,7 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
             Event::Mouse(mouse::Event::ButtonPressed(_))
             | Event::Touch(touch::Event::FingerPressed { .. }) => laid,
             Event::Mouse(mouse::Event::ButtonReleased(_)) if left.outside => {
-                if (self.look.qt_keys || winui) && self.off_menus(layout, cursor) {
+                if (self.look.qt_keys || stays) && self.off_menus(layout, cursor) {
                     mouse::Cursor::Unavailable
                 } else {
                     laid
@@ -4559,8 +4618,8 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
                 }
             }
             _ => {
-                let stays = self.closes_later(event, &left, close, shell);
-                let waits = if opens { held } else { stays };
+                let later = self.closes_later(event, &left, close, shell);
+                let waits = if opens { held } else { later };
                 if waits {
                     mouse::Cursor::Unavailable
                 } else {
@@ -4784,10 +4843,19 @@ where
             if self.let_go(event, layout, cursor, renderer, clipboard, shell) {
                 return;
             }
-        } else if pointer && self.wait.keyed.take().is_some() {
+        } else if pointer && let Some(keyed) = self.wait.keyed.take() {
+            self.wait.under = Some(keyed).filter(|_| gtk::is_rule(&self.look));
             shell.request_redraw();
         }
+        if gtk::is_rule(&self.look) && self.wait.keyed.is_none() {
+            self.keep_lit(layout, cursor, renderer, clipboard);
+        }
         if self.key(event, layout, cursor, renderer, clipboard, shell) {
+            return;
+        }
+        if gtk::is_rule(&self.look)
+            && self.pressed_gtk(event, layout, cursor, renderer, clipboard, shell)
+        {
             return;
         }
         // `iced_aw` uses up every event its menus are handed without the
@@ -4800,8 +4868,9 @@ where
         }
         // Where the theme states `menu.interaction` `QMenu`, a release acts
         // or closes as [`Record::release`] says, where it states
-        // `WinUiMenuFlyout` as [`Record::press_on_row`] does; else a row acts
-        // as `iced_aw`'s, at a release over the row the press went down on.
+        // `WinUiMenuFlyout` as [`Record::press_on_row`] does, GTK's having
+        // acted already; else a row acts as `iced_aw`'s, at a release over the
+        // row the press went down on.
         let release = if self.look.qt_keys {
             self.release(event, cursor)
         } else if winui {
@@ -5003,6 +5072,11 @@ where
 /// and where one opens that has no room beside or below its row, were not
 /// measured on KDE: they are a bar's menu's (K576, K578, K642), and the
 /// submenu opens on the row's other side and is moved up into the window.
+///
+/// Under `menu.interaction` `GtkPopoverMenu` its keys and presses are a
+/// [`bar`]'s menus' under it, but that Left and Right do nothing on a row
+/// that opens no submenu, and that Home, End and the page keys scroll a menu
+/// cut to its window, its current row kept (gnome-rows.md GN-89.15).
 pub struct Context<'a, Message, Renderer> {
     inner: Element<'a, Message, Theme, Renderer>,
     /// Builds the open submenus, and those built, each with the row it
@@ -5422,6 +5496,8 @@ struct ContextWait {
     /// Under `WinUiMenuFlyout`, what the menu keeps of the focus
     /// [`Self::keyed`] holds.
     focused: winui::Focused,
+    /// [`Wait::under`].
+    under: Option<Keyed>,
 }
 
 impl ContextWait {
@@ -5432,6 +5508,7 @@ impl ContextWait {
         if let Some(closed) = &self.on_close {
             closed.set(true);
         }
+        self.press.set_on(None);
         Self {
             alt: self.alt,
             press: self.press.clone(),
@@ -6008,6 +6085,8 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
                 });
                 (!on_opener).then_some(depth)
             }
+            // Off the menu GTK's submenu stays (gnome-rows.md GN-89.19).
+            None if gtk::is_rule(&self.look) => None,
             None => Some(
                 (self.wait.left.map(|(depth, _)| depth))
                     .filter(|depth| *depth < deepest)
@@ -6123,20 +6202,20 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
         shell.capture_event();
     }
 
-    /// Triggers the row at `index` of the deepest open menu, as Return or
+    /// Triggers the row at `index` of the open menu at `depth`, as Return or
     /// its letter triggers it: it publishes its message at a redraw the
     /// menus are handed, and they close ([`Delayed::trigger`]). Whether it
     /// published.
     fn trigger(
         &mut self,
-        index: usize,
+        (depth, index): (usize, usize),
         layout: Layout<'_>,
         cursor: mouse::Cursor,
         renderer: &Renderer,
         clipboard: &mut dyn Clipboard,
         shell: &mut Shell<'_, Message>,
     ) -> bool {
-        self.spots.borrow_mut().trigger = Some((self.wait.branches.len(), index));
+        self.spots.borrow_mut().trigger = Some((depth, index));
         self.hand(
             &Event::Window(window::Event::RedrawRequested(Instant::now())),
             None,
@@ -6159,11 +6238,23 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
 
     /// The deepest open menu's current row as the keys find it: the one they
     /// made current while they lead, else the enabled row drawn under the
-    /// pointer.
+    /// pointer, or under GTK's rule the one it left ([`gtk::kept`]).
     fn current(&self, cursor: mouse::Cursor) -> Option<usize> {
         if let Some(current) = self.wait.keyed {
             return current;
         }
+        self.pointed_row(cursor).or_else(|| {
+            let chain: Vec<usize> = self.wait.branches.iter().map(|branch| branch.row).collect();
+            gtk::kept(
+                self.wait.under.as_ref(),
+                &chain,
+                self.entries().unwrap_or_default(),
+            )
+        })
+    }
+
+    /// The enabled row of the deepest open menu drawn under `cursor`.
+    fn pointed_row(&self, cursor: mouse::Cursor) -> Option<usize> {
         let point = cursor.position()?;
         if self.on_scroller(cursor) {
             return None;
@@ -6306,7 +6397,7 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
             Some(Named::Enter) if current.is_none() => keyed = first_current(&entries),
             Some(Named::Enter) if acts => {
                 if let Some(index) = current
-                    && self.trigger(index, layout, cursor, renderer, clipboard, shell)
+                    && self.trigger((deepest, index), layout, cursor, renderer, clipboard, shell)
                 {
                     return true;
                 }
@@ -6325,7 +6416,14 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
                     let items: Vec<MnemonicItem> = entries.iter().map(KeyEntry::item).collect();
                     match fonts::mnemonic_in_context_menu(&items, &self.titles, current, letter) {
                         Some(MnemonicAction::Trigger(index)) => {
-                            if self.trigger(index, layout, cursor, renderer, clipboard, shell) {
+                            if self.trigger(
+                                (deepest, index),
+                                layout,
+                                cursor,
+                                renderer,
+                                clipboard,
+                                shell,
+                            ) {
                                 return true;
                             }
                         }
@@ -6519,8 +6617,15 @@ where
             if self.let_go(event, layout, cursor, renderer, clipboard, shell) {
                 return;
             }
-        } else if pointer && self.wait.keyed.take().is_some() {
+        } else if pointer && let Some(current) = self.wait.keyed.take() {
+            self.wait.under = gtk::is_rule(&self.look).then(|| Keyed {
+                chain: self.wait.branches.iter().map(|branch| branch.row).collect(),
+                current,
+            });
             shell.request_redraw();
+        }
+        if gtk::is_rule(&self.look) && self.wait.keyed.is_none() {
+            self.keep_lit(cursor);
         }
         if self.key(event, layout, cursor, renderer, clipboard, shell) {
             return;
@@ -6564,6 +6669,11 @@ where
             if winui {
                 self.refocus(&was);
             }
+        }
+        if gtk::is_rule(&self.look)
+            && self.released_gtk(event, layout, cursor, renderer, clipboard, shell)
+        {
+            return;
         }
         // A press or a release on a scroller of a menu cut to its window
         // goes to no row and keeps the menu open.
