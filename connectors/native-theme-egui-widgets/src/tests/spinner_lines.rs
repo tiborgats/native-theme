@@ -13,7 +13,7 @@ use native_theme_egui::native_theme::MotionPreference;
 const GNOME: &str = "[widgets.spinner]\nkind = \"arc\"\ncolor = \"#000000\"\n\
     ring_color = \"#ff0000\"\ndiameter = 32.0\nstroke_width = 4.0\nperiod_ms = 1170.0\n\
     arc_motion = { least = 2.4, greatest = 103.5, grow_ms = 400, shrink_ms = 550, \
-    rest_ms = 650, turns = \"trailing_end\" }\n";
+    rest_ms = 600, turns = \"trailing_end\" }\n";
 
 /// The spokes of fits.md M17, in the model's order: counter-clockwise from the top.
 const OPACITIES: [f32; 8] = [0.29, 0.24, 0.22, 0.16, 0.15, 0.1, 0.07, 0.03];
