@@ -3,8 +3,9 @@
 //! buttons of the pointer that step, and when typed text is read.
 
 use gpui::MouseButton;
-use native_theme::InputInteraction;
+use native_theme::{InputInteraction, MenuInteraction};
 
+use super::super::overlay::later;
 use super::*;
 
 fn gnomes(r: &mut native_theme::ResolvedTheme) {
@@ -164,6 +165,84 @@ fn blurred(cx: &mut VisualTestContext) {
     cx.update(|window, cx| window.blur(cx));
     cx.run_until_parked();
     redraw(cx);
+}
+
+/// The reading as the focus leaves moves the caret only where it changed the
+/// text, so a selection outlasts the menu that takes the focus, and Copy from
+/// the bar's menu and from the field's own has it to copy. With the caret
+/// always put before the number, neither would copy anything.
+#[gpui::test]
+fn gnomes_selection_outlasts_a_menu(cx: &mut TestAppContext) {
+    let slot: Rc<RefCell<Option<Entity<NumberFieldState>>>> = Rc::default();
+    let put = slot.clone();
+    let cx = window_with_resolved(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        |r| {
+            gnomes(r);
+            r.menu.interaction = Some(MenuInteraction::GtkPopoverMenu);
+        },
+        Box::new(move |window, cx| {
+            let bar = window.use_keyed_state("edit-bar", cx, |_, cx| {
+                MenuBar::of(Vec::new(), cx).menu("Edit", |b| {
+                    b.item(MenuItem::new("Copy").action(Box::new(gpui_base::input::Copy)))
+                })
+            });
+            let state = window.use_keyed_state("number-field-state", cx, fifty_from_ten);
+            *put.borrow_mut() = Some(state.clone());
+            div()
+                .child(bar)
+                .child(div().h(px(32.)).child(TextField::number_field(&state)))
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    let f = Drawn {
+        state: slot.borrow().clone().expect("the field was drawn"),
+        told: Rc::default(),
+        escapes: Rc::default(),
+    };
+    let input = f.input(cx);
+    let select = |cx: &mut VisualTestContext| {
+        f.caret(cx, 0);
+        redraw(cx);
+        cx.update(|_, cx| input.update(cx, |input, cx| input.set_selected_range(0..2, cx)));
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string("before".to_string()));
+    };
+    let copies = |cx: &mut VisualTestContext, row: &'static str| {
+        later(cx, 1000);
+        assert!(!f.focused(cx), "precondition: the menu has the focus");
+        let at = centre(bounds(cx, row));
+        cx.simulate_mouse_move(at, None, Modifiers::none());
+        cx.simulate_click(at, Modifiers::none());
+        later(cx, 1000);
+        let copied = cx.read_from_clipboard().and_then(|item| item.text());
+        assert_eq!(copied.as_deref(), Some("50"), "{row}");
+        assert_eq!(f.selected(cx), 0..2, "{row}: still selected");
+    };
+
+    select(cx);
+    let title = centre(bounds(cx, "native-menu-title-0"));
+    cx.simulate_click(title, Modifiers::none());
+    copies(cx, "native-menu-row-0-0");
+
+    // The field's menu is the system's elsewhere.
+    if cfg!(not(any(target_os = "macos", target_os = "windows"))) {
+        select(cx);
+        let text = bounds(cx, "native-number-value");
+        let on = point(text.left() + px(4.), text.center().y);
+        cx.simulate_mouse_down(on, MouseButton::Right, Modifiers::none());
+        cx.simulate_mouse_up(on, MouseButton::Right, Modifiers::none());
+        copies(cx, "native-menu-row-0-1");
+    }
+
+    // A text the reading changes leaves the caret before the number.
+    f.retyped(cx, "42x");
+    blurred(cx);
+    assert_eq!((f.text(cx), f.selected(cx)), ("42".into(), 0..0));
 }
 
 /// The whole text taken away.

@@ -577,11 +577,9 @@ impl NumberFieldState {
         self.set(value, false, window, cx);
     }
 
-    /// [`take_text`](Self::take_text) for GNOME's Enter and the focus
-    /// leaving: the caret stands before the number then (gnome-rows.md
-    /// GN-89.30).
-    fn take_to_start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.take_text(window, cx);
+    /// The caret before the number, where it stands once GNOME's spin button
+    /// has read the text (gnome-rows.md GN-89.30).
+    fn caret_to_start(&self, cx: &mut Context<Self>) {
         self.input
             .update(cx, |input, cx| input.set_selected_range(0..0, cx));
     }
@@ -682,13 +680,18 @@ impl NumberFieldState {
                 // WinUI 3's Enter reads the text at its release
                 // ([`Self::key_up`]).
                 InputEvent::PressEnter { .. } if winui => {}
-                InputEvent::PressEnter { .. } => self.take_to_start(window, cx),
+                InputEvent::PressEnter { .. } => {
+                    self.take_text(window, cx);
+                    self.caret_to_start(cx);
+                }
                 InputEvent::Blur => {
                     self.stepped = false;
-                    if winui {
-                        self.take_text(window, cx);
-                    } else {
-                        self.take_to_start(window, cx);
+                    // A text the reading leaves as it was keeps its selection,
+                    // which a menu that took the focus copies or cuts.
+                    let typed = self.input.read(cx).value();
+                    self.take_text(window, cx);
+                    if !winui && self.input.read(cx).value() != typed {
+                        self.caret_to_start(cx);
                     }
                 }
                 InputEvent::Focus if std::mem::take(&mut self.stepped) => {}
