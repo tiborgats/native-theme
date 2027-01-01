@@ -2080,6 +2080,16 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
             let rest = colour_at(c, "link.label(NONE).color")?;
             own.filter(|_| own != rest).map(|_| Val::F32(1.0))
         }
+        (Some("toolbar"), "disabled", None, "visuals.disabled_alpha") => {
+            let rest = inherited_style().visuals.widgets.inactive.fg_stroke.color;
+            crate::state_text_color_of(&r.toolbar.button_label(S::DISABLED))
+                .filter(|own| *own != rest)
+                .map(|_| Val::F32(1.0))
+        }
+        // the selected tool button's fade (`style::variants::selected_from_disabled`)
+        (Some("toolbar"), "selected_disabled", None, "visuals.disabled_alpha") => {
+            number_at(c, "colors.disabled_opacity")?.map(|v| Val::F32(convert::unit_interval(v)))
+        }
         // §6.3: the role's own `disabled_opacity`, which egui fades a disabled widget by on top
         // of its disabled colours (docs/platform-facts.md §2.1.6); unstated, the base style's
         (Some(w), _, None, "visuals.disabled_alpha") => {

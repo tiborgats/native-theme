@@ -1277,7 +1277,8 @@ pub(crate) fn role_image(
 /// implicit fills coloured in it too (`native_theme::icons::colorize_monochrome_svg`), in an
 /// icon that holds other colours too, which stay; not `icons::custom_icon_to_image_in`, which
 /// leaves such an icon wholly its own colours. An image
-/// is as [`role_image`] gives it, taking no colour.
+/// is as [`role_image`] gives it, taking no colour. Loaded in `colour` made opaque: its alpha is
+/// the picture's `egui::Image::tint`, so that a translucent one dims the icon once.
 pub(crate) fn role_image_in(
     ui: &egui::Ui,
     (role, set): (IconRole, IconSet),
@@ -1285,12 +1286,15 @@ pub(crate) fn role_image_in(
     size: f32,
     colour: egui::Color32,
 ) -> Option<egui::Image<'static>> {
-    let key = chrome_key(icons::IconKey::role(role, set), ui, icon_theme, size).tint(colour);
+    let [r, g, b, alpha] = colour.to_srgba_unmultiplied();
+    let key = chrome_key(icons::IconKey::role(role, set), ui, icon_theme, size)
+        .tint(egui::Color32::from_rgb(r, g, b));
     let source = match icons::custom_icon_to_image_source(ui.ctx(), &role, &key)? {
         egui::ImageSource::Bytes { uri, bytes } if uri.ends_with(".svg") => {
-            let [r, g, b, a] = colour.to_srgba_unmultiplied();
-            let svg =
-                native_theme::icons::colorize_monochrome_svg(&bytes, Color::from_srgb8(r, g, b, a));
+            let svg = native_theme::icons::colorize_monochrome_svg(
+                &bytes,
+                Color::from_srgb8(r, g, b, u8::MAX),
+            );
             icons::to_image_source(
                 ui.ctx(),
                 &key,
@@ -1302,7 +1306,8 @@ pub(crate) fn role_image_in(
     Some(
         egui::Image::new(source)
             .alt_text(role.name())
-            .fit_to_exact_size(egui::Vec2::splat(size)),
+            .fit_to_exact_size(egui::Vec2::splat(size))
+            .tint(egui::Color32::from_white_alpha(alpha)),
     )
 }
 
@@ -2607,7 +2612,8 @@ pub(crate) const PUSHED_TOOL_NOTE: (&str, &str) = (
 /// `DISABLED` ([`drawn_fill`]), and Ghost, transparent, where it states none. Returns whether it
 /// is filled. Its corners are the scope's, `toolbar.button(DISABLED).corners` where a rule states
 /// it for the state, else `toolbar.button(NONE).corners` where stated; egui fades it all by the
-/// scope's `disabled_alpha` (`Ui::disable`).
+/// scope's `disabled_alpha` (`Ui::disable`), 1 where the theme states a disabled label of its own
+/// colour.
 pub(crate) fn disabled_toolbar_button(
     ui: &mut egui::Ui,
     r: Option<&native_theme::ResolvedTheme>,
@@ -4122,9 +4128,8 @@ fn notebook_button(
         if let Some(image) = role_image_in(ui, (role, set), icon_theme, arrow.size, colour) {
             let opacity = native_theme_egui::convert::unit_interval(arrow.opacity);
             let place = egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(arrow.size));
-            image
-                .tint(egui::Color32::WHITE.gamma_multiply(opacity))
-                .paint_at(ui, place);
+            let tint = image.image_options().tint.gamma_multiply(opacity);
+            image.tint(tint).paint_at(ui, place);
         }
     }
     let label = match end {

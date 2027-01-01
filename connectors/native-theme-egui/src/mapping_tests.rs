@@ -708,7 +708,7 @@ pub(crate) fn variant_by_key(key: &str) -> RoleVariant {
 /// The cell a role's `variant` cell is built from (§3.4; §13.1, *Inheritance*): `None` for a
 /// `Normal` cell, which is built from the base style; the `Normal` cell for `Selected` and
 /// `Disabled`; for `SelectedDisabled` the checkbox's and the radio's `Selected` cell, and every other role's
-/// `Disabled` cell, which it shares.
+/// `Disabled` cell, which it shares but for the tool button's fade.
 pub(crate) fn built_from(role: Role, variant: RoleVariant) -> Option<RoleVariant> {
     match variant {
         RoleVariant::Selected | RoleVariant::Disabled => Some(RoleVariant::Normal),

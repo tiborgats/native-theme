@@ -118,8 +118,9 @@ pub enum RoleVariant {
     /// The platform's disabled appearance, written into `inactive` alongside
     /// the role's `disabled_opacity` as `Visuals::disabled_alpha`, which
     /// `Ui::disable` fades on top of those colours. Platforms dim by either
-    /// disabled colours or opacity (leaving the other an identity); a link the
-    /// theme gives a disabled colour of its own is not faded.
+    /// disabled colours or opacity (leaving the other an identity); a link or a
+    /// tool button the theme letters in a disabled colour of its own is not
+    /// faded.
     Disabled,
     /// The disabled appearance of a checked `Checkbox` or `RadioButton`:
     /// `checkbox.indicator(DISABLED | CHECKED)` and
@@ -128,7 +129,9 @@ pub enum RoleVariant {
     /// its mark faded by `disabled_alpha`; where it states one, it takes that
     /// fill and the mark the label's disabled colour (or a disabled mark colour
     /// the theme states). Every other role's `SelectedDisabled` cell is its
-    /// `Disabled` one.
+    /// `Disabled` one, a `Toolbar`'s always faded by the theme's opacity: use
+    /// it for egui's `Button` that is on and disabled in a tool bar, which egui
+    /// draws in the enabled one's colours.
     SelectedDisabled,
 }
 

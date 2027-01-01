@@ -80,7 +80,10 @@ sinks   = [{ path = "visuals.text_cursor.stroke.color" }]
 ["colors.disabled_opacity"]
 leaf    = "defaults.disabled_opacity"
 verdict = "direct"
-sinks   = [{ path = "visuals.disabled_alpha" }]
+sinks   = [
+  { path = "visuals.disabled_alpha" },
+  { path = "visuals.disabled_alpha", scope = "toolbar", variant = "selected_disabled" },
+]
 
 ["colors.disabled_text"]
 leaf    = "defaults.disabled_text_color"
@@ -7254,6 +7257,7 @@ note    = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has one label colo
 sinks   = [
   { path = "visuals.widgets.noninteractive.fg_stroke.color", scope = "toolbar", variant = "disabled", when = "a rule states the colour for DISABLED; else the resting label stays" },
   { path = "visuals.widgets.inactive.fg_stroke.color", scope = "toolbar", variant = "disabled", when = "a rule states the colour for DISABLED; else the resting label stays" },
+  { path = "visuals.disabled_alpha", scope = "toolbar", variant = "disabled", when = "the colour is another than toolbar.button_label(NONE).color: 1, as a fade would dim it once more; else the base style's stays" },
 ]
 
 ["toolbar.button_label(HOVER).color"]
