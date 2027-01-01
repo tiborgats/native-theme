@@ -23,22 +23,22 @@ struct Drawn {
 /// A window of [`Picks`] in `mode`, `off` disabled, its lists answering by
 /// `interaction`, after something else that Tab gives the table the focus
 /// from; the table has the focus, and no row was clicked.
-fn rows_window(
-    cx: &mut TestAppContext,
+fn rows_window<'a>(
+    cx: &'a mut TestAppContext,
     mode: Option<(SelectionMode, SelectionUnit)>,
     off: &'static [usize],
     interaction: ListInteraction,
-) -> (&mut VisualTestContext, Drawn) {
+) -> (&'a mut VisualTestContext, Drawn) {
     rows_window_with(cx, mode, off, |r| r.list.interaction = Some(interaction))
 }
 
 /// [`rows_window`] under kde-breeze light with `edit` made to it.
-pub(super) fn rows_window_with(
-    cx: &mut TestAppContext,
+pub(super) fn rows_window_with<'a>(
+    cx: &'a mut TestAppContext,
     mode: Option<(SelectionMode, SelectionUnit)>,
     off: &'static [usize],
     edit: impl FnOnce(&mut native_theme::ResolvedTheme),
-) -> (&mut VisualTestContext, Drawn) {
+) -> (&'a mut VisualTestContext, Drawn) {
     cx.update(|cx| {
         cx.bind_keys([
             gpui::KeyBinding::new("tab", ToTable, Some(OTHER)),
@@ -76,9 +76,10 @@ pub(super) fn rows_window_with(
                 .clone();
             *kept.borrow_mut() = Some((state.clone(), other.clone()));
             let table = TableMirror::data_table(&state, cx);
+            let focused = state.clone();
             div()
                 .on_action(move |_: &ToTable, window, cx| {
-                    gpui::Focusable::focus_handle(state.read(cx), cx).focus(window, cx);
+                    gpui::Focusable::focus_handle(focused.read(cx), cx).focus(window, cx);
                 })
                 .child(
                     div()
@@ -119,11 +120,11 @@ pub(super) fn rows_window_with(
 }
 
 /// [`rows_window`] under GNOME's rules.
-fn gnome_window(
-    cx: &mut TestAppContext,
+fn gnome_window<'a>(
+    cx: &'a mut TestAppContext,
     mode: Option<(SelectionMode, SelectionUnit)>,
     off: &'static [usize],
-) -> (&mut VisualTestContext, Drawn) {
+) -> (&'a mut VisualTestContext, Drawn) {
     rows_window(cx, mode, off, ListInteraction::GtkListBox)
 }
 

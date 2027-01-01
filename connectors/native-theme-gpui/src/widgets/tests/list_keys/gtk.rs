@@ -6,11 +6,11 @@ use super::super::button::{key_down, key_up};
 use super::*;
 
 /// A list under GNOME's rules, with `off` disabled.
-fn gnome(
-    cx: &mut TestAppContext,
+fn gnome<'a>(
+    cx: &'a mut TestAppContext,
     mode: SelectionMode,
     off: &'static [usize],
-) -> (&mut VisualTestContext, Drawn) {
+) -> (&'a mut VisualTestContext, Drawn) {
     cx.update(|cx| {
         cx.bind_keys([
             gpui::KeyBinding::new("tab", ToList, Some(OTHER_KEYS)),

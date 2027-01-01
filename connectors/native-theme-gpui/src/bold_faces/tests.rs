@@ -425,6 +425,81 @@ fn timing() {
     }
 }
 
+/// Lines of `family` at 400, 700 and 800, in letters it has and in Arabic
+/// and Chinese, which another family gives.
+struct Scripts {
+    family: gpui::SharedString,
+}
+
+impl gpui::Render for Scripts {
+    fn render(
+        &mut self,
+        _: &mut gpui::Window,
+        _: &mut gpui::Context<Self>,
+    ) -> impl gpui::IntoElement {
+        use gpui::{ParentElement as _, Styled as _};
+        let line = |weight: u16, size: f32| {
+            gpui::div()
+                .text_size(px(size))
+                .font_weight(FontWeight(f32::from(weight)))
+                .child("Save all 123 | حفظ الكل | 全部保存 | Save")
+        };
+        gpui::div()
+            .size_full()
+            .p(px(8.))
+            .bg(gpui::white())
+            .text_color(gpui::black())
+            .font_family(self.family.clone())
+            .children([15., 30.].into_iter().flat_map(|size| {
+                [REGULAR, BOLD, 800]
+                    .into_iter()
+                    .map(move |weight| line(weight, size))
+            }))
+    }
+}
+
+/// Two pictures of bold labels in the scripts the interface's family lacks,
+/// without the faces written and with them, `without.png` and `with.png` in
+/// the folder `SCRIPTS_FOLDER` names: run by hand and looked at, whether the
+/// Arabic and the Chinese letters come from another font with them or stand
+/// wider apart. No window is opened.
+#[test]
+#[ignore = "two pictures to be looked at, which need a GPU and the system's fonts"]
+fn scripts_the_family_lacks() {
+    use gpui::AppContext as _;
+    let folder = std::env::var_os("SCRIPTS_FOLDER").expect("SCRIPTS_FOLDER names a folder");
+    let family: gpui::SharedString = "Adwaita Sans".into();
+    for (name, weights) in [("without", &[][..]), ("with", &[BOLD, 800])] {
+        let mut cx = gpui::HeadlessAppContext::with_platform(
+            engine(),
+            Arc::new(()),
+            gpui::platform::current_headless_renderer,
+        );
+        cx.update(|cx| {
+            let weights = weights.iter().copied().collect();
+            provide_from(&family, &weights, cx, |weight| {
+                system_face(&family, weight, FontStyle::Normal)
+            });
+        });
+        let root = Scripts {
+            family: family.clone(),
+        };
+        let handle = cx
+            .open_window(gpui::size(px(760.), px(280.)), |_, cx| cx.new(|_| root))
+            .expect("a headless window");
+        cx.simulate_window_scale_factor_change(handle.into(), 2.);
+        cx.run_until_parked();
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+        })
+        .expect("a drawn frame");
+        let image = cx.capture_screenshot(handle.into()).expect("a picture");
+        let place = std::path::Path::new(&folder).join(name);
+        image.save(place.with_extension("png")).expect("a file");
+    }
+}
+
 /// What a theme letters in is asked for beside the bold weight: libadwaita's
 /// titles stand at 800, and without the theme's they would be drawn at 700.
 /// The 500 and 600 of gpui-component's own widgets are not: a face of them

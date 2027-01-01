@@ -4,7 +4,7 @@
 //! as `GtkListView`, whose rows [`view_ask`] and [`ItemSelection::picked`]
 //! move and select.
 
-use gpui::MouseMoveEvent;
+use gpui::{ElementId, MouseMoveEvent};
 
 use super::super::list_keys::{leave, view_ask};
 use super::*;
