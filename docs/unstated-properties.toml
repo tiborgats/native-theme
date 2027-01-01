@@ -876,11 +876,9 @@ reason = "the preset's list.interaction and sidebar.interaction are this platfor
 
 [[reason]]
 presets = ["macos-*"]
-properties = [
-  "{button.body,combo_box.field,checkbox.indicator,radio.indicator,segmented_control.segment,tab.tab,slider.thumb,switch.track,text_area.field}.focus",
-]
+properties = ["{button.body,combo_box.field}.focus"]
 row = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.4"
-reason = "the theme's focus_ring, drawn round each of these parts; one of the part's own would say the same again"
+reason = "the part is the whole control, and the theme's focus_ring goes round it; one of the part's own would say the same again"
 
 [[reason]]
 presets = ["macos-*"]
@@ -1205,6 +1203,7 @@ properties = [
   "window.caption_icon",
   "separator.{inset,margin}",
   "expander.header.focus",
+  "{tab.tab,text_area.field}.focus",
 ]
 question = "how the mark, the line or the ring is drawn. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
 

@@ -4563,18 +4563,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
             ..UiTimings::default()
         },
         motion_tokens: motion_tokens(MotionTokens::default(), motion),
-        // 0.7.2's `defaults.focus_ring_*`: a ring.
-        focus_ring: FocusIndicator::new(
-            FocusKind::Ring,
-            Stroke::uniform(g.focus_ring_width, colors.focus_ring),
-            Stroke::None,
-            g.focus_ring_offset,
-            None,
-            // `focus_ring.trigger`: a click gives no control but a text field the focus, and no
-            // ring; the field's own says so ([`input`]) (measured, measured/macos-rows.md F2F-2.1,
-            // F2F-2.2)
-            Some(FocusTrigger::KeyboardOnly),
-        ),
+        focus_ring: control_ring(g, &colors),
         caret: CaretSpec {
             // `caret.width`, `caret.shape`, `caret.shown_in_read_only`: a bar two wide, and none in
             // a field that cannot be edited (measured, measured/macos-rows.md MAC-60.11)
@@ -5453,6 +5442,31 @@ fn across(
         )
 }
 
+/// The ring of a control that has the focus (0.7.2's `defaults.focus_ring_*`).
+fn control_ring(g: &Generation, roles: &ColorRoles) -> FocusIndicator {
+    FocusIndicator::new(
+        FocusKind::Ring,
+        // `focus_ring.stroke`, `focus_ring.offset`: platform-facts.md (§2.1.5); measured,
+        // measured/macos.md R2, measured/macos-rows.md F2F-3.3
+        Stroke::uniform(g.focus_ring_width, roles.focus_ring),
+        Stroke::None,
+        g.focus_ring_offset,
+        None,
+        // `focus_ring.trigger`: a click gives no control but a text field the focus, and no
+        // ring; the field's own says so ([`input`]) (measured, measured/macos-rows.md F2F-2.1,
+        // F2F-2.2)
+        Some(FocusTrigger::KeyboardOnly),
+    )
+}
+
+/// The same ring on the one part of a control it goes round: the box of a
+/// check box, the circle of a radio button, a switch's track, a slider's knob,
+/// a segment, each 3 past that part's edge, not round the label or the rest
+/// of the control (measured, measured/macos-rows.md F2F-3.1, F2F-3.2).
+fn part_ring(g: &Generation, roles: &ColorRoles) -> PartProp {
+    PartProp::Focus(Some(Arc::new(control_ring(g, roles))))
+}
+
 /// A widget's label: the UI font (0.7.2: a widget's font is `defaults.font`
 /// where unstated, `resolve_font_inheritance`) without its line height, which
 /// no 0.7.2 widget font has, in `color` where given, else in the UI font's.
@@ -5888,8 +5902,8 @@ fn check_row() -> RuleBuilder<PartStyle, PartProp> {
         // measured/macos-rows.md F2F-3.2, MAC-RDS-1.8)
         PartProp::Padding(Edges::all(0.0)),
         PartProp::Corners(Corners::uniform(0.0)),
-        // `checkbox.container`, `radio.container`, focus: the ring is round the box alone, not the
-        // label (measured, measured/macos-rows.md F2F-3.1, F2F-3.2)
+        // `checkbox.container`, `radio.container`, focus: the ring is round the box alone, which
+        // states it ([`part_ring`]) (measured, measured/macos-rows.md F2F-3.1, F2F-3.2)
         PartProp::Focus(None),
     ])
 }
@@ -5958,9 +5972,11 @@ fn checkbox(
         pressed: c.checkbox_pressed_border,
         disabled: c.checkbox_disabled_border,
     };
-    let indicator = indicator(c, g, paints, layout, edges).base([PartProp::Corners(
-        Corners::uniform(g.checkbox_corner_radius),
-    )]);
+    let indicator = indicator(c, g, paints, layout, edges).base([
+        PartProp::Corners(Corners::uniform(g.checkbox_corner_radius)),
+        // `checkbox.indicator.focus` (measured, measured/macos-rows.md F2F-3.1, F2F-3.2)
+        part_ring(g, roles),
+    ]);
     let indicator = g
         .check_sizes
         .into_iter()
@@ -6044,7 +6060,10 @@ fn radio(
     };
     RadioWidget::new(
         WidgetOrigin::Native,
-        indicator(c, g, paints, layout, edges).build(),
+        indicator(c, g, paints, layout, edges)
+            // `radio.indicator.focus` (measured, measured/macos-rows.md F2F-3.1, F2F-3.2)
+            .base([part_ring(g, roles)])
+            .build(),
         dot,
         check_label(roles, typography).build(),
         check_row().build(),
@@ -6798,6 +6817,8 @@ fn slider(
             .base([
                 PartProp::Corners(Corners::pill()),
                 PartProp::Stroke(Stroke::None),
+                // `slider.thumb.focus` (measured, measured/macos-rows.md F2F-3.1, F2F-3.2)
+                part_ring(g, roles),
             ]),
         g.slider_thumb_diameter,
     )
@@ -7672,6 +7693,8 @@ fn switch(
         PartProp::Corners(Corners::uniform(g.switch_track_radius)),
         PartProp::MinSize(size),
         PartProp::MaxSize(size),
+        // `switch.track.focus` (measured, measured/macos-rows.md F2F-3.1, F2F-3.2)
+        part_ring(g, roles),
     ]);
     // In the other control sizes the track's ends are half circles too.
     let track = g
@@ -8213,6 +8236,9 @@ fn segmented_control(
             corners(layout),
             // `segmented_control.segment.transition` (measured, measured/macos-rows.md MAC-60.10)
             PartProp::Transition(Some(AT_ONCE)),
+            // `segmented_control.segment.focus`: round the selected one, which has the focus
+            // (measured, measured/macos-rows.md F2F-3.1, F2F-3.2)
+            part_ring(g, roles),
         ]),
         |segment, (size, height, radius)| {
             segment.rule(

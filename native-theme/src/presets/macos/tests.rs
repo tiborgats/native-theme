@@ -5336,6 +5336,42 @@ fn the_text_field_states_its_own_focus_ring() -> TestResult {
     Ok(())
 }
 
+/// A control's ring goes round one part of it, whose own it is: the box, the
+/// circle, the track, the knob, the segment, 3 past its edge, and nothing
+/// goes round the row that holds the box and the label (F2F-3.1, F2F-3.2).
+/// Without the part's own a check box and a radio button, whose rows state
+/// none, had no ring at all.
+#[test]
+fn the_ring_goes_round_the_part_app_kit_draws_it_round() {
+    for (preset, theme) in every_theme() {
+        let none = WidgetState::NONE;
+        for (part, style) in [
+            ("check box", theme.checkbox.indicator(none)),
+            ("radio button", theme.radio.indicator(none)),
+            ("switch", theme.switch.track(none)),
+            ("slider", theme.slider.thumb(none)),
+            ("segment", theme.segmented_control.segment(none)),
+        ] {
+            let ring = style.focus.as_deref();
+            assert_eq!(ring, Some(&theme.focus_ring), "{preset:?}, {part}");
+            assert!(
+                style.stated.contains(PartStated::FOCUS),
+                "{preset:?}, {part}"
+            );
+        }
+        assert_eq!(theme.focus_ring.kind, FocusKind::Ring, "{preset:?}");
+        assert_eq!(
+            theme.focus_ring.stroke,
+            Stroke::uniform(4.0, theme.colors.focus_ring),
+            "{preset:?}"
+        );
+        for row in [theme.checkbox.container(none), theme.radio.container(none)] {
+            assert_eq!(row.focus, None, "{preset:?}");
+            assert!(row.stated.contains(PartStated::FOCUS), "{preset:?}");
+        }
+    }
+}
+
 /// A selected row of a list or a table in a view without the focus is drawn
 /// unemphasized (platform-facts.md (§2.1.3), `selection_inactive_background`
 /// and `selection_inactive_text_color`): its highlight and label take the

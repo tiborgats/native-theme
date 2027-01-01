@@ -77087,3 +77087,1083 @@ scheme = "dark"
 at = "group_box.title(NONE).color"
 value = "#ffffffd8"
 source = "measured/macos-rows.md MAC-60.23"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "checkbox.indicator(NONE).focus.kind"
+value = "ring"
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "checkbox.indicator(NONE).focus.kind"
+value = "ring"
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "checkbox.indicator(NONE).focus.kind"
+value = "ring"
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "checkbox.indicator(NONE).focus.kind"
+value = "ring"
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "checkbox.indicator(NONE).focus.kind"
+value = "ring"
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "checkbox.indicator(NONE).focus.kind"
+value = "ring"
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "checkbox.indicator(NONE).focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "checkbox.indicator(NONE).focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "checkbox.indicator(NONE).focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "checkbox.indicator(NONE).focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "checkbox.indicator(NONE).focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "checkbox.indicator(NONE).focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "checkbox.indicator(NONE).focus.offset"
+value = -1.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "checkbox.indicator(NONE).focus.offset"
+value = -1.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "checkbox.indicator(NONE).focus.offset"
+value = -1.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "checkbox.indicator(NONE).focus.offset"
+value = -1.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "checkbox.indicator(NONE).focus.offset"
+value = -1.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "checkbox.indicator(NONE).focus.offset"
+value = -1.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "checkbox.indicator(NONE).focus.trigger"
+value = "keyboard_only"
+source = "measured/macos-rows.md F2F-2.1, F2F-2.2"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "checkbox.indicator(NONE).focus.trigger"
+value = "keyboard_only"
+source = "measured/macos-rows.md F2F-2.1, F2F-2.2"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "checkbox.indicator(NONE).focus.trigger"
+value = "keyboard_only"
+source = "measured/macos-rows.md F2F-2.1, F2F-2.2"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "checkbox.indicator(NONE).focus.trigger"
+value = "keyboard_only"
+source = "measured/macos-rows.md F2F-2.1, F2F-2.2"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "checkbox.indicator(NONE).focus.trigger"
+value = "keyboard_only"
+source = "measured/macos-rows.md F2F-2.1, F2F-2.2"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "checkbox.indicator(NONE).focus.trigger"
+value = "keyboard_only"
+source = "measured/macos-rows.md F2F-2.1, F2F-2.2"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "radio.indicator(NONE).focus.kind"
+value = "ring"
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "radio.indicator(NONE).focus.kind"
+value = "ring"
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "radio.indicator(NONE).focus.kind"
+value = "ring"
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "radio.indicator(NONE).focus.kind"
+value = "ring"
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "radio.indicator(NONE).focus.kind"
+value = "ring"
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "radio.indicator(NONE).focus.kind"
+value = "ring"
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "radio.indicator(NONE).focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "radio.indicator(NONE).focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "radio.indicator(NONE).focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "radio.indicator(NONE).focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "radio.indicator(NONE).focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "radio.indicator(NONE).focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "radio.indicator(NONE).focus.offset"
+value = -1.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "radio.indicator(NONE).focus.offset"
+value = -1.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "radio.indicator(NONE).focus.offset"
+value = -1.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "radio.indicator(NONE).focus.offset"
+value = -1.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "radio.indicator(NONE).focus.offset"
+value = -1.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "radio.indicator(NONE).focus.offset"
+value = -1.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "radio.indicator(NONE).focus.trigger"
+value = "keyboard_only"
+source = "measured/macos-rows.md F2F-2.1, F2F-2.2"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "radio.indicator(NONE).focus.trigger"
+value = "keyboard_only"
+source = "measured/macos-rows.md F2F-2.1, F2F-2.2"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "radio.indicator(NONE).focus.trigger"
+value = "keyboard_only"
+source = "measured/macos-rows.md F2F-2.1, F2F-2.2"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "radio.indicator(NONE).focus.trigger"
+value = "keyboard_only"
+source = "measured/macos-rows.md F2F-2.1, F2F-2.2"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "radio.indicator(NONE).focus.trigger"
+value = "keyboard_only"
+source = "measured/macos-rows.md F2F-2.1, F2F-2.2"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "radio.indicator(NONE).focus.trigger"
+value = "keyboard_only"
+source = "measured/macos-rows.md F2F-2.1, F2F-2.2"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "segmented_control.segment(NONE).focus.kind"
+value = "ring"
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "segmented_control.segment(NONE).focus.kind"
+value = "ring"
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "segmented_control.segment(NONE).focus.kind"
+value = "ring"
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "segmented_control.segment(NONE).focus.kind"
+value = "ring"
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "segmented_control.segment(NONE).focus.kind"
+value = "ring"
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "segmented_control.segment(NONE).focus.kind"
+value = "ring"
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "segmented_control.segment(NONE).focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "segmented_control.segment(NONE).focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "segmented_control.segment(NONE).focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "segmented_control.segment(NONE).focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "segmented_control.segment(NONE).focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "segmented_control.segment(NONE).focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "segmented_control.segment(NONE).focus.offset"
+value = -1.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "segmented_control.segment(NONE).focus.offset"
+value = -1.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "segmented_control.segment(NONE).focus.offset"
+value = -1.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "segmented_control.segment(NONE).focus.offset"
+value = -1.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "segmented_control.segment(NONE).focus.offset"
+value = -1.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "segmented_control.segment(NONE).focus.offset"
+value = -1.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "segmented_control.segment(NONE).focus.trigger"
+value = "keyboard_only"
+source = "measured/macos-rows.md F2F-2.1, F2F-2.2"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "segmented_control.segment(NONE).focus.trigger"
+value = "keyboard_only"
+source = "measured/macos-rows.md F2F-2.1, F2F-2.2"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "segmented_control.segment(NONE).focus.trigger"
+value = "keyboard_only"
+source = "measured/macos-rows.md F2F-2.1, F2F-2.2"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "segmented_control.segment(NONE).focus.trigger"
+value = "keyboard_only"
+source = "measured/macos-rows.md F2F-2.1, F2F-2.2"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "segmented_control.segment(NONE).focus.trigger"
+value = "keyboard_only"
+source = "measured/macos-rows.md F2F-2.1, F2F-2.2"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "segmented_control.segment(NONE).focus.trigger"
+value = "keyboard_only"
+source = "measured/macos-rows.md F2F-2.1, F2F-2.2"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "slider.thumb(NONE).focus.kind"
+value = "ring"
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "slider.thumb(NONE).focus.kind"
+value = "ring"
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "slider.thumb(NONE).focus.kind"
+value = "ring"
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "slider.thumb(NONE).focus.kind"
+value = "ring"
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "slider.thumb(NONE).focus.kind"
+value = "ring"
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "slider.thumb(NONE).focus.kind"
+value = "ring"
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "slider.thumb(NONE).focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "slider.thumb(NONE).focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "slider.thumb(NONE).focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "slider.thumb(NONE).focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "slider.thumb(NONE).focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "slider.thumb(NONE).focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "slider.thumb(NONE).focus.offset"
+value = -1.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "slider.thumb(NONE).focus.offset"
+value = -1.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "slider.thumb(NONE).focus.offset"
+value = -1.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "slider.thumb(NONE).focus.offset"
+value = -1.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "slider.thumb(NONE).focus.offset"
+value = -1.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "slider.thumb(NONE).focus.offset"
+value = -1.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "slider.thumb(NONE).focus.trigger"
+value = "keyboard_only"
+source = "measured/macos-rows.md F2F-2.1, F2F-2.2"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "slider.thumb(NONE).focus.trigger"
+value = "keyboard_only"
+source = "measured/macos-rows.md F2F-2.1, F2F-2.2"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "slider.thumb(NONE).focus.trigger"
+value = "keyboard_only"
+source = "measured/macos-rows.md F2F-2.1, F2F-2.2"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "slider.thumb(NONE).focus.trigger"
+value = "keyboard_only"
+source = "measured/macos-rows.md F2F-2.1, F2F-2.2"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "slider.thumb(NONE).focus.trigger"
+value = "keyboard_only"
+source = "measured/macos-rows.md F2F-2.1, F2F-2.2"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "slider.thumb(NONE).focus.trigger"
+value = "keyboard_only"
+source = "measured/macos-rows.md F2F-2.1, F2F-2.2"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.track(NONE).focus.kind"
+value = "ring"
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.track(NONE).focus.kind"
+value = "ring"
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.track(NONE).focus.kind"
+value = "ring"
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.track(NONE).focus.kind"
+value = "ring"
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "switch.track(NONE).focus.kind"
+value = "ring"
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.track(NONE).focus.kind"
+value = "ring"
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.track(NONE).focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.track(NONE).focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.track(NONE).focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.track(NONE).focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "switch.track(NONE).focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.track(NONE).focus.stroke.width"
+value = 4.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.track(NONE).focus.offset"
+value = -1.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.track(NONE).focus.offset"
+value = -1.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.track(NONE).focus.offset"
+value = -1.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.track(NONE).focus.offset"
+value = -1.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "switch.track(NONE).focus.offset"
+value = -1.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.track(NONE).focus.offset"
+value = -1.0
+source = "measured/macos-rows.md F2F-3.1, F2F-3.2, F2F-3.3"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.track(NONE).focus.trigger"
+value = "keyboard_only"
+source = "measured/macos-rows.md F2F-2.1, F2F-2.2"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.track(NONE).focus.trigger"
+value = "keyboard_only"
+source = "measured/macos-rows.md F2F-2.1, F2F-2.2"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.track(NONE).focus.trigger"
+value = "keyboard_only"
+source = "measured/macos-rows.md F2F-2.1, F2F-2.2"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.track(NONE).focus.trigger"
+value = "keyboard_only"
+source = "measured/macos-rows.md F2F-2.1, F2F-2.2"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "switch.track(NONE).focus.trigger"
+value = "keyboard_only"
+source = "measured/macos-rows.md F2F-2.1, F2F-2.2"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.track(NONE).focus.trigger"
+value = "keyboard_only"
+source = "measured/macos-rows.md F2F-2.1, F2F-2.2"
