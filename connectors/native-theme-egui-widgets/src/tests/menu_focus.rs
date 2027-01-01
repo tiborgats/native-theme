@@ -60,6 +60,16 @@ fn model(name: &str, (opens, closes): (Option<u32>, Option<u32>)) -> NtTheme {
     })
 }
 
+fn release(key: Key) -> Event {
+    Event::Key {
+        key,
+        physical_key: None,
+        pressed: false,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }
+}
+
 impl Window {
     fn new(name: &str) -> Self {
         Self::of(installed_still(&model(name, (None, None))))
@@ -167,13 +177,7 @@ impl Window {
     /// A press of `key` and its release, each settled.
     fn key(&self, key: Key) -> egui::FullOutput {
         let _ = self.settle(pressed(key).events);
-        self.settle(vec![Event::Key {
-            key,
-            physical_key: None,
-            pressed: false,
-            repeat: false,
-            modifiers: Modifiers::NONE,
-        }])
+        self.settle(vec![release(key)])
     }
 
     fn click(&self, at: Pos2, button: PointerButton) {
@@ -529,10 +533,24 @@ fn a_win_ui_bar_from_right_to_left() {
 
 /// The keys a menu uses are out of the pass's input once it is drawn: the Enter that opens it or
 /// a submenu, the arrow that moves in it. Left there, a widget laid after the menu and the
-/// application act on them too.
+/// application act on them too. The menu in an egui popup of the application's uses them as well,
+/// which no end of it could take them at.
 #[test]
-fn a_menu_uses_up_its_keys() {
+fn a_menu_uses_up_its_keys() -> TestResult {
     for name in MODELS {
+        let window = Window::new(name);
+        let button = window.button.borrow().clone().ok_or("no button")?;
+        for last in [Key::Enter, Key::Space, Key::Escape] {
+            window.click(button.rect.center(), PointerButton::Primary);
+            for key in [Key::ArrowDown, Key::ArrowUp, Key::ArrowRight, last] {
+                assert_eq!(window.shown(), ["Copy", "Paste"], "{name}: {key:?}");
+                let _ = window.step(pressed(key).events);
+                assert!(window.left.borrow().is_empty(), "{name}: popup, {key:?}");
+                let _ = window.settle(vec![release(key)]);
+            }
+            assert_eq!(window.shown(), Vec::<&str>::new(), "{name}: {last:?}");
+        }
+
         let window = Window::new(name);
         window
             .ctx
@@ -547,4 +565,5 @@ fn a_menu_uses_up_its_keys() {
         let _ = window.step(pressed(Key::ArrowRight).events);
         assert!(window.left.borrow().is_empty(), "{name}: Right");
     }
+    Ok(())
 }

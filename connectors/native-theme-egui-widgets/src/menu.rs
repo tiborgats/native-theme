@@ -245,13 +245,11 @@ impl egui::Widget for Item<'_> {
         // Return runs a row and closes every menu of its chain, as a `QMenu`'s (K577); egui
         // closes a menu at a click of the pointer alone
         let by_key = response.clicked() && !response.clicked_by(egui::PointerButton::Primary);
-        if by_key && q_menu_in(ui.ctx()) {
+        if by_key && (q_menu_in(ui.ctx()) || current::Model::in_ctx(ui.ctx()).is_some()) {
             ui.close();
-        } else if by_key && current::Model::in_ctx(ui.ctx()).is_some() {
-            ui.close();
-            for key in [egui::Key::Enter, egui::Key::Space] {
-                ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
-            }
+        }
+        if response.has_focus() {
+            current::use_rows_keys(ui.ctx());
         }
         if mnemonic::moved(ui.ctx(), response.id) {
             // the Return a mnemonic gave it goes no further
@@ -397,6 +395,8 @@ impl<'a> SubMenu<'a> {
                 ui.ctx().request_repaint();
             }
         }
+        // asked before its submenu, whose first row may take it
+        let on_this = response.has_focus();
         let laid = call.then(|| laid_beside(ui, &handed, sub, config.submenu_gap));
         let inner = if call {
             EguiSubMenu::new().config(config).show(ui, &handed, add)
@@ -415,6 +415,9 @@ impl<'a> SubMenu<'a> {
         if mnemonic::moved(ui.ctx(), response.id) {
             // the Return a mnemonic gave it (K642) goes no further
             ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+        }
+        if on_this {
+            current::use_rows_keys(ui.ctx());
         }
         if let Some((shown, laid)) = inner.as_ref().zip(laid.flatten()) {
             // on whole device pixels as KDE's Qt puts a popup on X11 (K558), from the place egui

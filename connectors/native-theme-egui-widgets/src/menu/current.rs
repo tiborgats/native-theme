@@ -19,7 +19,7 @@ mod behind;
 mod walked;
 
 pub(super) use behind::{shows, watch};
-pub(super) use walked::{Model, back_from, say, use_keys};
+pub(super) use walked::{Model, back_from, say, use_keys, use_rows_keys};
 
 /// A row of a menu, as the last two passes drew it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
