@@ -68,13 +68,14 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<f64> + 'a>;
 /// number, and the steps of a held arrow or a held Up or Down grow from 1 to 10 (GN-84.11,
 /// GN-84.12). Typed text there is read by a step, which steps from it, by Enter, which leaves the
 /// focus, the caret then before the number, and as the focus leaves: the number the text begins
-/// with, blanks before it skipped, or 0 where it begins with none, put into the range (GN-89.30).
-/// Tab into the field selects all of it. `NsTextField` leaves the focus at Escape (F2I-1.7)
+/// with, blanks before it skipped, or 0 where it begins with none, put into the range (GN-89.30);
+/// a group separator between two digits of its whole part is read over where the range reaches
+/// 1000 from zero. Tab into the field selects all of it. `NsTextField` leaves the focus at Escape (F2I-1.7)
 /// and has no key of its own for a number field, none being measured. Where it states
 /// `WinUiTextBox` (windows.md E62 to E66), Page Up and Page Down go a [`Self::large_step`],
 /// no modifier changes a key, a step leaves the caret at the text's end, each event of the wheel
-/// is a step, with the focus alone and whatever `input.wheel_steps` says, and a held arrow rests
-/// while the pointer is off it. Typed text there is read by a step, by Enter's release and as the
+/// is a step, with the focus alone and whatever `input.wheel_steps` says, a held arrow rests
+/// while the pointer is off it, and a press on an arrow leaves the focus where it is. Typed text there is read by a step, by Enter's release and as the
 /// focus leaves, a number past the range as the range's end, and one that is none as the value;
 /// Escape's release brings the value's text back, the field takes both keys, and the whole text
 /// is selected as the focus comes. Where it states none, and
@@ -265,9 +266,10 @@ impl<'a> SpinBox<'a> {
     }
 
     /// The character between groups of a number's digits that typed text may hold, read where
-    /// the theme states `input.interaction` `QLineEdit` and the range reaches 1000 from zero, as
-    /// Qt's spin boxes read it: the application's locale's, which the theme does not carry (KDE's
-    /// Qt reads it from the widget's `QLocale`). Where the theme states no `input.interaction` it
+    /// the theme states `input.interaction` `QLineEdit` or `GtkEntry` and the range reaches 1000
+    /// from zero, as Qt's spin boxes read it: the application's locale's, which the theme does not
+    /// carry (KDE's Qt reads it from the widget's `QLocale`). Under `WinUiTextBox` and
+    /// `NsTextField` a text holding one is no number. Where the theme states no `input.interaction` it
     /// is not read: Rust's `f64::from_str` reads no group, so text holding one is unfinished. It
     /// is never shown, and the same character as [`Self::decimal_separator`] is no group separator.
     /// Unset, `,`, the C locale's, as `.` is its decimal one. White space is taken, such as the
@@ -416,12 +418,16 @@ impl<'a> SpinBox<'a> {
 
     /// Takes the number `typed` is, the range's end where it lies past it. In WinUI's number box an
     /// empty text is no value where there may be none, and another that is no number leaves the
-    /// value (windows.md E62, E64); under GTK's model the number the text begins with counts, and
-    /// [`NO_NUMBER`] where it begins with none.
+    /// value (windows.md E62, E64); under GTK's model the number the text begins with counts, read
+    /// on over its group separators ([`Numbers::ungrouped`]), and [`NO_NUMBER`] where it begins
+    /// with none.
     fn take(&mut self, typed: Option<String>) {
-        let Some(text) = typed else {
+        let Some(mut text) = typed else {
             return;
         };
+        if self.steps.is_spin_button() && self.parse.is_none() {
+            text = self.numbers().ungrouped(&text);
+        }
         let mut read = self.parsed(&text);
         if self.steps.is_spin_button() {
             read = read.or_else(|| self.begun(&text)).or(Some(NO_NUMBER));
@@ -576,6 +582,8 @@ impl SpinBox<'_> {
             Some(salt) => ui.make_persistent_id(salt),
             None => ui.next_auto_id().with("SpinBox"),
         };
+        // asked before the field is, which loses it at a click on an arrow
+        let focused = ui.ctx().memory(|m| m.has_focus(id));
         let key = id.with("native_theme_egui_widgets::spin_box::typed");
         let mut typed: Option<String> = ui.ctx().data(|d| d.get_temp(key));
         let before = self.value;
@@ -658,7 +666,8 @@ impl SpinBox<'_> {
             self.judge(ui.ctx(), id, &mut text, (kept, edited));
         }
         let mut typed = (text != shown).then_some(text);
-        if asked.touched && self.steps.arrow_focuses() {
+        let holds = focused && self.steps.arrow_keeps_focus();
+        if asked.touched && (holds || self.steps.arrow_focuses()) {
             ui.memory_mut(|m| m.request_focus(id));
         }
         let by = Amount::steps(asked.steps) + asked.other;

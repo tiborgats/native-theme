@@ -195,7 +195,8 @@ fn a_gtk_field_reads_typed_text_when_it_is_done() -> TestResult {
 /// The number the text begins with counts, blanks before it skipped, and 0 where it begins with
 /// none, put into the range: at Enter, as the focus leaves and before a step, which steps from it
 /// (GN-89.30). Were it the old value, 42 would stay; were it the range's smallest, an emptied
-/// field of -50 to 50 would be -50. Under KDE's model an emptied field has its old value back.
+/// field of -50 to 50 would be -50. The application's group separator ends no number: without its
+/// rule "1,234" would be 1. Under KDE's model an emptied field has its old value back.
 #[test]
 fn a_gtk_field_reads_the_number_its_text_begins_with() -> TestResult {
     let enter = Some(How::Key(Key::Enter, Modifiers::NONE));
@@ -215,6 +216,15 @@ fn a_gtk_field_reads_the_number_its_text_begins_with() -> TestResult {
         (&gtk, "x7", [-50.0, 1000.0], 42.0, 0.0, [1.0, -1.0]),
         (&gtk, "-", [-50.0, 1000.0], 42.0, 0.0, [1.0, -1.0]),
         (&gtk, " 7", [-50.0, 1000.0], 42.0, 7.0, [8.0, 6.0]),
+        (&gtk, "1,234", [0.0, 5000.0], 42.0, 1234.0, [1235.0, 1233.0]),
+        (
+            &gtk,
+            "1,234x,5",
+            [0.0, 5000.0],
+            42.0,
+            1234.0,
+            [1235.0, 1233.0],
+        ),
         (&kde, "", [-50.0, 50.0], 42.0, 42.0, [42.0, 42.0]),
     ] {
         for (by, want) in [

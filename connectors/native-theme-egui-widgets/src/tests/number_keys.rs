@@ -328,6 +328,45 @@ fn a_press_on_an_arrow_gives_the_focus_by_the_model() -> TestResult {
     Ok(())
 }
 
+/// Under WinUI's model a press on an arrow leaves the focus in the field that has it, the typed
+/// text read before the step, the caret at the end, and a disabled arrow's leaves it too. Under
+/// a theme that states no interaction egui takes it at the release, as it would under WinUI's
+/// without its rule.
+#[test]
+fn a_press_on_a_win_ui_arrow_keeps_the_focus() -> TestResult {
+    for (theme, keeps) in [
+        (patched_theme(Preset::Windows11, WINUI), true),
+        (NtTheme::preset(Preset::Ios13), false),
+    ] {
+        let mut number = Number::of(&theme);
+        number.focus();
+        let pos = number.up()?;
+        number.pass(vec![Event::PointerMoved(pos)]);
+        if keeps {
+            number.pass(vec![Event::Text("7".to_owned())]);
+        }
+        for (pressed, value) in [(0, if keeps { 8.0 } else { 51.0 }), (1, 100.0)] {
+            if pressed == 1 {
+                number.value = 100.0;
+                number.focus();
+            }
+            number.pass(vec![button(pos, true)]);
+            number.pass_after(0.05, vec![button(pos, false)]);
+            number.pass(Vec::new());
+            assert_eq!(number.value, value, "{keeps}: press {pressed}");
+            assert_eq!(number.focused(), keeps, "{keeps}: press {pressed}");
+        }
+        if keeps {
+            number.value = 50.0;
+            number.pass(Vec::new());
+            number.pass(vec![button(pos, true)]);
+            number.pass_after(0.05, vec![button(pos, false)]);
+            assert_eq!(number.selected(), 0, "nothing selected after a step");
+        }
+    }
+    Ok(())
+}
+
 /// Under WinUI's model a held arrow takes no step while the pointer is off it, and goes on once it
 /// is back (E65), where it would stop for good by the rule of the others.
 #[test]

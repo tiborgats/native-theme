@@ -69,6 +69,27 @@ impl Numbers {
         self.high >= GROUPED_FROM || self.low <= -GROUPED_FROM
     }
 
+    /// `text` without the group separators that stand between two digits before its decimal
+    /// separator and its exponent, where the range reaches [`GROUPED_FROM`] from zero.
+    pub(super) fn ungrouped(&self, text: &str) -> String {
+        let Some(group) = self.group.filter(|_| self.grouped_range()) else {
+            return text.to_owned();
+        };
+        let digit = |c: Option<char>| c.is_some_and(|c| c.is_ascii_digit());
+        let mut read = String::with_capacity(text.len());
+        let mut whole = true;
+        let mut chars = text.chars().peekable();
+        while let Some(c) = chars.next() {
+            let between = digit(read.chars().next_back()) && digit(chars.peek().copied());
+            if whole && c == group && between {
+                continue;
+            }
+            whole &= c != self.separator && !matches!(c, 'e' | 'E');
+            read.push(c);
+        }
+        read
+    }
+
     fn read_whole(&self, text: &str) -> Reading {
         let open = self.low != self.high;
         let below = self.low < 0.0;
@@ -246,6 +267,26 @@ mod tests {
             separator: '.',
             group: Some(','),
         }
+    }
+
+    /// A group separator is left out between two digits of the whole part alone. Were every one
+    /// left out, "1.5,2" would begin with 1.52, and "1,x" would end in a number.
+    #[test]
+    fn group_separators_are_left_out_between_digits() {
+        let wide = numbers(0.0, 1_000_000.0, Some(2));
+        for (text, want) in [
+            ("1,234", "1234"),
+            (" -1,234,567.5 mm", " -1234567.5 mm"),
+            ("1,23", "123"),
+            ("1,x", "1,x"),
+            ("1,,234", "1,,234"),
+            (",234", ",234"),
+            ("1.5,2", "1.5,2"),
+            ("1e2,5", "1e2,5"),
+        ] {
+            assert_eq!(wide.ungrouped(text), want, "{text:?}");
+        }
+        assert_eq!(numbers(0.0, 999.0, None).ungrouped("1,234"), "1,234");
     }
 
     /// The signs alone, judged by the range: `-` alone at a least of exactly zero is refused
