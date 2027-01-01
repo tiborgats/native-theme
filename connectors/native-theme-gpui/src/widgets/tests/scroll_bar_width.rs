@@ -130,6 +130,32 @@ fn a_bar_is_as_wide_as_stated_for_the_pointer(cx: &mut TestAppContext) {
     assert_eq!(widths(cx, "let go"), [11., 3.]);
 }
 
+/// A groove that is wide with the pointer on its bar alone, or pressed
+/// alone, is wide while its handle is held off the bar: both are asked, as
+/// of the handle. Asked `PRESSED` alone, a theme that widens its groove
+/// under the pointer had it narrow during a drag.
+#[gpui::test]
+fn a_held_bar_s_groove_is_asked_within_and_pressed(base: &mut TestAppContext) {
+    for state in [WidgetState::HOVER_WITHIN, WidgetState::PRESSED] {
+        let mut cx = TestAppContext::build(base.dispatcher.clone(), None);
+        let cx = area(&mut cx, |r| {
+            let wide = |w: f32| PartPatch::new().min_size([Some(w), None]);
+            let rest = ScrollbarRule::new().track(wide(11.)).thumb(wide(3.));
+            let held = ScrollbarRule::new().states(state).track(wide(24.));
+            r.scrollbar.overlay_mode = true;
+            r.apply_patch(&ThemePatch::new().scrollbar(rest).scrollbar(held));
+        });
+        let on = bounds(cx, THUMB).center();
+        let away = point(px(20.), px(100.));
+        cx.simulate_mouse_move(on, None, Modifiers::default());
+        cx.simulate_mouse_down(on, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(away, MouseButton::Left, Modifiers::default());
+        settle(cx);
+        assert_eq!(widths(cx, "held off the bar"), [24., 3.], "{state:?}");
+        cx.simulate_mouse_up(away, MouseButton::Left, Modifiers::default());
+    }
+}
+
 /// Two floating bars never overlap: the horizontal one ends where the
 /// vertical one reaches at its widest, and a press on the vertical one's
 /// lower end scrolls down. Ended at the vertical one's width at rest, the

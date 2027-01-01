@@ -71,8 +71,9 @@ const CORNER: &str = "native-scroll-bar-corner";
 /// state (GNOME's floating bar widens under the pointer), it goes from
 /// width to width over the part's `transition`, at once where the theme
 /// states none or the application asks for less motion. The track is asked
-/// `HOVER` while the pointer is on the bar and `PRESSED` while the handle
-/// is held; one laid out by its parent keeps its box's width.
+/// `HOVER` and `HOVER_WITHIN` while the pointer is on the bar, and
+/// `HOVER_WITHIN` and `PRESSED` while the handle is held, wherever the
+/// pointer is; one laid out by its parent keeps its box's width.
 ///
 /// A press on the handle holds it; a press on the track moves the handle's
 /// middle to the press, as gpui-base's bar does. Where the theme states
@@ -546,16 +547,18 @@ impl Bar {
         } else {
             memory
         };
-        let on_track = if memory.on_bar {
-            WidgetState::HOVER
-        } else {
-            WidgetState::NONE
-        };
         let rest = if memory.on_bar || memory.grab.is_some() {
             view | WidgetState::HOVER_WITHIN
         } else {
             view
         };
+        let mut track = rest;
+        if memory.on_bar {
+            track |= WidgetState::HOVER;
+        }
+        if memory.grab.is_some() {
+            track |= WidgetState::PRESSED;
+        }
         let look = if memory.grab.is_some() {
             FrameLook::Pressed
         } else if memory.on_thumb {
@@ -563,21 +566,18 @@ impl Bar {
         } else {
             FrameLook::Rest
         };
-        (view | on_track, rest, look)
+        (track, rest, look)
     }
 
     /// The widths `r` states for the track and the handle, for a pointer
     /// `memory` tells of.
     fn across(&self, r: &ResolvedTheme, memory: Memory) -> Mapped<[Width; 2]> {
         let (track, rest, look) = self.asked(memory);
-        let (track, thumb) = match look {
-            FrameLook::Pressed if self.qt => (
-                track | WidgetState::PRESSED,
-                rest | WidgetState::HOVER | WidgetState::PRESSED,
-            ),
-            FrameLook::Pressed => (track | WidgetState::PRESSED, rest | WidgetState::PRESSED),
-            FrameLook::Hovered => (track, rest | WidgetState::HOVER),
-            FrameLook::Rest => (track, rest),
+        let thumb = match look {
+            FrameLook::Pressed if self.qt => rest | WidgetState::HOVER | WidgetState::PRESSED,
+            FrameLook::Pressed => rest | WidgetState::PRESSED,
+            FrameLook::Hovered => rest | WidgetState::HOVER,
+            FrameLook::Rest => rest,
         };
         Width::of(r, self.axis, track, thumb)
     }
