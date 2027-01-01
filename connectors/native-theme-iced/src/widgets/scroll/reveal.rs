@@ -76,7 +76,8 @@ pub(super) struct Shown {
     /// An event showed them since the last frame, whose time starts the
     /// wait.
     asked: bool,
-    /// The time of the frame the wait started at.
+    /// The time of the frame the wait started at; while a held handle or
+    /// the pointer on a bar keeps them, of one they were last shown at.
     since: Option<Instant>,
     /// Whether a held handle or the pointer on a bar kept them at the last
     /// event: the wait starts once neither does.
@@ -108,7 +109,9 @@ impl Shown {
             && matches!(event, Event::Mouse(mouse::Event::CursorMoved { .. }));
         let keeps = after.held || (after.on_bar && (look.pointer == By::Bar || self.now()));
         let was_kept = std::mem::replace(&mut self.kept, keeps);
-        if scrolled || moved || keeps || was_kept {
+        // What only keeps them asks for no frame: a view at rest is not
+        // drawn again while the pointer stays on the bar.
+        if scrolled || moved || (keeps && !self.now()) || (was_kept && !keeps) {
             self.asked = true;
         }
         let Event::Window(window::Event::RedrawRequested(now)) = event else {
@@ -119,6 +122,9 @@ impl Shown {
         };
         if std::mem::take(&mut self.asked) {
             self.since = Some(*now);
+        }
+        if keeps {
+            return;
         }
         let Some(hides) = self.since.and_then(|since| since.checked_add(look.wait)) else {
             return;

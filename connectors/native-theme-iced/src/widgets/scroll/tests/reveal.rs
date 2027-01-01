@@ -90,8 +90,10 @@ fn a_hidden_bar_comes_with_a_scroll_and_goes_after_the_wait() -> TestResult {
 
 /// The pointer on a hidden bar's strip shows it under `ScrollOrBar`, and
 /// under `ScrollOrPointer` as a move in the view, not under `Scroll`; on a
-/// bar that shows it keeps it under each, and the 1000 ms start as it leaves.
-/// Without the strip's part the bar goes under the resting pointer.
+/// bar that shows it keeps it under each, without asking for a further
+/// frame while it rests there, and the 1000 ms start as it leaves. Without
+/// the strip's part the bar goes under the resting pointer, and with the
+/// wait started anew at each frame a resting view is drawn once a wait.
 #[test]
 fn the_pointer_on_a_bar_keeps_it() -> TestResult {
     let (strip, inside) = (at(190.0, 100.0), at(50.0, 50.0));
@@ -115,6 +117,9 @@ fn the_pointer_on_a_bar_keeps_it() -> TestResult {
         let _ = move_to(&mut window, 190.0, 100.0);
         assert!(shows(&mut window, 9100, strip), "{reveal:?}: scrolled");
         assert!(shows(&mut window, 20_000, strip), "{reveal:?}: resting");
+        let (drawn, asked) = bar_at(&mut window, (start, 20_010), strip);
+        assert!(drawn, "{reveal:?}: resting on");
+        assert_eq!(asked, window::RedrawRequest::Wait, "{reveal:?}");
 
         let _ = move_to(&mut window, 50.0, 50.0);
         assert!(shows(&mut window, 20_100, inside), "{reveal:?}: left");
