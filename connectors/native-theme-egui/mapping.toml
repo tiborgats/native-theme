@@ -535,9 +535,9 @@ note     = "a home of the 0.8.0 model alone: 0.7.2's [tooltip] has no way out; h
 sub_tag  = "egui-limited"
 upstream = "native-theme-egui: the plugin's popup fades, and register_popup for a popup of the application's own (the 0.8.3 spec's E16); egui's popup is gone in the pass it is not shown"
 
-["combo_box.edit_arrow_area(NONE).fill"]
+["combo_box.edit_arrow_button(NONE).fill"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: new in 0.8.4, the box behind an editable drop-down's arrow in place of arrow_area's, at the field's trailing end: its size is its min_size, its distance from the field's edges its margin"
+note     = "a home of the 0.8.0 model alone: new in 0.8.4, the box behind an editable drop-down's arrow in place of arrow_button's, at the field's trailing end: its size is its min_size, its distance from the field's edges its margin"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: combo_box::ComboBox::show_editable; egui has no editable drop-down"
 
@@ -4471,9 +4471,9 @@ leaf    = "combo_box.arrow_area_width"
 verdict = "derived"
 sinks   = [{ path = "spacing.icon_spacing", scope = "combo_box" }]
 
-["combo_box.arrow_area(NONE).fill"]
+["combo_box.arrow_button(NONE).fill"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: new in 0.8.4, the box behind the chevron, its line and its corners; its size is arrow_area's min_size, its room in the arrow's column its margin"
+note     = "a home of the 0.8.0 model alone: new in 0.8.4, the box behind the chevron, its line and its corners; its size is arrow_button's min_size, its room in the arrow's column its margin"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: ComboBox, the editable one too; egui's ComboBox paints its icon on the field alone"
 
@@ -8809,7 +8809,7 @@ homes     = [
   "combo_box.field(*).*",
   "combo_box.label(*).color",
   "combo_box.chevron(*).*",
-  "combo_box.arrow_area(*).*",
+  "combo_box.arrow_button(*).*",
   "combo_box.arrow_inset",
   "combo_box.text_end_room",
   "combo_box.interaction",
@@ -8829,7 +8829,7 @@ sub_tag   = "widgets-crate"
 upstream  = "native-theme-egui-widgets: ComboBox::show_editable: its height, its arrow and how far in it stands; egui has no editable drop-down"
 
 [[groups]]
-homes     = ["combo_box.edit_arrow_area(*).*"]
+homes     = ["combo_box.edit_arrow_button(*).*"]
 verdict   = "unmappable"
 sub_tag   = "widgets-crate"
 upstream  = "native-theme-egui-widgets: ComboBox::show_editable: the box behind its arrow in each of the arrow's states; egui has no editable drop-down"

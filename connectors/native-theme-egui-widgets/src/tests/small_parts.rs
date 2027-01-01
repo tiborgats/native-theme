@@ -305,7 +305,7 @@ fn a_disabled_parts_own_colour_takes_no_fade() -> Result<(), String> {
                 combo_row(ui, true);
             },
         ),
-        (("combo_box", faded, "arrow_area", "[16.0, 16.0]"), |ui| {
+        (("combo_box", faded, "arrow_button", "[16.0, 16.0]"), |ui| {
             let combo = ComboBox::from_id_salt("list").width(150.0);
             combo.selected_text("Row").show_ui(ui, |_| ());
         }),
@@ -389,8 +389,8 @@ fn a_disabled_bars_own_rule_takes_no_fade() -> Result<(), String> {
 /// it too. Where the theme states none of it the chevron has no box.
 #[test]
 fn a_drop_downs_chevron_stands_in_its_box() -> Result<(), String> {
-    let patch = "[[widgets.combo_box.rules]]\nstates = []\narrow_area.fill = \"#ff00fe\"\n\
-                 arrow_area.min_size = [16.0, 16.0]\n";
+    let patch = "[[widgets.combo_box.rules]]\nstates = []\narrow_button.fill = \"#ff00fe\"\n\
+                 arrow_button.min_size = [16.0, 16.0]\n";
     for direction in [Direction::Ltr, Direction::Rtl] {
         let combo = |ui: &mut egui::Ui| {
             let combo = ComboBox::from_id_salt("list").width(150.0);
@@ -424,7 +424,7 @@ fn a_drop_downs_chevron_stands_in_its_box() -> Result<(), String> {
         );
         let (_, _, silent) = third("", direction, combo)?;
         let parts = Parts::of(&silent).ok_or("no parts")?;
-        assert_eq!(parts.get("arrow_area"), None, "{direction:?}");
+        assert_eq!(parts.get("arrow_button"), None, "{direction:?}");
     }
     let edit = |ui: &mut egui::Ui| {
         let combo = ComboBox::from_id_salt("edit").width(150.0);

@@ -586,9 +586,10 @@ fn ring_parts(
 /// The arrow of the field `field`, whose whole box is `frame`, in the middle of `column`, in its
 /// look under the pointer where the pointer is on it, and its disabled one where the field is
 /// disabled or the list is `empty`; its size and its pen the plain drop-down's
-/// (`combo_box.chevron`) where the theme states none for it. Behind it `combo_box.edit_arrow_area`
-/// at the frame's end where the theme states it (windows-rows.md W-129, gnome-rows.md GN-92.28),
-/// asked with [`WidgetState::OPEN`] while the list is open, else `combo_box.arrow_area`.
+/// (`combo_box.chevron`) where the theme states none for it. Behind it
+/// `combo_box.edit_arrow_button` at the frame's end where the theme states it (windows-rows.md
+/// W-129, gnome-rows.md GN-92.28), asked with [`WidgetState::OPEN`] while the list is open, else
+/// `combo_box.arrow_button`.
 fn draw_arrow(
     ui: &egui::Ui,
     r: Option<&NtResolvedTheme>,
@@ -643,19 +644,19 @@ fn draw_arrow(
                     at |= WidgetState::OPEN;
                 }
             }
-            let end = r.combo_box.edit_arrow_area(at);
+            let end = r.combo_box.edit_arrow_button(at);
             let rtl = r.context.direction == Direction::Rtl;
             let boxed = if !end.stated.is_empty() {
                 if let Some(place) = small_parts::end_area(&end, frame, rtl) {
-                    small_parts::paint(ui, place, at, |q| r.combo_box.edit_arrow_area(q));
+                    small_parts::paint(ui, place, at, |q| r.combo_box.edit_arrow_button(q));
                 }
                 None
             } else {
                 // the same box behind it as the pop-up button's, `marks.arrow` in its middle
-                let area = r.combo_box.arrow_area(state);
-                let boxed = small_parts::arrow_area(&area, column.x_range(), column, false);
+                let area = r.combo_box.arrow_button(state);
+                let boxed = small_parts::arrow_button(&area, column.x_range(), column, false);
                 if let Some(boxed) = boxed {
-                    small_parts::paint(ui, boxed, state, |q| r.combo_box.arrow_area(q));
+                    small_parts::paint(ui, boxed, state, |q| r.combo_box.arrow_button(q));
                 }
                 boxed
             };

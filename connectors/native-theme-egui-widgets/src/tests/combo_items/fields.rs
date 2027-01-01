@@ -664,8 +664,8 @@ fn adwaita_fills_the_arrow_s_part() -> TestResult {
     let theme = NtTheme::preset(Preset::Adwaita);
     let r = light(&theme);
     let fill = |state| -> Result<egui::Color32, String> {
-        let area = r.combo_box.edit_arrow_area(state);
-        native_theme_egui::fill_of(&area, "combo_box.edit_arrow_area.fill")
+        let area = r.combo_box.edit_arrow_button(state);
+        native_theme_egui::fill_of(&area, "combo_box.edit_arrow_button.fill")
             .map_err(|e| format!("{e:?}"))?
             .ok_or(format!("no fill at {state:?}"))
     };
@@ -714,14 +714,14 @@ fn adwaita_fills_the_arrow_s_part() -> TestResult {
 
 /// windows-11 fills a box of its own behind the arrow, 30 wide, 4 from the field's edges, under
 /// the pointer on the arrow and pressed, and none elsewhere (W-129). Without
-/// `combo_box.edit_arrow_area` read there would be none at all.
+/// `combo_box.edit_arrow_button` read there would be none at all.
 #[test]
 fn a_windows_field_s_arrow_has_its_box_under_the_pointer() -> TestResult {
     let theme = NtTheme::preset(Preset::Windows11);
     let r = light(&theme);
     let fill = |state| -> Result<egui::Color32, String> {
-        let area = r.combo_box.edit_arrow_area(state);
-        native_theme_egui::fill_of(&area, "combo_box.edit_arrow_area.fill")
+        let area = r.combo_box.edit_arrow_button(state);
+        native_theme_egui::fill_of(&area, "combo_box.edit_arrow_button.fill")
             .map_err(|e| format!("{e:?}"))?
             .ok_or(format!("no fill at {state:?}"))
     };
