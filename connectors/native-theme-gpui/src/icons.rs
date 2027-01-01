@@ -134,8 +134,9 @@ use native_theme::icons::{
     load_icon,
 };
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::num::NonZeroU32;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 #[cfg(feature = "svg-rasterize")]
@@ -1527,11 +1528,9 @@ pub fn load_gpui_icon_with_scheme(
             let data = symbol(sf_symbols_name_for_gpui_icon(icon)?)?;
             // A symbol's pixels end where its drawing does, so a chevron or a
             // cross alone would fill its box: the set's own square is the box.
+            static SIDES: Mutex<BTreeMap<Option<u32>, u32>> = Mutex::new(BTreeMap::new());
             let side = match usage {
-                IconUse::Mask => match symbol("square")? {
-                    IconData::Rgba(square) => Some(square.width().max(square.height())),
-                    _ => None,
-                },
+                IconUse::Mask => square_side(&SIDES, size, || symbol("square")),
                 IconUse::Any => None,
             };
             pixels(data, side)
@@ -1576,6 +1575,28 @@ pub fn load_gpui_icon_with_scheme(
         }
         _ => None,
     }
+}
+
+/// How many pixels across the SF Symbols' own `square` is at `size`, as
+/// `draw` draws it: drawn once for a size and kept in `sides`. `None` where
+/// it is not drawn, and each symbol then stands in a square of its own longer
+/// side.
+fn square_side(
+    sides: &Mutex<BTreeMap<Option<u32>, u32>>,
+    size: Option<u32>,
+    draw: impl FnOnce() -> Option<IconData>,
+) -> Option<u32> {
+    let sides = || sides.lock().unwrap_or_else(PoisonError::into_inner);
+    let known = sides().get(&size).copied();
+    if known.is_some() {
+        return known;
+    }
+    let Some(IconData::Rgba(square)) = draw() else {
+        return None;
+    };
+    let side = square.width().max(square.height());
+    sides().insert(size, side);
+    Some(side)
 }
 
 /// Whether gpui's mask carries `data` as it is: an SVG counts as one colour
@@ -2304,6 +2325,26 @@ mod tests {
             material_name_for_gpui_icon(IconName::Square),
             Some("square")
         );
+    }
+
+    /// The SF Symbols' square is drawn once for a size, its longer side
+    /// kept; one that is not drawn leaves each symbol its own square, and is
+    /// asked for again. Drawn for each symbol it doubled a table's loading,
+    /// and a failure of it emptied the whole set.
+    #[test]
+    fn the_symbols_square_is_drawn_once_for_a_size() {
+        let sides = Mutex::new(BTreeMap::new());
+        let drawn = std::cell::Cell::new(0);
+        let square = |width: u32, height: u32| {
+            drawn.set(drawn.get() + 1);
+            IconData::rgba(width, height, vec![255; (width * height * 4) as usize])
+        };
+        assert_eq!(square_side(&sides, Some(16), || None), None);
+        assert_eq!(square_side(&sides, Some(16), || square(14, 13)), Some(14));
+        assert_eq!(square_side(&sides, Some(16), || square(14, 13)), Some(14));
+        assert_eq!(drawn.get(), 1, "one drawing for a size");
+        assert_eq!(square_side(&sides, None, || square(27, 28)), Some(28));
+        assert_eq!(drawn.get(), 2);
     }
 
     #[test]
