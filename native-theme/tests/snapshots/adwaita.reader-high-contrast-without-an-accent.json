@@ -6,6 +6,7 @@
     "contrast": "high",
     "motion": "full",
     "reduced_transparency": false,
+    "backdrop_blur": false,
     "bold_text": false,
     "button_shapes": false,
     "differentiate_without_color": false,
@@ -748,7 +749,7 @@
     "icon_text_gap": 6.0,
     "disabled_opacity": 0.4,
     "even_label_box": null,
-    "interaction": null,
+    "interaction": "gtk_button",
     "body": {
       "exclusive": [
         [

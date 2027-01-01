@@ -1879,12 +1879,12 @@ fi
 # ─────────────────────────────────────────────────────────────────────────────
 print_section "Widget coverage"
 if ! command -v python3 &>/dev/null; then
-    print_fail "python3 not found — scripts/check_widget_coverage.py, scripts/check_connector_parity.py, scripts/check_readme_versions.py and scripts/check_preset_citations.py need Python 3.11+"
+    print_fail "python3 not found — scripts/check_widget_coverage.py, scripts/check_connector_parity.py, scripts/check_readme_versions.py, scripts/check_preset_citations.py, scripts/check_unstated_properties.py and scripts/check_contrast.py need Python 3.11+"
     exit 1
 fi
 if ! python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)'; then
     PYTHON_VERSION=$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')
-    print_fail "python3 is $PYTHON_VERSION — scripts/check_widget_coverage.py, scripts/check_connector_parity.py, scripts/check_readme_versions.py and scripts/check_preset_citations.py need 3.11+ (tomllib)"
+    print_fail "python3 is $PYTHON_VERSION — scripts/check_widget_coverage.py, scripts/check_connector_parity.py, scripts/check_readme_versions.py, scripts/check_preset_citations.py, scripts/check_unstated_properties.py and scripts/check_contrast.py need 3.11+ (tomllib)"
     exit 1
 fi
 run_check "widget coverage (gpui · iced_widget · iced_aw · egui · egui_ui · egui_extras)" \
@@ -1968,6 +1968,50 @@ else
 fi
 run_check "known errors: self-test" \
     python3 -I scripts/check_known_errors.py --self-test
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Section: unstated properties
+#
+# scripts/check_unstated_properties.py (docs/todo_v0.8.3_correct-values-rationale.md
+# C7, check 4). A property one corrected preset leaves out and another states
+# is named in docs/unstated-properties.toml. The full run fails on its open
+# questions too; --commit and --quick, and CI, check that each is named and
+# the record holds.
+# ─────────────────────────────────────────────────────────────────────────────
+print_section "Unstated properties"
+if [[ $COMMIT_MODE ]]; then
+    run_check "unstated properties: each has its reason or its question" \
+        python3 -I scripts/check_unstated_properties.py --form
+else
+    run_check "unstated properties: each has its reason" \
+        python3 -I scripts/check_unstated_properties.py
+fi
+run_check "unstated properties: self-test" \
+    python3 -I scripts/check_unstated_properties.py --self-test
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Section: contrast
+#
+# scripts/check_contrast.py (docs/todo.md, backlog 3649). A text of a corrected
+# preset below WCAG AA's 4.5 is named in docs/contrast.toml, as the platform's
+# own colours or as an open question, and so is a text whose colour a preset
+# leaves out. The full run fails on the open questions too, those of the
+# bundled palettes among them; --commit and --quick, and CI, check that each is
+# named and the record holds. The palettes over the presets need a build: CI's
+# parity job alone writes and reads them, on every commit it tests, the tag's
+# among them (publish.yml calls ci.yml).
+# ─────────────────────────────────────────────────────────────────────────────
+print_section "Contrast"
+if [[ $COMMIT_MODE ]]; then
+    run_check "contrast: each text below 4.5 is judged or open" \
+        python3 -I scripts/check_contrast.py --form
+else
+    run_check "contrast: each text below 4.5 is judged" \
+        python3 -I scripts/check_contrast.py
+fi
+print_info "the bundled palettes over the presets: left to CI's parity job"
+run_check "contrast: self-test" \
+    python3 -I scripts/check_contrast.py --self-test
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Section: docs

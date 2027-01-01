@@ -15398,30 +15398,53 @@ fn open_curving_out_at(
     Ok(harness)
 }
 
+/// Where the box of the selected tab `one_id` is drawn: the installed 0.8.0 theme's
+/// `tab.tab(SELECTED).margin` from the place the tab takes, outside it where the margin is below
+/// zero (windows-11's -1 at the two sides, windows-rows.md W-89).
+fn selected_tab_box(harness: &Harness<'_, App>, one_id: &str) -> Result<egui::Rect, String> {
+    let places = harness.state().registry.places();
+    let place = places
+        .get(one_id)
+        .ok_or_else(|| format!("{one_id} is not placed"))?;
+    let atlas = &harness.state().atlas;
+    let r = (atlas.resolved(harness.ctx.theme())).ok_or("no 0.8.0 theme installed")?;
+    let margin = r.tab.tab(native_theme::WidgetState::SELECTED).margin;
+    Ok(egui::Rect::from_min_max(
+        place.min + egui::vec2(margin.left, margin.top),
+        place.max - egui::vec2(margin.right, margin.bottom),
+    ))
+}
+
 /// The fill and the outline the selected tab `one_id` of the bar `bar_id` of [`TAB_BARS`] has
-/// its flares painted in: the Basic bar's the ones egui draws that tab's frame in, its tab
+/// its flares painted in: the ones that tab's box is drawn in, its tab
 /// scope's selected button's, which the connector writes from the installed 0.8.0 theme's
-/// `tab.tab(SELECTED)` (`demo::TabLook::of`), on each of the three bars.
+/// `tab.tab(SELECTED)` (`demo::TabLook::of`), on each of the three bars. The outline is that of
+/// the box reaching below the tab's where the tab is open to its page (`demo::open_outline`), else
+/// its frame's.
 fn flare_paint(
     harness: &Harness<'_, App>,
     one_id: &str,
 ) -> Result<(egui::Color32, egui::Stroke), String> {
-    let one = harness
-        .state()
-        .registry
-        .places()
-        .get(one_id)
-        .copied()
-        .ok_or_else(|| format!("{one_id} is not placed"))?;
-    harness
-        .output()
-        .shapes
+    let drawn = selected_tab_box(harness, one_id)?;
+    let shapes = &harness.output().shapes;
+    let (fill, closed) = shapes
         .iter()
         .find_map(|clipped| match &clipped.shape {
-            egui::Shape::Rect(s) if near_rect(s.rect, one) => Some((s.fill, s.stroke)),
+            egui::Shape::Rect(s) if near_rect(s.rect, drawn) => Some((s.fill, s.stroke)),
             _ => None,
         })
-        .ok_or_else(|| format!("{one_id}: no frame is painted on the tab"))
+        .ok_or_else(|| format!("{one_id}: no frame is painted on the tab"))?;
+    let open = shapes.iter().find_map(|clipped| match &clipped.shape {
+        egui::Shape::Rect(s)
+            if s.fill == egui::Color32::TRANSPARENT
+                && s.rect.bottom() > drawn.bottom()
+                && near_rect(s.rect.with_max_y(drawn.bottom()), drawn) =>
+        {
+            Some(s.stroke)
+        }
+        _ => None,
+    });
+    Ok((fill, open.unwrap_or(closed)))
 }
 
 /// The three tab bars `demo::tab_bar` draws: each bar's element, its first tab's, which is the
@@ -15696,7 +15719,8 @@ fn the_page_tabs_scroll_the_open_tab_into_view() {
 
 /// docs/platform-facts.md §2.11 `active_outward_corner_radius`: under windows-11 with a radius
 /// of 4 and its outline of 1, each of the three tab bars draws the selected tab's two flares
-/// with the numbers every connector's test shares (GPUI Kit 0.8.0 spec §12.2) -- the left about
+/// with the numbers every connector's test shares (GPUI Kit 0.8.0 spec §12.2), `x0`, `x1` and
+/// `y1` the edges of the box the tab is drawn in ([`selected_tab_box`]) -- the left about
 /// `(x0 - 3, y1 - 4)`, clipped to `[x0 - 3, x0 + 1] x [y1 - 4, y1]`, the right about
 /// `(x1 + 3, y1 - 4)`, clipped to `[x1 - 1, x1 + 3] x [y1 - 4, y1]`; in each, the fill an
 /// annulus from 3 to `4 * sqrt(2) + 1` in the selected tab's fill, then the outline one from 3
@@ -15741,7 +15765,8 @@ fn the_tab_bars_draw_the_selected_tabs_outward_corners() -> Result<(), String> {
                 "{theme:?} {bar_id}: windows-11's outline"
             );
             let outline = outline.color;
-            let drawn = egui::emath::GuiRounding::round_to_pixels(one, 1.0);
+            let one_box = selected_tab_box(&harness, one_id)?;
+            let drawn = egui::emath::GuiRounding::round_to_pixels(one_box, 1.0);
             let (x0, x1, y1) = (drawn.min.x, drawn.max.x, drawn.max.y);
             // (the square's left edge, the centre's x)
             let feet = [(x0 - 3.0, x0 - 3.0), (x1 - 1.0, x1 + 3.0)];
@@ -15800,13 +15825,13 @@ fn the_tab_bars_draw_the_selected_tabs_outward_corners() -> Result<(), String> {
                     *ix != strip_ix
                         && !flares.contains(ix)
                         && at.is_positive()
-                        && [one, two]
+                        && [one_box, two]
                             .iter()
                             .any(|tab| tab.expand(0.5).contains_rect(at))
                 })
                 .map(|(ix, _)| ix)
                 .collect();
-            for tab in [one, two] {
+            for tab in [one_box, two] {
                 assert!(
                     shapes.iter().any(|c| {
                         let at = c.shape.visual_bounding_rect();
@@ -15858,12 +15883,9 @@ fn at_a_fractional_scale_the_flares_sit_on_the_tabs_pixel_grid() -> Result<(), S
     let harness = open_curving_out_at(egui::Theme::Light, Some(4.0), ppp, |_| {})?;
     assert!(near(harness.ctx.pixels_per_point(), ppp));
     let shapes = &harness.output().shapes;
-    let places = harness.state().registry.places();
     let mut off_grid = Vec::new();
     for [_, one_id, _] in TAB_BARS {
-        let Some(one) = places.get(one_id).copied() else {
-            panic!("{one_id} is not placed");
-        };
+        let one = selected_tab_box(&harness, one_id)?;
         let tab = one.round_to_pixels(ppp);
         if !near_rect(tab, one) {
             off_grid.push(one_id);
@@ -15944,21 +15966,22 @@ fn the_tab_bars_draw_the_themes_lines() -> Result<(), String> {
             "{line:?}"
         );
     }
-    let (bar, one) = (
-        element_rect(&harness, "basic.tabs.bar")?,
-        element_rect(&harness, "basic.tabs.one")?,
-    );
+    let bar = element_rect(&harness, "basic.tabs.bar")?;
+    let one = selected_tab_box(&harness, "basic.tabs.one")?;
     let under: Vec<_> = filled(UNDER)
         .into_iter()
         .filter(|line| bar.expand(1.0).contains_rect(*line))
         .collect();
-    assert!(
-        under.iter().any(|line| line.right() > one.right() + 4.0),
-        "{under:?} in {bar:?}"
-    );
+    // from the flare's foot, its radius of 4 less the outline of 1 out of the tab's box (W-89)
     let open = one.x_range().expand(3.0);
     assert!(
-        under.iter().all(|line| !line.x_range().intersects(open)),
+        under.iter().any(|line| near(line.left(), open.max)),
+        "{under:?} in {bar:?} beside {one:?}"
+    );
+    assert!(
+        under
+            .iter()
+            .all(|line| { line.right() <= open.min + 1e-3 || line.left() >= open.max - 1e-3 }),
         "{under:?} under {one:?}"
     );
     Ok(())
@@ -15984,13 +16007,7 @@ fn without_an_outline_the_fill_begins_at_the_radius() -> Result<(), String> {
     for [bar_id, one_id, _] in TAB_BARS {
         let (fill, outline) = flare_paint(&harness, one_id)?;
         assert_eq!(outline.width, 0.0, "{bar_id}: the outline is still drawn");
-        let one = harness
-            .state()
-            .registry
-            .places()
-            .get(one_id)
-            .copied()
-            .ok_or_else(|| format!("{one_id} is not placed"))?;
+        let one = selected_tab_box(&harness, one_id)?;
         let drawn = egui::emath::GuiRounding::round_to_pixels(one, 1.0);
         let (x0, x1, y1) = (drawn.min.x, drawn.max.x, drawn.max.y);
         for (left, cx) in [(x0 - 4.0, x0 - 4.0), (x1, x1 + 4.0)] {
@@ -16058,13 +16075,7 @@ fn without_the_radius_the_tab_bars_draw_no_flares() -> Result<(), String> {
         assert!(circles.is_empty(), "{radius:?}: circles drawn: {circles:?}");
         for [_, one_id, _] in TAB_BARS {
             let (fill, _) = flare_paint(&harness, one_id)?;
-            let one = harness
-                .state()
-                .registry
-                .places()
-                .get(one_id)
-                .copied()
-                .ok_or_else(|| format!("{one_id} is not placed"))?;
+            let one = selected_tab_box(&harness, one_id)?;
             let strip = egui::Rect::from_min_max(
                 egui::pos2(one.min.x + 1.0, one.max.y - 1.0),
                 egui::pos2(one.max.x - 1.0, one.max.y),
@@ -16106,13 +16117,7 @@ fn a_bottom_indicator_lies_under_the_flares() -> Result<(), String> {
     let accent = egui::Color32::from_rgb(255, 0, 255);
     for [_, one_id, _] in TAB_BARS {
         let (fill, _) = flare_paint(&harness, one_id)?;
-        let one = harness
-            .state()
-            .registry
-            .places()
-            .get(one_id)
-            .copied()
-            .ok_or_else(|| format!("{one_id} is not placed"))?;
+        let one = selected_tab_box(&harness, one_id)?;
         let drawn = egui::emath::GuiRounding::round_to_pixels(one, 1.0);
         let (x0, x1, y1) = (drawn.min.x, drawn.max.x, drawn.max.y);
         let strip =
@@ -17613,6 +17618,15 @@ fn showcase_sources() -> Vec<(String, String)> {
         .collect()
 }
 
+/// Whether the file at `path` holds the showcase's tests: `tests.rs`, or one of the folder `tests`.
+fn holds_tests(path: &str) -> bool {
+    let path = Path::new(path);
+    path.ends_with("tests.rs")
+        || path
+            .parent()
+            .is_some_and(|folder| folder.ends_with("tests"))
+}
+
 /// The body of every string literal in `raw`, comments and char literals skipped: the walk
 /// `blanked` makes, keeping what it blanks between the quotes.
 fn string_literals(raw: &str) -> Vec<String> {
@@ -17656,7 +17670,7 @@ fn every_rendered_character_is_in_the_installed_fonts() {
     harness.run_steps(SETTLE);
     let mut texts: Vec<String> = showcase_raw_sources()
         .into_iter()
-        .filter(|(path, _)| !path.ends_with("tests.rs"))
+        .filter(|(path, _)| !holds_tests(path))
         .flat_map(|(_, raw)| string_literals(&raw))
         .collect();
     assert!(
@@ -17855,7 +17869,7 @@ fn only_app_adopt_installs_or_clears_an_atlas() {
     let mut in_adopt = 0;
     let mut adopt_clears_the_cache = false;
     for (path, source) in showcase_sources() {
-        if path.ends_with("tests.rs") {
+        if holds_tests(&path) {
             continue;
         }
         // `App::adopt_pair`'s body, from its first brace to the one that closes it.
@@ -18249,10 +18263,10 @@ fn the_showcase_hardcodes_no_style_values() {
     );
     let mut findings = Vec::new();
     let mut calls_seen = 0usize;
-    // The tests' own pointer offsets are not style values: `tests.rs` is not scanned.
+    // The tests' own pointer offsets and window sizes are not style values: they are not scanned.
     for (path, source) in showcase_sources()
         .into_iter()
-        .filter(|(path, _)| !path.ends_with("tests.rs"))
+        .filter(|(path, _)| !holds_tests(path))
     {
         calls_seen += SIZE_CALLS
             .iter()
@@ -27010,7 +27024,7 @@ fn tables_say_where_a_header_is_taller_than_its_padding() -> Result<(), String> 
 
 /// No bundled preset, light or dark, in an active or an inactive window, states a fill the
 /// showcase's own drawing sites read (`demo::drawn_fill`, `demo::drawn_state_fill`) in a form
-/// egui cannot paint, layers that are all gradients: where one did, the site would draw egui's
+/// egui cannot paint, as a radial gradient: where one did, the site would draw egui's
 /// own with only the Theme tab's note naming the home (`demo::drawn_fills_unmapped`, which
 /// holds the list of the parts the sites read).
 #[test]
@@ -27033,18 +27047,13 @@ fn no_bundled_preset_leaves_a_drawn_fill_unmapped() {
     assert!(unmapped.is_empty(), "{unmapped:#?}");
 }
 
-/// The side-panel toggle's checked fill, `button.body(CHECKED; variant=Flat).fill`
-/// (`chrome::toggle_checked`), stated as layers that are all gradients for the flat button
-/// alone, is a drawn fill `demo::drawn_fills_unmapped` reports at its home, and so are the
-/// hovered and pressed checked fills the rule answers too, which the widgets crate's button draws.
-#[test]
-fn the_toggles_checked_flat_fill_is_a_drawn_fill() -> Result<(), String> {
-    use native_theme::{
-        ButtonRule, ButtonVariant, Color, GradientStop, Paint, PaintLayer, PartPatch, Preset,
-        Theme, ThemeContext, ThemePatch, WidgetState,
-    };
-    let gradient = Paint::layers(vec![PaintLayer::LinearGradient {
-        angle_deg: 90.0,
+/// A fill with no colour egui can paint, one radial gradient: a linear one the connector draws
+/// (`native_theme_egui::part_box`), and `fill_of` gives its colour halfway.
+fn unpaintable_fill() -> native_theme::Paint {
+    use native_theme::{Color, GradientStop, Paint, PaintLayer};
+    Paint::layers(vec![PaintLayer::RadialGradient {
+        center: [0.5, 0.5],
+        radius: 0.5,
         stops: std::sync::Arc::from(vec![
             GradientStop {
                 offset: 0.0,
@@ -27056,12 +27065,23 @@ fn the_toggles_checked_flat_fill_is_a_drawn_fill() -> Result<(), String> {
             },
         ]),
         blend: Default::default(),
-    }]);
+    }])
+}
+
+/// The side-panel toggle's checked fill, `button.body(CHECKED; variant=Flat).fill`
+/// (`chrome::toggle_checked`), stated as a radial gradient for the flat button
+/// alone, is a drawn fill `demo::drawn_fills_unmapped` reports at its home, and so are the
+/// hovered and pressed checked fills the rule answers too, which the widgets crate's button draws.
+#[test]
+fn the_toggles_checked_flat_fill_is_a_drawn_fill() -> Result<(), String> {
+    use native_theme::{
+        ButtonRule, ButtonVariant, PartPatch, Preset, Theme, ThemeContext, ThemePatch, WidgetState,
+    };
     let patch = ThemePatch::new().button(
         ButtonRule::new()
             .variant(ButtonVariant::Flat)
             .states(WidgetState::CHECKED)
-            .body(PartPatch::new().fill(gradient)),
+            .body(PartPatch::new().fill(unpaintable_fill())),
     );
     let r = Theme::preset(Preset::KdeBreeze)
         .with_patch(patch)
@@ -27079,7 +27099,7 @@ fn the_toggles_checked_flat_fill_is_a_drawn_fill() -> Result<(), String> {
     Ok(())
 }
 
-/// A fill the theme states as layers that are all gradients, at a home a showcase drawing site
+/// A fill the theme states as a radial gradient, at a home a showcase drawing site
 /// reads (`tab.indicator(SELECTED).fill`, the selected tab's line), at one a companion
 /// widget reads (`switch.track(CHECKED).fill`, the switch), and at one both read
 /// (`toolbar.button(CHECKED).fill`, the tool button that is on, which `demo::DRAWN_FILLS` and the
@@ -27093,10 +27113,7 @@ fn the_theme_tab_lists_an_all_gradient_fill_at_its_home() -> Result<(), String> 
 
 /// [`the_theme_tab_lists_an_all_gradient_fill_at_its_home`]'s body.
 fn theme_tab_lists_an_all_gradient_fill_at_its_home() -> Result<(), String> {
-    use native_theme::{
-        Color, GradientStop, Paint, PaintLayer, PartPatch, SwitchRule, TabRule, ThemePatch,
-        ToolbarRule, WidgetState,
-    };
+    use native_theme::{PartPatch, SwitchRule, TabRule, ThemePatch, ToolbarRule, WidgetState};
     let homes = [
         "tab.indicator(SELECTED).fill",
         "switch.track(CHECKED).fill",
@@ -27117,21 +27134,7 @@ fn theme_tab_lists_an_all_gradient_fill_at_its_home() -> Result<(), String> {
     for home in homes {
         assert_eq!(noted(&stock, home), 0, "kde-breeze notes {home}");
     }
-    let gradient = Paint::layers(vec![PaintLayer::LinearGradient {
-        angle_deg: 90.0,
-        stops: std::sync::Arc::from(vec![
-            GradientStop {
-                offset: 0.0,
-                color: Color::new(0.1, 0.2, 0.9, 1.0),
-            },
-            GradientStop {
-                offset: 1.0,
-                color: Color::TRANSPARENT,
-            },
-        ]),
-        blend: Default::default(),
-    }]);
-    let fill = PartPatch::new().fill(gradient);
+    let fill = PartPatch::new().fill(unpaintable_fill());
     let patch = |_: &native_theme::ResolvedTheme| {
         Some(
             ThemePatch::new()
@@ -28017,8 +28020,8 @@ fn the_pages_menu_caret_loads_in_the_stated_flat_icon_colour() -> Result<(), Str
 
 /// The On toggle and the edit switch treat a checked fill egui cannot paint by one rule (0.8.0 spec
 /// §10, rule 0, per property; rule 4): under macos-tahoe light, which states the checked fills
-/// at rest, hovered and pressed for both, a `(CHECKED | HOVER)` fill patched to layers that are
-/// all gradients leaves the hovered one at the fill stated for `CHECKED` alone, that colour
+/// at rest, hovered and pressed for both, a `(CHECKED | HOVER)` fill patched to a radial
+/// gradient leaves the hovered one at the fill stated for `CHECKED` alone, that colour
 /// alone, and each label as before (the widgets crate's button,
 /// `native_theme_egui_widgets::button::Button`). Pressed, the widget asks `(CHECKED | HOVER |
 /// PRESSED)`, which that rule, laid last, answers too: the fill stated for `CHECKED` alone there
@@ -28032,23 +28035,10 @@ fn a_checked_fill_egui_cannot_paint_leaves_the_other_checked_values() -> Result<
 fn checked_fill_egui_cannot_paint() -> Result<(), String> {
     use crate::pages::basic::{edit_look, toggle_on_at};
     use native_theme::{
-        ButtonQuery, ButtonRule, Color, GradientStop, Paint, PaintLayer, PartPatch, Preset, Theme,
-        ThemeContext, ThemePatch, ToolbarRule, WidgetState as S,
+        ButtonQuery, ButtonRule, PartPatch, Preset, Theme, ThemeContext, ThemePatch, ToolbarRule,
+        WidgetState as S,
     };
-    let gradient = Paint::layers(vec![PaintLayer::LinearGradient {
-        angle_deg: 90.0,
-        stops: std::sync::Arc::from(vec![
-            GradientStop {
-                offset: 0.0,
-                color: Color::new(0.1, 0.2, 0.9, 1.0),
-            },
-            GradientStop {
-                offset: 1.0,
-                color: Color::TRANSPARENT,
-            },
-        ]),
-        blend: Default::default(),
-    }]);
+    let gradient = unpaintable_fill();
     let ctx = ThemeContext::light();
     let stock = Theme::preset(Preset::MacosTahoe).resolve(&ctx);
     let patch = ThemePatch::new()

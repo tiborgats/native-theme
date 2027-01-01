@@ -701,6 +701,7 @@ pub(super) fn rows(
             win_ui::laid(ui, items, chosen, (&laid, !field));
         }
         Some(PopUp::Gtk) if clicked.is_none() && !field => gtk::laid(ui, items, chosen, &laid),
+        Some(PopUp::Gtk) if clicked.is_none() => gtk::entered(ui, items, &laid),
         _ => {}
     }
     clicked

@@ -226,7 +226,7 @@ pub(crate) fn adw_standalone(c: [f32; 4], scheme: Scheme) -> [f32; 4] {
 /// The OKLCh hue, in degrees within `0..360`, and the chroma of `c` (red,
 /// green, blue), by which the GNOME reader picks the accent libadwaita shows
 /// for a portal's colour; the hue of a grey means nothing.
-#[cfg(any(all(target_os = "linux", feature = "portal"), test))]
+#[cfg(all(target_os = "linux", feature = "portal"))]
 pub(crate) fn oklab_hue_and_chroma(c: [f32; 3]) -> (f32, f32) {
     let [r, g, b] = c;
     let (_, ok_a, ok_b) =

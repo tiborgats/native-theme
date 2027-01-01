@@ -26,13 +26,33 @@ pub struct ThemeContext {
     pub contrast: Contrast,
     /// The motion preference.
     pub motion: MotionPreference,
-    /// The reduce-transparency setting.
+    /// The reduce-transparency setting. The macOS presets follow it where
+    /// [`backdrop_blur`](Self::backdrop_blur) is on, and no other preset
+    /// follows it.
     pub reduced_transparency: bool,
-    /// The bold-text setting.
+    /// Whether the application itself blurs what lies behind a panel or a
+    /// title bar (`false` by default). No reader sets it, since only the
+    /// application knows.
+    ///
+    /// On, with [`reduced_transparency`](Self::reduced_transparency) off, the
+    /// macOS presets state the translucent look of the menu, the popover, the
+    /// dialog and the title bar; otherwise the opaque one, which Reduce
+    /// Transparency gives. The translucent look is right over such a blur
+    /// alone: without it the content behind a panel is read through it. No
+    /// other preset follows this.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub backdrop_blur: bool,
+    /// The bold-text setting. No reader sets it and no preset follows it:
+    /// macOS has no such setting (measured/macos-rows.md MAC-55.1, MAC-56.5).
     pub bold_text: bool,
-    /// The button-shapes setting.
+    /// The button-shapes setting (macOS' "Show toolbar button shapes", up to
+    /// macOS 26): it outlines the toolbar's buttons of `macos-monterey`, and
+    /// no other preset follows it.
     pub button_shapes: bool,
-    /// The differentiate-without-colour setting.
+    /// The differentiate-without-colour setting (macOS): the macOS presets
+    /// show the marks of a switch's states
+    /// ([`show_state_glyphs`](crate::SwitchWidget::show_state_glyphs)), and
+    /// no other preset follows it.
     pub differentiate_without_color: bool,
     /// Whether the window is active (`true` by default).
     pub window_active: bool,
@@ -122,6 +142,7 @@ impl Default for ThemeContext {
             contrast: Contrast::Normal,
             motion: MotionPreference::Full,
             reduced_transparency: false,
+            backdrop_blur: false,
             bold_text: false,
             button_shapes: false,
             differentiate_without_color: false,
@@ -175,6 +196,14 @@ impl ThemeContext {
     #[must_use]
     pub fn with_reduced_transparency(mut self, on: bool) -> Self {
         self.reduced_transparency = on;
+        self
+    }
+
+    /// This context with the application's own blur behind its panels and its
+    /// title bar, [`backdrop_blur`](Self::backdrop_blur).
+    #[must_use]
+    pub fn with_backdrop_blur(mut self, on: bool) -> Self {
+        self.backdrop_blur = on;
         self
     }
 
@@ -991,6 +1020,7 @@ mod tests {
             .with_contrast(Contrast::High)
             .with_motion(MotionPreference::Reduced)
             .with_reduced_transparency(true)
+            .with_backdrop_blur(true)
             .with_bold_text(true)
             .with_button_shapes(true)
             .with_differentiate_without_color(true)
@@ -1000,6 +1030,7 @@ mod tests {
         assert_eq!(c.motion, MotionPreference::Reduced);
         assert!(c.reduced_transparency && c.bold_text && c.button_shapes);
         assert!(c.differentiate_without_color && !c.window_active);
+        assert!(c.backdrop_blur && !light.backdrop_blur);
         assert_eq!(c.direction, Direction::Rtl);
         assert_eq!(light.clone().with_text_scale(9.0).text_scale, 4.0);
         assert_eq!(light.clone().with_text_scale(0.1).text_scale, 0.5);
@@ -1042,6 +1073,33 @@ mod tests {
         assert_eq!(read, ThemeContext::dark());
         let told = ThemeContext::dark().with_display_scale(1.5);
         let read: ThemeContext = serde_json::from_str(&serde_json::to_string(&told)?)?;
+        assert_eq!(read, told);
+        Ok(())
+    }
+
+    /// A context written before `backdrop_blur` was there reads as one of an application that
+    /// blurs nothing; one with it reads back as written.
+    #[cfg(feature = "serde")]
+    #[test]
+    fn a_context_without_a_backdrop_blur_is_read() -> Result<(), serde_json::Error> {
+        const WITHOUT: &str = r#"{
+            "scheme": "dark",
+            "contrast": "normal",
+            "motion": "full",
+            "reduced_transparency": false,
+            "bold_text": false,
+            "button_shapes": false,
+            "differentiate_without_color": false,
+            "window_active": true,
+            "text_scale": 1.0,
+            "direction": "ltr"
+        }"#;
+        let read: ThemeContext = serde_json::from_str(WITHOUT)?;
+        assert!(!read.backdrop_blur);
+        let told = ThemeContext::dark().with_backdrop_blur(true);
+        let written = serde_json::to_string(&told)?;
+        assert!(written.contains(r#""backdrop_blur":true"#), "{written}");
+        let read: ThemeContext = serde_json::from_str(&written)?;
         assert_eq!(read, told);
         Ok(())
     }

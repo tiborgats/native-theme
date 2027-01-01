@@ -58,6 +58,30 @@ fn the_open_list_of_a_field_has_the_keyboard_alone() -> TestResult {
     Ok(())
 }
 
+/// Down in the field of GTK's open list goes to the first row, Down again to the next, and Enter
+/// chooses it, the focus back in the field (GN-86.3). Were Down the field's, whose the focus is as
+/// the list opens, no key would reach a row and the text would stay "Banana".
+#[test]
+fn down_leaves_the_field_for_the_rows_of_a_gtk_list() -> TestResult {
+    for (steps, want) in [(0, "Banana"), (1, "Apple"), (3, "Blueberry")] {
+        let mut field = combo(GTK, true).focused();
+        let arrow = opener(&field)?;
+        field.click(arrow);
+        rest(&mut field);
+        assert!(field.is_open() && field.has_focus(), "{steps}");
+        for _ in 0..steps {
+            field.press(Key::ArrowDown);
+            field.frame(idle());
+        }
+        assert_eq!(field.has_focus(), steps == 0, "{steps}");
+        field.press(Key::Enter);
+        assert_eq!(field.text, want, "{steps}");
+        rest(&mut field);
+        assert!(steps == 0 || field.has_focus(), "{steps}: back");
+    }
+    Ok(())
+}
+
 /// Enter in AppKit's open list keeps a text typed or cut short that is no row's, and Down goes on
 /// from the first row. Were the row chosen last still the current one, Enter would bring "Banana"
 /// back.
@@ -76,6 +100,8 @@ fn enter_keeps_the_text_typed_over_an_open_app_kit_list() {
         field.press(Key::Enter);
         assert_eq!((&field.text, field.is_open()), (&typed, false), "{key:?}");
         assert!(field.has_focus(), "{key:?}");
+        // an Enter still held chooses nothing
+        let _ = field.release(Key::Enter);
         field.press(Key::ArrowDown);
         rest(&mut field);
         field.press(Key::ArrowDown);

@@ -79,9 +79,10 @@ text that is not empty, except:
   kinds, empty ones too; a TOML date or time nowhere.
 - `context`, a table that is not empty, of the `ThemeContext` fields that
   differ from the scheme's default and `reader_fixture` (the test's
-  `resolve`): `contrast`, `motion`, `reduced_transparency`, `bold_text`,
-  `button_shapes`, `differentiate_without_color`, `window_active`,
-  `text_scale`, `direction`, `display_scale`, `decoration_direction`
+  `resolve`): `contrast`, `motion`, `reduced_transparency`,
+  `backdrop_blur`, `bold_text`, `button_shapes`,
+  `differentiate_without_color`, `window_active`, `text_scale`,
+  `direction`, `display_scale`, `decoration_direction`
   (native-theme/src/query.rs,
   `ThemeContext`, whose serde form denies other names), each text that is not
   empty, a number, `true` or `false`; `reader_fixture` the name of a file of
@@ -535,8 +536,9 @@ VALUE_KEYS = ("preset", "scheme", "at", "value", "source")
 # A `context`'s keys: ThemeContext's fields (native-theme/src/query.rs; serde
 # denies other names) but `scheme`, and the test's `reader_fixture`.
 CONTEXT_KEYS = {
-    "contrast", "motion", "reduced_transparency", "bold_text", "button_shapes", "differentiate_without_color",
-    "window_active", "text_scale", "direction", "display_scale", "decoration_direction", "reader_fixture",
+    "contrast", "motion", "reduced_transparency", "backdrop_blur", "bold_text", "button_shapes",
+    "differentiate_without_color", "window_active", "text_scale", "direction", "display_scale",
+    "decoration_direction", "reader_fixture",
 }
 
 

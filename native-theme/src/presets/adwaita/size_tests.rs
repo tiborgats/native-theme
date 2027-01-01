@@ -704,6 +704,7 @@ fn the_widgets_answer_as_gtk_s() {
 
 /// Under a palette a message states no fill: no row says what libadwaita derives its banner's from,
 /// and the palette's surface, stated before, had no source.
+#[cfg(feature = "palettes")]
 #[test]
 fn a_message_under_a_palette_states_no_fill() {
     use crate::query::StatusQuery;
