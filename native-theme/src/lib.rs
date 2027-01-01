@@ -413,6 +413,7 @@ pub use window::{
     CaptionButtonKind, CaptionLayout, EdgeFlags, TiledFrame, ToolsAreaPlacement, WindowChrome,
     WindowIconRule, WindowState,
 };
+pub use windows::set_title_bar_scheme;
 
 /// OS-detected accessibility preferences.
 ///

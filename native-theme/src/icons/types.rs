@@ -666,9 +666,8 @@ pub trait IconProvider: std::fmt::Debug {
     /// list tries no name.
     ///
     /// The default is `None`. [`IconRole`] gives its freedesktop names
-    /// where a role has several: `StatusBusy` is Breeze's
-    /// `process-working-symbolic`, then `content-loading-symbolic`, which
-    /// Adwaita has.
+    /// where a role has several: `StatusCheck` is Breeze's `dialog-ok`, then
+    /// `object-select-symbolic`, which Adwaita has.
     #[allow(unused_variables)]
     fn icon_names(&self, set: IconSet) -> Option<&[&str]> {
         None
@@ -859,20 +858,20 @@ fn segoe_name(role: IconRole) -> Option<&'static str> {
 
 /// The freedesktop names a role is loaded by, in order, where it has more
 /// than its [`icon_name`]: the first is that name, the later ones stand in
-/// where a theme lacks it (KDE spec §2.2). `StatusBusy`: Breeze's still cog
-/// `process-working-symbolic`, then `content-loading-symbolic`, which
-/// Adwaita has; `StatusCheck`: Breeze's `dialog-ok`, then `emblem-default`;
-/// a chevron role: GTK's `pan-start-symbolic` or `pan-end-symbolic`
-/// (gnome-rows.md GN-77), then the Icon Naming Specification's name whose
-/// symbolic icon KDE's menus draw as such an arrow (`go-next-symbolic`,
-/// kde-more.md K48); a message role: Kirigami's `emblem-*` icon of its kind, then the dialog
-/// role's name of that kind (kde-more.md K118: templates/InlineMessage.qml
-/// at kirigami v6.33.0). The animated `process-working` is a separate path
-/// (`load_freedesktop_spinner`).
+/// where a theme lacks it (KDE spec §2.2). `StatusCheck`: Breeze's
+/// `dialog-ok`, then Adwaita's one-colour check `object-select-symbolic`
+/// (GN-83.26, measured), then `emblem-default`; a chevron role: GTK's
+/// `pan-start-symbolic` or `pan-end-symbolic` (gnome-rows.md GN-77), then the
+/// Icon Naming Specification's name whose symbolic icon KDE's menus draw as
+/// such an arrow (`go-next-symbolic`, kde-more.md K48); a message role: Kirigami's
+/// `emblem-*` icon of its kind, then the dialog role's name of that kind
+/// (kde-more.md K118: templates/InlineMessage.qml at kirigami v6.33.0).
+/// `StatusBusy` has one name, Breeze's still cog: Adwaita has no busy icon,
+/// libadwaita drawing its spinner itself (GN-83.26, GN-57). The animated
+/// `process-working` is a separate path (`load_freedesktop_spinner`).
 pub(crate) fn freedesktop_names(role: IconRole) -> Option<&'static [&'static str]> {
     match role {
-        IconRole::StatusBusy => Some(&["process-working-symbolic", "content-loading-symbolic"]),
-        IconRole::StatusCheck => Some(&["dialog-ok", "emblem-default"]),
+        IconRole::StatusCheck => Some(&["dialog-ok", "object-select-symbolic", "emblem-default"]),
         IconRole::ChevronStart => Some(&["pan-start-symbolic", "go-previous-symbolic"]),
         IconRole::ChevronEnd => Some(&["pan-end-symbolic", "go-next-symbolic"]),
         IconRole::MessageInfo => Some(&["emblem-information", "dialog-information"]),
@@ -1732,16 +1731,13 @@ mod tests {
 
     #[test]
     fn icon_name_freedesktop_status_busy() {
-        // Breeze's still cog first; Adwaita, which lacks it, has the
-        // three-dot `content-loading-symbolic`, the role's second name.
+        // Breeze's still cog alone: Adwaita has no busy icon (GN-83.26), its
+        // three still dots `content-loading-symbolic` not standing in for one.
         assert_eq!(
             icon_name(IconRole::StatusBusy, IconSet::Freedesktop),
             Some("process-working-symbolic")
         );
-        assert_eq!(
-            freedesktop_names(IconRole::StatusBusy),
-            Some(&["process-working-symbolic", "content-loading-symbolic"][..])
-        );
+        assert_eq!(freedesktop_names(IconRole::StatusBusy), None);
     }
 
     #[test]
@@ -1757,7 +1753,7 @@ mod tests {
         }
         assert_eq!(
             freedesktop_names(IconRole::StatusCheck),
-            Some(&["dialog-ok", "emblem-default"][..])
+            Some(&["dialog-ok", "object-select-symbolic", "emblem-default"][..])
         );
     }
 

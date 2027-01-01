@@ -93,14 +93,6 @@ pub(crate) fn raster_bytes_in_bound(width: u32, height: u32) -> Option<usize> {
         .and_then(|bytes| usize::try_from(bytes).ok())
 }
 
-/// The red, green and blue of a loader's foreground colour in 8-bit sRGB
-/// ([`Color::to_srgb8`]); the alpha is dropped, as the loaders draw the
-/// glyph's own coverage.
-fn rgb(color: Color) -> [u8; 3] {
-    let [r, g, b, _] = color.to_srgb8();
-    [r, g, b]
-}
-
 /// Converts premultiplied-alpha RGBA pixels to straight alpha in place.
 ///
 /// For each pixel where `a > 0 && a < 255`:
@@ -133,20 +125,28 @@ pub(crate) fn unpremultiply_alpha(buffer: &mut [u8]) {
     }
 }
 
-/// Draw a monochrome straight-alpha RGBA raster in `rgb`.
+/// Draw a monochrome straight-alpha RGBA raster in `color`, 8-bit sRGB
+/// ([`Color::to_srgb8`]).
 ///
-/// Every pixel takes `rgb` and keeps its alpha, so the glyph's coverage is
-/// unchanged. `None` leaves the buffer as it is.
+/// Every pixel takes the colour's red, green and blue, and its own alpha,
+/// the glyph's coverage, times the colour's. `None` leaves the buffer as it
+/// is.
 ///
 /// Used by `sficons` and `winicons` (platform gated) for their monochrome
 /// glyphs; full-colour icons are never passed here.
 #[allow(dead_code)]
-pub(crate) fn tint_monochrome(buffer: &mut [u8], rgb: Option<[u8; 3]>) {
-    let Some([r, g, b]) = rgb else {
+pub(crate) fn tint_monochrome(buffer: &mut [u8], color: Option<[u8; 4]>) {
+    let Some([r, g, b, alpha]) = color else {
         return;
     };
     for pixel in buffer.as_chunks_mut::<4>().0 {
-        let [_, _, _, a] = *pixel;
+        let [_, _, _, coverage] = *pixel;
+        // Rounded; at most 255 x 255 + 127 = 65152, within u16, and over 255 at most 255
+        #[allow(clippy::integer_division)]
+        let a = (u16::from(coverage)
+            .saturating_mul(u16::from(alpha))
+            .saturating_add(127)
+            / 255) as u8;
         *pixel = [r, g, b, a];
     }
 }
@@ -266,7 +266,7 @@ pub struct FreedesktopLoader<'a> {
     #[allow(dead_code)]
     size: u32,
     #[allow(dead_code)]
-    fg_color: Option<[u8; 3]>,
+    fg_color: Option<[u8; 4]>,
     #[allow(dead_code)]
     theme: Option<&'a str>,
     #[allow(dead_code)]
@@ -721,17 +721,17 @@ impl<'a> FreedesktopLoader<'a> {
         self
     }
 
-    /// Set the foreground color for GTK symbolic icon colorization; its
-    /// alpha is ignored: the icon keeps its own coverage.
+    /// Set the foreground color for GTK symbolic icon colorization, its
+    /// alpha included: a translucent colour draws the icon translucent.
     pub fn color(mut self, color: Color) -> Self {
-        self.fg_color = Some(rgb(color));
+        self.fg_color = Some(color.to_srgb8());
         self
     }
 
-    /// Set the foreground color if `Some`, leave default if `None`; its
-    /// alpha is ignored, as in [`Self::color`].
+    /// Set the foreground color if `Some`, leave default if `None`, as
+    /// [`Self::color`] does.
     pub fn color_opt(mut self, color: Option<Color>) -> Self {
-        self.fg_color = color.map(rgb);
+        self.fg_color = color.map(Color::to_srgb8);
         self
     }
 
@@ -890,7 +890,7 @@ impl<'a> FreedesktopLoader<'a> {
     /// finds and `accept` refuses is passed over for the next one this loader would
     /// come to, in its own order and in the same theme and the themes it inherits
     /// from, never another. By names ([`Self::any`]), and by a role that has several
-    /// (`StatusBusy`, `StatusCheck`): theme by theme, each name as
+    /// (`StatusCheck`, a message's): theme by theme, each name as
     /// `<name>-symbolic`, then as itself. By a name, or a role's one name: the
     /// symbolic form through the whole chain, then the plain name. A custom
     /// [`IconProvider`]: its freedesktop names
@@ -1081,7 +1081,7 @@ pub struct SfSymbolsLoader<'a> {
     #[allow(dead_code)] // read only in the macOS cfg branch of `load`
     size: Option<u32>,
     #[allow(dead_code)] // read only in the macOS cfg branch of `load`
-    fg_color: Option<[u8; 3]>,
+    fg_color: Option<[u8; 4]>,
 }
 
 impl<'a> SfSymbolsLoader<'a> {
@@ -1104,17 +1104,17 @@ impl<'a> SfSymbolsLoader<'a> {
         self
     }
 
-    /// Set the foreground color the monochrome symbol is drawn in; its
-    /// alpha is ignored: the symbol keeps its own coverage.
+    /// Set the foreground color the monochrome symbol is drawn in, its
+    /// alpha times the symbol's own coverage.
     pub fn color(mut self, color: Color) -> Self {
-        self.fg_color = Some(rgb(color));
+        self.fg_color = Some(color.to_srgb8());
         self
     }
 
-    /// Set the foreground color if `Some`, leave default if `None`; its
-    /// alpha is ignored, as in [`Self::color`].
+    /// Set the foreground color if `Some`, leave default if `None`, as
+    /// [`Self::color`] does.
     pub fn color_opt(mut self, color: Option<Color>) -> Self {
-        self.fg_color = color.map(rgb);
+        self.fg_color = color.map(Color::to_srgb8);
         self
     }
 
@@ -1167,7 +1167,7 @@ pub struct SegoeFluentLoader<'a> {
     #[allow(dead_code)] // read only in the Windows cfg branch of `load`
     size: Option<u32>,
     #[allow(dead_code)] // read only in the Windows cfg branch of `load`
-    fg_color: Option<[u8; 3]>,
+    fg_color: Option<[u8; 4]>,
 }
 
 impl<'a> SegoeFluentLoader<'a> {
@@ -1189,18 +1189,18 @@ impl<'a> SegoeFluentLoader<'a> {
         self
     }
 
-    /// Set the foreground color a monochrome glyph is drawn in; its alpha
-    /// is ignored: the glyph keeps its own coverage. A full-colour stock
-    /// icon is unchanged.
+    /// Set the foreground color a monochrome glyph is drawn in, its alpha
+    /// times the glyph's own coverage. A full-colour stock icon is
+    /// unchanged.
     pub fn color(mut self, color: Color) -> Self {
-        self.fg_color = Some(rgb(color));
+        self.fg_color = Some(color.to_srgb8());
         self
     }
 
-    /// Set the foreground color if `Some`, leave default if `None`; its
-    /// alpha is ignored, as in [`Self::color`].
+    /// Set the foreground color if `Some`, leave default if `None`, as
+    /// [`Self::color`] does.
     pub fn color_opt(mut self, color: Option<Color>) -> Self {
-        self.fg_color = color.map(rgb);
+        self.fg_color = color.map(Color::to_srgb8);
         self
     }
 
@@ -1659,28 +1659,100 @@ fn fill_freedesktop_svg_data(data: IconData, color: Option<Color>) -> IconData {
 /// 1. `currentColor` becomes the colour's `#rrggbb` (Lucide-style SVGs);
 /// 2. explicit black fills — `fill="black"`, `fill="#000000"`, `fill="#000"` —
 ///    and explicit black strokes — `stroke="black"`, `stroke="#000000"`,
-///    `stroke="#000"` — become the hex (third-party SVGs with hardcoded black);
+///    `stroke="#000"` — become the hex (third-party SVGs with hardcoded black),
+///    and, which gpui leaves black, so do the same colours in a style's
+///    declaration (`style="fill:black"`, `stroke: #000;`);
 /// 3. where none of those occurs, `fill="#rrggbb"` is injected into a root
 ///    `<svg>` tag that has no `fill=` attribute (Material-style SVGs), before
 ///    the `/` of a self-closing tag.
 ///
+/// A translucent colour's alpha is the opacity of a group round the whole
+/// drawing, so that shapes of one colour that cross are no darker there: it
+/// fades a colour the SVG keeps too. An SVG none of the three steps colours
+/// is not faded.
+///
 /// Bytes that are not UTF-8 come back unchanged (a lossy replacement would
-/// corrupt them). The colour's alpha is discarded: an SVG `fill` or `stroke`
-/// attribute takes opaque hex. Not handled, as in gpui: CSS inline styles
-/// (`style="fill:black"`), `fill="rgb(0,0,0)"`, and explicit black on a child
-/// element when the root tag has another fill. For monochrome icon sets; a
-/// full-colour SVG should not be passed through it.
+/// corrupt them). Not handled, as in gpui: `fill="rgb(0,0,0)"`, and explicit
+/// black on a child element when the root tag has another fill. For
+/// monochrome icon sets; a full-colour SVG should not be passed through it.
 #[must_use]
 pub fn colorize_monochrome_svg(svg: &[u8], color: Color) -> Vec<u8> {
-    let hex = opaque_hex(color);
-
+    let [r, g, b, alpha] = color.to_srgb8();
     let Ok(svg_str) = std::str::from_utf8(svg) else {
         return svg.to_vec();
     };
+    match monochrome_in(svg_str, &svg_hex([r, g, b, u8::MAX])) {
+        Some(colored) => faded_svg(colored, alpha).into_bytes(),
+        // A non-black fill and no currentColor: unchanged.
+        None => svg.to_vec(),
+    }
+}
 
+/// `svg` drawn at `alpha`: its content in a group of that opacity, before the
+/// root's closing tag; as it is where `alpha` is full, or the root has no
+/// content.
+fn faded_svg(svg: String, alpha: u8) -> String {
+    if alpha == u8::MAX {
+        return svg;
+    }
+    let open = svg
+        .find("<svg")
+        .and_then(|at| Some(at.saturating_add(svg.get(at..)?.find('>')?)));
+    if let Some(open) = open
+        && let Some(close) = svg.rfind("</svg")
+        && let Some(root) = svg.get(..=open)
+        && let Some(content) = svg.get(open.saturating_add(1)..close)
+        && let Some(end) = svg.get(close..)
+    {
+        let opacity = f32::from(alpha) / f32::from(u8::MAX);
+        return format!("{root}<g opacity=\"{opacity:.3}\">{content}</g>{end}");
+    }
+    svg
+}
+
+/// `svg` with every black `fill` and `stroke` declaration of a style (a
+/// `style` attribute, a style sheet) set to `hex`.
+fn colour_black_declarations(svg: &str, hex: &str) -> String {
+    let is_name = |c: char| u8::try_from(c).is_ok_and(is_name_byte);
+    let mut out = String::with_capacity(svg.len());
+    let mut copied = 0;
+    for (at, _) in svg.match_indices(':') {
+        let (Some(before), Some(after)) = (svg.get(..at), svg.get(at.saturating_add(1)..)) else {
+            continue;
+        };
+        let before = before.trim_end();
+        let paints = ["fill", "stroke"]
+            .iter()
+            .filter_map(|name| before.strip_suffix(name))
+            .any(|rest| !rest.ends_with(is_name));
+        let value = after.trim_start();
+        let black = ["black", "#000000", "#000"].into_iter().find(|black| {
+            value
+                .strip_prefix(black)
+                .is_some_and(|rest| !rest.starts_with(is_name))
+        });
+        let start = svg.len().saturating_sub(value.len());
+        if paints
+            && let Some(black) = black
+            && let Some(kept) = svg.get(copied..start)
+        {
+            out.push_str(kept);
+            out.push_str(hex);
+            copied = start.saturating_add(black.len());
+        }
+    }
+    if let Some(kept) = svg.get(copied..) {
+        out.push_str(kept);
+    }
+    out
+}
+
+/// `svg_str` coloured `hex` by the steps of [`colorize_monochrome_svg`];
+/// `None` where none of them finds anything to colour.
+fn monochrome_in(svg_str: &str, hex: &str) -> Option<String> {
     // 1. currentColor
     let replaced = if svg_str.contains("currentColor") {
-        svg_str.replace("currentColor", &hex)
+        svg_str.replace("currentColor", hex)
     } else {
         svg_str.to_owned()
     };
@@ -1696,9 +1768,10 @@ pub fn colorize_monochrome_svg(svg: &[u8], color: Color) -> Vec<u8> {
         .replace("stroke=\"black\"", &stroke_hex)
         .replace("stroke=\"#000000\"", &stroke_hex)
         .replace("stroke=\"#000\"", &stroke_hex);
+    let replaced = colour_black_declarations(&replaced, hex);
 
     if replaced != svg_str {
-        return replaced.into_bytes();
+        return Some(replaced);
     }
 
     // 3. No currentColor and no explicit black: inject a fill into a root
@@ -1729,13 +1802,12 @@ pub fn colorize_monochrome_svg(svg: &[u8], color: Color) -> Vec<u8> {
                 result.push_str(before);
                 result.push_str(&format!(" fill=\"{hex}\""));
                 result.push_str(after);
-                return result.into_bytes();
+                return Some(result);
             }
         }
     }
 
-    // A non-black fill and no currentColor: unchanged.
-    svg.to_vec()
+    None
 }
 
 /// Fill a symbolic icon's `currentColor` in with `color`, in its bytes.
@@ -1744,17 +1816,17 @@ pub fn colorize_monochrome_svg(svg: &[u8], color: Color) -> Vec<u8> {
 /// them, comes back from [`FreedesktopLoader`] without a colour of its own,
 /// with its foreground as `currentColor`. An SVG rasteriser resolves
 /// `currentColor` from the nearest `color` property (defaulting to black where
-/// the document sets none). This replaces every `currentColor` with `#rrggbb`
+/// the document sets none). This replaces every `currentColor` with `#rrggbb`,
+/// of a translucent colour `#rrggbbaa` (CSS Color 4, which resvg reads),
 /// where the document sets no `color` property or attribute of its own; one
 /// that does, as Breeze's stylesheet does per colour scheme, keeps its own
 /// colour. Pass the colour the icon's text would have, for example
 /// `resolved.typography.body.color`.
 ///
 /// The bytes come back borrowed and unchanged where they hold no
-/// `currentColor`, set a `color` of their own, or are not UTF-8. The
-/// colour's alpha is discarded, as in [`colorize_monochrome_svg`]. Unlike
-/// that function it touches nothing else, so it suits a full-colour icon
-/// too.
+/// `currentColor`, set a `color` of their own, or are not UTF-8. Unlike
+/// [`colorize_monochrome_svg`] it touches nothing else, so it suits a
+/// full-colour icon too.
 ///
 /// # Examples
 ///
@@ -1776,18 +1848,21 @@ pub fn colorize_monochrome_svg(svg: &[u8], color: Color) -> Vec<u8> {
 pub fn fill_current_color(svg: &[u8], color: Color) -> Cow<'_, [u8]> {
     match std::str::from_utf8(svg) {
         Ok(text) if text.contains("currentColor") && !sets_color(text) => Cow::Owned(
-            text.replace("currentColor", &opaque_hex(color))
+            text.replace("currentColor", &svg_hex(color.to_srgb8()))
                 .into_bytes(),
         ),
         _ => Cow::Borrowed(svg),
     }
 }
 
-/// `#rrggbb` of a colour's 8-bit sRGB channels ([`Color::to_srgb8`]), its
-/// alpha discarded: what an SVG `fill` or `stroke` attribute takes.
-fn opaque_hex(color: Color) -> String {
-    let [r, g, b, _] = color.to_srgb8();
-    format!("#{r:02x}{g:02x}{b:02x}")
+/// A colour's 8-bit sRGB channels ([`Color::to_srgb8`]) as an SVG `fill` or
+/// `stroke` takes them: `#rrggbb`, or `#rrggbbaa` where it is translucent.
+pub(crate) fn svg_hex([r, g, b, a]: [u8; 4]) -> String {
+    if a == u8::MAX {
+        format!("#{r:02x}{g:02x}{b:02x}")
+    } else {
+        format!("#{r:02x}{g:02x}{b:02x}{a:02x}")
+    }
 }
 
 /// Whether an SVG sets a `color` property of its own: the name `color` not
@@ -3078,7 +3153,7 @@ mod load_icon_tests {
         assert_eq!((loader.size, loader.fg_color), (24, None));
         let loader = loader.size(48).color(srgb8(10, 20, 30, 40));
         assert_eq!(loader.size, 48);
-        assert_eq!(loader.fg_color, Some([10, 20, 30]), "the alpha is ignored");
+        assert_eq!(loader.fg_color, Some([10, 20, 30, 40]));
         assert_eq!(loader.color_opt(None).fg_color, None);
     }
 
@@ -3136,11 +3211,11 @@ mod load_icon_tests {
     #[test]
     fn sf_symbols_loader_stores_the_colour() {
         let loader = SfSymbolsLoader::new(IconRole::ActionCopy).color(srgb8(10, 20, 30, 40));
-        assert_eq!(loader.fg_color, Some([10, 20, 30]), "the alpha is ignored");
+        assert_eq!(loader.fg_color, Some([10, 20, 30, 40]));
         let loader = loader.color_opt(None);
         assert_eq!(loader.fg_color, None);
         let loader = loader.color_opt(Some(srgb8(40, 50, 60, 255)));
-        assert_eq!(loader.fg_color, Some([40, 50, 60]));
+        assert_eq!(loader.fg_color, Some([40, 50, 60, 255]));
         assert_eq!(SfSymbolsLoader::new(IconRole::ActionCopy).fg_color, None);
     }
 
@@ -3156,11 +3231,11 @@ mod load_icon_tests {
     #[test]
     fn segoe_fluent_loader_stores_the_colour() {
         let loader = SegoeFluentLoader::new(IconRole::ActionCopy).color(srgb8(10, 20, 30, 40));
-        assert_eq!(loader.fg_color, Some([10, 20, 30]), "the alpha is ignored");
+        assert_eq!(loader.fg_color, Some([10, 20, 30, 40]));
         let loader = loader.color_opt(None);
         assert_eq!(loader.fg_color, None);
         let loader = loader.color_opt(Some(srgb8(40, 50, 60, 255)));
-        assert_eq!(loader.fg_color, Some([40, 50, 60]));
+        assert_eq!(loader.fg_color, Some([40, 50, 60, 255]));
         assert_eq!(SegoeFluentLoader::new(IconRole::ActionCopy).fg_color, None);
     }
 
@@ -3555,21 +3630,20 @@ mod runtime_set_icon_tests {
     }
 
     /// A role given as a provider is looked up by all its freedesktop names,
-    /// as the role itself is: `StatusBusy` and `StatusCheck` load from a
-    /// theme that has only their later name, Adwaita's
-    /// `content-loading-symbolic` and `emblem-default`, not their first,
-    /// Breeze's `process-working-symbolic` and `dialog-ok`. The themes are
+    /// as the role itself is: `StatusCheck` loads from a theme that has only
+    /// its second name, Adwaita's `object-select-symbolic`, or its third,
+    /// `emblem-default`, not its first, Breeze's `dialog-ok`. The themes are
     /// fixtures in a child process ([`native_theme_test_fixtures`]).
     #[cfg(all(target_os = "linux", feature = "system-icons"))]
     #[test]
     fn a_role_as_a_provider_loads_by_its_later_freedesktop_names() -> std::io::Result<()> {
         const NAME: &str = "icons::runtime_set_icon_tests::a_role_as_a_provider_loads_by_its_later_freedesktop_names";
-        const BUSY: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#33d17a" d="M2 2h12v12H2z"/></svg>"##;
+        const SELECT: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#33d17a" d="M2 2h12v12H2z"/></svg>"##;
         const CHECK: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#e01b24" d="M2 2h12v12H2z"/></svg>"##;
         if native_theme_test_fixtures::in_child() {
             let svg = |svg: &'static str| Some(IconData::Svg(Cow::Borrowed(svg.as_bytes())));
             for (role, theme, expected) in [
-                (IconRole::StatusBusy, "busy", BUSY),
+                (IconRole::StatusCheck, "select", SELECT),
                 (IconRole::StatusCheck, "check", CHECK),
             ] {
                 assert_eq!(
@@ -3593,12 +3667,15 @@ mod runtime_set_icon_tests {
             }
             return Ok(());
         }
-        let child = native_theme_test_fixtures::Child::kde("busy");
+        let child = native_theme_test_fixtures::Child::kde("select");
         native_theme_test_fixtures::run(NAME, child, |icons| {
             native_theme_test_fixtures::write_scalable_theme(
                 icons,
-                "busy",
-                &[("content-loading-symbolic", BUSY)],
+                "select",
+                &[
+                    ("object-select-symbolic", SELECT),
+                    ("emblem-default", CHECK),
+                ],
             )?;
             native_theme_test_fixtures::write_scalable_theme(
                 icons,
@@ -3766,14 +3843,22 @@ mod tint_monochrome_tests {
     #[test]
     fn tint_monochrome_colours_a_white_glyph_and_keeps_alpha() {
         let mut buf = [255u8, 255, 255, 255, 255, 255, 255, 127];
-        tint_monochrome(&mut buf, Some([10, 20, 30]));
+        tint_monochrome(&mut buf, Some([10, 20, 30, 255]));
         assert_eq!(buf, [10, 20, 30, 255, 10, 20, 30, 127]);
+    }
+
+    /// A translucent colour fades the glyph: coverage times the colour's alpha, rounded.
+    #[test]
+    fn tint_monochrome_multiplies_by_the_colours_alpha() {
+        let mut buf = [255u8, 255, 255, 255, 255, 255, 255, 127];
+        tint_monochrome(&mut buf, Some([10, 20, 30, 128]));
+        assert_eq!(buf, [10, 20, 30, 128, 10, 20, 30, 64]);
     }
 
     #[test]
     fn tint_monochrome_keeps_a_transparent_pixel_transparent() {
         let mut buf = [0u8, 0, 0, 0];
-        tint_monochrome(&mut buf, Some([10, 20, 30]));
+        tint_monochrome(&mut buf, Some([10, 20, 30, 255]));
         assert_eq!(buf[3], 0);
     }
 
@@ -4000,9 +4085,16 @@ mod load_where_tests {
     fn a_role_of_two_names_falls_back_to_its_second() -> std::io::Result<()> {
         const NAME: &str = "icons::load_where_tests::a_role_of_two_names_falls_back_to_its_second";
         if in_child() {
+            // No busy icon where the theme has `content-loading-symbolic` alone (GN-83.26)
+            assert_eq!(
+                FreedesktopLoader::new(IconRole::StatusBusy)
+                    .theme("second")
+                    .load(),
+                None
+            );
             for (role, wanted) in [
-                (IconRole::StatusCheck, "second/emblem-default"),
-                (IconRole::StatusBusy, "second/content-loading-symbolic"),
+                (IconRole::StatusCheck, "second/object-select-symbolic"),
+                (IconRole::MessageSuccess, "second/object-select-symbolic"),
             ] {
                 let loader = || FreedesktopLoader::new(role).theme("second");
                 let loaded = loader().load().expect("second has the role's second name");
@@ -4020,6 +4112,10 @@ mod load_where_tests {
                 "second",
                 &[
                     ("emblem-default", &svg("second/emblem-default")),
+                    (
+                        "object-select-symbolic",
+                        &svg("second/object-select-symbolic"),
+                    ),
                     (
                         "content-loading-symbolic",
                         &svg("second/content-loading-symbolic"),
@@ -4596,16 +4692,58 @@ mod colorize_tests {
         );
     }
 
-    /// The colour's alpha is discarded: an SVG `fill` takes opaque hex (egui connector
-    /// spec §9.2).
+    /// A translucent colour fades the whole drawing once, so that crossing strokes are no darker
+    /// where they cross; an SVG that keeps its colours is not faded.
     #[test]
-    fn colorize_svg_discards_alpha() {
-        let svg = b"<svg><path fill=\"black\"/></svg>";
-        let translucent = srgb8(255, 0, 0, 40);
-        assert_eq!(
-            colorize_monochrome_svg(svg, translucent),
-            colorize_monochrome_svg(svg, RED)
-        );
+    fn colorize_svg_fades_the_drawing_by_the_colours_alpha() {
+        let translucent = srgb8(255, 0, 0, 128);
+        for (svg, want) in [
+            (
+                "<svg><path fill=\"black\"/></svg>\n",
+                "<svg><g opacity=\"0.502\"><path fill=\"#ff0000\"/></g></svg>\n",
+            ),
+            (
+                "<svg><path d=\"M0 0\"/></svg>",
+                "<svg fill=\"#ff0000\"><g opacity=\"0.502\"><path d=\"M0 0\"/></g></svg>",
+            ),
+            ("<svg/>", "<svg fill=\"#ff0000\"/>"),
+            (
+                "<svg fill=\"red\"><path/></svg>",
+                "<svg fill=\"red\"><path/></svg>",
+            ),
+        ] {
+            let colored = colorize_monochrome_svg(svg.as_bytes(), translucent);
+            assert_eq!(std::str::from_utf8(&colored), Ok(want));
+        }
+    }
+
+    /// Two strokes that cross are as dark where they cross as elsewhere, the colour's alpha.
+    #[cfg(feature = "svg-rasterize")]
+    #[test]
+    fn a_translucent_icon_is_even_where_its_strokes_cross() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let svg = b"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" stroke=\"currentColor\" stroke-width=\"8\"><path d=\"M0 12h24\"/><path d=\"M12 0v24\"/></svg>";
+        let colored = colorize_monochrome_svg(svg, srgb8(255, 0, 0, 128));
+        let crate::IconData::Rgba(raster) = crate::rasterize::rasterize_svg(&colored, 24)? else {
+            return Err("not a raster".into());
+        };
+        let at = |x: usize, y: usize| raster.data().get((y * 24 + x) * 4 + 3).copied();
+        assert_eq!([at(12, 12), at(2, 12), at(12, 2)], [Some(128); 3]);
+        Ok(())
+    }
+
+    /// Black in a `style` attribute or a style sheet is the icon's colour too; a colour that
+    /// only begins as black does, another property and another colour stay.
+    #[test]
+    fn colorize_svg_replaces_black_in_a_style() {
+        let svg = "<svg><style>.a { fill : black }</style><path style=\"fill:#000000;stroke:#000\"/>\
+                   <path style=\"stroke: black\"/><path style=\"fill:#0000ff;stroke:blackish\"/>\
+                   <path style=\"-x-fill:#000;stop-color:#000;fill:none\"/></svg>";
+        let want = "<svg><style>.a { fill : #ff0000 }</style><path style=\"fill:#ff0000;stroke:#ff0000\"/>\
+                    <path style=\"stroke: #ff0000\"/><path style=\"fill:#0000ff;stroke:blackish\"/>\
+                    <path style=\"-x-fill:#000;stop-color:#000;fill:none\"/></svg>";
+        let colored = colorize_monochrome_svg(svg.as_bytes(), RED);
+        assert_eq!(std::str::from_utf8(&colored), Ok(want));
     }
 
     #[test]
@@ -4660,10 +4798,13 @@ mod colorize_tests {
     #[test]
     fn fill_current_color_fills_an_unset_current_color() {
         let svg = br#"<svg><path fill="currentColor" stroke="currentColor"/></svg>"#;
-        let filled = fill_current_color(svg, srgb8(51, 102, 204, 7));
         assert_eq!(
-            &*filled,
+            &*fill_current_color(svg, BLUE),
             br##"<svg><path fill="#3366cc" stroke="#3366cc"/></svg>"##
+        );
+        assert_eq!(
+            &*fill_current_color(svg, srgb8(51, 102, 204, 7)),
+            br##"<svg><path fill="#3366cc07" stroke="#3366cc07"/></svg>"##
         );
     }
 

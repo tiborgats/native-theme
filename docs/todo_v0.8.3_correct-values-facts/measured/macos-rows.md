@@ -2011,3 +2011,171 @@ overestimates a continuous (squircle) corner (FM's note on 26), and in darkAqua 
 **Settled:** 15 L radius consistent with 10; 26 radius per toolbar style; outline. Not settled: the dark radii, the
 shadow's end and its layers; smallest: the window pass with a larger capture margin (80 px) and a contour fit
 for continuous corners.
+
+## MAC-58: run G (0.8.4), macOS 27 against macOS 26: windows, dialogs, menus, tooltips, text, the offscreen sheets
+
+Added 2027-01-01. What macOS 27 draws otherwise than macOS 26, from finished runs; nothing was measured anew.
+
+**27** is run 53051111562 (27.0.1 26A434, image `macos27` 20261216.0451.1), artifacts `os-probe-xcode-27-<pass>`, for every
+row. **26** is 26.7.3 (25G342, image `macos26` 20261215.0569.1), artifacts `os-probe-macos-26-<pass>`:
+
+| passes | run of 26 |
+|---|---|
+| dialogs, dialogs-reduce-motion-off, dialogs-rt-on, events, menus, reads, reads-rtl, text, window | 52070988181 |
+| dialogs-contrast, menus-contrast, menus-reduce-motion-off | 51930202540 |
+| menus-rt-on, window-rt-on, probe | 52053201519 |
+| text-contrast | 51667813609 |
+| probe-contrast, probe-rt-off | none in December: October's 40348854007, which is **26.6.2**; the rows say so |
+
+**Settings.** Read back in both runs before anything was compared, and the same in each pair: Reduce Transparency (RT) off in
+`dialogs`, `menus`, `window`, `events` and their `-contrast` and `-reduce-motion-off` passes but `text-contrast`; on in the
+`-rt-on` passes, `reads`, `reads-rtl`, `text`, `text-contrast`, `probe`, `probe-contrast`. Reduce Motion is on but in
+`-reduce-motion-off`. Increase Contrast (IC) is on in the `-contrast` passes alone. So no row below is a setting's doing.
+
+**Reading.** L is aqua, D darkAqua; scale 1 unless a row says 2x; coordinates from the window's or control's top left. `a / b`
+after "over black / white" are the two colours captured; eight digits are the layer solved from the two (straight colour and
+alpha). On 27 the glass is not one layer (in dark it brightens over white more than any one layer would), so there the pair is the reading and
+the layer only its solution. "->" goes from 26 to 27. Radii are circles fitted by `runD_radii.py` to both alike, body / outer
+contour where two are given; the same script read the rows MAC-36 to MAC-49.
+
+**Scripts**, in `platform-measure/macos/tools`: `runG_all.sh` runs all of them, twice with the same bytes (`out/runG-run1`, `out/runG-run2`).
+First every number and every picture of the two runs against each other (`runG_compare.py`, for the two passes without a December 26
+`runG_folders.py`), then the values of what differed. In the sources below `X` stands for the file `out/runG-run1/X-{26,27}.txt`
+where a script reads one run, and `out/runG-run1/X.txt` where it reads both. The renders of `probe`, `probe-contrast` and `probe-rt-off` on
+27 are pixel for pixel those of October's 27 run (100 of 100 in each), so these readings stand twice; every other row stands
+on one run of 27.
+
+**Parts of the controls' passes** are MAC-57's; what is here of controls comes from the offscreen sheets (`probe`, `reads`), a key
+window under RT on.
+
+### Alerts, sheets, popovers
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-58.1 | RM10 | alert, RT off | panel fill | over black / white: L #b3b3b3 / #f9f9f9 -> #888888 / #fefefe (layer #f7f7f7b9 -> #fdfdfd89); D #0f0f0f / #5d5d5d -> #202020 / #797979 (#161616b1 -> #313131a6). Body alpha 0.725 -> 0.537 (L), 0.694 -> 0.651 (D) | another backdrop than black, white and stripes | dialogs `alert-message`; `runG_panels`, `f2_dialogs` | differs: more of the backdrop shows | `dialog.panel` fill, translucent look |
+| MAC-58.2 | RM10 | sheet, RT off | panel fill | L #cfcfcf / #ededed -> #b9b9b9 / #e9e9e9 (#fbfbfbb4 -> #ffffff87); D #1c1c1c / #373737 -> #2b2b2b / #717171 (#222222b9 -> #7676764b). Body alpha 0.706 -> 0.529 (L), 0.727 -> 0.293 (D) | - | dialogs `sheet`; the same scripts | differs | the same (26 has one field for alert and sheet; their fills differ on both) |
+| MAC-58.3 | RM10 | popover, RT off | panel fill | at the lower edge (min Y): L #b0b0b0 / #fbfbfb -> #868686 / #fefefe (#f9f9f9b4 -> #fdfdfd87); D #171717 / #5b5b5b -> #202020 / #797979 (#1f1f1fbb -> #313131a6). At the right (max X): L #afafaf / #fbfbfb -> #868686 / #fefefe (#f9f9f9b3 -> #fdfdfd87); D #181818 / #5b5b5b -> #202020 / #808080 (#212121bc -> #3333339f) | - | dialogs `popover-min_y`, `popover-max_x`; the same | differs | `popover.panel` fill, translucent look |
+| MAC-58.4 | RM10 | alert, sheet, popover, RT off | the light line inside the edge | first pixel inside, left / top. Alert L #fefefede / #ffffffdd -> #f2f2f29a / #ffffffaf; D #707070b9 / #717171b6 -> #505050aa / #808080b5, then #3f3f3fa5, #3a3a3aa4 (26: the fill from the second pixel). Sheet L #ffffffd7 / #ffffffd5 -> #f3f3f39b / #ffffffa3; D #747474c4 / #767676c1 -> #8585856a / #cecece72. Popover (min Y) L #ffffffd6 / #ffffffd6 -> #f6f6f695 / #ffffffaa; D #717171bf / #717171bf -> #4d4d4daf / #7b7b7bb7 | the lower edge | dialogs; `runG_panels` | differs: in dark the top is lit and runs out over some four pixels, the sides are darker than on 26 | `dialog.panel`, `popover.panel` stroke: one colour on all sides; the lit top no field holds |
+| MAC-58.5 | RM10 | alert, sheet, popover, RT on | fill and line | L 26: opaque #f2f2f2, line #fcfcfc then #f6f6f6; 27: #fffffffa (over black #fafafa, the sheet #fdfdfd; over white #ffffff), line at the top alone, #ffffff then #fffffffb. D fill #141414 on both; line, left / top: #555555 / #555555 (sheet and popover #545454) -> #2b2b2b / #515151, then at the top #1d1d1d, #191919, #171717, #161616 (popover #4f4f4f, #222222) | - | dialogs-rt-on; `runG_panels` | differs: L white instead of #f2f2f2, D the line alone | `dialog.panel`, `popover.panel` fill and stroke, opaque look |
+| MAC-58.6 | RM10 | alert, sheet, popover, IC on (RT off) | fill | L alert #f7f7f7ed -> #ffffffbf (over black / white #e6e6e6 / #f8f8f8 -> #bfbfbf / #ffffff), sheet #f7f7f7f0 -> #ffffffbc (#eeeeee / #f4f4f4 -> #d8d8d8 / #f2f2f2), popover #f8f8f8ef -> #ffffffbc (min Y), #ffffffbb (max X). D alert #0b0b0bbd -> #242424d3 (#080808 / #4a4a4a -> #1e1e1e / #4a4a4a), sheet #131313e5 -> #202020e0 (#121212 / #1c1c1c -> #1e1e1e / #2a2a2a), popover #111111db -> #202020e4 (min Y), #131313e3 -> #1f1f1fe6 (max X) | IC and RT on together | dialogs-contrast; `runG_panels` | differs | the same fields, contrast scheme |
+| MAC-58.7 | RM10 | alert, sheet, popover, IC on | the contrast line | 26 draws a 1 px line at the edge, L #b6b6b6 inside #000000bc, D #fafafafd inside #000000c8 (alert, left). 27 has none: there the glass line stands, L #fdfdfded (top #fffffff3) inside #0000004b, D #565656dc (top #7b7b7bdf) inside #0000006b. Sheet and popover the same | whether the switch "Show borders" (MAC-56.4) is what draws such a line on 27: IC was written as a user default, as on 26 | dialogs-contrast; `runG_panels` | differs: no contrast line | `dialog.panel`, `popover.panel` stroke, contrast scheme |
+| MAC-58.8 | RM10 | alert | icon and texts: centred or leading | A short alert with a second text (styles warning, informational, critical): icon at x 20, "Message" ink centred on 50.5 of 260, text leading -> icon at x 98, ink on 130.0, the second text on 129.0: **centred**. An alert with an accessory field: centred (icon x 98) -> leading (icon x 20, ink on 50.5). The same on both: centred with a message alone, with two or three buttons and the destructive one; leading with the long second text (400 characters, 192 high) and with the suppression box. L and D, and every dialogs pass | at which length of the second text 27 changes over (one line is centred, twelve lines lead) | every dialogs pass, `dialogs/probe.toml` views; `f2_dialogs` | differs | no field: `dialog` has no alignment of icon and text |
+| MAC-58.9 | RM10 | alert, RT off | Cancel (a button that is not the default) | fill over white / black: L #e6e6e6 / #a6a6a6 -> #eaeaea / #7e7e7e, D #6a6a6a / #212121 -> #848484 / #303030; label L #232323 / #191919 -> #242424 / #131313, D #e8e8e8 / #dddddd -> #ececec / #dfdfdf | its own layer over the panel | dialogs `alert-buttons_2`; `runC_destructive` | differs as the panel under it does | none of its own: a translucent fill over `dialog.panel` |
+| MAC-58.10 | RM10 | alert, RT off | destructive button | fill over white / black: L #fbc9ca / #c69495 -> #fecccd / #a67475, D #865657 / #4b1c1d -> #9b6c6d / #582929; label #ff383c (L), #f01e14 (D) on both | - | dialogs `alert-destructive`; `runC_destructive` | differs as the panel does | the same |
+| MAC-58.11 | RM10 | alert, RT on | Cancel, destructive | L Cancel #e0e0e0 -> #ececec over white, #e7e7e7 over black; destructive #f5c3c4 -> #ffcdce, #fbc9ca. D the same (#262626, #4f2020) | - | dialogs-rt-on; `runC_destructive` | L differs as the panel does | the same |
+
+### Menus
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-58.12 | RM10 | menu, RT off | panel fill | over black / white: L #aeaeae / #fbfbfb -> #858585 / #fdfdfd (#f9f9f9b2 -> #fbfbfb87). D, by the menu's width: 71 wide #1d1d1d / #595959 -> #202020 / #adadad (#262626c3 -> #48484872); the submenu, 102 wide, #1b1b1b / #5a5a5a -> #202020 / #9c9c9c (#242424c0 -> #3e3e3e83) | why the width matters in dark (so on both, far more on 27) | menus `plain_3-rest`, `submenu-submenu_open`; `runG_panels` | differs | `menu.panel` fill, translucent look |
+| MAC-58.13 | RM10 | menu, RT off | the light line inside the edge | left / top: L #ffffffd7 / #ffffffd7 -> #f3f3f395 / #ffffffab; D #767676c9 / #757575cb -> #67676783 / #a2a2a28f, then at the top #59595976, #50505076, #4c4c4c75 | the lower edge | the same | differs | `menu.panel` stroke; the lit top no field holds |
+| MAC-58.14 | RM10 | menu, RT on | fill and line | L #f2f2f2 with #fcfcfc, #f6f6f6 at the edge -> #fffffffa (over black #fafafa), #ffffff at the top alone. D fill #141414 on both; line, left / top: #545454 -> #2b2b2b / #515151, then #1d1d1d, #191919, #171717, #161616 | - | menus-rt-on; `runG_panels` | differs | `menu.panel` fill and stroke, opaque look |
+| MAC-58.15 | RM10 | menu, IC on (RT off) | fill; the contrast line | L #f8f8f8f1 -> #ffffffb9 (#eaeaea / #f8f8f8 -> #b9b9b9 / #ffffff), D #151515f6 -> #1e1e1eec (#141414 / #1d1d1d -> #1c1c1c / #2f2f2f). The line of 26 (L #b6b6b6 inside #000000b9, D #f8f8f8 inside #000000bb) is not drawn: L #fdfdfdeb inside #0000003a, D #4e4e4ef0 (top #707070f1) inside #00000040 | as MAC-58.7 | menus-contrast; `runG_panels` | differs | the same, contrast scheme |
+| MAC-58.16 | RM10 | menu, highlighted row | fill | RT off L #0b82ffbf, D #1769e6bf -> #007aff opaque in both; RT on L #0064e1, D #0052d2 -> #007aff; IC (RT off) L #0b82ffbf, D #1769e6bf (26 does not change them) -> #0040dd, #1774da opaque. By hover and by keys the same | under other accents: MAC-56.2 | menus, menus-rt-on, menus-contrast `plain_3-key`, `-hover`; `menu_parts`, `runG_menus` | differs: always the reported accent, opaque | `menu.item(HOVER)` fill |
+| MAC-58.17 | RM10 | menu | label | RT off L #1c1c1cf3 -> #161616ed, D #e5e5e5f6 -> #f1f1f1ea; RT on L #252525 -> #262626fe, D #dbdbdb on both; IC #000000, #ffffff on both; highlighted #ffffff on both | - | `menu_parts`, `runG_menus` | differs with the panel | `menu.item_label` colour |
+| MAC-58.18 | RM10 | menu, RT off | disabled label; key shortcut; section header | disabled L #a7a7a7c5 -> #989898a6, D #676767d2 -> #95959595; shortcut L #a6a6a6c6 -> #959595a8, D #666666d0 -> #888888a3; section header L #a7a7a7c5 -> #959595a8, D #676767d1 -> #91919199 | the same under RT and IC | menus `disabled`, `shortcuts`, `section_header`; `runG_menus`, `runD_menus` | differs with the panel; the three stay one colour each scheme but for the panel under them | `menu.item_label(DISABLED)`, `menu.shortcut`, `menu.section_label` colour |
+| MAC-58.19 | RM10 | menu, separator | colour | RT off L #d7d7d7b9 -> #cecece93, D #4c4c4ccc -> #7a7a7a86; RT on L #d9d9d9 -> #e4e4e4fa, D #353535 on both; IC L #545454fa -> #484848e7, D #5d5d5df8 -> #666666f2. Place and size the same: row 58, 1 px, x 16 to 54 of 71 | - | menus `separator`; `menu_parts` | differs | `menu.separator` fill |
+| MAC-58.20 | RM10 | menu with a checked item | the mark's column | menu 76 -> 82 wide; labels begin at x 29 (30 for "Item 2") after 23; the check mark is at x 13 to 21, the mixed dash at 14 to 22 (26: from x 10, 11). D the same within 1 | - | menus `states`; `runG_menus` | differs: 6 more for the mark | `menu.icon_text_gap` or a width of the mark's column: no field of its own |
+| MAC-58.21 | RM10 | menu item with an image | whether it is drawn | 26 draws the symbol: menu 91 wide, label at x 37. 27 does not: 71 wide, label at x 17, the item's image view reads `isHidden` true | an `NSMenuItem` with another image than the probe's symbol | menus `icon`; `runG_menus`, `runG_compare` | differs; whether by rule or for this symbol is not verified | `menu.icon`: whether a menu shows icons has no field |
+| MAC-58.22 | RM10 | menu | places at the right edge | submenu arrow x 79 to 84 -> 76 to 81 of 102; shortcut letters x 101 to 122 -> 100 to 119 of 138; badge x 96 to 101 -> 95 to 100 | - | menus `submenu`, `shortcuts`, badge case; `runG_menus` | differs by 1 to 3 | none |
+| MAC-58.23 | RM10 | combo box, its list, RT off | highlighted row; item text; edge; scroller | row L #0064e1 -> #0070f5, D #0059d1 -> #007aff (the reported `selectedContentBackgroundColor` is the same on both); text begins 4 further right (x 57 -> 61 of the capture); line outside the edge L #0000005c -> #0000003d, D inside #606060c9, #363636be -> #464646c1; scroller L #808080 -> #636363, D #7c7c7c on both | RT on and IC on 26 (its list is not in those captures); 27 there: RT on fill #ececec (L), #323232 (D), row #0070f5, #007aff; IC row #0040dd, #1774da | menus `combo_box`; `runG_panels`, `runG_pair.py` | differs; fill #dadadac6, #2a2a2abb, size 167 x 100 and rows of 18 the same | none: an `NSComboBox`'s list is not modelled (R15) |
+
+### Windows
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-58.24 | RM10 | window | corner | L 17.00 for every window on 27; 26: 17.00 plain, tab group and expanded, 21.00 unified compact, 27.25 unified and both separator cases. D 17.75 for every window; 26: 17.75, 21.75, 27.75. In L the contour of every window of 27 is that of 26's plain one, line by line (insets 14.96, 9.59, 7.55, 6.10, 4.97, 4.00, ...) | - | window, `window-*-layer.png`; `runD_radii` | differs for windows with a unified tool bar; the plain window's is the same | `window.frame` corners: one value now holds for every style |
+| MAC-58.25 | RM10 | title bar and tool bar, RT off, D | fill | #1b1b1b -> **#232323**, key and not key, every style; the content below stays #1b1b1b; L #ffffff on both | - | window; `f2_window`, `runG_window`; probe-rt-off `key_window` samples `titleBar`, `listHeader` (26.6.2: #1b1b1b), `runG_samples-rt-off` | differs; **confirms October's note** | `window.title_bar` fill (`title_bar_background`, and inactive), `toolbar.bar` fill |
+| MAC-58.26 | RM10 | line under the title bar | place | one row lower: 31 -> 32 plain, 39 -> 40 compact, 51 -> 52 unified, 65 -> 66 unified with a label, 67 -> 68 expanded and tab group. The bar's height reads the same (32, 40, 52, 66, 68): on 26 the line is the bar's last row, on 27 the first below it | - | window, window-rt-on; `f2_window`, `runG_window` | differs | `window.title_bar` stroke |
+| MAC-58.27 | RM10 | line under the title bar | colour | L #e6e6e6 -> #e5e5e5, RT off and on; D RT off #232323 -> #2b2b2b, RT on #232323 -> #2e2e2e | - | the same | differs | the same |
+| MAC-58.28 | RM10 | expanded tool bar, D | height | both read 68; on 27 the bar's fill runs to row 83 and the line is at 84, and its frame is 364 high (26: 348) with the content 296 (280) | whether the 16 rows are there at rest: macOS 15 showed the same once (F2W-1.3). L draws the line at 68 | window, window-rt-on `toolbar_expanded`; `f2_window`, `runG_window` | not settled | - |
+| MAC-58.29 | RM10 | window, D | the light line inside the edge | RT off, top / left: key #5b5b5b / #494949 -> #393939 / #323232; not key #575757 / #444444 -> #353535 / #2d2d2d. RT on: key #5d5d5d / #4b4b4b -> #353535 / #353535; not key #595959 / #474747 -> #303030 / #303030. L has none on either | - | window, window-rt-on; `f2_window`, `runG_window` | differs: darker | `window.frame` stroke |
+| MAC-58.30 | RM10 | window, not key | shadow | smaller on 27: strongest pixel L #0000004d -> #0000004b, D #000000e2 -> #000000e4; the shadow's box in the plain window's capture [85, 93, 510, 342] -> [91, 98, 498, 330]; left of the frame L #0000001b, #0000001d, #0000003e -> #00000015, #00000018, #0000003b. The key window's is the same, pixel for pixel, at the sides | layers fitted to it | window; `f2_window`, `runG_window` | differs | `window.frame` shadow, inactive: the two states share one shadow today |
+| MAC-58.31 | RM10 | traffic lights, key | colours | 26: flat #ff5c5f, #fac800, #34c759 inside a 1 px edge. 27: shaded from top to bottom. Row 16, side edge / centre, then the top and bottom pixel of the middle column. L: close #de4f48 / #fa7f78, #fa6c62, #f2837c; minimize #d08d06 / #feca3a, #f4b228, #f7c93f; zoom #509f32 / #86d960, #5ac724, #8fd36f; a pale ring outside (#fff5f3, #fff9f3, #f6fbf4). D: close #ee544a / #f26056, #fbb1a7, #fbaea5; minimize #f9b901 / #fdc101, #fbee59, #fbfa69; zoom #01b901 / #39c101, #95fb79, #8bfb77; no ring | hover glyphs, pressed | window `plain`, RT off; `runG_window`, `f2_window` | differs; places and sizes the same (14, at x 9, 32, 55, y 9) | `window` buttons: a flat colour cannot hold the shading |
+| MAC-58.32 | RM10 | traffic lights, not key | colours | L #dcdcdc, edge #d3d3d3 -> #f3f4f5 at the centre, edge #c9c9cd; D #3e3e3e, edge #474747 -> #484848 with #979797 at the top row and #8f8f8f at the bottom row | - | the same | differs | the same |
+| MAC-58.33 | RM10 | tool bar item (text, no image), RT off | its shape | wider: unified 43 -> 51 x 36, compact 39 -> 43 x 24, expanded 42 -> 47 x 28; the heights are the same. Key L: 26 #ffffff with a soft shadow on the bar; 27 #f8f8f8 (middle) to #fdfdfd with a 1 px edge, #c1c1c1 at the sides, no soft shadow. Key D: #252525, line #3c3c3c -> #3f3f3f to #474747, edge #0d0d0d outside, light row at the top (#565656) and bottom (#505050). Not key: L #f7f7f7 -> #f0f0f0, edge #c1c1c1; D #272727 -> #373737, edge #121212 | hover, pressed: the controls' passes | window `toolbar_*`; `runG_window`, `f2_window` | differs | `toolbar.button` fill, stroke, shadow, padding |
+| MAC-58.34 | RM10 | tool bar item, RT on | its shape | key L #f2f2f2, line #fcfcfc -> #ffffff, edge #d5d5d5; D #141414 on both, line #282828 -> edge #0d0d0d. Not key L #fafafa -> #ffffff, edge #dbdbdb; D #141414 on both, edge #0d0d0d | - | window-rt-on `toolbar_unified`; `runG_window` | differs | the same, opaque look |
+| MAC-58.35 | RM10 | tool bar item, key, RT off | label | L 26 #4d4d4d at its darkest, 27 #000000; D #e9e9e9 -> #ffffff; not key L #b7b7b7 -> #a4a4a4, D #686868 -> #6a6a6a | the text colour itself (the glyphs' extreme pixel) | the same | differs: nearer to black and white | `toolbar.button_label` colour (`toolbar_label`) |
+| MAC-58.36 | RM10 | window tabs, RT off | track and its edge | track L #e5e5e5 -> #e8e8e8, D #484848 -> #353535; 27 adds a 1 px edge above and below, L #dcdcdc, D #454545. RT on: L #e6e6e6 -> #e8e8e8, edge #dcdcdc; D #464646 -> #383838, edge #484848 | - | window, window-rt-on `tab_group`; `runG_window` | differs | `tab.bar` fill and stroke, were it the window's bar; no part of its own |
+| MAC-58.37 | RM10 | window tabs, RT off | the selected tab | key L #f8f8f8 -> #fefdfe, D #606060 -> #3b3b3b (its middle; the upper and lower row #7c7c7c -> #666666); not key L #f1f1f1 -> #f0f0f0, D #525252 -> #303030; 27 x 14 to 233, 26 x 13 to 234 | - | the same | differs | `tab.tab(SELECTED)` as above |
+| MAC-58.38 | RM10 | window title | ink | D plain title #979797 -> #9f9f9f, tool bar title #e8e8e8 -> #e9e9e9; L the same | the text colour itself | window; `f2_window` | differs by what the bar's fill does | `window.title` colour |
+
+### Tooltips (RT off)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-58.39 | RM10 | tooltip | size | 2 higher, 1 above and 1 below the text: 28 x 18 -> 28 x 20, 37 x 18 -> 37 x 20, two lines 74 x 32 -> 74 x 34, the long tip 253 x 102 -> 253 x 104, one-letter words 263 x 88 -> 263 x 90. The top stays 19 below the pointer | - | events `tool_tips`; `runC_tooltip`, `runD_tooltip` | differs, as with RT on (MAC-56.6) | `tooltip` padding, vertical (`tooltip_padding_vertical`) |
+| MAC-58.40 | RM10 | tooltip | corners | L square (fit 0.25) -> round, 5.0 (rms 0.06); D 1.25 to 1.5 -> 6.75 (rms 0.40; in D the dark outline enlarges a fit, MAC-43.2: L's is the one to state). With RT on, L: 4.75 (MAC-56.6) | - | the same | differs | `tooltip.panel` corners |
+| MAC-58.41 | RM10 | tooltip, D | the lines inside the edge | #4f4f4fd9 then #313131d4 -> #3e3e3ed6 then #2e2e2ed3; fill #292929d2 on both | - | events `tip-long-layer.png`, column 60; `runG_pair.py` | differs | `tooltip.panel` stroke |
+
+### Controls in the offscreen sheets
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-58.42 | RM10 | text field, combo box, search field | fill | L #ffffff -> **#fffffff9**, D #1e1e1e -> **#171717f9**; under IC L #ffffff -> #fffffff9, D #1e1e1e -> #0d0d0df9 (26.6.2) | disabled | probe, probe-contrast, renders 1x and 2x; `runG_compare-probe`, `runG_pair.py`; `reads` in all four sizes the same | differs; **confirms October's note** | `input.field` fill (`input_background`) |
+| MAC-58.43 | RM10 | text field, combo box, search field | outline | L #00000017 -> #00000026; D text field and combo box #80808016 -> #ffffff17, search field #ffffff16 -> #ffffff17 | - | the same | differs: L stronger | `input.field` stroke |
+| MAC-58.44 | RM10 | text field, combo box | text | farthest pixel L #262626 -> #212121, D #dddddd -> #e1e1e1; search field's placeholder and glass L #808080 -> #767676fd, D #9a9a9a -> #9f9f9ffe | the colour itself: `textColor` reads the same on both | the same | follows the fill under a translucent text | none: the same translucent text colour |
+| MAC-58.45 | RM10 | combo box | the arrow's part | L #ebebeb -> #e9e9e9fa, D #303030 -> #2c2c2cfa; under IC L #d2d2d2 -> #ccccccfb, D #464646 -> #3d3d3dfb (26.6.2) | - | the same | differs | `combo_box` is the pop-up button (R15): none |
+| MAC-58.46 | RM10 | segmented control | width | 3 segments of `reads`, mini / small / regular / large: 94 / 116 / 131 / 143 -> 98 / 120 / 141 / 153; 2 segments of `probe`: 65 / 81 / 91 / 99 -> 68 / 84 / 98 / 106. The same by size and number: mini and small 1.3 to 1.5 more per segment, regular and large 3.3 to 3.5; heights and fills the same | - | reads, reads-rtl, probe, each `intrinsicContentSize`; `runG_compare` | differs; agrees with October's 98 (91) | the segment's horizontal padding: `segmented_control` states a vertical one alone |
+| MAC-58.47 | RM10 | stepper | height | mini / small / regular / large: 20 / 22 / 26 / 30 -> 16 / 20 / 24 / 28; widths the same | - | probe, reads; `runG_compare` | differs; agrees with October's 24 (26) | none: no stepper part |
+| MAC-58.48 | RM10 | search field | width by `sizeToFit` | 67 / 78 / 94 / 100 -> 55 / 63 / 75 / 79; heights the same; its text may use 12 to 21 more (113 -> 132 of 160, regular) | why | probe; `runG_compare-probe` | differs; no drawn part moves | none |
+| MAC-58.49 | RM10 | pop-up button, stepper | the arrows' strokes (2x) | pop-up: 26 a stroke whose core is #000000db (58 px), 27 none above #000000cc and softer (185 px of ink against 134), box x 160 to 175, y 30 to 51 on both within 1. Stepper: 26 core #00000089 (124 px), box 23 x 40; 27 #00000034 to #00000088, box 28 x 38. D the same in white. The button with a disclosure arrow (`push_disclosure`) changes likewise. The combo box's arrow and the check mark are unchanged | the glyph's outline | probe renders `@2x`, `runG_glyphs`; reads, `runG_compare-reads` | differs: lighter and softer strokes | `combo_box.arrow` (a shape of `marks`), strength |
+| MAC-58.50 | RM10 | switch, on and disabled | track | L #8ec0f9 -> #4b9df5, D #164880 -> #1162ba (RT on); RT off L the same pair, D #14467e -> #1061ba (26.6.2); IC L #849ede -> #4169cb, D #284d77 -> #2e69aa (26.6.2). Knob D #dce4ec -> #dbe7f4 | - | probe, probe-rt-off, probe-contrast, `key_window` samples; `runG_samples` | differs; agrees with October and with MAC-56.2's alpha b4 | `switch.track(CHECKED and DISABLED)` (`switch_disabled_checked_alpha`) |
+| MAC-58.51 | RM10 | slider, disabled | filled part | L #dedede -> #d8d8d8, D #383838 -> #3c3c3c; RT off L #dfdfdf -> #d8d8d8, D #363636 -> #393939; IC L #979797 -> #878787, D #6c6c6c -> #767676 (RT off and IC: 26.6.2) | - | the same | differs; agrees with October within 1 | `slider.active_track(DISABLED)` (`slider_disabled_fill`) |
+| MAC-58.52 | RM10 | table header | fill and line | D RT off #1b1b1b -> #232323 as the title bar; under it 1 px -> 2 px: RT on L #e5e5e5 (1 row -> 2 rows), D #383838 -> #383838, #2e2e2e; RT off D #353535 -> #3d3d3d, #2b2b2b; IC L #595959 (1 -> 2 rows), D #838383 -> #858585, #b0b0b0 (RT off and IC: 26.6.2) | - | probe, probe-rt-off, probe-contrast `key_window`; `runG_samples`, `runG_folders` | differs | `list.header` fill (`list_header_background`) and its lower stroke |
+| MAC-58.53 | RM10 | controls, IC on | the contrast outline | 26.6.2 draws 1 px round each control: push button, pop-up, stepper and segments #000000d3 (L), #ffffffd3 (D), the selected segment and the check box #000000, #ffffff, the slider #000000f4, #fffffff2, the switch #000000d0, #fefefec8. 27 draws none: the fill runs to the edge (push button #0000002d, #ffffff2d; check box #00000059, #ffffff4c). The outline of fields: L #000000ac -> #00000046, D #ecececb3 -> #ffffff30; search field L #000000e1 -> #00000046, D #f2f2f2e6 -> #ffffff30 | 26.7.3 in this pass; "Show borders" (MAC-56.4), as MAC-58.7 | probe-contrast renders; `runG_folders-contrast`, `runG_pair.py` | differs: no contrast outline | strokes of `button`, `checkbox`, `radio`, `switch`, `slider`, `segmented_control`, `input`, contrast scheme |
+| MAC-58.54 | RM10 | window, IC on | line under the title bar | L #a6a6a6 in row 31 -> #595959 in row 32; D #616161 -> #b0b0b0 | 26.7.3 | probe-contrast `key_window`; `runG_folders-contrast` | differs | `window.title_bar` stroke, contrast scheme |
+| MAC-58.55 | RM10 | reported `NSColor`s | values | 68 read per scheme. `underPageBackgroundColor` L #969696e5 -> #f6f6f6 (RT on and off), under IC #969696 -> #f6f6f6; under IC also `systemFillColor` L #0000007f -> #00000033, D #ffffff7f -> #ffffff33. Nothing else | - | probe, probe-rt-off, probe-contrast; `runG_samples` | differs; confirms October | none read from them |
+| MAC-58.56 | RM10 | font cascade | Thai | entry 15 of each of the eleven languages' lists: `.ThonburiUI-Regular` -> `.AppleThaiFont-Regular`; the other entries the same | - | reads, reads-rtl; `runG_compare-reads` | differs | none |
+| MAC-58.57 | RM10 | route picker (AVKit) | size | 34 x 26 -> 41 x 23, and another picture | - | reads; `runG_compare-reads` | differs | none |
+
+### What this run leaves open on 27
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-58.58 | RM10 | tooltip, D, RT on | panel | `[unknown]`: none of these passes shows it; `events`, the only one with tooltips, ran with RT off | - | MAC-56.6 stays as it is | open | `tooltip` (reduced transparency), 27 |
+| MAC-58.59 | RM10 | text view | when a drag starts | `[unknown]`: in both series the trials of 27 give 2 and 0 changes of the drag's pasteboard by turns, whatever the distance (1 to 10 pt) or the hold (0 to 800 ms), and need 4 to 16 steps of the event loop where 26 needs 1: a trial runs into the next. 26 begins at 4 pt, after any hold | - | events `drag_start`; `runG_compare-events` | not settled: the probe, not the system | none |
+| MAC-58.60 | RM10 | text field | whether typing hides the pointer | D yes, as on 26. L: no change is seen in the recording, where 26 hides it at about 3.1 s (three recordings). One recording | a second run | events `typing-pointer`; `runG_compare-events` | not settled | none |
+| MAC-58.61 | RM10 | list, a drag over it | what is drawn | D: 2 changes recorded; L: the drag did not start | - | events `drag-over`; `runG_compare-events` | not comparable | none |
+
+### What was compared and is the same on 27
+
+A preset for 27 may take these from 26's, each with the pass named. "The same" is: equal numbers, and pictures equal but for
+the softened edges of letters (1 to 2 px wide runs; macOS 27 smooths text a little otherwise), or within 1 level of 255 where said.
+
+| part | state | the same | pass |
+|---|---|---|---|
+| alert | every case, L and D | window sizes, paddings, icon 64, text fields, fonts, button frames and their order, gaps; the shadow | dialogs, dialogs-contrast, dialogs-rt-on |
+| alert's default button | RT off, RT on | #007aff, text #ffffff; destructive text #ff383c, #f01e14 | the same |
+| alert, sheet, popover | RT off | corners within the fit: alert L 26.5 / 27.5 -> 26.5 / 27.75, D 26.5 / 27.75 -> 26.25 / 27.75; sheet L 26.5 / 27.25 -> 26.5 / 27.5, D 27.0 / 28.0 -> 25.5 / 28.0; popover 19.0 / 19.75 -> 20.0 / 21.25 (L), 20.75 / 21.25 -> 20.5 / 21.25 (D). The fainter glass makes a popover's fit in L looser (rms 0.19 -> 0.47) | dialogs; `runD_radii` |
+| sheet, popover | RT off | frames, arrows, shadows | dialogs |
+| dark panels | RT on, D | fill #141414 | dialogs-rt-on, menus-rt-on |
+| sheet | Reduce Motion on | no animation: one frame in, one out | dialogs |
+| sheet | Reduce Motion off | the scale's course (overshoot to 1.02, then 1.0; out to 0.92) within a frame or two: in 233 / 183 -> 200 / 167 ms, out 300 / 250 -> 267 / 217 ms (L / D) | dialogs-reduce-motion-off; `runC_sheet_motion`, `runD_sheet_scale` |
+| popover | Reduce Motion on, off | no step of its alpha seen on either | dialogs, dialogs-reduce-motion-off |
+| panels | what shows through | still strongly blurred: 8 px stripes of contrast 166.6 come through with 1.4 to 5.8 (26: 0.8 to 6.1) under popovers, Reduce Motion on | dialogs; `runC_stripes` |
+| menu | every case but those of the rows | row 24, padding 5, widths, font 13, the highlighted row's box (5 from each side, 24 high, radius 7.0), separator's place, shadow, section header's row, corners L 12.25 / 13.0 -> 12.25 / 13.25 (D 13.25 / 13.5 -> 12.0 / 13.5) | menus and its three variants |
+| menu | motion | fade out to 0 at about 220 to 240 ms, gone at 244 to 271, single ones at 512 to 529 (26 had one at 525, MAC-23.3); submenu opens after 214 to 304 -> 220 to 265 ms; the flash on a click | menus, menus-reduce-motion-off; `menu_polls`, `runC_menus` |
+| menu | Reduce Motion off | panel, highlight, separator as with it on | menus-reduce-motion-off |
+| combo box list | RT off | fill, size 167 x 100, rows of 18 | menus |
+| window | key and not key | the plain, expanded and tab windows' corners; title bar heights; places of the traffic lights, title, tool bar items' height; L fills; content #1b1b1b (RT off), #1e1e1e (RT on) in D; the three separator styles alike | window, window-rt-on |
+| window | RT on, D | title bar #1e1e1e, as the content | window-rt-on, probe |
+| window | key | shadow | window |
+| tooltip | RT off | fill, text colour, font, shadow, side padding, widths, wrapping; shown after 1505 to 1593 ms; place against the pointer and the screen's edges; the wait again after 600 ms away and not after 300; stays 30 s and more | events; `runC_tooltip`, `runD_tooltip` |
+| tooltip | to a neighbour | 327 to 330 -> 305 ms, within the recording | events |
+| pointer | - | double click time and distance data, every default read | events |
+| text view | RT on, and with IC | link #0068da (L), #419cff (D) and its underline; marked text's ground #ffeda6, #8e7a0f (IC #decba6, #8f8031); spelling mark; match highlight; find indicator #ffff00 and its course within the recording | text, text-contrast; `f2_text`, `runD_match`, `runC_spelling` |
+| carets | LTR, RTL | colour, width, place | reads, reads-rtl; `runD_caret` |
+| push button, check box, radio button, progress bar, spinner | at rest, disabled | fills, sizes, marks | probe, reads, reads-rtl |
+| switch, slider, selected segment | enabled | fills within 1 level, sizes | probe |
+| pop-up button, disclosure, titled box | at rest | fills, sizes (the arrows: MAC-58.49) | probe, reads |
+| fonts | - | names, sizes, line heights of every named font (the monospaced one's descriptor says otherwise, its metrics do not); the cascades but for Thai | probe, reads |
+| `NSColor`s | L, D; RT on and off; IC | all but the two of MAC-58.55 | probe, probe-rt-off, probe-contrast |
+
+### Rows of macOS 26 against this run
+
+None was found wrong. The 26 side was read again with the scripts of the December rows; the values of MAC-18.8, 18.9, 25.1,
+F2D-4.3, F2W-2.4, F2W-4.3, F2W-4.4, F2W-5.2, F2W-6.3, RUNA-1.7 and RUNA-1.12 came out as written. Two differ by method
+alone: F2W-6.2's radii are 0.5 to 0.75 smaller than `runD_radii.py`'s (MAC-43.2 used the latter), and F2D-2.2 gives an alert's
+layout without saying that a short second text makes it leading on 26 (MAC-58.8).
