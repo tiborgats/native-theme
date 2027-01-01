@@ -60,16 +60,28 @@ fn a_tool_button_with_a_text_has_its_line() -> TestResult {
 }
 
 /// A state's own line stands, one stated as none too: the text's line is
-/// its where it states nothing.
+/// its where it states nothing, in the button's style function and in what
+/// it reads beside that. Were the line the button's in every state, the
+/// hovered one would be red.
 #[test]
-fn a_states_own_line_stands() {
+fn a_states_own_line_stands() -> TestResult {
     let r = lined();
-    let drawn = crate::widgets::button::titled::with_text_line(&r);
-    let stroke = |state| drawn.toolbar.button(state).stroke;
-    for state in [WidgetState::NONE, WidgetState::DISABLED] {
-        assert_eq!(Some(stroke(state)), r.toolbar.text_button_stroke);
+    let [text, icon] =
+        [true, false].map(|labelled| KindForm::of(&r, ButtonKind::Toolbar, labelled));
+    let (text, icon) = (text?, icon?);
+    for (status, state, own) in [
+        (Status::Active, WidgetState::NONE, false),
+        (Status::Hovered, WidgetState::HOVER, true),
+        (Status::Pressed, WidgetState::PRESSED, true),
+        (Status::Disabled, WidgetState::DISABLED, false),
+    ] {
+        let part = r.toolbar.button(state);
+        assert_eq!(part.stated.contains(PartStated::STROKE), own, "{status:?}");
+        let [with, without] = [&text, &icon].map(|form| (form.style)(&Theme::Light, status).border);
+        let [beside, alone] = [&text, &icon].map(|form| form.look.state(false, status));
+        let (beside, alone) = (beside.ok_or("no look")?, alone.ok_or("no look")?);
+        assert_eq!(with == without, own, "{status:?}: the style function's");
+        assert_eq!(beside.form == alone.form, own, "{status:?}: beside it");
     }
-    for state in [WidgetState::HOVER, WidgetState::PRESSED] {
-        assert_eq!(stroke(state), r.toolbar.button(state).stroke, "{state:?}");
-    }
+    Ok(())
 }
