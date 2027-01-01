@@ -12,7 +12,8 @@ use super::*;
 const ARROW: Color = Color::new(0.0, 0.0, 1.0, 1.0);
 
 /// An open popover anchored by `anchor` to a trigger 80 by 30 in the middle
-/// of the window, under Adwaita with `patch`.
+/// of a page of 600 by 400, with room on every side, under Adwaita with
+/// `patch`.
 fn popover_window(
     cx: &mut TestAppContext,
     patch: PopoverPatch,
@@ -26,7 +27,8 @@ fn popover_window(
         |r| r.apply_patch(&patch),
         Box::new(move |_, _| {
             div()
-                .size_full()
+                .w(px(600.))
+                .h(px(400.))
                 .flex()
                 .items_center()
                 .justify_center()

@@ -60,6 +60,7 @@ mod disabled_icons;
 mod disabled_looks;
 mod part_frame;
 mod popover_leaves;
+mod popover_sides;
 mod popovers;
 mod progress;
 mod radio_ring;
