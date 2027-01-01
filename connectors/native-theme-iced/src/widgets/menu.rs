@@ -1763,6 +1763,11 @@ where
                     state.pressed = false;
                     if over && let Some(message) = on_press {
                         shell.publish(message.clone());
+                        // A finger's tap; a button's release that reaches
+                        // a recorded row is taken above.
+                        if let Some(spots) = &spots {
+                            spots.borrow_mut().acted = true;
+                        }
                     }
                     shell.capture_event();
                     shell.request_redraw();

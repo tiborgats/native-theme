@@ -6052,6 +6052,43 @@ fn a_pointer_on_its_way_to_a_context_menus_submenu_keeps_it() -> TestResult {
     Ok(())
 }
 
+/// A finger's tap on a row that publishes closes the menus as a click does:
+/// in a context menu, in a submenu a tap opened, and in a bar's menu.
+/// Without it the row published and the menus stayed.
+#[test]
+fn a_tap_on_a_row_closes_the_menus() -> TestResult {
+    let tap = |window: &mut Window<'_>, position: Point| -> usize {
+        let id = touch::Finger(0);
+        [
+            touch::Event::FingerPressed { id, position },
+            touch::Event::FingerLifted { id, position },
+        ]
+        .map(|event| send_told(window, Event::Touch(event), at(position)).1)
+        .iter()
+        .sum()
+    };
+    let r = kde();
+    let (mut window, [_, copy]) = context_with_submenus(&r)?;
+    assert_eq!(tap(&mut window, copy.center()), 1, "Copy's message");
+    assert!(context_menus(&mut window).is_empty(), "closed by Copy");
+
+    let (mut window, [recent, _]) = context_with_submenus(&r)?;
+    assert_eq!(tap(&mut window, recent.center()), 0, "a tap on Recent");
+    let _ = shot(&mut window, at(recent.center()));
+    let menus = context_menus(&mut window);
+    let (_, rows) = menus.get(1).ok_or("Recent's submenu is not open")?;
+    let one = *rows.first().ok_or("no row")?;
+    assert_eq!(tap(&mut window, one.center()), 1, "One's message");
+    assert!(context_menus(&mut window).is_empty(), "closed by One");
+
+    let (mut window, _, menu) = opened(&r)?;
+    let _ = shot(&mut window, mouse::Cursor::Unavailable);
+    let quit = *menu.rows.get(3).ok_or("no row")?;
+    assert_eq!(tap(&mut window, quit.center()), 1, "Quit's message");
+    assert!(open(&mut window).is_empty(), "the bar's closed by Quit");
+    Ok(())
+}
+
 /// A key a context menu takes ends the pointer's waits: moved again long
 /// after, the pointer off an open submenu's row waits the whole 300 ms
 /// before the submenu closes, and on a submenu's row the whole 150 before
