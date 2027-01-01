@@ -1,10 +1,12 @@
 //! Each bundled palette over each preset, in the palette's own scheme
 //! (docs/todo.md, backlog 3649). These themes have no snapshot: with the
 //! environment variable [`FOLDER`] naming a folder, the test writes each there
-//! as `<preset>+<palette>.json`, in a snapshot's form, and
+//! as `<preset>+<palette>.json`, in a snapshot's form, and in an inactive
+//! window as `<preset>+<palette>.inactive.json`, with each preset's own
+//! `<preset>.<scheme>.inactive.json` beside them, and
 //! `scripts/check_contrast.py --palettes` reads them.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use native_theme::{
     Color, ListQuery, Paint, Palette, Preset, ResolvedTheme, Scheme, StatusKind, StatusQuery,
@@ -17,6 +19,14 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 /// The environment variable that names the folder the themes are written to.
 const FOLDER: &str = "NATIVE_THEME_PALETTE_THEMES";
 
+/// Writes `theme` to `folder` as `<name>.json`.
+fn write(folder: &Path, name: &str, theme: &ResolvedTheme) -> TestResult {
+    let mut text = serde_json::to_string_pretty(theme)?;
+    text.push('\n');
+    std::fs::write(folder.join(format!("{name}.json")), text)?;
+    Ok(())
+}
+
 /// Without the lock a dark palette would be laid over the light scheme of the
 /// context, and the contrasts read from these files would be of a theme no
 /// application shows.
@@ -25,6 +35,16 @@ fn each_palette_over_each_preset() -> TestResult {
     let folder = std::env::var_os(FOLDER).map(PathBuf::from);
     if let Some(folder) = &folder {
         std::fs::create_dir_all(folder)?;
+        for (scheme, context) in [
+            ("light", ThemeContext::light()),
+            ("dark", ThemeContext::dark()),
+        ] {
+            let inactive = context.with_window_active(false);
+            for preset in Preset::ALL {
+                let name = format!("{}.{scheme}.inactive", preset.as_str());
+                write(folder, &name, &Theme::preset(*preset).resolve(&inactive))?;
+            }
+        }
     }
     assert_eq!(Palette::BUNDLED_NAMES.len(), 15, "the bundled palettes");
     for name in Palette::BUNDLED_NAMES {
@@ -36,15 +56,14 @@ fn each_palette_over_each_preset() -> TestResult {
         };
         for preset in Preset::ALL {
             let over = format!("{}+{name}", preset.as_str());
-            let theme = Theme::preset(*preset)
-                .with_palette(palette.clone())
-                .resolve(&other);
+            let custom = Theme::preset(*preset).with_palette(palette.clone());
+            let theme = custom.resolve(&other);
             assert_eq!(theme.context.scheme, scheme, "{over}");
             assert_eq!(theme.name, palette.name, "{over}");
             if let Some(folder) = &folder {
-                let mut text = serde_json::to_string_pretty(&theme)?;
-                text.push('\n');
-                std::fs::write(folder.join(format!("{over}.json")), text)?;
+                write(folder, &over, &theme)?;
+                let inactive = custom.resolve(&other.clone().with_window_active(false));
+                write(folder, &format!("{over}.inactive"), &inactive)?;
             }
         }
     }
@@ -257,6 +276,123 @@ fn a_windows_row_s_states_stay_apart_on_every_palette() -> TestResult {
             assert!(pressed > Some(1.0), "{over}");
             assert!(hover > pressed, "{over}");
             assert_eq!(hover, selected, "{over}");
+        }
+    }
+    Ok(())
+}
+
+/// How far the fill `fill` takes `ground` from itself, in 8-bit steps of the
+/// channel it changes the most.
+fn step(fill: Color, ground: Color) -> f32 {
+    let on = fill.composite_over(ground);
+    [on.r - ground.r, on.g - ground.g, on.b - ground.b]
+        .into_iter()
+        .fold(0.0, |most: f32, part| most.max(part.abs()))
+        * 255.0
+}
+
+/// On Windows a control's fill is a layer over the palette's window at
+/// WinUI's alpha: `surface_bg` in light, `foreground` in dark. On every
+/// palette it is seen at rest, its states stand in WinUI's order (in light
+/// fainter from rest to hovered to pressed, which a disabled one equals; in
+/// dark hovered, rest, disabled, pressed from the strongest on), and a field
+/// is another colour at rest than focused. A check box, whose fill at rest is
+/// hardly seen in WinUI either, has its line there.
+#[test]
+fn a_windows_control_s_states_stay_apart_on_every_palette() -> TestResult {
+    for name in Palette::BUNDLED_NAMES {
+        let palette = Palette::from_name(name).ok_or("a bundled name without a palette")?;
+        let ctx = ThemeContext::default().with_scheme(palette.scheme);
+        let window = palette.window_bg;
+        let theme = Theme::preset(Preset::Windows11)
+            .with_palette(palette.clone())
+            .resolve(&ctx);
+        let steps = [
+            WidgetState::NONE,
+            WidgetState::HOVER,
+            WidgetState::PRESSED,
+            WidgetState::DISABLED,
+        ]
+        .map(|state| solid(&theme.button.body(state).fill).map(|fill| step(fill, window)));
+        let [rest, hover, pressed, disabled] = steps;
+        let over = format!("{name}: {steps:?}");
+        assert!(pressed > Some(2.0), "{over}");
+        match palette.scheme {
+            Scheme::Light => {
+                assert!(rest > hover && hover > pressed, "{over}");
+                assert_eq!(pressed, disabled, "{over}");
+            }
+            Scheme::Dark => {
+                assert!(hover > rest && rest > disabled, "{over}");
+                assert!(disabled > pressed, "{over}");
+            }
+        }
+        let field = |state| solid(&theme.input.field(state).fill);
+        let [rest, focused] = [WidgetState::NONE, WidgetState::FOCUSED]
+            .map(|state| field(state).map(|fill| fill.composite_over(window)));
+        let apart = rest.zip(focused).map(|(rest, focused)| step(rest, focused));
+        assert!(apart > Some(2.0), "{name}: {apart:?}");
+
+        let indicator = |state| solid(&theme.checkbox.indicator(state).fill);
+        let [rest, hover, pressed] = [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED]
+            .map(|state| indicator(state).map(|fill| step(fill, window)));
+        let over = format!("{name}: {rest:?} {hover:?} {pressed:?}");
+        assert!(rest < hover && hover < pressed, "{over}");
+        let line = match theme.checkbox.indicator(WidgetState::NONE).stroke {
+            Stroke::Uniform { width, color, .. } if width > 0.0 => Some(step(color, window)),
+            _ => None,
+        };
+        assert!(line > Some(20.0), "{name}: {line:?}");
+    }
+    Ok(())
+}
+
+/// On Windows a message's ground is the palette's window as far towards the
+/// kind's colour as WinUI's is. Its text reaches 4.5 there, or keeps the part
+/// of its contrast on the window WinUI's text keeps. The two palettes whose
+/// own text on their own window has 4.13 and 4.52 keep less: no tint leaves
+/// them 4.5 (docs/contrast.toml has their pairs).
+#[test]
+fn a_windows_message_is_tinted_and_read_on_every_palette() -> TestResult {
+    let kinds = [
+        StatusKind::Error,
+        StatusKind::Warning,
+        StatusKind::Success,
+        StatusKind::Information,
+    ];
+    let read = |theme: &ResolvedTheme, window: Color, text: Color| {
+        kinds.map(|kind| {
+            solid(&theme.message.container(kind).fill).map(|fill| {
+                let ground = fill.composite_over(window);
+                let on = |ground: Color| text.composite_over(ground).contrast_ratio(ground);
+                (step(ground, window), on(ground), on(ground) / on(window))
+            })
+        })
+    };
+    for name in Palette::BUNDLED_NAMES {
+        let palette = Palette::from_name(name).ok_or("a bundled name without a palette")?;
+        let ctx = ThemeContext::default().with_scheme(palette.scheme);
+        let plain = Theme::preset(Preset::Windows11).resolve(&ctx);
+        let theme = Theme::preset(Preset::Windows11)
+            .with_palette(palette.clone())
+            .resolve(&ctx);
+        let plain_window = plain
+            .colors
+            .window
+            .background
+            .ok_or("a window without a background")?;
+        let own = read(&plain, plain_window, plain.typography.body.color);
+        let got = read(&theme, palette.window_bg, palette.foreground);
+        for ((kind, got), own) in kinds.into_iter().zip(got).zip(own) {
+            let (apart, ratio, kept) = got.ok_or("a message without a ground")?;
+            let (_, _, own_kept) = own.ok_or("a message without a ground")?;
+            let over = format!("{name} {kind:?}: {apart} {ratio} {kept} {own_kept}");
+            assert!(apart > 2.0, "{over}");
+            if matches!(*name, "solarized-light" | "tokyo-night-day") {
+                assert!(ratio > 3.0 && kept > 0.9, "{over}");
+            } else {
+                assert!(ratio >= 4.5 || kept >= own_kept, "{over}");
+            }
         }
     }
     Ok(())

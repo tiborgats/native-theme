@@ -42,17 +42,22 @@
 //! popover's, so their panels. Outside high contrast no grey of WinUI stays a
 //! ground under the palette's text, nor its black or white a layer over the
 //! palette's ground: the menu, the drop-down list, the scroll bar's groove
-//! and the selected and the pressed tab take `surface_bg`, the focused text
+//! and the selected tab take `surface_bg`, the focused text
 //! field and the calendar `view_bg`; an inactive window's title is
-//! `foreground_muted`; the layer of a hovered, pressed or
-//! selected row, button or tab (`SubtleFillColor*`) is `foreground`, the text
-//! on a pressed accent fill (`TextOnAccentFillColorSecondary`) `accent_fg`,
-//! each at WinUI's alpha ([`lay_palette_layers_over`]). Every other colour
-//! keeps the value of the layers below: the control fills and strokes (the accent
-//! elevation border of the primary and the checked buttons among them,
-//! WinUI's `ControlStrokeColorOnAccentDefault` and its edge), every disabled
-//! colour, the focus ring, and the status colours' text where it is readable
-//! on the palette's colour ([`Palette::text_on`]).
+//! `foreground_muted`; a neutral fill or stroke (`ControlFillColor*`,
+//! `ControlAltFillColor*`, `SubtleFillColor*`, `ControlStrongFillColor*`,
+//! `ControlStrongStrokeColor*`, the segmented control's outline) is
+//! `foreground` where it takes the ground towards the scheme's text and
+//! `surface_bg` where it takes it the other way, and the text on a pressed
+//! accent fill (`TextOnAccentFillColorSecondary`) `accent_fg`, each at
+//! WinUI's alpha; the message's error, warning and success grounds are
+//! `window_bg`, as far towards the status colour as WinUI's are
+//! ([`lay_palette_layers_over`]).
+//! Every other colour keeps the value of the layers below: the accent
+//! elevation border of the primary and the checked buttons
+//! (`ControlStrokeColorOnAccentDefault` and its edge), the disabled accent
+//! fill and the disabled texts, the focus ring, and the status colours' text
+//! where it is readable on the palette's colour ([`Palette::text_on`]).
 //!
 //! An explicit accent, or else a palette's `accent`, is written as given;
 //! no colour is computed from it (spec §6, step 2;
@@ -2205,7 +2210,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
     if let Some(p) = inputs.palette {
         lay_palette_over(&mut scheme_colors, p, explicit_accent);
         if high_contrast.is_none() {
-            lay_palette_layers_over(&mut scheme_colors, p, explicit_accent);
+            lay_palette_layers_over(&mut scheme_colors, &preset_colors, p, explicit_accent);
         }
     }
     if let Some(accent) = inputs.accent {
@@ -2783,27 +2788,97 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, explicit_accent: bool) {
 /// Lay the palette `p` over `c`'s grounds, layers and fainter texts that no
 /// slot names: the flyouts' and the selected and the pressed tab's ground on
 /// `surface_bg`, the focused text field's and the calendar's on `view_bg`, the
-/// title of an inactive window in `foreground_muted`, the subtle fills in
-/// `foreground`, the text on a pressed accent fill in `accent_fg` unless an
-/// explicit accent (`explicit_accent`) replaces it, each at WinUI's alpha.
-/// Under high contrast they stay the system's.
-fn lay_palette_layers_over(c: &mut SchemeColors, p: &Palette, explicit_accent: bool) {
+/// title of an inactive window in `foreground_muted`, the neutral fills and
+/// strokes by one rule ([`in_palette`]), the text on a pressed accent fill in
+/// `accent_fg` unless an explicit accent (`explicit_accent`) replaces it, each
+/// at WinUI's alpha; the message's error, warning and success grounds are the
+/// palette's window, tinted as WinUI's ([`tint`]). `own` are the preset's
+/// constants of the scheme. Under high contrast they stay the system's.
+fn lay_palette_layers_over(
+    c: &mut SchemeColors,
+    own: &SchemeColors,
+    p: &Palette,
+    explicit_accent: bool,
+) {
     c.acrylic_fill = p.surface_bg;
     c.menu_background = p.surface_bg;
     c.tab_selected = p.surface_bg;
-    c.tab_pressed = p.surface_bg.mul_alpha(c.tab_pressed.a);
     c.input_active_fill = p.view_bg.mul_alpha(c.input_active_fill.a);
     c.inactive_title = p.foreground_muted;
-    for layer in [
+    for neutral in [
+        &mut c.control_fill,
+        &mut c.control_fill_hover,
+        &mut c.control_fill_pressed,
+        &mut c.control_fill_disabled,
+        &mut c.control_alt_fill,
+        &mut c.control_stroke,
+        &mut c.strong_stroke,
+        &mut c.strong_stroke_disabled,
+        &mut c.strong_fill,
+        &mut c.strong_fill_disabled,
         &mut c.subtle_fill,
         &mut c.subtle_fill_pressed,
+        &mut c.alt_fill_tertiary,
+        &mut c.alt_fill_quarternary,
         &mut c.tab_hover,
+        &mut c.tab_pressed,
+        &mut c.slider_thumb,
+        &mut c.info_background,
     ] {
-        *layer = p.foreground.mul_alpha(layer.a);
+        *neutral = in_palette(*neutral, own, p);
+    }
+    let window = own.window_background;
+    for (ground, own_ground, own_status, status) in [
+        (
+            &mut c.error_background,
+            own.error_background,
+            own.error,
+            p.error,
+        ),
+        (
+            &mut c.warning_background,
+            own.warning_background,
+            own.warning,
+            p.warning,
+        ),
+        (
+            &mut c.success_background,
+            own.success_background,
+            own.success,
+            p.success,
+        ),
+    ] {
+        *ground = p
+            .window_bg
+            .mix_srgb(status, tint(window, own_ground, own_status));
     }
     if !explicit_accent {
         c.accent_text_secondary = p.accent_fg.mul_alpha(c.accent_text_secondary.a);
     }
+}
+
+/// A neutral fill or stroke of WinUI in the colours of the palette `p`, at
+/// its own alpha. Where it takes the ground towards the scheme's text (`own`'s
+/// `window_foreground`), black in light and white in dark, it is `foreground`;
+/// where it takes it the other way, `surface_bg`.
+fn in_palette(neutral: Color, own: &SchemeColors, p: &Palette) -> Color {
+    let dark = |color: Color| color.r < 0.5;
+    if dark(neutral) == dark(own.window_foreground) {
+        p.foreground.mul_alpha(neutral.a)
+    } else {
+        p.surface_bg.mul_alpha(neutral.a)
+    }
+}
+
+/// How far WinUI tints its `window` with a kind's colour `status` for the
+/// message's `ground`: the part of the way from the one to the other at which
+/// the line between them passes the ground the closest, in gamma-encoded sRGB.
+/// It is worked out from WinUI's own colours, no value of it is set here.
+fn tint(window: Color, ground: Color, status: Color) -> f32 {
+    let from_window = |to: Color| [to.r - window.r, to.g - window.g, to.b - window.b];
+    let way = from_window(status);
+    let along = |to: [f32; 3]| -> f32 { to.into_iter().zip(way).map(|(a, b)| a * b).sum() };
+    along(from_window(ground)) / along(way)
 }
 
 /// Lay the explicit accent `accent` over `c` for `scheme`, as given (spec

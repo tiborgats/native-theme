@@ -3411,12 +3411,13 @@ fn a_palette_states_its_roles() {
 }
 
 /// The widgets the preset draws in a colour a slot replaces take the slot's
-/// colour, and the text on a pressed accent fill and the subtle layers are
-/// the palette's at WinUI's alphas. No grey of WinUI stays
+/// colour, and the text on a pressed accent fill and the neutral fills and
+/// strokes are the palette's at WinUI's alphas. No grey of WinUI stays
 /// a ground under the palette's text, whose contrast its author did not
-/// choose: the menu and the selected tab stand on `surface_bg` and the hover
-/// layers are `foreground`'s. The control fills, the strokes of their own and
-/// the disabled colours keep the preset's.
+/// choose: the menu and the selected tab stand on `surface_bg`, and a layer
+/// is `foreground` where WinUI's takes the ground towards the scheme's text,
+/// `surface_bg` where it takes it the other way. The disabled accent's fill,
+/// the disabled texts and the focus ring keep the preset's.
 #[test]
 fn a_palette_recolours_what_it_states_and_nothing_else() {
     for scheme in [Scheme::Light, Scheme::Dark] {
@@ -3507,34 +3508,80 @@ fn a_palette_recolours_what_it_states_and_nothing_else() {
             ],
             "{scheme:?}"
         );
-        let layers = |t: &ResolvedTheme| {
+        // `TextFillColor`'s side in both schemes, the other one in both, and the two that change
+        // sides: the control fills are white, the alternate ones black, in light and in dark.
+        let text_side = |t: &ResolvedTheme| {
             [
                 solid(&t.list.highlight(ListQuery::new(WidgetState::HOVER)).fill),
                 solid(&t.toolbar.button(WidgetState::HOVER).fill),
                 solid(&t.toolbar.button(WidgetState::PRESSED).fill),
                 solid(&t.tab.tab(WidgetState::HOVER).fill),
+                solid(&t.checkbox.indicator(WidgetState::HOVER).fill),
+                solid(&t.checkbox.indicator(WidgetState::PRESSED).fill),
+                stroke_color(&t.checkbox.indicator(none).stroke),
+                solid(&t.slider.track(none).fill),
             ]
         };
-        assert_eq!(
-            layers(&theme),
-            layers(&preset).map(|layer| layer.map(|fill| p.foreground.mul_alpha(fill.a))),
-            "{scheme:?}"
-        );
-        assert!(layers(&preset).iter().all(Option::is_some), "{scheme:?}");
-        let unchanged = |t: &ResolvedTheme| {
+        let other_side = |t: &ResolvedTheme| {
+            [
+                solid(&t.tab.tab(WidgetState::PRESSED).fill),
+                solid(&t.slider.thumb(none).fill),
+            ]
+        };
+        let white = |t: &ResolvedTheme| {
             [
                 solid(&t.button.body(ButtonQuery::new(none)).fill),
                 solid(&t.button.body(ButtonQuery::new(WidgetState::HOVER)).fill),
+                solid(&t.button.body(ButtonQuery::new(WidgetState::PRESSED)).fill),
                 solid(&t.button.body(ButtonQuery::new(WidgetState::DISABLED)).fill),
                 solid(&t.input.field(none).fill),
+                solid(&t.combo_box.field(none).fill),
+                solid(&t.segmented_control.segment(WidgetState::SELECTED).fill),
+                solid(&t.message.container(StatusKind::Information).fill),
+            ]
+        };
+        let black = |t: &ResolvedTheme| {
+            [
                 solid(&t.checkbox.indicator(none).fill),
-                stroke_color(&t.checkbox.indicator(none).stroke),
+                solid(&t.radio.indicator(none).fill),
+                solid(&t.switch.track(none).fill),
+                solid(&t.segmented_control.track(none).fill),
+            ]
+        };
+        let (white_slot, black_slot) = match scheme {
+            Scheme::Light => (p.surface_bg, p.foreground),
+            Scheme::Dark => (p.foreground, p.surface_bg),
+        };
+        let laid = |slot: Color| move |layer: Color| slot.mul_alpha(layer.a);
+        for (got, want) in text_side(&theme)
+            .into_iter()
+            .zip(text_side(&preset).map(|layer| layer.map(laid(p.foreground))))
+            .chain(
+                other_side(&theme)
+                    .into_iter()
+                    .zip(other_side(&preset).map(|layer| layer.map(laid(p.surface_bg)))),
+            )
+            .chain(
+                white(&theme)
+                    .into_iter()
+                    .zip(white(&preset).map(|layer| layer.map(laid(white_slot)))),
+            )
+            .chain(
+                black(&theme)
+                    .into_iter()
+                    .zip(black(&preset).map(|layer| layer.map(laid(black_slot)))),
+            )
+        {
+            assert!(want.is_some(), "{scheme:?}");
+            assert_eq!(got, want, "{scheme:?}");
+        }
+        let unchanged = |t: &ResolvedTheme| {
+            [
                 solid(
                     &t.switch
                         .track(WidgetState::DISABLED | WidgetState::CHECKED)
                         .fill,
                 ),
-                solid(&t.slider.thumb(none).fill),
                 solid(&t.slider.active_track(WidgetState::DISABLED).fill),
                 Some(
                     t.button
