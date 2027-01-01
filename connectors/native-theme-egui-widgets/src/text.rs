@@ -14,6 +14,9 @@ use crate::scope;
 /// (16.000002 at 1.5), which Qt's whole widths would take for one more pixel.
 const ICON_GRID: f32 = 64.0;
 
+/// The units of a pixel Qt's advances are in ([`QtWidth::Advance`]).
+const UNITS_PER_PIXEL: f32 = 64.0;
+
 /// `text`'s font in `ui`: its size where stated, lowered to the atlas's `text_size_cap`, else the
 /// `Body` slot's of the `Ui`'s style, in the family the atlas draws it in
 /// (`ThemeAtlas::font_family`).
@@ -289,6 +292,14 @@ pub(crate) fn qt_width(
         measured.now.insert(key, width);
     });
     width
+}
+
+/// The advance of `text` in `font` as Qt's integer `QFontMetrics::horizontalAdvance` gives it,
+/// what a menu adds to its items for its widest shortcut: [`QtWidth::Advance`] to the nearest
+/// whole pixel, a half up (kde-more.md K1053). `None` as [`qt_width`] says.
+pub(crate) fn whole_advance(ctx: &egui::Context, font: &egui::FontId, text: &str) -> Option<f32> {
+    let units = qt_width(ctx, font, text, QtWidth::Advance)?;
+    Some((units / UNITS_PER_PIXEL + 0.5).floor())
 }
 
 /// The natural width of `galley`'s text as Qt sizes a label ([`QtWidth::Natural`]), in the font

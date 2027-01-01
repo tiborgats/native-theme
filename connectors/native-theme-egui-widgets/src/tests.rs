@@ -72,6 +72,7 @@ mod marks;
 mod menu;
 mod menu_keys;
 mod menu_scroll;
+mod menu_width;
 mod mnemonics;
 mod motion;
 mod pens;
@@ -3051,7 +3052,7 @@ fn literals(code: &str) -> Vec<String> {
 /// dot divisor `3.0`, egui's collapsing-header arrow share `0.75` and egui's slider knob divisor
 /// `2.5`; and, each only as the value of its one named constant ([`NAMED_LITERALS`]), an empty
 /// drop-down's advances, the calendar's, Qt's mitre limit `2.0`, egui's separator room `6.0`, a
-/// menu scroller's step interval `0.050`, the icon widths' grid `64.0`, the
+/// menu scroller's step interval `0.050`, the icon widths' grid and Qt's advances' `64.0`, the
 /// 1/1024 px lengths are taken to (frame-pen design §5), the percent in a
 /// whole, the spin box's ten steps and its group separators' reach, a selected row's edge
 /// share's hundredths, a table row's pieces, Qt's header section sides and sort indicator room
@@ -3108,8 +3109,8 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 /// matched to (`table::HUNDREDTHS`), the pieces a table's body row lays in shapes of their own
 /// (`table::ROW_PIECES`), egui_extras' allowance for a column narrower than its cells used
 /// (`table::resize::MAX_SHRINKAGE_PER_FRAME`), the grid a button's and its icon's widths are put on
-/// (`text::ICON_GRID`).
-const NAMED_LITERALS: [(&str, &str, &str); 21] = [
+/// (`text::ICON_GRID`), the units of a pixel Qt's advances are in (`text::UNITS_PER_PIXEL`).
+const NAMED_LITERALS: [(&str, &str, &str); 22] = [
     ("combo_box.rs", "EMPTY_TEXT: f32", "7.0"),
     ("date_picker.rs", "MONTHS: usize", "12"),
     ("date_picker/grid.rs", "COLUMNS: usize", "7"),
@@ -3131,6 +3132,7 @@ const NAMED_LITERALS: [(&str, &str, &str); 21] = [
     ("table.rs", "ROW_PIECES: usize", "4"),
     ("table/resize.rs", "MAX_SHRINKAGE_PER_FRAME: f32", "8.0"),
     ("text.rs", "ICON_GRID: f32", "64.0"),
+    ("text.rs", "UNITS_PER_PIXEL: f32", "64.0"),
 ];
 
 // ---- T7: the Tier P promotions are still justified --------------------------------------------

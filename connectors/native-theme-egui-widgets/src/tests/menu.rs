@@ -48,7 +48,7 @@ fn fill_over(out: &egui::FullOutput, rect: egui::Rect) -> Option<egui::epaint::R
 }
 
 /// The fill `part` states, `None` where it states none.
-fn stated_fill(part: &PartStyle) -> Option<egui::Color32> {
+pub(super) fn stated_fill(part: &PartStyle) -> Option<egui::Color32> {
     native_theme_egui::fill_of(part, "menu.item.fill").unwrap()
 }
 
@@ -379,7 +379,7 @@ fn bar(
 
 /// The menu bar of [`bar`] opened by a click on its title, at `clock` on and after; the last
 /// pass's output.
-fn opened(
+pub(super) fn opened(
     ctx: &egui::Context,
     clock: &Cell<f64>,
     content: &mut dyn FnMut(&mut egui::Ui),
@@ -3130,6 +3130,12 @@ fn a_menu_without_shortcuts_ends_its_items_in_their_own_room() {
             "A much longer first item"
         };
         let end = text_right(&out, last).unwrap();
+        // under the theme's width rule the room starts at the label's box as Qt lays it, up to a
+        // few pixels past the text's end (K938)
+        let end = match menu_width::natural(&ctx, &out, last) {
+            Some(natural) if what == "no shortcut" => text_left(&out, last).unwrap() + natural,
+            _ => end,
+        };
         let gap = first.get().right() - end;
         assert!((gap - want).abs() < 0.5, "{what}: {gap}, want {want}");
     }
@@ -3208,7 +3214,10 @@ fn a_heading_stands_in_its_stated_room() {
 }
 
 /// The frame a pass drew filled `fill` with a line, the largest.
-fn framed(out: &egui::FullOutput, fill: egui::Color32) -> Option<egui::epaint::RectShape> {
+pub(super) fn framed(
+    out: &egui::FullOutput,
+    fill: egui::Color32,
+) -> Option<egui::epaint::RectShape> {
     rects(out)
         .into_iter()
         .filter(|s| s.fill == fill && s.stroke.width > 0.0)
