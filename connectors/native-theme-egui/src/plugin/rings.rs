@@ -21,6 +21,9 @@ pub(super) struct Laid {
     pub(super) reach: Vec2,
     /// Whether it may stand where the widget's parent is shown too.
     pub(super) in_parent: bool,
+    /// Where what it goes round is shown, in place of the widget and its parent: a row, a control
+    /// the widget is a part of.
+    pub(super) shown: Option<Rect>,
     /// How it comes and goes; `None`: at once.
     pub(super) motion: Option<Motion>,
 }
@@ -31,6 +34,29 @@ impl Laid {
         self.widget
             .0
             .with(("native_theme_egui::focus_ring", self.whole))
+    }
+
+    /// Where the ring whose inner edge is `rect` may be painted, round an item or a control shown in
+    /// `shown`: past it by its reach at each side the item stands within, and not at one that cuts
+    /// it. `None` where nothing of the item is shown.
+    fn clip_in(&self, rect: Rect, shown: Rect) -> Option<Rect> {
+        let item = rect.shrink2(self.reach - Vec2::splat(self.stroke.width));
+        if !item.intersect(shown).is_positive() {
+            return None;
+        }
+        let Vec2 { x, y } = self.reach.max(Vec2::ZERO);
+        // half a point: what rounding a place to egui's grid and to pixels moves it by at most
+        let past = |over: f32, reach: f32| if over <= 0.5 { reach } else { 0.0 };
+        Some(Rect::from_min_max(
+            egui::pos2(
+                shown.min.x - past(shown.min.x - item.min.x, x),
+                shown.min.y - past(shown.min.y - item.min.y, y),
+            ),
+            egui::pos2(
+                shown.max.x + past(item.max.x - shown.max.x, x),
+                shown.max.y + past(item.max.y - shown.max.y, y),
+            ),
+        ))
     }
 
     /// Paints it at `share` of its opacity, moved with its widget since it was laid. Whether its
@@ -50,15 +76,21 @@ impl Laid {
         let Some((widget, parent)) = found else {
             return false;
         };
-        let shown = match parent {
-            Some(parent) => widget.interact_rect.union(parent),
-            None => widget.interact_rect,
+        let shown = match (self.shown, parent) {
+            (Some(shown), _) => shown,
+            (None, Some(parent)) => widget.interact_rect.union(parent),
+            (None, None) => widget.interact_rect,
         };
         let by = egui::vec2(widget.rect.min.x - from.x, widget.rect.min.y - from.y);
         let rect = self.rect.translate(by);
-        let mut painter = ctx
-            .layer_painter(widget.layer_id)
-            .with_clip_rect(shown.expand2(self.reach.max(Vec2::ZERO)));
+        let clip = match self.shown {
+            Some(shown) => self.clip_in(rect, shown),
+            None => Some(shown.expand2(self.reach.max(Vec2::ZERO))),
+        };
+        let Some(clip) = clip else {
+            return true; // scrolled out of its view
+        };
+        let mut painter = ctx.layer_painter(widget.layer_id).with_clip_rect(clip);
         if share < 1.0 {
             painter.set_opacity(share);
         }

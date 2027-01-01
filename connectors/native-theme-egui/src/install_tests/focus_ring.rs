@@ -17,6 +17,7 @@ use crate::plugin::{PartRing, RingCorners};
 use crate::{Note, Role, RoleVariant};
 
 mod motion;
+mod views;
 
 /// A ring stated on `checkbox.container` and on `radio.container` is the scope's ring round the
 /// whole control, with the container's corners, beside the indicator's, which kde-breeze states;

@@ -3,6 +3,7 @@
 //! on a row takes (`list.takes_focus_at_press`).
 
 mod gtk;
+mod row_ring;
 mod rows;
 mod win_ui;
 
@@ -70,7 +71,12 @@ impl Window {
     }
 
     fn pass(&self, input: egui::RawInput) {
-        let _ = pass(&self.ctx, input, |ui| {
+        let _ = self.drawn(input);
+    }
+
+    /// What a pass with `input` draws.
+    fn drawn(&self, input: egui::RawInput) -> egui::FullOutput {
+        pass(&self.ctx, input, |ui| {
             let before = ui.button("before");
             self.before.set(Some(before.id));
             if self.menu.get() {
@@ -96,7 +102,7 @@ impl Window {
             self.activated.borrow_mut().extend(out.activated);
             *self.out.borrow_mut() = out;
             self.after.set(Some(ui.button("after").id));
-        });
+        })
     }
 
     /// A pass with `input`, then three idle ones.

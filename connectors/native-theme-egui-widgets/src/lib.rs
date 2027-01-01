@@ -253,6 +253,7 @@ mod layers;
 mod look;
 mod motion;
 mod part_boxes;
+mod part_rings;
 mod popups;
 mod reads;
 mod row_walk;

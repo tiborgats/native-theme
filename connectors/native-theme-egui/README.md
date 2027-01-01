@@ -1138,11 +1138,15 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   `radio.container` is no ring: the `Expander`, `CheckBox` and `RadioButton` of
   `native-theme-egui-widgets` draw it, egui's own `CollapsingHeader`,
   `Checkbox` and `RadioButton` do not. A `FocusKind::Ring` stated on
-  `checkbox.container` or `radio.container` goes round the whole widget, its
-  label included, beside the ring the indicator states; where it states no corners
-  of its own, the container's grow by the offset. A container that states no
-  focus, a line or a fill, beside an indicator that states nothing of a focus,
-  has no ring, the global one neither; the fill is a `Note::Unmapped`. Where a
+  `checkbox.container`, `radio.container` or `slider.container` goes round the
+  whole widget, its label included, beside the ring the indicator or the handle
+  states; where it states no corners of its own, the container's grow by the
+  offset. A container that states no focus, a line or a fill, beside an indicator
+  or a handle that states nothing of a focus, has no ring, the global one neither;
+  the fill is a `Note::Unmapped`. `list.container`'s and `sidebar.container`'s
+  ring goes round the list or the side bar where its widget names it with
+  `register_focus_container`, as `native-theme-egui-widgets`' do: their scopes
+  hold widgets of your own too. Where a
   ring states a time
   (`timeout_ms`), it goes that long after the last key press since the widget
   has the focus, however the focus came, and is back at the next one; after a
@@ -1177,8 +1181,20 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   button in a `Role::Checkbox` scope). `slider.thumb`'s goes round the handle
   of `native-theme-egui-widgets`' `Slider` and `RangeSlider`; egui's own
   `Slider` is ringed whole, as it tells nobody where its handle is, with the
-  corners of a widget in no scope. A widget
-  of your own names its shape with `register_focus_shape`. An editable combo
+  corners of a widget in no scope. `slider.container`'s goes round the whole
+  slider, egui's own too, from either handle of a `RangeSlider`, as thick
+  across the rail as that part's `min_size` states it where egui lays it
+  thinner. The number beside egui's slider has a text field's ring and its
+  focused line (`input.field`); any widget of your own in a slider's scope has
+  the ring of `slider.thumb`, or, where that part has none, a push button's.
+  `list.row`'s goes round the whole current row
+  of `native-theme-egui-widgets`' `Table` and `List`, `sidebar.item`'s round the
+  current item of its `Sidebar`; where that
+  part says nothing and the container states any focus, none included, the
+  widget that holds the focus has no ring. A widget
+  of your own names its shape with `register_focus_shape`, the row it stands for
+  with `register_focus_item`, and a current item that moved while the focus
+  stayed with `focus_item_moved`. An editable combo
   box's field, a text field in a `Role::Input` scope, takes
   `combo_box.edit_focus` where the theme states it, else `combo_box.field`'s
   ring, once its scope's `Ui` is passed to `ring_as_editable_combo_box`, as

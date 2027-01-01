@@ -2,6 +2,7 @@
 //! a press on a row takes or leaves (`list.takes_focus_at_press`). Qt's model is the table's own.
 
 use native_theme_egui::egui::{self, Event, Id, PointerButton};
+use native_theme_egui::focus_item_moved;
 
 use crate::row_walk::{self, Did, Typed, Walk};
 use crate::{keys, views};
@@ -171,7 +172,8 @@ impl Rows<'_> {
     /// Under WinUI's the right button's release makes the row current and gives it the focus too,
     /// and chooses nothing (E40). Under GTK's the left button alone gives the focus, in a `GtkListView` at its press, which makes
     /// the row current, in a `GtkListBox` at its release, which activates the row too (GN-89.8,
-    /// GN-89.9).
+    /// GN-89.9). The focus follows that press from then on, no key, on the row that had it before
+    /// too: the ring a key brought there goes.
     pub(super) fn walked_press(
         &self,
         index: usize,
@@ -205,8 +207,12 @@ impl Rows<'_> {
             }
             None => look.walk.is_some() && (chose || clicked || right || view),
         };
-        if takes && !response.has_focus() {
-            response.request_focus();
+        if takes {
+            if !response.has_focus() {
+                response.request_focus();
+            }
+            // on the row that had the focus already, a key brought it: it follows the press now
+            focus_item_moved(ctx, response.id, false);
         }
         if takes && view {
             let mut cursor = look.cursor.get();

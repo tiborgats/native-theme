@@ -213,10 +213,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 545, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 547, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1197,
+        1199,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -539,7 +539,7 @@ fn verdict_totals_match_the_specification() {
         [8, 76, 53, 92],
         [15, 150, 46, 90],
         [3, 87, 63, 80],
-        [5, 36, 33, 68],
+        [5, 38, 33, 68],
         [0, 98, 39, 50],
     ];
     assert_eq!(expected.len(), GROUPS.len());
@@ -1601,7 +1601,8 @@ const HOMES: &[&str] = &[
 /// and a segment's box is drawn by; and the six of a slider's handle's outline by state, scoped;
 /// and the six fills of a hovered, pressed and focused text field and text area, derived; and the
 /// four widths of a scroll bar and its handle under the pointer, derived; and the fill of a
-/// drop-down's chosen row, scoped. Each row has no `leaf` and notes why.
+/// drop-down's chosen row, scoped; and the two of a slider's least thickness, scoped. Each row has
+/// no `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
     "scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Horizontal).min_size[1]",
     "scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).min_size[0]",
@@ -2067,6 +2068,9 @@ const MODEL_ONLY: &[&str] = &[
     "slider.thumb(HOVER).stroke.width",
     "slider.thumb(HOVER|FOCUSED).stroke.width",
     "slider.thumb(PRESSED).stroke.width",
+    // the least thickness of the whole slider, which the ring round it clears
+    "slider.container(NONE; orientation=Horizontal).min_size[1]",
+    "slider.container(NONE; orientation=Vertical).min_size[0]",
     // a drop-down's margin round its frame (kde-more.md K250, K254)
     "combo_box.field(NONE).margin.bottom",
     "combo_box.field(NONE).margin.left",

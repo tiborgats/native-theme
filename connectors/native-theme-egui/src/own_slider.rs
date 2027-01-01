@@ -2,13 +2,14 @@
 //! where egui paints two of them from one slot of its style: the resting handle is filled from
 //! the rail's `inactive.bg_fill` and outlined in `fg_stroke`, which letters the number beside it;
 //! the box of that number takes the rail's corners and the expansion that gives the handle its
-//! diameter, and its selected text the rail's filled part's colour. Each is laid over what egui
+//! diameter, and its selected text the rail's filled part's colour; and the line of that box as a
+//! field takes the selected text's colour, not a field's. Each is laid over what egui
 //! painted, once the scope's contents are added.
 
 use std::sync::Arc;
 
 use egui::emath::GuiRounding as _;
-use egui::epaint::{StrokeKind, WHITE_UV};
+use egui::epaint::{RectShape, StrokeKind, WHITE_UV};
 use egui::layers::ShapeIdx;
 use egui::style::WidgetVisuals;
 use egui::widget_style::WidgetState as Entry;
@@ -70,6 +71,34 @@ impl Rail {
             (middle.y - place.center().y, part.width() - place.width())
         };
         off.abs() < SAME && longer < SAME && place.expand(SAME).contains(middle)
+    }
+
+    /// The box of the whole slider as `r` states it: egui's, across the rail at least
+    /// `slider.container`'s least size thick where that is stated, the rail in its middle. egui
+    /// makes the handle, the way it goes and the box of the number from the height it lays the
+    /// slider at, so the layout stays egui's and this box may reach past it.
+    fn control(&self, r: &ResolvedTheme) -> Rect {
+        let laid = self.widget.rect;
+        let container = |orientation| {
+            let query = StyleQuery::new(S::NONE).orientation(orientation);
+            r.slider.container(query).min_size
+        };
+        let (least, own) = if self.vertical {
+            let [width, _] = container(Orientation::Vertical);
+            (width, laid.width())
+        } else {
+            let [_, height] = container(Orientation::Horizontal);
+            (height, laid.height())
+        };
+        let Some(least) = least.filter(|least| least.is_finite() && *least > own) else {
+            return laid;
+        };
+        let side = 0.5 * (least - own);
+        laid.expand2(if self.vertical {
+            Vec2::new(side, 0.0)
+        } else {
+            Vec2::new(0.0, side)
+        })
     }
 }
 
@@ -139,6 +168,13 @@ impl OwnSliders {
             }
         }
         for rail in &rails {
+            // the ring `slider.container` states goes round the whole slider, as thick as that
+            // states it, also from the handle of a `RangeSlider` that has the focus
+            let lowered = Vec2::new(0.0, rail.down.unwrap_or_default());
+            let slider = rail.control(r).translate(lowered);
+            for widget in std::iter::once(&rail.widget).chain(&rail.handles) {
+                crate::register_focus_container(ctx, widget.id, slider, ui.clip_rect());
+            }
             let Some(down) = rail.down else {
                 continue;
             };
@@ -368,9 +404,41 @@ impl Paint<'_> {
         true
     }
 
+    /// Gives the frame `rect` of `number` the line `input.field` states with the focus, where the
+    /// number has it and is the field to type in: egui lines such a field in the scope's
+    /// `selection.stroke`, the selected text's colour. Lines that differ by side are painted on the
+    /// frame ([`crate::paint_edges`]). A line from another style is the application's own and
+    /// stays, and so does egui's where the theme states none.
+    fn field_line(&self, rect: &mut RectShape, number: &WidgetRect) {
+        if !self.ui.memory(|m| m.has_focus(number.id)) {
+            return;
+        }
+        let egui = self.cell.visuals.selection.stroke;
+        let shown = self.shown.into_iter().find(|shown| {
+            rect.stroke.width == egui.width && rect.stroke.color == faded(egui.color, *shown)
+        });
+        let Some(shown) = shown else {
+            return;
+        };
+        let field = self.r.input.field(S::FOCUSED);
+        match (stroke_width_of(&field), stroke_color_of(&field)) {
+            (Some(width), Some(color)) if width.is_finite() && width > 0.0 => {
+                let line = stroke_color_over(&field, color, Some(rect.fill));
+                rect.stroke = Stroke::new(width, faded(line, shown));
+            }
+            (Some(_), _) => rect.stroke = Stroke::NONE,
+            (None, _) if crate::mapping::edge_lines(&field).is_some() => {
+                rect.stroke = Stroke::NONE;
+                crate::paint_edges(self.ui.painter(), rect.rect, &field);
+            }
+            (None, _) => {}
+        }
+    }
+
     /// Lays what egui painted of the box of a number at `number`, in the entry `entry`, as the
     /// theme's push button: its frame where a button's is, with a button's corners, and the
-    /// selection of the text typed in it in the text selection's fill. Whether `shape` changed.
+    /// selection of the text typed in it in the text selection's fill; while it is typed in, its
+    /// line is a text field's ([`Self::field_line`]). Whether `shape` changed.
     fn number(&self, shape: &mut Shape, number: &WidgetRect, entry: Entry) -> bool {
         let style = self.cell;
         let own = style.visuals.widgets.state(entry);
@@ -393,6 +461,7 @@ impl Paint<'_> {
                         self.base.visuals.widgets.active.corner_radius,
                     );
                 }
+                self.field_line(rect, number);
                 true
             }
             Shape::Text(text) if number.rect.contains(text.visual_bounding_rect().center()) => {

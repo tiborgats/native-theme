@@ -9,12 +9,13 @@ use native_theme_egui::native_theme::{
     StyleQuery, TextStated, TextStyle, UiTimings, WidgetState,
 };
 use native_theme_egui::{
-    NativeThemeUiExt as _, Note, Role, ThemeAtlas, disabled_label, focus_by_key, padding_of,
-    register_focus_shape, text_color_of,
+    NativeThemeUiExt as _, Note, Role, ThemeAtlas, disabled_label, focus_by_key, focus_item_moved,
+    padding_of, register_focus_container, text_color_of,
 };
 
 use crate::highlight::Highlight;
-use crate::indicator::item_focus_shapes;
+use crate::indicator::{inset, item_focus_shapes};
+use crate::part_rings::{self, ViewRing};
 use crate::row_walk::Walk;
 use crate::{fade, popups, reads, scope, small_parts, text, views};
 
@@ -239,8 +240,11 @@ pub struct SidebarResponse {
 ///   Up and Down reach the first; a key that cannot move, Up or Home on the first item, Down or
 ///   End on the last, changes nothing, as in KDE's page list (K301); Ctrl+Space as below. The
 ///   current item is the selected one, else, where the application took the selection away, the
-///   one current before, or the one last pressed or chosen. A focus ring surrounds the side bar
-///   unless `sidebar.container` states none.
+///   one current before, or the one last pressed or chosen. The focus ring goes round the
+///   current item where `sidebar.item` states one, shown where a key gave the side bar the focus
+///   or moved the item, and round the side bar where `sidebar.container` does, each its own, none
+///   where the part states none; where neither says anything, the theme's ring surrounds the side
+///   bar.
 /// - *Presses:* a press of the left, the right or the middle button on an item answers it as
 ///   chosen and gives the side bar the focus in the pass the button goes down in, as KDE's page
 ///   list changes its page at the press (K466, K467); the release adds nothing; a double click's
@@ -639,13 +643,26 @@ impl<'a> Sidebar<'a> {
             };
             ui.memory_mut(|m| m.set_focus_lock_filter(id, arrows));
         }
-        let no_ring = r.is_some_and(|r| {
-            let part = r.sidebar.container(WidgetState::FOCUS_VISIBLE);
-            part.stated.contains(PartStated::FOCUS) && part.focus.is_none()
-        });
-        if no_ring {
-            // the stop of a whole view, which has no ring (`register_focus_shape`)
-            register_focus_shape(ui.ctx(), id, egui::Rect::NOTHING, egui::CornerRadius::ZERO);
+        if let Some(r) = r {
+            let s = &r.sidebar;
+            let view = ui.clip_rect();
+            let ring = ViewRing::of(|state| s.item(state), |state| s.container(state));
+            if let Some(ring) = ring {
+                let item = current.and_then(|at| laid.items.get(at).copied());
+                let rest = s.item(WidgetState::NONE);
+                ring.tell(ui.ctx(), id, item.map(|item| (inset(item, &rest), view)));
+            }
+            if part_rings::states_focus(|state| s.container(state)) {
+                register_focus_container(ui.ctx(), id, rect, view);
+            }
+            // the ring of the current item: shown where a key moved it, and no more after a press
+            if matches!(ring, Some(ViewRing::Item(_))) && model.is_some() {
+                if laid.pressed.is_some() {
+                    focus_item_moved(ui.ctx(), id, false);
+                } else if reached.is_some() {
+                    focus_item_moved(ui.ctx(), id, true);
+                }
+            }
         }
         let _ = ui.ctx().accesskit_node_builder(id, |node| {
             node.set_role(egui::accesskit::Role::List);

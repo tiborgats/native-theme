@@ -6358,6 +6358,18 @@ note     = "a home of the 0.8.0 model alone: the width of the value line (slider
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Slider and RangeSlider (paint_rail); egui's Slider draws no line round its rail or its trailing fill"
 
+["slider.container(NONE; orientation=Horizontal).min_size[1]"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's [slider] has no least thickness of the whole control; the least height of the box the ring of slider.container goes round, which native_scope(Role::Slider, ..) tells of egui's own slider once its contents are added (own_slider), and the least height of a horizontal Slider and RangeSlider of native-theme-egui-widgets; unstated, the height egui lays the slider at (install_tests::own_widgets::slider::whole_ring::windows_ring_clears_eguis_handles)"
+probe     = 32.0
+
+["slider.container(NONE; orientation=Vertical).min_size[0]"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's [slider] has no least thickness of the whole control; the least width of the box the ring of slider.container goes round, which native_scope(Role::Slider, ..) tells of egui's own slider once its contents are added (own_slider), and the least width of a vertical Slider and RangeSlider of native-theme-egui-widgets; unstated, the width egui lays the slider at (install_tests::own_widgets::slider::whole_ring::windows_ring_clears_eguis_handles)"
+probe     = 32.0
+
 ["slider.disabled_opacity"]
 leaf    = "slider.disabled_opacity"
 verdict = "scoped"

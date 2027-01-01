@@ -35,7 +35,8 @@ pub(crate) struct FocusRingSource {
     /// The corners' home, which a note names where they are not finite.
     pub corners_path: &'static str,
     /// The corners of the whole control and their home, where the ring is stated on the part
-    /// that holds the indicator and the label (`checkbox.container`, `radio.container`).
+    /// that holds it (`checkbox.container`, `radio.container`, `slider.container`,
+    /// `list.container`, `sidebar.container`).
     pub around: Option<(RingCorners, &'static str)>,
     /// How long the ring stays after the last key press, where the theme states it.
     pub timeout_ms: Option<u32>,
@@ -60,8 +61,9 @@ pub(crate) enum PartRing {
 pub(crate) struct PartRings {
     pub(crate) pointer: PartRing,
     pub(crate) keyboard: PartRing,
-    /// The ring the part that holds a check box's or a radio button's indicator and its label
-    /// states, drawn round the whole control beside the indicator's, in the same order.
+    /// The ring the part that holds the whole control states (a check box's or a radio button's
+    /// indicator and label, a slider's rail and handles, a list, a side bar), drawn round the
+    /// whole control beside the part's own, in the same order.
     pub(crate) whole: [Option<FocusRing>; 2],
 }
 
@@ -110,6 +112,13 @@ impl PartRingSource {
     }
 }
 
+/// Whether a scope of `role` is a view's, which holds widgets of the application's own beside the
+/// control the role's container is: the ring that container states goes round that control alone,
+/// told by [`register_focus_container`].
+pub(crate) const fn holds_others(role: crate::Role) -> bool {
+    matches!(role, crate::Role::List | crate::Role::Sidebar)
+}
+
 /// The part of a widget that egui draws an indicator as, in a role that states its ring on it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Indicator {
@@ -130,6 +139,8 @@ pub(crate) struct ScopeLook {
     /// button's corners (`OwnSliders`).
     slider: Option<CornerRadius>,
     rings: PartRings,
+    /// Whether [`PartRings::whole`] waits for the control's box ([`holds_others`]).
+    holds_others: bool,
     indicator: Option<(Indicator, f32)>,
     /// The caret of a text field in it ([`crate::caret::end_pass`]).
     cursor: egui::style::TextCursorStyle,
@@ -154,6 +165,7 @@ impl ScopeLook {
             slider: (role == crate::Role::Slider)
                 .then_some(base.visuals.widgets.active.corner_radius),
             rings,
+            holds_others: holds_others(role),
             indicator: indicator.map(|kind| (kind, style.spacing.icon_width)),
             cursor: style.visuals.text_cursor,
         }
@@ -173,6 +185,7 @@ impl ScopeLook {
             radius: style.visuals.widgets.active.corner_radius,
             slider: None,
             rings: PartRings::default(),
+            holds_others: false,
             indicator: None,
             cursor: style.visuals.text_cursor,
         }
@@ -283,6 +296,10 @@ pub(crate) struct FocusEntry {
     pub(crate) scopes: Vec<(Id, ScopeLook)>,
     /// `register_focus_shape`'s outlines: widget id, rect, radius.
     pub(crate) shapes: Vec<(Id, Rect, CornerRadius)>,
+    /// `register_focus_item`'s: widget id, the item's rect and radius, where it may be shown.
+    items: Vec<(Id, Rect, CornerRadius, Rect)>,
+    /// `register_focus_container`'s: widget id, the whole control's rect, where it may be shown.
+    containers: Vec<(Id, Rect, Rect)>,
     /// The popups' layers, each with its role ([`crate::register_popup`]).
     pub(crate) popups: Vec<(egui::LayerId, crate::Role)>,
     /// The layers drawn at an opacity and an offset ([`crate::draw_layer_at`]).
@@ -307,6 +324,8 @@ impl FocusEntry {
         if self.pass_nr != pass_nr {
             self.scopes.clear();
             self.shapes.clear();
+            self.items.clear();
+            self.containers.clear();
             self.popups.clear();
             self.looks.clear();
             self.entering.clear();
@@ -557,6 +576,40 @@ pub fn register_focus_shape(ctx: &Context, id: Id, rect: Rect, corner_radius: Co
         return;
     }
     with_entry(ctx, |entry| entry.shapes.push((id, rect, corner_radius)));
+}
+
+/// Tell the install plugin that widget `id` stands, for **this pass**, for the item `rect` of a
+/// view, its corners `corner_radius`: a cell for its table's row. The ring of the part the
+/// widget's role states it on (`list.row`, `sidebar.item`) goes round `rect`, whatever
+/// [`register_focus_shape`] said of the widget, and may be painted as far as it reaches past
+/// `shown`, where the view shows its items, but at a side that cuts `rect`; round a `rect` wholly
+/// outside `shown` there is none. A rect that is not finite is not stored.
+pub fn register_focus_item(
+    ctx: &Context,
+    id: Id,
+    rect: Rect,
+    corner_radius: CornerRadius,
+    shown: Rect,
+) {
+    if rect.is_finite() && shown.is_finite() {
+        with_entry(ctx, |entry| {
+            entry.items.push((id, rect, corner_radius, shown));
+        });
+    }
+}
+
+/// Tell the install plugin that widget `id` is, for **this pass**, a part of the control whose
+/// box is `rect`: a handle of its slider, a cell of its table. The ring the theme states on the
+/// part that holds that whole control (`slider.container`, `list.container`,
+/// `sidebar.container`) goes round `rect`, beside the ring of the widget's own part and also
+/// where [`register_focus_shape`] gave it none, and may be painted past `shown`, where the control
+/// is shown, as an item's is past its view ([`register_focus_item`]). In a list's or a side bar's scope, which holds widgets of
+/// the application's own too, and in a slider's, which holds its number, only a widget told here
+/// has that ring. A rect that is not finite is not stored.
+pub fn register_focus_container(ctx: &Context, id: Id, rect: Rect, shown: Rect) {
+    if rect.is_finite() && shown.is_finite() {
+        with_entry(ctx, |entry| entry.containers.push((id, rect, shown)));
+    }
 }
 
 /// Ring a widget focused in `ui` for **this pass** as an editable combo box's field: with the
@@ -1013,6 +1066,18 @@ impl FocusOrigin {
         }
     }
 
+    /// The current item of `id` moved while `id` has the focus, by a key (`by_key`) or by a press:
+    /// its focus follows that now. Nothing of a widget that did not hold the focus at the end of
+    /// the last pass, whose focus [`FocusOrigin::settle`] decides at the end of this one.
+    fn item_moved(&mut self, id: egui::Id, by_key: bool) {
+        if self.focused == Some(id) {
+            self.by_key = by_key;
+            if !by_key {
+                self.key_at = None;
+            }
+        }
+    }
+
     /// When a key was last pressed since `id` has the focus, asked in a pass at `now` before its
     /// end: what [`FocusOrigin::last_key`] gives there. Stores nothing.
     fn last_key_for(&self, id: egui::Id, now: f64) -> Option<f64> {
@@ -1041,6 +1106,20 @@ pub fn focus_by_key(ctx: &Context, id: Id) -> bool {
             .get(&viewport)
             .is_some_and(|origin| origin.by_key_for(id))
     }) == Some(true)
+}
+
+/// Tell the install plugin that the current item of widget `id`, one focus stop of several items,
+/// moved in this pass by a key (`by_key`) or by a press. The plugin takes the widget's focus to
+/// follow that from now on ([`focus_by_key`], the focus ring), as it would where each item were a
+/// widget of its own that the focus moved to. Without the focus, or without the install plugin, it
+/// does nothing; call it from widget code, never from inside a plugin's hook.
+pub fn focus_item_moved(ctx: &Context, id: Id, by_key: bool) {
+    let viewport = ctx.viewport_id();
+    ctx.with_plugin(|plugin: &mut NativeThemePlugin| {
+        if let Some(origin) = plugin.focus_origin.get_mut(&viewport) {
+            origin.item_moved(id, by_key);
+        }
+    });
 }
 
 /// Whether the focus indicator of widget `id`, which has the focus, is still shown by the time
@@ -2006,10 +2085,16 @@ fn indicator_of(
 /// the base style's look, `button.body`'s (`Role::Button`, `Normal`), and so its ring; a text area
 /// ([`mark_text_area`]) takes `text_area.field`'s in place of the single-line field's. Either is
 /// shown as its own trigger says, round the shape registered for the widget
-/// ([`register_focus_shape`]), else round the widget; a part's own ring round the box of a check
-/// box and the circle of a radio button ([`indicator_of`]). The ring their `container` states
-/// ([`PartRings::whole`]) goes round the whole widget, whatever shape is registered but for
-/// `Rect::NOTHING`, and is drawn beside that one, each by its own trigger and time.
+/// ([`register_focus_item`], [`register_focus_shape`]), else round the widget; a part's own ring
+/// round the box of a check box and the circle of a radio button ([`indicator_of`]). The ring a
+/// role's `container` states ([`PartRings::whole`]) goes round the whole control, the box told
+/// for the widget ([`register_focus_container`]), else the widget, and is drawn beside that one,
+/// each by its own trigger and time. `Rect::NOTHING` for a shape leaves the widget no ring but
+/// one round a control told for it. In a scope that holds widgets of the application's own
+/// ([`holds_others`]), and in a slider's, which holds the number beside it, a container's ring is
+/// drawn only where its control was told. Of the widgets in a slider's scope told as no part of one
+/// the number has the text field's ring (`input.field`), and any other the handle's, or a push
+/// button's (`button.body`) where the handle has none.
 ///
 /// Where the theme gives the ring a time ([`FocusRing::timeout`]), it is gone that long after
 /// `last_key`, the last key press since the widget has the focus, and back at the next one,
@@ -2046,8 +2131,15 @@ fn focus_rings(ui: &egui::Ui, by_key: bool, last_key: Option<f64>) -> Vec<rings:
     );
     let styles = atlas.scheme(theme);
     let field = styles.part_rings(crate::Role::Input, crate::RoleVariant::Normal);
+    let control = entry.containers.iter().find(|(part, ..)| *part == id);
+    // a control of its own in a slider's scope, and not one of the slider's parts
+    let apart = control.is_none() && scope.is_some_and(|look| look.slider.is_some());
     let rings = if scope.is_some() && rings == field && is_text_area(ctx, id) {
         styles.area_rings
+    } else if apart && widget.sense.senses_click() && widget.sense.senses_drag() {
+        field // the number, or the field it turns into
+    } else if apart && rings.get(by_key) == PartRing::Own(None) {
+        styles.part_rings(crate::Role::Button, crate::RoleVariant::Normal)
     } else {
         rings
     };
@@ -2055,16 +2147,22 @@ fn focus_rings(ui: &egui::Ui, by_key: bool, last_key: Option<f64>) -> Vec<rings:
         PartRing::Own(ring) => (ring, scope.and_then(|look| look.indicator)),
         PartRing::Global => (atlas.focus_ring(theme).copied(), None),
     };
-    let shape = entry
-        .shapes
-        .iter()
-        .find(|(shape_id, _, _)| *shape_id == id)
-        .map(|(_, rect, radius)| (*rect, *radius));
-    if shape.is_some_and(|(rect, _)| rect == Rect::NOTHING) {
-        return laid; // no ring of any kind
-    }
+    let item = entry.items.iter().find(|(item, ..)| *item == id);
+    let shape = item.map(|(_, rect, radius, _)| (*rect, *radius));
+    let shape = shape.or_else(|| {
+        let mut shapes = entry.shapes.iter();
+        let (_, rect, radius) = shapes.find(|(shape_id, _, _)| *shape_id == id)?;
+        Some((*rect, *radius))
+    });
+    // no ring of its own, and none round it unless its control was told
+    let none = shape.is_some_and(|(rect, _)| rect == Rect::NOTHING);
+    let untold =
+        apart || control.is_none() && (none || scope.is_some_and(|look| look.holds_others));
     let now = ctx.input(|i| i.time);
-    let both = [(ring, false), (rings.whole(by_key), true)];
+    let both = [
+        (ring.filter(|_| !none), false),
+        (rings.whole(by_key).filter(|_| !untold), true),
+    ];
     for (ring, whole) in both
         .into_iter()
         .filter_map(|(ring, whole)| ring.map(|ring| (ring, whole)))
@@ -2080,7 +2178,10 @@ fn focus_rings(ui: &egui::Ui, by_key: bool, last_key: Option<f64>) -> Vec<rings:
             continue; // no key for the ring's time
         }
         let (edge, radius) = match (ring.around, shape) {
-            (Some(corners), _) => (widget.rect, ring_corners(corners, widget.rect)),
+            (Some(corners), _) => {
+                let edge = control.map_or(widget.rect, |(_, rect, _)| *rect);
+                (edge, ring_corners(corners, edge))
+            }
             (None, Some(shape)) => shape,
             (None, None) => indicator
                 .and_then(|indicator| indicator_of(ctx, &widget, indicator))
@@ -2114,6 +2215,11 @@ fn focus_rings(ui: &egui::Ui, by_key: bool, last_key: Option<f64>) -> Vec<rings:
             reach: offsets + egui::Vec2::splat(ring.stroke.width),
             // the shape may stand where the widget did not yet: a knob a key has just moved
             in_parent: ring.around.is_none() && shape.is_some(),
+            shown: if whole {
+                control.map(|(_, _, shown)| *shown)
+            } else {
+                item.map(|(_, _, _, shown)| *shown)
+            },
             motion: ring.motion,
         });
     }

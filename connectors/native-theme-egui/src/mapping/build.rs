@@ -3029,10 +3029,11 @@ fn focus_part(
     })
 }
 
-/// The part that holds a check box's or a radio button's indicator and its label, asked at
-/// `state`, with the homes of its focus's fields and of its corners at `FOCUSED` and at
-/// `FOCUS_VISIBLE`, where it states a focus; `None` where it states nothing of one, and for any
-/// other role. Its ring (`FocusKind::Ring`) goes round the whole control.
+/// The part that holds a whole control, asked at `state`, with the homes of its focus's fields and
+/// of its corners at `FOCUSED` and at `FOCUS_VISIBLE`, where it states a focus: a check box's or a
+/// radio button's indicator and its label, a slider's rail and its handles, a list's rows, a side
+/// bar's items. `None` where it states nothing of one, and for any other role. Its ring
+/// (`FocusKind::Ring`) goes round the whole control.
 fn focus_container(
     r: &ResolvedTheme,
     role: crate::Role,
@@ -3053,6 +3054,30 @@ fn focus_container(
             [
                 "radio.container(FOCUSED).corners",
                 "radio.container(FOCUS_VISIBLE).corners",
+            ],
+        ),
+        crate::Role::Slider => (
+            r.slider.container(state),
+            part_ring_homes!("slider.container"),
+            [
+                "slider.container(FOCUSED).corners",
+                "slider.container(FOCUS_VISIBLE).corners",
+            ],
+        ),
+        crate::Role::List => (
+            r.list.container(state),
+            part_ring_homes!("list.container"),
+            [
+                "list.container(FOCUSED).corners",
+                "list.container(FOCUS_VISIBLE).corners",
+            ],
+        ),
+        crate::Role::Sidebar => (
+            r.sidebar.container(state),
+            part_ring_homes!("sidebar.container"),
+            [
+                "sidebar.container(FOCUSED).corners",
+                "sidebar.container(FOCUS_VISIBLE).corners",
             ],
         ),
         _ => return None,
@@ -3123,10 +3148,11 @@ fn own_ring_source(
 /// What each role's part ([`focus_part`]) states of its own ring in each variant, asked at
 /// `FOCUSED` for a focus that followed no key press and at `FOCUS_VISIBLE` for one that did (0.8.0
 /// spec §2, `FocusIndicator`), a checked check box's or radio button's (`Selected`,
-/// `SelectedDisabled`) with `CHECKED` ([`own_ring_source`]). A check box's and a radio button's
-/// container has a ring of its own beside the indicator's ([`focus_container`]); where it states
-/// any focus, none included, and the indicator nothing of one, the indicator has no ring, the
-/// scheme's neither.
+/// `SelectedDisabled`) with `CHECKED` ([`own_ring_source`]). The part that holds a whole control
+/// has a ring of its own beside its part's ([`focus_container`]). Where a check box's, a radio
+/// button's or a slider's container states any focus, none included, and the indicator or the
+/// handle nothing of one, that one has no ring, the scheme's neither; a list's and a side bar's
+/// says nothing of a widget the application puts in it (`crate::plugin::holds_others`).
 fn part_ring_sources(r: &ResolvedTheme, notes: &mut Vec<Note>) -> crate::style::PartRingSources {
     use crate::plugin::PartRingSource;
     use crate::{Role, RoleVariant};
@@ -3153,7 +3179,9 @@ fn part_ring_sources(r: &ResolvedTheme, notes: &mut Vec<Note>) -> crate::style::
                     let [pointer, keyboard] = corners;
                     let corners = if by_pointer { pointer } else { keyboard };
                     ring.whole = own_ring_source(r, &part, homes, (true, Some(corners)), notes);
-                    ring.part = PartRingSource::None;
+                    if !crate::plugin::holds_others(*role) {
+                        ring.part = PartRingSource::None;
+                    }
                 }
                 let Some((part, homes)) = focus_part(r, *role, focus | extra)
                     .filter(|(part, _)| part.stated.contains(PartStated::FOCUS))

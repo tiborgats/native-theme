@@ -31,12 +31,13 @@ use native_theme_egui::native_theme::{
 use native_theme_egui::pixels::{DeviceBox, ThinPen};
 use native_theme_egui::{
     NativeThemeUiExt as _, Role, RoleVariant, ScrollBars, ThemeAtlas, press_focuses_view,
-    register_focus_shape,
+    register_focus_container, register_focus_shape,
 };
 
 use crate::indicator::{
     Outline, clip_box, inset, item_focus_shapes, line_inset, under_line, under_side_line,
 };
+use crate::part_rings::{self, ViewRing};
 use crate::row_walk::{Walk, at_release};
 use crate::{fade, layers, marks, motion, popups, reads, scope, small_parts, text, views};
 
@@ -58,7 +59,10 @@ pub enum Sort {
 /// [`ScrollBars`] does, and hands the caller a
 /// `TableBuilder` inside it with the [`Look`] its titles and rows are drawn by. egui_extras' own
 /// stripe, hover and selection fills are transparent there: [`Rows::row`] draws them under each
-/// row. The resize lines take `splitter.handle`'s colours. In a disabled `Ui` every part is asked
+/// row. The focus ring of `list.row` goes round the whole current row, whichever cell holds the
+/// focus, and `list.container`'s round the frame, each none where the part states none; where
+/// neither says anything of a focus, the theme's ring goes round that cell. The resize lines take
+/// `splitter.handle`'s colours. In a disabled `Ui` every part is asked
 /// with `DISABLED`, the grid's lines in `list.grid_color_disabled`. Where the columns end before
 /// the view (`TableBuilder::auto_shrink(false)`), the row of the titles goes on to its edge in
 /// `list.header_rest`, in the header's look where unstated. From right to left
@@ -2744,14 +2748,20 @@ fn show_themed<R>(
         }
         (
             out,
-            look.selected.get(),
+            (look.selected.get(), look.current_cell.get()),
             look.header.get(),
             table,
             (first_over, before_room, sizing),
         )
     });
     let (out, selected, header, table, (first_over, before_room, sizing)) = shown.inner;
+    let (selected, current_cell) = selected;
     let rect = shown.response.rect;
+    if part_rings::states_focus(|state| r.list.container(state)) {
+        for id in current_cell.into_iter().chain([id.with("view")]) {
+            register_focus_container(&ctx, id, rect, ui.clip_rect());
+        }
+    }
     // a table laid left of its room in a scroll area that scrolls across ends as far left of
     // where it rests, which shrinks the area's content, measured from its start: by as much as
     // the room before the table, and the scroll asked would be cut to it; the calling `Ui` keeps
@@ -4063,6 +4073,9 @@ struct Pending {
     /// Where the row holds the current item of a focused view, the query of `list.item_focus`
     /// and the current cell's rectangle.
     current: Option<(ListQuery, egui::Rect)>,
+    /// What may hold the view's focus in the row: the current item's cell, and the row's own
+    /// response where it has the focus. The focus ring of `list.row` goes round the row for it.
+    focus: [Option<egui::Id>; 2],
     /// Where the hover is one cell's, the row not selected, the query of the cell's highlight
     /// and its rectangle.
     hovered_cell: Option<(ListQuery, egui::Rect)>,
@@ -5471,6 +5484,7 @@ impl Look {
         // the lines between two rows set, by their shapes, each with the device row the thin pen
         // lays it on where it does ([`pen_row`])
         let mut done: Vec<(usize, Option<f64>)> = Vec::new();
+        let ring = ViewRing::of(|state| r.list.row(state), |state| r.list.container(state));
         for mut row in self.pending.take() {
             // the gap above the row ends at its top; the one below begins at its bottom, which a
             // clipped cell taller than the row lays further down: as egui laid them
@@ -5544,6 +5558,17 @@ impl Look {
                 rect.max.x = rect.max.x.max(view.max);
             }
             let (rect, seen) = within_table(rect, table, self.sticks_down.get());
+            for (ring, id) in row.focus.into_iter().filter_map(|id| ring.zip(id)) {
+                let mut shown = painter.clip_rect();
+                if let Some(view) = view {
+                    widen(&mut shown, view);
+                }
+                if let Some(seen) = seen {
+                    shown = shown.intersect(seen);
+                }
+                let place = inset(rect, &r.list.row(row.query));
+                ring.tell(painter.ctx(), id, Some((place, shown)));
+            }
             let pieces = self.row_shapes(r, &row, rect, &unfaded);
             let mut clips = Vec::with_capacity(ROW_PIECES);
             for (i, (at, (shapes, clip))) in (row.slot.0..row.end.0).zip(pieces).enumerate() {
@@ -6634,6 +6659,11 @@ impl Rows<'_> {
         // where a key gave the focus (kde-more.md K267); with `DISABLED` on a disabled row, never
         // drawn selected (K275 (1), (5)); under [`Walk`]'s models the whole row, which is
         // the item there
+        let cell = current.and_then(|_| self.look.current_cell.get());
+        let focus = [
+            cell.filter(|_| !dead),
+            response.has_focus().then_some(response.id),
+        ];
         let current = current.map(|cell| if self.look.walk.is_some() { laid } else { cell });
         let current = current.zip(self.look.ring).map(|(cell, by_key)| {
             let mut flags = WidgetState::FOCUSED;
@@ -6667,6 +6697,7 @@ impl Rows<'_> {
             rect: laid.translate(back),
             query: query(row_state, striped),
             current: current.map(|(q, cell)| (q, cell.translate(back))),
+            focus,
             hovered_cell: hovered_cell.map(|cell| (cell_query(cell, state), cell.translate(back))),
             chosen_cells: (
                 query(row_state.union(WidgetState::SELECTED), striped),
