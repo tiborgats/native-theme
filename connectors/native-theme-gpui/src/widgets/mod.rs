@@ -1763,13 +1763,13 @@ pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
 }
 
 /// The sizes `r` states an overlay grows from as it opens, and shrinks to as
-/// it closes, which gpui cannot draw, by their homes: a popover's
+/// it closes, which gpui cannot draw as stated, by their homes: a popover's
 /// (`popover.entrance_scale`) and, where its entrance is a `ScaleFade`, a
 /// dialog's (`dialog.entrance_scale`), other than its full one. gpui scales
-/// no element: `Window::paint_glyph` paints every glyph at its own size. Such
-/// an overlay keeps its size and fades over the transition the growth has, a
-/// dialog over `dialog.entrance_fade_transition` where one is stated; empty
-/// where the theme states none.
+/// no element: `Window::paint_glyph` paints every glyph at its own size. So
+/// the popover keeps its size and fades over the transition the growth has,
+/// and the dialog's box alone grows, its content at its full size and cut off
+/// at the box; empty where the theme states none.
 #[must_use]
 pub fn entrance_scales_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
     let grows = r.dialog.entrance == Some(native_theme::DialogEntranceStyle::ScaleFade);

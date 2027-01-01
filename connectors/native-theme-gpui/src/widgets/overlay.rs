@@ -400,6 +400,8 @@ enum Way {
     /// It fades and rises by this many pixels, `None` by the toolkit's short
     /// distance.
     Rise(Option<f32>),
+    /// It fades and grows from this part of its size about its middle.
+    Grow(f32),
     /// It fades and comes down from the window's top edge, gpui-component's
     /// own entrance (`dialog/entrance.rs`, `DialogEntrance::SlideDown`).
     Down,
@@ -581,9 +583,13 @@ impl DialogLook {
         let way = match d.entrance {
             None => Way::Down,
             Some(DialogEntranceStyle::None) => Way::Still,
-            // gpui scales no element with its text, so a growth is its fade
-            // (`entrance_scales_unmapped`).
-            Some(DialogEntranceStyle::Fade | DialogEntranceStyle::ScaleFade) => Way::Fade,
+            Some(DialogEntranceStyle::Fade) => Way::Fade,
+            Some(DialogEntranceStyle::ScaleFade) => match d.entrance_scale {
+                // With no scale to start from stated, it is its fade.
+                None => Way::Fade,
+                Some(from) if from.is_finite() && from > 0.0 => Way::Grow(from),
+                Some(_) => return Err(Unmapped("dialog.entrance_scale")),
+            },
             Some(DialogEntranceStyle::FadeRise) => Way::Rise(
                 d.entrance_distance
                     .map(|v| length(v, "dialog.entrance_distance"))
@@ -1538,23 +1544,22 @@ impl DialogLayer {
         let key = gpui::ElementId::from(("native-dialog", id));
         // How far it has come on its way, and how much of it is drawn: that
         // comes by a motion of its own where one is stated, and both go by
-        // the same. Turned round on their ways in, they end apart.
+        // the same. Turned round on their ways in, they end apart. Each is
+        // kept whatever the theme states, which may change while it is open.
         let transition = look.transition(open.leaving);
-        let share = Fade::kept(key.clone(), open.leaving, transition, window, cx);
-        let drawn = match look.fade {
-            Some(fade) => {
-                let motion = if open.leaving { look.leave } else { fade };
-                let (key, policy) = ((key.clone(), "fade"), Motion::policy(motion));
-                Fade::kept(key, open.leaving, policy, window, cx)
-            }
-            None => share,
+        let fade = match look.fade {
+            Some(fade) if !open.leaving => Motion::policy(fade),
+            _ => transition.clone(),
         };
+        let share = Fade::kept(key.clone(), open.leaving, transition, window, cx);
+        let drawn = Fade::kept((key.clone(), "fade"), open.leaving, fade, window, cx);
         if share.or(drawn).is_none() {
             let before = self.host.update(cx, |host, _| host.remove(id));
             give_back(&self.host, before, window, cx);
             return None;
         }
-        let come = share.unwrap_or_default().clamp(0.0, 1.0);
+        let share = share.unwrap_or_default();
+        let come = share.clamp(0.0, 1.0);
         let opacity = drawn.unwrap_or_default().clamp(0.0, 1.0);
         if !open.entered.replace(true) {
             // Its Tab stops are known once this frame is drawn.
@@ -1635,6 +1640,12 @@ impl DialogLayer {
             }
             _ => px(0.0),
         };
+        // By the share as the curve gives it: a spring grows past its end.
+        let size = match look.way {
+            Way::Grow(from) => Some((1.0 + (from - 1.0) * (1.0 - share)).max(0.0)),
+            _ => None,
+        }
+        .filter(|size| *size != 1.0);
 
         let rules = DialogRules::of(cx);
         let panel = Panel {
@@ -1647,6 +1658,7 @@ impl DialogLayer {
             row: row.map(|row| (row, role_acts)),
             body: &open.body,
             most,
+            size,
             rules,
             opacity,
         }
@@ -1675,6 +1687,7 @@ impl DialogLayer {
             .flex_none()
             .relative()
             .top(rise)
+            // The pointer finds the panel at its full size from the start.
             .occlude()
             .opacity(opacity)
             .child(panel)
@@ -1865,6 +1878,8 @@ struct Panel<'a> {
     body: &'a ScrollHandle,
     /// The room the window leaves it.
     most: Size<Pixels>,
+    /// The part of its size it is painted at on its way, `None` at rest.
+    size: Option<f32>,
     /// Whose keys it keeps, for its Tab order.
     rules: DialogRules,
     /// The opacity of the element round it.
@@ -2175,6 +2190,7 @@ impl Panel<'_> {
                 PartFrame::new(&look.panel, "dialog.panel")
                     .ok()?
                     .casting(&look.panel, shadows::modal())
+                    .sized(self.size)
                     .faded_by(self.opacity),
                 look.bands.map(|v| px(*v)),
             )

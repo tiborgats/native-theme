@@ -21,6 +21,7 @@ mod motion;
 pub(super) mod off_place;
 mod passes;
 mod ring;
+mod sized;
 mod spot;
 
 use std::cell::{Cell, RefCell};
@@ -204,6 +205,8 @@ pub struct PartFrame {
     cast: Vec<BoxShadow>,
     /// [`PartFrame::inked_by`]'s.
     ink: f32,
+    /// [`PartFrame::sized`]'s.
+    size: Option<f32>,
     content: Div,
     hitbox: Option<Hitbox>,
     pressed: Option<Rc<Cell<bool>>>,
@@ -512,6 +515,15 @@ impl PartFrame {
         if !part.stated.contains(PartStated::SHADOWS) {
             self.cast = shadows;
         }
+        self
+    }
+
+    /// Painted at `size` of its size about its middle, its content laid as
+    /// ever and painted cut off at the box ([`sized`]), the pointer where
+    /// both are laid; at its full size where `None`.
+    #[must_use]
+    pub(super) fn sized(mut self, size: Option<f32>) -> Self {
+        self.size = size;
         self
     }
 
@@ -852,6 +864,7 @@ impl PartFrame {
             around: 1.0,
             cast: Vec::new(),
             ink: 1.0,
+            size: None,
             content,
             hitbox: None,
             pressed: None,
@@ -1147,7 +1160,7 @@ impl Element for PartFrame {
             look.sides = line.sides;
             look.align = line.align;
         }
-        let mut looks = match &self.passes {
+        let looks = match &self.passes {
             Some(passes) => {
                 let pointer = self.pointer(picked, window);
                 let clocks = colours.0.as_ref().map(|(_, clocks)| clocks);
@@ -1155,6 +1168,9 @@ impl Element for PartFrame {
             }
             None => vec![look],
         };
+        let mask = sized::mask(bounds, self.size, window);
+        let bounds = sized::painted(bounds, self.size, window);
+        let mut looks: Vec<Look> = looks.into_iter().map(|l| l.sized(self.size)).collect();
         let (bounds, top) = match self.within.as_ref().and_then(|within| within()) {
             Some((outer, radius)) => RoundTop::of(bounds, outer, radius, window),
             None => (bounds, None),
@@ -1202,7 +1218,9 @@ impl Element for PartFrame {
             color: Some(colour),
             ..Default::default()
         });
-        window.with_text_style(lettered, |window| laid.content.paint(window, cx));
+        window.with_text_style(lettered, |window| {
+            window.with_content_mask(mask, |window| laid.content.paint(window, cx));
+        });
     }
 }
 

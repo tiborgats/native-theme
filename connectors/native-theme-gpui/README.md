@@ -1090,8 +1090,11 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   that opened a dialog, held on, does nothing there until it is let go; in
   gpui-component's dialog, which opens where the theme's cannot, it accepts as
   gpui-component binds it. An entrance
-  stated as `ScaleFade` is drawn as its fade at the dialog's full size
-  (Limits, an overlay's growth). A dialog's opacity comes
+  stated as `ScaleFade` grows the dialog's box from `dialog.entrance_scale`
+  about its middle, its title, body and buttons at their full size and cut
+  off at the box, as gpui scales no element, and the pointer finds them where
+  they are at rest from the start; it is a fade where the theme
+  states no scale, and in gpui-component's dialog. A dialog's opacity comes
   over `dialog.entrance_fade_transition` where the theme states one, else
   over `dialog.entrance_transition`, and goes over `dialog.exit_transition`,
   as the dialog does. How far a
@@ -1336,10 +1339,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
 - **Transitions:** one whose parameters draw no curve leaves its part's look
   as stated and changes it at once; `widgets::transitions_unmapped` names
   each.
-- **An overlay's growth:** a popover and a dialog keep their full size as
-  they open and close, whatever `popover.entrance_scale` and
-  `dialog.entrance_scale` state, and fade over the growth's transition, a
-  dialog over `dialog.entrance_fade_transition` where the theme states one.
+- **An overlay's growth:** a popover keeps its full size as it opens and
+  closes, whatever `popover.entrance_scale` states, and fades over the
+  growth's transition. A dialog's box grows from `dialog.entrance_scale` and
+  goes back to it, its content at its full size and cut off at the box.
   gpui scales no element with its text:
   `Window::paint_glyph` paints every glyph at its own size under no
   transformation, in GPUI Fast too, whose `Window::with_glyph_transformation`
