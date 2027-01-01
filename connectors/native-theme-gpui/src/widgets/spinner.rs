@@ -800,8 +800,8 @@ impl SpinnerLook {
                 icon: length(s.icon_size(f32::from(diameter)))?,
                 period: s
                     .period_ms
-                    .filter(|ms| *ms > 0)
-                    .map(|ms| Duration::from_millis(u64::from(ms))),
+                    .and_then(|ms| Duration::try_from_secs_f64(f64::from(ms) / 1000.).ok())
+                    .filter(|period| !period.is_zero()),
             })
         };
         finite(look(), "spinner.diameter")

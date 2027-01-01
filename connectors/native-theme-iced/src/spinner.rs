@@ -755,7 +755,7 @@ mod tests {
         assert_eq!(crate::spinner_look(&r)?.period_ms, None);
         let spinner = crate::spinner(&r, IconSet::SfSymbols, None)?;
         assert_eq!(spinner.period_ms, PERIOD_MS);
-        r.spinner.period_ms = Some(1_200);
+        r.spinner.period_ms = Some(1_200.0);
         let spinner = crate::spinner(&r, IconSet::SfSymbols, None)?;
         assert_eq!(spinner.period_ms, stated);
         Ok(())
