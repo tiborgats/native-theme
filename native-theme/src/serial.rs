@@ -1396,7 +1396,7 @@ macro_rules! ruled_widget {
 
 ruled_widget! {
     ButtonWidget {
-        origin, icon_text_gap, disabled_opacity, even_label_box, interaction;
+        origin, icon_text_gap, disabled_opacity, even_label_box, interaction, takes_tab;
         body, label, icon
     }
     InputWidget {

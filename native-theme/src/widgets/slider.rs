@@ -78,6 +78,35 @@ pub enum SliderInteraction {
     /// groove's repeat times in a Plasma session (K977 ran without one), a
     /// held key's repeat, and a wheel's turn routed by the window system.
     QSlider,
+    /// WinUI 3's `Slider`, as WinUI 2.7.2 runs it (windows.md E145, from its
+    /// source; the ring measured/windows-rows.md W-51, W-92):
+    ///
+    /// * **The keys**: Left and Down one step down, Right and Up one step up,
+    ///   Home the least value, End the greatest. From right to left Left
+    ///   raises the value and Right lowers it. Page Up and Page Down do
+    ///   nothing.
+    /// * **The wheel** does nothing.
+    /// * **A left press** anywhere on the slider gives it the focus, whose
+    ///   ring does not show, moves the handle to the pointer and drags it on
+    ///   from there.
+    WinUiSlider,
+    /// AppKit's `NSSlider`, on macOS 15 and 26 (measured/macos-rows.md):
+    ///
+    /// * **The keys** (F2I-9.1, MAC-48.2): Right and Left move the value by
+    ///   5 % of the range, and Option changes nothing; Page Up goes to the
+    ///   greatest value, Page Down to the least.
+    /// * **A press** gives no focus (F2F-2.1).
+    ///
+    /// Not measured, and so left to the toolkit's own under this rule: Up,
+    /// Down, Home and End, and what a press on the groove does.
+    NsSlider,
+    /// GTK 4's `GtkScale` (gnome-rows.md GN-92.6): Tab gives it the focus,
+    /// and Right raises the value.
+    ///
+    /// Not measured, and so left to the toolkit's own under this rule: every
+    /// key's amount, the page keys, Home and End, the wheel, and what a press
+    /// on the groove does.
+    GtkScale,
 }
 
 /// A slider. The track's thickness is exact: `track.min_size` equals

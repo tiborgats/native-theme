@@ -9796,6 +9796,9 @@ fn button(
     // picker's tool buttons take no focus), K928 (measured: `KCollapsibleGroupBox`'s header acts at
     // the press, Space, Return and Enter at the key's press, and takes the focus by Tab alone)
     button.interaction = Some(ButtonInteraction::QAbstractButton);
+    // `button.takes_tab`: kde-more.md K205, K918 (measured: the check box, the radio button and the
+    // slider focused by Tab)
+    button.takes_tab = Some(true);
     button
 }
 

@@ -232,8 +232,9 @@ use crate::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
     InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuWidget, PopoverWidget,
     ProgressBarWidget, RadioWidget, ResolvedTheme, ScrollbarWidget, SegmentedControlWidget,
-    SeparatorWidget, SidebarWidget, SliderWidget, SpinnerWidget, SplitterWidget, StatusBarWidget,
-    SwitchWidget, TabInteraction, TabLayout, TabWidget, ToolbarWidget, TooltipWidget, WidgetOrigin,
+    SeparatorWidget, SidebarWidget, SliderInteraction, SliderWidget, SpinnerWidget, SplitterWidget,
+    StatusBarWidget, SwitchWidget, TabInteraction, TabLayout, TabWidget, ToolbarWidget,
+    TooltipWidget, WidgetOrigin,
 };
 use crate::window::{CaptionButtonKind, CaptionLayout, EdgeFlags, TiledFrame, WindowChrome};
 
@@ -3825,6 +3826,9 @@ fn button(
     // `button.interaction`: gnome-rows.md GN-89.25, GN-89.26 (measured): GTK's buttons, check
     // boxes, switches and toggles
     button.interaction = Some(ButtonInteraction::GtkButton);
+    // `button.takes_tab`: gnome-rows.md GN-84.13, GN-92.6 (measured): Tab gives the focus to a button
+    // and to a slider
+    button.takes_tab = Some(true);
     button
 }
 
@@ -5039,6 +5043,8 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget 
     );
     // `slider.tick_length_above_only`: gnome-rows.md GN-83.12 (measured): above as below
     slider.tick_length_above_only = Some(SLIDER_TICK_LENGTH);
+    // `slider.interaction`: gnome-rows.md GN-92.6 (measured): GTK's scale
+    slider.interaction = Some(SliderInteraction::GtkScale);
     slider
 }
 

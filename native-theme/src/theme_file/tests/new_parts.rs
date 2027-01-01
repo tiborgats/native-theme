@@ -51,6 +51,8 @@ macro_rules! a_field_is_read_back {
     };
 }
 
+mod later_fields;
+
 /// Two rules for one part, as a theme file states them: the selected state's fill and size, and the
 /// fill alone while the pointer is there too.
 fn two_rules(widget: &str, part: &str) -> String {

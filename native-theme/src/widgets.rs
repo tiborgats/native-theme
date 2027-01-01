@@ -208,6 +208,37 @@ pub enum ButtonInteraction {
     ///
     /// Not measured: a held key's repeats, touch, an expander's header.
     GtkButton,
+    /// WinUI 3's buttons (`Button`, `ToggleButton`, `CheckBox`,
+    /// `RadioButton`, `ToggleSwitch`, `RadioButtons`), as WinUI 2.7.2 runs
+    /// them (windows.md E144, from its source; the rings
+    /// measured/windows-rows.md W-51):
+    ///
+    /// * **The keys**: Space presses the control at the key's press, drawn
+    ///   pressed, a repeat of the held key no further press, and acts at the
+    ///   key's release; another key pressed between the two drops it, with no
+    ///   action. Enter does the same on a push button and a toggle button and
+    ///   nothing on a check box, a radio button or a switch. A switch acts at
+    ///   Space's release too, but the key does not draw it pressed. On a check
+    ///   box of two states the keypad's `+` checks and its `-` unchecks, each
+    ///   at the key's press.
+    /// * **The pointer**: a left press gives the control the focus, whose ring
+    ///   does not show, and acts at the release over the control.
+    /// * **A group of radio buttons** (`RadioButtons`) is one Tab stop, at the
+    ///   chosen one. The arrows move the focus and choose, with Ctrl they move
+    ///   the focus alone; at either end they do not go round.
+    WinUiButton,
+    /// AppKit's buttons (`NSButton`, its check boxes and radio buttons,
+    /// `NSSwitch`, `NSSegmentedControl`), on macOS 15 and 26
+    /// (measured/macos-rows.md):
+    ///
+    /// * **The pointer** (F2F-2.1): a press gives the control no focus, with
+    ///   Full Keyboard Access on or off.
+    /// * **Tab** (F2F-1.1, F2F-1.2) reaches the control as
+    ///   [`takes_tab`](ButtonWidget::takes_tab) says.
+    ///
+    /// Not measured, and so left to the toolkit's own under this rule: which
+    /// key works a focused button, and whether at its press or its release.
+    NsButton,
 }
 
 /// A push button.
@@ -246,6 +277,12 @@ pub struct ButtonWidget {
     /// choosing it, the application's callbacks and the toolkit's focus
     /// traversal, and binds no platform key.
     pub interaction: Option<ButtonInteraction>,
+    /// Whether Tab reaches the controls [`interaction`](Self::interaction)
+    /// speaks of, the slider and the drop-down that is no text field; `None`
+    /// where no source states it: it does. Whether a press gives one of them
+    /// the focus is its interaction's. A tool bar's buttons have a rule of
+    /// their own, [`ToolbarWidget::button_focus`](crate::ToolbarWidget::button_focus).
+    pub takes_tab: Option<bool>,
     pub(crate) body: PartRules<ButtonMatcher>,
     pub(crate) label: TextRules<ButtonMatcher>,
     pub(crate) icon: IconRules<ButtonMatcher>,
@@ -279,6 +316,7 @@ impl ButtonWidget {
             disabled_opacity,
             even_label_box: None,
             interaction: None,
+            takes_tab: None,
             body,
             label,
             icon,

@@ -1712,6 +1712,12 @@ a_patch_states! {
     also: [
         // gnome-rows.md GN-89.25, GN-89.26
         Adwaita => crate::ButtonInteraction::GtkButton,
+        // windows.md E144
+        Windows11 => crate::ButtonInteraction::WinUiButton,
+        // macos-rows.md F2F-2.1
+        MacosMonterey => crate::ButtonInteraction::NsButton,
+        MacosTahoe => crate::ButtonInteraction::NsButton,
+        MacosGoldenGate => crate::ButtonInteraction::NsButton,
     ]
 }
 
@@ -1945,7 +1951,17 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().slider(SliderPatch::new().tick_length(4.0)));
     widgets(WidgetPatchMap::new().slider(
         SliderPatch::new().interaction(crate::SliderInteraction::QSlider),
-    ))
+    ));
+    also: [
+        // gnome-rows.md GN-92.6
+        Adwaita => crate::SliderInteraction::GtkScale,
+        // windows.md E145
+        Windows11 => crate::SliderInteraction::WinUiSlider,
+        // macos-rows.md F2I-9.1, MAC-48.2
+        MacosMonterey => crate::SliderInteraction::NsSlider,
+        MacosTahoe => crate::SliderInteraction::NsSlider,
+        MacosGoldenGate => crate::SliderInteraction::NsSlider,
+    ]
 }
 
 a_patch_states! {

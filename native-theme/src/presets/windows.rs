@@ -270,16 +270,16 @@ use crate::widgets::{
     IndeterminateMotion, IndeterminateSegment, MessageWidget, RichTextWidget, TagWidget,
 };
 use crate::widgets::{
+    ButtonInteraction, ComboBoxInteraction, InputInteraction, ListInteraction, MenuInteraction,
+    ScrollbarReveal, SidebarInteraction, SliderInteraction, TooltipDismissal,
+};
+use crate::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
     InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuWidget, PopoverWidget,
     ProgressBarWidget, RadioWidget, ResolvedTheme, ScrollbarWidget, SegmentedControlWidget,
     SeparatorWidget, SidebarWidget, SidebarWidth, SliderWidget, SpinnerWidget, SplitterWidget,
     StatusBarWidget, SwitchWidget, TabWidget, ToolbarButtonFocus, ToolbarWidget, TooltipWidget,
     WidgetOrigin,
-};
-use crate::widgets::{
-    ComboBoxInteraction, InputInteraction, ListInteraction, MenuInteraction, ScrollbarReveal,
-    SidebarInteraction, TooltipDismissal,
 };
 use crate::window::WindowChrome;
 
@@ -4020,7 +4020,7 @@ fn button(
         [TextProp::Color(c.disabled_text)],
     )
     .build();
-    ButtonWidget::new(
+    let mut button = ButtonWidget::new(
         WidgetOrigin::Native,
         body,
         label,
@@ -4028,7 +4028,13 @@ fn button(
         BUTTON_ICON_TEXT_GAP,
         // `button.disabled_opacity`: platform-facts.md (§2.3, §2.1.6)
         Some(roles.disabled_opacity),
-    )
+    );
+    // `button.interaction`, `button.takes_tab`: windows.md E144 (WinUI's buttons, their keys and
+    // presses); windows-rows.md W-51, W-92 (measured): a check box, a radio button and a slider take
+    // the focus by Tab
+    button.interaction = Some(ButtonInteraction::WinUiButton);
+    button.takes_tab = Some(true);
+    button
 }
 
 /// The box of a check box or the circle of a radio button, which 0.7.2's
@@ -5349,6 +5355,9 @@ fn slider(c: &SchemeColors, hc: &HighContrast, roles: &ColorRoles, motion: Motio
     );
     slider.thumb_dot = thumb_dot;
     slider.container = container;
+    // `slider.interaction`: windows.md E145 (WinUI's slider); windows-rows.md W-51, W-92 (measured:
+    // its ring by the keyboard alone)
+    slider.interaction = Some(SliderInteraction::WinUiSlider);
     slider
 }
 

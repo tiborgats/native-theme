@@ -297,6 +297,7 @@ use crate::widgets::{
     RichTextWidget, SidebarInteraction, SidebarWidth, SpinnerKind, SpinnerSpokes, TagWidget,
     ToolbarButtonFocus,
 };
+use crate::widgets::{ButtonInteraction, SliderInteraction};
 use crate::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
     InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuWidget, PopoverWidget,
@@ -4966,7 +4967,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         elevations: Arc::from([]),
         marks: marks(g),
         unstated,
-        button: button(c, g, &paints, &colors, &typography, &layout),
+        button: button(c, g, &paints, &colors, &typography, &layout, system),
         checkbox: checkbox(c, g, &paints, &colors, &typography, &layout, motion),
         radio: radio(c, g, &paints, &colors, &typography, &layout, motion),
         scrollbar: scrollbar(
@@ -6034,6 +6035,7 @@ fn button(
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
+    system: Option<&SystemOverrides>,
 ) -> ButtonWidget {
     let variant = |variant: ButtonVariant, state: WidgetState| {
         RuleSelector::on(state).matcher(ButtonMatcher {
@@ -6293,7 +6295,7 @@ fn button(
             c.button_checked_disabled_foreground.map(TextProp::Color),
         )
         .build();
-    ButtonWidget::new(
+    let mut button = ButtonWidget::new(
         WidgetOrigin::Native,
         body,
         label,
@@ -6301,7 +6303,19 @@ fn button(
         g.button_icon_text_gap,
         // `button.disabled_opacity`: platform-facts.md (§2.3, §2.1.6)
         Some(roles.disabled_opacity),
-    )
+    );
+    // `button.interaction`, `button.takes_tab`: no press gives the focus, and Tab gives it with Full
+    // Keyboard Access on alone (measured, measured/macos-rows.md F2F-1.1, F2F-1.2, F2F-2.1)
+    button.interaction = Some(ButtonInteraction::NsButton);
+    button.takes_tab = Some(full_keyboard_access(system));
+    button
+}
+
+/// Whether the system has Full Keyboard Access on: Tab then goes to every
+/// control, else to text fields and lists alone (measured,
+/// measured/macos-rows.md F2F-1.1, F2F-1.2). Not read, it counts as off.
+fn full_keyboard_access(system: Option<&SystemOverrides>) -> bool {
+    system.and_then(|s| s.full_keyboard_access) == Some(true)
 }
 
 /// The box of a check box or the circle of a radio button, which 0.7.2's
@@ -7495,7 +7509,7 @@ fn slider(
             [PartProp::MinSize([None, Some(SLIDER_TICK_WIDTH)])],
         )
         .build();
-    SliderWidget::new(
+    let mut slider = SliderWidget::new(
         WidgetOrigin::Native,
         track,
         active_track,
@@ -7504,7 +7518,11 @@ fn slider(
         g.slider_tick_length,
         // `slider.disabled_opacity`: platform-facts.md (§2.9, §2.1.6)
         Some(roles.disabled_opacity),
-    )
+    );
+    // `slider.interaction`: NSSlider's keys, and no focus by a press (measured,
+    // measured/macos-rows.md F2I-9.1, MAC-48.2, F2F-2.1)
+    slider.interaction = Some(SliderInteraction::NsSlider);
+    slider
 }
 
 /// The progress bar: a groove of an exact height in its measured fill, with
@@ -8241,8 +8259,7 @@ fn toolbar(
     toolbar.image_button_width = g.toolbar_image_button_width;
     // `toolbar.button_focus`: no Tab stop until Full Keyboard Access is on, and a click leaves the
     // focus where it is (measured, measured/macos-rows.md MAC-30.1, F2F-2.1)
-    let full_keyboard_access = system.and_then(|s| s.full_keyboard_access) == Some(true);
-    toolbar.button_focus = Some(if full_keyboard_access {
+    toolbar.button_focus = Some(if full_keyboard_access(system) {
         ToolbarButtonFocus::Tab
     } else {
         ToolbarButtonFocus::Never

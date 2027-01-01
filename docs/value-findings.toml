@@ -92487,3 +92487,273 @@ scheme = "dark"
 at = "toolbar.image_button_width"
 value = 36.0
 source = "measured/macos-rows.md MAC-57.16, MAC-60.59: with an image alone 36 x 36, a circle, whatever the image"
+
+[[entry]]
+row = "Windows E133"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "button.interaction"
+value = "win_ui_button"
+source = "windows.md E144 (WinUI's ButtonBase, CheckBox, RadioButton, ToggleSwitch and RadioButtons); windows-rows.md W-51: no ring after a press"
+
+[[entry]]
+row = "Windows E133"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "button.interaction"
+value = "win_ui_button"
+source = "windows.md E144 (WinUI's ButtonBase, CheckBox, RadioButton, ToggleSwitch and RadioButtons); windows-rows.md W-51: no ring after a press"
+
+[[entry]]
+row = "Windows E133"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "button.takes_tab"
+value = true
+source = "windows-rows.md W-51, W-92: a check box, a radio button and a slider take the focus by Tab; windows.md E144"
+
+[[entry]]
+row = "Windows E133"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "button.takes_tab"
+value = true
+source = "windows-rows.md W-51, W-92: a check box, a radio button and a slider take the focus by Tab; windows.md E144"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.interaction"
+value = "win_ui_slider"
+source = "windows.md E145 (WinUI's Slider); windows-rows.md W-51, W-92: its ring by the keyboard alone"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.interaction"
+value = "win_ui_slider"
+source = "windows.md E145 (WinUI's Slider); windows-rows.md W-51, W-92: its ring by the keyboard alone"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "button.interaction"
+value = "ns_button"
+source = "macos-rows.md F2F-2.1: a press gives no control the focus; F2F-1.1, F2F-1.2"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "button.interaction"
+value = "ns_button"
+source = "macos-rows.md F2F-2.1: a press gives no control the focus; F2F-1.1, F2F-1.2"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "button.interaction"
+value = "ns_button"
+source = "macos-rows.md F2F-2.1: a press gives no control the focus; F2F-1.1, F2F-1.2"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "button.interaction"
+value = "ns_button"
+source = "macos-rows.md F2F-2.1: a press gives no control the focus; F2F-1.1, F2F-1.2"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "button.interaction"
+value = "ns_button"
+source = "macos-rows.md F2F-2.1: a press gives no control the focus; F2F-1.1, F2F-1.2"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "button.interaction"
+value = "ns_button"
+source = "macos-rows.md F2F-2.1: a press gives no control the focus; F2F-1.1, F2F-1.2"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "button.takes_tab"
+value = false
+source = "macos-rows.md F2F-1.2: without Full Keyboard Access Tab reaches text fields and lists alone; F2F-1.1 with it every control"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "button.takes_tab"
+value = false
+source = "macos-rows.md F2F-1.2: without Full Keyboard Access Tab reaches text fields and lists alone; F2F-1.1 with it every control"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "button.takes_tab"
+value = false
+source = "macos-rows.md F2F-1.2: without Full Keyboard Access Tab reaches text fields and lists alone; F2F-1.1 with it every control"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "button.takes_tab"
+value = false
+source = "macos-rows.md F2F-1.2: without Full Keyboard Access Tab reaches text fields and lists alone; F2F-1.1 with it every control"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "button.takes_tab"
+value = false
+source = "macos-rows.md F2F-1.2: without Full Keyboard Access Tab reaches text fields and lists alone; F2F-1.1 with it every control"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "button.takes_tab"
+value = false
+source = "macos-rows.md F2F-1.2: without Full Keyboard Access Tab reaches text fields and lists alone; F2F-1.1 with it every control"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "slider.interaction"
+value = "ns_slider"
+source = "macos-rows.md F2I-9.1, MAC-48.2 (the keys), F2F-2.1 (a press gives no focus)"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "slider.interaction"
+value = "ns_slider"
+source = "macos-rows.md F2I-9.1, MAC-48.2 (the keys), F2F-2.1 (a press gives no focus)"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "slider.interaction"
+value = "ns_slider"
+source = "macos-rows.md F2I-9.1, MAC-48.2 (the keys), F2F-2.1 (a press gives no focus)"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "slider.interaction"
+value = "ns_slider"
+source = "macos-rows.md F2I-9.1, MAC-48.2 (the keys), F2F-2.1 (a press gives no focus)"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "slider.interaction"
+value = "ns_slider"
+source = "macos-rows.md F2I-9.1, MAC-48.2 (the keys), F2F-2.1 (a press gives no focus)"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "slider.interaction"
+value = "ns_slider"
+source = "macos-rows.md F2I-9.1, MAC-48.2 (the keys), F2F-2.1 (a press gives no focus)"
+
+[[entry]]
+row = "GNOME E129"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.takes_tab"
+value = true
+source = "gnome-rows.md GN-84.13: a button takes the focus by Tab"
+
+[[entry]]
+row = "GNOME E129"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.takes_tab"
+value = true
+source = "gnome-rows.md GN-84.13: a button takes the focus by Tab"
+
+[[entry]]
+row = "GNOME E128"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.interaction"
+value = "gtk_scale"
+source = "gnome-rows.md GN-92.6: Tab gives a GtkScale the focus, Right raises its value"
+
+[[entry]]
+row = "GNOME E128"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.interaction"
+value = "gtk_scale"
+source = "gnome-rows.md GN-92.6: Tab gives a GtkScale the focus, Right raises its value"
+
+[[entry]]
+row = "KDE K205"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "button.takes_tab"
+value = true
+source = "kde-more.md K205 (check box and radio button), K918 (the slider): Tab gives the focus"
+
+[[entry]]
+row = "KDE K205"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "button.takes_tab"
+value = true
+source = "kde-more.md K205 (check box and radio button), K918 (the slider): Tab gives the focus"

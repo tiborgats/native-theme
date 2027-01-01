@@ -1282,6 +1282,7 @@ widget_patch! {
             disabled_opacity: f32 => unit,
             even_label_box: bool => none,
             interaction: ButtonInteraction => none,
+            takes_tab: bool => none,
         }
     }
 }

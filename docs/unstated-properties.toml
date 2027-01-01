@@ -354,7 +354,7 @@ reason = "where a half pixel goes, decided not to be built: at most one device p
 
 [[reason]]
 presets = ["adwaita", "windows-11", "macos-*"]
-properties = ["{button,calendar,dialog,scrollbar,slider,tab}.interaction"]
+properties = ["{calendar,dialog,scrollbar,tab}.interaction"]
 row = 'todo_v0.8.4_desktops-spec.md "`interaction` variants beyond K7 and K8"'
 reason = "the keys and presses stay the toolkit's"
 
