@@ -20,12 +20,16 @@ use super::dim::Dim;
 use super::frame::{FramePointer, Place, Spot};
 use super::{
     FrameLook, FrameParts, OwnTrigger, Part, PartBounds, PartFrame, RingHomes, ThemeSource,
-    colour_at, focus_seen,
+    focus_seen,
 };
 use crate::{
     Mapped, SEGMENT_HEIGHT, SEGMENT_LABEL_SIZE, SEGMENT_PADDING, SegmentedLook,
     segment_position as position,
 };
+use separator::Separator;
+
+// The line between two segments.
+mod separator;
 
 /// One segment of a [`SegmentedControl`]: its label, and whether it can be
 /// chosen.
@@ -123,8 +127,12 @@ type OnChange = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 ///
 /// **Row.** Neighbours lie `segment_gap` apart, a negative gap their overlap
 /// (KDE: their lines share a column, kde-more.md K19); where it is unstated
-/// they adjoin, with the `separator_width` line in `separator(NONE).fill`
-/// between where the theme states one. A hovered, pressed, focused or
+/// they adjoin. Where the theme states `separator(NONE).fill`, a line
+/// `separator_width` wide parts them, in the middle of a stated gap: the
+/// `separator` asked with what both neighbours are together (`SELECTED`,
+/// `HOVER`, `PRESSED`, `DISABLED`), in its fill and as high as its
+/// `min_size[1]`, in the middle of the segments' height, else as high as
+/// they. A hovered, pressed, focused or
 /// selected segment is painted after the others, so its line lies on top
 /// (K25); in a shared column a click chooses the later segment only. Where
 /// the theme's direction is right to left the first segment stands
@@ -458,9 +466,30 @@ impl RenderOnce for SegmentedControl {
         if frames.iter().any(Result::is_err) || drawn.iter().any(|d| d.foot.is_err()) {
             return self.fallback();
         }
-        let separator = look
-            .separator_line()
-            .map(|(colour, width)| (colour_at(colour, dim.at(whole)), width));
+        let separator = look.separator_line().map(|(_, width)| width);
+        let pointers: Vec<FramePointer> = states.iter().map(|_| FramePointer::default()).collect();
+        // What the segment at an index brings to the lines beside it: its
+        // states, a held one pressed, and its pointer where it answers it.
+        let beside = |ix: usize| {
+            let state = states.get(ix).copied().unwrap_or(WidgetState::NONE);
+            let held = holds.get(ix).is_some_and(|(_, held)| *held);
+            let held = if held {
+                WidgetState::PRESSED
+            } else {
+                WidgetState::NONE
+            };
+            let disabled = state.contains(WidgetState::DISABLED);
+            let state = state & (WidgetState::SELECTED | WidgetState::DISABLED);
+            let pointer = pointers.get(ix).filter(|_| !disabled || qt).cloned();
+            (state | held, pointer)
+        };
+        let line_before = |ix: usize| -> Option<Separator> {
+            let width = separator.filter(|_| ix > 0)?;
+            let (one, other) = (beside(ix.saturating_sub(1)).0, beside(ix).0);
+            let off = self.disabled.then_some(dim);
+            Some(Separator::of(r, one | other, off, width, look.gap))
+        };
+        let lines: Vec<Option<Separator>> = (0..count).map(line_before).collect();
         let segment_height = look
             .segment_height
             .map_or(SEGMENT_HEIGHT.to_pixels(rem), px);
@@ -470,13 +499,14 @@ impl RenderOnce for SegmentedControl {
         let observer = self.observer.clone();
         let on_change = self.on_change.clone();
         let mut row = SegmentRow::new(rtl);
-        for (ix, ((((segment, frame), d), handle), ring)) in self
+        for (ix, (((((segment, frame), d), handle), ring), line)) in self
             .segments
             .into_iter()
             .zip(frames)
             .zip(drawn)
             .zip(handles)
             .zip(rings)
+            .zip(lines)
             .enumerate()
         {
             let Ok(frame) = frame else {
@@ -484,25 +514,16 @@ impl RenderOnce for SegmentedControl {
             };
             let state = states.get(ix).copied().unwrap_or(WidgetState::NONE);
             let disabled = state.contains(WidgetState::DISABLED);
-            let line = separator.filter(|_| ix > 0).map(|(colour, width)| {
-                div()
-                    .relative()
-                    .flex_none()
-                    .self_stretch()
-                    .w(px(width))
-                    .bg(colour)
-                    .when_some(
-                        observer.as_ref().filter(|_| look.gap.is_none()),
-                        |line, observer| {
-                            line.child(super::part_bounds(Part::SegmentLine(ix), observer, px(0.)))
-                        },
-                    )
-                    .into_any_element()
-            });
             if let Some(line) = line {
-                row.push(line, None, false);
+                let told = observer.clone().filter(|_| look.gap.is_none());
+                let told = told.map(|observer| (Part::SegmentLine(ix), observer));
+                let neighbours = [beside(ix.saturating_sub(1)).1, beside(ix).1];
+                // Over the neighbours that are in no highlight, where it has
+                // no room of its own between them.
+                let over = line.lies_over();
+                row.push(line.draw(neighbours, rtl, told), None, over);
             }
-            let pointer = FramePointer::default();
+            let pointer = pointers.get(ix).cloned().unwrap_or_default();
             let inset = |stated: Option<f32>, unstated: Pixels| {
                 px(stated.unwrap_or(f32::from(unstated)) + d.line)
             };

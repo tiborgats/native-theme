@@ -217,6 +217,123 @@ fn two_segments_are_parted_by_their_separator(cx: &mut TestAppContext) {
     );
 }
 
+/// Three segments, the one at `selected` chosen, drawn at `scale`.
+fn three_segments<'a>(
+    app: &'a mut TestAppContext,
+    r: &ResolvedTheme,
+    (selected, disabled): (usize, bool),
+    scale: f32,
+) -> &'a mut VisualTestContext {
+    let cx = shown(
+        app,
+        r,
+        Box::new(move |_, _| {
+            let segments = ["one", "two", "three"]
+                .map(|name| Segment::new(name).debug_selector(move || name.to_string()));
+            SegmentedControl::new("s")
+                .segments(segments)
+                .selected(selected)
+                .disabled(disabled)
+                .into_any_element()
+        }),
+    );
+    cx.simulate_scale_factor_change(scale);
+    repaint(cx);
+    cx
+}
+
+/// A separator as high as stated stands in the middle of the segments'
+/// height (macos.md 95: 12 rows on macOS 15), and is as wide at every scale
+/// and place; with no height stated it is as high as the segments. Without
+/// the height both would be.
+#[gpui::test]
+fn a_separator_is_as_high_as_stated(cx: &mut TestAppContext) {
+    let stated = |height| {
+        let rule = SegmentedControlRule::new().separator(inked(None, height));
+        let mut r = patched(windows(), [ThemePatch::new().segmented_control(rule)]);
+        r.segmented_control.separator_width = 1.0;
+        r
+    };
+    for scale in [1.0_f32, 1.25, 1.5, 2.0] {
+        for (height, r) in [(None, stated(None)), (Some(12.0), stated(Some(12.0)))] {
+            let mut app = cx.clone();
+            let cx = three_segments(&mut app, &r, (0, false), scale);
+            let segment = bounds(cx, "two");
+            let found = ink_boxes(cx);
+            assert_eq!(found.len(), 2, "{scale}, {height:?}: {found:?}");
+            let wanted = height.unwrap_or(f32::from(segment.size.height));
+            for [_, top, width, height] in found {
+                let (device, pixel) = (width * scale, 1.0 / scale);
+                let whole = (scale - 0.5).ceil().max(1.0);
+                assert!((device - whole).abs() < 0.01, "{scale}: {device} px wide");
+                assert!((height - wanted).abs() <= pixel, "{scale}: {height} high");
+                let middle = top + height / 2.0;
+                let off = middle - f32::from(segment.center().y);
+                assert!(off.abs() <= pixel, "{scale}: {off} from the middle");
+            }
+        }
+    }
+}
+
+/// A separator is asked with what its two neighbours are together: here it
+/// is hidden beside a chosen and beside a hovered segment (GN-83.7), and in
+/// a disabled control stated no colour there. Asked once for the whole
+/// control, both lines would always stand.
+#[gpui::test]
+fn a_separator_is_stated_by_its_neighbours(cx: &mut TestAppContext) {
+    let rule = |states, part| {
+        let rule = SegmentedControlRule::new().states(states).separator(part);
+        ThemePatch::new().segmented_control(rule)
+    };
+    let mut r = patched(
+        windows(),
+        [
+            rule(WidgetState::NONE, inked(None, None)),
+            rule(WidgetState::SELECTED, clear()),
+            rule(WidgetState::HOVER, clear()),
+        ],
+    );
+    r.segmented_control.separator_width = 1.0;
+    for (selected, lines) in [(0, 1), (1, 0), (2, 1)] {
+        let mut app = cx.clone();
+        let cx = three_segments(&mut app, &r, (selected, false), 1.0);
+        assert_eq!(ink_boxes(cx).len(), lines, "{selected} chosen");
+        cx.simulate_mouse_move(bounds(cx, "two").center(), None, Modifiers::default());
+        settle(cx);
+        repaint(cx);
+        assert!(ink_boxes(cx).is_empty(), "none beside a hovered segment");
+    }
+    let off = patched(r, [rule(WidgetState::DISABLED, clear())]);
+    let cx = three_segments(cx, &off, (0, true), 1.0);
+    assert!(ink_boxes(cx).is_empty(), "none in a disabled control");
+}
+
+/// In a stated gap the separator stands in the middle of it, the segments
+/// the gap apart and no more (GN-83.7: 1 px in 3).
+#[gpui::test]
+fn a_separator_stands_in_the_middle_of_the_gap(cx: &mut TestAppContext) {
+    use native_theme::Direction;
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let rule = SegmentedControlRule::new().separator(inked(None, Some(12.0)));
+        let mut r = patched(windows(), [ThemePatch::new().segmented_control(rule)]);
+        r.segmented_control.separator_width = 1.0;
+        r.segmented_control.segment_gap = Some(3.0);
+        r.context.direction = direction;
+        let mut app = cx.clone();
+        let cx = three_segments(&mut app, &r, (0, false), 1.0);
+        let (mut one, mut two) = (bounds(cx, "one"), bounds(cx, "two"));
+        if direction == Direction::Rtl {
+            std::mem::swap(&mut one, &mut two);
+        }
+        let apart = f32::from(two.left() - one.right());
+        assert!((apart - 3.0).abs() < 0.01, "{direction:?}: {apart} apart");
+        let between = ink_boxes(cx).into_iter().any(|[left, _, width, _]| {
+            (left - f32::from(one.right()) - 1.0).abs() < 0.01 && near(width, 1.0)
+        });
+        assert!(between, "{direction:?}: {:?}", ink_boxes(cx));
+    }
+}
+
 /// A bar of four tabs, the second one selected, whose separators are hidden
 /// beside a selected and beside a hovered tab: the one left at rest stands
 /// between the last two, and none while either is hovered. Without them
