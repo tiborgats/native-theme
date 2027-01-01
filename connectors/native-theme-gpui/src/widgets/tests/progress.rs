@@ -292,6 +292,42 @@ fn the_value_stands_beside_the_groove_in_room_for_100_percent(cx: &mut TestAppCo
     assert!(grooves.iter().all(|w| *w == grooves[0]), "{grooves:?}");
 }
 
+/// GN-44: under `GtkProgressBar` the value stands above the groove, the
+/// stated `label_gap` between the two, and the groove is as wide as the bar,
+/// `label_end_inset` unread, in both reading directions. Read as
+/// `QProgressBar`, the groove would end before the text.
+#[gpui::test]
+fn the_value_stands_above_the_groove_where_the_theme_says(cx: &mut TestAppContext) {
+    let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    r.progress_bar.label_layout = Some(native_theme::ProgressLabelLayout::GtkProgressBar);
+    r.progress_bar.label_gap = Some(7.);
+    r.progress_bar.label_end_inset = Some(30.);
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(|_, _| {
+            let bar = ProgressBar::new("p").value(40.).show_value(true);
+            div().w(px(240.)).child(bar).into_any_element()
+        }),
+    );
+    for rtl in [false, true] {
+        cx.update(|window, cx| {
+            if rtl {
+                gpui_base::LayoutDirection::Rtl.set_global(cx);
+            }
+            window.refresh();
+        });
+        redraw(cx);
+        let bar = bounds(cx, "native-progress");
+        let groove = bounds(cx, "native-progress-groove");
+        let text = bounds(cx, "native-progress-value-text");
+        assert_eq!((groove.left(), groove.size.width), (bar.left(), px(240.)));
+        assert_eq!(text.top(), bar.top(), "rtl {rtl}");
+        assert_eq!(groove.top() - text.bottom(), px(7.), "rtl {rtl}");
+        assert_eq!(groove.bottom(), bar.bottom(), "rtl {rtl}");
+    }
+}
+
 /// K924 (`progress_bar.short_fill` `BreezeCut`): in a bar 200 wide under
 /// kde-breeze, a fill of 4, shorter than the groove is thick, is the fill
 /// as long as the groove is thick from the bar's start, its corners the

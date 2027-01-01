@@ -9697,7 +9697,15 @@ pub(crate) fn progress_with_value(
             id,
             about.config(
                 "percent",
-                "progress_bar.label, progress_bar.label_gap after the groove and progress_bar.label_end_inset before the bar's end, in room for \"100%\"",
+                match r.progress_bar.label_layout {
+                    Some(native_theme::ProgressLabelLayout::GtkProgressBar) => {
+                        "progress_bar.label, progress_bar.label_gap above the groove, from the bar's start"
+                    }
+                    Some(native_theme::ProgressLabelLayout::QProgressBar) => {
+                        "progress_bar.label, progress_bar.label_gap after the groove and progress_bar.label_end_inset before the bar's end, in room for \"100%\""
+                    }
+                    _ => "none: the theme states no progress_bar.label_layout",
+                },
             ),
         )
         .debug_selector(move || id.into())

@@ -216,6 +216,21 @@ impl ValueText {
                     .child(text),
             )
     }
+
+    /// The text for `value` above the groove, `gap` between the two, from
+    /// the bar's start: the theme states no place along the bar.
+    fn above(self, value: f32, cx: &App) -> Div {
+        self.font
+            .text()
+            .flex_none()
+            .w_full()
+            .whitespace_nowrap()
+            .text_start(cx)
+            .debug_selector(|| "native-progress-value-text".into())
+            .when_some(self.colour, |label, colour| label.text_color(colour))
+            .when_some(self.gap, |label, gap| label.mb(gap))
+            .child(format!("{}%", value as u32))
+    }
 }
 
 /// The values [`ProgressBarLook::of`] builds the look from; a size `None`
@@ -251,7 +266,9 @@ struct ProgressBarReads {
 /// beside the groove, at the bar's end, as `QProgressBar` shows it
 /// (kde-more.md K237): the bar stays as wide, its groove shorter by the
 /// text, `progress_bar.label_gap` and `label_end_inset`, and is as high as
-/// the taller of the two. Where the theme leaves the layout unstated, the
+/// the taller of the two. Under `GtkProgressBar` it stands above the
+/// groove, from the bar's start, `label_gap` between the two, and the groove
+/// is as wide as the bar. Where the theme leaves the layout unstated, the
 /// bar shows no value, as gpui-component's `Progress`. A
 /// disabled bar ([`disabled`](Self::disabled)) asks every part with
 /// `DISABLED`, and `colors.disabled_opacity` dims a part the theme states
@@ -290,8 +307,8 @@ impl ProgressBar {
         }
     }
 
-    /// Whether the value is written beside the groove, "40%", where the
-    /// theme states `progress_bar.label_layout`; off by default. A
+    /// Whether the value is written beside or above the groove, "40%", where
+    /// the theme states `progress_bar.label_layout`; off by default. A
     /// [`loading`](Self::loading) bar has neither the text nor room for it.
     #[must_use]
     pub fn show_value(mut self, show: bool) -> Self {
@@ -393,13 +410,20 @@ impl RenderOnce for ProgressBar {
         let laid = ThemeSource::of(cx)
             .and_then(|t| t.look(|r| Ok(r.progress_bar.label_layout)))
             .flatten();
-        let text = if self.shows_value && !self.loading && laid.is_some() {
-            match ThemeSource::of(cx).and_then(|t| t.look(|r| ValueText::of(r, state))) {
-                Some(text) => Some(text),
-                None => return self.fallback(),
+        // Whether the text stands above the groove, else beside it.
+        let above = match laid {
+            Some(native_theme::ProgressLabelLayout::QProgressBar) => Some(false),
+            Some(native_theme::ProgressLabelLayout::GtkProgressBar) => Some(true),
+            _ => None,
+        };
+        let text = match above.filter(|_| self.shows_value && !self.loading) {
+            Some(above) => {
+                match ThemeSource::of(cx).and_then(|t| t.look(|r| ValueText::of(r, state))) {
+                    Some(text) => Some((text, above)),
+                    None => return self.fallback(),
+                }
             }
-        } else {
-            None
+            None => None,
         };
         let Some(ThemeSource::Next(r)) = ThemeSource::of(cx) else {
             return self.fallback();
@@ -570,22 +594,28 @@ impl RenderOnce for ProgressBar {
                 .child(groove)
                 .child(track)
                 .children(edge),
-            Some(text) => bar
-                .flex_row_dir(cx)
-                .items_center()
-                .refine_style(&self.style)
-                .child(
-                    div()
-                        .relative()
-                        .flex_1()
-                        .min_w_0()
-                        .h(look.height)
-                        .debug_selector(|| "native-progress-groove".into())
-                        .child(groove)
-                        .child(track)
-                        .children(edge),
-                )
-                .child(text.draw(self.value, rtl)),
+            Some((text, above)) => {
+                let groove = div()
+                    .relative()
+                    .h(look.height)
+                    .debug_selector(|| "native-progress-groove".into())
+                    .child(groove)
+                    .child(track)
+                    .children(edge);
+                if above {
+                    bar.flex()
+                        .flex_col()
+                        .refine_style(&self.style)
+                        .child(text.above(self.value, cx))
+                        .child(groove.flex_none().w_full())
+                } else {
+                    bar.flex_row_dir(cx)
+                        .items_center()
+                        .refine_style(&self.style)
+                        .child(groove.flex_1().min_w_0())
+                        .child(text.draw(self.value, rtl))
+                }
+            }
         };
         // gpui-base's bar sets its role and value on what it renders.
         let bar = RenderOnce::render(bar, window, cx).into_element();
