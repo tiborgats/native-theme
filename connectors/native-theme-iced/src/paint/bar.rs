@@ -1,6 +1,6 @@
 //! A small part laid in the box of another by its own size and margin: the
 //! bar at the start of a selected row, the line along a segment's bottom,
-//! the dot in a slider's handle.
+//! the dot in a slider's handle or in a radio button's circle.
 
 use iced_core::{Color, Rectangle};
 use native_theme::{Edges, Paint, PartStated, PartStyle, WidgetState};
@@ -45,9 +45,25 @@ impl Bar {
         }))
     }
 
+    /// A part painted in `look`, `side` wide and high, with no margin.
+    pub(crate) fn square(look: Look, side: f32) -> Self {
+        Self {
+            look,
+            size: [Some(side); 2],
+            margin: Edges::ZERO,
+            placed: [false; 2],
+        }
+    }
+
     /// What it is painted in.
     pub(crate) fn look(&self) -> &Look {
         &self.look
+    }
+
+    /// Its width, 0 where none is stated.
+    pub(crate) fn width(&self) -> f32 {
+        let [width, _] = self.size;
+        width.unwrap_or_default()
     }
 
     /// This bar painted in `look`.

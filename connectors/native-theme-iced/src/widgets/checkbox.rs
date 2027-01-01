@@ -25,11 +25,14 @@ use super::mark::{MarkPaint, Turn, Written};
 use super::mnemonic::{Disabled, MnemonicLine, Spot, owner, publishes};
 use super::row::PASSING;
 use super::text_field::{state_mut, state_of};
-use crate::fade::{Crossing, Fades, FlagRuns, MIXED, Motion, faded_focus, faded_look};
+use crate::fade::{
+    Crossing, Fades, FlagRuns, MIXED, Motion, PartFade, PartMoves, faded_focus, faded_look,
+};
 use crate::focus_ring::{
     Focus, RingLook, UnderlineLook, lines_stay, rings_stay, text_box, weighted,
 };
 use crate::opacity::ink;
+use crate::paint::bar::Bar;
 use crate::paint::{Look, paint_indicator, paint_part, paint_part_at, rounded_or};
 use crate::scale::on_pixels;
 use crate::toolkit::styles::{composite_over, faded_as_one};
@@ -107,7 +110,7 @@ pub(crate) struct StateLook {
     /// The check box's mark: its colour and opacity where stated.
     pub(crate) mark: MarkPaint,
     /// The radio button's dot, drawn while selected.
-    pub(crate) dot: Option<Look>,
+    pub(crate) dot: Option<Bar>,
     /// The label's colour, where stated.
     pub(crate) label: Option<Color>,
     /// The box of the whole control, `checkbox.container` or
@@ -164,7 +167,10 @@ impl StateLook {
                 self.mark
             },
             dot: match (&self.dot, &rest.dot) {
-                (Some(dot), Some(rest)) => Some(dot.clone().dimmed_over(rest, on_box, opacity)),
+                (Some(dot), Some(rest)) => {
+                    let look = dot.look().clone();
+                    Some(dot.in_look(look.dimmed_over(rest.look(), on_box, opacity)))
+                }
                 (dot, _) => dot.clone(),
             },
             label: if self.label == rest.label {
@@ -190,11 +196,14 @@ fn check_of(state: WidgetState) -> WidgetState {
 }
 
 /// What an indicator keeps of its motion in its widget's tree: its fades,
-/// and the change of its check.
+/// its way from state to state where it states none, the change of its check,
+/// and its dot's way.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct IndicatorFades {
     pub(crate) flags: Fades,
+    way: PartFade,
     check: Option<CheckFade>,
+    dot: PartFade,
 }
 
 /// The change of a check between off and on or partial, made at the first
@@ -210,16 +219,20 @@ struct CheckFade {
 
 impl IndicatorFades {
     /// The frame at `now` of `toggle`'s indicator showing `state`: its
-    /// fades' ([`Fades::frame`]) and its check's, which sets off from where
+    /// fades' ([`Fades::frame`]), or its way's to the state, its dot's, and
+    /// its check's, which sets off from where
     /// it stands towards off or on over the state's transition; between
     /// checked and partially checked the mark changes at once (K178), a
     /// change still running going on with the new one. Whether anything
-    /// still changes after it.
+    /// drawn still changes after it.
     pub(crate) fn frame(&mut self, toggle: &ToggleLook, state: WidgetState, now: Instant) -> bool {
-        let fading = match &toggle.fades {
+        let mut fading = match &toggle.fades {
             Some(runs) => self.flags.frame(runs, state, now).1,
             None => false,
         };
+        fading |= self.way.frame(toggle.moves.as_ref(), state, now);
+        fading |= self.dot.frame(toggle.dot_moves.as_ref(), state, now)
+            && state.contains(WidgetState::CHECKED);
         let to = check_of(state);
         let on = to != WidgetState::NONE;
         let check = self.check.get_or_insert_with(|| CheckFade {
@@ -261,6 +274,14 @@ pub(crate) struct ToggleLook {
     pub(crate) disabled: Vec<StateLook>,
     /// The indicator's fades, where the theme states them.
     fades: Option<FlagRuns>,
+    /// How the box or the circle goes from one state's look to the next's by
+    /// its transition, its check's change with it: where the theme states
+    /// neither its fades nor lines laid one over the other
+    /// ([`Self::lines`]), by which the check's change then goes alone.
+    moves: Option<PartMoves>,
+    /// How the radio button's dot goes from one state's look and size to the
+    /// next's while it is selected, but where it grows ([`Self::dot_grows`]).
+    dot_moves: Option<PartMoves>,
     /// How the platform lays the indicator's lines: `checked_fill_alpha`
     /// and `hover_line_over`, as stated
     /// ([`native_theme::indicator_passes`]).
@@ -271,8 +292,6 @@ pub(crate) struct ToggleLook {
     pub(crate) size: f32,
     /// The space between the indicator and the label.
     pub(crate) gap: f32,
-    /// The radio button's dot's side.
-    pub(crate) dot: f32,
     /// The check box's marks, on and mixed, where the theme states a shape
     /// [`super::mark()`] draws; else none on, where iced's own check stands
     /// ([`iced_check`]), and [`minus`] mixed.
@@ -362,7 +381,8 @@ impl ToggleLook {
     }
 
     /// The passes that paint the indicator's fill and line at `state`, its
-    /// fades and its check where `fades` left them.
+    /// fades and its check where `fades` left them; those of `state` alone
+    /// where the check goes with them ([`Self::moves`]).
     pub(crate) fn passes(&self, fades: &IndicatorFades, state: WidgetState) -> Vec<IndicatorPass> {
         let (runs, drawn) = match &self.fades {
             Some(runs) => (runs.fades(), fades.flags.drawn(runs, state)),
@@ -372,7 +392,7 @@ impl ToggleLook {
         indicator_passes(
             runs,
             state,
-            fades.check(state),
+            fades.check(state).filter(|_| self.moves.is_none()),
             &drawn,
             checked_fill_alpha,
             hover_line_over,
@@ -567,16 +587,16 @@ fn container_look(r: &ResolvedTheme, control: Control, q: WidgetState) -> Mapped
 /// own, a check box's iced's `checkbox::primary`'s, a radio button's
 /// round), the check box's mark colour and opacity (`checkbox.checkmark`),
 /// the radio button's dot (`radio.dot`, round where its corners are
-/// unstated) and the label's colour; the indicator's least size, iced's
-/// own where unstated, and the dot's, iced's half of the circle where
-/// unstated; the label gap; the marks `marks.check` and `marks.mixed` in
+/// unstated, the state's least size across, else the one at rest, else
+/// iced's half of the circle) and the label's colour; the indicator's least
+/// size, iced's own where unstated; the label gap; the marks `marks.check` and `marks.mixed` in
 /// `checkbox.checkmark(CHECKED)` and `(INDETERMINATE)`, the mixed one
 /// [`minus`] where the theme states none, all of a mixed box in `CHECKED`
 /// where the theme states no mixed box ([`drawn_at`]); the indicator's
 /// focus ring where its part states one, else the global ring round the
 /// whole control ([`part_ring_look`]) where the container states none of
-/// its own; the indicator's fades and how its
-/// lines are laid; the container ([`ContainerLook`]); and the disabled
+/// its own; the indicator's fades, how it and the dot go by their
+/// transitions, and how its lines are laid; the container ([`ContainerLook`]); and the disabled
 /// opacity.
 ///
 /// # Errors
@@ -645,7 +665,10 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
                         own.fill = Paint::solid(label.color);
                         own.stated |= PartStated::FILL;
                     }
-                    Some(Look::of(&rounded_or(own, dot / 2.0), "radio.dot", None)?)
+                    let [side, _] = own.min_size;
+                    let side = side.unwrap_or(dot);
+                    let look = Look::of(&rounded_or(own, side / 2.0), "radio.dot", None)?;
+                    Some(Bar::square(look, side))
                 }
             },
             label: text_color_of(&label),
@@ -718,9 +741,36 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
     let fade = opacity
         .filter(|opacity| opacity.is_finite() && *opacity < 1.0)
         .map(|opacity| (opacity, r.colors.window.background.map(to_color)));
+    let shown = || {
+        control.checks().iter().flat_map(|&check| {
+            let enabled = POINTER
+                .into_iter()
+                .flat_map(move |pointer| FOCUSED.map(|focus| check | pointer | focus));
+            enabled.chain([check | WidgetState::DISABLED])
+        })
+    };
+    let (_, lines_over) = lines;
+    let moves = if lines.0.is_some() || lines_over == Some(true) {
+        None
+    } else {
+        PartMoves::by_transition(r, check_home, shown(), |q| parts(r, control, asked(q)).0)
+    };
+    let dot_grows = control == Control::Radio
+        && matches!(
+            r.radio.dot_reveal,
+            Some(native_theme::DotReveal::BreezeGrow)
+        );
+    let dot_moves = if control == Control::Radio && !dot_grows {
+        let homes = ("radio.dot(NONE).transition", "radio.dot(NONE).fades");
+        PartMoves::of(r, homes, shown(), |q| r.radio.dot(q))
+    } else {
+        None
+    };
     Ok(ToggleLook {
         states,
         disabled,
+        moves,
+        dot_moves,
         fades: FlagRuns::of(
             r,
             rest.stated_fades(),
@@ -731,7 +781,6 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
         container,
         size,
         gap,
-        dot,
         marks,
         drawn_along: control == Control::Checkbox
             && matches!(
@@ -742,11 +791,7 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
         ring_on_indicator,
         fade,
         rtl: r.context.direction == Direction::Rtl,
-        dot_grows: control == Control::Radio
-            && matches!(
-                r.radio.dot_reveal,
-                Some(native_theme::DotReveal::BreezeGrow)
-            ),
+        dot_grows,
         qt: super::button::states_qt_buttons(r),
         gtk: super::button::states_gtk_buttons(r),
     })
@@ -833,7 +878,8 @@ pub(crate) fn fade_needs_window(look: &ToggleLook) -> Mapped<()> {
 /// Between off and on or mixed, the checked fill and line fade by
 /// `checkbox.indicator`'s `transition`, `marks.mixed` standing at its end
 /// alone; `marks.check` stands from the first frame and goes at once, and on
-/// and mixed change at once into each other.
+/// and mixed change at once into each other. Where the theme states no fades
+/// of the box, they go by it under the pointer, pressed and focused too.
 ///
 /// Requires the `widgets` feature (on by default) and a renderer that draws
 /// svgs (iced's `svg` feature).
@@ -948,8 +994,9 @@ impl<'a, Message, Renderer> Checkbox<'a, Message, Renderer> {
 
 /// A radio button of the theme's look, which takes the keyboard focus.
 ///
-/// Its circle (`radio.indicator`), its dot (`radio.dot`, while selected,
-/// as large as its least size, half the circle where unstated, centred)
+/// Its circle (`radio.indicator`), its dot (`radio.dot`, while selected, as
+/// large as its least size in the state, half the circle where unstated,
+/// centred)
 /// and its label are drawn as the theme states them for its state
 /// (`CHECKED` selected) at rest, hovered, pressed, focused and disabled;
 /// the circle is `radio.indicator`'s least size, `radio.label_gap` from the
@@ -969,7 +1016,10 @@ impl<'a, Message, Renderer> Checkbox<'a, Message, Renderer> {
 /// Tab stop, no focus.
 ///
 /// Selected or let go, its fill and line fade by `radio.indicator`'s
-/// `transition`, the dot growing from the centre and fading with them.
+/// `transition`, as they do from any state to the next where the theme
+/// states no fades of the circle; where the theme states `radio.dot_reveal`
+/// the dot grows from the centre and fades with them, else it goes from
+/// state to state by its own transition while the button is selected.
 ///
 /// Requires the `widgets` feature (on by default) and a renderer that draws
 /// svgs (iced's `svg` feature), as the check box it shares its widget with.
@@ -1674,7 +1724,8 @@ where
 /// either mark is whole at once (gnome-rows.md GN-92.9); towards off there
 /// is none; where the theme states `radio.dot_reveal` `BreezeGrow` the dot is
 /// `c` of its size at opacity `c` both ways (K179), else whole towards
-/// checked and gone towards off.
+/// checked and gone towards off, and of the size and look on its way from
+/// state to state by its own transition (WinUI's grows under the pointer).
 pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
@@ -1688,13 +1739,15 @@ pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
         return;
     };
     let bounds = on_pixels(bounds);
-    paint_indicator(
-        renderer,
-        bounds,
-        &look.indicator,
-        &toggle.passes(fades, state),
-        |state| look_at(state).map_or_else(|| look.indicator.clone(), |look| look.indicator),
-    );
+    let indicator =
+        |state| look_at(state).map_or_else(|| look.indicator.clone(), |look| look.indicator);
+    match fades.way.look(toggle.moves.as_ref(), state, indicator) {
+        Some(way) => paint_part(renderer, bounds, &way),
+        None => {
+            let passes = toggle.passes(fades, state);
+            paint_indicator(renderer, bounds, &look.indicator, &passes, indicator);
+        }
+    }
     let check = if state.contains(WidgetState::INDETERMINATE) {
         2
     } else {
@@ -1740,10 +1793,17 @@ pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
             }
         }
         (Control::Radio, _) => {
-            let selected = look_at(state | WidgetState::CHECKED).and_then(|look| look.dot);
+            let selected =
+                |at: WidgetState| look_at(at | WidgetState::CHECKED).and_then(|look| look.dot);
             let dot = match changing.filter(|_| toggle.dot_grows) {
-                Some(c) => selected.map(|dot| (dot.grown_to(c), toggle.dot * c)),
-                None => selected.filter(|_| check == 1).map(|dot| (dot, toggle.dot)),
+                Some(c) => {
+                    selected(state).map(|dot| (dot.look().clone().grown_to(c), dot.width() * c))
+                }
+                None => selected(state).filter(|_| check == 1).map(|dot| {
+                    let moves = toggle.dot_moves.as_ref();
+                    let dot = dot.on_its_way(&fades.dot, moves, state, selected);
+                    (dot.look().clone(), dot.width())
+                }),
             };
             if let Some((dot, side)) = dot.filter(|(_, side)| *side > 0.0) {
                 let centre = bounds.center();

@@ -250,10 +250,10 @@ impl Appear {
 /// menu's panel, a group box, with the `iced_aw` feature the date picker's
 /// panel, `calendar.popup`, …), and `menu.exit_transition`, as a menu comes and
 /// goes at once. Under less motion a connector animates nothing, so none
-/// of these is named. A radio button's dot is drawn without motion but
-/// where the theme states `radio.dot_reveal` `BreezeGrow` and the dot's
-/// transition is its indicator's in every state: the dot then grows and
-/// fades by the indicator's transition. A part with one changes at once
+/// of these is named. A radio button's dot goes by its transition, but
+/// where the theme states `radio.dot_reveal` `BreezeGrow`: it then grows and
+/// fades by the indicator's, and its own is named where it is another
+/// in any state. A part with one changes at once
 /// and keeps the rest of its look. Under `kde-breeze` at
 /// `MotionPreference::Full`: `menu.panel(NONE).transition`,
 /// `menu.exit_transition` and, with `iced_aw`, `calendar.popup.transition`
@@ -281,8 +281,8 @@ pub fn transitions_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
 /// `MotionPreference::Full` any fade of it that names a property is named:
 /// a drop-down's arrow and the box behind it, a menu's panel, separators
 /// and icons, a menu bar's bar, a segmented control's track, an
-/// expander's frame and arrow, a radio button's dot, a
-/// slider's tick marks, a scroll bar's groove, a tool bar, a status bar, a
+/// expander's frame and arrow, a radio button's dot that grows, a
+/// slider's tick marks, a progress bar's groove, a tool bar, a status bar, a
 /// dialog's panel, a link's box, the window's frame, with the `iced_aw`
 /// feature the date picker's panel and a badge, and every other part a
 /// widget draws whose look no fade or transition changes, each asked at
@@ -365,17 +365,18 @@ fn read_motions(r: &ResolvedTheme) {
         let track = |state| r.switch.track(state);
         crate::fade::drawn_at_once(r, track, &states, crate::switch_track::HOMES);
     }
-    let dot = |state: WidgetState| r.radio.dot(state);
-    let grows = matches!(r.radio.dot_reveal, Some(DotReveal::BreezeGrow));
-    let with_indicator =
-        |state: &WidgetState| dot(*state).transition == r.radio.indicator(*state).transition;
-    // A dot that grows by its indicator's transition has its own drawn.
-    let dot_states: &[WidgetState] = if grows && states.iter().all(with_indicator) {
-        &[]
-    } else {
-        &states
-    };
-    crate::fade::drawn_at_once(r, dot, dot_states, RADIO_DOT);
+    if matches!(r.radio.dot_reveal, Some(DotReveal::BreezeGrow)) {
+        let dot = |state: WidgetState| r.radio.dot(state);
+        let with_indicator =
+            |state: &WidgetState| dot(*state).transition == r.radio.indicator(*state).transition;
+        // A dot that grows by its indicator's transition has its own drawn.
+        let dot_states: &[WidgetState] = if states.iter().all(with_indicator) {
+            &[]
+        } else {
+            &states
+        };
+        crate::fade::drawn_at_once(r, dot, dot_states, RADIO_DOT);
+    }
     for (kind, homes) in MESSAGE_KINDS {
         let part = |state| r.message.container(StatusQuery::new(state).variant(kind));
         crate::fade::drawn_at_once(r, part, &states, homes);
@@ -396,8 +397,8 @@ fn read_motions(r: &ResolvedTheme) {
     crate::fade::transition_not_drawn(r, r.menu.exit_transition, "menu.exit_transition");
 }
 
-/// The homes of a radio button's dot's transition and fades, a part drawn
-/// without motion but where it grows by its indicator's transition.
+/// The homes of a radio button's dot's transition and fades, which where it
+/// grows (`BreezeGrow`) by its indicator's transition are not read.
 const RADIO_DOT: (&str, &str) = ("radio.dot(NONE).transition", "radio.dot(NONE).fades");
 
 /// The kinds `crate::styles::container_status` draws `message.container`
@@ -484,10 +485,10 @@ const POINTERS: [WidgetState; 3] = [WidgetState::NONE, WidgetState::HOVER, Widge
 /// The parts the widgets draw without motion, each by the homes of its
 /// transition and its fades ([`crate::fade::drawn_at_once`]): every part a
 /// widget draws whose look does not change by a fade or a transition, but
-/// a radio button's dot ([`RADIO_DOT`]), a message's box
+/// a radio button's dot that grows ([`RADIO_DOT`]), a message's box
 /// ([`MESSAGE_KINDS`]) and the parts only `iced_aw`'s widgets draw, read
 /// beside them.
-const STILL_PARTS: [((&str, &str), Part); 26] = [
+const STILL_PARTS: [((&str, &str), Part); 25] = [
     (
         (
             "card.container(NONE).transition",
@@ -598,13 +599,6 @@ const STILL_PARTS: [((&str, &str), Part); 26] = [
             "progress_bar.track(NONE).fades",
         ),
         |r, s| r.progress_bar.track(s),
-    ),
-    (
-        (
-            "scrollbar.track(NONE).transition",
-            "scrollbar.track(NONE).fades",
-        ),
-        |r, s| r.scrollbar.track(s),
     ),
     (
         (
@@ -1058,13 +1052,13 @@ mod tests {
     /// its fill: a segment of a segmented control, a drop-down's field and
     /// its rows, the box of its own behind an editable one's arrow, a list's, a table's and a side bar's rows, a number field's
     /// step buttons, an expander's header, a tab bar's indicator and scroll
-    /// buttons, a splitter's line, a slider's groove, a menu's rows and a
-    /// menu bar's titles. Without the code each is named.
+    /// buttons, a splitter's line, a slider's and a scroll bar's groove, a
+    /// menu's rows and a menu bar's titles. Without the code each is named.
     #[test]
     fn a_part_that_moves_names_neither() {
         use native_theme::{
-            ExpanderRule, InputRule, ListRule, MenuBarRule, SegmentedControlRule, SidebarRule,
-            SliderRule, SplitterRule, TabRule,
+            ExpanderRule, InputRule, ListRule, MenuBarRule, ScrollbarRule, SegmentedControlRule,
+            SidebarRule, SliderRule, SplitterRule, TabRule,
         };
         let moving = |p: &dyn Fn() -> PartPatch| {
             let rows = ListRule::new().row(p()).highlight(p()).item_focus(p());
@@ -1082,6 +1076,7 @@ mod tests {
                     .expander(ExpanderRule::new().header(p()).arrow_button(p()))
                     .tab(TabRule::new().indicator(p()).scroll_button(p()))
                     .splitter(SplitterRule::new().handle(p()).grip(p()))
+                    .scrollbar(ScrollbarRule::new().track(p()))
                     .slider(
                         SliderRule::new()
                             .track(p())
@@ -1195,8 +1190,8 @@ mod tests {
 
     /// A radio button's dot that grows by its indicator's transition
     /// (kde-breeze's `BreezeGrow`, the two transitions the same, K53) is
-    /// drawn as stated; one whose transition is not the indicator's, or
-    /// that is whole from the change's first frame, is named.
+    /// drawn as stated, and so is one that goes by its own; one that grows
+    /// and whose transition is not the indicator's is named.
     #[test]
     fn a_dot_names_its_transition_only_where_it_does_not_grow_by_the_indicators() {
         let dot = Unmapped("radio.dot(NONE).transition");
@@ -1207,7 +1202,7 @@ mod tests {
         assert!(!transitions_unmapped(&r).contains(&dot));
         let mut whole = r;
         whole.radio.dot_reveal = None;
-        assert!(transitions_unmapped(&whole).contains(&dot));
+        assert!(!transitions_unmapped(&whole).contains(&dot));
         let other = Transition {
             duration_ms: 200,
             ..hundred_ms(Timing::Linear)

@@ -801,10 +801,17 @@ fn an_unstated_disabled_mark_takes_the_labels_colour() -> TestResult {
     own.fill = Paint::solid(dark.radio.label(off).color);
     own.stated |= PartStated::FILL;
     let radio = toggle_look(&dark, Control::Radio)?;
-    let want = Look::of(&rounded_or(own, radio.dot / 2.0), "radio.dot", None)?;
     let drawn = radio.disabled.get(1).and_then(|look| look.dot.clone());
-    assert!(drawn == Some(want), "the disabled dot's look");
+    let drawn = drawn.ok_or("no disabled dot")?;
+    let want = Look::of(&rounded_or(own, drawn.width() / 2.0), "radio.dot", None)?;
+    assert!(*drawn.look() == want, "the disabled dot's look");
     Ok(())
+}
+
+/// The side of `look`'s dot selected and with the flags `state`.
+fn dot_side(look: &ToggleLook, state: WidgetState) -> Option<f32> {
+    let look = look.at(state | WidgetState::CHECKED)?;
+    look.dot.as_ref().map(Bar::width)
 }
 
 /// The radio button's dot is `radio.dot`'s least size across, centred:
@@ -813,7 +820,7 @@ fn an_unstated_disabled_mark_takes_the_labels_colour() -> TestResult {
 fn radio_dot_at_its_size() -> TestResult {
     let r = kde();
     let look = toggle_look(&r, Control::Radio)?;
-    assert_eq!(look.dot, 6.0);
+    assert_eq!(dot_side(&look, WidgetState::NONE), Some(6.0));
     let radio: El<'static> = framed(Radio::new(&r, "Label", true)?.on_press_maybe(Some(())));
     let mut window = Window::new(radio, SIZE)?;
     Shown::Rest.bring(&mut window).ok_or("no control")?;
@@ -845,7 +852,7 @@ fn a_radio_dot_under_no_rule_is_snapped_as_iceds_own() -> TestResult {
         "iced's `crisp` is on in the tests"
     );
     let toggle = toggle_look(&r, Control::Radio)?;
-    let side = toggle.dot;
+    let side = dot_side(&toggle, WidgetState::NONE).ok_or("no dot")?;
     assert!(side > 0.0, "adwaita's radio states a dot");
     let bounds = Rectangle::new(Point::new(10.3, 10.3), Size::new(16.0, 16.0));
     let mut pens = Pens::default();
@@ -1891,7 +1898,8 @@ fn the_dot_grows_and_fades_together() -> TestResult {
     let none = mouse::Cursor::Unavailable;
     let mut t = Timed::new(control(&r, Control::Radio, true, 1.0)?, SIZE)?;
     let (_, b, _) = placed(&t.window).ok_or("no control")?;
-    assert_eq!((b.width, toggle_look(&r, Control::Radio)?.dot), (16.0, 6.0));
+    let side = dot_side(&toggle_look(&r, Control::Radio)?, WidgetState::NONE);
+    assert_eq!((b.width, side), (16.0, Some(6.0)));
     let at = |x: u32, y: u32| (b.x as u32 + x, b.y as u32 + y);
     // The dot's centre, its rim (inside it at 6 wide, outside at 3), and
     // the fill alone.
@@ -1943,6 +1951,77 @@ fn the_dot_grows_only_where_its_reveal_is_stated() -> TestResult {
             }
         }
     }
+    Ok(())
+}
+
+/// A box and a circle that state no fades go from white to the red they have
+/// under the pointer, and to the red they have on, evenly over their 100 ms,
+/// asking for frames until they are there. Without the code the one under the
+/// pointer is red at the first frame.
+#[test]
+fn an_indicator_goes_along_its_transition() -> TestResult {
+    use crate::widgets::text_field::tests::reddened;
+    use native_theme::{CheckboxRule, RadioRule};
+
+    let away = mouse::Cursor::Unavailable;
+    for state in [WidgetState::HOVER, WidgetState::CHECKED] {
+        let r = reddened(Preset::Adwaita, state, |patch, states, part| {
+            patch
+                .checkbox(CheckboxRule::new().states(states).indicator(part.clone()))
+                .radio(RadioRule::new().states(states).indicator(part))
+        });
+        for which in [Control::Checkbox, Control::Radio] {
+            let mut t = Timed::new(control(&r, which, false, 1.0)?, SIZE)?;
+            let (_, b, _) = placed(&t.window).ok_or("no control")?;
+            // Inside the line, beside the mark and the dot.
+            let inside = (b.x as u32 + 7, b.y as u32 + 4);
+            let _ = t.at(0, away);
+            let cursor = if state == WidgetState::HOVER {
+                mouse::Cursor::Available(b.center())
+            } else {
+                t.window.rebuild(control(&r, which, true, 1.0)?);
+                away
+            };
+            for (ms, share, runs) in [(1000, 0.0, true), (1050, 0.5, true), (1200, 1.0, false)] {
+                let frame = t.at(ms, cursor);
+                let what = format!("{which:?}, {state:?}, {ms}");
+                assert_between(frame.px(inside), [255; 3], [255, 0, 0], share, &what);
+                assert_eq!(frame.redraw, runs, "{what}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Windows 11's dot, 12 wide at rest and 14 under the pointer, grows there
+/// over its 250 ms and is small again at once, as the theme states 0 ms at
+/// rest; the circle of a button that is not selected, which draws none, asks
+/// for no frame. Without the code the dot is 12 wide under the pointer too.
+#[test]
+fn a_dot_goes_along_its_own_transition() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Windows11).resolve(&ThemeContext::light());
+    let look = toggle_look(&r, Control::Radio)?;
+    let sides = [WidgetState::NONE, WidgetState::HOVER].map(|state| dot_side(&look, state));
+    assert_eq!(sides, [Some(12.0), Some(14.0)]);
+    let away = mouse::Cursor::Unavailable;
+    let mut t = Timed::new(control(&r, Control::Radio, true, 1.0)?, SIZE)?;
+    let (_, b, _) = placed(&t.window).ok_or("no control")?;
+    let over = mouse::Cursor::Available(b.center());
+    let _ = t.at(0, away);
+    for (ms, cursor, large, runs) in [
+        (1000, over, false, true),
+        (1300, over, true, false),
+        (2000, away, false, false),
+    ] {
+        let frame = t.at(ms, cursor);
+        // The pixel the larger dot alone covers, and the one beside it.
+        let [rim, beside] = [3, 2].map(|x| frame.px((b.x as u32 + x, b.y as u32 + 10)));
+        assert_eq!(rim != beside, large, "{ms}: {rim:?}, {beside:?}");
+        assert_eq!(frame.redraw, runs, "{ms}");
+    }
+    let mut t = Timed::new(control(&r, Control::Radio, false, 1.0)?, SIZE)?;
+    let _ = t.at(0, away);
+    assert!(!t.at(1000, over).redraw, "not selected");
     Ok(())
 }
 

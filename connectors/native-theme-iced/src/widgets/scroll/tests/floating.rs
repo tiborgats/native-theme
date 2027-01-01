@@ -106,10 +106,11 @@ fn a_press_at_the_very_edge_holds_a_floating_handle() -> TestResult {
 }
 
 /// adwaita's trough, red off the bar here and green under the pointer, goes
-/// from one to the other by the groove's transition. Without the code it is
-/// green in the first frame.
+/// from one to the other by the groove's transition, in a bar that floats
+/// and in one beside the content. Without the code it is green in the first
+/// frame.
 #[test]
-fn a_floating_groove_goes_to_its_look_by_its_transition() -> TestResult {
+fn a_groove_goes_to_its_look_by_its_transition() -> TestResult {
     const RED: [u8; 3] = [255, 0, 0];
     const GREEN: [u8; 3] = [0, 255, 0];
     let track = |red, green| {
@@ -134,18 +135,56 @@ fn a_floating_groove_goes_to_its_look_by_its_transition() -> TestResult {
     assert!(r.scrollbar.overlay_mode);
     r.scrollbar.reveal = None;
     let content = Size::new(100.0, 1000.0);
-    let area = area(&r, WidgetState::NONE, Scroll::Vertical, content)?;
-    let mut s = Timed::new(area, WINDOW)?;
-    // In the trough, 8 wide in the middle of 11 and of 24, below the handle.
-    let trough = (191, 150);
-    let (off, on) = (at(50.0, 50.0), at(195.0, 150.0));
-    assert_eq!(s.at(0, off).px(trough), RED);
-    assert_eq!(s.at(100, on).px(trough), RED, "its start");
-    assert!(s.redraw, "the next frame");
-    assert_between(s.at(200, on).px(trough), RED, GREEN, 0.5, "half-way");
-    assert_eq!(s.at(300, on).px(trough), GREEN, "its end");
-    let _ = s.at(400, off);
-    assert_between(s.at(500, off).px(trough), GREEN, RED, 0.5, "half-way back");
-    assert_eq!(s.at(600, off).px(trough), RED, "off the bar");
+    for floats in [true, false] {
+        r.scrollbar.overlay_mode = floats;
+        let area = area(&r, WidgetState::NONE, Scroll::Vertical, content)?;
+        let mut s = Timed::new(area, WINDOW)?;
+        // In the trough, 8 wide in the middle of 11 and of 24, below the
+        // handle.
+        let trough = (191, 150);
+        let (off, on) = (at(50.0, 50.0), at(195.0, 150.0));
+        assert_eq!(s.at(0, off).px(trough), RED, "{floats}");
+        assert_eq!(s.at(100, on).px(trough), RED, "{floats}: its start");
+        assert!(s.redraw, "{floats}: the next frame");
+        assert_between(s.at(200, on).px(trough), RED, GREEN, 0.5, "half-way");
+        assert_eq!(s.at(300, on).px(trough), GREEN, "{floats}: its end");
+        let _ = s.at(400, off);
+        assert_between(s.at(500, off).px(trough), GREEN, RED, 0.5, "half-way back");
+        assert_eq!(s.at(600, off).px(trough), RED, "{floats}: off the bar");
+    }
+    Ok(())
+}
+
+/// A handle that states no fades, as adwaita's, goes from its look at rest
+/// to the one under the pointer by its transition, here from white to red
+/// over 100 ms. Without the code it is red in the first frame, as it widens.
+#[test]
+fn a_handle_without_fades_goes_along_its_transition() -> TestResult {
+    use crate::widgets::text_field::tests::reddened;
+    let r = reddened(
+        Preset::Adwaita,
+        WidgetState::HOVER,
+        |patch, states, part| patch.scrollbar(ScrollbarRule::new().states(states).thumb(part)),
+    );
+    let look = scroll_look(&r, WidgetState::NONE)?;
+    let [bar, _] = &*look.bars;
+    let fades = Fades::default();
+    let mut ways = <[PartFade; 2]>::default();
+    let start = Instant::now();
+    for (ms, pointer, share, runs) in [
+        (0, 0, 0.0, false),
+        (1000, 2, 0.0, true),
+        (1050, 2, 0.5, true),
+        (1100, 2, 1.0, false),
+    ] {
+        let now = start + std::time::Duration::from_millis(ms);
+        let running = bar.frame(&mut ways, pointer, look.thumb_state(pointer), now);
+        assert_eq!(running, runs, "{ms}");
+        let [_, way] = &ways;
+        let handle = look.thumb(bar, pointer, (&fades, way));
+        let fill = handle.and_then(|look| look.fill()).ok_or("no fill")?;
+        let green = 1.0 - share;
+        assert!((fill.g - green).abs() < 1e-3, "{ms}: {fill:?}");
+    }
     Ok(())
 }

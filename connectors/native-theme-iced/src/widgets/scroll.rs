@@ -26,7 +26,7 @@ use super::row::{
     at_a_frames_corner, fill_inside, over_the_parts, paint_inside, part_opacity, pointed,
 };
 use super::text_field::{state_mut, state_of};
-use crate::fade::{Fade, FadedPart, Fades, MIXED, Motion, looks};
+use crate::fade::{Fade, FadedPart, Fades, MIXED, Motion, PartFade, PartMoves, looks};
 use crate::mapping::{ICED_SCROLLBAR_WIDTH, ICED_SCROLLER_WIDTH};
 use crate::paint::{Look, paint_part, rounded_or};
 use crate::scale::with_scrolled;
@@ -75,6 +75,19 @@ const ON_GROOVE: [WidgetState; 4] = {
     let [off, _, on, held] = POINTER;
     [off, on, on, held]
 };
+
+/// The groove's state with the pointer's index into [`POINTER`].
+fn groove_state(pointer: usize) -> WidgetState {
+    ON_GROOVE.get(pointer).copied().unwrap_or_default()
+}
+
+/// The index into [`POINTER`] of a groove's or a handle's `state`.
+fn place(state: WidgetState) -> usize {
+    POINTER
+        .iter()
+        .rposition(|flags| state.contains(*flags))
+        .unwrap_or_default()
+}
 
 /// The homes of the groove's looks, by [`POINTER`]'s index.
 const TRACK_HOMES: [&str; 4] = [
@@ -253,6 +266,9 @@ pub(crate) struct BarLook {
     pub(crate) thumbs: [Look; 4],
     /// The handle's fades, where the theme states them.
     fades: Option<FadedPart>,
+    /// How the groove goes from one state's look to the next's, and how the
+    /// handle does where it states no fades.
+    moves: [Option<PartMoves>; 2],
     /// The groove's thickness by [`POINTER`]'s index.
     pub(crate) grooves: [Width; 4],
     /// The thickness the groove's fill and line are painted in, in the
@@ -300,6 +316,33 @@ impl BarLook {
             motion: None,
         });
         Some([groove, handle, margin])
+    }
+
+    /// The frame at `now` of the groove and of the handle with the pointer's
+    /// index into [`POINTER`], the handle's state `thumb`, on their `ways`:
+    /// whether either still changes after it.
+    fn frame(
+        &self,
+        ways: &mut [PartFade; 2],
+        pointer: usize,
+        thumb: WidgetState,
+        now: Instant,
+    ) -> bool {
+        let [track_way, thumb_way] = ways;
+        let [track_moves, thumb_moves] = &self.moves;
+        let groove = track_way.frame(track_moves.as_ref(), groove_state(pointer), now);
+        thumb_way.frame(thumb_moves.as_ref(), thumb, now) || groove
+    }
+
+    /// The groove with the pointer's index into [`POINTER`], on its `way`
+    /// there.
+    fn track(&self, pointer: usize, way: &PartFade) -> Option<Look> {
+        let own = self.tracks.get(pointer)?;
+        let [moves, _] = &self.moves;
+        let way = way.look(moves.as_ref(), groove_state(pointer), |state| {
+            self.tracks.get(place(state)).unwrap_or(own).clone()
+        });
+        Some(way.unwrap_or_else(|| own.clone()))
     }
 
     /// How far from the area's edge a handle `handle` thick stands in the
@@ -399,12 +442,22 @@ impl ScrollLook {
 
     /// The handle of `bar` with the pointer's index into [`POINTER`], drawn
     /// by `fades`: its fill as [`crate::fade::faded_look`] says, its line
-    /// from [`native_theme::scrollbar_thumb_line_states`].
-    fn thumb(&self, bar: &BarLook, pointer: usize, fades: &Fades) -> Option<Look> {
+    /// from [`native_theme::scrollbar_thumb_line_states`]; where it states no
+    /// fades, on its `way` there.
+    fn thumb(
+        &self,
+        bar: &BarLook,
+        pointer: usize,
+        (fades, way): (&Fades, &PartFade),
+    ) -> Option<Look> {
         let now = bar.thumbs.get(pointer)?;
         let state = self.thumb_state(pointer);
         let Some(part) = &bar.fades else {
-            return Some(now.clone());
+            let [_, moves] = &bar.moves;
+            let way = way.look(moves.as_ref(), state, |state| {
+                bar.thumbs.get(place(state)).unwrap_or(now).clone()
+            });
+            return Some(way.unwrap_or_else(|| now.clone()));
         };
         let drawn = fades.drawn(&part.runs, state);
         if drawn.iter().all(Option::is_none) {
@@ -700,7 +753,21 @@ fn scroll_look_with(
                 |flags| rail_look(s.thumb(q(flags)), thumb_radius, "scrollbar.thumb"),
             )?,
         };
+        let motion_homes = (
+            "scrollbar.track(NONE).transition",
+            "scrollbar.track(NONE).fades",
+        );
+        let moves = [
+            PartMoves::of(r, motion_homes, ON_GROOVE, |flags| s.track(q(flags))),
+            PartMoves::by_transition(
+                r,
+                "scrollbar.thumb(NONE).transition",
+                POINTER.map(|flags| view | flags),
+                |flags| s.thumb(q(flags)),
+            ),
+        ];
         Ok(BarLook {
+            moves,
             tracks: [
                 track_at_rest,
                 track(beside, beside_home)?,
@@ -774,8 +841,9 @@ fn scroll_look_with(
 /// inside them, and the handle runs within it, `scrollbar.track`'s padding
 /// there from its ends; `scrollbar.thumb`'s margins there are the handle's
 /// own room, which counts in its length and takes the pointer but is not
-/// drawn; the pointer finds the bar to its very ends. A
-/// floating bar's groove goes to its state's look by its transition. A press
+/// drawn; the pointer finds the bar to its very ends. The groove, and the
+/// handle where it states no fades, go to their state's look by their
+/// transition. A press
 /// on the handle holds it where it was pressed, in a floating bar one beside
 /// it too, at any place across the bar; a press on the groove moves
 /// the handle's middle there and holds it; a handle as long as its run has
@@ -1055,9 +1123,9 @@ struct State {
     /// What the glides go between, of the look at the last frame, and the
     /// view that look is for ([`ScrollLook::glided`]).
     glided: Option<(WidgetState, bool, [Thicknesses; 2])>,
-    /// Each floating bar's groove's look on its way to the pointer's, and
-    /// that look at the last frame, the vertical bar's first.
-    tracks: [Option<(Fade<Look>, Look)>; 2],
+    /// Each bar's groove's and handle's ways to the looks of the pointer's
+    /// state ([`BarLook::moves`]), the vertical bar's first.
+    ways: [[PartFade; 2]; 2],
     /// Whether Shift is held, which turns the wheel's axes.
     shift: bool,
     /// Whether an operation moved the content since [`take_operated`] last
@@ -1810,18 +1878,10 @@ where
                 }
             }
             state.widths = Some(widths);
-            for ((bar, track), at) in look.bars.iter().zip(&mut state.tracks).zip(pointer.0) {
-                let (Some(asked), Some([groove, ..]), true) =
-                    (bar.tracks.get(at), bar.widths(at), look.overlay)
-                else {
-                    *track = None;
-                    continue;
-                };
-                let (fade, drawn) =
-                    track.get_or_insert_with(|| (Fade::new(asked.clone(), *now), asked.clone()));
-                fade.go(asked.clone(), groove.motion, *now);
-                fade.request_frames(*now, shell);
-                *drawn = fade.look(*now);
+            for ((bar, ways), at) in look.bars.iter().zip(&mut state.ways).zip(pointer.0) {
+                if bar.frame(ways, at, look.thumb_state(at), *now) {
+                    shell.request_redraw();
+                }
             }
             // A part that grew or shrank may lie under the pointer now, or
             // no more.
@@ -1888,24 +1948,24 @@ where
             None => paint_part(renderer, bounds, look),
         };
         let paint = |renderer: &mut Renderer| {
-            for ((((bar, bar_look), at), fades), on_its_way) in [bars.vertical, bars.horizontal]
-                .into_iter()
-                .zip(look.bars.iter())
-                .zip(pointer)
-                .zip(&state.fades)
-                .zip(&state.tracks)
+            for ((((bar, bar_look), at), fades), [track_way, thumb_way]) in
+                [bars.vertical, bars.horizontal]
+                    .into_iter()
+                    .zip(look.bars.iter())
+                    .zip(pointer)
+                    .zip(&state.fades)
+                    .zip(&state.ways)
             {
-                let on_its_way = on_its_way.as_ref().map(|(_, drawn)| drawn);
-                let (Some(bar), Some(track)) = (bar, on_its_way.or(bar_look.tracks.get(at))) else {
+                let (Some(bar), Some(track)) = (bar, bar_look.track(at, track_way)) else {
                     continue;
                 };
                 // The scroll bar is a widget of its own, which KDE clips
                 // its painting to.
                 crate::scale::with_widget(bar.groove, || {
                     let strip = bar_look.strip(bar.painted, bar.vertical);
-                    part(renderer, strip, track);
+                    part(renderer, strip, &track);
                     let (Some(thumb), Some(shown), Some(undrawn)) = (
-                        look.thumb(bar_look, at, fades),
+                        look.thumb(bar_look, at, (fades, thumb_way)),
                         bar.groove.intersection(&view),
                         bar_look.undrawn.get(at),
                     ) else {

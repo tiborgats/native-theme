@@ -298,11 +298,13 @@ let controls: Column<'_, Message> = column![
   indicator's lines are laid one over the other where the theme says so
   (`checked_fill_alpha`, `hover_line_over`), the hover line and the
   label's line fading as the theme's fades state. Toggled, the checked fill
-  and line fade by the indicator's transition, a radio button's dot growing
-  and fading with them where the theme states `radio.dot_reveal`
-  `BreezeGrow` (K179), else whole or gone from the first frame, and the
-  mixed mark standing at their end; on and mixed change at once into each
-  other.
+  and line fade by the indicator's transition, as they do under the pointer,
+  pressed and focused where the theme states no fades of it, the mixed mark
+  standing at their end; on and mixed change at once into each other. A radio
+  button's dot grows and fades with them where the theme states
+  `radio.dot_reveal` `BreezeGrow` (K179); else it is whole or gone from the
+  first frame, and goes from one state's size and look to the next's by its
+  own transition (Windows 11's grows under the pointer).
 - `widgets::radio_group` — radio buttons in any layout as one group for the
   arrows, where the theme states `button.interaction` `GtkButton`: Down and
   Right go from the focused button to the next one and choose it, Up and Left
@@ -746,8 +748,8 @@ let controls: Column<'_, Message> = column![
   and rows, a menu's rows and its bar's titles, a segment, an expander's header
   and the box round its arrow, the rows and the frame of a list, a table and a
   side bar, a table's headers, a tab, its indicator and the scroll buttons, a
-  slider's groove, filled part, handle and dot, a number field's step buttons
-  and a splitter's line under `widgets::pane_grid_splits`. A part at rest asks
+  slider's groove, filled part, handle and dot, a radio button's dot, a scroll
+  bar's groove and handle, a number field's step buttons and a splitter's line under `widgets::pane_grid_splits`. A part at rest asks
   for no frame.
 - `widgets::transitions_unmapped` — the theme's transitions the widgets do
   not draw, by their names, for an application that reports what it can't
@@ -1497,9 +1499,9 @@ let controls: Column<'_, Message> = column![
   `transition`, and moves no content), the handle as far from the area's edge
   as `scrollbar.thumb`'s margin on that side says in each of them (the right
   one, the left one from right to left, the bottom one of a flat bar), in the
-  middle of the groove where the theme states none, a floating
-  groove going to its state's look by its `transition`, beside the
-  content or, under
+  middle of the groove where the theme states none, the groove and the
+  handle going to their state's look by their `fades`, else their
+  `transition`, beside the content or, under
   `scrollbar.overlay_mode`, over it while the pointer is there, or, where
   the theme states both `scrollbar.reveal` and
   `timings.scrollbar_auto_hide_ms`, that long after the content last moved
@@ -2498,32 +2500,19 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
 - **The theme's motion tokens:** `motion_tokens` reach nothing: iced 0.14's
   theme carries colours alone, and iced's own widgets change their looks at
   once. This crate's widgets take each part's own transition.
-- **Parts drawn without motion:** a widget or a style here changes these
-  parts' looks at once, and draws none of their `transition` and `fades`:
-  a drop-down's arrow and the box behind it (`combo_box.arrow_button`), a
-  menu's panel, separators, scrollers, icons, submenu arrows and scroller
-  arrows, a menu bar's bar, a segmented control's track and separators, an
-  expander's frame and arrow, a list's check and icons, a table's header
-  line, header rest and sort arrow, a side bar's icons, a check box's mark, a
-  button's icon, a tool button's icon, a tab bar's bar and scroll arrows, a
-  slider's ticks, a scroll bar's and a progress bar's groove, a switch's track
-  whose fill follows the thumb (`switch.slide_fill`), a card, a group box, a
-  dialog's panel, a link's box, a tool bar, a status bar, rich text's code
-  blocks, bullets and quotes, a message's box (`styles::container_status`'s
-  success, warning and danger), the window's frame and its tools area, and
-  with `iced_aw` the date picker's panel (`calendar.popup`) and a badge, which
-  is a style of `iced_aw`'s widget, one that keeps nothing from frame to frame.
-  A radio button's dot is one too, but where the theme states
-  `radio.dot_reveal` `BreezeGrow` and the dot's transition is its
-  indicator's: it then grows and fades by that transition (kde-breeze).
-  Where the theme was resolved for full motion
-  `widgets::transitions_unmapped` names such a transition (kde-breeze: the
-  menu's panel's, `menu.exit_transition` and, with `iced_aw`, the date picker
-  panel's, K859) and `widgets::fades_unmapped` such fades; under less motion a
-  connector animates nothing, and neither names them. In a part that does move,
-  the label, the icons and the corners change at once. The splitter's line
-  under `widgets::pane_grid_lines` is at once as well, as iced's `PaneGrid`
-  draws it by a style and keeps no state for it, and so is one under
+- **Parts drawn without motion:** with `iced_aw` the date picker's panel
+  (`calendar.popup`, kde-breeze's 150 ms), which `iced_aw` draws whole in its
+  first frame, and kde-breeze's box in a `widgets::CheckRow` and in a menu's
+  row, of which no measurement says whether Breeze moves it as it does a check
+  box's. A part that no bundled preset
+  moves (a badge, a card, a separator, an icon of most kinds, …) changes at
+  once under a theme that states a motion of it. Where the theme was resolved
+  for full motion `widgets::transitions_unmapped` names such a transition
+  (kde-breeze: the menu's panel's, `menu.exit_transition` and, with
+  `iced_aw`, the date picker panel's, K859) and `widgets::fades_unmapped`
+  such fades; under less motion a connector animates nothing, and neither
+  names them. In a part that does move, the label, the icons and the corners
+  change at once, and so does a splitter's line under
   `widgets::pane_grid_splits` whose `splitter.handle` states a translucent
   fill, as iced's own line would show through the one on its way.
 - **A fading part with an inner shadow:** iced 0.14 has no opacity for a
