@@ -13,14 +13,51 @@ use crate::{
 };
 
 impl Showcase {
+    /// The views that select as a Qt item view under a selection mode
+    /// (`demo::selection_tables`), under their heading, where a theme is
+    /// installed.
+    #[cfg(feature = "widgets")]
+    fn selection_samples(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<gpui::AnyElement> {
+        if crate::support::resolved(cx).is_none() {
+            return Vec::new();
+        }
+        let widget_gap = metric(cx, native_theme_gpui::geometry::widget_gap);
+        let heading = demo::heading(
+            &self.info_ui,
+            cx,
+            "data-heading-selection-modes",
+            "Selection modes (several rows, columns, none; a list and a tree of several rows)",
+        );
+        let samples = demo::selection_tables(&self.info_ui, window, cx);
+        vec![
+            heading.into_any_element(),
+            with_gap(h_flex(), widget_gap)
+                .flex_wrap()
+                .items_start()
+                .children(samples)
+                .into_any_element(),
+        ]
+    }
+
+    /// Without the theme-drawn widgets there is none to show.
+    #[cfg(not(feature = "widgets"))]
+    fn selection_samples(&self, _: &mut Window, _: &mut Context<Self>) -> Vec<gpui::AnyElement> {
+        Vec::new()
+    }
+
     // -----------------------------------------------------------------------
     // Page: Data
     // -----------------------------------------------------------------------
     pub(crate) fn render_data_page(
         &self,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + InteractiveElement {
+        let modes = self.selection_samples(window, cx);
         let ui = &self.info_ui;
         let widget_gap = metric(cx, native_theme_gpui::geometry::widget_gap);
         let on_page = cx.listener(|this, page: &usize, _w, cx| {
@@ -96,6 +133,7 @@ impl Showcase {
                 &self.table_state,
                 px(220.0),
             ))
+            .children(modes)
             // The other table: rows written out instead of driven by a
             // delegate. This one is `Styled` (`table/table.rs:96`), so it is
             // the receiver `geometry::table` documents.

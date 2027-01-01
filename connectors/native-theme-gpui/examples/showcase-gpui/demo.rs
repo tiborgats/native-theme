@@ -3007,6 +3007,246 @@ pub(crate) fn native_sidebar(
 #[cfg(feature = "widgets")]
 const DISABLED_BOX: [f32; 2] = [240.0, 110.0];
 
+/// The width and the height of each of the Data page's views that select
+/// under a selection mode (`selection_tables`): room for five rows and the
+/// header, or six list rows; the showcase's own.
+#[cfg(feature = "widgets")]
+const SELECTION_BOX: [f32; 2] = [240.0, 220.0];
+
+/// The Data page's views that select as a Qt item view under a selection
+/// mode, where the theme states Qt's item views (`list.interaction`
+/// `QtItemView`): a table selecting several rows, one selecting columns, one
+/// selecting nothing, and a list and a tree selecting several rows
+/// (kde-more.md K1172, K1173, K1182 to K1184, K1258 to K1279); under
+/// another theme each is gpui-component's, selecting one row, one column or
+/// nothing.
+#[cfg(feature = "widgets")]
+pub(crate) fn selection_tables(
+    ui: &Entity<InfoRegistry>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Vec<Stateful<Div>> {
+    use gpui_component::tree::TreeItem;
+    use info::data::selection_sample;
+    use widgets::{SelectionMode, SelectionUnit};
+
+    let [width, height] = SELECTION_BOX.map(px);
+    let boxed = |element: AnyElement, id: &'static str, about: WidgetInfo| {
+        div()
+            .flex()
+            .flex_col()
+            .h(height)
+            .child(element)
+            .info(ui, id, about)
+            .w(width)
+            .debug_selector(move || id.into())
+    };
+    let tables = "native_theme_gpui::widgets::TablePlace and TableMirror, the mirror keeping the selection (TableSource::selection_mode)";
+    let rows = selection_table(
+        ("data-modes-rows-state", "data-modes-rows-view"),
+        (SelectionMode::Extended, SelectionUnit::Rows),
+        window,
+        cx,
+    );
+    let columns = selection_table(
+        ("data-modes-columns-state", "data-modes-columns-view"),
+        (SelectionMode::Extended, SelectionUnit::Columns),
+        window,
+        cx,
+    );
+    let nothing = selection_table(
+        ("data-modes-none-state", "data-modes-none-view"),
+        (SelectionMode::NoSelection, SelectionUnit::Rows),
+        window,
+        cx,
+    );
+    let list = window.use_keyed_state("data-modes-list-state", cx, |window, cx| {
+        ListState::new(crate::support::SelectListDelegate::new(), window, cx)
+    });
+    let list_focus = list.focus_handle(cx);
+    let list_slot = list.read(cx).delegate().slot().clone();
+    let list = selection_rows(
+        "data-modes-list-view",
+        &list_focus,
+        &list_slot,
+        widgets::SelectingList::new(&list, List::new(&list).scrollbar_visible(false)),
+        cx,
+    );
+    let tree = window.use_keyed_state("data-modes-tree-state", cx, |_, cx| {
+        TreeState::new(cx).items(vec![
+            TreeItem::new("src", "src")
+                .expanded(true)
+                .child(TreeItem::new("lib", "lib.rs"))
+                .child(TreeItem::new("main", "main.rs")),
+            TreeItem::new("cargo", "Cargo.toml"),
+            TreeItem::new("readme", "README.md"),
+        ])
+    });
+    let tree_rows = window.use_keyed_state("data-modes-tree-rows", cx, |_, _| {
+        widgets::TreeSelection::new(SelectionMode::Extended)
+    });
+    let tree_slot = window
+        .use_keyed_state("data-modes-tree-menu", cx, |_, _| {
+            widgets::KeyMenuSlot::new()
+        })
+        .read(cx)
+        .clone();
+    let tree_focus = tree.focus_handle(cx);
+    let opened = tree_slot.clone();
+    // No row is indented, as the other tree's (`tree`): the model has no
+    // such width.
+    let tree = selection_rows(
+        "data-modes-tree-view",
+        &tree_focus,
+        &tree_slot,
+        widgets::SelectingTree::new(&tree, &tree_rows, |ix, entry, _, _| {
+            widgets::ListRow::new(("data-modes-tree-row", ix)).child(entry.item().label.clone())
+        })
+        .menu_key(
+            |_| px(0.0),
+            move |menu, window, cx| opened.open(menu, window, cx),
+        ),
+        cx,
+    );
+    vec![
+        boxed(
+            rows,
+            "data-modes-rows",
+            selection_sample(
+                "DataTable",
+                "several rows (ExtendedSelection)",
+                tables,
+                "a click selects a row alone, Control and a click turn it over, Shift and a click select the range from the anchor; the arrows select alone, with Shift the range, with Control move the current row alone; Space adds it, Control and Space turn it over; Ctrl+A selects every row; the Menu key opens the context menu at the current cell's centre, with none current at the table's middle (kde-more.md K1173, K1185, K1218 to K1223, K1258 to K1263); with a row selected every column's section drawn selected (K248)",
+            ),
+        ),
+        boxed(
+            columns,
+            "data-modes-columns",
+            selection_sample(
+                "DataTable",
+                "columns (ExtendedSelection, SelectColumns)",
+                tables,
+                "a click on a cell or a column's section selects its column, with Shift the columns from the anchor, with Control turns it over; the keys as in the table selecting rows, by columns; a selected column's section drawn selected (kde-more.md K1182, K1183, K1258, K1264)",
+            ),
+        ),
+        boxed(
+            nothing,
+            "data-modes-none",
+            selection_sample(
+                "DataTable",
+                "nothing (NoSelection)",
+                tables,
+                "presses, the keys and the sections move the current cell, which stays ringed, and select nothing (kde-more.md K1184)",
+            ),
+        ),
+        boxed(
+            list,
+            "data-modes-list",
+            selection_sample(
+                "List",
+                "several rows (ExtendedSelection)",
+                "gpui_component::list::List through native_theme_gpui::widgets::SelectingList, its delegate keeping a RowSelection (ListSelection), its rows SelectRow over ListRow",
+                "as the table selecting several rows; each selected row inset by its own margin (kde-more.md K1172, K1173, K1218 to K1223, K1258 to K1279)",
+            ),
+        ),
+        boxed(
+            tree,
+            "data-modes-tree",
+            selection_sample(
+                "Tree",
+                "several rows (ExtendedSelection)",
+                "gpui_component::tree::Tree through native_theme_gpui::widgets::SelectingTree, a TreeSelection keeping its rows by their items, each row a ListRow",
+                "as the list selecting several rows; a plain click on src, Enter, Left and Right open and close it, the selection following its items (kde-more.md K1172, K1173, K1218 to K1223, K1258 to K1279)",
+            ),
+        ),
+    ]
+}
+
+/// `rows`, the list or the tree of [`selection_tables`], in its frame named
+/// `view_id`, `focus` its focus, inside a context menu that the Menu key
+/// opens through `slot` at the current row and a right click at the pointer.
+#[cfg(feature = "widgets")]
+fn selection_rows(
+    view_id: &'static str,
+    focus: &gpui::FocusHandle,
+    slot: &widgets::KeyMenuSlot,
+    rows: impl IntoElement,
+    cx: &App,
+) -> AnyElement {
+    let ground = crate::support::page_ground(cx);
+    let frame = widgets::ViewFrame::new(view_id)
+        .of_view(focus)
+        .when(ground.is_none(), widgets::ViewFrame::rows_cut)
+        .when_some(ground, widgets::ViewFrame::ground)
+        .size_full()
+        .child(div().flex_1().min_h_0().w_full().child(rows));
+    selection_menu(view_id, slot, frame)
+}
+
+/// `frame`, one of [`selection_tables`]' views named `view_id`, inside a
+/// context menu that the view's Menu key opens through `slot` at the
+/// current item (kde-more.md K1185, K1218 to K1223) and a right click at
+/// the pointer.
+#[cfg(feature = "widgets")]
+fn selection_menu(
+    view_id: &'static str,
+    slot: &widgets::KeyMenuSlot,
+    frame: impl IntoElement,
+) -> AnyElement {
+    let [width, height] = SELECTION_BOX.map(px);
+    div()
+        .w(width)
+        .h(height)
+        .flex()
+        .flex_col()
+        .child(frame)
+        .native_context_menu(sample_rows)
+        .id(SharedString::from(format!("{view_id}-menu")))
+        .key_menu(slot)
+        .into_any_element()
+}
+
+/// One of [`selection_tables`]' tables, its state kept at `keys.0` and its
+/// frame named `keys.1`, selecting as `mode` says.
+#[cfg(feature = "widgets")]
+fn selection_table(
+    (state_key, view_id): (&'static str, &'static str),
+    mode: (widgets::SelectionMode, widgets::SelectionUnit),
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    use crate::support::ModeTableDelegate;
+    use gpui_component::FocusableExt as _;
+    let columns = mode.1 == widgets::SelectionUnit::Columns;
+    let none = mode.0 == widgets::SelectionMode::NoSelection;
+    let table = window.use_keyed_state(state_key, cx, |window, cx| {
+        widgets::TableMirror::state(ModeTableDelegate::new(mode, cx), window, cx)
+            .row_selectable(!columns && !none)
+            .col_selectable(columns)
+    });
+    let focus = table.focus_handle(cx);
+    let slot = table.read(cx).delegate().source().slot().clone();
+    let data = widgets::TableMirror::data_table(&table, cx)
+        .focus_ring(false)
+        .stripe(crate::support::data_table_stripes(cx))
+        .scrollbar_visible(false, false);
+    let parts = widgets::TableParts::of(cx, crate::support::data_table_size(cx));
+    let place = widgets::TablePlace::new(&table, &parts, data, cx);
+    let ground = crate::support::page_ground(cx);
+    let frame = widgets::ViewFrame::new(view_id)
+        .of_view(&focus)
+        .when_some(ground, widgets::ViewFrame::ground)
+        .size_full()
+        .child(
+            div()
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .child(widgets::TableLayer::new(place)),
+        );
+    selection_menu(view_id, &slot, frame)
+}
+
 /// The connector's views and bars disabled, each whole: a sidebar, a list, a
 /// table, a scroll area, a tab bar and an expander. A wheel over the
 /// disabled list or table scrolls `page`, the page's scroll area round
