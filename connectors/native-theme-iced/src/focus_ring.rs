@@ -26,6 +26,9 @@ use crate::opacity::ink;
 use crate::paint::thin_pen;
 use crate::scale::{device_scale, span};
 
+#[cfg(test)]
+mod ring_box_tests;
+
 /// The focus ring a focused field is drawn with, as the theme states it:
 /// what [`crate::focus_ring_with`] draws, read from the 0.8.0 model's
 /// `focus_ring` ([`crate::ring_look`]).
@@ -38,6 +41,10 @@ pub struct RingLook {
     /// `focus_ring.offset`: finite; from the field's edge to the ring's
     /// inner edge, outward where positive.
     pub(crate) offset: f32,
+    /// `focus_ring.offset_sides`: finite; the offset at the field's left and
+    /// right edges, where the theme states another there; `None` where
+    /// `offset` holds at all four edges.
+    pub(crate) offset_sides: Option<f32>,
     /// The field's corner radius, from which the ring's curves are grown.
     pub(crate) radius: f32,
     /// `focus_ring.trigger` is `KeyboardOnly`: the ring shows only for a
@@ -70,6 +77,7 @@ pub(crate) fn ring_look_from(
         color,
         width,
         offset,
+        offset_sides: None,
         radius: if radius.is_finite() {
             radius.max(0.0)
         } else {
@@ -93,10 +101,25 @@ impl RingLook {
         }
     }
 
+    /// `field` grown by the ring's offset, its inner edge, and `by` beyond
+    /// it: [`offset_sides`](Self::offset_sides) at the left and right edges
+    /// where the theme states one, else `offset` at all four.
+    fn grown(&self, field: Rectangle, by: f32) -> Rectangle {
+        let above = self.offset + by;
+        let beside = self.offset_sides.unwrap_or(self.offset) + by;
+        field.expand(Padding {
+            top: above,
+            right: beside,
+            bottom: above,
+            left: beside,
+        })
+    }
+
     /// The quad that draws the ring round a field whose bounds are `field`,
     /// and its fill: iced draws a quad's border inside its bounds
     /// (iced_wgpu 0.14.0 `src/shader/quad/solid.wgsl:78-83`), so the bounds
-    /// are the field's grown by `offset + width`, the ring's outer edge, the
+    /// are the field's grown by `offset + width` (at the sides by
+    /// `offset_sides + width` where stated), the ring's outer edge, the
     /// border `width` wide. The corners of the ring's inner edge, the line
     /// `offset` places, are the field's radius plus `offset`, floored at 0,
     /// or those the theme states ([`corners`](Self::corners)); the quad's
@@ -104,7 +127,6 @@ impl RingLook {
     /// inner (spec §2, `FocusIndicator`: the geometry of a `Ring`). `None`
     /// where an inset ring leaves no room.
     pub(crate) fn quad(&self, field: Rectangle) -> Option<(Quad, Background)> {
-        let out = self.offset + self.width;
         let grow = |corner: f32| corner.max(0.0) + self.width;
         let radius = self.corners.map_or_else(
             || Radius::from(grow(self.radius + self.offset)),
@@ -116,7 +138,7 @@ impl RingLook {
             },
         );
         ring_quad(
-            field.expand(Padding::new(out)),
+            self.grown(field, self.width),
             self.color,
             self.width,
             radius,
@@ -125,7 +147,7 @@ impl RingLook {
 
     /// The quad that draws the second ring ([`inner`](Self::inner)) round a
     /// field whose bounds are `field`: its outer edge the first ring's inner
-    /// edge, the field's bounds grown by `offset`, and its radius the first
+    /// edge, the field's bounds grown by the offsets, and its radius the first
     /// ring's less the first ring's width, the curve concentric. `None`
     /// where the theme states no second ring, or an inset ring leaves no
     /// room.
@@ -135,7 +157,7 @@ impl RingLook {
         let r = outer.border.radius;
         let less = |corner: f32| (corner - self.width).max(0.0);
         ring_quad(
-            field.expand(Padding::new(self.offset)),
+            self.grown(field, 0.0),
             color,
             width,
             Radius {

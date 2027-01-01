@@ -2224,7 +2224,11 @@ fn indicator_look(
         radius,
         f.trigger == Some(FocusTrigger::KeyboardOnly),
     )
-    .map(|look| look.with(inner, corners)))
+    .filter(|_| f.offset_sides.is_none_or(f32::is_finite))
+    .map(|look| RingLook {
+        offset_sides: f.offset_sides,
+        ..look.with(inner, corners)
+    }))
 }
 
 /// `field`, and round it while it holds the keyboard focus, the theme's

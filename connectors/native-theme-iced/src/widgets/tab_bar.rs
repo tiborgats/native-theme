@@ -414,6 +414,7 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
                         part_ring_look(r, &t.tab(flags), RingHomes::TAB, 0.0)?.map(|ring| {
                             RingLook {
                                 offset: -ring.width,
+                                offset_sides: None,
                                 corners: None,
                                 ..ring
                             }
