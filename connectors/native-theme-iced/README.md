@@ -1223,7 +1223,11 @@ let controls: Column<'_, Message> = column![
   another was shown less than `tooltip_reshow_ms` before), gone
   `tooltip_linger_ms` after the pointer has left or `tooltip_hide_ms` after it
   was shown (later by `tooltip_hide_per_char` for a long text), and at once at
-  a press, a key, the wheel or when the window loses the focus. It fades in
+  a press, a key, the wheel or when the window loses the focus; where the
+  theme states `tooltip.dismissal` `QToolTip` (kde-breeze), a key hides none
+  (K930), the control's gaining or losing the focus does, and after the
+  window was not the active one the next waits for a move of the pointer
+  (K974). It fades in
   over the panel's transition and out over `tooltip.exit_transition`. One
   stands at a time: of two controls with a tooltip, one inside the other, the
   inner one shows its own while the pointer is on it.
@@ -1870,6 +1874,12 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   A context menu scrolls as QMenu does; its scrollers' arrows are
   `marks.arrow`, on K1005's chevrons, where `menu.scroller_arrow` states
   a pen, as kde-breeze does (K42's), and else the renderer's own chevron.
+- **Tooltips:** one that another control's replaces is gone as the other
+  shows, where the theme states `tooltip.glides` too: the theme states
+  whether a tooltip moves over to the next control, not how long that takes
+  nor along which curve. And `[toolkit]` iced tells a widget nothing of
+  another's focus: under `tooltip.dismissal` `QToolTip` a focus that moves
+  between two other controls hides no tooltip, where Qt's does (K930).
 - **A dialog's entrance:** a `ScaleFade` is drawn as a fade, as no theme
   states the size it starts from.
 - **The caret after a dialog:** iced's focus puts a text input's caret at the

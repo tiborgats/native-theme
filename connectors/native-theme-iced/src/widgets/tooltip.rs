@@ -15,7 +15,7 @@ use iced_core::{
 };
 use iced_widget::container;
 use iced_widget::tooltip::Position;
-use native_theme::{ResolvedTheme, TooltipCharTime};
+use native_theme::{ResolvedTheme, TooltipCharTime, TooltipDismissal};
 
 use super::appear::{Appear, Comings, overlay_index};
 use super::drop_down::moved;
@@ -175,6 +175,40 @@ struct State {
     appear: Appear,
     /// Whether the last event found the pointer on the control, and where.
     over: Option<Point>,
+    /// What [`TooltipDismissal::QToolTip`] goes by; at rest under any other
+    /// rule.
+    qt: QtState,
+}
+
+/// What a tooltip under [`TooltipDismissal::QToolTip`] knows of its window.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct QtState {
+    /// The window is not the active one: no tip comes.
+    inactive: bool,
+    /// The window became the active one with the pointer on the control: the
+    /// tip waits for a move of the pointer (K974).
+    unmoved: bool,
+    /// Whether the control held the focus at the last frame with the pointer
+    /// on it or its tip shown.
+    focused: Option<bool>,
+}
+
+/// Whether a widget an operation reaches holds the focus.
+struct HoldsFocus(bool);
+
+impl Operation for HoldsFocus {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+        operate(self);
+    }
+
+    fn focusable(
+        &mut self,
+        _id: Option<&widget::Id>,
+        _bounds: Rectangle,
+        state: &mut dyn widget::operation::Focusable,
+    ) {
+        self.0 |= state.is_focused();
+    }
 }
 
 impl State {
@@ -199,6 +233,49 @@ impl State {
         };
     }
 
+    /// What `event` changes of a tip under [`TooltipDismissal::QToolTip`]
+    /// beside what hides any, with the pointer `over` the control; whether it
+    /// needs a frame.
+    fn qt_event(&mut self, event: &Event, over: Option<Point>) -> bool {
+        match event {
+            Event::Window(window::Event::Unfocused) => {
+                self.qt.inactive = true;
+                self.qt.unmoved = false;
+            }
+            Event::Window(window::Event::Focused) => {
+                self.qt.inactive = false;
+                if self.over.is_some() && !self.is_open() {
+                    self.phase = Phase::Spent;
+                    self.qt.unmoved = true;
+                }
+            }
+            Event::Mouse(mouse::Event::CursorMoved { .. }) if self.qt.unmoved => {
+                self.qt.unmoved = false;
+                if over.is_some() {
+                    self.phase = Phase::Away;
+                    return true;
+                }
+            }
+            _ => {}
+        }
+        false
+    }
+
+    /// Notes at a frame whether the control holds the focus, `None` where
+    /// the pointer is elsewhere and no tip shown. Where that changed, a
+    /// shown tip goes, and the next waits its whole delay (K930, K931).
+    fn note_focus(&mut self, focused: Option<bool>) {
+        let before = std::mem::replace(&mut self.qt.focused, focused);
+        if before.is_none() || focused.is_none() || before == focused {
+            return;
+        }
+        if self.is_open() {
+            self.dismiss();
+        } else {
+            Showings::forget();
+        }
+    }
+
     /// The frame at `now`, and the time of the next change that no event
     /// brings.
     fn frame(&mut self, now: Instant, times: &Times) -> Option<Instant> {
@@ -210,7 +287,7 @@ impl State {
             }
         }
         self.phase = match self.phase {
-            Phase::Away if over => times.waiting(now),
+            Phase::Away if over && !self.qt.inactive => times.waiting(now),
             Phase::Waiting { .. } | Phase::Spent if !over => Phase::Away,
             Phase::Shown { since, left } => Phase::Shown {
                 since,
@@ -257,7 +334,15 @@ impl State {
 /// has left, and `tooltip_hide_ms` after it was shown, later by
 /// `tooltip_hide_per_char` for a long text; a press, a key, the wheel or the
 /// window's loss of the focus hides it at once, and it then stays away until
-/// the pointer has left the control and come back. A time the theme leaves unstated is none: it shows and goes
+/// the pointer has left the control and come back. Where the theme states
+/// `tooltip.dismissal` `QToolTip` (kde-breeze), a key hides none (K930) but
+/// ends, as the others do, the time in which the next comes quickly (K931);
+/// the control's gaining or losing the keyboard focus hides it too; and in a
+/// window that is not the active one none comes, nor, once it is the active
+/// one again, before the pointer moves on the control (K974). iced tells a
+/// widget nothing of the focus of others: a focus that moves between two of
+/// them hides no tooltip.
+/// A time the theme leaves unstated is none: it shows and goes
 /// at once, and stays while the pointer does. It fades in over
 /// `tooltip.panel`'s transition and out over `tooltip.exit_transition`,
 /// but for a tooltip that another control's replaces, which is gone as the
@@ -279,6 +364,8 @@ pub struct Tooltip<'a, Message, Renderer> {
     id: Option<widget::Id>,
     times: Times,
     comings: Comings,
+    /// `tooltip.dismissal` `QToolTip`.
+    qt: bool,
 }
 
 impl<'a, Message, Renderer> Tooltip<'a, Message, Renderer>
@@ -317,6 +404,7 @@ where
             id: None,
             times,
             comings: Comings::tooltip(r),
+            qt: t.dismissal == Some(TooltipDismissal::QToolTip),
         })
     }
 
@@ -426,11 +514,35 @@ where
             cursor.position_over(layout.bounds())
         };
         IS_CLAIMED.set(before || is_claimed || over.is_some());
+        let is_open = state_of::<State>(tree).is_some_and(State::is_open);
+        let focused = if self.qt
+            && (over.is_some() || is_open)
+            && matches!(event, Event::Window(window::Event::RedrawRequested(_)))
+            && let Some(child) = tree.children.first_mut()
+        {
+            let mut holds = HoldsFocus(false);
+            crate::scale::operate_on(
+                self.content.as_widget_mut(),
+                child,
+                layout,
+                renderer,
+                &mut holds,
+            );
+            Some(holds.0)
+        } else {
+            None
+        };
         if let Some(state) = state_mut::<State>(tree) {
             let was_drawn = state.is_drawn(&self.comings);
             let was_open = state.is_open();
+            if self.qt && !self.is_empty && state.qt_event(event, over) {
+                shell.request_redraw();
+            }
             match event {
                 _ if self.is_empty => *state = State::default(),
+                Event::Keyboard(keyboard::Event::KeyPressed { .. }) if self.qt => {
+                    Showings::forget();
+                }
                 Event::Mouse(
                     mouse::Event::ButtonPressed(_) | mouse::Event::WheelScrolled { .. },
                 )
@@ -454,6 +566,9 @@ where
                 }
                 Event::Window(window::Event::RedrawRequested(now)) => {
                     state.over = over;
+                    if self.qt {
+                        state.note_focus(focused);
+                    }
                     if let Some(next) = state.frame(*now, &self.times) {
                         shell.request_redraw_at(next);
                     }
