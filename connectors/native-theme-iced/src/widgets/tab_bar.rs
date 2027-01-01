@@ -1548,6 +1548,14 @@ where
         if let Some(state) = state_mut::<State>(tree) {
             state.pressed = state.pressed.filter(|i| *i < count);
             state.shown = None;
+            // The tabs may stand at other places now: each is in its state
+            // at once.
+            if state.ways.len() != count {
+                state.ways.clear();
+            }
+            if state.fades.len() != count {
+                state.fades.clear();
+            }
         }
     }
 

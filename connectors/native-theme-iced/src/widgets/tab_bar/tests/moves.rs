@@ -55,6 +55,34 @@ fn a_tab_its_indicator_and_a_scroll_button_go_along_their_transitions() -> TestR
     assert_reddens(&mut window, corner, "the scroll button")
 }
 
+/// The selected last tab stays red as the first is closed, at the place of
+/// one that was white: no tab is on its way. Told by their places alone, it
+/// starts white there.
+#[test]
+fn a_closed_tab_sets_no_other_on_its_way() -> TestResult {
+    let r = reddened(
+        Preset::Adwaita,
+        WidgetState::SELECTED,
+        |patch, states, part| patch.tab(TabRule::new().states(states).tab(part)),
+    );
+    let (mut window, _) = three(&r, 2)?;
+    let away = mouse::Cursor::Unavailable;
+    let start = Instant::now();
+    let _ = window.frame(start, away);
+    let labels = LABELS.iter().skip(1).map(|t| label(t)).collect();
+    let bar = TabBar::new(&r, labels, 1, |_| ())?
+        .width(Length::Fixed(400.0))
+        .id(widget::Id::new(ID));
+    window.rebuild(framed(bar, None));
+    let handled = window.frame(start + Duration::from_secs(1), away);
+    let second = *nodes(&window).1.get(1).ok_or("no second tab")?;
+    let shot = shot_at(&mut window, away);
+    let got = px(&window, &shot, second.x + 3.0, second.y + 2.0).ok_or("no pixel")?;
+    assert_between(got, [255, 0, 0], [255, 0, 0], 0.0, "the selected tab");
+    assert!(!handled.redraw);
+    Ok(())
+}
+
 /// The line of a tab that is no longer the selected one, which a tab at rest
 /// has none of, goes out over its transition, as thick as it was: kde-breeze's
 /// at half its strength half-way. At once, it is gone at the first frame.

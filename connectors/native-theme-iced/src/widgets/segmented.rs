@@ -777,7 +777,12 @@ where
         let count = self.labels.len();
         if let Some(state) = state_mut::<State>(tree) {
             state.focus.resize(count, Focus::default());
-            state.fades.resize(count, PartFade::default());
+            if state.fades.len() != count {
+                // The segments may stand at other places now: each is in its
+                // state at once.
+                state.fades.clear();
+                state.fades.resize(count, PartFade::default());
+            }
             state.pressed = state.pressed.filter(|i| *i < count);
             state.key_held = state.key_held.filter(|i| *i < count);
             state.shown = None;

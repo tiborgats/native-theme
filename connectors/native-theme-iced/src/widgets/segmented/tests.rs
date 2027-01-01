@@ -1206,8 +1206,9 @@ fn todays_tracks_fill_and_line_are_iceds_one_quad() -> TestResult {
 /// Under a theme whose segments stand on their own (kde-breeze) and under one
 /// that draws today's control (adwaita) a segment goes along its transition
 /// to its fill under the pointer and to the chosen one's, asking for frames
-/// until it stands; one that states that it has no fades changes at once.
-/// Without the code each fill is whole in the first frame.
+/// until it stands; one that states that it has no fades changes at once, and
+/// so does each where one is taken out of the control. Without the code each
+/// fill is whole in the first frame.
 #[test]
 fn a_segment_goes_along_its_transition() -> TestResult {
     use crate::widgets::text_field::tests::{Timed, assert_between};
@@ -1237,6 +1238,10 @@ fn a_segment_goes_along_its_transition() -> TestResult {
         let labels = LABELS.iter().map(|t| whole(t)).collect();
         Ok(framed(Segmented::new(r, labels, selected, |_| ())?, None))
     };
+    let without_the_first = |r: &ResolvedTheme, selected| -> Result<El<'static>, crate::Unmapped> {
+        let labels = LABELS.iter().skip(1).map(|t| whole(t)).collect();
+        Ok(framed(Segmented::new(r, labels, selected, |_| ())?, None))
+    };
     let away = mouse::Cursor::Unavailable;
     for preset in [Preset::KdeBreeze, Preset::Adwaita] {
         let r = themed(preset, false);
@@ -1264,6 +1269,15 @@ fn a_segment_goes_along_its_transition() -> TestResult {
         let _ = t.at(600, away);
         assert_between(t.at(625, away).px(second), black, blue, 0.25, &what);
         assert_between(t.px(first), blue, black, 0.25, &what);
+
+        // The chosen last segment stays chosen as the first is taken out,
+        // and stands at another's place.
+        let mut t = Timed::new(control(&r, 2)?, SIZE)?;
+        let _ = t.at(0, away);
+        t.window.rebuild(without_the_first(&r, 1)?);
+        let what = format!("{what}, one taken out");
+        assert_between(t.at(100, away).px(second), blue, blue, 0.0, &what);
+        assert!(!t.redraw, "{what}");
 
         let mut t = Timed::new(control(&themed(preset, true), 0)?, SIZE)?;
         let _ = t.at(0, away);
