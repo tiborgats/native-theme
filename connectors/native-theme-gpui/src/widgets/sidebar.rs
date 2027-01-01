@@ -11,7 +11,7 @@ use gpui::{
     Styled, Window, canvas, div, point, prelude::FluentBuilder as _, px,
 };
 use gpui_base::{LayoutDirection, LogicalStyledExt as _};
-use gpui_component::{ActiveTheme as _, Collapsible, Side, StyledExt as _};
+use gpui_component::{ActiveTheme as _, Collapsible, Side, StyledExt as _, window_paddings};
 use native_theme::{
     Color, IconStated, IconStyle, Paint, PartStated, PartStyle, ResolvedTheme, Stroke, StrokeSide,
     WidgetState,
@@ -307,7 +307,7 @@ impl Sidebar {
             }
         });
         let width = ThemeSource::of(cx)
-            .and_then(|t| t.look(|r| crate::geometry::sidebar(r, window.viewport_size().width)))
+            .and_then(|t| t.look(|r| crate::geometry::sidebar(r, window_width(window))))
             .unwrap_or_default();
         Upstream::new(self.id)
             .side(self.side)
@@ -925,6 +925,11 @@ fn reveal(handle: &ScrollHandle, place: Bounds<Pixels>, [above, below]: [f32; 2]
     handle.set_offset(point(at.x, px(f32::from(at.y) + down)));
 }
 
+/// The window's width without the shadow it draws itself.
+fn window_width(window: &Window) -> Pixels {
+    super::overlay::within(window.viewport_size(), &window_paddings(window)).width
+}
+
 impl RenderOnce for Sidebar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let state = if self.disabled {
@@ -937,7 +942,7 @@ impl RenderOnce for Sidebar {
         let Some(mut look) = look else {
             return self.fallback(window, cx);
         };
-        let in_window = f32::from(window.viewport_size().width);
+        let in_window = f32::from(window_width(window));
         let width = look
             .width
             .and_then(|width| super::length(width.in_window(in_window)));

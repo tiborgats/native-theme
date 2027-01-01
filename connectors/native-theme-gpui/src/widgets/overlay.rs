@@ -1753,7 +1753,7 @@ fn bar_strip(window: &Window) -> Option<impl IntoElement + use<>> {
 }
 
 /// The window's room inside its `edge`, the shadow it draws itself.
-fn within(window: Size<Pixels>, edge: &Edges<Pixels>) -> Size<Pixels> {
+pub(super) fn within(window: Size<Pixels>, edge: &Edges<Pixels>) -> Size<Pixels> {
     let inner = |v: Pixels, a: Pixels, b: Pixels| px(f32::from(v) - f32::from(a) - f32::from(b));
     gpui::size(
         inner(window.width, edge.left, edge.right),

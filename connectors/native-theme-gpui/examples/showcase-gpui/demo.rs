@@ -2899,7 +2899,7 @@ pub(crate) struct SidebarSample {
     /// Its height, which a Sidebar needs, its items being a list that takes
     /// the height it is given (sidebar/mod.rs, `RenderOnce for Sidebar`).
     pub height: Rems,
-    /// The window's width, which a theme's width may be a part of.
+    /// The window's width, its own shadow left out, which a theme's width may be a part of.
     pub window_width: Pixels,
 }
 

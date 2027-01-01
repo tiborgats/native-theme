@@ -4,7 +4,7 @@ use gpui::{
     Context, Decorations, IntoElement, ParentElement, Rems, SharedString, Styled, Window, div,
     prelude::*, px, rems,
 };
-use gpui_component::{IconName, h_flex, v_flex};
+use gpui_component::{IconName, h_flex, v_flex, window_paddings};
 
 use crate::app::Showcase;
 use crate::demo::{
@@ -125,6 +125,13 @@ pub(crate) fn title_bar_heading(os: &str) -> String {
     )
 }
 
+/// The window's width, without the shadow it draws itself where the system
+/// leaves its frame to it.
+fn window_width(window: &Window) -> gpui::Pixels {
+    let edge = window_paddings(window);
+    window.viewport_size().width - edge.left - edge.right
+}
+
 /// The pages the Breadcrumb leads through to this one.
 const BREADCRUMB_PAGES: [Page; 4] = [Page::Buttons, Page::Inputs, Page::Data, Page::Feedback];
 
@@ -147,7 +154,7 @@ impl Showcase {
                 })
                 .ok();
         };
-        let in_window = f32::from(window.viewport_size().width);
+        let in_window = f32::from(window_width(window));
         let width = match crate::support::resolved(cx).and_then(|r| r.sidebar.width) {
             Some(width) => px(width.in_window(in_window)),
             None => NATIVE_SIDEBAR_WIDTH,
@@ -462,7 +469,7 @@ impl Showcase {
                                     ),
                                     set: self.icon_set_label().into(),
                                     height: SIDEBAR_HEIGHT,
-                                    window_width: window.viewport_size().width,
+                                    window_width: window_width(window),
                                 },
                             )
                         }),

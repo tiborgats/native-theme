@@ -1110,7 +1110,8 @@ pub fn title_bar_inactive(r: &ResolvedTheme, inactive: &ResolvedTheme) -> Mapped
 }
 
 /// `Sidebar` (sidebar/mod.rs, `Styled for Sidebar`) in a window
-/// `window_width` wide (`Window::viewport_size`): its width, `sidebar.width`,
+/// `window_width` wide (`Window::viewport_size`, less the shadow a window
+/// draws itself, gpui-component's `window_paddings`): its width, `sidebar.width`,
 /// a fixed one or the theme's part of the window's within its bounds, in
 /// logical pixels, the one unit it unfolds to with an animation
 /// (`sidebar_expanded_width`); empty where the theme states none. Its fill,
