@@ -66,15 +66,20 @@ pub fn chosen_mark(r: &ResolvedTheme) -> String {
     format!("marks.check {place} (combo_box.item_check_place); {look}")
 }
 
-/// The mark that stands alone in a checked menu row (`menu.check`).
+/// The mark that stands alone in a checked menu row (`menu.check`,
+/// `menu.check_shape`).
 pub fn menu_mark(r: &ResolvedTheme) -> String {
-    match mark_states(&r.menu.check(WidgetState::CHECKED), "menu.check(CHECKED)") {
-        Some(own) => format!(
-            "marks.check with {own}, a check box's own for the rest, where menu.check_style \
-             puts it there alone"
-        ),
-        None => "as a check box's: menu.check unstated".to_owned(),
-    }
+    let shape = if r.menu.check_shape.is_some() {
+        "menu.check_shape"
+    } else {
+        "marks.check"
+    };
+    let rest = "the size and the line of a check box's mark, the colour of the row's text";
+    let look = match mark_states(&r.menu.check(WidgetState::CHECKED), "menu.check(CHECKED)") {
+        Some(own) => format!("with {own}, and where that leaves one unstated {rest}"),
+        None => format!("in {rest}: menu.check unstated"),
+    };
+    format!("{shape} {look}, where menu.check_style puts it there alone")
 }
 
 /// What a calendar's own days colour in the date picker, and what of them
@@ -178,7 +183,10 @@ pub fn window_states(r: &ResolvedTheme) -> String {
 
 #[cfg(test)]
 mod tests {
-    use native_theme::{DialogTextAlign, Direction, Preset, Theme, ThemeContext, TitleAlign};
+    use native_theme::{
+        DialogTextAlign, Direction, IconPatch, MenuRule, Preset, Theme, ThemeContext, ThemePatch,
+        TitleAlign,
+    };
 
     use super::*;
 
@@ -227,6 +235,27 @@ mod tests {
         ] {
             assert!(line.contains(says), "{line}");
         }
+    }
+
+    /// A menu's mark is named by the shape drawn, the menu's own where the
+    /// theme states one, and without a style of its own it is a check box's
+    /// in size and line but in the row's text's colour. Without the reading
+    /// the line says `marks.check` for both and a check box's look whole.
+    #[test]
+    fn a_menus_mark_is_named_by_its_own_shape() {
+        let mut r = kde();
+        r.menu.check_shape = None;
+        let line = menu_mark(&r);
+        assert!(line.starts_with("marks.check "), "{line}");
+        r.menu.check_shape = r.marks.check.clone();
+        assert!(r.menu.check_shape.is_some());
+        let line = menu_mark(&r);
+        assert!(line.starts_with("menu.check_shape "), "{line}");
+        assert!(line.contains("the colour of the row's text"), "{line}");
+        r.apply_patch(&ThemePatch::new().menu(MenuRule::new().check(IconPatch::new().size(11.0))));
+        let line = menu_mark(&r);
+        let own = "with menu.check(CHECKED).size, and";
+        assert!(line.contains(own), "{line}");
     }
 
     /// A value the connector draws not is named as such, and only where it
