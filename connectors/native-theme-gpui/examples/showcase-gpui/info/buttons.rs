@@ -370,6 +370,10 @@ fn edge(t: &Theme, kind: ButtonKind, native: Option<&NtTheme>) -> Vec<ColorClaim
     if kind == ButtonKind::Ghost && ghost_outline(native).is_some() {
         return Vec::new();
     }
+    // Without an edge in any state (`demo::ButtonKind::at_rest`).
+    if matches!(kind, ButtonKind::Link | ButtonKind::Text) {
+        return Vec::new();
+    }
     let width = native.and_then(|r| stroke_width_of(&r.button.body(WidgetState::NONE)));
     if width.is_some_and(|width| width <= 0.0) {
         return Vec::new();
@@ -725,6 +729,7 @@ pub fn button(
     let info = if styled {
         info.not_themeable("edge", match (state, native) {
                 (_, native) if kind == ButtonKind::Ghost && ghost_outline(native).is_some() => "none at rest: native_theme_gpui::geometry::ghost_button_rest, refined after geometry::button, replaces its border with a transparent one of the hovered flat body's stroke width, which upstream replays over the selected and disabled styles; under the pointer and pressed the variant's colour, button.body(HOVER; variant=Flat).stroke.color (button/button.rs, ButtonVariant::border_color, Custom arm; RenderOnce for Button)".to_string(),
+                _ if matches!(kind, ButtonKind::Link | ButtonKind::Text) => "none in any state: the showcase makes geometry::button's border, a push button's, transparent at rest, as upstream's hover and press styles paint it on a button of its text alone (button/button.rs, ButtonVariant::border_color); its width stays in the button's size".to_string(),
                 (_, Some(r)) if stroke_width_of(&r.button.body(WidgetState::NONE)).is_some_and(|width| width <= 0.0) => "none in any state: button.body(NONE).stroke.width is 0, and geometry::button's width replaces upstream's border_1, whose hover and press styles only recolour (button/button.rs, RenderOnce for Button)".to_string(),
                 (ButtonState::Idle, _) => format!("button.body(NONE).stroke.color at rest: geometry::button gives every variant a border, and upstream's hover and press styles repaint it {} -- gpui applies a hover style after the refinement (gpui/elements/div.rs, hover_style)", match kind {
                     ButtonKind::Default | ButtonKind::DefaultOutline => "input",
@@ -734,6 +739,7 @@ pub fn button(
                     ButtonKind::Success => "button_success",
                     ButtonKind::Warning => "button_warning",
                     ButtonKind::Info => "button_info",
+                    // A Link's and a Text's is transparent at rest already, above.
                     ButtonKind::Ghost | ButtonKind::Link | ButtonKind::Text => "transparent, so it vanishes under the pointer",
                     ButtonKind::Bordered => "button.body(HOVER).stroke.color, the colour variants::bordered_button gives its custom variant (native-theme-gpui/mapping/builders.rs, hover_border)",
                 }),

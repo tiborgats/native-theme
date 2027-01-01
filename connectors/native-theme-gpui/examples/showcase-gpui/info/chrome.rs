@@ -699,12 +699,29 @@ fn menu_look(info: WidgetInfo, t: &Theme, r: &NtTheme) -> WidgetInfo {
     // bar's hover colours under the pointer, else those; while open, the
     // bar's open ones, else gpui-component's own open title
     // (demo::MenuLook).
+    let title_stated = text_color_of(&r.menu_bar.item_label(WidgetState::NONE)).is_some();
+    let info = info.colors(stated_claim(
+        "title text",
+        "menu_bar.item_label(NONE).color",
+        text_color_of(&r.menu_bar.item_label(WidgetState::NONE)),
+        "showcase",
+    ));
     let info = match text_color_of(&r.menu.item_label(WidgetState::NONE)) {
         Some(_) => info.colors(stated_claim(
-            "title and item text",
+            if title_stated {
+                "item text"
+            } else {
+                "title and item text"
+            },
             "menu.item_label(NONE).color",
             text_color_of(&r.menu.item_label(WidgetState::NONE)),
             "showcase",
+        )),
+        None if title_stated => info.color(claim(
+            "item text, none stated: the popup's own",
+            "popover_foreground",
+            t.popover_foreground,
+            "gpui-component/styled.rs:325",
         )),
         None => info
             .color(claim(
@@ -715,9 +732,13 @@ fn menu_look(info: WidgetInfo, t: &Theme, r: &NtTheme) -> WidgetInfo {
             ))
             .not_themeable(
                 "title text",
-                "the menu bar's own: the theme states no menu.item_label(NONE).color",
+                "the menu bar's own: the theme states neither menu_bar.item_label(NONE).color nor menu.item_label(NONE).color",
             ),
     };
+    let info = info.instance(
+        "inactive window",
+        "a title at rest is lettered in menu_bar.item_label(NONE).color of the theme resolved for an inactive window, where it states one (support::inactive), and the row behind it filled by that theme's menu_bar.bar(NONE).fill",
+    );
     // A hovered item's fill and text where a rule states them for the hover
     // state, else what gpui-component paints, the accent the connector
     // writes (demo::menu_hover_of).
@@ -841,6 +862,12 @@ fn menu_look(info: WidgetInfo, t: &Theme, r: &NtTheme) -> WidgetInfo {
             "open title's text",
             "menu_bar.item_label(OPEN).color",
             state_text_color_of(&r.menu_bar.item_label(WidgetState::OPEN)),
+            "showcase",
+        )),
+        (None, _) if title_stated => info.colors(stated_claim(
+            "open title's text, none stated: the title's at rest",
+            "menu_bar.item_label(NONE).color",
+            text_color_of(&r.menu_bar.item_label(WidgetState::NONE)),
             "showcase",
         )),
         (None, Some(_)) => info.colors(stated_claim(

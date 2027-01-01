@@ -8838,6 +8838,129 @@ fn the_text_buttons_text_swatch_is_foreground_at_90_percent(cx: &mut TestAppCont
     );
 }
 
+/// The Text Button has no line at rest as it has none under the pointer,
+/// where it had a push button's until the pointer came; and its info claims
+/// none.
+#[gpui::test]
+fn the_text_button_has_no_edge_in_any_state(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Buttons);
+    hover(&mut cx, point(px(0.), px(0.)));
+    draw(&mut cx);
+    let rest = edged_quads(&mut cx, BUTTONS_TEXT);
+    assert!(
+        rest.is_empty(),
+        "the Text Button at rest is edged: {rest:?}"
+    );
+    let info = settle_on(&mut cx, &showcase, BUTTONS_TEXT);
+    let hovered = edged_quads(&mut cx, BUTTONS_TEXT);
+    assert!(
+        hovered.is_empty(),
+        "the Text Button under the pointer is edged: {hovered:?}"
+    );
+    assert!(
+        info.as_ref()
+            .is_some_and(|info| info.colors.iter().all(|c| !c.role.starts_with("border"))),
+        "the Text Button's info claims an edge: {info:?}"
+    );
+}
+
+/// The Inputs page's two single-line groups are filled as the theme's
+/// fields: under adwaita light, whose fields have a fill and a line 0 wide,
+/// they showed neither a line nor a fill.
+#[gpui::test]
+fn the_single_line_groups_have_the_fields_fill(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_light_preset(&mut cx, &showcase, "adwaita");
+    show(&mut cx, &showcase, Page::Inputs);
+    let fill = theme(&mut cx, &showcase).and_then(|r| {
+        native_theme_gpui::fill_of(
+            &r.input.field(native_theme::WidgetState::NONE),
+            "input.field(NONE).fill",
+        )
+        .ok()
+        .flatten()
+    });
+    assert!(fill.is_some(), "adwaita states no fill of a field");
+    let Some(fill) = fill else { return };
+    let scale = cx.update(|window, _| window.scale_factor());
+    let sample = bounds_of(&mut cx, "inputs-input-groups").scale(scale);
+    let filled = quads_filled(&mut cx, fill)
+        .into_iter()
+        .filter(|quad| quad.size.width == sample.size.width && quad.intersects(&sample))
+        .count();
+    assert!(
+        filled >= 2,
+        "{filled} of the two single-line groups are filled {fill:?}"
+    );
+}
+
+/// Without the `widgets` feature a menu title at rest is lettered in
+/// `menu_bar.item_label(NONE).color`, and in an inactive window in that of
+/// the theme resolved for one, where it was lettered as a menu's row in
+/// both.
+#[cfg(not(feature = "widgets"))]
+#[gpui::test]
+fn a_menu_titles_text_is_the_bars_in_the_windows_state(cx: &mut TestAppContext) {
+    use native_theme::WidgetState;
+    use native_theme_gpui::text_color_of;
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Basic);
+    let title_of = |r: &native_theme::ResolvedTheme| {
+        text_color_of(&r.menu_bar.item_label(WidgetState::NONE))
+            .or_else(|| text_color_of(&r.menu.item_label(WidgetState::NONE)))
+    };
+    let (active, inactive) = read(&mut cx, &showcase, |_, cx| {
+        (
+            crate::support::resolved(cx).and_then(title_of),
+            crate::support::inactive(cx).and_then(title_of),
+        )
+    });
+    assert!(
+        active.is_some() && inactive.is_some(),
+        "kde-breeze states no colour of a menu title"
+    );
+    let ui = read(&mut cx, &showcase, |this, _| this.info_ui.clone());
+    let lettered = |cx: &mut VisualTestContext| {
+        cx.update(|_window, cx| ui.read(cx).label_colours.get("menu-title-View").copied())
+    };
+    hover(&mut cx, point(px(1200.), px(700.)));
+    draw(&mut cx);
+    assert_eq!(lettered(&mut cx), active, "in the active window");
+    cx.deactivate_window();
+    cx.run_until_parked();
+    draw(&mut cx);
+    assert_eq!(lettered(&mut cx), inactive, "in an inactive window");
+}
+
+/// The speech stop button is as wide as an icon-only button, its glyph
+/// between the side padding, and not as wide as the theme's least height:
+/// with that height grown, the width stays.
+#[test]
+fn the_stop_button_is_not_as_wide_as_the_least_height() {
+    use crate::info::inputs::StopSquare;
+    use native_theme::{ButtonRule, PartPatch, ThemePatch};
+    let kde = every_next_variant()
+        .into_iter()
+        .find(|(name, ..)| name.starts_with("kde-breeze"));
+    assert!(kde.is_some(), "no kde-breeze variant");
+    let Some((_, mut r, _)) = kde else { return };
+    let before = StopSquare::of(&r);
+    r.apply_patch(
+        &ThemePatch::new()
+            .button(ButtonRule::new().body(PartPatch::new().min_size([None, Some(90.0)]))),
+    );
+    let after = StopSquare::of(&r);
+    assert_eq!(after.map(|s| s.side), Some(90.0), "the patched height");
+    assert_eq!(
+        after.map(|s| s.width),
+        before.map(|s| s.width),
+        "the width follows the height"
+    );
+}
+
 /// The disabled row's Secondary Button is a Secondary Button, and says so.
 #[gpui::test]
 fn the_disabled_secondary_button_is_secondary(cx: &mut TestAppContext) {
@@ -41713,8 +41836,8 @@ fn a_menu_property_the_theme_leaves_unstated_alone_takes_upstreams_own() -> Resu
             .style()
             .text
             .color,
-        None,
-        "a title takes a colour no rule states"
+        native_theme_gpui::text_color_of(&r.menu_bar.item_label(native_theme::WidgetState::NONE)),
+        "a title is not lettered in the bar's own colour, or takes one no rule states"
     );
     Ok(())
 }

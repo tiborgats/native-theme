@@ -702,8 +702,9 @@ pub(crate) struct MenuLook {
     /// can take, the rows and titles then in upstream's `text_sm`
     /// (menu/popup_menu.rs, `PopupMenu::render_item`).
     item: Option<StyleRefinement>,
-    /// `menu.item_label(NONE).color`, a title's text; `None` where unstated:
-    /// the title keeps the text it sits in.
+    /// `menu_bar.item_label(NONE).color`, a title's text, else
+    /// `menu.item_label(NONE).color`; `None` where neither is stated: the
+    /// title keeps the text it sits in.
     title_text: Option<Hsla>,
     /// The rows' look: their text, hover, press, outlines and corners, the
     /// popup's fill and frame.
@@ -776,7 +777,8 @@ impl MenuLook {
                 .unwrap_or(rows.hover_text);
         let padding = native_theme_gpui::padding_of(&parts.rest);
         let [panel_top, _, panel_bottom, _] = native_theme_gpui::padding_of(&parts.panel);
-        let title_text = native_theme_gpui::text_color_of(&parts.label);
+        let title_text = native_theme_gpui::text_color_of(&bar.item_label(WidgetState::NONE))
+            .or_else(|| native_theme_gpui::text_color_of(&parts.label));
         Self {
             item: native_theme_gpui::geometry::menu_item(r).ok(),
             title_text,
@@ -804,6 +806,17 @@ impl MenuLook {
                 .then_some(MENU_POPUP_ROW_GAP),
             popup_shadow: menu_popup_shadow(&parts.popover, info::stated(r.colors.shadow)).ok(),
             rows,
+        }
+    }
+
+    /// The look with a resting title lettered as in an inactive window,
+    /// `r` the theme resolved for one (`support::inactive`): no menu is open
+    /// and nothing answers the pointer there but by the active look.
+    fn in_inactive_window(self, r: &native_theme::ResolvedTheme) -> Self {
+        Self {
+            title_text: native_theme_gpui::text_color_of(&r.menu_bar.item_label(WidgetState::NONE))
+                .or(self.title_text),
+            ..self
         }
     }
 
@@ -1472,6 +1485,10 @@ const MENU_TITLES: [&str; 4] = [
 impl Render for MenuBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = resolved(cx).map(|r| MenuLook::of(r, cx.theme()));
+        let look = match crate::support::inactive(cx).filter(|_| !window.is_window_active()) {
+            Some(r) => look.map(|look| look.in_inactive_window(r)),
+            None => look,
+        };
         let open = self.open;
         let menus = app_menu_rows();
         let mut popup = open.and_then(|ix| menus.get(ix)).map(|(_, rows)| {
@@ -1643,9 +1660,11 @@ pub(crate) fn menu_bar(
             .children(frame.map(|frame| frame.absolute().top_0().left_0().size_full()))
             .child(row)
     };
+    // Of the theme for the window as it is, active or not, as the tools area's.
     #[cfg(not(feature = "widgets"))]
     let row = row.when_some(
-        resolved.and_then(|r| drawn_fill(&r.menu_bar.bar(WidgetState::NONE))),
+        crate::chrome::tools_theme(active, cx)
+            .and_then(|r| drawn_fill(&r.menu_bar.bar(WidgetState::NONE))),
         |row, fill| row.bg(fill),
     );
     row.info(ui, "chrome-menu-bar", row_info)
@@ -5233,7 +5252,8 @@ impl ButtonKind {
     /// `button`, of this kind and refined by its box, at rest: a Ghost
     /// refined by `native_theme_gpui::geometry::ghost_button_rest`, which hides the
     /// variant's outline at rest and lays it out inside the box, `info`
-    /// given its line; any other kind as it is. Not for a selected Button:
+    /// given its line; a Link and a Text button without the edge
+    /// `geometry::button` gives every kind; any other as it is. Not for a selected Button:
     /// upstream replays the refinement over the selected style, whose fill
     /// its transparent one would hide.
     pub(crate) fn at_rest(self, button: Button, cx: &App, info: &mut WidgetInfo) -> Button {
@@ -5245,6 +5265,10 @@ impl ButtonKind {
                 "ghost_button_rest",
                 info,
             ),
+            // A button of its text alone has no edge in any state:
+            // `geometry::button`'s is a push button's, which upstream's hover
+            // and press styles then make transparent.
+            Self::Link | Self::Text => button.border_color(cx.theme().transparent),
             _ => button,
         }
     }
@@ -6701,6 +6725,18 @@ pub(crate) fn input_groups(
         &mut groups_info,
     );
     frame.padding = StyleRefinement::default().padding;
+    // The field's own fill: upstream's group has none in a light theme
+    // (input/group.rs, `GroupAppearance::new`), so that one whose theme draws
+    // its fields by their fill, with a line 0 wide (adwaita), showed no frame.
+    let fill = resolved(cx).and_then(|r| {
+        native_theme_gpui::fill_of(&r.input.field(WidgetState::NONE), "input.field(NONE).fill")
+            .ok()
+            .flatten()
+    });
+    let frame = match fill {
+        Some(fill) => frame.bg(fill),
+        None => frame,
+    };
     // `InputGroupButton::new` is a ghost button that upstream repaints,
     // inside a group, with a hover of `theme.muted` (`input/group.rs:573-630`):
     // a grey that under Breeze is barely distinguishable from the field,
@@ -7733,7 +7769,7 @@ pub(crate) fn speech_indicator(
 ) -> Stateful<Div> {
     let stated = resolved(cx).and_then(info::inputs::StopSquare::of);
     let mut indicator_info = info::inputs::speech_indicator(cx.theme(), stated, keyboard_focused);
-    let square = stated.map(|s| (px(s.side), px(s.radius.max(0.))));
+    let square = stated.map(|s| (px(s.width), px(s.side), px(s.radius.max(0.))));
     let glyph = if keyboard_focused {
         None
     } else {
@@ -7752,8 +7788,8 @@ pub(crate) fn speech_indicator(
     // The name keeps upstream's side padding and may widen the square; the
     // indicator fills it, with none.
     let button = match (square, keyboard_focused) {
-        (Some((side, radius)), false) => button.p_0().size(side).rounded(radius),
-        (Some((side, radius)), true) => button.h(side).min_w(side).rounded(radius),
+        (Some((width, side, radius)), false) => button.p_0().w(width).h(side).rounded(radius),
+        (Some((width, side, radius)), true) => button.h(side).min_w(width).rounded(radius),
         (None, false) => button.p_0().size_8(),
         (None, true) => button.min_w_8(),
     };
