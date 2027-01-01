@@ -2638,11 +2638,15 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `part_box`. In a tree not wrapped in `window_scale` a per-side line that
   does not reduce to one line all round is drawn, by `part_box` and every widget of the crate, where its drawn
   sides meet no rounded corner, or run on round each they meet in one width
-  and one colour over an opaque fill (kde-breeze's selected tab, three
-  sides and two round corners). Any other is not drawn: the fill, the
+  and one colour over an opaque fill (the selected tab of kde-breeze and of
+  windows-11, three sides and two round corners). Any other is not drawn: the fill, the
   stated corners and the shadows stay, and no error is returned (a band
-  ending square would stand outside the rounded fill; no 0.8.3 preset has
-  such a part).
+  ending square would stand outside the rounded fill). Bundled presets have
+  such parts, whose lines so need the wrapper: among them windows-11's
+  focused text field, its lower side wider and in the accent, and
+  macos-golden-gate's selected tab and, in dark, its panels of a menu, a
+  popover and a dialog, their left and right sides in another colour than
+  the upper and lower.
 - **Whole pixels:** iced shares out a row's width in fractions, so a widget
   can start between two pixels. Under `window_scale_ruled` or
   `window_scale_ruled_at` where the theme
