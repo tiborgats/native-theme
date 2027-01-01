@@ -91,6 +91,8 @@ mod shadow;
 #[cfg(feature = "spinner")]
 pub mod spinner;
 #[cfg(feature = "widgets")]
+mod switch_mark;
+#[cfg(feature = "widgets")]
 mod switch_thumb;
 #[cfg(feature = "widgets")]
 mod switch_track;
@@ -257,16 +259,34 @@ pub(crate) struct SwitchSlide {
     pub(crate) answers: widgets::ButtonAnswers,
 }
 
-/// [`switch_over()`] at `look`'s sizes, its thumb sliding by `slide`,
-/// coloured by `styles`, with the focus rings `rings` at `FOCUSED` and at
+/// The focus rings of a switch, the one at `FOCUSED` and the one at
 /// `FOCUS_VISIBLE`.
+#[cfg(feature = "widgets")]
+pub(crate) type SwitchRings = (Option<focus_ring::RingLook>, Option<focus_ring::RingLook>);
+
+/// What a switch's focus ring lies round.
+#[cfg(feature = "widgets")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Ringed {
+    /// Its track, in the track's own curves.
+    Track,
+    /// The whole control, `switch.container`: of a switch without a label its
+    /// track, in the ring's own curves.
+    Control,
+    /// The switch and its label together, drawn by what holds the two
+    /// ([`switch_with_label()`]), not by the switch.
+    WithLabel,
+}
+
+/// [`switch_over()`] at `look`'s sizes, its thumb sliding by `slide`,
+/// coloured by `styles`, with the focus rings `rings` round `ringed`.
 #[cfg(feature = "widgets")]
 pub(crate) fn switch_from<'a, Message, Renderer>(
     (look, slide): (SwitchLook, SwitchSlide),
     styles: SwitchStyles<'a>,
     is_toggled: bool,
     on_toggle: Option<Message>,
-    rings: (Option<focus_ring::RingLook>, Option<focus_ring::RingLook>),
+    (rings, ringed): (SwitchRings, Ringed),
 ) -> iced_core::Element<'a, Message, iced_core::Theme, Renderer>
 where
     Message: Clone + 'a,
@@ -288,6 +308,7 @@ where
         diameters: [look.unchecked_thumb_diameter, look.thumb_diameter],
         slide,
         rings,
+        ringed,
     })
 }
 
@@ -317,6 +338,8 @@ pub(crate) struct SwitchStyles<'a> {
     pub(crate) pointer_pressed: PressedStyle<'a>,
     /// The shadows round its thumb.
     pub(crate) thumb: switch_thumb::ThumbShadows,
+    /// The marks on its track.
+    pub(crate) marks: switch_mark::Marks,
 }
 
 /// The switch [`switch_over()`] draws: one widget, as iced's `Toggler` is
@@ -335,8 +358,9 @@ struct SwitchBox<'a, Message> {
     /// The thumb's diameter off and on.
     diameters: [f32; 2],
     slide: SwitchSlide,
-    /// The focus ring round the track at `FOCUSED` and at `FOCUS_VISIBLE`.
-    rings: (Option<focus_ring::RingLook>, Option<focus_ring::RingLook>),
+    /// The focus ring round `ringed`.
+    rings: SwitchRings,
+    ringed: Ringed,
 }
 
 /// A [`SwitchBox`]'s own state: its focus, and the status of the last
@@ -866,7 +890,8 @@ where
         }
     }
 
-    /// The track, the thumb over it, and the focus ring round the track.
+    /// The track, its marks, the thumb over them, and the focus ring round
+    /// the track.
     fn draw(
         &self,
         tree: &iced_core::widget::Tree,
@@ -953,6 +978,7 @@ where
         } else {
             fill(renderer, quad(track, line), t.background);
         }
+        (self.styles.marks).paint(renderer, (track, self.slide.rtl), shown);
         let thumb_line = iced_core::Border {
             color: t.foreground_border_color,
             width: t.foreground_border_width,
@@ -975,9 +1001,13 @@ where
             );
         }
         let rounded = |ring: Option<focus_ring::RingLook>| {
-            ring.map(|ring| focus_ring::RingLook {
-                radius: radius.top_left,
-                ..ring
+            ring.and_then(|ring| match self.ringed {
+                Ringed::Track => Some(focus_ring::RingLook {
+                    radius: radius.top_left,
+                    ..ring
+                }),
+                Ringed::Control => Some(ring),
+                Ringed::WithLabel => None,
             })
         };
         if let Some(ring) =

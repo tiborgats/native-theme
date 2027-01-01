@@ -1433,9 +1433,17 @@ fn switch_look_of(
 /// focus, its track drawn pressed while the key holds it, without `HOVER`
 /// where the pointer is away, Escape or the focus leaving letting it go
 /// untoggled, Enter left to the dialog, and it draws the focus ring round the track
-/// (`switch.track`'s own where stated, else `focus_ring`), which shows for
+/// (`switch.container`'s own where stated, in that ring's own curves, else
+/// `switch.track`'s, else `focus_ring`), which shows for
 /// a focus that followed a click only where the ring is not keyboard-only.
 /// A disabled switch is no Tab stop and holds no focus.
+///
+/// Where the theme says that a switch tells on and off without colour
+/// (`switch.show_state_glyphs`), it draws `switch.on_mark` and
+/// `switch.off_mark` on the track, under the thumb, each at its stated
+/// distance from the track's end and only in the states it has a fill or a
+/// line in; they stay where they are while the thumb slides and change their
+/// colour at once.
 ///
 /// Where the theme states `button.interaction` `GtkButton` (gnome-rows.md
 /// GN-89.25, GN-89.26) a press gives it no focus and it changes at the
@@ -1462,7 +1470,7 @@ fn switch_look_of(
 /// then not read) or the theme is resolved for less motion. From right to
 /// left off is the right end.
 ///
-/// The switch has no label.
+/// The switch has no label: [`switch_with_label`] takes one.
 ///
 /// Requires the `widgets` feature (on by default).
 ///
@@ -1504,6 +1512,65 @@ where
     Message: Clone + 'a,
     Renderer: iced_core::Renderer + 'a,
 {
+    let ringed = if switch_rings_whole(r) {
+        crate::Ringed::Control
+    } else {
+        crate::Ringed::Track
+    };
+    switch_ringed(r, is_toggled, on_toggle, backdrop, ringed)
+}
+
+/// [`switch`] with its label: `lay` is handed the switch and lays the label
+/// beside it, as `switch.label_side`, `switch.label_gap` and
+/// `switch.label_gap_stretches` say where the theme states them. Where
+/// `switch.container` states a focus ring, it lies round all that `lay`
+/// gives back, and none round the track; elsewhere the switch draws its own.
+/// The label takes no press.
+///
+/// Requires the `widgets` feature (on by default).
+///
+/// # Errors
+///
+/// As [`switch`].
+#[cfg(feature = "widgets")]
+pub fn switch_with_label<'a, Message, Renderer>(
+    r: &ResolvedTheme,
+    is_toggled: bool,
+    on_toggle: Option<Message>,
+    lay: impl FnOnce(
+        iced_core::Element<'a, Message, iced_core::Theme, Renderer>,
+    ) -> iced_core::Element<'a, Message, iced_core::Theme, Renderer>,
+) -> Mapped<iced_core::Element<'a, Message, iced_core::Theme, Renderer>>
+where
+    Message: Clone + 'a,
+    Renderer: iced_core::Renderer + 'a,
+{
+    let window = to_color(stated(
+        r.colors.window.background,
+        "colors.window.background",
+    )?);
+    let (ringed, (ring, by_key)) = if switch_rings_whole(r) {
+        (crate::Ringed::WithLabel, switch_rings(r)?)
+    } else {
+        (crate::Ringed::Track, (None, None))
+    };
+    let switch = switch_ringed(r, is_toggled, on_toggle, window, ringed)?;
+    Ok(focus_rings_with(ring, by_key, lay(switch)))
+}
+
+/// [`switch_over`] with its focus ring round `ringed`.
+#[cfg(feature = "widgets")]
+fn switch_ringed<'a, Message, Renderer>(
+    r: &ResolvedTheme,
+    is_toggled: bool,
+    on_toggle: Option<Message>,
+    backdrop: IcedColor,
+    ringed: crate::Ringed,
+) -> Mapped<iced_core::Element<'a, Message, iced_core::Theme, Renderer>>
+where
+    Message: Clone + 'a,
+    Renderer: iced_core::Renderer + 'a,
+{
     let look = switch_look(r);
     Ok(crate::switch_from(
         (look, switch_slide(r)),
@@ -1526,10 +1593,11 @@ where
                 WidgetState::HOVER,
             )?),
             thumb: crate::switch_thumb::ThumbShadows::of(r, look.thumb_diameter)?,
+            marks: crate::switch_mark::Marks::of(r, backdrop)?,
         },
         is_toggled,
         on_toggle,
-        switch_rings(r)?,
+        (switch_rings(r)?, ringed),
     ))
 }
 
@@ -1561,19 +1629,43 @@ pub(crate) fn switch_slide(r: &ResolvedTheme) -> crate::SwitchSlide {
     }
 }
 
-/// The focus ring round a switch's track at `FOCUSED` and at
-/// `FOCUS_VISIBLE`: the track's own where `switch.track` states one, else
-/// the global ring ([`part_ring_look`]); its curves the track's corners.
+/// Whether a switch's focus ring lies round the whole control, its label
+/// too: where `switch.container` states a focus.
+#[cfg(feature = "widgets")]
+fn switch_rings_whole(r: &ResolvedTheme) -> bool {
+    let focused = WidgetState::FOCUSED;
+    [focused, focused | WidgetState::FOCUS_VISIBLE]
+        .into_iter()
+        .any(|state| {
+            let stated = r.switch.container(state).stated;
+            stated.contains(PartStated::FOCUS)
+        })
+}
+
+/// The focus ring of a switch at `FOCUSED` and at `FOCUS_VISIBLE`. Round
+/// the whole control ([`switch_rings_whole`]) the container's own, its
+/// curves `switch.container`'s corners; else round the track its own where
+/// `switch.track` states one, else the global ring ([`part_ring_look`]), its
+/// curves the track's corners.
 ///
 /// # Errors
 ///
-/// As [`part_ring_look`].
+/// As [`part_ring_look`], and where the container states a value the
+/// painter cannot draw.
 #[cfg(feature = "widgets")]
-pub(crate) fn switch_rings(
-    r: &ResolvedTheme,
-) -> Mapped<(Option<crate::RingLook>, Option<crate::RingLook>)> {
-    let ring =
-        |flags: WidgetState| part_ring_look(r, &r.switch.track(flags), RingHomes::SWITCH, 0.0);
+pub(crate) fn switch_rings(r: &ResolvedTheme) -> Mapped<crate::SwitchRings> {
+    let whole = switch_rings_whole(r);
+    let ring = |flags: WidgetState| {
+        if !whole {
+            return part_ring_look(r, &r.switch.track(flags), RingHomes::SWITCH, 0.0);
+        }
+        let part = r.switch.container(flags);
+        if !part.stated.contains(PartStated::FOCUS) {
+            return Ok(None);
+        }
+        let radius = crate::paint::Look::of(&part, "switch.container", None)?.radius();
+        part_ring_look(r, &part, RingHomes::SWITCH_CONTAINER, radius)
+    };
     Ok((
         ring(WidgetState::FOCUSED)?,
         ring(WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE)?,
@@ -2214,6 +2306,15 @@ impl RingHomes {
         corners: "switch.track(FOCUSED).focus.corners",
         transition: "switch.track(FOCUSED).focus.transition",
         exit_transition: "switch.track(FOCUSED).focus.exit_transition",
+    };
+    /// The switch's with its label, `switch.container`.
+    pub const SWITCH_CONTAINER: Self = Self {
+        kind: "switch.container(FOCUSED).focus.kind",
+        stroke: "switch.container(FOCUSED).focus.stroke",
+        inner_stroke: "switch.container(FOCUSED).focus.inner_stroke",
+        corners: "switch.container(FOCUSED).focus.corners",
+        transition: "switch.container(FOCUSED).focus.transition",
+        exit_transition: "switch.container(FOCUSED).focus.exit_transition",
     };
     /// The expander header's own, `expander.header`.
     pub const EXPANDER_HEADER: Self = Self {

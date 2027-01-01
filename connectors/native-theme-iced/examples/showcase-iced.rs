@@ -17287,8 +17287,9 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
         .into(),
     );
 
-    // The connector's switch on the installed 0.8.0 theme ([`switch`]),
-    // whose track takes `switch.track(NONE).min_size[0]`: iced's toggler
+    // The connector's switch on the installed 0.8.0 theme
+    // ([`labelled_switch`]), whose track takes
+    // `switch.track(NONE).min_size[0]`: iced's toggler
     // draws every track twice its height. The label is the switch's,
     // `switch.label(state)` in its state's colour ([`switch_label`]),
     // laid out by [`switch_row`]: on `switch.label_side`'s side,
@@ -17300,15 +17301,17 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
                   label: &'a str,
                   enabled: bool|
      -> Element<'a, Message> {
-        let label = switch_label(next, label, on, enabled);
         let parts = |name: &str| listed_part(id, name);
-        let (drawn, seat) = switch(next, on, enabled.then_some(Message::BasicHeld));
-        let (laid, switch_at, label_at) = switch_row(
-            next,
-            probe(probe_id, Length::Shrink, drawn),
-            label,
-            Length::Fixed(BASIC_WIDTH),
-        );
+        let lay = |drawn: Element<'a, Message>| {
+            switch_row(
+                next,
+                probe(probe_id, Length::Shrink, drawn),
+                switch_label(next, label, on, enabled),
+                Length::Fixed(BASIC_WIDTH),
+            )
+        };
+        let (laid, seat) = labelled_switch(next, on, enabled.then_some(Message::BasicHeld), lay);
+        let (switch_at, label_at) = switch_places(next);
         let mut control = tagged(id, laid);
         if let Some((track, seat)) = parts("track").zip(seat) {
             // The track, centred in the switch on its axis.
@@ -18272,10 +18275,9 @@ fn switch_label<'a>(
         })
 }
 
-/// A switch laid out with its label on the installed 0.8.0 theme, and the
-/// layout paths of the switch and of the label in it: the label on
-/// `switch.label_side`'s side, after the switch where unstated as iced's
-/// toggler draws it (iced_widget 0.14.2 `src/toggler.rs`, `layout`), and
+/// A switch laid out with its label on the installed 0.8.0 theme, the two at
+/// [`switch_places`]: the label on `switch.label_side`'s side, after the
+/// switch where unstated as iced's toggler draws it (iced_widget 0.14.2 `src/toggler.rs`, `layout`), and
 /// `switch.label_gap` from it ([`TOGGLER_LABEL_GAP`] where unstated). Where
 /// `switch.label_gap_stretches` is true the two lie at the ends of `width`,
 /// the application's layout width (spec §5, the switch's label), the gap
@@ -18286,32 +18288,35 @@ fn switch_row<'a>(
     switch: Element<'a, Message>,
     label: iced::widget::Text<'a>,
     width: Length,
-) -> (Element<'a, Message>, &'static [usize], &'static [usize]) {
+) -> Element<'a, Message> {
     let s = &r.switch;
     let leading = s.label_side == Some(native_theme::LabelSide::Leading);
     let gap = s.label_gap.unwrap_or(TOGGLER_LABEL_GAP);
-    let row = if s.label_gap_stretches == Some(true) {
+    let laid = if s.label_gap_stretches == Some(true) {
         let label = container(label).width(Fill);
         if leading {
-            (row![label, switch].width(width), &[1][..], &[0, 0][..])
+            row![label, switch].width(width)
         } else {
-            (
-                row![switch, label.align_right(Fill)].width(width),
-                &[0][..],
-                &[1, 0][..],
-            )
+            row![switch, label.align_right(Fill)].width(width)
         }
     } else if leading {
-        (row![label, switch], &[1][..], &[0][..])
+        row![label, switch]
     } else {
-        (row![switch, label], &[0][..], &[1][..])
+        row![switch, label]
     };
-    let (laid, switch_at, label_at) = row;
-    (
-        laid.spacing(gap).align_y(iced::Alignment::Center).into(),
-        switch_at,
-        label_at,
-    )
+    laid.spacing(gap).align_y(iced::Alignment::Center).into()
+}
+
+/// The layout paths of the switch and of the label in a [`switch_row`].
+fn switch_places(r: &native_theme::ResolvedTheme) -> (&'static [usize], &'static [usize]) {
+    let s = &r.switch;
+    let leading = s.label_side == Some(native_theme::LabelSide::Leading);
+    match (s.label_gap_stretches == Some(true), leading) {
+        (true, true) => (&[1], &[0, 0]),
+        (true, false) => (&[0], &[1, 0]),
+        (false, true) => (&[1], &[0]),
+        (false, false) => (&[0], &[1]),
+    }
 }
 
 /// What [`themed_radio`] draws a radio button with.
@@ -18421,6 +18426,24 @@ fn switch<'a>(
                 .into(),
             None,
         ),
+    }
+}
+
+/// [`switch`] with the label `lay` lays beside it ([`switch_row`]), by
+/// `native_theme_iced::switch_with_label`: the focus ring round the two where
+/// the theme states it there.
+fn labelled_switch<'a>(
+    r: &native_theme::ResolvedTheme,
+    on: bool,
+    on_toggle: Option<Message>,
+    lay: impl Fn(Element<'a, Message>) -> Element<'a, Message>,
+) -> (Element<'a, Message>, Option<SwitchSeat>) {
+    match native_theme_iced::switch_with_label(r, on, on_toggle.clone(), &lay) {
+        Ok(labelled) => (labelled, switch_seat(r)),
+        Err(_) => {
+            let (own, seat) = switch(r, on, on_toggle);
+            (lay(own), seat)
+        }
     }
 }
 
@@ -18864,8 +18887,8 @@ fn switch_rows(r: &native_theme::ResolvedTheme) -> [(&'static str, String); 5] {
 /// ([`switch_row`]) and the state glyphs. Of iced's own toggler where
 /// `toggler`, which draws its label after the track and no wider than its
 /// content whatever the theme states (iced_widget 0.14.2 `src/toggler.rs`,
-/// `layout`); neither it nor the connector's switch draws a glyph on the
-/// track. What iced cannot draw is reported not mapped at its home.
+/// `layout`) and no glyph on the track. What iced cannot draw is reported not
+/// mapped at its home.
 fn switch_label_rows(
     r: &native_theme::ResolvedTheme,
     toggler: bool,
@@ -18948,12 +18971,19 @@ fn switch_label_rows(
                       switch.label_gap_stretches unstated"
             .to_owned(),
     };
-    let glyphs = match s.show_state_glyphs {
-        Some(true) => "not mapped: switch.show_state_glyphs is true; neither iced's toggler \
-                       nor native_theme_iced::switch draws a glyph on the track"
-            .to_owned(),
-        Some(false) => "none, switch.show_state_glyphs false".to_owned(),
-        None => "none, iced's own: switch.show_state_glyphs unstated".to_owned(),
+    let glyphs = match (s.show_state_glyphs, toggler) {
+        (Some(true), true) => {
+            "not mapped: switch.show_state_glyphs is true; iced's Toggler draws no glyph on \
+             the track"
+                .to_owned()
+        }
+        (Some(true), false) => {
+            "switch.on_mark and switch.off_mark, each where it states a fill or a line, \
+             switch.show_state_glyphs true"
+                .to_owned()
+        }
+        (Some(false), _) => "none, switch.show_state_glyphs false".to_owned(),
+        (None, _) => "none, iced's own: switch.show_state_glyphs unstated".to_owned(),
     };
     [
         ("label", font),
@@ -21265,7 +21295,7 @@ fn view_selection(state: &State) -> Element<'_, Message> {
     );
 
     // The page's switch is the connector's on the installed 0.8.0 theme, as
-    // the Basic page's ([`switch`]): its track
+    // the Basic page's ([`labelled_switch`]): its track
     // `switch.track(NONE).min_size`, its label the switch's
     // ([`switch_label`]) laid out by [`switch_row`], the two at the
     // ends of the column where `switch.label_gap_stretches` is true. iced's
@@ -21276,23 +21306,20 @@ fn view_selection(state: &State) -> Element<'_, Message> {
     // whatever the theme states (iced_widget 0.14.2 `src/toggler.rs`,
     // `layout`); the toggler [`toggler_size`] tall, its thumb inset by
     // `native_theme_iced::styles::toggler`'s padding ratio.
-    let switch_row = switch_row(
+    let (labelled, _) = labelled_switch(
         next,
-        probe(
-            probes::TOGGLER,
-            Length::Shrink,
-            switch(
+        state.toggler_enabled,
+        Some(Message::TogglerToggled(!state.toggler_enabled)),
+        |switch| {
+            switch_row(
                 next,
-                state.toggler_enabled,
-                Some(Message::TogglerToggled(!state.toggler_enabled)),
+                probe(probes::TOGGLER, Length::Shrink, switch),
+                switch_label(next, "Feature flag enabled", state.toggler_enabled, true),
+                Fill,
             )
-            .0,
-        ),
-        switch_label(next, "Feature flag enabled", state.toggler_enabled, true),
-        Fill,
-    )
-    .0;
-    let switch = hoverable(UnlistedKey::Switch, switch_row);
+        },
+    );
+    let switch = hoverable(UnlistedKey::Switch, labelled);
     let label_style = next.switch.label(WidgetState::NONE);
     let (label_size, label_line) = stated_text_box(&label_style, typography);
     let own_toggler = toggler(state.toggler_enabled)
@@ -33976,7 +34003,7 @@ mod tests {
         ("basic.radios", "themed_radio(next,", "radio"),
         (
             "basic.switches",
-            "switch(next, on, enabled.then_some(Message::BasicHeld))",
+            "labelled_switch(next, on, enabled.then_some(Message::BasicHeld), lay)",
             "toggler",
         ),
         (
@@ -34135,7 +34162,7 @@ mod tests {
         ("checkbox_over", "checkbox"),
         ("themed_checkbox", "checkbox"),
         ("themed_radio", "radio"),
-        ("switch", "toggler"),
+        ("labelled_switch", "toggler"),
         ("button_default", "button"),
         // `styles::aw::menu`'s style without `iced_aw`'s shadow under a
         // panel whose shadow the theme states, which the entries paint.
@@ -38974,9 +39001,9 @@ mod tests {
     /// label gap before the switch, and the Basic page's before its track;
     /// `switch.label_gap_stretches` true puts the label and the switch at
     /// the two ends of the row, the label first where it leads, the switch
-    /// first where it trails; `switch.show_state_glyphs` true is reported
-    /// not mapped, and iced's own Toggler reports a leading or stretching
-    /// label not mapped. The label's colour is the rule's where a rule
+    /// first where it trails; `switch.show_state_glyphs` true names the two
+    /// marks, and iced's own Toggler reports it, and a leading or stretching
+    /// label, not mapped. The label's colour is the rule's where a rule
     /// states `switch.label(DISABLED).color` (kde-breeze's), else the
     /// enabled colour, or iced's own where the theme states no colour, each
     /// faded by `switch.disabled_opacity`, the whole switch faded as one; a
@@ -39057,9 +39084,13 @@ mod tests {
         let mut glyphs = page_state("kde-breeze", Tab::Selection);
         splice_next(&mut glyphs, |r| r.switch.show_state_glyphs = Some(true));
         let info = unlisted_info(&glyphs, UnlistedKey::Switch);
+        if !info.contains("state glyphs: switch.on_mark and switch.off_mark") {
+            faults.push(format!("the switch's info names no marks:\n{info}"));
+        }
+        let info = unlisted_info(&glyphs, UnlistedKey::IcedToggler);
         if !info.contains("state glyphs: not mapped: switch.show_state_glyphs is true") {
             faults.push(format!(
-                "the switch's info reports no unmapped glyphs:\n{info}"
+                "iced's Toggler's info reports no unmapped glyphs:\n{info}"
             ));
         }
 
@@ -47885,6 +47916,7 @@ mod tests {
     /// `TextArea`, or iced's editor), with `styles::text_editor`.
     const DRAWN_THROUGH: &[(&str, &str)] = &[
         ("switch", "styles::toggler"),
+        ("labelled_switch", "styles::toggler"),
         ("themed_radio", "styles::radio"),
         ("themed_checkbox", "styles::checkbox"),
         ("showcase_tooltip", "styles::tooltip"),

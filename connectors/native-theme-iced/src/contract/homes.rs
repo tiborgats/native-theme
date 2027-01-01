@@ -1568,6 +1568,13 @@ impl Reading {
             "crate::switch (thumb's shadows)",
             crate::switch_thumb::ThumbShadows::of(r, crate::mapping::switch_look(r).thumb_diameter),
         );
+        // The marks the theme states, whether or not the context asks for
+        // them, over the window.
+        x.accessor(
+            "crate::switch (marks)",
+            crate::mapping::stated(r.colors.window.background, "colors.window.background")
+                .and_then(|window| crate::switch_mark::Marks::stated(r, crate::to_color(window))),
+        );
         // The expander's arrow at rest and hovered, closed and open: its
         // paint where stated; and what its header draws beside its style
         // function.

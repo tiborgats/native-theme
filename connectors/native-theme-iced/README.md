@@ -261,7 +261,10 @@ let controls: Column<'_, Message> = column![
   toggles it, at its release; under `NsButton` Tab gives it the focus and a
   press, which toggles it, none. Elsewhere it takes no key and
   no focus, Tab passing it, as iced's `Toggler`. It draws
-  the focus ring round its track. Toggled, its thumb slides as
+  the focus ring round its track, or `switch.container`'s where the theme
+  states one. Where `switch.show_state_glyphs` is `true` it draws
+  `switch.on_mark` and `switch.off_mark` on the track, under the thumb, in
+  the states they have a fill or a line in. Toggled, its thumb slides as
   `switch.thumb`'s transition states, from where it stands when toggled
   back on the way and past its end, inside the track, where the curve
   passes it; where the theme states `switch.slide_fill`
@@ -271,6 +274,9 @@ let controls: Column<'_, Message> = column![
   the thumb's fill by `switch.thumb`'s, at once
   where it states none or one of 0 ms, as macOS' track for a press, and
   nothing else fades. From right to left off is the right end.
+- `switch_with_label` — the same switch with what the application lays beside
+  it, its label: the ring of `switch.container` lies round the two. Where the
+  theme states none there, the switch draws its track's.
 - `widgets::Checkbox` (`Checked`) / `widgets::Radio` — a check box (off, on
   and mixed) and a radio button whose box or circle, mark or dot and label
   are drawn as `checkbox.*` and `radio.*` state them at rest, hovered (also
@@ -2458,8 +2464,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   an application's own container: iced's one border has one radius for the
   line and the fill, and the icon stands where the application lays it),
   `tag.remove_gap` (`iced_aw`'s badge has no remove button),
-  `switch.label_side`, `label_gap`, `label_gap_stretches` and
-  `show_state_glyphs` (`widgets::switch` has neither label nor glyphs),
+  `switch.label_side`, `label_gap` and `label_gap_stretches` (`switch` has no
+  label, and the application lays the one of `switch_with_label`),
   `expander.content_indent` and `input.helper_text` (the application lays
   what stands in an expander and under a field), and
   `colors.link_visited` (a link here does not know it was visited). The
