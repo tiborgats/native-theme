@@ -6,7 +6,7 @@
 //! last pass showed, and a bar that egui ran in another is drawn in it ([`Lane::handle`]).
 
 use egui::scroll_area::{ScrollAreaOutput, State};
-use egui::{Id, Rangef, Rect, ScrollArea, Sense, Ui, Vec2};
+use egui::{Id, Rangef, Rect, ScrollArea, Ui, Vec2};
 use native_theme::{
     Edges, Orientation, PartStated, PartStyle, ResolvedTheme, StyleQuery, WidgetState,
 };

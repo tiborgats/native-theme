@@ -79,7 +79,7 @@ fn numbers_at(v: &Value, to: f32) -> Value {
             o.iter()
                 .filter(|(_, x)| !x.is_null())
                 .map(|(k, x)| match k.as_str() {
-                    "transition" => (k.clone(), x.clone()),
+                    "transition" | "exit_transition" => (k.clone(), x.clone()),
                     _ => (k.clone(), numbers_at(x, to)),
                 })
                 .collect(),
