@@ -7,6 +7,46 @@ use gpui_component::input::InputToken;
 use super::scene_read::scene_quads;
 use super::*;
 
+/// A selected chip's letters are `colors.text_selection.foreground` where
+/// the theme states another colour for its text: without the builder
+/// gpui-component letters it in `Theme::foreground`, the same text on the
+/// selection's fill as on the field's.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn a_selected_input_token_is_lettered_as_selected_text(base: &mut TestAppContext) {
+    use gpui_component::Selectable as _;
+
+    use super::scene_read::{PaintedGlyphs, scene_glyphs};
+
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(PaintedGlyphs),
+    );
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let selected = crate::hsla(r.colors.text_selection.foreground);
+    let style = crate::geometry::input_token_selected(&r).expect("the chip maps");
+    let cx = window_with_preset_resolved(
+        &mut app,
+        &r,
+        Box::new(move |_, _| {
+            let mut token = InputToken::label("token").selected(true);
+            token.style().refine(&style);
+            token.into_any_element()
+        }),
+    );
+    redraw(cx);
+    let (foreground, glyphs) = cx.update(|window, cx| {
+        let own = gpui_component::Theme::global(cx).foreground;
+        (own, scene_glyphs(window))
+    });
+    assert_ne!(rgba8(foreground), rgba8(selected), "precondition");
+    assert!(!glyphs.is_empty(), "the letters are painted");
+    for (_, colour) in glyphs {
+        assert_eq!(rgba8(colour), rgba8(selected));
+    }
+}
+
 /// Under kde-breeze, light and dark, an unselected chip refined with
 /// `input_token` paints a quad of `tag.container(NONE)`'s fill edged in its
 /// line, and no quad in the installed `muted`.

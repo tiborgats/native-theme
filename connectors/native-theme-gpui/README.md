@@ -282,7 +282,7 @@ Key builders in `geometry` (see the API reference on docs.rs for the full list):
 - **Controls:** `button`, `button_label`, `button_disabled`, `button_checked`,
   `toggle`, `input`, `input_height`, `input_fill`, `text_area`,
   `text_area_xsmall`, `editor`,
-  `inline_code`, `blockquote`, `list_marker`, `paragraph_gap`, `input_token`, `select`, `combobox`, `combo_box_fill`, `checkbox`, `radio`, `link`,
+  `inline_code`, `blockquote`, `list_marker`, `paragraph_gap`, `input_token`, `input_token_selected`, `select`, `combobox`, `combo_box_fill`, `checkbox`, `radio`, `link`,
   `progress`, `input_group_button`.
 - **Chrome & containers:** `title_bar`, `title_bar_inactive`, `toolbar`,
   `toolbar_button_rest`, `toolbar_button_checked`, `status_bar`, `list`,

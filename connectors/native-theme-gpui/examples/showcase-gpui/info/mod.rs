@@ -497,7 +497,11 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "input_token",
-        "an unselected InputToken chip's paint through Styled (gpui-component/input/token.rs, InputToken::render, which refines the caller's style last): tag.container(NONE)'s fill, line and corners and tag.label(NONE)'s colour, each where stated, over upstream's muted, border, radius and foreground; a selected chip keeps upstream's selection",
+        "an unselected InputToken chip's paint through Styled (gpui-component/input/token.rs, InputToken::render, which refines the caller's style last): tag.container(NONE)'s fill, line and corners and tag.label(NONE)'s colour, each where stated, over upstream's muted, border, radius and foreground",
+    ),
+    (
+        "input_token_selected",
+        "a selected InputToken chip's text through Styled: colors.text_selection.foreground, over upstream's foreground; the chip keeps upstream's selection fill and edge (gpui-component/input/token.rs, InputToken::render)",
     ),
     (
         "link",

@@ -329,9 +329,14 @@ builders! {
     /// `tag.container(NONE)`'s fill, line (none stated draws none) and
     /// corners, and `tag.label(NONE)`'s colour, each where stated; nothing
     /// else, as the chip stands in a line of text. Upstream fills it with
-    /// `Theme::muted`; a selected chip keeps upstream's `selection`, so the
-    /// caller refines only an unselected one.
+    /// `Theme::muted`; a selected chip takes
+    /// [`input_token_selected`] instead.
     input_token -> StyleRefinement;
+    /// A selected `InputToken` chip's text, `colors.text_selection.foreground`:
+    /// upstream fills the chip in `Theme::selection`, which is
+    /// `colors.text_selection.background`, and letters it in
+    /// `Theme::foreground` as an unselected one.
+    input_token_selected -> StyleRefinement;
     /// A menu row the application draws with its own elements
     /// (`src/menu/menu_item.rs:151-153` → `:159`): `menu.item(NONE)`'s stated
     /// padding sides, `menu.icon_text_gap` between the icon and the text, and

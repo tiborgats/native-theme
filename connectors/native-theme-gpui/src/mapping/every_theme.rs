@@ -218,6 +218,7 @@ fn failures(
             blockquote,
             list_marker,
             input_token,
+            input_token_selected,
             menu_item,
             list_item,
             tooltip,

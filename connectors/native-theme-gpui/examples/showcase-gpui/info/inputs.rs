@@ -3818,7 +3818,8 @@ pub fn with_token(info: WidgetInfo, t: &Theme) -> WidgetInfo {
 /// [`with_token`] under a 0.8.0 theme: an unselected chip refined with
 /// `geometry::input_token` (`demo::text_field`), so its fill, line, corners
 /// and text are `tag.container(NONE)`'s and `tag.label(NONE)`'s where
-/// stated, and upstream's where not; a selected chip keeps upstream's.
+/// stated, and upstream's where not; a selected chip, upstream's, takes
+/// `geometry::input_token_selected`'s text.
 pub fn with_native_token(info: WidgetInfo, t: &Theme, r: &NtTheme) -> WidgetInfo {
     let chip = r.tag.container(WidgetState::NONE);
     let radius = match radius_of(&chip) {
@@ -3882,14 +3883,21 @@ pub fn with_native_token(info: WidgetInfo, t: &Theme, r: &NtTheme) -> WidgetInfo
                 )
             }),
         )
+        .color(claim(
+            "token text, selected",
+            "colors.text_selection.foreground",
+            stated(r.colors.text_selection.foreground),
+            "showcase",
+        ))
         .config("token radius", radius)
         .not_themeable("token", "an InputToken chip the Input's token renderer draws, one line tall, gap_1 and px_1 inside a 1px border (input/token.rs, InputToken)")
         .instance("token", "@native-theme, a mention inserted once when the state is built (gpui-base/input/base/inline_tokens.rs, InlineToken::new)")
 }
 
 /// An `InputToken` outside an input (`InputToken::label`) showing `label`,
-/// selected.
-pub fn token_label(t: &Theme, label: &str) -> WidgetInfo {
+/// selected; its text `geometry::input_token_selected`'s under `native`, the
+/// installed 0.8.0 theme.
+pub fn token_label(t: &Theme, native: Option<&NtTheme>, label: &str) -> WidgetInfo {
     WidgetInfo::new("InputToken")
         .variant("label, selected")
         .color(claim(
@@ -3906,12 +3914,20 @@ pub fn token_label(t: &Theme, label: &str) -> WidgetInfo {
             t.selection.alpha(1.),
             "gpui-component/input/token.rs:89",
         ))
-        .color(claim(
-            "text",
-            "foreground",
-            t.foreground,
-            "gpui-component/input/token.rs:94",
-        ))
+        .color(match native {
+            Some(r) => claim(
+                "text",
+                "colors.text_selection.foreground",
+                stated(r.colors.text_selection.foreground),
+                "showcase",
+            ),
+            None => claim(
+                "text",
+                "foreground",
+                t.foreground,
+                "gpui-component/input/token.rs:94",
+            ),
+        })
         .config(
             "radius",
             format!("radius: {}px (input/token.rs:82)", t.radius.as_f32()),

@@ -5896,9 +5896,13 @@ pub(crate) fn token_label(
     id: &'static str,
     label: &'static str,
 ) -> Stateful<Div> {
-    InputToken::label(label)
-        .selected(true)
-        .info(ui, id, info::inputs::token_label(cx.theme(), label))
+    let token = InputToken::label(label).selected(true);
+    let (token, native) = match geometry(cx, native_theme_gpui::geometry::input_token_selected) {
+        Some(Ok(style)) => (token.refine_style(&style), resolved(cx)),
+        _ => (token, None),
+    };
+    token
+        .info(ui, id, info::inputs::token_label(cx.theme(), native, label))
         .debug_selector(move || id.into())
 }
 
@@ -6260,9 +6264,13 @@ fn text_field(
             token_style.record(&mut input_info);
             input.token(|ctx, _, cx| {
                 let token = InputToken::new(ctx);
-                // A selected chip keeps upstream's selection.
-                match geometry(cx, native_theme_gpui::geometry::input_token) {
-                    Some(Ok(style)) if !ctx.is_selected() => token.refine_style(&style),
+                let style = if ctx.is_selected() {
+                    geometry(cx, native_theme_gpui::geometry::input_token_selected)
+                } else {
+                    geometry(cx, native_theme_gpui::geometry::input_token)
+                };
+                match style {
+                    Some(Ok(style)) => token.refine_style(&style),
                     _ => token,
                 }
             })

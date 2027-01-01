@@ -1305,6 +1305,12 @@ pub(crate) fn input_token(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     Ok(style)
 }
 
+/// [`super::geometry::input_token_selected`].
+pub(crate) fn input_token_selected(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
+    let text = hsla(r.colors.text_selection.foreground);
+    Ok(StyleRefinement::default().text_color(text))
+}
+
 /// [`super::geometry::dialog_placement`]: `Some(true)` for
 /// `DialogPlacement::Centered`, `None` where the theme states no place.
 pub(crate) fn dialog_placement(r: &ResolvedTheme) -> Mapped<Option<bool>> {
