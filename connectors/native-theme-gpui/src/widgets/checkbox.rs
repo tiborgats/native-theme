@@ -23,9 +23,9 @@ use crate::Mapped;
 /// platforms.
 const HOVER_GROUP: &str = "native-theme-checkbox";
 
-/// What a checkbox or a radio paints, per state, from `CheckboxWidget` or `RadioWidget`
-/// (`docs/archive/todo_gpui-widgets-spec.md` §2.1). The render reads only
-/// this; the tests check it leaf by leaf.
+/// What a checkbox or a radio paints, per state, from `CheckboxWidget` or `RadioWidget`:
+/// gpui-component sizes its own in rems and halves a disabled one's alpha, which no
+/// theme reaches. The render reads only this; the tests check it leaf by leaf.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct CheckboxLook {
@@ -1868,8 +1868,8 @@ fn indicator_and_label(
     (vec![indicator], label)
 }
 
-/// A checkbox whose indicator, mark, label and states are `CheckboxWidget`'s
-/// (`docs/archive/todo_gpui-widgets-spec.md` §2.1), on gpui-base's headless
+/// A checkbox whose indicator, mark, label and states are `CheckboxWidget`'s,
+/// where gpui-component's are its own ([`CheckboxLook`]), on gpui-base's headless
 /// `Checkbox`: a click and Space, on its release, toggle it, Enter goes on
 /// to the dialog where the theme states `button.interaction` (`space_only`)
 /// and toggles it elsewhere, as gpui-base's does, a pointer press does

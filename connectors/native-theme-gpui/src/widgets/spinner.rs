@@ -42,8 +42,8 @@ pub(crate) const SMALL_RATIO: f32 = 0.875;
 /// `src/icon.rs:229-230`).
 pub(crate) const LARGE_RATIO: f32 = 1.5;
 
-/// What a spinner paints, from `SpinnerWidget`
-/// (`docs/archive/todo_gpui-widgets-spec.md` §2.6).
+/// What a spinner paints, from `SpinnerWidget`: gpui-component's own turns one
+/// of its icons, which has no stroke width a theme could state.
 ///
 /// The diameter depends on the [`Size`]: Medium is `spinner.diameter`, the
 /// platform's spinner; XSmall, Small and Large are `spinner.diameter` × 0.75,

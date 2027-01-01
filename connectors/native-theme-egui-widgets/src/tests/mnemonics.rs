@@ -1372,7 +1372,7 @@ fn titles_sharing_a_letter_take_it_in_turn_across_closes_and_windows() -> TestRe
 /// on to the window (its text left, not used up as a disabled title's is), and a bar shown or
 /// enabled again takes its letters at once. No press moves a turn while the bar is away, so the
 /// turns are kept through it as they stood, as Qt keeps a turn taken before the hide or the
-/// disable (probe Q29, KQ-29.19): with `&File` and `&Format` sharing F, Alt+F opens `&File`;
+/// disable (probe Q29, K733): with `&File` and `&Format` sharing F, Alt+F opens `&File`;
 /// hidden and back, Alt+F opens `&Format`, the next turn; disabled and back, `&File`.
 #[test]
 fn a_hidden_or_disabled_bar_leaves_its_letters_to_the_window() -> TestResult {

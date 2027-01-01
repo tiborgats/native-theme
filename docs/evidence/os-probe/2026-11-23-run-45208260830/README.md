@@ -5,8 +5,9 @@ at commit `63257682` (the pass of run 45198750893 with every target's part read 
 the pop-up among the `highlight:` cases, the titled disclosure button widened to 160 pt with its title rect recorded,
 and the switch in the fifth column), dispatched by hand through `.github/workflows/os-probe.yml`:
 <https://github.com/tiborgats/native-theme/actions/runs/45208260830>. The run is green: both probe jobs passed and the
-iOS host job was skipped. GitHub deletes the run's artifacts after 90 days; this folder keeps them whole, as the run
-uploaded them (PNGs byte for byte).
+iOS host job was skipped. GitHub deletes the run's artifacts after 90 days; this folder keeps the rest as the run
+uploaded it. The PNG captures are not kept: `CAPTURES.sha256` holds the SHA-256 and path of each
+(`docs/evidence/README.md`).
 
 | Folder | Preset | Runner | Xcode | Rust |
 |---|---|---|---|---|

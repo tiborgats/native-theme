@@ -82,6 +82,13 @@ pub struct CaretSpec {
     /// After how long it stops blinking, in milliseconds; at least 1 where
     /// `Some`; `None` where it blinks indefinitely or this is unstated.
     pub blink_timeout_ms: Option<u32>,
+    /// How long each edge of a blink fades, linearly, in milliseconds, within
+    /// the blink's two times: the caret fades out over the last `fade_ms` of
+    /// `blink_on_ms` and in over the last `fade_ms` of `blink_off_ms`, a time
+    /// shorter than that as a whole. `None` where unstated, `Some(0)` where
+    /// the caret goes and comes at once. Read only where both times are
+    /// stated.
+    pub fade_ms: Option<u32>,
     /// The shape; `None` where unstated.
     pub shape: Option<CaretShape>,
     /// Whether a focused read-only field draws the caret; `None` where
@@ -444,6 +451,7 @@ mod tests {
         assert_eq!(c.blink_on_ms, None);
         assert_eq!(c.blink_off_ms, None);
         assert_eq!(c.blink_timeout_ms, None);
+        assert_eq!(c.fade_ms, None);
         assert_eq!(c.shape, None);
     }
 

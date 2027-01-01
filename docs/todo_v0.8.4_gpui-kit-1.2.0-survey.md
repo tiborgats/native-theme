@@ -228,8 +228,9 @@ changes and new samples were one batch. Here the citations are of the same kind;
 1. **Where a theme states no interaction**, the segments and the number field take the toolkit's new keys (one stop with
    arrows, page keys step ten): the connector's rule is that a silent theme leaves the toolkit's own behaviour. Keeping
    today's keys would need code of ours that copies an old version. T3 and T4 then change tests, not behaviour under KDE.
-2. **The active parameter in signature help stays the toolkit's blue**, as the spelling underline's red did. No theme
-   states such a colour; a row in `limits.md` names it.
+2. **The active parameter in signature help** takes the kit's `blue`, and so do the typed letters in the completion menu.
+   That is no fixed colour: the connector fills `blue` from the theme's info colour (`assign_base_hues`). No theme states
+   a colour for these two parts; a row in `limits.md` says so.
 3. **The editor's provider features get one sample each where the connector themes the popover they draw** (signature
    help, rename, document highlights); snippets and multiple occurrences get a note.
 

@@ -6,7 +6,8 @@ The controls pass of `tools/os-probe` (`native-theme-os-probe --button-pass --co
 <https://github.com/tiborgats/native-theme/actions/runs/45242497701>. The macOS 26 job got no runner on the first
 attempt ("not acquired by Runner of type hosted", cancelled after 15 min) and was re-queued once with
 `gh run rerun --failed`; on the second attempt both probe jobs are green. GitHub deletes the run's artifacts after 90
-days; this folder keeps them whole, as the run uploaded them (PNGs byte for byte).
+days; this folder keeps the rest as the run uploaded it. The PNG captures are not kept: `CAPTURES.sha256` holds the SHA-256 and path of each
+(`docs/evidence/README.md`).
 
 | Folder | Preset | Runner | Xcode | Rust |
 |---|---|---|---|---|
