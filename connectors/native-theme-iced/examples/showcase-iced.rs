@@ -16029,9 +16029,9 @@ fn tooltip_gap_line(state: &State) -> String {
     format!("gap to its control: {}", tooltip_gap_text(state))
 }
 
-/// A length as the showcase prints every one, so that a hairline's half
-/// pixel does not read `0px`: to a tenth of a pixel, a whole one without its
-/// `.0` (`10px`, `16.5px`).
+/// A length as the showcase prints one, so that a hairline's half pixel
+/// does not read `0px`: to a tenth of a pixel, a whole one without its `.0`
+/// (`10px`, `16.5px`).
 fn px_text(px: f32) -> String {
     format!("{}px", tenths_text(px))
 }
@@ -27217,7 +27217,9 @@ fn color_swatch<'a>(
 /// A colour swatch: a box of `color` framed by `border`, over its `label`
 /// and `hex`, the text of `color`'s hex, `gap` below, both in the colour
 /// the caller sets them in, as the gpui showcase's swatch sets its name and
-/// value beside its box: the swatch picks no text colour of its own.
+/// value beside its box: the swatch picks no text colour of its own. The
+/// three start at one edge, as the gpui showcase's boxes do, so the boxes
+/// of a column stand under each other however wide their labels are.
 fn swatch_of<'a>(
     color: Color,
     border: iced::Border,
@@ -27234,10 +27236,9 @@ fn swatch_of<'a>(
             })
             .width(Length::Fixed(80.0))
             .height(Length::Fixed(32.0)),
-        column![label, hex].align_x(iced::Center),
+        column![label, hex],
     ]
     .spacing(gap)
-    .align_x(iced::Center)
     .into()
 }
 
@@ -36826,8 +36827,7 @@ mod tests {
                     let hex = found
                         .iter()
                         .filter(|(_, below)| {
-                            below.y >= label.y + label.height
-                                && (below.center_x() - label.center_x()).abs() < 0.5
+                            below.y >= label.y + label.height && (below.x - label.x).abs() < 0.5
                         })
                         .min_by(|a, b| a.1.y.total_cmp(&b.1.y))
                         .map(|(hex, _)| hex.clone());
@@ -38360,7 +38360,8 @@ mod tests {
     /// only, a 13 px caption on a 17 px line, an 18 px body, a 23 px
     /// headline on a 31 px line, the list's rows padded 3, 7, 5 and 11 px
     /// and its header at least 41 px tall lays the Grid's swatch label on a
-    /// 17 px line 9 px (half the body) under its swatch, the Table's header
+    /// 17 px line 9 px (half the body) under its swatch and at its leading
+    /// edge, as every swatch of its column, the Table's header
     /// cell 41 px tall and 160 + 18 px wide, its label and the rows' text
     /// 11 px in from the table's edge, and the `section_heading` row
     /// `23px` and `31.0px`; the Grid and Table infos say so.
@@ -38416,29 +38417,46 @@ mod tests {
             (Some(value), Some(label))
                 if near(label.height, 17.0)
                     && near(value.y, label.y + label.height)
-                    && near(value.center_x(), label.center_x()) =>
+                    && near(value.x, label.x) =>
             {
                 // The swatch's box ends 9 px above the label: its colour
                 // a pixel row inside, none in the gap.
                 let (image, _, scale) =
                     frame_of(&state, view(&state), Size::new(WINDOW_SIZE.0, 2000.0));
-                let column = |y: f32, height: f32| {
-                    let rect = Rectangle::new(
-                        Point::new(label.center_x() - 1.0, y),
-                        Size::new(2.0, height),
-                    );
+                let inked = |x: f32, y: f32, width: f32, height: f32| {
+                    let rect = Rectangle::new(Point::new(x, y), Size::new(width, height));
                     inked_in(&image, rect, scale, next.colors.accent.fill)
                 };
-                let (inside, of) = column(label.y - 9.0 - 3.0, 1.0);
-                let (in_gap, _) = column(label.y - 8.0, 7.0);
+                let (inside, of) = inked(label.x + 39.0, label.y - 9.0 - 3.0, 2.0, 1.0);
+                let (in_gap, _) = inked(label.x + 39.0, label.y - 8.0, 2.0, 7.0);
                 if inside != of || in_gap != 0 {
                     faults.push(format!(
                         "the accent swatch's box: {inside} of {of} pixels inside it, {in_gap} in \
                          the gap of 9 px above its label {label:?}"
                     ));
                 }
+                // It starts at the label's own edge, halfway up its height:
+                // centred over its wider label it stood further in, and the
+                // boxes of a column under labels of two widths apart.
+                let (leading, of) = inked(label.x + 2.0, label.y - 9.0 - 17.0, 4.0, 2.0);
+                let (before, _) = inked(label.x - 4.0, label.y - 9.0 - 17.0, 3.0, 2.0);
+                if label.width <= 90.0 || leading != of || before != 0 {
+                    faults.push(format!(
+                        "the accent swatch's leading edge: {leading} of {of} pixels inside it, \
+                         {before} before it, over its label {label:?}"
+                    ));
+                }
             }
             pair => faults.push(format!("the accent swatch's hex and label: {pair:?}")),
+        }
+        for (above, below) in [
+            ("colors.accent.fill", "colors.info.fill"),
+            ("colors.warning.fill", "colors.window.foreground_muted"),
+        ] {
+            match (at(above), at(below)) {
+                (Some(first), Some(second)) if near(first.x, second.x) => {}
+                pair => faults.push(format!("{above} over {below}: {pair:?}")),
+            }
         }
         if !near(header.height, 41.0) || !near(header.width, 160.0 + 18.0) {
             faults.push(format!("the first header cell is {header:?}"));
