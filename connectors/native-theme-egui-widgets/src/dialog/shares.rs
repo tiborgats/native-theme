@@ -23,21 +23,32 @@ impl Shares {
         Some(Self { count, gap })
     }
 
-    /// A column's: each of its buttons is as wide as the row.
-    pub(super) const COLUMN: Self = Self { count: 1, gap: 0.0 };
-
-    fn gaps(self) -> f32 {
-        self.gap * f32::from(self.count.saturating_sub(1))
-    }
-
-    /// One share of a row `width` wide.
-    pub(super) fn each(self, width: f32) -> f32 {
-        clamp_length((width - self.gaps()) / f32::from(self.count))
-    }
-
-    /// The width of a row whose widest button is `widest` by its label.
-    pub(super) fn natural(self, widest: f32) -> f32 {
-        widest * f32::from(self.count) + self.gaps()
+    /// The widths of a row's buttons, `owns` what each needs, the first read first, in a row
+    /// `width` wide: each an equal share of what those before it leave, or what it needs where
+    /// that is more (windows-rows.md W-39: 84.67, 89 and 80.33 in a row of 270), and no more than
+    /// leaves those after it what they need. The shares no button has are the first ones. Where
+    /// the row has no room for what they all need (not `fits`), its equal shares.
+    pub(super) fn widths(self, owns: &[f32], width: f32, fits: bool) -> Vec<f32> {
+        let gaps = self.gap * f32::from(self.count.saturating_sub(1));
+        let mut left = clamp_length(width - gaps);
+        if !fits {
+            return vec![left / f32::from(self.count.max(1)); owns.len()];
+        }
+        let buttons = u16::try_from(owns.len()).unwrap_or(u16::MAX);
+        let mut needed: f32 = owns.iter().sum();
+        let mut slots = self.count;
+        let mut given = |own: f32| {
+            needed -= own;
+            let share = left / f32::from(slots.max(1));
+            let wide = share.min(left - needed).max(own);
+            left -= wide;
+            slots = slots.saturating_sub(1);
+            wide
+        };
+        for _ in buttons..self.count {
+            given(0.0);
+        }
+        owns.iter().map(|own| given(*own)).collect()
     }
 }
 

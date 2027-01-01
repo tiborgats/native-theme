@@ -67,6 +67,60 @@ fn equal_shares_fill_the_row() -> TestResult {
     Ok(())
 }
 
+/// Of three shares 10 apart the first is a third, the second what its label needs, which is more,
+/// and the third what is left (windows-rows.md W-39), in a dialog as wide as its body still.
+/// Without it the dialog is as wide as three times the long one.
+#[test]
+fn a_label_longer_than_its_share_takes_from_those_after_it() -> TestResult {
+    let patch = "[widgets.dialog]\nbutton_gap = 10.0\n\
+        button_row_shares = { equal = { least = 2 } }\n";
+    let long = (DialogButtonRole::Accept, "Restore All Defaults");
+    let reset = (DialogButtonRole::Reset, "Reset");
+    let body = egui::vec2(400.0, 40.0);
+    let (usual, _) = row(patch, body, &[OK])?;
+    let (room, boxes) = row(patch, body, &[reset, long, CANCEL])?;
+    let [first, second, third] = boxes[..] else {
+        return Err("three buttons".into());
+    };
+    let case = format!("{room:?}: {boxes:?}");
+    assert!((room.width() - usual.width()).abs() < 0.6, "{case}");
+    let each = (room.width() - 20.0) / 3.0;
+    assert!((first.width() - each).abs() < 0.6, "{each}: {case}");
+    assert!(second.width() > each + 2.0, "the premise: {case}");
+    let rest = room.width() - 20.0 - first.width() - second.width();
+    assert!((third.width() - rest).abs() < 0.6, "{rest}: {case}");
+    assert!((first.top() - third.top()).abs() < 0.6, "one row: {case}");
+    assert!((third.right() - room.right()).abs() < 0.6, "{case}");
+    Ok(())
+}
+
+/// A third button that joins an open dialog's two has its share in the first frame drawn, as the
+/// others have theirs. Without the second pass the three are as wide as their labels there.
+#[test]
+fn a_button_that_joins_a_row_has_its_share_at_once() -> TestResult {
+    let patch = "[widgets.dialog]\nbutton_gap = 10.0\n\
+        button_row_shares = { equal = { least = 2 } }\n";
+    let button = |(role, text): (DialogButtonRole, &str)| DialogButton::new(role, text);
+    let mut stage = Stage::of(&patched_theme(Preset::KdeBreeze, patch));
+    stage.body = egui::vec2(600.0, 40.0);
+    stage.roles = Some([OK, CANCEL].map(button).into());
+    let two = stage.settled().button("OK")?.width();
+    stage.roles = Some(
+        [(DialogButtonRole::Reset, "Reset"), OK, CANCEL]
+            .map(button)
+            .into(),
+    );
+    let first = stage.pass(0.0, vec![]);
+    let _ = stage.pass(100.0, vec![]);
+    let settled = stage.pass(200.0, vec![]);
+    for name in ["Reset", "OK", "Cancel"] {
+        let [now, then] = [first.button(name)?, settled.button(name)?].map(|b| b.width());
+        assert!((now - then).abs() < 0.6, "{name}: {now} {then}");
+        assert!(then > 150.0 && then < two - 50.0, "{name}: {then} {two}");
+    }
+    Ok(())
+}
+
 /// More than two buttons stand in a column, 3 apart, each as wide as the row, OK on top, Cancel
 /// last, the two others between them in the application's order; two stay side by side. Without
 /// its reader the four stand in one row.
@@ -100,8 +154,12 @@ fn more_buttons_than_stated_stand_in_a_column() -> TestResult {
 /// labels of more than half the window each.
 #[test]
 fn a_row_without_room_stacks_at_its_own_gap() -> TestResult {
-    let wide = "An answer that is as long as half the window and then some more";
-    let long = [(DialogButtonRole::Accept, wide), CANCEL];
+    let yes = "An answer that is as long as half the window and then some more";
+    let no = "Another answer that is as long as half the window and then some";
+    let long = [
+        (DialogButtonRole::Accept, yes),
+        (DialogButtonRole::Reject, no),
+    ];
     for (stated, gap) in [("button_stack_gap = 3.0\n", 3.0), ("", 9.0)] {
         let patch = format!(
             "[widgets.dialog]\nbutton_gap = 9.0\nbutton_row_stacks = true\n\

@@ -1761,7 +1761,7 @@ pub enum Choice {
 /// `false` (kde-breeze, K833), which keeps them in one row.
 ///
 /// Where the theme states `dialog.button_row_shares` `Equal`, each is as wide as an equal share of
-/// the row, whatever its label; more buttons than `dialog.button_row_most` stand in a column, each
+/// the row; one that needs more has what it needs, and those after it share the rest; more buttons than `dialog.button_row_most` stand in a column, each
 /// as wide as the row, the accepting one on top and the rejecting one last; a column of either
 /// kind has `dialog.button_stack_gap` between its buttons, where stated. What `dialog.button`
 /// states stands in place of `button.body`'s in every state.
@@ -2030,14 +2030,7 @@ fn lay_row_at<T: Copy>(
     let stacked = column || (may_stack && !sizing && natural.is_some_and(|natural| natural > room));
     let stack_gap = r.and_then(|r| r.dialog.button_stack_gap);
     let stack_gap = stack_gap.and_then(scope::length).unwrap_or(gap);
-    // the widths the row gives its buttons: those of a column, and of a stacked row of equal
-    // shares, are each the row's
     let shared = Shares::of(r, row.len(), gap);
-    let given = if column || (stacked && shared.is_some()) {
-        Some(Shares::COLUMN)
-    } else {
-        shared
-    };
     let mut size = ui.available_size_before_wrap();
     size.y = ui.spacing().interact_size.y;
     // each label's own width in the button's font, read every pass: what moves the width its
@@ -2082,14 +2075,27 @@ fn lay_row_at<T: Copy>(
         .filter(|count| *count > 0 && shares && wanted.is_some())
         .filter(|_| fits || natural.is_some_and(|natural| natural > room))
         .map(|count| clamp_length((size.x - gaps) / f32::from(count)).floor());
-    let given_now = given.filter(|_| !sizing && wanted.is_some());
-    let share = share.or_else(|| given_now.map(|given| given.each(size.x)));
+    // the widths the row gives its buttons, from the left: in a column, and in a stacked row of
+    // equal shares, each the row's
+    let own: Option<Vec<f32>> = kept.iter().map(|kept| kept.map(|kept| kept.own)).collect();
+    let given = own.filter(|_| !sizing).and_then(|mut own| {
+        if column || (stacked && shared.is_some()) {
+            return Some(vec![size.x; own.len()]);
+        }
+        // the shares go to the buttons as they are read
+        let rtl = r.is_some_and(|r| r.context.direction == Direction::Rtl);
+        if rtl {
+            own.reverse();
+        }
+        let mut widths = shared?.widths(&own, size.x, fits);
+        if rtl {
+            widths.reverse();
+        }
+        Some(widths)
+    });
     // the row's width, by which it is placed
     let placed = match share {
-        Some(share) if given_now.is_some() => {
-            let count = f32::from(u16::try_from(row.len()).unwrap_or(u16::MAX));
-            Some(share * count + gaps)
-        }
+        _ if given.is_some() => given.as_ref().map(|given| given.iter().sum::<f32>() + gaps),
         Some(share) => {
             let boxes = kept.iter().flatten().map(|kept| {
                 if kept.is_cut(share, fits) {
@@ -2147,9 +2153,15 @@ fn lay_row_at<T: Copy>(
             } else {
                 ButtonKind::Push
             };
-            let cut = share
-                .zip(kept)
-                .filter(|(share, kept)| given_now.is_some() || kept.is_cut(*share, fits));
+            let cut = match given.as_ref().and_then(|given| given.get(n)) {
+                // one given the width it has by itself lays itself
+                Some(given) => Some(*given)
+                    .zip(kept)
+                    .filter(|(given, kept)| (given - kept.own).abs() >= 0.5 * pixel),
+                None => share
+                    .zip(kept)
+                    .filter(|(share, kept)| kept.is_cut(*share, fits)),
+            };
             let laid = ui.scope(|ui| match cut {
                 // a label wider than its share is cut (whether Kirigami elides it is not
                 // measured; egui's cut does), with no least width, the button as wide as the
@@ -2194,12 +2206,11 @@ fn lay_row_at<T: Copy>(
                 ui.ctx().data_mut(|d| d.insert_temp(at, (pass, shown.id)));
             }
         }
-        // a row that gives its buttons their width needs its shares as wide as the widest label
+        // a row that gives its buttons their width needs what they need
         if column {
             natural = widest;
             width = widest;
-        } else if let Some(shared) = shared {
-            natural = shared.natural(widest);
+        } else if shared.is_some() {
             width = natural;
         }
         (choice, from, (width, natural), frames)
@@ -2208,7 +2219,14 @@ fn lay_row_at<T: Copy>(
     ui.ctx()
         .data_mut(|d| d.insert_temp(natural_key, natural_now));
     let moved = natural.is_none_or(|natural| (natural - natural_now).abs() >= 0.5 * pixel);
-    if moved || ((shares || given.is_some()) && wanted.is_none()) {
+    let gives = column || shared.is_some();
+    if gives && !sizing && wanted.is_none() && before.is_some() {
+        // one button more than the pass before, whose own width no pass has laid: this one laid
+        // every button by itself
+        ui.ctx()
+            .request_discard("a dialog's button row gives a new button its width");
+    }
+    if moved || ((shares || gives) && wanted.is_none()) {
         ui.ctx().request_repaint();
     }
     // the place is the right end less the width of the pass before
