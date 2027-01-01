@@ -236,11 +236,12 @@ let controls: Column<'_, Message> = column![
 - `switch` / `switch_over` — renders exact non-2:1 switch tracks (e.g.
   Material 3 52×32, Adwaita 46×26) and overhanging thumbs (KDE Breeze); a
   size the theme leaves unstated is iced's own `Toggler`'s. A press toggles
-  it. Where the theme states `button.interaction` `QAbstractButton`
+  it. Held, by the pointer or by a key, its track is drawn as
+  `switch.track(PRESSED)` states it, or `PRESSED` with `CHECKED` while it
+  is on. Where the theme states `button.interaction` `QAbstractButton`
   (kde-breeze, K177) it takes the keyboard focus by Tab and by a press,
   Space and Select toggling it once per key press, at the key's release, as
-  Qt's buttons, its track drawn as `switch.track(PRESSED)` states it while
-  the key holds it with the pointer away, Escape or the focus leaving
+  Qt's buttons, Escape or the focus leaving
   letting it go untoggled, and Enter left to the application, a dialog's
   default button; elsewhere it takes no key and no focus, Tab passing it,
   as iced's `Toggler`. It draws

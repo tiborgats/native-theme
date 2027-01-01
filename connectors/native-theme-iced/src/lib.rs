@@ -284,7 +284,7 @@ type SwitchStyle<'a> = Box<
     dyn Fn(&iced_core::Theme, iced_widget::toggler::Status) -> iced_widget::toggler::Style + 'a,
 >;
 
-/// The track's look a [`SwitchBox`] takes, off or on, while a key holds it
+/// The track's look a [`SwitchBox`] takes, off or on, while it is held
 /// pressed.
 #[cfg(feature = "widgets")]
 type PressedStyle<'a> = Box<dyn Fn(&iced_core::Theme, bool) -> iced_widget::toggler::Style + 'a>;
@@ -297,8 +297,10 @@ pub(crate) struct SwitchStyles<'a> {
     pub(crate) focused: SwitchStyle<'a>,
     /// Under the pointer, for a disabled one.
     pub(crate) pointed: SwitchStyle<'a>,
-    /// While a key holds it pressed.
+    /// While a key holds it pressed, the pointer away.
     pub(crate) pressed: PressedStyle<'a>,
+    /// While it is held pressed under the pointer.
+    pub(crate) pointer_pressed: PressedStyle<'a>,
 }
 
 /// The switch [`switch_over()`] draws: one widget, as iced's `Toggler` is
@@ -329,6 +331,8 @@ struct SwitchState {
     focus: focus_ring::Focus,
     /// Space or Select went down while focused and is not yet released.
     key_held: bool,
+    /// A press that began on it is not yet released.
+    pointer_held: bool,
     /// With whether the pointer was on it, which a disabled one's status
     /// does not tell.
     last_status: Option<(iced_widget::toggler::Status, bool)>,
@@ -395,7 +399,9 @@ impl<Message> SwitchBox<'_, Message> {
             } else {
                 Face::Disabled
             }
-        } else if !over && state.is_some_and(|state| state.key_held) {
+        } else if over && state.is_some_and(|state| state.pointer_held || state.key_held) {
+            Face::PressedHovered
+        } else if state.is_some_and(|state| state.key_held) {
             Face::Pressed
         } else {
             match (focused, over) {
@@ -423,6 +429,7 @@ impl<Message> SwitchBox<'_, Message> {
             Face::Focused => (styles.focused)(theme, Status::Active { is_toggled }),
             Face::FocusedHovered => (styles.focused)(theme, Status::Hovered { is_toggled }),
             Face::Pressed => (styles.pressed)(theme, is_toggled),
+            Face::PressedHovered => (styles.pointer_pressed)(theme, is_toggled),
             Face::Disabled => (styles.own)(theme, Status::Disabled { is_toggled }),
             Face::DisabledHovered => (styles.pointed)(theme, Status::Disabled { is_toggled }),
         }
@@ -526,6 +533,7 @@ where
         iced_core::widget::tree::State::new(SwitchState {
             focus: focus_ring::Focus::default(),
             key_held: false,
+            pointer_held: false,
             last_status: None,
             thumb: None,
             track: None,
@@ -588,7 +596,7 @@ where
             return;
         };
         let before = state.focus;
-        let held_before = state.key_held;
+        let held_before = (state.key_held, state.pointer_held);
         state
             .focus
             .see(event, &[focus_ring::rings_stay(self.rings)], shell);
@@ -612,6 +620,15 @@ where
         }
         if self.on_toggle.is_none() {
             state.key_held = false;
+            state.pointer_held = false;
+        }
+        // Let go wherever the pointer is, whoever captured the release.
+        if matches!(
+            event,
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+                | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. })
+        ) {
+            state.pointer_held = false;
         }
         if let Some(on_toggle) = &self.on_toggle
             && !shell.is_event_captured()
@@ -621,6 +638,7 @@ where
                 // (`toggler.rs:333-343`), and gives it the focus where the
                 // theme states `button.interaction` `QAbstractButton`.
                 _ if pressed && cursor.is_over(bounds) => {
+                    state.pointer_held = true;
                     if self.slide.qt {
                         state.focus.focus();
                     }
@@ -683,7 +701,7 @@ where
             }
         } else if state.last_status.is_some_and(|last| last != shown)
             || state.focus != before
-            || state.key_held != held_before
+            || (state.key_held, state.pointer_held) != held_before
         {
             shell.request_redraw();
         }

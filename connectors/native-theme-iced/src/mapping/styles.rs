@@ -1754,12 +1754,14 @@ pub(crate) fn toggler_with(
     Ok(old::toggler_from(&switch_source_with(r, also)?, backdrop))
 }
 
-/// [`toggler_over`]'s look of a switch Space holds pressed with the pointer
-/// away, on and off (the `bool`): the track as `switch.track(PRESSED)`
-/// states it, without `HOVER` (Breeze draws a hover look only for the
-/// pointer, all-lanes item 8a), its lines and the thumb's as they are
-/// pressed with the keyboard's focus; the look at rest where the theme
-/// states nothing for a pressed track.
+/// [`toggler_over`]'s look of a pressed switch, on and off (the `bool`),
+/// `also` in `HOVER` under the pointer, or in `FOCUS_VISIBLE` where Space
+/// holds it with the pointer away: the track as `switch.track(PRESSED)`
+/// states it, with `HOVER` only under the pointer (Breeze draws a hover look
+/// only for the pointer, all-lanes item 8a), its lines and the thumb's as
+/// they are pressed in `also`; where the theme states nothing for a pressed
+/// track, the hovered look under the pointer and the one at rest away from
+/// it.
 ///
 /// # Errors
 ///
@@ -1767,33 +1769,43 @@ pub(crate) fn toggler_with(
 pub(crate) fn toggler_pressed_over(
     r: &ResolvedTheme,
     backdrop: iced_core::Color,
+    also: WidgetState,
 ) -> Mapped<impl Fn(&Theme, bool) -> iced_widget::toggler::Style + use<>> {
     use iced_widget::toggler::Status;
     let s = &r.switch;
     let pressed = WidgetState::PRESSED;
-    let pressed_on = asking(pressed | WidgetState::CHECKED, pressed);
-    let mut source = switch_source_with(r, pressed | WidgetState::FOCUS_VISIBLE)?;
+    let pointed = also.contains(WidgetState::HOVER);
+    let at = if pointed {
+        pressed | WidgetState::HOVER
+    } else {
+        pressed
+    };
+    let mut source = switch_source_with(r, pressed | also)?;
     source.track_borders.hovered = source.track_borders.rest;
     source.thumb_borders.hovered = source.thumb_borders.rest;
-    source.hovered_checked_background = flagged(
+    let checked = flagged(
         &s.track(pressed),
-        &s.track(pressed_on),
+        &s.track(asking(at | WidgetState::CHECKED, pressed)),
         PartStated::FILL,
         |p| layer(p, "switch.track(PRESSED|CHECKED).fill"),
     )?
     .map(Layer::as_given);
-    source.hovered_unchecked_background =
-        state_layer(&s.track(pressed), "switch.track(PRESSED).fill")?.map(Layer::as_given);
-    let stated = (
-        source.hovered_unchecked_background.is_some(),
-        source.hovered_checked_background.is_some(),
-    );
+    let unchecked = flagged(
+        &s.track(pressed),
+        &s.track(asking(at, pressed)),
+        PartStated::FILL,
+        |p| layer(p, "switch.track(PRESSED).fill"),
+    )?
+    .map(Layer::as_given);
+    let stated = (unchecked.is_some(), checked.is_some());
+    source.hovered_checked_background = checked.or(source.hovered_checked_background);
+    source.hovered_unchecked_background = unchecked.or(source.hovered_unchecked_background);
     let style = old::toggler_from(&source, backdrop);
     Ok(move |theme: &Theme, is_toggled: bool| {
         let by_pressed = if is_toggled { stated.1 } else { stated.0 };
         style(
             theme,
-            if by_pressed {
+            if by_pressed || pointed {
                 Status::Hovered { is_toggled }
             } else {
                 Status::Active { is_toggled }
