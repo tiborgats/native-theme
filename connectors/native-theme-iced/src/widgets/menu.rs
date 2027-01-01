@@ -3053,12 +3053,16 @@ fn last_title(titles: &[MnemonicItem], letter: char) -> Option<usize> {
 /// What a key meets of one entry of a bar's menu: whether a key can make it
 /// current (a row that publishes a message or opens a submenu; not a
 /// separator, a heading or a disabled row: K573), whether it publishes one,
-/// its mnemonic ([`Entry::mnemonic`]) and its submenu's entries.
+/// its mnemonic ([`Entry::mnemonic`]), its label as shown and its submenu's
+/// entries.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct KeyEntry {
+    /// The application's name for it ([`Entry::id`]).
+    id: Option<widget::Id>,
     enabled: bool,
     acts: bool,
     mark: Option<char>,
+    label: String,
     submenu: Vec<KeyEntry>,
 }
 
@@ -3066,6 +3070,12 @@ impl KeyEntry {
     /// The entry as the mnemonics see it.
     fn item(&self) -> MnemonicItem {
         MnemonicItem::new(self.mark, self.enabled, !self.submenu.is_empty())
+    }
+
+    /// Whether this is the entry `other` of another view: of its id, or
+    /// where neither has one, of its label.
+    fn is(&self, other: &Self) -> bool {
+        self.id == other.id && (self.id.is_some() || self.label == other.label)
     }
 }
 
@@ -3075,9 +3085,11 @@ fn key_entries<Message, Renderer>(entries: &[Entry<'_, Message, Renderer>]) -> V
         .iter()
         .map(|entry| match &entry.kind {
             Kind::Row(row) => KeyEntry {
+                id: entry.id.clone(),
                 enabled: row.on_press.is_some() || !row.submenu.is_empty(),
                 acts: row.on_press.is_some() && row.submenu.is_empty(),
                 mark: row.marks.as_ref().and_then(|marks| marks.key),
+                label: row.label.clone(),
                 submenu: key_entries(&row.submenu),
             },
             Kind::Separator | Kind::Section(_) => KeyEntry::default(),
@@ -4794,6 +4806,9 @@ where
 /// and where one opens that has no room beside or below its row, were not
 /// measured on KDE: they are a bar's menu's (K576, K578, K642), and the
 /// submenu opens on the row's other side and is moved up into the window.
+/// Where a view puts another row in the place of the one a submenu opened
+/// from (one of another [`Entry::id`], or with none of another label), that
+/// submenu closes.
 pub struct Context<'a, Message, Renderer> {
     inner: Element<'a, Message, Theme, Renderer>,
     /// Builds the open submenus, and those built, each with the row it
@@ -5202,6 +5217,9 @@ struct ContextWait {
     /// The depth of the menu whose open submenu the pointer left, and since
     /// when.
     left: Option<(usize, Since)>,
+    /// The entries the rows above are rows of, by which the next view's are
+    /// told from others that took their places ([`Self::keep`]).
+    keys: Option<Rc<[KeyEntry]>>,
 }
 
 impl ContextWait {
@@ -5216,6 +5234,48 @@ impl ContextWait {
             alt: self.alt,
             seen: self.seen,
             ..Self::default()
+        }
+    }
+
+    /// Keeps of an open menu what is of rows that are `entries`' too, those
+    /// of the view it is shown by now: a submenu whose row another took the
+    /// place of closes, with those open from it; the keys' current row is
+    /// then none, and the row the pointer rested on waits anew.
+    fn keep(&mut self, entries: &[KeyEntry]) {
+        let Some(before) = self.keys.take() else {
+            return;
+        };
+        // The open menus whose row is the same, each now and before.
+        let mut menus = vec![(entries, &*before)];
+        for branch in &self.branches {
+            let submenu = menus.last().and_then(|(now, before)| {
+                let (now, before) = (now.get(branch.row)?, before.get(branch.row)?);
+                now.is(before)
+                    .then_some((now.submenu.as_slice(), before.submenu.as_slice()))
+            });
+            let Some(submenu) = submenu else {
+                break;
+            };
+            menus.push(submenu);
+        }
+        let same = |depth: usize, row: usize| {
+            menus.get(depth).is_some_and(|(now, before)| {
+                (now.get(row).zip(before.get(row))).is_some_and(|(now, before)| now.is(before))
+            })
+        };
+        if (self.resting).is_some_and(|((depth, row), _)| !same(depth, row)) {
+            self.resting = None;
+        }
+        let deepest = self.branches.len();
+        if let Some(Some(row)) = self.keyed
+            && !same(deepest, row)
+        {
+            self.keyed = Some(None);
+        }
+        let open = menus.len().saturating_sub(1);
+        if open < deepest {
+            self.branches.truncate(open);
+            self.left = None;
         }
     }
 }
@@ -5425,6 +5485,7 @@ where
                 if let Ok(mut scroll) = self.scroll.try_borrow_mut() {
                     scroll.clone_from(&wait.scroll);
                 }
+                wait.keep(&self.keys);
                 // The submenus open, built anew where the view was: one
                 // whose row opens none now is closed, and those after it.
                 let mut chain = Vec::with_capacity(wait.branches.len());
@@ -5497,9 +5558,11 @@ struct ContextLed<'a, 'b, Message, Renderer> {
 impl<Message, Renderer> Drop for ContextLed<'_, '_, Message, Renderer> {
     fn drop(&mut self) {
         // A menu closed meanwhile keeps none.
-        if self.wait.open
-            && let Ok(scroll) = self.scroll.try_borrow()
-        {
+        if !self.wait.open {
+            return;
+        }
+        self.wait.keys = Some(Rc::clone(&self.keys));
+        if let Ok(scroll) = self.scroll.try_borrow() {
             self.wait.scroll.clone_from(&scroll);
         }
     }

@@ -5753,12 +5753,20 @@ fn context_window_of(
     r: &ResolvedTheme,
     entries: Vec<Entry<'static, (), iced::Renderer>>,
 ) -> Result<Window<'static>, Box<dyn std::error::Error>> {
+    Ok(Window::new(context_element(r, entries)?, SIZE)?)
+}
+
+/// What [`context_window_of`] shows.
+fn context_element(
+    r: &ResolvedTheme,
+    entries: Vec<Entry<'static, (), iced::Renderer>>,
+) -> Mapped<El<'static>> {
     let titles = ['F', 'E', 'H'].map(|mark| MnemonicItem::new(Some(mark), true, true));
     let underlay = iced_widget::container(iced_widget::Space::new())
         .width(Length::Fill)
         .height(Length::Fill);
     let menu = context(r, underlay, entries, titles.to_vec())?.id(widget::Id::new("panel"));
-    Ok(Window::new(Element::from(menu), SIZE)?)
+    Ok(Element::from(menu))
 }
 
 /// The open context menu's rows' box and each entry, as laid out; `None`
@@ -6041,6 +6049,78 @@ fn a_pointer_on_its_way_to_a_context_menus_submenu_keeps_it() -> TestResult {
     let below = |row: Rectangle| Point::new(from.x, row.center_y());
     assert_eq!(go(&mut window, below(old)), Some(1), "straight down on Old");
     assert_eq!(go(&mut window, below(copy)), None, "on Copy");
+    Ok(())
+}
+
+/// The context menu of `entries` opened at `place` and drawn, and the
+/// middle of its second row.
+fn context_drawn(
+    r: &ResolvedTheme,
+    entries: Vec<Entry<'static, (), iced::Renderer>>,
+    place: Point,
+) -> Result<(Window<'static>, Point), Box<dyn std::error::Error>> {
+    let mut window = context_window_of(r, entries)?;
+    right_click(&mut window, place);
+    let (_, rows) = context_open(&mut window).ok_or("not open")?;
+    let second = rows.get(1).ok_or("no second row")?.center();
+    let _ = shot(&mut window, mouse::Cursor::Unavailable);
+    Ok((window, second))
+}
+
+/// A view that takes the first row away while a context menu is open puts
+/// another row in the place of each: the submenu open from the second closes
+/// instead of showing the next one's, the keys' current row is none, so that
+/// Return triggers nothing, and the wait of the row the pointer rested on
+/// starts anew on the one under it now. A view of the same rows keeps the
+/// submenu, and so does one that renames its row but not the row's id.
+#[test]
+fn another_row_in_its_place_closes_a_context_menus_submenu() -> TestResult {
+    use iced_core::keyboard::key::Named;
+    let r = kde();
+    let publishes = |label: &str| Entry::new(&r, label).on_press_maybe(Some(()));
+    let opens = |label: &str| Entry::new(&r, label).submenu(vec![publishes("one")]);
+    let place = Point::new(100.0, 80.0);
+    let named = |label: &str| opens(label).id(widget::Id::new("recent"));
+    let changes = [
+        (opens("Recent"), vec![opens("Recent"), opens("Share")], 1),
+        (opens("Recent"), vec![publishes("Undo"), opens("Recent")], 2),
+        (named("Recent"), vec![publishes("Undo"), named("Files")], 2),
+        (named("Recent"), vec![publishes("Undo"), opens("Recent")], 1),
+    ];
+    for (index, (opener, rows, menus)) in changes.into_iter().enumerate() {
+        let (mut window, row) = context_drawn(&r, vec![publishes("Undo"), opener], place)?;
+        assert_eq!(click(&mut window, row), 0);
+        assert_eq!(context_menus(&mut window).len(), 2, "change {index}: open");
+        window.rebuild(context_element(&r, rows)?);
+        assert_eq!(context_menus(&mut window).len(), menus, "change {index}");
+    }
+
+    let before = || vec![publishes("Undo"), publishes("Copy"), publishes("Paste")];
+    for (taken, told) in [(true, 0), (false, 1)] {
+        let (mut window, _) = context_drawn(&r, before(), place)?;
+        for _ in 0..2 {
+            assert_eq!(key_at(&mut window, Named::ArrowDown, place), 0, "Down");
+        }
+        let rows = before().split_off(usize::from(taken));
+        window.rebuild(context_element(&r, rows)?);
+        let _ = shot(&mut window, at(place));
+        let published = key_at(&mut window, Named::Enter, place);
+        assert_eq!(published, told, "the first row taken: {taken}");
+    }
+
+    let before = || vec![publishes("Undo"), opens("Recent"), opens("Share")];
+    for (taken, menus) in [(true, 1), (false, 2)] {
+        let (mut window, row) = context_drawn(&r, before(), place)?;
+        let start = iced_core::time::Instant::now();
+        let moved = Event::Mouse(mouse::Event::CursorMoved { position: row });
+        let _ = send(&mut window, moved, at(row));
+        assert_eq!(context_frame(&mut window, start, 0, row), 1);
+        let rows = before().split_off(usize::from(taken));
+        window.rebuild(context_element(&r, rows)?);
+        let _ = shot(&mut window, at(row));
+        let open = context_frame(&mut window, start, 150, row);
+        assert_eq!(open, menus, "resting, the first row taken: {taken}");
+    }
     Ok(())
 }
 
