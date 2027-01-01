@@ -5,15 +5,18 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    Anchor, AnyElement, App, Bounds, Context, ElementId, Hsla, InteractiveElement as _,
-    IntoElement, ParentElement as _, PathBuilder, Pixels, Point, RenderOnce, Styled as _, Window,
-    canvas, div, point, prelude::FluentBuilder as _, px,
+    Anchor, AnyElement, App, Bounds, Context, Element, ElementId, Focusable as _, GlobalElementId,
+    Hsla, InspectorElementId, InteractiveElement as _, IntoElement, LayoutId, ParentElement as _,
+    PathBuilder, Pixels, Point, RenderOnce, Styled as _, Window, canvas, div, point,
+    prelude::FluentBuilder as _, px,
 };
-use gpui_base::{LayoutDirection, Placement, PopoverState};
+use gpui_base::{LayoutDirection, Placement, PopoverState, Positioner, ResolvedPosition};
 use gpui_component::{ActiveTheme as _, Selectable, ThemeStyled as _};
 use native_theme::{PartStyle, ResolvedTheme, TextStyle};
 
-use super::frame::{Fade, Motion, or_rounded, padding_inside};
+use super::frame::{Motion, or_rounded, padding_inside};
+use super::inert::keep_focus_out;
+use super::popup::{self, Inert};
 use super::{LabelFont, PartFrame, ThemeSource, shadows};
 use crate::Mapped;
 
@@ -24,6 +27,13 @@ const KIT_ROOM: f32 = 0.75;
 /// gpui-component's gap between a popover and its control, in rems
 /// (popover.rs, `Popover::offset`), where the theme states no arrow.
 const KIT_GAP: f32 = 0.25;
+
+/// gpui-base's least room between a popup and its window's edge (popup.rs,
+/// `WINDOW_MARGIN`), kept by a popover on its way out as by an open one.
+const WINDOW_MARGIN: Pixels = px(8.);
+
+/// Where an open popover was last laid, and its trigger.
+type Stood = Rc<Cell<Option<(ResolvedPosition, Bounds<Pixels>)>>>;
 
 type Trigger = Box<dyn FnOnce(bool, &Window, &App) -> AnyElement>;
 type Content =
@@ -41,8 +51,11 @@ type OpenChanged = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
 /// none, its two sides in its stroke where it states one. It aims at the
 /// trigger's middle and keeps clear of the panel's round corners.
 ///
-/// gpui-base lays no panel any more once it is closed, so
-/// `popover.exit_transition` is not drawn: the panel is gone at once.
+/// Closed, it fades out over `popover.exit_transition` where it last stood,
+/// from as much of it as was drawn, and is gone at once where the theme
+/// states none or under reduced motion. On its way out it takes no press and
+/// no key, and the focus is back where it was; opened again, it fades in from
+/// where it stands. Its content is built for those frames too.
 pub struct Popover {
     id: ElementId,
     anchor: Anchor,
@@ -100,7 +113,7 @@ impl Popover {
         self
     }
 
-    /// What it shows, built anew for each frame it is open in.
+    /// What it shows, built anew for each frame it is drawn in.
     #[must_use]
     pub fn content<E: IntoElement>(
         mut self,
@@ -145,6 +158,7 @@ struct PopoverLook {
     radius: f32,
     shadow: Vec<gpui::BoxShadow>,
     enter: Option<Motion>,
+    leave: Option<Motion>,
     text: TextStyle,
     line_height: f32,
     arrow: Option<Arrow>,
@@ -170,6 +184,7 @@ impl PopoverLook {
             radius: crate::radius_of(&panel).unwrap_or(radius),
             shadow,
             enter: Motion::drawn(panel.transition),
+            leave: Motion::drawn(r.popover.exit_transition),
             text: r.popover.text.clone(),
             line_height: r.typography.line_height_multiplier,
             arrow: Arrow::of(r)?,
@@ -177,22 +192,20 @@ impl PopoverLook {
         })
     }
 
-    /// The panel round `content`, its arrow on the edge towards the trigger,
-    /// whose place `trigger` holds once the panel is laid out. The strip the
-    /// arrow stands in is the popover's own, so a press on the arrow does not
-    /// reach what lies under it.
+    /// `share` of the panel round `content`, its arrow on the edge towards the
+    /// trigger, whose place `stood` holds once the panel is laid out. The
+    /// strip the arrow stands in is the popover's own, so a press on the arrow
+    /// does not reach what lies under it.
     fn drawn(
         self,
-        id: ElementId,
+        share: f32,
         side: Placement,
-        trigger: Rc<Cell<Option<Bounds<Pixels>>>>,
+        stood: Stood,
         content: Option<AnyElement>,
-        window: &mut Window,
-        cx: &mut App,
+        window: &Window,
+        cx: &App,
     ) -> Option<AnyElement> {
         let frame = PartFrame::new(&self.panel, "popover.panel").ok()?;
-        let policy = Motion::policy(self.enter);
-        let share = Fade::kept((id, "shown"), false, policy, window, cx)?;
         let own = [f32::from(window.rem_size()) * KIT_ROOM; 4];
         let [top, right, bottom, left] = padding_inside(&self.panel, own, "popover.panel").map(px);
         let text = LabelFont::of(&self.text, self.line_height, "popover.text")
@@ -232,7 +245,7 @@ impl PopoverLook {
         let pointing = canvas(
             |_, _, _| {},
             move |bounds, (), window, _| {
-                if let Some(trigger) = trigger.get() {
+                if let Some((_, trigger)) = stood.get() {
                     let panel = without_strip(bounds, side, depth);
                     let points = arrow.points(panel, trigger, side, radius);
                     arrow.paint(points, side, band, window);
@@ -383,34 +396,172 @@ impl RenderOnce for Popover {
             Some(PopoverLook { arrow: Some(_), .. }) => px(0.),
             _ => window.rem_size() * KIT_GAP,
         };
-        let anchor = gpui_base::logical_anchor(self.anchor, LayoutDirection::global(cx));
-        let side = side_of(anchor);
-        let laid = Rc::new(Cell::new(None));
-        let (trigger_at, id, content) = (laid.clone(), self.id.clone(), self.content);
-        gpui_base::Popover::new(self.id)
-            .anchor(self.anchor)
+        let Self {
+            id,
+            anchor,
+            trigger,
+            content,
+            default_open,
+            open,
+            on_open_change,
+        } = self;
+        let side = side_of(gpui_base::logical_anchor(
+            anchor,
+            LayoutDirection::global(cx),
+        ));
+        // gpui-base's own state, under the name its popover keeps it by.
+        let state =
+            window.use_keyed_state(id.clone(), cx, |_, cx| PopoverState::new(default_open, cx));
+        if let Some(open) = open {
+            state.update(cx, |state, cx| state.sync_open(open, window, cx));
+        }
+        let (is_open, focus) = {
+            let state = state.read(cx);
+            (state.is_open(), state.focus_handle(cx))
+        };
+        let motions = look.as_ref().map_or([None; 2], |l| [l.enter, l.leave]);
+        let share = popup::share_shown(&id, is_open, motions, window, cx);
+        let [_, leave] = motions;
+        keep_focus_out(&focus, !is_open && leave.is_some(), window, cx);
+
+        let stood = window
+            .use_keyed_state((id.clone(), "stood"), cx, |_, _| Stood::default())
+            .read(cx)
+            .clone();
+        let at = stood.clone();
+        let popover = gpui_base::Popover::new(id.clone())
+            .anchor(anchor)
             .offset(gap)
-            .on_position(move |_, trigger| laid.set(Some(trigger)))
-            .default_open(self.default_open)
-            .content(move |state, window, cx| {
-                let content = content.map(|content| content(state, window, cx));
-                let panel = match look {
-                    Some(look) => look.drawn(id, side, trigger_at, content, window, cx),
-                    None => Some(
-                        div()
-                            .popover_style(cx)
-                            .p(gpui::rems(KIT_ROOM))
-                            .children(content)
-                            .into_any_element(),
-                    ),
-                };
-                div().children(panel)
-            })
-            .when_some(self.trigger, |this, trigger| this.trigger_with(trigger))
-            .when_some(self.open, |this, open| this.open(open))
-            .when_some(self.on_open_change, |this, handler| {
+            .on_position(move |position, trigger| at.set(Some((position, trigger))))
+            .default_open(default_open)
+            .when_some(trigger, |this, trigger| this.trigger_with(trigger))
+            .when_some(open, |this, open| this.open(open))
+            .when_some(on_open_change, |this, handler| {
                 this.on_open_change(move |open, window, cx| handler(open, window, cx))
-            })
+            });
+        let (popover, leaving) = match (share, stood.get()) {
+            (Some(share), _) if is_open => {
+                let popover = popover.content(move |state, window, cx| {
+                    let content = content.map(|content| content(state, window, cx));
+                    surface(look, share, side, stood, content, window, cx)
+                });
+                (popover, None)
+            }
+            (Some(share), Some((position, _))) => {
+                let content =
+                    content.map(|content| state.update(cx, |state, cx| content(state, window, cx)));
+                let bounds = position.bounds;
+                // Named as gpui-base names an open one's (popover.rs,
+                // `Popover::render`), so that what its content keeps by name
+                // (how far it is scrolled) is found again.
+                let panel = div()
+                    .id("content")
+                    .w(bounds.size.width)
+                    .track_focus(&focus)
+                    .child(surface(look, share, side, stood, content, window, cx));
+                let placed = Positioner::corner(Anchor::TopLeft, bounds.origin)
+                    .margin(WINDOW_MARGIN)
+                    .child(Inert(panel.into_any_element()));
+                (popover, Some(popup::layer(placed, cx)))
+            }
+            _ => (popover, None),
+        };
+        Hosted {
+            id,
+            popover: popover.into_any_element(),
+            leaving,
+        }
+    }
+}
+
+/// `share` of the popover's panel round `content`, as the theme's `look` has
+/// it, or gpui-component's.
+fn surface(
+    look: Option<PopoverLook>,
+    share: f32,
+    side: Placement,
+    stood: Stood,
+    content: Option<AnyElement>,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
+    let panel = match look {
+        Some(look) => look.drawn(share, side, stood, content, window, cx),
+        None => Some(
+            div()
+                .popover_style(cx)
+                .p(gpui::rems(KIT_ROOM))
+                .children(content)
+                .into_any_element(),
+        ),
+    };
+    div().children(panel).into_any_element()
+}
+
+/// A popover, and the layer of its panel on its way out: laid out as the
+/// popover alone, so that nothing beside it moves for the other.
+struct Hosted {
+    id: ElementId,
+    popover: AnyElement,
+    leaving: Option<AnyElement>,
+}
+
+impl Element for Hosted {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        (self.popover.request_layout(window, cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.popover.prepaint(window, cx);
+        if let Some(leaving) = &mut self.leaving {
+            // Inside the popover's name, as gpui-base's `Popup` lays an open
+            // one's content.
+            window.with_id(self.id.clone(), |window| {
+                let room = window.viewport_size().into();
+                leaving.prepaint_as_root(Point::default(), room, window, cx);
+            });
+        }
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.popover.paint(window, cx);
+        if let Some(leaving) = &mut self.leaving {
+            leaving.paint(window, cx);
+        }
     }
 }
 

@@ -58,6 +58,7 @@ mod dimmed;
 mod disabled;
 mod disabled_icons;
 mod part_frame;
+mod popover_leaves;
 mod popovers;
 mod progress;
 mod radio_ring;
