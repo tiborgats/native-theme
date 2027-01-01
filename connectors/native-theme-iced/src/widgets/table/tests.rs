@@ -6143,6 +6143,54 @@ fn a_disabled_tables_titles_are_dimmed_once() -> TestResult {
     Ok(())
 }
 
+/// The header of a disabled table under adwaita, in its container's colour,
+/// is dimmed once with it: over a black window the header, its rest beyond
+/// the last section and the container below the rows are one colour, the
+/// view's at `colors.disabled_opacity`, and the title is the enabled one's
+/// at that opacity. Drawn at the opacity over the dimmed container, the
+/// header showed the view's at three quarters.
+#[test]
+fn a_disabled_tables_header_is_dimmed_once() -> TestResult {
+    let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.colors.window.background = Some(native_theme::Color::rgb(0.0, 0.0, 0.0));
+    let dim = r.colors.disabled_opacity;
+    let off = q(WidgetState::DISABLED);
+    let fill = |part| crate::fill_of(&part, "fill").map_err(|e| format!("{e:?}"));
+    let header = fill(r.list.header(off))?.ok_or("no header fill")?;
+    assert_eq!(fill(r.list.container(off))?, Some(header), "the preset's");
+    let title = text_color_of(&r.list.header_label(off)).ok_or("no title colour")?;
+    let column = Column::new(El::new(Swatch(16.0))).width(Length::Fixed(80.0));
+    let rows = vec![vec![label("A")]];
+    let table = Table::new(&r, vec![column], rows, None, |_| ())?
+        .height(Length::Fixed(150.0))
+        .enabled(false);
+    let page = iced_widget::container(Element::from(table))
+        .width(SIZE.width)
+        .height(SIZE.height)
+        .style(|_: &Theme| iced_widget::container::background(Color::BLACK));
+    let mut window = Window::new(page.into(), SIZE)?;
+    let layout = Layout::new(&window.node);
+    let table = layout.children().next().ok_or("no table")?;
+    let bounds = table.bounds();
+    let section = table.children().next().ok_or("no header")?;
+    let at_title = section.children().next().ok_or("no title")?.bounds();
+    let section = section.bounds();
+    let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+    let want = over(Color::BLACK, header.scale_alpha(dim));
+    for (what, x, y) in [
+        ("the header", at_title.x + 24.0, section.center_y()),
+        ("its rest", bounds.x + 150.0, section.center_y()),
+        ("the container", bounds.x + 30.0, bounds.y + 130.0),
+    ] {
+        let got = px(&window, &shot, x, y);
+        assert!(near(got, want, 1.0), "{what}: {got:?}, not {want:?}");
+    }
+    let want = over(Color::BLACK, over(header, title).scale_alpha(dim));
+    let got = px(&window, &shot, at_title.center_x(), at_title.center_y());
+    assert!(near(got, want, 1.0), "the title: {got:?}, not {want:?}");
+    Ok(())
+}
+
 /// A header stands over its column where the theme states nothing for it
 /// (material-3, ios-13): its title begins where the
 /// cells' text does, `list.row(NONE).padding` in, it is no lower than a row

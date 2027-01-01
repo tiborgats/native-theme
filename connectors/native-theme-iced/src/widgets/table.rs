@@ -865,17 +865,44 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
     let header_part = |state| l.header(q(state));
     let header_label = |state| l.header_label(q(state));
     let header_dim = Dim::of(r, always, header_label, |state| l.sort_arrow(q(state)));
+    // Over an opaque container that is dimmed itself a header is dimmed as
+    // one with it, over what lies under both.
+    let covers = |part: &PartStyle| -> Mapped<bool> {
+        Ok(fill_of(part, "a table's disabled part")?.is_some_and(|fill| fill.a >= 1.0))
+    };
+    let dimmed_under = frame.rest().opacity() < 1.0 && covers(&l.container(q(always)))?;
+    let backdrop = (r.colors.window.background)
+        .map(crate::to_color)
+        .filter(|_| dimmed_under);
+    let header_at = |look: Look, dim: f32| match backdrop {
+        Some(backdrop) => look.faded_in_group(backdrop, dim),
+        None => look.at_opacity(dim),
+    };
+    let header_fitted = |part: &PartStyle, home: &'static str, dim: f32| -> Mapped<Fitted> {
+        let Fitted { look, corners } = Fitted::of(part, home)?;
+        let look = header_at(look, dim);
+        Ok(Fitted { look, corners })
+    };
     let headers = header_states()
         .into_iter()
         .zip(header_homes.into_iter().zip(separator_homes))
         .map(|((flags, _), (home, separator_home))| {
             let dim = part_opacity(r, always, flags, header_part, home)?;
             let flags = at(flags);
+            let part = header_part(flags);
+            // What lies on a header that hides the container is faded over
+            // what the header is.
+            let hides = backdrop.is_some() && dim < 1.0 && covers(&part)?;
+            let under = |state: WidgetState| {
+                if hides {
+                    PartStyle::default()
+                } else {
+                    l.container(q(state & off))
+                }
+            };
             Ok(HeaderPaint {
-                part: Fitted::of(&header_part(flags), home)?.at_opacity(dim),
-                dim: header_dim.on(r, flags, |state| {
-                    [l.container(q(state & off)), header_part(state)]
-                }),
+                part: header_fitted(&part, home, dim)?,
+                dim: header_dim.on(r, flags, |state| [under(state), header_part(state)]),
                 text: text_color_of(&l.header_label(q(flags))),
                 arrow: MarkPaint::of(&l.sort_arrow(q(flags))),
                 line: line_at(flags, separator_home)?.map(|line| line.scale_alpha(line_dim)),
@@ -995,7 +1022,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
                 let home = "list.header(..; table)";
                 let dim = part_opacity(r, always, flags, header_part, home)?;
                 let look = Look::of(&header_part(at(flags)), home, None)?;
-                Ok(look.at_opacity(dim))
+                Ok(header_at(look, dim))
             },
         )?,
         header_moves: PartMoves::by_transition(
@@ -1024,7 +1051,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         },
         rest_line,
         header_foot,
-        rest: Fitted::of(&beside_the_header(always), rest_home)?.at_opacity(beside_dim),
+        rest: header_fitted(&beside_the_header(always), rest_home, beside_dim)?,
         arrows,
         own_arrow: own_size
             .filter(|size| size.is_finite() && *size > 0.0)
