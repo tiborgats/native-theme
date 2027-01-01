@@ -8,6 +8,7 @@ use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, assert_be
 
 mod gtk;
 mod pressed;
+mod reveal;
 mod ring_tests;
 mod switch_pressed;
 mod switch_track;

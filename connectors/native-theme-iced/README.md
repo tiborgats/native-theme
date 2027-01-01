@@ -284,8 +284,9 @@ let controls: Column<'_, Message> = column![
   disabled; the mark is `marks.check`
   or `marks.mixed` in `checkbox.checkmark`'s size, stroke and colour, else
   iced's own check glyph and, for a mixed box, Lucide's `minus`, drawn along
-  its line where `checkbox.check_reveal` states it and whole at once
-  elsewhere. Where the
+  its line where `checkbox.check_reveal` states it, over
+  `checkbox.check_reveal_transition` at its whole opacity where that is
+  stated, and whole at once elsewhere. Where the
   theme states `button.interaction`
   `QAbstractButton` (kde-breeze, K177) they take the keyboard focus by Tab
   and by a press, and a click, Space and Select toggle once per press,

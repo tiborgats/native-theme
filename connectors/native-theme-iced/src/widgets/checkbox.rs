@@ -37,6 +37,10 @@ use crate::toolkit::styles::{composite_over, faded_as_one};
 use crate::undrawn::Undrawn;
 use crate::{Mapped, RingHomes, part_ring_look, text_color_of, to_color};
 
+mod reveal;
+
+use reveal::{Drawn, MarkComes};
+
 /// A check box's state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Checked {
@@ -196,6 +200,8 @@ fn check_of(state: WidgetState) -> WidgetState {
 pub(crate) struct IndicatorFades {
     pub(crate) flags: Fades,
     check: Option<CheckFade>,
+    /// How far the mark is drawn, where it comes by a motion of its own.
+    drawn: Drawn,
 }
 
 /// The change of a check between off and on or partial, made at the first
@@ -233,8 +239,17 @@ impl IndicatorFades {
         if on {
             check.flag = to;
         }
+        let drawing = (self.drawn).frame(toggle.mark_comes, (check.shown.0, to), now);
         check.shown = (to, now);
-        fading || check.progress.running(now).is_some()
+        fading || drawing || check.progress.running(now).is_some()
+    }
+
+    /// The share of its lines a mark that comes by a motion of its own is
+    /// drawn to at the last frame; `None` whole, and where `state`'s check is
+    /// not the last frame's.
+    fn drawn(&self, state: WidgetState) -> Option<f32> {
+        let (shown, now) = self.check.as_ref()?.shown;
+        self.drawn.share(now).filter(|_| shown == check_of(state))
     }
 
     /// While the check changes between off and on, the flag it runs to or
@@ -278,10 +293,8 @@ pub(crate) struct ToggleLook {
     /// [`super::mark()`] draws; else none on, where iced's own check stands
     /// ([`iced_check`]), and [`minus`] mixed.
     pub(crate) marks: [Option<Written>; 2],
-    /// `checkbox.check_reveal` `DrawnAlong`: a check box's mark is drawn
-    /// along its lines while the check changes, the partial mark only at
-    /// the end (K178); else either mark is whole at once.
-    pub(crate) drawn_along: bool,
+    /// How a check box's mark comes as the box is checked.
+    pub(crate) mark_comes: MarkComes,
     /// The focus ring at `FOCUSED` and at `FOCUS_VISIBLE`.
     pub(crate) rings: (Option<RingLook>, Option<RingLook>),
     /// The rings go round the indicator, whose part states its own focus;
@@ -730,11 +743,7 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
         gap,
         dot,
         marks,
-        drawn_along: control == Control::Checkbox
-            && matches!(
-                r.checkbox.check_reveal,
-                Some(native_theme::MarkReveal::DrawnAlong)
-            ),
+        mark_comes: MarkComes::of(r, control),
         rings,
         ring_on_indicator,
         fade,
@@ -1713,7 +1722,10 @@ where
 /// `checkbox.check_reveal` `DrawnAlong`, towards checked the mark is drawn
 /// along its lines ([`Written::drawn_along`]) at `c` of its opacity
 /// (iced's own glyph, whole, at `c` of its colour's alpha) and towards
-/// partially checked there is no mark yet (K178); where it states none,
+/// partially checked there is no mark yet (K178); where it states
+/// `checkbox.check_reveal_transition` too, the mark is drawn from unchecked
+/// to checked by that, at its whole opacity, iced's glyph and the partial
+/// mark whole at once (windows.md E146); where it states no reveal,
 /// either mark is whole at once (gnome-rows.md GN-92.9); towards off there
 /// is none; where the theme states `radio.dot_reveal` `BreezeGrow` the dot is
 /// `c` of its size at opacity `c` both ways (K179), else whole towards
@@ -1747,8 +1759,12 @@ pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
     match (control, check) {
         (Control::Checkbox, 1) => {
             let color = look.mark.over(text_color);
-            let coming = changing.filter(|_| toggle.drawn_along);
-            match (toggle.marks.first().and_then(Option::as_ref), coming) {
+            let coming = changing.filter(|_| toggle.mark_comes == MarkComes::WithFade);
+            let mark = toggle.marks.first().and_then(Option::as_ref);
+            let in_part = fades
+                .drawn(state)
+                .and_then(|share| mark.map(|mark| mark.drawn_to(share)));
+            match (in_part.as_ref().or(mark), coming) {
                 (Some(mark), Some(c)) => {
                     let opacity = Some(look.mark.opacity.map_or(c, |own| own * c));
                     mark.drawn_along(c)
@@ -1768,7 +1784,7 @@ pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
             }
         }
         (Control::Checkbox, 2) => {
-            let is_coming = changing.is_some() && toggle.drawn_along;
+            let is_coming = changing.is_some() && toggle.mark_comes == MarkComes::WithFade;
             if let Some(mark) = toggle.marks.get(1).and_then(Option::as_ref)
                 && !is_coming
             {
