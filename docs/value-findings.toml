@@ -30544,7 +30544,7 @@ row = "GNOME 1.1"
 release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
-at = "tab.tab_label(HOVER).color"
+at = "tab.label(HOVER).color"
 value = "#000006cc"
 source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
 
@@ -30553,7 +30553,7 @@ row = "GNOME 1.1"
 release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
-at = "tab.tab_label(HOVER).color"
+at = "tab.label(HOVER).color"
 value = "#ffffff"
 source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
 
@@ -30562,7 +30562,7 @@ row = "GNOME 1.1"
 release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
-at = "tab.tab_label(SELECTED).color"
+at = "tab.label(SELECTED).color"
 value = "#000006cc"
 source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
 
@@ -30571,7 +30571,7 @@ row = "GNOME 1.1"
 release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
-at = "tab.tab_label(SELECTED).color"
+at = "tab.label(SELECTED).color"
 value = "#ffffff"
 source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
 
@@ -35070,8 +35070,8 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "spinner.color"
-value = "#000006cc"
-source = "gnome.md E61: measured/gnome-rows.md GN-57, GN-84.15, GN-85: the arc in the text's colour"
+value = "#000006c5"
+source = "derived from gnome.md E61 (measured/gnome-rows.md GN-57, GN-84.15, GN-85): the arc's pixels are the text's colour at 0.8, the ring's at 0.12; the theme draws the arc over the ring, so its alpha a holds a + 0.12 (1 - a) = 0.8: a = (0.8 - 0.12) / (1 - 0.12) = 0.773, c5"
 
 [[entry]]
 row = "GNOME E61"
@@ -35080,7 +35080,7 @@ preset = "adwaita"
 scheme = "dark"
 at = "spinner.color"
 value = "#ffffff"
-source = "gnome.md E61: measured/gnome-rows.md GN-57, GN-84.15, GN-85: the arc in the text's colour"
+source = "derived from gnome.md E61 (measured/gnome-rows.md GN-57, GN-84.15, GN-85): the arc's pixels are the text's colour at 1, which over the ring's 0.15 is an alpha of (1 - 0.15) / (1 - 0.15) = 1"
 
 [[entry]]
 row = "GNOME E61"
@@ -35424,3 +35424,128 @@ at = "sidebar.item(NONE).min_size[1]"
 value = 42.0
 source = "gnome.md E20: measured/gnome-rows.md GN-50: an AdwSidebar's item 42 high"
 
+[[entry]]
+row = "GNOME E28"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.body(NONE).focus.transition"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 0.6666666666666666, 0.6666666666666666, 1.0] } }
+source = "gnome.md E28: measured/gnome-rows.md GN-84.13: the ring comes in 200 ms, on the curve of measured/gnome.md R2 (GN-73), an ease-out quadratic = Bezier (1/3, 2/3, 2/3, 1) (computed); the 3.4 px it moves in from have no field"
+
+[[entry]]
+row = "GNOME E28"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.body(NONE).focus.transition"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 0.6666666666666666, 0.6666666666666666, 1.0] } }
+source = "gnome.md E28: measured/gnome-rows.md GN-84.13: the ring comes in 200 ms, on the curve of measured/gnome.md R2 (GN-73), an ease-out quadratic = Bezier (1/3, 2/3, 2/3, 1) (computed); the 3.4 px it moves in from have no field"
+
+[[entry]]
+row = "GNOME E22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "input.step_button(NONE).fill"
+value = "none"
+source = "gnome.md E22: measured/gnome-rows.md GN-39: no fill at rest"
+
+[[entry]]
+row = "GNOME E22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "input.step_button(NONE).fill"
+value = "none"
+source = "gnome.md E22: measured/gnome-rows.md GN-39: no fill at rest"
+
+[[entry]]
+row = "GNOME E22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "input.step_button(NONE).stroke.left.width"
+value = 1.0
+source = "gnome.md E22: measured/gnome-rows.md GN-39: 1 px at the start of each button"
+
+[[entry]]
+row = "GNOME E22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "input.step_button(NONE).stroke.left.width"
+value = 1.0
+source = "gnome.md E22: measured/gnome-rows.md GN-39: 1 px at the start of each button"
+
+[[entry]]
+row = "GNOME E22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "input.step_button(NONE).stroke.left.paint"
+value = "#00000614"
+source = "gnome.md E22: measured/gnome-rows.md GN-39: the line fg 10 %"
+
+[[entry]]
+row = "GNOME E22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "input.step_button(NONE).stroke.left.paint"
+value = "#ffffff1a"
+source = "gnome.md E22: measured/gnome-rows.md GN-39: the line fg 10 %"
+
+[[entry]]
+row = "GNOME E22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "input.step_button(NONE).stroke.right.width"
+value = 0.0
+source = "gnome.md E22: measured/gnome-rows.md GN-39: a line at the start of each button alone"
+
+[[entry]]
+row = "GNOME E22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "input.step_button(NONE).stroke.right.width"
+value = 0.0
+source = "gnome.md E22: measured/gnome-rows.md GN-39: a line at the start of each button alone"
+
+[[entry]]
+row = "GNOME E22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "input.step_button(HOVER).fill"
+value = "#00000614"
+source = "gnome.md E22: measured/gnome-rows.md GN-39: a hovered button filled with fg 10 %"
+
+[[entry]]
+row = "GNOME E22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "input.step_button(HOVER).fill"
+value = "#ffffff1a"
+source = "gnome.md E22: measured/gnome-rows.md GN-39: a hovered button filled with fg 10 %"
+
+[[entry]]
+row = "GNOME E38"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.track_painted_width"
+value = 8.0
+source = "gnome.md E38: measured/gnome-rows.md GN-84.19: the trough of a widened bar 8 wide in the bar's 24"
+
+[[entry]]
+row = "GNOME E38"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.track_painted_width"
+value = 8.0
+source = "gnome.md E38: measured/gnome-rows.md GN-84.19: the trough of a widened bar 8 wide in the bar's 24"
