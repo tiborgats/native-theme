@@ -4,7 +4,7 @@ use native_theme_egui::convert::to_margin;
 use native_theme_egui::egui;
 use native_theme_egui::egui::emath::GuiRounding as _;
 use native_theme_egui::native_theme::{PartStated, PartStyle, ResolvedTheme as NtResolvedTheme};
-use native_theme_egui::{Note, ThemeAtlas, grow_popup_from};
+use native_theme_egui::{Note, PixelGrid, ThemeAtlas, grow_popup_from, part_fill};
 
 use crate::parts::{Parts, inside};
 use crate::{reads, scope};
@@ -21,8 +21,9 @@ const FILL_HOME: &str = "popover.arrow.fill";
 /// middle, or as near to it as the panel's round corners leave room, on whichever side of the
 /// anchor egui lays the popup: the first of its alignments (`egui::Popup::align`,
 /// `align_alternatives`) at which the panel and the arrow fit. It is painted over the panel's
-/// line at its foot; its own line, where the theme states one, runs along its two free sides. The
-/// pointer over the arrow is over the popup.
+/// line at its foot; its own line, where the theme states one, runs along its two free sides. A
+/// linear gradient of its own runs over the arrow's box, and the panel's over the panel's, the
+/// arrow going on in it. The pointer over the arrow is over the popup.
 ///
 /// Where the theme states no arrow, where the popup lies over its anchor or at a corner of it,
 /// and with no atlas installed, the popup is egui's own. A popup no side of its anchor has room
@@ -238,34 +239,42 @@ impl Side {
 }
 
 /// The arrow a theme states.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Arrow {
+#[derive(Clone, Copy, Debug)]
+struct Arrow<'a> {
     /// At the panel.
     width: f32,
     /// From the panel to the tip.
     height: f32,
     fill: egui::Color32,
+    /// The part whose fill it is, and whether that is its own: a gradient runs over that part's box.
+    filled: (&'a PartStyle, bool),
     /// Its line, inside its edge.
     line: Option<egui::Stroke>,
 }
 
-impl Arrow {
+impl<'a> Arrow<'a> {
     /// `popover.arrow` of `r`, where it states a size and a fill, else `popover.panel`'s, can be
     /// painted; a fill that cannot is noted in `unmapped`.
-    fn of(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) -> Option<Self> {
+    fn of(r: &'a NtResolvedTheme, unmapped: &mut Vec<Note>) -> Option<Self> {
         let part = &r.popover.arrow;
         let [width, height] = part
             .min_size
             .map(|side| side.and_then(scope::length).filter(|side| *side > 0.0));
-        let fill = if part.stated.contains(PartStated::FILL) {
-            reads::fill(part, FILL_HOME, unmapped)
+        let own = part.stated.contains(PartStated::FILL);
+        let (filled, fill) = if own {
+            (part, reads::fill(part, FILL_HOME, unmapped))
         } else {
-            reads::fill(&r.popover.panel, "popover.panel.fill", &mut Vec::new())
+            let panel = &r.popover.panel;
+            (
+                panel,
+                reads::fill(panel, "popover.panel.fill", &mut Vec::new()),
+            )
         };
         Some(Self {
             width: width?,
             height: height?,
             fill: fill?,
+            filled: (filled, own),
             line: line(part),
         })
     }
@@ -301,11 +310,20 @@ impl Arrow {
         if foot > 0.0 {
             points.extend([point(half, -foot), point(-half, -foot)]);
         }
-        painter.add(egui::Shape::convex_polygon(
-            points,
-            self.fill,
-            egui::Stroke::NONE,
-        ));
+        let tip = point(0.0, self.height);
+        let at = egui::Rect::from_points(&[point(-half, 0.0), point(half, 0.0), tip]);
+        let (filled, own) = self.filled;
+        let over = if own { at } else { panel };
+        let on = PixelGrid {
+            pixels_per_point: painter.pixels_per_point(),
+            ..PixelGrid::of(painter.ctx())
+        };
+        let shape = part_fill(points.clone(), over, filled, on);
+        painter.add(
+            shape.unwrap_or_else(|| {
+                egui::Shape::convex_polygon(points, self.fill, egui::Stroke::NONE)
+            }),
+        );
         if let Some(line) = self.line {
             // the line's middle, half its width in from the two sides
             let side_length = half.hypot(self.height);
@@ -320,8 +338,6 @@ impl Arrow {
                 line,
             ));
         }
-        let tip = point(0.0, self.height);
-        let at = egui::Rect::from_points(&[point(-half, 0.0), point(half, 0.0), tip]);
         (at, tip)
     }
 }

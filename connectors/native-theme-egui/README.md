@@ -1200,7 +1200,8 @@ reported as a `Note` in `ThemeAtlas::notes()`.
 - **Fills & shadows:** egui paints one solid colour per fill. A fill with a
   linear gradient is drawn by the install plugin where it can name the frame
   (*Corners*), 0 degrees running to the top, 90 to the right and 180 to the
-  bottom, as CSS's; elsewhere it is the fill's fallback colour, or, where its
+  bottom, as CSS's, and by `part_fill` for a polygon an application paints;
+  elsewhere it is the fill's fallback colour, or, where its
   layers are gradients alone, the colour halfway along. It changes at once
   with the state, where a fade would mix two colours. Another layered fill is
   drawn in its fallback colour, and one of radial gradients only, or of

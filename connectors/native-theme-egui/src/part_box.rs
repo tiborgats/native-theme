@@ -582,6 +582,17 @@ pub fn part_box(
     Some(Shape::Vec(shapes))
 }
 
+/// The convex polygon `points` in the fill of `part`, whose box is `rect`, where that has a linear
+/// gradient ([`part_box`]): each place in the colour it has over that box, and outside it in the
+/// colour of its nearest end, as a popover's arrow, which stands out of its panel, goes on in the
+/// panel's. `None` where no gradient is drawn, or `rect` has no size: the fill is one colour.
+#[must_use]
+pub fn part_fill(points: Vec<Pos2>, rect: Rect, part: &PartStyle, on: PixelGrid) -> Option<Shape> {
+    let layers = gradient_of(part)?;
+    let sized = rect.is_positive() && rect.is_finite() && on.pixels_per_point.is_finite();
+    sized.then(|| gradient_mesh(points, rect, &layers, on, 1.0))
+}
+
 /// The lines of `part`'s sides on `rect`, where they differ and a corner is round, which straight
 /// rectangles would overrun: round the corners as [`part_box`] draws them; `None` where the sides
 /// are alike or every corner is square.

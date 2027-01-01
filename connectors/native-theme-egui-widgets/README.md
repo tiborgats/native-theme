@@ -165,7 +165,8 @@ fn fruit(ui: &mut egui::Ui, choice: &mut usize) {
   gradient, a side with a line of its own or a continuous corner is drawn so,
   in the state it is in; on the way from one state to another its box is filled
   in one colour, a gradient's the one halfway along it, and so is a dialog's
-  button row, which `fills_unmapped` reports (`Note::Unmapped`). A radial
+  button row, which `fills_unmapped` reports (`Note::Unmapped`). A popover's
+  arrow without a fill of its own goes on in its panel's gradient. A radial
   gradient is not drawn: a fill composed of it alone falls back to egui's
   default and is reported there too.
 - **A dialog that grows in:** `dialog.entrance = "scale_fade"` grows the panel

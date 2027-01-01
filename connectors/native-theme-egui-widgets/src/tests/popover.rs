@@ -380,6 +380,62 @@ fn a_translucent_arrow_does_not_lie_over_its_panel() -> TestResult {
     Ok(())
 }
 
+/// An arrow with no fill of its own goes on in its panel's linear gradient: above a panel whose
+/// gradient runs down it has its first colour, and above one whose gradient runs to the right the
+/// colour over its place; a gradient of its own runs over the arrow's box. In one colour it had the
+/// one halfway along.
+#[test]
+fn an_arrow_has_the_gradients_colour_at_its_place() -> TestResult {
+    use native_theme_egui::native_theme::{Color, GradientStop, Paint, PaintLayer, PartStated};
+    for (own, angle_deg) in [(false, 180.0_f32), (false, 90.0), (true, 180.0)] {
+        let case = format!("its own {own}, {angle_deg} degrees");
+        let stops = [
+            (0.0, Color::rgb(1.0, 0.0, 0.0)),
+            (1.0, Color::rgb(0.0, 0.0, 1.0)),
+        ]
+        .map(|(offset, color)| GradientStop { offset, color });
+        let gradient = Paint::layers(vec![PaintLayer::LinearGradient {
+            angle_deg,
+            stops: std::sync::Arc::from(stops),
+            blend: Default::default(),
+        }]);
+        let theme = patched_theme(Preset::Adwaita, ARROW).with_transform(move |r| {
+            let (panel, arrow) = (&mut r.popover.panel, &mut r.popover.arrow);
+            let part = if own {
+                arrow
+            } else {
+                arrow.stated = arrow.stated.difference(PartStated::FILL);
+                panel
+            };
+            part.fill = gradient.clone();
+            part.stated = part.stated.union(PartStated::FILL);
+        });
+        let ctx = installed_still(&theme);
+        let size = egui::vec2(120.0, 90.0);
+        let (out, popup, _) = popped(&ctx, egui::RectAlign::BOTTOM_START, size, true)?;
+        let parts = Parts::of(&popup).ok_or("no parts")?;
+        let panel = parts.get("panel").ok_or("no panel")?;
+        let arrow = parts.get("arrow").ok_or("no arrow")?;
+        let over = if own { arrow } else { panel };
+        let picture = Picture::of(&ctx, out.shapes);
+        for (down, aside) in [(4.5, 0.0), (10.5, -6.0), (10.5, 0.0), (10.5, 6.0)] {
+            let at = egui::pos2(arrow.center().x + aside + 0.5, arrow.top() + down);
+            let along = if angle_deg == 90.0 {
+                (at.x - over.left()) / over.width()
+            } else {
+                (at.y - over.top()) / over.height()
+            };
+            let t = along.clamp(0.0, 1.0);
+            let level = |share: f32| (255.0 * share).round() as u8;
+            let want = egui::Color32::from_rgb(level(1.0 - t), 0, level(t));
+            let shown = picture.at(egui::Color32::GREEN, at);
+            let apart = super::pixels::apart(shown, want);
+            assert!(apart <= 3, "{case}, {at:?}: {shown:?}, want {want:?}");
+        }
+    }
+    Ok(())
+}
+
 /// A fill of radial gradients alone, which has no one colour for egui to paint (a linear one has,
 /// halfway along it), is noted at its home. Without the code nothing says why there is no arrow.
 #[test]

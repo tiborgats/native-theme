@@ -374,6 +374,45 @@ fn a_linear_gradient_runs_through_its_stops() {
     }
 }
 
+/// A polygon out of the box is in the gradient's colours at its places: under a box 20 high whose
+/// gradient runs down, its last colour; under one whose gradient runs to the right, the colour over
+/// each place, and beside it the nearest end's. A part of one colour has none. Filled in one colour
+/// each place would be alike.
+#[test]
+fn a_polygon_beside_the_box_goes_on_in_its_gradient() {
+    let below = || {
+        vec![
+            pos2(-10.0, 20.0),
+            pos2(30.0, 20.0),
+            pos2(30.0, 30.0),
+            pos2(-10.0, 30.0),
+        ]
+    };
+    let rect = Rect::from_min_size(Pos2::ZERO, Vec2::splat(20.0));
+    let filled = |fill: Paint, rect: Rect| {
+        let stated = part(fill, Line::None, Corners::NONE);
+        part_fill(below(), rect, &stated, on())
+    };
+    let stops = [(0.0, RED), (1.0, BLUE)];
+    let down = filled(linear(180.0, &stops), rect).expect("a gradient");
+    for x in [-5.0, 2.0, 17.0] {
+        assert_seen(&down, (x, 25.0), [0.0, 0.0, 255.0], "down");
+    }
+    let right = filled(linear(90.0, &stops), rect).expect("a gradient");
+    for (x, t) in [
+        (-5.0, 0.0),
+        (4.0, 4.5 / 20.0),
+        (15.0, 15.5 / 20.0),
+        (25.0, 1.0),
+    ] {
+        let want = [255.0 * (1.0 - t), 0.0, 255.0 * t];
+        assert_seen(&right, (x, 25.0), want, "to the right");
+    }
+    assert!(filled(Paint::Solid(RED), rect).is_none(), "one colour");
+    let sizeless = Rect::from_min_size(Pos2::ZERO, Vec2::ZERO);
+    assert!(filled(linear(90.0, &stops), sizeless).is_none(), "no box");
+}
+
 /// The stated line lies over the gradient, whose fill a faded frame fades with, and a frame egui
 /// paints no fill for gets none.
 #[test]
