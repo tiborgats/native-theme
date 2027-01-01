@@ -74,9 +74,15 @@ pub(super) fn take(
             match did {
                 Did::Select(row) | Did::Activate { row, .. } => {
                     at = Some(row);
+                    let activated = match (did, event) {
+                        // as a list's, once however long the key is held (not measured)
+                        (Did::Activate { .. }, Event::Key { repeat: true, .. }) => keys.activated,
+                        (Did::Activate { .. }, _) => at,
+                        _ => None,
+                    };
                     keys = Keys {
                         chosen: at,
-                        activated: matches!(did, Did::Activate { .. }).then_some(row),
+                        activated,
                         current: at,
                         shown: at,
                     };

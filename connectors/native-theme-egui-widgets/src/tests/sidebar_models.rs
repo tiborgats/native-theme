@@ -28,6 +28,8 @@ const WIN_UI: &str = "[widgets.sidebar]\ninteraction = \"win_ui_navigation_view\
 struct Window {
     ctx: egui::Context,
     page: Cell<usize>,
+    /// Whether the application stays on its page whatever is chosen.
+    stays: Cell<bool>,
     high: f32,
     /// The items' rectangles and the view's, as the last pass laid them.
     rows: RefCell<Vec<egui::Rect>>,
@@ -52,6 +54,7 @@ impl Window {
         let window = Self {
             ctx: installed_still(theme),
             page: Cell::new(3),
+            stays: Cell::new(false),
             high,
             rows: RefCell::new(Vec::new()),
             view: Cell::new(egui::Rect::NOTHING),
@@ -88,7 +91,7 @@ impl Window {
             }
             let top = ui.cursor().min;
             let shown = side.show(ui);
-            if let Some(chosen) = shown.chosen {
+            if let Some(chosen) = shown.chosen.filter(|_| !self.stays.get()) {
                 self.page.set(chosen);
             }
             self.activated.borrow_mut().extend(shown.activated);
@@ -116,6 +119,17 @@ impl Window {
         for event in &mut input.events {
             if let egui::Event::Key { modifiers, .. } = event {
                 *modifiers = held;
+            }
+        }
+        self.settle(input);
+    }
+
+    /// Lets go `key`, whose next press egui reads as a repeat before.
+    fn release(&self, key: egui::Key) {
+        let mut input = pressed(key);
+        for event in &mut input.events {
+            if let egui::Event::Key { pressed, .. } = event {
+                *pressed = false;
             }
         }
         self.settle(input);
@@ -239,7 +253,8 @@ fn a_key_past_an_end_leaves_gtks_side_bar() {
 
 /// GN-89.13, GN-89.14: Space, Ctrl+Space and Enter activate an unselected item they select and
 /// nothing on the selected one, and a click activates its item, the selected one again. Without
-/// the arm none is told.
+/// the arm none is told. Held, the key activates once, for an application too that stays on its
+/// page; were each repeat a press, it would be told four times.
 #[test]
 fn what_selects_an_item_of_gtks_side_bar_activates_it() -> TestResult {
     use egui::{Key, Modifiers};
@@ -249,9 +264,19 @@ fn what_selects_an_item_of_gtks_side_bar_activates_it() -> TestResult {
         window.focus();
         window.key(key, held);
         assert!(window.activated.borrow().is_empty(), "{key:?}, {held:?}");
+        window.release(key);
         window.key(Key::ArrowDown, ctrl);
         window.key(key, held);
         assert_eq!(*window.activated.borrow(), [4], "{key:?}, {held:?}");
+
+        let window = Window::new(GTK, 400.0);
+        window.stays.set(true);
+        window.focus();
+        window.key(Key::ArrowDown, ctrl);
+        for _ in 0..4 {
+            window.key(key, held);
+        }
+        assert_eq!(*window.activated.borrow(), [4], "{key:?}, {held:?}, held");
     }
     let window = Window::new(GTK, 400.0);
     let at = window.row(1)?.center();
