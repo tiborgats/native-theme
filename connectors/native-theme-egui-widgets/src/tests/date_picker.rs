@@ -295,7 +295,8 @@ fn the_keys_move_the_chosen_day() -> TestResult {
 /// K925: under `KDatePicker` (kde-breeze) Plus, Minus, N and the arrows act with Ctrl, Shift or
 /// Alt as without;
 /// under no `calendar.interaction` (adwaita) the picker is egui_extras': no key moves the day and
-/// the days take no focus at the open, and Escape closes it.
+/// the days take no focus at the open, which the press gave the button (GN-89.25), and Escape
+/// closes it.
 #[test]
 fn the_day_tables_keys_are_kdes_only_under_its_rule() -> TestResult {
     use egui::Key;
@@ -332,11 +333,9 @@ fn the_day_tables_keys_are_kdes_only_under_its_rule() -> TestResult {
     let adwaita = NtTheme::preset(Preset::Adwaita);
     let mut picker = Picker::open(&adwaita, egui::Theme::Light, TODAY);
     assert!(picker.is_open());
-    assert_eq!(
-        picker.ctx.memory(|m| m.focused()),
-        None,
-        "no focus at the open"
-    );
+    let focused = picker.ctx.memory(|m| m.focused()).ok_or("no focus")?;
+    let focused = picker.ctx.read_response(focused).ok_or("not laid")?.rect;
+    assert!(picker.opener.contains(focused.center()), "{focused:?}");
     for key in [Key::ArrowRight, Key::Plus, Key::ArrowDown, Key::N] {
         picker.press(key);
         assert_eq!(picker.chosen().as_deref(), Some("2026-12-15"), "{key:?}");

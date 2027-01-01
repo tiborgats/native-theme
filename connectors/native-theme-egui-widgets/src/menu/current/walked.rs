@@ -185,7 +185,7 @@ pub(super) fn keys(ui: &egui::Ui, menu: Id, model: Model, now: u64) {
             rows.last().map(|row| row.row)
         } else {
             // a click on a title and a submenu that closed have left no row the focus: it stays
-            // where the keys had it (E54)
+            // where the keys had it (GN-89.19, E54)
             ctx.data(|d| d.get_temp::<Id>(left_at_key(menu)))
                 .filter(|id| focused.is_none() && rows.iter().any(|row| row.row == *id))
         };
@@ -194,11 +194,11 @@ pub(super) fn keys(ui: &egui::Ui, menu: Id, model: Model, now: u64) {
             ctx.request_repaint();
         }
     }
+    let row = at.and_then(|at| rows.get(at)).copied();
+    if let Some(row) = row.filter(|_| model != Model::AppKit) {
+        ctx.data_mut(|d| d.insert_temp(left_at_key(menu), row.row));
+    }
     if model == Model::WinUi {
-        let row = at.and_then(|at| rows.get(at)).copied();
-        if let Some(row) = row {
-            ctx.data_mut(|d| d.insert_temp(left_at_key(menu), row.row));
-        }
         run_at_release(ui, row, &events);
     }
     if model == Model::AppKit {
@@ -212,7 +212,7 @@ pub(super) fn keys(ui: &egui::Ui, menu: Id, model: Model, now: u64) {
     }
 }
 
-/// Where the row of WinUI's `menu` the keys were on last is kept.
+/// Where the row of GTK's or WinUI's `menu` the keys were on last is kept.
 fn left_at_key(menu: Id) -> Id {
     menu.with("native_theme_egui_widgets::menu::left at")
 }
@@ -366,7 +366,7 @@ pub(super) fn opened(ui: &egui::Ui, (menu, id): (Id, Id), model: Model, now: u64
         Model::AppKit => false,
         Model::WinUi => true,
     };
-    if model == Model::WinUi {
+    if takes {
         // the release of the press that opened it takes the focus from the row again, or from
         // the text field that has it
         ctx.data_mut(|d| d.insert_temp(left_at_key(menu), id));

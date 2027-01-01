@@ -69,8 +69,8 @@ fn an_emptied_win_ui_box_has_no_value() -> TestResult {
 }
 
 /// Under the other models a field without a value shows none, a step goes from the range's start,
-/// and an emptied one has its number back as the focus leaves. Were none a number, the field would
-/// show one; were an emptied field's none, it would stay empty.
+/// and an emptied one has its number back as the focus leaves, GNOME's 0 (GN-89.30). Were none a
+/// number, the field would show one; were an emptied field's none, it would stay empty.
 #[test]
 fn a_step_gives_an_empty_field_a_value_under_the_other_models() {
     for (name, theme, model) in themes() {
@@ -91,8 +91,13 @@ fn a_step_gives_an_empty_field_a_value_under_the_other_models() {
         number.ctx.memory_mut(|m| m.surrender_focus(number.id));
         number.pass(Vec::new());
         number.pass(Vec::new());
-        assert_eq!(number.optional, Some(Some(1.0)), "{name}: left");
-        assert_eq!(digits(&number), ["1"], "{name}: left");
+        let (value, shown) = if model == Some(InputInteraction::GtkEntry) {
+            (0.0, "0")
+        } else {
+            (1.0, "1")
+        };
+        assert_eq!(number.optional, Some(Some(value)), "{name}: left");
+        assert_eq!(digits(&number), [shown], "{name}: left");
     }
 }
 
