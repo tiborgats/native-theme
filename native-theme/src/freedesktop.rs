@@ -890,7 +890,10 @@ fn spun_symbolic(path: &Path, duration_ms: u32) -> Option<AnimatedIcon> {
 /// - `#2e3434`: 118 files (68 primary, 50 with fill-opacity)
 /// - `#222222`: 27 occurrences (primary + dimmed)
 /// - `#474747`: 50 emote/legacy icons (monochrome, never mixed with above)
-const GTK_FG_COLORS: &[&str] = &["#2e3436", "#2e3434", "#222222", "#474747"];
+///
+/// Measured from Breeze's own `pan-start-symbolic` and `pan-end-symbolic`, as
+/// drawn under a light and a dark theme: `#bebebe` in both.
+const GTK_FG_COLORS: &[&str] = &["#2e3436", "#2e3434", "#222222", "#474747", "#bebebe"];
 
 /// Recolor a GTK-convention symbolic SVG by replacing foreground placeholders.
 ///
@@ -2127,6 +2130,36 @@ mod tests {
         let s = std::str::from_utf8(&result).unwrap();
         assert!(s.contains(r##"fill="#ffffff""##));
         assert!(!s.contains("#474747"));
+    }
+
+    #[test]
+    fn normalize_gtk_symbolic_replaces_bebebe() {
+        let svg = br##"<svg><path fill="#bebebe" d="M0 0"/></svg>"##.to_vec();
+        let result = normalize_gtk_symbolic(svg, "#ffffff");
+        let s = std::str::from_utf8(&result).unwrap();
+        assert!(s.contains(r##"fill="#ffffff""##));
+        assert!(!s.contains("#bebebe"));
+    }
+
+    /// Breeze's chevrons are drawn in the colour asked for, not in the grey
+    /// their files hold.
+    #[test]
+    fn breezes_chevrons_take_the_foreground() {
+        if !has_theme_index("breeze", icon_base_dirs()) {
+            eprintln!("skipped: the breeze theme is not installed");
+            return;
+        }
+        for name in ["pan-start-symbolic", "pan-end-symbolic"] {
+            let color = Some([0x12, 0x34, 0x56, 0xff]);
+            let icon = load_freedesktop_icon_by_name(name, "breeze", 16, color);
+            let Some(IconData::Svg(svg)) = icon else {
+                eprintln!("skipped: this breeze has no {name}");
+                continue;
+            };
+            let svg = std::str::from_utf8(&svg).unwrap().to_ascii_lowercase();
+            assert!(!svg.contains("bebebe"), "{name} keeps its grey");
+            assert!(svg.contains("#123456"), "{name} takes no colour");
+        }
     }
 
     #[test]
