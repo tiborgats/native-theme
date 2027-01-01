@@ -1658,7 +1658,7 @@ fn an_unsorted_title_shows_that_it_sorts(cx: &mut TestAppContext) {
 
 /// A scroll handle without stated corners is rounded by
 /// `layout.corner_radius`, and keeps as far from the groove's ends as from
-/// its sides, at either end of its way, as gpui-base's
+/// its side at the view's edge, at either end of its way, as gpui-base's
 /// (`gpui-base/src/scrollbar.rs`, `ThumbGeometry`).
 #[gpui::test]
 fn a_scroll_handle_without_stated_corners_is_rounded_and_inset(cx: &mut TestAppContext) {
@@ -1692,7 +1692,7 @@ fn a_scroll_handle_without_stated_corners_is_rounded_and_inset(cx: &mut TestAppC
                 faults.push(format!("{what}: no bar"));
                 continue;
             };
-            let beside = f32::from(thumb.left() - track.left());
+            let beside = f32::from(track.right() - thumb.right());
             let beyond = f32::from(match end {
                 "top" => thumb.top() - track.top(),
                 _ => track.bottom() - thumb.bottom(),

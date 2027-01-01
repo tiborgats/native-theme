@@ -816,6 +816,29 @@ fn a_track_press_holds_and_focuses_only_under_qscrollbar(cx: &mut TestAppContext
     }
 }
 
+/// The trough of adwaita's floating bar comes with the pointer on the bar
+/// and goes with it over the 200 ms its track states. Without the track's
+/// fade it was there, and gone, at once.
+#[gpui::test]
+fn a_floating_bars_trough_fades_with_the_pointer(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert!(r.scrollbar.overlay_mode, "precondition");
+    let pointed = WidgetState::HOVER_WITHIN | WidgetState::HOVER | WidgetState::UNFOCUSED_VIEW;
+    let trough = fill(&r.scrollbar.track(pointed));
+    let (cx, _) = bar(cx, &r);
+    let strip = Bounds::new(point(px(76.), px(0.)), size(px(24.), px(100.)));
+    assert!(!filled(cx, strip, trough), "at rest");
+    cx.simulate_mouse_move(point(px(97.), px(90.)), None, Modifiers::default());
+    redraw(cx);
+    pass(cx, 100);
+    assert!(!filled(cx, strip, trough), "on its way");
+    pass(cx, 200);
+    assert!(filled(cx, strip, trough), "on the bar");
+    off(cx);
+    pass(cx, 300);
+    assert!(!filled(cx, strip, trough), "off the bar");
+}
+
 /// K200: a header's section fades in and out, each pass from its end, and
 /// of the sections that go off the last alone is drawn fading.
 #[gpui::test]
