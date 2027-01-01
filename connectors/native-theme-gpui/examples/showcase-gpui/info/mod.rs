@@ -448,6 +448,10 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
         "a frame round the title and the content of a Normal GroupBox, which draws nothing of its own (gpui-component/group_box.rs, RenderOnce for GroupBox): group_box.container(NONE)'s fill, line, corners and shadows on the box; group_box.title(NONE)'s family, size, weight and style, its line and its colour on the title, aligned as group_box.title_align says, group_box.title_padding from the line and from the content; the container's padding round the content, its top side the title's where there is a title. What the theme leaves unstated stays the GroupBox's",
     ),
     (
+        "calendar",
+        "calendar.container's fill, line, corners, shadows and padding sides, each where stated: the Calendar refines the caller's style last (gpui-component/time/calendar.rs, RenderOnce for Calendar); what it leaves unstated stays upstream's",
+    ),
+    (
         "tag",
         "tag.container(NONE)'s fill, line, corners, shadows and padding sides and tag.label(NONE)'s family, size, weight and style, its line and its colour, each where stated, over the variant's: the Tag refines the caller's style last (gpui-component/tag.rs, RenderOnce for Tag)",
     ),

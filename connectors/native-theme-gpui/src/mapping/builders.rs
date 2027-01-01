@@ -1806,6 +1806,17 @@ fn faded_field(r: &ResolvedTheme, field: geometry::FieldFill) -> geometry::Field
     }
 }
 
+/// [`super::geometry::calendar`].
+pub(crate) fn calendar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
+    let container = &r.calendar.container;
+    boxed(
+        geometry::padding(StyleRefinement::default(), padding_of(container)),
+        container,
+        "calendar.container.fill",
+        "calendar.container.stroke.color",
+    )
+}
+
 /// A disabled text field's line: `input.field(DISABLED).stroke.color`, the
 /// one at rest where no rule states it for `DISABLED`, or the `input` token's
 /// `colors.window.border` where gpui cannot draw it. Upstream's own is halved
@@ -1904,6 +1915,33 @@ mod tests {
             "a bar that states no stroke"
         );
         assert_eq!(crate::mapping::title_bar_foot(&silent, &silent)?, None);
+        Ok(())
+    }
+
+    /// A calendar's box on a page has the stated fill, line, corners and the
+    /// one padding side `calendar.container` states, and nothing of a theme
+    /// that states none, so the Calendar keeps its own.
+    #[test]
+    fn a_calendars_box_has_what_the_theme_states_of_it() -> Mapped<()> {
+        let mut r = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+        r.calendar.container = PartStyle::default();
+        assert_eq!(calendar(&r)?, StyleRefinement::default());
+        let red = Color::rgb(1.0, 0.0, 0.0);
+        let blue = Color::rgb(0.0, 0.0, 1.0);
+        let mut part = stroked(blue, PartStated::default());
+        part.fill = native_theme::Paint::Solid(red);
+        part.corners = native_theme::Corners::uniform(5.0);
+        part.padding.left = 7.0;
+        part.stated =
+            PartStated::FILL | PartStated::STROKE | PartStated::CORNERS | PartStated::PADDING_LEFT;
+        r.calendar.container = part;
+        let want = StyleRefinement::default()
+            .bg(hsla(red))
+            .border_1()
+            .border_color(hsla(blue))
+            .rounded(px(5.0))
+            .pl(px(7.0));
+        assert_eq!(calendar(&r)?, want);
         Ok(())
     }
 

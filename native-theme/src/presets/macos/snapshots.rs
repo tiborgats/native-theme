@@ -1,4 +1,5 @@
-//! The golden snapshots of `macos-monterey` and `macos-tahoe` (plan, rule
+//! The golden snapshots of `macos-monterey`, `macos-tahoe` and
+//! `macos-golden-gate` (plan, rule
 //! 2): the theme of each preset resolved for each scheme,
 //! `tests/snapshots/<preset>.<scheme>.json`, and the theme resolved from
 //! each case of macOS' reader parity (the data of 0.7.2's macOS reader tests
@@ -66,7 +67,11 @@ fn report(differing: &[String]) -> TestResult {
 #[test]
 fn each_scheme_s_theme_is_its_snapshot() -> TestResult {
     let mut differing = Vec::new();
-    for preset in [Preset::MacosMonterey, Preset::MacosTahoe] {
+    for preset in [
+        Preset::MacosMonterey,
+        Preset::MacosTahoe,
+        Preset::MacosGoldenGate,
+    ] {
         for (scheme, ctx) in [
             ("light", ThemeContext::light()),
             ("dark", ThemeContext::dark()),
@@ -101,8 +106,9 @@ fn each_reader_case_s_theme_is_its_snapshot() -> TestResult {
     use crate::reader::macos::snapshot_from_settings;
 
     let cases = macos_cases();
-    // The cases of `reader_parity_macos`, from 0.7.2's sample data to the two pinned presets.
-    assert_eq!(cases.len(), 19, "macOS' reader cases");
+    // The cases of `reader_parity_macos`, from 0.7.2's sample data to the two pinned presets, and
+    // macOS 27's.
+    assert_eq!(cases.len(), 21, "macOS' reader cases");
     let mut names = std::collections::BTreeSet::new();
     let mut differing = Vec::new();
     for (case, settings, pinned) in &cases {

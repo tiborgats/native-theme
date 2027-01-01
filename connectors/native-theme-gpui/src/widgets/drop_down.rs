@@ -18,7 +18,7 @@ use gpui::{
 use gpui_base::{Align, DeferredPopover, GlobalState, Placement, Positioner};
 use gpui_component::input::{
     Enter, Escape, Input, InputEditsEvent, InputEvent, InputState, MoveDown, MovePageDown,
-    MovePageUp, MoveUp,
+    MovePageUp, MoveUp, Paste, Redo, Undo,
 };
 use gpui_component::list::{List, ListDelegate, ListState};
 use gpui_component::searchable_list::{
@@ -44,10 +44,11 @@ use super::popup::{Inert, QtPlaced};
 use super::{
     ButtonIcon, FrameParts, LabelFont, ListRow, Mark, OwnTrigger, Part, PartBounds, PartFrame,
     RingHomes, ScrollBars, ThemeSource, at_opacity, colour_at, focus_seen, item_opacity,
-    item_picture_opacity, keys, shadows,
+    item_picture_opacity, keys, length, list_row, shadows,
 };
 use crate::{Mapped, Unmapped};
 
+mod check;
 mod icon;
 
 /// The value a delegate's item holds.
@@ -389,17 +390,23 @@ fn row_label(r: &ResolvedTheme, state: WidgetState, colours: bool) -> (TextStyle
 }
 
 /// The height of a row drawn from `combo_box.item`, or of a colour's: its
-/// text's line and [`row_padding`] above and below; `None` where either is
-/// unstated. Not the list's first row's, nor one's with an icon
+/// text's line and its room above and below it ([`item_room`]); `None` where
+/// the line is unstated. Not the list's first row's, nor one's with an icon
 /// ([`rows_height`]).
 fn row_height(r: &ResolvedTheme, swatch: bool) -> Option<f32> {
-    let padding = row_padding(r, swatch, false)?;
     let (text, home) = row_text(r, WidgetState::NONE, swatch);
-    Some(text_line(r, &text, home)? + padding.top + padding.bottom)
+    Some(text_line(r, &text, home)? + room_across(r, swatch, false))
+}
+
+/// What [`item_room`] leaves above and below a row's text.
+fn room_across(r: &ResolvedTheme, swatch: bool, first: bool) -> f32 {
+    let [margin, padding] = item_room(r, swatch, first);
+    let [[above, _, below, _], [top, _, bottom, _]] = [margin, padding];
+    above + below + top + bottom
 }
 
 /// The height of the first `count` of `rows`, at least one: each
-/// [`row_height`], the list's first with its own padding and one with an
+/// [`row_height`], the list's first with its own room and one with an
 /// icon as high as [`icon::content_height`] makes it; a list of fewer rows
 /// counts a plain row for each that is missing. `rem` is the window's.
 /// `None` where [`row_height`] is.
@@ -417,14 +424,13 @@ fn rows_height<D: SearchableListDelegate>(
     let mut sum = plain * count as f32;
     let shown = usize::try_from(count).ok()?;
     for (at, ix) in rows.indices(cx).take(shown).enumerate() {
-        let padding = row_padding(r, rows.swatch, at == 0)?;
         let content = match rows.icon_of(ix) {
             Some(_) if swatch_of(r, rows.swatch).is_none() => {
                 f32::from(icon::content_height(r, px(line), rem))
             }
             _ => line,
         };
-        sum += content + padding.top + padding.bottom - plain;
+        sum += content + room_across(r, rows.swatch, at == 0) - plain;
     }
     Some(sum)
 }
@@ -458,6 +464,21 @@ fn row_padding(r: &ResolvedTheme, swatch: bool, first: bool) -> Option<Edges> {
             .filter(|_| first)
             .or(r.combo_box.row_padding),
     }
+}
+
+/// How far inside its row the box of a row drawn from `combo_box.item`
+/// stands, and its text inside that box, each top, right, bottom, left: with
+/// a [`row_padding`] that padding and no margin, which it has none of; else
+/// the item's own margin and padding, as a menu's item's, 0 where unstated.
+fn item_room(r: &ResolvedTheme, swatch: bool, first: bool) -> [[f32; 4]; 2] {
+    if let Some(p) = row_padding(r, swatch, first) {
+        return [[0.0; 4], [p.top, p.right, p.bottom, p.left]];
+    }
+    let item = r.combo_box.item(WidgetState::NONE);
+    [
+        list_row::margin_of(&item),
+        crate::padding_of(&item).map(Option::unwrap_or_default),
+    ]
 }
 
 /// The open list's panel: `combo_box.list` where the theme states anything
@@ -512,6 +533,9 @@ pub struct DropDownState<D: SearchableListDelegate> {
     searched: SharedString,
     stands_for: Option<IndexPath>,
     taken: SharedString,
+    /// Whether the edits told now are an undo's, a redo's or a paste's
+    /// ([`Self::edits_untyped`]).
+    untyped: bool,
     /// The focus on a row of GNOME's searched list, which its search field
     /// has given up ([`Self::gtk_key`]).
     rows_focus: FocusHandle,
@@ -520,7 +544,8 @@ pub struct DropDownState<D: SearchableListDelegate> {
     /// ([`Self::escape`]).
     before: Option<IndexPath>,
     /// Whether Escape closed WinUI 3's list and was not released since
-    /// ([`escape_ends_here`]).
+    /// ([`escape_ends_here`]), the focus still here to hear it released
+    /// ([`Self::blurred`]).
     escape_held: bool,
     /// The word typed on WinUI 3's box, closed or open, and its end
     /// ([`WORD_ENDS`]).
@@ -623,6 +648,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             searched: SharedString::default(),
             stands_for: None,
             taken: SharedString::default(),
+            untyped: false,
             rows_focus: cx.focus_handle(),
             searchable: false,
             before: None,
@@ -705,8 +731,10 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     }
 
     /// Replaces the delegate's items, keeping the choice on the values that
-    /// are still among them. A [`ColorField`]'s custom colour goes to the
-    /// new custom row, unless a row of its own has it now.
+    /// are still among them, in an open list the one Escape brings back too;
+    /// no row counts as the pointer's until it moves. A [`ColorField`]'s
+    /// custom colour goes to the new custom row, unless a row of its own has
+    /// it now.
     pub fn set_items(&mut self, items: D, window: &mut Window, cx: &mut Context<Self>) {
         self.clear_query(window, cx);
         let items = match self.keeps {
@@ -721,8 +749,15 @@ impl<D: SearchableListDelegate> DropDownState<D> {
                 Some((ix, items.item(ix)?.clone()))
             })
             .collect();
-        self.list
-            .update(cx, |list, _| list.delegate_mut().delegate = items);
+        self.before = self.before.and_then(|ix| {
+            let old = &self.list.read(cx).delegate().delegate;
+            items.position(old.item(ix)?.value())
+        });
+        self.list.update(cx, |list, _| {
+            let rows = list.delegate_mut();
+            rows.delegate = items;
+            rows.pointed = None;
+        });
         self.selection = selection;
         let cursor = self.selection.first().map(|(ix, _)| *ix);
         self.sync(cursor, window, cx);
@@ -790,7 +825,14 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     }
 
     fn blurred(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.open && !self.watched.iter().any(|h| h.contains_focused(window, cx)) {
+        let holds = self.watched.iter().any(|h| h.contains_focused(window, cx));
+        // The release of an Escape held goes where the focus is now, and to
+        // another window where this one is no longer active.
+        let hears = holds && window.is_window_active();
+        if !hears && std::mem::take(&mut self.escape_held) {
+            cx.notify();
+        }
+        if self.open && !holds {
             self.close(window, cx);
         }
     }
@@ -1416,12 +1458,28 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         true
     }
 
+    /// An undo, a redo or a paste begins in WinUI 3's editable combo box,
+    /// whose edits are no typing ([`Self::on_typed`]).
+    fn edits_untyped(&mut self, cx: &mut Context<Self>) {
+        self.untyped = true;
+        let state = cx.weak_entity();
+        // gpui runs what was deferred and tells events in the order they came:
+        // the action's edits after the first of these, before the second.
+        cx.defer(move |cx| {
+            cx.defer(move |cx| {
+                // The state is gone where its drop-down was dropped meanwhile.
+                let _ = state.update(cx, |state, _| state.untyped = false);
+            });
+        });
+    }
+
     /// An edit of WinUI 3's editable combo box's text (windows.md E58, E106,
-    /// E123). Text put in, wherever it was, completes the whole to the first
-    /// enabled row that begins so, that row's own letters, all after the
-    /// caret selected. After text taken out only a row of just that title is
-    /// looked for, and nothing completed. An open list's current row is the
-    /// one found, or none.
+    /// E123). Text typed, an input method's too, wherever it was, completes
+    /// the whole to the first enabled row that begins so, that row's own
+    /// letters, all after the caret selected. After text taken out, an undo, a
+    /// redo or a paste only a row of just that title is looked for, and
+    /// nothing completed. An open list's current row is the one found, or
+    /// none.
     fn on_typed(
         &mut self,
         input: &Entity<InputState>,
@@ -1432,10 +1490,11 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         if !winui(cx) {
             return;
         }
-        let put_in = event
-            .edits()
-            .last()
-            .is_some_and(|(edit, _)| edit.new_end_byte > edit.start_byte);
+        let put_in = !self.untyped
+            && event
+                .edits()
+                .last()
+                .is_some_and(|(edit, _)| edit.new_end_byte > edit.start_byte);
         let (text, caret, composing) = {
             let input = input.read(cx);
             (input.value(), input.cursor(), input.is_composing())
@@ -1487,9 +1546,10 @@ impl<D: SearchableListDelegate> DropDownState<D> {
 
     /// Takes the text: the row it stands for is chosen, else the first with
     /// that title, where it is not chosen yet; any other text stands as it
-    /// is, the application's ([`InputEvent::PressEnter`]), but for an empty
-    /// one or one of spaces alone, which is none: the text taken last comes
-    /// back (windows.md E104, E121).
+    /// is, the application's ([`InputEvent::PressEnter`]), and no row is
+    /// chosen then, so that the one before is told when it is chosen again;
+    /// but an empty text or one of spaces alone is none: the text taken last
+    /// comes back (windows.md E104, E121).
     fn take_text(
         &mut self,
         input: &Entity<InputState>,
@@ -1515,7 +1575,27 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         self.taken = text;
         if let Some(ix) = own.or_else(|| self.titled(&typed, cx)) {
             self.choose_then(ix, then, window, cx);
+        } else if chosen.is_some() {
+            self.unchoose(cx);
+            self.sync(self.selected_index(), window, cx);
+            cx.notify();
         }
+    }
+
+    /// No row is chosen any more, unless the delegate keeps one; nothing is
+    /// told.
+    fn unchoose(&mut self, cx: &mut Context<Self>) {
+        let mut selection = std::mem::take(&mut self.selection);
+        let changes: Vec<SearchableListChange> = selection
+            .iter()
+            .map(|(index, _)| SearchableListChange::Deselect { index: *index })
+            .collect();
+        self.list.update(cx, |list, _| {
+            list.delegate_mut()
+                .delegate
+                .on_will_change(&mut selection, &changes);
+        });
+        self.selection = selection;
     }
 
     /// Escape in WinUI 3's editable combo box: the text taken last comes
@@ -1525,11 +1605,10 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         let Some(input) = self.edit.clone() else {
             return false;
         };
-        if input.read(cx).value().to_lowercase() == self.taken.to_lowercase() {
-            return false;
-        }
-        self.write(self.taken.clone(), None, window, cx);
-        true
+        let other = input.read(cx).value().to_lowercase() != self.taken.to_lowercase();
+        // The row moved to, whose title may be the same, goes with it.
+        self.write(self.taken.clone(), self.selected_index(), window, cx);
+        other
     }
 
     /// The first enabled row after (`forward`) or before the row at
@@ -1946,17 +2025,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             self.list_enter(window, cx);
             return;
         }
-        let mut selection = std::mem::take(&mut self.selection);
-        let changes: Vec<SearchableListChange> = selection
-            .iter()
-            .map(|(index, _)| SearchableListChange::Deselect { index: *index })
-            .collect();
-        self.list.update(cx, |list, _| {
-            list.delegate_mut()
-                .delegate
-                .on_will_change(&mut selection, &changes);
-        });
-        self.selection = selection;
+        self.unchoose(cx);
         self.sync(chosen, window, cx);
         self.tell(window, cx);
     }
@@ -2402,10 +2471,11 @@ impl DropRow {
             on(self.selected, WidgetState::SELECTED) | on(self.disabled, WidgetState::DISABLED)
         };
         let Some(r) = r.filter(|r| item_stated(r)) else {
-            let check = check_mark(r, self.checked);
-            // An icon the theme states for the drop-down is the content's;
-            // else it is the list row's own.
-            let (own, lists) = match r.filter(|r| icon::stated(r)) {
+            let placed = r.and_then(|r| r.combo_box.item_check_place);
+            // An icon the theme states for the drop-down, and one beside a
+            // mark it places, is the content's; else it is the list row's
+            // own.
+            let (own, lists) = match r.filter(|r| placed.is_some() || icon::stated(r)) {
                 Some(r) => {
                     let label = |s| r.list.item_label(ListQuery::new(s));
                     let highlight = |s| r.list.highlight(ListQuery::new(s));
@@ -2439,6 +2509,54 @@ impl DropRow {
                 !part.stated.contains(PartStated::CORNERS)
             });
             let radius = f32::from(cx.theme().radius) - LIST_INSET;
+            let content = beside(
+                own,
+                div()
+                    .min_w_0()
+                    .when(self.swatch, |c| c.flex_1())
+                    .truncate()
+                    .child(self.content),
+                cx,
+            );
+            let content = match r.zip(placed) {
+                Some((r, place)) => {
+                    let mark = self.checked.then(|| {
+                        let label = |s| r.list.item_label(ListQuery::new(s));
+                        let highlight = |s| r.list.highlight(ListQuery::new(s));
+                        let panel = super::dim::ground_of(r, [panel_part(r).0]);
+                        let dim = Dim::of(r).on(state, panel, highlight);
+                        check::mark(r, state, (dim, item_opacity(r, state, label)), label)
+                    });
+                    let padding = match row_padding(r, self.swatch, self.first) {
+                        Some(p) => [p.top, p.right, p.bottom, p.left],
+                        None => {
+                            let [top, _, bottom, _] =
+                                crate::padding_of(&r.list.row(WidgetState::NONE));
+                            let own = list_row::PADDING_Y.to_pixels(window.rem_size());
+                            let over = |v: Option<f32>, own: Pixels| v.unwrap_or(f32::from(own));
+                            // Inside the highlight's box, which its margin
+                            // insets from the row.
+                            let item = r.list.highlight(ListQuery::new(WidgetState::NONE));
+                            let [above, after, below, before] = list_row::margin_of(&item);
+                            [
+                                over(top, own) - above,
+                                over(right, side) - after,
+                                over(bottom, own) - below,
+                                over(left, side) - before,
+                            ]
+                        }
+                    };
+                    check::row(content, mark, place, padding, cx)
+                }
+                None => div()
+                    .flex()
+                    .w_full()
+                    .min_w_0()
+                    .items_center()
+                    .justify_between()
+                    .child(content)
+                    .child(check_mark(r, self.checked)),
+            };
             return ListRow::new(self.id)
                 .selected(self.selected)
                 .disabled(self.disabled)
@@ -2463,24 +2581,7 @@ impl DropRow {
                     },
                 )
                 .when_some(lists, |row, icon| row.icon(icon))
-                .child(
-                    div()
-                        .flex()
-                        .w_full()
-                        .min_w_0()
-                        .items_center()
-                        .justify_between()
-                        .child(beside(
-                            own,
-                            div()
-                                .min_w_0()
-                                .when(self.swatch, |c| c.flex_1())
-                                .truncate()
-                                .child(self.content),
-                            cx,
-                        ))
-                        .child(check),
-                )
+                .child(content)
                 .into_any_element();
         };
         // WinUI 3's pointer lights a row beside the current one.
@@ -2520,7 +2621,10 @@ impl DropRow {
             line: line.map_or_else(|| window.line_height(), px),
         };
         let icon = self.icon.map(|i| icon::element(i, r, place, window, cx));
-        let check = (self.multiple || Toolkit::combo_box(r) != Some(Toolkit::Qt)).then(|| {
+        let placed = r.combo_box.item_check_place;
+        let [margin, padding] = item_room(r, self.swatch, self.first);
+        let marked = self.multiple || Toolkit::combo_box(r) != Some(Toolkit::Qt);
+        let check = (marked && placed.is_none()).then(|| {
             at_opacity(div(), opacity)
                 .flex_none()
                 .child(check_mark(Some(r), self.checked))
@@ -2529,34 +2633,47 @@ impl DropRow {
             Some(font) => at_opacity(font.text(), opacity),
             None => at_opacity(div(), opacity),
         };
+        let content = beside(
+            icon,
+            label
+                .min_w_0()
+                .when(self.swatch, |l| l.flex_1())
+                .truncate()
+                .child(self.content),
+            cx,
+        );
+        let content = match placed {
+            Some(place) => {
+                let dim = row_dim(r, state, self.swatch);
+                let mark = (self.checked).then(|| check::mark(r, state, (dim, opacity), label_at));
+                check::row(content, mark, place, padding, cx)
+            }
+            None => content,
+        };
+        let [top, right, bottom, left] = padding.map(px);
         let row = frame
             .w_full()
             .flex()
             .map(|row| gpui_base::LogicalStyledExt::flex_row_dir(row, cx))
             .items_center()
             .justify_between()
-            .when_some(row_padding(r, self.swatch, self.first), |row, p| {
-                row.pt(px(p.top))
-                    .pr(px(p.right))
-                    .pb(px(p.bottom))
-                    .pl(px(p.left))
-            })
+            .pt(top)
+            .pr(right)
+            .pb(bottom)
+            .pl(left)
             .text_color(colour)
-            .child(beside(
-                icon,
-                label
-                    .min_w_0()
-                    .when(self.swatch, |l| l.flex_1())
-                    .truncate()
-                    .child(self.content),
-                cx,
-            ))
+            .child(content)
             .children(check);
         let selector = self.id.to_string();
+        let [above, after, below, before] = margin.map(px);
         div()
             .id(self.id)
             .debug_selector(move || selector.clone())
             .w_full()
+            .pt(above)
+            .pr(after)
+            .pb(below)
+            .pl(before)
             .when_some(self.hover, |row, hover| {
                 row.on_mouse_move(move |event, window, cx| hover(event, window, cx))
             })
@@ -2698,15 +2815,21 @@ pub(super) fn match_ranges(text: &str, query: &str) -> Vec<std::ops::Range<usize
 ///   below), as wide as the trigger less the list's side margins; the list
 ///   inside it at the part's padding from the line's inner edge (component's
 ///   4 on a side it leaves unstated), at most
-///   `combo_box.max_rows` rows high before it scrolls (component's 20 rem
-///   where unstated), with the theme's scroll bar.
+///   `combo_box.max_rows` rows high and the whole panel at most
+///   `combo_box.list(NONE).max_size[1]` before it scrolls, the lower of the
+///   two (component's 20 rem where both are unstated), with the theme's
+///   scroll bar; a search field stands above the rows and is counted in
+///   neither.
 /// * **Rows:** `combo_box.item` and `combo_box.item_label` where the theme
 ///   states the item (K132: the pointer moves the current row, a single
 ///   choice shows no check), else the list's own [`ListRow`], as
 ///   `combo_box.item`'s contract says, with component's `Select`'s rows'
 ///   padding on each side `list.row` leaves unstated; a bar at the selected
 ///   row's start where `combo_box.selection_indicator` states its fill; a
-///   chosen row of a multiple choice is marked by `marks.check`.
+///   chosen row of a multiple choice is marked by `marks.check`. Where the
+///   theme states `combo_box.item_check_place` every chosen row, a single
+///   choice's too, has the mark there, as `combo_box.item_check` states it
+///   in the row's states; not a colour's row whose swatch is stated.
 /// * **Keys:** as `QComboBox` (K185), closed: Down, Page Down, Up, Page Up,
 ///   Home, End and a letter choose without opening, Space, Alt+Down and F4
 ///   open, Enter and Return are left to the window; open: Up, Down, Home and
@@ -3329,10 +3452,11 @@ fn wheel_steps<D: SearchableListDelegate>(
 ///   and the arrow does at the release; the wheel over it, while it has the
 ///   focus, chooses as a [`DropDown`]'s (E122); the text keeps the focus, and what is
 ///   typed in it is completed to the first row that begins so, what follows
-///   the caret selected, and what is taken out of it is not (E123); on the
-///   open list Up, Down and the page keys write the row they move to into the
-///   text; Enter, F4 and the focus leaving take the text, choosing the row of
-///   that title, and Escape brings back the text taken last, which an empty
+///   the caret selected, and a text with something taken out, pasted, undone
+///   or redone is not (E123); on the open list Up, Down and the page keys
+///   write the row they move to into the text; Enter, F4 and the focus
+///   leaving take the text, choosing the row of that title, or none where no
+///   row has it, and Escape brings back the text taken last, which an empty
 ///   text does too (E121).
 #[derive(IntoElement)]
 pub struct EditableDropDown<D: SearchableListDelegate> {
@@ -3677,7 +3801,11 @@ fn win_editing<D: SearchableListDelegate>(
     let (up, down) = (moves("up"), moves("down"));
     let (page_up, page_down) = (moves("pageup"), moves("pagedown"));
     let (back, keys) = (state.clone(), state.clone());
+    let (undone, redone, pasted) = (state.clone(), state.clone(), state.clone());
     field
+        .capture_action(move |_: &Undo, _, cx| undone.update(cx, |s, cx| s.edits_untyped(cx)))
+        .capture_action(move |_: &Redo, _, cx| redone.update(cx, |s, cx| s.edits_untyped(cx)))
+        .capture_action(move |_: &Paste, _, cx| pasted.update(cx, |s, cx| s.edits_untyped(cx)))
         .capture_action(move |_: &MoveUp, window, cx| up(window, cx))
         .capture_action(move |_: &MoveDown, window, cx| down(window, cx))
         .when(open, |field| {
@@ -4577,7 +4705,17 @@ fn panel<D: SearchableListDelegate>(
         None => r.combo_box.max_rows.filter(|_| item_stated(r)),
     };
     let rows = list.read(cx).delegate();
-    let height = theme.and_then(|r| rows_height(r, rows, max_rows(r)?, rem, cx));
+    let counted = theme.and_then(|r| rows_height(r, rows, max_rows(r)?, rem, cx));
+    // The panel's greatest height holds its padding and its line too.
+    let most = theme.and_then(|r| {
+        let most = length(r.combo_box.list(WidgetState::NONE).max_size[1]?)?;
+        let [above, _, under, _] = inset;
+        Some((f32::from(most) - above - under).max(0.0))
+    });
+    let height = match (counted, most) {
+        (Some(counted), Some(most)) => Some(counted.min(most)),
+        (counted, most) => counted.or(most),
+    };
     let max_h: gpui::Length = match height {
         Some(height) => px(height).into(),
         // component's greatest height (searchable_list/state.rs,

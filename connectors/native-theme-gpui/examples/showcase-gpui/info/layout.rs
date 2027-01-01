@@ -1264,6 +1264,19 @@ pub fn native_page_tab_row(
     }
 }
 
+/// How far off its place a tab's or a segment's box is drawn by `margin`, at
+/// `home`.
+fn drawn_off(home: &str, margin: &native_theme::Edges) -> String {
+    let sides = [margin.top, margin.right, margin.bottom, margin.left];
+    if sides == [0.0; 4] {
+        return format!("none: {home} is 0, its box drawn at its place");
+    }
+    let [top, right, bottom, left] = sides.map(px_text);
+    format!(
+        "{home}, {top}, {right}, {bottom} and {left}px at the top, right, bottom and left: paint alone, the box drawn so far inside its place, over its neighbour where below 0, and the label and the presses at the place"
+    )
+}
+
 /// [`native_tab_row`], the bar over its pages where `over_pages`, whose
 /// line under no stated `tab.layout` the caller names.
 #[cfg(feature = "widgets")]
@@ -1401,6 +1414,10 @@ fn tab_row_info(t: &Theme, r: &NtTheme, variant: &'static str, over_pages: bool)
         )
     };
     let info = info
+        .config(
+            "selected tab's margin",
+            drawn_off("tab.tab(SELECTED).margin", &selected.margin),
+        )
         .config(
             "size",
             match look.min_width_stated {
@@ -1945,6 +1962,7 @@ pub fn segmented(
             info.config("why its own", "upstream's segmented TabBar fills its selected segment with the window's background through a sliding indicator and its hovered one inside render, and labels its segments from the tab tokens (tab/tab_bar.rs, TabBar::render_indicator; tab/tab.rs, TabVariant::hovered), so segmented_control.segment's fills, lines, corners and motion per state and position, and the labels' colours, would have no receiver there")
                 .config("segment look", "segmented_control.segment at each segment's state and position (first, middle, last, single): fill, line (none in a track the theme outlines), corners, shadow and motion, as the PartFrame draws them")
                 .config("gap", gap)
+                .config("segment margin", drawn_off("segmented_control.segment(SELECTED).margin", &r.segmented_control.segment(WidgetState::SELECTED).margin))
                 .config("keyboard", if r.button.interaction == Some(native_theme::ButtonInteraction::QAbstractButton) {
                     "every enabled segment is a Tab stop of its own, in order; Space chooses the focused one as it is let go and Enter does not (button.interaction QAbstractButton); the arrow keys move nothing; a disabled segment is no Tab stop"
                 } else {
@@ -2554,7 +2572,22 @@ fn themed_scroll_area(t: &Theme, r: &NtTheme, items: usize) -> WidgetInfo {
     } else {
         "scrollbar.overlay_mode is false: the bar stands in a strip beside the content, the groove's width, while the content is taller than the area; the content is laid out narrower by it, which is the bar's room (as Qt lays out a scroll area; not measured)".to_string()
     };
+    use native_theme::ScrollbarReveal;
+    let shows = match r.scrollbar.reveal.filter(|_| r.scrollbar.overlay_mode) {
+        _ if !r.scrollbar.overlay_mode => "always: scrollbar.overlay_mode is false",
+        Some(ScrollbarReveal::Scroll) => {
+            "scrollbar.reveal Scroll: as the view scrolls, for timings.scrollbar_auto_hide_ms (native-theme-gpui/widgets/scroll_bar/reveal.rs, Reveal)"
+        }
+        Some(ScrollbarReveal::ScrollOrBar) => {
+            "scrollbar.reveal ScrollOrBar: as the view scrolls and as the pointer moves over the bar's own strip, for timings.scrollbar_auto_hide_ms (native-theme-gpui/widgets/scroll_bar/reveal.rs, Reveal)"
+        }
+        Some(ScrollbarReveal::ScrollOrPointer) => {
+            "scrollbar.reveal ScrollOrPointer: as the view scrolls and as the pointer moves in it, for timings.scrollbar_auto_hide_ms (native-theme-gpui/widgets/scroll_bar/reveal.rs, Reveal)"
+        }
+        _ => "as the view scrolls, for gpui-base's own wait: the theme states no scrollbar.reveal",
+    };
     WidgetInfo::new("ScrollBar")
+        .config("shows", shows)
         .instance(
             "drawn by",
             "native_theme_gpui::widgets::scroll_area: a div tracking the showcase's handle, in widgets::ScrollBars, in gpui-base's ScrollBounce (native-theme-gpui/widgets/scroll_bar.rs, scroll_area)",

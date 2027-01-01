@@ -588,6 +588,43 @@ fn windowss_pointer_leaves_the_current_row(base: &mut TestAppContext) {
     }
 }
 
+/// The items replaced while the list is open: Windows' Escape brings back the
+/// value chosen as it opened, wherever its row is now (E105), and GNOME's
+/// Return takes the chosen row, not the place the pointer was on before
+/// (GN-28).
+#[gpui::test]
+fn items_replaced_in_an_open_list_keep_their_values(base: &mut TestAppContext) {
+    for toolkit in [WINUI, GTK] {
+        let mut base = base.clone();
+        let (cx, opened) = focused(&mut base, toolkit);
+        press(cx, "space");
+        if toolkit == WINUI {
+            press(cx, "n");
+            assert_eq!(now(cx, &opened), (Some(8), Some(8)), "Nord");
+        } else {
+            let row = centre(bounds(cx, "native-drop-row-0-2"));
+            cx.simulate_mouse_move(row, None, Modifiers::default());
+            settle(cx);
+            cx.simulate_mouse_move(point(px(600.), px(600.)), None, Modifiers::default());
+            settle(cx);
+        }
+        let state = opened.state();
+        cx.update(|window, cx| {
+            state.update(cx, |state, cx| {
+                let rows = NAMES.iter().rev().map(|title| Item {
+                    title: (*title).into(),
+                    off: false,
+                });
+                state.set_items(SearchableVec::new(rows.collect::<Vec<_>>()), window, cx);
+            });
+        });
+        settle(cx);
+        press(cx, if toolkit == WINUI { "escape" } else { "enter" });
+        let elementary = NAMES.len() - 1 - 4;
+        assert_eq!(now(cx, &opened), (None, Some(elementary)), "{toolkit:?}");
+    }
+}
+
 /// GN-83.6: GNOME's opens at the button's release, as Windows' (E60);
 /// MENUS-5.1: macOS's at its press, and the release leaves it open. Were the
 /// press not taken for macOS's, the list would open at the release as
@@ -799,6 +836,83 @@ fn windowss_editable_tells_typing_from_taking_out(cx: &mut TestAppContext) {
         press(cx, key);
     }
     assert_eq!(now(cx, &edited.opened), (None, Some(1)), "the row moved to");
+
+    let told = edited.opened.log.borrow().len();
+    for key in ["down", "up", "escape"] {
+        press(cx, key);
+    }
+    cx.update(|window, cx| window.blur(cx));
+    settle(cx);
+    assert_eq!(now(cx, &edited.opened), (None, Some(1)), "let go by Escape");
+    assert_eq!(edited.opened.log.borrow().len(), told, "nothing told");
+}
+
+/// E123 completes what is typed alone: undo takes back the completion, then
+/// what was typed, redo and a paste put in what they hold and no more, and a
+/// letter typed after them is completed again. Completed as typing is, "n"
+/// would become Nord at every undo, and Adwaita never come back.
+#[gpui::test]
+fn windowss_editable_completes_no_undo_and_no_paste(cx: &mut TestAppContext) {
+    let (cx, edited) = windowss_editable(cx);
+    let input = edited.input();
+    let select_all = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            input.update(cx, |input, cx| {
+                let end = input.value().len();
+                input.set_selected_range(0..end, cx);
+            });
+        });
+    };
+    let redo = if cfg!(target_os = "macos") {
+        "cmd-shift-z"
+    } else {
+        "ctrl-y"
+    };
+    select_all(cx);
+    cx.simulate_input("n");
+    settle(cx);
+    assert_eq!(text(cx, &edited).0, "Nord", "typed");
+    for (key, shown) in [
+        ("secondary-z", "n"),
+        ("secondary-z", "Adwaita"),
+        (redo, "n"),
+        (redo, "Nord"),
+    ] {
+        press(cx, key);
+        assert_eq!(text(cx, &edited).0, shown, "{key}");
+    }
+    select_all(cx);
+    cx.write_to_clipboard(gpui::ClipboardItem::new_string("No".to_string()));
+    press(cx, "secondary-v");
+    assert_eq!(text(cx, &edited).0, "No", "pasted");
+    cx.simulate_input("r");
+    settle(cx);
+    assert_eq!(text(cx, &edited).0, "Nord", "typed after it");
+    assert!(edited.opened.log.borrow().is_empty(), "nothing taken yet");
+}
+
+/// A text taken that is no row leaves none chosen, the application told by
+/// the field's own Enter; the row chosen before, chosen again, is told. Still
+/// chosen, it would be no news, and the application would keep the text.
+#[gpui::test]
+fn windowss_editable_tells_the_old_row_after_a_text(cx: &mut TestAppContext) {
+    let (cx, edited) = windowss_editable(cx);
+    let input = edited.input();
+    cx.update(|_, cx| input.update(cx, |input, cx| input.set_selected_range(0..7, cx)));
+    cx.simulate_input("zoo");
+    settle(cx);
+    press(cx, "enter");
+    assert_eq!(text(cx, &edited).0, "zoo");
+    assert_eq!(now(cx, &edited.opened), (None, None), "no row");
+    assert!(edited.opened.log.borrow().is_empty(), "no row is told");
+    press(cx, "f4");
+    let row = centre(bounds(cx, "native-drop-row-0-0"));
+    cx.simulate_click(row, Modifiers::default());
+    settle(cx);
+    assert_eq!(text(cx, &edited).0, "Adwaita");
+    assert_eq!(now(cx, &edited.opened), (None, Some(0)), "chosen again");
+    let told = [vec![SharedString::from("Adwaita")]];
+    assert_eq!(*edited.opened.log.borrow(), told, "and told");
 }
 
 /// E60: the arrow opens the editable one's list at the release.

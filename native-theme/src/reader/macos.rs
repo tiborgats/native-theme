@@ -44,15 +44,13 @@ pub(crate) fn read() -> Result<SystemSnapshot, Error> {
         })
 }
 
-/// The preset of the running version `version`: `MacosTahoe` where 0.7.2's
-/// generation table (`detect::macos_generation`) gives `macos-tahoe`, else
-/// `MacosMonterey`.
+/// The preset of the running version `version`: the one 0.7.2's generation
+/// table (`detect::macos_generation`) names. Every row of the table names one
+/// (`every_generation_is_a_bundled_preset`), so the fallback, the oldest
+/// row's, is never taken.
 pub(crate) fn preset_of(version: OsVersion) -> Preset {
-    if crate::detect::macos_generation(version).0.name == Preset::MacosTahoe.as_str() {
-        Preset::MacosTahoe
-    } else {
-        Preset::MacosMonterey
-    }
+    Preset::from_name(crate::detect::macos_generation(version).0.name)
+        .unwrap_or(Preset::MacosMonterey)
 }
 
 /// The snapshot of the settings `settings` states: the preset of the

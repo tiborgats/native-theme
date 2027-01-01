@@ -1701,7 +1701,7 @@ fn base_overrides_fallback_takes_geometry_from_the_other_variant_and_colours_fro
 
 /// `TextRendering` of an antialiasing and a subpixel order alone.
 fn rendering(aa: Option<Antialiasing>, order: Option<SubpixelOrder>) -> TextRendering {
-    TextRendering::new(aa, None, order, None)
+    TextRendering::new(aa, None, order, None, None)
 }
 
 /// G16: each answer of `typography.rendering` and gpui's mode for it: an
@@ -1770,6 +1770,22 @@ fn apply_installs_the_themes_text_rendering(cx: &mut TestAppContext) {
         assert_eq!(cx.text_rendering_mode(), TextRenderingMode::PlatformDefault);
         apply(&grey, cx)?;
         assert_eq!(cx.text_rendering_mode(), TextRenderingMode::Grayscale);
+        Ok(())
+    });
+    passes(ran);
+}
+
+/// windows-11 states greyscale text (windows-rows.md W-42), so `apply` takes
+/// LCD colours away even where the application's own mode asks for them, in
+/// either scheme.
+#[gpui::test]
+fn windows_11s_text_is_greyscale(cx: &mut TestAppContext) {
+    let ran = cx.update(|cx| -> TestResult {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            cx.set_text_rendering_mode(TextRenderingMode::Subpixel);
+            apply(&resolved(Preset::Windows11, &ctx), cx)?;
+            assert_eq!(cx.text_rendering_mode(), TextRenderingMode::Grayscale);
+        }
         Ok(())
     });
     passes(ran);

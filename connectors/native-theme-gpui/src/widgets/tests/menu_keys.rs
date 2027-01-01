@@ -690,6 +690,52 @@ fn windowss_bar_is_a_tab_stop(base: &mut TestAppContext) {
     );
 }
 
+/// E116: the title that had the focus has it again, wherever the focus was
+/// before a menu opened earlier, and the same title where a press on it
+/// closes its menu.
+#[gpui::test]
+fn windowss_title_has_the_focus_again(base: &mut TestAppContext) {
+    let (cx, bar, before) = bar_window(base, |bar| {
+        bar.menu("File", |b| b.item(MenuItem::new("Quit")))
+            .menu("View", |b| b.item(MenuItem::new("Zoom")))
+    });
+    let open = |cx: &mut VisualTestContext| {
+        redraw(cx);
+        redraw(cx);
+        bar.read_with(cx, |bar, _| bar.open_menu().map(|(ix, _)| ix))
+    };
+    let page = |cx: &mut VisualTestContext| {
+        redraw(cx);
+        cx.update(|window, _| before.is_focused(window))
+    };
+    let file = centre(bounds(cx, "native-menu-title-0"));
+    cx.simulate_click(file, Modifiers::none());
+    assert_eq!(open(cx), Some(0));
+    activate_key(cx, "down");
+    activate_key(cx, "enter");
+    assert_eq!(open(cx), None, "chosen");
+    assert!(page(cx), "back where the press took it from");
+
+    cx.update(|window, cx| window.focus_prev(cx));
+    assert!(!page(cx), "the bar, by Tab");
+    activate_key(cx, "down");
+    assert_eq!(open(cx), Some(0));
+    activate_key(cx, "enter");
+    assert_eq!(open(cx), None, "chosen from the title");
+    assert!(!page(cx), "the title's again");
+    activate_key(cx, "escape");
+    assert!(!page(cx), "Escape on it");
+
+    activate_key(cx, "right");
+    activate_key(cx, "down");
+    assert_eq!(open(cx), Some(1));
+    let view = centre(bounds(cx, "native-menu-title-1"));
+    cx.simulate_click(view, Modifiers::none());
+    assert_eq!(open(cx), None, "a press on the open title");
+    activate_key(cx, "down");
+    assert_eq!(open(cx), Some(1), "from the same title");
+}
+
 /// E55: in Windows' bar Right goes to the next title's menu, round the ends;
 /// Escape closes a menu with the focus on its title (W-76), from where Left
 /// and Right go to the next title and Down opens its menu, and a title with
