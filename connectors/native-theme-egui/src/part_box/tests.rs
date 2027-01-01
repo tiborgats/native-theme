@@ -175,11 +175,90 @@ fn a_continuous_corner_lies_on_the_fitted_curve() {
         holds(&points, pos2(w - x, h - y));
         holds(&points, pos2(x, h - y));
     }
-    // 24 high: the left side's two corners meet in its middle, 12 from either end
+    // 24 high: the left side's two corners meet in its middle, 12 from either end, in one place,
+    // a hundredth of a radius at most from the side
     let points = ends(vec2(w, 24.0), 12.0);
-    holds(&points, pos2(0.0, 12.0));
+    let in_the_middle = |p: &&Pos2| p.x < 1.0 && (p.y - 12.0).abs() < 1.0e-3;
+    let met: Vec<_> = points.iter().filter(in_the_middle).collect();
+    assert!(met.len() == 1 && met[0].x < 0.12, "{met:?}");
     let highest = points.iter().map(|p| p.y).fold(0.0, f32::max);
     assert!((highest - 24.0).abs() < 1.0e-3, "{highest}");
+}
+
+/// A box with too little room for its continuous corner, macOS 26's large push button, 28 high with
+/// corners of 14, and a square that is all corner: in one colour, with a line, with a gradient and
+/// with lines that differ, every vertex epaint makes of it is a place, and the pixels at the middle
+/// of the left and the right side hold the line and the fill. Where the curve ran over the middle
+/// and back, two opposite edges met there and epaint's vertices were no number.
+#[test]
+fn a_small_box_with_a_continuous_corner_is_whole() {
+    let corners = |radius| round(radius, CornerCurve::Continuous);
+    let uniform = Line::Uniform {
+        width: 2.0,
+        color: BLUE,
+        align: StrokeAlign::Inside,
+    };
+    let sides = Line::sides(
+        side(1.0, BLACK),
+        side(2.0, BLUE),
+        side(1.0, BLACK),
+        side(2.0, BLUE),
+        StrokeAlign::Inside,
+    );
+    let flat = Paint::Solid(RED);
+    let graded = linear(180.0, &[(0.0, RED), (1.0, RED)]);
+    let (none, blue) = (Stroke::NONE, Stroke::new(2.0, Color32::BLUE));
+    let looks = [
+        ("one colour", &flat, Line::None, none),
+        ("a line", &flat, uniform.clone(), blue),
+        ("a gradient", &graded, Line::None, none),
+        ("a gradient and a line", &graded, uniform, blue),
+        ("sides", &flat, sides.clone(), none),
+        ("a gradient and sides", &graded, sides, none),
+    ];
+    let boxes = [
+        (80.0, 24.0, 12),
+        (80.0, 28.0, 14),
+        (80.0, 30.0, 14),
+        (50.0, 50.0, 25),
+        (18.0, 18.0, 9),
+    ];
+    for (w, h, radius) in boxes {
+        let rect = Rect::from_min_size(Pos2::ZERO, vec2(w, h));
+        for (look, fill, line, stroke) in &looks {
+            let stated = part((*fill).clone(), line.clone(), corners(f32::from(radius)));
+            let own = Radius::same(radius);
+            let frame = RectShape::new(rect, own, Color32::RED, *stroke, StrokeKind::Inside);
+            for pixels_per_point in [1.0, 1.25, 1.5, 2.0] {
+                let what = format!("{look}, {w} by {h}, at {pixels_per_point}");
+                let on = Pixels {
+                    pixels_per_point,
+                    ..on()
+                };
+                let shape = part_box(&frame, &stated, on, 1.0).expect("a curve");
+                let mut mesh = Mesh::default();
+                Tessellator::new(pixels_per_point, on.options, [1, 1], Vec::new())
+                    .tessellate_shape(shape, &mut mesh);
+                let around = rect.expand(2.0);
+                let held = mesh.vertices.iter().all(|v| around.contains(v.pos));
+                assert!(held && !mesh.vertices.is_empty(), "{what}");
+            }
+            let shape = part_box(&frame, &stated, on(), 1.0).expect("a curve");
+            let lined = !matches!(line, Line::None);
+            for (from_side, blue) in [(0.0, lined), (1.0, lined), (3.0, false)] {
+                for x in [from_side, w - 1.0 - from_side] {
+                    let y = (0.5 * h).floor();
+                    let [red, green, of_blue] = seen(&shape, x, y);
+                    let (most, least) = if blue { (of_blue, red) } else { (red, of_blue) };
+                    // the curve lies up to 0.061 inside the side there
+                    assert!(
+                        most > 230.0 && least < 20.0 && green < 20.0,
+                        "{look}, {w} by {h}, at {x}, {y}: {red}, {green}, {of_blue}"
+                    );
+                }
+            }
+        }
+    }
 }
 
 /// The line beside a continuous corner is whole pixels wide at a fractional scale, one at 1.25 and

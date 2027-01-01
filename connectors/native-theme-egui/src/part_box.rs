@@ -60,6 +60,11 @@ const MOST_CHORDS: f32 = 64.0;
 /// Two places nearer than this, in points, are one.
 const SAME_PLACE: f32 = 1.0e-4;
 
+/// How near the middle of a box, in points, a place moved in from its corner gives way to the one
+/// in the middle of the side: the curve there leans by 6 degrees at most, so the edge moves by
+/// less than [`FLAT`].
+const AT_THE_MIDDLE: f32 = 0.05;
+
 // ---------------------------------------------------------------------------
 // What a part states
 // ---------------------------------------------------------------------------
@@ -241,6 +246,8 @@ fn mixed(a: Color, b: Color, k: f32) -> Color {
 struct Sample {
     at: Pos2,
     way: Way,
+    /// The quarter of the box its corner lies in, without end outwards.
+    quarter: Rect,
 }
 
 /// The way in from a place on the edge, of length 1.
@@ -272,13 +279,18 @@ fn width_at(widths: Sides, way: Vec2) -> f32 {
 }
 
 impl Sample {
-    /// This place moved in by what `widths` are here.
-    fn inside(&self, widths: Sides) -> Pos2 {
+    /// This place moved in by what `widths` are here; `None` where the way in leans and leads to
+    /// the middle of the box or past it, into the next corner's places.
+    fn inside(&self, widths: Sides) -> Option<Pos2> {
         match self.way {
-            Way::Round(way) => self.at + way * width_at(widths, way),
+            Way::Round(way) => {
+                let at = self.at + way * width_at(widths, way);
+                let leans = way.x != 0.0 && way.y != 0.0;
+                (!leans || self.quarter.shrink(AT_THE_MIDDLE).contains(at)).then_some(at)
+            }
             Way::Square(x, y) => {
                 let (vertical, horizontal) = met(widths, x + y);
-                self.at + x * vertical + y * horizontal
+                Some(self.at + x * vertical + y * horizontal)
             }
         }
     }
@@ -307,10 +319,13 @@ impl Outline {
         let mut samples: Vec<Sample> = Vec::new();
         for ((corner, inward, reversed), radius) in corners.into_iter().zip(self.radii) {
             let radius = radius.min(half.min_elem()).max(0.0);
+            let outwards = corner - inward * f32::INFINITY;
+            let quarter = Rect::from_two_pos(corner + half * inward, outwards);
             if radius == 0.0 {
                 samples.push(Sample {
                     at: corner,
                     way: Way::Square(vec2(inward.x, 0.0), vec2(0.0, inward.y)),
+                    quarter,
                 });
                 continue;
             }
@@ -332,6 +347,7 @@ impl Outline {
                     samples.push(Sample {
                         at,
                         way: Way::Round(way * inward),
+                        quarter,
                     });
                 }
             }
@@ -402,20 +418,37 @@ fn continuous_cubics(radius: f32, half: Vec2) -> [[Vec2; 4]; 3] {
     ]
 }
 
+/// How far into its cubic the corner of radius 1 first lies at the middle of a side whose half is
+/// `half` long, 1 at least: 0 where the side has room for the cubic's first control, past which
+/// the curve turns; else the cubic runs over the middle and back, and is cut there.
+fn cut_at(half: f32) -> f32 {
+    let [outer, inner] = OUTER.map(|at| at as f32);
+    let over = outer - half;
+    if over <= 0.0 {
+        return 0.0;
+    }
+    // the cubic lies at the middle where `a·k² + b·k = c`, `k = t / (1 - t)`
+    let (a, b, c) = (half - FAR as f32, 3.0 * (half - inner), 3.0 * over);
+    let k = 2.0 * c / (b + (b * b + 4.0 * a * c).sqrt());
+    k / (1.0 + k)
+}
+
 /// A continuous corner of `radius` in a box whose half sides are `half`, as [`circular_corner`].
+/// On a side with too little room for the curve it ends in the side's middle ([`cut_at`]), its way
+/// in there square to the side, where it meets the next corner's.
 fn continuous_corner(radius: f32, half: Vec2, pixels_per_point: f32) -> Vec<(Vec2, Vec2)> {
     let mut curve = Vec::new();
-    for [a, b, c, d] in continuous_cubics(radius, half) {
+    let (upright, level) = (cut_at(half.y / radius), cut_at(half.x / radius));
+    let ends = [(upright, 1.0), (0.0, 1.0), (0.0, 1.0 - level)];
+    for ([a, b, c, d], (from, to)) in continuous_cubics(radius, half).into_iter().zip(ends) {
         let bend = (a - 2.0 * b + c).length().max((b - 2.0 * c + d).length());
         let count = chords(6.0 * radius * bend, pixels_per_point);
         for i in 0..=count {
-            let t = f32::from(i) / f32::from(count);
+            let t = from + (to - from) * f32::from(i) / f32::from(count);
             let u = 1.0 - t;
             let at =
                 a * (u * u * u) + b * (3.0 * u * u * t) + c * (3.0 * u * t * t) + d * (t * t * t);
             let along = (b - a) * (u * u) + (c - b) * (2.0 * u * t) + (d - c) * (t * t);
-            // in a small box the first control point lies past the held start: not back over it
-            let at = (at * radius).min(half);
             let way = vec2((-along.y).max(0.0), along.x.max(0.0)).normalized();
             let way = if way != Vec2::ZERO {
                 way
@@ -424,8 +457,18 @@ fn continuous_corner(radius: f32, half: Vec2, pixels_per_point: f32) -> Vec<(Vec
             } else {
                 vec2(0.0, 1.0)
             };
-            curve.push((at, way));
+            curve.push(((at * radius).min(half), way));
         }
+    }
+    if upright > 0.0
+        && let Some((at, way)) = curve.first_mut()
+    {
+        (at.y, *way) = (half.y, vec2(1.0, 0.0));
+    }
+    if level > 0.0
+        && let Some((at, way)) = curve.last_mut()
+    {
+        (at.x, *way) = (half.x, vec2(0.0, 1.0));
     }
     curve
 }
@@ -472,7 +515,7 @@ pub fn part_box(painted: &RectShape, part: &PartStyle, on: Pixels, opacity: f32)
     };
     let samples = outline_of(painted, part, rect).samples(on.pixels_per_point);
     let inside =
-        |insets: Sides| -> Vec<Pos2> { samples.iter().map(|s| s.inside(insets)).collect() };
+        |insets: Sides| -> Vec<Pos2> { samples.iter().filter_map(|s| s.inside(insets)).collect() };
     let layers = gradient_of(part).filter(|_| painted.fill != Color32::TRANSPARENT);
     // the lines round a continuous corner, and those of sides that differ, in whole pixels, where
     // the box is on them; else as egui's own
@@ -772,7 +815,8 @@ fn sides_mesh(samples: &[Sample], sides: [Option<Stroke>; 4], on: Pixels) -> Sha
                 Way::Round(way) => {
                     let width = width_at(widths, way);
                     (
-                        soft_edges(width, feather).map(|d| sample.at + way * d),
+                        soft_edges(width, feather)
+                            .map(|d| sample.quarter.clamp(sample.at + way * d)),
                         share_of(width, feather),
                     )
                 }
