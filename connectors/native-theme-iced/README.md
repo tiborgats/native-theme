@@ -385,7 +385,9 @@ let controls: Column<'_, Message> = column![
   stated at rest, hovered, pressed and disabled, a check box or radio
   button in `menu.check_column` (the mark alone where `menu.check_style`
   says so), its text at `menu.label_inset` in a menu with no icon, the
-  arrow centred in `menu.arrow_column`; every row is as wide as the
+  arrow centred in `menu.arrow_column`, the check mark `menu.check_shape`
+  and the arrow `menu.submenu_arrow_shape` where the theme states them, else
+  `marks.check` and `marks.arrow`; every row is as wide as the
   widest, the panel's padding and line round them, a shortcut
   `menu.shortcut_gap` from its label at least (kde-breeze 3, K902; else
   `layout.widget_gap`), the rows of a menu with no shortcut ending

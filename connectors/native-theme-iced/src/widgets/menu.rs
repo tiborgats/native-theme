@@ -301,7 +301,8 @@ pub(crate) struct MenuLook {
     check_column: Option<[f32; 2]>,
     label_inset: Option<f32>,
     arrow_column: Option<[f32; 2]>,
-    /// The check box's and the radio button's looks.
+    /// The check box's and the radio button's looks, the check mark
+    /// `menu.check_shape` where the theme states it.
     toggles: (ToggleLook, ToggleLook),
     /// The opaque colour under a disabled row's box, which is faded over it;
     /// `None` where the panel's fill is unstated or translucent.
@@ -428,10 +429,14 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
             .fill()
             .map_or(panel, |fill| composite_over(fill, panel))
     });
-    let toggles = (
+    let mut toggles = (
         toggle_look(r, Control::Checkbox)?,
         toggle_look(r, Control::Radio)?,
     );
+    if let (Some(shape), [check, _]) = (&m.check_shape, &mut toggles.0.marks) {
+        let style = r.checkbox.checkmark(WidgetState::CHECKED);
+        *check = Written::of(shape, &style, Turn::Down).ok();
+    }
     if disabled_ground.is_none() {
         fade_needs_window(&toggles.0)?;
         fade_needs_window(&toggles.1)?;
@@ -549,7 +554,7 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
         width_columns,
         icon_size: sized(icon.stated.contains(IconStated::SIZE), icon.size),
         icon_gap: m.icon_text_gap,
-        arrow: r.marks.arrow.as_ref().and_then(|shape| {
+        arrow: (m.submenu_arrow_shape.as_ref().or(r.marks.arrow.as_ref())).and_then(|shape| {
             let turn = if rtl { Turn::Left } else { Turn::Right };
             Written::of(shape, &arrow_style, turn).ok()
         }),

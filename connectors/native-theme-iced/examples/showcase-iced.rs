@@ -25342,9 +25342,10 @@ fn aw_menu_info(state: &State) -> String {
             (
                 "submenu arrow",
                 "the showcase's own at the end of a row that opens a menu, as iced_aw \
-                 draws none: marks.arrow in menu.submenu_arrow(NONE)'s size, stroke and \
+                 draws none: menu.submenu_arrow_shape, marks.arrow where unstated, in \
+                 menu.submenu_arrow(NONE)'s size, stroke and \
                  colour, in every state of the row, whose button tells it none; iced's \
-                 own chevron where either is unstated; in the middle of \
+                 own chevron where no shape or no size is stated; in the middle of \
                  menu.arrow_column where stated, else before the item padding",
             ),
             (
