@@ -2845,22 +2845,22 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["text_area.field(NONE).padding.top"],
-        "gpui: native_theme_gpui::geometry::text_area pads past the editor's own padding",
+        "gpui: native_theme_gpui::geometry::text_area_xsmall pads past the editor's own padding, 0 down",
     ),
     (
         "",
         &["text_area.field(NONE).padding.right"],
-        "gpui: native_theme_gpui::geometry::text_area pads past the editor's own padding",
+        "gpui: native_theme_gpui::geometry::text_area_xsmall pads past the editor's own 4; a side below it is laid nearer the frame (native_theme_gpui::widgets::TextField::area)",
     ),
     (
         "",
         &["text_area.field(NONE).padding.bottom"],
-        "gpui: native_theme_gpui::geometry::text_area pads past the editor's own padding",
+        "gpui: native_theme_gpui::geometry::text_area_xsmall pads past the editor's own padding, 0 down",
     ),
     (
         "",
         &["text_area.field(NONE).padding.left"],
-        "gpui: native_theme_gpui::geometry::text_area pads past the editor's own padding",
+        "gpui: native_theme_gpui::geometry::text_area_xsmall pads past the editor's own 4; a side below it is laid nearer the frame (native_theme_gpui::widgets::TextField::area)",
     ),
     (
         "",
