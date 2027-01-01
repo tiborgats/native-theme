@@ -1240,6 +1240,49 @@ fn a_section_header_lies_between_rows() -> TestResult {
     Ok(())
 }
 
+/// A section header's text is lettered in `sidebar.section_header(NONE)`
+/// where the theme states one (adwaita's, bolder than a row's label), what
+/// it leaves unstated as the body, and as a row's label where the theme
+/// states none (macos-tahoe); it lies between the rows as a header of the
+/// caller's does.
+#[test]
+fn a_section_header_s_text_is_lettered_as_the_theme_states_it() -> TestResult {
+    let light =
+        |preset: Preset| native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
+    let r = light(Preset::Adwaita);
+    let (own, row) = (
+        r.sidebar.section_header(WidgetState::NONE),
+        r.sidebar.item_label(WidgetState::NONE),
+    );
+    let text = header_text(&r);
+    assert!(own.weight > row.weight, "precondition: adwaita's is bolder");
+    assert_eq!((text.weight, text.size_px), (own.weight, own.size_px));
+    let silent = light(Preset::MacosTahoe);
+    assert!(
+        (silent.sidebar.section_header(WidgetState::NONE).stated).is_empty(),
+        "precondition: macos-tahoe states none"
+    );
+    assert_eq!(
+        header_text(&silent),
+        silent.sidebar.item_label(WidgetState::NONE)
+    );
+    for r in [r, silent] {
+        let rows = LABELS.iter().map(|t| ListRow::new(label(t)));
+        let bar: SideBar<'_, (), iced::Renderer> =
+            SideBar::new(&r, rows, 0, |_| ())?.section_text(1, "Header");
+        let window = Window::new(bar.into(), SIZE)?;
+        let (_, nodes) = nodes(&window);
+        let (Some(first), Some(second), Some(header)) = (nodes.first(), nodes.get(1), nodes.get(3))
+        else {
+            return Err("no rows or header".into());
+        };
+        let (first, second, header) = (first.bounds(), second.bounds(), header.bounds());
+        assert!(header.y >= first.y + first.height, "after the first row");
+        assert!(second.y >= header.y + header.height, "before the second");
+    }
+    Ok(())
+}
+
 /// Each part of a disabled side bar is the theme's answer with `DISABLED`
 /// (kde-breeze, K222, K224): the panel, the rows, their labels and icons,
 /// a section header's, hovered and selected rows too; it answers no press

@@ -27057,7 +27057,7 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
         Message::SideBarSelected,
     ) {
         Ok(bar) => bar
-            .section(SIDE_BAR_SECTION_BEFORE, page("System"))
+            .section_text(SIDE_BAR_SECTION_BEFORE, "System")
             .id("side-bar")
             .into(),
         Err(unmapped) => text(format!("The side bar is not drawn: {unmapped}"))

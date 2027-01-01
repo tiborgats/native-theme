@@ -823,7 +823,7 @@ fn reveal_start(
 /// below the box, reaching half its width beyond the box's sides, its
 /// edges on whole device pixels and clipped to the bar), a `Ring`
 /// inside the tab, its stated offset and corners not drawn. Tabs do not
-/// close: no theme states a close button; nor is a label elided, each tab
+/// close: the bar has no close button; nor is a label elided, each tab
 /// being as wide as its label asks, so the line spans the label drawn
 /// whole, as KDE's spans the whole label's text box (kde-more.md K341).
 ///

@@ -4,11 +4,11 @@
 use std::sync::Arc;
 
 use iced_core::widget;
-use iced_core::{Element, Length, Padding, Theme, image, svg, text};
+use iced_core::{Element, Font, Length, Padding, Theme, image, svg, text};
 use iced_widget::button::DEFAULT_PADDING;
 use native_theme::{
     Direction, IconStated, Paint, PartStated, PartStyle, ResolvedTheme, SidebarWidth, Stroke,
-    StrokeSide, WidgetState,
+    StrokeSide, TextStyle, WidgetState,
 };
 
 use super::list::{focus_states, frame_room};
@@ -20,6 +20,7 @@ use super::rows::{
     focus_homes,
 };
 use super::scroll::{DISABLED_VIEW, ScrollLook, asked, scroll_look, scroll_looks};
+use super::text_line::TextLine;
 use crate::{Mapped, RingHomes, part_ring_look, text_color_of};
 
 #[cfg(test)]
@@ -239,6 +240,17 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
     })
 }
 
+/// The style of a section header's text: `sidebar.section_header(NONE)` laid
+/// over the body, a row's label's where the theme states no header.
+fn header_text(r: &ResolvedTheme) -> TextStyle {
+    let header = r.sidebar.section_header(WidgetState::NONE);
+    if header.stated.is_empty() {
+        r.sidebar.item_label(WidgetState::NONE)
+    } else {
+        r.typography.over_body(Some(&header))
+    }
+}
+
 /// The platform's side bar: a panel of rows, the one at `selected` chosen
 /// (none where it is past the last), with section headers between them.
 ///
@@ -352,13 +364,16 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 /// `sidebar.selects_at_press` states by itself when a row is chosen, as a
 /// list's does.
 ///
-/// A section header is the caller's element, laid like a row without an
-/// icon, in `sidebar.section_header(NONE)`'s colour where the theme states
-/// one, else `sidebar.item_label(NONE)`'s; it takes no pointer and no
-/// selection.
+/// A section header is laid like a row without an icon: a text
+/// ([`Self::section_text`]), lettered as the theme letters one, or the
+/// caller's element ([`Self::section`]); in `sidebar.section_header(NONE)`'s
+/// colour where the theme states one, else `sidebar.item_label(NONE)`'s; it
+/// takes no pointer and no selection.
 pub struct SideBar<'a, Message, Renderer> {
     rows: Vec<ListRow<'a, Message, Renderer>>,
     headers: Vec<(usize, Element<'a, Message, Theme, Renderer>)>,
+    /// A section header's text ([`Self::section_text`]), without its words.
+    header: TextLine<'a>,
     selected: usize,
     on_select: Box<dyn Fn(usize) -> Message + 'a>,
     width: Length,
@@ -402,6 +417,7 @@ where
         Ok(Self {
             rows: rows.into_iter().map(Into::into).collect(),
             headers: Vec::new(),
+            header: TextLine::new(r, &header_text(r), ""),
             selected,
             on_select: Box::new(on_select),
             width,
@@ -432,8 +448,24 @@ where
         self
     }
 
-    /// A section header `header` before the row at `before_row`; after the
-    /// last row where it is past the last.
+    /// The section header `words` before the row at `before_row`, after the
+    /// last row where it is past the last: in the font, the size and the
+    /// weight of `sidebar.section_header(NONE)`, each it leaves unstated the
+    /// body's, and lettered as a row, in `sidebar.item_label(NONE)`, where the
+    /// theme states no header.
+    #[must_use]
+    pub fn section_text(self, before_row: usize, words: impl text::IntoFragment<'a>) -> Self
+    where
+        Renderer: text::Renderer<Font = Font>,
+    {
+        let header = self.header.with_content(words);
+        self.section(before_row, header)
+    }
+
+    /// A section header `header`, an element of the caller's, before the row
+    /// at `before_row`; after the last row where it is past the last. Its
+    /// font is the caller's: [`Self::section_text`] letters a text as the
+    /// theme does.
     #[must_use]
     pub fn section(
         mut self,

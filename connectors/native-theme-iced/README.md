@@ -513,7 +513,9 @@ let controls: Column<'_, Message> = column![
   and panel a bar's menu's, its keys a bar's menu's and Escape closing
   it; its rows' letters are taken as `fonts::mnemonic_in_context_menu`
   has them, the window bar's titles passed as core asks, a letter no row
-  takes used up (K643). A row's submenu opens beside it as in `bar`'s
+  takes used up (K643), as is a shortcut, which neither the list behind nor
+  the window gets while the menu is open (K1300). A row's submenu opens
+  beside it as in `bar`'s
   menus, by the pointer, a press and the keys, with the same waits; on the
   row's other side where there is no room, and moved up into the window
   (how KDE places and leads a context menu's submenu was not measured:
@@ -797,7 +799,8 @@ let controls: Column<'_, Message> = column![
   right to left) and Control with Page Up and Page Down go round, Home and
   End go to the ends; the wheel chooses no tab; the strip moves, by whole
   tabs, only for a tab that was not shown. Tabs do
-  not close: no preset states a tab's close button;
+  not close: the bar has no close button, `tab.close_button` and
+  `tab.close_icon` being read by no widget here;
   `iced_aw`'s `TabBar` with `styles::aw::tab_bar` stays for that.
 - `widgets::SideBar` (`ListRow`) — a side bar's panel and rows drawn as
   `sidebar.*` states them: the panel's fill and its line, on the edge
@@ -805,7 +808,9 @@ let controls: Column<'_, Message> = column![
   and on the sides stated where it states them one by one, each row in its
   state with its corners and line, an icon at `sidebar.icon_inset`, the
   label `sidebar.icon_text_gap` after it, section headings between the rows
-  (`section`), `sidebar.width` wide where stated, a part of the window's
+  (`section_text`, lettered as `sidebar.section_header` states one, as a
+  row where the theme states none; `section`, the application's own
+  element), `sidebar.width` wide where stated, a part of the window's
   width as the innermost `window_scale` knows it, else of the room the bar
   is laid in. Where the theme states
   `sidebar.interaction` `KPageView` (kde-breeze), the keys, presses, pairing
