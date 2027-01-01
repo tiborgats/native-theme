@@ -201,13 +201,13 @@ fn the_native_hover_text_sample_shows_its_tooltip() {
 /// alone, an unselected tab's, so the chosen page tab is lined in one pen at rest, hovered and
 /// pressed. In the scope's hovered pen, `tab.tab(HOVER)`'s, it has none.
 #[test]
-fn the_chosen_tab_keeps_its_lines_under_the_pointer() {
+fn the_chosen_tab_keeps_its_lines_under_the_pointer() -> Result<(), String> {
     for preset in ["kde-breeze", "windows-11"] {
         for theme in [egui::Theme::Light, egui::Theme::Dark] {
             let mut harness = open_page_under(Page::Basic, theme, preset);
             harness.remove_cursor();
             harness.run_steps(SETTLE);
-            let place = place_of(&harness, "chrome.page_tabs.basic");
+            let place = selected_tab_box(&harness, "chrome.page_tabs.basic")?;
             let rest = pens_round(&harness, place);
             assert_eq!(
                 rest.len(),
@@ -230,4 +230,5 @@ fn the_chosen_tab_keeps_its_lines_under_the_pointer() {
             );
         }
     }
+    Ok(())
 }
