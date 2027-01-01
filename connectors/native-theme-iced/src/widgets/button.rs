@@ -24,8 +24,8 @@ use iced_core::{
 use iced_widget::button::{Status, Style};
 use native_theme::fonts::{MnemonicControl, MnemonicControlKind, MnemonicEffect};
 use native_theme::{
-    ButtonFocus, ButtonQuery, IconStated, IconStyle, PartStated, PartStyle, ResolvedTheme,
-    ShadowLayer, StyleQuery, WidgetState,
+    ButtonQuery, IconStated, IconStyle, PartStated, PartStyle, ResolvedTheme, ShadowLayer,
+    StyleQuery, ToolbarButtonFocus, WidgetState,
 };
 
 use self::arrow_box::ArrowBox;
@@ -326,7 +326,7 @@ pub(crate) struct ButtonLook {
     /// Enter press, under a theme that states no `button.interaction` too,
     /// and under `Tab` a press leaves the focus where it is. `None` on every
     /// other button.
-    tool_focus: Option<ButtonFocus>,
+    tool_focus: Option<ToolbarButtonFocus>,
     /// Whether Space presses it as `QAbstractButton` does: held down from
     /// the key's press and clicked at its release; else it acts at the
     /// press, as KDE's expander header toggles (kde-more.md K928).
@@ -749,7 +749,7 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
             ring(WidgetState::FOCUSED)?,
             ring(WidgetState::FOCUS_VISIBLE)?,
         ),
-        takes_focus: tool_focus != Some(ButtonFocus::Never),
+        takes_focus: tool_focus != Some(ToolbarButtonFocus::Never),
         tool_focus,
         space_at_release: true,
         acts_at_press: false,
@@ -1975,7 +1975,7 @@ where
                     if cursor.is_over(bounds) {
                         if focusable
                             && !self.look.acts_at_press
-                            && self.look.tool_focus != Some(ButtonFocus::Tab)
+                            && self.look.tool_focus != Some(ToolbarButtonFocus::Tab)
                         {
                             state.focus.focus();
                         }

@@ -1176,7 +1176,7 @@ fn tab_reaches_buttons_in_order_passing_a_tool_button_over() -> TestResult {
     let r = kde();
     assert_eq!(
         r.toolbar.button_focus,
-        Some(native_theme::ButtonFocus::Never)
+        Some(native_theme::ToolbarButtonFocus::Never)
     );
     let button = |kind, id: &'static str, enabled: bool| -> Mapped<El<'static>> {
         Ok(Button::new(&r, kind, iced_widget::text(id))?
