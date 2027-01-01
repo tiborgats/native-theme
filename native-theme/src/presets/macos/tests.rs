@@ -2945,136 +2945,285 @@ fn the_eight_accents_paint_what_app_kit_does() {
     }
 }
 
-/// On macOS 15 the accented parts run from a lighter to a darker colour
-/// (fits-accents.md, 3.2): the default button, at rest and pressed, and the
-/// switch, whose ends lie within 8 of 255 of the rows read a little inside
-/// them (MAC-50.3), for five of the eight accents; graphite's in dark is a
-/// translucent white (MAC-50.5). A gradient keeps its middle colour under it
-/// for a renderer that draws none. Without the tables each is the flat
-/// accent.
+/// On macOS 15 the accented parts are gradients of each accent's own
+/// (fits-accents.md, 3.2), within 3 of 255 of the rows read: the default
+/// button and the check box at rest and pressed, the switch at rest, pressed
+/// and disabled (MAC-50.3, macos-run-e-accents.toml, `macos-15`, `column`);
+/// graphite's in dark is a translucent white (MAC-50.5). An opaque gradient
+/// keeps its middle colour under it for a renderer that draws none. Without
+/// the tables each is the flat accent.
 #[test]
 fn monterey_s_accents_are_gradients() {
-    let ends = |paint: &Paint| -> Option<[Color; 2]> {
-        let Paint::Complex(complex) = paint else {
-            return solid(paint).map(|color| [color; 2]);
-        };
-        complex.layers.iter().find_map(|layer| match layer {
-            PaintLayer::LinearGradient {
-                stops, angle_deg, ..
-            } if *angle_deg == 180.0 => Some([stops.first()?.color, stops.last()?.color]),
-            _ => None,
-        })
-    };
-    // Each accent's default button, at rest and pressed, and switch: the top and the bottom.
-    let light: [(u32, [[u32; 2]; 3]); 5] = [
-        (
-            0x989898,
+    // Per part its fourth row from the top and from the bottom, one column per accent.
+    let light: [[[u32; 8]; 2]; 7] = [
+        [
             [
-                [0x8d8d_8dff, 0x7d7d_7dff],
-                [0x7979_79ff, 0x6969_69ff],
-                [0x7b7b_7bff, 0x8a8a_8aff],
+                0x8c8c8c, 0xe1393e, 0xf7811a, 0xf2bd1d, 0x57b938, 0x258fff, 0xad35af, 0xee65a3,
             ],
-        ),
-        (
-            0xe0383e,
             [
-                [0xe13b_41ff, 0xdb1b_20ff],
-                [0xcd27_2dff, 0xca16_1aff],
-                [0xd819_1fff, 0xde36_3eff],
+                0x7e7e7e, 0xdc1d25, 0xf66f00, 0xf0b300, 0x40ae1e, 0x067dff, 0xa118a5, 0xeb4e98,
             ],
-        ),
-        (
-            0xffc726,
+        ],
+        [
             [
-                [0xf2bd_20ff, 0xf0b3_00ff],
-                [0xdea9_0cff, 0xdda5_00ff],
-                [0xebaf_00ff, 0xeeb8_1dff],
+                0x787878, 0xcd252a, 0xe36d06, 0xdfa908, 0x43a424, 0x117beb, 0x99219b, 0xda518f,
             ],
-        ),
-        (
-            0x007aff,
             [
-                [0x2790_ffff, 0x037b_feff],
-                [0x137c_eaff, 0x0067_eaff],
-                [0x0279_faff, 0x248c_fbff],
+                0x6a6a6a, 0xca161c, 0xe26400, 0xdda500, 0x369e17, 0x0069ec, 0x931197, 0xd84488,
             ],
-        ),
-        (
-            0xf74f9e,
+        ],
+        [
             [
-                [0xed66_a4ff, 0xea4d_95ff],
-                [0xd952_90ff, 0xd744_87ff],
-                [0xe54b_92ff, 0xea61_a1ff],
+                0x898989, 0xdf3339, 0xf67d14, 0xf1ba17, 0x52b633, 0x1e8bff, 0xaa2ead, 0xec60a1,
             ],
-        ),
+            [
+                0x818181, 0xde242a, 0xf77403, 0xf1b605, 0x46b124, 0x0e82ff, 0xa51fa7, 0xec549a,
+            ],
+        ],
+        [
+            [
+                0x757575, 0xcb1f25, 0xe26900, 0xdda603, 0x3ea21f, 0x0a77eb, 0x961a99, 0xd84c8d,
+            ],
+            [
+                0x6d6d6d, 0xcb161c, 0xe36400, 0xdea500, 0x379f16, 0x016eeb, 0x941296, 0xd84588,
+            ],
+        ],
+        [
+            [
+                0x7e7e7e, 0xdc1c23, 0xf66e00, 0xf0b300, 0x3fad1d, 0x067dff, 0xa117a4, 0xeb4e97,
+            ],
+            [
+                0x8a8a8a, 0xe0353b, 0xf77e17, 0xf2bb19, 0x55b735, 0x218dfe, 0xab31ae, 0xed61a1,
+            ],
+        ],
+        [
+            [
+                0x6a6a6a, 0xca151b, 0xe26400, 0xdda500, 0x369e16, 0x0069eb, 0x941196, 0xd84488,
+            ],
+            [
+                0x767676, 0xcc2127, 0xe26a03, 0xdea705, 0x41a321, 0x0d79ea, 0x971d9a, 0xd94d8e,
+            ],
+        ],
+        [
+            [
+                0x7e7e7e, 0xdd1c24, 0xf57000, 0xf1b300, 0x40ad1e, 0x067eff, 0xa118a5, 0xeb4e97,
+            ],
+            [
+                0x898989, 0xe1363c, 0xf78018, 0xf1bb1a, 0x56b736, 0x228dff, 0xab32ad, 0xed62a1,
+            ],
+        ],
     ];
-    let dark: [(u32, [[u32; 2]; 3]); 5] = [
-        (
-            0x8c8c8c,
+    let dark: [[[u32; 8]; 2]; 7] = [
+        [
             [
-                [0xffff_ff80, 0xffff_ff80],
-                [0xffff_ff9e, 0xffff_ff9e],
-                [0xffff_ff83, 0xffff_ff83],
+                0xffffff, 0xed4043, 0xf37300, 0xe8af04, 0x4bb12c, 0x187ae3, 0xcb2ec9, 0xe44b90,
             ],
-        ),
-        (
-            0xff5257,
             [
-                [0xee40_44ff, 0xd63a_3dff],
-                [0xfd4e_55ff, 0xef48_4eff],
-                [0xd63f_42ff, 0xed44_49ff],
+                0xffffff, 0xd93a3f, 0xde6800, 0xd4a005, 0x45a12a, 0x156fd1, 0xb92ab9, 0xd14485,
             ],
-        ),
-        (
-            0xffc600,
+        ],
+        [
             [
-                [0xeab0_04ff, 0xd29f_03ff],
-                [0xf8ba_11ff, 0xeab0_0dff],
-                [0xd2a1_0bff, 0xe9af_0bff],
+                0xffffff, 0xfd4f55, 0xff7c00, 0xf7ba11, 0x5cc03a, 0x257bf2, 0xd73bd8, 0xf459a2,
             ],
-        ),
-        (
-            0x007aff,
             [
-                [0x177a_e4ff, 0x156e_cdff],
-                [0x247b_f3ff, 0x2073_e6ff],
-                [0x1b63_ceff, 0x1e6c_e5ff],
+                0xffffff, 0xf14850, 0xf67500, 0xecb00f, 0x55b536, 0x2073e9, 0xcd36d0, 0xe8539a,
             ],
-        ),
-        (
-            0xf74f9e,
+        ],
+        [
             [
-                [0xe64b_91ff, 0xce44_82ff],
-                [0xf559_a2ff, 0xe753_98ff],
-                [0xcf48_85ff, 0xe54e_94ff],
+                0xffffff, 0xe83e42, 0xee7000, 0xe3ab03, 0x49ad2b, 0x1666e0, 0xc62cc6, 0xdf498d,
             ],
-        ),
+            [
+                0xffffff, 0xdd3c3f, 0xe36b00, 0xd9a304, 0x46a52a, 0x1662d5, 0xbe2bbc, 0xd64687,
+            ],
+        ],
+        [
+            [
+                0xffffff, 0xfa4c53, 0xff7900, 0xf4b70f, 0x59bd38, 0x2278f1, 0xd439d7, 0xf157a0,
+            ],
+            [
+                0xffffff, 0xf54a50, 0xfa7700, 0xefb30e, 0x57b836, 0x2175eb, 0xd037d2, 0xec549c,
+            ],
+        ],
+        [
+            [
+                0xffffff, 0xd83a3e, 0xdd6800, 0xd39f04, 0x45a029, 0x155fd0, 0xb929b8, 0xd04484,
+            ],
+            [
+                0xffffff, 0xea3e42, 0xf07000, 0xe5ac03, 0x4aae2b, 0x1667e1, 0xc82cc7, 0xe2498e,
+            ],
+        ],
+        [
+            [
+                0xffffff, 0xf0484f, 0xf57400, 0xebaf0e, 0x55b535, 0x2073e7, 0xcc35ce, 0xe85299,
+            ],
+            [
+                0xffffff, 0xfb4c53, 0xff7a00, 0xf6b70e, 0x5abd38, 0x2279f1, 0xd538d7, 0xf356a0,
+            ],
+        ],
+        [
+            [
+                0xffffff, 0xd73a3e, 0xdd6800, 0xd39f06, 0x46a12a, 0x1660cf, 0xb92ab7, 0xd14483,
+            ],
+            [
+                0xffffff, 0xeb3e42, 0xf17000, 0xe5ad02, 0x4aad2a, 0x1668e1, 0xc92cc7, 0xe14a8d,
+            ],
+        ],
     ];
+    let (checked, pressed) = (WidgetState::CHECKED, WidgetState::PRESSED);
     for (scheme, readings) in [(Scheme::Light, light), (Scheme::Dark, dark)] {
         let ctx = ThemeContext::default().with_scheme(scheme);
-        for (accent, rows) in readings {
+        for (column, accent) in system_accents(scheme).into_iter().enumerate() {
             let theme = Theme::preset(Preset::MacosMonterey)
                 .with_accent(hex(accent))
                 .resolve(&ctx);
-            let pressed = ButtonQuery::primary().state(WidgetState::PRESSED);
-            let drawn = [
-                theme.button.body(ButtonQuery::primary()).fill,
-                theme.button.body(pressed).fill,
-                theme.switch.track(WidgetState::CHECKED).fill,
+            let button = |query| theme.button.body(query).fill;
+            let check = |state: WidgetState| theme.checkbox.indicator(state).fill;
+            let track = |state: WidgetState| theme.switch.track(state).fill;
+            // Each part's height, the row read in it, and its alpha, graphite's in dark second.
+            let parts = [
+                (button(ButtonQuery::primary()), 20.0, 3.5, [0xff, 0x80]),
+                (
+                    button(ButtonQuery::primary().state(pressed)),
+                    20.0,
+                    3.5,
+                    [0xff, 0x9e],
+                ),
+                (check(checked), 14.0, 4.5, [0xff, 0x80]),
+                (check(checked | pressed), 14.0, 4.5, [0xff, 0x9e]),
+                (track(checked), 22.0, 4.5, [0xff, 0x80]),
+                (track(checked | pressed), 22.0, 4.5, [0xff, 0x9e]),
+                (
+                    track(checked | WidgetState::DISABLED),
+                    22.0,
+                    4.5,
+                    [0x80, 0x40],
+                ),
             ];
-            for (part, (paint, want)) in drawn.iter().zip(rows).enumerate() {
-                let got = ends(paint);
-                for (end, want) in want.into_iter().enumerate() {
+            let translucent = usize::from(scheme == Scheme::Dark && column == 0);
+            for (part, ((paint, height, row, alphas), ends)) in
+                parts.into_iter().zip(&readings).enumerate()
+            {
+                let alpha: u32 = alphas[translucent];
+                for (y, end) in [row, height - row].into_iter().zip(ends) {
+                    let got = color_at(&paint, y / height);
+                    let want = (end[column] << 8) | alpha;
                     assert!(
-                        within(got.map(|ends| ends[end]), want, 8),
-                        "{scheme:?} {accent:06x}, part {part}, end {end}: {got:?} {want:08x}"
+                        within(got, want, 3),
+                        "{scheme:?} {accent:06x}, part {part}, at {y}: {got:?} against {want:08x}"
                     );
                 }
-                let opaque = scheme == Scheme::Light || accent != 0x8c8c8c;
-                if opaque {
-                    let middle = paint.fallback_color();
-                    assert!(middle.is_some(), "{scheme:?} {accent:06x}, part {part}");
-                }
+                let middle = paint.fallback_color();
+                assert!(
+                    middle.is_some() || alpha != 0xff,
+                    "{scheme:?} {accent:06x}, part {part}"
+                );
+            }
+        }
+    }
+}
+
+/// The colour a vertical gradient has at `offset` from its top, 0 to 1, or a
+/// solid paint has throughout.
+fn color_at(paint: &Paint, offset: f32) -> Option<Color> {
+    let Paint::Complex(complex) = paint else {
+        return solid(paint);
+    };
+    let stops = complex.layers.iter().find_map(|layer| match layer {
+        PaintLayer::LinearGradient {
+            stops, angle_deg, ..
+        } if *angle_deg == 180.0 => Some(stops),
+        _ => None,
+    })?;
+    let between = stops.windows(2).find_map(|pair| match pair {
+        [a, b] if (a.offset..=b.offset).contains(&offset) => {
+            let t = (offset - a.offset) / (b.offset - a.offset);
+            Some(a.color.mix_srgb(b.color, t))
+        }
+        _ => None,
+    });
+    let first = stops.first().filter(|stop| offset < stop.offset);
+    between.or(first.or(stops.last()).map(|stop| stop.color))
+}
+
+/// The parts painted in one colour have each accent's own: up to macOS 15 a
+/// slider's and a progress bar's filled part, and graphite's pop-up square in
+/// dark, on both the highlighted row of a menu (MAC-50.3). A mix of the
+/// accent misses them by up to 37 of 255 (fits-accents.md, 5).
+#[test]
+fn the_eight_accents_have_their_own_flat_colours() {
+    for (preset, scheme) in every_scheme() {
+        let dark = scheme == Scheme::Dark;
+        let monterey = preset == Preset::MacosMonterey;
+        // One column per accent, and the alpha of graphite's.
+        let (filled, graphite_filled) = if dark {
+            (
+                [
+                    0xffffff, 0xee4044, 0xf47300, 0xeab004, 0x4cb12d, 0x177be5, 0xcc2ecb, 0xe64b91,
+                ],
+                0x8d,
+            )
+        } else {
+            (
+                [
+                    0x969696, 0xdd2128, 0xf67100, 0xf0b402, 0x43af21, 0x0a82ff, 0xa21ca6, 0xeb5199,
+                ],
+                0xff,
+            )
+        };
+        let (menu, graphite_menu) = match (monterey, dark) {
+            (true, false) => (
+                [
+                    0xa1a1a1, 0xdc2028, 0xf67100, 0xf0b403, 0x43af21, 0x0b82ff, 0xa31ca6, 0xeb5198,
+                ],
+                0xd8,
+            ),
+            (true, true) => (
+                [
+                    0x737373, 0xef4044, 0xf47300, 0xeab004, 0x4cb22d, 0x177be4, 0xcc2dcb, 0xe64b92,
+                ],
+                0xd2,
+            ),
+            (false, false) => (
+                [
+                    0xa2a2a2, 0xdc2028, 0xf67100, 0xf0b403, 0x43af21, 0x0b82ff, 0xa31ca6, 0xeb5198,
+                ],
+                0xd7,
+            ),
+            (false, true) => (
+                [
+                    0x757575, 0xef4044, 0xf47300, 0xeab004, 0x4cb22d, 0x1769e6, 0xcc2dcb, 0xe64b92,
+                ],
+                0xd2,
+            ),
+        };
+        let ctx = ThemeContext::default().with_scheme(scheme);
+        for (column, accent) in system_accents(scheme).into_iter().enumerate() {
+            let theme = Theme::preset(preset).with_accent(hex(accent)).resolve(&ctx);
+            let graphite = column == 0;
+            let want = (menu[column] << 8) | if graphite { graphite_menu } else { 0xbf };
+            let row = solid(&theme.menu.item(WidgetState::HOVER).fill);
+            assert!(
+                within(row, want, 0),
+                "{preset:?} {scheme:?} {accent:06x}: {row:?}"
+            );
+            if !monterey {
+                continue;
+            }
+            let want = (filled[column] << 8) | if graphite { graphite_filled } else { 0xff };
+            let slider = |state| theme.slider.active_track(state).fill;
+            for paint in [
+                slider(WidgetState::NONE),
+                slider(WidgetState::PRESSED),
+                theme.progress_bar.fill(WidgetState::NONE).fill,
+            ] {
+                let got = solid(&paint);
+                assert!(within(got, want, 1), "{scheme:?} {accent:06x}: {got:?}");
+            }
+            if graphite && dark {
+                let square = solid(&theme.combo_box.arrow_area(WidgetState::NONE).fill);
+                assert!(within(square, 0xffff_ffa0, 0), "{square:?}");
             }
         }
     }
