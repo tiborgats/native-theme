@@ -1,18 +1,22 @@
 //! The line over a day that may not be chosen (`calendar.refused_day_strike`).
 
-use gpui::{IntoElement, PathBuilder, Pixels, Styled as _, canvas, point, px};
+use gpui::{Hsla, IntoElement, PathBuilder, Pixels, Styled as _, canvas, point, px};
 use native_theme::DayStrike;
 
 use super::DayLook;
 
 /// `strike` over a cell whose number is `font` large: in the day's own box,
-/// centred in the cell, where the theme states its size, else in the cell.
-/// It is not mirrored right to left ([`DayStrike::line`]).
+/// centred in the cell, where the theme states its size, else in the cell;
+/// in `number`, the stated colour of today's number, where the day is today
+/// (windows.md E147), else in `strike`'s own. It is not mirrored right to
+/// left ([`DayStrike::line`]).
 pub(super) fn struck(
     strike: DayStrike,
     own: Option<&DayLook>,
     font: Pixels,
+    number: Option<Hsla>,
 ) -> impl IntoElement + use<> {
+    let colour = number.unwrap_or_else(|| crate::hsla(strike.color));
     let size = own.and_then(|own| own.size);
     canvas(
         |_, _, _| {},
@@ -34,7 +38,6 @@ pub(super) fn struck(
             let Ok(path) = path.build() else {
                 return;
             };
-            let colour = crate::hsla(strike.color);
             #[cfg(test)]
             super::super::frame::record_path(
                 gpui::Bounds::from_corners(from, to).scale(window.scale_factor()),

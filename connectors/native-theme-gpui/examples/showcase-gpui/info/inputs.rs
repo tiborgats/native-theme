@@ -3905,7 +3905,7 @@ pub fn date_field(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
         info.config("names' ground, other months, today", "gpui-component's calendar's: no ground and no line with the names, the days with no ground, the other months' days muted, today on its accent; calendar.table_placement does not state KDE's date table, whose roles alone the theme gives for these (native-theme-gpui/widgets/date_field.rs, CalendarLook::of, CalendarLook::upstream)")
     };
     let info = match r.calendar.refused_day_strike {
-        Some(strike) => info.config("a day that may not be chosen", format!("struck through by calendar.refused_day_strike: {}px wide, over a square of {} of its number's sizes; every day here may be chosen (native-theme-gpui/widgets/date_field/strike.rs, struck)", px_text(strike.width), px_text(strike.side_em))),
+        Some(strike) => info.config("a day that may not be chosen", format!("struck through by calendar.refused_day_strike: {}px wide, over a square of {} of its number's sizes, in its own colour, on today in calendar.day_label's; every day here may be chosen (native-theme-gpui/widgets/date_field/strike.rs, struck)", px_text(strike.width), px_text(strike.side_em))),
         None => info,
     };
     let info = own_days(info, r, kdate);

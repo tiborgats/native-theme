@@ -2291,6 +2291,37 @@ fn a_refused_day_is_struck_through(base: &mut TestAppContext) {
     }
 }
 
+/// windows.md E147: over today the line takes the colour of today's number.
+/// In the line's own it was the strong stroke on the accent's ground.
+#[gpui::test]
+fn a_refused_today_is_struck_in_its_numbers_colour(cx: &mut TestAppContext) {
+    use native_theme::{CalendarDay, CalendarQuery};
+    let r = preset_resolved(Preset::Windows11, &ThemeContext::light());
+    let strike = r.calendar.refused_day_strike.expect("windows-11 states it");
+    let today = CalendarQuery::new(WidgetState::DISABLED).variant(CalendarDay::Today);
+    let number = crate::text_color_of(&r.calendar.day_label(today)).expect("stated");
+    assert_ne!(number, crate::hsla(strike.color), "precondition");
+    let (cx, field) = closed(cx, Some(&r), DateLocale::default());
+    cx.update(|_, cx| {
+        field
+            .state
+            .update(cx, |s, _| s.set_today(|| date(2020, 12, 23)));
+    });
+    let refused = [date(2020, 12, 22), date(2020, 12, 23)];
+    refuse(cx, &field, move |day: &Date| refused.contains(day));
+    click(cx, "date");
+    crate::widgets::frame::take_paths();
+    repaint(cx);
+    let paths = crate::widgets::frame::take_paths();
+    for colour in [number, crate::hsla(strike.color)] {
+        let lines = paths
+            .iter()
+            .filter(|(_, width, drawn)| *width == Some(strike.width) && *drawn == colour)
+            .count();
+        assert_eq!(lines, 1, "{colour:?}");
+    }
+}
+
 /// With every date but a few refused, the calendar's arrows, its keys, the
 /// month's menu and the weeks still go anywhere; the closed field's keys go
 /// to the next date that way that may be chosen, and stay where there is

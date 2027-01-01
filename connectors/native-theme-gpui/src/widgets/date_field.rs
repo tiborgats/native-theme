@@ -2687,11 +2687,10 @@ impl Day {
                 look.less,
                 font.centred.map(|(_, baseline)| baseline),
             ))
-            .children(
-                look.strike
-                    .filter(|_| !self.live)
-                    .map(|strike| strike::struck(strike, own, font.size)),
-            )
+            .children(look.strike.filter(|_| !self.live).map(|strike| {
+                let number = rest.filter(|_| self.today);
+                strike::struck(strike, own, font.size, number)
+            }))
     }
 }
 
