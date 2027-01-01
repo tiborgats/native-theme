@@ -66284,3 +66284,159 @@ reason = "the overlay scroller's knob (MAC-CTC-4.5): read over one backdrop alon
 [[not_taken]]
 row = "limits L216"
 reason = "Increase Contrast and Reduce Transparency on together (MAC-58.6: not read): the opaque fills with the contrast line"
+
+[[entry]]
+row = "limits L194"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "toolbar.button(NONE).stroke.color"
+context = { button_shapes = true }
+value = "#dfdfdf"
+source = "measured/macos-rows.md MAC-54.2: an image-only button with \"Show toolbar button shapes\" on"
+
+[[entry]]
+row = "limits L194"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "toolbar.button(NONE).stroke.color"
+context = { button_shapes = true }
+value = "#414141"
+source = "measured/macos-rows.md MAC-54.2: an image-only button with \"Show toolbar button shapes\" on"
+
+[[entry]]
+row = "backlog 5923"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.show_state_glyphs"
+value = false
+source = "measured/macos-rows.md MAC-53.1, MAC-53.2, MAC-53.3: no mark without the setting"
+
+[[entry]]
+row = "backlog 5923"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.show_state_glyphs"
+context = { differentiate_without_color = true }
+value = true
+source = "measured/macos-rows.md MAC-53.1, MAC-53.2, MAC-53.3: a bar in the switch that is on, a ring in the one that is off"
+
+[[entry]]
+row = "backlog 5923"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.show_state_glyphs"
+value = false
+source = "measured/macos-rows.md MAC-53.1, MAC-53.2, MAC-53.3: no mark without the setting"
+
+[[entry]]
+row = "backlog 5923"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.show_state_glyphs"
+context = { differentiate_without_color = true }
+value = true
+source = "measured/macos-rows.md MAC-53.1, MAC-53.2, MAC-53.3: a bar in the switch that is on, a ring in the one that is off"
+
+[[entry]]
+row = "backlog 5923"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.show_state_glyphs"
+value = false
+source = "measured/macos-rows.md MAC-53.1, MAC-53.2, MAC-53.3: no mark without the setting"
+
+[[entry]]
+row = "backlog 5923"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.show_state_glyphs"
+context = { differentiate_without_color = true }
+value = true
+source = "measured/macos-rows.md MAC-53.1, MAC-53.2, MAC-53.3: a bar in the switch that is on, a ring in the one that is off"
+
+[[entry]]
+row = "backlog 5923"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.show_state_glyphs"
+value = false
+source = "measured/macos-rows.md MAC-53.1, MAC-53.2, MAC-53.3: no mark without the setting"
+
+[[entry]]
+row = "backlog 5923"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.show_state_glyphs"
+context = { differentiate_without_color = true }
+value = true
+source = "measured/macos-rows.md MAC-53.1, MAC-53.2, MAC-53.3: a bar in the switch that is on, a ring in the one that is off"
+
+[[entry]]
+row = "backlog 5923"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "switch.show_state_glyphs"
+value = false
+source = "measured/macos-rows.md MAC-56.3: no mark without the setting"
+
+[[entry]]
+row = "backlog 5923"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "switch.show_state_glyphs"
+context = { differentiate_without_color = true }
+value = true
+source = "measured/macos-rows.md MAC-56.3: a bar in the switch that is on, a ring in the one that is off"
+
+[[entry]]
+row = "backlog 5923"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.show_state_glyphs"
+value = false
+source = "measured/macos-rows.md MAC-56.3: no mark without the setting"
+
+[[entry]]
+row = "backlog 5923"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.show_state_glyphs"
+context = { differentiate_without_color = true }
+value = true
+source = "measured/macos-rows.md MAC-56.3: a bar in the switch that is on, a ring in the one that is off"
+
+[[entry]]
+row = "backlog 5892"
+release = "0.8.4"
+test = "src/reader/macos/tests.rs::each_setting_changes_its_own_rows_alone"
+
+[[entry]]
+row = "backlog 5892"
+release = "0.8.4"
+test = "src/reader/macos/tests.rs::the_colours_are_filed_under_the_contrast_they_were_read_at"
+
+[[not_taken]]
+row = "backlog 5923"
+reason = "the place, the size and the colours of the switch's marks (MAC-53.2, MAC-53.3): no field holds them, and a connector draws them"
+
+[[not_taken]]
+row = "backlog 5923"
+reason = "bold text: macOS has no such setting (MAC-55.1, MAC-56.5), so no row follows the flag"
+
+[[not_taken]]
+row = "limits L194"
+reason = "macos-golden-gate's \"Show borders\" (MAC-56.4): what it writes and draws was not read"

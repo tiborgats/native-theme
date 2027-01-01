@@ -199,8 +199,11 @@
 //! are mixed by that level's weights ([`accents`]); an accent of the
 //! application's is used as given at both levels. With
 //! `ThemeContext::button_shapes` a toolbar button of `macos-monterey` has its
-//! outline ([`SchemeColors::toolbar_button_shape`]). Bold text changes
-//! nothing: macOS has no such setting.
+//! outline ([`SchemeColors::toolbar_button_shape`]); with
+//! `ThemeContext::differentiate_without_color` the switch shows its marks.
+//! Bold text changes nothing: macOS has no such setting. Of the system's
+//! settings with no colour, full keyboard access makes the toolbar's buttons
+//! Tab stops and font smoothing states `typography.rendering.smoothing`.
 //!
 //! Short source names in the citations, from the TOMLs' headers: "probe" in
 //! a `macos-monterey` constant's citation is the OS probe's report on macOS
@@ -3379,8 +3382,9 @@ const MONTEREY: Generation = Generation {
     // 4.75–5.0 px at every corner, measured, os-probe run 45634379188, macOS 15,
     // `toolbar_bezel_fitted-toolbar_states_sheet.toml`, `*.{hovered,pressed}.toolbar_button`,
     // `*.toolbar_toggle_on`, `*.hovered.toolbar_image` `corner_*`). The 1 px rest ring on those
-    // corners (#dfdfdf / #414141) is not stated: the titled buttons draw it, the image-only one
-    // does not, and whether "Show toolbar button shapes" draws it is not verified
+    // corners (#dfdfdf / #414141) is stated with "Show toolbar button shapes" alone: the titled
+    // buttons draw it without the setting too, the image-only one does not
+    // (measured/macos-rows.md MAC-54.2)
     toolbar_button_corners: Corners::uniform(5.0),
     // `toolbar.button.min_size`: 22 (measured, macos.md E21, measured/macos-rows.md MAC-17.1)
     toolbar_button_min_height: 22.0,
@@ -4421,10 +4425,17 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         menu_bar: menu_bar(c),
         tab: tab(c, g, &paints, &colors, &typography),
         sidebar: sidebar(c, g, &colors, &typography),
-        toolbar: toolbar(c, g, &paints, &typography),
+        toolbar: toolbar(c, g, &paints, &typography, system),
         status_bar: status_bar(c, &typography),
         popover: popover(c, g, &colors, &typography),
-        switch: switch(c, g, &paints, &colors, &typography),
+        switch: switch(
+            c,
+            g,
+            &paints,
+            &colors,
+            &typography,
+            ctx.differentiate_without_color,
+        ),
         dialog: dialog(c, g, &colors, &typography, entrance, units),
         segmented_control: segmented_control(c, g, &paints, &colors, &typography, &layout),
         card: card(c, g, &colors),
@@ -5041,8 +5052,16 @@ fn typography(
         fallbacks: Arc::from([]),
         emoji_family: None,
         // `typography.rendering`: every glyph's pixels are grey, none tinted (measured,
-        // measured/macos.md A18, measured/macos-rows.md MAC-7.1)
-        rendering: TextRendering::new(Some(Antialiasing::Grayscale), None, None, None),
+        // measured/macos.md A18, measured/macos-rows.md MAC-7.1); `smoothing` is the user's own
+        // setting, unstated where there is none (MAC-7.2)
+        rendering: TextRendering::new(
+            Some(Antialiasing::Grayscale),
+            None,
+            None,
+            system
+                .and_then(|s| s.text_rendering)
+                .and_then(|rendering| rendering.smoothing),
+        ),
         composition_underline: None,
         // `typography.mnemonic_underline`: macOS has neither the line nor the key
         // (docs/todo_v0.8.4_desktops-spec.md §2.1)
@@ -6894,12 +6913,14 @@ fn sidebar(
 /// it on the accent the accent's fills ([`AccentPaints::toolbar`]), hovered
 /// the fill measured on the default accent
 /// ([`SchemeColors::toolbar_checked_hover`]); disabled, the rest fill
-/// or none, and its measured label.
+/// or none, and its measured label. Its buttons are Tab stops while the
+/// system has full keyboard access on.
 fn toolbar(
     c: &SchemeColors,
     g: &Generation,
     paints: &AccentPaints,
     typography: &Typography,
+    system: Option<&SystemOverrides>,
 ) -> ToolbarWidget {
     let bar = RuleBuilder::new(PartStyle::default())
         // `toolbar.bar` stroke and corners unstated: platform-facts.md (§2.13) `border.color`,
@@ -7041,7 +7062,12 @@ fn toolbar(
     );
     // `toolbar.button_focus`: no Tab stop until Full Keyboard Access is on, and a click leaves the
     // focus where it is (measured, measured/macos-rows.md MAC-30.1, F2F-2.1)
-    toolbar.button_focus = Some(ButtonFocus::Never);
+    let full_keyboard_access = system.and_then(|s| s.full_keyboard_access) == Some(true);
+    toolbar.button_focus = Some(if full_keyboard_access {
+        ButtonFocus::Tab
+    } else {
+        ButtonFocus::Never
+    });
     toolbar
 }
 
@@ -7104,13 +7130,15 @@ fn popover(
 /// `unchecked_thumb_diameter` and `unchecked_thumb_background` are
 /// `thumb_diameter` and `thumb_background` where unset), in its colour with
 /// no outline, disabled in the preset's disabled colour where the scheme
-/// states one.
+/// states one; its marks for on and off where `state_glyphs`, the user's
+/// setting to differentiate without colour.
 fn switch(
     c: &SchemeColors,
     g: &Generation,
     paints: &AccentPaints,
     roles: &ColorRoles,
     typography: &Typography,
+    state_glyphs: bool,
 ) -> SwitchWidget {
     let size = [Some(g.switch_track_width), Some(g.switch_track_height)];
     let no_stroke = PartProp::Stroke(Stroke::None);
@@ -7235,7 +7263,9 @@ fn switch(
         Some(LabelSide::Leading),
         Some(SWITCH_LABEL_GAP),
         Some(false),
-        None,
+        // `switch.show_state_glyphs`: a bar in the switch that is on and a ring in the one that is
+        // off, with the setting alone (measured, measured/macos-rows.md MAC-53.1, MAC-56.3)
+        Some(state_glyphs),
         // 0.7.2: `switch.disabled_opacity` is `defaults.disabled_opacity` where unstated.
         Some(roles.disabled_opacity),
     )

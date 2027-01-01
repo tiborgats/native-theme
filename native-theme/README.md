@@ -280,10 +280,11 @@ fn main() -> native_theme::Result<()> {
 
 Keep `_subscription` alive; dropping it stops the watcher.
 
-Windows reports some settings to no watcher: the animation switch, the caret's
-blink time, the double-click time and a few more. `UnwatchedSettings` holds
-them (on the other platforms it holds nothing). Read it before the first theme,
-keep it, and read it again each time one of your windows is activated:
+Two systems report some settings to no watcher: Windows the animation switch, the
+caret's blink time, the double-click time and a few more, and macOS full keyboard
+access, font smoothing and the shapes of toolbar buttons. `UnwatchedSettings`
+holds them (on the other platforms it holds nothing). Read it before the first
+theme, keep it, and read it again each time one of your windows is activated:
 
 ```rust,no_run
 use native_theme::{Theme, watch::UnwatchedSettings};
@@ -391,6 +392,8 @@ The `macos` reader and SF Symbols loader require **macOS 11 or later**
 ([`performAsCurrentDrawingAppearance(_:)`](https://developer.apple.com/documentation/appkit/nsappearance/performascurrentdrawingappearance(_:))
 and
 [`NSImage(systemSymbolName:accessibilityDescription:)`](https://developer.apple.com/documentation/appkit/nsimage/init(systemsymbolname:accessibilitydescription:))).
+On an older version the reader gives `Error::PlatformUnsupported` and the loader
+no icon.
 
 **MSRV:** Rust 1.88.0.
 

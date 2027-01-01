@@ -404,7 +404,8 @@ impl Theme {
     /// Returns [`Error::FeatureDisabled`] when the platform's reader feature
     /// is disabled (on GNOME and Budgie the preset instead, as above),
     /// [`Error::PlatformUnsupported`] on operating systems
-    /// without a reader, or [`Error::ReaderFailed`] when the reader fails.
+    /// without a reader and below macOS 11, or [`Error::ReaderFailed`] when
+    /// the reader fails.
     pub fn from_system() -> Result<Self, Error> {
         Self::from_read(Self::read_system_cached(Preset::detect()), None)
     }
@@ -640,7 +641,7 @@ impl Theme {
 
     /// The macOS reader's snapshot (`reader::macos::read`): on macOS with
     /// the `macos` feature; `FeatureDisabled` on macOS without it,
-    /// `PlatformUnsupported` elsewhere.
+    /// `PlatformUnsupported` below macOS 11 and elsewhere.
     fn read_macos() -> Result<SystemSnapshot, Error> {
         #[cfg(all(target_os = "macos", feature = "macos"))]
         {

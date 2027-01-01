@@ -4319,6 +4319,30 @@ fn increase_contrast_strengthens_the_panels_edges() {
     }
 }
 
+/// "Show toolbar button shapes" draws macOS 15's button the line inside its
+/// edge that a titled one has without it, and nothing in macOS 26's nor 27's
+/// (measured/macos-rows.md MAC-54.2, MAC-54.3, MAC-56.4). Before, the setting
+/// changed nothing.
+#[test]
+fn the_shapes_of_toolbar_buttons_outline_macos_15_s() {
+    for (preset, scheme) in every_scheme() {
+        let ctx = ThemeContext::default().with_scheme(scheme);
+        let [plain, shapes] = [false, true].map(|on| {
+            Theme::preset(preset)
+                .resolve(&ctx.clone().with_button_shapes(on))
+                .toolbar
+                .button(WidgetState::NONE)
+                .stroke
+        });
+        let want = match (preset, scheme) {
+            (Preset::MacosMonterey, Scheme::Light) => Stroke::uniform(1.0, hex(0xdfdfdf)),
+            (Preset::MacosMonterey, Scheme::Dark) => Stroke::uniform(1.0, hex(0x414141)),
+            _ => plain,
+        };
+        assert_eq!(shapes, want, "{preset:?} {scheme:?}");
+    }
+}
+
 /// The text on an accent the application gives is white to a contrast of 3
 /// and black below it (spec §5, "Accent and gradients"); the system's own
 /// accent keeps AppKit's white, yellow too. White on yellow has a contrast
