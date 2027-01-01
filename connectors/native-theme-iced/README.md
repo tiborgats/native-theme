@@ -746,8 +746,9 @@ let controls: Column<'_, Message> = column![
 - `focus_ring` / `focus_ring_with` / `focus_rings_with` — paints the theme's
   outer + optional inner focus ring around any `Focusable` widget (honouring
   `focus_ring.trigger` keyboard-only rules, `offset_sides` at the left and
-  right edges, `timeout_ms`, after which it goes until the next key, and
-  `transition`, along which it comes and goes).
+  right edges, `timeout_ms`, after which it goes until the next key,
+  `transition`, along which it comes, and `exit_transition`, along which it
+  goes).
 - `tab_indicator` / `tab_indicator_line` & `tab_flares` — draws active tab
   indicators and WinUI 3 outward folder-tab bottom corners.
 - `widgets::TabBar` — a tab bar drawn as `tab.*` states it: the bar's fill,
@@ -1979,10 +1980,12 @@ focus; where the platform shows its ring for keyboard focus only
 (`focus_ring.trigger`: KDE, Windows, Material), only after a key press; where
 the theme states how long it stays without a key (`focus_ring.timeout_ms`), it
 goes then and comes back with the next key, while a ring a click showed stays.
-Where the theme states how it comes and goes (`focus_ring.transition`, or the
-part's own ring's), the ring, or the line, of every widget here fades in and
-out along it, at once under less motion; a list's, a table's and a tab bar's
-goes with the row or the tab that takes the focus next, in one step.
+Where the theme states how it comes (`focus_ring.transition`) and how it goes
+(`focus_ring.exit_transition`), or the part's own ring does, the ring, or the
+line, of every widget here fades in along the one and out along the other, at
+once where that one is unstated or 0 ms and under less motion; a list's, a
+table's and a tab bar's goes with the row or the tab that takes the focus
+next, in one step.
 iced moves the focus by Tab only if the application does: send
 `iced::widget::operation::focus_next()` on Tab and `focus_previous()` on
 Shift+Tab, as the showcase does.

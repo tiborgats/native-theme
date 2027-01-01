@@ -70,9 +70,11 @@ pub struct RingLook {
     /// `focus_ring.timeout_ms`: how long the ring stays after the last key,
     /// in ms ([`timeout`]); `None` where it stays with the focus.
     pub(crate) timeout_ms: Option<u32>,
-    /// `focus_ring.transition`: how the ring comes and goes ([`turn`]);
-    /// `None` at once.
+    /// `focus_ring.transition`: how the ring comes ([`turn`]); `None` at
+    /// once.
     pub(crate) motion: Option<Motion>,
+    /// `focus_ring.exit_transition`: how the ring goes; `None` at once.
+    pub(crate) exit: Option<Motion>,
 }
 
 /// The look of a ring `width` wide in `color`, `offset` out from the
@@ -103,6 +105,7 @@ pub(crate) fn ring_look_from(
         corners: None,
         timeout_ms: None,
         motion: None,
+        exit: None,
     })
 }
 
@@ -229,8 +232,10 @@ pub(crate) struct UnderlineLook {
     /// How long the line stays after the last key, in ms ([`timeout`]);
     /// `None` where it stays with the focus.
     pub(crate) timeout_ms: Option<u32>,
-    /// How the line comes and goes ([`turn`]); `None` at once.
+    /// How the line comes ([`turn`]); `None` at once.
     pub(crate) motion: Option<Motion>,
+    /// How the line goes; `None` at once.
+    pub(crate) exit: Option<Motion>,
 }
 
 impl UnderlineLook {
@@ -479,8 +484,8 @@ impl Focus {
     /// The ring drawn: none where the field lacks the focus or the window
     /// the OS's; `key` for a focus that followed a key; else `look`, none
     /// where it shows for keyboard focus only; and none once its time
-    /// without a key has passed ([`timeout`]). One that states a transition
-    /// comes and goes along it ([`turn`]).
+    /// without a key has passed ([`timeout`]). One that states how it comes
+    /// or how it goes does so along that ([`turn`]).
     pub(crate) fn shown(self, look: Option<RingLook>, key: Option<RingLook>) -> Option<RingLook> {
         self.indicated(look, key)
     }
@@ -1725,6 +1730,7 @@ mod tests {
             keyboard_only: false,
             timeout_ms: None,
             motion: None,
+            exit: None,
         }
     }
 
