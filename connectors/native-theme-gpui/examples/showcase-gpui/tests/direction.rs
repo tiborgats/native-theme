@@ -176,6 +176,53 @@ fn a_row_of_each_kind_starts_where_the_direction_says(cx: &mut TestAppContext) {
     }
 }
 
+/// The sides a theme states follow its direction already, and the showcase
+/// sets them as they are: under windows-11 the toolbar's first button is 4
+/// from the edge the bar starts at (its padding 4 at the start, 0 at the
+/// end), and a table cell's text 16 from the one the cell starts at (16 and
+/// 12), from left to right and from right to left. With the sides exchanged
+/// once more right to left the button is 0 from the right edge and the text
+/// 12.
+#[gpui::test]
+fn the_themes_sides_are_mirrored_once(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    use_preset(&mut cx, &showcase, "windows-11");
+    for direction in [LayoutDirection::Rtl, LayoutDirection::Ltr] {
+        turn(&mut cx, &showcase, direction);
+        show(&mut cx, &showcase, Page::Basic);
+        // How far `inner` starts from the edge `outer` starts at.
+        let inset = |outer: Bounds<Pixels>, inner: Bounds<Pixels>| {
+            if direction.is_rtl() {
+                outer.right() - inner.right()
+            } else {
+                inner.left() - outer.left()
+            }
+        };
+        let bar = bounds_of(&mut cx, CHROME_TOOLBAR);
+        let first = bounds_of(&mut cx, CHROME_TOOLBAR_PALETTE);
+        assert!(
+            (inset(bar, first) - px(4.)).abs() < px(0.5),
+            "{direction:?}: the toolbar's first button at {first:?} is not 4 inside the start \
+             of the bar at {bar:?}"
+        );
+        let row = bounds_of(&mut cx, "basic-table-row-1");
+        // (the cell's text, where the cell starts in its row's width).
+        for (text, starts) in [
+            ("basic-table-table-cell-0-text", 0.),
+            ("basic-table-table-cell-1-text", 0.5),
+        ] {
+            let at = bounds_of(&mut cx, text);
+            let inside = inset(row, at) - row.size.width * starts;
+            assert!(
+                (inside - px(16.)).abs() <= px(1.),
+                "{direction:?}: {text} at {at:?} is {inside:?} inside the start of its cell, in \
+                 the row at {row:?}, not 16"
+            );
+        }
+    }
+}
+
 /// A box narrower than its page stands at the edge the page's texts start
 /// at: the Feedback page's column of progress bars, under its heading.
 /// Without `NativeStyled::narrow_dir` it stays at the left.
