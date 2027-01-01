@@ -304,8 +304,8 @@ pub(crate) fn keeps_one_focus() -> bool {
 
 /// Whether a widget held iced's keyboard focus before the key press the
 /// widgets round which the innermost [`window_scale`] takes it now (iced's
-/// own text input among them): `None` where no [`window_scale`] wraps them
-/// or the event is no key press.
+/// own text input among them), of an overlay's the overlay's own: `None`
+/// where no [`window_scale`] wraps them or the event is no key press.
 #[cfg_attr(not(feature = "iced_aw"), allow(dead_code))]
 pub(crate) fn focus_held() -> Option<bool> {
     FOCUS_HELD.with(Cell::get)
@@ -1134,6 +1134,37 @@ fn one_focus<W>(
     two
 }
 
+/// Whether one of the widgets `operate` goes through holds the keyboard
+/// focus as `event`, a key press, comes ([`focus_held`]); `None` for any other
+/// event.
+fn held_at(event: &Event, operate: impl FnOnce(&mut dyn Operation)) -> Option<bool> {
+    let key = matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. }));
+    key.then(|| {
+        let mut focused = Focused::default();
+        operate(&mut focused);
+        focused.0.contains(&true)
+    })
+}
+
+/// Moves the focus among the widgets `operate` goes through as one of them
+/// asked while it took an event ([`take_focus`], [`leave_focus`]).
+fn move_focus<Message>(
+    shell: &mut Shell<'_, Message>,
+    mut operate: impl FnMut(&mut dyn Operation),
+) {
+    if TAKES.with(Cell::take) {
+        operate(&mut iced_core::widget::operation::focusable::unfocus::<()>());
+        shell.request_redraw();
+    }
+    if let Some(next) = LEAVES.with(Cell::take)
+        && !shell.is_event_captured()
+    {
+        crate::widgets::tab_from(next, operate);
+        shell.capture_event();
+        shell.request_redraw();
+    }
+}
+
 /// The widget [`window_scale`] returns.
 struct WindowScale<'a, Message, Renderer> {
     scale: Stated,
@@ -1228,10 +1259,8 @@ where
     ) {
         let scale = self.scale;
         let key = matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. }));
-        let held = key.then(|| {
-            let mut focused = Focused::default();
-            self.operate(tree, layout, renderer, &mut focused);
-            focused.0.contains(&true)
+        let held = held_at(event, |operation| {
+            self.operate(tree, layout, renderer, operation);
         });
         let _held = set(&FOCUS_HELD, held);
         // A bar's title that has the keys of the focused widget is given the
@@ -1336,20 +1365,9 @@ where
         if left {
             shell.request_redraw();
         }
-        if TAKES.with(Cell::take) {
-            let mut unfocus = iced_core::widget::operation::focusable::unfocus::<()>();
-            self.operate(tree, layout, renderer, &mut unfocus);
-            shell.request_redraw();
-        }
-        if let Some(next) = LEAVES.with(Cell::take)
-            && !shell.is_event_captured()
-        {
-            crate::widgets::tab_from(next, |operation| {
-                self.operate(tree, layout, renderer, operation);
-            });
-            shell.capture_event();
-            shell.request_redraw();
-        }
+        move_focus(shell, |operation| {
+            self.operate(tree, layout, renderer, operation);
+        });
     }
 
     fn mouse_interaction(
@@ -1480,6 +1498,10 @@ where
         }) {
             return;
         }
+        let held = held_at(event, |operation| {
+            self.operate(layout, renderer, operation);
+        });
+        let _held = set(&FOCUS_HELD, held);
         let scale = self.scale;
         let left = one_focus(
             self,
@@ -1497,6 +1519,9 @@ where
         if left {
             shell.request_redraw();
         }
+        move_focus(shell, |operation| {
+            self.operate(layout, renderer, operation);
+        });
     }
 
     fn mouse_interaction(

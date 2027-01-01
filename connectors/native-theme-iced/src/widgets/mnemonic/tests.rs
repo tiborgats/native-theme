@@ -978,9 +978,9 @@ fn keys_over_an_applications_open_context_menu_do_not_panic() -> TestResult {
 /// the operation goes through `below` as laid out, and an overlay of
 /// `below`'s own is never shown.
 #[cfg(feature = "iced_aw")]
-struct Expanded {
-    under: El<'static>,
-    below: El<'static>,
+pub(crate) struct Expanded {
+    pub(crate) under: El<'static>,
+    pub(crate) below: El<'static>,
 }
 
 #[cfg(feature = "iced_aw")]

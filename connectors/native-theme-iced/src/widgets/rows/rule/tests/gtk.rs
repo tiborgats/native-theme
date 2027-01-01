@@ -304,6 +304,61 @@ fn a_side_bars_end_gives_the_focus_on() -> TestResult {
     Ok(())
 }
 
+/// The same in an overlay, as a dialog or a popover is one: the focus goes
+/// to the overlay's own next control. Did [`crate::window_scale`] tell the
+/// window's widgets alone who holds it, the key would go on.
+#[cfg(feature = "iced_aw")]
+#[test]
+fn a_side_bars_end_gives_the_focus_on_in_an_overlay() -> TestResult {
+    use crate::widgets::mnemonic::tests::Expanded;
+    use iced_core::Vector;
+    use iced_core::widget::Operation;
+    use iced_core::widget::operation::{Outcome, black_box, focusable};
+
+    fn operate(window: &mut Window<'_>, operation: &mut dyn Operation) -> TestResult {
+        let view = iced_core::Rectangle::with_size(window.size);
+        let mut overlay = (window.element.as_widget_mut())
+            .overlay(
+                &mut window.tree,
+                Layout::new(&window.node),
+                &window.renderer,
+                &view,
+                Vector::ZERO,
+            )
+            .ok_or("no overlay")?;
+        let overlay = overlay.as_overlay_mut();
+        let node = overlay.layout(&window.renderer, window.size);
+        overlay.operate(Layout::new(&node), &window.renderer, operation);
+        Ok(())
+    }
+
+    let rows = NAMES.map(|name| ListRow::new(iced_widget::text(name)));
+    let bar = SideBar::new(&GTK_BAR.theme(), rows, NAMES.len() - 1, |_| ())?
+        .width(Length::Fill)
+        .id(widget::Id::new(ID));
+    let after = iced_widget::text_input("", "").id(widget::Id::new("after"));
+    let expanded = Expanded {
+        under: iced_widget::text("under").into(),
+        below: iced_widget::column![El::from(bar), after].into(),
+    };
+    let element = crate::window_scale(Some(1.0), El::new(expanded));
+    let mut window = Window::new(element, Size::new(300.0, 500.0))?;
+    operate(
+        &mut window,
+        &mut focusable::focus::<()>(widget::Id::new(ID)),
+    )?;
+    let none = mouse::Cursor::Unavailable;
+    let (taken, _) = send_told(&mut window, plain(Named::ArrowDown), none);
+    assert!(taken, "the key is used up");
+    let mut find = focusable::find_focused();
+    operate(&mut window, &mut black_box(&mut find))?;
+    let Outcome::Some(reached) = find.finish() else {
+        return Err("no focus".into());
+    };
+    assert_eq!(reached, widget::Id::new("after"));
+    Ok(())
+}
+
 /// GN-89.14: the Menu key and Shift+F10 ask for the menu of the side bar's
 /// chosen row, 1, after Ctrl and Down took the focus to row 2. At the
 /// focused row it would open at row 2.
