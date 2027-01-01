@@ -407,6 +407,28 @@ pub(crate) fn stdout_with_timeout(
     String::from_utf8(output.stdout).ok()
 }
 
+/// What a command printed, from `output`, its run's ([`run_with_timeout`]),
+/// or why there is nothing to read: it is not installed, could not run, did
+/// not end in time, exited unsuccessfully (with what it wrote to stderr) or
+/// printed something else than UTF-8.
+#[cfg(target_os = "linux")]
+pub(crate) fn printed(output: std::io::Result<std::process::Output>) -> Result<String, String> {
+    match output {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err("command not found".to_string()),
+        Err(e) if e.kind() == std::io::ErrorKind::TimedOut => Err(e.to_string()),
+        Err(e) => Err(format!("could not run ({e})")),
+        Ok(output) if !output.status.success() => {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            Err(match stderr.trim() {
+                "" => format!("unsuccessful ({})", output.status),
+                stderr => format!("unsuccessful ({}): {stderr}", output.status),
+            })
+        }
+        Ok(output) => String::from_utf8(output.stdout)
+            .map_err(|_| "printed output that is not UTF-8".to_string()),
+    }
+}
+
 /// The user's config directory: `$XDG_CONFIG_HOME`, else `$HOME/.config`;
 /// `None` without either ([`xdg_config_home_from`] of the environment).
 #[cfg(target_os = "linux")]
@@ -530,10 +552,6 @@ pub(crate) fn gsettings_get(
 /// on Wayland and in the toolkit's `Xft.dpi` scale factor on X11
 /// (`docs/issues/0004_kde-hand-overrides-rationale.md` §4.1).
 #[cfg(target_os = "linux")]
-#[cfg_attr(
-    not(any(feature = "kde", feature = "portal")),
-    allow(dead_code, reason = "the KDE and GNOME readers state it")
-)]
 pub(crate) const LINUX_FONT_DPI: f32 = 96.0;
 
 /// The session type, `$XDG_SESSION_TYPE` (`x11`, `wayland`, …), as the

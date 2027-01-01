@@ -138,14 +138,23 @@ automatic switch of global themes on, the other global theme's scheme with the
 user's accent laid in; macOS: both normal
 appearances; Windows: high contrast only; portal: none); other contexts use the
 preset's colours. On other Linux desktops, `from_system()` returns `adwaita`
-with the detected scheme and motion preference and no live reading. When a desktop's reader feature
-is disabled, `from_system()` returns `Error::FeatureDisabled` — use
-`Theme::from_system_or_default()` to fall back cleanly to the platform's preset.
+with the detected scheme and motion preference, and at the text scale of the
+desktop's own settings on Cinnamon (`text-scaling-factor`), MATE, Xfce and LXQt
+(their font resolution over 96). None of the four has a setting for high
+contrast. When a desktop's reader feature is disabled, `from_system()` returns
+`Error::FeatureDisabled` — use `Theme::from_system_or_default()` to fall back
+cleanly to the platform's preset.
 
 Use `Theme::from_system_with_preset(preset)` to apply live OS readings over a
 different preset, and inspect `Theme::diagnostics()` for non-fatal fallbacks
 (including an `"OS version"` diagnostic when running on an OS version outside
 the preset's verified range, such as Windows 10 under `windows-11`).
+
+On Linux, tell the theme what draws the window where your toolkit knows it:
+`theme.context().clone().with_display_backend(DisplayBackend::X11)` (or
+`Wayland`) is the context to resolve. X11's font size holds the system's text
+scale already, so a window on X11, through Xwayland in a Wayland session too,
+must not apply it again. Without the call the session's type decides.
 
 ## Common recipes
 

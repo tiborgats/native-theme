@@ -432,9 +432,14 @@ pub struct AccessibilityPreferences {
     /// On a GNOME or Budgie X11 session it is `1.0`: winit and gpui take their
     /// scale factor from the `Xft.dpi` gnome-settings-daemon writes as
     /// 96 × `text-scaling-factor` × the window scale, so the toolkit applies
-    /// the preference. Where `WINIT_X11_SCALE_FACTOR` or
-    /// `GPUI_X11_SCALE_FACTOR` overrides that scale, the application owns the
-    /// scale and the factor is applied nowhere.
+    /// the preference. It is so on a MATE, Xfce or LXQt X11 session, whose
+    /// setting is that font resolution itself. Where `WINIT_X11_SCALE_FACTOR`
+    /// or `GPUI_X11_SCALE_FACTOR` overrides that scale, the application owns
+    /// the scale and the factor is applied nowhere.
+    ///
+    /// The session's type decides here. For a window on X11 in a session of
+    /// another type, resolve a theme whose context is told the backend
+    /// ([`ThemeContext::with_display_backend`]).
     pub text_scaling_factor: f32,
     /// Whether the user has requested reduced motion.
     pub reduce_motion: bool,
