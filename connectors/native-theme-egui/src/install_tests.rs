@@ -1491,20 +1491,29 @@ fn a_press_then_a_key_in_one_pass_draws_no_ring() -> TestResult {
 
 /// Over every preset whose slider's ring states no corners of its own: the ring round egui's own
 /// `Slider` in its scope has the base style's corners, and so has the one round the box of its
-/// number, a push button's box, where the scope's style holds the rail's.
+/// number, a push button's box, where the scope's style holds the rail's; that one is a text
+/// field's where the handle states none of its own.
 #[test]
 fn the_ring_round_eguis_slider_keeps_the_base_styles_corners() -> TestResult {
     let mut ringed = Vec::new();
     for &preset in Preset::ALL {
         let (ctx, atlas, probe) = ring_harness(preset)?;
         let scheme = atlas.scheme(ctx.theme());
-        let rings = scheme.part_rings(Role::Slider, RoleVariant::Normal);
-        let ring = match rings.get(true) {
-            crate::plugin::PartRing::Own(ring) => ring,
-            crate::plugin::PartRing::Global => atlas.focus_ring(ctx.theme()).copied(),
+        let ring_of = |role| match scheme.part_rings(role, RoleVariant::Normal).get(true) {
+            crate::plugin::PartRing::Own(ring) => (true, ring),
+            crate::plugin::PartRing::Global => (false, atlas.focus_ring(ctx.theme()).copied()),
         };
+        let (own, ring) = ring_of(Role::Slider);
         let Some(ring) = ring.filter(|ring| ring.corners.is_none()) else {
             continue;
+        };
+        let number = if own {
+            ring
+        } else {
+            let (_, field) = ring_of(Role::Input);
+            field
+                .filter(|ring| ring.corners.is_none())
+                .ok_or_else(|| format!("{preset:?}: a number without a ring to measure"))?
         };
         let corners = |style: &egui::Style| style.visuals.widgets.active.corner_radius;
         let base = corners(&scheme.base);
@@ -1520,7 +1529,8 @@ fn the_ring_round_eguis_slider_keeps_the_base_styles_corners() -> TestResult {
         };
         let first = pass_ui(&ctx, egui::RawInput::default(), &mut show);
         // the slider, then its number
-        for radius in [base; 2] {
+        let radius = base;
+        for ring in [ring, number] {
             watch(&probe, &[first.layer_id]);
             let _ = pass_ui(&ctx, tab_press(), &mut show);
             let rings = rings_on(&seen(&probe), first.layer_id, ring.stroke);

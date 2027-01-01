@@ -3,7 +3,9 @@
 
 use std::sync::Arc;
 
-use native_theme::{FocusIndicator, FocusKind, PartPatch, SliderRule, Stroke, ThemePatch};
+use native_theme::{
+    FocusIndicator, FocusKind, InputRule, PartPatch, SliderRule, Stroke, ThemePatch,
+};
 
 use super::*;
 
@@ -62,9 +64,50 @@ fn rings_of(shapes: &Shapes, stroke: egui::Stroke) -> Vec<Rect> {
     rings.collect()
 }
 
+/// The number beside egui's own slider, and either one of a `RangeSlider`, has the ring of
+/// `input.field` round its box and not the slider's, and the slider and its handles the slider's
+/// alone. Were the scope's word enough for a ring of `slider.container`, it would go round the
+/// number too.
+#[test]
+fn a_number_beside_a_slider_has_a_fields_ring() -> TestResult {
+    let magenta = native_theme::Color::new(1.0, 0.0, 1.0, 1.0);
+    let stroke = Stroke::uniform(5.0, magenta);
+    let ring = FocusIndicator::new(FocusKind::Ring, stroke, Stroke::None, 1.0, None, None);
+    let field = InputRule::new()
+        .states(native_theme::WidgetState::FOCUSED)
+        .field(PartPatch::new().focus(Some(Arc::new(ring))));
+    let line = |width| egui::Stroke::new(width, Color32::from_rgb(255, 0, 255));
+    for preset in [Preset::Windows11, Preset::Material3] {
+        let theme = ringed_whole(preset).with_patch(ThemePatch::new().input(field.clone()));
+        for range in [false, true] {
+            let mut beside = 0;
+            for (stop, widgets, shapes) in stops(&theme, range)? {
+                let case = format!("{preset:?} {range} {stop:?}");
+                let (whole, field) = (rings_of(&shapes, line(3.0)), rings_of(&shapes, line(5.0)));
+                let all = numbers(&widgets);
+                let Some(number) = all.iter().find(|number| number.id == stop) else {
+                    assert_eq!((whole.len(), field.len()), (1, 0), "{case}: the slider");
+                    continue;
+                };
+                assert_eq!(whole, [], "{case}: the number");
+                let [at] = field.as_slice() else {
+                    return Err(format!("{case}: one ring wanted, {field:?}").into());
+                };
+                let want = number.rect.expand(1.0);
+                let off = (at.min - want.min).abs() + (at.max - want.max).abs();
+                assert!(off.max_elem() < 0.1, "{case}: {at:?}, not {want:?}");
+                beside += 1;
+            }
+            assert_eq!(beside, if range { 2 } else { 1 }, "{preset:?} {range}");
+        }
+    }
+    Ok(())
+}
+
 /// windows-11 as it is: the ring of egui's own slider goes round the 32 `slider.container` states
 /// across the rail, 2 in above and below and 5 out at the sides, and neither it nor its inner line
-/// touches a handle. Round the height egui lays the slider at, both would cross the handle.
+/// touches a handle; the number has none, as no text field there has. Round the height egui lays
+/// the slider at, both lines would cross the handle.
 #[test]
 fn windows_ring_clears_eguis_handles() -> TestResult {
     let theme = Theme::preset(Preset::Windows11);
@@ -80,10 +123,12 @@ fn windows_ring_clears_eguis_handles() -> TestResult {
     for range in [false, true] {
         let mut seen = 0;
         for (stop, widgets, shapes) in stops(&theme, range)? {
+            let case = format!("{range} {stop:?}");
             if numbers(&widgets).iter().any(|number| number.id == stop) {
+                // a text field, which has no ring there (windows.md E91, W-51)
+                assert_eq!(rings_of(&shapes, ring.stroke), [], "{case}: the number");
                 continue;
             }
-            let case = format!("{range} {stop:?}");
             let rail = rail(&widgets).ok_or("no slider laid")?;
             let rings = rings_of(&shapes, ring.stroke);
             let [at] = rings.as_slice() else {

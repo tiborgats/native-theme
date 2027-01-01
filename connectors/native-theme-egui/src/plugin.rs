@@ -603,8 +603,8 @@ pub fn register_focus_item(
 /// `sidebar.container`) goes round `rect`, beside the ring of the widget's own part and also
 /// where [`register_focus_shape`] gave it none, and may be painted as far as it reaches past
 /// `shown`, where the control is shown. In a list's or a side bar's scope, which holds widgets of
-/// the application's own too, only a widget told here has that ring. A rect that is not finite
-/// is not stored.
+/// the application's own too, and in a slider's, which holds its number, only a widget told here
+/// has that ring. A rect that is not finite is not stored.
 pub fn register_focus_container(ctx: &Context, id: Id, rect: Rect, shown: Rect) {
     if rect.is_finite() && shown.is_finite() {
         with_entry(ctx, |entry| entry.containers.push((id, rect, shown)));
@@ -2075,7 +2075,11 @@ fn indicator_of(
 /// for the widget ([`register_focus_container`]), else the widget, and is drawn beside that one,
 /// each by its own trigger and time. `Rect::NOTHING` for a shape leaves the widget no ring but
 /// one round a control told for it. In a scope that holds widgets of the application's own
-/// ([`holds_others`]) a container's ring is drawn only where its control was told.
+/// ([`holds_others`]), and in a slider's, which holds the number beside it, a container's ring is
+/// drawn only where its control was told. A widget in a slider's scope told as no part of one has
+/// the handle's own ring, as all in the scope, where the handle states one; else the number has
+/// the text field's (`input.field`), and any other widget a push button's (`button.body`) where
+/// the handle has none.
 ///
 /// Where the theme gives the ring a time ([`FocusRing::timeout`]), it is gone that long after
 /// `last_key`, the last key press since the widget has the focus, and back at the next one,
@@ -2112,8 +2116,22 @@ fn focus_rings(ui: &egui::Ui, by_key: bool, last_key: Option<f64>) -> Vec<rings:
     );
     let styles = atlas.scheme(theme);
     let field = styles.part_rings(crate::Role::Input, crate::RoleVariant::Normal);
+    let control = entry.containers.iter().find(|(part, ..)| *part == id);
+    // a control of its own in a slider's scope, and not one of the slider's parts
+    let apart = control.is_none() && scope.is_some_and(|look| look.slider.is_some());
     let rings = if scope.is_some() && rings == field && is_text_area(ctx, id) {
         styles.area_rings
+    } else if apart {
+        // the number, or the field it turns into, senses clicks and drags
+        let number = widget.sense.senses_click() && widget.sense.senses_drag();
+        match rings.get(by_key) {
+            PartRing::Own(Some(_)) => rings,
+            _ if number => field,
+            PartRing::Own(None) => {
+                styles.part_rings(crate::Role::Button, crate::RoleVariant::Normal)
+            }
+            PartRing::Global => rings,
+        }
     } else {
         rings
     };
@@ -2128,10 +2146,10 @@ fn focus_rings(ui: &egui::Ui, by_key: bool, last_key: Option<f64>) -> Vec<rings:
         let (_, rect, radius) = shapes.find(|(shape_id, _, _)| *shape_id == id)?;
         Some((*rect, *radius))
     });
-    let control = entry.containers.iter().find(|(part, ..)| *part == id);
     // no ring of its own, and none round it unless its control was told
     let none = shape.is_some_and(|(rect, _)| rect == Rect::NOTHING);
-    let untold = control.is_none() && (none || scope.is_some_and(|look| look.holds_others));
+    let untold =
+        apart || control.is_none() && (none || scope.is_some_and(|look| look.holds_others));
     let now = ctx.input(|i| i.time);
     let both = [
         (ring.filter(|_| !none), false),
