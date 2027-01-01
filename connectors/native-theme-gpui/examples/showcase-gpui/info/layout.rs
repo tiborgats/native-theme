@@ -2618,7 +2618,7 @@ fn themed_scroll_area(t: &Theme, r: &NtTheme, items: usize) -> WidgetInfo {
 /// `demo::settings` applies the builder to its groups.
 pub fn settings(t: &Theme) -> WidgetInfo {
     super::chrome::settings(t, "two pages")
-        .not_themeable("own icons", super::own_icons("Search before its sidebar's search field (setting/settings.rs, Settings), Undo2 on the reset button a page shows while one of its settings can be reset (setting/page.rs, SettingPage), the checkbox field's Check while it is checked (setting/fields/bool.rs, BoolField; checkbox.rs, checkbox_check_icon), and the dropdown field's caret, ChevronDown, and Check beside the chosen option in its menu (setting/fields/dropdown.rs, DropdownField; select.rs, Caret; menu/popup_menu.rs, PopupMenu)"))
+        .not_themeable("own icons", super::own_icons("Search before its sidebar's search field (setting/settings.rs, Settings) and Close on that field's clear button while it holds text (gpui-component/input/clear_button.rs, clear_button), Undo2 on the reset button a page shows while one of its settings can be reset (setting/page.rs, SettingPage), the checkbox field's Check while it is checked (setting/fields/bool.rs, BoolField; checkbox.rs, checkbox_check_icon), and the dropdown field's caret, ChevronDown, and Check beside the chosen option in its menu (setting/fields/dropdown.rs, DropdownField; select.rs, Caret; menu/popup_menu.rs, PopupMenu)"))
         .color(claim(
             "group title",
             "muted_foreground",
@@ -2637,6 +2637,27 @@ pub fn settings(t: &Theme) -> WidgetInfo {
             t.selection,
             "gpui-component/setting/reveal.rs:209",
         ))
+        // The search field's clear button is a Text Button (input/clear_button.rs),
+        // which paints no fill and letters its icon in foreground at 90%, 100%
+        // under the pointer and 70% pressed.
+        .color(claim(
+            "search clear button's icon, at 90%",
+            "foreground",
+            t.foreground.opacity(0.9),
+            "gpui-component/button/button.rs:1190",
+        ))
+        .color(claim(
+            "search clear button's icon under the pointer",
+            "foreground",
+            t.foreground,
+            "gpui-component/button/button.rs:1336",
+        ))
+        .color(claim(
+            "search clear button's icon pressed, at 70%",
+            "foreground",
+            t.foreground.opacity(0.7),
+            "gpui-component/button/button.rs:1413",
+        ))
         .config(
             "revealed item tint radius",
             format!("radius: {}px (setting/reveal.rs, ItemMark)", t.radius.as_f32()),
@@ -2648,6 +2669,8 @@ pub fn settings(t: &Theme) -> WidgetInfo {
         .instance("pages", "Appearance, open, with the groups Theme and Editor, and Keyboard, with Shortcuts; the sidebar lists the pages, each in a section of its own: Appearance under the heading General, Keyboard under Input")
         .instance("section headings", "a SidebarGroup label row, text_xs at 70% of sidebar_foreground, with no fill, edge or hover of its own; a heading hides while the search leaves none of its pages (gpui-component/setting/settings.rs, Settings::section)")
         .instance("fields", "switch, checkbox, input, number input, dropdown, or an element of the application's own (setting/fields/mod.rs, SettingFieldType). This sample shows the first three and a dropdown, which upstream builds inside each SettingItem, so they report through the Settings. The Theme group also holds a whole-row item of the showcase's own, a 1px strip built with SettingItem::render (setting/item.rs, SettingItem::render), whose right edge is where a row ends: the self-tests measure it against the page's scrollbar")
+        .instance("search clear button", "type in the sidebar's search field: while it holds text, an extra-small Text Button with the Close icon stands at its end, out of the Tab order, and a click empties the field, which shows every page again (gpui-component/setting/settings.rs, cleanable; gpui-component/input/clear_button.rs, clear_button)")
+        .instance("search", "on, upstream's default: Settings::searchable(false) leaves the search field out of the sidebar, a query the application sets still filters the pages, and focusing the state focuses the page list (gpui-component/setting/settings.rs, Settings::searchable)")
         .instance("revealed item", "Word Wrap, whose id the Reveal Word Wrap button above the frame asks the showcase's own SettingsState to reveal: the Settings select its page, scroll it into view and tint it (setting/settings.rs, SettingsState::reveal_item)")
 }
 
