@@ -343,6 +343,7 @@ pub(super) fn show(
             let (response, held) = keys::add(ui, id, keys::Enter::Passes, |ui, press| {
                 (ui.interact(rect, id, egui::Sense::click()), press.held)
             });
+            keys::focus_at_press(&response, r);
             if response.clicked() && i != *selected {
                 *selected = i;
                 changed = true;

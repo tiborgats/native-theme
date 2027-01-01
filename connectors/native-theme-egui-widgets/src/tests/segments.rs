@@ -6,7 +6,9 @@ use super::motion::{Scene, near};
 use super::*;
 
 use native_theme_egui::Blend as _;
-use native_theme_egui::native_theme::{Direction, GroupPosition, StyleQuery, WidgetState as S};
+use native_theme_egui::native_theme::{
+    ButtonInteraction, Direction, GroupPosition, StyleQuery, WidgetState as S,
+};
 
 const THREE: [&str; 3] = ["Day", "Week", "A"];
 
@@ -366,8 +368,8 @@ fn the_first_focus_stop_is_the_right_most_from_right_to_left() -> TestResult {
             }
         }
         let (_, control) = response(&ctx, down, &mut add);
-        // at the release under kde-breeze's `button.interaction`, at the press under egui's own
-        let qt = light(&theme).button.interaction.is_some();
+        // at the release under kde-breeze's `button.interaction`, at the press under adwaita's
+        let qt = light(&theme).button.interaction == Some(ButtonInteraction::QAbstractButton);
         assert_eq!(
             [at_press.changed(), control.changed()],
             [!qt, qt],

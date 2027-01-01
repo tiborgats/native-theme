@@ -219,6 +219,7 @@ impl egui::Widget for CheckBox<'_> {
                         (mark, size),
                         (&painted, marked.as_ref()),
                     );
+                    keys::focus_at_press(&response, r);
                     if toggled {
                         response.mark_changed();
                     }

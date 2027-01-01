@@ -11,6 +11,8 @@ use crate::segmented_control::SegmentedControl;
 use crate::switch::Switch;
 use native_theme_egui::native_theme::WidgetState as S;
 
+mod gtk;
+
 /// The `button.interaction` that states Qt's button keys (K177), which kde-breeze states.
 const QT_KEYS: &str = "[widgets.button]\ninteraction = \"q_abstract_button\"\n";
 
@@ -121,12 +123,12 @@ fn space_presses_a_button_and_its_release_clicks_it() -> TestResult {
     Ok(())
 }
 
-/// Where the theme states no `button.interaction` (adwaita) a button's keys are egui's own: Space
+/// Where the theme states no `button.interaction` (iOS 13) a button's keys are egui's own: Space
 /// clicks the focused button at its press, and so does Enter, which it uses (egui-0.38.0
 /// `src/context.rs`, `Context::get_response`).
 #[test]
 fn under_none_space_and_enter_click_a_button_at_their_press() -> TestResult {
-    let theme = NtTheme::preset(Preset::Adwaita);
+    let theme = NtTheme::preset(Preset::Ios13);
     assert_eq!(light(&theme).button.interaction, None);
     let ctx = installed(&theme);
     let mut add = |ui: &mut egui::Ui| ui.add(Button::new("OK"));

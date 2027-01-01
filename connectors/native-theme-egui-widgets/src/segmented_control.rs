@@ -1031,6 +1031,9 @@ fn row(
                 let response = text::settled(ui, words.as_ref(), |ui| {
                     text::pens_centred(ui, |ui| ui.add(button))
                 });
+                if let Some(r) = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx())) {
+                    keys::focus_at_press(&response, r);
+                }
                 ui.visuals_mut().widgets = kept;
                 response
             })
