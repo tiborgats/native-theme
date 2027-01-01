@@ -70,6 +70,33 @@ pub(super) fn is_round(
         && near(drawn.bottom(), f32::from(part.bottom()) + out)
 }
 
+/// The window left for another and made active again, and drawn.
+pub(super) fn switch_window(cx: &mut VisualTestContext) {
+    cx.deactivate_window();
+    cx.run_until_parked();
+    redraw(cx);
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    redraw(cx);
+    redraw(cx);
+}
+
+/// The pointer moved to `at` and the wheel turned there, `down` pixels down
+/// or up where it is negative.
+pub(super) fn wheel(cx: &mut VisualTestContext, at: gpui::Point<Pixels>, down: f32) {
+    cx.simulate_mouse_move(at, None, gpui::Modifiers::none());
+    cx.simulate_event(gpui::ScrollEvent {
+        position: at,
+        delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-down))),
+        modifiers: gpui::Modifiers::none(),
+        touch_phase: gpui::TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
+    });
+    cx.run_until_parked();
+    redraw(cx);
+    redraw(cx);
+}
+
 /// `preset`'s light theme with the slider's `thumb` and `container` patched
 /// where given, its own ring in [`OUTER`].
 fn with_slider(

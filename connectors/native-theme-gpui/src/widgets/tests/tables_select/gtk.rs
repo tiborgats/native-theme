@@ -39,6 +39,17 @@ pub(super) fn rows_window_with(
     off: &'static [usize],
     edit: impl FnOnce(&mut native_theme::ResolvedTheme),
 ) -> (&mut VisualTestContext, Drawn) {
+    rows_window_high(cx, mode, off, 480., edit)
+}
+
+/// [`rows_window_with`], the table in a box `high`.
+pub(super) fn rows_window_high(
+    cx: &mut TestAppContext,
+    mode: Option<(SelectionMode, SelectionUnit)>,
+    off: &'static [usize],
+    high: f32,
+    edit: impl FnOnce(&mut native_theme::ResolvedTheme),
+) -> (&mut VisualTestContext, Drawn) {
     cx.update(|cx| {
         cx.bind_keys([
             gpui::KeyBinding::new("tab", ToTable, Some(OTHER)),
@@ -90,7 +101,7 @@ pub(super) fn rows_window_with(
                 .child(
                     div()
                         .w(px(400.))
-                        .h(px(480.))
+                        .h(px(high))
                         .child(TablePlace::new(&state, &parts, table, cx)),
                 )
                 .into_any_element()

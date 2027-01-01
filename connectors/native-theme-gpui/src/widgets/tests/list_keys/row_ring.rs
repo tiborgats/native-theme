@@ -4,7 +4,9 @@
 use native_theme::{ListRule, PartPatch, ThemePatch};
 
 use super::*;
-use crate::widgets::tests::part_rings::{WIDE, is_round, ring_out, rings, with_global_ring};
+use crate::widgets::tests::part_rings::{
+    WIDE, is_round, ring_out, rings, switch_window, wheel, with_global_ring,
+};
 
 /// `toolkit`'s lists, each row ringed `offset` out, the view stating none,
 /// the theme's own ring in the same colour.
@@ -60,6 +62,114 @@ fn a_lists_current_row_has_its_ring(base: &mut TestAppContext) {
     assert!((wide[2] - wide[0] - 4.0).abs() < 0.6, "{wide:?}");
 }
 
+/// A press on the ringed row itself takes its ring, of the left button and
+/// of the right one, which under GNOME's rules does nothing else; the row
+/// stays current. With the answer kept until the row is current no more the
+/// ring would stay.
+#[gpui::test]
+fn a_press_on_the_ringed_row_takes_its_ring(base: &mut TestAppContext) {
+    for toolkit in [WINUI, GTK] {
+        let mut app = base.clone();
+        let (cx, list) = list_window(&mut app, SelectionMode::Single, ringed(-3.0, toolkit));
+        click(cx, 1, Modifiers::none(), true);
+        for (button, row) in [(MouseButton::Left, 2), (MouseButton::Right, 3)] {
+            press(cx, "down");
+            assert_eq!(rings(cx).len(), 1, "{toolkit:?}: after a key");
+            let at = centre(bounds(cx, NAMES[row]));
+            cx.simulate_mouse_down(at, button, Modifiers::none());
+            cx.simulate_mouse_up(at, button, Modifiers::none());
+            cx.run_until_parked();
+            redraw(cx);
+            assert_eq!(rings(cx).len(), 0, "{toolkit:?}, {button:?}");
+            assert_eq!(rows_of(cx, &list).0, Some(row), "{toolkit:?}, {button:?}");
+        }
+    }
+}
+
+/// The ring is the view's: its row scrolled out by the wheel, the pointer
+/// moved meanwhile, and back in has it again, and the window left and made
+/// active again shows none until a key. With the answer kept with the row
+/// the first would find none and the second one.
+#[gpui::test]
+fn a_rows_ring_is_kept_with_its_list(base: &mut TestAppContext) {
+    for toolkit in [WINUI, GTK] {
+        let mut app = base.clone();
+        let (cx, _) = list_window(&mut app, SelectionMode::Single, ringed(-3.0, toolkit));
+        click(cx, 0, Modifiers::none(), true);
+        press(cx, "down");
+        let drawn = rings(cx);
+        assert_eq!(drawn.len(), 1, "{toolkit:?}: after a key");
+        let at = centre(bounds(cx, VIEW));
+        wheel(cx, at, 400.0);
+        assert!(
+            cx.debug_bounds(NAMES[1]).is_none(),
+            "{toolkit:?}: precondition"
+        );
+        wheel(cx, at, -400.0);
+        assert_eq!(rings(cx), drawn, "{toolkit:?}: scrolled back");
+        switch_window(cx);
+        assert_eq!(rings(cx).len(), 0, "{toolkit:?}: the window again");
+        press(cx, "down");
+        assert_eq!(rings(cx).len(), 1, "{toolkit:?}: after a key again");
+    }
+}
+
+/// A row an application draws itself, telling it current and its view's
+/// focus alone, loses its ring at a press on it and with the window too.
+/// Kept until the row is current no more, the ring would stay after both.
+#[gpui::test]
+fn a_row_of_its_own_loses_its_ring_too(base: &mut TestAppContext) {
+    let held: Rc<RefCell<Option<FocusHandle>>> = Rc::default();
+    let kept = held.clone();
+    let cx = window_with_resolved(
+        base,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        ringed(-3.0, WINUI),
+        Box::new(move |window, cx| {
+            let focus = window
+                .use_keyed_state("own-focus", cx, |_, cx| cx.focus_handle().tab_stop(true))
+                .read(cx)
+                .clone();
+            *kept.borrow_mut() = Some(focus.clone());
+            let focused = focus.is_focused(window) && window.is_window_active();
+            div()
+                .track_focus(&focus)
+                .debug_selector(|| "own-row".into())
+                .child(
+                    ListRow::new("own")
+                        .current(true)
+                        .view_focused(focused)
+                        .child("Own"),
+                )
+                .into_any_element()
+        }),
+    );
+    let focus = held.borrow().clone().expect("the row was drawn");
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    redraw(cx);
+    for what in ["a press", "the window"] {
+        cx.update(|window, cx| window.blur(cx));
+        redraw(cx);
+        a_key_that_moves_no_focus(cx);
+        cx.update(|window, cx| focus.focus(window, cx));
+        redraw(cx);
+        assert_eq!(rings(cx).len(), 1, "before {what}");
+        if what == "a press" {
+            let at = centre(bounds(cx, "own-row"));
+            cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+            cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+            cx.run_until_parked();
+            redraw(cx);
+        } else {
+            switch_window(cx);
+        }
+        assert!(cx.update(|window, _| focus.is_focused(window)), "{what}");
+        assert_eq!(rings(cx).len(), 0, "after {what}");
+    }
+}
+
 /// A theme that says nothing of `list.row`'s focus, as kde-breeze, has none
 /// round it, its own ring neither, which a row reading the theme's ring for
 /// its own would draw.
@@ -86,4 +196,27 @@ fn a_trees_current_row_has_its_ring(base: &mut TestAppContext) {
     let text = bounds(cx, "outline-row-1");
     assert!(drawn[0].contains(&centre(text)), "{drawn:?} round {text:?}");
     assert!(!is_round(drawn[0], text, [0.0; 2]), "the row, not its text");
+}
+
+/// A tree's ring goes at a press on its row and with the window, and comes
+/// at the next key. With the answer kept with the row it would stay after
+/// both.
+#[gpui::test]
+fn a_trees_ring_goes_as_a_lists(base: &mut TestAppContext) {
+    for toolkit in [WINUI, GTK] {
+        let mut app = base.clone();
+        let (cx, _) = outline_window_with(&mut app, ringed(-3.0, toolkit));
+        press(cx, "down");
+        assert_eq!(rings(cx).len(), 1, "{toolkit:?}: after a key");
+        let at = centre(bounds(cx, "outline-row-1"));
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+        cx.run_until_parked();
+        redraw(cx);
+        assert_eq!(rings(cx).len(), 0, "{toolkit:?}: after a press on it");
+        press(cx, "up");
+        assert_eq!(rings(cx).len(), 1, "{toolkit:?}: after a key again");
+        switch_window(cx);
+        assert_eq!(rings(cx).len(), 0, "{toolkit:?}: the window again");
+    }
 }

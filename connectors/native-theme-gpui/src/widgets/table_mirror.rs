@@ -52,6 +52,7 @@ mod gtk;
 pub(super) use gtk::GnomeRoom;
 
 use super::list_select::selects_at_press;
+use super::part_rings::RowFocus;
 use super::{
     CurrentAct, CurrentKey, CurrentView, HeaderSection, ItemSelection, KeyMenu, SelectMove,
     SelectPress, SelectionMode, SelectionUnit,
@@ -542,6 +543,12 @@ pub struct TableMirror<S: TableSource> {
     /// Whether the view had the focus in the active window when its header
     /// was last drawn.
     focused: bool,
+    /// Whether the view's focus shows as a key's, for the ring round the row
+    /// its keys are at.
+    row_focus: RowFocus,
+    /// Whether component's own table selected another item since its header
+    /// was last drawn ([`TableMirror::let_go`]).
+    reselected: Cell<bool>,
     /// How many rows the table had when it was last drawn, those its body
     /// was laid out with ([`TableMirror::in_view`]).
     laid: Cell<usize>,
@@ -692,6 +699,8 @@ impl<S: TableSource> TableMirror<S> {
             focus: None,
             body: None,
             focused: false,
+            row_focus: RowFocus::default(),
+            reselected: Cell::new(false),
             laid: Cell::new(0),
             wait: None,
             presses: Cell::new(Presses::default()),
@@ -726,7 +735,30 @@ impl<S: TableSource> TableMirror<S> {
         let focus = state.focus_handle(cx);
         state.delegate_mut().focus = Some(focus);
         state.delegate_mut().body = Some(state.vertical_scroll_handle.clone());
+        cx.observe_window_activation(window, |table, window, cx| {
+            if super::gives_back_by_no_key(window, cx) {
+                Self::focus_cleared(table, cx);
+            }
+        })
+        .detach();
         state
+    }
+
+    /// The focus of `table` shows as no key's from now on
+    /// ([`RowFocus::cleared`]).
+    fn focus_cleared(table: &mut TableState<Self>, cx: &mut TableCx<'_, S>) {
+        if table.delegate_mut().row_focus.cleared() {
+            cx.notify();
+        }
+    }
+
+    /// A key has been answered, the current cell `before` it: where it moved
+    /// that, the focus shows as a key's ([`RowFocus`]).
+    fn key_moved(table: &mut TableState<Self>, before: Option<(usize, usize)>) {
+        let mirror = table.delegate_mut();
+        if mirror.current.get().get() != before {
+            mirror.row_focus.moved(true);
+        }
     }
 
     /// The table's current cell, by the application's column.
@@ -1944,6 +1976,7 @@ impl<S: TableSource> TableMirror<S> {
             }
             act => act,
         };
+        Self::key_moved(table, before);
         if !matches!(act, CurrentAct::Leave { .. }) {
             Self::key_received(table);
         }
@@ -2103,6 +2136,7 @@ impl<S: TableSource> TableMirror<S> {
         let act = mirror.with_current(|current| {
             current.key_skipping(key, view, |row| source.row_disabled(row, cx))
         });
+        Self::key_moved(table, before_current);
         if !matches!(act, CurrentAct::Leave { .. }) {
             Self::key_received(table);
         }
@@ -2267,11 +2301,15 @@ impl<S: TableSource> TableMirror<S> {
     /// current cell, as under a theme that states no Qt item view: no cell
     /// is then current and component's table takes the presses. Its
     /// selection is still recorded, so the rows and cells the mirror draws
-    /// know they are chosen (the review of round 27, S1).
+    /// know they are chosen (the review of round 27, S1), and where it is
+    /// another one, a key or a press of component's moved it.
     pub(super) fn let_go(table: &TableState<Self>) {
         let mirror = table.delegate();
         mirror.held.set(false);
-        mirror.followed.set(table.selection());
+        let selection = table.selection();
+        if mirror.followed.replace(selection) != selection {
+            mirror.reselected.set(true);
+        }
     }
 
     /// Marks the table as held by a [`super::TablePlace`] whose box ends at
@@ -2449,7 +2487,10 @@ impl<S: TableSource> TableMirror<S> {
     /// `chosen` as given, with the focus ring the theme states for
     /// `list.row` while the focused table's keys are at the row
     /// ([`TableMirror::has_focus_at`]): round the element as high as the
-    /// row, its lower line too, over its cells.
+    /// row, its lower line too, over its cells in a [`super::TableLayer`];
+    /// outside one it lies over the row's own fills and under what a cell
+    /// fills, as component adds the cells after it. A press on the row, its
+    /// header too, but not on a scroll bar over it, takes the ring away.
     fn with_ring(
         &self,
         mut row: Stateful<Div>,
@@ -2474,7 +2515,18 @@ impl<S: TableSource> TableMirror<S> {
             format!("row-{row_ix}"),
         ));
         let query = super::table_parts::table(state);
-        let Some(ring) = super::part_rings::row_ring(&id, query, current, window, cx) else {
+        if !super::part_rings::row_has_ring(query, cx) {
+            return row;
+        }
+        row = row.capture_any_mouse_down(cx.listener(
+            |table, event: &gpui::MouseDownEvent, _, cx| {
+                if !Self::on_the_bar(table, event.position) {
+                    Self::focus_cleared(table, cx);
+                }
+            },
+        ));
+        let seen = current.then_some(self.row_focus.by_key());
+        let Some(ring) = super::part_rings::row_ring(&id, query, seen, window, cx) else {
             return row;
         };
         let height = row
@@ -2986,11 +3038,16 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
                 }
             });
         }
-        self.focused = window.is_window_active()
-            && self
-                .focus
-                .as_ref()
-                .is_some_and(|focus| focus.contains_focused(window, cx));
+        let holds = self
+            .focus
+            .as_ref()
+            .is_some_and(|focus| focus.contains_focused(window, cx));
+        self.focused = window.is_window_active() && holds;
+        let keyboard = window.last_input_was_keyboard();
+        self.row_focus.seen(holds, keyboard);
+        if self.reselected.take() && holds {
+            self.row_focus.moved(keyboard);
+        }
         let rows = self.source.rows_count(cx);
         self.laid.set(rows);
         if let Some(row) = self.gnome_tabbed_into(window, cx) {

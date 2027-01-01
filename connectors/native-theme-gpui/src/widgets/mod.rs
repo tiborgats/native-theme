@@ -802,6 +802,17 @@ fn focus_seen(
     window: &mut Window,
     cx: &mut App,
 ) -> Option<bool> {
+    let (_, seen) = focus_kept(key, focused, window, cx);
+    seen
+}
+
+/// [`focus_seen`], with the state that keeps the answer.
+fn focus_kept(
+    key: impl Into<ElementId>,
+    focused: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> (gpui::Entity<FocusVisible>, Option<bool>) {
     let state = window.use_keyed_state(key, cx, |window, cx| {
         regained_focus_by_no_key(window, cx, |seen: &mut FocusVisible| {
             seen.keyboard = false;
@@ -819,7 +830,7 @@ fn focus_seen(
     if seen != last {
         state.update(cx, |stored, _| *stored = seen);
     }
-    focused.then_some(seen.keyboard)
+    (state, focused.then_some(seen.keyboard))
 }
 
 /// The state flag of a focus that followed a key press (`by_key`):
@@ -891,15 +902,21 @@ fn regained_focus_by_no_key<T: 'static>(
     no_key: fn(&mut T),
 ) {
     cx.observe_window_activation(window, move |state, window, cx| {
-        let keyboard_only = ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
-            r.focus_ring.trigger == Some(FocusTrigger::KeyboardOnly)
-        });
-        if window.is_window_active() && keyboard_only {
+        if gives_back_by_no_key(window, cx) {
             no_key(state);
             cx.notify();
         }
     })
     .detach();
+}
+
+/// Whether the window, whose activation changed, gives the focus back as no
+/// key's ([`regained_focus_by_no_key`]).
+fn gives_back_by_no_key(window: &Window, cx: &App) -> bool {
+    window.is_window_active()
+        && ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
+            r.focus_ring.trigger == Some(FocusTrigger::KeyboardOnly)
+        })
 }
 
 /// One colour of a control faded as one widget over `ground`, the colour

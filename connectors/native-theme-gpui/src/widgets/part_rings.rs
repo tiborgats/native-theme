@@ -12,8 +12,8 @@ use super::dim::Dim;
 use super::interaction::Toolkit;
 use super::ring_fade::RingFade;
 use super::{
-    FocusRing, OwnTrigger, RingHomes, ThemeSource, focus_seen, focus_state, part_ring_unmapped,
-    ring_corners, states_own_focus,
+    FocusRing, OwnTrigger, RingHomes, ThemeSource, focus_state, gives_back_by_no_key,
+    part_ring_unmapped, ring_corners, states_own_focus,
 };
 use crate::Unmapped;
 
@@ -63,7 +63,7 @@ impl FocusRing {
 
 /// The rings a slider under `id` draws, round its end thumb and round the
 /// whole control, at `state` and laid out as `layout` says, `seen` how it
-/// has the focus ([`focus_seen`]): each part's own where the theme states
+/// has the focus ([`super::focus_seen`]): each part's own where the theme states
 /// one, and the theme's `focus_ring` round the thumb where it states a focus
 /// for neither.
 pub(super) fn slider_rings(
@@ -104,27 +104,97 @@ fn row_states_focus(r: &ResolvedTheme, query: ListQuery, by_key: bool) -> bool {
     states_own_focus(r, by_key, |r, focus| r.list.row(query.with_state(focus)))
 }
 
-/// The ring round the row under `id`, which `query` asks for, while it is
-/// the `current` one of a view that has the focus: `list.row`'s own, for a
-/// key that made it current where the ring's trigger is the keyboard, not
-/// for a press; none where the theme states none for it.
+/// Whether the current row of a view shows the view's focus as a key's,
+/// kept with the view: its rows are drawn anew as they scroll in. A key that
+/// moved the current row or brought the focus sets it, a press on any row
+/// clears it, and so does a window made active again, where the theme gives
+/// the focus back as no key's ([`regained`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct RowFocus {
+    /// Whether the view had the focus when it was last drawn, in a window in
+    /// the background too.
+    holds: bool,
+    by_key: bool,
+}
+
+impl RowFocus {
+    /// Whether the view had the focus when it was last drawn.
+    pub(super) fn holds(self) -> bool {
+        self.holds
+    }
+
+    /// Whether the focus shows as a key's.
+    pub(super) fn by_key(self) -> bool {
+        self.by_key
+    }
+
+    /// The view drawn, `holds` whether it has the focus, `keyboard` whether
+    /// the window's last input was a key, which then brought a focus that
+    /// has just come.
+    pub(super) fn seen(&mut self, holds: bool, keyboard: bool) {
+        if !holds {
+            self.by_key = false;
+        } else if !self.holds {
+            self.by_key = keyboard;
+        }
+        self.holds = holds;
+    }
+
+    /// The current row moved, `by_key` or not.
+    pub(super) fn moved(&mut self, by_key: bool) {
+        self.by_key = by_key;
+    }
+
+    /// The focus shows as no key's from now on: whether it did as one, and
+    /// the view is to be drawn again.
+    pub(super) fn cleared(&mut self) -> bool {
+        std::mem::take(&mut self.by_key)
+    }
+}
+
+/// `gone` told each time the window gives a view's focus back as no key's
+/// ([`super::regained_focus_by_no_key`]), as long as what asks by `id` is
+/// drawn.
+pub(super) fn regained(
+    id: impl Into<ElementId>,
+    window: &mut Window,
+    cx: &mut App,
+    gone: impl Fn(&mut App) + 'static,
+) {
+    window.use_keyed_state(id, cx, move |window, cx| {
+        cx.observe_window_activation(window, move |_, window, cx| {
+            if gives_back_by_no_key(window, cx) {
+                gone(cx);
+            }
+        })
+    });
+}
+
+/// Whether the theme states a focus of its own, none too, for the row
+/// `query` asks for, however the focus came.
+pub(super) fn row_has_ring(query: ListQuery, cx: &App) -> bool {
+    ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
+        [false, true]
+            .into_iter()
+            .any(|by_key| row_states_focus(r, query, by_key))
+    })
+}
+
+/// The ring round the row under `id`, which `query` asks for, `seen` whether
+/// a key moved or brought the focus of a view whose current row it is, and
+/// `None` on every other row and without the focus: `list.row`'s own, for a
+/// key's focus where the ring's trigger is the keyboard, not for a press's;
+/// none where the theme states none for it.
 pub(super) fn row_ring(
     id: &ElementId,
     query: ListQuery,
-    current: bool,
+    seen: Option<bool>,
     window: &mut Window,
     cx: &mut App,
 ) -> Option<FocusRing> {
-    {
-        let ThemeSource::Next(r) = ThemeSource::of(cx)?;
-        if ![false, true]
-            .into_iter()
-            .any(|by_key| row_states_focus(r, query, by_key))
-        {
-            return None;
-        }
+    if !row_has_ring(query, cx) {
+        return None;
     }
-    let seen = focus_seen((id.clone(), "row-focus-visible"), current, window, cx);
     let ring = seen.and_then(|by_key| {
         let theme = ThemeSource::of(cx)?;
         let ThemeSource::Next(r) = theme;

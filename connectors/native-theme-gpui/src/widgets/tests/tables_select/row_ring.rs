@@ -4,7 +4,9 @@
 use native_theme::{ListInteraction, ListRule, PartPatch, ThemePatch};
 
 use super::*;
-use crate::widgets::tests::part_rings::{is_round, ring_out, rings, with_global_ring};
+use crate::widgets::tests::part_rings::{
+    is_round, ring_out, rings, switch_window, wheel, with_global_ring,
+};
 
 /// One ring, 3 in and 2 wide, round the whole row, its lower line too: of
 /// Windows' table, which is component's, the first row once Tab gave it the
@@ -58,5 +60,62 @@ fn the_row_a_tables_keys_are_at_has_its_ring(base: &mut TestAppContext) {
         redraw(cx);
         redraw(cx);
         rung(cx, 3, "a key");
+    }
+}
+
+/// The ring is the table's: its row scrolled out by the wheel, the pointer
+/// moved meanwhile, and back in has it again; a press on the ringed row
+/// takes it, and so does the window left and made active again. With the
+/// answer kept with the row the first would find none and the others one.
+#[gpui::test]
+fn a_rows_ring_is_kept_with_its_table(base: &mut TestAppContext) {
+    for toolkit in [
+        ListInteraction::WinUiListView,
+        ListInteraction::QtItemView,
+        ListInteraction::GtkListBox,
+    ] {
+        let mut app = base.clone();
+        let one = Some((SelectionMode::Single, SelectionUnit::Rows));
+        let (cx, _) = gtk::rows_window_high(&mut app, one, &[], 200., |r| {
+            r.list.interaction = Some(toolkit);
+            with_global_ring(r);
+            let rule = ListRule::new()
+                .row(PartPatch::new().focus(Some(ring_out(-3.0, None))))
+                .container(PartPatch::new().focus(None));
+            r.apply_patch(&ThemePatch::new().list(rule));
+        });
+        let pressed = |cx: &mut VisualTestContext, row: usize| {
+            let at = centre(bounds(cx, CELL_NAMES[row][0]));
+            cx.simulate_mouse_move(at, None, Modifiers::none());
+            cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+            cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+            cx.run_until_parked();
+            redraw(cx);
+            redraw(cx);
+            at
+        };
+        let down = |cx: &mut VisualTestContext| {
+            cx.simulate_keystrokes("down");
+            cx.run_until_parked();
+            redraw(cx);
+            redraw(cx);
+        };
+        let at = pressed(cx, 0);
+        down(cx);
+        let drawn = rings(cx);
+        assert_eq!(drawn.len(), 1, "{toolkit:?}: after a key");
+        wheel(cx, at, 400.);
+        assert!(
+            cx.debug_bounds(ROW_NAMES[1]).is_none(),
+            "{toolkit:?}: precondition"
+        );
+        wheel(cx, at, -400.);
+        assert_eq!(rings(cx), drawn, "{toolkit:?}: scrolled back");
+        pressed(cx, 1);
+        assert_eq!(rings(cx).len(), 0, "{toolkit:?}: a press on it");
+        down(cx);
+        assert_eq!(rings(cx).len(), 1, "{toolkit:?}: after a key again");
+        switch_window(cx);
+        assert_eq!(rings(cx).len(), 0, "{toolkit:?}: the window again");
     }
 }
