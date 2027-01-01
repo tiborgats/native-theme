@@ -1998,7 +1998,8 @@ fn a_clicked_hyperlink_is_visited() -> TestResult {
 
 /// T3: a switch focused with Tab has its track ringed, and no widget paints a ring of its own.
 /// Under material-3: kde-breeze's has no ring, its lines show the focus (kde-more.md K1294;
-/// `segments::the_switch_outlines_each_state`).
+/// `segments::the_switch_outlines_each_state`). The ring is told where the track is laid, after the
+/// label a part of a point in, and lies round it on the whole pixels the two are drawn on.
 #[test]
 fn the_switch_rings_its_track() -> TestResult {
     let theme = NtTheme::preset(Preset::Material3);
@@ -2025,7 +2026,7 @@ fn the_switch_rings_its_track() -> TestResult {
     let rings: Vec<egui::Rect> = rects(&out)
         .into_iter()
         .filter(|s| s.stroke.color == ring && s.stroke.width > 0.0)
-        .map(|s| s.rect)
+        .map(|s| on_pixels(s.rect))
         .collect();
     assert_eq!(
         rings,
