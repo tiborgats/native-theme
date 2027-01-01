@@ -1788,7 +1788,7 @@ fn the_check_mark_is_whole_at_once_where_no_reveal_is_stated() -> TestResult {
     t.window.rebuild(checked_box(&r, Checked::On)?);
     for ms in [100, 130] {
         let shot = t.at(ms, none);
-        assert!(t.redraw, "the box still changes at {ms} ms");
+        assert!(shot.redraw, "the box still changes at {ms} ms");
         assert!(near(Some(shot.px(left)), mark), "the left arm at {ms} ms");
         assert!(near(Some(shot.px(end)), mark), "the right end at {ms} ms");
     }
