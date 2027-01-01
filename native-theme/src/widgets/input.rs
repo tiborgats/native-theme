@@ -291,7 +291,10 @@ pub struct InputWidget {
     /// The opacity of the disabled field; `None` where no source states it. A
     /// part for which the theme states a disabled colour of its own, other
     /// than the enabled one, is drawn in that colour as stated and not faded
-    /// again; the opacity fades every other part, those drawn as one group.
+    /// again; the opacity fades every other part, those drawn as one group. A
+    /// number field's step buttons are the exception to a stated opacity being
+    /// final ([`IconStyle::opacity`]): theirs is the button's own, and this
+    /// one comes over it ([`step_arrow`](Self::step_arrow)).
     pub disabled_opacity: Option<f32>,
     /// A number field's step buttons in one column at the field's trailing
     /// end, centred vertically, the increment above the decrement, each
@@ -472,6 +475,13 @@ impl InputWidget {
     /// that button, not elsewhere on the field; `DISABLED` where the field is
     /// disabled or the value is at the bound that button steps towards. Where
     /// it states no colour, the glyph takes the field's text colour.
+    ///
+    /// `DISABLED` is that button's own state: an opacity stated for it is how
+    /// the button looks at its bound in an enabled field, and in a disabled
+    /// field [`disabled_opacity`](Self::disabled_opacity) comes over it
+    /// (gnome-rows.md GN-89.31). A disabled colour of its own, other than the
+    /// enabled one, is final there too, drawn as stated in both (kde-more.md
+    /// K46).
     #[must_use]
     pub fn step_arrow(&self, query: impl Into<InputQuery>) -> IconStyle {
         self.step_arrow.eval(&query.into())
@@ -482,7 +492,9 @@ impl InputWidget {
     /// its `fill`, and its line, whose start side from left to right is the
     /// left one and mirrored from right to left. Its size is
     /// [`step_column`](Self::step_column)'s. A button whose box states
-    /// neither has its glyph alone, over the field.
+    /// neither has its glyph alone, over the field. Its opacity is the fill's
+    /// and the line's, the glyph's own stands in `step_arrow`, and for
+    /// `DISABLED` the rule given there holds for both.
     #[must_use]
     pub fn step_button(&self, query: impl Into<InputQuery>) -> PartStyle {
         self.step_button.eval(&query.into())
