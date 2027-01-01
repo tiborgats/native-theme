@@ -11,7 +11,7 @@
     "differentiate_without_color": false,
     "window_active": true,
     "text_scale": 1.5,
-    "text_scale_in_x11_font": false,
+    "x11_font_text_scale": null,
     "display_backend": null,
     "direction": "ltr",
     "display_scale": null,
@@ -286,7 +286,8 @@
     "offset_sides": null,
     "corners": null,
     "trigger": "keyboard_only",
-    "timeout_ms": null
+    "timeout_ms": null,
+    "transition": null
   },
   "caret": {
     "width": null,
@@ -1003,6 +1004,9 @@
     },
     "step_arrow": {
       "base": {}
+    },
+    "step_button": {
+      "base": {}
     }
   },
   "text_area": {
@@ -1223,6 +1227,9 @@
       "base": {}
     },
     "step_arrow": {
+      "base": {}
+    },
+    "step_button": {
       "base": {}
     }
   },
@@ -2107,6 +2114,7 @@
     "min_thumb_length": 17.0,
     "overlay_mode": false,
     "idle_line_weight": null,
+    "track_painted_width": null,
     "interaction": null,
     "track": {
       "base": {
@@ -2490,7 +2498,8 @@
           "offset_sides": null,
           "corners": null,
           "trigger": "keyboard_only",
-          "timeout_ms": null
+          "timeout_ms": null,
+          "transition": null
         }
       },
       "rules": [
@@ -3314,6 +3323,7 @@
     "arrow_gap": 30.0,
     "content_indent": 16.0,
     "frame_enabled": true,
+    "arrow_shape": null,
     "container": {
       "base": {
         "stroke": {
