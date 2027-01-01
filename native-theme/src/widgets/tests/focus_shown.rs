@@ -104,7 +104,11 @@ fn controls(theme: &ResolvedTheme) -> Vec<Control> {
     );
     add(
         "switch",
-        &[&|s| theme.switch.track(s), &|s| theme.switch.thumb(s)],
+        &[
+            &|s| theme.switch.container(s),
+            &|s| theme.switch.track(s),
+            &|s| theme.switch.thumb(s),
+        ],
         &[none, checked],
     );
     add(

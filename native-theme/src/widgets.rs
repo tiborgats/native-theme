@@ -84,7 +84,7 @@ mod win_ui_search;
 pub use badge::{BadgeParts, BadgeWidget};
 pub use breadcrumb::{BreadcrumbParts, BreadcrumbWidget};
 pub use calendar::{
-    BevelFrame, CalendarInteraction, CalendarParts, CalendarWidget, DateTablePlacement,
+    BevelFrame, CalendarInteraction, CalendarParts, CalendarWidget, DateTablePlacement, DayStrike,
 };
 pub use card::{CardParts, CardWidget};
 pub use combo_box::{
@@ -212,6 +212,37 @@ pub enum ButtonInteraction {
     ///
     /// Not measured: a held key's repeats, touch, an expander's header.
     GtkButton,
+    /// WinUI 3's buttons (`Button`, `ToggleButton`, `CheckBox`,
+    /// `RadioButton`, `ToggleSwitch`, `RadioButtons`), as WinUI 2.7.2 runs
+    /// them (windows.md E144, from its source; the rings
+    /// measured/windows-rows.md W-51):
+    ///
+    /// * **The keys**: Space presses the control at the key's press, drawn
+    ///   pressed, a repeat of the held key no further press, and acts at the
+    ///   key's release; another key pressed between the two drops it, with no
+    ///   action. Enter does the same on a push button and a toggle button and
+    ///   nothing on a check box, a radio button or a switch. A switch acts at
+    ///   Space's release too, but the key does not draw it pressed. On a check
+    ///   box of two states the keypad's `+` checks and its `-` unchecks, each
+    ///   at the key's press.
+    /// * **The pointer**: a left press gives the control the focus, whose ring
+    ///   does not show, and acts at the release over the control.
+    /// * **A group of radio buttons** (`RadioButtons`) is one Tab stop, at the
+    ///   chosen one. The arrows move the focus and choose, with Ctrl they move
+    ///   the focus alone; at either end they do not go round.
+    WinUiButton,
+    /// AppKit's buttons (`NSButton`, its check boxes and radio buttons,
+    /// `NSSwitch`, `NSSegmentedControl`), on macOS 15 and 26
+    /// (measured/macos-rows.md):
+    ///
+    /// * **The pointer** (F2F-2.1): a press gives the control no focus, with
+    ///   Full Keyboard Access on or off.
+    /// * **Tab** (F2F-1.1, F2F-1.2) reaches the control as
+    ///   [`takes_tab`](ButtonWidget::takes_tab) says.
+    ///
+    /// Not measured, and so left to the toolkit's own under this rule: which
+    /// key works a focused button, and whether at its press or its release.
+    NsButton,
 }
 
 /// A push button.
@@ -250,6 +281,12 @@ pub struct ButtonWidget {
     /// choosing it, the application's callbacks and the toolkit's focus
     /// traversal, and binds no platform key.
     pub interaction: Option<ButtonInteraction>,
+    /// Whether Tab reaches the controls [`interaction`](Self::interaction)
+    /// speaks of, the slider and the drop-down that is no text field; `None`
+    /// where no source states it: it does. Whether a press gives one of them
+    /// the focus is its interaction's. A tool bar's buttons have a rule of
+    /// their own, [`ToolbarWidget::button_focus`](crate::ToolbarWidget::button_focus).
+    pub takes_tab: Option<bool>,
     pub(crate) body: PartRules<ButtonMatcher>,
     pub(crate) label: TextRules<ButtonMatcher>,
     pub(crate) icon: IconRules<ButtonMatcher>,
@@ -283,6 +320,7 @@ impl ButtonWidget {
             disabled_opacity,
             even_label_box: None,
             interaction: None,
+            takes_tab: None,
             body,
             label,
             icon,
@@ -361,6 +399,12 @@ pub enum MarkReveal {
     /// half tinted as [`indicator_passes`](crate::indicator_passes) lays it
     /// (K208). How the fill's fade runs is the indicator's fade's
     /// ([`FadeDrawn`](crate::FadeDrawn) says which way).
+    ///
+    /// Where
+    /// [`check_reveal_transition`](CheckboxWidget::check_reveal_transition)
+    /// is stated, WinUI's (windows.md E146), the mark is drawn along its
+    /// lines by that, at its whole opacity from the first moment, and the
+    /// partial mark is there at once; the box changes by its own transitions.
     DrawnAlong,
 }
 
@@ -397,6 +441,11 @@ pub struct CheckboxWidget {
     /// its first frame and gone at once, however long the box behind it
     /// fades; where that is unstated too, the mark comes as the toolkit's own.
     pub check_reveal: Option<MarkReveal>,
+    /// How long [`check_reveal`](Self::check_reveal) draws the mark, from
+    /// unchecked to checked alone, apart from the indicator's fade; the mark
+    /// goes with the fill. Read only where `check_reveal` is stated; `None`
+    /// where no source states it: the mark is drawn by the indicator's fade.
+    pub check_reveal_transition: Option<Transition>,
     pub(crate) indicator: PartRules,
     pub(crate) checkmark: IconRules,
     pub(crate) label: TextRules,
@@ -441,6 +490,7 @@ impl CheckboxWidget {
             checked_fill_alpha: None,
             hover_line_over: None,
             check_reveal: None,
+            check_reveal_transition: None,
             indicator,
             checkmark,
             label,
@@ -786,6 +836,16 @@ pub struct ScrollbarWidget {
     /// `None` where no source states it (the toolkit's own). A bar that does
     /// not hide reads nothing of it.
     pub reveal: Option<ScrollbarReveal>,
+    /// How a bar that hides comes: its opacity, the groove's and the handle's
+    /// as one, from nothing to the whole as it is shown. An event while it
+    /// goes turns it round from where it stands. `None` where no source
+    /// states it: at once. A bar that does not hide reads nothing of it.
+    pub reveal_transition: Option<Transition>,
+    /// How a bar that hides goes, after
+    /// [`UiTimings::scrollbar_auto_hide_ms`](crate::UiTimings::scrollbar_auto_hide_ms):
+    /// the same opacity back to nothing. `None` where no source states it: at
+    /// once. A bar that does not hide reads nothing of it.
+    pub hide_transition: Option<Transition>,
     pub(crate) track: PartRules,
     pub(crate) thumb: PartRules,
 }
@@ -818,6 +878,8 @@ impl ScrollbarWidget {
             track_painted_width: None,
             interaction: None,
             reveal: None,
+            reveal_transition: None,
+            hide_transition: None,
             track,
             thumb,
         }
@@ -1397,6 +1459,13 @@ pub struct ListWidget {
     ///
     /// [`grid_line_after_last_column`]: Self::grid_line_after_last_column
     pub rows_end_at_last_column: Option<bool>,
+    /// Whether in a list or a table that shows alternate rows or grid lines
+    /// the highlight is the row's whole box with square corners, in place of
+    /// [`highlight`](Self::highlight)'s margin and corners (`true`), or as in
+    /// any other (`false`). AppKit's was read with both shown
+    /// (macos-rows.md MAC-60.58); which of the two does it is not known.
+    /// `None` where no source states it: as in any other.
+    pub striped_highlight_fills_row: Option<bool>,
     /// The colour of the device row that holds the edge between a selected
     /// alternate row of a table and its neighbour, where an edge cuts a
     /// device row, that device row goes to the selected row and no grid line
@@ -1539,6 +1608,7 @@ impl ListWidget {
             grid_color_disabled: None,
             grid_line_after_last_column: None,
             rows_end_at_last_column: None,
+            striped_highlight_fills_row: None,
             selected_edge_fills: None,
             header_line_placement: None,
             header_min_section_size: None,

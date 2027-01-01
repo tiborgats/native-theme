@@ -1049,6 +1049,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             tooltip_reshow_from: None,
             tooltip_reshow_delay_ms: None,
             tooltip_linger_ms: None,
+            menu_linger_ms: None,
             double_click_ms: None,
             drag_threshold_px: None,
             drag_rule: None,

@@ -238,7 +238,8 @@ use crate::layout::{
 };
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
-    CaretShape, CaretSpec, DragRule, MotionTokens, Timing, TooltipReshowFrom, Transition, UiTimings,
+    CaretShape, CaretSpec, DragRule, MotionTokens, PanelUnroll, Timing, TooltipReshowFrom,
+    Transition, UiTimings,
 };
 use crate::paint::Paint;
 use crate::palette::Palette;
@@ -261,13 +262,18 @@ use crate::rules::{
     ButtonMatcher, IconProp, PartProp, Patched, RuleBuilder, RuleSelector, RuleSet, TextProp,
 };
 use crate::style::{
-    DecorationKind, FocusIndicator, FocusKind, FocusTrigger, FontSize, FontStyle,
-    IconRenderingMode, IconStyle, PartStyle, TextDecoration, TextStated, TextStyle,
+    DecorationKind, FadeDrawn, FlagFade, FocusIndicator, FocusKind, FocusTrigger, FontSize,
+    FontStyle, IconRenderingMode, IconStyle, PartStated, PartStyle, TextDecoration, TextStated,
+    TextStyle,
 };
 use crate::typography::{Antialiasing, MnemonicUnderline, TextCoverage, TextRendering, Typography};
 use crate::widgets::{
-    ArcMotion, ArcTurns, BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget,
+    ArcMotion, ArcTurns, BadgeWidget, BreadcrumbWidget, CalendarWidget, DayStrike, GroupBoxWidget,
     IndeterminateMotion, IndeterminateSegment, MessageWidget, RichTextWidget, TagWidget,
+};
+use crate::widgets::{
+    ButtonInteraction, ComboBoxInteraction, InputInteraction, ListInteraction, MarkReveal,
+    MenuInteraction, ScrollbarReveal, SidebarInteraction, SliderInteraction, TooltipDismissal,
 };
 use crate::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
@@ -276,10 +282,6 @@ use crate::widgets::{
     SeparatorWidget, SidebarWidget, SidebarWidth, SliderWidget, SpinnerWidget, SplitterWidget,
     StatusBarWidget, SwitchWidget, TabWidget, ToolbarButtonFocus, ToolbarWidget, TooltipWidget,
     WidgetOrigin,
-};
-use crate::widgets::{
-    ComboBoxInteraction, InputInteraction, ListInteraction, MenuInteraction, ScrollbarReveal,
-    SidebarInteraction, TooltipDismissal,
 };
 use crate::window::WindowChrome;
 
@@ -300,6 +302,8 @@ struct SchemeColors {
     window_border: Color,
     disabled_text: Color,
     view_background: Color,
+    /// An expander's open content.
+    card_fill_secondary: Color,
     accent: Color,
     accent_foreground: Color,
     accent_fill: Color,
@@ -471,6 +475,8 @@ const LIGHT: SchemeColors = SchemeColors {
     // `defaults.surface_color`: platform-facts.md: CardBackgroundFillColorDefault #B3FFFFFF; over
     // background_color #fbfbfb
     view_background: srgb8(0xffff_ffb3),
+    // `expander.content.fill`: windows.md E141: CardBackgroundFillColorSecondary #80F6F6F6
+    card_fill_secondary: srgb8(0xf6f6_f680),
     // `defaults.accent_color`: SystemAccentColor, UISettings' Accent (SystemThemingInterop.cpp:262,
     // :295 at microsoft-ui-xaml 2.5.1), #0078d4 on Windows 11 25H2 (OS probe,
     // `docs/evidence/os-probe/2026-10-26-run-40348854007`, probe.toml
@@ -903,6 +909,8 @@ const DARK: SchemeColors = SchemeColors {
     // `defaults.surface_color`: platform-facts.md: CardBackgroundFillColorDefault #0DFFFFFF; over
     // background_color #2b2b2b
     view_background: srgb8(0xffff_ff0d),
+    // `expander.content.fill`: windows.md E141: CardBackgroundFillColorSecondary #08FFFFFF
+    card_fill_secondary: srgb8(0xffff_ff08),
     // `defaults.accent_color`: SystemAccentColor, UISettings' Accent (SystemThemingInterop.cpp:262,
     // :295 at microsoft-ui-xaml 2.5.1), #0078d4 on Windows 11 25H2 (OS probe,
     // `docs/evidence/os-probe/2026-10-26-run-40348854007`, probe.toml
@@ -1599,6 +1607,13 @@ const SCROLLBAR_NARROWS: Transition = Transition {
     delay_ms: 500,
     timing: CONTROL_EASING,
 };
+// `scrollbar.hide_transition`: windows-rows.md W-99 (measured): the thumb's opacity from 1 to 0 in
+// 110 to 136 ms, with the animations off too; here the middle, 123, linear and at once, 0
+const SCROLLBAR_HIDES: Transition = Transition {
+    duration_ms: 123,
+    delay_ms: 0,
+    timing: Timing::Linear,
+};
 
 // `tooltip.font.size`, `tooltip.font.defined_size`: platform-facts.md (§2.7):
 // ToolTipContentThemeFontSize 12 (9pt at 96 DPI); lfStatusFont -12 (OS probe)
@@ -1796,6 +1811,12 @@ const MOTION_STANDARD: Transition = Transition {
     duration_ms: 250,
     delay_ms: 0,
     timing: CONTROL_EASING,
+};
+// `checkbox.check_reveal_transition`: windows.md E146: TrimEnd 0 to 1 in 317 ms on (0.55, 0, 0, 1)
+const CHECK_MARK_DRAWN: Transition = Transition {
+    duration_ms: 317,
+    delay_ms: 0,
+    timing: Timing::CubicBezier(0.55, 0.0, 0.0, 1.0),
 };
 // the menu leaves by its opacity alone (windows.md E74)
 const MENU_EXIT: Transition = Transition {
@@ -2011,13 +2032,19 @@ const COMBO_BOX_ITEM_CORNER_RADIUS: f32 = 3.0;
 const COMBO_BOX_ITEM_MARGIN: Edges = Edges::symmetric(2.0, 5.0);
 // the chosen row's bar, inside the row's line (windows-rows.md W-118)
 const COMBO_BOX_SELECTION_BAR_MARGIN: Edges = Edges::new(0.0, 0.0, 0.0, 1.0);
-// the list leaves: its opacity in the last 83 ms of 167 (windows.md E75); its clip, which closes
-// with it, has no field
+// the list leaves: its opacity in the last 83 ms of 167 (windows.md E75)
 const COMBO_BOX_LIST_EXIT: Transition = Transition {
     duration_ms: 83,
     delay_ms: 84,
     timing: Timing::Linear,
 };
+// the part of its height a menu begins hidden by: half, 0.5, and a submenu 0.67 (windows.md E73)
+const MENU_HIDDEN: f32 = 0.5;
+const SUBMENU_HIDDEN: f32 = 0.67;
+// the part of its height the list begins hidden by, half, 0.5, and ends hidden by, 0.85, as its clip
+// shrinks to 0.15 (windows.md E75)
+const COMBO_BOX_LIST_HIDDEN: f32 = 0.5;
+const COMBO_BOX_LIST_ROLLED_UP: f32 = 0.85;
 // `combo_box.arrow_icon_size`: windows.md U41
 const COMBO_BOX_ARROW_SIZE: f32 = 12.0;
 // `combo_box.arrow_area_width`: windows.md U41
@@ -2091,6 +2118,8 @@ const EXPANDER_ARROW_BUTTON_SIZE: [Option<f32>; 2] = [Some(32.0); 2];
 const EXPANDER_ARROW_BUTTON_INSET: f32 = 8.0;
 // `expander.content_indent`: windows.md U45
 const EXPANDER_CONTENT_INDENT: f32 = 16.0;
+// `expander.content.padding`: windows.md E26: 16
+const EXPANDER_CONTENT_PADDING: Edges = Edges::all(16.0);
 // `expander.frame_enabled`: windows.md U45
 const EXPANDER_FRAME_ENABLED: bool = true;
 // `expander.border.padding.top`, `expander.border.padding.bottom`: windows.md U45
@@ -2124,6 +2153,11 @@ const CALENDAR_DAY_SIZE: f32 = 40.0;
 const CALENDAR_CELL_HEIGHT: f32 = 42.0;
 const CALENDAR_DAY_MARGIN: Edges = Edges::all(1.0);
 const CALENDAR_TITLE_WEIGHT: u16 = 600;
+// the weekdays' names SemiBold, 600 (windows-rows.md W-27)
+const CALENDAR_NAMES_WEIGHT: u16 = 600;
+// `calendar.refused_day_strike`: windows.md E147: 1 wide, over a square of 1.25 font sizes
+const CALENDAR_STRIKE_WIDTH: f32 = 1.0;
+const CALENDAR_STRIKE_SIDE: f32 = 1.25;
 // a chosen today's second line: 1 wide, 1 inside the day's edge (windows.md E130)
 const CALENDAR_TODAY_LINE_INSET: f32 = 1.5;
 
@@ -2352,6 +2386,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 .and_then(|s| s.tooltip_reshow_delay_ms)
                 .or(Some(TOOLTIP_RESHOW_DELAY_MS)),
             tooltip_linger_ms: Some(TOOLTIP_LINGER_MS),
+            menu_linger_ms: None,
             double_click_ms: system
                 .and_then(|s| s.double_click_ms)
                 .or(Some(DOUBLE_CLICK_MS)),
@@ -2418,7 +2453,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             &layout,
             motion,
         ),
-        checkbox: checkbox(c, &hc, &colors, &typography, &layout),
+        checkbox: checkbox(c, &hc, &colors, &typography, &layout, motion),
         radio: radio(c, &hc, &colors, &typography, &layout, motion),
         scrollbar: scrollbar(
             c,
@@ -2531,7 +2566,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         card: card(c, &hc, &colors, inputs.palette),
         expander: expander(c, &hc, &colors, &typography, &layout, direction),
         group_box: group_box(&typography),
-        message: message(c, &hc, &typography, &layout, direction),
+        message: message(c, &hc, &colors, &typography, &layout, direction),
         // WinUI and the Toolkit read have no tag (windows.md E96).
         tag: TagWidget::unstated(WidgetOrigin::Native),
         badge: badge(c, &colors, &typography, units),
@@ -2869,6 +2904,7 @@ fn lay_palette_layers_over(
         &mut c.tab_pressed,
         &mut c.slider_thumb,
         &mut c.info_background,
+        &mut c.card_fill_secondary,
     ] {
         *neutral = in_palette(*neutral, own, p);
     }
@@ -3366,6 +3402,30 @@ fn outside_stroke(width: f32, color: Color) -> PartProp {
     PartProp::Stroke(Stroke::uniform_aligned(width, color, StrokeAlign::Outside))
 }
 
+/// The fades of a button's fill, whose line and text change at once: one each
+/// for the pointer, the press, `chosen` (checked or selected) and disabled.
+/// Each is layered over the others, so that a release that checks the button
+/// starts at the pressed fill.
+// windows.md E132 (measured): the brush transition, 83 ms, from each state's fill to the next's
+fn fill_fades(chosen: WidgetState, motion: Motion) -> PartProp {
+    let fade = |flag: WidgetState| {
+        FlagFade::new(
+            flag,
+            WidgetState::NONE,
+            PartStated::FILL,
+            FadeDrawn::Both,
+            transition(BRUSH_TRANSITION, motion),
+        )
+        .layered()
+    };
+    PartProp::Fades(Some(Arc::new([
+        fade(WidgetState::HOVER),
+        fade(WidgetState::PRESSED),
+        fade(chosen),
+        fade(WidgetState::DISABLED),
+    ])))
+}
+
 /// The focused text field's outline (`TextControlElevationBorderFocusedBrush`
 /// in `TextControlBorderThemeThicknessFocused` 1,1,1,2; windows.md D22, X12):
 /// `color` on three sides, `width` wide, and `accent` below,
@@ -3649,11 +3709,10 @@ fn button(
             // No least width: a button is as wide as its content (windows.md D3); no shadow (X9).
             PartProp::MinSize([None, Some(BUTTON_MIN_HEIGHT)]),
             PartProp::Shadows(None),
-            // No room round it, and its fill fades to the next state's; its outline and its text
-            // change at once, which the part's one transition does not tell apart (windows.md
-            // E132, E133).
+            // No room round it, and its fill alone fades to the next state's; its outline and its
+            // text change at once (windows.md E132, E133).
             PartProp::Margin(Edges::ZERO),
-            PartProp::Transition(Some(transition(BRUSH_TRANSITION, motion))),
+            fill_fades(WidgetState::CHECKED, motion),
         ])
         // At rest and in every state but disabled, ButtonBorderBrush's edge
         // (ControlElevationBorderBrush, `elevation_edge`); disabled, ButtonBorderBrushDisabled is
@@ -4034,7 +4093,7 @@ fn button(
         [TextProp::Color(c.disabled_text)],
     )
     .build();
-    ButtonWidget::new(
+    let mut button = ButtonWidget::new(
         WidgetOrigin::Native,
         body,
         label,
@@ -4042,7 +4101,13 @@ fn button(
         BUTTON_ICON_TEXT_GAP,
         // `button.disabled_opacity`: platform-facts.md (§2.3, §2.1.6)
         Some(roles.disabled_opacity),
-    )
+    );
+    // `button.interaction`, `button.takes_tab`: windows.md E144 (WinUI's buttons, their keys and
+    // presses); windows-rows.md W-51, W-92 (measured): a check box, a radio button and a slider take
+    // the focus by Tab
+    button.interaction = Some(ButtonInteraction::WinUiButton);
+    button.takes_tab = Some(true);
+    button
 }
 
 /// The box of a check box or the circle of a radio button, which 0.7.2's
@@ -4161,6 +4226,7 @@ fn checkbox(
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
+    motion: Motion,
 ) -> CheckboxWidget {
     // Hovered, the mark as at rest: CheckBoxCheckGlyphForegroundCheckedPointerOver =
     // TextOnAccentFillColorPrimary, the rest brush (CheckBox_themeresources.xaml:246, :245 at
@@ -4344,7 +4410,7 @@ fn checkbox(
             ],
         )
         .build();
-    CheckboxWidget::new(
+    let mut checkbox = CheckboxWidget::new(
         WidgetOrigin::Native,
         indicator,
         checkmark,
@@ -4353,7 +4419,12 @@ fn checkbox(
         CHECKBOX_LABEL_GAP,
         // `checkbox.disabled_opacity`: platform-facts.md (§2.5, §2.1.6)
         Some(roles.disabled_opacity),
-    )
+    );
+    // `checkbox.check_reveal`: windows.md E146: AnimatedAcceptVisualSource's line is drawn from its
+    // start to its end
+    checkbox.check_reveal = Some(MarkReveal::DrawnAlong);
+    checkbox.check_reveal_transition = Some(transition(CHECK_MARK_DRAWN, motion));
+    checkbox
 }
 
 /// The radio button: [`indicator`] (0.7.2 states no corners for it), a dot
@@ -4843,6 +4914,7 @@ fn scrollbar(
     // `scrollbar.reveal`: windows.md E93; windows-rows.md W-55, W-99 (measured): a move of the
     // pointer in the view and a scroll each show the bar
     scrollbar.reveal = Some(ScrollbarReveal::ScrollOrPointer);
+    scrollbar.hide_transition = Some(SCROLLBAR_HIDES);
     scrollbar
 }
 
@@ -5363,6 +5435,9 @@ fn slider(c: &SchemeColors, hc: &HighContrast, roles: &ColorRoles, motion: Motio
     );
     slider.thumb_dot = thumb_dot;
     slider.container = container;
+    // `slider.interaction`: windows.md E145 (WinUI's slider); windows-rows.md W-51, W-92 (measured:
+    // its ring by the keyboard alone)
+    slider.interaction = Some(SliderInteraction::WinUiSlider);
     slider
 }
 
@@ -5524,8 +5599,7 @@ fn menu(
             corners(layout.corner_radius_lg),
             PartProp::Padding(MENU_PANEL_PADDING),
             popup_shadows(hc, &c.menu_shadow),
-            // It does not fade in: a clip unrolls it, for which there is no field (windows.md E73,
-            // E138).
+            // It does not fade in: `menu.unroll` brings it (windows.md E73, E138).
             PartProp::Transition(Some(AT_ONCE)),
         ])
         .build();
@@ -5688,6 +5762,11 @@ fn menu(
     menu.arrow_column = Some(MENU_ARROW_COLUMN);
     menu.shortcut_gap = Some(MENU_SHORTCUT_GAP);
     menu.exit_transition = Some(transition(MENU_EXIT, motion));
+    // `menu.unroll`, `menu.submenu_unroll`: windows.md E73: the panel slides out of its opening
+    // edge
+    let slides = |hidden| PanelUnroll::new(hidden, true, transition(MOTION_STANDARD, motion));
+    menu.unroll = Some(slides(MENU_HIDDEN));
+    menu.submenu_unroll = Some(slides(SUBMENU_HIDDEN));
     // windows.md E50 to E55, the menu bar's too
     menu.interaction = Some(MenuInteraction::WinUiMenuFlyout);
     menu
@@ -6098,7 +6177,7 @@ fn toolbar(
             // AppBarButtonBorderBrush are transparent in every scheme (windows.md E140).
             PartProp::Fill(Paint::None),
             PartProp::Stroke(Stroke::None),
-            PartProp::Transition(Some(transition(BRUSH_TRANSITION, motion))),
+            fill_fades(WidgetState::CHECKED, motion),
         ])
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
@@ -6471,14 +6550,8 @@ fn switch(
             corners(SWITCH_TRACK_RADIUS),
             PartProp::MinSize(size),
             PartProp::MaxSize(size),
-            // The system's focus ring goes round the track and the content alike: the track, the
-            // switch's one part, has it, at the ring's distances from the track (windows.md E134).
-            control_focus(
-                c,
-                roles,
-                SWITCH_FOCUS_RING_OFFSET,
-                CHECK_FOCUS_RING_CORNER_RADIUS,
-            ),
+            // No ring of its own, the ring being the whole control's (`container` below).
+            PartProp::Focus(None),
             // Each state's fill and outline fade over the other's. WinUI goes back to rest at once;
             // a part has one transition, which is at rest the fade from on to off (windows.md
             // E132).
@@ -6597,7 +6670,7 @@ fn switch(
             [fill(hc.gray_text.unwrap_or(c.accent_text_disabled))],
         )
         .build();
-    SwitchWidget::new(
+    let mut switch = SwitchWidget::new(
         WidgetOrigin::Native,
         track,
         thumb,
@@ -6613,7 +6686,18 @@ fn switch(
         Some(false),
         // 0.7.2: `switch.disabled_opacity` is `defaults.disabled_opacity` where unstated.
         Some(DISABLED_OPACITY),
-    )
+    );
+    // `switch.container`: windows.md E134: the system's focus ring goes round the track and the
+    // content alike, at the ring's distances from the track
+    switch.container = RuleBuilder::new(PartStyle::default())
+        .base([control_focus(
+            c,
+            roles,
+            SWITCH_FOCUS_RING_OFFSET,
+            CHECK_FOCUS_RING_CORNER_RADIUS,
+        )])
+        .build();
+    switch
 }
 
 /// The switch's On and Off content: the content presenters'
@@ -7001,8 +7085,7 @@ fn combo_box(
             // As wide as the field (windows-rows.md W-58).
             PartProp::Margin(Edges::ZERO),
             popup_shadows(hc, &c.menu_shadow),
-            // It does not fade in: a clip unrolls it, for which there is no field (windows.md E75,
-            // E137).
+            // It does not fade in: `combo_box.list_unroll` brings it (windows.md E75, E137).
             PartProp::Transition(Some(AT_ONCE)),
         ])
         .build();
@@ -7065,6 +7148,19 @@ fn combo_box(
     )
     .build();
     combo_box.list_exit_transition = Some(transition(COMBO_BOX_LIST_EXIT, motion));
+    // `combo_box.list_unroll`, `combo_box.list_exit_unroll`: windows.md E75: the list stands
+    // still and its clip moves. WinUI's clips it about the field it lies over; beside the field
+    // its far end alone moves
+    combo_box.list_unroll = Some(PanelUnroll::new(
+        COMBO_BOX_LIST_HIDDEN,
+        false,
+        transition(MOTION_STANDARD, motion),
+    ));
+    combo_box.list_exit_unroll = Some(PanelUnroll::new(
+        COMBO_BOX_LIST_ROLLED_UP,
+        false,
+        transition(MOTION_FAST, motion),
+    ));
     // windows.md E56 to E61
     combo_box.interaction = Some(ComboBoxInteraction::WinUiComboBox);
     combo_box
@@ -7129,7 +7225,7 @@ fn segmented_control(
             PartProp::Shadows(None),
             // An item has no margin; the 1 between two is SEGMENT_GAP (windows.md E133).
             PartProp::Margin(Edges::ZERO),
-            PartProp::Transition(Some(transition(BRUSH_TRANSITION, motion))),
+            fill_fades(WidgetState::SELECTED, motion),
         ])
         // PART_Hover, which the pointer fills, inside an item that is not selected (windows.md
         // E16; windows-rows.md W-14, W-53, measured: 55 x 24 at 2, 4 in 59 x 32).
@@ -7332,8 +7428,8 @@ fn expander(
             corners(layout.corner_radius),
             // `expander.border.shadow_enabled`: platform-facts.md (§2.27): no shadow
             PartProp::Shadows(None),
-            // The frame has no fill of its own: the header and the content each have one, and the
-            // content's has no field (windows.md E26, E141).
+            // The frame has no fill of its own: the header and the content each have one (windows.md
+            // E26, E141).
             PartProp::Fill(Paint::None),
         ])
         .rules(
@@ -7441,6 +7537,13 @@ fn expander(
         Some(EXPANDER_FRAME_ENABLED),
     );
     expander.arrow_button = arrow_button;
+    expander.content = RuleBuilder::new(PartStyle::default())
+        .base([
+            // `expander.content.fill`: windows.md E141, under high contrast the window's colour
+            fill(hc.window.unwrap_or(c.card_fill_secondary)),
+            PartProp::Padding(EXPANDER_CONTENT_PADDING),
+        ])
+        .build();
     expander
 }
 
@@ -7454,12 +7557,13 @@ const STATUS_KINDS: [StatusKind; 4] = [
 
 /// The message (InfoBar; windows.md W-19, W-64): each kind's own fill in the
 /// card's outline, the default corners, of a least height, padded before its
-/// icon; the icon in the kind's colour; the window's text. Under high contrast
-/// the window colour in a thicker outline of the button text, its icon the
-/// highlight.
+/// icon; the icon a disc in the kind's colour with the kind's symbol on it; the
+/// window's text. Under high contrast the window colour in a thicker outline of
+/// the button text, its icon the highlight and its text.
 fn message(
     c: &SchemeColors,
     hc: &HighContrast,
+    roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
     direction: Direction,
@@ -7491,13 +7595,14 @@ fn message(
         ]),
         |builder, kind| builder.rule(on(kind), [fill(kind_colors(kind).0)]),
     );
-    // Two glyphs, one on the other: IconBackground in the kind's colour, StandardIcon in
-    // TextFillColorInverse, for which there is no field (windows.md E140).
+    // Two glyphs, one on the other, each in one colour: IconBackground, the disc, in the kind's
+    // colour, and StandardIcon, the symbol, in TextFillColorInverse, under high contrast in the
+    // highlight's text (windows.md E140; windows-rows.md W-108).
     let icon = STATUS_KINDS.into_iter().fold(
         RuleBuilder::new(IconStyle::default()).base([
             IconProp::Size(MESSAGE_ICON_SIZE),
             IconProp::Opacity(1.0),
-            IconProp::RenderingMode(IconRenderingMode::Palette),
+            IconProp::RenderingMode(IconRenderingMode::Monochrome),
         ]),
         |builder, kind| {
             builder.rule(
@@ -7506,13 +7611,47 @@ fn message(
             )
         },
     );
-    MessageWidget::new(
+    // `message.symbol.color`: windows.md E140: TextFillColorInverse, which the status roles carry
+    let ColorRoles {
+        error,
+        warning,
+        success,
+        info,
+        ..
+    } = roles;
+    let on_status = |kind| {
+        let role = match kind {
+            StatusKind::Error => error,
+            StatusKind::Warning => warning,
+            StatusKind::Success => success,
+            StatusKind::Information => info,
+        };
+        role.foreground
+    };
+    let symbol = STATUS_KINDS.into_iter().fold(
+        RuleBuilder::new(IconStyle::default()).base([
+            IconProp::Size(MESSAGE_ICON_SIZE),
+            IconProp::Opacity(1.0),
+            IconProp::RenderingMode(IconRenderingMode::Monochrome),
+        ]),
+        |builder, kind| {
+            builder.rule(
+                on(kind),
+                [IconProp::Color(
+                    hc.highlight_text.unwrap_or(on_status(kind)),
+                )],
+            )
+        },
+    );
+    let mut message = MessageWidget::new(
         WidgetOrigin::Native,
         container.build(),
         RuleBuilder::new(label(&typography.body, None)).build(),
         icon.build(),
         Some(MESSAGE_ICON_TEXT_GAP),
-    )
+    );
+    message.symbol = symbol.build();
+    message
 }
 
 /// The badge (InfoBadge with a number; windows.md W-20, W-64): round, of an
@@ -7612,10 +7751,9 @@ fn breadcrumb(
 
 /// The calendar (CalendarView; windows.md W-27, E88): the month's text
 /// semibold, a day's height with the room round it, and the popup a date field
-/// opens it in: the calendar's own fill and line in the large corners. A
-/// refused day is WinUI's struck through, which has no field here, so the
-/// toolkit's own look marks it. Under high contrast the popup is the button
-/// face in the button text and has no shadow.
+/// opens it in: the calendar's own fill and line in the large corners; the
+/// weekdays' names semibold, and a line over a refused day. Under high
+/// contrast the popup is the button face in the button text and has no shadow.
 fn calendar(
     c: &SchemeColors,
     hc: &HighContrast,
@@ -7662,6 +7800,17 @@ fn calendar(
     ] {
         calendar.container.apply(&prop);
     }
+    // `calendar.weekday_label`: windows-rows.md W-27: the day's text SemiBold, 600, in
+    // TextFillColorPrimary
+    calendar.weekday_label = label(&typography.body, hc.button_text);
+    calendar.weekday_label.weight = CALENDAR_NAMES_WEIGHT;
+    // `calendar.refused_day_strike`: windows.md E147; windows-rows.md W-27:
+    // ControlStrongStrokeColorDefault, under high contrast the button text
+    calendar.refused_day_strike = Some(DayStrike::new(
+        hc.button_text.unwrap_or(c.strong_stroke),
+        CALENDAR_STRIKE_WIDTH,
+        CALENDAR_STRIKE_SIDE,
+    ));
     calendar.day = calendar_day(c, hc, layout);
     calendar.day_label = calendar_day_label(c, hc, palette, typography);
     calendar

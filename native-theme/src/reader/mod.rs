@@ -199,7 +199,8 @@ pub struct SystemOverrides {
     pub menu_hover_open_ms: Option<u32>,
     /// Whether every control takes the keyboard focus (macOS' full keyboard
     /// access, the user default `AppleKeyboardUIMode`); laid over the macOS
-    /// presets' [`button_focus`](crate::ToolbarWidget::button_focus).
+    /// presets' [`button_focus`](crate::ToolbarWidget::button_focus) and
+    /// [`takes_tab`](crate::ButtonWidget::takes_tab).
     pub full_keyboard_access: Option<bool>,
     /// The title bar's buttons (GNOME's `button-layout`, KDE's `kwinrc`).
     pub caption_layout: Option<CaptionLayout>, // GNOME button-layout / KDE kwinrc

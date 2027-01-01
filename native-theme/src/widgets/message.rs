@@ -12,7 +12,8 @@ use crate::style::{IconStyle, PartStyle, TextStyle};
 /// A message shown inline in a page: a box of its status kind with an icon
 /// and a text. Each part is asked with the message's [`StatusKind`]; its
 /// icon is the role [`IconRole::for_message`](crate::IconRole::for_message)
-/// of that kind.
+/// of that kind, and a platform that draws two pictures there lays
+/// [`symbol`](Self::symbol) on it.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct MessageWidget {
@@ -54,6 +55,7 @@ pub struct MessageWidget {
     pub(crate) container: PartRules<Option<StatusKind>>,
     pub(crate) label: TextRules<Option<StatusKind>>,
     pub(crate) icon: IconRules<Option<StatusKind>>,
+    pub(crate) symbol: IconRules<Option<StatusKind>>,
 }
 
 /// The parts of a message for one query.
@@ -66,6 +68,8 @@ pub struct MessageParts {
     pub label: TextStyle,
     /// The icon.
     pub icon: IconStyle,
+    /// The picture laid on the icon.
+    pub symbol: IconStyle,
 }
 
 impl MessageWidget {
@@ -87,6 +91,7 @@ impl MessageWidget {
             container,
             label,
             icon,
+            symbol: unstated_icon(),
         }
     }
 
@@ -126,6 +131,16 @@ impl MessageWidget {
         self.icon.eval(&query.into())
     }
 
+    /// The style for `query` of a second picture laid on the
+    /// [`icon`](Self::icon), centred on it, in its own size and colour, where
+    /// the platform draws the icon of two: the one
+    /// [`message_symbol_name`](crate::icons::message_symbol_name) names.
+    /// Where it states nothing, the icon stands alone.
+    #[must_use]
+    pub fn symbol(&self, query: impl Into<StatusQuery>) -> IconStyle {
+        self.symbol.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<StatusQuery>) -> MessageParts {
@@ -134,6 +149,7 @@ impl MessageWidget {
             container: self.container.eval(&query),
             label: self.label.eval(&query),
             icon: self.icon.eval(&query),
+            symbol: self.symbol.eval(&query),
         }
     }
 
@@ -144,6 +160,7 @@ impl MessageWidget {
             ("message.container", self.container.dead_rules()),
             ("message.label", self.label.dead_rules()),
             ("message.icon", self.icon.dead_rules()),
+            ("message.symbol", self.symbol.dead_rules()),
         ]
     }
 }

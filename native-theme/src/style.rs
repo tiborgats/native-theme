@@ -63,14 +63,21 @@ pub struct FocusIndicator {
     /// from 1 to 0 over this transition; `None` where no source states it
     /// (it is gone at once).
     pub exit_transition: Option<Transition>,
+    /// How far outside its place the indicator begins to come: its edges
+    /// move there by the same share as its opacity grows along
+    /// [`transition`](Self::transition), and back out along
+    /// [`exit_transition`](Self::exit_transition), where that takes a time.
+    /// `None` where no source states it: it comes at its place.
+    pub travel: Option<FocusTravel>,
 }
 
 impl FocusIndicator {
     /// An indicator of these fields, its
     /// [`offset_sides`](Self::offset_sides),
     /// [`timeout_ms`](Self::timeout_ms),
-    /// [`transition`](Self::transition) and
-    /// [`exit_transition`](Self::exit_transition) unstated.
+    /// [`transition`](Self::transition),
+    /// [`exit_transition`](Self::exit_transition) and
+    /// [`travel`](Self::travel) unstated.
     #[must_use]
     pub fn new(
         kind: FocusKind,
@@ -91,7 +98,37 @@ impl FocusIndicator {
             timeout_ms: None,
             transition: None,
             exit_transition: None,
+            travel: None,
         }
+    }
+}
+
+/// How far outside its place a [`FocusIndicator`] stands when it begins to
+/// come, its outer and its inner edge each by a length of its own, in logical
+/// pixels: at the share `s` of its way in, each edge is its length times
+/// `1 − s` outside its place. With `inner` above `outer` by the line's width
+/// the line comes in from nothing, as GNOME's; with `inner` 0 a broad wash
+/// shrinks onto the control, as macOS'.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
+pub struct FocusTravel {
+    /// How far outside its place the outer edge of
+    /// [`stroke`](FocusIndicator::stroke) begins.
+    pub outer: f32,
+    /// How far outside its place the inner edge begins.
+    pub inner: f32,
+}
+
+impl FocusTravel {
+    /// A way in from `outer` and `inner` outside.
+    #[must_use]
+    pub const fn new(outer: f32, inner: f32) -> Self {
+        Self { outer, inner }
     }
 }
 
@@ -282,7 +319,7 @@ impl RippleSpec {
 ///   [`fade_states`].
 /// - Mixed: a colour by the premultiplied colour mix in gamma-encoded sRGB,
 ///   Breeze's own (kde-more.md K199, measured: `KColorUtils::mix`
-///   premultiplied; `kde-breeze` is the one preset that states fades),
+///   premultiplied; `windows-11` states fades too, of a button's fill),
 ///   [`Color::mix_weighted_srgb`] over the states and weights
 ///   [`fade_states`] gives (for two, [`Color::mix_srgb`]), never in linear
 ///   light or another colour space; a number linearly; a line per side, its width a number and its colour a colour; an end with

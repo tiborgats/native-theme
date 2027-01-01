@@ -14,7 +14,7 @@ use crate::patch::{
     SplitterRule, TabRule, TimingsPatch, ToolbarPatch, TooltipPatch, WindowPatch,
 };
 use crate::query::CalendarDay;
-use crate::style::{PartStyle, TextStated};
+use crate::style::{FocusTravel, PartStyle, TextStated};
 use crate::typography::MnemonicUnderline;
 use crate::widgets::{
     ArcMotion, ArcTurns, CaretTyping, IndeterminateMotion, IndeterminateSegment,
@@ -107,6 +107,8 @@ macro_rules! parts_are_read_back {
         }
     )*};
 }
+
+mod later_fields;
 
 parts_are_read_back! {
     /// `slider.thumb_dot`.
@@ -478,6 +480,7 @@ fn container_ring() -> FocusIndicator {
         delay_ms: 0,
         timing: Timing::Linear,
     });
+    ring.travel = Some(FocusTravel::new(4.0, 6.0));
     ring
 }
 
@@ -486,7 +489,8 @@ const CONTAINER_RING: &str = "states = [\"focus_visible\"]\n\
      inner_stroke = { width = 1.0, color = \"#00ff00\" }, offset = 1.0, offset_sides = 5.0, \
      corners = 4.0, timeout_ms = 3000, transition = { duration_ms = 200, delay_ms = 0, \
      timing = { cubic_bezier = [0.25, 0.5, 0.5, 1.0] } }, \
-     exit_transition = { duration_ms = 0, delay_ms = 0, timing = \"linear\" } }\n";
+     exit_transition = { duration_ms = 0, delay_ms = 0, timing = \"linear\" }, \
+     travel = { outer = 4.0, inner = 6.0 } }\n";
 
 /// A ring on a check box's and a radio button's container, its offset at the sides and its
 /// time-out: stated by the state rule alone, and only on the container.
@@ -556,6 +560,7 @@ fn an_indicator_without_a_time_out_is_written_without_one() -> TestResult {
     assert!(!written.contains("timeout_ms"), "{written}");
     assert!(!written.contains("offset_sides"), "{written}");
     assert!(!written.contains("transition"), "{written}");
+    assert!(!written.contains("travel"), "{written}");
     assert_eq!(ThemePatch::from_toml(&written)?, patch);
     Ok(())
 }
@@ -589,7 +594,23 @@ fn an_indicator_s_new_fields_are_checked() -> TestResult {
         )))?,
         "widgets.radio.rules[0].container.focus.exit_transition.timing"
     );
-    for refused in [", timeout_ms = -1", ", timeout_ms = 2.5", ", timeout = 3"] {
+    for (travel, edge) in [
+        ("{ outer = inf, inner = 0.0 }", "outer"),
+        ("{ outer = 4.0, inner = -1.0 }", "inner"),
+    ] {
+        assert_eq!(
+            invalid(ThemePatch::from_toml(&focus(&format!(
+                ", travel = {travel}"
+            ))))?,
+            format!("widgets.radio.rules[0].container.focus.travel.{edge}")
+        );
+    }
+    for refused in [
+        ", timeout_ms = -1",
+        ", timeout_ms = 2.5",
+        ", timeout = 3",
+        ", travel = { outer = 4.0 }",
+    ] {
         assert!(ThemePatch::from_toml(&focus(refused)).is_err(), "{refused}");
     }
     let theme = Theme::preset(Preset::Ios13)

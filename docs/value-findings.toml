@@ -67151,54 +67151,54 @@ row = "Windows E132"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
-at = "button.body(NONE).transition"
-value = { duration_ms = 83, delay_ms = 0, timing = "linear" }
-source = "windows.md E132: BrushTransition 0:0:0.083, linear"
+at = "button.body(NONE).fades"
+value = [{ flags = ["hover"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["pressed"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["checked"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["disabled"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }]
+source = "windows.md E132: BrushTransition 0:0:0.083, linear, of the fill alone; the outline and the text at once"
 
 [[entry]]
 row = "Windows E132"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
-at = "button.body(NONE).transition"
-value = { duration_ms = 83, delay_ms = 0, timing = "linear" }
-source = "windows.md E132: BrushTransition 0:0:0.083, linear"
+at = "button.body(NONE).fades"
+value = [{ flags = ["hover"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["pressed"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["checked"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["disabled"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }]
+source = "windows.md E132: BrushTransition 0:0:0.083, linear, of the fill alone; the outline and the text at once"
 
 [[entry]]
 row = "Windows E132"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
-at = "toolbar.button(NONE).transition"
-value = { duration_ms = 83, delay_ms = 0, timing = "linear" }
-source = "windows.md E132: BrushTransition 0:0:0.083, linear"
+at = "toolbar.button(NONE).fades"
+value = [{ flags = ["hover"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["pressed"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["checked"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["disabled"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }]
+source = "windows.md E132: BrushTransition 0:0:0.083, linear, of the fill alone; the outline and the text at once"
 
 [[entry]]
 row = "Windows E132"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
-at = "toolbar.button(NONE).transition"
-value = { duration_ms = 83, delay_ms = 0, timing = "linear" }
-source = "windows.md E132: BrushTransition 0:0:0.083, linear"
+at = "toolbar.button(NONE).fades"
+value = [{ flags = ["hover"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["pressed"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["checked"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["disabled"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }]
+source = "windows.md E132: BrushTransition 0:0:0.083, linear, of the fill alone; the outline and the text at once"
 
 [[entry]]
 row = "Windows E132"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
-at = "segmented_control.segment(NONE).transition"
-value = { duration_ms = 83, delay_ms = 0, timing = "linear" }
-source = "windows.md E132: BrushTransition 0:0:0.083, linear"
+at = "segmented_control.segment(NONE).fades"
+value = [{ flags = ["hover"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["pressed"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["selected"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["disabled"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }]
+source = "windows.md E132: BrushTransition 0:0:0.083, linear, of the fill alone; the outline and the text at once"
 
 [[entry]]
 row = "Windows E132"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
-at = "segmented_control.segment(NONE).transition"
-value = { duration_ms = 83, delay_ms = 0, timing = "linear" }
-source = "windows.md E132: BrushTransition 0:0:0.083, linear"
+at = "segmented_control.segment(NONE).fades"
+value = [{ flags = ["hover"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["pressed"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["selected"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["disabled"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }]
+source = "windows.md E132: BrushTransition 0:0:0.083, linear, of the fill alone; the outline and the text at once"
 
 [[entry]]
 row = "Windows E132"
@@ -69582,8 +69582,8 @@ release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
 at = "message.icon(NONE; kind=Information).rendering_mode"
-value = "palette"
-source = "windows.md E140"
+value = "monochrome"
+source = "windows.md E140: two glyphs, one on the other, each in one colour"
 
 [[entry]]
 row = "Windows E140"
@@ -69591,8 +69591,8 @@ release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
 at = "message.icon(NONE; kind=Information).rendering_mode"
-value = "palette"
-source = "windows.md E140"
+value = "monochrome"
+source = "windows.md E140: two glyphs, one on the other, each in one colour"
 
 [[entry]]
 row = "Windows E141"
@@ -69833,7 +69833,7 @@ row = "Windows E134"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
-at = "switch.track(NONE).focus.offset"
+at = "switch.container(NONE).focus.offset"
 value = 6.0
 source = "windows.md E134: FocusVisualMargin -7,-3,-7,-3 round an area 5 above and below the track, the outer ring 2 wide"
 
@@ -69842,7 +69842,7 @@ row = "Windows E134"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
-at = "switch.track(NONE).focus.offset"
+at = "switch.container(NONE).focus.offset"
 value = 6.0
 source = "windows.md E134: FocusVisualMargin -7,-3,-7,-3 round an area 5 above and below the track, the outer ring 2 wide"
 
@@ -69851,7 +69851,7 @@ row = "Windows E134"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
-at = "switch.track(NONE).focus.offset_sides"
+at = "switch.container(NONE).focus.offset_sides"
 value = 5.0
 source = "windows.md E134: FocusVisualMargin -7,-3,-7,-3 round an area 5 above and below the track, the outer ring 2 wide"
 
@@ -69860,7 +69860,7 @@ row = "Windows E134"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
-at = "switch.track(NONE).focus.offset_sides"
+at = "switch.container(NONE).focus.offset_sides"
 value = 5.0
 source = "windows.md E134: FocusVisualMargin -7,-3,-7,-3 round an area 5 above and below the track, the outer ring 2 wide"
 
@@ -69869,7 +69869,7 @@ row = "Windows E134"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
-at = "switch.track(NONE).focus.corners"
+at = "switch.container(NONE).focus.corners"
 value = 8.0
 source = "windows.md E134: 9 in the middle of the line, 8 at its inner edge"
 
@@ -69878,7 +69878,7 @@ row = "Windows E134"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
-at = "switch.track(NONE).focus.corners"
+at = "switch.container(NONE).focus.corners"
 value = 8.0
 source = "windows.md E134: 9 in the middle of the line, 8 at its inner edge"
 
@@ -70218,8 +70218,8 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "dialog.text_align"
-value = "center"
-source = "measured/macos-rows.md MAC-58.8: the message alone and with a short informative text"
+value = { start_with_content = { body_lines = 12 } }
+source = "measured/macos-rows.md MAC-58.8: one line is centred, twelve lines lead, and an accessory field and the suppression box do"
 
 [[entry]]
 row = "macOS E13"
@@ -70227,8 +70227,8 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "dialog.text_align"
-value = "center"
-source = "measured/macos-rows.md MAC-58.8: the message alone and with a short informative text"
+value = { start_with_content = { body_lines = 12 } }
+source = "measured/macos-rows.md MAC-58.8: one line is centred, twelve lines lead, and an accessory field and the suppression box do"
 
 [[not_taken]]
 row = "macOS E13"
@@ -72583,7 +72583,7 @@ scheme = "light"
 at = "list.header(NONE).stroke.bottom.paint"
 context = { contrast = "increased" }
 value = "#595959"
-source = "measured/macos-rows.md MAC-57.31, the first of its two rows: Increase Contrast on"
+source = "measured/macos-rows.md MAC-57.31, both its rows: Increase Contrast on"
 
 [[entry]]
 row = "limits L216"
@@ -72592,8 +72592,8 @@ preset = "macos-golden-gate"
 scheme = "dark"
 at = "list.header(NONE).stroke.bottom.paint"
 context = { contrast = "increased" }
-value = "#868686"
-source = "measured/macos-rows.md MAC-57.31, the first of its two rows: Increase Contrast on"
+value = "#afafaf"
+source = "measured/macos-rows.md MAC-57.31, the lower of its two rows: Increase Contrast on"
 
 [[entry]]
 row = "limits L216"
@@ -92829,3 +92829,2039 @@ scheme = "dark"
 at = "toolbar.image_button_width"
 value = 36.0
 source = "measured/macos-rows.md MAC-57.16, MAC-60.59: with an image alone 36 x 36, a circle, whatever the image"
+
+[[entry]]
+row = "Windows E133"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "button.interaction"
+value = "win_ui_button"
+source = "windows.md E144 (WinUI's ButtonBase, CheckBox, RadioButton, ToggleSwitch and RadioButtons); windows-rows.md W-51: no ring after a press"
+
+[[entry]]
+row = "Windows E133"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "button.interaction"
+value = "win_ui_button"
+source = "windows.md E144 (WinUI's ButtonBase, CheckBox, RadioButton, ToggleSwitch and RadioButtons); windows-rows.md W-51: no ring after a press"
+
+[[entry]]
+row = "Windows E133"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "button.takes_tab"
+value = true
+source = "windows-rows.md W-51, W-92: a check box, a radio button and a slider take the focus by Tab; windows.md E144"
+
+[[entry]]
+row = "Windows E133"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "button.takes_tab"
+value = true
+source = "windows-rows.md W-51, W-92: a check box, a radio button and a slider take the focus by Tab; windows.md E144"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.interaction"
+value = "win_ui_slider"
+source = "windows.md E145 (WinUI's Slider); windows-rows.md W-51, W-92: its ring by the keyboard alone"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.interaction"
+value = "win_ui_slider"
+source = "windows.md E145 (WinUI's Slider); windows-rows.md W-51, W-92: its ring by the keyboard alone"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "button.interaction"
+value = "ns_button"
+source = "macos-rows.md F2F-2.1: a press gives no control the focus; F2F-1.1, F2F-1.2"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "button.interaction"
+value = "ns_button"
+source = "macos-rows.md F2F-2.1: a press gives no control the focus; F2F-1.1, F2F-1.2"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "button.interaction"
+value = "ns_button"
+source = "macos-rows.md F2F-2.1: a press gives no control the focus; F2F-1.1, F2F-1.2"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "button.interaction"
+value = "ns_button"
+source = "macos-rows.md F2F-2.1: a press gives no control the focus; F2F-1.1, F2F-1.2"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "button.interaction"
+value = "ns_button"
+source = "macos-rows.md F2F-2.1: a press gives no control the focus; F2F-1.1, F2F-1.2"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "button.interaction"
+value = "ns_button"
+source = "macos-rows.md F2F-2.1: a press gives no control the focus; F2F-1.1, F2F-1.2"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "button.takes_tab"
+value = false
+source = "macos-rows.md F2F-1.2: without Full Keyboard Access Tab reaches text fields and lists alone; F2F-1.1 with it every control"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "button.takes_tab"
+value = false
+source = "macos-rows.md F2F-1.2: without Full Keyboard Access Tab reaches text fields and lists alone; F2F-1.1 with it every control"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "button.takes_tab"
+value = false
+source = "macos-rows.md F2F-1.2: without Full Keyboard Access Tab reaches text fields and lists alone; F2F-1.1 with it every control"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "button.takes_tab"
+value = false
+source = "macos-rows.md F2F-1.2: without Full Keyboard Access Tab reaches text fields and lists alone; F2F-1.1 with it every control"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "button.takes_tab"
+value = false
+source = "macos-rows.md F2F-1.2: without Full Keyboard Access Tab reaches text fields and lists alone; F2F-1.1 with it every control"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "button.takes_tab"
+value = false
+source = "macos-rows.md F2F-1.2: without Full Keyboard Access Tab reaches text fields and lists alone; F2F-1.1 with it every control"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "slider.interaction"
+value = "ns_slider"
+source = "macos-rows.md F2I-9.1, MAC-48.2 (the keys), F2F-2.1 (a press gives no focus)"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "slider.interaction"
+value = "ns_slider"
+source = "macos-rows.md F2I-9.1, MAC-48.2 (the keys), F2F-2.1 (a press gives no focus)"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "slider.interaction"
+value = "ns_slider"
+source = "macos-rows.md F2I-9.1, MAC-48.2 (the keys), F2F-2.1 (a press gives no focus)"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "slider.interaction"
+value = "ns_slider"
+source = "macos-rows.md F2I-9.1, MAC-48.2 (the keys), F2F-2.1 (a press gives no focus)"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "slider.interaction"
+value = "ns_slider"
+source = "macos-rows.md F2I-9.1, MAC-48.2 (the keys), F2F-2.1 (a press gives no focus)"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "slider.interaction"
+value = "ns_slider"
+source = "macos-rows.md F2I-9.1, MAC-48.2 (the keys), F2F-2.1 (a press gives no focus)"
+
+[[entry]]
+row = "GNOME E129"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.takes_tab"
+value = true
+source = "gnome-rows.md GN-84.13: a button takes the focus by Tab"
+
+[[entry]]
+row = "GNOME E129"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.takes_tab"
+value = true
+source = "gnome-rows.md GN-84.13: a button takes the focus by Tab"
+
+[[entry]]
+row = "GNOME E128"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.interaction"
+value = "gtk_scale"
+source = "gnome-rows.md GN-92.6, GN-93.1 to GN-93.3: a GtkScale's focus, keys, wheel and presses"
+
+[[entry]]
+row = "GNOME E128"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.interaction"
+value = "gtk_scale"
+source = "gnome-rows.md GN-92.6, GN-93.1 to GN-93.3: a GtkScale's focus, keys, wheel and presses"
+
+[[entry]]
+row = "KDE K205"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "button.takes_tab"
+value = true
+source = "kde-more.md K205 (check box and radio button), K918 (the slider): Tab gives the focus"
+
+[[entry]]
+row = "KDE K205"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "button.takes_tab"
+value = true
+source = "kde-more.md K205 (check box and radio button), K918 (the slider): Tab gives the focus"
+
+[[entry]]
+row = "GNOME E28"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "focus_ring.travel"
+value = { outer = 4.0, inner = 6.0 }
+source = "gnome-rows.md GN-84.13, worked out: at the share 0.156 the outer edge 3.376 out = 4 x (1 - 0.156), the line 0.31 wide = 2 x 0.156"
+
+[[entry]]
+row = "GNOME E28"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "focus_ring.travel"
+value = { outer = 4.0, inner = 6.0 }
+source = "gnome-rows.md GN-84.13, worked out: at the share 0.156 the outer edge 3.376 out = 4 x (1 - 0.156), the line 0.31 wide = 2 x 0.156"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "focus_ring.travel"
+value = { outer = 10.7, inner = 0.0 }
+source = "macos-rows.md MAC-60.41, worked out: 15.2 (1 - alpha)^2.69 at the states alpha 0.11 and 0.55, the nearest 10.74 (1 - alpha); MAC-16.2: the inner edge at the bezel"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "focus_ring.travel"
+value = { outer = 10.7, inner = 0.0 }
+source = "macos-rows.md MAC-60.41, worked out: 15.2 (1 - alpha)^2.69 at the states alpha 0.11 and 0.55, the nearest 10.74 (1 - alpha); MAC-16.2: the inner edge at the bezel"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "focus_ring.travel"
+value = { outer = 10.7, inner = 0.0 }
+source = "macos-rows.md MAC-60.41, worked out: 15.2 (1 - alpha)^2.69 at the states alpha 0.11 and 0.55, the nearest 10.74 (1 - alpha); MAC-16.2: the inner edge at the bezel"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "focus_ring.travel"
+value = { outer = 10.7, inner = 0.0 }
+source = "macos-rows.md MAC-60.41, worked out: 15.2 (1 - alpha)^2.69 at the states alpha 0.11 and 0.55, the nearest 10.74 (1 - alpha); MAC-16.2: the inner edge at the bezel"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "focus_ring.travel"
+value = { outer = 10.7, inner = 0.0 }
+source = "macos-rows.md MAC-60.41, worked out: 15.2 (1 - alpha)^2.69 at the states alpha 0.11 and 0.55, the nearest 10.74 (1 - alpha); MAC-16.2: the inner edge at the bezel"
+
+[[entry]]
+row = "macOS E1"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "focus_ring.travel"
+value = { outer = 10.7, inner = 0.0 }
+source = "macos-rows.md MAC-60.41, worked out: 15.2 (1 - alpha)^2.69 at the states alpha 0.11 and 0.55, the nearest 10.74 (1 - alpha); MAC-16.2: the inner edge at the bezel"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.on_mark(NONE).min_size[0]"
+value = 2.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.on_mark(NONE).min_size[0]"
+value = 2.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.on_mark(NONE).min_size[1]"
+value = 12.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.on_mark(NONE).min_size[1]"
+value = 12.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.on_mark(NONE).corners"
+value = 1.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.on_mark(NONE).corners"
+value = 1.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.on_mark(NONE).margin.left"
+value = 12.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.on_mark(NONE).margin.left"
+value = 12.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.on_mark(NONE).fill"
+value = "#000006cc"
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.on_mark(NONE).fill"
+value = "#ffffff"
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.off_mark(NONE).min_size[0]"
+value = 10.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.off_mark(NONE).min_size[0]"
+value = 10.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.off_mark(NONE).min_size[1]"
+value = 10.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.off_mark(NONE).min_size[1]"
+value = 10.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.off_mark(NONE).corners"
+value = 5.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.off_mark(NONE).corners"
+value = 5.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.off_mark(NONE).margin.right"
+value = 8.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.off_mark(NONE).margin.right"
+value = 8.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.off_mark(NONE).stroke.width"
+value = 2.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.off_mark(NONE).stroke.width"
+value = 2.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.off_mark(NONE).stroke.color"
+value = "#000006cc"
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.off_mark(NONE).stroke.color"
+value = "#ffffff"
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.on_mark(CHECKED).fill"
+value = "#ffffff"
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.on_mark(CHECKED).fill"
+value = "#ffffff"
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.off_mark(CHECKED).stroke.color"
+value = "#ffffff"
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.off_mark(CHECKED).stroke.color"
+value = "#ffffff"
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.on_mark(CHECKED).min_size[0]"
+value = 1.0
+source = "macos-rows.md MAC-53.2: on, a bar 1 x 6 at x 12 of the frame of 42, 2 beyond the track at each side; none when disabled"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.on_mark(CHECKED).min_size[0]"
+value = 1.0
+source = "macos-rows.md MAC-53.2: on, a bar 1 x 6 at x 12 of the frame of 42, 2 beyond the track at each side; none when disabled"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.on_mark(CHECKED).min_size[1]"
+value = 6.0
+source = "macos-rows.md MAC-53.2: on, a bar 1 x 6 at x 12 of the frame of 42, 2 beyond the track at each side; none when disabled"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.on_mark(CHECKED).min_size[1]"
+value = 6.0
+source = "macos-rows.md MAC-53.2: on, a bar 1 x 6 at x 12 of the frame of 42, 2 beyond the track at each side; none when disabled"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.on_mark(CHECKED).margin.left"
+value = 10.0
+source = "macos-rows.md MAC-53.2: on, a bar 1 x 6 at x 12 of the frame of 42, 2 beyond the track at each side; none when disabled"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.on_mark(CHECKED).margin.left"
+value = 10.0
+source = "macos-rows.md MAC-53.2: on, a bar 1 x 6 at x 12 of the frame of 42, 2 beyond the track at each side; none when disabled"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.on_mark(CHECKED).fill"
+value = "#ffffff"
+source = "macos-rows.md MAC-53.2: on, a bar 1 x 6 at x 12 of the frame of 42, 2 beyond the track at each side; none when disabled"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.on_mark(CHECKED).fill"
+value = "#ffffff"
+source = "macos-rows.md MAC-53.2: on, a bar 1 x 6 at x 12 of the frame of 42, 2 beyond the track at each side; none when disabled"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.on_mark(NONE).fill"
+value = "unstated"
+source = "macos-rows.md MAC-53.2: on, a bar 1 x 6 at x 12 of the frame of 42, 2 beyond the track at each side; none when disabled"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.on_mark(NONE).fill"
+value = "unstated"
+source = "macos-rows.md MAC-53.2: on, a bar 1 x 6 at x 12 of the frame of 42, 2 beyond the track at each side; none when disabled"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.on_mark(CHECKED|DISABLED).fill"
+value = "unstated"
+source = "macos-rows.md MAC-53.2: on, a bar 1 x 6 at x 12 of the frame of 42, 2 beyond the track at each side; none when disabled"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.on_mark(CHECKED|DISABLED).fill"
+value = "unstated"
+source = "macos-rows.md MAC-53.2: on, a bar 1 x 6 at x 12 of the frame of 42, 2 beyond the track at each side; none when disabled"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.on_mark(CHECKED).min_size[0]"
+value = 2.0
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.on_mark(CHECKED).min_size[0]"
+value = 2.0
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "switch.on_mark(CHECKED).min_size[0]"
+value = 2.0
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.on_mark(CHECKED).min_size[0]"
+value = 2.0
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.on_mark(CHECKED).min_size[1]"
+value = 8.0
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.on_mark(CHECKED).min_size[1]"
+value = 8.0
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "switch.on_mark(CHECKED).min_size[1]"
+value = 8.0
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.on_mark(CHECKED).min_size[1]"
+value = 8.0
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.on_mark(CHECKED).corners"
+value = 1.0
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.on_mark(CHECKED).corners"
+value = 1.0
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "switch.on_mark(CHECKED).corners"
+value = 1.0
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.on_mark(CHECKED).corners"
+value = 1.0
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.on_mark(CHECKED).margin.left"
+value = 11.0
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.on_mark(CHECKED).margin.left"
+value = 11.0
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "switch.on_mark(CHECKED).margin.left"
+value = 11.0
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.on_mark(CHECKED).margin.left"
+value = 11.0
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.on_mark(CHECKED).fill"
+value = "#fcfcfc"
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.on_mark(CHECKED).fill"
+value = "#fcfcfc"
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "switch.on_mark(CHECKED).fill"
+value = "#fcfcfc"
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.on_mark(CHECKED).fill"
+value = "#fcfcfc"
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.on_mark(CHECKED|DISABLED).fill"
+value = "#fcfcfc"
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.on_mark(CHECKED|DISABLED).fill"
+value = "#fcfcfc"
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "switch.on_mark(CHECKED|DISABLED).fill"
+value = "#fcfcfc"
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.on_mark(CHECKED|DISABLED).fill"
+value = "#fcfcfc"
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.on_mark(NONE).fill"
+value = "unstated"
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.on_mark(NONE).fill"
+value = "unstated"
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "switch.on_mark(NONE).fill"
+value = "unstated"
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.on_mark(NONE).fill"
+value = "unstated"
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "KDE K1005"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "menu.scroll_step_ms"
+value = 50
+source = "kde-more.md K1005 (probe Q45): hovering a scroller scrolls one item about every 50 ms"
+
+[[entry]]
+row = "KDE K1005"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "menu.scroll_step_ms"
+value = 50
+source = "kde-more.md K1005 (probe Q45): hovering a scroller scrolls one item about every 50 ms"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.page_scroll"
+value = 0.9
+source = "gnome-rows.md GN-89.15, worked out: Page Down 715 of the view of 794 = 0.9"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.page_scroll"
+value = 0.9
+source = "gnome-rows.md GN-89.15, worked out: Page Down 715 of the view of 794 = 0.9"
+
+[[entry]]
+row = "macOS E16"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "timings.menu_linger_ms"
+value = 118
+source = "macos-rows.md MAC-60.32: after a click on an item the fade begins so long after the button goes up"
+
+[[entry]]
+row = "macOS E16"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "timings.menu_linger_ms"
+value = 118
+source = "macos-rows.md MAC-60.32: after a click on an item the fade begins so long after the button goes up"
+
+[[entry]]
+row = "macOS E16"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "timings.menu_linger_ms"
+value = 116
+source = "macos-rows.md MAC-60.32: after a click on an item the fade begins so long after the button goes up"
+
+[[entry]]
+row = "macOS E16"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "timings.menu_linger_ms"
+value = 116
+source = "macos-rows.md MAC-60.32: after a click on an item the fade begins so long after the button goes up"
+
+[[entry]]
+row = "macOS E16"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "timings.menu_linger_ms"
+value = 125
+source = "macos-rows.md MAC-60.32: after a click on an item the fade begins so long after the button goes up"
+
+[[entry]]
+row = "macOS E16"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "timings.menu_linger_ms"
+value = 125
+source = "macos-rows.md MAC-60.32: after a click on an item the fade begins so long after the button goes up"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.scrim_transition"
+value = { duration_ms = 241, delay_ms = 0, timing = "linear" }
+source = "measured/macos-rows.md MAC-60.37: the parent's dimming begins with the sheet, linear"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.scrim_transition"
+value = { duration_ms = 241, delay_ms = 0, timing = "linear" }
+source = "measured/macos-rows.md MAC-60.37: the parent's dimming begins with the sheet, linear"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.scrim_transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+context = { motion = "reduced" }
+source = "measured/macos-rows.md MAC-28.1: at once"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.scrim_transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+context = { motion = "reduced" }
+source = "measured/macos-rows.md MAC-28.1: at once"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.scrim_transition"
+value = { duration_ms = 271, delay_ms = 0, timing = "linear" }
+source = "measured/macos-rows.md MAC-60.37: the parent's dimming begins with the sheet, linear"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.scrim_transition"
+value = { duration_ms = 271, delay_ms = 0, timing = "linear" }
+source = "measured/macos-rows.md MAC-60.37: the parent's dimming begins with the sheet, linear"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.scrim_transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+context = { motion = "reduced" }
+source = "measured/macos-rows.md MAC-28.1: at once"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.scrim_transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+context = { motion = "reduced" }
+source = "measured/macos-rows.md MAC-28.1: at once"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "dialog.scrim_transition"
+value = { duration_ms = 251, delay_ms = 0, timing = "linear" }
+source = "measured/macos-rows.md MAC-60.37: the parent's dimming begins with the sheet, linear"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "dialog.scrim_transition"
+value = { duration_ms = 251, delay_ms = 0, timing = "linear" }
+source = "measured/macos-rows.md MAC-60.37: the parent's dimming begins with the sheet, linear"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "dialog.scrim_transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+context = { motion = "reduced" }
+source = "measured/macos-rows.md MAC-28.1: at once"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "dialog.scrim_transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+context = { motion = "reduced" }
+source = "measured/macos-rows.md MAC-28.1: at once"
+
+[[entry]]
+row = "Windows E73"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.unroll"
+value = { hidden = 0.5, content_moves = true, transition = { duration_ms = 250, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } } }
+source = "windows.md E73: panel and clip move over 250 ms, starting half the menu's height away"
+
+[[entry]]
+row = "Windows E73"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.unroll"
+value = { hidden = 0.5, content_moves = true, transition = { duration_ms = 250, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } } }
+source = "windows.md E73: panel and clip move over 250 ms, starting half the menu's height away"
+
+[[entry]]
+row = "Windows E73"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.submenu_unroll"
+value = { hidden = 0.67, content_moves = true, transition = { duration_ms = 250, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } } }
+source = "windows.md E73: a submenu 0.67 of it"
+
+[[entry]]
+row = "Windows E73"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.submenu_unroll"
+value = { hidden = 0.67, content_moves = true, transition = { duration_ms = 250, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } } }
+source = "windows.md E73: a submenu 0.67 of it"
+
+[[entry]]
+row = "Windows E75"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.list_unroll"
+value = { hidden = 0.5, content_moves = false, transition = { duration_ms = 250, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } } }
+source = "windows.md E75: its clip growing from half of its height to the whole in 250 ms"
+
+[[entry]]
+row = "Windows E75"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.list_unroll"
+value = { hidden = 0.5, content_moves = false, transition = { duration_ms = 250, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } } }
+source = "windows.md E75: its clip growing from half of its height to the whole in 250 ms"
+
+[[entry]]
+row = "Windows E75"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.list_exit_unroll"
+value = { hidden = 0.85, content_moves = false, transition = { duration_ms = 167, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } } }
+source = "windows.md E75: closes in 167 ms, the clip shrinks to 0.15 of the height"
+
+[[entry]]
+row = "Windows E75"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.list_exit_unroll"
+value = { hidden = 0.85, content_moves = false, transition = { duration_ms = 167, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } } }
+source = "windows.md E75: closes in 167 ms, the clip shrinks to 0.15 of the height"
+
+[[entry]]
+row = "Windows E134"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "checkbox.check_reveal"
+value = "drawn_along"
+source = "windows.md E146: TrimEnd 0 to 1, the line drawn from its start to its end"
+
+[[entry]]
+row = "Windows E134"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.check_reveal"
+value = "drawn_along"
+source = "windows.md E146: TrimEnd 0 to 1, the line drawn from its start to its end"
+
+[[entry]]
+row = "Windows E134"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "checkbox.check_reveal_transition"
+value = { duration_ms = 317, delay_ms = 0, timing = { cubic_bezier = [0.55, 0.0, 0.0, 1.0] } }
+source = "windows.md E146: from pressed to hovered, 317 ms, 19 frames of 60 a second"
+
+[[entry]]
+row = "Windows E134"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.check_reveal_transition"
+value = { duration_ms = 317, delay_ms = 0, timing = { cubic_bezier = [0.55, 0.0, 0.0, 1.0] } }
+source = "windows.md E146: from pressed to hovered, 317 ms, 19 frames of 60 a second"
+
+[[entry]]
+row = "Windows E141"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.content(NONE).fill"
+value = "#f6f6f680"
+source = "windows.md E141: ExpanderContentBackground = CardBackgroundFillColorSecondary, #80F6F6F6 light, #08FFFFFF dark (ARGB)"
+
+[[entry]]
+row = "Windows E141"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.content(NONE).fill"
+value = "#ffffff08"
+source = "windows.md E141: ExpanderContentBackground = CardBackgroundFillColorSecondary, #80F6F6F6 light, #08FFFFFF dark (ARGB)"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.content(NONE).padding"
+value = 16.0
+source = "windows.md E26: content fill Secondary, padding 16"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.content(NONE).padding"
+value = 16.0
+source = "windows.md E26: content fill Secondary, padding 16"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "message.symbol(NONE; kind=Information).color"
+value = "#ffffff"
+source = "windows.md E140: in front, InfoBar...SeverityIconForeground = TextFillColorInverse"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "message.symbol(NONE; kind=Information).color"
+value = "#000000e4"
+source = "windows.md E140: in front, InfoBar...SeverityIconForeground = TextFillColorInverse"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "message.symbol(NONE; kind=Error).color"
+value = "#ffffff"
+source = "windows.md E140: in front, InfoBar...SeverityIconForeground = TextFillColorInverse"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "message.symbol(NONE; kind=Error).color"
+value = "#000000e4"
+source = "windows.md E140: in front, InfoBar...SeverityIconForeground = TextFillColorInverse"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "message.symbol(NONE; kind=Warning).color"
+value = "#ffffff"
+source = "windows.md E140: in front, InfoBar...SeverityIconForeground = TextFillColorInverse"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "message.symbol(NONE; kind=Warning).color"
+value = "#000000e4"
+source = "windows.md E140: in front, InfoBar...SeverityIconForeground = TextFillColorInverse"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "message.symbol(NONE; kind=Success).color"
+value = "#ffffff"
+source = "windows.md E140: in front, InfoBar...SeverityIconForeground = TextFillColorInverse"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "message.symbol(NONE; kind=Success).color"
+value = "#000000e4"
+source = "windows.md E140: in front, InfoBar...SeverityIconForeground = TextFillColorInverse"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "message.symbol(NONE; kind=Information).size"
+value = 16.0
+source = "windows.md E140: two glyphs of 16 px"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "message.symbol(NONE; kind=Information).size"
+value = 16.0
+source = "windows.md E140: two glyphs of 16 px"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "message.symbol(NONE; kind=Information).rendering_mode"
+value = "monochrome"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "message.symbol(NONE; kind=Information).rendering_mode"
+value = "monochrome"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.weekday_label.weight"
+value = 600
+source = "windows-rows.md W-27: SemiBold"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.weekday_label.weight"
+value = 600
+source = "windows-rows.md W-27: SemiBold"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.weekday_label.color"
+value = "#000000e4"
+source = "windows-rows.md W-27: TextFillColorPrimary"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.weekday_label.color"
+value = "#ffffff"
+source = "windows-rows.md W-27: TextFillColorPrimary"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.refused_day_strike.color"
+value = "#00000072"
+source = "windows.md E147; windows-rows.md W-27: ControlStrongStrokeColorDefault"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.refused_day_strike.color"
+value = "#ffffff8b"
+source = "windows.md E147; windows-rows.md W-27: ControlStrongStrokeColorDefault"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.refused_day_strike.width"
+value = 1.0
+source = "windows.md E147; windows-rows.md W-27"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.refused_day_strike.width"
+value = 1.0
+source = "windows.md E147; windows-rows.md W-27"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.refused_day_strike.side_em"
+value = 1.25
+source = "windows.md E147; windows-rows.md W-27"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.refused_day_strike.side_em"
+value = 1.25
+source = "windows.md E147; windows-rows.md W-27"
+
+[[entry]]
+row = "macOS E50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "progress_bar.indeterminate_rest_ms"
+value = 175
+source = "measured/macos-rows.md MAC-49.1: about 150 to 200, the middle"
+
+[[entry]]
+row = "macOS E50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "progress_bar.indeterminate_rest_ms"
+value = 175
+source = "measured/macos-rows.md MAC-49.1: about 150 to 200, the middle"
+
+[[entry]]
+row = "macOS E50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "progress_bar.indeterminate_rest_ms"
+value = 122
+source = "measured/macos-rows.md MAC-49.1: about 95 to 150, the middle"
+
+[[entry]]
+row = "macOS E50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "progress_bar.indeterminate_rest_ms"
+value = 122
+source = "measured/macos-rows.md MAC-49.1: about 95 to 150, the middle"
+
+[[entry]]
+row = "macOS E50"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "progress_bar.indeterminate_rest_ms"
+value = 122
+source = "measured/macos-rows.md MAC-49.1: about 95 to 150, the middle"
+
+[[entry]]
+row = "macOS E50"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "progress_bar.indeterminate_rest_ms"
+value = 122
+source = "measured/macos-rows.md MAC-49.1: about 95 to 150, the middle"
+
+[[entry]]
+row = "macOS E13"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.button_stack_cancel_gap"
+value = 16.0
+source = "measured/macos-rows.md F2D-2.4: 16 before 15's Cancel"
+
+[[entry]]
+row = "macOS E13"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.button_stack_cancel_gap"
+value = 16.0
+source = "measured/macos-rows.md F2D-2.4: 16 before 15's Cancel"
+
+[[entry]]
+row = "GNOME E137"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.area_line_shade"
+value = 4.0
+source = "gnome-rows.md GN-92.11: a shade of the same colour that runs out in 4 px"
+
+[[entry]]
+row = "GNOME E137"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.area_line_shade"
+value = 4.0
+source = "gnome-rows.md GN-92.11: a shade of the same colour that runs out in 4 px"
+
+[[entry]]
+row = "GNOME E24"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.reveal_transition"
+value = { duration_ms = 1000, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 1.0, 0.6666666666666666, 1.0] } }
+source = "measured/gnome-rows.md GN-84.19: fitted to its kept frames, runs 51931111166 and 51932562319, within 0.0038"
+
+[[entry]]
+row = "GNOME E24"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.reveal_transition"
+value = { duration_ms = 1000, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 1.0, 0.6666666666666666, 1.0] } }
+source = "measured/gnome-rows.md GN-84.19: fitted to its kept frames, runs 51931111166 and 51932562319, within 0.0038"
+
+[[entry]]
+row = "GNOME E24"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.hide_transition"
+value = { duration_ms = 1000, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 1.0, 0.6666666666666666, 1.0] } }
+source = "measured/gnome-rows.md GN-84.19: fitted to its kept frames, runs 51931111166 and 51932562319, within 0.0038"
+
+[[entry]]
+row = "GNOME E24"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.hide_transition"
+value = { duration_ms = 1000, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 1.0, 0.6666666666666666, 1.0] } }
+source = "measured/gnome-rows.md GN-84.19: fitted to its kept frames, runs 51931111166 and 51932562319, within 0.0038"
+
+[[entry]]
+row = "Windows E20"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.hide_transition"
+value = { duration_ms = 123, delay_ms = 0, timing = "linear" }
+source = "windows-rows.md W-99: 110 to 136 ms, the middle; with animations off too"
+
+[[entry]]
+row = "Windows E20"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.hide_transition"
+value = { duration_ms = 123, delay_ms = 0, timing = "linear" }
+source = "windows-rows.md W-99: 110 to 136 ms, the middle; with animations off too"
+
+[[entry]]
+row = "macOS 109"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "group_box.title_align"
+value = "start"
+source = "measured/macos-rows.md MAC-CTL-13.1"
+
+[[entry]]
+row = "macOS 109"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "group_box.title_align"
+value = "start"
+source = "measured/macos-rows.md MAC-CTL-13.1"
+
+[[entry]]
+row = "macOS 109"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "group_box.title_placement"
+value = "above"
+source = "measured/macos-rows.md MAC-CTL-13.1: the body begins under the title's ink"
+
+[[entry]]
+row = "macOS 109"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "group_box.title_placement"
+value = "above"
+source = "measured/macos-rows.md MAC-CTL-13.1: the body begins under the title's ink"
+
+[[entry]]
+row = "macOS 109"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "group_box.title_padding"
+value = { top = 0.0, right = 13.0, bottom = 0.0, left = 13.0 }
+source = "measured/macos-rows.md MAC-CTL-13.1: derived from the ink's place"
+
+[[entry]]
+row = "macOS 109"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "group_box.title_padding"
+value = { top = 0.0, right = 13.0, bottom = 0.0, left = 13.0 }
+source = "measured/macos-rows.md MAC-CTL-13.1: derived from the ink's place"
+
+[[entry]]
+row = "macOS 109"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "group_box.title(NONE).size_px"
+value = 11.0
+source = "measured/macos-rows.md MAC-60.6, MAC-CTL-13.1: derived: 11 pt has the line of 14 between the top of the box and its body"
+
+[[entry]]
+row = "macOS 109"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "group_box.title(NONE).size_px"
+value = 11.0
+source = "measured/macos-rows.md MAC-60.6, MAC-CTL-13.1: derived: 11 pt has the line of 14 between the top of the box and its body"
+
+[[entry]]
+row = "macOS 109"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "group_box.title_align"
+value = "start"
+source = "measured/macos-rows.md MAC-CTL-13.2"
+
+[[entry]]
+row = "macOS 109"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "group_box.title_align"
+value = "start"
+source = "measured/macos-rows.md MAC-CTL-13.2"
+
+[[entry]]
+row = "macOS 109"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "group_box.title_placement"
+value = "above"
+source = "measured/macos-rows.md MAC-CTL-13.2: the body begins under the title's ink"
+
+[[entry]]
+row = "macOS 109"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "group_box.title_placement"
+value = "above"
+source = "measured/macos-rows.md MAC-CTL-13.2: the body begins under the title's ink"
+
+[[entry]]
+row = "macOS 109"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "group_box.title_padding"
+value = { top = 0.0, right = 11.0, bottom = -2.0, left = 11.0 }
+source = "measured/macos-rows.md MAC-CTL-13.2: derived from the ink's place"
+
+[[entry]]
+row = "macOS 109"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "group_box.title_padding"
+value = { top = 0.0, right = 11.0, bottom = -2.0, left = 11.0 }
+source = "measured/macos-rows.md MAC-CTL-13.2: derived from the ink's place"
+
+[[entry]]
+row = "macOS 109"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "group_box.title(NONE).size_px"
+value = 11.0
+source = "measured/macos-rows.md MAC-60.6, MAC-CTL-13.1: derived: 11 pt has the line of 14 between the top of the box and its body"
+
+[[entry]]
+row = "macOS 109"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "group_box.title(NONE).size_px"
+value = 11.0
+source = "measured/macos-rows.md MAC-60.6, MAC-CTL-13.1: derived: 11 pt has the line of 14 between the top of the box and its body"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "list.striped_highlight_fills_row"
+value = true
+source = "measured/macos-rows.md MAC-60.58: with both stripes and grid lines"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "list.striped_highlight_fills_row"
+value = true
+source = "measured/macos-rows.md MAC-60.58: with both stripes and grid lines"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "list.striped_highlight_fills_row"
+value = true
+source = "measured/macos-rows.md MAC-60.58: with both stripes and grid lines"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "list.striped_highlight_fills_row"
+value = true
+source = "measured/macos-rows.md MAC-60.58: with both stripes and grid lines"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "list.striped_highlight_fills_row"
+value = true
+source = "measured/macos-rows.md MAC-60.58: with both stripes and grid lines"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.striped_highlight_fills_row"
+value = true
+source = "measured/macos-rows.md MAC-60.58: with both stripes and grid lines"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "toolbar.text_button_stroke.width"
+value = 1.0
+source = "measured/macos-rows.md MAC-17.2, MAC-54.2: 1 px"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "toolbar.text_button_stroke.width"
+value = 1.0
+source = "measured/macos-rows.md MAC-17.2, MAC-54.2: 1 px"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "toolbar.text_button_stroke.color"
+value = "#dfdfdf"
+source = "measured/macos-rows.md MAC-54.2: the outline a titled button has at rest"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "toolbar.text_button_stroke.color"
+value = "#414141"
+source = "measured/macos-rows.md MAC-54.2: the outline a titled button has at rest"
+
+[[entry]]
+row = "KDE K188"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "text_area.placeholder(NONE).centre_baseline"
+value = 5.046875
+source = "kde-more.md K1302 (measured): the placeholder stands where the text stands, half of the ascent less the descent under its line's middle"
+
+[[entry]]
+row = "KDE K188"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "text_area.placeholder(NONE).centre_baseline"
+value = 5.046875
+source = "kde-more.md K1302 (measured): the placeholder stands where the text stands, half of the ascent less the descent under its line's middle"
+
+[[entry]]
+row = "KDE K175"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "text_area.placeholder(NONE).line_gap"
+value = 0.0
+source = "kde-more.md K1302 (measured): lines 18 apart, the text's own line, nothing between"
+
+[[entry]]
+row = "KDE K175"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "text_area.placeholder(NONE).line_gap"
+value = 0.0
+source = "kde-more.md K1302 (measured): lines 18 apart, the text's own line, nothing between"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.edit_arrow_button(NONE).stroke.left.width"
+value = 1.0
+source = "measured/gnome-rows.md GN-94.1: the one column the entry and the arrow share, at the arrow's side toward the entry"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.edit_arrow_button(NONE).stroke.left.width"
+value = 1.0
+source = "measured/gnome-rows.md GN-94.1: the one column the entry and the arrow share, at the arrow's side toward the entry"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.edit_arrow_button(NONE).stroke.left.paint"
+value = "#00000614"
+source = "measured/gnome-rows.md GN-94.1: the field's own fill once more: #d4d4d5 between #e6e6e7, #4c4c4e between #38383b"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.edit_arrow_button(NONE).stroke.left.paint"
+value = "#ffffff1a"
+source = "measured/gnome-rows.md GN-94.1: the field's own fill once more: #d4d4d5 between #e6e6e7, #4c4c4e between #38383b"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.edit_arrow_button(NONE).stroke.left.paint"
+value = "#000006ab"
+context = { contrast = "high" }
+source = "measured/gnome-rows.md GN-93.6: both parts' lines over both fills, #4c4c50 and #d3d3d3: over the field's fill #000006 at 0.67 and white at 0.775"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.edit_arrow_button(NONE).stroke.left.paint"
+value = "#ffffffc6"
+context = { contrast = "high" }
+source = "measured/gnome-rows.md GN-93.6: both parts' lines over both fills, #4c4c50 and #d3d3d3: over the field's fill #000006 at 0.67 and white at 0.775"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "list.header(NONE).stroke.bottom.width"
+value = 2.0
+context = { contrast = "increased" }
+source = "measured/macos-rows.md MAC-57.31: one row becomes two"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.header(NONE).stroke.bottom.width"
+value = 1.0
+context = { contrast = "increased" }
+source = "measured/macos-rows.md MAC-57.31: the lower of its two rows"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.header(NONE).shadows[0]"
+value = { offset_x = 0.0, offset_y = -1.0, blur = 0.0, spread = 0.0, color = "#868686", inset = true }
+context = { contrast = "increased" }
+source = "measured/macos-rows.md MAC-57.31: the upper of its two rows, #868686"
+
+[[entry]]
+row = "macOS 86"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "toolbar.bar(NONE).padding.right"
+value = 12.0
+source = "measured/macos-rows.md MAC-60.60: the last button's body ends at 888 of 900"
+
+[[entry]]
+row = "macOS 86"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "toolbar.bar(NONE).padding.right"
+value = 12.0
+source = "measured/macos-rows.md MAC-60.60: the last button's body ends at 888 of 900"
+
+[[entry]]
+row = "macOS 86"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "toolbar.bar(NONE).padding.right"
+value = 8.0
+source = "measured/macos-rows.md MAC-60.60: the last button ends at 892 of 900"
+
+[[entry]]
+row = "macOS 86"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "toolbar.bar(NONE).padding.right"
+value = 8.0
+source = "measured/macos-rows.md MAC-60.60: the last button ends at 892 of 900"
+
+[[entry]]
+row = "macOS 86"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "toolbar.bar(NONE).padding.right"
+value = 8.0
+source = "measured/macos-rows.md MAC-60.60: the last button ends at 892 of 900"
+
+[[entry]]
+row = "macOS 86"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "toolbar.bar(NONE).padding.right"
+value = 8.0
+source = "measured/macos-rows.md MAC-60.60: the last button ends at 892 of 900"
