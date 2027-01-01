@@ -233,11 +233,13 @@ use crate::geometry::{
 };
 use crate::icons::{IconSizes, IconThemeSpec};
 use crate::layout::{
-    ArrowSide, DialogButtonOrder, DialogButtonShares, DialogPlacement, DialogTextAlign, LabelSide,
-    LayoutMetrics, MenuCheckStyle, TitleAlign,
+    ArrowSide, DialogAreaLinePlacement, DialogButtonOrder, DialogButtonShares, DialogPlacement,
+    DialogTextAlign, LabelSide, LayoutMetrics, MenuCheckStyle, TitleAlign,
 };
 use crate::marks::{MarkShape, Marks};
-use crate::motion::{CaretShape, CaretSpec, DragRule, MotionTokens, Timing, Transition, UiTimings};
+use crate::motion::{
+    CaretShape, CaretSpec, DragRule, MotionTokens, Timing, TooltipReshowFrom, Transition, UiTimings,
+};
 use crate::paint::Paint;
 use crate::palette::Palette;
 use crate::platform::winui_text_scale::winui_font_px;
@@ -2304,6 +2306,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             tooltip_hide_ms: None,
             tooltip_hide_per_char: None,
             tooltip_reshow_ms: Some(TOOLTIP_RESHOW_MS),
+            // `s_lastToolTipOpenedTime`, set as a tooltip closes (windows.md W-17)
+            tooltip_reshow_from: Some(TooltipReshowFrom::Closed),
             tooltip_reshow_delay_ms: system
                 .and_then(|s| s.tooltip_reshow_delay_ms)
                 .or(Some(TOOLTIP_RESHOW_DELAY_MS)),
@@ -6641,6 +6645,10 @@ fn dialog(
         DIALOG_AREA_LINE_WIDTH,
         hc.window_text.unwrap_or(c.window_border),
     ));
+    // `dialog.area_line_placement`: windows-rows.md W-16, W-39 (measured in a dialog that does not
+    // scroll): the line is the bottom edge of the content's area (`ContentDialogSeparatorThickness`
+    // 0,0,0,1, ContentDialog_themeresources.xaml at microsoft-ui-xaml 2.7.2), so it stands always
+    dialog.area_line_placement = Some(DialogAreaLinePlacement::FooterAlways);
     // ContentDialog's CommandSpace in ContentDialogBackground, the window's background
     // (ContentDialog_themeresources.xaml at microsoft-ui-xaml 2.7.2; windows.md X2).
     dialog.button_row.apply(&fill(

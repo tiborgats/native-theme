@@ -1831,6 +1831,23 @@ fn a_dialog_s_buttons_share_the_row() {
     }
 }
 
+/// The line over the command area stands always, in a dialog that does not scroll too, and none is
+/// under the title (windows-rows.md W-16, W-39): unstated, a connector draws both, and while the
+/// content scrolls alone.
+#[test]
+fn a_dialog_s_line_stands_over_the_command_area_always() {
+    for (theme, line) in both_schemes().into_iter().zip([0x0000_000f, 0x0000_0019]) {
+        assert_eq!(
+            theme.dialog.area_line,
+            Some(Stroke::uniform(1.0, srgb8(line)))
+        );
+        assert_eq!(
+            theme.dialog.area_line_placement,
+            Some(DialogAreaLinePlacement::FooterAlways)
+        );
+    }
+}
+
 /// The selected tab reaches 1 over its neighbours at both sides
 /// (windows-rows.md W-89), and the pointer's fill of a segment ends 4 from
 /// its item above and below, 4 at the group's ends and 2 between two items

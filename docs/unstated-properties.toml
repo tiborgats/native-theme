@@ -552,7 +552,7 @@ properties = [
   "calendar.{cell_extra_width,refused_day_fill,refused_day_hover_fill}",
   "caret.direction_mark",
   "combo_box.{arrow_inset,edit_arrow_inset,edit_focus,edit_height,edit_list_as_plain,first_row_padding}",
-  "combo_box.{item_icon_room,list_enter_reaches_parent,placeholder,text_end_room}",
+  "combo_box.{item_icon_room,list_enter_reaches_parent,text_end_room}",
   "dialog.{button_align,button_roles,button_row_stacks,header_footer_from_outer_edge,width_from_content}",
   "input.{password_mask,password_reveal_ms,text_box_height}",
   "list.{drop_indicator,icon_room,item_check}",
@@ -567,6 +567,12 @@ properties = [
   "tooltip.dismissal",
   "window.{frame_borders,tools_area,tools_area_placement,window_icon_rule}",
 ]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "read for KDE alone: no row of this platform names it"
+
+[[reason]]
+presets = ["windows-11", "macos-*"]
+properties = ["combo_box.placeholder"]
 row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
 reason = "read for KDE alone: no row of this platform names it"
 
@@ -614,7 +620,7 @@ presets = ["adwaita"]
 properties = [
   "calendar.cell_min_height",
   "{list,sidebar}.item_focus",
-  "timings.{tooltip_linger_ms,double_click_distance_px}",
+  "timings.double_click_distance_px",
 ]
 row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
 reason = "no row of this platform names it"
@@ -865,6 +871,12 @@ presets = ["adwaita"]
 properties = ["dialog.close_button"]
 row = "measured/gnome-rows.md GN-56; gnome.md E133"
 reason = "the preset's dialog is an alert, whose only buttons are its answers; the close button is an AdwDialog's"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["{checkbox.check_reveal,radio.dot_reveal}"]
+row = "measured/gnome-rows.md GN-92.8; measured/gnome-rows.md GN-92.9; gnome.md E141"
+reason = "the mark and the dot are there at once and gone at once: nothing is revealed"
 
 [[reason]]
 presets = ["adwaita"]
@@ -1184,24 +1196,6 @@ reason = "the user's own setting in the fonts page, which fontconfig carries"
 # ---------------------------------------------------------------------------
 
 [[open]]
-presets = ["adwaita"]
-properties = [
-  "{menu.item,menu_bar.item,tab.tab,list.header}.transition",
-  "{slider.thumb,progress_bar.fill,radio.dot}.transition",
-  "{checkbox.check_reveal,radio.dot_reveal}",
-  "tab.tab.focus",
-  "dialog.area_line",
-  "timings.tooltip_reshow_ms",
-  "group_box.container.padding.top",
-]
-question = "not read by any run of the probe: each is a line of the table \"To measure\" in reports/A4-gnome.md, with the control to show and what to read. How long a hovered item, title, tab and column title takes to change, and the slider's knob, a progress bar whose value changes and a radio button's dot; how a check mark and a dot come and go; the ring on a tab; a line between an alert's text and its buttons while the text scrolls; until when the next tooltip comes sooner; the room above a frame's content with no title over it"
-
-[[open]]
-presets = ["adwaita"]
-properties = ["tab.close_button.{stroke,shadows,focus}"]
-question = "GN-83.14 and GN-91.9 give the button's fills, its picture and its place and say no word of a line, a shadow or a ring of its own: are there none? Then \"none\" is to be stated, since a toolkit's own stays where it is unstated"
-
-[[open]]
 presets = ["windows-11"]
 properties = ["window.title_bar_maximized.{min_size,stroke}"]
 question = "a maximized window's title bar was never captured: how high is it, and is there a line under it? To measure: the table of the report A4-windows (winui-host, a maximized window, active and not, light and dark)"
@@ -1314,7 +1308,7 @@ reason = "an alert is a window of its own, which the window behind it does not b
 
 [[reason]]
 presets = ["macos-*"]
-properties = ["dialog.area_line"]
+properties = ["dialog.{area_line,area_line_placement}"]
 row = "measured/macos-rows.md F2D-1.1, F2D-2.1"
 reason = "nothing in an alert scrolls: it grows with its text"
 
@@ -1392,7 +1386,7 @@ reason = "a tab view draws its tabs alone: no close button, and no line that mar
 
 [[reason]]
 presets = ["macos-*"]
-properties = ["timings.{tooltip_reshow_ms,tooltip_reshow_delay_ms}"]
+properties = ["timings.{tooltip_reshow_ms,tooltip_reshow_from,tooltip_reshow_delay_ms}"]
 row = "measured/macos-rows.md EVENTS-1.3, EVENTS-1.4"
 reason = "no second tip is shown: the same panel moves on to the next control, which tooltip.glides states"
 
