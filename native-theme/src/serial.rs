@@ -1443,12 +1443,14 @@ ruled_widget! {
         origin, grid_color, grid_shown, grid_width, alternate_rows, ascending_arrow_up, icon_inset,
         icon_text_gap, icon_size, icon_room, sort_arrow_gap, header_align, grid_color_disabled,
         grid_line_after_last_column, rows_end_at_last_column, selected_edge_fills,
-        header_line_placement, header_min_section_size, interaction, takes_focus_at_press;
+        header_line_placement, header_min_section_size, interaction, takes_focus_at_press,
+        selects_at_press;
         container, row, highlight, item_label, header, header_label, header_separator, sort_arrow,
         item_icon, header_rest, item_focus, item_check, drop_indicator, selection_indicator
     }
     SidebarWidget {
-        origin, item_gap, width, icon_inset, icon_text_gap, icon_room, interaction;
+        origin, item_gap, width, icon_inset, icon_text_gap, icon_room, interaction,
+        selects_at_press;
         container, item, item_label, item_icon, section_header, item_focus, selection_indicator
     }
     ToolbarWidget {
