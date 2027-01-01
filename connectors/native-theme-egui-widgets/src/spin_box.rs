@@ -48,7 +48,8 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<f64> + 'a>;
 /// the one that steps down first in the reading direction: `input.step_column` is then the row's
 /// distance from the field's trailing edge, one button's width and its height. Each is a box of
 /// `input.step_button`'s fill and line of its own state with a minus or a plus in it, in
-/// `input.step_arrow`'s colour and the text's font at its size.
+/// `input.step_arrow`'s colour and the text's font at its size; an opacity or a colour stated for
+/// `DISABLED` is the box's own as the arrow's is.
 ///
 /// An arrow steps the number at the press, and held where the theme states
 /// `timings.spin_repeat_delay_ms` and `spin_repeat_interval_ms`, after the one again and then
@@ -1208,6 +1209,12 @@ fn arrows(
     }
     asked.steps *= rule.one(ctrl);
     asked
+}
+
+/// The colours the theme gives the box of a disabled button of its own, its fill's and its
+/// line's ([`buttons::own_disabled`]).
+pub(crate) fn own_disabled_button(r: &ResolvedTheme) -> [Option<egui::Color32>; 2] {
+    buttons::own_disabled(r)
 }
 
 /// A [`Note::Unmapped`] where `input.step_arrow` states a fade the arrows do not draw, and where
