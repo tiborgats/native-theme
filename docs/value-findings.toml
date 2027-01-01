@@ -48719,7 +48719,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "switch.track(DISABLED|CHECKED).fill"
-value = [{ kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#0078ff80" }, { offset = 0.1, color = "#007aff80" }, { offset = 1.0, color = "#2b93ff80" }] }]
+value = { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#0078ff80" }, { offset = 0.1, color = "#007aff80" }, { offset = 1.0, color = "#2b93ff80" }] }
 source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.2"
 
 [[entry]]
@@ -48728,7 +48728,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "switch.track(DISABLED|CHECKED).fill"
-value = [{ kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#145cca80" }, { offset = 1.0, color = "#176be980" }] }]
+value = { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#145cca80" }, { offset = 1.0, color = "#176be980" }] }
 source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.2"
 
 [[entry]]
@@ -48953,7 +48953,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "checkbox.indicator(NONE).fill"
-value = [{ kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#ffffff21" }, { offset = 1.0, color = "#ffffff49" }] }]
+value = { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#ffffff21" }, { offset = 1.0, color = "#ffffff49" }] }
 source = "fits-accents.md, 4, L191"
 
 [[entry]]
@@ -48962,7 +48962,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "radio.indicator(NONE).fill"
-value = [{ kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#ffffff21" }, { offset = 1.0, color = "#ffffff49" }] }]
+value = { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#ffffff21" }, { offset = 1.0, color = "#ffffff49" }] }
 source = "fits-accents.md, 4, L191"
 
 [[entry]]
@@ -61968,15 +61968,9 @@ value = "#c9c9cd"
 source = "measured/macos-rows.md MAC-58.31: a window that is not key"
 context = { window_active = false }
 
-[[entry]]
+[[not_taken]]
 row = "macOS E15"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "window.caption_button(Close).stroke"
-value = "none"
-source = "measured/macos-rows.md MAC-58.32: a window that is not key; its edge was read at its top and its bottom alone, not the same there"
-context = { window_active = false }
+reason = "the edge of macos-golden-gate's title bar buttons in a dark window that is not key, #979797 in its top row and #8f8f8f in its bottom row (MAC-58.32): its sides were not read, and one colour would state them; the preset states no edge there"
 
 [[entry]]
 row = "macOS E14"
