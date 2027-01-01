@@ -3365,6 +3365,14 @@ docs/todo_v0.8.4_desktops-spec.md §9. "Not run" means that the unit read the co
       WinUI host, its rows, and the values stated from them. Crate: native-theme, tools/os-probe; size M; checked:
       docs/unstated-properties.toml of the core lane, the Windows units' lists; unit: W1, W2; release in the
       sorting: 0.8.4.
+      *2027-01-01:* values of windows-11 that stand in WinUI's xaml alone (read at 2.7.2), light and dark, and that no
+      run has confirmed. The window behind a dialog under high contrast: `ContentDialogSmokeFill`, the window's colour
+      at 0.8. The far edge of a button's outline: `ControlStrokeColorSecondary`, #29000000 and #18FFFFFF. The accent
+      button's outline: `ControlStrokeColorOnAccentDefault`, #14FFFFFF in both, its far edge
+      `ControlStrokeColorOnAccentSecondary`, #66000000 and #23000000. What is held: the text and the check mark on the
+      accent, `TextOnAccentFillColorSecondary`, #B3FFFFFF and #80000000; a tab, `LayerOnMicaBaseAltFillColorDefault`,
+      #B3FFFFFF and #733A3A3A. To confirm in the same run: a dialog open under a contrast theme, and the five colours
+      in its pictures.
 - [ ] [measure 0.8.4] **What GNOME still has to answer.** Left in a submenu of a submenu under GNOME's own window
       manager; an editable drop-down under GNOME's own compositor, its arrow in high contrast and right to left, and
       another button pressed beside its open list; where the groove of an overlay scroll bar ends; whether Space
@@ -3374,6 +3382,11 @@ docs/todo_v0.8.4_desktops-spec.md §9. "Not run" means that the unit read the co
       *Limits* lists. Settled by: one run of the GNOME probe and its rows. Crate: native-theme, the three
       connectors; size S; checked: the GNOME units' lists; no row found; unit: G2, N6; release in the sorting:
       0.8.4.
+      *2027-01-01:* three values of adwaita stand in libadwaita's style sheet alone, and no run has drawn them: how
+      far inside an expander's header the keyboard's ring lies (the preset's offset -1), the fill of a side bar's row
+      that is held and not chosen (16 % of the text), and that of a push button that is on and held (40 %). To confirm
+      in the same run: an `AdwExpanderRow`'s header focused by the keyboard, an unselected side bar row held, a toggle
+      button that is on held.
 - [ ] [measure 0.8.4] **What KDE still has to answer.** Where a text area's placeholder of two lines stands and what
       lies between the lines (`text_area.placeholder.{centre_baseline,line_gap}`, open in
       docs/unstated-properties.toml); what Shift with a press on a header's section selects where a cell is current
