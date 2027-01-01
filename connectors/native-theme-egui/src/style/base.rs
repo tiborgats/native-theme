@@ -967,13 +967,24 @@ mod tests {
                     own.visuals.window_fill
                 )
             );
+            // adwaita's overlay bar has no groove, so the slot is the field's; kde-breeze's is solid
+            let track = fill_of(
+                &r.scrollbar.track(WidgetState::NONE),
+                "scrollbar.track(NONE).fill",
+            )?;
+            let no_groove = preset == Preset::Adwaita;
+            assert_eq!(
+                r.scrollbar.overlay_mode && track.is_some_and(|c| c.a() == 0),
+                no_groove
+            );
+            let slot = if no_groove {
+                fill_of(&r.input.field(WidgetState::NONE), "input.field(NONE).fill")?
+            } else {
+                track
+            };
             assert_eq!(
                 v.extreme_bg_color,
-                fill_or(
-                    &r.scrollbar.track(WidgetState::NONE),
-                    "scrollbar.track(NONE).fill",
-                    own.visuals.extreme_bg_color
-                )
+                slot.unwrap_or(own.visuals.extreme_bg_color)
             );
             assert_eq!(
                 v.faint_bg_color,
@@ -1284,10 +1295,24 @@ mod tests {
                 "{preset:?} {scheme:?}: egui's own"
             );
         }
+        // windows-11's bars are overlay ones (windows.md D16), its clear track no groove either
         let r = resolved(Preset::Windows11, egui::Theme::Light);
         assert!(
+            r.scrollbar.overlay_mode && track(&r)?.is_some_and(|c| c.a() == 0),
+            "windows-11 states a clear track in overlay mode"
+        );
+        let (s, _) = build(egui::Theme::Light, &r, None);
+        assert_eq!(
+            Some(s.visuals.extreme_bg_color),
+            fill_of(&r.input.field(WidgetState::NONE), "input.field(NONE).fill")?,
+            "windows-11"
+        );
+        assert_eq!(opacities(&s), [0.0; 3], "windows-11");
+        // a clear track in solid mode keeps the slot: kde-breeze, witnessed above
+        let r = resolved(Preset::KdeBreeze, egui::Theme::Light);
+        assert!(
             !r.scrollbar.overlay_mode && track(&r)?.is_some_and(|c| c.a() == 0),
-            "windows-11 states its transparent track in solid mode"
+            "kde-breeze states its transparent track in solid mode"
         );
         Ok(())
     }
