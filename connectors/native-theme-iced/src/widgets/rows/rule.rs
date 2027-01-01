@@ -246,12 +246,23 @@ impl Led {
         (!same).then_some(now.0)
     }
 
-    /// Takes in `event`: whether it is a Shift+Tab.
+    /// Takes in `event`, whoever used it up: whether it is a Shift+Tab, and
+    /// whether it ends the word typed, as every key but a letter does, a
+    /// shortcut too; Shift and Caps Lock are part of a capital.
     pub(crate) fn see(&mut self, event: &Event) {
         match event {
             Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) => {
                 self.back =
                     *key == keyboard::Key::Named(Named::Tab) && *modifiers == Modifiers::SHIFT;
+                let types = match key {
+                    keyboard::Key::Character(_) => {
+                        modifiers.difference(Modifiers::SHIFT).is_empty()
+                    }
+                    key => matches!(key, keyboard::Key::Named(Named::Shift | Named::CapsLock)),
+                };
+                if !types {
+                    self.typed.clear();
+                }
             }
             Event::Mouse(mouse::Event::ButtonPressed(_))
             | Event::Touch(touch::Event::FingerPressed { .. }) => self.back = false,
@@ -358,11 +369,6 @@ impl Led {
                 })
             };
             return self.typed.push(typed, find).map_or(Act::PassOn, Act::To);
-        }
-        // Every key but a letter ends the word, one the view does not use
-        // too; Shift and Caps Lock are part of a capital.
-        if !matches!(key, keyboard::Key::Named(Named::Shift | Named::CapsLock)) {
-            self.typed.clear();
         }
         let keyboard::Key::Named(named) = *key else {
             return Act::PassOn;

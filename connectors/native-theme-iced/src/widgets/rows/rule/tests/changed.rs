@@ -147,6 +147,33 @@ fn another_press_ends_the_one_before() -> TestResult {
     Ok(())
 }
 
+/// A shortcut that the list uses up itself, Ctrl+A over several rows, ends
+/// the word typed in AppKit's list too: "b", it and "e" find echo, and
+/// without it beta. Were the word ended only where the letters are read,
+/// which a key used up before does not reach, both would find beta.
+#[test]
+fn a_shortcut_used_up_ends_the_word() -> TestResult {
+    let r = NS_LIST.theme();
+    for (shortcut, want) in [(false, 2), (true, 4)] {
+        let names = NAMES.map(|name| ListRow::new(iced_widget::text(name)));
+        let list: El<'static> = List::new(&r, names, None, |_| ())?
+            .height(Length::Fill)
+            .id(widget::Id::new(ID))
+            .selection(Vec::new(), |_| ())
+            .into();
+        let mut window = Window::new(list, SIZE)?;
+        window.focus(ID);
+        let all = keyboard::Key::Character("a".into());
+        let all = held_key(all, Some("a"), false, Modifiers::CTRL);
+        let events = [Some(typed("b")), shortcut.then_some(all), Some(typed("e"))];
+        for event in events.into_iter().flatten() {
+            let _ = send_told(&mut window, event, mouse::Cursor::Unavailable);
+        }
+        assert_eq!(current(&window), Some(want), "Ctrl+A: {shortcut}");
+    }
+    Ok(())
+}
+
 /// The row Ctrl and Down made current without choosing it stays current
 /// where the rows are turned round, found by its key, and where it is gone
 /// with those after it the nearest row left takes its place, nothing chosen

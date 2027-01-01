@@ -2755,6 +2755,7 @@ where
         };
         let before = state.focus;
         state.focus.see(event, &[rings_stay(self.look.ring)], shell);
+        state.led.see(event);
         match event {
             Event::Window(window::Event::Focused) => state.focus.window = true,
             Event::Window(window::Event::Unfocused) => state.focus.window = false,
