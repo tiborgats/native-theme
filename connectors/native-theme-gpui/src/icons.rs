@@ -266,7 +266,7 @@ pub fn icon_name(role: IconRole) -> Option<IconName> {
 /// Returns the kebab-case Lucide name for use with
 /// [`native_theme::icons::LucideLoader::new`].
 ///
-/// Covers all 107 gpui-component 1.0.0 `IconName` variants; a newer variant
+/// Covers all 108 gpui-component 1.2.0 `IconName` variants; a newer variant
 /// returns `None`. Returns `None` where Lucide has no equivalent (today only
 /// `StarFill`, `docs/archive/todo_v0.5.8_gpui-component-0.6-spec.md`
 /// §10.2); every `Some` is Lucide's own file name (`LucideLoader::new(name)`
@@ -356,6 +356,7 @@ pub fn lucide_name_for_gpui_icon(icon: IconName) -> Option<&'static str> {
         IconName::Redo => "redo",
         IconName::Redo2 => "redo-2",
         IconName::RefreshCw => "refresh-cw",
+        IconName::Regex => "regex",
         IconName::Replace => "replace",
         IconName::ResizeCorner => "grip",
         IconName::RotateCw => "rotate-cw",
@@ -400,7 +401,7 @@ pub fn lucide_name_for_gpui_icon(icon: IconName) -> Option<&'static str> {
 /// Returns the snake_case Material Symbols name for use with
 /// [`native_theme::icons::MaterialLoader`].
 ///
-/// Covers all 107 gpui-component 1.0.0 `IconName` variants; a newer variant
+/// Covers all 108 gpui-component 1.2.0 `IconName` variants; a newer variant
 /// returns `None`. Returns `None` where Material Symbols has no equivalent
 /// (today only `StarOff`); every `Some` is a bundled Material Symbols Outlined
 /// 24px file.
@@ -502,6 +503,7 @@ pub fn material_name_for_gpui_icon(icon: IconName) -> Option<&'static str> {
         IconName::Redo => "redo",
         IconName::Redo2 => "redo",
         IconName::RefreshCw => "refresh", // close: one circular arrow, Lucide's has two
+        IconName::Regex => "regular_expression", // exact
         IconName::Replace => "find_replace",
         IconName::ResizeCorner => "drag_indicator",
         IconName::RotateCw => "rotate_right", // exact
@@ -556,8 +558,9 @@ pub fn material_name_for_gpui_icon(icon: IconName) -> Option<&'static str> {
 /// (Adwaita) name, every other desktop the Breeze name; where the two
 /// conventions agree the DE is ignored.
 ///
-/// Returns `None` for an `IconName` newer than gpui-component 1.0.0, as
-/// [`freedesktop_name_candidates`] returns no name for it.
+/// Returns `None` for `Regex` and for an `IconName` newer than
+/// gpui-component 1.2.0, as [`freedesktop_name_candidates`] returns no name
+/// for them.
 #[cfg(target_os = "linux")]
 #[deprecated(
     since = "0.7.0",
@@ -617,10 +620,12 @@ pub fn freedesktop_name_for_gpui_icon(
 /// - `close`: same concept, minor visual difference
 /// - `approximate`: best available match, different metaphor
 ///
-/// Covers all 107 gpui-component 1.0.0 `IconName` variants; a newer variant
-/// returns an empty slice. Every variant has a name today, some only as a
-/// labelled `close` or `approximate` substitute: `StarOff` and `HeartOff`
-/// both take `non-starred`, the "not starred / not favourite" state.
+/// Covers all 108 gpui-component 1.2.0 `IconName` variants; a newer variant
+/// returns an empty slice. `Regex` returns one too: no freedesktop name for
+/// a regular expression is known. Every other variant has a name, some only
+/// as a labelled `close` or `approximate` substitute: `StarOff` and
+/// `HeartOff` both take `non-starred`, the "not starred / not favourite"
+/// state.
 #[cfg(target_os = "linux")]
 #[must_use]
 pub fn freedesktop_name_candidates(icon: IconName) -> &'static [&'static str] {
@@ -739,6 +744,11 @@ pub fn freedesktop_name_candidates(icon: IconName) -> &'static [&'static str] {
         IconName::PanelBottomOpen => &["view-split-top-bottom", "view-dual"], // close
         IconName::ThumbsDown => &["rating-unrated", "process-stop"],    // approximate
         IconName::ThumbsUp => &["approved", "checkbox-checked"],        // approximate
+
+        // --- Icons with no freedesktop name ---
+        // The Icon Naming Specification has no regular expression icon, and
+        // none is known of Breeze or Adwaita.
+        IconName::Regex => &[],
         // An `IconName` newer than this table (upstream adds icons in patch
         // releases) draws nothing from this set rather than another set's
         // glyph. The dependency canary, the test module's
@@ -2082,6 +2092,7 @@ mod tests {
         Redo,
         Redo2,
         RefreshCw,
+        Regex,
         Replace,
         ResizeCorner,
         RotateCw,
@@ -2123,6 +2134,37 @@ mod tests {
     )];
     const MATERIAL_NONE_ALLOWED: &[(IconName, &str)] =
         &[(IconName::StarOff, "Material Symbols has no star-off glyph")];
+    #[cfg(target_os = "linux")]
+    pub(super) const FREEDESKTOP_NONE_ALLOWED: &[(IconName, &str)] = &[(
+        IconName::Regex,
+        "no freedesktop name for a regular expression is known",
+    )];
+
+    /// Whether the freedesktop table may have no name for `icon`.
+    #[cfg(target_os = "linux")]
+    pub(super) fn freedesktop_gap(icon: &IconName) -> bool {
+        FREEDESKTOP_NONE_ALLOWED
+            .iter()
+            .any(|(gap, _)| same_variant(gap, icon))
+    }
+
+    /// Without `Regex` in the tables the find bar's regular expression button
+    /// draws gpui-component's Lucide glyph under every set, or, under a served
+    /// one, nothing.
+    #[test]
+    fn regex_maps_in_every_table_that_has_one() {
+        assert_eq!(lucide_name_for_gpui_icon(IconName::Regex), Some("regex"));
+        assert_eq!(
+            material_name_for_gpui_icon(IconName::Regex),
+            Some("regular_expression")
+        );
+        #[cfg(target_os = "linux")]
+        assert_eq!(
+            freedesktop_name_candidates(IconName::Regex),
+            &[] as &[&str],
+            "a name found for it is an icon to check, and its gap to drop"
+        );
+    }
 
     #[test]
     fn whole_word_maps_in_every_table() {
@@ -2383,7 +2425,7 @@ mod tests {
     fn all_icon_names_count_matches_gpui_component() {
         assert_eq!(
             ALL_ICON_NAMES.len(),
-            107,
+            108,
             "ALL_ICON_NAMES count changed (got {}) -- update the list",
             ALL_ICON_NAMES.len()
         );
@@ -4121,7 +4163,7 @@ mod tests {
 #[cfg(target_os = "linux")]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod freedesktop_mapping_tests {
-    use super::tests::ALL_ICON_NAMES;
+    use super::tests::{ALL_ICON_NAMES, freedesktop_gap, variant_name};
     use super::*;
     #[cfg(all(target_os = "linux", feature = "system-icons"))]
     use crate::icon_fixture::Child;
@@ -4129,16 +4171,24 @@ mod freedesktop_mapping_tests {
     #[cfg(feature = "system-icons")]
     use native_theme::icons::FreedesktopLoader;
 
-    #[test]
+    /// Every `IconName` has a name of its own on `de`, but for the gaps
+    /// listed with their reason.
     #[allow(deprecated)]
-    fn every_gpui_icon_has_a_freedesktop_name_on_kde() {
+    fn every_icon_has_a_name(de: LinuxDesktop) {
         for name in ALL_ICON_NAMES {
-            let fd_name = freedesktop_name_for_gpui_icon(name.clone(), LinuxDesktop::Kde);
-            assert!(
+            let fd_name = freedesktop_name_for_gpui_icon(name.clone(), de);
+            assert_eq!(
                 fd_name.is_some_and(|n| !n.is_empty()),
-                "Empty KDE freedesktop mapping for an IconName variant",
+                !freedesktop_gap(name),
+                "{} is {fd_name:?} on {de:?}: a name for every icon outside FREEDESKTOP_NONE_ALLOWED, none for those in it",
+                variant_name(name)
             );
         }
+    }
+
+    #[test]
+    fn every_gpui_icon_has_a_freedesktop_name_on_kde() {
+        every_icon_has_a_name(LinuxDesktop::Kde);
     }
 
     #[test]
@@ -4200,15 +4250,8 @@ mod freedesktop_mapping_tests {
     }
 
     #[test]
-    #[allow(deprecated)]
     fn every_gpui_icon_has_a_freedesktop_name_on_gnome() {
-        for name in ALL_ICON_NAMES {
-            let fd_name = freedesktop_name_for_gpui_icon(name.clone(), LinuxDesktop::Gnome);
-            assert!(
-                fd_name.is_some_and(|n| !n.is_empty()),
-                "Empty GNOME freedesktop mapping for an IconName variant",
-            );
-        }
+        every_icon_has_a_name(LinuxDesktop::Gnome);
     }
 
     /// §10.4: the two star states must not share a glyph.
@@ -4308,8 +4351,9 @@ mod freedesktop_mapping_tests {
         );
     }
 
-    /// Every `IconName` with its Breeze and its GTK (Adwaita) freedesktop
-    /// name, the same name twice where the conventions agree: the fixture
+    /// Every `IconName` that has one (`FREEDESKTOP_NONE_ALLOWED` lists the
+    /// others) with its Breeze and its GTK (Adwaita) freedesktop name, the
+    /// same name twice where the conventions agree: the fixture
     /// themes of [`the_theme_s_own_name_wins_in_each_convention_s_theme`] are
     /// written from this copy of the table, not from the functions under
     /// test.
@@ -4555,11 +4599,15 @@ mod freedesktop_mapping_tests {
             .collect();
         let mut all: Vec<&str> = ALL_ICON_NAMES
             .iter()
+            .filter(|icon| !freedesktop_gap(icon))
             .map(super::tests::variant_name)
             .collect();
         listed.sort_unstable();
         all.sort_unstable();
-        assert_eq!(listed, all, "CONVENTIONS lists every IconName once");
+        assert_eq!(
+            listed, all,
+            "CONVENTIONS lists every IconName that has a name, once"
+        );
         if crate::icon_fixture::in_child() {
             let mut wrong = Vec::new();
             for &(ref icon, breeze, gtk) in CONVENTIONS {

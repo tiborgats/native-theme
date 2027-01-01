@@ -856,7 +856,7 @@ pub(crate) fn role_for_gpui_icon(icon: &IconName) -> Option<IconRole> {
     })
 }
 
-/// The 107 gpui-component 1.0.0 IconName variants shown in the gallery.
+/// The 108 gpui-component 1.2.0 IconName variants shown in the gallery.
 pub(crate) const GPUI_ICONS: &[(&str, IconName)] = &[
     ("ALargeSmall", IconName::ALargeSmall),
     ("ArrowDown", IconName::ArrowDown),
@@ -940,6 +940,7 @@ pub(crate) const GPUI_ICONS: &[(&str, IconName)] = &[
     ("Redo", IconName::Redo),
     ("Redo2", IconName::Redo2),
     ("RefreshCw", IconName::RefreshCw),
+    ("Regex", IconName::Regex),
     ("Replace", IconName::Replace),
     ("ResizeCorner", IconName::ResizeCorner),
     ("RotateCw", IconName::RotateCw),
