@@ -13,26 +13,32 @@ fn rgb(r: u8, g: u8, b: u8) -> Color {
 }
 
 /// The portal's data of 0.7.2's GNOME reader tests (`gnome/mod.rs`, `default_gnome_data`): light, no
-/// accent, the fonts `Cantarell 11`, `Source Code Pro 10` and `Cantarell Bold 11`, a text-scaling factor
-/// of 1.0, overlay scroll bars, the icon theme `Adwaita`.
+/// accent, the fonts `Cantarell 11` and `Source Code Pro 10`, a text-scaling factor of 1.0, overlay
+/// scroll bars, the icon theme `Adwaita`; none of the settings 0.7.2 did not read.
 #[cfg(all(target_os = "linux", feature = "portal", feature = "serde"))]
 fn default_gnome_data() -> crate::gnome::GnomePortalData {
     crate::gnome::GnomePortalData {
         is_dark: false,
         accent_rgb: None,
+        gsettings_accent: None,
         high_contrast: false,
         reduce_motion: None,
         font_name: Some("Cantarell 11".to_owned()),
         monospace_font_name: Some("Source Code Pro 10".to_owned()),
-        titlebar_font: Some("Cantarell Bold 11".to_owned()),
+        font_hinting: None,
         text_scaling_factor: Some(1.0),
-        session_type: None,
         overlay_scrolling: Some(true),
         cursor_blink: None,
         cursor_blink_time: None,
         cursor_blink_timeout: None,
         icon_theme: Some("Adwaita".to_owned()),
+        cursor_theme: None,
+        cursor_size: None,
+        button_layout: None,
+        double_click: None,
+        drag_threshold: None,
         gsettings_high_contrast: None,
+        show_status_shapes: None,
     }
 }
 
@@ -108,19 +114,10 @@ pub(crate) fn gnome_cases() -> Vec<(&'static str, crate::gnome::GnomePortalData)
         ),
         ("reduced motion", with(|d| d.reduce_motion = Some(true))),
         (
-            "a text scale on Wayland",
-            with(|d| {
-                d.text_scaling_factor = Some(1.5);
-                d.session_type = Some("wayland".to_owned());
-            }),
+            SCALED_ON_WAYLAND,
+            with(|d| d.text_scaling_factor = Some(1.5)),
         ),
-        (
-            "a text scale on X11",
-            with(|d| {
-                d.text_scaling_factor = Some(1.5);
-                d.session_type = Some("x11".to_owned());
-            }),
-        ),
+        (SCALED_ON_X11, with(|d| d.text_scaling_factor = Some(1.5))),
         (
             "Adwaita Sans 14",
             with(|d| d.font_name = Some("Adwaita Sans 14".to_owned())),
@@ -151,7 +148,6 @@ pub(crate) fn gnome_cases() -> Vec<(&'static str, crate::gnome::GnomePortalData)
             with(|d| {
                 d.font_name = None;
                 d.monospace_font_name = None;
-                d.titlebar_font = None;
             }),
         ),
         (
@@ -179,62 +175,86 @@ pub(crate) fn gnome_cases() -> Vec<(&'static str, crate::gnome::GnomePortalData)
     ]
 }
 
+/// GNOME's case of a text scale for a window on Wayland.
+#[cfg(all(target_os = "linux", feature = "portal", feature = "serde"))]
+const SCALED_ON_WAYLAND: &str = "a text scale on Wayland";
+
+/// GNOME's case of a text scale for a window on X11.
+#[cfg(all(target_os = "linux", feature = "portal", feature = "serde"))]
+const SCALED_ON_X11: &str = "a text scale on X11";
+
+/// The reader's snapshot of GNOME's case `name` with the settings `data`, its context told the window's
+/// backend in the two cases of a text scale: where none is told, the type of the session the test runs in
+/// decides whether the scale is applied (`ThemeContext::x11_font_text_scale`).
+#[cfg(all(target_os = "linux", feature = "portal", feature = "serde"))]
+pub(crate) fn gnome_snapshot(
+    name: &str,
+    data: &crate::gnome::GnomePortalData,
+) -> super::SystemSnapshot {
+    let mut snapshot = super::portal::snapshot_from_gnome_data(data);
+    snapshot.context.display_backend = match name {
+        SCALED_ON_WAYLAND => Some(crate::DisplayBackend::Wayland),
+        SCALED_ON_X11 => Some(crate::DisplayBackend::X11),
+        _ => None,
+    };
+    snapshot
+}
+
 /// The settings of 0.7.2's Windows reader tests (`windows.rs`, `light_reader`): light (a black
-/// foreground), the accent `#0078D7`, no shade, no font, no icon size, no accessibility setting, no
-/// system colour; the scrollbar and border metrics of the reader's test stub (`read_widget_sizing`) and
-/// no caret blink time.
+/// foreground), the accent `#0078D7`, no shade, no accessibility setting, no system colour; the family
+/// "Segoe UI", a border 1 px wide and no other setting no event reports.
 #[cfg(feature = "serde")]
 fn default_windows_settings() -> crate::windows::WindowsSettings {
-    use crate::windows::{AllFonts, CARET_BLINK_FAILED, WidgetSizing, WindowsSettings};
+    use crate::windows::{
+        CARET_BLINK_FAILED, FALLBACK_LANGUAGE, UnwatchedWindowsSettings, WindowsSettings,
+    };
     WindowsSettings {
         accent: rgb(0, 120, 215),
         foreground: rgb(0, 0, 0),
         accent_shades: [None; 6],
-        fonts: AllFonts {
-            msg: OsFont::default(),
-            caption: OsFont::default(),
-            menu: OsFont::default(),
-            status: OsFont::default(),
-        },
-        sizing: WidgetSizing {
-            scrollbar_width: 17.0,
-            min_thumb_length: 17.0,
-            border_width: 1.0,
-        },
-        icon_sizes: None,
+        ui_font_family: Ok("Segoe UI".to_owned()),
         accessibility: None,
         sys_colors: None,
-        caret_blink_time: CARET_BLINK_FAILED,
+        unwatched: UnwatchedWindowsSettings {
+            reduce_motion: None,
+            auto_hide_scroll_bars: Err("not read".to_owned()),
+            caret_blinking: true,
+            caret_blink_time: CARET_BLINK_FAILED,
+            hover_time: Err("not read".to_owned()),
+            double_click_time: Err("not read".to_owned()),
+            drag_distance: 0.0,
+            border_width: 1.0,
+            icon_sizes: (0.0, 0.0),
+            accent_on_title_bars: Ok(None),
+            menu_show_delay: Ok(None),
+            language: FALLBACK_LANGUAGE.to_owned(),
+        },
     }
 }
 
 /// Windows' reader cases: the data of 0.7.2's Windows reader tests (`windows.rs`: its `SHADES`,
-/// `named_fonts`, `distinct_sys_colors`, `reader_with_high_contrast` and caret times), and, where those
-/// tests use the preset's own value, another test input, so that a snapshot proves the builder reads the
-/// setting; each named.
+/// `distinct_sys_colors`, `reader_with_high_contrast` and caret times), a family of WinUI's rule, and,
+/// where those tests use the preset's own value, another test input, so that a snapshot proves the
+/// builder reads the setting; each named.
 #[cfg(feature = "serde")]
 pub(crate) fn windows_cases() -> Vec<(&'static str, crate::windows::WindowsSettings)> {
     use crate::windows::{
-        AccessibilityData, AllFonts, CARET_BLINK_NONE, SysColors, WidgetSizing, WindowsSettings,
+        AccessibilityData, CARET_BLINK_NONE, SysColors, UnwatchedWindowsSettings, WindowsSettings,
     };
     let white = rgb(255, 255, 255);
     let shades = || [1, 2, 3, 4, 5, 6].map(|b| Some(rgb(0, 0, b)));
-    let named_fonts = || {
-        let spec = |size, weight| {
-            OsFont::new(
-                Some("Segoe UI".into()),
-                Some(FontSize::Pt(size)),
-                Some(weight),
-                None,
-                None,
-            )
-        };
-        AllFonts {
-            msg: spec(9.0, 400),
-            caption: spec(9.0, 700),
-            menu: spec(9.0, 400),
-            status: spec(8.0, 400),
-        }
+    let japanese_family = || Ok("Yu Gothic UI".to_owned());
+    let unwatched = || default_windows_settings().unwatched;
+    let accent_on_title_bars = || UnwatchedWindowsSettings {
+        accent_on_title_bars: Ok(Some(1)),
+        ..unwatched()
+    };
+    let blink_time = |caret_blink_time| WindowsSettings {
+        unwatched: UnwatchedWindowsSettings {
+            caret_blink_time,
+            ..unwatched()
+        },
+        ..default_windows_settings()
     };
     let high_contrast = |foreground| WindowsSettings {
         foreground,
@@ -242,7 +262,6 @@ pub(crate) fn windows_cases() -> Vec<(&'static str, crate::windows::WindowsSetti
         accessibility: Some(AccessibilityData {
             text_scaling_factor: None,
             high_contrast: Some(true),
-            reduce_motion: None,
             advanced_effects_enabled: None,
         }),
         sys_colors: Some(SysColors {
@@ -307,59 +326,72 @@ pub(crate) fn windows_cases() -> Vec<(&'static str, crate::windows::WindowsSetti
             },
         ),
         (
-            "the named fonts, light",
+            "another family, light",
             WindowsSettings {
-                fonts: named_fonts(),
+                ui_font_family: japanese_family(),
                 ..base()
             },
         ),
         (
-            "the named fonts, dark",
+            "another family, dark",
             WindowsSettings {
                 foreground: white,
-                fonts: named_fonts(),
+                ui_font_family: japanese_family(),
                 ..base()
             },
         ),
         (
             "the icon sizes",
             WindowsSettings {
-                icon_sizes: Some((16.0, 32.0)),
+                unwatched: UnwatchedWindowsSettings {
+                    icon_sizes: (16.0, 32.0),
+                    ..unwatched()
+                },
                 ..base()
             },
         ),
         (
             "other icon sizes and metrics",
             WindowsSettings {
-                icon_sizes: Some((20.0, 40.0)),
-                sizing: WidgetSizing {
-                    scrollbar_width: 21.0,
-                    min_thumb_length: 23.0,
+                unwatched: UnwatchedWindowsSettings {
+                    icon_sizes: (20.0, 40.0),
                     border_width: 2.0,
+                    ..unwatched()
                 },
                 ..base()
             },
         ),
         ("high contrast, light", high_contrast(rgb(0, 0, 0))),
         ("high contrast, dark", high_contrast(white)),
+        ("a caret blink time", blink_time(530)),
+        ("another caret blink time", blink_time(1200)),
+        ("a caret that does not blink", blink_time(CARET_BLINK_NONE)),
         (
-            "a caret blink time",
+            "other pointer times, scroll bars that stay",
             WindowsSettings {
-                caret_blink_time: 530,
+                unwatched: UnwatchedWindowsSettings {
+                    auto_hide_scroll_bars: Ok(false),
+                    hover_time: Ok(300),
+                    double_click_time: Ok(450),
+                    drag_distance: 7.0,
+                    menu_show_delay: Ok(Some("250".to_owned())),
+                    ..unwatched()
+                },
                 ..base()
             },
         ),
         (
-            "another caret blink time",
+            "the accent on title bars, light",
             WindowsSettings {
-                caret_blink_time: 1200,
+                unwatched: accent_on_title_bars(),
                 ..base()
             },
         ),
         (
-            "a caret that does not blink",
+            "the accent on title bars, dark",
             WindowsSettings {
-                caret_blink_time: CARET_BLINK_NONE,
+                foreground: white,
+                unwatched: accent_on_title_bars(),
                 ..base()
             },
         ),
@@ -369,9 +401,12 @@ pub(crate) fn windows_cases() -> Vec<(&'static str, crate::windows::WindowsSetti
                 accessibility: Some(AccessibilityData {
                     text_scaling_factor: Some(1.5),
                     high_contrast: Some(false),
-                    reduce_motion: Some(true),
                     advanced_effects_enabled: Some(false),
                 }),
+                unwatched: UnwatchedWindowsSettings {
+                    reduce_motion: Some(true),
+                    ..unwatched()
+                },
                 ..base()
             },
         ),
@@ -493,6 +528,7 @@ pub(crate) fn macos_cases() -> Vec<(
     };
     let red = Some(rgb(224, 56, 62));
     let tahoe = OsVersion::new(26, 6, 2);
+    let golden_gate = OsVersion::new(27, 0, 1);
     vec![
         ("0.7.2's sample data, light", base(), None),
         (
@@ -524,6 +560,23 @@ pub(crate) fn macos_cases() -> Vec<(
             "macOS 26, every colour, dark",
             MacosSettings {
                 version: tahoe,
+                is_dark: true,
+                ..every()
+            },
+            None,
+        ),
+        (
+            "macOS 27, every colour, light",
+            MacosSettings {
+                version: golden_gate,
+                ..every()
+            },
+            None,
+        ),
+        (
+            "macOS 27, every colour, dark",
+            MacosSettings {
+                version: golden_gate,
                 is_dark: true,
                 ..every()
             },
@@ -691,7 +744,7 @@ fn themes() -> Vec<(String, crate::preset::Theme)> {
     let mut themes = Vec::new();
     #[cfg(all(target_os = "linux", feature = "portal"))]
     themes.extend(gnome_cases().into_iter().map(|(name, data)| {
-        let snapshot = super::portal::snapshot_from_gnome_data(&data);
+        let snapshot = gnome_snapshot(name, &data);
         (format!("GNOME: {name}"), theme_of(snapshot, None))
     }));
     themes.extend(windows_cases().into_iter().map(|(name, settings)| {
@@ -785,7 +838,7 @@ pub fn reader_cases() -> crate::Result<Vec<(String, crate::preset::Theme)>> {
 mod tests {
     use super::*;
 
-    /// The test data's own count: GNOME's 24 cases (on Linux with `portal`), Windows' 16 and macOS' 19,
+    /// The test data's own count: GNOME's 24 cases (on Linux with `portal`), Windows' 19 and macOS' 21,
     /// as the presets' snapshot tests count them.
     #[cfg(feature = "serde")]
     #[test]
@@ -796,7 +849,7 @@ mod tests {
         } else {
             0
         };
-        assert_eq!(cases.len(), gnome + 16 + 19);
+        assert_eq!(cases.len(), gnome + 19 + 21);
         let mut names = std::collections::BTreeSet::new();
         for (name, theme) in &cases {
             assert!(names.insert(name.clone()), "two cases named {name}");
@@ -879,7 +932,7 @@ mod tests {
     #[test]
     fn reader_cases_gives_every_case() -> Result<(), crate::Error> {
         let cases = reader_cases()?;
-        assert_eq!(cases.len(), 24 + 16 + 19 + 8);
+        assert_eq!(cases.len(), 24 + 19 + 21 + 8);
         Ok(())
     }
 }

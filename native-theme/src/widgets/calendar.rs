@@ -1,8 +1,9 @@
 //! The calendar, a date picker's month view (KDE spec §2.7).
 
-use super::WidgetOrigin;
+use super::{PartRules, TextRules, WidgetOrigin, unstated_part, unstated_text};
 use crate::color::Color;
 use crate::geometry::Edges;
+use crate::query::{CalendarDay, CalendarQuery};
 use crate::style::{PartStyle, TextStyle};
 
 /// The raised frame round a box: three lines, drawn inside its outermost
@@ -321,10 +322,12 @@ pub enum CalendarInteraction {
 
 /// A date picker's month view: the month and the year above a grid of the
 /// weekdays' names and the days. A day is drawn as a list row's label, its
-/// highlight as `list.highlight`; this widget holds what differs from them.
+/// highlight as `list.highlight`; this widget holds what differs from them,
+/// the day's own box and text in [`day`](Self::day) and
+/// [`day_label`](Self::day_label), each asked with the day's state and its
+/// [`CalendarDay`].
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct CalendarWidget {
     /// Native or synthesized.
     pub origin: WidgetOrigin,
@@ -421,13 +424,29 @@ pub struct CalendarWidget {
     /// the days, Left and Right stepping each, Up and Down a week on the
     /// days).
     pub interaction: Option<CalendarInteraction>,
+    /// The box of a calendar that stands on a page: its fill, its line and
+    /// its corners; it states nothing where no source states it (the
+    /// toolkit's own). In the panel a date field opens it is not drawn: that
+    /// panel's look is [`popup`](Self::popup)'s alone.
+    pub container: PartStyle,
+    pub(crate) day: PartRules<Option<CalendarDay>>,
+    pub(crate) day_label: TextRules<Option<CalendarDay>>,
     /// Whether the preset derived [`cell_min_height`](Self::cell_min_height)
     /// from the body's face, which a patch that changes the body's face
     /// takes away ([`ResolvedTheme::apply_patch`]).
     ///
     /// [`ResolvedTheme::apply_patch`]: crate::ResolvedTheme::apply_patch
-    #[cfg_attr(feature = "serde", serde(skip))]
     pub(crate) cell_height_from_font: bool,
+}
+
+/// The parts of a calendar's day for one query.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct CalendarParts {
+    /// The day's box.
+    pub day: PartStyle,
+    /// The day's number.
+    pub day_label: TextStyle,
 }
 
 impl CalendarWidget {
@@ -456,8 +475,57 @@ impl CalendarWidget {
             popup: PartStyle::default(),
             popup_date_actions: None,
             interaction: None,
+            container: PartStyle::default(),
+            day: unstated_part(),
+            day_label: unstated_text(),
             cell_height_from_font: false,
         }
+    }
+
+    /// The style for `query` of a day's box, centred in its cell: its size
+    /// the `min_size`, its fill, line and corners; a [`Stroke::Complex`]
+    /// with one side alone is a line along that edge of the box. Each
+    /// property it does not state is `list.highlight`'s at the same state,
+    /// its place [`highlight_margin`](Self::highlight_margin)'s; where it
+    /// states a size, no margin places the box. That size is the least one:
+    /// the box, and its cell with it, is as high and as wide as the day's
+    /// number where a larger text needs more. A day that cannot be chosen is
+    /// asked with `DISABLED`, and takes this look where
+    /// [`refused_day_fill`](Self::refused_day_fill) states none.
+    ///
+    /// [`Stroke::Complex`]: crate::Stroke::Complex
+    #[must_use]
+    pub fn day(&self, query: impl Into<CalendarQuery>) -> PartStyle {
+        self.day.eval(&query.into())
+    }
+
+    /// The style for `query` of a day's number, asked as
+    /// [`day`](Self::day) is. Each property it does not state is
+    /// `list.item_label`'s at the same state; where
+    /// [`table_placement`](Self::table_placement) is stated, today's and
+    /// another month's colours are that placement's.
+    #[must_use]
+    pub fn day_label(&self, query: impl Into<CalendarQuery>) -> TextStyle {
+        self.day_label.eval(&query.into())
+    }
+
+    /// Every part's style for `query`.
+    #[must_use]
+    pub fn parts(&self, query: impl Into<CalendarQuery>) -> CalendarParts {
+        let query = query.into();
+        CalendarParts {
+            day: self.day.eval(&query),
+            day_label: self.day_label.eval(&query),
+        }
+    }
+
+    /// The dead rules of each rule set, named `calendar.<part>`.
+    #[cfg(test)]
+    pub(crate) fn dead_rules(&self) -> Vec<(&'static str, Vec<usize>)> {
+        vec![
+            ("calendar.day", self.day.dead_rules()),
+            ("calendar.day_label", self.day_label.dead_rules()),
+        ]
     }
 
     /// A calendar that states nothing: no holiday colour, the title and the

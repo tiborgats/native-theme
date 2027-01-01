@@ -8,19 +8,25 @@ fn nothing_read() -> GnomePortalData {
     GnomePortalData {
         is_dark: false,
         accent_rgb: None,
+        gsettings_accent: None,
         high_contrast: false,
         reduce_motion: None,
         font_name: None,
         monospace_font_name: None,
-        titlebar_font: None,
+        font_hinting: None,
         text_scaling_factor: None,
-        session_type: None,
         overlay_scrolling: None,
         cursor_blink: None,
         cursor_blink_time: None,
         cursor_blink_timeout: None,
         icon_theme: None,
+        cursor_theme: None,
+        cursor_size: None,
+        button_layout: None,
+        double_click: None,
+        drag_threshold: None,
         gsettings_high_contrast: None,
+        show_status_shapes: None,
     }
 }
 
@@ -40,7 +46,7 @@ fn nothing_read_states_the_three_slots_the_reader_always_sets() {
     assert_eq!(snapshot.overrides, expected);
 }
 
-/// Each setting reaches its slot: the scheme, the accent in 8 bits, the three
+/// Each setting reaches its slot: the scheme, the accent in 8 bits, the two
 /// fonts, the icon theme, the overlay scroll bars and the caret's times as
 /// the 0.7.2 reader computes them (the cycle halved, the time-out in
 /// milliseconds).
@@ -55,7 +61,6 @@ fn each_setting_reaches_its_slot() -> TestResult {
         )),
         font_name: Some("Cantarell 11".to_owned()),
         monospace_font_name: Some("Source Code Pro 10".to_owned()),
-        titlebar_font: Some("Cantarell Bold 11".to_owned()),
         overlay_scrolling: Some(false),
         cursor_blink_time: Some(1000),
         cursor_blink_timeout: Some(5),
@@ -79,7 +84,7 @@ fn each_setting_reaches_its_slot() -> TestResult {
         overrides.monospace_font,
         Some(font("Source Code Pro", 10.0, 400))
     );
-    assert_eq!(overrides.title_bar_font, Some(font("Cantarell", 11.0, 700)));
+    assert_eq!(overrides.title_bar_font, None);
     assert_eq!(overrides.icon_theme.as_deref(), Some("Papirus"));
     assert_eq!(overrides.icon_sizes, None);
     assert_eq!(overrides.overlay_scrollbars, Some(false));
@@ -93,6 +98,189 @@ fn each_setting_reaches_its_slot() -> TestResult {
     );
     assert!(overrides.color_schemes.is_empty());
     Ok(())
+}
+
+/// The settings 0.8.4 reads reach their slots, and through the builder the
+/// theme; the hinting brings the grey GNOME draws in whatever it is. A slot
+/// the builder does not lay leaves the preset's value.
+#[test]
+fn the_pointer_the_buttons_and_the_hinting_reach_the_theme() {
+    use crate::preset::Theme;
+    use crate::typography::FontHinting;
+    let data = GnomePortalData {
+        font_hinting: Some(FontHinting::Full),
+        cursor_theme: Some("Bibata".to_owned()),
+        cursor_size: Some(48),
+        button_layout: Some("close,minimize:appmenu,maximize".to_owned()),
+        double_click: Some(600),
+        drag_threshold: Some(12),
+        show_status_shapes: Some(true),
+        ..nothing_read()
+    };
+    let snapshot = snapshot_from_gnome_data(&data);
+    let theme = Theme::preset(snapshot.preset)
+        .with_system_overrides(snapshot.overrides)
+        .resolve(&snapshot.context);
+    assert_eq!(
+        theme.typography.rendering,
+        TextRendering::new(
+            Some(Antialiasing::Grayscale),
+            Some(FontHinting::Full),
+            None,
+            None
+        )
+    );
+    assert_eq!(theme.layout.cursor_theme.as_deref(), Some("Bibata"));
+    assert_eq!(theme.layout.cursor_size_px, Some(48.0));
+    let buttons = theme.window.caption_layout;
+    assert_eq!(
+        buttons.as_ref().map(|layout| &*layout.leading),
+        Some([CaptionButtonKind::Close, CaptionButtonKind::Minimize].as_slice())
+    );
+    assert_eq!(
+        buttons.as_ref().map(|layout| &*layout.trailing),
+        Some([CaptionButtonKind::Maximize].as_slice())
+    );
+    assert_eq!(theme.timings.double_click_ms, Some(600));
+    assert_eq!(theme.timings.drag_threshold_px, Some(12.0));
+    assert_eq!(theme.switch.show_state_glyphs, Some(true));
+}
+
+/// GNOME's default session, every setting at its schema's default
+/// (gnome-rows.md GN-1, GN-72) and its blue from the portal or from gsettings, is exactly the
+/// preset in both schemes: a value the preset states otherwise than GNOME's
+/// default, or a place the accent reaches and the preset's own constant does
+/// not equal, fails.
+#[test]
+fn gnome_s_default_session_is_the_preset() {
+    use crate::gnome::accent::Accent;
+    use crate::preset::Theme;
+    for (is_dark, by_portal) in [(false, true), (false, false), (true, true), (true, false)] {
+        let data = GnomePortalData {
+            is_dark,
+            accent_rgb: by_portal.then_some((
+                f64::from(0x35_u8) / 255.0,
+                f64::from(0x84_u8) / 255.0,
+                f64::from(0xe4_u8) / 255.0,
+            )),
+            gsettings_accent: (!by_portal).then_some(Accent::Blue),
+            font_name: Some("Adwaita Sans 11".to_owned()),
+            monospace_font_name: Some("Adwaita Mono 11".to_owned()),
+            text_scaling_factor: Some(1.0),
+            overlay_scrolling: Some(true),
+            cursor_blink: Some(true),
+            cursor_blink_time: Some(1200),
+            cursor_blink_timeout: Some(10),
+            icon_theme: Some("Adwaita".to_owned()),
+            cursor_theme: Some("Adwaita".to_owned()),
+            cursor_size: Some(24),
+            button_layout: Some("appmenu:close".to_owned()),
+            double_click: Some(400),
+            drag_threshold: Some(8),
+            gsettings_high_contrast: Some(false),
+            show_status_shapes: Some(false),
+            ..nothing_read()
+        };
+        let snapshot = snapshot_from_gnome_data(&data);
+        assert_eq!(
+            Theme::preset(snapshot.preset)
+                .with_system_overrides(snapshot.overrides)
+                .resolve(&snapshot.context),
+            Theme::preset(Preset::Adwaita).resolve(&snapshot.context),
+            "dark {is_dark}, by the portal {by_portal}"
+        );
+    }
+}
+
+/// The icon theme is one setting for both schemes: it holds in the scheme the
+/// system was not read in too, where the preset's own stood up to 0.8.3.
+#[test]
+fn the_icon_theme_holds_in_both_schemes() {
+    use crate::preset::Theme;
+    for is_dark in [false, true] {
+        let data = GnomePortalData {
+            is_dark,
+            icon_theme: Some("Papirus".to_owned()),
+            ..nothing_read()
+        };
+        let theme =
+            Theme::preset(Preset::Adwaita).with_system_overrides(overrides_from_gnome_data(&data));
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            assert_eq!(
+                theme.resolve(&ctx).icons.theme.as_deref(),
+                Some("Papirus"),
+                "read dark {is_dark}, {:?}",
+                ctx.scheme
+            );
+        }
+    }
+}
+
+/// The preset pinned on a system that names an icon theme for each scheme, as
+/// KDE with its automatic switch does, shows each in its own scheme. With the
+/// one theme for both, the dark theme's icons stand in the light scheme.
+#[test]
+fn a_system_with_two_icon_themes_shows_each_in_its_scheme() {
+    use crate::preset::Theme;
+    let theme = Theme::preset(Preset::Adwaita).with_system_overrides(SystemOverrides {
+        scheme: Some(Scheme::Dark),
+        icon_theme: Some(Arc::from("breeze-dark")),
+        other_scheme_icon_theme: Some(Arc::from("breeze")),
+        ..SystemOverrides::default()
+    });
+    for (ctx, name) in [
+        (ThemeContext::light(), "breeze"),
+        (ThemeContext::dark(), "breeze-dark"),
+    ] {
+        let icons = theme.resolve(&ctx).icons;
+        assert_eq!(icons.theme.as_deref(), Some(name), "{:?}", ctx.scheme);
+    }
+}
+
+/// A `button-layout` as GNOME writes it: two lists parted by a colon, one
+/// list alone at the leading end, an empty one no button, and names that are
+/// no caption button passed over.
+#[test]
+fn a_button_layout_is_two_lists() {
+    use CaptionButtonKind::{Close, Maximize, Minimize};
+    let cases: [(&str, &[CaptionButtonKind], &[CaptionButtonKind]); 7] = [
+        ("", &[], &[]),
+        ("appmenu:close", &[], &[Close]),
+        (
+            "appmenu:minimize,maximize,close",
+            &[],
+            &[Minimize, Maximize, Close],
+        ),
+        ("close:", &[Close], &[]),
+        ("close", &[Close], &[]),
+        (":", &[], &[]),
+        (":spacer, close", &[], &[Close]),
+    ];
+    for (value, leading, trailing) in cases {
+        let layout = caption_layout(value);
+        assert_eq!(&*layout.leading, leading, "{value:?}");
+        assert_eq!(&*layout.trailing, trailing, "{value:?}");
+    }
+}
+
+/// The title is the UI font at weight 700 whatever `titlebar-font` says,
+/// which the reader no longer reads (gnome.md 4.1).
+#[test]
+fn the_title_is_the_ui_font_in_bold() {
+    use crate::preset::Theme;
+    use crate::window::WindowState;
+    let data = GnomePortalData {
+        font_name: Some("Inter 12".to_owned()),
+        ..nothing_read()
+    };
+    let snapshot = snapshot_from_gnome_data(&data);
+    let theme = Theme::preset(snapshot.preset)
+        .with_system_overrides(snapshot.overrides)
+        .resolve(&snapshot.context);
+    let title = theme.window.title(WindowState::default());
+    assert_eq!(title.family.as_ref(), "Inter");
+    assert_eq!(title.size_px, theme.typography.body.size_px);
+    assert_eq!(title.weight, 700);
 }
 
 /// A caret that does not blink states an off time of 0 beside the half
@@ -154,29 +342,60 @@ fn contrast_and_motion_reach_the_context() {
     );
 }
 
-/// The text scale is the factor off X11, 1.0 on an X11 session, and 1.0 with
-/// a diagnostic where the factor is not a finite number above 0.
+/// The snapshot of a read that gave the text-scaling factor `factor` alone.
+fn scaled(factor: f32) -> SystemSnapshot {
+    snapshot_from_gnome_data(&GnomePortalData {
+        text_scaling_factor: Some(factor),
+        ..nothing_read()
+    })
+}
+
+/// The text scale is the factor, and the X11 font size's too; 1.0, with a
+/// diagnostic and nothing in the X11 font size, where the factor is not a
+/// finite number above 0.
 #[test]
-fn the_text_scale_off_x11_only_and_only_where_valid() {
-    let scaled = |factor: f32, session: Option<&str>| {
-        let data = GnomePortalData {
-            text_scaling_factor: Some(factor),
-            session_type: session.map(str::to_owned),
-            ..nothing_read()
-        };
-        let snapshot = snapshot_from_gnome_data(&data);
+fn the_text_scale_is_the_x11_font_size_s_too_where_valid() {
+    let read = |factor: f32| {
+        let snapshot = scaled(factor);
         (
             snapshot.context.text_scale,
+            snapshot.context.x11_font_text_scale,
             snapshot.overrides.diagnostics.len(),
         )
     };
-    assert_eq!(scaled(1.5, Some("wayland")), (1.5, 0));
-    assert_eq!(scaled(1.5, None), (1.5, 0));
-    assert_eq!(scaled(1.5, Some("x11")), (1.0, 0));
+    assert_eq!(read(1.5), (1.5, Some(1.5), 0));
     for invalid in [0.0, -1.0, f32::NAN, f32::INFINITY] {
-        assert_eq!(scaled(invalid, Some("wayland")), (1.0, 1), "{invalid}");
+        assert_eq!(read(invalid), (1.0, None, 1), "{invalid}");
     }
-    assert_eq!(scaled(f32::NAN, Some("x11")), (1.0, 0));
+}
+
+/// Backlog 5500: a window on X11 applies none of GNOME's factor, in a Wayland
+/// session too once the program tells its backend, and in an X11 session
+/// without being told; a Wayland window applies it all, and an application's
+/// own zoom stays on both. Before, the reader looked at the session's type
+/// alone, so an X11 window in a Wayland session drew the factor twice.
+#[test]
+fn a_window_on_x11_applies_no_text_scale_twice() {
+    use crate::query::DisplayBackend::{Wayland, X11};
+    let context = scaled(1.5).context;
+    for (backend, session, applied) in [
+        (None, "x11", 1.0),
+        (None, "wayland", 1.5),
+        (None, "tty", 1.5),
+        (Some(X11), "wayland", 1.0),
+        (Some(X11), "tty", 1.0),
+        (Some(Wayland), "x11", 1.5),
+    ] {
+        for zoom in [1.0, 1.2] {
+            let mut ctx = context.clone().with_text_scale(1.5 * zoom);
+            ctx.display_backend = backend;
+            let scale = ctx.applied_text_scale(|| Some(session.to_owned()));
+            assert!(
+                (scale - applied * zoom).abs() < 1e-6,
+                "{backend:?} {session} {zoom}: {scale}"
+            );
+        }
+    }
 }
 
 /// A font string as Pango reads it: the style words, a pixel size, the first
