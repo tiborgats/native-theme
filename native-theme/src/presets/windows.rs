@@ -3197,6 +3197,10 @@ fn button(
     let neutral = elevation_border(c, hc, roles);
     let elevated = control_elevation(c, hc, layout.border_width);
     let primary_outline = hc.highlight;
+    let primary_stroke = primary_outline.map_or_else(
+        || accent_elevation(c, hc, layout.border_width),
+        |color| stroke(layout.border_width, color),
+    );
     let [
         rest_outline,
         hover_outline,
@@ -3349,24 +3353,24 @@ fn button(
         // `docs/todo_v0.7.1_model-completeness-spike-w-coverage.md` there, appendix).
         .rule(
             primary(WidgetState::NONE),
-            [
-                fill(c.accent_fill),
-                primary_outline.map_or_else(
-                    || accent_elevation(c, hc, layout.border_width),
-                    |color| stroke(layout.border_width, color),
-                ),
-            ],
+            [fill(c.accent_fill), primary_stroke.clone()],
         )
         // Hovered and pressed, AccentButtonBackgroundPointerOver = AccentFillColorSecondaryBrush and
         // AccentButtonBackgroundPressed = AccentFillColorTertiaryBrush, the accent's fill at
         // ACCENT_FILL_SECONDARY_OPACITY and ACCENT_FILL_TERTIARY_OPACITY (windows.md X11); under
         // high contrast SystemColorButtonTextColor and SystemColorButtonFaceColor (the
         // `HighContrast` dictionary of Button_themeresources.xaml at microsoft-ui-xaml 2.7.2).
+        // Hovered, the outline at rest, AccentButtonBorderBrushPointerOver (above), stated for the
+        // state (spec §2, `from_state`).
         .rule(
             primary(WidgetState::HOVER).except(WidgetState::DISABLED),
-            [fill(hc.button_text.unwrap_or(
-                c.accent_fill.mul_alpha(ACCENT_FILL_SECONDARY_OPACITY),
-            ))],
+            [
+                fill(
+                    hc.button_text
+                        .unwrap_or(c.accent_fill.mul_alpha(ACCENT_FILL_SECONDARY_OPACITY)),
+                ),
+                primary_stroke,
+            ],
         )
         .rule(
             primary(WidgetState::PRESSED).except(WidgetState::DISABLED),
@@ -3530,10 +3534,11 @@ fn button(
     // SystemColorButtonFaceColor; pressed, AccentButtonForegroundPressed =
     // TextOnAccentFillColorSecondary, under high contrast SystemColorHighlightColor
     // (Button_themeresources.xaml at microsoft-ui-xaml 2.7.2; windows.md X11).
-    .rules(
-        hc.button_face
-            .map(|_| primary(WidgetState::HOVER).except(WidgetState::DISABLED)),
-        hc.button_face.map(TextProp::Color),
+    .rule(
+        primary(WidgetState::HOVER).except(WidgetState::DISABLED),
+        [TextProp::Color(
+            hc.button_face.unwrap_or(roles.accent.foreground),
+        )],
     )
     .rule(
         primary(WidgetState::PRESSED).except(WidgetState::DISABLED),
