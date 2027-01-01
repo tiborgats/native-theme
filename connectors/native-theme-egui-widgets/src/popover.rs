@@ -86,6 +86,7 @@ struct Size {
 }
 
 impl Size {
+    /// Asked before the context is locked: it locks the context itself.
     fn key(ctx: &egui::Context, id: egui::Id) -> egui::Id {
         id.with(("native_theme_egui_widgets::popover", ctx.viewport_id()))
     }
@@ -96,14 +97,16 @@ impl Size {
             return;
         };
         let bare = egui::vec2(whole.x - across, whole.y - down);
-        ctx.data_mut(|data| data.insert_temp(Self::key(ctx, id), Self { whole, bare }));
+        let key = Self::key(ctx, id);
+        ctx.data_mut(|data| data.insert_temp(key, Self { whole, bare }));
     }
 
     /// The size of the popup `id` without an arrow's room: egui's where it was last shown without
     /// one. `None` where it was not shown yet.
     fn bare(ctx: &egui::Context, id: egui::Id) -> Option<egui::Vec2> {
         let whole = egui::AreaState::load(ctx, id)?.size?;
-        let last = ctx.data(|data| data.get_temp::<Self>(Self::key(ctx, id)));
+        let key = Self::key(ctx, id);
+        let last = ctx.data(|data| data.get_temp::<Self>(key));
         let bare = last.filter(|last| last.whole == whole);
         Some(bare.map_or(whole, |last| last.bare))
     }

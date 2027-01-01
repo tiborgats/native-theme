@@ -47,7 +47,8 @@ fn lands(ctx: &Context) -> bool {
     if !ctx.input(|i| i.pointer.any_pressed() || i.pointer.any_click()) {
         return false;
     }
-    let Some(keeps) = ctx.data(|data| data.get_temp::<Keeps>(key_of(ctx.viewport_id()))) else {
+    let key = key_of(ctx.viewport_id());
+    let Some(keeps) = ctx.data(|data| data.get_temp::<Keeps>(key)) else {
         return false;
     };
     keeps.pass.saturating_add(1) >= ctx.cumulative_pass_nr()
