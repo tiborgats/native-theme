@@ -2031,7 +2031,7 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // overlay mode's transparent track; the inherited window background would be the wrong kind
     scrollbar_track: srgb8(0x0000_0000),
     // `scrollbar.track(HOVER_WITHIN).fill`: the legacy track's (measured, measured/macos-rows.md
-    // MAC-60.47; `mac-fits/scroller_fit`)
+    // MAC-CTL-10.5, MAC-60.47; `mac-fits/scroller_fit`)
     scrollbar_track_overlay_active: srgb8(0x0000_000c),
     // `scrollbar.track(NONE).fill`, legacy style: #0000000c, the translucent track round the knob
     // (measured, os-probe run 45252258079, macOS 26, Reduce Transparency off,
@@ -2490,7 +2490,7 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // overlay mode's transparent track; the inherited window background would be the wrong kind
     scrollbar_track: srgb8(0x0000_0000),
     // `scrollbar.track(HOVER_WITHIN).fill`: the legacy track's (measured, measured/macos-rows.md
-    // MAC-60.47; `mac-fits/scroller_fit`)
+    // MAC-CTL-10.5, MAC-60.47; `mac-fits/scroller_fit`)
     scrollbar_track_overlay_active: srgb8(0xffff_ff0c),
     // `scrollbar.track(NONE).fill`, legacy style: #ffffff0c, the translucent track round the knob
     // (measured, os-probe run 45252258079, macOS 26, Reduce Transparency off,
@@ -3675,13 +3675,14 @@ const MONTEREY: Generation = Generation {
         (ControlSize::Mini, [26.0, 15.0], 13.0),
         (ControlSize::Small, [32.0, 18.0], 16.0),
     ],
-    // `switch.thumb.transition` (measured, measured/macos-rows.md MAC-60.39)
+    // `switch.thumb.transition`, without a delay (measured, measured/macos-rows.md MAC-60.39)
     switch_thumb_transition: Transition {
         duration_ms: 311,
         delay_ms: 0,
         timing: DEFAULT_CURVE,
     },
-    // `switch.track.transition`: one both ways (measured, measured/macos-rows.md MAC-60.39)
+    // `switch.track.transition`: one both ways, without a delay (measured, measured/macos-rows.md
+    // MAC-60.39)
     switch_track_transitions: [Transition {
         duration_ms: 296,
         delay_ms: 0,
@@ -4184,8 +4185,8 @@ const TAHOE: Generation = Generation {
     // `switch.track` in the other control sizes: 36 x 16, 44 x 20 and 64 x 28 (macos.md E48,
     // measured/macos-rows.md MAC-RDS-1.9), not stated, as their knobs were not read
     switch_sizes: &[],
-    // `switch.thumb.transition`: a spring that passes its rest and is set on it in one frame, 278
-    // to 294 ms after it began (measured, measured/macos-rows.md MAC-60.40)
+    // `switch.thumb.transition`: a spring without a delay that passes its rest and is set on it in
+    // one frame, 278 to 294 ms after it began (measured, measured/macos-rows.md MAC-60.40)
     switch_thumb_transition: Transition {
         duration_ms: 283,
         delay_ms: 0,
@@ -4195,8 +4196,8 @@ const TAHOE: Generation = Generation {
             damping: 20.11,
         },
     },
-    // `switch.track.transition`: easeInEaseOut to off, the default function to on (measured,
-    // measured/macos-rows.md MAC-60.40; the two fits by version in that row's
+    // `switch.track.transition`: easeInEaseOut to off, the default function to on, each without a
+    // delay (measured, measured/macos-rows.md MAC-60.40; the two fits by version in that row's
     // `mac-fits/switch_fit3`)
     switch_track_transitions: [
         Transition {
@@ -4346,8 +4347,8 @@ const GOLDEN_GATE: Generation = Generation {
     title_bar_line_align: StrokeAlign::Outside,
     // `toolbar.item_gap`: 8 (measured, measured/macos-rows.md MAC-57.16)
     toolbar_item_gap: Some(8.0),
-    // `switch.track.transition`: macOS 26's curves, each a little shorter (measured,
-    // measured/macos-rows.md MAC-60.40; `mac-fits/switch_fit3`)
+    // `switch.track.transition`: macOS 26's curves, each a little shorter, without a delay
+    // (measured, measured/macos-rows.md MAC-60.40; `mac-fits/switch_fit3`)
     switch_track_transitions: [
         Transition {
             duration_ms: 258,
@@ -4463,6 +4464,14 @@ const DEFAULT_CURVE: Timing = Timing::CubicBezier(0.25, 0.1, 0.25, 1.0);
 /// `CAMediaTimingFunctionName.easeInEaseOut`.
 const EASE_IN_EASE_OUT: Timing = Timing::CubicBezier(0.42, 0.0, 0.58, 1.0);
 
+/// The focus ring as it comes, the curve through the three states AppKit
+/// draws (measured, measured/macos-rows.md MAC-60.41).
+const RING_COMES: Transition = Transition {
+    duration_ms: 230,
+    delay_ms: 0,
+    timing: Timing::CubicBezier(0.42, 0.0, 1.0, 1.0),
+};
+
 /// A menu and the pop-up button's list as they close, Reduce Motion on or off
 /// (measured, measured/macos-rows.md MAC-60.32).
 const MENU_CLOSES: Transition = Transition {
@@ -4484,6 +4493,11 @@ const POPOVER_COMES: Transition = Transition {
     },
 };
 
+/// A popover grows out of its arrow's tip and goes back into it, its size
+/// equal to its opacity on the way (measured, measured/macos-rows.md
+/// RUNA-2.3, RUNA-2.4, MAC-60.35).
+const POPOVER_ENTRANCE_SCALE: f32 = 0.0;
+
 /// A popover as it closes, on the spring of its zoom; its opacity is 0 from
 /// 274 ms on (measured, measured/macos-rows.md MAC-60.35).
 const POPOVER_GOES: Transition = Transition {
@@ -4500,13 +4514,21 @@ const POPOVER_GOES: Transition = Transition {
 /// measured/macos-rows.md MAC-60.36).
 const DIALOG_ENTRANCE_SCALE: f32 = 0.9;
 
-/// A sheet's growth, the best cubic Bézier curve through its recordings: no
-/// curve of this kind fits within their error (measured,
+/// A sheet's growth, without a delay, the best cubic Bézier curve through its
+/// recordings: no curve of this kind fits within their error (measured,
 /// measured/macos-rows.md MAC-60.37).
 const DIALOG_COMES: Transition = Transition {
     duration_ms: 183,
     delay_ms: 0,
     timing: Timing::CubicBezier(0.921, 0.711, 0.381, 1.513),
+};
+
+/// A sheet's opacity as it comes, without a delay and ahead of its growth
+/// (measured, measured/macos-rows.md MAC-60.37).
+const DIALOG_FADES_IN: Transition = Transition {
+    duration_ms: 133,
+    delay_ms: 0,
+    timing: Timing::Linear,
 };
 
 /// A sheet as it goes, its scale and its opacity on one progress (measured,
@@ -4839,12 +4861,12 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
     // (MAC-60.34). The menu's closing and the switch run on (MAC-60.32, MAC-60.39, MAC-60.40).
     let reduced = ctx.motion == MotionPreference::Reduced;
     let dialog_motion = if reduced { Motion::Collapsed } else { motion };
-    let popover_motion = if reduced {
-        [g.popover_reduced_motion; 2]
+    let (popover_scale, popover_motion) = if reduced {
+        (1.0, [g.popover_reduced_motion; 2])
     } else {
-        [POPOVER_COMES, POPOVER_GOES]
-    }
-    .map(|change| transition(change, motion));
+        (POPOVER_ENTRANCE_SCALE, [POPOVER_COMES, POPOVER_GOES])
+    };
+    let popover_motion = popover_motion.map(|change| transition(change, motion));
     ResolvedTheme {
         name: Arc::from(g.preset.display_name()),
         preset: g.preset,
@@ -4878,7 +4900,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
             ..UiTimings::default()
         },
         motion_tokens: motion_tokens(MotionTokens::default(), motion),
-        focus_ring: control_ring(g, &colors),
+        focus_ring: control_ring(g, &colors, motion),
         caret: CaretSpec {
             // `caret.width`, `caret.shape`, `caret.shown_in_read_only`: a bar two wide, and none in
             // a field that cannot be edited (measured, measured/macos-rows.md MAC-60.11)
@@ -4894,8 +4916,8 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         marks: marks(g),
         unstated,
         button: button(c, g, &paints, &colors, &typography, &layout),
-        checkbox: checkbox(c, g, &paints, &colors, &typography, &layout),
-        radio: radio(c, g, &paints, &colors, &typography, &layout),
+        checkbox: checkbox(c, g, &paints, &colors, &typography, &layout, motion),
+        radio: radio(c, g, &paints, &colors, &typography, &layout, motion),
         scrollbar: scrollbar(
             c,
             g,
@@ -4931,10 +4953,10 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
             &layout,
             ctx,
         ),
-        input: input(c, g, &colors, &typography, &layout, true),
-        text_area: input(c, g, &colors, &typography, &layout, false),
+        input: input(c, g, &colors, &typography, &layout, motion, true),
+        text_area: input(c, g, &colors, &typography, &layout, motion, false),
         link: link(g, &colors, &typography),
-        slider: slider(c, g, &paints, &colors),
+        slider: slider(c, g, &paints, &colors, motion),
         progress_bar: progress_bar(c, g, &paints),
         splitter: splitter(c, g),
         separator: separator(c, &layout),
@@ -4946,7 +4968,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         sidebar: sidebar(c, g, &colors, &typography),
         toolbar: toolbar(c, g, &paints, &typography, system),
         status_bar: status_bar(c, &typography),
-        popover: popover(c, g, &colors, &typography, popover_motion),
+        popover: popover(c, g, &colors, &typography, popover_scale, popover_motion),
         switch: switch(
             c,
             g,
@@ -4957,7 +4979,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
             motion,
         ),
         dialog: dialog(c, g, &colors, &typography, dialog_motion, units),
-        segmented_control: segmented_control(c, g, &paints, &colors, &typography, &layout),
+        segmented_control: segmented_control(c, g, &paints, &colors, &typography, &layout, motion),
         card: card(c, g, &colors),
         expander: expander(c, g, &typography),
         group_box: group_box(c, g, &colors),
@@ -5821,8 +5843,8 @@ fn across(
 }
 
 /// The ring of a control that has the focus (0.7.2's `defaults.focus_ring_*`).
-fn control_ring(g: &Generation, roles: &ColorRoles) -> FocusIndicator {
-    FocusIndicator::new(
+fn control_ring(g: &Generation, roles: &ColorRoles, motion: Motion) -> FocusIndicator {
+    let ring = FocusIndicator::new(
         FocusKind::Ring,
         // `focus_ring.stroke`, `focus_ring.offset`: platform-facts.md (§2.1.5); measured,
         // measured/macos.md R2, measured/macos-rows.md F2F-3.3
@@ -5834,15 +5856,25 @@ fn control_ring(g: &Generation, roles: &ColorRoles) -> FocusIndicator {
         // ring; the field's own says so ([`input`]) (measured, measured/macos-rows.md F2F-2.1,
         // F2F-2.2)
         Some(FocusTrigger::KeyboardOnly),
-    )
+    );
+    timed(ring, motion)
+}
+
+/// `ring` as AppKit brings it and takes it away: over [`RING_COMES`], and
+/// gone in one frame, Reduce Motion on or off (measured,
+/// measured/macos-rows.md MAC-16.1, MAC-16.3, RUNA-3.1, RUNA-3.4, MAC-60.41).
+fn timed(mut ring: FocusIndicator, motion: Motion) -> FocusIndicator {
+    ring.transition = Some(transition(RING_COMES, motion));
+    ring.exit_transition = Some(AT_ONCE);
+    ring
 }
 
 /// The same ring on the one part of a control it goes round: the box of a
 /// check box, the circle of a radio button, a switch's track, a slider's knob,
 /// a segment, each 3 past that part's edge, not round the label or the rest
 /// of the control (measured, measured/macos-rows.md F2F-3.1, F2F-3.2).
-fn part_ring(g: &Generation, roles: &ColorRoles) -> PartProp {
-    PartProp::Focus(Some(Arc::new(control_ring(g, roles))))
+fn part_ring(g: &Generation, roles: &ColorRoles, motion: Motion) -> PartProp {
+    PartProp::Focus(Some(Arc::new(control_ring(g, roles, motion))))
 }
 
 /// A widget's label: the UI font (0.7.2: a widget's font is `defaults.font`
@@ -6296,6 +6328,7 @@ fn checkbox(
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
+    motion: Motion,
 ) -> CheckboxWidget {
     // Hovered and pressed, the mark as at rest (os-probe run 45198750893, macOS 15 and 26:
     // `*.hovered.checkbox_on` differs from the normal capture in 0 pixels; `*.pressed.checkbox_on`
@@ -6341,7 +6374,7 @@ fn checkbox(
     let indicator = indicator(c, g, paints, layout, edges).base([
         PartProp::Corners(Corners::uniform(g.checkbox_corner_radius)),
         // `checkbox.indicator.focus` (measured, measured/macos-rows.md F2F-3.1, F2F-3.2)
-        part_ring(g, roles),
+        part_ring(g, roles, motion),
     ]);
     let indicator = g
         .check_sizes
@@ -6377,6 +6410,7 @@ fn radio(
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
+    motion: Motion,
 ) -> RadioWidget {
     // Hovered and pressed, the dot as at rest (os-probe run 45345116763, macOS 15 and 26:
     // `*.hovered.radio_on` differs from the normal capture in 0 pixels; `*.pressed.radio_on` holds
@@ -6428,7 +6462,7 @@ fn radio(
         WidgetOrigin::Native,
         indicator(c, g, paints, layout, edges)
             // `radio.indicator.focus` (measured, measured/macos-rows.md F2F-3.1, F2F-3.2)
-            .base([part_ring(g, roles)])
+            .base([part_ring(g, roles, motion)])
             .build(),
         dot,
         check_label(roles, typography).build(),
@@ -7029,6 +7063,7 @@ fn input(
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
+    motion: Motion,
     single_line: bool,
 ) -> InputWidget {
     let (background, padding) = if single_line {
@@ -7056,7 +7091,7 @@ fn input(
     // D #1aabff7f on both generations, within 2 levels of keyboardFocusIndicatorColor (os-probe
     // run 45231684209, macOS 15 and 26, `*.pressed.text_field` `around_*`).
     let focus_ring = single_line.then(|| {
-        FocusIndicator::new(
+        let ring = FocusIndicator::new(
             FocusKind::Ring,
             // `defaults.focus_ring_color`: platform-facts.md (§2.1.5)
             Stroke::uniform(g.input_focus_ring_width, roles.focus_ring),
@@ -7064,7 +7099,8 @@ fn input(
             g.input_focus_ring_offset,
             None,
             Some(FocusTrigger::Always),
-        )
+        );
+        timed(ring, motion)
     });
     let sized = RuleBuilder::new(PartStyle::default())
         .base([
@@ -7227,6 +7263,7 @@ fn slider(
     g: &Generation,
     paints: &AccentPaints,
     roles: &ColorRoles,
+    motion: Motion,
 ) -> SliderWidget {
     let groove_edge = c.contrast_edges.slider_track;
     let track = across(
@@ -7284,7 +7321,7 @@ fn slider(
                 PartProp::Corners(Corners::pill()),
                 thumb_stroke,
                 // `slider.thumb.focus` (measured, measured/macos-rows.md F2F-3.1, F2F-3.2)
-                part_ring(g, roles),
+                part_ring(g, roles, motion),
             ]),
         g.slider_thumb_diameter,
     )
@@ -8097,13 +8134,14 @@ fn status_bar(c: &SchemeColors, typography: &Typography) -> StatusBarWidget {
 /// The popover: the popover's background where a palette states it, else
 /// its measured composite, with its shadow, whose first layer is the line
 /// round it, and its own corners, with its arrow's size; its text in the UI font (`popover.font`: `defaults.font` where
-/// unstated). It comes over the first and goes over the second of
-/// `transitions`.
+/// unstated). It grows from `entrance_scale` as it comes over the first of
+/// `transitions` and shrinks back to it as it goes over the second.
 fn popover(
     c: &SchemeColors,
     g: &Generation,
     roles: &ColorRoles,
     typography: &Typography,
+    entrance_scale: f32,
     transitions: [Transition; 2],
 ) -> PopoverWidget {
     let [comes, goes] = transitions;
@@ -8143,6 +8181,7 @@ fn popover(
         arrow,
         label(&typography.body, None),
     );
+    popover.entrance_scale = Some(entrance_scale);
     popover.exit_transition = Some(goes);
     popover
 }
@@ -8195,7 +8234,7 @@ fn switch(
         PartProp::MinSize(size),
         PartProp::MaxSize(size),
         // `switch.track.focus` (measured, measured/macos-rows.md F2F-3.1, F2F-3.2)
-        part_ring(g, roles),
+        part_ring(g, roles, motion),
     ]);
     // In the other control sizes the track's ends are half circles too.
     let track = g
@@ -8414,6 +8453,7 @@ fn dialog(
     // measured/macos-rows.md MAC-60.36)
     dialog.entrance_distance = Some(0.0);
     dialog.entrance_transition = Some(transition(DIALOG_COMES, motion));
+    dialog.entrance_fade_transition = Some(transition(DIALOG_FADES_IN, motion));
     dialog.exit_transition = Some(transition(DIALOG_GOES, motion));
     dialog.placement = Some(DialogPlacement::Centered);
     dialog.button_icons = Some(false);
@@ -8694,6 +8734,7 @@ fn segmented_control(
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
+    motion: Motion,
 ) -> SegmentedControlWidget {
     // A segment's stroke: none, the line being the track's (measured, measured/macos-rows.md
     // MAC-60.19); hovered too (os-probe run 45198750893, macOS 15 and 26, `*.hovered.segment`
@@ -8782,7 +8823,7 @@ fn segmented_control(
             PartProp::Transition(Some(AT_ONCE)),
             // `segmented_control.segment.focus`: round the selected one, which has the focus
             // (measured, measured/macos-rows.md F2F-3.1, F2F-3.2)
-            part_ring(g, roles),
+            part_ring(g, roles, motion),
         ]),
         |segment, (size, height, radius)| {
             segment.rule(

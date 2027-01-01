@@ -3416,6 +3416,8 @@ fn keyboard_ring(roles: &ColorRoles, offset: f32, motion: Motion) -> FocusIndica
     ring.timeout_ms = Some(FOCUS_RING_TIMEOUT_MS);
     // `focus_ring.transition`: gnome.md E28; gnome-rows.md GN-84.13 (measured); measured/gnome.md R2
     ring.transition = Some(transition(STATE_TRANSITION, motion));
+    // `focus_ring.exit_transition`: gnome-rows.md GN-84.13, GN-92.16 (measured): the reverse
+    ring.exit_transition = ring.transition;
     ring
 }
 
@@ -5973,12 +5975,16 @@ fn popover(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) ->
     ] {
         arrow.apply(&prop);
     }
-    PopoverWidget::new(
+    let mut popover = PopoverWidget::new(
         WidgetOrigin::Native,
         popover_panel(c, layout),
         arrow,
         label(&typography.body, Some(c.window_foreground)),
-    )
+    );
+    // `popover.entrance_scale`: gnome-rows.md GN-84.1 (measured): at its full size from its first
+    // frame to its last
+    popover.entrance_scale = Some(1.0);
+    popover
 }
 
 /// The switch: a track of exact sizes and corners, off and on (0.7.2:

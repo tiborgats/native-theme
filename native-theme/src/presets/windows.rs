@@ -1548,7 +1548,8 @@ const SCROLLBAR_INDICATOR_WIDTH: f32 = 2.0;
 const SCROLLBAR_CORNER_RADIUS: f32 = 3.0;
 // `scrollbar.track.corners`: ScrollBarCornerRadius 3 twice, by
 // ScrollBarCornerRadiusDoubleValueConverter2x on HorizontalTrackRect and VerticalTrackRect
-// (ScrollBar_themeresources.xaml at microsoft-ui-xaml 2.7.2): the ends of the groove of 12 are round
+// (ScrollBar_themeresources.xaml at microsoft-ui-xaml 2.7.2), 6: the ends of the groove of 12 are
+// round
 const SCROLLBAR_GROOVE_CORNER_RADIUS: f32 = 6.0;
 // `scrollbar.thumb.margin`: 3 from the groove's outer edge, the indicator and the thumb (measured,
 // windows-rows.md W-55)

@@ -2354,8 +2354,64 @@ fn the_pointer_on_the_bar_shows_the_overlay_knob() {
     }
 }
 
-/// The sheet grows from 0.9 of its size in its own place as it fades in and
-/// shrinks as it fades out, on macOS 15 too (MAC-60.36 to MAC-60.38); under
+/// The focus ring comes in 230 ms on easeIn and is gone in one frame, under
+/// Reduce Motion too, on a control's part and on a text field alike
+/// (MAC-60.41, MAC-16.1, RUNA-3.4). With one transition for both the ring
+/// would fade out, which AppKit's never does.
+#[test]
+fn the_focus_ring_comes_slowly_and_goes_at_once() -> TestResult {
+    for preset in PRESETS {
+        for (motion, length) in [
+            (MotionPreference::Full, 230),
+            (MotionPreference::Reduced, 230),
+            (MotionPreference::None, 0),
+        ] {
+            let theme = Theme::preset(preset).resolve(&ThemeContext::light().with_motion(motion));
+            let name = format!("{preset:?} {motion:?}");
+            let field = theme.input.field(WidgetState::NONE).focus;
+            let switch = theme.switch.track(WidgetState::NONE).focus;
+            for ring in [
+                &theme.focus_ring,
+                field.as_deref().ok_or("no field ring")?,
+                switch.as_deref().ok_or("no switch ring")?,
+            ] {
+                let comes = Transition {
+                    duration_ms: length,
+                    delay_ms: 0,
+                    timing: Timing::CubicBezier(0.42, 0.0, 1.0, 1.0),
+                };
+                assert_eq!(ring.transition, Some(comes), "{name}");
+                let goes = ring.exit_transition.map(|goes| goes.duration_ms);
+                assert_eq!(goes, Some(0), "{name}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A popover grows out of its arrow's tip and shrinks back into it; under
+/// Reduce Motion it keeps its size (RUNA-2.3, RUNA-2.4, MAC-60.34,
+/// MAC-60.35). Without the scale it only fades.
+#[test]
+fn the_popover_grows_from_its_arrow_s_tip() {
+    for preset in PRESETS {
+        for (motion, scale) in [
+            (MotionPreference::Full, 0.0),
+            (MotionPreference::Reduced, 1.0),
+        ] {
+            let theme = Theme::preset(preset).resolve(&ThemeContext::light().with_motion(motion));
+            assert_eq!(
+                theme.popover.entrance_scale,
+                Some(scale),
+                "{preset:?} {motion:?}"
+            );
+        }
+    }
+}
+
+/// The sheet grows from 0.9 of its size in its own place and shrinks as it
+/// fades out, on macOS 15 too; its fade in is over before its growth
+/// (MAC-60.36 to MAC-60.38), with one time for both it would lag; under
 /// Reduce Motion it comes and goes in one frame (macos.md E49), and
 /// `MotionPreference::None` sets `DialogEntranceStyle::None` as well: a
 /// transition left at its length there would hold the sheet back. The presets
@@ -2363,15 +2419,14 @@ fn the_pointer_on_the_bar_shows_the_overlay_knob() {
 #[test]
 fn the_dialog_enters_as_its_generation_s_and_at_once_under_less_motion() {
     for preset in PRESETS {
-        for (motion, entrance, comes, goes) in [
+        for (motion, entrance, want) in [
             (
                 MotionPreference::Full,
                 DialogEntranceStyle::ScaleFade,
-                183,
-                260,
+                [183, 133, 260],
             ),
-            (MotionPreference::Reduced, DialogEntranceStyle::None, 0, 0),
-            (MotionPreference::None, DialogEntranceStyle::None, 0, 0),
+            (MotionPreference::Reduced, DialogEntranceStyle::None, [0; 3]),
+            (MotionPreference::None, DialogEntranceStyle::None, [0; 3]),
         ] {
             let theme = Theme::preset(preset).resolve(&ThemeContext::light().with_motion(motion));
             let dialog = &theme.dialog;
@@ -2379,9 +2434,13 @@ fn the_dialog_enters_as_its_generation_s_and_at_once_under_less_motion() {
             assert_eq!(dialog.entrance, Some(entrance), "{name}");
             assert_eq!(dialog.entrance_scale, Some(0.9), "{name}");
             assert_eq!(dialog.entrance_distance, Some(0.0), "{name}");
-            let lengths = [dialog.entrance_transition, dialog.exit_transition]
-                .map(|change| change.map(|change| change.duration_ms));
-            assert_eq!(lengths, [Some(comes), Some(goes)], "{name}");
+            let lengths = [
+                dialog.entrance_transition,
+                dialog.entrance_fade_transition,
+                dialog.exit_transition,
+            ]
+            .map(|change| change.map(|change| change.duration_ms));
+            assert_eq!(lengths, want.map(Some), "{name}");
             assert_eq!(theme.motion_tokens, MotionTokens::default());
         }
     }

@@ -1833,6 +1833,7 @@ fn a_part_with_its_own_ring_offset_states_its_ring() -> TestResult {
             );
             global.timeout_ms = Some(3000);
             global.transition = Some(STATE_TRANSITION);
+            global.exit_transition = Some(STATE_TRANSITION);
             assert_eq!(theme.focus_ring, global);
             assert_eq!(theme.button.body(ButtonQuery::new(none)).focus, None);
             assert_eq!(theme.checkbox.indicator(none).focus, None);
