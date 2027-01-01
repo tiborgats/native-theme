@@ -1790,6 +1790,27 @@ fn at_text_scale_2_every_font_size_is_doubled() -> TestResult {
     Ok(())
 }
 
+/// An alert's message is 20 from its top and 10 over the informative text, its last text 16 over
+/// its buttons, 16 from the other edges (measured/macos-rows.md F2D-2.3): the 16 over the buttons
+/// are the footer's, so none stands below the text, or it would stand there twice.
+#[test]
+fn an_alert_s_areas_have_their_own_room() {
+    for (preset, theme) in every_theme() {
+        let dialog = &theme.dialog;
+        assert_eq!(
+            dialog.header_padding,
+            Some(Edges::new(20.0, 16.0, 0.0, 16.0)),
+            "{preset:?}"
+        );
+        assert_eq!(
+            dialog.panel.padding,
+            Edges::new(10.0, 16.0, 0.0, 16.0),
+            "{preset:?}"
+        );
+        assert_eq!(dialog.footer_padding, Some(Edges::all(16.0)), "{preset:?}");
+    }
+}
+
 /// An alert's two buttons share its row and three stand in a column
 /// (measured/macos-rows.md F2D-2.1, F2D-2.2), its texts centred on macOS 15
 /// and 27 (MAC-58.8) and leading with an informative text on 26 (F2D-3.3):

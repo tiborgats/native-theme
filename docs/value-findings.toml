@@ -8265,8 +8265,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "dialog.panel.padding.bottom"
-value = 8.0
-source = "kde-more.md K136 and S §2.6: the content's padding where header and footer paddings are stated, 8, Kirigami's for a dialog with a text (PromptDialog.qml)"
+value = 0.0
+source = "kde-more.md K136: a PromptDialog's content has 8 on every side, 0 below where there are buttons (PromptDialog.qml); without buttons the footer's 8 stand there (DialogWidget::content_padding)"
 
 [[entry]]
 row = "KDE K136"
@@ -8274,8 +8274,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "dialog.panel.padding.bottom"
-value = 8.0
-source = "kde-more.md K136 and S §2.6: the content's padding where header and footer paddings are stated, 8, Kirigami's for a dialog with a text (PromptDialog.qml)"
+value = 0.0
+source = "kde-more.md K136: a PromptDialog's content has 8 on every side, 0 below where there are buttons (PromptDialog.qml); without buttons the footer's 8 stand there (DialogWidget::content_padding)"
 
 [[entry]]
 row = "KDE K136"
@@ -70904,3 +70904,131 @@ scheme = "dark"
 at = "dialog.area_line_placement"
 value = "footer_always"
 source = "X2; measured/windows-rows.md W-16, W-39: one line above the command area, drawn in a dialog that does not scroll"
+
+# 0.8.4, unit N3: the room between a dialog's content and its buttons, the content's own side drawn over a footer
+
+[[entry]]
+row = "GNOME E146"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.header_padding"
+value = { top = 32.0, right = 24.0, bottom = 10.0, left = 24.0 }
+source = "gnome.md E146: measured/gnome-rows.md GN-92.18: the heading 32 from the panel's edge, 10 over the text"
+
+[[entry]]
+row = "GNOME E146"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.header_padding"
+value = { top = 32.0, right = 24.0, bottom = 10.0, left = 24.0 }
+source = "gnome.md E146: measured/gnome-rows.md GN-92.18: the heading 32 from the panel's edge, 10 over the text"
+
+[[entry]]
+row = "GNOME E146"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.panel.padding"
+value = { top = 0.0, right = 24.0, bottom = 9.0, left = 24.0 }
+source = "gnome.md E146: measured/gnome-rows.md GN-92.18: the text 9 over the buttons' area"
+
+[[entry]]
+row = "GNOME E146"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.panel.padding"
+value = { top = 0.0, right = 24.0, bottom = 9.0, left = 24.0 }
+source = "gnome.md E146: measured/gnome-rows.md GN-92.18: the text 9 over the buttons' area"
+
+[[entry]]
+row = "GNOME E146"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.footer_padding"
+value = { top = 12.0, right = 24.0, bottom = 24.0, left = 24.0 }
+source = "gnome.md E146: measured/gnome-rows.md GN-92.18: the buttons 12 in their area, 24 from the panel's edges"
+
+[[entry]]
+row = "GNOME E146"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.footer_padding"
+value = { top = 12.0, right = 24.0, bottom = 24.0, left = 24.0 }
+source = "gnome.md E146: measured/gnome-rows.md GN-92.18: the buttons 12 in their area, 24 from the panel's edges"
+
+[[entry]]
+row = "GNOME E146"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.header_footer_from_outer_edge"
+value = true
+source = "gnome.md E146: measured/gnome-rows.md GN-92.18: counted from the panel's own edge, its line inside that (GN-56)"
+
+[[entry]]
+row = "GNOME E146"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.header_footer_from_outer_edge"
+value = true
+source = "gnome.md E146: measured/gnome-rows.md GN-92.18: counted from the panel's own edge, its line inside that (GN-56)"
+
+[[entry]]
+row = "macOS 89"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.panel.padding.bottom"
+value = 0.0
+source = "measured/macos.md R9; measured/macos-rows.md F2D-2.3: 16 from the last text to the buttons, the footer's padding above them, so none below the text"
+
+[[entry]]
+row = "macOS 89"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.panel.padding.bottom"
+value = 0.0
+source = "measured/macos.md R9; measured/macos-rows.md F2D-2.3: 16 from the last text to the buttons, the footer's padding above them, so none below the text"
+
+[[entry]]
+row = "macOS 89"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.panel.padding.bottom"
+value = 0.0
+source = "measured/macos.md R9; measured/macos-rows.md F2D-2.3: 16 from the last text to the buttons, the footer's padding above them, so none below the text"
+
+[[entry]]
+row = "macOS 89"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.panel.padding.bottom"
+value = 0.0
+source = "measured/macos.md R9; measured/macos-rows.md F2D-2.3: 16 from the last text to the buttons, the footer's padding above them, so none below the text"
+
+[[entry]]
+row = "Windows U40"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "dialog.panel.padding.bottom"
+value = 24.0
+source = "U40; measured/windows-rows.md W-16, W-39: ContentDialogPadding's 24 stand below the content, over the line and the command area's own 24"
+
+[[entry]]
+row = "Windows U40"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "dialog.panel.padding.bottom"
+value = 24.0
+source = "U40; measured/windows-rows.md W-16, W-39: ContentDialogPadding's 24 stand below the content, over the line and the command area's own 24"
