@@ -516,6 +516,8 @@ fn tab_into_a_win_ui_side_bar_of_none_selected() {
         window.key(Key::ArrowDown, Modifiers::NONE);
         window.key(Key::Enter, Modifiers::NONE);
         assert_eq!(window.page.get(), want, "{held:?}");
+        // held on, the next one would be a repeat, which selects nothing (E46)
+        window.release(Key::Enter);
     }
 }
 

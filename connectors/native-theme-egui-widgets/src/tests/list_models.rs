@@ -283,7 +283,8 @@ fn letters_select_the_row_they_begin() -> TestResult {
         assert_eq!(window.selected(), [1], "{what}");
         end(&window)?;
         assert!(window.in_list(), "{what}");
-        window.typed("p", 10.2);
+        // after the passes `end` took, each a sixtieth of a second of egui's own
+        window.typed("p", 11.0);
         assert_eq!(window.selected(), [3], "{what}");
     }
     let window = Window::new(GTK, Some(Selection::Row), 480.0);

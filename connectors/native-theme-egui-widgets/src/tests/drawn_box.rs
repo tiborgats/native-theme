@@ -125,17 +125,17 @@ fn a_segments_box_is_drawn_its_margin_from_its_place() -> TestResult {
         let (own, own_label, red) = shown(&format!("{FILL}{MARGIN}"))?;
         assert_eq!((&own, own_label), (&places, label), "framed: {framed}");
         let place = own[1].ok_or("no second segment")?;
-        // a box in a line has its fill laid as deep as half the line inside
+        // the fill of a box ends where its line, 1 wide and outside it, begins (kde-more.md K27)
+        let line = if framed { 0.0 } else { 1.0 };
         let [drawn] = red[..] else {
             return Err(format!("framed: {framed}: {red:?}").into());
         };
-        let grown = 0.5 * (drawn.size() - place.size());
+        let grown = 0.5 * (drawn.size() - place.size()) + egui::Vec2::splat(line);
+        // each edge on the nearest whole pixel
         assert!(
             (drawn.center() - place.center()).length() < 0.6
-                && grown.x > 1.4
-                && grown.x < 2.1
-                && grown.y > 1.4
-                && grown.y < 2.1,
+                && (grown.x - 2.0).abs() <= 0.5
+                && (grown.y - 2.0).abs() <= 0.5,
             "framed: {framed}: {drawn:?} of {place:?}"
         );
     }

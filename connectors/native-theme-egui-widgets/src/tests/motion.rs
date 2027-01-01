@@ -838,7 +838,7 @@ fn each_state_and_property_a_widget_does_not_draw_is_noted() {
         assert_eq!(got, expected, "{widget}: {rule}");
     }
     let framed = of(
-        Preset::Adwaita,
+        Preset::Material3,
         "segmented_control",
         &format!("states = []\nsegment.fades = {}", fade("stroke")),
     );

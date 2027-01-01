@@ -1401,12 +1401,12 @@ fn a_segmented_control_paints_its_dividers_in_the_separator_fill() -> TestResult
     use crate::segmented_control::Look;
     let magenta = egui::Color32::from_rgb(255, 0, 255);
     let patch = "[[widgets.segmented_control.rules]]\nstates = []\nseparator.fill = \"#ff00ff\"\n";
-    // adwaita: its dividers are a point wide (kde-breeze's are none).
+    // material-3: its dividers are a point wide (kde-breeze's are none), its control one frame
     assert_eq!(
-        Look::of(&patched(Preset::Adwaita, patch)?).separator,
+        Look::of(&patched(Preset::Material3, patch)?).separator,
         Some(magenta)
     );
-    let ctx = patched_installed(Preset::Adwaita, patch)?;
+    let ctx = patched_installed(Preset::Material3, patch)?;
     let add = |ui: &mut egui::Ui| ui.add(SegmentedControl::new(&mut 1, ["Day", "Week"]));
     let _ = response(&ctx, at(1.0), add);
     let (out, r) = response(&ctx, at(1.0), add);
@@ -1452,7 +1452,8 @@ fn segments_with_a_stated_gap_have_the_divider_stated_wide() -> TestResult {
 
 /// Segment corners the theme states as radii that differ corner by corner, which egui cannot
 /// draw as one radius, are reported at their home (spec §10, rule 4), and the segments are
-/// rounded as where the theme states none; adwaita's own 6 on every corner is drawn, unnoted.
+/// rounded as where the theme states none; adwaita's own 6 on every corner is drawn, unnoted. In
+/// one frame, material-3's: a box of its own draws each corner's radius, adwaita's.
 #[test]
 fn segment_corners_egui_cannot_draw_are_reported_at_their_home() -> TestResult {
     use crate::segmented_control::Look;
@@ -1464,7 +1465,9 @@ fn segment_corners_egui_cannot_draw_are_reported_at_their_home() -> TestResult {
     let patch = "[[widgets.segmented_control.rules]]\nstates = []\n\
                  segment.corners = { radius = { top_left = 1, top_right = 2, bottom_right = 3, \
                  bottom_left = 4 } }\n";
-    let r = patched(Preset::Adwaita, patch)?;
+    let boxed = patched(Preset::Adwaita, patch)?;
+    assert!(!crate::fills_unmapped(&boxed).contains(&home), "boxes");
+    let r = patched(Preset::Material3, patch)?;
     let mut notes = Vec::new();
     let look = Look::noted(&r, &mut notes);
     assert_eq!(look.segment_radius, None);
