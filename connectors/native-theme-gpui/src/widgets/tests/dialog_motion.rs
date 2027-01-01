@@ -157,6 +157,89 @@ fn a_dialog_shrinks_as_it_leaves(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("native-dialog-0").is_none(), "gone");
 }
 
+/// The opacity comes over a transition of its own where the theme states one,
+/// at its end while the entrance is still on its way, and goes over the
+/// exit's; one of 0 ms is whole in the first frame. Over the entrance's it
+/// was a quarter and a half at these moments, and 0 in that frame.
+#[gpui::test]
+fn a_dialogs_opacity_comes_over_its_own_transition(cx: &mut TestAppContext) {
+    let entrance = |fade| {
+        DialogPatch::new()
+            .entrance(DialogEntranceStyle::Fade)
+            .entrance_transition(over(200, Timing::Linear))
+            .entrance_fade_transition(over(fade, Timing::Linear))
+            .exit_transition(over(100, Timing::Linear))
+    };
+    let drawn = |cx: &mut VisualTestContext, r: &ResolvedTheme| {
+        let laid = bounds(cx, "native-dialog-0");
+        panel_at(cx, r, laid, 1.).unwrap_or_default()
+    };
+    let r = theme(entrance(100));
+    let (mut window, _) = themed(cx, &r);
+    let window = &mut window;
+    open(window, |dialog| sample(dialog, 40.));
+    for (moment, want) in [(50, 0.5), (100, 1.)] {
+        later(window, 50);
+        let alpha = drawn(window, &r);
+        assert!((alpha - want).abs() < 0.02, "{moment} ms: {alpha}");
+    }
+    settle(window);
+    window.update(close_dialog);
+    window.run_until_parked();
+    redraw(window);
+    later(window, 50);
+    let alpha = drawn(window, &r);
+    assert!((alpha - 0.5).abs() < 0.02, "half way out: {alpha}");
+    later(window, 50);
+    later(window, 1);
+    assert!(window.debug_bounds("native-dialog-0").is_none(), "gone");
+
+    let r = theme(entrance(0));
+    let (mut window, _) = themed(cx, &r);
+    let window = &mut window;
+    open(window, |dialog| sample(dialog, 40.));
+    let alpha = drawn(window, &r);
+    assert!((alpha - 1.).abs() < 0.01, "at once: {alpha}");
+}
+
+/// Closed on its way in, a dialog whose opacity is ahead of its growth goes
+/// on from what is drawn of it, and is there until nothing of it is. Taken
+/// away with its growth's end it vanished at part of its opacity.
+#[gpui::test]
+fn a_dialog_closed_on_its_way_in_fades_to_its_end(cx: &mut TestAppContext) {
+    let r = theme(
+        DialogPatch::new()
+            .entrance(DialogEntranceStyle::Fade)
+            .entrance_transition(over(200, Timing::Linear))
+            .entrance_fade_transition(over(100, Timing::Linear))
+            .exit_transition(over(100, Timing::Linear)),
+    );
+    let (mut cx, _) = themed(cx, &r);
+    let cx = &mut cx;
+    open(cx, |dialog| sample(dialog, 40.));
+    later(cx, 50);
+    let drawn = |cx: &mut VisualTestContext| {
+        let laid = bounds(cx, "native-dialog-0");
+        panel_at(cx, &r, laid, 1.).unwrap_or_default()
+    };
+    let before = drawn(cx);
+    cx.update(close_dialog);
+    cx.run_until_parked();
+    redraw(cx);
+    let turned = drawn(cx);
+    assert!((turned - before).abs() < 0.02, "{before}, then {turned}");
+    let mut last = turned;
+    for _ in 0..40 {
+        later(cx, 5);
+        if cx.debug_bounds("native-dialog-0").is_none() {
+            break;
+        }
+        last = drawn(cx);
+    }
+    assert!(cx.debug_bounds("native-dialog-0").is_none(), "gone");
+    assert!(last < 0.1, "gone from {last} of its opacity");
+}
+
 /// Under reduced motion the dialog stands at its full size at once and asks
 /// for no frame.
 #[gpui::test]

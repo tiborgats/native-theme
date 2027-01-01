@@ -1093,7 +1093,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   stated as `ScaleFade` grows the dialog's box from `dialog.entrance_scale`
   about its middle, its title, body and buttons at their full size and cut
   off at the box, as gpui scales no element; it is a fade where the theme
-  states no scale, and in gpui-component's dialog. How far a
+  states no scale, and in gpui-component's dialog. A dialog's opacity comes
+  over `dialog.entrance_fade_transition` where the theme states one, else
+  over `dialog.entrance_transition`, and goes over `dialog.exit_transition`,
+  as the dialog does. How far a
   sheet reaches into the window is the application's to say, as no field of
   the model states it, and gpui-component's own extent where it does not.
   `dialog.text_align` places a dialog's title and its text (`Dialog::text`);

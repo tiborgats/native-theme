@@ -315,7 +315,7 @@ fn every_undrawable_way_in_and_out_is_named(_: &mut TestAppContext) {
     fn fades(t: Transition) -> PartPatch {
         PartPatch::new().transition(Some(t))
     }
-    let cases: [(&str, Spoil); 11] = [
+    let cases: [(&str, Spoil); 12] = [
         ("menu.panel.transition", |r, t| {
             r.apply_patch(&ThemePatch::new().menu(MenuRule::new().panel(fades(t))));
         }),
@@ -339,6 +339,9 @@ fn every_undrawable_way_in_and_out_is_named(_: &mut TestAppContext) {
         }),
         ("tooltip.exit_transition", |r, t| {
             r.tooltip.exit_transition = Some(t);
+        }),
+        ("dialog.entrance_fade_transition", |r, t| {
+            r.dialog.entrance_fade_transition = Some(t);
         }),
         ("dialog.exit_transition", |r, t| {
             r.dialog.exit_transition = Some(t);

@@ -472,6 +472,9 @@ pub struct DialogLook {
     /// `dialog.entrance_transition`; the outer `None` where unstated, for
     /// gpui-component's time.
     enter: Option<Option<Motion>>,
+    /// `dialog.entrance_fade_transition`, by which the opacity comes; the
+    /// outer `None` where unstated, for the entrance's own.
+    fade: Option<Option<Motion>>,
     /// `dialog.exit_transition`; `None`, at once.
     leave: Option<Motion>,
     title: LabelFont,
@@ -595,6 +598,10 @@ impl DialogLook {
             Some(_) => return Err(Unmapped("dialog.entrance")),
         };
         let enter = d.entrance_transition.map(|t| Motion::drawn(Some(t)));
+        let fade = d
+            .entrance_fade_transition
+            .filter(|_| way != Way::Still)
+            .map(|t| Motion::drawn(Some(t)));
         let leave = Motion::drawn(d.exit_transition);
         let centred = match d.placement {
             None => false,
@@ -670,6 +677,7 @@ impl DialogLook {
             rows,
             way,
             enter,
+            fade,
             leave,
             title: LabelFont::of(&d.title, lines, "dialog.title")?,
             title_colour: crate::text_color_of(&d.title),
@@ -1534,13 +1542,27 @@ impl DialogLayer {
             return None;
         };
         let key = gpui::ElementId::from(("native-dialog", id));
+        // How far it has come on its way, and how much of it is drawn: that
+        // comes by a motion of its own where one is stated, and both go by
+        // the same. Turned round on their ways in, they end apart.
         let transition = look.transition(open.leaving);
-        let Some(share) = Fade::kept(key.clone(), open.leaving, transition, window, cx) else {
+        let share = Fade::kept(key.clone(), open.leaving, transition, window, cx);
+        let drawn = match look.fade {
+            Some(fade) => {
+                let motion = if open.leaving { look.leave } else { fade };
+                let (key, policy) = ((key.clone(), "fade"), Motion::policy(motion));
+                Fade::kept(key, open.leaving, policy, window, cx)
+            }
+            None => share,
+        };
+        if share.or(drawn).is_none() {
             let before = self.host.update(cx, |host, _| host.remove(id));
             give_back(&self.host, before, window, cx);
             return None;
-        };
-        let opacity = share.clamp(0.0, 1.0);
+        }
+        let share = share.unwrap_or_default();
+        let come = share.clamp(0.0, 1.0);
+        let opacity = drawn.unwrap_or_default().clamp(0.0, 1.0);
         if !open.entered.replace(true) {
             // Its Tab stops are known once this frame is drawn.
             let (focus, again) = (open.focus.clone(), open.again);
@@ -1616,7 +1638,7 @@ impl DialogLayer {
                 let short = cx.theme().motion_tokens().distance_short;
                 let distance =
                     distance.unwrap_or_else(|| short.to_pixels(window.rem_size()).into());
-                px(distance * (1.0 - opacity))
+                px(distance * (1.0 - come))
             }
             _ => px(0.0),
         };
@@ -1780,7 +1802,7 @@ impl DialogLayer {
         }
         let down = f32::from(view.height) / 10.0 + lower;
         let down = match look.way {
-            Way::Down => down * opacity,
+            Way::Down => down * come,
             _ => down,
         };
         let middle = point(
