@@ -208,6 +208,42 @@ fn a_line_goes_after_its_time_and_comes_back_with_a_key(cx: &mut TestAppContext)
     }
 }
 
+/// The time counts from the last key press, not from the ring's first draw:
+/// the program moves the focus 1 s after a key, and the ring goes 3 s after
+/// the key; moved once the time has passed, it brings no ring until the next
+/// key. Counted from the draw, the ring is still shown at 3 s.
+#[gpui::test]
+fn a_rings_time_counts_from_the_key_not_from_its_draw(cx: &mut TestAppContext) {
+    let r = timed(Some(STAYS));
+    for (what, build) in [
+        ("a check box", checkbox as fn() -> Build),
+        ("a tab", tabs),
+        ("a text field", field),
+    ] {
+        {
+            let cx = window_with_preset_resolved(cx, &r, build());
+            a_key_that_moves_no_focus(cx);
+            pass(cx, 1000);
+            focus_next(cx);
+            redraw(cx);
+            assert!(rung(cx), "{what}: 1 s after the key");
+            pass(cx, STAYS_MS - 1001);
+            assert!(rung(cx), "{what}: 1 ms before its time");
+            pass(cx, 1);
+            assert!(!rung(cx), "{what}: 3 s after the key");
+        }
+        let cx = window_with_preset_resolved(cx, &r, build());
+        a_key_that_moves_no_focus(cx);
+        pass(cx, STAYS_MS);
+        focus_next(cx);
+        redraw(cx);
+        assert!(!rung(cx), "{what}: its time passed before the focus came");
+        a_key_that_moves_no_focus(cx);
+        redraw(cx);
+        assert!(rung(cx), "{what}: shown by the next key");
+    }
+}
+
 /// A modifier pressed and let go alone is no key: it neither brings a ring
 /// back nor begins its time anew. Counted as one, the ring is back at
 /// Shift's release, for which gpui sends a keystroke.

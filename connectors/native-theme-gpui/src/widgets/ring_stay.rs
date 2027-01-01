@@ -2,13 +2,47 @@
 //! press and comes back with the next one (native-theme
 //! `FocusIndicator::timeout_ms`).
 
-use std::time::Duration;
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, Context, Div, ElementId, IntoElement, ParentElement as _, RenderOnce,
-    Styled as _, Subscription, Task, Window, div,
+    AnyElement, App, Context, Div, ElementId, Global, IntoElement, ParentElement as _, RenderOnce,
+    Styled as _, Subscription, Task, Window, WindowId, div,
 };
 use native_theme::FocusIndicator;
+
+/// When a key was pressed last in each open window, a modifier alone being
+/// none, heard from the first [`apply`](crate::apply) on: a ring first drawn
+/// later, as the program moves the focus, counts from it too.
+struct Presses {
+    last: HashMap<WindowId, Instant>,
+    _heard: [Subscription; 2],
+}
+
+impl Global for Presses {}
+
+/// Hears the key presses of every window from now on ([`Presses`]), once.
+pub(crate) fn hear_presses(cx: &mut App) {
+    if cx.has_global::<Presses>() {
+        return;
+    }
+    let keys = cx.intercept_keystrokes(|event, window, cx| {
+        if !event.keystroke.is_modifier_key() && cx.has_global::<Presses>() {
+            let now = cx.background_executor().now();
+            let window = window.window_handle().window_id();
+            cx.global_mut::<Presses>().last.insert(window, now);
+        }
+    });
+    let closed = cx.on_window_closed(|cx, window| {
+        if cx.has_global::<Presses>() {
+            cx.global_mut::<Presses>().last.remove(&window);
+        }
+    });
+    cx.set_global(Presses {
+        last: HashMap::new(),
+        _heard: [keys, closed],
+    });
+}
 
 /// How long a ring or a line stays, where its theme states a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,6 +125,7 @@ impl RenderOnce for Staying {
 
 /// Whether a ring's time has passed since the last key press in its window.
 struct LastKey {
+    window: WindowId,
     after: Duration,
     by_key: bool,
     gone: bool,
@@ -111,6 +146,7 @@ impl LastKey {
         });
         let by_key = stay.by_key == Some(true);
         let mut last = Self {
+            window: of.window_id(),
             after: Duration::from_millis(stay.after.into()),
             by_key,
             gone: false,
@@ -121,23 +157,34 @@ impl LastKey {
         last
     }
 
-    /// The focus came anew, by a key press or not.
+    /// The focus came anew, by a key press or not: by one, the ring's time
+    /// counts from the last press in the window, and may have passed already;
+    /// where none was heard, from now.
     fn focused(&mut self, by_key: bool, cx: &mut Context<Self>) {
         self.by_key = by_key;
-        self.gone = false;
-        self._wait = by_key.then(|| self.wait(cx));
+        let now = cx.background_executor().now();
+        let pressed = cx
+            .try_global::<Presses>()
+            .and_then(|presses| presses.last.get(&self.window).copied())
+            .unwrap_or(now);
+        let left = self
+            .after
+            .saturating_sub(now.saturating_duration_since(pressed));
+        self.gone = by_key && left.is_zero();
+        self._wait = (by_key && !self.gone).then(|| Self::wait(left, cx));
     }
 
     /// A key was pressed: the ring is shown, and its time begins again.
     fn pressed(&mut self, cx: &mut Context<Self>) {
-        self._wait = Some(self.wait(cx));
+        self._wait = Some(Self::wait(self.after, cx));
         if std::mem::take(&mut self.gone) {
             cx.notify();
         }
     }
 
-    fn wait(&self, cx: &mut Context<Self>) -> Task<()> {
-        let passed = cx.background_executor().timer(self.after);
+    /// The ring's end in `left`.
+    fn wait(left: Duration, cx: &mut Context<Self>) -> Task<()> {
+        let passed = cx.background_executor().timer(left);
         cx.spawn(async move |ring, cx| {
             passed.await;
             // An error is a ring no longer drawn.

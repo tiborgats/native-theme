@@ -1766,6 +1766,8 @@ into_element!(TitleBar);
 // How long a focus ring or line stays after a key press (`FocusIndicator::timeout_ms`).
 mod ring_stay;
 
+pub(crate) use ring_stay::hear_presses;
+
 // The caret a text field draws where gpui-base's cannot be the theme's.
 mod caret;
 

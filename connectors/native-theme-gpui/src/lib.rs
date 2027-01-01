@@ -781,6 +781,7 @@ pub(crate) fn apply_inner(
     {
         gpui_base::Root::register_plugin::<widgets::OverlayHost>(cx, widgets::OverlayHost::new);
         gpui_base::Root::register_plugin::<widgets::Tips>(cx, widgets::Tips::new);
+        widgets::hear_presses(cx);
     }
     // D37: paint now. A change from a timer, portal signal or menu action must
     // not wait for the next input event. The theme is written through
