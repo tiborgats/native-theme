@@ -925,10 +925,11 @@ fi
 # `rustc -vV`), Cargo's variables, zerocopy reading its own pinned manifest,
 # libm's ENSURE_NO_PANIC, libc's WIND_RELEASE_ID, LIBC_CI,
 # LIBC_BUILD_VERBOSE, RUST_LIBC_UNSTABLE_* and RUSTC_WRAPPER (keyed with the
-# environment), libc running `emcc -dumpversion` (a cfg of the Emscripten
-# target's code alone) and `freebsd-version` under LIBC_CI, inotify-sys
-# running pkg-config on NetBSD and OpenBSD only, and rustversion's macros
-# reading the clock (for date comparisons a stable toolchain does not
+# environment), icu_normalizer_data's ICU4X_DATA_DIR (the variable keyed so,
+# not the folder it would name), libc running `emcc -dumpversion` (a cfg of
+# the Emscripten target's code alone) and `freebsd-version` under LIBC_CI,
+# inotify-sys running pkg-config on NetBSD and OpenBSD only, and rustversion's
+# macros reading the clock (for date comparisons a stable toolchain does not
 # evaluate). A reach holding such a package the list does not name is
 # refused, the package named: a Cargo.lock change that adds or moves one
 # runs its steps until the change's review lists it. The list names crates.io
@@ -940,16 +941,17 @@ CACHE_TRUSTED_BUILD_CODE="native-theme"
 CACHE_REVIEWED_REGISTRY_CODE=(
     # Build scripts.
     "ahash v0.8.15" "async-io v2.7.0" "cpufeatures v0.3.2" "crc32fast v1.5.6"
-    "crossbeam-utils v0.8.23" "getrandom v0.4.4" "inotify-sys v0.1.8" "libc v0.2.192"
-    "libm v0.2.16" "num-traits v0.2.19" "parking_lot_core v0.9.12" "proc-macro2 v1.0.113"
+    "crossbeam-utils v0.8.23" "getrandom v0.4.4" "icu_normalizer_data v2.4.0" "inotify-sys v0.1.8"
+    "libc v0.2.192" "libm v0.2.16" "num-traits v0.2.19" "parking_lot_core v0.9.12" "proc-macro2 v1.0.113"
     "quote v1.0.47" "rustix v1.1.7" "rustversion v1.0.23" "serde_core v1.0.230"
     "serde_json v1.0.157" "serde v1.0.230" "slotmap v1.1.1" "thiserror v1.0.69"
     "thiserror v2.0.27" "unicode-general-category v1.1.0" "zerocopy v0.8.66" "zmij v1.0.23"
     # Procedural macros (rustversion, above, has both).
     "async-recursion v1.2.0" "async-trait v0.1.95" "bytemuck_derive v1.12.1" "darling_macro v0.23.0"
-    "enumflags2_derive v0.7.12" "futures-macro v0.3.34" "serde_derive v1.0.230" "serde_repr v0.1.21"
+    "displaydoc v0.2.7" "enumflags2_derive v0.7.12" "futures-macro v0.3.34" "serde_derive v1.0.230" "serde_repr v0.1.21"
     "serde_with_macros v3.22.0" "thiserror-impl v1.0.69" "thiserror-impl v2.0.27"
-    "tracing-attributes v0.1.32" "zbus_macros v5.19.1" "zvariant_derive v5.15.1"
+    "tracing-attributes v0.1.32" "yoke-derive v0.8.4" "zbus_macros v5.19.1" "zerofrom-derive v0.1.8"
+    "zerovec-derive v0.11.7" "zvariant_derive v5.15.1"
 )
 STRICT_PANIC_INPUTS="scripts/check_strict_panic.sh"
 declare -A CACHE_INPUTS=(
@@ -1185,7 +1187,7 @@ fi
 # `--all-features` clippy runs also lint the tests that are not Linux-only
 # (the rasterizer's and the spinners', for two). The strict panic lints name
 # the set for the library.
-NT_FEATURES="kde,portal,system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts,text-width,toml,__reader-cases"
+NT_FEATURES="kde,portal,system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts,text-width,text-search,toml,__reader-cases"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Section: cargo check
@@ -1380,7 +1382,7 @@ run_check "strict-panic (native-theme, no features)" \
 # clippy job runs the first six, and its iced and its egui job each run
 # their showcase's two, one per target, in one step. The targets are the
 # cross-target clippy section's.
-NT_PLATFORM_FEATURES="system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts,text-width,toml"
+NT_PLATFORM_FEATURES="system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts,text-width,text-search,toml"
 for target in x86_64-apple-darwin x86_64-pc-windows-msvc; do
     target_ready strict-panic "$target" || continue
     if [ "$target" = "x86_64-apple-darwin" ]; then

@@ -462,7 +462,11 @@ pub fn ruled_style(
         ("switch", "track") => Styled::Part(theme.switch.track(q.style()?)),
         ("switch", "thumb") => Styled::Part(theme.switch.thumb(q.style()?)),
         ("switch", "label") => Styled::Text(theme.switch.label(q.style()?)),
+        ("switch", "container") => Styled::Part(theme.switch.container(q.style()?)),
+        ("switch", "on_mark") => Styled::Part(theme.switch.on_mark(q.style()?)),
+        ("switch", "off_mark") => Styled::Part(theme.switch.off_mark(q.style()?)),
         ("combo_box", "field") => Styled::Part(theme.combo_box.field(q.style()?)),
+        ("combo_box", "edit_field") => Styled::Part(theme.combo_box.edit_field(q.style()?)),
         ("combo_box", "label") => Styled::Text(theme.combo_box.label(q.style()?)),
         ("combo_box", "chevron") => Styled::Icon(theme.combo_box.chevron(q.style()?)),
         ("combo_box", "list") => Styled::Part(theme.combo_box.list(q.style()?)),
@@ -496,11 +500,13 @@ pub fn ruled_style(
         ("expander", "header_label") => Styled::Text(theme.expander.header_label(q.style()?)),
         ("expander", "arrow") => Styled::Icon(theme.expander.arrow(q.style()?)),
         ("expander", "arrow_button") => Styled::Part(theme.expander.arrow_button(q.style()?)),
+        ("expander", "content") => Styled::Part(theme.expander.content(q.style()?)),
         ("group_box", "container") => Styled::Part(theme.group_box.container(q.style()?)),
         ("group_box", "title") => Styled::Text(theme.group_box.title(q.style()?)),
         ("message", "container") => Styled::Part(theme.message.container(q.status()?)),
         ("message", "label") => Styled::Text(theme.message.label(q.status()?)),
         ("message", "icon") => Styled::Icon(theme.message.icon(q.status()?)),
+        ("message", "symbol") => Styled::Icon(theme.message.symbol(q.status()?)),
         ("tag", "container") => Styled::Part(theme.tag.container(q.style()?)),
         ("tag", "label") => Styled::Text(theme.tag.label(q.style()?)),
         ("badge", "container") => Styled::Part(theme.badge.container(q.status()?)),
@@ -850,9 +856,11 @@ fn continuous_radius<'a>(
 /// The properties and fields measured in logical pixels (docs/archive/v0.8.0-spec.md
 /// §§2, 4-5; `PartStyle`, `TextStyle`, `IconStyle` and the widgets' metrics
 /// document each "in logical pixels"), by their last segment.
-const LENGTHS: [&str; 90] = [
+const LENGTHS: [&str; 92] = [
     "track_painted_width",
     "button_stack_gap",
+    "button_stack_cancel_gap",
+    "area_line_shade",
     "max_diameter",
     "line_inset",
     "offset_sides",
@@ -964,8 +972,15 @@ const MARK_SHAPES: [&str; 4] = [
 /// colour's alpha or of its brightest channel, a width in advances of the
 /// body font's "x" (`calendar.year_field_chars`) or of a label font's space
 /// (`toolbar.button_label_spaces`), a display scale and a share of a device
-/// row (`list.selected_edge_fills`' `scale` and `cover`).
-const UNITLESS: [&str; 28] = [
+/// row (`list.selected_edge_fills`' `scale` and `cover`), a part of a menu's
+/// view (`menu.page_scroll`) or of a panel's height (`PanelUnroll::hidden`),
+/// a count of text lines (`dialog.text_align`'s `body_lines`) or a length in
+/// font sizes (`DayStrike::side_em`).
+const UNITLESS: [&str; 32] = [
+    "page_scroll",
+    "hidden",
+    "body_lines",
+    "side_em",
     "mass",
     "stiffness",
     "damping",
@@ -1001,7 +1016,8 @@ const UNITLESS: [&str; 28] = [
 /// in the unit it names (`defined_size.pt`); `px` for an icon size
 /// (`icons.sizes.*`), a padding's, a margin's or a window frame border's
 /// side (`frame_borders`, in logical pixels), a stroke's width, a
-/// caret's width, the radius of corners in the serialised form's `{ radius,
+/// caret's width, the width of a refused day's line (`DayStrike`), the edges
+/// of a focus ring's way in (`FocusTravel`), the radius of corners in the serialised form's `{ radius,
 /// curve }` (`CornerRadius`, in logical pixels), a shadow layer's offsets,
 /// blur and spread (`ShadowLayer`, in logical pixels) and every name in
 /// `LENGTHS`; `ms` for a tooltip's time per character
@@ -1045,7 +1061,8 @@ pub fn unit_of(segments: &[&str]) -> Result<Option<&'static str>, String> {
         ) => Some("px"),
         (Some("swatch"), "radius") => Some("px"),
         (Some("shadows"), "offset_x" | "offset_y" | "blur" | "spread") => Some("px"),
-        (Some("stroke" | "line" | "caret"), "width") => Some("px"),
+        (Some("stroke" | "line" | "caret" | "refused_day_strike"), "width") => Some("px"),
+        (Some("travel"), "outer" | "inner") => Some("px"),
         (Some("column"), "width" | "height") => Some("px"),
         (Some("equal"), "min_shares") => None,
         (Some("corners"), "radius") => Some("px"),
@@ -2051,6 +2068,17 @@ mod tests {
         for (path, unit) in [
             ("focus_ring.offset_sides", Some("px")),
             ("focus_ring.timeout_ms", Some("ms")),
+            ("focus_ring.travel.outer", Some("px")),
+            ("focus_ring.travel.inner", Some("px")),
+            ("menu.scroll_step_ms", Some("ms")),
+            ("menu.page_scroll", None),
+            ("menu.unroll.hidden", None),
+            ("menu.unroll.transition.duration_ms", Some("ms")),
+            ("calendar.refused_day_strike.width", Some("px")),
+            ("calendar.refused_day_strike.side_em", None),
+            ("dialog.button_stack_cancel_gap", Some("px")),
+            ("dialog.area_line_shade", Some("px")),
+            ("dialog.text_align.start_with_content.body_lines", None),
             ("splitter.grab_width", Some("px")),
             ("combo_box.item_icon_room", Some("px")),
             ("combo_box.chevron_shape.polyline.points.0.0", None),

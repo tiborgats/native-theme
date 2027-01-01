@@ -2643,6 +2643,34 @@ fn with_ui_font(family: &str, px: f32) -> ResolvedTheme {
     })
 }
 
+/// kde-more.md K1302: the placeholder of a `QPlainTextEdit` stands where its text stands, every line
+/// of it: its baseline offset and its line gap are the text's own, at another UI font too, and a
+/// single-line field's placeholder states no gap.
+#[test]
+fn a_text_area_s_placeholder_stands_where_its_text_does() {
+    let none = WidgetState::NONE;
+    for theme in both_schemes() {
+        let placeholder = theme.text_area.placeholder(none);
+        assert_eq!(placeholder.centre_baseline, Some(5.046875));
+        assert_eq!(placeholder.line_gap, Some(0.0));
+        assert_eq!(theme.input.placeholder(none).line_gap, None);
+    }
+    for (family, px) in [
+        (FONT_FAMILY, 12.0),
+        (FONT_FAMILY, 16.0),
+        (MONO_FAMILY, 13.0),
+    ] {
+        let theme = with_ui_font(family, px);
+        let [placeholder, text] = [
+            theme.text_area.placeholder(none),
+            theme.text_area.text(none),
+        ];
+        assert!(text.centre_baseline.is_some(), "{px}");
+        assert_eq!(placeholder.centre_baseline, text.centre_baseline, "{px}");
+        assert_eq!(placeholder.line_gap, text.line_gap, "{px}");
+    }
+}
+
 /// The text's box is a single-line field's under kde-breeze alone (K240):
 /// the multi-line field and the other presets state none.
 #[test]

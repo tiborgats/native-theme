@@ -120,6 +120,28 @@ pub const CAPTURE_WAIT: Duration = Duration::from_secs(20);
 /// Logical pixels, not a rem multiple: text scale leaves it alone.
 pub const DIALOG_PADDING_PX: f32 = 16.0;
 
+/// The tool bar's padding on a side that neither the theme's `toolbar.bar`
+/// nor its `layout.container_margin` states, in logical pixels: the
+/// showcases' own choice, which the gpui showcase made first; the model
+/// states no such default.
+pub const TOOLBAR_PADDING: f32 = 8.0;
+
+/// The gap between the tool bar's items where neither `toolbar.item_gap` nor
+/// `layout.widget_gap` states it, in logical pixels: the showcases' own
+/// choice, as [`TOOLBAR_PADDING`].
+pub const TOOLBAR_GAP: f32 = 4.0;
+
+/// The space between two sections of a page, in logical pixels: `stated`,
+/// the theme's `layout.section_gap`, and where that is unstated `body_line`,
+/// one line of the body's text, which grows with the text. No source gives
+/// the gap on macOS (docs/todo_v0.8.3_correct-values-facts/macos.md, row 59),
+/// so the line is the showcases' own choice, one for all three, and Widget
+/// Info calls it "the showcase's own".
+#[must_use]
+pub fn section_gap(stated: Option<f32>, body_line: f32) -> f32 {
+    stated.unwrap_or(body_line)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -133,6 +155,14 @@ mod tests {
             .find_map(|line| line.strip_prefix("SHOWCASE_WINDOW_TIMEOUT="))
             .and_then(|seconds| seconds.trim().parse::<u64>().ok());
         assert_eq!(timeout, Some(CAPTURE_WAIT.as_secs()));
+    }
+
+    /// A stated gap is kept, a stated 0 too; an unstated one is a line of the body's text.
+    #[test]
+    fn an_unstated_section_gap_is_a_line_of_text() {
+        assert_eq!(section_gap(Some(24.0), 16.0), 24.0);
+        assert_eq!(section_gap(Some(0.0), 16.0), 0.0);
+        assert_eq!(section_gap(None, 16.0), 16.0);
     }
 
     /// The script a kind names is in the repository, under the kind's name.

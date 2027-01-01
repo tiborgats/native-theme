@@ -6,7 +6,7 @@ use super::{
 use crate::color::Color;
 use crate::geometry::{Edges, Stroke};
 use crate::marks::MarkShape;
-use crate::motion::Transition;
+use crate::motion::{PanelUnroll, Transition};
 use crate::query::StyleQuery;
 use crate::style::{FocusIndicator, IconStyle, PartStyle, TextStyle};
 
@@ -228,8 +228,10 @@ pub enum ComboBoxInteraction {
     ///   Page Up, Page Down, Left, Right and Escape go on to the parent.
     /// * **Typed letters** (E57) choose at once the next row that begins
     ///   with them, round the end of the list, the letters' case, accents
-    ///   and width not counted; 1000 ms without a letter start a new word.
-    ///   Until then Space is a letter of the word and Enter does nothing.
+    ///   and width not counted (E149: `win_ui_search_key`, behind the
+    ///   `text-search` feature, gives what is compared); 1000 ms without a
+    ///   letter start a new word. Until then Space is a letter of the word
+    ///   and Enter does nothing.
     /// * **Closed and editable** (E58): Down and Up, with Alt or without,
     ///   and F4 open the list. Typing completes the text with the first row
     ///   that begins so, the added part selected. Enter takes the text,
@@ -407,6 +409,15 @@ pub struct ComboBoxWidget {
     /// How the open list vanishes: its opacity from 1 to 0 over this
     /// transition; `None` where no source states it (it is gone at once).
     pub list_exit_transition: Option<Transition>,
+    /// How the list unrolls as it opens, beside the fade
+    /// [`list`](Self::list)'s own transition times; `None` where no source
+    /// states it (it has its whole height at once).
+    pub list_unroll: Option<PanelUnroll>,
+    /// How the list rolls up as it closes, beside
+    /// [`list_exit_transition`](Self::list_exit_transition): it is gone when
+    /// the longer of the two ends. `None` where no source states it (it keeps
+    /// its whole height).
+    pub list_exit_unroll: Option<PanelUnroll>,
     /// Whether Enter or Return on the open list, having chosen the row and
     /// closed the list, also reaches the window, where a dialog's default
     /// button takes it. `None` where no source states it: it does not.
@@ -455,6 +466,7 @@ pub struct ComboBoxWidget {
     /// row has a mark.
     pub item_check_placement: Option<RowCheckPlacement>,
     pub(crate) field: PartRules,
+    pub(crate) edit_field: PartRules,
     pub(crate) label: TextRules,
     pub(crate) list: PartRules,
     pub(crate) item: PartRules,
@@ -484,6 +496,8 @@ pub struct ComboBoxWidget {
 pub struct ComboBoxParts {
     /// The field.
     pub field: PartStyle,
+    /// The corners of an editable combo box's field.
+    pub edit_field: PartStyle,
     /// The current choice's text.
     pub label: TextStyle,
     /// The open list.
@@ -536,6 +550,8 @@ impl ComboBoxWidget {
             max_rows: None,
             swatch: None,
             list_exit_transition: None,
+            list_unroll: None,
+            list_exit_unroll: None,
             list_enter_reaches_parent: None,
             edit_list_as_plain: None,
             edit_focus: None,
@@ -544,6 +560,7 @@ impl ComboBoxWidget {
             chevron_shape: None,
             item_check_placement: None,
             field,
+            edit_field: unstated_part(),
             label,
             list: unstated_part(),
             item: unstated_part(),
@@ -623,10 +640,21 @@ impl ComboBoxWidget {
     /// The field's style for `query`. Its least height (`min_size[1]`) is the
     /// least of the frame; the frame grows past it with its content, the
     /// taller of the label's text line and the item's icon, as
-    /// [`height_for`](Self::height_for) gives it.
+    /// [`height_for`](Self::height_for) gives it. An editable combo box's
+    /// corners are [`edit_field`](Self::edit_field)'s where that states them.
     #[must_use]
     pub fn field(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.field.eval(&query.into())
+    }
+
+    /// The corners of an editable combo box's field, asked as
+    /// [`field`](Self::field) is: its `corners` alone are read. Where it
+    /// states none, as where no source states others, an editable combo box
+    /// has the corners of [`field`](Self::field) (macOS's `NSComboBox`, whose
+    /// corners are not its pop-up button's in every control size, fits.md C8).
+    #[must_use]
+    pub fn edit_field(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.edit_field.eval(&query.into())
     }
 
     /// The label's style for `query`.
@@ -781,6 +809,7 @@ impl ComboBoxWidget {
         let query = query.into();
         ComboBoxParts {
             field: self.field.eval(&query),
+            edit_field: self.edit_field.eval(&query),
             label: self.label.eval(&query),
             list: self.list.eval(&query),
             item: self.item.eval(&query),
@@ -801,6 +830,7 @@ impl ComboBoxWidget {
     pub(crate) fn dead_rules(&self) -> Vec<(&'static str, Vec<usize>)> {
         vec![
             ("combo_box.field", self.field.dead_rules()),
+            ("combo_box.edit_field", self.edit_field.dead_rules()),
             ("combo_box.label", self.label.dead_rules()),
             ("combo_box.list", self.list.dead_rules()),
             ("combo_box.item", self.item.dead_rules()),

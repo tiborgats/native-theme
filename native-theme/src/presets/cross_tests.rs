@@ -1,0 +1,458 @@
+//! What several presets state of one field, each against the row that gives it, and which presets
+//! state none of it.
+
+use crate::color::Color;
+use crate::geometry::{Corners, Edges, Stroke};
+use crate::layout::{TitleAlign, TitlePlacement};
+use crate::motion::{PanelUnroll, Timing, Transition};
+use crate::paint::Paint;
+use crate::preset::{Preset, Theme};
+use crate::query::{MotionPreference, Scheme, ThemeContext, WidgetState};
+use crate::reader::SystemOverrides;
+use crate::style::{FocusTravel, PartStated, PartStyle};
+use crate::widgets::{ButtonInteraction, MarkReveal, ResolvedTheme, SliderInteraction};
+
+/// The macOS presets, oldest first.
+const MACOS: [Preset; 3] = [
+    Preset::MacosMonterey,
+    Preset::MacosTahoe,
+    Preset::MacosGoldenGate,
+];
+
+/// Every preset, each in both schemes.
+fn every_theme() -> Vec<(Preset, ResolvedTheme)> {
+    Preset::ALL
+        .iter()
+        .flat_map(|&preset| {
+            [ThemeContext::light(), ThemeContext::dark()]
+                .map(|ctx| (preset, Theme::preset(preset).resolve(&ctx)))
+        })
+        .collect()
+}
+
+/// How a button and a slider answer the keys and the pointer: WinUI's (windows.md E144, E145),
+/// AppKit's (macos-rows.md F2F-2.1, F2I-9.1, MAC-48.2), GTK's (gnome-rows.md GN-89.25, GN-89.26,
+/// GN-92.6) and Qt's, each preset its own, the phones' none. Unstated, a connector ran its
+/// toolkit's: the page keys moved a slider on Windows, and a click gave a button on macOS the focus.
+#[test]
+fn windows_and_macos_state_their_interactions() {
+    for (preset, theme) in every_theme() {
+        let want = match preset {
+            Preset::Windows11 => Some((
+                ButtonInteraction::WinUiButton,
+                SliderInteraction::WinUiSlider,
+            )),
+            Preset::Adwaita => Some((ButtonInteraction::GtkButton, SliderInteraction::GtkScale)),
+            Preset::KdeBreeze => Some((
+                ButtonInteraction::QAbstractButton,
+                SliderInteraction::QSlider,
+            )),
+            _ if MACOS.contains(&preset) => {
+                Some((ButtonInteraction::NsButton, SliderInteraction::NsSlider))
+            }
+            _ => None,
+        };
+        let stated = theme.button.interaction.zip(theme.slider.interaction);
+        assert_eq!(stated, want, "{preset:?}");
+        let tab = match preset {
+            Preset::Windows11 | Preset::Adwaita | Preset::KdeBreeze => Some(true),
+            _ if MACOS.contains(&preset) => Some(false),
+            _ => None,
+        };
+        assert_eq!(theme.button.takes_tab, tab, "{preset:?}");
+    }
+}
+
+/// The focus ring comes in from outside its place: GNOME's line from nothing (gnome-rows.md
+/// GN-84.13), macOS' wash shrinking onto the control (macos-rows.md MAC-60.41, MAC-16.2), on every
+/// ring of theirs, a field's too; no source reads it of the others.
+#[test]
+fn rings_travel_in() {
+    for (preset, theme) in every_theme() {
+        let want = match preset {
+            Preset::Adwaita => Some(FocusTravel::new(4.0, 6.0)),
+            _ if MACOS.contains(&preset) => Some(FocusTravel::new(10.7, 0.0)),
+            _ => None,
+        };
+        assert_eq!(theme.focus_ring.travel, want, "{preset:?}");
+        let field = theme.input.field(WidgetState::NONE).focus;
+        if let Some(ring) = field {
+            assert_eq!(ring.travel, want, "{preset:?}");
+        }
+    }
+}
+
+/// A switch's marks of one preset: its bar when on and its ring when off, each mark's size, corners
+/// and distance from its end of the track, and its paint for off, on and a disabled on switch.
+type Marks = [Option<([f32; 2], f32, Edges, [Option<Color>; 3])>; 2];
+
+/// What a switch draws to tell on and off without colour: GNOME's bar and ring in both states
+/// (gnome-rows.md GN-83.24, GN-84.22), macOS' bar in an on switch, a disabled one too from 26 on
+/// (macos-rows.md MAC-53.2, MAC-56.3). Without the marks the connectors drew their own, or none.
+#[test]
+fn the_switch_marks_are_stated() {
+    let states = [
+        WidgetState::NONE,
+        WidgetState::CHECKED,
+        WidgetState::CHECKED | WidgetState::DISABLED,
+    ];
+    let white = Color::from_srgb8(0xff, 0xff, 0xff, 0xff);
+    let bar = Color::from_srgb8(0xfc, 0xfc, 0xfc, 0xff);
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let text = match ctx.scheme {
+            Scheme::Light => Color::from_srgb8(0x00, 0x00, 0x06, 0xcc),
+            Scheme::Dark => white,
+        };
+        for &preset in Preset::ALL {
+            let theme = Theme::preset(preset).resolve(&ctx);
+            let left = |inset| Edges::new(0.0, 0.0, 0.0, inset);
+            let gnome = [Some(text), Some(white), Some(white)];
+            let want: Marks = match preset {
+                Preset::Adwaita => [
+                    Some(([2.0, 12.0], 1.0, left(12.0), gnome)),
+                    Some(([10.0, 10.0], 5.0, Edges::new(0.0, 8.0, 0.0, 0.0), gnome)),
+                ],
+                Preset::MacosMonterey => [
+                    Some(([1.0, 6.0], 0.0, left(10.0), [None, Some(white), None])),
+                    None,
+                ],
+                Preset::MacosTahoe | Preset::MacosGoldenGate => [
+                    Some(([2.0, 8.0], 1.0, left(11.0), [None, Some(bar), Some(bar)])),
+                    None,
+                ],
+                _ => [None, None],
+            };
+            let marks: [[PartStyle; 3]; 2] = [
+                states.map(|state| theme.switch.on_mark(state)),
+                states.map(|state| theme.switch.off_mark(state)),
+            ];
+            for (styles, want) in marks.iter().zip(want) {
+                for (index, style) in styles.iter().enumerate() {
+                    let paint = match (&style.fill, &style.stroke) {
+                        (Paint::Solid(color), Stroke::None) => Some(*color),
+                        (Paint::None, Stroke::Uniform { width, color, .. }) if *width == 2.0 => {
+                            Some(*color)
+                        }
+                        _ => None,
+                    };
+                    let Some((size, radius, margin, paints)) = want else {
+                        assert_eq!(style, &PartStyle::default(), "{preset:?}");
+                        continue;
+                    };
+                    assert_eq!(style.min_size, size.map(Some), "{preset:?}");
+                    assert_eq!(style.corners, Corners::uniform(radius), "{preset:?}");
+                    assert_eq!(style.margin, margin, "{preset:?}");
+                    assert_eq!(
+                        Some(paint),
+                        paints.get(index).copied(),
+                        "{preset:?} {index}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// What a menu cut to its window scrolls by: Breeze's scroller one item every 50 ms (kde-more.md
+/// K1005), a page key of GTK's menu 0.9 of its view (gnome-rows.md GN-89.15). Without them each
+/// connector held numbers of its own.
+#[test]
+fn a_cut_menus_steps_are_stated() {
+    for (preset, theme) in every_theme() {
+        let want = match preset {
+            Preset::KdeBreeze => (Some(50), None),
+            Preset::Adwaita => (None, Some(0.9)),
+            _ => (None, None),
+        };
+        let menu = &theme.menu;
+        assert_eq!((menu.scroll_step_ms, menu.page_scroll), want, "{preset:?}");
+    }
+}
+
+/// `pick`'s value of each macOS preset in both schemes, and none in every other preset.
+fn stated_by_macos<T: Copy + PartialEq + std::fmt::Debug>(
+    want: [T; 3],
+    pick: impl Fn(&ResolvedTheme) -> Option<T>,
+) {
+    for (preset, theme) in every_theme() {
+        let want = MACOS
+            .iter()
+            .zip(want)
+            .find_map(|(macos, want)| (*macos == preset).then_some(want));
+        assert_eq!(pick(&theme), want, "{preset:?}");
+    }
+}
+
+/// A macOS menu stays a moment after a click on one of its items (macos-rows.md MAC-60.32).
+#[test]
+fn macos_menus_linger() {
+    stated_by_macos([118, 116, 125], |theme| theme.timings.menu_linger_ms);
+}
+
+/// A tool button of macOS 15 that shows a title has a line at rest, which one with an image alone
+/// has not (macos-rows.md MAC-54.2, MAC-17.2); hovered, held and checked the whole body is filled.
+#[test]
+fn montereys_titled_tool_button_has_a_line() {
+    for (preset, theme) in every_theme() {
+        let toolbar = &theme.toolbar;
+        if preset != Preset::MacosMonterey {
+            assert_eq!(toolbar.text_button_stroke, None, "{preset:?}");
+            continue;
+        }
+        let grey = if theme.context.scheme == Scheme::Dark {
+            0x41
+        } else {
+            0xdf
+        };
+        let line = Stroke::uniform(1.0, Color::from_srgb8(grey, grey, grey, 0xff));
+        assert_eq!(toolbar.text_button_stroke, Some(line));
+        let stroke = PartStated::STROKE;
+        for state in [WidgetState::NONE, WidgetState::DISABLED] {
+            assert!(!toolbar.button(state).stated.contains(stroke), "{state:?}");
+        }
+        for state in [
+            WidgetState::HOVER,
+            WidgetState::PRESSED,
+            WidgetState::CHECKED,
+        ] {
+            let button = toolbar.button(state);
+            assert!(button.stated.contains(stroke), "{state:?}");
+            assert_eq!(button.stroke, Stroke::None, "{state:?}");
+        }
+    }
+}
+
+/// In a table of macOS with stripes and grid lines the chosen row is square and as wide as the
+/// table (macos-rows.md MAC-60.58), where its highlight is else drawn 10 in and round.
+#[test]
+fn macos_squares_a_chosen_row_among_stripes() {
+    stated_by_macos([true; 3], |theme| theme.list.striped_highlight_fills_row);
+}
+
+/// The title of a box stands on top of its frame on macOS 15 and 26, 13 and 11 from the frame's
+/// leading side, its line, 14 high, down to the frame and on 26 over its first 2
+/// (macos-rows.md MAC-CTL-13.1, 13.2); macOS 27's was not read, and the others' stand inside.
+#[test]
+fn macos_titles_stand_over_the_frame() {
+    for (preset, theme) in every_theme() {
+        let want = match preset {
+            Preset::MacosMonterey => Some(Edges::new(0.0, 13.0, 0.0, 13.0)),
+            Preset::MacosTahoe => Some(Edges::new(0.0, 11.0, -2.0, 11.0)),
+            _ => None,
+        };
+        let group_box = &theme.group_box;
+        let above = want.map(|_| TitlePlacement::Above);
+        assert_eq!(group_box.title_placement, above, "{preset:?}");
+        if want.is_some() {
+            assert_eq!(group_box.title_padding, want, "{preset:?}");
+            assert_eq!(group_box.title_align, Some(TitleAlign::Start));
+            assert_eq!(group_box.title(WidgetState::NONE).size_px, 11.0);
+        } else if MACOS.contains(&preset) {
+            assert_eq!(group_box.title_padding, None);
+            assert_eq!(group_box.title_align, None);
+        }
+    }
+}
+
+/// An overlay scroll bar of GNOME comes and goes on a cubic ease-out of 1000 ms, whole to 8 bits
+/// after the 870 that gnome-rows.md GN-84.19 reads; WinUI's is there at once and goes in 123, with
+/// the animations off too (windows-rows.md W-99).
+#[test]
+fn adwaitas_bar_fades_in_and_out() {
+    let adwaita = Transition {
+        duration_ms: 1000,
+        delay_ms: 0,
+        timing: Timing::CubicBezier(1.0 / 3.0, 1.0, 2.0 / 3.0, 1.0),
+    };
+    for (after_ms, opacity) in [(16.7, 0.049), (500.0, 0.875), (867.0, 0.9976)] {
+        let drawn = adwaita.timing.eased(after_ms / 1000.0, 1000.0);
+        assert!(
+            drawn.is_some_and(|drawn| (drawn - opacity).abs() < 1e-3),
+            "{after_ms}: {drawn:?}"
+        );
+    }
+    let windows = Transition {
+        duration_ms: 123,
+        delay_ms: 0,
+        timing: Timing::Linear,
+    };
+    for (preset, theme) in every_theme() {
+        let bar = &theme.scrollbar;
+        let want = match preset {
+            Preset::Adwaita => [Some(adwaita); 2],
+            Preset::Windows11 => [None, Some(windows)],
+            _ => [None; 2],
+        };
+        let stated = [bar.reveal_transition, bar.hide_transition];
+        assert_eq!(stated, want, "{preset:?}");
+    }
+    let still = ThemeContext::light().with_motion(MotionPreference::Reduced);
+    let gnome = Theme::preset(Preset::Adwaita).resolve(&still).scrollbar;
+    for transition in [gnome.reveal_transition, gnome.hide_transition] {
+        assert!(transition.is_some_and(|transition| transition.duration_ms == 0));
+    }
+    let winui = Theme::preset(Preset::Windows11).resolve(&still).scrollbar;
+    assert_eq!(winui.hide_transition, Some(windows));
+    // An application's own wish for no motion ends WinUI's too.
+    let none = ThemeContext::light().with_motion(MotionPreference::None);
+    let winui = Theme::preset(Preset::Windows11).resolve(&none).scrollbar;
+    assert_eq!(winui.hide_transition.map(|t| t.duration_ms), Some(0));
+}
+
+/// The line above an alert's buttons has a shade over it on GNOME, 4 high (gnome-rows.md GN-92.11);
+/// the lines of the other platforms' dialogs have none.
+#[test]
+fn adwaitas_alert_line_has_a_shade() {
+    for (preset, theme) in every_theme() {
+        let adwaita = preset == Preset::Adwaita;
+        let dialog = &theme.dialog;
+        assert_eq!(dialog.area_line_shade, adwaita.then_some(4.0), "{preset:?}");
+        assert!(!adwaita || dialog.area_line.is_some());
+    }
+}
+
+/// The busy bar of macOS rests at each end, its fill as long as an empty bar's (macos-rows.md
+/// MAC-49.1, MAC-CTL-9.4).
+#[test]
+fn macos_busy_bars_rest_at_their_ends() {
+    stated_by_macos([175, 122, 122], |theme| {
+        theme.progress_bar.indeterminate_rest_ms
+    });
+    for (preset, theme) in every_theme() {
+        if !MACOS.contains(&preset) {
+            continue;
+        }
+        let bar = &theme.progress_bar;
+        let spans = bar.indeterminate_spans(std::time::Duration::ZERO);
+        assert_eq!(spans, Some(vec![[0.0, 0.0]]), "{preset:?}");
+        let fill = bar.fill(WidgetState::INDETERMINATE);
+        assert!(
+            fill.min_size[0].is_some_and(|least| least > 0.0),
+            "{preset:?}"
+        );
+    }
+}
+
+/// The dimming behind a macOS sheet takes longer to come than the sheet's own opacity, 133 ms
+/// (macos-rows.md MAC-60.37); under Reduce Motion it is there at once (MAC-28.1).
+#[test]
+fn macos_sheets_dim_by_their_own_time() {
+    let linear = |duration_ms| Transition {
+        duration_ms,
+        delay_ms: 0,
+        timing: Timing::Linear,
+    };
+    stated_by_macos([241, 271, 251].map(linear), |theme| {
+        theme.dialog.scrim_transition
+    });
+    for preset in MACOS {
+        let reduced = ThemeContext::light().with_motion(MotionPreference::Reduced);
+        assert_eq!(
+            Theme::preset(preset)
+                .resolve(&reduced)
+                .dialog
+                .scrim_transition,
+            Some(linear(0)),
+            "{preset:?}"
+        );
+    }
+}
+
+/// WinUI's menus slide out of their opening edge and its drop-downs' lists grow under a clip, and
+/// shrink as they close (windows.md E73, E75), at once with the animations off (E101); a panel's
+/// fade in stays none. No other preset states an unrolling.
+#[test]
+fn winui_panels_unroll() {
+    let unrolls = |theme: &ResolvedTheme| {
+        [
+            theme.menu.unroll,
+            theme.menu.submenu_unroll,
+            theme.combo_box.list_unroll,
+            theme.combo_box.list_exit_unroll,
+        ]
+    };
+    let want = |ms: [u32; 4]| {
+        let panels = [(0.5, true), (0.67, true), (0.5, false), (0.85, false)];
+        let mut all = [None; 4];
+        for ((one, (hidden, content_moves)), duration_ms) in all.iter_mut().zip(panels).zip(ms) {
+            let transition = Transition {
+                duration_ms,
+                delay_ms: 0,
+                timing: Timing::CubicBezier(0.0, 0.0, 0.0, 1.0),
+            };
+            *one = Some(PanelUnroll::new(hidden, content_moves, transition));
+        }
+        all
+    };
+    for (preset, theme) in every_theme() {
+        let windows = preset == Preset::Windows11;
+        let want = if windows {
+            want([250, 250, 250, 167])
+        } else {
+            [None; 4]
+        };
+        assert_eq!(unrolls(&theme), want, "{preset:?}");
+        if windows {
+            let fades = [
+                theme.menu.panel(WidgetState::NONE),
+                theme.combo_box.list(WidgetState::NONE),
+            ];
+            assert_eq!(
+                fades.map(|part| part.transition.map(|t| t.duration_ms)),
+                [Some(0); 2]
+            );
+        }
+    }
+    let reduced = ThemeContext::light().with_motion(MotionPreference::Reduced);
+    let theme = Theme::preset(Preset::Windows11).resolve(&reduced);
+    assert_eq!(unrolls(&theme), want([0; 4]));
+}
+
+/// WinUI draws the check mark along its line in a time of its own (windows.md E146), at once with
+/// the animations off; Breeze draws it by the box's fade (kde-more.md K178), and the other presets
+/// draw none along.
+#[test]
+fn winui_draws_its_check_along() {
+    let reveal = |theme: &ResolvedTheme| {
+        let checkbox = &theme.checkbox;
+        (checkbox.check_reveal, checkbox.check_reveal_transition)
+    };
+    let drawn = |duration_ms| {
+        let transition = Transition {
+            duration_ms,
+            delay_ms: 0,
+            timing: Timing::CubicBezier(0.55, 0.0, 0.0, 1.0),
+        };
+        (Some(MarkReveal::DrawnAlong), Some(transition))
+    };
+    for (preset, theme) in every_theme() {
+        let want = match preset {
+            Preset::Windows11 => drawn(317),
+            Preset::KdeBreeze => (Some(MarkReveal::DrawnAlong), None),
+            _ => (None, None),
+        };
+        assert_eq!(reveal(&theme), want, "{preset:?}");
+    }
+    let reduced = ThemeContext::light().with_motion(MotionPreference::Reduced);
+    let theme = Theme::preset(Preset::Windows11).resolve(&reduced);
+    assert_eq!(reveal(&theme), drawn(0));
+}
+
+/// Tab reaches macOS' controls with Full Keyboard Access on alone (macos-rows.md F2F-1.1, F2F-1.2),
+/// as it does the tool bar's buttons; off and not read are the same. Without the system's answer
+/// laid over it every button stayed a Tab stop.
+#[test]
+fn full_keyboard_access_gives_macos_controls_the_tab() {
+    for preset in MACOS {
+        for (access, want) in [(Some(true), true), (Some(false), false), (None, false)] {
+            let system = SystemOverrides {
+                full_keyboard_access: access,
+                ..SystemOverrides::default()
+            };
+            let theme = Theme::preset(preset)
+                .with_system_overrides(system)
+                .resolve(&ThemeContext::light());
+            assert_eq!(theme.button.takes_tab, Some(want), "{preset:?} {access:?}");
+        }
+    }
+}

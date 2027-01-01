@@ -21,12 +21,12 @@ use super::layout::{
     ArrowSide, ContextMenuDismissal, DialogAreaLinePlacement, DialogButtonAlign, DialogButtonOrder,
     DialogButtonRole, DialogButtonShares, DialogDefaultButton, DialogPlacement, DialogTextAlign,
     DialogTitlePlacement, HeaderLinePlacement, LabelSide, MenuCheckStyle, OverlayDialogPlacement,
-    PopupPlacement, RasterRule, TabIndicatorSide, TitleAlign, WholePixelCentring,
+    PopupPlacement, RasterRule, TabIndicatorSide, TitleAlign, TitlePlacement, WholePixelCentring,
 };
 use super::marks::{MarkShape, Marks};
 use super::motion::{
-    CaretSpec, DialogEntranceStyle, DragRule, Timing, TooltipCharTime, TooltipReshowFrom,
-    Transition, UiTimings,
+    CaretSpec, DialogEntranceStyle, DragRule, PanelUnroll, Timing, TooltipCharTime,
+    TooltipReshowFrom, Transition, UiTimings,
 };
 use super::paint::{BlendMode, GradientStop, Paint, PaintLayer};
 use super::query::{
@@ -42,8 +42,8 @@ use super::rules::{
     TextProp,
 };
 use super::style::{
-    FlagFade, FocusIndicator, FontStyle, FontWidth, IconRenderingMode, IconStated, IconStyle,
-    PartClip, PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle,
+    FlagFade, FocusIndicator, FocusTravel, FontStyle, FontWidth, IconRenderingMode, IconStated,
+    IconStyle, PartClip, PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle,
 };
 use super::typography::{MnemonicLinePlacement, MnemonicUnderline, TextMetrics, Typography};
 use super::widgets::{
@@ -52,7 +52,7 @@ use super::widgets::{
 };
 use super::widgets::{
     BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, CaretTyping, ComboBoxInteraction,
-    DateTablePlacement, GroupBoxWidget, InputInteraction, ListInteraction, MarkReveal,
+    DateTablePlacement, DayStrike, GroupBoxWidget, InputInteraction, ListInteraction, MarkReveal,
     MenuInteraction, MessageWidget, ProgressLabelLayout, ProgressShortFill, RichTextLayout,
     RichTextWidget, SelectedEdgeFill, SidebarInteraction, TagWidget,
 };
@@ -1126,7 +1126,7 @@ impl LayoutPatch {
 
 sparse! {
     /// A sparse [`UiTimings`]: the timings it states of the tooltip, of a
-    /// submenu, of a number field's arrows, of a view's row reveal, of a
+    /// menu and a submenu, of a number field's arrows, of a view's row reveal, of a
     /// long press and of a tab bar's slide, and the rule a drag starts by.
     pub struct TimingsPatch {
         /// `drag_rule`.
@@ -1137,6 +1137,8 @@ sparse! {
         tooltip_reshow_delay_ms: opt u32,
         /// `tooltip_linger_ms`.
         tooltip_linger_ms: opt u32,
+        /// `menu_linger_ms`.
+        menu_linger_ms: opt u32,
         /// `tooltip_hide_per_char`.
         tooltip_hide_per_char: opt TooltipCharTime,
         /// `menu_hover_close_ms`.
@@ -1164,6 +1166,7 @@ impl TimingsPatch {
             self.tooltip_reshow_delay_ms,
         );
         set_some(&mut timings.tooltip_linger_ms, self.tooltip_linger_ms);
+        set_some(&mut timings.menu_linger_ms, self.menu_linger_ms);
         set_some(
             &mut timings.tooltip_hide_per_char,
             self.tooltip_hide_per_char,
@@ -1282,6 +1285,7 @@ widget_patch! {
             disabled_opacity: f32 => unit,
             even_label_box: bool => none,
             interaction: ButtonInteraction => none,
+            takes_tab: bool => none,
         }
     }
 }
@@ -1319,6 +1323,7 @@ widget_patch! {
             checked_fill_alpha: f32 => unit,
             hover_line_over: bool => none,
             check_reveal: MarkReveal => none,
+            check_reveal_transition: Transition => transition,
         }
     }
 }
@@ -1338,7 +1343,14 @@ widget_patch! {
 
 widget_patch! {
     ruled switch: SwitchWidget, SwitchPatch, SwitchRule<()> {
-        parts { track: PartPatch, thumb: PartPatch, label: TextPatch }
+        parts {
+            track: PartPatch,
+            thumb: PartPatch,
+            label: TextPatch,
+            container: PartPatch,
+            on_mark: PartPatch,
+            off_mark: PartPatch,
+        }
         set {}
         opt {
             label_side: LabelSide => none,
@@ -1385,6 +1397,7 @@ widget_patch! {
             label_layout: ProgressLabelLayout => none,
             short_fill: ProgressShortFill => none,
             indeterminate_motion: IndeterminateMotion => indeterminate_motion,
+            indeterminate_rest_ms: u32 => none,
         }
     }
 }
@@ -1398,6 +1411,8 @@ widget_patch! {
             track_painted_width: f32 => size,
             interaction: ScrollbarInteraction => none,
             reveal: ScrollbarReveal => none,
+            reveal_transition: Transition => transition,
+            hide_transition: Transition => transition,
         }
     }
 }
@@ -1450,6 +1465,8 @@ widget_patch! {
             arrow_column: [f32; 2] => sizes,
             label_inset: f32 => size,
             exit_transition: Transition => transition,
+            unroll: PanelUnroll => unroll,
+            submenu_unroll: PanelUnroll => unroll,
             interaction: MenuInteraction => none,
             label_centring: WholePixelCentring => none,
             shortcut_gap: f32 => size,
@@ -1457,6 +1474,8 @@ widget_patch! {
             width_columns: [f32; 2] => sizes,
             check_shape: MarkShape => mark,
             submenu_arrow_shape: MarkShape => mark,
+            scroll_step_ms: u32 => positive,
+            page_scroll: f32 => unit,
         }
     }
 }
@@ -1502,6 +1521,7 @@ widget_patch! {
             grid_color_disabled: Color => color,
             grid_line_after_last_column: bool => none,
             rows_end_at_last_column: bool => none,
+            striped_highlight_fills_row: bool => none,
             selected_edge_fills: Arc<[SelectedEdgeFill]> => edge_fills,
             header_line_placement: HeaderLinePlacement => none,
             header_min_section_size: f32 => size,
@@ -1558,6 +1578,7 @@ widget_patch! {
             menu_arrow_room: f32 => size,
             image_button_width: f32 => size,
             text_button_as_push_button: bool => none,
+            text_button_stroke: Stroke => stroke,
         }
     }
 }
@@ -1566,6 +1587,7 @@ widget_patch! {
     ruled combo_box: ComboBoxWidget, ComboBoxPatch, ComboBoxRule<()> {
         parts {
             field: PartPatch,
+            edit_field: PartPatch,
             label: TextPatch,
             list: PartPatch as signed,
             item: PartPatch,
@@ -1594,6 +1616,8 @@ widget_patch! {
             max_rows: u32 => positive,
             swatch: ColorSwatch => swatch,
             list_exit_transition: Transition => transition,
+            list_unroll: PanelUnroll => unroll,
+            list_exit_unroll: PanelUnroll => unroll,
             list_enter_reaches_parent: bool => none,
             edit_list_as_plain: bool => none,
             edit_focus: FocusIndicator => focus,
@@ -1632,6 +1656,7 @@ widget_patch! {
             header_label: TextPatch,
             arrow: IconPatch,
             arrow_button: PartPatch,
+            content: PartPatch,
         }
         set {}
         opt {
@@ -1672,13 +1697,17 @@ widget_patch! {
     ruled group_box: GroupBoxWidget, GroupBoxPatch, GroupBoxRule<()> {
         parts { container: PartPatch, title: TextPatch }
         set {}
-        opt { title_align: TitleAlign => none, title_padding: Edges => padding }
+        opt {
+            title_align: TitleAlign => none,
+            title_padding: Edges => title_padding,
+            title_placement: TitlePlacement => none,
+        }
     }
 }
 
 widget_patch! {
     ruled message: MessageWidget, MessagePatch, MessageRule<Option<StatusKind>> {
-        parts { container: PartPatch, label: TextPatch, icon: IconPatch }
+        parts { container: PartPatch, label: TextPatch, icon: IconPatch, symbol: IconPatch }
         set {}
         opt {
             icon_text_gap: f32 => size,
@@ -1718,6 +1747,7 @@ widget_patch! {
         parts { day: PartPatch, day_label: TextPatch }
         fixed {
             title: TextPatch,
+            weekday_label: TextPatch,
             year_popup: PartPatch,
             popup: PartPatch,
             container: PartPatch,
@@ -1730,6 +1760,7 @@ widget_patch! {
             highlight_margin: Edges => padding,
             refused_day_fill: Color => color,
             refused_day_hover_fill: Color => color,
+            refused_day_strike: DayStrike => strike,
             year_bevel: BevelFrame => bevel,
             year_field_chars: f32 => positive,
             table_placement: DateTablePlacement => none,
@@ -1808,6 +1839,7 @@ widget_patch! {
             entrance_transition: Transition => transition,
             entrance_fade_transition: Transition => transition,
             exit_transition: Transition => transition,
+            scrim_transition: Transition => transition,
             window_margin: f32 => size,
             width_from_content: bool => none,
             placement: DialogPlacement => none,
@@ -1817,6 +1849,7 @@ widget_patch! {
             header_footer_from_outer_edge: bool => none,
             area_line: Stroke => stroke,
             area_line_placement: DialogAreaLinePlacement => none,
+            area_line_shade: f32 => size,
             close_button: bool => none,
             title_placement: DialogTitlePlacement => none,
             title_close_gap: f32 => size,
@@ -1824,7 +1857,8 @@ widget_patch! {
             button_row_shares: DialogButtonShares => button_shares,
             button_row_max: u32 => positive,
             button_stack_gap: f32 => size,
-            text_align: DialogTextAlign => none,
+            button_stack_cancel_gap: f32 => size,
+            text_align: DialogTextAlign => text_align,
             interaction: DialogInteraction => none,
         }
     }
@@ -2121,6 +2155,7 @@ finite_without_numbers!(
     DialogAreaLinePlacement,
     DialogPlacement,
     DialogTitlePlacement,
+    TitlePlacement,
     HeaderLinePlacement,
     DateTablePlacement,
     RichTextLayout,
@@ -2218,6 +2253,12 @@ impl Finite for RowCheckPlacement {
     }
 }
 
+impl Finite for PanelUnroll {
+    fn all_finite(&self) -> bool {
+        self.hidden.is_finite() && self.transition.all_finite()
+    }
+}
+
 impl Finite for ArcMotion {
     fn all_finite(&self) -> bool {
         self.min_degrees.is_finite() && self.max_degrees.is_finite()
@@ -2240,6 +2281,12 @@ impl Finite for BevelFrame {
             && self.dark.all_finite()
             && self.line_width.is_finite()
             && self.mid_width.is_finite()
+    }
+}
+
+impl Finite for DayStrike {
+    fn all_finite(&self) -> bool {
+        self.color.all_finite() && self.width.is_finite() && self.side_em.is_finite()
     }
 }
 
@@ -2419,6 +2466,13 @@ impl Finite for FocusIndicator {
             && self.corners.all_finite()
             && self.transition.all_finite()
             && self.exit_transition.all_finite()
+            && self.travel.all_finite()
+    }
+}
+
+impl Finite for FocusTravel {
+    fn all_finite(&self) -> bool {
+        self.outer.is_finite() && self.inner.is_finite()
     }
 }
 
@@ -2836,6 +2890,7 @@ impl Rescale {
         self.optional_gap(&mut theme.expander.arrow_gap);
         self.gap(&mut theme.dialog.button_gap);
         self.optional_gap(&mut theme.dialog.button_stack_gap);
+        self.optional_gap(&mut theme.dialog.button_stack_cancel_gap);
         self.optional_gap(&mut theme.separator.margin);
         self.optional_gap(&mut theme.message.icon_text_gap);
         self.optional_gap(&mut theme.badge.icon_text_gap);
@@ -3691,11 +3746,12 @@ impl ThemePatch {
 /// [`Error::InvalidTheme`] of the value at `path` where it fails.
 pub(crate) mod check {
     use super::{
-        ArcMotion, BevelFrame, Color, ColorSwatch, CornerRadius, Corners, DialogButtonRole,
-        DialogButtonShares, Edges, Error, FlagFade, FocusIndicator, GradientStop,
-        IndeterminateMotion, MarkShape, MenuSection, Paint, PaintLayer, ProgressStripes,
-        RowCheckPlacement, SelectedEdgeFill, ShadowLayer, SidebarWidth, SpinnerSpokes, StepButtons,
-        Stroke, TextDecoration, Timing, Transform, Transition,
+        ArcMotion, BevelFrame, Color, ColorSwatch, CornerRadius, Corners, DayStrike,
+        DialogButtonRole, DialogButtonShares, DialogTextAlign, Edges, Error, FlagFade,
+        FocusIndicator, GradientStop, IndeterminateMotion, MarkShape, MenuSection, Paint,
+        PaintLayer, PanelUnroll, ProgressStripes, RowCheckPlacement, SelectedEdgeFill, ShadowLayer,
+        SidebarWidth, SpinnerSpokes, StepButtons, Stroke, TextDecoration, Timing, Transform,
+        Transition,
     };
     use crate::style::{IconStated, PartStated};
     use std::sync::Arc;
@@ -3916,6 +3972,14 @@ pub(crate) mod check {
         edges(path, value, size)
     }
 
+    /// A group box's title's distances: sizes, but the one below it, which a
+    /// title that reaches over its frame has negative.
+    pub(super) fn title_padding(path: &str, value: &Edges) -> Result<(), Error> {
+        finite(&format!("{path}.bottom"), &value.bottom)?;
+        let bottom = value.bottom.max(0.0);
+        padding(path, &Edges { bottom, ..*value })
+    }
+
     /// Each number of `value` checked by `check`, its path `path[index]`.
     fn each(path: &str, value: &[f32], check: Side) -> Result<(), Error> {
         value
@@ -3971,6 +4035,18 @@ pub(crate) mod check {
             DialogButtonShares::EqualUpToNatural => Ok(()),
             DialogButtonShares::Equal { min_shares } => {
                 positive(&format!("{path}.equal.min_shares"), min_shares)
+            }
+        }
+    }
+
+    /// Where a dialog's texts stand: at least one line where it counts them.
+    pub(super) fn text_align(path: &str, value: &DialogTextAlign) -> Result<(), Error> {
+        match value {
+            DialogTextAlign::Start | DialogTextAlign::Center | DialogTextAlign::StartWithBody => {
+                Ok(())
+            }
+            DialogTextAlign::StartWithContent { body_lines } => {
+                positive(&format!("{path}.start_with_content.body_lines"), body_lines)
             }
         }
     }
@@ -4065,6 +4141,14 @@ pub(crate) mod check {
         size(&format!("{path}.mid_width"), &value.mid_width)
     }
 
+    /// The line over a day that cannot be chosen: a colour, and a width and a
+    /// square's side above zero.
+    pub(super) fn strike(path: &str, value: &DayStrike) -> Result<(), Error> {
+        self::color(&format!("{path}.color"), &value.color)?;
+        positive(&format!("{path}.width"), &value.width)?;
+        positive(&format!("{path}.side_em"), &value.side_em)
+    }
+
     /// A menu's heading: its padding, least height and gap, each a size.
     pub(super) fn section(path: &str, value: &MenuSection) -> Result<(), Error> {
         padding(&format!("{path}.padding"), &value.padding)?;
@@ -4144,6 +4228,10 @@ pub(crate) mod check {
         }
         if let Some(value) = &focus.transition {
             transition(&format!("{path}.transition"), value)?;
+        }
+        if let Some(travel) = &focus.travel {
+            size(&format!("{path}.travel.outer"), &travel.outer)?;
+            size(&format!("{path}.travel.inner"), &travel.inner)?;
         }
         match &focus.exit_transition {
             Some(value) => transition(&format!("{path}.exit_transition"), value),
@@ -4283,6 +4371,12 @@ pub(crate) mod check {
                 Ok(())
             }
         }
+    }
+
+    /// A panel's unrolling: a part of its height, and a transition.
+    pub(super) fn unroll(path: &str, value: &PanelUnroll) -> Result<(), Error> {
+        unit(&format!("{path}.hidden"), &value.hidden)?;
+        transition(&format!("{path}.transition"), &value.transition)
     }
 
     /// A spinner's growing arc: lengths in `0.0..=360.0`, the greatest not

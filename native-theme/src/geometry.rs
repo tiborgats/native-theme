@@ -454,7 +454,11 @@ pub struct ShadowLayer {
     pub spread: f32,
     /// The colour.
     pub color: Color,
-    /// Whether the shadow lies inside the part.
+    /// Whether the shadow lies inside the part. It then lies inside the
+    /// part's line, and its offset, blur and spread count from that line's
+    /// inner edge, not from the outline (CSS `box-shadow`'s `inset`): with a
+    /// line 1 wide at the foot, a vertical offset of −1 with no blur colours
+    /// the row above the line.
     pub inset: bool,
 }
 

@@ -680,6 +680,16 @@ pub enum DialogTextAlign {
     /// title and that control alone they are centred (macOS 26's `NSAlert`
     /// with an accessory view, macos-rows.md F2D-3.3, MAC-58.8).
     StartWithBody,
+    /// At the leading edge where the dialog holds a control of the
+    /// application's or the check box that keeps it from being shown again,
+    /// or a body text of `body_lines` lines or more; else centred. macOS 27's
+    /// `NSAlert` (macos-rows.md MAC-58.8).
+    StartWithContent {
+        /// The fewest lines of the body text, as the dialog breaks it, that
+        /// put it at the leading edge; at least 1. Of macOS 27's alert one
+        /// line was read centred and twelve leading, and nothing between.
+        body_lines: u32,
+    },
 }
 
 /// Which lines a dialog's
@@ -741,6 +751,23 @@ pub enum TitleAlign {
     Center,
     /// At the trailing edge.
     End,
+}
+
+/// Where a group box's title stands to its frame
+/// ([`GroupBoxWidget::title_placement`](crate::GroupBoxWidget::title_placement)).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum TitlePlacement {
+    /// Inside the frame, at its top, above the content.
+    Inside,
+    /// On top of the frame, outside it: the frame begins where the title
+    /// ends.
+    Above,
 }
 
 /// How a piece lower than the room it is centred in is put on whole logical

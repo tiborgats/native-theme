@@ -8052,6 +8052,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             tooltip_reshow_from: Some(TooltipReshowFrom::Shown),
             tooltip_reshow_delay_ms: Some(TOOLTIP_RESHOW_DELAY_MS),
             tooltip_linger_ms: Some(TOOLTIP_LINGER_MS),
+            menu_linger_ms: None,
             double_click_ms: system
                 .and_then(|s| s.double_click_ms)
                 .or(Some(DOUBLE_CLICK_MS)),
@@ -9822,6 +9823,9 @@ fn button(
     // picker's tool buttons take no focus), K928 (measured: `KCollapsibleGroupBox`'s header acts at
     // the press, Space, Return and Enter at the key's press, and takes the focus by Tab alone)
     button.interaction = Some(ButtonInteraction::QAbstractButton);
+    // `button.takes_tab`: kde-more.md K205, K918 (measured: the check box, the radio button and the
+    // slider focused by Tab)
+    button.takes_tab = Some(true);
     button
 }
 
@@ -12424,9 +12428,12 @@ fn input(
         )
         .build();
     // `input.placeholder` baseline: kde-more.md K240 (measured): centred in the same box by its own
-    // unrounded height, the body's (a - d) / 2 from the box's centre
+    // unrounded height, the body's (a - d) / 2 from the box's centre. `text_area.placeholder`
+    // baseline, line gap: kde-more.md K1302 (measured): every line where the text's stands, 5.046875
+    // and 0 at the default font, so as the text's own
     let placeholder = TextStyle {
-        centre_baseline: text_box.and(typography.body.centre_baseline),
+        centre_baseline: typography.body.centre_baseline,
+        line_gap: line.1,
         ..TextStyle::default()
     };
     let placeholder = RuleBuilder::new(placeholder)
@@ -13338,6 +13345,9 @@ fn menu(
     // `menu.interaction`: kde-more.md K555 to K578, K629 to K636, K642 (measured): `QMenu` and the
     // `QMenuBar` it opens from, their keys, focus, letters and titles
     menu.interaction = Some(MenuInteraction::QMenu);
+    // `menu.scroll_step_ms`: kde-more.md K1005 (measured, probe Q45): a scroller under the pointer
+    // scrolls one item about every 50 ms
+    menu.scroll_step_ms = Some(50);
     // `menu.scroller`: kde-more.md K823 (measured, probe Q37, the style hints): `SH_Menu_Scrollable`
     // 1, `PM_MenuScrollerHeight` 10; K1005 (measured, probe Q45, light and dark at 1, light at 2):
     // no ground of its own, the menu's under it
