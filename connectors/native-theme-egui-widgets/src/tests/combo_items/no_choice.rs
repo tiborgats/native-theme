@@ -57,6 +57,33 @@ fn ctrl_enter_takes_win_uis_choice_away() {
     }
 }
 
+/// Escape in WinUI's open list leaves the row a letter chose where none was chosen as it opened,
+/// and where that one is no longer among the rows (E105). Were the choice taken away there, each
+/// would end with none.
+#[test]
+fn escape_keeps_the_letters_row_where_none_is_to_come_back() {
+    for (before, letter, removed, want) in [
+        (None, "b", None, 1),
+        (None, "b", Some(0), 0),
+        (Some(0), "c", Some(0), 2),
+    ] {
+        let case = format!("{before:?}, {letter:?}, {removed:?}");
+        let mut list = optional(WIN_UI, before);
+        list.press(Key::F4);
+        rest(&mut list);
+        list.letter(letter);
+        if let Some(row) = removed {
+            let _ = list.rows.remove(row);
+            list.choice = Some(Some(want));
+        }
+        rest(&mut list);
+        assert!(list.is_open(), "{case}");
+        list.press(Key::Escape);
+        let left = (list.choice, list.is_open());
+        assert_eq!(left, (Some(Some(want)), false), "{case}");
+    }
+}
+
 /// With no row chosen the drop-down shows the application's text, and under each model its keys
 /// choose a row from there and it shows the row's. Were none a row's number, Down would choose
 /// nothing.
