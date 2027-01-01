@@ -558,6 +558,26 @@ fn picture_ink(
     dim.inside(own.opacity, ink)
 }
 
+/// `parts` in a row, `gap` apart, in the middle of `element` inside its
+/// padding (top, right, bottom, left).
+fn in_row<E: Styled + ParentElement + IntoElement>(
+    element: E,
+    parts: [Option<AnyElement>; 2],
+    gap: Pixels,
+    [top, right, bottom, left]: [Option<gpui::DefiniteLength>; 4],
+    cx: &App,
+) -> E {
+    gpui_base::LogicalStyledExt::flex_row_dir(element, cx)
+        .items_center()
+        .justify_center()
+        .gap(gap)
+        .when_some(top, |row, v| row.pt(v))
+        .when_some(right, |row, v| row.pr(v))
+        .when_some(bottom, |row, v| row.pb(v))
+        .when_some(left, |row, v| row.pl(v))
+        .children(parts.into_iter().flatten())
+}
+
 /// Drawings `size` square of a [`Button`]'s icon at rest, under the pointer
 /// and pressed, the one of the button's state shown (its group's hover and
 /// press).
@@ -1600,29 +1620,34 @@ impl Button {
             }
             _ => None,
         };
-        let frame = frame
-            .flex_grow(1.)
-            .self_stretch()
-            .map(|row| gpui_base::LogicalStyledExt::flex_row_dir(row, cx))
-            .items_center()
-            .justify_center()
-            .gap(look.gap)
-            .when_some(top, |frame, v| frame.pt(px(v)))
-            .when_some(bottom, |frame, v| frame.pb(px(v)))
-            .pr(side(right))
-            .pl(side(left))
-            .map(|frame| {
-                if icon_last {
-                    frame.children(label).children(icon)
-                } else {
-                    frame.children(icon).children(label)
-                }
-            })
-            .children(
-                observer
-                    .as_ref()
-                    .map(|o| super::part_bounds(Part::Frame, o, px(0.))),
-            );
+        let parts = if icon_last {
+            [label, icon]
+        } else {
+            [icon, label]
+        };
+        let padding: [Option<gpui::DefiniteLength>; 4] = [
+            top.map(|v| px(v).into()),
+            Some(side(right)),
+            bottom.map(|v| px(v).into()),
+            Some(side(left)),
+        ];
+        let frame = frame.flex_grow(1.).self_stretch();
+        let frame = if narrows {
+            // The icon and the label are cut at the frame; the focus ring,
+            // the frame's own child, lies outside it.
+            let cut = div().flex_grow(1.).self_stretch().min_w_0();
+            frame
+                .flex()
+                .min_w_0()
+                .child(in_row(cut, parts, look.gap, padding, cx).overflow_hidden())
+        } else {
+            in_row(frame, parts, look.gap, padding, cx)
+        };
+        let frame = frame.children(
+            observer
+                .as_ref()
+                .map(|o| super::part_bounds(Part::Frame, o, px(0.))),
+        );
         let frame = match ring {
             Some(ring) => ring.draw(frame, window),
             None => frame,
@@ -1635,7 +1660,7 @@ impl Button {
                 .flex_grow(1.)
                 .self_stretch()
                 .min_w_0()
-                .child(frame.min_w_0().overflow_hidden())
+                .child(frame)
                 // The least width, as what it is in itself alone.
                 .children(least.map(|w| div().flex_none().h_0().w(px(w))))
                 .into_any_element()

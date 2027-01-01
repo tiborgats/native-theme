@@ -96,6 +96,61 @@ fn standard_buttons_share_their_row(cx: &mut TestAppContext) {
     }
 }
 
+/// The focus ring kde-breeze draws round a button's frame is painted whole
+/// round each button that may narrow, in a row with room and in one
+/// without. Without the cut kept to the icon and the label the ring, which
+/// lies outside the frame, is cut off.
+#[gpui::test]
+fn a_button_that_may_narrow_keeps_its_focus_ring(cx: &mut TestAppContext) {
+    let r = kde();
+    let (_, narrow) = natural(cx, &r, 40.);
+    for width in [1000., narrow] {
+        let (mut cx, _) = root_window(cx, size(px(width), px(700.)));
+        let cx = &mut cx;
+        open(cx, |dialog| {
+            dialog.title("Title").child("Body").role_buttons([
+                (Role::Accept, DialogButton::new("OK")),
+                (Role::Reject, DialogButton::new("Cancel")),
+                (
+                    Role::Reset,
+                    DialogButton::new("Restore all of the defaults"),
+                ),
+            ])
+        });
+        settle(cx);
+        let mut ringed = [false; 3];
+        for _ in 0..8 {
+            press(cx, "tab");
+            let Some(ring) = cx.debug_bounds(FOCUS_RING_SELECTOR) else {
+                continue;
+            };
+            let Some(at) = BUTTONS
+                .iter()
+                .position(|name| bounds(cx, name).contains(&ring.center()))
+            else {
+                continue;
+            };
+            let painted = cx.update(|window, _| {
+                let scale = window.scale_factor();
+                scene_quads(window)
+                    .into_iter()
+                    .filter(|q| q.border_widths.top.0 > 0.0 && !q.border_color.is_transparent())
+                    .map(|q| logical(q.bounds.intersect(&q.content_mask.bounds), scale))
+                    .any(|b| {
+                        let near = |a: Pixels, b: Pixels| (a - b).abs() <= px(0.5);
+                        near(b.left(), ring.left())
+                            && near(b.top(), ring.top())
+                            && near(b.right(), ring.right())
+                            && near(b.bottom(), ring.bottom())
+                    })
+            });
+            assert!(painted, "{width}, {}: cut, {ring:?}", BUTTONS[at]);
+            ringed[at] = true;
+        }
+        assert_eq!(ringed, [true; 3], "{width}: each button had the focus");
+    }
+}
+
 /// An action of the application's own never narrows: its row goes on in a
 /// further one, each button whole. So does a row of standard buttons where
 /// the theme states no rule, as before.
