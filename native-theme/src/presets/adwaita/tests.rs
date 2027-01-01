@@ -719,9 +719,11 @@ fn a_destructive_button_is_gn_38_s() {
 
 /// libadwaita draws a disabled flat or toolbar button that is not checked, a disabled link and a
 /// disabled toggle's label at 0.3 of their opacity, at normal and at high contrast (gnome.md 3.23
-/// and E8; measured/gnome.md 4d, R6): the button's and the toggle's colour times the widget's
-/// own fade is 0.3, the toolbar button's colour 0.3 itself, having no fade, and a link's 0.3 of
-/// the faded text. Checked, a button keeps the one fade.
+/// and E8; measured/gnome.md 4d, R6; the high-contrast sheets' `button_flat__disabled`,
+/// `toggle_group__disabled`, `toolbar__btn_disabled` and `linkbutton__disabled`): the stated
+/// colour is the one drawn, 0.3 of the text, which the widget's own fade does not touch again,
+/// and a link's 0.3 of the faded text. Checked, a button keeps the text's colour and the one
+/// fade; a tool bar's button, having no fade, states the faded colour.
 #[test]
 fn a_disabled_flat_button_link_and_toggle_are_at_0_3() -> TestResult {
     let off = WidgetState::DISABLED;
@@ -731,30 +733,54 @@ fn a_disabled_flat_button_link_and_toggle_are_at_0_3() -> TestResult {
             let theme =
                 Theme::preset(Preset::Adwaita).resolve(&ctx.clone().with_contrast(contrast));
             let text = theme.colors.window.foreground.ok_or("no text")?;
-            let at = |color: Color, faded: f32, share: f32| {
+            let at = |color: Color, share: f32| {
                 assert_eq!([color.r, color.g, color.b], [text.r, text.g, text.b]);
                 assert!(
-                    (color.a * faded - text.a * share).abs() <= 0.5 / 255.0,
+                    (color.a - text.a * share).abs() <= 0.5 / 255.0,
                     "{contrast:?}: {color:?}"
                 );
             };
             assert_eq!(theme.button.disabled_opacity, Some(fade));
             assert_eq!(theme.segmented_control.disabled_opacity, Some(fade));
             let flat = ButtonQuery::flat();
-            at(theme.button.label(flat.state(off)).color, fade, 0.3);
-            at(theme.button.icon(flat.state(off)).color, fade, 0.3);
-            at(theme.button.label(flat.state(checked)).color, fade, fade);
+            at(theme.button.label(flat.state(off)).color, 0.3);
+            at(theme.button.icon(flat.state(off)).color, 0.3);
+            at(theme.button.label(flat.state(checked)).color, 1.0);
             let toggle = |state| theme.segmented_control.label(state).color;
-            at(toggle(off), fade, 0.3);
-            at(toggle(off | WidgetState::SELECTED), fade, 0.3);
-            at(theme.toolbar.button_label(off).color, 1.0, 0.3);
-            at(theme.toolbar.button_icon(off).color, 1.0, 0.3);
-            at(theme.toolbar.button_label(checked).color, 1.0, fade);
-            at(theme.toolbar.button_icon(checked).color, 1.0, fade);
-            at(theme.link.label(off).color, 1.0, 0.3 * fade);
+            at(toggle(off), 0.3);
+            at(toggle(off | WidgetState::SELECTED), 0.3);
+            at(theme.toolbar.button_label(off).color, 0.3);
+            at(theme.toolbar.button_icon(off).color, 0.3);
+            at(theme.toolbar.button_label(checked).color, fade);
+            at(theme.toolbar.button_icon(checked).color, fade);
+            at(theme.link.label(off).color, 0.3 * fade);
         }
     }
     Ok(())
+}
+
+/// A pressed link is in its rest colour, also while the pointer is on it, a hovered one in its
+/// own (gnome.md 1.3, 1.4); without the pressed rule after the hover's it kept the hover colour.
+#[test]
+fn a_pressed_link_is_in_its_rest_colour() {
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let theme = Theme::preset(Preset::Adwaita).resolve(&ctx);
+        let link = |state| theme.link.label(state).color;
+        let rest = link(WidgetState::NONE);
+        assert_ne!(link(WidgetState::HOVER), rest);
+        assert_eq!(link(WidgetState::PRESSED), rest);
+        assert_eq!(link(WidgetState::PRESSED | WidgetState::HOVER), rest);
+    }
+}
+
+/// The text of a tool bar's button is bold, as every button's (gnome.md 3.1; the sheet's
+/// `toolbar__rest` draws it in Adwaita Sans Bold 11); it was the regular body text.
+#[test]
+fn a_toolbar_button_s_label_is_bold() {
+    let theme = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    for state in [WidgetState::NONE, WidgetState::HOVER, WidgetState::DISABLED] {
+        assert_eq!(theme.toolbar.button_label(state).weight, 700);
+    }
 }
 
 /// A disabled button of every variant, on or off, keeps the fill and the label's colour it has

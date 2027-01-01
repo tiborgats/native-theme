@@ -210,8 +210,11 @@ pub struct ComboBoxWidget {
     /// patch that changes that line derives it again
     /// ([`ResolvedTheme::apply_patch`](crate::ResolvedTheme::apply_patch)).
     pub edit_height: Option<f32>,
-    /// The opacity of the whole disabled combo box drawn as one group;
-    /// `None` where no source states it.
+    /// The opacity of the disabled combo box; `None` where no source states
+    /// it. A part for which the theme states a disabled colour of its own,
+    /// other than the enabled one, is drawn in that colour as stated and not
+    /// faded again; the opacity fades every other part, those drawn as one
+    /// group.
     pub disabled_opacity: Option<f32>,
     /// The padding of a row of the open list, from the row's outer edge to
     /// its text, in logical pixels; such a row has no margin. `None` where no
