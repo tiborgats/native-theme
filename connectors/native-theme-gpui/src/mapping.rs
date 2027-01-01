@@ -1115,6 +1115,23 @@ fn with_title_bar_foot(mut tc: ThemeColor, r: &ResolvedTheme) -> ThemeColor {
     tc
 }
 
+/// When gpui-base's own scroll bars show under `r`: always where
+/// `scrollbar.overlay_mode` is false; else while the view scrolls, and, where
+/// `scrollbar.reveal` is `ScrollOrBar`, under the pointer on their own strip
+/// too (`Hover`). gpui-base has no mode of a bar a pointer anywhere in the
+/// view shows (gpui-base 1.2.0 `src/scrollbar.rs`, `ScrollbarMode`), which
+/// `ScrollOrPointer` states: the connector's own `widgets::ScrollBar` shows
+/// it so.
+pub(crate) fn scrollbar_mode(r: &ResolvedTheme) -> gpui_component::scroll::ScrollbarMode {
+    use gpui_component::scroll::ScrollbarMode;
+    use native_theme::ScrollbarReveal;
+    match (r.scrollbar.overlay_mode, r.scrollbar.reveal) {
+        (false, _) => ScrollbarMode::Always,
+        (true, Some(ScrollbarReveal::ScrollOrBar)) => ScrollbarMode::Hover,
+        (true, _) => ScrollbarMode::Scrolling,
+    }
+}
+
 /// The global theme's values beside its colours. The sizes are the model's,
 /// which its text scale has already scaled. The window's corner radius is
 /// its frame's; the caret's blink, `None` where the theme states none, the
@@ -1142,7 +1159,7 @@ pub(crate) fn theme_scalars(r: &ResolvedTheme) -> Mapped<ThemeScalars> {
         radius_lg: r.layout.corner_radius_lg,
         shadow: r.layout.shadow_enabled,
         focus_band: focus_band_of(r)?,
-        overlay_scrollbars: r.scrollbar.overlay_mode,
+        scrollbar_mode: scrollbar_mode(r),
         window_radius: radius(&frame, "window.frame(normal).corners")?,
         cursor_blink: caret_blink_of(
             r.caret.blink_on_ms,
@@ -1187,8 +1204,10 @@ fn theme_mode(r: &ResolvedTheme) -> ThemeMode {
 /// (gpui-component 0.13.0 `src/theme/schema.rs:1057-1067`); since 0.13.0 it
 /// keeps a `selection` the config states as given (`:1069-1079`).
 ///
-/// `scrollbar_mode` is `Scrolling` where the scroll bar is an overlay and
-/// `Always` where it is not, on every platform. Upstream's
+/// `scrollbar_mode` is `Scrolling` where the scroll bar is an overlay,
+/// `Hover` where `scrollbar.reveal` states that the pointer on the bar's own
+/// strip shows it too (`ScrollOrBar`), and `Always` where it is no overlay,
+/// on every platform. Upstream's
 /// `Theme::sync_scrollbar_appearance` maps the platform's auto-hide setting by
 /// a rule of its own: on Windows auto-hide gives `Hover` and its absence
 /// `Always`, elsewhere auto-hide gives `Scrolling` and its absence `Hover`
@@ -3048,6 +3067,45 @@ mod tests {
         Ok(())
     }
 
+    /// gpui-base's own bars show under the pointer on their strip where
+    /// `scrollbar.reveal` says the pointer there shows a hidden bar, while the
+    /// view scrolls under any other, and always where the bar does not hide.
+    /// Without the reader each overlay bar is `Scrolling`.
+    #[test]
+    fn scrollbar_mode_follows_what_reveals_the_bar() -> Mapped<()> {
+        use gpui_component::scroll::ScrollbarMode;
+        use native_theme::{Preset, ScrollbarReveal};
+        let mut r = resolved_preset(Preset::Adwaita, false);
+        for (overlay, reveal, want) in [
+            (true, None, ScrollbarMode::Scrolling),
+            (
+                true,
+                Some(ScrollbarReveal::Scroll),
+                ScrollbarMode::Scrolling,
+            ),
+            (
+                true,
+                Some(ScrollbarReveal::ScrollOrPointer),
+                ScrollbarMode::Scrolling,
+            ),
+            (
+                true,
+                Some(ScrollbarReveal::ScrollOrBar),
+                ScrollbarMode::Hover,
+            ),
+            (
+                false,
+                Some(ScrollbarReveal::ScrollOrBar),
+                ScrollbarMode::Always,
+            ),
+        ] {
+            r.scrollbar.overlay_mode = overlay;
+            r.scrollbar.reveal = reveal;
+            assert_eq!(to_theme(&r)?.scrollbar_mode, want, "{overlay} {reveal:?}");
+        }
+        Ok(())
+    }
+
     // §8.3: scrollbar_mode set from overlay_mode
     #[test]
     fn scrollbar_mode_from_overlay_mode() -> Mapped<()> {
@@ -3059,7 +3117,10 @@ mod tests {
                 let r = resolved_preset(preset, is_dark);
                 let expected = if r.scrollbar.overlay_mode {
                     overlay.push(preset);
-                    ScrollbarMode::Scrolling
+                    match r.scrollbar.reveal {
+                        Some(native_theme::ScrollbarReveal::ScrollOrBar) => ScrollbarMode::Hover,
+                        _ => ScrollbarMode::Scrolling,
+                    }
                 } else {
                     fixed.push(preset);
                     ScrollbarMode::Always

@@ -68,6 +68,7 @@ mod ring_timeout;
 mod root_text;
 mod rounding;
 mod scroll_bars;
+mod scroll_reveal;
 mod second_homes;
 mod segmented;
 mod sidebar_width;

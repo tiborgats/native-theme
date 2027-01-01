@@ -2523,7 +2523,22 @@ fn themed_scroll_area(t: &Theme, r: &NtTheme, items: usize) -> WidgetInfo {
     } else {
         "scrollbar.overlay_mode is false: the bar stands in a strip beside the content, the groove's width, while the content is taller than the area; the content is laid out narrower by it, which is the bar's room (as Qt lays out a scroll area; not measured)".to_string()
     };
+    use native_theme::ScrollbarReveal;
+    let shows = match r.scrollbar.reveal.filter(|_| r.scrollbar.overlay_mode) {
+        _ if !r.scrollbar.overlay_mode => "always: scrollbar.overlay_mode is false",
+        Some(ScrollbarReveal::Scroll) => {
+            "scrollbar.reveal Scroll: as the view scrolls, for timings.scrollbar_auto_hide_ms (native-theme-gpui/widgets/scroll_bar/reveal.rs, Reveal)"
+        }
+        Some(ScrollbarReveal::ScrollOrBar) => {
+            "scrollbar.reveal ScrollOrBar: as the view scrolls and as the pointer moves over the bar's own strip, for timings.scrollbar_auto_hide_ms (native-theme-gpui/widgets/scroll_bar/reveal.rs, Reveal)"
+        }
+        Some(ScrollbarReveal::ScrollOrPointer) => {
+            "scrollbar.reveal ScrollOrPointer: as the view scrolls and as the pointer moves in it, for timings.scrollbar_auto_hide_ms (native-theme-gpui/widgets/scroll_bar/reveal.rs, Reveal)"
+        }
+        _ => "as the view scrolls, for gpui-base's own wait: the theme states no scrollbar.reveal",
+    };
     WidgetInfo::new("ScrollBar")
+        .config("shows", shows)
         .instance(
             "drawn by",
             "native_theme_gpui::widgets::scroll_area: a div tracking the showcase's handle, in widgets::ScrollBars, in gpui-base's ScrollBounce (native-theme-gpui/widgets/scroll_bar.rs, scroll_area)",
