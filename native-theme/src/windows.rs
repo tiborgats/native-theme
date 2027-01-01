@@ -22,7 +22,10 @@
 //!   (`UISettings::AdvancedEffectsEnabledChanged`, Windows 10 1703 and later,
 //!   <https://learn.microsoft.com/en-us/uwp/api/windows.ui.viewmanagement.uisettings.advancedeffectsenabled>).
 //! - `UISettings.AutoHideScrollBars`: whether scroll bars hide
-//!   (`UISettings::AutoHideScrollBarsChanged`).
+//!   (`UISettings::AutoHideScrollBarsChanged`). Not verified: whether that
+//!   event comes in an unpackaged process was not measured, and
+//!   `AnimationsEnabledChanged` beside it does not, so the setting is one of
+//!   [`UnwatchedWindowsSettings`] too.
 //! - `SPI_GETHIGHCONTRAST`: high contrast. Its own event,
 //!   `AccessibilitySettings::HighContrastChanged`, "never fires" outside UWP:
 //!   it relies on the `CoreWindow` to handle `WM_THEMECHANGED`, and a Win32
@@ -104,14 +107,17 @@ pub(crate) struct AccessibilityData {
     pub(crate) advanced_effects_enabled: Option<bool>,
 }
 
-/// The settings the reader reads that no event reports (the module's
-/// "Sources not watched"), each as read: the reader takes them from here
+/// The settings the reader reads that no event reports, or none that is
+/// verified to come (the module's "Sources not watched", and
+/// `UISettings.AutoHideScrollBars`), each as read: the reader takes them from here
 /// alone, and `watch::UnwatchedSettings` holds the same value, so that a
 /// setting the one follows the other compares.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct UnwatchedWindowsSettings {
     /// Client-area animations are off ([`read_reduce_motion`]).
     pub(crate) reduce_motion: Option<bool>,
+    /// `UISettings.AutoHideScrollBars`.
+    pub(crate) auto_hide_scroll_bars: Option<bool>,
     /// `SM_CARETBLINKINGENABLED`.
     pub(crate) caret_blinking: bool,
     /// What `GetCaretBlinkTime` returned ([`caret_blink`]).
@@ -165,8 +171,6 @@ pub(crate) struct WindowsSettings {
     /// The family of WinUI's text ([`ui_font_family`]), or why it is not
     /// known.
     pub(crate) ui_font_family: Result<String, String>,
-    /// `UISettings.AutoHideScrollBars`.
-    pub(crate) auto_hide_scroll_bars: Option<bool>,
     /// The accessibility settings.
     pub(crate) accessibility: Option<AccessibilityData>,
     /// The high-contrast colours, read only under high contrast.
@@ -335,8 +339,8 @@ fn logical_system_metric(index: SYSTEM_METRICS_INDEX) -> f32 {
     unsafe { GetSystemMetricsForDpi(index, USER_DEFAULT_SCREEN_DPI) as f32 }
 }
 
-/// Read the settings no event reports, `settings` giving the double-click
-/// time.
+/// Read the settings no event reports, `settings` giving whether scroll bars
+/// hide and the double-click time.
 ///
 /// `SM_CXBORDER` is the Windows source of `layout.border_width`
 /// (`docs/platform-facts.md`, the layout table). The focus ring's width is not
@@ -346,6 +350,7 @@ fn logical_system_metric(index: SYSTEM_METRICS_INDEX) -> f32 {
 fn read_unwatched(settings: Option<&UISettings>) -> UnwatchedWindowsSettings {
     UnwatchedWindowsSettings {
         reduce_motion: read_reduce_motion(),
+        auto_hide_scroll_bars: settings.and_then(|settings| settings.AutoHideScrollBars().ok()),
         caret_blinking: logical_system_metric(SYSTEM_METRICS_INDEX(
             SM_CARETBLINKINGENABLED.cast_signed(),
         )) != 0.0,
@@ -669,7 +674,6 @@ pub(crate) fn read_windows_settings() -> crate::Result<WindowsSettings> {
             read_script,
             read_font_group_family,
         ),
-        auto_hide_scroll_bars: settings.AutoHideScrollBars().ok(),
         accessibility: Some(accessibility),
         sys_colors,
         unwatched,
@@ -962,8 +966,8 @@ mod tests {
             read.ui_font_family.as_ref().map(String::is_empty),
             Ok(false)
         );
-        assert!(read.auto_hide_scroll_bars.is_some());
         let unwatched = &read.unwatched;
+        assert!(unwatched.auto_hide_scroll_bars.is_some());
         assert!(unwatched.caret_blinking);
         assert!(unwatched.double_click_time.is_some_and(|time| time > 0));
         assert!(unwatched.drag_distance > 0.0);

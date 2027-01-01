@@ -193,7 +193,7 @@ pub(crate) fn overrides_from_settings(settings: &WindowsSettings) -> SystemOverr
         icon_sizes: unwatched
             .icon_sizes
             .map(|(small, large)| IconSizes::new(None, Some(small), Some(large), None, None)),
-        overlay_scrollbars: settings.auto_hide_scroll_bars,
+        overlay_scrollbars: unwatched.auto_hide_scroll_bars,
         double_click_ms: unwatched.double_click_time,
         menu_hover_open_ms: menu_show_delay(&unwatched.menu_show_delay).ok().flatten(),
         drag_threshold_px: (unwatched.drag_distance > 0.0).then_some(unwatched.drag_distance),

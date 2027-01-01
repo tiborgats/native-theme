@@ -66,13 +66,28 @@ const ANIMATIONS_ENABLED_CHANGED: &str = "AnimationsEnabledChanged";
 
 /// `UISettings::AdvancedEffectsEnabledChanged`, for
 /// `UISettings.AdvancedEffectsEnabled`.
-#[cfg(test)]
 const ADVANCED_EFFECTS_ENABLED_CHANGED: &str = "AdvancedEffectsEnabledChanged";
 
 /// `UISettings::AutoHideScrollBarsChanged`, for
 /// `UISettings.AutoHideScrollBars`.
-#[cfg(test)]
 const AUTO_HIDE_SCROLL_BARS_CHANGED: &str = "AutoHideScrollBarsChanged";
+
+/// The token of the subscription to `event`, without which the watcher starts
+/// too: where Windows refused it, `None`, and an entry of `refused` says so.
+fn token_or_entry<T>(
+    subscribed: ::windows::core::Result<T>,
+    event: &str,
+    refused: &mut Vec<crate::DiagnosticEntry>,
+) -> Option<T> {
+    subscribed
+        .map_err(|err| {
+            refused.push(crate::DiagnosticEntry::new(
+                crate::reader_names::WINDOWS_WATCHER,
+                format!("{event} is not reported: {err}"),
+            ));
+        })
+        .ok()
+}
 
 /// The thread message an event handler posts to the watcher thread.
 const WM_THEME_CHANGED: u32 = WM_APP;
@@ -116,10 +131,15 @@ impl Drop for ComGuard {
 /// colour), or the text scale, the transparency effects setting or the hiding
 /// of scroll bars does.
 ///
-/// Every event but the first two is subscribed where Windows accepts it, and
-/// the watcher starts without those it refuses:
-/// `AdvancedEffectsEnabledChanged` is Windows 10 1703's. Two more are
-/// subscribed that an unpackaged process does not get:
+/// Every event but the first two is subscribed where Windows accepts it
+/// (`AdvancedEffectsEnabledChanged` is Windows 10 1703's), and the watcher
+/// starts without those it refuses, each named in the subscription's
+/// [`diagnostics`](super::ThemeSubscription::diagnostics). That
+/// `AutoHideScrollBarsChanged` comes in an unpackaged process is not verified
+/// (`tests/windows_settings.rs`), so the setting is one of
+/// [`UnwatchedSettings`](super::UnwatchedSettings)' too. Two more are
+/// subscribed that an unpackaged process does not get, their refusal no
+/// diagnostic as nothing is lost by it:
 ///
 /// - `AnimationsEnabledChanged` (Windows 10 2004 and later): the switch
 ///   turned, it did not come on either image measured, while Windows announced
@@ -144,9 +164,9 @@ pub(crate) fn watch_windows(
 ) -> crate::Result<super::ThemeSubscription> {
     let (shutdown_tx, _shutdown_rx) = mpsc::channel::<()>();
 
-    // Channel for the background thread to send back its OS thread ID, or
-    // the setup step that failed.
-    let (ready_tx, ready_rx) = mpsc::channel::<crate::Result<u32>>();
+    // Channel for the background thread to send back its OS thread ID and the
+    // events Windows refused, or the setup step that failed.
+    let (ready_tx, ready_rx) = mpsc::channel::<crate::Result<(u32, Vec<crate::DiagnosticEntry>)>>();
 
     let thread = std::thread::spawn(move || {
         let setup_failed = |step: &str, err: ::windows::core::Error| crate::Error::ReaderFailed {
@@ -247,15 +267,20 @@ pub(crate) fn watch_windows(
         let animations_token = settings.AnimationsEnabledChanged(&animations_handler).ok();
         // Windows before 10 1703 lacks the event (`IUISettings4`), and the
         // property with it.
-        let advanced_effects_token = settings
-            .AdvancedEffectsEnabledChanged(&advanced_effects_handler)
-            .ok();
+        let mut refused = Vec::new();
+        let advanced_effects_token = token_or_entry(
+            settings.AdvancedEffectsEnabledChanged(&advanced_effects_handler),
+            ADVANCED_EFFECTS_ENABLED_CHANGED,
+            &mut refused,
+        );
         // `IUISettings5`, as the property.
-        let scroll_bars_token = settings
-            .AutoHideScrollBarsChanged(&scroll_bars_handler)
-            .ok();
+        let scroll_bars_token = token_or_entry(
+            settings.AutoHideScrollBarsChanged(&scroll_bars_handler),
+            AUTO_HIDE_SCROLL_BARS_CHANGED,
+            &mut refused,
+        );
 
-        if ready_tx.send(Ok(thread_id)).is_ok() {
+        if ready_tx.send(Ok((thread_id, refused))).is_ok() {
             // The thread timer of the pending burst, 0 for none.
             let mut timer: usize = 0;
             // When the pending burst's first event arrived; `None` for none.
@@ -338,8 +363,8 @@ pub(crate) fn watch_windows(
     });
 
     // Receive the thread ID, or the setup error, from the background thread.
-    let thread_id = match ready_rx.recv() {
-        Ok(Ok(thread_id)) => thread_id,
+    let (thread_id, refused) = match ready_rx.recv() {
+        Ok(Ok(ready)) => ready,
         Ok(Err(err)) => {
             let _ = thread.join();
             return Err(err);
@@ -364,9 +389,8 @@ pub(crate) fn watch_windows(
         }
     });
 
-    Ok(super::ThemeSubscription::new(
-        shutdown_tx,
-        thread,
-        Some(platform_shutdown),
-    ))
+    Ok(
+        super::ThemeSubscription::new(shutdown_tx, thread, Some(platform_shutdown))
+            .with_diagnostics(refused),
+    )
 }

@@ -19,7 +19,6 @@ fn light_read() -> WindowsSettings {
         foreground: rgb(0, 0, 0),
         accent_shades: [None; 6],
         ui_font_family: Ok("Segoe UI".to_owned()),
-        auto_hide_scroll_bars: None,
         accessibility: None,
         sys_colors: None,
         unwatched: nothing_unwatched(),
@@ -31,6 +30,7 @@ fn light_read() -> WindowsSettings {
 fn nothing_unwatched() -> UnwatchedWindowsSettings {
     UnwatchedWindowsSettings {
         reduce_motion: None,
+        auto_hide_scroll_bars: None,
         caret_blinking: true,
         caret_blink_time: CARET_BLINK_FAILED,
         double_click_time: None,
@@ -136,9 +136,9 @@ fn the_shades_reach_the_ramp() {
 fn windows_own_settings_reach_their_slots() {
     let snapshot = snapshot_from_settings(&WindowsSettings {
         ui_font_family: Ok("Segoe UI Variable".to_owned()),
-        auto_hide_scroll_bars: Some(true),
         unwatched: UnwatchedWindowsSettings {
             reduce_motion: Some(false),
+            auto_hide_scroll_bars: Some(true),
             caret_blink_time: 530,
             double_click_time: Some(500),
             drag_distance: 4.0,

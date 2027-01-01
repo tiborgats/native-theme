@@ -192,11 +192,11 @@ fn default_windows_settings() -> crate::windows::WindowsSettings {
         foreground: rgb(0, 0, 0),
         accent_shades: [None; 6],
         ui_font_family: Ok("Segoe UI".to_owned()),
-        auto_hide_scroll_bars: None,
         accessibility: None,
         sys_colors: None,
         unwatched: UnwatchedWindowsSettings {
             reduce_motion: None,
+            auto_hide_scroll_bars: None,
             caret_blinking: true,
             caret_blink_time: CARET_BLINK_FAILED,
             double_click_time: None,
