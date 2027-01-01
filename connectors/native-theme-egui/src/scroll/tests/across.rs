@@ -303,6 +303,66 @@ fn a_groove_ends_at_its_stated_margins_and_the_handle_runs_within_it() {
     }
 }
 
+/// The handle has the layers its theme states in its state round it, under its fill: macOS 15's
+/// line of 1 under the pointer alone (MAC-60.45), adwaita's always, macOS 26's none. Without the
+/// code there is none.
+#[test]
+fn a_handle_has_its_stated_layers_round_it() {
+    for (preset, want) in [
+        (Preset::MacosMonterey, [false, true]),
+        (Preset::Adwaita, [true, true]),
+        (Preset::MacosTahoe, [false, false]),
+    ] {
+        let (r, mut view) = view_of(preset, false);
+        let states = [S::NONE, S::HOVER | S::HOVER_WITHIN];
+        for ((state, pos), stated) in states
+            .into_iter()
+            .zip([VIEW.center(), on_bar(false, 10.0)])
+            .zip(want)
+        {
+            let at = format!("{preset:?}, {state:?}");
+            let part = r
+                .scrollbar
+                .thumb(StyleQuery::new(state).orientation(Orientation::Vertical));
+            let layers = part.shadows.as_deref().unwrap_or_default();
+            assert_eq!(layers.len(), usize::from(stated), "{at}: the theme's");
+            for n in 0..10 {
+                view.pass(100.0 * f64::from(n), to(pos));
+            }
+            let shapes = view.pass(1000.0, vec![]);
+            let handle = shapes.windows(2).find_map(|pair| {
+                let over = matches!(pair[0].shape, Shape::Rect(_));
+                match &pair[1].shape {
+                    Shape::Vec(handle) if over => Some(handle.clone()),
+                    _ => None,
+                }
+            });
+            let handle = handle.expect("a handle");
+            let meshes = handle
+                .iter()
+                .filter(|shape| matches!(shape, Shape::Mesh(_)));
+            assert_eq!(meshes.count(), usize::from(stated), "{at}: drawn");
+            let Some(Shape::Mesh(mesh)) = handle.first() else {
+                continue;
+            };
+            let fill = match &handle[1] {
+                Shape::Rect(rect) => rect.rect,
+                Shape::Path(path) => path_box(path).rect,
+                shape => panic!("{at}: {shape:?}"),
+            };
+            let bounds = mesh.calc_bounds();
+            for (edge, own) in [
+                (fill.left() - bounds.left(), "left"),
+                (bounds.right() - fill.right(), "right"),
+                (fill.top() - bounds.top(), "top"),
+                (bounds.bottom() - fill.bottom(), "bottom"),
+            ] {
+                assert!((edge - 1.0).abs() <= 0.51, "{at}: {edge} at the {own}");
+            }
+        }
+    }
+}
+
 /// One whose theme states no margin is in the middle of its bar, in one as wide at rest as under
 /// the pointer too. Without the code it is as far from the edge as the widened one: 6.5.
 #[test]

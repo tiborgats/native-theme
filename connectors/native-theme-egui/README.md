@@ -393,6 +393,9 @@ the ends of the view as `scrollbar.track`'s margin there states (macos-tahoe's
 whole length, so a held handle may lie that much off the pointer at most, and a
 press on the last of those points of a handle brings its middle there.
 
+The shadow layers the handle states in its state lie round it: the line of one
+point outside macOS 15's and adwaita's.
+
 A bar laid over the content (`scrollbar.overlay_mode`) is hidden until the view
 scrolls, or also until the pointer moves in it, as `scrollbar.reveal` says, and
 hides `timings.scrollbar_auto_hide_ms` after the last such event, but not under
@@ -1139,7 +1142,9 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   a `Note::Unmapped`. A frame's shadows
   are drawn by the install plugin, every layer (`shadow_shape`); egui's own
   `Frame` shadow carries only the frame's place to it. The widgets of
-  `native-theme-egui-widgets` draw theirs; an inner layer of a part whose label
+  `native-theme-egui-widgets` draw theirs, and `native_scroll` and
+  `ScrollBars` a scroll handle's; egui's own widgets, a `Slider`'s handle
+  included, cast none; an inner layer of a part whose label
   egui draws with its fill (a button's body, a drop-down's field, an
   expander's header) is not drawn and is reported as a `Note::Unmapped`. A
   shadow is drawn within the clip it is painted in. A shadow whose mesh would

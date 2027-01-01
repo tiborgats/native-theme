@@ -20,7 +20,9 @@ use crate::mapping::{
     stroke_width_of,
 };
 use crate::plugin::window_active;
-use crate::{FlagFades, Motion, ThemeAtlas, fade};
+use crate::{
+    FlagFades, Motion, ThemeAtlas, Under, edge_cover, fade, shadow_corners, shadow_shape_on,
+};
 use across::Across;
 
 /// The home of the handle's transition.
@@ -659,13 +661,17 @@ impl Bar {
             to_corner_radius(handle.corner_radius, radius)
         });
         let faded = |color: Color32| color.gamma_multiply(opacity);
-        let new_handle = box_shape(
-            ui.painter(),
-            (handle.rect, corners),
-            fill.map_or(handle.fill, faded),
-            Stroke::new(line.width, faded(line.color)),
-            &part,
-        );
+        let fill = fill.map_or(handle.fill, faded);
+        let line = Stroke::new(line.width, faded(line.color));
+        let place = (handle.rect, corners);
+        let layers = |inset| layers_shape(ui, place, (fill, line), (&part, inset), opacity);
+        let mut shapes = Vec::from_iter(layers(false));
+        match box_shape(ui.painter(), place, fill, line, &part) {
+            Shape::Vec(own) => shapes.extend(own),
+            own => shapes.push(own),
+        }
+        shapes.extend(layers(true));
+        let new_handle = Shape::Vec(shapes);
         let groove = self.between(groove, ends);
         let width = r.scrollbar.track_painted_width.filter(|w| w.is_finite());
         let new_track: Shape = if scroll.floating {
@@ -924,6 +930,48 @@ fn box_shape(
         ));
     }
     Shape::Vec(shapes)
+}
+
+/// The layers of `part`'s shadows round the box [`box_shape`] draws in `rect` in `fill` and
+/// `line`: those outside it, which lie under it, or, where `inset`, those inside, which lie over
+/// it, at `opacity` as the box is; `None` where `part` states none.
+fn layers_shape(
+    ui: &Ui,
+    (rect, corners): (Rect, CornerRadius),
+    (fill, line): (Color32, Stroke),
+    (part, inset): (&PartStyle, bool),
+    opacity: f32,
+) -> Option<Shape> {
+    use egui::emath::GuiRounding as _;
+    if !part.stated.contains(PartStated::SHADOWS) || opacity <= 0.0 {
+        return None;
+    }
+    let layers = part.shadows.as_deref()?;
+    let pixels_per_point = ui.pixels_per_point();
+    let feather = ui.ctx().tessellation_options(|options| {
+        if options.feathering {
+            options.feathering_size_in_pixels
+        } else {
+            0.0
+        }
+    });
+    let [fill_end, ..] = fill_insets_of(part);
+    let under = Under {
+        pixels_per_point,
+        feather,
+        cover: edge_cover(fill, fill_end, line, pixels_per_point),
+        clip: ui.clip_rect(),
+    };
+    let rect = rect.round_to_pixels(pixels_per_point);
+    let corners = shadow_corners(corners, part);
+    let mut shape = shadow_shape_on(rect, corners, layers, inset, under);
+    if matches!(shape, Shape::Noop) {
+        return None;
+    }
+    egui::epaint::shape_transform::adjust_colors(&mut shape, move |color| {
+        *color = color.gamma_multiply(opacity);
+    });
+    Some(shape)
 }
 
 /// [`box_shape`] on the path Qt draws the box on ([`crate::pixels::rounded_box`]): the line

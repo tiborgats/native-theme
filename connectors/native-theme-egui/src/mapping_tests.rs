@@ -213,10 +213,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 566, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 569, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1218,
+        1221,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -537,9 +537,9 @@ fn verdict_totals_match_the_specification() {
     let expected = [
         [29, 3, 55, 20],
         [8, 76, 53, 94],
-        [15, 150, 46, 93],
+        [15, 150, 46, 94],
         [3, 87, 63, 80],
-        [5, 38, 45, 68],
+        [5, 38, 46, 69],
         [0, 98, 39, 50],
     ];
     assert_eq!(expected.len(), GROUPS.len());
@@ -552,7 +552,7 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(299));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(301));
     assert_eq!(tags.get("egui-limited").copied(), Some(104));
     assert_eq!(
         tags.get("source-void").copied(),
@@ -1676,6 +1676,7 @@ const MODEL_ONLY: &[&str] = &[
     "scrollbar.thumb(HOVER).stroke.color",
     "scrollbar.thumb(HOVER_WITHIN).fill",
     "scrollbar.thumb(NONE).fades",
+    "scrollbar.thumb(NONE).shadows",
     "scrollbar.thumb(NONE).stroke.color",
     "scrollbar.thumb(NONE).stroke.width",
     "scrollbar.thumb(NONE).transition",
@@ -1713,8 +1714,10 @@ const MODEL_ONLY: &[&str] = &[
     "segmented_control.segment(HOVER).stroke.color",
     "segmented_control.segment(PRESSED).fill",
     "segmented_control.segment(PRESSED).stroke.color",
+    "slider.thumb(NONE).shadows",
     "slider.thumb(PRESSED).fill",
     "switch.slide_fill",
+    "switch.thumb(NONE).shadows",
     "switch.thumb(NONE).transition",
     "switch.track(NONE).transition",
     "switch.track(PRESSED).fill",

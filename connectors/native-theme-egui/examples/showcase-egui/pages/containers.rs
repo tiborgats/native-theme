@@ -55,7 +55,7 @@ const SCROLL_BAR_NOTES: [(&str, &str); 2] = [
         "native_scroll draws them, or ScrollBars round an area shown by show_rows: the groove and \
          its line from scrollbar.track, its margin at the bar's ends its distance from the view's, \
          the handle from scrollbar.thumb at its state, its margin its distance from the view's \
-         edge, fading as the theme states, at once under reduced motion; the handle of a view without the focus \
+         edge, its shadows round it, fading as the theme states, at once under reduced motion; the handle of a view without the focus \
          (UNFOCUSED_VIEW), as no widget in this one takes it; a bar laid over the content takes a \
          press on all of its width, its groove in scrollbar.track's fill at its state",
     ),

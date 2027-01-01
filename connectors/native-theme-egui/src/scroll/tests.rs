@@ -837,14 +837,17 @@ fn a_floating_bar_keeps_egui_s_opacity() {
                     .iter()
                     .filter_map(|s| match &s.shape {
                         Shape::Rect(rect) => Some((rect.rect, rect.fill)),
-                        Shape::Vec(inner) => match inner.first() {
-                            Some(Shape::Rect(rect)) => Some((rect.rect, rect.fill)),
-                            Some(Shape::Path(path)) => {
-                                let box_ = path_box(path);
-                                Some((box_.rect, box_.fill))
+                        // the handle's shadow lies under its fill
+                        Shape::Vec(inner) => {
+                            match inner.iter().find(|shape| !matches!(shape, Shape::Mesh(_))) {
+                                Some(Shape::Rect(rect)) => Some((rect.rect, rect.fill)),
+                                Some(Shape::Path(path)) => {
+                                    let box_ = path_box(path);
+                                    Some((box_.rect, box_.fill))
+                                }
+                                _ => None,
                             }
-                            _ => None,
-                        },
+                        }
                         _ => None,
                     })
                     .next_back();
