@@ -590,8 +590,9 @@ let controls: Column<'_, Message> = column![
   rules give it), the selected tab's top corners, the indicator line of
   every tab whose `tab.indicator` states one for its own state (adwaita's
   hovered and pressed unselected tabs too, GN-78), cut from the same
-  outline, and its outward corners, the tabs `tab.item_gap`
-  apart and at least
+  outline, and its outward corners, the line between two tabs where
+  `tab.separator` states one for the states of both, the tabs
+  `tab.item_gap` apart and at least
   `tab.tab(NONE).min_size`, inside the bar's line and padding, the line
   open under the selected tab (kde-breeze: the line under the tabs, the
   first tab 1 in, K813, K814). A bar with no pages under it (`alone`) outlines

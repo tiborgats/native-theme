@@ -38,6 +38,9 @@ use crate::tab_flares::FlareLook;
 use crate::tab_indicator::IndicatorLook;
 use crate::{Mapped, RingHomes, Unmapped, part_focus, part_ring_look, text_color_of};
 
+mod separators;
+use separators::Separators;
+
 /// The pointer's states a tab is asked in: at rest, hovered, pressed, which
 /// shows only while the pointer is over it.
 const POINTER: [WidgetState; 3] = [
@@ -181,6 +184,8 @@ pub(crate) struct TabBarLook {
     pub(crate) min: [Option<f32>; 2],
     /// `tab.item_gap`: the space between neighbours.
     pub(crate) gap: f32,
+    /// `tab.separator`: the line between neighbours.
+    separators: Separators,
     /// The room the strip keeps at both ends for the selected tab's flares.
     pub(crate) room: f32,
     /// The selected tab's flares, where the theme states them.
@@ -522,6 +527,7 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
         ),
         min: t.tab(WidgetState::NONE).min_size,
         gap: t.item_gap.unwrap_or_default(),
+        separators: Separators::of(r, always, behaves)?,
         room,
         flares,
         open: selected.line_width() > 0.0 && foot == 0.0,
@@ -1940,9 +1946,9 @@ where
         }
     }
 
-    /// The bar; the strip's tabs, the selected one last, each with its
-    /// label, the selected one's indicator and its flares, cut by the
-    /// strip's view; the trailing element; the focus on the selected tab.
+    /// The bar; the strip's tabs, the selected one last, over the separators,
+    /// each with its label, the selected one's indicator and its flares, cut
+    /// by the strip's view; the trailing element; the focus on the selected tab.
     fn draw(
         &self,
         tree: &Tree,
@@ -2074,8 +2080,20 @@ where
             // ([`Look::draws`]).
             let any = count > usize::from(foot.is_some()) || strip.is_some();
             let tabs_drawn = |renderer: &mut Renderer| {
+                let mut layered = false;
                 for i in (0..count).filter(|i| *i != self.selected) {
-                    draw_tab(renderer, i, 0.0, clip);
+                    layered |= draw_tab(renderer, i, 0.0, clip);
+                }
+                if !look.separators.are_none() {
+                    let between = |renderer: &mut Renderer| {
+                        let state = |i: usize| self.tab_state(state, i, hovered);
+                        look.separators.paint(renderer, &tabs, state, look.rtl);
+                    };
+                    if layered {
+                        renderer.with_layer(clip, between);
+                    } else {
+                        between(renderer);
+                    }
                 }
                 let layered = foot.is_none() && draw_tab(renderer, self.selected, 0.0, clip);
                 if let Some((flares, strip)) = strip {
