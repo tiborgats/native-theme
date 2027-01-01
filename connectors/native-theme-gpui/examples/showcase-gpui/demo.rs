@@ -9491,6 +9491,7 @@ impl ListRow {
         let label = label.child(crate::elements::label_probe(&self.ui, id.clone()));
         let mut row = native_theme_gpui::widgets::ListRow::new(SharedString::from(id.clone()))
             .alternate(alternate)
+            .striped(alternates)
             .view_focused(!self.unfocused)
             .current(self.current)
             .selected(self.selected)

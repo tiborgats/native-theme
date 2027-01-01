@@ -2009,6 +2009,11 @@ pub fn native_list_row(
     } else {
         "selects the row"
     };
+    let info = if r.list.striped_highlight_fills_row == Some(true) {
+        info.config("highlight among stripes", "the row's whole box with square corners, in a list that shows alternate rows or grid lines: list.striped_highlight_fills_row (native-theme-gpui/widgets/list_row.rs, ListRow::striped)")
+    } else {
+        info
+    };
     info.config("highlight", "list.highlight at the row's state, inset in the row's rectangle by its margin, with its corners and its line, hovered and pressed while the pointer is on the row; the row's height, padding and font are list.row(NONE)'s and list.item_label(NONE)'s, so no state changes its size (native-theme-gpui/widgets/list_row.rs, ListRow)")
         .instance("right margin", LIST_OWN_BAR_ROOM)
         .instance("click", click)

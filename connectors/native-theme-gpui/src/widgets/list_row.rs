@@ -15,7 +15,7 @@ use gpui_component::{
     ActiveTheme as _, Icon, IconName, Selectable, Sizable as _, StyledExt as _, h_flex,
 };
 use native_theme::{
-    CornerRadius, IconStated, IconStyle, ListQuery, PartStated, PartStyle, ResolvedTheme,
+    CornerRadius, Corners, IconStated, IconStyle, ListQuery, PartStated, PartStyle, ResolvedTheme,
     WidgetState,
 };
 
@@ -135,6 +135,18 @@ impl ListRowLook {
             ground: crate::fill_of(&r.list.container(query.state), "list.container")?,
             alternates: r.list.alternate_rows == Some(true),
         })
+    }
+
+    /// This look with the highlight over the row's whole box, its corners
+    /// square (`list.striped_highlight_fills_row`).
+    fn filling_the_row(mut self) -> Self {
+        let parts = &mut self.highlight;
+        for part in [&mut parts.rest, &mut parts.hovered, &mut parts.pressed] {
+            part.corners = Corners::NONE;
+            part.stated |= PartStated::CORNERS;
+        }
+        self.margin = [0.0; 4];
+        self
     }
 
     /// This look in a disabled view, whose ground and alternate fill are
@@ -305,7 +317,9 @@ pub(super) fn margin_of(part: &PartStyle) -> [f32; 4] {
 ///   and line: KDE's hovered row's outline. A corner the caller rounds the
 ///   row by (`Styled`, where the row meets a rounded frame) the highlight
 ///   takes where it reaches it, so its fill keeps inside the frame on either
-///   engine;
+///   engine. In a view of alternate rows or grid lines
+///   ([`striped`](Self::striped)) it is the whole rectangle with square
+///   corners where `list.striped_highlight_fills_row` is stated `true`;
 /// - over the highlight, a bar at its start where the theme states
 ///   `list.selection_indicator`'s fill at those flags;
 /// - the content, lettered `list.item_label` at the state, and at the state
@@ -390,6 +404,7 @@ pub struct ListRow {
     secondary: bool,
     neighbours: (bool, bool),
     alternate: bool,
+    striped: bool,
     current: bool,
     /// Whether the view's focus shows as a key's, where its view tells.
     by_key: Option<bool>,
@@ -417,6 +432,7 @@ impl ListRow {
             secondary: false,
             neighbours: (false, false),
             alternate: false,
+            striped: false,
             current: false,
             by_key: None,
             unfocused: false,
@@ -484,6 +500,17 @@ impl ListRow {
     #[must_use]
     pub fn alternate(mut self, alternate: bool) -> Self {
         self.alternate = alternate;
+        self
+    }
+
+    /// Whether the row's view shows alternate rows or grid lines, for every
+    /// row of such a view: the highlight is then the row's whole box with
+    /// square corners where the theme states so
+    /// (`list.striped_highlight_fills_row`, macOS). An
+    /// [`alternate`](Self::alternate) row's view does.
+    #[must_use]
+    pub fn striped(mut self, striped: bool) -> Self {
+        self.striped = striped;
         self
     }
 
@@ -698,6 +725,9 @@ impl RenderOnce for ListRow {
         };
         let look = source.look(|r| {
             let look = ListRowLook::of(r, query)?;
+            let fills = (self.striped || self.alternate)
+                && r.list.striped_highlight_fills_row == Some(true);
+            let look = if fills { look.filling_the_row() } else { look };
             if self.view_disabled {
                 look.in_disabled_view(r, query, self.covers)
             } else {

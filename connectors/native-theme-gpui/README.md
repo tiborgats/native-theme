@@ -1453,7 +1453,11 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `list.selection_indicator` at its highlight's start where the theme states
   its fill. `widgets::ListRow` draws `list.highlight` at the
   row's state inset by its margin, with its outline, and letters the row in
-  `list.item_label`, right to left from the right; it draws nothing of its
+  `list.item_label`, right to left from the right; in a list with alternate
+  rows or grid lines, which every row is told (`ListRow::striped`), the
+  highlight is the row's whole box with square corners where the theme states
+  `list.striped_highlight_fills_row`, as a table's rows are in any theme
+  here; it draws nothing of its
   own for a right-clicked row (the model states no such state). Tell it and
   `TableParts` whether the view has the focus (`view_focused`): a selected
   row of a view without it is drawn with `UNFOCUSED_VIEW`, Qt's Inactive
