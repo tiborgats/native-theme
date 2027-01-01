@@ -124,6 +124,41 @@ fn tab_goes_past_the_controls() -> TestResult {
     Ok(())
 }
 
+/// Each control Tab goes past keeps the focus the program gives it, and Tab takes it on to the
+/// text field after them. Were the controls' sense without the focus always, egui would take it
+/// from the button, the switch, the segments, the header and the sliders in the next pass.
+#[test]
+fn a_control_gone_past_keeps_the_programs_focus() -> TestResult {
+    use egui::{Key::Tab, Modifiers};
+    // the stops of the same window whose controls take the Tab, whose ids are the same
+    let mut taken = Window::new(true, true);
+    let fields: Vec<egui::Id> = taken.run(idle()).iter().map(|field| field.id).collect();
+    let [before, after] = fields.try_into().map_err(|_| "two fields")?;
+    taken.ctx.memory_mut(|m| m.request_focus(before));
+    taken.run(idle());
+    let mut stops = Vec::new();
+    for _ in 0..30 {
+        let next = taken.after(Tab, Modifiers::NONE).ok_or("no focus")?;
+        if next == after {
+            break;
+        }
+        stops.push(next);
+    }
+    assert!(stops.len() > CONTROLS.len(), "{stops:?}");
+
+    let mut passed = Window::new(false, true);
+    for (number, stop) in stops.into_iter().enumerate() {
+        passed.ctx.memory_mut(|m| m.request_focus(stop));
+        for _ in 0..3 {
+            passed.run(idle());
+        }
+        assert!(passed.ctx.memory(|m| m.has_focus(stop)), "{number}: kept");
+        let next = passed.after(Tab, Modifiers::NONE);
+        assert_eq!(next, Some(after), "{number}: Tab");
+    }
+    Ok(())
+}
+
 /// In a window of nothing else Tab leaves the focus nowhere, and the window comes to rest. Were
 /// each control to hand the focus on for ever, it would ask for passes without end.
 #[test]
@@ -154,28 +189,36 @@ fn a_press_gives_app_kits_button_no_focus() -> TestResult {
     Ok(())
 }
 
-/// A drop-down Tab goes past has its keys while its list is open and no focus once it is shut.
-/// Were the focus left on it, its next Space would open it again.
+/// A drop-down Tab goes past has its keys while its list is open and no focus once it is shut, but
+/// the one the program gave it before. Were the focus left on it, its next Space would open it
+/// again; were it always taken, the program's would be lost.
 #[test]
 fn a_shut_list_leaves_the_drop_down_no_focus() -> TestResult {
-    let ctx = mac(false);
-    let mut add = |ui: &mut egui::Ui| {
-        ComboBox::from_id_salt("fruit")
-            .selected_text("Apple")
-            .show_ui(ui, |ui| ui.label("Banana"))
-            .response
-    };
-    let laid = run(&ctx, idle(), &mut add)?.response;
-    egui::Popup::open_id(&ctx, laid.id.with("popup"));
-    for _ in 0..3 {
-        let _ = run(&ctx, idle(), &mut add)?;
+    for given in [false, true] {
+        let ctx = mac(false);
+        let mut add = |ui: &mut egui::Ui| {
+            ComboBox::from_id_salt("fruit")
+                .selected_text("Apple")
+                .show_ui(ui, |ui| ui.label("Banana"))
+                .response
+        };
+        let laid = run(&ctx, idle(), &mut add)?.response;
+        if given {
+            ctx.memory_mut(|m| m.request_focus(laid.id));
+            let _ = run(&ctx, idle(), &mut add)?;
+        }
+        egui::Popup::open_id(&ctx, laid.id.with("popup"));
+        for _ in 0..3 {
+            let _ = run(&ctx, idle(), &mut add)?;
+        }
+        assert!(egui::ComboBox::is_open(&ctx, laid.id), "its list is open");
+        let _ = run(&ctx, key(egui::Key::Escape, true), &mut add)?;
+        for _ in 0..3 {
+            let _ = run(&ctx, idle(), &mut add)?;
+        }
+        assert!(!egui::ComboBox::is_open(&ctx, laid.id), "its list is shut");
+        let left = ctx.memory(|m| m.focused());
+        assert_eq!(left, given.then_some(laid.id), "given {given}");
     }
-    assert!(egui::ComboBox::is_open(&ctx, laid.id), "its list is open");
-    let _ = run(&ctx, key(egui::Key::Escape, true), &mut add)?;
-    for _ in 0..3 {
-        let _ = run(&ctx, idle(), &mut add)?;
-    }
-    assert!(!egui::ComboBox::is_open(&ctx, laid.id), "its list is shut");
-    assert_eq!(ctx.memory(|m| m.focused()), None);
     Ok(())
 }

@@ -1000,11 +1000,12 @@ impl<'a> Dialog<'a> {
         let gone = fade(ctx, key, end, moves);
         let opacity = fade(ctx, opacity_key, end, fades).clamp(0.0, 1.0);
         let dimmed = fade(ctx, scrim_key, end, dims).clamp(0.0, 1.0);
-        // gone where it has faded out, but under a theme not in the pass it leaves in: that one
+        // gone where it and its scrim have faded out, but under a theme not in the pass it leaves in: that one
         // lays it out unseen once, after its focus is given up, so a field in it sees the focus
         // leave and sets what was typed, as KDE's spin box does as its dialog closes
         // (kde-more.md K270); egui's own modal goes at once
-        if !self.open && opacity <= 0.0 && (kept.leaving || r.is_none()) {
+        let seen = opacity.max(dimmed) > 0.0;
+        if !self.open && !seen && (kept.leaving || r.is_none()) {
             ctx.data_mut(|d| d.remove::<Kept>(key));
             if themed {
                 stack::give_up_focus(ctx, layer);
@@ -1018,7 +1019,7 @@ impl<'a> Dialog<'a> {
                 ctx.data_mut(|d| d.insert_temp(Within::reopen_key(key), back));
             }
             stack::give_up_focus(ctx, layer);
-            if opacity <= 0.0 {
+            if !seen {
                 // the pass that takes it away
                 ctx.request_repaint();
             }

@@ -280,9 +280,10 @@ impl Ticks {
 /// down), Home goes to the least value and End to the greatest; a left press gives the focus, moves
 /// the knob to the pointer and drags it on, its ring shown from the next key that moves it; no
 /// other button does anything. Where it states `NsSlider` (macOS, macos-rows.md F2I-9.1, MAC-48.2),
-/// Right moves it up by 5 % of its range (from right to left Left), Page Up goes to the greatest
-/// value and Page Down to the least; the other keys, Left among them, were not measured and are
-/// egui's.
+/// Right moves it up by 5 % of its range, with Option too, Page Up goes to the greatest value and
+/// Page Down to the least, all laid across from left to right; the other keys, Left among them, the
+/// other modifiers and every key from right to left or of an upright slider were not measured and
+/// are egui's.
 ///
 /// Where it states `GtkScale` (adwaita, gnome-rows.md GN-93.1 to GN-93.3), in the application's
 /// steps: with the focus, Right, Up and `+` one single step up, Left, Down and `-` one down, with
@@ -1151,7 +1152,8 @@ enum Held {
 /// page step towards the pointer, a middle press puts the knob under the pointer and holds it;
 /// a held knob follows the pointer until every button is released. A rail held repeats its
 /// page step the same way ([`QT_RAIL_REPEAT_DELAY`], [`QT_RAIL_REPEAT_INTERVAL`], one a pass however late it comes) up to the end
-/// of the range, not stopping at the pointer, wherever the pointer goes (K920, K1014).
+/// of the range, not stopping at the pointer, wherever the pointer goes (K920, K1014). A slider
+/// disabled meanwhile lets the press go.
 fn qt_pointer(
     ui: &egui::Ui,
     response: &egui::Response,
@@ -1206,7 +1208,7 @@ fn qt_pointer(
         });
         return moved;
     }
-    if none_down {
+    if none_down || !ui.is_enabled() {
         ui.data_mut(|d| d.remove::<Held>(id));
         return value;
     }
@@ -1331,45 +1333,46 @@ fn win_ui_pointer(ui: &egui::Ui, response: &egui::Response, track: &Track, value
             pointer.primary_down() || pointer.primary_released(),
         )
     });
-    if pressed && response.is_pointer_button_down_on() {
+    // released in the pass of its press it is no longer down, and to egui no drag
+    let at_once = pressed.then(|| response.hover_pos()).flatten();
+    if pressed && (response.is_pointer_button_down_on() || at_once.is_some()) {
         response.request_focus();
     }
     response
         .interact_pointer_pos()
+        .or(at_once)
         .map(|pointer| track.axis.along_of(pointer))
         .filter(|x| held && x.is_finite())
         .map_or(value, |x| track.value_of(x))
 }
 
-/// `value` after this pass's keys measured of a focused `NSSlider`, which are used: Right
-/// [`APP_KIT_KEY_SHARE`] of its range up (from right to left Left), whatever modifier is held
-/// (macos-rows.md F2I-9.1), Page Up the greatest value and Page Down the least (MAC-48.2); then
-/// after the keys, the other arrow among them, and the AccessKit requests egui's own slider
-/// answers. Right and Left move no focus, on an upright slider either.
+/// `value` after this pass's keys measured of a focused `NSSlider` laid across from left to right,
+/// which are used: Right [`APP_KIT_KEY_SHARE`] of its range up, with Option too (macos-rows.md
+/// F2I-9.1), and Page Up the greatest value and Page Down the least (MAC-48.2); then after every
+/// other key, with another modifier, from right to left or on an upright slider those too, and the
+/// AccessKit requests egui's own slider answers.
 fn app_kit_keys(ui: &egui::Ui, response: &egui::Response, track: &Track, value: f64) -> f64 {
-    use egui::Key;
+    use egui::{Key, Modifiers};
     let (lo, hi) = sorted(&track.range);
-    let focused = response.has_focus();
+    let measured = response.has_focus() && track.axis == Axis::Horizontal && !rtl(ui);
     let mut value = value;
-    if focused {
+    if measured {
         let step = APP_KIT_KEY_SHARE * (hi - lo);
-        let up = if rtl(ui) {
-            Key::ArrowLeft
-        } else {
-            Key::ArrowRight
-        };
         ui.ctx().input_mut(|i| {
             i.events.retain(|event| {
                 let egui::Event::Key {
-                    key, pressed: true, ..
+                    key,
+                    pressed: true,
+                    modifiers,
+                    ..
                 } = event
                 else {
                     return true;
                 };
-                let moved = match *key {
-                    k if k == up => value + step,
-                    Key::PageUp => hi,
-                    Key::PageDown => lo,
+                let moved = match (*key, *modifiers) {
+                    (Key::ArrowRight, Modifiers::NONE | Modifiers::ALT) => value + step,
+                    (Key::PageUp, Modifiers::NONE) => hi,
+                    (Key::PageDown, Modifiers::NONE) => lo,
                     _ => return true,
                 };
                 value = clamp_to(moved, &track.range);
@@ -1377,16 +1380,7 @@ fn app_kit_keys(ui: &egui::Ui, response: &egui::Response, track: &Track, value: 
             });
         });
     }
-    let value = track.stepped(ui, response, value).unwrap_or(value);
-    if focused {
-        let filter = egui::EventFilter {
-            horizontal_arrows: true,
-            vertical_arrows: track.axis == Axis::Vertical,
-            ..Default::default()
-        };
-        ui.memory_mut(|m| m.set_focus_lock_filter(response.id, filter));
-    }
-    value
+    track.stepped(ui, response, value).unwrap_or(value)
 }
 
 /// `value` after this pass's wheel over a `QSlider` (K919), focused or not, giving no focus: a
@@ -1813,7 +1807,7 @@ fn slider_ui(
     let old = *value;
     *value = clamp_to(*value, range);
     let sizes = Sizes::of(ui, p.g, p.marks, p.axis);
-    let sense = if passed_by(ui) {
+    let sense = if keys::no_stop(ui, ui.next_auto_id(), passed_by(ui)) {
         egui::Sense::DRAG
     } else {
         egui::Sense::drag()
@@ -2640,13 +2634,18 @@ fn range_ui(
             egui::Vec2::splat(sizes.thumb),
         )
     };
-    let sense = if passed_by(ui) {
-        egui::Sense::hover()
-    } else {
-        egui::Sense::focusable_noninteractive()
+    let past = passed_by(ui);
+    let knob = |ui: &egui::Ui, v: f64, name: &str| {
+        let id = response.id.with(name);
+        let sense = if keys::no_stop(ui, id, past) {
+            egui::Sense::hover()
+        } else {
+            egui::Sense::focusable_noninteractive()
+        };
+        ui.interact(knob_rect(v), id, sense)
     };
-    let low_response = ui.interact(knob_rect(*ends.low), response.id.with("low"), sense);
-    let high_response = ui.interact(knob_rect(*ends.high), response.id.with("high"), sense);
+    let low_response = knob(ui, *ends.low, "low");
+    let high_response = knob(ui, *ends.high, "high");
     for (handle, handle_response) in [(Handle::Low, &low_response), (Handle::High, &high_response)]
     {
         if let Some(stepped) = track.stepped(ui, handle_response, ends.get(handle)) {

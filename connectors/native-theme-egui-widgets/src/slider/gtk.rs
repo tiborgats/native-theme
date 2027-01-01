@@ -46,7 +46,8 @@ pub(super) fn holds_knob(ui: &egui::Ui, id: egui::Id) -> bool {
 /// was taken, beside it puts it under the pointer and holds it there; with Shift, and the middle
 /// button, one page towards the pointer, with Shift held the next [`PAGE_DELAY`] later and then one
 /// every [`PAGE_INTERVAL`] up to the end; the secondary button lets the value creep towards the
-/// pointer while it is held ([`CREEP`]). The release does nothing.
+/// pointer while it is held ([`CREEP`]). The release does nothing; a scale disabled meanwhile lets
+/// the press go.
 ///
 /// A knob held still for over a second and then dragged goes slower than the pointer in GTK; from
 /// when and how is not measured, and it goes with the pointer here.
@@ -105,7 +106,7 @@ pub(super) fn pointer(
         });
         return moved;
     }
-    if none_down {
+    if none_down || !ui.is_enabled() {
         ui.data_mut(|d| d.remove::<Held>(id));
         return value;
     }

@@ -125,6 +125,22 @@ fn win_uis_press_takes_the_knob_and_the_focus() {
     assert!(!native_theme_egui::focus_by_key(&rig.ctx, laid.id));
 }
 
+/// A press and its release that come in one pass do what they do in two. Were the button read as
+/// held alone, the click would give no focus and leave the knob where it was.
+#[test]
+fn a_press_and_its_release_in_one_pass_take_win_uis_knob() {
+    let mut rig = Rig::new(Preset::Windows11, "win_ui_slider", Direction::Ltr);
+    let laid = rig.run(idle());
+    let at = egui::pos2(egui::lerp(laid.rect.x_range(), 0.75), laid.rect.center().y);
+    rig.run(moved(at));
+    let mut click = pointer(at, true);
+    click.events.extend(pointer(at, false).events);
+    rig.run(click);
+    assert!(rig.value > 140.0, "{}", rig.value);
+    assert!(rig.ctx.memory(|m| m.has_focus(laid.id)));
+    assert!(!native_theme_egui::focus_by_key(&rig.ctx, laid.id));
+}
+
 /// The ring a press on WinUI's slider does not show shows from the key that then moves the knob;
 /// one that moves nothing shows none. Without the code the ring stays away as long as the slider
 /// keeps the focus.
@@ -145,9 +161,10 @@ fn a_key_after_the_press_shows_win_uis_ring() {
 }
 
 /// Right moves an `NSSlider` up by 5 % of its range, with Option too, Page Up goes to the greatest
-/// value and Page Down to the least, and a press gives no focus; Left, which was not measured,
-/// moves the knob by egui's one point. Were the keys egui's, Right would move it by a point too and
-/// the page keys do nothing.
+/// value and Page Down to the least, and a press gives no focus; what was not measured is egui's:
+/// Left, Right with Shift, and either from right to left move the knob by one point, and there Page
+/// Up does nothing. Were the keys egui's, Right would move it by a point too and the page keys do
+/// nothing.
 #[test]
 fn app_kits_keys_move_by_a_twentieth() {
     use egui::Key;
@@ -170,6 +187,25 @@ fn app_kits_keys_move_by_a_twentieth() {
     assert!((rig.value - 10.0).abs() < 1e-9, "Option: {}", rig.value);
     let left = rig.key(Key::ArrowLeft);
     assert!(left < 10.0 && left > 5.0, "Left: {left}");
+    rig.value = 100.0;
+    let mut shifted = pressed(Key::ArrowRight);
+    for event in &mut shifted.events {
+        if let egui::Event::Key { modifiers, .. } = event {
+            *modifiers = egui::Modifiers::SHIFT;
+        }
+    }
+    rig.run(shifted);
+    let by = rig.value - 100.0;
+    assert!(by > 0.0 && by < 5.0, "Shift and Right: {by}");
+    let mut mirrored = Rig::new(Preset::MacosTahoe, "ns_slider", Direction::Rtl).focused();
+    for (key, up) in [(Key::ArrowLeft, true), (Key::ArrowRight, false)] {
+        mirrored.value = 100.0;
+        let by = mirrored.key(key) - 100.0;
+        let by = if up { by } else { -by };
+        assert!(by > 0.0 && by < 5.0, "from right to left {key:?}: {by}");
+    }
+    mirrored.value = 100.0;
+    assert_eq!(mirrored.key(Key::PageUp), 100.0, "from right to left");
     let mut pressed = Rig::new(Preset::MacosTahoe, "ns_slider", Direction::Ltr);
     let laid = pressed.run(idle());
     pressed.run(moved(laid.rect.center()));
@@ -177,15 +213,19 @@ fn app_kits_keys_move_by_a_twentieth() {
     assert_eq!(pressed.ctx.memory(|m| m.focused()), None);
 }
 
-/// A focused `NSSlider` standing upright keeps the focus at Right, which moves it. Were egui's
-/// filter of an upright slider left alone, Right would move the focus away.
+/// An `NSSlider` standing upright, of which no key was measured, has egui's: Up moves its knob by
+/// one point, and Right and the page keys do nothing. Were the measured keys its too, Right would
+/// move it by 5 % of its range and the page keys to its ends.
 #[test]
-fn an_upright_app_kit_slider_keeps_the_focus_at_right() {
+fn an_upright_app_kit_slider_has_eguis_keys() {
+    use egui::Key;
     let mut rig = Rig::new(Preset::MacosTahoe, "ns_slider", Direction::Ltr);
     rig.build = |slider| slider.vertical();
     let mut rig = rig.focused();
-    let id = rig.run(idle()).id;
-    let value = rig.key(egui::Key::ArrowRight);
-    assert!((value - 110.0).abs() < 1e-9, "{value}");
-    assert!(rig.ctx.memory(|m| m.has_focus(id)));
+    for key in [Key::PageUp, Key::PageDown, Key::ArrowRight] {
+        assert_eq!(rig.key(key), 100.0, "{key:?}");
+    }
+    let mut rig = rig.focused();
+    let by = rig.key(Key::ArrowUp) - 100.0;
+    assert!(by > 0.0 && by < 5.0, "Up: {by}");
 }

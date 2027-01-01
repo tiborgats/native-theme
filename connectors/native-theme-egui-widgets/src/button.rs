@@ -835,7 +835,8 @@ impl egui::Widget for Button<'_> {
                     if gapless {
                         button = button.gap(0.0);
                     }
-                    if skips_tab {
+                    // in a bar whose buttons take no focus the program gives none either
+                    if skips_tab && (focus.is_some() || keys::no_stop(ui, id, true)) {
                         button = button.sense(egui::Sense::CLICK);
                     }
                     // the body's outer layers under it, in the state it is drawn in (the 0.8.3

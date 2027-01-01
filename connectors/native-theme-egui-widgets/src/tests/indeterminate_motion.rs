@@ -267,6 +267,37 @@ fn a_busy_bars_fill_rests_at_each_end_as_a_dot() -> TestResult {
     Ok(())
 }
 
+/// A segment of which 2 are in the bar at either end shows those, not the fill's least width of
+/// 30. Without the code it jumps in and out at its least width.
+#[test]
+fn a_segment_coming_in_takes_no_least_width() {
+    let segment = "indeterminate_period_ms = 1000\nindeterminate_motion = { segments = [\
+        { length = 0.5, from = -0.5, to = 1.0, start_ms = 0, end_ms = 1000, \
+        timing = \"linear\" }] }\n";
+    let least = DOT.replace("[6.0, 8.0]", "[30.0, 8.0]");
+    let ctx = installed(&theme(&format!("{segment}{COLOURS}{least}")));
+    for (time, at_start) in [(8.0 + 0.01 / 1.5, true), (8.0 + 1.49 / 1.5, false)] {
+        let busy = |ui: &mut egui::Ui| ui.add(ProgressBar::busy().desired_width(WIDTH));
+        for before in [0.03, 0.02, 0.01] {
+            let _ = response(&ctx, at(time - before), busy);
+        }
+        let (out, bar) = response(&ctx, at(time), busy);
+        let rect = bar.rect;
+        let picture = Picture::of(&ctx, out.shapes);
+        let shown = |from_end: f32| {
+            let x = if at_start {
+                rect.left() + from_end
+            } else {
+                rect.right() - from_end
+            };
+            picture.at(egui::Color32::GREEN, egui::pos2(x, rect.center().y))
+        };
+        let (segment, beyond) = (shown(1.0), shown(8.0));
+        assert!(segment.r() > 128, "{time}: {segment:?}");
+        assert!(beyond.r() < 128, "{time}: {beyond:?} beyond it");
+    }
+}
+
 /// A bar at the value 0 shows its fill's least width at its start, as one at a value shorter than
 /// that; above it the value's own length. Without the code there is none at 0.
 #[test]

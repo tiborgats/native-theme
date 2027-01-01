@@ -185,25 +185,41 @@ fn the_keypads_signs_check_and_uncheck() -> TestResult {
 
 /// A group of radio buttons between two push buttons, the `chosen` one on; what has the focus and
 /// which is chosen after each of `keys`, the buttons numbered from the first push button.
-fn walked(
+fn walked(chosen: usize, keys: &[(egui::Key, egui::Modifiers)]) -> Vec<(Option<usize>, usize)> {
+    walked_in(&windows(), column, chosen, keys)
+}
+
+/// Lays the buttons of a group out, each by the closure with its number.
+type Lay = fn(&mut egui::Ui, &mut dyn FnMut(&mut egui::Ui, usize));
+
+/// Three in one column.
+fn column(ui: &mut egui::Ui, add: &mut dyn FnMut(&mut egui::Ui, usize)) {
+    for index in 0..3 {
+        add(ui, index);
+    }
+}
+
+/// [`walked`] under the theme of `ctx`, the group laid out by `lay`.
+fn walked_in(
+    ctx: &egui::Context,
+    lay: Lay,
     mut chosen: usize,
     keys: &[(egui::Key, egui::Modifiers)],
-) -> Result<Vec<(Option<usize>, usize)>, &'static str> {
-    let ctx = windows();
+) -> Vec<(Option<usize>, usize)> {
     let mut ids = Vec::new();
     let mut shown = |input: egui::RawInput| {
-        let _ = pass(&ctx, input, |ui| {
+        let _ = pass(ctx, input, |ui| {
             ids.clear();
             ids.push(ui.add(Button::new("Back")).id);
-            for (index, label) in ["Left", "Centre", "Right"].into_iter().enumerate() {
+            lay(ui, &mut |ui: &mut egui::Ui, index: usize| {
                 let radio =
-                    RadioButton::new(chosen == index, label).group(egui::Id::unique("justify"));
+                    RadioButton::new(chosen == index, "Left").group(egui::Id::unique("justify"));
                 let response = ui.add(radio);
                 if response.clicked() {
                     chosen = index;
                 }
                 ids.push(response.id);
-            }
+            });
             ids.push(ui.add(Button::new("On")).id);
         });
         let focused = ctx.memory(|m| m.focused());
@@ -212,8 +228,7 @@ fn walked(
     for _ in 0..2 {
         let _ = shown(idle());
     }
-    Ok(keys
-        .iter()
+    keys.iter()
         .map(|(key, modifiers)| {
             let _ = shown(chord(*key, *modifiers));
             for _ in 0..3 {
@@ -221,13 +236,14 @@ fn walked(
             }
             shown(idle())
         })
-        .collect())
+        .collect()
 }
 
-/// Tab stops once in a group, at the chosen button, and Shift+Tab too. Were each button a stop of
-/// its own, as egui has it, the third Tab would be in the group still.
+/// Tab stops once in a group, at the chosen button, and Shift+Tab too, both where the theme states
+/// the buttons' room and where egui lays them. Were each button a stop of its own, as egui has it,
+/// the third Tab would be in the group still, and the Shift+Tabs at the last and the first button.
 #[test]
-fn a_radio_group_is_one_tab_stop() -> TestResult {
+fn a_radio_group_is_one_tab_stop() {
     use egui::Key::Tab;
     let (none, shift) = (egui::Modifiers::NONE, egui::Modifiers::SHIFT);
     let keys = [
@@ -237,16 +253,23 @@ fn a_radio_group_is_one_tab_stop() -> TestResult {
         (Tab, shift),
         (Tab, shift),
     ];
-    let got = walked(1, &keys)?;
     let want = [Some(0), Some(2), Some(4), Some(2), Some(0)];
-    assert_eq!(got, want.map(|focus| (focus, 1)));
-    Ok(())
+    // Material states no room round a radio button, which is then egui's own
+    let unsized_rows = patched_theme(Preset::Material3, WIN_UI_KEYS);
+    let r = light(&unsized_rows);
+    let (row, words) = (r.radio.container(S::NONE), r.radio.label(S::NONE));
+    assert!(crate::contained::Room::of(&r, &row, &words).is_none());
+    for ctx in [windows(), installed(&unsized_rows)] {
+        let got = walked_in(&ctx, column, 1, &keys);
+        assert_eq!(got, want.map(|focus| (focus, 1)));
+    }
 }
 
-/// The arrows move the focus and choose, with Ctrl they move it alone, and they do not go round at
-/// an end. Were Ctrl's read as the plain one's, the button would be chosen.
+/// Down and Up move the focus and choose, with Ctrl they move it alone, and they do not go round at
+/// an end; Right and Left do nothing in a column. Were Ctrl's read as the plain one's, the button
+/// would be chosen.
 #[test]
-fn the_arrows_of_a_radio_group_choose_but_with_ctrl() -> TestResult {
+fn the_arrows_of_a_radio_group_choose_but_with_ctrl() {
     use egui::Key::{ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Tab};
     let (none, ctrl) = (egui::Modifiers::NONE, egui::Modifiers::CTRL);
     let keys = [
@@ -254,8 +277,10 @@ fn the_arrows_of_a_radio_group_choose_but_with_ctrl() -> TestResult {
         (Tab, none),
         (ArrowDown, none),
         (ArrowRight, none),
+        (ArrowLeft, none),
         (ArrowDown, none),
-        (ArrowLeft, ctrl),
+        (ArrowDown, none),
+        (ArrowUp, ctrl),
         (ArrowUp, none),
         (ArrowUp, none),
     ];
@@ -263,12 +288,90 @@ fn the_arrows_of_a_radio_group_choose_but_with_ctrl() -> TestResult {
         (Some(0), 0),
         (Some(1), 0),
         (Some(2), 1),
+        (Some(2), 1),
+        (Some(2), 1),
         (Some(3), 2),
         (Some(3), 2),
         (Some(2), 2),
         (Some(1), 0),
         (Some(1), 0),
     ];
-    assert_eq!(walked(0, &keys)?, want);
-    Ok(())
+    assert_eq!(walked(0, &keys), want);
+}
+
+/// Right and Left go to the button that lies there, in a row laid from either side and between two
+/// columns, and nowhere where none does; Down goes on in the buttons' order. Were they Down and Up,
+/// Right would go down a column, and Left along a row laid from the right the wrong way.
+#[test]
+fn right_and_left_go_to_the_radio_button_that_lies_there() {
+    use egui::Key::{ArrowDown, ArrowLeft, ArrowRight, Tab};
+    let row: Lay = |ui, add| {
+        ui.horizontal(|ui| column(ui, add));
+    };
+    let from_the_right: Lay = |ui, add| {
+        let size = egui::vec2(ui.available_width(), 40.0);
+        let layout = egui::Layout::right_to_left(egui::Align::Center);
+        ui.allocate_ui_with_layout(size, layout, |ui| column(ui, add));
+    };
+    // the first two in one column, the other two in the next
+    let columns: Lay = |ui, add| {
+        ui.horizontal(|ui| {
+            for first in [0, 2] {
+                ui.vertical(|ui| {
+                    add(ui, first);
+                    add(ui, first + 1);
+                });
+            }
+        });
+    };
+    // the buttons numbered from the group's first, the focus on the first
+    for (name, lay, steps) in [
+        (
+            "a row",
+            row,
+            vec![
+                (ArrowLeft, 0),
+                (ArrowRight, 1),
+                (ArrowRight, 2),
+                (ArrowRight, 2),
+                (ArrowLeft, 1),
+            ],
+        ),
+        (
+            "a row from the right",
+            from_the_right,
+            vec![
+                (ArrowRight, 0),
+                (ArrowLeft, 1),
+                (ArrowLeft, 2),
+                (ArrowRight, 1),
+            ],
+        ),
+        (
+            "two columns",
+            columns,
+            vec![
+                (ArrowRight, 2),
+                (ArrowRight, 2),
+                (ArrowLeft, 0),
+                (ArrowDown, 1),
+                (ArrowLeft, 1),
+                (ArrowRight, 3),
+                (ArrowLeft, 1),
+                (ArrowDown, 2),
+            ],
+        ),
+    ] {
+        let keys: Vec<_> = [Tab, Tab]
+            .into_iter()
+            .chain(steps.iter().map(|(key, _)| *key))
+            .map(|key| (key, egui::Modifiers::NONE))
+            .collect();
+        let got = walked_in(&windows(), lay, 0, &keys);
+        let want: Vec<_> = [(Some(0), 0), (Some(1), 0)]
+            .into_iter()
+            .chain(steps.iter().map(|(_, to)| (Some(to + 1), *to)))
+            .collect();
+        assert_eq!(got, want, "{name}");
+    }
 }

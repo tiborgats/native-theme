@@ -1133,7 +1133,7 @@ fn row(
                 let atlas = ThemeAtlas::from_ctx(ui.ctx());
                 let mut look = None;
                 if let Some(r) = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx())) {
-                    button = button.sense(keys::sense(keys::passed_by(r)));
+                    button = button.sense(keys::sense(ui, id, keys::passed_by(r)));
                     let part = |state: WidgetState| r.segmented_control.segment(state);
                     let fill = |state: WidgetState| {
                         let pressed = state.contains(WidgetState::PRESSED).then(|| part(state));

@@ -432,7 +432,7 @@ fn add_box(
             });
         };
         let name = atoms.text().map(String::from).unwrap_or_default();
-        let layout = (style.atom_layout.clone(), keys::sense(past));
+        let layout = (style.atom_layout.clone(), keys::sense(ui, id, past));
         let mut response = room.add(ui, atoms, style.checkbox_size, layout);
         if response.clicked() {
             *checked = !*checked;
