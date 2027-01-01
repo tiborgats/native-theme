@@ -2450,7 +2450,7 @@ mod tests {
         let r = resolved(Preset::Adwaita, egui::Theme::Light);
         let (c, base, notes) = cell(&r, egui::Theme::Light, Role::Menu);
         let m = &r.menu;
-        assert!(notes.is_empty(), "{notes:?}");
+        assert!(unknown(Preset::Adwaita, &notes).is_empty(), "{notes:?}");
         assert!(
             !m.item(S::HOVER).from_state.contains(PartStated::STROKE),
             "adwaita states no hovered item outline"

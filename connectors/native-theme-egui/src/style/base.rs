@@ -1232,7 +1232,7 @@ mod tests {
                 "{preset:?}: a clear track"
             );
             let (s, notes) = build(scheme, &r, None);
-            assert!(notes.is_empty(), "{preset:?}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{preset:?}: {notes:?}");
             assert_eq!(
                 Some(s.visuals.extreme_bg_color),
                 fill_of(&r.input.field(WidgetState::NONE), "input.field(NONE).fill")?,

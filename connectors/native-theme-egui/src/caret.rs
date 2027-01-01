@@ -1,5 +1,5 @@
 //! The blink of a text field's caret where the theme states more of it than egui draws (the
-//! 0.8.4 spec, §2.1): the fade of its edges (`caret.fade_ms`) and the time after which it stops
+//! 0.8.4 spec §2.1): the fade of its edges (`caret.fade_ms`) and the time after which it stops
 //! blinking, the caret shown (`caret.blink_timeout_ms`).
 //!
 //! egui's `TextEdit` paints its caret or leaves it out by a clock of its own, which no other

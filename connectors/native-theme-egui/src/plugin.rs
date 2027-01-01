@@ -1942,8 +1942,8 @@ fn indicator_of(
 ///
 /// Where the theme gives the ring a time ([`FocusRing::timeout`]), it is gone that long after
 /// `last_key`, the last key press since the widget has the focus, and back at the next one,
-/// however the focus came; with no key since, as after a click alone, it stays (the 0.8.4 spec,
-/// §2.1, gnome-black-box.md GN-32). One repaint is asked for, at the moment it goes.
+/// however the focus came; with no key since, as after a click alone, it stays (the 0.8.4
+/// spec §2.1, gnome-black-box.md GN-32). One repaint is asked for, at the moment it goes.
 ///
 /// The rings are given as they are to be painted ([`rings::Rings::end_pass`]), the indicator's
 /// first.

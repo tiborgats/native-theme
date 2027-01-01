@@ -4690,7 +4690,7 @@ mod t13_accessibility {
                         .filter(|(loc, _)| scheme_of(loc) == scheme)
                     {
                         let own = match loc {
-                            Location::Cell(_, role, _) => own_line_spacing(&ctx, t, role, s),
+                            Location::Cell(_, role, _) => own_line_spacing(&ctx, t, role, &s),
                             _ => None,
                         };
                         assert_eq!(
