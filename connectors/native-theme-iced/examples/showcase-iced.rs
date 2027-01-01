@@ -25100,7 +25100,8 @@ fn aw_menu_info(state: &State) -> String {
                 "the showcase's own at the end of a row that opens a menu, as iced_aw \
                  draws none: marks.arrow in menu.submenu_arrow(NONE)'s size, stroke and \
                  colour, in every state of the row, whose button tells it none; iced's \
-                 own chevron where either is unstated",
+                 own chevron where either is unstated; in the middle of \
+                 menu.arrow_column where stated, else before the item padding",
             ),
             (
                 "title padding",
@@ -25161,9 +25162,9 @@ fn aw_menu_info(state: &State) -> String {
             (
                 "menu width",
                 "the theme states none — its widest row inside the item padding, \
-                 and a submenu's arrow layout.widget_gap after it, where iced \
-                 draws the label in the theme's font, iced_aw's own width where \
-                 it does not",
+                 and, where menu.arrow_column is unstated, a submenu's arrow \
+                 layout.widget_gap after it, where iced draws the label in the \
+                 theme's font, iced_aw's own width where it does not",
             ),
         ],
     )
@@ -26045,11 +26046,17 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
     // connector's (`widgets::menu::context`). A row
     // of a stated height holds its label in the middle of it, as the
     // window's menu rows do and gpui's (`popup_menu.rs`, `items_center`).
-    // A row that opens a submenu ends in its arrow ([`submenu_arrow::view`]).
+    // A row that opens a submenu ends in its arrow ([`submenu_arrow::view`]),
+    // in the theme's column for it where it states one
+    // ([`submenu_arrow::inset`]).
     let menu_entry = move |label: &'static str, submenu: bool| -> Element<'_, Message> {
         let line = match row_height {
             Some(_) => Fill,
             None => Length::Shrink,
+        };
+        let pad = match submenu_arrow::inset(next) {
+            Some(right) if submenu => Padding { right, ..item_pad },
+            _ => item_pad,
         };
         let entry = button(
             row![TextLine::new(
@@ -26065,7 +26072,7 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
         .on_press(Message::AwActionChosen(format!("Menu: {label}")))
         .style(menu_row(next))
         .width(Fill)
-        .padding(item_pad);
+        .padding(pad);
         aw_menu_probe(
             label,
             match row_height {
@@ -26096,14 +26103,13 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
     // opens one, as wide as its widest row where iced draws the label in
     // the theme's font ([`drawn_font`]), iced_aw's own width where it
     // does not. Where a row opens a submenu every row keeps its arrow's
-    // room, `layout.widget_gap` after the widest label, as the connector's
-    // menus do. Its panel's side `facing` the item that opens it
-    // (`popup_pad.top` under a title, `.left` beside a row) lies
-    // [`AW_MENU_GAP`] from that item.
+    // room ([`submenu_arrow::room`]). Its panel's side `facing` the item
+    // that opens it (`popup_pad.top` under a title, `.left` beside a row)
+    // lies [`AW_MENU_GAP`] from that item.
     let drop = |entries: Vec<(&'static str, Option<_>)>, facing: f32| {
         let label = next.menu.item_label(WidgetState::NONE);
         let arrow_room = if entries.iter().any(|(_, menu)| menu.is_some()) {
-            submenu_arrow::side(next) + gap.widget
+            submenu_arrow::room(next)
         } else {
             0.0
         };
@@ -44872,25 +44878,46 @@ mod tests {
     /// and the row above it, which opens none, in blank: under kde-breeze the
     /// theme's mark, in `menu.submenu_arrow(NONE)`'s colour, which a patch of
     /// it moves; under adwaita iced's chevron. Without the arrow nothing told
-    /// Recent from a row that acts.
+    /// Recent from a row that acts. The arrow's middle is where the theme puts
+    /// it, as in the connector's menus: that of `menu.arrow_column`
+    /// (kde-breeze's, over the row's trailing padding), with no room of its
+    /// own in the menu's width, which a theme without the column gives it;
+    /// else right before the trailing padding (adwaita).
     #[test]
     fn the_recent_row_ends_in_its_submenus_arrow() -> Result<(), String> {
-        let trailing = |state: &State| -> Result<[Vec<[u8; 4]>; 2], String> {
+        // The pixels of an arrow's box whose middle is `from_end` from the
+        // end of the row `id`.
+        let arrow_box = |state: &State, id: &str, from_end: f32| {
             let (image, rects, scale) = extra_frame(state, open_extra_file_menu);
-            let r = state.shown();
-            let side = submenu_arrow::side(r);
-            let pad = menu_row_padding(r);
-            let end = |id: &str| -> Result<Vec<[u8; 4]>, String> {
-                let row = (rects.get(id)).ok_or_else(|| format!("{id} is not drawn"))?;
-                let place = Rectangle {
-                    x: row.x + row.width - pad.right - side,
-                    y: row.center_y() - side / 2.0,
-                    width: side,
-                    height: side,
-                };
-                Ok(pixels_in(&image, place, scale))
+            let side = submenu_arrow::side(state.shown());
+            let row = (rects.get(id)).ok_or_else(|| format!("{id} is not drawn"))?;
+            let place = Rectangle {
+                x: row.x + row.width - from_end - side / 2.0,
+                y: row.center_y() - side / 2.0,
+                width: side,
+                height: side,
             };
-            Ok([end(probes::AW_RECENT)?, end(probes::AW_NEW_WINDOW)?])
+            Ok::<_, String>(pixels_in(&image, place, scale))
+        };
+        // Where the arrow stands right before the row's trailing padding.
+        let before_padding = |r: &native_theme::ResolvedTheme| {
+            menu_row_padding(r).right + submenu_arrow::side(r) / 2.0
+        };
+        let middle = |r: &native_theme::ResolvedTheme| match r.menu.arrow_column {
+            Some([from, width]) => from + width / 2.0,
+            None => before_padding(r),
+        };
+        let trailing = |state: &State| -> Result<[Vec<[u8; 4]>; 2], String> {
+            let from_end = middle(state.shown());
+            Ok([
+                arrow_box(state, probes::AW_RECENT, from_end)?,
+                arrow_box(state, probes::AW_NEW_WINDOW, from_end)?,
+            ])
+        };
+        let row_width = |state: &State| -> Result<f32, String> {
+            let (_, rects, _) = extra_frame(state, open_extra_file_menu);
+            let row = rects.get(probes::AW_RECENT);
+            Ok(row.ok_or("Recent is not drawn")?.width)
         };
         let blank = |pixels: &[[u8; 4]]| pixels.windows(2).all(|pair| pair[0] == pair[1]);
         let mut faults = Vec::new();
@@ -44915,6 +44942,31 @@ mod tests {
                 let [moved, _] = trailing(&state)?;
                 if moved == recent {
                     faults.push(format!("{preset}: the arrow is not in its own colour"));
+                }
+                restored(&mut state, &theirs);
+            }
+            let r = state.shown();
+            if r.menu.arrow_column.is_some() != themed {
+                faults.push(format!(
+                    "{preset}: menu.arrow_column is not as this test takes it"
+                ));
+            }
+            if themed {
+                let room = submenu_arrow::side(r) + r.layout.widget_gap.unwrap_or_default();
+                let beside = arrow_box(&state, probes::AW_RECENT, before_padding(r))?;
+                if beside.is_empty() || !blank(&beside) {
+                    faults.push(format!(
+                        "{preset}: an arrow before the row's trailing padding, not in its column"
+                    ));
+                }
+                let stated = row_width(&state)?;
+                splice_next(&mut state, |r| r.menu.arrow_column = None);
+                let unstated = row_width(&state)?;
+                if (unstated - stated - room).abs() > 0.01 {
+                    faults.push(format!(
+                        "{preset}: a row is {stated} px wide with the arrow's column stated and \
+                         {unstated} px without, want {room} px more"
+                    ));
                 }
             }
         }

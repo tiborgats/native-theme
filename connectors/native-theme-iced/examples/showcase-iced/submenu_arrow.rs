@@ -1,6 +1,7 @@
 //! The arrow at the end of a row of the Extra page's `iced_aw` menus that
 //! opens a submenu: `iced_aw` draws none, and its rows are the application's
-//! buttons. The connector's own menus (`widgets::menu`) draw theirs.
+//! buttons. The connector's own menus (`widgets::menu`) draw theirs, in rows
+//! it makes for its own panels alone.
 
 use iced::advanced::text::Renderer as TextRenderer;
 use iced::widget::Text;
@@ -18,6 +19,25 @@ pub fn side(r: &ResolvedTheme) -> f32 {
         arrow.size
     } else {
         r.menu.item_label(WidgetState::NONE).size_px
+    }
+}
+
+/// How far the arrow's end is from the row's on `r`, where the theme states
+/// the arrow's column (`menu.arrow_column`), in whose middle the arrow
+/// stands, over the row's trailing padding; `None` where it states none and
+/// the arrow stands before that padding.
+pub fn inset(r: &ResolvedTheme) -> Option<f32> {
+    let [from, width] = r.menu.arrow_column?;
+    Some((from + (width - side(r)) / 2.0).max(0.0))
+}
+
+/// The room a menu with a submenu keeps for the arrow after its widest
+/// label, as `widgets::menu` does: none where the theme states the arrow's
+/// column, else the arrow and `layout.widget_gap` before it.
+pub fn room(r: &ResolvedTheme) -> f32 {
+    match r.menu.arrow_column {
+        Some(_) => 0.0,
+        None => side(r) + r.layout.widget_gap.unwrap_or_default(),
     }
 }
 
