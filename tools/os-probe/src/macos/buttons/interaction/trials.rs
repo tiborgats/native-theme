@@ -8,9 +8,9 @@
 
 use std::time::{Duration, Instant};
 
+use objc2::MainThreadOnly;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2::{DefinedClass, MainThreadOnly};
 use objc2_app_kit::{
     NSAppearanceCustomization, NSApplication, NSBezelStyle, NSButton, NSButtonType, NSControlSize,
     NSEvent, NSTableView, NSTextView, NSView, NSWindow,
@@ -29,7 +29,9 @@ use super::{
 use crate::macos::buttons::remaining::{appearance, text_reads, top_colours};
 use crate::macos::buttons::{Parking, Pass, park_text, timeline};
 use crate::macos::shots::{self, Backdrop, PairAt};
-use crate::macos::{SETTLE_STEPS, control_common, ffi, ns, point_text, pump, rect, rect_text};
+use crate::macos::{
+    APPEARANCES, SETTLE_STEPS, control_common, ffi, ns, point_text, pump, rect, rect_text,
+};
 use crate::out;
 
 /// Every trial window's content origin on the screen.
@@ -101,6 +103,13 @@ fn titled(pass: &Pass<'_>, size: NSSize) -> Result<(Retained<NSWindow>, Retained
 fn close(window: &NSWindow) {
     window.orderOut(None);
     window.close();
+}
+
+/// Keep a table's source for the rest of the process, which ends after its
+/// one case: the table refers to it weakly and is not pointed away from it
+/// (`list_in` in the parent module sets it).
+fn keep(source: Retained<ffi::TableSource>) {
+    let _ = Retained::into_raw(source);
 }
 
 /// Warp the cursor to `at` (Quartz points) and post a mouse-moved there:
@@ -491,7 +500,7 @@ pub(in crate::macos::buttons) fn cmd_click_table(pass: &Pass<'_>) -> Table {
         &mut t,
         "method",
         out::text(format!(
-            "a titled window holding a view-based NSTableView of {} rows in a scroll view at {} (allowsMultipleSelection YES, its action an action that counts, no double action); per trial the rows `chosen` selected and the table made first responder, then two left clicks on row {CLICK_ROW} (0-based) posted at the HID event tap, Command held where `command` is true, each press held {} ms, each event's click state (kCGMouseEventClickState) as `click_states` says: a posted event keeps what it is given, so a pair counted as the system counts a second quick press (1, 2) and an uncounted one (1, 1) are both tried; the second press {} ms after the first (quick) or after doubleClickInterval and 300 ms; clickCounts: clickCount of each left mouse-down's NSEvent as AppKit delivered it; selected_rows and actions (how often the action was sent) after the first click, after the second, and once doubleClickInterval and 300 ms have passed (later); clickedRow; pictures <trial>/before.png, after-first.png (the slow pairs), after-second.png, later.png. A row whose selection the first click changed and the second changed back toggled again; the table's double action is not set and so not read",
+            "a titled window holding a view-based NSTableView of {} rows in a scroll view at {} (allowsMultipleSelection YES, no action and no double action); per trial the rows `chosen` selected and the table made first responder, then two left clicks on row {CLICK_ROW} (0-based) posted at the HID event tap, Command held where `command` is true, each press held {} ms, each event's click state (kCGMouseEventClickState) as `click_states` says: a posted event keeps what it is given, so a pair counted as the system counts a second quick press (1, 2) and an uncounted one (1, 1) are both tried; the second press {} ms after the first (quick) or after doubleClickInterval and 300 ms; clickCounts: clickCount of each left mouse-down's NSEvent as AppKit delivered it; selected_rows after the first click, after the second, and once doubleClickInterval and 300 ms have passed (later); clickedRow; pictures <trial>/before.png, after-first.png (the slow pairs), after-second.png, later.png. A row whose selection the first click changed and the second changed back toggled again; the table's double action is not set and so not measured. disabled: after the trials, per appearance, row {CLICK_ROW} alone chosen, the table enabled and then not (setEnabled:), its views with their texts' colours and the window captured (disabled/<appearance>/enabled.png, disabled.png)",
             ROWS.len(),
             rect_text(LIST_FRAME),
             CLICK_HOLD.as_millis(),
@@ -519,8 +528,6 @@ pub(in crate::macos::buttons) fn cmd_click_table(pass: &Pass<'_>) -> Table {
         return t;
     };
     let (table, source) = list_in(pass, &content, LIST_FRAME, None);
-    let counter = ffi::ActionCounter::new(pass.mtm);
-    ffi::set_counter(&table, &counter);
     let _ = pass.present(&window, &mut t);
     pass.settle(&window, SETTLE_STEPS);
     for pair in &CLICK_PAIRS {
@@ -557,11 +564,6 @@ pub(in crate::macos::buttons) fn cmd_click_table(pass: &Pass<'_>) -> Table {
             out::put(&mut s, "clickCounts", out::array(counts));
             out::put(&mut s, "selected_rows", selected(&table));
             out::put(&mut s, "clickedRow", out::int_isize(table.clickedRow()));
-            out::put(
-                &mut s,
-                "actions",
-                out::int(i64::from(counter.ivars().actions.get())),
-            );
             if let Some(file) = file {
                 let _ = pass.shot(&window, &mut s, &dir, pair.name, file);
             }
@@ -611,9 +613,46 @@ pub(in crate::macos::buttons) fn cmd_click_table(pass: &Pass<'_>) -> Table {
         out::put_table(&mut r, "later", state(Some("later.png"), counts));
         out::put_table(&mut t, pair.name, r);
     }
-    ffi::set_table_source(&table, None);
+    out::put_table(&mut t, "disabled", disabled_list(pass, &window, &table));
     close(&window);
-    drop(source);
+    keep(source);
+    t
+}
+
+/// `table` with one row chosen, enabled and disabled, captured in both
+/// appearances.
+fn disabled_list(pass: &Pass<'_>, window: &NSWindow, table: &NSTableView) -> Table {
+    let mut t = Table::new();
+    table.selectRowIndexes_byExtendingSelection(&NSIndexSet::indexSetWithIndex(CLICK_ROW), false);
+    for (key, _) in APPEARANCES {
+        let look = match appearance(key) {
+            Ok(look) => look,
+            Err(reason) => {
+                out::put(&mut t, key, out::unavailable(reason));
+                continue;
+            }
+        };
+        window.setAppearance(Some(&look));
+        let dir = pass.out_dir.join("disabled").join(key);
+        let rel = format!("disabled/{key}");
+        let mut per = Table::new();
+        if let Err(reason) = shots::ensure_dir(&dir) {
+            out::put(&mut per, "error", out::unavailable(reason));
+        }
+        for (name, enabled) in [("enabled", true), ("disabled", false)] {
+            let mut s = Table::new();
+            table.setEnabled(enabled);
+            pass.settle(window, SETTLE_STEPS);
+            out::put(&mut s, "isEnabled", out::boolean(table.isEnabled()));
+            out::put(&mut s, "selected_rows", selected(table));
+            out::put(&mut s, "views", text_reads(table));
+            let _ = pass.shot(window, &mut s, &dir, &rel, &format!("{name}.png"));
+            out::put_table(&mut per, name, s);
+        }
+        out::put_table(&mut t, key, per);
+    }
+    table.setEnabled(true);
+    window.setAppearance(None);
     t
 }
 
@@ -756,9 +795,8 @@ pub(in crate::macos::buttons) fn type_select_table(pass: &Pass<'_>) -> Table {
             bound.map_or_else(|| out::unavailable("no trial ended so"), out::float),
         );
     }
-    ffi::set_table_source(&table, None);
     close(&window);
-    drop(source);
+    keep(source);
     t
 }
 

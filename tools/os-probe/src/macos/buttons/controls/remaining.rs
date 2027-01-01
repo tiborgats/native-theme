@@ -1,8 +1,7 @@
 //! The remaining cases that are sheets (`--button-pass --remaining`, run F):
 //! the destructive button hovered and really pressed beside the plain and
 //! the default one (`destructive`); what no run drew disabled, beside itself
-//! enabled: lists with a chosen row, a side bar, a text view, a scroller,
-//! fields, a combo box, a segmented control (`disabled`); the controls at
+//! enabled: a text view, a scroller, fields, a combo box, a segmented control (`disabled`); the controls at
 //! every control size, a sheet a size (`sizes`); the overlay scroller's
 //! handle over every backdrop (`overlay-handle`); and the dividing line of a
 //! split view controller's side bar (`sidebar-divider`).
@@ -15,16 +14,16 @@ use objc2_app_kit::{
     NSAppearanceCustomization, NSBezelStyle, NSButton, NSButtonType, NSComboBox, NSControl,
     NSControlSize, NSPopUpButton, NSProgressIndicator, NSProgressIndicatorStyle, NSScrollView,
     NSScrollerKnobStyle, NSScrollerPart, NSScrollerStyle, NSSearchField, NSSegmentedControl,
-    NSSlider, NSSplitViewController, NSSplitViewItem, NSStepper, NSSwitch, NSTableView,
-    NSTableViewStyle, NSTextField, NSTextView, NSView, NSViewController,
+    NSSlider, NSSplitViewController, NSSplitViewItem, NSStepper, NSSwitch, NSTextField, NSTextView,
+    NSView, NSViewController,
 };
-use objc2_foundation::{NSIndexSet, NSOperatingSystemVersion, NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSOperatingSystemVersion, NSPoint, NSRect, NSSize};
 use toml::{Table, Value};
 
 use super::{
     CHECK_TITLE, COLUMN_X, CONTROLS_ORIGIN, FIELD_TEXT, POPUP_ITEMS, Part, Pending, RADIO_TITLE,
     ROW_STEP, SEGMENT_WIDTH, SEGMENTS, SLIDER_VALUE, SLIDER_WIDTH, TITLE, appearances, close,
-    place_targets, scroll_in, scroll_to_middle, scroller_style_name, sheet_reads, table_in,
+    place_targets, scroll_in, scroll_to_middle, scroller_style_name, sheet_reads,
 };
 use crate::macos::buttons::remaining::{appearance, line_colours, text_reads};
 use crate::macos::buttons::{
@@ -40,16 +39,12 @@ use crate::out;
 /// `sizeToFit` leaves narrow or sizes by its text.
 const WIDE: f64 = 130.0;
 
-/// The row chosen in each list (0-based).
-const CHOSEN_ROW: usize = 1;
-
-/// A sheet with what its captures need: the targets to hover and press, the
-/// views that are no case (read by name), and what must stay alive.
+/// A sheet with what its captures need: the targets to hover and press, and
+/// the views that are no case (read by name).
 struct Stage {
     sheet: Sheet,
     pending: Vec<Pending>,
     views: Vec<(&'static str, Retained<NSView>)>,
-    sources: Vec<Retained<ffi::TableSource>>,
 }
 
 /// An empty sheet `name` whose content is `content` in size.
@@ -74,7 +69,6 @@ fn stage(pass: &Pass<'_>, name: &'static str, size: NSSize) -> Result<Stage, Str
         },
         pending: Vec::new(),
         views: Vec::new(),
-        sources: Vec::new(),
     })
 }
 
@@ -177,12 +171,9 @@ fn segmented(pass: &Pass<'_>) -> Result<Retained<NSSegmentedControl>, String> {
     Ok(s)
 }
 
-/// A combo box of `POPUP_ITEMS`, the first its text.
+/// A combo box without items, `POPUP_ITEMS`' first its text.
 fn combo(pass: &Pass<'_>) -> Retained<NSComboBox> {
     let c = NSComboBox::new(pass.mtm);
-    for item in POPUP_ITEMS {
-        ffi::combo_add_item(&c, &ns(item));
-    }
     if let Some(first) = POPUP_ITEMS.first() {
         c.setStringValue(&ns(first));
     }
@@ -326,14 +317,14 @@ pub(in crate::macos::buttons) fn disabled_table(pass: &Pass<'_>) -> Table {
         &mut t,
         "method",
         out::text(format!(
-            "a titled window ({} x {} pt content from {}) of controls and, beside each, the same one disabled (setEnabled: NO), regular, over the button pass's backdrop box: in rows from the top a segmented control (the first segment selected), a disabled pop-up button; a combo box, a search field; text fields (\"{FIELD_TEXT}\"; field_empty_disabled holds no text and the placeholder \"{FIELD_TEXT}\") and a stepper; lower, in views_from_top_left_xywh, view-based tables of the controls sheet with row {CHOSEN_ROW} (0-based) chosen (list_focused, the window's first responder; list; list_disabled), side bars (NSTableViewStyleSourceList: sidebar, sidebar_disabled), a scrollable NSTextView (text_view) and one neither editable nor selectable (text_view_disabled: an NSTextView has no enabled state), and two legacy scrollers scrolled to the middle (scroller, scroller_disabled, whose vertical NSScroller is setEnabled: NO after every layout); per appearance the controls sheet's states normal and highlighted over every backdrop; scrollers: isEnabled read back and the knob's rect; text: every view under each list and text view with its text's colour. An NSProgressIndicator, an NSTabView and one row of an NSTableView have no enabled state",
+            "a titled window ({} x {} pt content from {}) of controls and, beside each, the same one disabled (setEnabled: NO), regular, over the button pass's backdrop box: in rows from the top a segmented control (the first segment selected), a disabled pop-up button; a combo box, a search field; text fields (\"{FIELD_TEXT}\"; field_empty_disabled holds no text and the placeholder \"{FIELD_TEXT}\") and a stepper; lower, in views_from_top_left_xywh, a scrollable NSTextView (text_view) and one neither editable nor selectable (text_view_disabled: an NSTextView has no enabled state), and two legacy scrollers scrolled to the middle (scroller, scroller_disabled, whose vertical NSScroller is setEnabled: NO after every layout); per appearance the controls sheet's states normal and highlighted over every backdrop; scrollers: isEnabled read back and the knob's rect; text: every view under each text view with its text's colour. The disabled list stands in the cmd-click case, whose table is there anyway. An NSProgressIndicator and an NSTabView have no enabled state",
             DISABLED_CONTENT.width,
             DISABLED_CONTENT.height,
             point_text(CONTROLS_ORIGIN),
         )),
     );
     let built = build_disabled(pass);
-    let (mut stage, lists, scrollers) = match built {
+    let (mut stage, scrollers) = match built {
         Ok(built) => built,
         Err(reason) => {
             out::put(&mut t, "error", out::unavailable(reason));
@@ -342,13 +333,6 @@ pub(in crate::macos::buttons) fn disabled_table(pass: &Pass<'_>) -> Table {
     };
     let texts: Vec<(&'static str, Retained<NSView>)> = stage.views.clone();
     let reads = |sheet: &Sheet, row: &mut Table| {
-        if let Some(first) = lists.first() {
-            out::put(
-                row,
-                "makeFirstResponder_list_focused",
-                out::boolean(sheet.window.makeFirstResponder(Some(first))),
-            );
-        }
         let frame = sheet.window.frame().size;
         let mut s = Table::new();
         for (name, scroll, enabled) in &scrollers {
@@ -381,9 +365,6 @@ pub(in crate::macos::buttons) fn disabled_table(pass: &Pass<'_>) -> Table {
         out::put_table(row, "text", read);
     };
     stage.run(pass, &reads, &mut t);
-    for list in &lists {
-        ffi::set_table_source(list, None);
-    }
     t
 }
 
@@ -397,13 +378,9 @@ fn part_from_top_left(view: &NSView, part: NSRect, frame: NSSize) -> NSRect {
     )
 }
 
-/// The disabled sheet, its lists (the one to focus first) and its scroll
-/// views, each with whether its scroller stays enabled.
-type DisabledParts = (
-    Stage,
-    Vec<Retained<NSTableView>>,
-    Vec<(&'static str, Retained<NSScrollView>, bool)>,
-);
+/// The disabled sheet and its scroll views, each with whether its scroller
+/// stays enabled.
+type DisabledParts = (Stage, Vec<(&'static str, Retained<NSScrollView>, bool)>);
 
 fn build_disabled(pass: &Pass<'_>) -> Result<DisabledParts, String> {
     let mtm = pass.mtm;
@@ -497,27 +474,6 @@ fn build_disabled(pass: &Pass<'_>) -> Result<DisabledParts, String> {
         s.add(name, setup, &control, None, regular, (x, 2.0), None);
     }
 
-    let side = Some(NSTableViewStyle::SourceList);
-    let mut lists = Vec::new();
-    for (name, style, x, y, enabled) in [
-        ("list_focused", None, 20.0, HIGH_Y, true),
-        ("list", None, 240.0, HIGH_Y, true),
-        ("list_disabled", None, 460.0, HIGH_Y, false),
-        ("sidebar", side, 20.0, LOW_Y, true),
-        ("sidebar_disabled", side, 240.0, LOW_Y, false),
-    ] {
-        let (scroll, table, source) =
-            table_in(mtm, NSRect::new(NSPoint::new(x, y), LIST_SIZE), style);
-        table.reloadData();
-        table.selectRowIndexes_byExtendingSelection(
-            &NSIndexSet::indexSetWithIndex(CHOSEN_ROW),
-            false,
-        );
-        table.setEnabled(enabled);
-        s.add_view(name, &scroll);
-        s.sources.push(source);
-        lists.push(table);
-    }
     for (name, x, enabled) in [
         ("text_view", 460.0, true),
         ("text_view_disabled", 680.0, false),
@@ -548,7 +504,7 @@ fn build_disabled(pass: &Pass<'_>) -> Result<DisabledParts, String> {
         s.add_view(name, &scroll);
         scrollers.push((name, scroll, enabled));
     }
-    Ok((s, lists, scrollers))
+    Ok((s, scrollers))
 }
 
 // ── Every control size ──────────────────────────────────────────────────────
