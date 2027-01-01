@@ -45,7 +45,9 @@
 //! the image sets it; `--button-pass --interaction` posts keys and clicks to
 //! text fields, tables, menus, buttons and a slider and reads what each did;
 //! `--button-pass --specimens` captures one short sheet of the controls painted
-//! with the accent, three of them pressed, and a menu with a row highlighted.
+//! with the accent, three of them pressed, and a menu with a row highlighted;
+//! `--button-pass --remaining <case>` runs one case of `REMAINING`, what the
+//! runs before left unread.
 //! `--menus`, `--dialogs`, `--text` and `--window`, macOS only, each alone:
 //! menus popped up and captured while they track; alerts, a sheet and a
 //! popover; a text view's link, spelling, marked text and find indicator;
@@ -85,7 +87,21 @@ mod windows;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: native-theme-os-probe [--out <dir>] [--not-key] [--button-pass [--focus | --focus-transition | --not-key | --inactive | --key-not-main | --main-not-key | --motion | --events | --controls | --focus-rings | --interaction | --specimens]] [--symbols | --reads | --colors | --menus | --dialogs | --text | --window]   (--focus-rings, with --button-pass only: each control of the focus-rings window reached by Tab and by a click, its ring captured; --interaction, with --button-pass only: posted keys and clicks on text fields, tables, a pop-up, a combo box, a menu, buttons, a scroll view and a slider, what each did read; --specimens, with --button-pass only: one sheet of the controls painted with the accent, at rest, highlighted and three of them pressed, every NSColor and a menu with a row highlighted; --menus, --dialogs, --text and --window, macOS only, each alone: menus popped up and captured while they track, alerts, a sheet and a popover, a text view's link, spelling, marked text and find marks, title bars and tabs; default: os-probe-out; --not-key, macOS only: the key-window section, or the button pass, captures its windows after another window took the key; --button-pass, macOS only: the button pass alone; --focus, --focus-transition and --inactive, with --button-pass only: each button focused in turn, the screen recorded while two buttons are focused and unfocused, or another application active; --key-not-main and --main-not-key, with --button-pass only: each sheet a panel that is key while another window is main, or each sheet's window main while a panel is key; --motion and --events, with --button-pass only: scripted screen recordings of presses, radios, a search field and carets, or posted clicks, drags, hovers and typing; --controls, with --button-pass only: the other controls (the scrollers' knobs and radio buttons among them) hovered and pressed by posted mouse events over every backdrop, disabled check boxes and radio buttons at rest, then the toolbar button in a toolbar sheet, image items in a toolbar and the toolbar button's states (disabled, a toggle on and off, an image and no title) in a toolbar over an opaque title bar; --symbols, macOS only: the symbols pass alone; --reads, macOS only: the reads pass alone; --colors, macOS only: the colours pass alone)";
+const USAGE: &str = "usage: native-theme-os-probe [--out <dir>] [--not-key] [--button-pass [--focus | --focus-transition | --not-key | --inactive | --key-not-main | --main-not-key | --motion | --events | --controls | --focus-rings | --interaction | --specimens | --remaining <case>]] [--symbols | --reads | --colors | --menus | --dialogs | --text | --window]   (--focus-rings, with --button-pass only: each control of the focus-rings window reached by Tab and by a click, its ring captured; --interaction, with --button-pass only: posted keys and clicks on text fields, tables, a pop-up, a combo box, a menu, buttons, a scroll view and a slider, what each did read; --specimens, with --button-pass only: one sheet of the controls painted with the accent, at rest, highlighted and three of them pressed, every NSColor and a menu with a row highlighted; --remaining, with --button-pass only: one case of what the earlier runs left unread (tooltip, cmd-click, type-select, drag-axes, destructive, disabled, sizes, overlay-handle or sidebar-divider), a case a process; --menus, --dialogs, --text and --window, macOS only, each alone: menus popped up and captured while they track, alerts, a sheet and a popover, a text view's link, spelling, marked text and find marks, title bars and tabs; default: os-probe-out; --not-key, macOS only: the key-window section, or the button pass, captures its windows after another window took the key; --button-pass, macOS only: the button pass alone; --focus, --focus-transition and --inactive, with --button-pass only: each button focused in turn, the screen recorded while two buttons are focused and unfocused, or another application active; --key-not-main and --main-not-key, with --button-pass only: each sheet a panel that is key while another window is main, or each sheet's window main while a panel is key; --motion and --events, with --button-pass only: scripted screen recordings of presses, radios, a search field and carets, or posted clicks, drags, hovers and typing; --controls, with --button-pass only: the other controls (the scrollers' knobs and radio buttons among them) hovered and pressed by posted mouse events over every backdrop, disabled check boxes and radio buttons at rest, then the toolbar button in a toolbar sheet, image items in a toolbar and the toolbar button's states (disabled, a toggle on and off, an image and no title) in a toolbar over an opaque title bar; --symbols, macOS only: the symbols pass alone; --reads, macOS only: the reads pass alone; --colors, macOS only: the colours pass alone)";
+
+/// The cases `--remaining` takes, each run in a process of its own
+/// (`remaining_table` in `macos/buttons/remaining.rs`).
+const REMAINING: [&str; 9] = [
+    "tooltip",
+    "cmd-click",
+    "type-select",
+    "drag-axes",
+    "destructive",
+    "disabled",
+    "sizes",
+    "overlay-handle",
+    "sidebar-divider",
+];
 
 /// What the command line asks for.
 #[derive(Debug, PartialEq, Eq)]
@@ -134,6 +150,8 @@ struct Options {
     interaction: bool,
     /// Whether the button pass captures its specimens sheet instead.
     specimens: bool,
+    /// The case of `REMAINING` the button pass runs instead, if one.
+    remaining: Option<&'static str>,
 }
 
 /// The options from the command line, or the usage error.
@@ -169,6 +187,7 @@ fn parse_args_from(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result
     let mut focus_rings = false;
     let mut interaction = false;
     let mut specimens = false;
+    let mut remaining = None;
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         match arg.to_str() {
@@ -206,6 +225,18 @@ fn parse_args_from(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result
             Some("--focus-rings") => focus_rings = true,
             Some("--interaction") => interaction = true,
             Some("--specimens") => specimens = true,
+            Some("--remaining") => {
+                let asked = args.next();
+                remaining = REMAINING
+                    .into_iter()
+                    .find(|case| asked.as_deref().is_some_and(|a| a == *case));
+                if remaining.is_none() {
+                    return Err(format!(
+                        "--remaining needs one of {}\n{USAGE}",
+                        REMAINING.join(", ")
+                    ));
+                }
+            }
             Some("--out") => match args.next() {
                 Some(dir) => out = PathBuf::from(dir),
                 None => return Err(format!("--out needs a directory\n{USAGE}")),
@@ -232,11 +263,12 @@ fn parse_args_from(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result
         || controls
         || focus_rings
         || interaction
-        || specimens)
+        || specimens
+        || remaining.is_some())
         && !button_pass
     {
         return Err(format!(
-            "--focus, --focus-transition, --inactive, --key-not-main, --main-not-key, --motion, --events, --controls, --focus-rings, --interaction and --specimens need --button-pass\n{USAGE}"
+            "--focus, --focus-transition, --inactive, --key-not-main, --main-not-key, --motion, --events, --controls, --focus-rings, --interaction, --specimens and --remaining need --button-pass\n{USAGE}"
         ));
     }
     if [
@@ -252,6 +284,7 @@ fn parse_args_from(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result
         focus_rings,
         interaction,
         specimens,
+        remaining.is_some(),
     ]
     .iter()
     .filter(|set| **set)
@@ -260,7 +293,7 @@ fn parse_args_from(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result
         && button_pass
     {
         return Err(format!(
-            "the button pass takes one of --focus, --focus-transition, --not-key, --inactive, --key-not-main, --main-not-key, --motion, --events, --controls, --focus-rings, --interaction and --specimens\n{USAGE}"
+            "the button pass takes one of --focus, --focus-transition, --not-key, --inactive, --key-not-main, --main-not-key, --motion, --events, --controls, --focus-rings, --interaction, --specimens and --remaining\n{USAGE}"
         ));
     }
     let alone = [symbols, reads, colors, menus, dialogs, text, window];
@@ -293,6 +326,7 @@ fn parse_args_from(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result
         focus_rings,
         interaction,
         specimens,
+        remaining,
     })
 }
 
@@ -363,6 +397,8 @@ fn run(options: &Options) -> ExitCode {
             macos::ButtonMode::Interaction
         } else if options.specimens {
             macos::ButtonMode::Specimens
+        } else if let Some(case) = options.remaining {
+            macos::ButtonMode::Remaining(case)
         } else if options.not_key {
             macos::ButtonMode::NotKey
         } else {
@@ -399,6 +435,12 @@ fn run(options: &Options) -> ExitCode {
         && let Some(reason) = specimens_error(&doc)
     {
         eprintln!("the specimens pass failed: {reason}");
+        return ExitCode::FAILURE;
+    }
+    if let Some(case) = options.remaining
+        && let Some(reason) = remaining_error(&doc)
+    {
+        eprintln!("the remaining case {case} failed: {reason}");
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS
@@ -513,6 +555,20 @@ fn specimens_error(doc: &toml::Table) -> Option<String> {
             Ok(())
         });
     checked.err()
+}
+
+/// Why a remaining case's output is a failure, where it is:
+/// `[macos.button_pass.remaining]` missing or holding an `error`. An error
+/// below it, of one trial or one control, is that one's alone.
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
+fn remaining_error(doc: &toml::Table) -> Option<String> {
+    let path = "[macos.button_pass.remaining]";
+    doc.get("macos")
+        .and_then(|macos| macos.get("button_pass"))
+        .and_then(|pass| pass.get("remaining"))
+        .ok_or(format!("{path} is missing"))
+        .and_then(|case| table_without_error(case, path))
+        .err()
 }
 
 /// An error (the reason) where, in one of the sheet's appearances, its
@@ -760,6 +816,7 @@ mod tests {
             focus_rings: false,
             interaction: false,
             specimens: false,
+            remaining: None,
         })
     }
 
@@ -831,6 +888,7 @@ mod tests {
                 focus_rings: false,
                 interaction: false,
                 specimens: false,
+                remaining: None,
             })
         };
         assert_eq!(parse(&["--button-pass"]), pass("os-probe-out"));
@@ -868,6 +926,7 @@ mod tests {
                 focus_rings: false,
                 interaction: false,
                 specimens: false,
+                remaining: None,
             })
         };
         assert_eq!(
@@ -906,6 +965,7 @@ mod tests {
                 focus_rings: false,
                 interaction: false,
                 specimens: false,
+                remaining: None,
             })
         );
         assert!(parse(&["--focus"]).is_err());
@@ -943,6 +1003,7 @@ mod tests {
                 focus_rings: false,
                 interaction: false,
                 specimens: false,
+                remaining: None,
             })
         );
         assert!(parse(&["--symbols", "--button-pass"]).is_err());
@@ -990,6 +1051,7 @@ mod tests {
                 focus_rings: false,
                 interaction: false,
                 specimens: false,
+                remaining: None,
             })
         };
         assert_eq!(
@@ -1030,6 +1092,39 @@ mod tests {
             Ok(o) if o.interaction && !o.focus_rings
         ));
         assert!(parse(&["--button-pass", "--focus-rings", "--interaction"]).is_err());
+    }
+
+    /// `--remaining` takes one of its cases, with the button pass and no
+    /// other condition.
+    #[test]
+    fn remaining_takes_one_of_its_cases() {
+        for case in REMAINING {
+            assert!(
+                matches!(parse(&["--button-pass", "--remaining", case]), Ok(o) if o.remaining == Some(case)),
+                "{case}"
+            );
+            assert!(parse(&["--remaining", case]).is_err(), "{case}");
+            assert!(
+                parse(&["--button-pass", "--remaining", case, "--events"]).is_err(),
+                "{case}"
+            );
+        }
+        assert!(parse(&["--button-pass", "--remaining"]).is_err());
+        assert!(parse(&["--button-pass", "--remaining", "others"]).is_err());
+    }
+
+    /// A remaining case fails where its table is missing or in error, and not
+    /// where one of its trials is.
+    #[test]
+    fn a_remaining_case_fails_on_its_own_error_alone() -> Result<(), String> {
+        let doc = |text: &str| -> Result<toml::Table, String> {
+            text.parse().map_err(|e: toml::de::Error| e.to_string())
+        };
+        let case = "[macos.button_pass.remaining]\ncase = \"tooltip\"\n";
+        let trial = "[macos.button_pass.remaining.dark]\nerror = \"unavailable: x\"\n";
+        remaining_error(&doc(&format!("{case}{trial}"))?).map_or(Ok(()), Err)?;
+        fails(remaining_error(&doc(&format!("{case}error = \"unavailable: x\"\n"))?).is_some())?;
+        fails(remaining_error(&toml::Table::new()).is_some())
     }
 
     const CONTROLS: &str = "macos.button_pass.controls";

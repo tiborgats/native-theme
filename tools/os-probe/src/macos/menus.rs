@@ -25,7 +25,7 @@ use objc2::{AnyThread, ClassType, MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
     NSAppearanceCustomization, NSComboBox, NSControlStateValueMixed, NSControlStateValueOff,
     NSControlStateValueOn, NSEventModifierFlags, NSImage, NSMenu, NSMenuItem, NSMenuItemBadge,
-    NSPopUpButton, NSView, NSWindow,
+    NSPopUpButton, NSView, NSWindow, NSWorkspace,
 };
 use objc2_core_graphics::{CGEventFlags, CGEventType, CGMouseButton};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
@@ -379,6 +379,9 @@ enum Case {
     Shortcuts,
     States,
     Icon,
+    /// Run F: an image that is no symbol (macOS 27 drew no symbol image in
+    /// the icon case of run 53051111562).
+    FileIcon,
     Submenu,
     Disabled,
     SectionHeader,
@@ -386,18 +389,29 @@ enum Case {
     Narrow,
 }
 
-const CASES: [Case; 11] = [
+const CASES: [Case; 12] = [
     Case::Three,
     Case::Four,
     Case::Separator,
     Case::Shortcuts,
     Case::States,
     Case::Icon,
+    Case::FileIcon,
     Case::Submenu,
     Case::Disabled,
     Case::SectionHeader,
     Case::SubtitleBadge,
     Case::Narrow,
+];
+
+/// The cases whose menu windows' views are read at each capture.
+const VIEW_CASES: [Case; 6] = [
+    Case::Icon,
+    Case::FileIcon,
+    Case::Shortcuts,
+    Case::Disabled,
+    Case::SectionHeader,
+    Case::SubtitleBadge,
 ];
 
 impl Case {
@@ -409,6 +423,7 @@ impl Case {
             Case::Shortcuts => "shortcuts",
             Case::States => "states",
             Case::Icon => "icon",
+            Case::FileIcon => "file_icon",
             Case::Submenu => "submenu",
             Case::Disabled => "disabled",
             Case::SectionHeader => "section_header",
@@ -430,6 +445,9 @@ impl Case {
             Case::States => "\"On\" state on, \"Mixed\" state mixed, \"Off\" state off",
             Case::Icon => {
                 "\"Item 1\", \"Star\" with imageWithSystemSymbolName:\"star\" sized 16 x 16 pt (setSize:), \"Item 3\""
+            }
+            Case::FileIcon => {
+                "\"Item 1\", \"Folder\" with NSWorkspace's iconForFile: of /Applications sized 16 x 16 pt (setSize:), \"Item 3\" (run F)"
             }
             Case::Submenu => {
                 "\"Item 1\", \"More\" with a submenu of \"Sub 1\" to \"Sub 3\", \"Item 3\""
@@ -595,6 +613,14 @@ fn build_menu(mtm: MainThreadMarker, case: Case) -> Option<Retained<NSMenu>> {
                 image.setSize(NSSize::new(16.0, 16.0));
                 star.setImage(Some(&image));
             }
+            add("Item 3");
+        }
+        Case::FileIcon => {
+            add("Item 1");
+            let folder = add("Folder");
+            let image = NSWorkspace::sharedWorkspace().iconForFile(&ns("/Applications"));
+            image.setSize(NSSize::new(16.0, 16.0));
+            folder.setImage(Some(&image));
             add("Item 3");
         }
         Case::Submenu => {
@@ -1217,8 +1243,11 @@ impl Script {
         out::put_table(&mut t, "menu_windows", per);
         // Run D: the icon case's in-process menu windows and their views
         // (an image view's frame and image size among them), so the icon's
-        // box is read, not only its ink.
-        if self.ctx.stem.starts_with("icon")
+        // box is read, not only its ink. Run F: so for the cases whose text
+        // is not the plain row's, with each text's own colour and font.
+        if VIEW_CASES
+            .iter()
+            .any(|case| self.ctx.stem.starts_with(case.name()))
             && let Some(mtm) = MainThreadMarker::new()
         {
             let views: Vec<Value> = objc2_app_kit::NSApplication::sharedApplication(mtm)
@@ -1234,6 +1263,9 @@ impl Script {
                     );
                     out::put(&mut v, "frame_xywh", rect(w.frame()));
                     out::put(&mut v, "subviews", super::dialogs::subviews_value(&w));
+                    if let Some(root) = w.contentView().map(|c| ffi::superview(&c).unwrap_or(c)) {
+                        out::put(&mut v, "text", super::buttons::remaining::text_reads(&root));
+                    }
                     Value::Table(v)
                 })
                 .collect();
@@ -1692,7 +1724,7 @@ pub(super) fn highlighted_row_table(session: &Session<'_>) -> Table {
 
 fn method_text() -> String {
     format!(
-        "a titled window (empty title, content {} from {}) made key, the application active; per appearance (the window's appearance set) and case an NSMenu (autoenablesItems NO, its items enabled, no action) popped up with popUpMenuPositioningItem:nil atLocation:{} inView: the content view, once per state; before each the cursor parked at {} in the content view (clear of every menu); a repeating NSTimer every {} ms in the run loop's common modes runs the state's script while the menu tracks: wait for the probe's menu windows (CGWindowListCopyWindowInfo, on screen, the probe's own but its window and the backdrop; menus_shown_after_ms), {} ms, then rest: capture; hover: scan (the cursor warped and a mouse-moved posted every {SCAN_STEP} pt down the first menu window's middle, highlightedItem read {} ms after each: scan_rows [item index or -1, from, to] in pt below the window's top), move onto item 2's row, {} ms, capture; key: Down posted until highlightedItem is item 2 (at most {KEY_TRIES}, highlighted_after_each_down), {} ms, capture; submenu_open (the submenu case): scan, move onto item 1, then onto the More row and the menu windows polled each tick until a second is listed (menu_hover_open_ms), capture; click (plain_4): scan, move onto item 2, a mouse-down and {} ms later a mouse-up there, then the pixel at the row's middle sampled every tick for {} ms with a one-point CGWindowListCreateImage (flash_after_mouseUp: [ms after the mouse-up, #rrggbbaa] at each change); every other state ends with cancelTracking; capture: highlightedItem, NSMenu size, the windows (number, layer, name, alpha, Quartz bounds) and per menu window a pair ({}) as <appearance>/<case>-<state>-<capture>-w<n>-over-black.png and -over-white.png and its own screencapture -l with its shadow (-window.png); after the tracking ends the menu windows polled every 5 ms for {} ms (close_samples: [ms after cancelTracking or the mouse-up, count, number@alpha]; closed_after_ms); the pop-up button ({} in the content view, items Item 1 to Item 3, Item 2 selected) pressed with a posted mouse-down at its centre, its menu captured while it tracks, cancelTracking, the mouse-up; the combo box ({}, items Item 1 to Item 8) clicked 8 pt in from its right edge, its list's window captured, Escape posted; a watchdog thread posts Escape to the probe's process where a session has not ended {} s after it began. Run C changes and adds: the case narrow (one item \"I\", rest only); section_header's API check asks the metaclass (respondsToSelector: of the class method sectionHeaderWithTitle:), and sectionHeaderWithTitle_checks records the metaclass's answer, the class's instance answer (the earlier check) and class_getClassMethod; a click's mouse-up is posted by a watching thread {} ms after the mouse-down (the main thread no longer posts it), and that thread, or one started right after cancelTracking, lists the probe's windows but the window and the backdrop (number@alpha) and, after a click, reads the screen's pixel at the click point, every {} ms (a sleep between readings) for {} ms, keeping each change with the ms since the thread started (watch_thread: mouseUp_made, mouseUp_ms, samples); the combo box's list is captured with the backdrop ordered just below the list's window at the layer the window server lists for it. Run D changes and adds: the combo box at {} (run C's y 60 put its list below the window), and its list captured over the window's content painted (an NSBox of the content view's bounds added last to it, filled with colorWithSRGBRed:green:blue:alpha: of 0 and then 255 in each channel, shown and drawn as the dialogs pass paints a sheet's parent; region_inside_window_content says whether the region lies inside the content view), not over a backdrop window; in the icon case each capture also lists NSApp's visible windows whose class name holds Menu (app_menu_windows: class, frame and every view under the frame view, an image view's image size among them)",
+        "a titled window (empty title, content {} from {}) made key, the application active; per appearance (the window's appearance set) and case an NSMenu (autoenablesItems NO, its items enabled, no action) popped up with popUpMenuPositioningItem:nil atLocation:{} inView: the content view, once per state; before each the cursor parked at {} in the content view (clear of every menu); a repeating NSTimer every {} ms in the run loop's common modes runs the state's script while the menu tracks: wait for the probe's menu windows (CGWindowListCopyWindowInfo, on screen, the probe's own but its window and the backdrop; menus_shown_after_ms), {} ms, then rest: capture; hover: scan (the cursor warped and a mouse-moved posted every {SCAN_STEP} pt down the first menu window's middle, highlightedItem read {} ms after each: scan_rows [item index or -1, from, to] in pt below the window's top), move onto item 2's row, {} ms, capture; key: Down posted until highlightedItem is item 2 (at most {KEY_TRIES}, highlighted_after_each_down), {} ms, capture; submenu_open (the submenu case): scan, move onto item 1, then onto the More row and the menu windows polled each tick until a second is listed (menu_hover_open_ms), capture; click (plain_4): scan, move onto item 2, a mouse-down and {} ms later a mouse-up there, then the pixel at the row's middle sampled every tick for {} ms with a one-point CGWindowListCreateImage (flash_after_mouseUp: [ms after the mouse-up, #rrggbbaa] at each change); every other state ends with cancelTracking; capture: highlightedItem, NSMenu size, the windows (number, layer, name, alpha, Quartz bounds) and per menu window a pair ({}) as <appearance>/<case>-<state>-<capture>-w<n>-over-black.png and -over-white.png and its own screencapture -l with its shadow (-window.png); after the tracking ends the menu windows polled every 5 ms for {} ms (close_samples: [ms after cancelTracking or the mouse-up, count, number@alpha]; closed_after_ms); the pop-up button ({} in the content view, items Item 1 to Item 3, Item 2 selected) pressed with a posted mouse-down at its centre, its menu captured while it tracks, cancelTracking, the mouse-up; the combo box ({}, items Item 1 to Item 8) clicked 8 pt in from its right edge, its list's window captured, Escape posted; a watchdog thread posts Escape to the probe's process where a session has not ended {} s after it began. Run C changes and adds: the case narrow (one item \"I\", rest only); section_header's API check asks the metaclass (respondsToSelector: of the class method sectionHeaderWithTitle:), and sectionHeaderWithTitle_checks records the metaclass's answer, the class's instance answer (the earlier check) and class_getClassMethod; a click's mouse-up is posted by a watching thread {} ms after the mouse-down (the main thread no longer posts it), and that thread, or one started right after cancelTracking, lists the probe's windows but the window and the backdrop (number@alpha) and, after a click, reads the screen's pixel at the click point, every {} ms (a sleep between readings) for {} ms, keeping each change with the ms since the thread started (watch_thread: mouseUp_made, mouseUp_ms, samples); the combo box's list is captured with the backdrop ordered just below the list's window at the layer the window server lists for it. Run D changes and adds: the combo box at {} (run C's y 60 put its list below the window), and its list captured over the window's content painted (an NSBox of the content view's bounds added last to it, filled with colorWithSRGBRed:green:blue:alpha: of 0 and then 255 in each channel, shown and drawn as the dialogs pass paints a sheet's parent; region_inside_window_content says whether the region lies inside the content view), not over a backdrop window; in the icon case each capture also lists NSApp's visible windows whose class name holds Menu (app_menu_windows: class, frame and every view under the frame view, an image view's image size among them). Run F adds the case file_icon, lists those windows for it and for the shortcuts, disabled, section_header and subtitle_badge cases too, and adds to each window text: every view under its frame view, and of a text field or view its string, its text colour resolved in sRGB under its own effective appearance, and its font (size and weight among its reads)",
         rect_text(NSRect::new(NSPoint::new(0.0, 0.0), WINDOW_FRAME.size)),
         point_text(WINDOW_FRAME.origin),
         point_text(POP_AT),

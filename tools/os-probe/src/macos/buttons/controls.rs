@@ -18,6 +18,7 @@
 //! ([`super::layer`]). The analysis reads each control's part from the
 //! layers at the rects this pass records.
 
+pub(super) mod remaining;
 pub(super) mod specimens;
 
 use objc2::rc::Retained;
@@ -4096,6 +4097,7 @@ pub(super) fn park_cases() -> Vec<super::ParkCase> {
     }]
     .into_iter()
     .chain([specimens::park_case()])
+    .chain(remaining::park_cases())
     .collect()
 }
 

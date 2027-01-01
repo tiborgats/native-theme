@@ -23,6 +23,7 @@ mod extras;
 mod focus_rings;
 mod interaction;
 mod motion;
+pub(super) mod remaining;
 mod timeline;
 mod transition;
 
@@ -232,6 +233,8 @@ pub(crate) enum Mode {
     /// No button sheet: one short sheet of the controls painted with the
     /// accent, and a menu with a row highlighted ([`controls::specimens`]).
     Specimens,
+    /// One case of `REMAINING` in `main.rs`, by its name ([`remaining`]).
+    Remaining(&'static str),
 }
 
 impl Mode {
@@ -250,6 +253,7 @@ impl Mode {
             Mode::FocusRings => "focus_rings",
             Mode::Interaction => "interaction",
             Mode::Specimens => "specimens",
+            Mode::Remaining(_) => "remaining",
         }
     }
 
@@ -293,6 +297,9 @@ impl Mode {
             }
             Mode::Specimens => {
                 "no button sheet is captured; one sheet of the controls painted with the accent (specimens), its window made key and main, the application active, its text field focused; normal, highlighted and three controls pressed, every state over every backdrop; then a menu with one row highlighted"
+            }
+            Mode::Remaining(_) => {
+                "no button sheet is captured; one case of what the earlier runs left unread (remaining, its case and method), its window made key, the application active"
             }
         }
     }
@@ -1056,6 +1063,7 @@ pub(super) fn button_pass_table(
             | Mode::FocusRings
             | Mode::Interaction
             | Mode::Specimens
+            | Mode::Remaining(_)
     ) {
         let (key, table) = match mode {
             Mode::Motion => ("motion", motion::motion_table(&pass, version)),
@@ -1069,6 +1077,10 @@ pub(super) fn button_pass_table(
             Mode::Specimens => (
                 "specimens",
                 controls::specimens::specimens_table(&pass, version),
+            ),
+            Mode::Remaining(case) => (
+                "remaining",
+                remaining::remaining_table(&pass, version, case),
             ),
             _ => (
                 "focus_transition",
@@ -1336,7 +1348,8 @@ impl Pass<'_> {
             | Mode::Controls
             | Mode::FocusRings
             | Mode::Interaction
-            | Mode::Specimens => None,
+            | Mode::Specimens
+            | Mode::Remaining(_) => None,
         };
         out::put(&mut *t, "isKeyWindow", out::boolean(window.isKeyWindow()));
         out::put(&mut *t, "isMainWindow", out::boolean(window.isMainWindow()));
