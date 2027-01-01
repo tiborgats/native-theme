@@ -1198,7 +1198,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   button, and its held handle keeps its hover, only under
   `scrollbar.interaction` `QScrollBar` (K345, K212, K206), gpui-base's bar
   elsewhere, but that a press in line with a floating handle holds it on all of
-  the bar's width; a scroll bar that hides is shown by a pointer that moves
+  the bar's width and, at an end of its track, in the track's margin there;
+  a scroll bar that hides is shown by a pointer that moves
   anywhere in the view (`scrollbar.reveal` `ScrollOrPointer`), and waits
   `timings.scrollbar_auto_hide_ms`, only where the connector draws it: a bar
   gpui-component places itself has gpui-base's modes, none of which is that
