@@ -15,7 +15,7 @@ use crate::widgets::text_field::state_of;
 use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
 use crate::widgets::{List, SideBar};
 
-const SIZE: Size = Size::new(300.0, 110.0);
+const SIZE: Size = Size::new(300.0, 150.0);
 const ID: &str = "rows";
 const LEFT: mouse::Button = mouse::Button::Left;
 
