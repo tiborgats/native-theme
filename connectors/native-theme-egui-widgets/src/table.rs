@@ -4390,9 +4390,10 @@ impl Look {
     /// contents: the title's section is its size hint and the inner width that less the cell
     /// margins, at least 0: 12 plus the label's width in that face, Qt's
     /// `QFontMetrics::size(0, text).width()` of its widest line, logical
-    /// (`native_theme_egui::fonts::natural_width` at scale 1, where the theme states
-    /// `typography.text_metrics` `QtFontMetrics` and the rule reaches the face; egui's own width
-    /// rounded up else), plus 14 while the header shows the sort indicator
+    /// (`native_theme_egui::fonts::natural_width` at scale 1, a line with Hebrew letters by the
+    /// advances of its glyphs, each letter's in the face that draws it, kde-more.md K1280, where
+    /// the theme states `typography.text_metrics` `QtFontMetrics` and the rule reaches the face;
+    /// egui's own width rounded up else), plus 14 while the header shows the sort indicator
     /// ([`Table::sort_indicator`], or a title of the table sorted, `sorted` here or another in
     /// the last pass), as `AliasedClipped` states them (kde-more.md K1117). A column sized to its
     /// contents is never narrower than `list.header_min_section_size` with the cell margins
