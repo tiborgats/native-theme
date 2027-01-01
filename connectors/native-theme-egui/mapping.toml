@@ -1402,9 +1402,15 @@ upstream = "native-theme-egui-widgets: group_box::group_box (the 0.8.3 spec's E2
 
 ["group_box.title_padding"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2 has no group box; its title's distances from the line's inner edge, and the contents' from it"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no group box; its title's distances from the line's inner edge, and the contents' from it; of a title above the frame, from the frame's side and down to the frame"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: group_box::group_box (the 0.8.3 spec's E22); egui's Ui::group has no title"
+
+["group_box.title_placement"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no group box; whether its title stands inside the frame or on top of it (MAC-CTL-13.1); unstated, inside"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: group_box::group_box; egui's Ui::group has no title"
 
 ["menu.icon(NONE).size"]
 leaf    = "menu.icon_size"

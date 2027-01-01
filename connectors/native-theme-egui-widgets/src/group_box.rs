@@ -1,12 +1,15 @@
 //! A group box: a frame round related controls, with a title inside it (the 0.8.3 spec, E22).
 
+use std::sync::Arc;
+
 use native_theme_egui::convert::to_margin;
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::fonts::{
     MnemonicControlKind, MnemonicEffect, MnemonicLineHost,
 };
 use native_theme_egui::native_theme::{
-    Direction, PartStated, ResolvedTheme, TextStated, TitleAlign, WidgetState,
+    Direction, PartStated, ResolvedTheme, TextStated, TextStyle, TitleAlign, TitlePlacement,
+    WidgetState,
 };
 use native_theme_egui::{
     NativeThemeUiExt as _, Note, Surface, ThemeAtlas, padding_of, stroke_color_over,
@@ -24,7 +27,10 @@ use crate::{reads, scope, text};
 /// at the trailing side, or centred between the two, from right to left
 /// (`ThemeContext::direction`) mirrored. The contents start the title padding's bottom below it,
 /// in place of the container's top padding, which a box without a title keeps. A title too long
-/// for its room is cut with an ellipsis. In a disabled `Ui` the frame's colours and the title are
+/// for its room is cut with an ellipsis. Where the theme states `group_box.title_placement`
+/// `Above`, the title's line stands on top of the frame instead, which begins the title padding's
+/// bottom under it, the title its left or right from the frame's side, and the contents keep the
+/// container's top padding. In a disabled `Ui` the frame's colours and the title are
 /// the theme's `DISABLED` ones. The contents are laid out as the `Ui` lays out its own, with a
 /// title and without.
 ///
@@ -183,6 +189,7 @@ fn stated(r: &ResolvedTheme) -> bool {
         || g.title(WidgetState::NONE).stated != TextStated::default()
         || g.title_align.is_some()
         || g.title_padding.is_some()
+        || g.title_placement.is_some()
 }
 
 /// `frame` in the colours of `group_box.container(DISABLED)`, its line as thick as at rest.
@@ -228,11 +235,9 @@ fn titled<R>(
     title: Title<'_>,
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::InnerResponse<R> {
-    let state = if ui.is_enabled() {
-        WidgetState::NONE
-    } else {
-        WidgetState::DISABLED
-    };
+    if r.group_box.title_placement == Some(TitlePlacement::Above) {
+        return above(ui, (atlas, r), frame, title, add);
+    }
     let margin = frame.inner_margin;
     let side = |v: i8| f32::from(v);
     // the room from the line's inner edge to the contents, which holds a sided line beside the
@@ -257,38 +262,14 @@ fn titled<R>(
     });
     let (left, right) = (side(margin.left), side(margin.right));
     frame.inner_margin.top = 0;
-    let style = r.group_box.title(state);
+    let style = r.group_box.title(state_of(ui));
     let layout = *ui.layout();
-    let rtl = r.context.direction == Direction::Rtl;
-    // where the title stands on the screen, which it keeps where its pieces are shaped apart
-    // (K638)
-    let keep = match (Side::of(r, &mut Vec::new()), rtl) {
-        (Side::Start, false) | (Side::End, true) => Keep::Left,
-        (Side::End, false) | (Side::Start, true) => Keep::Right,
-        (Side::Center, _) => Keep::Centre,
-    };
+    let keep = kept(r);
     let shown = frame.show(ui, |ui| {
         ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
             let widest = ui.available_width() + left + right - room.left - room.right;
             let widest = widest.max(0.0);
-            let (galley, underlined) = match title {
-                Title::Plain(title) => {
-                    let words = text::rich(ui, atlas, &style, title);
-                    (text::line(ui, words, widest), None)
-                }
-                Title::Marked(title) => {
-                    let marked = Marked::new(text::rich(ui, atlas, &style, title));
-                    let line = mnemonic::line_shown(ui, r);
-                    let whole = marked.galley(ui, r, egui::FontSelection::Default, line, keep);
-                    let galley = if whole.size().x > widest {
-                        let words = text::rich(ui, atlas, &style, marked.shown());
-                        text::line(ui, words, widest)
-                    } else {
-                        whole
-                    };
-                    (galley, line.then_some(marked))
-                }
-            };
+            let (galley, underlined) = lettered(ui, (atlas, r), &style, title, (widest, keep));
             let size = galley.size();
             let between = ui.spacing().item_spacing.y;
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -329,10 +310,127 @@ fn titled<R>(
     egui::InnerResponse::new(inner, shown.response)
 }
 
-/// What the group box of the theme `r` states that this version does not draw: a `title_align` it
-/// does not know, a disabled box's fill of gradients alone.
+/// [`titled`] where the title stands on top of the frame (`TitlePlacement::Above`): the frame
+/// begins `group_box.title_padding`'s bottom under the title's line, over it where that is
+/// negative, the title its left or right from the frame's side; the contents keep the container's
+/// padding. Where the theme states no such padding, the title is as far from the side as the
+/// contents, and egui's own item spacing above the frame.
+fn above<R>(
+    ui: &mut egui::Ui,
+    (atlas, r): (&ThemeAtlas, &ResolvedTheme),
+    frame: egui::Frame,
+    title: Title<'_>,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<R> {
+    let (margin, outer) = (frame.total_margin(), frame.outer_margin);
+    let between = ui.spacing().item_spacing.y;
+    let stated = r.group_box.title_padding.and_then(|p| {
+        let below = Some(p.bottom).filter(|below| below.is_finite())?;
+        Some([scope::length(p.left)?, scope::length(p.right)?, below])
+    });
+    let [left, right, below] = stated.unwrap_or([
+        margin.left - outer.leftf(),
+        margin.right - outer.rightf(),
+        between,
+    ]);
+    let style = r.group_box.title(state_of(ui));
+    let layout = *ui.layout();
+    let keep = kept(r);
+    ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+        let sides = left + right + outer.sum().x;
+        let widest = (ui.available_width() - sides).max(0.0);
+        let (galley, underlined) = lettered(ui, (atlas, r), &style, title, (widest, keep));
+        let size = galley.size();
+        ui.spacing_mut().item_spacing.y = 0.0;
+        let (line, response) =
+            ui.allocate_exact_size(egui::vec2(size.x + sides, size.y), egui::Sense::hover());
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::Role::Label, ui.is_enabled(), galley.text())
+        });
+        ui.add_space(below);
+        ui.spacing_mut().item_spacing.y = between;
+        let boxed = frame.show(ui, |ui| {
+            ui.set_min_width((size.x + sides - margin.sum().x).max(0.0));
+            ui.with_layout(layout, add).inner
+        });
+        let across = (boxed.response.rect - outer).x_range();
+        let (from, to) = (across.min + left, across.max - right);
+        let x = match keep {
+            Keep::Left => from,
+            Keep::Right => to - size.x,
+            Keep::Centre => 0.5 * (from + to - size.x),
+        };
+        let y = text::centred(ui.ctx(), &galley, line.center().y, Some(&style));
+        // over the frame, which a title can reach over
+        let slot = ui.painter().add(egui::epaint::TextShape::new(
+            egui::pos2(x, y),
+            galley.clone(),
+            ui.visuals().text_color(),
+        ));
+        if let Some(marked) = underlined {
+            marked.underline(ui, r, slot, &galley, MnemonicLineHost::Control);
+        }
+        boxed.inner
+    })
+}
+
+/// The state a title in `ui` is asked in.
+fn state_of(ui: &egui::Ui) -> WidgetState {
+    if ui.is_enabled() {
+        WidgetState::NONE
+    } else {
+        WidgetState::DISABLED
+    }
+}
+
+/// Where the title stands on the screen, which it keeps where its pieces are shaped apart (K638).
+fn kept(r: &ResolvedTheme) -> Keep {
+    let rtl = r.context.direction == Direction::Rtl;
+    match (Side::of(r, &mut Vec::new()), rtl) {
+        (Side::Start, false) | (Side::End, true) => Keep::Left,
+        (Side::End, false) | (Side::Start, true) => Keep::Right,
+        (Side::Center, _) => Keep::Centre,
+    }
+}
+
+/// `title` in `style` on one line at most `widest` long, and its marks where their line is shown.
+fn lettered(
+    ui: &egui::Ui,
+    (atlas, r): (&ThemeAtlas, &ResolvedTheme),
+    style: &TextStyle,
+    title: Title<'_>,
+    (widest, keep): (f32, Keep),
+) -> (Arc<egui::Galley>, Option<Marked>) {
+    match title {
+        Title::Plain(title) => {
+            let words = text::rich(ui, atlas, style, title);
+            (text::line(ui, words, widest), None)
+        }
+        Title::Marked(title) => {
+            let marked = Marked::new(text::rich(ui, atlas, style, title));
+            let line = mnemonic::line_shown(ui, r);
+            let whole = marked.galley(ui, r, egui::FontSelection::Default, line, keep);
+            let galley = if whole.size().x > widest {
+                let words = text::rich(ui, atlas, style, marked.shown());
+                text::line(ui, words, widest)
+            } else {
+                whole
+            };
+            (galley, line.then_some(marked))
+        }
+    }
+}
+
+/// What the group box of the theme `r` states that this version does not draw: a `title_align` or
+/// a `title_placement` it does not know, a disabled box's fill of gradients alone.
 pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
     let _ = Side::of(r, unmapped);
+    if !matches!(
+        r.group_box.title_placement,
+        None | Some(TitlePlacement::Inside | TitlePlacement::Above)
+    ) {
+        unmapped.push(Note::unmapped("group_box.title_placement"));
+    }
     let container = r.group_box.container(WidgetState::DISABLED);
     let _ = reads::fill(&container, "group_box.container(DISABLED).fill", unmapped);
 }
