@@ -1264,12 +1264,14 @@ pub enum ListInteraction {
     ///   * *The arrow* (K1308): a press of the left or the right button in its
     ///     box opens or closes the folder at the press, with any key held
     ///     (K1304), and leaves the selection and the current row as they are
-    ///     ([`TreeWidget::toggles_at_press`]).
+    ///     ([`TreeWidget::toggles_at_press`]). A double click there turns the
+    ///     folder once, at its first press (K1311).
     ///   * *The text* (K1304): a click only selects, a double click opens or
     ///     closes the folder, with any key held.
+    ///   * *A row without children* (K1311): a press where a folder has its
+    ///     arrow is one on the row's text.
     ///
-    /// Not measured: a press on the empty box of a tree's row without
-    /// children; the look of several selected rows above
+    /// Not measured: the look of several selected rows above
     /// scale 1 and their text colours; Control and Shift with Up, Down and
     /// the page keys under `ContiguousSelection` or `MultiSelection`, or in
     /// a table selecting columns; the
