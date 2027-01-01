@@ -243,11 +243,10 @@ pub enum ComboBoxInteraction {
     ///   next or the previous row; over one without the focus it scrolls
     ///   what is round it. On the open list it scrolls nothing outside.
     ///
-    /// Not read: typed letters on the open list, the page keys in an
-    /// editable box, whether F4, Alt+Up, Alt+Down and Tab choose the focused
-    /// row as they close the list, and whether after Escape and after a click
-    /// on a row the focus is in an editable box's text at once or first on
-    /// the box.
+    /// Not read: the page keys in an editable box, Up on a closed box with
+    /// no row chosen, where the caret stands in a text a key wrote, and
+    /// whether after Escape and after a click on a row the focus is in an
+    /// editable box's text at once or first on the box.
     WinUiComboBox,
 }
 
