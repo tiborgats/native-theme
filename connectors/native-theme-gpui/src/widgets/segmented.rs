@@ -588,7 +588,9 @@ impl RenderOnce for SegmentedControl {
                 Some(ring) => ring.draw(frame, window),
                 None => frame,
             });
-            let lifted = state.intersects(WidgetState::SELECTED | WidgetState::FOCUS_VISIBLE);
+            // A ring on its way out stays over the neighbours it reaches.
+            let lifted = ring.is_some()
+                || state.intersects(WidgetState::SELECTED | WidgetState::FOCUS_VISIBLE);
             row.push(toggle.into_any_element(), Some(pointer), lifted);
         }
         let [track_top, track_right, track_bottom, track_left] = look.drawn_track_padding(rem);

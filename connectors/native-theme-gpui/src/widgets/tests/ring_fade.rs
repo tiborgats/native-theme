@@ -7,7 +7,8 @@ use std::sync::Arc;
 use gpui_component::input::{Input, InputState};
 use native_theme::{
     ButtonRule, CheckboxRule, ExpanderRule, FocusIndicator, FocusKind, InputRule, LinkRule,
-    PartPatch, ResolvedTheme, SliderRule, Stroke, TabRule, ThemePatch, Timing, Transition,
+    PartPatch, ResolvedTheme, SidebarRule, SliderRule, Stroke, TabRule, ThemePatch, Timing,
+    Transition,
 };
 
 use super::button::same;
@@ -42,6 +43,7 @@ fn ringed(transition: Option<Transition>, timeout_ms: Option<u32>) -> ResolvedTh
             .expander(ExpanderRule::new().header(ring.clone()))
             .input(InputRule::new().field(ring.clone()))
             .link(LinkRule::new().container(ring.clone()))
+            .sidebar(SidebarRule::new().container(ring.clone()))
             .slider(SliderRule::new().thumb(ring.clone()))
             .tab(TabRule::new().tab(ring)),
     );
@@ -365,4 +367,144 @@ fn a_ring_gone_by_its_time_stays_gone_as_tab_leaves(cx: &mut TestAppContext) {
     stands_at(cx, 0.0, "as the focus leaves");
     pass(cx, LASTS / 4);
     stands_at(cx, 0.0, "after it has left");
+}
+
+/// The painted quads that satisfy `like`, each with its place in the order
+/// they were painted in.
+fn painted(cx: &mut VisualTestContext, like: impl Fn(&gpui::Quad) -> bool) -> Vec<(usize, Hsla)> {
+    cx.update(|window, _| {
+        scene_quads(window)
+            .into_iter()
+            .enumerate()
+            .filter(|(_, q)| like(q))
+            .map(|(at, q)| (at, q.border_color))
+            .collect()
+    })
+}
+
+/// Whether the middle of `q` lies in `b`, in the window's logical pixels.
+fn within(q: &gpui::Quad, b: Bounds<gpui::ScaledPixels>) -> bool {
+    b.contains(&q.bounds.center())
+}
+
+/// Whether `q` is the outer band of the tests' ring, however much of it is
+/// drawn.
+fn is_outer(q: &gpui::Quad) -> bool {
+    let whole = Hsla {
+        a: 1.0,
+        ..q.border_color
+    };
+    q.border_widths.top.0 > 0.0 && same(whole, crate::hsla(OUTER))
+}
+
+/// An item put in above the focused one takes the ring along with it: it
+/// stands whole round the same item, now one further down, and round no
+/// other. Kept by the place in the list, the ring would go round the item
+/// that took the place and come anew round the focused one.
+#[gpui::test]
+fn a_sidebars_ring_stays_with_its_item_as_one_is_put_in(cx: &mut TestAppContext) {
+    const ITEMS: [&str; 4] = [
+        "native-sidebar-item-0",
+        "native-sidebar-item-1",
+        "native-sidebar-item-2",
+        "native-sidebar-item-3",
+    ];
+    let r = ringed(linear(), None);
+    let more = Rc::new(Cell::new(false));
+    let has_more = more.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            let first = has_more.get().then(|| SidebarItem::new("New"));
+            first
+                .into_iter()
+                .chain(["One", "Two", "Three"].map(|name| {
+                    let item = SidebarItem::new(name);
+                    item.selected(name == "Two")
+                }))
+                .fold(Sidebar::new("side"), Sidebar::item)
+                .w(px(150.))
+                .h(px(200.))
+                .into_any_element()
+        }),
+    );
+    let ringed_items = |cx: &mut VisualTestContext, count: usize| -> Vec<(usize, f32)> {
+        let mut found = Vec::new();
+        for (ix, item) in ITEMS.iter().enumerate().take(count) {
+            let scale = cx.update(|window, _| window.scale_factor());
+            let b = bounds(cx, item).scale(scale);
+            let rings = painted(cx, |q| is_outer(q) && within(q, b));
+            found.extend(rings.into_iter().map(|(_, colour)| (ix, colour.a)));
+        }
+        found
+    };
+    enters(cx);
+    pass(cx, LASTS);
+    assert_eq!(ringed_items(cx, 3), [(1, 1.0)], "precondition: round Two");
+
+    more.set(true);
+    repaint(cx);
+    assert_eq!(ringed_items(cx, 4), [(2, 1.0)], "as the item comes");
+    pass(cx, LASTS / 2);
+    assert_eq!(ringed_items(cx, 4), [(2, 1.0)], "after it");
+}
+
+/// The ring of a plain segment stays over the next segment's fill as it goes:
+/// reaching outside its own segment, it would be cut there in the first frame
+/// were only the focused segment painted last. Official GPUI only: GPUI
+/// Fast's scene is not in paint order (`scene_read.rs`).
+#[cfg(not(feature = "gpui-fast"))]
+#[gpui::test]
+fn a_segments_ring_goes_over_its_neighbours(cx: &mut TestAppContext) {
+    use native_theme::{Color, Paint, SegmentedControlRule};
+
+    const FILL: Color = Color::new(0.2, 0.7, 0.3, 1.0);
+    let mut r = ringed(linear(), None);
+    let mut ring = FocusIndicator::new(
+        FocusKind::Ring,
+        Stroke::uniform(2.0, OUTER),
+        Stroke::uniform(1.0, INNER),
+        0.0,
+        None,
+        None,
+    );
+    ring.transition = linear();
+    let segment = PartPatch::new()
+        .focus(Some(Arc::new(ring)))
+        .fill(Paint::Solid(FILL));
+    let rule = SegmentedControlRule::new().segment(segment);
+    r.apply_patch(&ThemePatch::new().segmented_control(rule));
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(|_, _| {
+            let segments = ["A", "B", "C", "D"].into_iter().enumerate();
+            SegmentedControl::new("seg")
+                .segments(segments.map(|(ix, label)| {
+                    Segment::new(label).debug_selector(move || format!("seg-{ix}"))
+                }))
+                .selected(3)
+                .into_any_element()
+        }),
+    );
+    enters(cx);
+    for _ in 0..2 {
+        activate_key(cx, "left");
+        redraw(cx);
+    }
+    pass(cx, LASTS);
+    let scale = cx.update(|window, _| window.scale_factor());
+    let [held, next] = ["seg-1", "seg-2"].map(|name| bounds(cx, name).scale(scale));
+    leaves(cx);
+    pass(cx, LASTS / 4);
+    let ring = painted(cx, |q| is_outer(q) && within(q, held));
+    let fill = painted(cx, |q| {
+        let fill = q.background.as_solid();
+        within(q, next) && fill.is_some_and(|fill| same(fill, crate::hsla(FILL)))
+    });
+    let (Some((ring, _)), Some((fill, _))) = (ring.last(), fill.last()) else {
+        panic!("precondition: a ring on its way out, {ring:?}, by a filled segment, {fill:?}");
+    };
+    assert!(ring > fill, "the ring {ring} under the fill {fill}");
 }

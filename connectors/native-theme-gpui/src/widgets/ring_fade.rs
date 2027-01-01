@@ -38,6 +38,20 @@ impl RingFade {
             .clone()
     }
 
+    /// Ends its way, whole where the control now under its id is `shown` with
+    /// a ring, else gone: that control is another than the one it was kept
+    /// for.
+    pub(super) fn settle(&self, shown: bool) {
+        let end = if shown { 1.0 } else { 0.0 };
+        self.0.set(Going {
+            ring: None,
+            shown,
+            from: end,
+            since: None,
+            share: end,
+        });
+    }
+
     /// What its control draws in this frame, where it shows `ring`: that one,
     /// its colours as far as it has come, or, with none to show, the last one
     /// until it has gone. A ring whose theme states no transition, and every
