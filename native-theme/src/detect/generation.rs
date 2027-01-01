@@ -387,6 +387,11 @@ mod generation_tests {
                 VersionMatch::PresetNewer
             )
         );
+        // 10.16, a number no macOS 10 had, is taken as 11 is
+        assert_eq!(
+            macos_generation(OsVersion::new(10, 16, 0)),
+            macos_generation(OsVersion::new(11, 0, 0))
+        );
     }
 
     #[test]

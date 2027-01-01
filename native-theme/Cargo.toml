@@ -204,6 +204,11 @@ harness = false
 name = "icon_sources"
 required-features = ["toml"]
 
+# The bundled palettes over the presets, which scripts/check_contrast.py reads.
+[[test]]
+name = "palette_themes"
+required-features = ["palettes", "serde"]
+
 # K251's and K257's replays: Qt's measured widths against
 # `fonts::qt_bounding_width` and `fonts::qt_natural_width` in the system's Noto
 # Sans and the repository's Fira Mono.

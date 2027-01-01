@@ -10,11 +10,11 @@ use super::items::{
     Item, ListKeys, close, closed_keys, grab, hold_focus, items, open_keys, opening, rows,
 };
 use super::pop_up::{PopUp, field_opens};
-use super::win_ui;
 use super::{
     ComboBox, EndRoom, Sides, arrow_box, check, field_end, forget_rows, list_role, popup_id,
     q_combo_box, qt_list_inside, qt_rows, rows_width, shown_height,
 };
+use super::{gtk, win_ui};
 use crate::field::{Field, cursor_at_end};
 use crate::keyboard;
 use crate::keys;
@@ -57,7 +57,9 @@ impl ComboBox {
     /// chosen, and one that is empty or of spaces is not taken, the text before it coming back. In
     /// the open list Up, Down and the page keys write their row into the text, F4, Tab and Enter
     /// close with it, [`Edited::activated`] telling the Enter on a text that is no row's (E104,
-    /// E106). Another text written in place of the field's is selected (E121).
+    /// E106). Another text written in place of the field's is selected (E121). Under `GtkDropDown`
+    /// Down in the field of an open list gives the focus to the first row, among which Up and Down
+    /// then move it and Enter chooses (GN-86.3).
     /// [`Self::selected_text`], [`Self::selected_image`] and [`Self::truncate`] do nothing here.
     /// Without an atlas the field
     /// and the list are in egui's own look.
@@ -128,6 +130,10 @@ impl ComboBox {
             }
             let row = win_ui::turned(ui, id, &items, chosen);
             picked = row.filter(|_| row != chosen);
+        } else if was_open && model == Some(PopUp::Gtk) {
+            if focused {
+                gtk::leave_field(&ctx, popup);
+            }
         } else if was_open && keyed {
             hold_focus(&ctx, id);
             let whose = if qt {
