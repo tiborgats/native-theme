@@ -1185,7 +1185,10 @@ fn caret_and_selection_are_as_high_as_the_texts_line() -> TestResult {
             .flat_map(|scale| [(scale, 0.0), (scale, 0.3)])
         {
             let what = format!("{preset:?} at {scale}, {lowered} down");
+            // No ring: the macOS presets' reaches 2 into the field and lies
+            // over the rows at the top.
             let field: El<'_> = TextField::new(&r, "", "  ")?
+                .with_rings((None, None))
                 .in_theme_text(&r, padding)
                 .on_input(|_| ())
                 .id(ID)

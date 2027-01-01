@@ -141,7 +141,7 @@ fn the_ring_that_leaves_is_the_one_that_showed() -> TestResult {
     let rings = (None, Some(ring(&r, Some(1000))?));
     let mut focus = Focus::default();
     let mut messages: Vec<()> = Vec::new();
-    let tab = crate::widgets::drop_down::tests::key_event(
+    let tab = crate::widgets::key_event(
         iced_core::keyboard::Key::Named(iced_core::keyboard::key::Named::Tab),
         None,
         false,

@@ -106,6 +106,8 @@ pub(crate) use dialog::dialog_look;
 pub use dialog::{Dialog, DialogButton, dialog_button_icon};
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use drop_down::drop_down_look;
+#[cfg(test)]
+pub(crate) use drop_down::tests::key_event;
 pub use drop_down::{DropDown, drop_down_rows_unmapped};
 #[cfg(feature = "iced_aw")]
 pub use frames::{labeled_frame, slide_bar};

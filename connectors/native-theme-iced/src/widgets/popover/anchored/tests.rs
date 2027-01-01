@@ -164,7 +164,7 @@ fn a_popover_stands_where_there_is_room() -> TestResult {
 #[test]
 fn the_arrow_points_at_the_triggers_middle() -> TestResult {
     let r = stated(arrow(), None);
-    for (x, tip) in [(50.0, 70.0), (340.0, 360.0), (0.0, 20.0), (-20.0, 17.0)] {
+    for (x, tip) in [(50.0_f32, 70.0), (340.0, 360.0), (0.0, 20.0), (-20.0, 17.0)] {
         let trigger = rectangle(x.max(0.0), 100.0, 40.0 + x.min(0.0), 30.0);
         let popover = anchored(&r, trigger, Size::new(200.0, 80.0), Position::Bottom)?;
         let mut window = Window::new(placed(popover, trigger.position()), WINDOW)?;

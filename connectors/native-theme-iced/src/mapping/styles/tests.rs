@@ -7,10 +7,10 @@ use iced_core::Background;
 use iced_core::Color as IcedColor;
 use native_theme::{
     ButtonRule, ButtonVariant, CheckboxRule, Color, ComboBoxRule, Corners, ExpanderRule,
-    GradientStop, InputRule, LinkRule, MaterialKind, MaterialSpec, MenuRule, Paint, PaintLayer,
-    PartPatch, PartStated, Preset, RadioRule, ResolvedTheme, ScrollbarRule, SegmentedControlRule,
-    ShadowLayer, SliderRule, StatusKind, Stroke, StrokeAlign, SwitchRule, TextPatch, TextStated,
-    Theme, ThemeContext, ThemePatch, ToolbarRule, WidgetState,
+    GradientStop, IconPatch, InputRule, LinkRule, MaterialKind, MaterialSpec, MenuRule, Paint,
+    PaintLayer, PartPatch, PartStated, Preset, RadioRule, ResolvedTheme, ScrollbarRule,
+    SegmentedControlRule, ShadowLayer, SliderRule, StatusKind, Stroke, StrokeAlign, SwitchRule,
+    TextPatch, TextStated, Theme, ThemeContext, ThemePatch, ToolbarRule, WidgetState,
 };
 
 use super::super::borders::{line, line_or_none};
@@ -417,13 +417,18 @@ fn a_disabled_toolbar_button_takes_the_disabled_stroke() -> TestResult {
 /// A disabled toolbar button, off or checked, the theme draws as the
 /// enabled one has its fill and its outline faded by
 /// `colors.disabled_opacity`; one with a disabled look of its own is drawn
-/// in it. Of the presets adwaita's checked one alone has a fill that is
-/// faded.
+/// in it. Every preset, and adwaita with one look for every state, whose
+/// fill is faded.
 #[test]
 fn a_disabled_toolbar_button_drawn_as_the_enabled_one_is_faded() -> TestResult {
     use iced_widget::button::Status;
+    let alike = ThemePatch::new().toolbar(ToolbarRule::new().button(every_state()));
+    let alike = Theme::preset(Preset::Adwaita)
+        .with_patch(alike)
+        .resolve(&ThemeContext::light());
     let mut faded = Vec::new();
-    for (preset, r) in every_preset() {
+    let themes = every_preset().into_iter();
+    for (preset, r) in themes.chain([(Preset::Adwaita, alike)]) {
         let theme = to_theme(&r)?;
         for (checked, on) in [(false, WidgetState::NONE), (true, WidgetState::CHECKED)] {
             let [enabled, off] = [on, on | WidgetState::DISABLED].map(|s| r.toolbar.button(s));
@@ -452,7 +457,9 @@ fn a_disabled_toolbar_button_drawn_as_the_enabled_one_is_faded() -> TestResult {
             }
         }
     }
-    assert_eq!(faded, [(Preset::Adwaita, true)]);
+    for checked in [false, true] {
+        assert!(faded.contains(&(Preset::Adwaita, checked)), "{faded:?}");
+    }
     Ok(())
 }
 
@@ -1178,16 +1185,19 @@ fn a_rule_for_disabled_and_checked_letters_the_disabled_checked_box() -> TestRes
 /// with no disabled mark stated, takes the disabled checked box's label
 /// (`checkbox.label(DISABLED|CHECKED)` where a rule for `DISABLED` states it
 /// by spec §2's two queries), as its label does, not the unchecked disabled
-/// box's `checkbox.label(DISABLED)`. On every preset that states no disabled
-/// mark, with the label first stated with no state, a disabled fill and a
-/// rule for `DISABLED|CHECKED` alone stating the label. The box is not faded
-/// here (no disabled opacity).
+/// box's `checkbox.label(DISABLED)`. On every preset, with the mark and the
+/// label first stated with no state, which leaves no state a mark of its
+/// own, a disabled fill and a rule for `DISABLED|CHECKED` alone stating the
+/// label. The box is not faded here (no disabled opacity).
 #[test]
 fn a_disabled_checked_marks_fallback_is_the_checked_disabled_label() -> TestResult {
     use iced_widget::checkbox::Status;
-    use native_theme::{IconStated, StyleQuery};
     let patch = ThemePatch::new()
-        .checkbox(CheckboxRule::new().label(TextPatch::new().color(LABEL)))
+        .checkbox(
+            CheckboxRule::new()
+                .checkmark(IconPatch::new().color(LABEL))
+                .label(TextPatch::new().color(LABEL)),
+        )
         .checkbox(
             CheckboxRule::new()
                 .states(WidgetState::DISABLED)
@@ -1198,28 +1208,13 @@ fn a_disabled_checked_marks_fallback_is_the_checked_disabled_label() -> TestResu
                 .states(WidgetState::DISABLED | WidgetState::CHECKED)
                 .label(TextPatch::new().color(DISTINCT)),
         );
-    let mut checked = 0usize;
     for (preset, mut r) in every_preset_with(&patch) {
-        let marked = [
-            r.checkbox.checkmark(WidgetState::DISABLED),
-            r.checkbox.checkmark(
-                StyleQuery::new(WidgetState::DISABLED | WidgetState::CHECKED)
-                    .asking(WidgetState::DISABLED),
-            ),
-        ]
-        .iter()
-        .any(|mark| mark.from_state.contains(IconStated::COLOR));
-        if marked {
-            continue;
-        }
-        checked += 1;
         r.checkbox.disabled_opacity = None;
         let theme = to_theme(&r)?;
         let style = super::checkbox(&r)?(&theme, Status::Disabled { is_checked: true });
         assert_eq!(style.icon_color, to_color(DISTINCT), "{preset:?}");
         assert_eq!(style.text_color, Some(to_color(DISTINCT)), "{preset:?}");
     }
-    assert!(checked > 0, "every preset states a disabled mark");
     Ok(())
 }
 
@@ -4471,8 +4466,8 @@ fn badge_style_for_every_kind() -> TestResult {
     Ok(())
 }
 
-/// Where the theme states no group box and no badge, as every preset but
-/// kde-breeze does, the frame is `iced_aw`'s own, and the badge of each kind
+/// Where the theme states no group box and no badge, as material-3 and
+/// ios-13, the frame is `iced_aw`'s own, and the badge of each kind
 /// `iced_aw`'s own of that kind in every status, under the pointer as at
 /// rest: no two kinds are alike.
 #[cfg(feature = "iced_aw")]
@@ -4481,8 +4476,9 @@ fn every_function_with_the_parts_unstated() -> TestResult {
     use iced_aw::widget::labeled_frame::Catalog as _;
     let mut unstated = 0;
     for (preset, r) in every_preset() {
-        if r.badge.container(StatusKind::Error).stated != PartStated::default() {
-            assert_eq!(preset, Preset::KdeBreeze);
+        let badge = r.badge.container(StatusKind::Error);
+        let group = r.group_box.container(WidgetState::NONE);
+        if [badge.stated, group.stated] != [PartStated::default(); 2] {
             continue;
         }
         unstated += 1;
@@ -5934,18 +5930,16 @@ fn a_disabled_expander_header_fades_by_the_defaults_opacity() -> TestResult {
 /// An expander header draws no outline, whether the theme states the
 /// expander unframed (kde-breeze, `frame_enabled = false`: KCollapsibleGroupBox
 /// paints the arrow and the title and nothing else) or states nothing of
-/// its frame (macos-tahoe, whose facts give `frame_enabled` as "(none)"):
-/// an outline round the header alone is no platform's
-/// (`docs/platform-facts.md` §2.27), though each states a frame stroke.
+/// its frame: an outline round the header alone is no platform's
+/// (`docs/platform-facts.md` §2.27), though a frame stroke is stated.
 #[test]
 fn an_expander_header_draws_no_border_unframed_or_with_no_stated_frame() -> TestResult {
     use iced_widget::button::Status;
-    for (preset, frame) in [(Preset::KdeBreeze, Some(false)), (Preset::MacosTahoe, None)] {
-        let r = Theme::preset(preset).resolve(&ThemeContext::light());
-        assert_eq!(
-            r.expander.frame_enabled, frame,
-            "{preset:?} no longer states this frame, so this test proves nothing"
-        );
+    let preset = Preset::KdeBreeze;
+    for frame in [Some(false), None] {
+        let mut r = Theme::preset(preset).resolve(&ThemeContext::light());
+        assert_eq!(r.expander.frame_enabled, Some(false));
+        r.expander.frame_enabled = frame;
         assert!(
             matches!(
                 super::super::stroke_width_of(&r.expander.container(WidgetState::NONE)),
@@ -5964,7 +5958,7 @@ fn an_expander_header_draws_no_border_unframed_or_with_no_stated_frame() -> Test
             assert_eq!(
                 header(&theme, status).border.width,
                 0.0,
-                "{preset:?}: the header is outlined ({status:?})"
+                "frame {frame:?}: the header is outlined ({status:?})"
             );
         }
     }

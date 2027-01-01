@@ -275,9 +275,8 @@ fn a_containers_line_has_no_ring_beside_it() -> TestResult {
     let r = ringed(Some(line), Direction::Ltr);
     for which in [Control::Checkbox, Control::Radio] {
         let look = toggle_look(&r, which)?;
-        for state in [WidgetState::FOCUSED, FOCUSED[2]] {
-            assert!(look.container.underline(state).is_some(), "{which:?}");
-        }
+        let lines = look.container.underlines.iter();
+        assert!(lines.clone().all(Option::is_some), "{which:?}");
         assert_eq!(look.container.rings, (None, None), "{which:?}");
         assert_eq!(look.rings, (None, None), "{which:?}");
     }
