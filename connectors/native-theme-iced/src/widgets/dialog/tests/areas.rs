@@ -54,7 +54,8 @@ fn an_areas_padding_counts_from_the_lines_inner_edge() -> TestResult {
 
 /// A dialog stands in the middle of its window where the theme states
 /// `dialog.placement` `Centered` and where it states no place, as iced has
-/// none of its own.
+/// none of its own: the dialog reads no such field, and one it came to read
+/// would have to leave these two alike.
 #[test]
 fn a_centred_dialog_and_one_with_no_stated_place_stand_alike() -> TestResult {
     let mut at = Vec::new();
