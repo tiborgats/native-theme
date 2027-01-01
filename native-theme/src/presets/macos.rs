@@ -950,9 +950,9 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // measured/macos-rows.md MAC-CTL-11.1)
     list_header_line: srgb8(0xe5e5_e5ff),
     list_header_separator: srgb8(0xe5e5_e5ff),
-    // `window.title.color` in a window that is not key: #a4a4a4, the ink's darkest pixel (measured,
-    // macos.md E14, measured/macos-rows.md F2W-3.4)
-    title_inactive: Some(srgb8(0xa4a4_a4ff)),
+    // `window.title.color` in a window that is not key: #979797, derived from the title's ink by
+    // the coverage the key title shows (macos.md E14, measured/macos-rows.md F2W-3.4)
+    title_inactive: Some(srgb8(0x9797_97ff)),
     // `window.caption_button` fill and stroke: close, minimize and zoom, then all three in a
     // window that is not key (measured, macos.md E15, measured/macos-rows.md F2W-2.3)
     caption_buttons: [
@@ -1380,9 +1380,9 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // E18, measured/macos-rows.md MAC-CTL-11.1)
     list_header_line: srgb8(0x3535_35ff),
     list_header_separator: srgb8(0x3f3f_3fff),
-    // `window.title.color` in a window that is not key: #656565, the ink's lightest pixel
-    // (measured, macos.md E14, measured/macos-rows.md F2W-3.4)
-    title_inactive: Some(srgb8(0x6565_65ff)),
+    // `window.title.color` in a window that is not key: #7e7e7e, derived from the title's ink by
+    // the coverage the key title shows (macos.md E14, measured/macos-rows.md F2W-3.4)
+    title_inactive: Some(srgb8(0x7e7e_7eff)),
     // `window.caption_button` fill: close, minimize and zoom, then all three in a window that is
     // not key; their edges, barely darker than the fills, were not given (measured, macos.md E15,
     // measured/macos-rows.md F2W-2.3)
@@ -1802,9 +1802,9 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // measured/macos-rows.md MAC-CTL-11.1)
     list_header_line: srgb8(0xe5e5_e5ff),
     list_header_separator: srgb8(0xe5e5_e5ff),
-    // `window.title.color` in a window that is not key: #b8b8b8, the ink's darkest pixel (measured,
-    // macos.md E14, measured/macos-rows.md F2W-3.4)
-    title_inactive: Some(srgb8(0xb8b8_b8ff)),
+    // `window.title.color` in a window that is not key: #a3a3a3, derived from the title's ink by
+    // the coverage the key title shows (macos.md E14, measured/macos-rows.md F2W-3.4)
+    title_inactive: Some(srgb8(0xa3a3_a3ff)),
     // `window.caption_button` fill and stroke: close, minimize and zoom, then all three in a
     // window that is not key (measured, macos.md E15, measured/macos-rows.md F2W-2.4)
     caption_buttons: [
@@ -2227,9 +2227,9 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // E18, measured/macos-rows.md MAC-CTL-11.1)
     list_header_line: srgb8(0x3535_35ff),
     list_header_separator: srgb8(0x3f3f_3fff),
-    // `window.title.color` in a window that is not key: #5c5c5c, the ink's lightest pixel
-    // (measured, macos.md E14, measured/macos-rows.md F2W-3.4)
-    title_inactive: Some(srgb8(0x5c5c_5cff)),
+    // `window.title.color` in a window that is not key: #808080, derived from the title's ink by
+    // the coverage the key title shows (macos.md E14, measured/macos-rows.md F2W-3.4)
+    title_inactive: Some(srgb8(0x8080_80ff)),
     // `window.caption_button` fill and stroke: close, minimize and zoom, then all three in a
     // window that is not key (measured, macos.md E15, measured/macos-rows.md F2W-2.4)
     caption_buttons: [

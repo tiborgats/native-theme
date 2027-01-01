@@ -33888,46 +33888,6 @@ value = 32.0
 source = "measured/macos-rows.md F2W-1.1, 1.2: the plain window's title bar"
 
 [[entry]]
-row = "macOS E14"
-release = "0.8.4"
-preset = "macos-monterey"
-scheme = "light"
-at = "window.title(normal).color"
-value = "#a4a4a4"
-source = "macos.md E14; measured/macos-rows.md F2W-3.4: the darkest (light) or lightest (dark) ink"
-context = { window_active = false }
-
-[[entry]]
-row = "macOS E14"
-release = "0.8.4"
-preset = "macos-monterey"
-scheme = "dark"
-at = "window.title(normal).color"
-value = "#656565"
-source = "macos.md E14; measured/macos-rows.md F2W-3.4: the darkest (light) or lightest (dark) ink"
-context = { window_active = false }
-
-[[entry]]
-row = "macOS E14"
-release = "0.8.4"
-preset = "macos-tahoe"
-scheme = "light"
-at = "window.title(normal).color"
-value = "#b8b8b8"
-source = "macos.md E14; measured/macos-rows.md F2W-3.4: the darkest (light) or lightest (dark) ink"
-context = { window_active = false }
-
-[[entry]]
-row = "macOS E14"
-release = "0.8.4"
-preset = "macos-tahoe"
-scheme = "dark"
-at = "window.title(normal).color"
-value = "#5c5c5c"
-source = "macos.md E14; measured/macos-rows.md F2W-3.4: the darkest (light) or lightest (dark) ink"
-context = { window_active = false }
-
-[[entry]]
 row = "macOS E15"
 release = "0.8.4"
 preset = "macos-monterey"
@@ -38360,6 +38320,42 @@ scheme = "dark"
 at = "dialog.entrance_scale"
 value = 0.84
 source = "fits.md T3; measured/macos-rows.md MAC-28.3"
+
+[[entry]]
+row = "macOS E14"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "window.title(normal).color"
+value = "#979797"
+source = "macos.md E14; measured/macos-rows.md F2W-3.4: derived from the ink by the coverage of the key title, within 4"
+
+[[entry]]
+row = "macOS E14"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "window.title(normal).color"
+value = "#7e7e7e"
+source = "macos.md E14; measured/macos-rows.md F2W-3.4: derived from the ink by the coverage of the key title, within 4"
+
+[[entry]]
+row = "macOS E14"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "window.title(normal).color"
+value = "#a3a3a3"
+source = "macos.md E14; measured/macos-rows.md F2W-3.4: derived from the ink by the coverage of the key title, within 4"
+
+[[entry]]
+row = "macOS E14"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "window.title(normal).color"
+value = "#808080"
+source = "macos.md E14; measured/macos-rows.md F2W-3.4: derived from the ink by the coverage of the key title, within 4"
 
 # native-theme 0.8.4, unit A1: the icon of a row of a combo box's open list (K1282, K993)
 

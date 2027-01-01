@@ -874,7 +874,16 @@ fn the_title_bar_holds_its_buttons_and_its_title() {
                 button(CaptionButtonKind::Restore),
                 button(CaptionButtonKind::Maximize)
             );
-            let title = c.title_inactive.filter(|_| !active).unwrap_or(c.foreground);
+            // In the key window labelColor; in another, the colour derived from the ink, not the
+            // ink itself (#a4a4a4, #656565, #b8b8b8, #5c5c5c; macos-rows.md F2W-3.4).
+            let title = match (active, preset, scheme) {
+                (true, _, Scheme::Light) => srgb8(0x0000_00d8),
+                (true, _, _) => srgb8(0xffff_ffd8),
+                (false, Preset::MacosMonterey, Scheme::Light) => hex(0x979797),
+                (false, Preset::MacosMonterey, _) => hex(0x7e7e7e),
+                (false, _, Scheme::Light) => hex(0xa3a3a3),
+                (false, ..) => hex(0x808080),
+            };
             assert_eq!(window.title(state).color, title, "{preset:?} {scheme:?}");
             let p = distinct_palette(scheme);
             let recoloured = Theme::preset(preset).with_palette(p.clone()).resolve(&ctx);
