@@ -311,13 +311,26 @@ impl Stroke {
     /// [`Stroke::Uniform`] included, gives a clone of itself (a
     /// [`Stroke::Complex`] clone is an `Arc` clone). A side painted as layers
     /// ([`Paint::Complex`], even one solid layer) or [`Paint::None`] does not
-    /// reduce. Four equal sides reduce to that colour; four sides of width 0
-    /// reduce to a uniform width-0 stroke, drawn as none.
+    /// reduce. Four equal sides reduce to that colour. Four sides of width 0,
+    /// whatever their paints, reduce to a uniform width-0 stroke, drawn as
+    /// none, in the first solid colour among them, else transparent.
     #[must_use]
     pub fn prevailing(&self) -> Self {
         let Self::Complex(sides) = self else {
             return self.clone();
         };
+        let four = [&sides.top, &sides.right, &sides.bottom, &sides.left];
+        if four.iter().all(|side| side.width == 0.0) {
+            let color = four.iter().find_map(|side| match side.paint {
+                Paint::Solid(color) => Some(color),
+                _ => None,
+            });
+            return Self::Uniform {
+                width: 0.0,
+                color: color.unwrap_or(Color::TRANSPARENT),
+                align: sides.align,
+            };
+        }
         let width = sides.top.width;
         let solid = |side: &StrokeSide| match side.paint {
             Paint::Solid(color) if side.width == width => Some(color),
@@ -790,6 +803,33 @@ mod tests {
             StrokeAlign::Inside,
         );
         assert_eq!(zero.prevailing(), Stroke::uniform(0.0, Color::BLACK));
+    }
+
+    #[test]
+    fn prevailing_reduces_four_zero_widths_whatever_their_paints() {
+        let (a, b) = (Color::WHITE, Color::BLACK);
+        let unpainted = StrokeSide::default();
+        let layered = StrokeSide {
+            width: 0.0,
+            paint: Paint::layers(vec![PaintLayer::Solid {
+                color: a,
+                blend: BlendMode::Normal,
+            }]),
+        };
+        let solid = |color| solid_side(0.0, color);
+        for (sides, color) in [
+            ([solid(a), solid(a), solid(b), solid(b)], a),
+            ([unpainted.clone(), layered, solid(b), solid(a)], b),
+            (
+                std::array::from_fn(|_| unpainted.clone()),
+                Color::TRANSPARENT,
+            ),
+        ] {
+            assert_eq!(
+                four(sides, StrokeAlign::Outside).prevailing(),
+                Stroke::uniform_aligned(0.0, color, StrokeAlign::Outside)
+            );
+        }
     }
 
     #[test]

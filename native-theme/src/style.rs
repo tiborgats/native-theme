@@ -894,7 +894,11 @@ pub struct PartStyle {
     /// The transition between states. How a colour is mixed on the way is
     /// stated only for a part's fades ([`FlagFade`]'s premultiplied mix);
     /// under a transition alone a connector mixes as its toolkit animates
-    /// (the toolkit's own).
+    /// (the toolkit's own). A part the platform changes at once has a
+    /// transition of 0 ms. `None` is where no source states one: the
+    /// toolkit's own; only where [`stated`](Self::stated) has
+    /// [`PartStated::TRANSITION`] set does it say that there is none, which
+    /// is at once too.
     pub transition: Option<Transition>, // 28 B
     /// The fades that follow state flags, in order, drawn as [`FlagFade`]
     /// says; `transition` stays for a reader that draws no fades. Stated at
@@ -1344,7 +1348,11 @@ pub struct IconStyle {
     pub size: f32,
     /// The colour.
     pub color: Color,
-    /// The opacity, `0.0..=1.0`.
+    /// The opacity, `0.0..=1.0`. One a rule states for `DISABLED` is the
+    /// icon's whole fade: the widget's `disabled_opacity` does not fade it
+    /// again, as it does not a disabled colour of its own. The step buttons
+    /// of a number field alone are otherwise:
+    /// [`InputWidget::step_arrow`](crate::widgets::InputWidget::step_arrow).
     pub opacity: f32,
     /// The symbol weight.
     pub weight: u16, // SF Symbols / Material Symbols weight (400 default)
