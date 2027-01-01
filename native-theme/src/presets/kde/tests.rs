@@ -7670,10 +7670,9 @@ fn the_focus_rings_the_indicator_and_the_handle() {
 fn breeze_s_marks_and_menu_checks() {
     for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
         let lines = |shape: &Option<MarkShape>| match shape {
-            Some(MarkShape::Lines { lines, round_ends }) => Some((
-                lines.iter().map(|l| l.to_vec()).collect::<Vec<_>>(),
-                *round_ends,
-            )),
+            Some(MarkShape::Lines { lines, round }) => {
+                Some((lines.iter().map(|l| l.to_vec()).collect::<Vec<_>>(), *round))
+            }
             _ => None,
         };
         assert_eq!(
@@ -13858,15 +13857,15 @@ fn the_caret_beyond_its_blink_is_qt_s() {
 
 /// Probe Q32 (kde-more.md K747 to K752, #197): the device row a selected alternate row's edge
 /// cuts, where it goes to that row, reads one tint per scale, edge and cover, light and dark,
-/// with the view's focus and without it (KQ-32.1's tables, the pixels of
+/// with the view's focus and without it (K747's tables, the pixels of
 /// `out_q32_rows_{single,scroll}[_focus]_{light,dark}_x*.txt`), at 1.25 too (K751); a cover the
 /// device row's centre leaves in the neighbour, a top edge's cover of 1/2, 0.7's ties (K752),
 /// 1.25's cover of 1/2 and every edge at 1.5 (the plain fill, K751) state none, and so do a
 /// selected plain row, a list, a hovered, pressed, disabled or dragged row, one showing the
 /// keyboard focus or a drop target, a scale no probe read, and colours no probe read; a cover a
-/// connector computes from a row's place matches the entry it means. Probe Q35 (K766) read the
-/// same at 0.95, 0.85, 0.65, 0.55, 1.1, 1.2, 1.75 and 2.25 (KQ-35.1's tables), probe Q38 (K849
-/// to K851) at 0.45, 0.4, 0.35, 0.3, 0.25, 1.3, 1.4, 1.6, 1.8 and 2.5 (KQ-38.1's and KQ-38.2's
+/// connector computes from a row's place matches the entry it means. Probe Q35 read the
+/// same at 0.95, 0.85, 0.65, 0.55, 1.1, 1.2, 1.75 and 2.25 (K766's tables), probe Q38 (K849
+/// to K851) at 0.45, 0.4, 0.35, 0.3, 0.25, 1.3, 1.4, 1.6, 1.8 and 2.5 (K849's and K850's
 /// tables), probe Q44 (K998) at 0.5, 1.05 to 1.95 and 2.05 to 2.95 (`rows44/analysis/an_B.txt`).
 #[test]
 fn a_selected_alternate_row_s_edge_reads_q32_s_tints() -> TestResult {
@@ -13878,7 +13877,7 @@ fn a_selected_alternate_row_s_edge_reads_q32_s_tints() -> TestResult {
     };
     let selected = WidgetState::SELECTED;
     let unfocused = WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW;
-    // KQ-32.1's tables: light focused, light not focused, dark focused, dark not focused
+    // K747's tables: light focused, light not focused, dark focused, dark not focused
     let measured: [(f32, RowEdge, f32, [u32; 4]); 245] = [
         (0.9, Top, 0.6, [0x46b1e9, 0xc4e1f5, 0x3ca7df, 0x1b3f53]),
         (0.9, Top, 0.7, [0x48b2ea, 0xc5e1f5, 0x3ba6dd, 0x1b3f52]),
@@ -13910,7 +13909,7 @@ fn a_selected_alternate_row_s_edge_reads_q32_s_tints() -> TestResult {
         (0.6, Bottom, 0.8, [0x4fb5ea, 0xc7e2f5, 0x3aa0d6, 0x1b3e50]),
         (1.25, Top, 0.75, [0x42b0ea, 0xc3e1f5, 0x3dabe5, 0x1b4054]),
         (1.25, Bottom, 0.75, [0x42b0ea, 0xc3e1f5, 0x3dabe5, 0x1b4054]),
-        // KQ-35.1's tables (K766), the same order
+        // K766's tables, the same order
         (0.95, Top, 0.55, [0x42b0e9, 0xc4e0f5, 0x3caae3, 0x1b4054]),
         (0.95, Top, 0.6, [0x44b0e9, 0xc4e1f5, 0x3ca8e1, 0x1b4053]),
         (0.95, Top, 0.65, [0x45b1e9, 0xc4e1f5, 0x3ba8e0, 0x1b3f52]),
@@ -13994,7 +13993,7 @@ fn a_selected_alternate_row_s_edge_reads_q32_s_tints() -> TestResult {
         (1.1, Bottom, 0.9, [0x43b0ea, 0xc4e1f5, 0x3caae3, 0x1b4053]),
         (1.2, Top, 0.8, [0x43b0e9, 0xc3e1f5, 0x3ca9e2, 0x1c4053]),
         (1.2, Bottom, 0.8, [0x43b0e9, 0xc3e1f5, 0x3ca9e2, 0x1b4053]),
-        // KQ-38.1's and KQ-38.2's tables (K849, K850), the same order
+        // K849's and K850's tables, the same order
         (0.45, Top, 0.55, [0x58b9ec, 0xcae3f6, 0x399acd, 0x1b3c4e]),
         (0.45, Top, 0.6, [0x58b9eb, 0xcae3f5, 0x389acc, 0x1b3c4e]),
         (0.45, Top, 0.65, [0x57b8eb, 0xcae3f5, 0x389acd, 0x1b3c4d]),

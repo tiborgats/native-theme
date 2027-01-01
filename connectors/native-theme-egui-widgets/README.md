@@ -33,7 +33,7 @@ that no `Style` reaches, this crate draws it:
 | `progress_bar::ProgressBar` | Theme corner radius, minimum width, and optional track outline and the fill's own line, each fill ending under its line where the line's alignment puts it, or a line on each side stated alone (egui draws no outline); filled from the right where the theme reads from right to left (egui fills from the left); its percentage or a text beside the groove, where the theme states the text's place (egui's lies over the bar); `ProgressBar::busy`, a bar whose end is unknown, in the theme's moving stripes (egui pulses its fill and turns an arc) and reporting no value; disabled under a theme that dims by opacity, faded as one widget over the window's colour, or over the one `ProgressBar::backdrop` names for a bar on a card (egui fades the groove and the fill each by itself, so the groove shows through) |
 | `expander::Expander` | Theme arrow side, arrow gap, body indent, outer frame, and the theme's arrow, else a stroked chevron (egui's `CollapsingHeader` shares one indent, frames only the header and draws a filled triangle) |
 | `group_box::group_box` | A frame round related controls with its title inside, where the theme lays it (egui's `Ui::group` is a frame with no title) |
-| `sidebar::Sidebar` | A side bar's rows: each as wide as its panel, in the theme's margin, padding, corners and each state's look, the icon and text where the theme places them, section headings, and, where the theme states `sidebar.interaction` `k_page_view` (K278, K360), one Tab stop walked by Up, Down, Home, End, Page Up and Page Down, an item chosen at the press of the left, right or middle button and a press on an item shown in part shown whole after the double-click wait as KDE's page list; where it states none, an item chosen at a left press, no key bound and no focus taken (egui's `selectable_label` is a button as wide as its text, each a Tab stop of its own); the Menu key on the focused side bar answers `SidebarResponse::menu_key`, the current item's centre or the view's middle with none, as KDE's list (`views::menu_key_point`, KQ-72.1 to KQ-72.4) |
+| `sidebar::Sidebar` | A side bar's rows: each as wide as its panel, in the theme's margin, padding, corners and each state's look, the icon and text where the theme places them, section headings, and, where the theme states `sidebar.interaction` `k_page_view` (K278, K360), one Tab stop walked by Up, Down, Home, End, Page Up and Page Down, an item chosen at the press of the left, right or middle button and a press on an item shown in part shown whole after the double-click wait as KDE's page list; where it states none, an item chosen at a left press, no key bound and no focus taken (egui's `selectable_label` is a button as wide as its text, each a Tab stop of its own); the Menu key on the focused side bar answers `SidebarResponse::menu_key`, the current item's centre or the view's middle with none, as KDE's list (`views::menu_key_point`, K1218 to K1221) |
 | `list::CheckRow` | A list's row with a check box before its text: the box at `list.item_check`'s place, 7 from the row's leading edge and its text 9 after it in a row 26 high under kde-breeze (K822), in the check box's look of the row's check state, hovered with the pointer anywhere on the row but in a disabled row, unchanged in a selected row (K1007); a click on the box toggles it alone, not choosing the row; egui has no checkable row |
 | `line_field::LineField` | A field of one line in the theme's field, all its text selected where Tab brings the focus in and the theme states it (K957) (egui's `TextEdit` puts its caret at the end) |
 | `spin_box::SpinBox` | A number field with an arrow up and one down, each in its own state, its keys, and a held arrow's repeat and the wheel where the theme says; where the theme states `input.interaction` `q_line_edit` its K243 keys (Page Up, Page Down, Ctrl's ten steps, Enter selecting the number) and typed text checked as KDE's Qt checks it (refused, unfinished or a number of the range), Escape passed on, else Up and Down alone as egui's `DragValue` and text read by `f64::from_str`; the decimal and group separators the application's (`decimal_separator`, `group_separator`; `.` and `,` where unset; a digit, a sign, `e` or `E`, and white space as the decimal one, refused and reported by `SpinBox::fault`; white space such as U+00A0 taken as the group one) (egui's `DragValue` is a number dragged in a button, without arrows) |
@@ -388,30 +388,30 @@ column or several, or nothing; `Look::selected_rows` and
 kept (only where the theme states `list.interaction` `QtItemView`; elsewhere
 the application's `selected` stands), and `Table::select` sets it. A plain
 move, Tab (as Right), Shift+Tab (as Left) or a click selects its line alone;
-a middle press acts as a left one (probe Q77, KQ-77.2, KQ-77.4). With several
+a middle press acts as a left one (probe Q77, K1259, K1261). With several
 rows, Shift with a move or a click selects the range from the anchor besides
 what the last Ctrl+click left (the Ctrl+clicked row itself not kept), a Ctrl
 move goes without selecting and moves the anchor, Ctrl+Tab, Ctrl+Shift+Tab,
 Ctrl+Shift+Home and Ctrl+Shift+End too, Ctrl+click and Ctrl+Space turn their
 row over, Space adds the current row, Ctrl+A selects every enabled row
-(K1172, K1173, KQ-77.1 to KQ-77.12, KQ-78.1 to KQ-78.3); a right press keeps a
+(K1172, K1173, K1258 to K1269, K1273 to K1275); a right press keeps a
 selection it lands in, its row then the anchor, and with Shift or Ctrl moves
-the current item alone (KQ-77.6, KQ-77.10); removing the current row makes
-the row above current, its own state kept (KQ-77.5, KQ-78.6). One row at a
+the current item alone (K1263, K1267); removing the current row makes
+the row above current, its own state kept (K1262, K1278). One row at a
 time, Ctrl turns the row over, a Ctrl move to another row selecting that
 alone, a Ctrl press on the selected row deselecting it at its release over the
 row, not at the press, Space selects the current row, and Shift is not read (K274, K277,
-K282, K447, KQ-78.1, KQ-78.2). A column-selecting table is a row-selecting one with
+K282, K447, K1273, K1274). A column-selecting table is a row-selecting one with
 rows and columns traded, its selected columns' cells filled and their titles
 selected, a press on a title makes the column's row 0 cell current and
-chooses the column with its Shift or Ctrl (K1182, K1183, KQ-77.7, KQ-77.8),
-a right press selects as KQ-78.4 measured, and one column at a time a click
-with Shift or Ctrl selects its column alone (KQ-78.4's set-up, K1276), a
+chooses the column with its Shift or Ctrl (K1182, K1183, K1264, K1265),
+a right press selects as K1276 measured, and one column at a time a click
+with Shift or Ctrl selects its column alone (K1276's set-up), a
 Ctrl+click on the selected column turning it off (not measured; off at the
 press, where a row's waits for its release, K447); a table that selects nothing
 rings its current cell whenever it has the focus, and a press on a title makes
 that column's first cell current (K1184). A press on a column's resize handle
-changes nothing and gives the focus (K276, KQ-78.5, KQ-78.7). What no
+changes nothing and gives the focus (K276, K1277, K1279). What no
 measurement states leaves the selection and the anchor as they were: a click
 with Shift and Ctrl together, a middle press with either; in a
 column-selecting table a cell's click with Shift, a middle press and
@@ -479,17 +479,17 @@ viewport too; the presses a double click pairs move with their rows
 and are forgotten where the rows are replaced or the table was not shown; one
 row at a time a right press with Shift or Ctrl
 keeps the selection and moves the current item alone, as with several rows
-(KQ-77.6 ran views selecting several); Ctrl+Shift with an arrow or a page key
+(K1263 ran views selecting several); Ctrl+Shift with an arrow or a page key
 acts as Ctrl with it (with several lines the selection kept, the anchor moved);
 Shift+Space and Ctrl+Shift+Space act as Space and Ctrl+Space (K282 ran the
 arrows); `Table::select` puts the anchor at the lowest line it selects, none
 where it selects none (a clear from code), a range then running from the
-current item, else from the item at the view's top left corner (KQ-77.9); with several columns a plain left press on a selected column
+current item, else from the item at the view's top left corner (K1266); with several columns a plain left press on a selected column
 selects it alone at the press (K446's wait for the release ran rows); and
 removing the current row of a table that selects columns or nothing makes the
 next row current by K275's rule, the selection untouched. Ctrl+A is
 the key in A's place on a Latin key map as egui reads it; on another script's
-key map (KQ-77.14, not measured) egui's own reading stands. The table's
+key map (K1271, not measured) egui's own reading stands. The table's
 documentation (`Table::selection`) states each rule.
 
 `list::List` (feature `tables`) is a list view: a `Table` of one column and no
@@ -500,7 +500,7 @@ selection modes (rows, one or several, or nothing). Tab and Shift+Tab pass the f
 `QListWidget` takes no Tab; Home, End, PageDown and PageUp go to the first row,
 the last and a page away, nothing where that row is disabled (K271, K275,
 K277); the Menu key asks for the menu at the current row's centre (K300,
-KQ-72.1).
+K1218).
 
 In a disabled `Ui` every part is asked with `DISABLED`, the grid's lines drawn
 in `list.grid_color_disabled`; a title no rule for `DISABLED` colours and no
@@ -550,9 +550,10 @@ egui_extras' own `TableBuilder::striped`.
 
 - Existing calls to built-in `egui` widgets are unchanged; opt in per call site
   with `ui.add(..)`.
-- Qt's pixel rules apply only where the theme states them: a mark's sharp
-  corner is cut at twice the pen (`layout.raster_rule` `qt_raster`, K36, K42),
-  else mitred as epaint mitres it; a table header's lines are Qt's aliased,
+- Qt's pixel rules apply only where the theme states them: the sharp corner of
+  a mark whose lines are not `round` is cut at twice the pen
+  (`layout.raster_rule` `qt_raster`, K36, K42), else mitred as epaint mitres
+  it; a table header's lines are Qt's aliased,
   clipped lines only where `list.header_line_placement` is `aliased_clipped`
   (K721: at 1 and above on the device pixels whose middle lies in
   (s (c − 1/2), s (c + 1/2)]), else laid as egui lays a rectangle, and over a

@@ -78,11 +78,11 @@ fn length(v: f32) -> bool {
 /// The SVG of `shape` `size` logical pixels square, its lines `stroke`
 /// wide, turned by `turn`: `viewBox` the size, its `width` and `height` the
 /// size rounded to a whole number of at least 1 (the renderers scale the
-/// tree from a whole size); a line a `polyline` with no fill, its ends
-/// round where `round_ends` and else square, its corners mitred; a box a
-/// filled `rect` with the shape's corner radius. A line of fewer than two
-/// finite points and a box not finite, of no area or with a corner radius
-/// not finite are left out.
+/// tree from a whole size); a line a `polyline` with no fill, its ends and
+/// its corners round where `round`, else its ends square and its corners
+/// mitred; a box a filled `rect` with the shape's corner radius. A line of
+/// fewer than two finite points and a box not finite, of no area or with a
+/// corner radius not finite are left out.
 pub(crate) fn svg_of(
     shape: &MarkShape,
     size: f32,
@@ -111,11 +111,15 @@ fn svg_along(
          viewBox=\"0 0 {size} {size}\">"
     );
     match shape {
-        MarkShape::Lines { lines, round_ends } => {
+        MarkShape::Lines { lines, round } => {
             let Some(width) = stroke.filter(|w| length(*w)) else {
                 return Err(Unwritten::Values);
             };
-            let cap = if *round_ends { "round" } else { "square" };
+            let (cap, join) = if *round {
+                ("round", "round")
+            } else {
+                ("square", "miter")
+            };
             for line in lines.iter() {
                 let points: Vec<[f32; 2]> = line
                     .iter()
@@ -142,7 +146,7 @@ fn svg_along(
                 let _ = write!(
                     out,
                     "<polyline fill=\"none\" stroke=\"#000\" stroke-width=\"{width}\" \
-                     stroke-linecap=\"{cap}\" stroke-linejoin=\"miter\"{dash} points=\"{}\"/>",
+                     stroke-linecap=\"{cap}\" stroke-linejoin=\"{join}\"{dash} points=\"{}\"/>",
                     list.trim_end()
                 );
             }
@@ -275,7 +279,7 @@ impl Written {
             && crate::scale::qt_raster()
             && let MarkShape::Lines {
                 lines,
-                round_ends: false,
+                round: false,
             } = &self.shape
             && let Some(width) = self.stroke.filter(|width| length(*width))
         {
@@ -631,11 +635,12 @@ where
 /// colour where the style states one, else in the text colour its
 /// surroundings hand down (`renderer::Style::text_color`), at its opacity
 /// where stated. It is an SVG written once, here, from the shape's points
-/// (`round_ends` the line cap `round`, else `square`, which reaches half
-/// the stroke beyond the last point; corners mitred; `Boxes` filled
-/// rectangles), placed on whole physical pixels of the scale the part
-/// painter draws at ([`crate::window_scale`]). A line of fewer than two
-/// points, and a point or a box that is not finite, is left out.
+/// (`round` the line cap and the line join `round`, else the cap `square`,
+/// which reaches half the stroke beyond the last point, and the corners
+/// mitred; `Boxes` filled rectangles), placed on whole physical pixels of
+/// the scale the part painter draws at ([`crate::window_scale`]). A line of
+/// fewer than two points, and a point or a box that is not finite, is left
+/// out.
 ///
 /// `home` names the style's part, as [`crate::widgets::part_box`]'s does
 /// (`"expander.arrow(NONE)"`).

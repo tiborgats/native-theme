@@ -934,7 +934,7 @@ frame egui's own widget draws lies on egui's stroke kind": the frames the instal
 
 | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
 |---|---|---|---|---|---|---|---|---|
-| egui-widgets src/tests/table.rs, `Q56_BOLD_SIZES`; src/text.rs, `QtWidth::Section` | A Hebrew header title is measured narrower than Qt sizes its section | M | Probe Q56's "שם הקובץ" in the bold copy of Noto Sans 10 pt: Qt 62 (K1117), the crate 57 in Noto Sans Bold, so a Hebrew column sized to its title is 5 px narrower than Qt's; 33 of Q56's 34 labels agree. Not settled why: which face Qt took for the Hebrew letters was not read, and the crate measures in the header's face alone | egui-widgets | S | NEW | the replay of K1117 in src/tests/table.rs leaves the label out, with its doc note; review AR S2 | 0.8.3 |
+| egui-widgets src/tests/table.rs, `Q56_BOLD_SIZES`; src/text.rs, `QtWidth::Section` | A Hebrew header title is measured narrower than Qt sizes its section | E | Probe Q56's "שם הקובץ" in the bold copy of Noto Sans 10 pt: Qt 62 (K1117), the crate 57 in Noto Sans Bold, so a Hebrew column sized to its title is 5 px narrower than Qt's; 33 of Q56's 34 labels agree. Why: Qt takes the Hebrew letters' advances from the bold face that draws them, here DejaVu Sans Bold, which gives 62 (K1280), and the crate measures in the header's face alone | egui-widgets | S | NEW | the replay of K1117 in src/tests/table.rs leaves the label out, with its doc note; review AR S2 | 0.8.4 |
 
 ## egui: a popup's frame line above scale 1 (round AS, 2026-12-26)
 
@@ -971,6 +971,19 @@ The gpui README's *Limits* has the sentences; gpui-component 1.1.0's modules `in
 | gpui README, Limits | gpui-component's own `Input` halves the alpha of a disabled field's text and placeholder | U | The stated disabled text is drawn paler than the theme's, under every preset; `widgets::TextField` hands it at twice its alpha | gpui | - | exceptions.md 769 | the entry `(exceptions 769)` | - |
 | gpui README, Limits, Focus look | gpui-component's own `Input` and `Select` ring a focused field in `ring`, 3 px round it, whatever ring the theme states | U | Not the theme's ring; `widgets::TextField` and `widgets::DropDown` draw the theme's | gpui | - | exceptions.md 775 | the entry `(exceptions 775)`; `focus_ring_style` in both | - |
 | gpui README, Limits | gpui-component's own `Select` draws its arrow in `muted_foreground` in every state, and its placeholder and disabled value in it | U | Not the theme's `combo_box.chevron(state)` and disabled label; `widgets::DropDown` draws the arrow in the theme's | gpui | - | exceptions.md 813, 831 | the entries `(exceptions 813)` and `(exceptions 831)`; `Caret` and the disabled title in `select` | - |
+
+## What unit F1 could not read (2027-01-01)
+
+Not read from a comment: what the readings for 0.8.4 (windows.md E35 to E102, gnome.md E41 to E74, macos.md E29 to E50)
+left without an answer, or answered with "there is none".
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| the macOS presets, `timings.drag_rule` | macOS: whether a drag's start adds both axes was not read; KDE's rule is used | M | A drag along both axes may start earlier or later than AppKit's | native-theme | - | macos.md E36 | every trial moved along one axis; a trial along both would answer it | - |
+| the macOS presets, switch and window | macOS: what a switch draws with Differentiate Without Color, and a zoomed, tiled or full-screen window's frame, were not read | M | The switch gets no marks, the window its normal frame | native-theme | - | macos.md E46, E47 | no capture has the setting on or shows a window in such a state; a capture would answer it | - |
+| the windows-11 preset, tooltip and popover | Windows: how long a tooltip's and a popover's fade lasts is in the system's theme file, which is not public | U | No duration is stated | native-theme | - | windows.md E76, E77 | WinUI asks the system's theme (`GetThemeAnimationProperty`) | - |
+| the windows-11 preset, `colors.spelling_error` and `typography.composition_underline` | Windows: the colour of the spelling wave and the line of composed text are the system's edit control's, not public | U | Neither is stated | native-theme | - | windows.md E82, E83 | WinUI draws the wave alone, in the colour it is handed | - |
+| the readers of the Linux desktops | Cinnamon, MATE, Xfce and LXQt have no setting that says high contrast | U | High contrast is not seen on them | native-theme | - | gnome.md E42, E45, E48, E51 | the desktops' settings schemas and default files | - |
 
 ## Counts
 

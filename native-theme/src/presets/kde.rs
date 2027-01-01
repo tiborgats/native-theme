@@ -8197,7 +8197,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
 fn marks() -> Marks {
     let line = |points: &[[f32; 2]]| MarkShape::Lines {
         lines: Arc::from([Arc::from(points)]),
-        round_ends: false,
+        round: false,
     };
     Marks {
         check: Some(line(&CHECK_MARK_LINE)),
@@ -11342,13 +11342,13 @@ enum BottomBorder {
 const BOTTOM_BORDER_MEASURED_SPACINGS: std::ops::RangeInclusive<u32> = 2..=6;
 
 /// The small spacings probe Q55 read `Normal`, `Large` and `Oversized` at
-/// (kde-more.md K1134, KQ-55.11: the default font's s 2 and Noto Sans 14's
+/// (kde-more.md K1134: the default font's s 2 and Noto Sans 14's
 /// s 3).
 const TWO_FONT_MEASURED_SPACINGS: std::ops::RangeInclusive<u32> = 2..=3;
 
 /// The small spacing probe Q55 read `None`, `VeryLarge`, `Huge`,
 /// `VeryHuge` and `BorderSizeAuto` false with no size at (kde-more.md
-/// K1134, KQ-55.11: the default font's s 2 alone).
+/// K1134: the default font's s 2 alone).
 const DEFAULT_FONT_MEASURED_SPACINGS: std::ops::RangeInclusive<u32> = 2..=2;
 
 /// kwinrc's window border size: the side border's width in small spacings
