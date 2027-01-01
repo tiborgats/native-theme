@@ -81,6 +81,8 @@ use native_theme::icons::{
     LucideLoader, MaterialLoader, SegoeFluentLoader, SfSymbolsLoader, TransformAnimation,
     default_icon_choice, list_freedesktop_themes, load_icon_indicator,
 };
+#[cfg(feature = "watch")]
+use native_theme::watch::UnwatchedSettings;
 use native_theme::{
     ButtonQuery, Contrast, Direction, IconStated, MotionPreference, Orientation, Palette,
     PartStated, PartStyle, Preset, Scheme, StatusKind, Stroke, StrokeAlign, StyleQuery, TextStated,
@@ -105,7 +107,8 @@ use native_theme_showcase_support::status;
 use native_theme_showcase_support::status::DrawnFamily as FontDrawing;
 use native_theme_showcase_support::values::{StatedFont, Styled, ruled_style};
 use native_theme_showcase_support::{
-    CAPTURE_WAIT, DIALOG_PADDING_PX, INFO_SETTLE, Kind, WINDOW_SIZE_PX, capture, dump, rows, values,
+    CAPTURE_WAIT, DIALOG_PADDING_PX, INFO_SETTLE, Kind, WINDOW_SIZE_PX, capture, dump, rows,
+    title_bar, values,
 };
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -2304,6 +2307,17 @@ struct State {
     /// (`native_theme_iced::theme_changes`), in every colour mode.
     #[cfg(feature = "watch")]
     watch_os_theme: bool,
+    /// The settings no event of the OS reports, as they were before the OS
+    /// theme was last read: where the OS theme is watched, each activation
+    /// of the window compares them ([`State::on_unwatched_settings`]).
+    /// `None` where none were read.
+    #[cfg(feature = "watch")]
+    unwatched: Option<UnwatchedSettings>,
+    /// The schemes [`State::show_title_bar`] gave the window's title bar,
+    /// in order: a test runs no task of iced's, so this is what the
+    /// self-tests read.
+    #[cfg(test)]
+    title_bar_asked: Vec<Scheme>,
 }
 
 #[cfg(test)]
@@ -2366,6 +2380,20 @@ impl State {
     fn first(
         read_system: fn() -> native_theme::Result<native_theme::Theme>,
     ) -> (Box<Self>, Preset, Option<String>) {
+        // Watch the OS theme for runtime dark/light toggle detection, in an
+        // interactive run only ([`CliArgs::follows_os`]): a capture and a
+        // layout dump show the theme the run started with, and under
+        // `--screenshot` the watcher's background thread cleanup races with
+        // the Cocoa runtime on macOS CI, causing SIGTRAP on exit.
+        // Not under `cargo test` either: a file watch on the desktop's own
+        // configuration is host I/O, and nothing the self-tests assert
+        // depends on it.
+        #[cfg(feature = "watch")]
+        let watch_os_theme = !cfg!(test) && CLI_ARGS.get().is_none_or(CliArgs::follows_os);
+        // Read before the theme, so that a change that comes between the two
+        // reads shows at the next activation and is not lost.
+        #[cfg(feature = "watch")]
+        let unwatched = watch_os_theme.then(UnwatchedSettings::read);
         let color_mode = AppColorMode::System;
         let (start_preset, os_accessibility, initial_error, fallback_choice, system) =
             match read_system() {
@@ -2454,17 +2482,6 @@ impl State {
         } else {
             1
         };
-
-        // Watch the OS theme for runtime dark/light toggle detection, in an
-        // interactive run only ([`CliArgs::follows_os`]): a capture and a
-        // layout dump show the theme the run started with, and under
-        // `--screenshot` the watcher's background thread cleanup races with
-        // the Cocoa runtime on macOS CI, causing SIGTRAP on exit.
-        // Not under `cargo test` either: a file watch on the desktop's own
-        // configuration is host I/O, and nothing the self-tests assert
-        // depends on it.
-        #[cfg(feature = "watch")]
-        let watch_os_theme = !cfg!(test) && CLI_ARGS.get().is_none_or(CliArgs::follows_os);
 
         let start_choice = fallback_choice
             .unwrap_or_else(|| ThemeChoice::OsTheme(rows::default_label(&system_preset)));
@@ -2611,6 +2628,10 @@ impl State {
             detect_icon_theme: native_theme::detect::system_icon_theme,
             #[cfg(feature = "watch")]
             watch_os_theme,
+            #[cfg(feature = "watch")]
+            unwatched,
+            #[cfg(test)]
+            title_bar_asked: Vec::new(),
         });
         (state, start_preset, initial_error)
     }
@@ -2862,6 +2883,35 @@ impl State {
                 self.error_message = Some(error);
             }
         }
+    }
+
+    /// Where `now`, the settings no event reports as just read, differ from
+    /// the last ones read, the OS theme changed, and is read again as after
+    /// an event of the watcher's.
+    #[cfg(feature = "watch")]
+    fn on_unwatched_settings(&mut self, now: UnwatchedSettings) {
+        if self.unwatched.as_ref() != Some(&now) {
+            self.unwatched = Some(now);
+            self.reload_system_theme();
+        }
+    }
+
+    /// Gives the title bar Windows draws the scheme of the theme shown
+    /// (`title_bar::show_scheme`), on the event loop's thread, where iced
+    /// lends the window.
+    fn show_title_bar(&mut self) -> iced::Task<Message> {
+        let scheme = if self.is_dark {
+            Scheme::Dark
+        } else {
+            Scheme::Light
+        };
+        #[cfg(test)]
+        self.title_bar_asked.push(scheme);
+        iced::window::latest()
+            .and_then(move |id| {
+                iced::window::run(id, move |window| title_bar::show_scheme(window, scheme))
+            })
+            .discard()
     }
 
     /// Take the kept read of the desktop's settings ([`State::system`])
@@ -3252,6 +3302,12 @@ enum Message {
     WindowRescaled(f32),
     /// The window gained (`true`) or lost (`false`) the focus.
     WindowFocusChanged(bool),
+    /// The system changed between light and dark.
+    SystemSchemeChanged,
+    /// The settings no event of the OS reports, read at an activation of
+    /// the window.
+    #[cfg(feature = "watch")]
+    UnwatchedSettingsRead(UnwatchedSettings),
 
     // Basic tab
     /// A click on a checkbox held in the one state it shows: nothing changes.
@@ -3430,7 +3486,29 @@ fn physical_content(size: iced::Size, scale: f32) -> capture::Content {
 }
 
 fn update(state: &mut State, message: Message) -> iced::Task<Message> {
-    update_at(state, message, Instant::now())
+    let (was_dark, asked) = (state.is_dark, gives_title_bar(&message));
+    let task = update_at(state, message, Instant::now());
+    if asked || state.is_dark != was_dark {
+        iced::Task::batch([task, state.show_title_bar()])
+    } else {
+        task
+    }
+}
+
+/// Whether `message` comes of an event at which the title bar Windows draws
+/// may have got the system's scheme, and is given the theme's again
+/// ([`State::show_title_bar`]): an activation of the window, a change of the
+/// system's scheme, and the theme watcher's event. winit 0.30.13 gives the
+/// window the system's scheme on each of Windows' setting messages (`try_theme`
+/// with no preferred theme), and iced 0.14 gives it the theme's only when
+/// the window opens and when the theme's mode changes.
+fn gives_title_bar(message: &Message) -> bool {
+    matches!(
+        message,
+        Message::WindowFocusChanged(true)
+            | Message::SystemSchemeChanged
+            | Message::ReloadSystemTheme
+    )
 }
 
 /// Tab's move of the keyboard focus (`forward`) or Shift+Tab's, through
@@ -3570,6 +3648,16 @@ fn update_at(state: &mut State, message: Message, now: Instant) -> iced::Task<Me
             return iced::widget::operation::focus(COLOUR_COMBO_ID);
         }
         Message::Copy(contents) => return iced::clipboard::write(contents),
+        // Read on the executor's threads, so that a slow read does not hold
+        // the window.
+        #[cfg(feature = "watch")]
+        Message::WindowFocusChanged(true) if state.watch_os_theme => {
+            update_inner(state, message);
+            return iced::Task::perform(
+                async { UnwatchedSettings::read() },
+                Message::UnwatchedSettingsRead,
+            );
+        }
         Message::WindowScaleChanged(id) => {
             return iced::window::scale_factor(id).map(Message::WindowRescaled);
         }
@@ -3673,6 +3761,10 @@ fn update_inner(state: &mut State, message: Message) {
             }
         }
         Message::WindowFocusChanged(active) => state.window_active = active,
+        // The title bar's alone ([`gives_title_bar`]).
+        Message::SystemSchemeChanged => {}
+        #[cfg(feature = "watch")]
+        Message::UnwatchedSettingsRead(now) => state.on_unwatched_settings(now),
         Message::PaletteQueryChanged(query) => state.palette_query = query,
         Message::TextScaleSelected(scale) => {
             state.set_preference(|set| set.text_scaling_factor = Some(scale.0));
@@ -28089,6 +28181,9 @@ fn subscription(state: &State) -> Subscription<Message> {
     subs.push(native_theme_iced::window_scale_changes().map(Message::WindowScaleChanged));
     // The window's focus, which decides a selected row's pair.
     subs.push(iced::window::events().filter_map(window_message));
+    // The system's change between light and dark, with which Windows' title
+    // bar takes its scheme ([`gives_title_bar`]).
+    subs.push(iced::system::theme_changes().map(|_| Message::SystemSchemeChanged));
 
     // The OS theme's changes, in every colour mode, as the gpui showcase
     // follows them: under a picked Light or Dark the OS still owns the
@@ -31125,6 +31220,78 @@ mod tests {
             state.accessibility.text_scaling_factor, 2.0,
             "System draws the new read's preferences"
         );
+    }
+
+    /// The title bar Windows draws takes the scheme of the theme shown, not
+    /// the system's, when that scheme changes, at each activation of the
+    /// window, when the system's scheme changes and at the theme watcher's
+    /// event (backlog 4946): the OS is light here and the theme a fixed dark
+    /// one. Without the calls winit's own, in the system's scheme, is the
+    /// last. What the task does with the window is a run on Windows to show.
+    #[test]
+    fn a_dark_themes_title_bar_stays_dark_under_a_light_system() {
+        let mut state = started_with_os(
+            "a_dark_themes_title_bar_stays_dark_under_a_light_system",
+            || os_read_with(|ctx| ctx.scheme = Scheme::Light),
+        );
+        let mut asked = |message: Message| {
+            let _ = update(&mut state, message);
+            std::mem::take(&mut state.title_bar_asked)
+        };
+        let events: [(Message, &[Scheme]); 6] = [
+            (
+                Message::ColorModeSelected(AppColorMode::Dark),
+                &[Scheme::Dark],
+            ),
+            (Message::WindowFocusChanged(true), &[Scheme::Dark]),
+            (Message::WindowFocusChanged(false), &[]),
+            (Message::SystemSchemeChanged, &[Scheme::Dark]),
+            (Message::ReloadSystemTheme, &[Scheme::Dark]),
+            (
+                Message::ColorModeSelected(AppColorMode::Light),
+                &[Scheme::Light],
+            ),
+        ];
+        for (message, schemes) in events {
+            let event = format!("{message:?}");
+            assert_eq!(asked(message), schemes, "{event}");
+        }
+    }
+
+    /// An activation of the window reads the settings no event reports, and
+    /// the OS theme with them only where they differ from the last ones read
+    /// ([`State::on_unwatched_settings`]). `None`, no reading yet, stands for
+    /// other settings, as every reading differs from it: on a platform whose
+    /// events report everything two readings are always equal. Without the
+    /// comparison each activation would read the theme, without the task none
+    /// would; a run that does not watch the OS theme, a capture, sends none.
+    #[cfg(feature = "watch")]
+    #[test]
+    fn an_activation_reads_the_os_theme_where_an_unreported_setting_changed() {
+        let reads = || OS_READS.with(std::cell::Cell::get);
+        OS_READS.with(|reads| reads.set(0));
+        let mut state = started_with_os(
+            "an_activation_reads_the_os_theme_where_an_unreported_setting_changed",
+            counted_read,
+        );
+        assert_eq!(reads(), 1, "startup");
+        let mut units = |watched| {
+            state.watch_os_theme = watched;
+            update(&mut state, Message::WindowFocusChanged(true)).units()
+        };
+        assert_eq!(
+            units(true),
+            units(false) + 1,
+            "an activation sends no reading of the settings"
+        );
+
+        let now = UnwatchedSettings::read();
+        state.unwatched = None;
+        let _ = update(&mut state, Message::UnwatchedSettingsRead(now.clone()));
+        assert_eq!(reads(), 2, "changed settings");
+        assert_eq!(state.unwatched, Some(now.clone()));
+        let _ = update(&mut state, Message::UnwatchedSettingsRead(now));
+        assert_eq!(reads(), 2, "unchanged settings");
     }
 
     /// The iced theme's `is_dark` (which the window's title bar follows) is
