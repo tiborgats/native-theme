@@ -4390,6 +4390,30 @@ verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; the current row pressed (the 0.8.3 spec's E3)"
 sinks   = [{ path = "visuals.widgets.active.bg_stroke.width", scope = "combo_box.list" }]
 
+["combo_box.item_icon(NONE).opacity"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no icon of a list row; the opacity a row's image is drawn at, list.item_icon's where unstated (kde-more.md K993, K1282: a disabled row's alone); the icon's colour is its picture's, the caller's to give"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::row, and ComboBox's selected_image while disabled; egui draws an image as opaque as its Ui"
+
+["combo_box.item_icon(NONE).size"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no icon of a list row; the side of a row's image the application gave no size, list.icon_size where unstated"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::row; egui fits an image in the room it is given"
+
+["combo_box.item_icon_room"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no icon of a list row; what an icon adds to its row's height beyond the larger of the line and the icon (kde-more.md K1282: 2)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::row, and the open list's height where the drop-down shows an icon; egui's row is as high as its highest content"
+
+["combo_box.item_icon_text_gap"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no icon of a list row; from a row's icon to its text (kde-more.md K1282: 6), list.icon_text_gap where unstated"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::row; egui's Spacing::icon_spacing in the list's scope is every row's, those without an icon too"
+
 ["combo_box.item_label(SELECTED).color"]
 verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; the chosen row's text in the open list (kde-more.md K132: #232629 on #bcdff1), which egui's selected Button letters in selection.stroke (egui-0.38.0 style/mod.rs, Style::interact_selectable); its line there is the state's bg_stroke, which egui does not take from the selection, so a chosen row at rest has no line of its own (the drop-down's current row with its line is native-theme-egui-widgets' combo_box::row)"

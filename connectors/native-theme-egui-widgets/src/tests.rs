@@ -33,6 +33,7 @@ mod button;
 mod caret_fade;
 mod combo_color;
 mod combo_first_row;
+mod combo_icon;
 mod combo_items;
 mod combo_list;
 mod combo_opening;

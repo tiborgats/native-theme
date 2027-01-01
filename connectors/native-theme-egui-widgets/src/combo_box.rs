@@ -15,6 +15,7 @@ use crate::{button, fade, keys, layers, look as pass, motion, reads, scope, text
 mod bars;
 mod color;
 mod edit;
+mod icon;
 mod items;
 
 pub use color::{color_row, color_text_row};
@@ -125,7 +126,8 @@ impl ComboBox {
     /// as `combo_box.height_for` makes a field whose content is the taller of the label's line
     /// and the icon (kde-more.md K314): under kde-breeze 36 with a 22 px icon at 9 to 12 pt, and
     /// a 16 px one changes nothing. In a disabled drop-down it is dimmed as a disabled row's in
-    /// the list ([`row`]), at the opacity `list.item_icon(DISABLED)` states, else by the fade; the
+    /// the list ([`row`]), at the opacity `combo_box.item_icon(DISABLED)`, else
+    /// `list.item_icon(DISABLED)`, states, else by the fade; the
     /// greys of its picture (kde-more.md K224) are the caller's to give
     /// (`native_theme::icons::gray_icon`). With no atlas installed it is egui's own atom of that
     /// square before the text.
@@ -329,7 +331,7 @@ impl ComboBox {
                 let image = selected_image.filter(|_| color.is_none());
                 let image = image.map(|(image, side)| match off_theme {
                     Some(r) => {
-                        let icon = r.list.item_icon(off);
+                        let icon = icon::look(r, off);
                         (reads::picture(image, (None, None), &icon), side)
                     }
                     None => (image, side),
@@ -339,7 +341,7 @@ impl ComboBox {
                     .as_ref()
                     .filter(|_| {
                         off_theme
-                            .is_some_and(|r| fade::own_disabled_icon(off, |q| r.list.item_icon(q)))
+                            .is_some_and(|r| fade::own_disabled_icon(off, |q| icon::look(r, q)))
                     })
                     .map(|(image, _)| image.image_options().tint);
                 // the content egui lays, the taller of the text's line and the icon
@@ -417,7 +419,7 @@ impl ComboBox {
                     Some(swatch) if colors => {
                         rows_height(swatch.max_rows, color::row_height(ui, list, &swatch))
                     }
-                    _ => shown_height(ui, list, atlas.resolved(ui.ctx())?),
+                    _ => shown_height(ui, list, atlas.resolved(ui.ctx())?, side),
                 });
                 let cap = height.unwrap_or(ui.spacing().combo_height);
                 if qt_sized.is_some() {
@@ -759,17 +761,22 @@ fn mirror(ui: &egui::Ui, first: egui::layers::ShapeIdx, field: egui::Rect) {
 /// it, every other row in `combo_box.item(NONE)`, a disabled one's `DISABLED`, its text in
 /// `combo_box.item_label`'s, the item alone: no list view's row, highlight or label under it
 /// (kde-more.md K862: the popup's rows are no list view's), a property the item leaves
-/// unstated egui's own; and an image at
-/// `list.item_icon`'s opacity in the row's state (the greys of a disabled row's picture are the
-/// caller's to give, `native_theme::icons::gray_icon`), where stated, egui's own
-/// otherwise. The image takes the list's `list.item_icon`, as the model has no icon field of the
-/// drop-down's own: a disabled row of KDE's drop-down list draws Qt's disabled icon, as a
-/// disabled row of its lists and tables does (kde-more.md K1282, K304), which is what
-/// `list.item_icon(DISABLED)` states (K224). The rows of one list are the rows
+/// unstated egui's own; and an image at `combo_box.item_icon`'s opacity in the row's state, else
+/// `list.item_icon`'s, where stated, egui's own otherwise (the greys of a disabled row's picture
+/// are the caller's to give, `native_theme::icons::gray_icon`, and the colour of a one-colour icon
+/// its tint). The rows of one list are the rows
 /// added to one popup; [`ComboBox`] starts a list opened again at the chosen row. The first of
 /// them takes `combo_box.first_row_padding` above and below where the theme states it, the room
 /// it has more than the others below its content (kde-more.md K982: KDE's first row is 31 high,
 /// every other one 30).
+///
+/// An image before the row's text is its icon, each of these where the theme states it
+/// (kde-more.md K1282): an image without a size of its own (egui's default fit) takes
+/// `combo_box.item_icon`'s, else `list.icon_size`; `combo_box.item_icon_text_gap`, else
+/// `list.icon_text_gap`, lies between it and the text, as between all the contents of the row; and
+/// the row's content is as high as the larger of the text's line and the icon and
+/// `combo_box.item_icon_room` (KDE's row with a 16 px icon is 32 high). A drop-down's open list is
+/// high enough for its rows with icons where its own text has one ([`ComboBox::selected_image`]).
 ///
 /// Under every theme the chosen row is scrolled into view as the list opens, and not again while
 /// it is open.
@@ -785,8 +792,7 @@ pub fn row<'a>(
 }
 
 /// [`row`], which keeps a current row too where the theme states none but the list's keys move
-/// it (`keyed`): that row is then in egui's look of a chosen one. A row's image fades by
-/// `list.item_icon` in the row's state, the model having no drop-down icon field ([`row`]).
+/// it (`keyed`): that row is then in egui's look of a chosen one.
 fn list_row<'a>(
     ui: &mut egui::Ui,
     keyed: bool,
@@ -878,9 +884,9 @@ fn laid_row<'a>(
             look.line = look.line.or(Some(egui::Color32::TRANSPARENT));
         }
         look.lay(ui.visuals_mut());
-        let icon = r.list.item_icon(state);
+        let icon = icon::look(r, state);
         let words = item_label(r, state);
-        let own_icon = fade::own_disabled_icon(state, |q| r.list.item_icon(q));
+        let own_icon = fade::own_disabled_icon(state, |q| icon::look(r, q));
         // the tints of the images the theme dims itself, which take no fade
         let mut tints = Vec::new();
         let mut atoms = atoms.into_atoms();
@@ -891,6 +897,8 @@ fn laid_row<'a>(
             }
             image
         });
+        let high = line(ui, ui.style());
+        icon::lay(ui, r, &mut atoms, high);
         if rtl {
             button::from_right(&mut atoms);
         }
@@ -1240,10 +1248,22 @@ impl EndRoom {
 /// the row before that rounding, which it cannot know; the `Area` of the list keeps the height
 /// of its first pass (`egui-0.38.0/src/containers/area.rs`, `Prepared::content_ui`), so the
 /// rows are counted here, at the pass's pixel density, the first with its own room
-/// ([`FirstRow`]). `None` where the theme states no `max_rows` or it is not finite.
-fn shown_height(ui: &egui::Ui, list: &egui::Style, r: &NtResolvedTheme) -> Option<f32> {
+/// ([`FirstRow`]). With icons, `icon` their side, each row's content is as high as
+/// [`icon::content_height`] says where the theme states `combo_box.item_icon_room`. `None` where
+/// the theme states no `max_rows` or it is not finite.
+fn shown_height(
+    ui: &egui::Ui,
+    list: &egui::Style,
+    r: &NtResolvedTheme,
+    icon: Option<f32>,
+) -> Option<f32> {
     let padding = list.spacing.button_padding.y;
-    let row = (padding + line(ui, list) + padding).max(list.spacing.interact_size.y);
+    let line = line(ui, list);
+    let content = match icon.filter(|_| r.combo_box.item_icon_room.is_some()) {
+        Some(side) => icon::content_height(r, line, side),
+        None => line,
+    };
+    let row = (padding + content + padding).max(list.spacing.interact_size.y);
     let rows = rows_height(r.combo_box.max_rows?, row)?;
     Some(match FirstRow::of(r, padding) {
         Some(room) => rows + room.more,
