@@ -8,6 +8,8 @@ use native_theme::{ContextMenuDismissal, MenuInteraction, ResolvedTheme};
 
 use super::*;
 
+mod gtk;
+
 gpui::actions!(native_menu_keys_test, [Saves]);
 
 /// The menu shown in the window, once built.
@@ -33,6 +35,25 @@ const LAST: usize = 4;
 fn menu_window(
     cx: &mut TestAppContext,
     edit: impl FnOnce(&mut ResolvedTheme),
+) -> (&mut VisualTestContext, Opened) {
+    menu_window_of(cx, edit, |b, ran| {
+        let item = |label: &'static str, ix: usize| {
+            let ran = ran.clone();
+            MenuItem::new(label).on_click(move |_, _| ran.set(Some(ix)))
+        };
+        b.item(item("Alpha", ALPHA))
+            .item(item("Gone", GONE).disabled(true))
+            .item(item("Bravo", BRAVO))
+            .submenu("More", |b| b.item(MenuItem::new("Inner")))
+            .item(item("Last", LAST))
+    })
+}
+
+/// [`menu_window`] with the rows `rows` adds, which note the one run.
+fn menu_window_of(
+    cx: &mut TestAppContext,
+    edit: impl FnOnce(&mut ResolvedTheme),
+    rows: impl FnOnce(MenuBuilder, &Rc<Cell<Option<usize>>>) -> MenuBuilder,
 ) -> (&mut VisualTestContext, Opened) {
     let slot: Slot = Rc::default();
     let before = cx.update(|cx| cx.focus_handle());
@@ -66,26 +87,9 @@ fn menu_window(
         }),
     );
     let ran = Rc::new(Cell::new(None));
-    let item = |label: &'static str, ix: usize| {
-        let ran = ran.clone();
-        MenuItem::new(label).on_click(move |_, _| ran.set(Some(ix)))
-    };
-    let rows = [
-        item("Alpha", ALPHA),
-        item("Gone", GONE).disabled(true),
-        item("Bravo", BRAVO),
-        item("Last", LAST),
-    ];
     let menu = cx.update(|window, cx| {
         before.focus(window, cx);
-        Menu::build(window, cx, |b| {
-            let [alpha, gone, bravo, last] = rows;
-            b.item(alpha)
-                .item(gone)
-                .item(bravo)
-                .submenu("More", |b| b.item(MenuItem::new("Inner")))
-                .item(last)
-        })
+        Menu::build(window, cx, |b| rows(b, &ran))
     });
     *slot.borrow_mut() = Some(menu.clone());
     renew(cx);
@@ -153,8 +157,13 @@ const KEYS: &[Case] = &[
     (GTK, &["down", "up"], (Some(ALPHA), None), "GN-27"),
     (GTK, &["end"], (Some(ALPHA), None), "GN-27: does not move"),
     (GTK, &["down", "home"], (Some(BRAVO), None), "GN-27"),
-    (GTK, &["up"], (Some(ALPHA), None), "not round"),
-    (GTK, &["l"], (Some(ALPHA), None), "no letters measured"),
+    (GTK, &["up"], (Some(LAST), None), "GN-89.15: round"),
+    (
+        GTK,
+        &["l"],
+        (Some(ALPHA), None),
+        "GN-89.16: a letter no item marks",
+    ),
     (
         GTK,
         &["down", "down", "right"],
@@ -318,6 +327,7 @@ fn escape_and_enter_close_the_menu(base: &mut TestAppContext) {
 /// An open menu owns the keyboard (GN-27, GN-84.8; windows.md E50, E51): a
 /// key it does not know does nothing and goes no further, a list's with
 /// Shift and an item view's Shift+F10 too; an application's shortcut goes on.
+/// GNOME's knows Tab and Control with Down (`gtk`'s cases).
 #[gpui::test]
 fn an_open_menu_keeps_every_key_but_a_shortcut(base: &mut TestAppContext) {
     for toolkit in [GTK, APPKIT, WINUI] {
@@ -336,6 +346,9 @@ fn an_open_menu_keeps_every_key_but_a_shortcut(base: &mut TestAppContext) {
             "secondary-down",
             "secondary-enter",
         ] {
+            if toolkit == GTK && ["tab", "shift-tab", "secondary-down"].contains(&key) {
+                continue;
+            }
             activate_key(cx, key);
             redraw(cx);
             assert_eq!(lit(cx, &opened), before, "{toolkit:?}: {key}");
@@ -567,6 +580,15 @@ fn bar_window(
     cx: &mut TestAppContext,
     menus: impl FnOnce(MenuBar) -> MenuBar,
 ) -> (&mut VisualTestContext, Entity<MenuBar>, FocusHandle) {
+    bar_window_of(cx, WINUI, menus)
+}
+
+/// [`bar_window`] with `toolkit`'s menus.
+fn bar_window_of(
+    cx: &mut TestAppContext,
+    toolkit: MenuInteraction,
+    menus: impl FnOnce(MenuBar) -> MenuBar,
+) -> (&mut VisualTestContext, Entity<MenuBar>, FocusHandle) {
     let held: Rc<RefCell<Option<Entity<MenuBar>>>> = Rc::default();
     let shown = held.clone();
     let before = cx.update(|cx| cx.focus_handle().tab_stop(true));
@@ -575,7 +597,7 @@ fn bar_window(
         cx,
         Preset::KdeBreeze,
         ThemeContext::light(),
-        |r| r.menu.interaction = Some(WINUI),
+        |r| r.menu.interaction = Some(toolkit),
         Box::new(move |_, _| {
             div()
                 .size_full()

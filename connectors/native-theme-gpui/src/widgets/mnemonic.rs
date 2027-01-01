@@ -997,7 +997,7 @@ pub(super) fn bar_titles(window: &Window, cx: &App) -> Rc<[MnemonicItem]> {
 /// `Window::is_action_available`): the window's own shortcuts on Alt and
 /// the letter, each as a `QShortcut` of the window is (K691; two on one
 /// key, K699). None where the keymap cannot be read, being changed.
-fn shortcuts_on(keystroke: &Keystroke, window: &Window, cx: &App) -> usize {
+pub(super) fn shortcuts_on(keystroke: &Keystroke, window: &Window, cx: &App) -> usize {
     let keymap = cx.key_bindings();
     let Ok(keymap) = keymap.try_borrow() else {
         return 0;
