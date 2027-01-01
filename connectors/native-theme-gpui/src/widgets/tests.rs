@@ -3663,23 +3663,27 @@ fn the_progress_bar_and_spinner_are_the_stated_sizes(cx: &mut TestAppContext) {
     assert_eq!(Some(spinner.size.height), room);
 }
 
-/// A loading bar in a 200 px column, under adwaita, which states no stripes
-/// (kde-breeze's are `tests::progress`'s), and its look.
+/// A loading bar in a 200 px column, under material-3, which states no
+/// stripes (kde-breeze's are `tests::progress`'s) and no motion
+/// (`tests::busy`'s), and its look.
 fn loading_window(
     cx: &mut TestAppContext,
 ) -> (&mut VisualTestContext, crate::Mapped<ProgressBarLook>) {
     let cx = window_with(
         cx,
-        Some((Preset::Adwaita, ThemeContext::light())),
+        Some((Preset::Material3, ThemeContext::light())),
         Box::new(|_, _| ProgressBar::new("p").loading(true).into_any_element()),
     );
-    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let r = preset_resolved(Preset::Material3, &ThemeContext::light());
     assert!(
-        r.progress_bar.indeterminate_stripes.is_none(),
-        "adwaita states no stripes"
+        r.progress_bar.indeterminate_stripes.is_none() && r.progress_bar.busy_motion.is_none(),
+        "material-3 states no stripes and no motion"
     );
     let look = ProgressBarLook::of(&r);
-    assert!(look.is_ok(), "adwaita draws the connector's bar: {look:?}");
+    assert!(
+        look.is_ok(),
+        "material-3 draws the connector's bar: {look:?}"
+    );
     (cx, look)
 }
 
