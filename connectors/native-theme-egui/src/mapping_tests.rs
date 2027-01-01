@@ -213,10 +213,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 559, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 562, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1211,
+        1214,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -537,7 +537,7 @@ fn verdict_totals_match_the_specification() {
     let expected = [
         [29, 3, 55, 20],
         [8, 76, 53, 94],
-        [15, 150, 46, 90],
+        [15, 150, 46, 93],
         [3, 87, 63, 80],
         [5, 38, 41, 68],
         [0, 98, 39, 50],
@@ -552,7 +552,7 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(296));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(299));
     assert_eq!(tags.get("egui-limited").copied(), Some(104));
     assert_eq!(
         tags.get("source-void").copied(),
@@ -1710,6 +1710,9 @@ const MODEL_ONLY: &[&str] = &[
     "segmented_control.segment(PRESSED).fill",
     "segmented_control.segment(PRESSED).stroke.color",
     "slider.thumb(PRESSED).fill",
+    "switch.slide_fill",
+    "switch.thumb(NONE).transition",
+    "switch.track(NONE).transition",
     "switch.track(PRESSED).fill",
     "tab.bar(DISABLED).fill",
     "tab.label(DISABLED).color",

@@ -4230,11 +4230,23 @@ verdict  = "unmappable"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Switch (docs/archive/todo_egui-widgets-spec.md §4.1)"
 
+["switch.slide_fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: how the track is filled while the thumb travels; unstated, the whole track goes to its new look by switch.track's transition"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Switch: BreezeTrack, the checked fill from the track's leading end to the thumb's far edge over the unchecked one; egui has no switch"
+
 ["switch.thumb(NONE).fill"]
 leaf    = ["switch.thumb_background", "switch.unchecked_thumb_background"]
 verdict = "unmappable"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Switch (docs/archive/todo_egui-widgets-spec.md §4.1)"
+
+["switch.thumb(NONE).transition"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: how long and by what curve the thumb travels, past its end where the curve overshoots, each time by the one of the state the switch goes to; 0 ms, unstated or under less motion: there at once"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Switch (native_theme_egui::fade); egui has no switch"
 
 ["switch.thumb(NONE).max_size[0]"]
 leaf    = "switch.unchecked_thumb_diameter"
@@ -4374,6 +4386,12 @@ sinks   = [
   { path = "visuals.widgets.inactive.weak_bg_fill", scope = "switch" },
   { path = "visuals.widgets.open.weak_bg_fill", scope = "switch" },
 ]
+
+["switch.track(NONE).transition"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: how long and by what curve the whole track goes from the fill and line it shows to the new state's, each time by the one of the state the switch goes to (CHECKED, PRESSED); 0 ms, unstated or under less motion: there at once; not where switch.slide_fill states BreezeTrack"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Switch (native_theme_egui::fade); egui has no switch"
 
 ["switch.track(NONE).max_size[0]"]
 leaf    = "switch.track_width"

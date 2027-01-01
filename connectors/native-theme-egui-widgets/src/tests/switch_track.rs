@@ -72,6 +72,69 @@ fn a_fill_that_follows_the_thumb_does_not_blend() -> TestResult {
     Ok(())
 }
 
+/// The switch held at rest, let go and pressed again while it is on its way, as macOS states it:
+/// the press is there at once, the track goes from the pressed fill to the one of the state the
+/// release gives over that state's transition and the thumb over its own, and a press on the way
+/// has the whole track in its pressed fill, no part of it in the unchecked one. Without the code
+/// the press on the way shows the track in two fills, parted at the thumb.
+#[test]
+fn a_press_is_there_at_once_and_each_way_has_its_own_time() -> TestResult {
+    use super::motion::{enter, press};
+    use native_theme_egui::native_theme::WidgetState as S;
+    let theme = patched_theme(
+        Preset::Adwaita,
+        "[[widgets.switch.rules]]\nstates = []\ntrack.fill = \"#000000\"\n\
+         track.transition = { duration_ms = 200, delay_ms = 0, timing = \"linear\" }\n\
+         thumb.transition = { duration_ms = 300, delay_ms = 0, timing = \"linear\" }\n\n\
+         [[widgets.switch.rules]]\nstates = [\"hover\"]\ntrack.fill = \"#000000\"\n\n\
+         [[widgets.switch.rules]]\nstates = [\"checked\"]\ntrack.fill = \"#ff0000\"\n\
+         track.transition = { duration_ms = 100, delay_ms = 0, timing = \"linear\" }\n\n\
+         [[widgets.switch.rules]]\nstates = [\"checked\", \"hover\"]\ntrack.fill = \"#ff0000\"\n\n\
+         [[widgets.switch.rules]]\nstates = [\"pressed\"]\ntrack.fill = \"#00ff00\"\n\
+         track.transition = { duration_ms = 0, delay_ms = 0, timing = \"linear\" }\n\n\
+         [[widgets.switch.rules]]\nstates = [\"checked\", \"pressed\"]\ntrack.fill = \"#0000ff\"\n\
+         track.transition = { duration_ms = 0, delay_ms = 0, timing = \"linear\" }\n",
+    );
+    let r = light(&theme);
+    let time = |state| r.switch.track(state).transition.map(|t| t.duration_ms);
+    assert_eq!(time(S::HOVER | S::CHECKED), Some(100), "the theme's times");
+    assert_eq!(time(S::HOVER | S::CHECKED | S::PRESSED), Some(0));
+    let mut on = false;
+    let mut scene = Scene::new(&theme, |ui: &mut egui::Ui| ui.add(Switch::new(&mut on)));
+    let (_, r) = scene.at(-500.0, vec![]);
+    let centre = r.rect.center();
+    let _ = scene.at(-400.0, enter(centre));
+    let mut drawn = |ms, events| -> Result<(Vec<egui::Color32>, f32), String> {
+        let (out, r) = scene.at(ms, events);
+        let fills = rects(&out)
+            .into_iter()
+            .filter(|shape| shape.fill.a() > 0 && r.rect.expand(0.5).contains_rect(shape.rect));
+        let thumb = circles(&out).last().copied().ok_or("no thumb")?;
+        Ok((fills.map(|shape| shape.fill).collect(), thumb.center.x))
+    };
+    let green = egui::Color32::from_rgb(0, 255, 0);
+    let red = egui::Color32::from_rgb(255, 0, 0);
+    let (held, off) = drawn(0.0, press(centre, true))?;
+    assert_eq!(held, [green], "held, in the first frame");
+    let (fills, thumb) = drawn(100.0, press(centre, false))?;
+    assert_eq!((fills, thumb), (vec![green], off), "let go");
+    let (fills, half_track) = drawn(150.0, vec![])?;
+    let half = green.part_way(&red, 0.5);
+    assert_eq!(fills, [half], "the track half-way in 50 of 100 ms");
+    let (fills, half_thumb) = drawn(250.0, vec![])?;
+    assert_eq!(fills, [red], "the track there, the thumb on its way");
+    let (fills, same) = drawn(250.0, press(centre, true))?;
+    let blue = egui::Color32::from_rgb(0, 0, 255);
+    assert_eq!(fills, [blue], "the whole track pressed on the way");
+    assert_eq!(same, half_thumb, "the thumb goes on");
+    let (_, end) = drawn(400.0, vec![])?;
+    for (at, part) in [(half_track, 50.0 / 300.0), (half_thumb, 0.5)] {
+        let want = egui::lerp(off..=end, part);
+        assert!((at - want).abs() < 0.01, "{part}: {at}, not {want}");
+    }
+    Ok(())
+}
+
 /// A track's transition whose timing draws no curve is noted at its home. Without the code
 /// nothing says why the track changes at once.
 #[test]
