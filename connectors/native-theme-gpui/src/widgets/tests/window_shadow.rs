@@ -183,14 +183,6 @@ impl Element for Cut {
     }
 }
 
-impl IntoElement for Cut {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 /// The plugin that puts [`Cut`] round the toolkit's frame. gpui-base runs
 /// the plugins' `decorate` in the order they were registered, so one
 /// registered after `gpui_component::init` stands outside the toolkit's.
