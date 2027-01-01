@@ -1556,18 +1556,18 @@ fn a_tabs_label_stands_on_k259s_row() -> TestResult {
     Ok(())
 }
 
-/// A theme whose tab states no focus of its own (adwaita) rings the
+/// A theme whose tab states no focus of its own (material-3) rings the
 /// selected tab with the global ring, inside the tab: the focus changes
 /// the tab's edge and nothing round it.
 #[test]
 fn the_ring_lies_inside_the_selected_tab() -> TestResult {
-    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let r = native_theme::Theme::preset(Preset::Material3).resolve(&ThemeContext::light());
     assert!(
         !r.tab
             .tab(WidgetState::SELECTED | WidgetState::FOCUSED)
             .stated
             .contains(native_theme::PartStated::FOCUS),
-        "adwaita's tab states a focus"
+        "material-3's tab states a focus"
     );
     let (mut window, _) = three(&r, 1)?;
     let (_, tabs) = nodes(&window);

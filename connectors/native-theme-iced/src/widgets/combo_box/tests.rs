@@ -66,7 +66,7 @@ fn the_fields_placeholder_is_the_combo_boxs() -> TestResult {
     let want = crate::to_color(native_theme::Color::from_srgb8(0x70, 0x7d, 0x8a, 0xff));
     assert_eq!(field.placeholder_ink(), want);
     let mut unstated = r.clone();
-    unstated.combo_box = native_theme::Theme::preset(Preset::Adwaita)
+    unstated.combo_box = native_theme::Theme::preset(Preset::Material3)
         .resolve(&ThemeContext::light())
         .combo_box;
     let own = TextField::<(), iced::Renderer>::new(&unstated, "", "")?.placeholder_ink();

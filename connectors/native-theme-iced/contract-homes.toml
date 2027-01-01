@@ -3149,7 +3149,7 @@ moves = [
 
 [homes."dialog.area_line.color"]
 moves = [
-  { row = "crate::widgets::Dialog", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "macos-golden-gate/light", "macos-golden-gate/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Dialog", except = ["macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "macos-golden-gate/light", "macos-golden-gate/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
 ]
 
 [homes."dialog.body.color"]
@@ -3316,7 +3316,7 @@ moves = [
   { row = "crate::widgets::SideBar (ring)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "macos-golden-gate/light", "macos-golden-gate/dark", "windows-11/light", "windows-11/dark"] },
   { row = "crate::widgets::Slider (Horizontal, ring)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "macos-golden-gate/light", "macos-golden-gate/dark", "windows-11/light", "windows-11/dark"] },
   { row = "crate::widgets::Slider (Vertical, ring)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "macos-golden-gate/light", "macos-golden-gate/dark", "windows-11/light", "windows-11/dark"] },
-  { row = "crate::widgets::TabBar (focus)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::TabBar (focus)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::Table (disabled)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "macos-golden-gate/light", "macos-golden-gate/dark", "windows-11/light", "windows-11/dark"] },
   { row = "crate::widgets::Table (ring)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "macos-golden-gate/light", "macos-golden-gate/dark", "windows-11/light", "windows-11/dark"] },
   { row = "crate::widgets::TextArea (ring)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark"] },
@@ -3433,15 +3433,15 @@ why = "`widgets::TextField` and `TextArea` are the field alone; a line under it 
 
 [homes."input.placeholder(DISABLED).color"]
 moves = [
-  { row = "crate::widgets::DropDown (placeholder, disabled)", except = ["kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark"] },
+  { row = "crate::widgets::DropDown (placeholder, disabled)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark"] },
   { row = "styles::text_input.placeholder", statuses = ["Disabled"] },
 ]
 
 [homes."input.placeholder(NONE).color"]
 moves = [
-  { row = "crate::widgets::DropDown (placeholder)", except = ["kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark"] },
-  { row = "crate::widgets::DropDown (placeholder, pressed)", except = ["kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark"] },
-  { row = "crate::widgets::DropDown (placeholder, pressed, focused by key)", except = ["kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark"] },
+  { row = "crate::widgets::DropDown (placeholder)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark"] },
+  { row = "crate::widgets::DropDown (placeholder, pressed)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark"] },
+  { row = "crate::widgets::DropDown (placeholder, pressed, focused by key)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark"] },
   { row = "extended.secondary.base.color" },
   { row = "extended.secondary.strong.color" },
   { row = "styles::pick_list.placeholder_color", statuses = ["Active", "Hovered", "Opened { is_hovered: false }", "Opened { is_hovered: true }"] },
@@ -7977,6 +7977,11 @@ moves = [
   { row = "styles::aw::tab_bar.tab_label_background", statuses = ["Disabled"] },
 ]
 
+[homes."tab.tab(NONE).focus.stroke.color"]
+moves = [
+  { row = "crate::widgets::TabBar (focus)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "macos-golden-gate/light", "macos-golden-gate/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+]
+
 [homes."tab.tab(PRESSED).fill"]
 moves = [
   { row = "crate::widgets::TabBar (disabled)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "macos-golden-gate/light", "macos-golden-gate/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
@@ -10414,7 +10419,7 @@ homes = ["colors.disabled_text", "colors.window.background", "tab.bar(DISABLED).
 homes = ["tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
 
 [rows."crate::widgets::TabBar (focus)"]
-homes = ["focus_ring.stroke.color", "tab.tab(SELECTED).focus.stroke.color"]
+homes = ["focus_ring.stroke.color", "tab.tab(NONE).focus.stroke.color", "tab.tab(SELECTED).focus.stroke.color"]
 
 [rows."crate::widgets::TabBar (scroll buttons)"]
 homes = ["tab.scroll_arrow(DISABLED).color", "tab.scroll_arrow(HOVER).color", "tab.scroll_arrow(NONE).color", "tab.scroll_arrow(PRESSED).color", "tab.scroll_button(HOVER).fill", "tab.scroll_button(NONE).fill", "tab.scroll_button(PRESSED).fill"]

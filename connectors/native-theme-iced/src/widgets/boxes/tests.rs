@@ -239,6 +239,15 @@ fn each_box_maps_and_pads_its_content() -> TestResult {
                             left: p.left + left,
                         }
                     }
+                    // Content with neither header nor footer (gnome-rows.md
+                    // GN-92.18).
+                    "dialog" => {
+                        let mut panel = part(&r);
+                        let sides = r.dialog.content_padding(false, false);
+                        let [top, right, bottom, left] = sides.map(Option::unwrap_or_default);
+                        panel.padding = native_theme::Edges::new(top, right, bottom, left);
+                        padding_inside(&panel, Padding::ZERO)
+                    }
                     _ => padding_inside(&part(&r), Padding::ZERO),
                 };
                 let size = Layout::new(&window.node).bounds().size();

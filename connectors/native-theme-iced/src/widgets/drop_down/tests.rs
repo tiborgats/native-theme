@@ -397,7 +397,7 @@ fn the_placeholder_is_the_combo_boxs() -> TestResult {
         assert_eq!(rest.placeholder, Some(want));
     }
     let mut r = kde();
-    r.combo_box = native_theme::Theme::preset(Preset::Adwaita)
+    r.combo_box = native_theme::Theme::preset(Preset::Material3)
         .resolve(&ThemeContext::light())
         .combo_box;
     assert!(crate::text_color_of(&r.combo_box.placeholder(WidgetState::NONE)).is_none());
