@@ -292,6 +292,8 @@ pub(crate) struct DropDownLook {
     pub(crate) qt_keys: bool,
     /// The keys and presses of a `combo_box.interaction` that is not Qt's.
     pub(crate) rule: Option<Rule>,
+    /// Whether the Tab key reaches the plain box (`button.takes_tab`).
+    takes_tab: bool,
     /// The context's direction is right to left: the arrow stands at the
     /// left, the text at the right.
     pub(crate) rtl: bool,
@@ -580,6 +582,7 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
             Some(native_theme::ComboBoxInteraction::QComboBox)
         ),
         rule: Rule::of(c.interaction),
+        takes_tab: super::button::takes_tab(r),
         rtl: r.context.direction == Direction::Rtl,
         states: [
             by_pointer(WidgetState::NONE)?,
@@ -2681,7 +2684,8 @@ impl<P: text::Paragraph> State<P> {
 /// box, none where unstated, as Breeze draws a plain `QComboBox`'s frame 1
 /// inside its widget (kde-more.md K250, K254); the whole box takes the
 /// pointer. It takes the focus as
-/// iced's widgets do, draws the theme's ring while it holds it, and opens
+/// iced's widgets do, by the Tab key too where `button.takes_tab` is not
+/// `false`, draws the theme's ring while it holds it, and opens
 /// on a press, Space, Alt+Down and F4, as Qt's combo box that is not
 /// editable does. Closed, Up, Down, Page Up, Page Down, Home, End and a
 /// letter choose another option without opening the list; Enter and Return
@@ -3160,6 +3164,7 @@ where
     ) {
         if self.enabled
             && let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree)
+            && (self.look.takes_tab || state.focus.field)
         {
             operation.focusable(self.id.as_ref(), layout.bounds(), &mut state.focus);
         }

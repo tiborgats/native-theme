@@ -166,14 +166,47 @@ pub(crate) struct SliderLook {
     /// A horizontal slider in a right-to-left context: its start is its
     /// right end.
     rtl: bool,
-    /// Whether the theme states `slider.interaction` `QSlider` (kde-breeze,
-    /// K918 to K921): the keys with the focus, the wheel's notches, a press
-    /// of any button giving the focus, the groove's page step and the
-    /// handle's grab; else iced's own slider's.
-    qt: bool,
-    /// A right-to-left context, along either orientation: under `qt`, Left
-    /// raises the value and Right lowers it (K246, K918).
+    /// What answers the keys and the pointer, `slider.interaction`.
+    rule: SliderAnswers,
+    /// Whether the Tab key reaches it where it takes the focus
+    /// (`button.takes_tab`).
+    takes_tab: bool,
+    /// A right-to-left context, along either orientation: where a rule has
+    /// keys of its own, Left raises the value and Right lowers it (K246,
+    /// K918).
     keys_rtl: bool,
+}
+
+/// The `slider.interaction` a slider runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SliderAnswers {
+    /// None stated: iced's own slider's, with no focus.
+    Toolkit,
+    /// `QSlider` (kde-breeze, K918 to K921): the keys with the focus, the
+    /// wheel's notches, a press of any button giving the focus, the groove's
+    /// page step and the handle's grab.
+    Qt,
+    /// `WinUiSlider`: the arrows a step, Home and End the ends; a left press
+    /// gives the focus and puts the handle at the pointer.
+    WinUi,
+    /// `NsSlider`: Left and Right [`NS_STEP`] of the range, Page Up and Page
+    /// Down its ends, no focus by a press; the rest iced's own.
+    Ns,
+    /// `GtkScale`: Left and Right a step; the rest iced's own.
+    Gtk,
+}
+
+impl SliderAnswers {
+    fn of(r: &ResolvedTheme) -> Self {
+        use native_theme::SliderInteraction;
+        match r.slider.interaction {
+            Some(SliderInteraction::QSlider) => Self::Qt,
+            Some(SliderInteraction::WinUiSlider) => Self::WinUi,
+            Some(SliderInteraction::NsSlider) => Self::Ns,
+            Some(SliderInteraction::GtkScale) => Self::Gtk,
+            _ => Self::Toolkit,
+        }
+    }
 }
 
 /// The [`SliderLook`] of a slider of `r` along `orientation`, each part
@@ -308,10 +341,8 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
         rings: slider_rings(r, |flags| s.container(q(flags)), thumb, radius)?,
         fade,
         rtl: !vertical && r.context.direction == Direction::Rtl,
-        qt: matches!(
-            s.interaction,
-            Some(native_theme::SliderInteraction::QSlider)
-        ),
+        rule: SliderAnswers::of(r),
+        takes_tab: super::button::takes_tab(r),
         keys_rtl: r.context.direction == Direction::Rtl,
     })
 }
@@ -333,7 +364,19 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
 /// where unset. Elsewhere it is iced's own slider: a left press puts the
 /// value at the pointer and holds it, Up and Down with the pointer over it
 /// and the wheel with Ctrl move it a step (`shift_step` with Shift), and it
-/// takes no other key.
+/// takes no other key and no focus.
+///
+/// Under `WinUiSlider` a left press gives it the focus too, the arrows move
+/// it by [`Slider::single_step`], [`Slider::step`] where unset, Right and Up
+/// up, Left and Down down (Left and Right the other way round from right to
+/// left), and Home and End to the range's ends; the page keys and the wheel
+/// do nothing. Under `NsSlider` and `GtkScale` it is iced's own slider that
+/// Tab focuses, a press giving it no focus, and Right raises the focused
+/// value and Left lowers it (the other way round from right to left, which
+/// is not measured): by 5 % of the range under `NsSlider`, where Page Up goes
+/// to the greatest value and Page Down to the least; by [`Slider::step`]
+/// under `GtkScale`, whose own step no source gives. Where the theme states
+/// `button.takes_tab` `false` Tab passes it by.
 /// The handle shows hovered while the pointer is over it, under `QSlider`
 /// over its whole square box, the corners outside the round knob included
 /// (K1113, K1114), the other parts while it is over the slider. With [`Slider::ticks`] it draws marks
@@ -434,7 +477,9 @@ where
     /// The single step where the theme states `slider.interaction`
     /// `QSlider`: the arrows' and a wheel line's, Qt's `singleStep`; 1 where
     /// unset, Qt's default. A drag and a middle press still round the value
-    /// to [`Self::step`]; elsewhere [`Self::step`] is the step of all.
+    /// to [`Self::step`]. Under `WinUiSlider` the arrows' step, WinUI's
+    /// `SmallChange`, [`Self::step`] where unset; elsewhere [`Self::step`]
+    /// is the step of all.
     #[must_use]
     pub fn single_step(mut self, step: impl Into<T>) -> Self {
         let [single, _] = &mut self.qt_steps;
@@ -638,6 +683,10 @@ where
             .map(|look| &**look)
     }
 
+    fn rule(&self) -> SliderAnswers {
+        self.look().map_or(SliderAnswers::Toolkit, |look| look.rule)
+    }
+
     /// The slider's geometry in `bounds`: across it, the handle's space,
     /// the groove, the whole slider's least thickness, each with the groove
     /// in its middle, and, on each side that has them, the marks with their
@@ -746,32 +795,63 @@ where
         value.clamp(start.min(end), start.max(end))
     }
 
-    /// The value a key gives under `QSlider`, from `value`; `None` for a key
-    /// that does not move the slider. From right to left Right lowers and
-    /// Left raises, along either orientation (K246, K918).
+    /// The value a key gives under the slider's rule, from `value`; `None`
+    /// for a key that is not the focused slider's own there. From right to
+    /// left Right lowers and Left raises, along either orientation (K246,
+    /// K918).
     fn keyed(&self, key: &keyboard::Key, value: f64) -> Option<f64> {
+        use SliderAnswers::{Gtk, Ns, Qt, Toolkit, WinUi};
         use keyboard::key::Named;
+        let look = self.look()?;
         let (start, end) = self.ends();
-        let key = match key {
-            keyboard::Key::Named(Named::ArrowRight) if self.look()?.keys_rtl => {
-                &keyboard::Key::Named(Named::ArrowLeft)
-            }
-            keyboard::Key::Named(Named::ArrowLeft) if self.look()?.keys_rtl => {
-                &keyboard::Key::Named(Named::ArrowRight)
-            }
-            key => key,
+        let keyboard::Key::Named(named) = key else {
+            return None;
         };
-        let (step, page) = self.qt_steps();
-        let moved = match key {
-            keyboard::Key::Named(Named::ArrowRight | Named::ArrowUp) => value + step,
-            keyboard::Key::Named(Named::ArrowLeft | Named::ArrowDown) => value - step,
-            keyboard::Key::Named(Named::PageUp) => value + page,
-            keyboard::Key::Named(Named::PageDown) => value - page,
-            keyboard::Key::Named(Named::Home) => start,
-            keyboard::Key::Named(Named::End) => end,
+        let named = match named {
+            Named::ArrowRight if look.keys_rtl => Named::ArrowLeft,
+            Named::ArrowLeft if look.keys_rtl => Named::ArrowRight,
+            named => *named,
+        };
+        let step = match look.rule {
+            Toolkit => return None,
+            Qt => self.qt_steps().0,
+            WinUi => {
+                let [single, _] = self.qt_steps;
+                single.or(self.step)?
+            }
+            Ns => (end - start) * NS_STEP,
+            Gtk => self.step?,
+        };
+        let (_, page) = self.qt_steps();
+        let moved = match (named, look.rule) {
+            (Named::ArrowRight, _) | (Named::ArrowUp, Qt | WinUi) => value + step,
+            (Named::ArrowLeft, _) | (Named::ArrowDown, Qt | WinUi) => value - step,
+            (Named::PageUp, Qt) => value + page,
+            (Named::PageDown, Qt) => value - page,
+            (Named::Home, Qt | WinUi) | (Named::PageDown, Ns) => start,
+            (Named::End, Qt | WinUi) | (Named::PageUp, Ns) => end,
             _ => return None,
         };
         moved.is_finite().then(|| self.clamped(moved))
+    }
+
+    /// Moves the value as the press of `key` does on the focused slider of a
+    /// rule with keys of its own; whether it is one of them.
+    fn takes_key(
+        &mut self,
+        focus: Focus,
+        key: &keyboard::Key,
+        shell: &mut Shell<'_, Message>,
+    ) -> bool {
+        if !focus.field {
+            return false;
+        }
+        let Some(value) = self.keyed(key, self.value.into()) else {
+            return false;
+        };
+        self.change(value, shell);
+        shell.capture_event();
+        true
     }
 
     /// The handle's rectangle at the slider's value.
@@ -810,7 +890,7 @@ where
             [2, 2]
         } else {
             let over = |bounds: Option<Rectangle>| bounds.is_some_and(|b| cursor.is_over(b));
-            let handle = if self.look().is_some_and(|look| look.qt) {
+            let handle = if self.rule() == SliderAnswers::Qt {
                 self.handle_box(geometry)
             } else {
                 self.handle(geometry)
@@ -1009,11 +1089,8 @@ where
                 }
                 shell.capture_event();
             }
-            Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) if state.focus.field => {
-                if let Some(value) = self.keyed(key, self.value.into()) {
-                    self.change(value, shell);
-                    shell.capture_event();
-                }
+            Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) => {
+                self.takes_key(state.focus, key, shell);
             }
             _ => {}
         }
@@ -1025,7 +1102,10 @@ where
     /// no focus; with Command (Ctrl) held it changes nothing, as iced's sets
     /// the default value, which this slider has none of; the wheel with Ctrl
     /// held over the slider, and Up and Down with the pointer over it, move
-    /// it one of iced's steps ([`Self::iced_stepped`]).
+    /// it one of iced's steps ([`Self::iced_stepped`]). Under WinUI's rule
+    /// the press gives the focus, whatever is held, its value on the step
+    /// alone, and neither the wheel nor the pointer over it gives a key a
+    /// meaning. The keys of [`Self::keyed`] come first.
     fn iced_update(
         &mut self,
         state: &mut State,
@@ -1037,12 +1117,22 @@ where
         Message: Clone,
     {
         use keyboard::key::Named;
-        let step = self.iced_step(state.modifiers);
+        let winui = self.rule() == SliderAnswers::WinUi;
+        let step = if winui {
+            self.step
+        } else {
+            self.iced_step(state.modifiers)
+        };
         match event {
+            Event::Keyboard(keyboard::Event::KeyPressed { key, .. })
+                if self.takes_key(state.focus, key, shell) => {}
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
             | Event::Touch(touch::Event::FingerPressed { .. }) => {
                 if let Some(point) = cursor.position_over(geometry.bounds) {
-                    if state.modifiers.command() {
+                    if winui {
+                        state.focus.focus();
+                    }
+                    if state.modifiers.command() && !winui {
                         state.dragging = false;
                     } else {
                         state.dragging = true;
@@ -1070,7 +1160,7 @@ where
                 }
             }
             Event::Mouse(mouse::Event::WheelScrolled { delta })
-                if state.modifiers.control() && cursor.is_over(geometry.bounds) =>
+                if !winui && state.modifiers.control() && cursor.is_over(geometry.bounds) =>
             {
                 let (mouse::ScrollDelta::Lines { y, .. } | mouse::ScrollDelta::Pixels { y, .. }) =
                     delta;
@@ -1083,7 +1173,7 @@ where
             Event::Keyboard(keyboard::Event::KeyPressed {
                 key: keyboard::Key::Named(named @ (Named::ArrowUp | Named::ArrowDown)),
                 ..
-            }) if cursor.is_over(geometry.bounds) => {
+            }) if !winui && cursor.is_over(geometry.bounds) => {
                 let up = *named == Named::ArrowUp;
                 if let Some(value) = self.iced_stepped(self.value.into(), up, state.modifiers) {
                     self.change(value, shell);
@@ -1094,6 +1184,10 @@ where
         }
     }
 }
+
+/// The part of its range Left and Right move a slider by under `NsSlider`
+/// (`SliderInteraction::NsSlider`).
+const NS_STEP: f64 = 0.05;
 
 /// The single steps one notch of the wheel moves a slider under `QSlider`:
 /// the system's wheel lines, three (kde-more.md K919).
@@ -1170,8 +1264,9 @@ where
         // iced 0.14's own slider takes no focus (iced_widget 0.14.2
         // `src/slider.rs` reports no focusable).
         if self.enabled
-            && self.look().is_some_and(|look| look.qt)
+            && self.rule() != SliderAnswers::Toolkit
             && let Some(state) = state_mut::<State>(tree)
+            && (state.focus.field || self.look().is_some_and(|look| look.takes_tab))
         {
             operation.focusable(self.id.as_ref(), layout.bounds(), &mut state.focus);
         }
@@ -1216,13 +1311,15 @@ where
         if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event {
             state.modifiers = *modifiers;
         }
-        let qt = self.look().is_some_and(|look| look.qt);
+        let rule = self.rule();
         // A theme switched to one that states no interaction leaves no
         // focus, as the slider takes none there ([`Self::operate`]).
-        // Nor does it keep a press held on the groove, whose release iced's
-        // own slider would not see.
-        if !qt {
+        if rule == SliderAnswers::Toolkit {
             state.focus.unfocus();
+        }
+        // Nor is a press kept held on the groove, whose release iced's own
+        // slider would not see.
+        if rule != SliderAnswers::Qt {
             state.held = None;
         }
         // A release ends a press held on the groove and a drag of the
@@ -1244,7 +1341,7 @@ where
             state.dragging = false;
             state.held = None;
         } else if !shell.is_event_captured() {
-            if qt {
+            if rule == SliderAnswers::Qt {
                 self.qt_update(state, &geometry, event, cursor, shell);
             } else {
                 self.iced_update(state, &geometry, event, cursor, shell);

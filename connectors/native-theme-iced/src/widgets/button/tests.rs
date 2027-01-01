@@ -18,6 +18,7 @@ mod gtk;
 mod held;
 mod pressed_toggle;
 mod tool_focus;
+mod winui;
 
 const SIZE: Size = Size::new(320.0, 120.0);
 const ID: &str = "button";

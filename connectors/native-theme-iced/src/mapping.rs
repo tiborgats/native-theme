@@ -1442,7 +1442,11 @@ fn switch_look_of(
 /// release over it, drawn pressed meanwhile; dragged to its other half or
 /// past its end, the half it is let go on says whether it is on, the thumb
 /// staying where it is until then; Space and Return toggle it at the key's
-/// press. Where the theme states no `button.interaction` it takes no focus
+/// press. Under `WinUiButton` a press gives it the focus and it changes at
+/// the release over it, its thumb not dragged, and Space alone toggles it at
+/// its release; under `NsButton` a press toggles it and gives no focus, with
+/// the keys first named, as no source gives macOS'. Under `button.takes_tab`
+/// `false` Tab passes it by. Where the theme states no `button.interaction` it takes no focus
 /// and no key, as iced's toggler.
 ///
 /// Toggled, its thumb slides to the other end as `switch.thumb`'s
@@ -1553,8 +1557,7 @@ pub(crate) fn switch_slide(r: &ResolvedTheme) -> crate::SwitchSlide {
             r.switch.slide_fill,
             Some(native_theme::SlideFill::BreezeTrack)
         ),
-        qt: crate::widgets::states_qt_buttons(r),
-        gtk: crate::widgets::states_gtk_buttons(r),
+        answers: crate::widgets::ButtonAnswers::of(r),
     }
 }
 

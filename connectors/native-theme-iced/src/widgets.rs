@@ -97,6 +97,7 @@ pub use boxes::{
 pub(crate) use button::KINDS as BUTTON_KINDS;
 #[cfg(feature = "spinner")]
 pub(crate) use button::own_colors_at;
+pub(crate) use button::{AnswerRule, ButtonAnswers, KeyPress};
 pub use button::{
     Button, ButtonKind, Icon, button_kind_body, button_kind_content_min_size, button_kind_padding,
     button_margin, own_colors_icon, text_icon, tool_button_icon_box, tool_button_margin,
@@ -104,11 +105,9 @@ pub use button::{
 };
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use button::{button_look, header_look as expander_header_look};
-pub(crate) use button::{is_gtk_key, states_gtk_buttons, states_qt_buttons};
 #[cfg(feature = "iced_aw")]
 pub use calendar::{calendar_days_unmapped, date_picker};
 pub use check_row::CheckRow;
-pub(crate) use checkbox::is_click_key;
 pub use checkbox::{Checkbox, Checked, Radio};
 #[cfg(test)]
 pub(crate) use checkbox::{Control, IndicatorFades, toggle_look};

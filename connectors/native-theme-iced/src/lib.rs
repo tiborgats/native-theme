@@ -245,15 +245,16 @@ pub(crate) struct SwitchSlide {
     /// the thumb's far edge (K190); else it goes to the target state's by
     /// `track`.
     pub(crate) breeze_fill: bool,
-    /// `button.interaction` `QAbstractButton`: a press gives the switch the
-    /// focus, and Space and Select toggle it at the key's release (K177);
-    /// else, as iced's own `toggler`, no key and no focus at a press.
-    pub(crate) qt: bool,
-    /// `button.interaction` `GtkButton`: a click or a drag to the other half
-    /// changes it at the release, the press giving no focus, and Space and
-    /// Return toggle it at the key's press (gnome-rows.md GN-89.25,
-    /// GN-89.26).
-    pub(crate) gtk: bool,
+    /// `button.interaction` and `button.takes_tab`. Under `QAbstractButton`
+    /// a press toggles the switch and gives it the focus, and Space and
+    /// Select toggle it at the key's release (K177); under `GtkButton` a
+    /// click or a drag to the other half changes it at the release, the
+    /// press giving no focus, and Space and Return at the key's press
+    /// (gnome-rows.md GN-89.25, GN-89.26); under `WinUiButton` a press gives
+    /// the focus, the switch changing at the release over it, and Space at
+    /// the key's release; else, as iced's own `toggler`, it toggles at a
+    /// press that gives no focus.
+    pub(crate) answers: widgets::ButtonAnswers,
 }
 
 /// [`switch_over()`] at `look`'s sizes, its thumb sliding by `slide`,
@@ -348,7 +349,8 @@ struct SwitchState {
     key_held: bool,
     /// A press that began on it is not yet released.
     pointer_held: bool,
-    /// That press under `GtkButton`, whose release may change the switch.
+    /// That press where the release may change the switch
+    /// ([`widgets::ButtonAnswers::switch_waits`]).
     press: Option<SwitchPress>,
     /// With whether the pointer was on it, which a disabled one's status
     /// does not tell.
@@ -358,7 +360,7 @@ struct SwitchState {
     thumb_fill: Option<switch_track::Fading>,
 }
 
-/// A press of the pointer on a switch of GTK's.
+/// A press of the pointer on a switch that waits for its release.
 #[cfg(feature = "widgets")]
 #[derive(Clone, Copy)]
 struct SwitchPress {
@@ -397,22 +399,17 @@ struct SwitchThumb {
 
 #[cfg(feature = "widgets")]
 impl<Message> SwitchBox<'_, Message> {
-    /// Whether the theme gives it the focus while it is enabled.
-    fn takes_focus(&self) -> bool {
-        self.slide.qt || self.slide.gtk
-    }
-
     /// Whether `press`, let go with the pointer at `at` over a switch at
-    /// `bounds`, changes the switch: dragged, where the half it is let go on
-    /// is the other state's, however far above or below; else let go inside
-    /// it (gnome-rows.md GN-89.25).
+    /// `bounds`, changes the switch: under GTK's rule dragged, where the half
+    /// it is let go on is the other state's, however far above or below; else
+    /// let go inside it (gnome-rows.md GN-89.25).
     fn changes(
         &self,
         press: SwitchPress,
         bounds: iced_core::Rectangle,
         at: iced_core::Point,
     ) -> bool {
-        if press.dragged {
+        if press.dragged && self.slide.answers.rule == widgets::AnswerRule::Gtk {
             let on = SwitchPress::on_right(bounds, at) != self.slide.rtl;
             on != self.is_toggled
         } else {
@@ -637,8 +634,8 @@ where
         // iced 0.14's own `toggler` takes no focus (iced_widget 0.14.2
         // `src/toggler.rs` reports no focusable).
         if self.on_toggle.is_some()
-            && self.takes_focus()
             && let Some(state) = widgets::state_mut::<SwitchState>(tree)
+            && self.slide.answers.reports(state.focus)
         {
             operation.focusable(None, layout.bounds(), &mut state.focus);
         }
@@ -695,7 +692,11 @@ where
         // one captured it: iced's `Column` hands every child each event.
         // A theme switched to one that states no interaction leaves no
         // focus, as the switch takes none there.
-        if self.on_toggle.is_none() || !self.takes_focus() || (pressed && !cursor.is_over(bounds)) {
+        let answers = self.slide.answers;
+        if self.on_toggle.is_none()
+            || !answers.holds_focus()
+            || (pressed && !cursor.is_over(bounds))
+        {
             state.focus.unfocus();
         }
         if self.on_toggle.is_none() {
@@ -711,10 +712,10 @@ where
         if let_go {
             state.pointer_held = false;
         }
-        if self.on_toggle.is_none() || !self.slide.gtk {
+        if self.on_toggle.is_none() || !answers.switch_waits() {
             state.press = None;
         }
-        // GTK's press whose release never came here, as an overlay opened
+        // A press whose release never came here, as an overlay opened
         // meanwhile had it, ends at the next one elsewhere.
         if state.press.is_some()
             && ((pressed && !cursor.is_over(bounds))
@@ -730,9 +731,11 @@ where
             && !shell.is_event_captured()
         {
             match event {
-                // GTK's waits for the release, and takes no focus.
-                _ if pressed && self.slide.gtk && cursor.is_over(bounds) => {
+                _ if pressed && answers.switch_waits() && cursor.is_over(bounds) => {
                     state.pointer_held = true;
+                    if answers.press_focuses_a_switch() {
+                        state.focus.focus();
+                    }
                     state.press = cursor.position().map(|at| SwitchPress {
                         right: SwitchPress::on_right(bounds, at),
                         dragged: false,
@@ -754,7 +757,9 @@ where
                     key: keyboard::Key::Named(named),
                     repeat,
                     ..
-                }) if self.slide.gtk && state.focus.field && widgets::is_gtk_key(*named) => {
+                }) if state.focus.field
+                    && answers.key(*named, false) == Some(widgets::KeyPress::Acts) =>
+                {
                     if !repeat {
                         shell.publish(on_toggle.clone());
                     }
@@ -765,21 +770,23 @@ where
                 // theme states `button.interaction` `QAbstractButton`.
                 _ if pressed && cursor.is_over(bounds) => {
                     state.pointer_held = true;
-                    if self.slide.qt {
+                    if answers.press_focuses_a_switch() {
                         state.focus.focus();
                     }
                     shell.publish(on_toggle.clone());
                     shell.capture_event();
                 }
-                // Space and Select toggle it at their release, as they do a
-                // check box (`widgets::is_click_key`); Enter goes on. Where
-                // the theme states no `button.interaction`, no key, as
-                // iced's `Toggler`.
+                // The keys that hold it toggle it at their release, as they
+                // do a check box (`widgets::ButtonAnswers::key`); Enter goes
+                // on. Where the theme states no `button.interaction`, no
+                // key, as iced's `Toggler`.
                 Event::Keyboard(keyboard::Event::KeyPressed {
                     key: keyboard::Key::Named(named),
                     repeat,
                     ..
-                }) if self.slide.qt && state.focus.field && widgets::is_click_key(*named) => {
+                }) if state.focus.field
+                    && answers.key(*named, false) == Some(widgets::KeyPress::Holds) =>
+                {
                     if !repeat {
                         state.key_held = true;
                     }
@@ -788,12 +795,19 @@ where
                 Event::Keyboard(keyboard::Event::KeyReleased {
                     key: keyboard::Key::Named(named),
                     ..
-                }) if state.key_held && widgets::is_click_key(*named) => {
+                }) if state.key_held
+                    && answers.key(*named, false) == Some(widgets::KeyPress::Holds) =>
+                {
                     state.key_held = false;
                     if state.focus.field {
                         shell.publish(on_toggle.clone());
                     }
                     shell.capture_event();
+                }
+                Event::Keyboard(keyboard::Event::KeyPressed { .. })
+                    if state.key_held && answers.another_key_drops() =>
+                {
+                    state.key_held = false;
                 }
                 // Escape while a key holds it pressed lets it go untoggled,
                 // as `QAbstractButton` does.

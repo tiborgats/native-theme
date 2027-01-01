@@ -12,6 +12,8 @@ use native_theme::{
 use super::*;
 use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, assert_between, kde};
 
+mod rules;
+
 const ID: &str = "slider";
 /// A window that holds a horizontal slider 220 long, 20 in from each
 /// edge: from 0 to 10, a step moves the handle's centre by 20 px, from 10
@@ -1508,7 +1510,7 @@ fn the_wheel_moves_three_steps_a_notch() -> TestResult {
     Ok(())
 }
 
-/// Where the theme states no `slider.interaction` (adwaita) the slider is
+/// Where the theme states no `slider.interaction` the slider is
 /// iced's own (iced_widget 0.14.2 `src/slider.rs`, `update`): a left press
 /// puts the value at the pointer and holds it, giving no focus, a drag
 /// follows and the release sends `on_release`; with Ctrl held a press
@@ -1519,8 +1521,8 @@ fn the_wheel_moves_three_steps_a_notch() -> TestResult {
 #[test]
 fn without_an_interaction_the_slider_is_iceds_own() -> TestResult {
     use mouse::Button::{Left, Middle};
-    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert_eq!(r.slider.interaction, None);
+    let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.slider.interaction = None;
     let seen = Rc::new(Cell::new(5.0));
     let ours = slider(&r, 5.0, &seen)?.on_release(());
     let mut window = Window::new(framed(ours), WIDE)?;

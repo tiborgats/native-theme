@@ -19907,7 +19907,32 @@ fn toggle_widget_rows(
         Some(Presses::GtkButton) => {
             "Space and Return press it at the key's press, as GTK's check box"
         }
+        Some(Presses::WinUiButton) if radio => {
+            "Space chooses it at its release, another key letting it go, and the arrows move the \
+             focus through its widgets::radio_group and choose, with Ctrl moving it alone, as \
+             WinUI's radio buttons"
+        }
+        Some(Presses::WinUiButton) => {
+            "Space presses it at its release, another key letting it go, and the keypad's + \
+             checks it and - unchecks it, neither a mixed one, as WinUI's check box"
+        }
+        Some(Presses::NsButton) => {
+            "Space and Select press it at their release, the connector's own: AppKit's keys are \
+             not measured"
+        }
         _ => "none: the theme states no button.interaction",
+    };
+    let by = match (r.button.interaction, r.button.takes_tab) {
+        (None, _) => "it takes no focus: the theme states no button.interaction",
+        (Some(Presses::NsButton), Some(false)) => {
+            "neither a press nor Tab focuses it, as the theme states button.takes_tab false"
+        }
+        (Some(Presses::NsButton), _) => "Tab focuses it and a press does not",
+        (_, Some(false)) => "a press focuses it and Tab does not (button.takes_tab)",
+        (_, _) if radio && r.button.interaction == Some(Presses::WinUiButton) => {
+            "a press focuses it, and Tab the group's chosen one"
+        }
+        (_, _) => "Tab and a press focus it",
     };
     [
         (
@@ -19925,17 +19950,51 @@ fn toggle_widget_rows(
             format!(
                 "crate::widgets::{widget} (ring) — round the {} where {table}.indicator(FOCUSED) \
                  states its own focus, else focus_ring round the whole control, shown by \
-                 focus_ring.trigger; {}",
-                if radio { "circle" } else { "box" },
-                if r.button.interaction.is_some() {
-                    "Tab and a press focus it"
-                } else {
-                    "it takes no focus: the theme states no button.interaction"
-                }
+                 focus_ring.trigger; {by}",
+                if radio { "circle" } else { "box" }
             ),
         ),
         ("keys", keys.to_owned()),
     ]
+}
+
+/// What gives `widgets::Slider` the focus under `r`, for the Widget Info.
+fn slider_focus(r: &native_theme::ResolvedTheme) -> &'static str {
+    use native_theme::SliderInteraction as Moves;
+    let tab = r.button.takes_tab != Some(false);
+    match r.slider.interaction {
+        Some(Moves::QSlider | Moves::WinUiSlider) if tab => "Tab and a press focus it",
+        Some(Moves::QSlider | Moves::WinUiSlider) => {
+            "a press focuses it and Tab does not (button.takes_tab)"
+        }
+        Some(Moves::NsSlider | Moves::GtkScale) if tab => "Tab focuses it and a press does not",
+        Some(Moves::NsSlider | Moves::GtkScale) => {
+            "neither a press nor Tab focuses it, as the theme states button.takes_tab false"
+        }
+        _ => "it takes no focus: the theme states no slider.interaction",
+    }
+}
+
+/// The keys `widgets::Slider` takes under `r`, for the Widget Info.
+fn slider_keys(r: &native_theme::ResolvedTheme) -> &'static str {
+    use native_theme::SliderInteraction as Moves;
+    match r.slider.interaction {
+        Some(Moves::QSlider) => {
+            "the arrows by its single step, Page Up and Page Down by its page step, Home and End \
+             to its ends"
+        }
+        Some(Moves::WinUiSlider) => {
+            "the arrows by its single step, Home and End to its ends, as WinUI's Slider"
+        }
+        Some(Moves::NsSlider) => {
+            "Left and Right by 5 % of its range, Page Up to its greatest value and Page Down to \
+             its least, as AppKit's NSSlider; Up and Down with the pointer over it, as iced's own"
+        }
+        Some(Moves::GtkScale) => {
+            "Left and Right by its step; Up and Down with the pointer over it, as iced's own"
+        }
+        _ => "Up and Down with the pointer over it, as iced's own",
+    }
 }
 
 /// The Widget Info of the Selection page's check boxes where they are the
@@ -21576,15 +21635,11 @@ fn slider_widget_rows(
             format!(
                 "crate::widgets::Slider ({o}, ring) — round the handle where \
                  slider.thumb(FOCUSED) states its own focus, else focus_ring round the slider, \
-                 shown by focus_ring.trigger; Tab and a press focus it"
+                 shown by focus_ring.trigger; {}",
+                slider_focus(r)
             ),
         ),
-        (
-            "keys",
-            "the arrows by its step, Page Up and Page Down by its shift step (its step where \
-             none), Home and End to its ends"
-                .to_owned(),
-        ),
+        ("keys", slider_keys(r).to_owned()),
     ];
     if specs.iter().any(|spec| spec.marks.is_some()) {
         let row = if slider_marks_drawn(r, orientation) {

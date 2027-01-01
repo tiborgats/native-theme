@@ -256,7 +256,10 @@ let controls: Column<'_, Message> = column![
   default button. Under `GtkButton` (adwaita, GN-89.25, GN-89.26) Tab gives it
   the focus and a press none; a click changes it at the release, as does a
   drag let go on the other half, the thumb not following the pointer;
-  Space and Return toggle it at the key's press. Elsewhere it takes no key and
+  Space and Return toggle it at the key's press. Under `WinUiButton` Tab and a
+  press give it the focus, a click changes it at the release, and Space alone
+  toggles it, at its release; under `NsButton` Tab gives it the focus and a
+  press, which toggles it, none. Elsewhere it takes no key and
   no focus, Tab passing it, as iced's `Toggler`. It draws
   the focus ring round its track. Toggled, its thumb slides as
   `switch.thumb`'s transition states, from where it stands when toggled
@@ -284,7 +287,11 @@ let controls: Column<'_, Message> = column![
   go untoggled by Escape or the focus leaving, Enter left to the
   application. Under `GtkButton` (GN-89.25, GN-89.26) a press gives the focus
   and its release toggles, and Space and Return toggle at the key's press,
-  doing nothing on the chosen radio button. Elsewhere a left press
+  doing nothing on the chosen radio button. Under `WinUiButton` the pointer
+  does the same and Space alone toggles, at its release, another key letting
+  it go; the keypad's `+` checks a check box that is not mixed and `-`
+  unchecks it. Under `NsButton` Tab gives the focus and a left press, which
+  toggles, none. Elsewhere a left press
   toggles, as iced's `checkbox` and
   `radio`, and no key does nor Tab focuses them. A click on a mixed box asks
   `true`. They draw the focus ring round the indicator where its part
@@ -308,14 +315,19 @@ let controls: Column<'_, Message> = column![
   Right go from the focused button to the next one and choose it, Up and Left
   to the one before, Right and Left the other way round from right to left; a
   disabled one is passed over, and at the group's end the key goes on
-  (GN-89.26). Under any other theme it is its content as it is.
+  (GN-89.26). Under `WinUiButton` the arrows do so too, with Ctrl moving the
+  focus alone, and the group is one Tab stop, at its chosen button. Under any
+  other theme it is its content as it is.
 - `widgets::Segmented` — the segmented control: one segment chosen, each
   enabled segment a Tab stop of its own where the theme states
   `button.interaction` `QAbstractButton` (a click, Space and Select choose
   it, at the release; Enter, Return and the arrow keys are left to the
   application) or `GtkButton` (a click chooses it at the release, Space and
   Return at the key's press, and Right and Left move the focus alone,
-  GN-89.26); elsewhere a left press chooses it at once, no key does and no
+  GN-89.26) or `WinUiButton` (a click, Space and Enter choose it, at the
+  release) or `NsButton` (a left press chooses it at once and gives no focus,
+  Space and Select at their release); elsewhere a left press chooses it at
+  once, no key does and no
   segment is a Tab stop, as iced's buttons; it is drawn pressed while it is
   held, whatever the theme's interaction (the
   pointer over it, so in the fill of `HOVER` with `PRESSED` and in the label
@@ -1340,7 +1352,12 @@ let controls: Column<'_, Message> = column![
   and clicks at the key's release, Escape or the focus leaving cancels, as
   Qt's buttons, and Enter presses it once per key press. Under `GtkButton`
   (adwaita, GN-89.25, GN-89.26) it takes the focus alike, Space and Return
-  click at the key's press and a click at its release; elsewhere it
+  click at the key's press and a click at its release; under `WinUiButton`
+  Space and Enter both hold it pressed and click at the key's release, another
+  key letting it go; under `NsButton` the keys are Qt's and a press gives no
+  focus. Where the theme states `button.takes_tab` `false`, Tab passes by this
+  button, `Checkbox`, `Radio`, the switch, `Segmented`, `Slider` and a
+  `DropDown`. Under no interaction it
   answers as iced's `button`, a left press and its release over it, no
   key, and no focus: Tab passes it. Where the theme states
   `toolbar.button_focus` a tool button takes the focus by nothing, by Tab
@@ -1443,6 +1460,13 @@ let controls: Column<'_, Message> = column![
   pixels alone move nothing (K1013); a turn on both axes at once, not
   measured, moves it by its vertical part, and Ctrl with a sideways turn,
   not measured, by a page step as Shift.
+  Under `WinUiSlider` Tab and a left press focus it, the press putting the
+  value at the pointer and holding it, the arrows move it by `single_step`
+  (`step` where unset), Home and End to its ends, and the page keys and the
+  wheel nothing. Under `NsSlider` and `GtkScale` Tab alone focuses it, Left
+  and Right then move it, by 5 % of the range under `NsSlider`, where Page Up
+  and Page Down go to its ends, and by `step` under `GtkScale`; the rest is
+  iced's own.
   Elsewhere it is iced's own `slider`: no Tab stop, a left press puts the
   value at the pointer and holds it, giving no focus (with Ctrl it changes
   nothing, as iced's sets a default value), Up and Down with the pointer
@@ -2874,17 +2898,21 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `NumberInput` does, by `FromStr` and the range, the empty text and a
   `-` alone standing for zero, and it neither selects its number nor puts
   the last one back. The button-like widgets' keys and presses
-  (`button.interaction`) are KDE's under `QAbstractButton` and GTK's under
-  `GtkButton` only, but that an expander's header keeps under `GtkButton`
-  what it does without one, GTK's not measured, and the tab bar's arrows and
-  wheel (`tab.interaction` `QTabBar`) are KDE's only there too: elsewhere
+  (`button.interaction`) are KDE's under `QAbstractButton`, GTK's under
+  `GtkButton`, WinUI's under `WinUiButton` and AppKit's under `NsButton`, where
+  the keys, which no source gives, are this crate's own, but that an
+  expander's header keeps under every one but `QAbstractButton` what it does
+  without one, no other's being measured, and the tab bar's arrows and
+  wheel (`tab.interaction` `QTabBar`) are KDE's only: where the theme states none
   a button clicks at a left press and its release, a check box, a radio
   button and a switch toggle at a left press, a segment and an
   expander's header act at a left press, a press gives none of them the
   focus, and no Space, Select or Enter presses them; a tab bar chooses at
   a left press and binds no key and no wheel line. A dialog binds keys only
   under `dialog.interaction`, and `widgets::Slider` is iced's own slider
-  without `slider.interaction`.
+  without `slider.interaction`, and, in what was not measured of them, under
+  `NsSlider` and `GtkScale`: the wheel, a press and a drag, Up and Down, and
+  under `GtkScale` the page keys, Home, End and the amount of a step.
 - **A view's current row after its rows change:** without row keys a
   `widgets::List` or `widgets::Table` is told only its rows as they are
   now: its current row keeps its number where rows are added, removed,

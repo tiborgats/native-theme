@@ -12,6 +12,7 @@ mod ring_tests;
 mod switch_pressed;
 mod switch_track;
 mod thumb_inset;
+mod winui;
 
 const SIZE: Size = Size::new(240.0, 60.0);
 const ID: &str = "check";

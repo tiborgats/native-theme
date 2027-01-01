@@ -3,6 +3,7 @@
 //! colour; [`text_icon`], an icon in the text colour round it, and
 //! [`own_colors_icon`], one in its own.
 
+mod answers;
 mod arrow_box;
 mod beside;
 mod even;
@@ -28,6 +29,7 @@ use native_theme::{
     StyleQuery, ToolbarButtonFocus, WidgetState,
 };
 
+pub(crate) use self::answers::{AnswerRule, ButtonAnswers, KeyPress, takes_tab};
 use self::arrow_box::ArrowBox;
 use self::even::EvenBox;
 use super::mark::MarkPaint;
@@ -319,7 +321,8 @@ pub(crate) struct ButtonLook {
     /// The focus ring for a focus that followed no key and for one that
     /// followed a key.
     pub(crate) rings: (Option<RingLook>, Option<RingLook>),
-    /// Whether the button is a Tab stop and takes the focus at a press.
+    /// Whether the button can take the focus, which a menu's title and a
+    /// toolbar's button under `Never` cannot.
     pub(crate) takes_focus: bool,
     /// What gives a toolbar's button the focus, where the theme states it
     /// (`toolbar.button_focus`): it then is a Tab stop, which Space and
@@ -340,18 +343,12 @@ pub(crate) struct ButtonLook {
     pub(crate) underline: Option<UnderlineLook>,
     /// The body's fades, where the theme states them.
     pub(crate) fades: Option<FlagRuns>,
-    /// Whether the theme states `button.interaction` `QAbstractButton`:
-    /// the keys press the button, and a press of the pointer gives it the
-    /// focus, as above (K177). Else it answers as iced's own `button`: the
-    /// left button alone, no key, no focus at a press (an expander's
-    /// header toggling at a left press, which iced lacks), but where
-    /// [`Self::tool_focus`] gives it the focus.
-    pub(crate) qt: bool,
-    /// Whether the theme states `button.interaction` `GtkButton`: Space and
-    /// Return act at the key's press and a press of the pointer gives the
-    /// focus (gnome-rows.md GN-89.25, GN-89.26); never for an expander's
-    /// header, which was not measured.
-    pub(crate) gtk: bool,
+    /// How it answers the keys and the pointer, `button.interaction` and
+    /// `button.takes_tab`: as iced's own `button`, the left button alone, no
+    /// key and no focus, under no rule (an expander's header toggling at a
+    /// left press, which iced lacks), but where [`Self::tool_focus`] gives
+    /// it the focus.
+    pub(crate) answers: ButtonAnswers,
 }
 
 impl ButtonLook {
@@ -385,8 +382,7 @@ impl ButtonLook {
             acts_at_press: false,
             underline: None,
             fades: None,
-            qt: false,
-            gtk: false,
+            answers: ButtonAnswers::TOOLKIT,
         }
     }
 
@@ -762,38 +758,8 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
             homes.fades,
             MIXED,
         ),
-        qt: states_qt_buttons(r),
-        gtk: states_gtk_buttons(r),
+        answers: ButtonAnswers::of(r),
     })
-}
-
-/// Whether `r` states `button.interaction` `QAbstractButton`: Qt's keys
-/// and presses for every button-like widget (K177).
-pub(crate) fn states_qt_buttons(r: &ResolvedTheme) -> bool {
-    matches!(
-        r.button.interaction,
-        Some(native_theme::ButtonInteraction::QAbstractButton)
-    )
-}
-
-/// Whether `r` states `button.interaction` `GtkButton`: GTK's keys and
-/// presses for every button-like widget but an expander's header
-/// (gnome-rows.md GN-89.25, GN-89.26).
-pub(crate) fn states_gtk_buttons(r: &ResolvedTheme) -> bool {
-    matches!(
-        r.button.interaction,
-        Some(native_theme::ButtonInteraction::GtkButton)
-    )
-}
-
-/// Whether `named` acts at its press on a focused button, check box, radio
-/// button, switch or segment of GTK's (gnome-rows.md GN-89.26), the keypad's
-/// Enter being `Enter` to iced.
-pub(crate) fn is_gtk_key(named: keyboard::key::Named) -> bool {
-    matches!(
-        named,
-        keyboard::key::Named::Space | keyboard::key::Named::Enter
-    )
 }
 
 /// An icon on a [`Button`], in one of two kinds a handle does not tell:
@@ -1015,9 +981,13 @@ where
 /// `QAbstractButton` does; Escape, or the focus leaving, while it is held
 /// lets it go unclicked. Enter presses it once for each press of the key.
 /// Where the theme states `button.interaction` `GtkButton`, Space acts as
-/// Enter does, at the key's press (gnome-rows.md GN-89.26); where it states
-/// none the button takes no focus and no key, as iced's. A button without a
-/// message is disabled: no Tab stop, no focus. A toolbar's button takes the
+/// Enter does, at the key's press (gnome-rows.md GN-89.26); `WinUiButton`,
+/// Enter holds it as Space does, and another key pressed meanwhile lets it
+/// go and goes on; `NsButton`, a press never gives it the focus and the keys
+/// are those above, as no source gives macOS'; where it states
+/// none the button takes no focus and no key, as iced's. Where it states
+/// `button.takes_tab` `false` the Tab key passes the button by. A button
+/// without a message is disabled: no Tab stop, no focus. A toolbar's button takes the
 /// focus as `toolbar.button_focus` states it: not at all (`Never`), by the
 /// Tab key alone, a press leaving the focus where iced leaves it (`Tab`),
 /// or by both (`TabAndClick`).
@@ -1454,7 +1424,7 @@ where
         button.look.underline = underline;
         button.look.takes_focus = true;
         button.look.acts_at_press = true;
-        button.look.qt = states_qt_buttons(r);
+        button.look.answers = ButtonAnswers::of_header(r);
         button.gap = gap;
         button.rtl = r.context.direction == native_theme::Direction::Rtl;
         button.arrow = Some((
@@ -1640,7 +1610,8 @@ struct ButtonWidget<'a, Message, Renderer> {
 /// redraw request, which iced's button keeps on the widget.
 struct State {
     pressed: bool,
-    /// Space went down while focused and is not yet released.
+    /// A key that holds it ([`ButtonWidget::is_held_by`]) went down while it
+    /// was focused and is not yet released.
     key_held: bool,
     /// Clicked by an operation ([`PushButton::click`]), to be answered.
     clicked: bool,
@@ -1734,14 +1705,45 @@ impl<Message, Renderer> ButtonWidget<'_, Message, Renderer> {
         body_look(&self.style, &self.look, self.checked, theme, state)
     }
 
-    /// Whether the button is a Tab stop and takes the focus: enabled, of a
-    /// kind that does, and where the theme states `button.interaction`
-    /// `QAbstractButton` or `GtkButton` or, for a toolbar's button,
-    /// `toolbar.button_focus`; iced 0.14's own `button` takes none
-    /// (iced_widget 0.14.2 `src/button.rs`, `operate`, reports no focusable).
+    /// Whether the button can hold the focus: enabled, of a kind that takes
+    /// it, and where the theme states a `button.interaction` or, for a
+    /// toolbar's button, `toolbar.button_focus`; iced 0.14's own `button`
+    /// takes none (iced_widget 0.14.2 `src/button.rs`, `operate`, reports no
+    /// focusable).
     fn focusable(&self) -> bool {
         let look = &self.look;
-        self.enabled && look.takes_focus && (look.qt || look.gtk || look.tool_focus.is_some())
+        self.enabled
+            && look.takes_focus
+            && (look.answers.holds_focus() || look.tool_focus.is_some())
+    }
+
+    /// Whether the Tab key reaches it: a toolbar's button as
+    /// `toolbar.button_focus` states, any other as `button.takes_tab` does.
+    fn is_tab_stop(&self) -> bool {
+        self.focusable() && (self.look.tool_focus.is_some() || self.look.answers.is_tab_stop())
+    }
+
+    /// Whether a left press gives it the focus.
+    fn press_focuses(&self) -> bool {
+        self.focusable()
+            && !self.look.acts_at_press
+            && match self.look.tool_focus {
+                Some(focus) => focus != ToolbarButtonFocus::Tab,
+                None => self.look.answers.press_focuses(),
+            }
+    }
+
+    /// Whether the press of `named` holds the focused button down until its
+    /// release: Space, but where a rule has it act at the press, and Enter
+    /// under WinUI's.
+    fn is_held_by(&self, named: keyboard::key::Named) -> bool {
+        use keyboard::key::Named;
+        self.look.space_at_release
+            && match self.look.answers.rule {
+                AnswerRule::Gtk => false,
+                AnswerRule::WinUi => matches!(named, Named::Space | Named::Enter),
+                _ => named == Named::Space,
+            }
     }
 
     fn status(&self, state: &State, bounds: Rectangle, cursor: mouse::Cursor) -> Status {
@@ -1848,7 +1850,7 @@ where
         if let Some(mark) = self.mnemonic {
             let control =
                 MnemonicControl::new(Some(mark), self.enabled, true, MnemonicControlKind::Button);
-            let mut spot = Spot::new(control, self.focusable(), owner(tree, 0));
+            let mut spot = Spot::new(control, self.is_tab_stop(), owner(tree, 0));
             operation.custom(self.id.as_ref(), bounds, &mut spot);
             if spot.set
                 && let Some(state) = state_mut::<State>(tree)
@@ -1860,7 +1862,7 @@ where
             && self.look.takes_focus
             && let Some(state) = state_mut::<State>(tree)
         {
-            let focusable = self.focusable();
+            let focusable = self.is_tab_stop();
             let mut button = PushButton {
                 accepts: self.accepts,
                 accepting: self.accepting,
@@ -1869,7 +1871,7 @@ where
             };
             operation.custom(self.id.as_ref(), bounds, &mut button);
             state.clicked |= button.click;
-            if focusable {
+            if focusable || state.focus.field {
                 operation.focusable(self.id.as_ref(), bounds, &mut state.focus);
             }
         } else if !self.enabled && self.look.takes_focus {
@@ -1899,7 +1901,8 @@ where
         viewport: &Rectangle,
     ) {
         let bounds = layout.bounds();
-        let focusable = self.focusable();
+        let (focusable, press_focuses) = (self.focusable(), self.press_focuses());
+        let answers = self.look.answers;
         let before = match state_mut::<State>(tree) {
             Some(state) => {
                 let before = state.focus;
@@ -1963,7 +1966,9 @@ where
                 // KDE's expander header toggles at a press of any button
                 // (kde-more.md K928).
                 Event::Mouse(mouse::Event::ButtonPressed(_))
-                    if self.look.qt && self.look.acts_at_press && cursor.is_over(bounds) =>
+                    if answers.rule == AnswerRule::Qt
+                        && self.look.acts_at_press
+                        && cursor.is_over(bounds) =>
                 {
                     if let Some(message) = self.on_press.as_ref().filter(|_| self.enabled) {
                         shell.publish(message.clone());
@@ -1973,10 +1978,7 @@ where
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
                 | Event::Touch(touch::Event::FingerPressed { .. }) => {
                     if cursor.is_over(bounds) {
-                        if focusable
-                            && !self.look.acts_at_press
-                            && self.look.tool_focus != Some(ToolbarButtonFocus::Tab)
-                        {
+                        if press_focuses {
                             state.focus.focus();
                         }
                         if let Some(message) = self.on_press.as_ref().filter(|_| self.enabled) {
@@ -2001,23 +2003,20 @@ where
                 }
                 Event::Touch(touch::Event::FingerLost { .. }) => state.pressed = false,
                 Event::Keyboard(keyboard::Event::KeyPressed {
-                    key: keyboard::Key::Named(keyboard::key::Named::Space),
+                    key: keyboard::Key::Named(named),
                     repeat,
                     ..
-                }) if focusable
-                    && state.focus.field
-                    && self.look.space_at_release
-                    && !self.look.gtk =>
-                {
+                }) if focusable && state.focus.field && self.is_held_by(*named) => {
+                    // The other of WinUI's two keys is another key.
                     if !repeat && self.on_press.is_some() {
-                        state.key_held = true;
+                        state.key_held = !(state.key_held && answers.another_key_drops());
                     }
                     shell.capture_event();
                 }
                 Event::Keyboard(keyboard::Event::KeyReleased {
-                    key: keyboard::Key::Named(keyboard::key::Named::Space),
+                    key: keyboard::Key::Named(named),
                     ..
-                }) if state.key_held => {
+                }) if state.key_held && self.is_held_by(*named) => {
                     state.key_held = false;
                     if state.focus.field
                         && let Some(message) = &self.on_press
@@ -2025,6 +2024,11 @@ where
                         shell.publish(message.clone());
                     }
                     shell.capture_event();
+                }
+                Event::Keyboard(keyboard::Event::KeyPressed { .. })
+                    if state.key_held && answers.another_key_drops() =>
+                {
+                    state.key_held = false;
                 }
                 // Escape while Space holds the button pressed lets it go
                 // without clicking it, as `QAbstractButton` does.

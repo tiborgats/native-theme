@@ -10,16 +10,22 @@ use iced_core::{
 };
 use native_theme::{Direction, ResolvedTheme};
 
-use super::checkbox::RadioSpot;
+use super::button::{AnswerRule, ButtonAnswers};
+use super::checkbox::{Arrival, RadioSpot};
 
 /// `content`, whose [`Radio`](super::Radio) buttons are one group for the
-/// arrow keys, where the theme states `button.interaction` `GtkButton`: Down
+/// arrow keys, where the theme states `button.interaction` `GtkButton` or
+/// `WinUiButton`: Down
 /// and Right move the focus from the focused button to the next one in the
 /// order they stand in and choose it, Up and Left to the one before, Right
 /// and Left the other way round from right to left (gnome-rows.md GN-89.26;
 /// from right to left not measured). A disabled button is passed over. At
 /// the group's end, with Ctrl, Alt, Shift or Super held, and while no button
-/// of the group holds the focus, the key goes on. Under any other
+/// of the group holds the focus, the key goes on. Under `WinUiButton` an
+/// arrow with Ctrl alone moves the focus and chooses nothing, and the group
+/// is one Tab stop: the button that holds the focus, else the chosen one,
+/// else, which no source says, its first; iced's focus operations, one that
+/// asks for an id too, meet that one alone. Under any other
 /// interaction, and under none, `content` as it is.
 ///
 /// ```rust,no_run
@@ -44,7 +50,7 @@ where
 {
     Element::new(RadioGroup {
         content: content.into(),
-        arrows: super::button::states_gtk_buttons(r),
+        rule: ButtonAnswers::of(r).rule,
         rtl: r.context.direction == Direction::Rtl,
     })
 }
@@ -53,14 +59,15 @@ where
 /// else to its content.
 struct RadioGroup<'a, Message, Renderer> {
     content: Element<'a, Message, Theme, Renderer>,
-    /// Whether the arrows move the focus.
-    arrows: bool,
+    rule: AnswerRule,
     rtl: bool,
 }
 
 /// Whether the key press `event` goes to the next radio button, or to the one
-/// before; `None` where it is no arrow alone.
-fn moves_on(event: &Event, rtl: bool) -> Option<bool> {
+/// before, and what it does there; `None` where it is no arrow alone, nor,
+/// under WinUI's `rule`, one with Ctrl, and under every rule but GTK's and
+/// WinUI's.
+fn moves_on(event: &Event, rule: AnswerRule, rtl: bool) -> Option<(bool, Arrival)> {
     let Event::Keyboard(keyboard::Event::KeyPressed {
         key: keyboard::Key::Named(named),
         modifiers,
@@ -69,23 +76,27 @@ fn moves_on(event: &Event, rtl: bool) -> Option<bool> {
     else {
         return None;
     };
-    if !modifiers.is_empty() {
-        return None;
-    }
-    match named {
-        keyboard::key::Named::ArrowDown => Some(true),
-        keyboard::key::Named::ArrowUp => Some(false),
-        keyboard::key::Named::ArrowRight => Some(!rtl),
-        keyboard::key::Named::ArrowLeft => Some(rtl),
-        _ => None,
-    }
+    let arrival = match rule {
+        AnswerRule::Gtk | AnswerRule::WinUi if modifiers.is_empty() => Arrival::Chooses,
+        AnswerRule::WinUi if *modifiers == keyboard::Modifiers::CTRL => Arrival::Alone,
+        _ => return None,
+    };
+    let next = match named {
+        keyboard::key::Named::ArrowDown => true,
+        keyboard::key::Named::ArrowUp => false,
+        keyboard::key::Named::ArrowRight => !rtl,
+        keyboard::key::Named::ArrowLeft => rtl,
+        _ => return None,
+    };
+    Some((next, arrival))
 }
 
 /// The operation that counts the group's enabled radio buttons and finds the
-/// focused one.
+/// focused one and the chosen one.
 #[derive(Default)]
 struct Find {
     focused: Option<usize>,
+    chosen: Option<usize>,
     count: usize,
 }
 
@@ -99,7 +110,30 @@ impl Operation for Find {
             if spot.focused {
                 self.focused = Some(self.count);
             }
+            if spot.chosen {
+                self.chosen = Some(self.count);
+            }
             self.count = self.count.saturating_add(1);
+        }
+    }
+}
+
+/// The operation that makes the enabled radio button at `at` the group's one
+/// Tab stop.
+struct Stop {
+    at: usize,
+    met: usize,
+}
+
+impl Operation for Stop {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+        operate(self);
+    }
+
+    fn custom(&mut self, _id: Option<&Id>, _bounds: Rectangle, state: &mut dyn Any) {
+        if let Some(spot) = state.downcast_mut::<RadioSpot>() {
+            spot.passed_by = self.met != self.at;
+            self.met = self.met.saturating_add(1);
         }
     }
 }
@@ -107,6 +141,7 @@ impl Operation for Find {
 /// The operation that gives the focus to the enabled radio button at `to`.
 struct Go {
     to: usize,
+    arrival: Arrival,
     met: usize,
 }
 
@@ -117,8 +152,8 @@ impl Operation for Go {
 
     fn custom(&mut self, _id: Option<&Id>, _bounds: Rectangle, state: &mut dyn Any) {
         if let Some(spot) = state.downcast_mut::<RadioSpot>() {
-            spot.goes_here = self.met == self.to;
-            spot.focused = spot.goes_here;
+            spot.goes_here = (self.met == self.to).then_some(self.arrival);
+            spot.focused = spot.goes_here.is_some();
             self.met = self.met.saturating_add(1);
         }
     }
@@ -172,9 +207,15 @@ where
         operation: &mut dyn Operation,
     ) {
         if let Some(child) = tree.children.first_mut() {
-            self.content
-                .as_widget_mut()
-                .operate(child, layout, renderer, operation);
+            let content = self.content.as_widget_mut();
+            if self.rule == AnswerRule::WinUi {
+                let mut find = Find::default();
+                crate::scale::operate_on(&mut *content, child, layout, renderer, &mut find);
+                let at = find.focused.or(find.chosen).unwrap_or_default();
+                let mut stop = Stop { at, met: 0 };
+                crate::scale::operate_on(&mut *content, child, layout, renderer, &mut stop);
+            }
+            content.operate(child, layout, renderer, operation);
         }
     }
 
@@ -194,9 +235,8 @@ where
         let Some(child) = tree.children.first_mut() else {
             return;
         };
-        if self.arrows
-            && !shell.is_event_captured()
-            && let Some(next) = moves_on(event, self.rtl)
+        if !shell.is_event_captured()
+            && let Some((next, arrival)) = moves_on(event, self.rule, self.rtl)
         {
             let content = self.content.as_widget_mut();
             let mut find = Find::default();
@@ -209,7 +249,11 @@ where
                 }
             });
             if let Some(to) = to.filter(|to| *to < find.count) {
-                let mut go = Go { to, met: 0 };
+                let mut go = Go {
+                    to,
+                    arrival,
+                    met: 0,
+                };
                 crate::scale::operate_on(content, child, layout, renderer, &mut go);
             }
         }
