@@ -13815,6 +13815,47 @@ fn the_tables_last_column_fills_what_the_others_leave(cx: &mut TestAppContext) {
     );
 }
 
+/// A cell's text on the Data page stands in the middle of its row, under
+/// presets whose rows are of different heights, in the DataTable and in the
+/// table of several rows. gpui-component lays it at the cell's top, 2 to 3
+/// px high, without `support::cell_middle`.
+#[gpui::test]
+fn the_tables_texts_stand_in_the_middle_of_their_rows(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    for preset in ["kde-breeze", "adwaita", "windows-11", "material-3"] {
+        use_preset(&mut cx, &showcase, preset);
+        show(&mut cx, &showcase, Page::Data);
+        draw(&mut cx);
+        // Two rows, one over the other: the distance of their cells is a
+        // row's height, and a cell's two paddings are equal.
+        for (cell, text, under) in [
+            (
+                "data-table-cell-0-0",
+                "data-table-cell-0-0-text",
+                "data-table-cell-1-0",
+            ),
+            (
+                "data-cell-table-cell-0-0",
+                "data-cell-table-cell-0-0-text",
+                "data-cell-table-cell-1-0",
+            ),
+        ] {
+            let [cell, text, under] = [cell, text, under].map(|id| bounds_of(&mut cx, id));
+            let row = under.top() - cell.top();
+            assert!(
+                row - cell.size.height <= px(16.),
+                "{preset}: the cell {cell:?} does not fill its row, {row:?} high"
+            );
+            let off = (text.center().y - cell.center().y).abs();
+            assert!(
+                off <= px(0.5),
+                "{preset}: the text {text:?} is {off:?} off the middle of {cell:?}"
+            );
+        }
+    }
+}
+
 /// The first row of the Data page's table of several rows stays where it is
 /// as the others scroll under it. Without `TableState::frozen_rows` it
 /// scrolls away with them.

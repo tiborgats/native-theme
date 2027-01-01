@@ -1780,6 +1780,7 @@ sample_table_delegate! {
             .and_then(|row| row.get(col_ix))
             .cloned()
             .unwrap_or_default();
+        let text = cell_middle(format!("data-table-cell-{row_ix}-{col_ix}"), text);
         // Plain text, not a Label: `Label::render` paints foreground and
         // this showcase's text_sm on its own element (label.rs:244), over what
         // the table gives the row. With the `widgets` feature, in a cell of
@@ -1792,6 +1793,29 @@ sample_table_delegate! {
         );
         text
     }
+}
+
+/// `content` in the middle of its table cell's height: gpui-component's cell
+/// lays what a delegate gives it at the top, under the padding of the
+/// table's Size, whatever the row's height (table/state.rs,
+/// `TableState::render_cell`), so a row taller than its line and paddings
+/// would show its text high. `id` is its place's debug selector, its
+/// content's that with `-text` after it.
+pub(crate) fn cell_middle(id: String, content: impl IntoElement) -> Div {
+    use gpui::{InteractiveElement as _, ParentElement as _};
+    let text = format!("{id}-text");
+    gpui::div()
+        .size_full()
+        .flex()
+        .items_center()
+        .debug_selector(move || id)
+        .child(
+            gpui::div()
+                .w_full()
+                .min_w_0()
+                .debug_selector(move || text)
+                .child(content),
+        )
 }
 
 /// The Layout page's disabled `DataTable`: two columns of two rows, every
@@ -1885,6 +1909,7 @@ impl native_theme_gpui::widgets::TableSource for DisabledTableDelegate {
             .and_then(|row| row.get(col_ix))
             .copied()
             .unwrap_or_default();
+        let text = cell_middle(format!("disabled-table-cell-{row_ix}-{col_ix}"), text);
         self.parts.cell(text, row_ix == 0)
     }
 }
@@ -2034,6 +2059,7 @@ impl native_theme_gpui::widgets::TableSource for ModeTableDelegate {
             .and_then(|row| row.get(col_ix))
             .copied()
             .unwrap_or_default();
+        let text = cell_middle(format!("mode-table-cell-{row_ix}-{col_ix}"), text);
         self.parts.cell(text, false)
     }
 }

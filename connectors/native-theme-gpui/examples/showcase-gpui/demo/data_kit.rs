@@ -22,7 +22,7 @@ use super::{
 };
 use crate::app::Showcase;
 use crate::info::{self, InfoExt, InfoRegistry, WidgetInfo};
-use crate::support::{data_table_stripes, refined, resolved};
+use crate::support::{cell_middle, data_table_stripes, refined, resolved};
 
 /// The ids and debug selectors of the samples, and the prefixes of their
 /// cells' (`{prefix}-{row}-{column}`) and rows' (`{prefix}-{row}`), which the
@@ -155,11 +155,10 @@ impl TableDelegate for PartTable {
         _: &mut Window,
         _: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
-        let cells = self.cells;
-        div()
-            .w_full()
-            .debug_selector(move || format!("{cells}-{row_ix}-{col_ix}"))
-            .child(Self::text(row_ix, col_ix))
+        cell_middle(
+            format!("{}-{row_ix}-{col_ix}", self.cells),
+            Self::text(row_ix, col_ix),
+        )
     }
 
     fn cell_label(&self, row_ix: usize, col_ix: usize, _: &App) -> Option<SharedString> {
