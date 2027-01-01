@@ -79,7 +79,10 @@ mod tab_underline;
 mod tables;
 mod tables_mirror;
 mod tables_select;
+mod text_field_press;
 mod text_fields;
+#[cfg(feature = "gpui-fast")]
+mod text_fields_off;
 mod toggles;
 mod toolkit_trials;
 mod tooltips;

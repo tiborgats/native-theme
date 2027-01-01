@@ -28,6 +28,8 @@ use super::{
 };
 use crate::icons::OwnColours;
 
+mod press;
+
 /// A text field of gpui-component drawn by the installed theme: a single
 /// line ([`TextField::input`]), several ([`TextField::area`]), a number
 /// with its step buttons ([`TextField::number`], KDE's spin box
@@ -75,6 +77,9 @@ use crate::icons::OwnColours;
 ///   `Input` too, one device pixel at most in a field of the platform's
 ///   height. The `Input` has to take `geometry::input`'s refinement, which
 ///   lays its text in the theme's font.
+/// * **A press beside the text:** in the frame's line or padding, puts the
+///   caret at the place in the text nearest to the pointer, where
+///   component's field gives the focus alone.
 /// * **Selected text:** one decoration over the selection, in
 ///   `colors.text_selection.foreground`, beside the application's own
 ///   ([`TextField::decorations`]): the state holds one list. A masked field
@@ -121,6 +126,10 @@ struct Own {
     /// Whether the field is an editable combo box's, ringed by
     /// `combo_box.edit_focus` where the theme states it ([`EDIT_RINGS`]).
     edit_focus: bool,
+    /// Whether a control of the connector's may lie in the padding at the
+    /// trailing end: a combo box's arrow, a number's steps, a text area's
+    /// scroll bar.
+    controls: bool,
 }
 
 /// The homes of an editable combo box's ring, `combo_box.edit_focus`, in
@@ -1113,6 +1122,10 @@ impl RenderOnce for TextField {
                 let rtl = LayoutDirection::global(cx).is_rtl();
                 let apart = states_font(input.style());
                 let side = own_side(&state, apart, cx);
+                let own = Own {
+                    controls: trailing.is_some(),
+                    ..own
+                };
                 layered(&state, Kind::Line, own, apart, window, cx, |letters| {
                     let mut input = input
                         .bg(gpui::transparent_black())
@@ -1145,6 +1158,10 @@ impl RenderOnce for TextField {
                     .with_size(Size::XSmall)
                     .bordered(false)
                     .disabled(disabled);
+                let own = Own {
+                    controls: true,
+                    ..own
+                };
                 layered(&state, Kind::Area, own, false, window, cx, |letters| {
                     area.bg(gpui::transparent_black())
                         .border_color(gpui::transparent_black())
@@ -1335,6 +1352,10 @@ fn number_field(
         super::keys::claim(cx);
     }
     let spin_keys = line_edit(cx);
+    let own = Own {
+        controls: true,
+        ..own
+    };
     layered(state, Kind::Line, own, apart, window, cx, move |letters| {
         let mut input = Input::new(&field)
             .appearance(false)
@@ -1865,7 +1886,7 @@ mod field_menu {
 /// before it. `build` is handed the colours to letter the field with, or
 /// `None` where it is drawn as component's own; where `apart`, the
 /// placeholder the field draws itself ([`placeholder_apart`]).
-fn layered<S: FieldState>(
+fn layered<S: press::Pressed>(
     state: &Entity<S>,
     kind: Kind,
     own: Own,
@@ -1874,14 +1895,17 @@ fn layered<S: FieldState>(
     cx: &mut App,
     build: impl FnOnce(Option<&Letters>) -> AnyElement,
 ) -> AnyElement {
-    let (disabled, edit) = (own.disabled, own.edit_focus);
+    let (disabled, edit, controls) = (own.disabled, own.edit_focus, own.controls);
     let id = ElementId::from(("native-text-field", state.entity_id()));
     let read = state.read(cx);
     let off = disabled || read.is_off();
-    let focused = !off && read.selection_focused(window, cx);
+    // gpui-base fills the selection of a field that keeps the focus, a
+    // disabled one's too (`TextElement::layout_selections`).
+    let selecting = read.selection_focused(window, cx);
+    let focused = !off && selecting;
     // A masked field draws no decoration (gpui-base): its whole text takes
     // the selected text's colour while all of it is selected (*Open* 12).
-    let masked_all = focused && !read.selected().is_empty() && read.masked_all_selected();
+    let masked_all = selecting && !read.selected().is_empty() && read.masked_all_selected();
     let empty = read.shows_placeholder();
     let seen = focus_seen((id.clone(), "focus-visible"), focused, window, cx);
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -1951,7 +1975,7 @@ fn layered<S: FieldState>(
     });
     let mut letters = Letters::of(r, kind, at, empty);
     if masked_all {
-        letters.text = Some(letters.selected);
+        letters.text = Some(letters.selected_drawn);
     }
     let mut style = letters.style(cx);
     // A focused read-only field draws no caret where the theme states so
@@ -1978,6 +2002,15 @@ fn layered<S: FieldState>(
         style.muted_foreground = gpui::transparent_black();
         (placeholder, if off { colour.opacity(0.5) } else { colour })
     });
+    let room = (!off).then(|| {
+        let rest = kind.part(r, WidgetState::NONE);
+        let [_, right, _, left] = super::frame::padding_inside(&rest, [0.0; 4], kind.home());
+        match (controls, LayoutDirection::global(cx).is_rtl()) {
+            (false, _) => [left, right],
+            (true, false) => [left, 0.0],
+            (true, true) => [0.0, right],
+        }
+    });
     let decorations = own.decorations;
     let field = build(Some(&letters));
     let released = state.downgrade();
@@ -1999,6 +2032,7 @@ fn layered<S: FieldState>(
             caret::restart(clock, cx);
         }
     };
+    let beside = room.map(|room| press::area(state, room));
     let state = state.clone();
     let editor = canvas(
         move |_, window, cx| {
@@ -2021,6 +2055,7 @@ fn layered<S: FieldState>(
     let framed = frame
         .relative()
         .flex()
+        .children(beside)
         .child(editor)
         .child(
             div()
