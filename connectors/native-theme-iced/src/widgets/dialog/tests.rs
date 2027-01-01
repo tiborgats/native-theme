@@ -824,6 +824,46 @@ fn area_line_only_while_the_content_scrolls() -> TestResult {
     Ok(())
 }
 
+/// Where `dialog.area_line_placement` is `FooterOverMore` (gnome-rows.md
+/// GN-92.11) the line stands on the last row above the footer while more of
+/// the content lies below, at its top and in its middle, and is gone at its
+/// end; there is none under the header.
+#[test]
+fn the_line_above_the_footer_goes_at_the_contents_end() -> TestResult {
+    let mut r = kde();
+    r.dialog.area_line_placement = Some(DialogAreaLinePlacement::FooterOverMore);
+    let Some(native_theme::Stroke::Uniform { color, .. }) = r.dialog.area_line else {
+        return Err("no area line".into());
+    };
+    let line = bytes(to_color(color));
+    let mut stage = Stage::settled(App::new(r, Content::Box(200.0, 600.0)))?;
+    let (at, ok) = (panel(&mut stage)?, stage.bounds("ok")?);
+    // The footer begins 8 above the buttons.
+    let (x, foot) = (at.x + 60.0, ok.y - 8.0);
+    stage.move_to(at.center())?;
+    for (ms, by, more) in [
+        (1100, 0.0, true),
+        (1200, -60.0, true),
+        (1300, -5000.0, false),
+    ] {
+        let wheel = mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Pixels { x: 0.0, y: by },
+        };
+        stage.send(&[Event::Mouse(wheel)])?;
+        stage.frame(ms)?;
+        let rows: Vec<usize> = (at.y as usize + 4..ok.y as usize)
+            .filter(|&y| stage.px(x, y as f32) == line)
+            .collect();
+        let want = if more {
+            vec![foot as usize - 1]
+        } else {
+            Vec::new()
+        };
+        assert_eq!(rows, want, "after {by}");
+    }
+    Ok(())
+}
+
 /// The fill the theme states for the button row (WinUI's command space) is
 /// laid over the panel's, inside its line, from where the footer begins to
 /// the panel's foot; above it, and where none is stated, the panel's shows.
