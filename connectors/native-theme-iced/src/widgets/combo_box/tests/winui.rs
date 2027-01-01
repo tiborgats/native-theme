@@ -648,6 +648,43 @@ fn the_row_moved_to_is_taken() -> TestResult {
     Ok(())
 }
 
+/// A text the application changed itself while the field holds the focus is
+/// its own: neither Enter, Escape, Tab nor leaving the box brings another
+/// back or takes an option. Without the box taking it as the text last taken
+/// "Charlie" would come back in place of the emptied text, and Alpha, which
+/// the application chose, be told to it again.
+#[test]
+fn the_applications_own_text_is_left_alone() -> TestResult {
+    let (r, all) = (theme(), names());
+    let away = mouse::Cursor::Unavailable;
+    for value in ["", "Alpha"] {
+        for key in [Some(Enter), Some(Escape), Some(Tab), None] {
+            let what = format!("{value:?}, {key:?}");
+            let mut app = App::new(&r, &all, "Bravo")?;
+            app.window.focus(ID);
+            for named in [F4, ArrowDown, ArrowDown, Enter] {
+                let _ = app.send(plain(named), away)?;
+            }
+            assert_eq!(*app.picked.borrow(), ["Charlie"], "{what}: precondition");
+            value.clone_into(&mut app.value);
+            app.shown = app.options;
+            let ours = combo_box(app.r, app.shown, &app.value, &app.typed, &app.picked)?;
+            app.window.rebuild(framed(ours, None));
+            let _ = app.window.redraw_at(Instant::now());
+            if let Some(named) = key {
+                let _ = app.send(plain(named), away)?;
+            }
+            app.window
+                .operate(&mut widget::operation::focusable::unfocus::<()>());
+            let _ = app.window.redraw_at(Instant::now());
+            assert_eq!(app.text(), Some(value), "{what}");
+            assert_eq!(*app.picked.borrow(), ["Charlie"], "{what}");
+            assert!(app.typed.borrow().is_empty(), "{what}");
+        }
+    }
+    Ok(())
+}
+
 /// The operation that selects the field's whole text.
 fn select_all() -> impl Operation {
     widget::operation::text_input::select_all::<()>(widget::Id::new(ID))
