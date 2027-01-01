@@ -999,9 +999,11 @@ fn same(a: Hsla, b: Hsla) -> bool {
 }
 
 /// K178's gate: where the theme leaves `checkbox.check_reveal` unstated
-/// (kde-breeze's indicator transition kept), 50 ms after a click the check
-/// mark is the whole line, faded on gpui-component's spring, not drawn
-/// along it (GPUI Fast, which hands paths out).
+/// (kde-breeze's indicator transition kept), the check mark is the whole
+/// line at its full strength in the first frame after a click, neither drawn
+/// along it nor faded, while the box behind it still changes, and gone in
+/// the first after the next (gnome-rows.md GN-92.9; GPUI Fast, which hands
+/// paths out).
 #[cfg(feature = "gpui-fast")]
 #[gpui::test]
 fn without_a_stated_reveal_the_mark_is_whole_at_once(cx: &mut TestAppContext) {
@@ -1018,21 +1020,80 @@ fn without_a_stated_reveal_the_mark_is_whole_at_once(cx: &mut TestAppContext) {
     boxed.simulate_click(at, Modifiers::default());
     assert!(on.get(), "the click checks it");
     redraw(boxed);
-    after(boxed, 50);
     let colour = crate::hsla(r.checkbox.checkmark(WidgetState::CHECKED).color);
     let origin = bounds(boxed, "native-checkbox-indicator").origin;
     let (x0, y0) = (f32::from(origin.x), f32::from(origin.y));
     let line = [[4.0, 8.0], [7.0, 11.0], [12.5, 5.5]].map(|[x, y]| [x0 + x, y0 + y]);
     let scale = boxed.update(|window, _| window.scale_factor());
     let want = stroked_box(&line, 2.0).map(|v| v * scale);
-    let hue = Hsla { a: 0.5, ..colour };
-    let got = paths_near(boxed, hue, 0.5);
-    assert_eq!(got.len(), 1, "one mark: {got:?}");
+    let got = paths_near(boxed, colour, 0.01);
+    assert_eq!(got.len(), 1, "one mark at its full strength: {got:?}");
     for (g, w) in got[0].iter().zip(want) {
         assert!(
             (g - w).abs() < 0.05,
             "the whole line: {got:?} against {want:?}"
         );
+    }
+    after(boxed, 1000);
+    boxed.simulate_click(at, Modifiers::default());
+    assert!(!on.get(), "the next click unchecks it");
+    redraw(boxed);
+    let hue = Hsla { a: 0.5, ..colour };
+    let left = paths_near(boxed, hue, 0.5);
+    assert!(left.is_empty(), "gone at once: {left:?}");
+}
+
+/// A radio's dot whose `radio.dot` transition takes no time, with no
+/// `radio.dot_reveal` (adwaita, gnome-rows.md GN-92.8), is whole at its full
+/// strength in the first frame after a click, and gone in the first after it
+/// is off. Without the 0 ms gpui-component's spring fades it.
+#[gpui::test]
+fn a_dot_that_takes_no_time_is_whole_at_once(cx: &mut TestAppContext) {
+    use native_theme::{PartPatch, RadioRule, ThemePatch, Timing, Transition};
+    for at_once in [true, false] {
+        let mut r = breeze();
+        r.radio.dot_reveal = None;
+        let none = at_once.then_some(Transition {
+            duration_ms: 0,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        });
+        let dot = PartPatch::new().transition(none);
+        r.apply_patch(&ThemePatch::new().radio(RadioRule::new().dot(dot)));
+        let dot = crate::fill(&r.radio.dot(WidgetState::CHECKED), "dot").expect("a fill");
+        let on = Rc::new(Cell::new(false));
+        let shown = on.clone();
+        let mut app = cx.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(move |_, _| radio(shown.get(), shown.clone())),
+        );
+        let alphas = |cx: &mut VisualTestContext| -> Vec<f32> {
+            cx.update(|window, _| {
+                let most = 6.0 * window.scale_factor() + 0.01;
+                scene_quads(window)
+                    .into_iter()
+                    .filter(|q| q.bounds.size.width.0 <= most)
+                    .filter_map(|q| q.background.as_solid())
+                    .filter(|c| same(Hsla { a: dot.a, ..*c }, dot) && c.a > 0.0)
+                    .map(|c| c.a / dot.a)
+                    .collect()
+            })
+        };
+        let whole = |found: &[f32]| found.len() == 1 && found.iter().all(|a| *a > 0.99);
+        let at = centre(bounds(cx, "native-checkbox-indicator"));
+        cx.simulate_click(at, Modifiers::default());
+        assert!(on.get(), "the click selects it");
+        redraw(cx);
+        let found = alphas(cx);
+        assert_eq!(whole(&found), at_once, "the first frame: {found:?}");
+        after(cx, 1000);
+        on.set(false);
+        cx.update(|window, _| window.refresh());
+        redraw(cx);
+        let found = alphas(cx);
+        assert_eq!(found.is_empty(), at_once, "the first frame off: {found:?}");
     }
 }
 

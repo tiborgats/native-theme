@@ -13,7 +13,7 @@ use gpui::{
     Styled as _, Subscription, Task, WeakEntity, WeakFocusHandle, Window, canvas, deferred, div,
 };
 use gpui_base::{TooltipDefaults, TooltipOverlay, TooltipPositioner, TooltipRequest};
-use native_theme::TooltipDismissal;
+use native_theme::{TooltipDismissal, TooltipReshowFrom};
 
 use super::Tooltip;
 use crate::millis;
@@ -104,11 +104,23 @@ struct Standing {
 struct Times {
     /// From the pointer reaching the control to the tooltip.
     show: Duration,
-    /// For how long after a tooltip was shown the next comes sooner, and how
-    /// soon.
-    again: Option<(Duration, Duration)>,
+    /// When the next one comes sooner than `show`, and how soon.
+    again: Option<Again>,
     /// How long it stays once the pointer has left its control.
     linger: Duration,
+}
+
+/// The sooner coming of the next tooltip.
+#[derive(Clone, Copy)]
+struct Again {
+    /// For how long after the last one was shown, or closed.
+    within: Duration,
+    /// Whether `within` counts from the closing
+    /// (`timings.tooltip_reshow_from`), so that it cannot run out while a
+    /// tooltip stands; else from the showing.
+    from_closing: bool,
+    /// From the pointer reaching the control to the tooltip.
+    delay: Duration,
 }
 
 /// How long a tooltip saying `text` stays at all: longer by the theme's
@@ -148,9 +160,10 @@ impl Times {
             .map_or_else(|| defaults.show_delay(), millis);
         Self {
             show,
-            again: t.tooltip_reshow_ms.map(|window| {
-                let delay = t.tooltip_reshow_delay_ms.map_or(show, millis);
-                (millis(window), delay)
+            again: t.tooltip_reshow_ms.map(|within| Again {
+                within: millis(within),
+                from_closing: t.tooltip_reshow_from == Some(TooltipReshowFrom::Closed),
+                delay: t.tooltip_reshow_delay_ms.map_or(show, millis),
             }),
             linger: t
                 .tooltip_linger_ms
@@ -182,7 +195,8 @@ pub(crate) struct Tips {
     /// window (K974, K1063, K1284).
     unmoved: Option<Point<Pixels>>,
     shown: Option<Standing>,
-    /// When a tooltip was shown last; `None` once a press, a key, the wheel
+    /// When a tooltip was shown last, or closed where the theme counts from
+    /// there ([`Again::from_closing`]); `None` once a press, a key, the wheel
     /// or a change of focus has ended the time in which the next comes
     /// sooner.
     last: Option<Instant>,
@@ -320,10 +334,13 @@ impl Tips {
         let times = Times::of(cx);
         let now = cx.background_executor().now();
         let soon = match times.again {
-            Some((within, delay)) => self
+            Some(again) => self
                 .last
-                .is_some_and(|last| now.saturating_duration_since(last) < within)
-                .then_some(delay),
+                .is_some_and(|last| {
+                    (again.from_closing && self.shown.is_some())
+                        || now.saturating_duration_since(last) < again.within
+                })
+                .then_some(again.delay),
             // gpui-base's own rule: at once while the last one stands.
             None => self.shown.is_some().then_some(Duration::ZERO),
         };
@@ -381,6 +398,9 @@ impl Tips {
             return;
         };
         self.overlay.update(cx, |overlay, cx| overlay.hide(cx));
+        if self.last.is_some() && Times::of(cx).again.is_some_and(|again| again.from_closing) {
+            self.last = Some(cx.background_executor().now());
+        }
         if fades {
             tooltip.update(cx, |tooltip, cx| tooltip.vanish(cx));
             self.leaving.push((tooltip, at));
@@ -618,7 +638,8 @@ fn tips(window: &Window, cx: &App) -> Option<Entity<Tips>> {
 /// `element` with a tooltip saying `text`, drawn as [`Tooltip`] and shown at
 /// the times the theme states (`timings.tooltip_*`): after
 /// `tooltip_show_ms`, or after `tooltip_reshow_delay_ms` while less than
-/// `tooltip_reshow_ms` have passed since the last one was shown. It stays
+/// `tooltip_reshow_ms` have passed since the last one was shown, or, where
+/// `tooltip_reshow_from` is `Closed`, since it closed. It stays
 /// `tooltip_linger_ms` after the pointer has left, and `tooltip_hide_ms` at
 /// most, a long text longer by `tooltip_hide_per_char`; a press, a key, the
 /// wheel or a change of focus or of window takes it away and ends the shorter
