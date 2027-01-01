@@ -60,8 +60,11 @@ pub(crate) struct Open<'a> {
     pub(crate) texts: &'a [String],
     /// The row the keys move, GTK's focused one.
     pub(crate) current: Option<usize>,
-    /// The list's own chosen row, under GTK's rule alone: what Enter takes.
+    /// The list's own chosen row, under GTK's rule alone, which the keys
+    /// move.
     pub(crate) marked: Option<usize>,
+    /// The row the pointer was last on, since the opening and the last key.
+    pub(crate) pointed: Option<usize>,
     /// The box's chosen row.
     pub(crate) selected: Option<usize>,
     /// The rows a page key moves by: as many as the list shows whole.
@@ -97,15 +100,15 @@ impl Rule {
         }
     }
 
-    /// Whether the row under the pointer lights beside the current one,
-    /// which the pointer does not move (E60).
-    pub(crate) fn lights_two_rows(self) -> bool {
-        self == Self::Win
+    /// Whether the pointer on a row leaves the current one as it is: WinUI's
+    /// lights beside it (E60), and GTK's marks nothing (GN-28).
+    pub(crate) fn keeps_the_current_row(self) -> bool {
+        self != Self::Ns
     }
 
     /// Whether the list opens with its first row current and draws no row
     /// so but the one under the pointer: GTK's focused row draws nothing
-    /// (GN-83.6), and is the one last under the pointer (GN-28).
+    /// (GN-83.6).
     pub(crate) fn lights_the_pointers_row_alone(self) -> bool {
         self == Self::Gtk
     }
@@ -202,7 +205,8 @@ impl Rule {
 /// and Down move both by one, not past the ends; Home and End move both to
 /// the first and the last, Page Up and Page Down by a page; Space marks the
 /// focused row; Tab and Shift+Tab move the focus alone, round at the ends;
-/// Enter takes the marked row, the chosen one leaving the value as it is;
+/// Enter takes the row last under the pointer, where no key came since
+/// (GN-28), else the marked one, the chosen one leaving the value as it is;
 /// Escape closes the list. Page Up below the first row is not measured and
 /// is Page Down the other way; `None` for every other key, which does
 /// nothing (a letter), or was not read (Left and Right on the marked row, a
@@ -238,10 +242,12 @@ fn gtk(key: &Key, modifiers: Modifiers, open: &Open<'_>) -> Option<Act> {
         } else {
             focused.saturating_add(1)
         }),
-        Named::Enter => match open.marked.filter(|row| Some(*row) != open.selected) {
-            Some(row) => Act::Take(row.min(last)),
-            None => Act::Close,
-        },
+        Named::Enter => {
+            match (open.pointed.or(open.marked)).filter(|row| Some(*row) != open.selected) {
+                Some(row) => Act::Take(row.min(last)),
+                None => Act::Close,
+            }
+        }
         _ => return None,
     })
 }

@@ -1039,8 +1039,10 @@ pub(crate) struct ListState<P: text::Paragraph> {
     marked_from: Option<Option<usize>>,
     /// The row the pointer was over at the last draw.
     pointed: Cell<Option<usize>>,
-    /// The row the pointer was last on since the list opened, lit beside
-    /// the current one ([`Rule::lights_two_rows`]).
+    /// The row the pointer was last on since the list opened, where it moves
+    /// no current row ([`Rule::keeps_the_current_row`]): WinUI's is lit
+    /// beside the current one, GTK's is what Enter takes until another key
+    /// ([`rule::Open::pointed`]).
     lit: Cell<Option<usize>>,
     /// The box's choice as the list opened, which WinUI's Escape brings
     /// back.
@@ -1179,13 +1181,10 @@ struct Rows<'b, Renderer: text::Renderer> {
     /// A colour combo box's rows, where the theme states them.
     colour_rows: Option<&'b SwatchLook>,
     current: &'b Cell<Option<usize>>,
-    /// [`ListState::marked`], which the pointer on a row moves too: GTK's
-    /// Enter takes the row last under it (GN-28).
-    marked: &'b Cell<Option<usize>>,
     /// The row the pointer was over at the last draw.
     pointed: &'b Cell<Option<usize>>,
-    /// [`ListState::lit`], under a rule that [lights two
-    /// rows](Rule::lights_two_rows).
+    /// [`ListState::lit`], under a rule by which the pointer [moves no
+    /// current row](Rule::keeps_the_current_row).
     lit: Option<&'b Cell<Option<usize>>>,
     pressed: &'b Cell<Option<usize>>,
     chosen: &'b Cell<Option<usize>>,
@@ -1232,7 +1231,7 @@ impl<Renderer: text::Renderer> Rows<'_, Renderer> {
         } else {
             self.current.get() == Some(index)
         };
-        let lit = self.lit.is_some_and(|lit| lit.get() == Some(index));
+        let lit = !self.lights_pointed && self.lit.is_some_and(|lit| lit.get() == Some(index));
         let under = under || lit;
         let pressed = self.pressed.get() == Some(index);
         match self.colour_rows {
@@ -1337,7 +1336,6 @@ where
             Event::Mouse(mouse::Event::CursorMoved { .. })
             | Event::Touch(touch::Event::FingerMoved { .. }) => {
                 if let Some(row) = under {
-                    self.marked.set(Some(row));
                     let lit = self.lit.unwrap_or(self.current);
                     if lit.get() != Some(row) {
                         lit.set(Some(row));
@@ -1348,7 +1346,6 @@ where
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
             | Event::Touch(touch::Event::FingerPressed { .. }) => {
                 if let Some(row) = under {
-                    self.marked.set(Some(row));
                     self.lit.unwrap_or(self.current).set(Some(row));
                     self.pressed.set(Some(row));
                     shell.request_redraw();
@@ -1581,6 +1578,8 @@ pub(crate) struct ListOverlay<'b, T, Message, Renderer: text::Renderer> {
     reveal: &'b mut bool,
     current: &'b Cell<Option<usize>>,
     marked: &'b Cell<Option<usize>>,
+    /// [`ListState::lit`].
+    lit: &'b Cell<Option<usize>>,
     /// The box's chosen row, which a row chosen here is at once: the
     /// application's answer is the next view.
     selected: &'b mut Option<usize>,
@@ -1704,9 +1703,8 @@ where
             swatches,
             colour_rows,
             pointed,
-            lit: (rule.is_some_and(Rule::lights_two_rows)).then_some(lit),
+            lit: (rule.is_some_and(Rule::keeps_the_current_row)).then_some(lit),
             current,
-            marked,
             pressed,
             chosen,
             frame,
@@ -1735,6 +1733,7 @@ where
             reveal,
             current,
             marked,
+            lit,
             selected,
             opened_on: *opened_on,
             word,
@@ -1820,6 +1819,7 @@ where
             texts: self.texts,
             current: self.current.get(),
             marked: self.marked.get(),
+            pointed: self.lit.get(),
             selected: *self.selected,
             page: page.unwrap_or_default().max(1),
             keys: self.keys,
@@ -1843,6 +1843,9 @@ where
             Event::Keyboard(keyboard::Event::KeyPressed { repeat: true, .. })
         );
         let act = rule.act(event, &self.as_open(layout));
+        if matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. })) {
+            self.lit.set(None);
+        }
         match act {
             Act::PassOn => return false,
             Act::Stay => {}

@@ -238,6 +238,60 @@ fn the_button_opens_by_platform() -> TestResult {
     Ok(())
 }
 
+/// The pointer over GTK's rows marks none: only keys move the list's own
+/// mark (GN-86.2), and Enter takes the row last under the pointer (GN-28)
+/// where no key and no opening came since. Were the pointer's row marked,
+/// Enter in the list opened again would take Delta, and after Down Delta or
+/// Echo.
+#[test]
+fn the_pointer_marks_no_row_of_gtks_list() -> TestResult {
+    use Named::{ArrowDown, Enter, Escape, Space};
+    let (r, all) = (theme(GTK), names());
+    let cases: [(&[Named], &[&str]); 3] = [
+        (&[Enter], &["Delta"]),
+        (&[Escape, Space, Enter], &[]),
+        (&[ArrowDown, Enter], &["Alpha"]),
+    ];
+    for (keys, want) in cases {
+        let picked = Picked::default();
+        let ours = drop_down(&r, &all, all.get(2), &picked)?;
+        let mut window = Window::new(framed(ours, None), SIZE)?;
+        window.focus(ID);
+        assert!(named(&mut window, Space));
+        let (_, area) = list(&mut window).ok_or("no list")?;
+        let delta = Point::new(area.center_x(), area.y + area.height * 0.7);
+        moved_to(&mut window, delta);
+        for key in keys {
+            assert!(named(&mut window, *key), "{keys:?}, {key:?}");
+        }
+        assert!(!is_open(&window), "{keys:?}: open");
+        assert_eq!(*picked.borrow(), want, "{keys:?}");
+    }
+    Ok(())
+}
+
+/// Page Down in GTK's list goes on by the rows it shows whole less one: by 9
+/// where 10 show (GN-86.2: Alpha, Juliett, Sierra), and by one at least. By
+/// all of them it would be 10.
+#[test]
+fn a_page_of_gtks_list_is_its_rows_less_one() -> TestResult {
+    let all: Vec<String> = (0..30).map(|row| format!("Row {row}")).collect();
+    for (rows, to) in [(10, [9, 18]), (1, [1, 2])] {
+        let mut r = theme(GTK);
+        r.combo_box.max_rows = Some(rows);
+        let picked = Picked::default();
+        let ours = drop_down(&r, &all, None, &picked)?;
+        let mut window = Window::new(framed(ours, None), Size::new(400.0, 800.0))?;
+        window.focus(ID);
+        assert!(named(&mut window, Named::Space));
+        for to in to {
+            assert!(named(&mut window, Named::PageDown));
+            assert_eq!(current(&window), Some(to), "{rows} rows");
+        }
+    }
+    Ok(())
+}
+
 /// GTK's list draws the row under the pointer lit and, the pointer gone,
 /// none, as it did at its opening (GN-28, GN-83.6: the focused row draws
 /// nothing); Enter takes the row last under the pointer all the same.
