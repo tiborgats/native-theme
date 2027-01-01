@@ -6891,6 +6891,33 @@ pub(crate) fn slider(
         .debug_selector(move || id.into())
 }
 
+/// A disabled `Slider` over `state`, `width` wide, which a screen reader
+/// names `label`.
+pub(crate) fn disabled_slider(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    label: &'static str,
+    state: &Entity<SliderState>,
+    width: Pixels,
+) -> Stateful<Div> {
+    #[cfg(feature = "widgets")]
+    if let Some(r) = resolved(cx) {
+        return widgets::Slider::new(state)
+            .accessibility_label(label)
+            .disabled(true)
+            .w(width)
+            .info(ui, id, info::disabled::native_slider(r))
+            .debug_selector(move || id.into());
+    }
+    Slider::new(state)
+        .accessibility_label(label)
+        .disabled(true)
+        .w(width)
+        .info(ui, id, info::disabled::slider(cx.theme()))
+        .debug_selector(move || id.into())
+}
+
 /// A `Rating` at `value`, its stars at `geometry::icon_size_small`: they are
 /// inline icons, and `Rating` has no geometry builder of its own. A disabled
 /// one takes no `on_click`.
@@ -10740,13 +10767,14 @@ pub(crate) fn text_in(
     Some(label)
 }
 
-/// A `Link` reading `text` that opens `href`.
+/// A `Link` reading `text` that opens `href`, or, `disabled`, does not.
 pub(crate) fn link(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     id: &'static str,
     text: &'static str,
     href: &'static str,
+    disabled: bool,
 ) -> Stateful<Div> {
     // Under a native theme, the connector's theme-drawn link: its states'
     // texts and underlines and its focus ring are the theme's there.
@@ -10754,12 +10782,17 @@ pub(crate) fn link(
     if let Some((r, look)) =
         resolved(cx).and_then(|r| widgets::LinkLook::of(r).ok().map(|look| (r, look)))
     {
-        let link_info = info::typography::native_link(r, &look)
-            .instance("text", text)
-            .instance("target", href);
+        let link_info = if disabled {
+            info::disabled::native_link(r, &look)
+        } else {
+            info::typography::native_link(r, &look)
+        }
+        .instance("text", text)
+        .instance("target", href);
         return widgets::Link::new(id)
             .child(text)
             .href(href)
+            .disabled(disabled)
             .info(ui, id, link_info)
             .debug_selector(move || id.into());
     }
@@ -10775,11 +10808,16 @@ pub(crate) fn link(
         })
     })
     .flatten();
-    let mut link_info = info::typography::link(cx.theme(), refined.map(|(u, _)| u))
-        .instance("text", text)
-        .instance("target", href);
+    let underline = refined.map(|(u, _)| u);
+    let mut link_info = if disabled {
+        info::disabled::link(cx.theme(), underline)
+    } else {
+        info::typography::link(cx.theme(), underline)
+    }
+    .instance("text", text)
+    .instance("target", href);
     native_info(
-        Link::new(id).child(text).href(href),
+        Link::new(id).child(text).href(href).disabled(disabled),
         cx,
         native_theme_gpui::geometry::link,
         "link",

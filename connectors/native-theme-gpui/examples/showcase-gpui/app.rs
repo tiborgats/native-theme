@@ -608,6 +608,8 @@ pub(crate) struct Showcase {
     /// The Inputs page's range slider, and its vertical one.
     pub(crate) range_slider_state: Entity<SliderState>,
     pub(crate) vertical_slider_state: Entity<SliderState>,
+    /// Its disabled one, which nothing moves.
+    pub(crate) disabled_slider_state: Entity<SliderState>,
     pub(crate) otp_state: Entity<OtpState>,
     pub(crate) color_picker_state: Entity<ColorPickerState>,
     /// The Inputs page's ColorSelect, empty until a colour is picked.
@@ -1853,6 +1855,7 @@ impl Showcase {
 
         let range_slider_state = cx.new(|_cx| SliderState::new().default_value(20.0..80.0));
         let vertical_slider_state = cx.new(|_cx| SliderState::new().default_value(40.0));
+        let disabled_slider_state = cx.new(|_cx| SliderState::new().default_value(40.0));
 
         // The desktop's own theme, which `install_system` installs once the
         // view is built; where it cannot be read, gpui-component's built-in
@@ -2314,6 +2317,7 @@ impl Showcase {
             slider_state,
             range_slider_state,
             vertical_slider_state,
+            disabled_slider_state,
             otp_state,
             color_picker_state,
             color_select_state,

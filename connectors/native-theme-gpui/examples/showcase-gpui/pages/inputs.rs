@@ -285,6 +285,17 @@ impl Showcase {
                         px(120.0),
                     )),
             )
+            .child(
+                demo::disabled_slider(
+                    ui,
+                    cx,
+                    "inputs-slider-disabled",
+                    "Disabled sample value",
+                    &self.disabled_slider_state,
+                    px(360.0),
+                )
+                .self_start(),
+            )
             .child(demo::heading(
                 ui,
                 cx,

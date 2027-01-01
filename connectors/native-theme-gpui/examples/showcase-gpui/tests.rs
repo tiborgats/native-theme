@@ -5026,6 +5026,73 @@ fn the_disabled_basic_checkbox_paints_the_fill_it_claims(cx: &mut TestAppContext
     );
 }
 
+/// The Typography page's disabled Link opens nothing on a click, where the
+/// Link beside it opens its target, and its info says it is disabled
+/// (GPUI Kit 1.0.0, D29).
+#[gpui::test]
+fn the_disabled_link_opens_nothing_and_says_so(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Typography);
+    let info = settle_on(&mut cx, &showcase, "typography-link-disabled");
+    assert_eq!(
+        info.as_ref().map(WidgetInfo::title).as_deref(),
+        Some("Link · disabled")
+    );
+    click(&mut cx, "typography-link-disabled");
+    assert_eq!(cx.opened_url(), None, "a disabled Link opened its target");
+    click(&mut cx, "typography-link-other");
+    assert_eq!(cx.opened_url().as_deref(), Some("https://gpui.rs"));
+}
+
+/// The Inputs page's disabled Slider keeps its value under a press on its
+/// rail, which moves the enabled one, and paints its rail in the colour its
+/// info claims for a disabled one, adwaita's faded by
+/// `slider.disabled_opacity`; the enabled Slider's is another
+/// (GPUI Kit 1.0.0, D30).
+#[gpui::test]
+fn the_disabled_slider_stays_and_paints_what_it_claims(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_preset(&mut cx, &showcase, "adwaita");
+    show(&mut cx, &showcase, Page::Inputs);
+    let values = |cx: &mut VisualTestContext| {
+        cx.update(|_w, cx| {
+            let this = showcase.read(cx);
+            [&this.disabled_slider_state, &this.slider_state]
+                .map(|state| state.read(cx).value().end())
+        })
+    };
+    let before = values(&mut cx);
+    for slider in ["inputs-slider-disabled", "inputs-slider"] {
+        let bounds = bounds_of(&mut cx, slider);
+        let at = point(bounds.left() + px(20.), bounds.center().y);
+        cx.simulate_click(at, Modifiers::default());
+        draw(&mut cx);
+    }
+    let after = values(&mut cx);
+    assert_eq!(after[0], before[0], "the disabled Slider moved");
+    assert_ne!(after[1], before[1], "the press moves no Slider");
+
+    let info = settle_on(&mut cx, &showcase, "inputs-slider-disabled");
+    assert_eq!(
+        info.as_ref().map(WidgetInfo::title).as_deref(),
+        Some("Slider · disabled")
+    );
+    let role = if cfg!(feature = "widgets") {
+        "rail"
+    } else {
+        "track, at 10%"
+    };
+    let claimed = info
+        .as_ref()
+        .and_then(|info| info.colors.iter().find(|c| c.role == role))
+        .map(|c| as_rgba(c.value));
+    assert!(claimed.is_some(), "no {role} is claimed: {info:?}");
+    let painted = painted_fill(&mut cx, "inputs-slider-disabled").map(as_rgba);
+    assert_eq!(painted, claimed, "{info:?}");
+    let enabled = painted_fill(&mut cx, "inputs-slider").map(as_rgba);
+    assert_ne!(enabled, claimed, "the disabled rail is the enabled one's");
+}
+
 /// A Link is underlined at rest only where the theme says so (M9-061):
 /// under ios-13 and material-3, whose installed 0.8.0 themes state
 /// `link.label(NONE).decoration` none, no underline is painted inside the
