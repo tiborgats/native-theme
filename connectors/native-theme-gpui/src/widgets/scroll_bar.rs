@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, AvailableSpace, Axis, Bounds, CursorStyle, DispatchPhase, Element, ElementId,
-    FocusHandle, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId,
+    Fill, FocusHandle, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId,
     InteractiveElement as _, IntoElement, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, ParentElement as _, Pixels, Point, Position, RenderOnce, ScrollEvent,
     ScrollHandle, Size, StatefulInteractiveElement as _, Style, StyleRefinement, Styled, Window,
@@ -30,6 +30,8 @@ use super::frame::{Fading, or_filled, or_rounded};
 use super::{FrameLook, FrameParts, PartFrame, ThemeSource, WheelChain, finite, length};
 use crate::toolkit::base_layer::{UPSTREAM_THUMB_WIDTH, UPSTREAM_TRACK_WIDTH};
 use crate::{Mapped, fill_of};
+
+mod edge_fade;
 
 /// The debug selector of a vertical bar's track.
 const VERTICAL_TRACK: &str = "native-scroll-bar-vertical-track";
@@ -1278,6 +1280,10 @@ impl Element for Watch {
 /// (`ScrollBounce::enabled`); else as gpui-base does on the platform. Where
 /// it states `layout.scroll_chaining` as `false`, the wheel stops at the
 /// area's end instead of going on to an area round it ([`WheelChain`]).
+/// Where it states `layout.scroll_edge_fade`, the content fades at each
+/// edge it can be scrolled past, as far as gpui-component's own such fade
+/// reaches (`AttachmentGroup::with_edge_fade`), into the area's fill, or
+/// where it has none the window's.
 /// The caller keeps the handle: it scrolls the content to a place, and
 /// asks whether the content scrolls.
 pub fn scroll_area(
@@ -1390,6 +1396,21 @@ impl RenderOnce for ScrollArea {
                 None => bounce,
             };
             WheelChain::new(&self.handle, bounce).into_any_element()
+        };
+        // Over the area's own fill where the caller gives one of one colour.
+        let own = self.style.background.as_ref().and_then(Fill::color);
+        let ground = ThemeSource::of(cx)
+            .and_then(|t| {
+                t.look(|r| {
+                    let fades = r.layout.scroll_edge_fade == Some(true);
+                    Ok(fades.then(|| crate::hsla(r.colors.window.background)))
+                })
+            })
+            .flatten()
+            .map(|window| own.and_then(|own| own.as_solid()).unwrap_or(window));
+        let content = match ground {
+            Some(ground) => edge_fade::faded(content, self.handle.clone(), ground),
+            None => content,
         };
         let mut bars = ScrollBars::new(id.clone(), content)
             .focused(self.focused)

@@ -31,6 +31,7 @@ mod container_ring;
 mod diff_rem;
 mod drop_down;
 mod drop_rows;
+mod edge_fade;
 mod expander;
 mod fades;
 mod fill_ends;
