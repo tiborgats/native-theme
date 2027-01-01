@@ -4901,7 +4901,7 @@ note     = "a home of the 0.8.0 model alone: as combo_box.item_check(NONE).color
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: combo_box::row and a ComboBox that knows its rows (combo_box/check); egui's rows, selectable Buttons, have no mark"
 
-["combo_box.item_check_place"]
+["combo_box.item_check_placement"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no mark; where the chosen row's mark stands and the room every row leaves for it; unstated, no row has a mark"
 sub_tag  = "widgets-crate"

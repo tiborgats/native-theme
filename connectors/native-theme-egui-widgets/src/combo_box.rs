@@ -888,8 +888,8 @@ fn mirror(ui: &egui::Ui, first: egui::layers::ShapeIdx, field: egui::Rect) {
 /// `combo_box.item_icon_room` (KDE's row with a 16 px icon is 32 high). A drop-down's open list is
 /// high enough for its rows with icons where its own text has one ([`ComboBox::selected_image`]).
 ///
-/// Where the theme states `combo_box.item_check_place`, the chosen row shows `marks.check` there,
-/// in the middle of its height, in `combo_box.item_check`'s colour, where unstated in the row's
+/// Where the theme states `combo_box.item_check_placement`, the chosen row shows `marks.check`
+/// there, in the middle of its height, in `combo_box.item_check`'s colour, where unstated in the row's
 /// text's, and every row keeps its room.
 ///
 /// Under every theme the chosen row is scrolled into view as the list opens, and not again while

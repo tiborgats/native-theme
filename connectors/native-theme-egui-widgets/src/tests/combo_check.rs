@@ -10,10 +10,10 @@ const RED: &str = "[[widgets.combo_box.rules]]\nitem_check = { size = 8.0, color
 /// `preset` with `patch` and a check mark as wide and high as its square, in no place but the
 /// patch's.
 fn theme(preset: Preset, patch: &str) -> NtTheme {
-    let placed = patch.contains("item_check_place");
+    let placed = patch.contains("item_check_placement");
     patched_theme(preset, patch).with_transform(move |r| {
         if !placed {
-            r.combo_box.item_check_place = None;
+            r.combo_box.item_check_placement = None;
         }
         r.marks.check = Some(MarkShape::Boxes {
             boxes: [[0.0, 0.0, 1.0, 1.0]].into(),
@@ -64,7 +64,7 @@ fn shown_in(theme: &NtTheme, direction: Direction) -> Result<Shown, String> {
 #[test]
 fn the_chosen_rows_mark_stands_before_every_rows_text() -> TestResult {
     let place = format!(
-        "[widgets.combo_box]\nitem_check_place = {{ leading = {{ inset = 5.0, room = 20.0 }} }}\n{RED}"
+        "[widgets.combo_box]\nitem_check_placement = {{ leading = {{ inset = 5.0, room = 20.0 }} }}\n{RED}"
     );
     for preset in [Preset::KdeBreeze, Preset::Adwaita, Preset::MacosTahoe] {
         let (without, none) = shown(&theme(preset, RED))?;
@@ -92,7 +92,7 @@ fn the_chosen_rows_mark_stands_before_every_rows_text() -> TestResult {
 #[test]
 fn a_mark_stands_in_its_room_in_a_row_egui_lays() -> TestResult {
     let place = format!(
-        "[widgets.combo_box]\nitem_check_place = {{ leading = {{ inset = 5.0, room = 20.0 }} }}\n{RED}"
+        "[widgets.combo_box]\nitem_check_placement = {{ leading = {{ inset = 5.0, room = 20.0 }} }}\n{RED}"
     );
     let theme = theme(Preset::Ios13, &place);
     let r = light(&theme);
@@ -114,13 +114,13 @@ fn a_mark_stands_in_its_room_in_a_row_egui_lays() -> TestResult {
 /// colour of its own it has the row's text's.
 #[test]
 fn a_trailing_mark_ends_at_the_rows_padding_in_the_texts_colour() -> TestResult {
-    let patch = "[widgets.combo_box]\nitem_check_place = \"trailing\"\n\
+    let patch = "[widgets.combo_box]\nitem_check_placement = \"trailing\"\n\
         row_padding = { top = 4.0, right = 10.0, bottom = 4.0, left = 10.0 }\n\
         first_row_padding = { top = 4.0, right = 10.0, bottom = 5.0, left = 10.0 }\n\
         [[widgets.combo_box.rules]]\nitem_check.size = 8.0\n\
         item_label.color = \"#00ff00\"\n\
         [[widgets.combo_box.rules]]\nstates = [\"hover\"]\nitem_label.color = \"#0000ff\"\n";
-    let bare = patch.replacen("item_check_place = \"trailing\"\n", "", 1);
+    let bare = patch.replacen("item_check_placement = \"trailing\"\n", "", 1);
     let (without, _) = shown(&theme(Preset::KdeBreeze, &bare))?;
     let (with, marks) = shown(&theme(Preset::KdeBreeze, patch))?;
     assert_eq!(with, without);
