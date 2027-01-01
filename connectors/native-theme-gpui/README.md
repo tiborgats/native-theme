@@ -1653,8 +1653,13 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   only its environment variables change (`GPUI_FONTS_GAMMA`,
   `GPUI_FONTS_GRAYSCALE_ENHANCED_CONTRAST`,
   `GPUI_FONTS_SUBPIXEL_ENHANCED_CONTRAST`; gpui_renderer_wgpu 0.3.0
-  `wgpu_renderer.rs`), so there dark text is lighter than GNOME's and light text
-  heavier.
+  `wgpu_renderer.rs`), so there dark text is lighter than GNOME's and KDE's and
+  light text heavier, as both lay the coverage as it is. Unset, the variables
+  stand at a gamma of 1.8 and a greyscale contrast of 1, what windows-11
+  states for its greyscale text. On Windows gpui takes the gamma and the
+  contrasts of DirectWrite's own settings instead (gpui_platform_windows 0.3.0
+  `direct_write.rs`, `system_font_rendering_params`), whatever the theme
+  states.
 - **A text's width as Qt measures it:** where the theme states
   `typography.text_metrics` `QtFontMetrics` (kde-breeze), a
   `widgets::DropDown` sized to its rows measures each row and its placeholder as KDE's Qt does
