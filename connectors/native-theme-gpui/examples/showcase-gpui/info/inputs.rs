@@ -605,7 +605,9 @@ pub fn framed_number(r: &NtTheme, bounded: bool) -> WidgetInfo {
             state_icon_color_of(&r.input.step_arrow(WidgetState::DISABLED)),
             "showcase",
         ));
+    let row = r.input.step_buttons == Some(native_theme::StepButtons::Row);
     let mark = match (&r.marks.arrow, step_arrow_size(r)) {
+        _ if row => "a plus and a minus, gpui-component's Plus and Minus through the application's icon resolver, in input.step_arrow's size where stated (native-theme-gpui/widgets/text_field.rs, Steps::letter), on input.step_button's box: input.step_buttons is Row".to_string(),
         (Some(_), Some((size, stroke))) => format!(
             "marks.arrow, {}px square, stroked {}px, input.step_arrow's size and stroke where stated, else combo_box.chevron's (native-theme-gpui/widgets/text_field.rs, Steps::of)",
             px_text(size),
@@ -614,6 +616,13 @@ pub fn framed_number(r: &NtTheme, bounded: bool) -> WidgetInfo {
         _ => "gpui-component's ChevronUp and ChevronDown through the application's icon resolver: the theme states no marks.arrow, or no size or stroke for it at input.step_arrow or combo_box.chevron (native-theme-gpui/widgets/text_field.rs, Steps::letter)".to_string(),
     };
     let column = match r.input.step_column {
+        Some([from_edge, width, height]) if row => format!(
+            "input.step_column: each button {}px wide, {}px tall, the two {}px in from the trailing edge, the decrement before the increment (native-theme-gpui/widgets/text_field/step_box.rs, beside)",
+            px_text(width),
+            px_text(height),
+            px_text(from_edge)
+        ),
+        None if row => "each button w_8 and the field's height, the decrement before the increment at the trailing end (native-theme-gpui/widgets/text_field/step_box.rs, beside), the theme stating no input.step_column".to_string(),
         Some([from_edge, width, height]) => format!(
             "input.step_column: {}px wide, {}px tall, {}px in from the trailing edge, the increment above the decrement",
             px_text(width),

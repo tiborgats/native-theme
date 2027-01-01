@@ -29,6 +29,9 @@ use super::{
 use crate::icons::OwnColours;
 
 mod press;
+mod step_box;
+
+use step_box::StepBox;
 
 /// A text field of gpui-component drawn by the installed theme: a single
 /// line ([`TextField::input`]), several ([`TextField::area`]), a number
@@ -102,7 +105,12 @@ mod press;
 ///   the column placed by `input.step_column` where stated. Without
 ///   `marks.arrow` or `input.step_arrow`'s size or stroke, component's
 ///   chevrons at their own size, at most a step tall where the theme states
-///   the step's height ([`TextField::step_arrow_unmapped`]). The value takes `geometry::input`'s
+///   the step's height ([`TextField::step_arrow_unmapped`]). Where
+///   `input.step_buttons` is `Row` the two stand beside each other,
+///   touching, the decrement before the increment in the reading direction,
+///   lettered with a minus and a plus, icons and no marks. Under each
+///   glyph is `input.step_button`'s box, its fill and its line, where the
+///   theme states them. The value takes `geometry::input`'s
 ///   refinement, as a single-line field's caller hands it: `number` takes
 ///   no `Input` to refine.
 /// * **Time:** gpui-base's `TimeField`, with `geometry::input`'s refinement
@@ -182,22 +190,28 @@ impl TextField {
     /// by its homes: `marks.arrow`, `input.step_arrow(NONE).size` and
     /// `input.step_arrow(NONE).stroke_width`, each where it is unstated,
     /// the steps then lettered with component's chevrons. Empty where the
-    /// arrows are the theme's mark.
+    /// arrows are the theme's mark. Steps the theme states beside each other
+    /// (`input.step_buttons` `Row`) are lettered with a plus and a minus,
+    /// which the theme has as icons and not as marks: their size alone.
     #[must_use]
     pub fn step_arrow_unmapped(r: &ResolvedTheme) -> Vec<crate::Unmapped> {
         let rest = r.input.step_arrow(WidgetState::NONE);
+        let row = step_box::is_row(r);
         let stroke = rest
             .stated
             .contains(IconStated::STROKE_WIDTH)
             .then_some(rest.stroke_width)
             .flatten();
         [
-            ("marks.arrow", r.marks.arrow.is_some()),
+            ("marks.arrow", row || r.marks.arrow.is_some()),
             (
                 "input.step_arrow(NONE).size",
                 rest.stated.contains(IconStated::SIZE),
             ),
-            ("input.step_arrow(NONE).stroke_width", stroke.is_some()),
+            (
+                "input.step_arrow(NONE).stroke_width",
+                row || stroke.is_some(),
+            ),
         ]
         .into_iter()
         .filter(|(_, stated)| !stated)
@@ -778,6 +792,13 @@ impl Letters {
 /// the column's place.
 struct Steps {
     mark: Option<(native_theme::MarkShape, f32, f32)>,
+    /// Whether the two stand beside each other, a plus and a minus in the
+    /// arrows' places.
+    row: bool,
+    /// The plus's and the minus's stated size.
+    sign: Option<f32>,
+    /// The buttons' boxes, where the theme states them.
+    face: Option<StepBox>,
     rest: Option<Hsla>,
     hovered: Option<Hsla>,
     pressed: Option<Hsla>,
@@ -834,14 +855,21 @@ pub(super) fn step_inks(r: &ResolvedTheme) -> [Option<Hsla>; 3] {
 /// The most component's chevron is drawn at in a step button under `r`:
 /// the step's height, so no chevron overflows its step; a step half
 /// `input.step_column`'s height where stated, else half the field's stated
-/// height inside its line. `None` where `r` states neither: no limit.
+/// height inside its line. `None` where `r` states neither: no limit. Where
+/// the steps stand beside each other, the whole height, at most a step's
+/// width.
 fn chevron_side(r: &ResolvedTheme) -> Option<f32> {
     let field = r.input.field(WidgetState::NONE);
+    let row = step_box::is_row(r);
     match r.input.step_column {
+        Some([_, width, height]) if row => Some(height.min(width)),
         Some([_, _, height]) => Some(height / 2.0),
         None => field.min_size[1]
             .zip(crate::stroke_width_of(&field))
-            .map(|(height, line)| (height - line - line).max(0.0) / 2.0),
+            .map(|(height, line)| {
+                let inside = (height - line - line).max(0.0);
+                if row { inside } else { inside / 2.0 }
+            }),
     }
 }
 
@@ -918,13 +946,26 @@ impl Steps {
         } else {
             OwnColours::default()
         };
-        let mark = match (r.marks.arrow.clone(), step_arrow_size(&rest)) {
+        let row = step_box::is_row(r);
+        // The arrow is no sign of a row's buttons.
+        let arrow_mark = r.marks.arrow.clone().filter(|_| !row);
+        let mark = match (arrow_mark, step_arrow_size(&rest)) {
             (Some(mark), Some((size, stroke))) => Some((mark, size, stroke)),
             _ => None,
         };
         let marked = mark.is_some();
+        let face = StepBox::of(r, state, |state| {
+            let dim = stand(Kind::Line.dim(r), r, state);
+            dim.part(state, |s| r.input.step_button(s))
+        });
         Self {
             mark,
+            row,
+            sign: Some(rest.size)
+                .filter(|size| *size > 0.0 && row && rest.stated.contains(IconStated::SIZE)),
+            // A box the theme states stands in the place of component's.
+            ground: StepGround::of(r).filter(|_| face.is_none()),
+            face,
             rest: colour(WidgetState::NONE),
             hovered: colour(WidgetState::HOVER),
             pressed: colour(WidgetState::PRESSED),
@@ -935,14 +976,16 @@ impl Steps {
                 .filter(|_| marked && rest.stated.contains(IconStated::COLOR))
                 .map(Tint::disabled_by_text),
             own,
-            ground: StepGround::of(r),
         }
     }
 
     /// The room the column takes from the value at the trailing end: its
     /// width and its distance from the field's edge where stated, else a
-    /// button's `w_8`, component's `min_w_8`.
+    /// button's `w_8`, component's `min_w_8`; a row's, [`step_box::room`].
     fn room(&self) -> gpui::Length {
+        if self.row {
+            return step_box::room(self.column);
+        }
         match self.column {
             Some([from_edge, width, _]) => px(from_edge + width).into(),
             None => gpui::rems(2.).into(),
@@ -955,20 +998,25 @@ impl Steps {
     /// middle and the decrement below it, in the column's place and size
     /// where stated, else a step each half the box's height, `w_8` wide.
     /// Base lays its column of `controls_right` in a row it does not mirror
-    /// (`number_input.rs`, `RenderOnce for NumberInput`).
+    /// (`number_input.rs`, `RenderOnce for NumberInput`). Where the theme
+    /// states the two beside each other it is lettered with a plus or a
+    /// minus, as an icon of the application's set or component's own, and
+    /// placed as [`step_box::beside`] says.
     fn letter(&self, button: gpui_base::Button, to: Placement, rtl: bool) -> gpui_base::Button {
-        let glyph = match &self.mark {
-            Some((mark, size, stroke)) => Mark::in_text_colour(mark, px(*size), px(*stroke))
+        let name = match (self.row, to) {
+            (false, Placement::Top) => IconName::ChevronUp,
+            (false, _) => IconName::ChevronDown,
+            (true, Placement::Top) => IconName::Plus,
+            (true, _) => IconName::Minus,
+        };
+        let glyph = match (&self.mark, self.sign) {
+            (Some((mark, size, stroke)), _) => Mark::in_text_colour(mark, px(*size), px(*stroke))
                 .pointing(to)
                 .into_any_element(),
-            None => chevron(
-                match to {
-                    Placement::Top => IconName::ChevronUp,
-                    _ => IconName::ChevronDown,
-                },
-                self.chevron,
-                self.own,
-            ),
+            (None, Some(size)) => crate::icons::WidgetIcons::icon(name, px(size))
+                .own_colours(self.own)
+                .into_any_element(),
+            (None, None) => chevron(name, self.chevron, self.own),
         };
         // By its fades the arrow takes its own colour as it is painted, and
         // the button's tells it only whether it stands at its bound
@@ -1021,6 +1069,10 @@ impl Steps {
                     })
             })
             .when_some(self.ground.as_ref(), |button, own| match (to, rtl) {
+                // The last of a row is at both of the field's end corners.
+                (Placement::Top, false) if self.row => button.rounded_r(own.radius),
+                (Placement::Top, true) if self.row => button.rounded_l(own.radius),
+                _ if self.row => button,
                 (Placement::Top, false) => button.rounded_tr(own.radius),
                 (Placement::Top, true) => button.rounded_tl(own.radius),
                 (_, false) => button.rounded_br(own.radius),
@@ -1029,34 +1081,49 @@ impl Steps {
             .when_some(bound, |button, colour| {
                 button.styles(move |styles| styles.disabled(|style| style.text_color(colour)))
             })
-            .absolute()
-            .map(|button| match to {
-                Placement::Top => button.bottom(relative(0.5)),
-                _ => button.top(relative(0.5)),
+            .when(self.face.is_some(), |button| {
+                button.styles(|styles| styles.disabled(step_box::at_bound))
             })
-            .map(|button| match self.column {
-                Some([from_edge, width, height]) => {
-                    let button = button.w(px(width)).h(px(height / 2.0)).max_h(relative(0.5));
-                    if rtl {
-                        button.left(px(from_edge))
-                    } else {
-                        button.right(px(from_edge))
-                    }
-                }
-                None => {
-                    let button = match to {
-                        Placement::Top => button.top_0(),
-                        _ => button.bottom_0(),
-                    }
-                    .w_8();
-                    if rtl {
-                        button.left_0()
-                    } else {
-                        button.right_0()
-                    }
-                }
+            .map(|button| match self.row {
+                true => step_box::beside(button, to, rtl, self.column),
+                false => self.above(button, to, rtl),
             })
+            .children(
+                self.face
+                    .as_ref()
+                    .map(|face| face.of_button(to, rtl, self.row)),
+            )
             .child(glyph)
+    }
+
+    /// `button` in the column, above or below the other one.
+    fn above(&self, button: gpui_base::Button, to: Placement, rtl: bool) -> gpui_base::Button {
+        let button = match to {
+            Placement::Top => button.absolute().bottom(relative(0.5)),
+            _ => button.absolute().top(relative(0.5)),
+        };
+        match self.column {
+            Some([from_edge, width, height]) => {
+                let button = button.w(px(width)).h(px(height / 2.0)).max_h(relative(0.5));
+                if rtl {
+                    button.left(px(from_edge))
+                } else {
+                    button.right(px(from_edge))
+                }
+            }
+            None => {
+                let button = match to {
+                    Placement::Top => button.top_0(),
+                    _ => button.bottom_0(),
+                }
+                .w_8();
+                if rtl {
+                    button.left_0()
+                } else {
+                    button.right_0()
+                }
+            }
+        }
     }
 }
 

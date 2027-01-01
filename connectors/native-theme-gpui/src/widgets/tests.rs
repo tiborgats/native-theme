@@ -70,6 +70,7 @@ mod silent;
 mod sliders;
 mod splitter;
 mod status;
+mod step_row;
 mod tab_corners;
 mod tab_drag;
 mod tab_indicator;

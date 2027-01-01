@@ -482,7 +482,7 @@ impl Styled for Sidebar {
 /// `part`, which a theme states for a panel at the start side in its own
 /// reading direction, with the lines of its left and right side changed
 /// over, for one at the end side.
-fn mirrored(mut part: PartStyle) -> PartStyle {
+pub(super) fn mirrored(mut part: PartStyle) -> PartStyle {
     if let Stroke::Complex(sides) = &part.stroke {
         part.stroke = Stroke::sides(
             sides.top.clone(),
