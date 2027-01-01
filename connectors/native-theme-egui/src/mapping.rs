@@ -1935,22 +1935,24 @@ pub fn text_area_margin(r: &ResolvedTheme) -> Mapped<egui::Margin> {
 /// egui's would draw its one stroke on all four: its margin is
 /// [`input_margin`], each stated side's padding plus that side's own line,
 /// and the caller paints the lines of the field's state inside it with
-/// [`paint_edges`] on the field's rect.
+/// [`paint_edges`] on the field's rect. Where `input.field(FOCUSED)` alone
+/// states such lines (WinUI's accent line under the text), the frame strokes
+/// no side while the field has the focus, its margin unchanged, and the
+/// caller paints them then.
 ///
 /// # Errors
 ///
 /// [`Unmapped`] where [`input_margin`] is, or, where the resting stroke is
-/// one egui draws, the focused stroke is per side and not reduced.
+/// one egui draws, the focused stroke is one neither egui nor
+/// [`paint_edges`] draws.
 pub fn input_frame(ui: &egui::Ui, id: egui::Id, r: &ResolvedTheme) -> Mapped<egui::Frame> {
     let field = r.input.field(WidgetState::NONE);
-    let strokeless = edge_lines(&field).is_some();
-    let focus = if strokeless {
+    let focused = r.input.field(WidgetState::FOCUSED);
+    let strokeless = [&field, &focused].map(|part| edge_lines(part).is_some());
+    let focus = if strokeless.contains(&true) {
         None
     } else {
-        state_line_color(
-            &r.input.field(WidgetState::FOCUSED),
-            "input.field(FOCUSED).stroke.color",
-        )?
+        state_line_color(&focused, "input.field(FOCUSED).stroke.color")?
     };
     Ok(crate::accessors::field_frame(
         ui,
@@ -2002,12 +2004,15 @@ pub fn input_frame(ui: &egui::Ui, id: egui::Id, r: &ResolvedTheme) -> Mapped<egu
 /// one `egui::Stroke` holds ([`edge_strokes_of`]), the frame strokes no side,
 /// as [`input_frame`]'s: its margin is [`text_area_margin`], each stated
 /// side's padding plus that side's own line, and the caller paints the lines
-/// of the field's state inside it with [`paint_edges`] on the field's rect.
+/// of the field's state inside it with [`paint_edges`] on the field's rect;
+/// and so, while the field has the focus, where `text_area.field(FOCUSED)`
+/// alone states such lines.
 ///
 /// # Errors
 ///
 /// [`Unmapped`] where [`text_area_margin`] is, or, where the resting stroke
-/// is one egui draws, the focused stroke is per side and not reduced.
+/// is one egui draws, the focused stroke is one neither egui nor
+/// [`paint_edges`] draws.
 pub fn text_area_frame(
     ui: &egui::Ui,
     id: egui::Id,
@@ -2016,23 +2021,24 @@ pub fn text_area_frame(
     // the field is a text area: Escape follows `text_area.interaction` (K264)
     crate::plugin::mark_text_area(ui.ctx(), id);
     let field = r.text_area.field(WidgetState::NONE);
-    let strokeless = edge_lines(&field).is_some();
-    let lined = field.stated.contains(PartStated::STROKE) && !strokeless;
+    let focused = r.text_area.field(WidgetState::FOCUSED);
+    let strokeless = [&field, &focused].map(|part| edge_lines(part).is_some());
+    let [rest_strokeless, _] = strokeless;
+    let lined = field.stated.contains(PartStated::STROKE) && !rest_strokeless;
     let color = if lined {
         Some(line_color(&field, "text_area.field(NONE).stroke.color")?)
     } else {
         None
     };
-    let (width, focus) = if strokeless {
-        (None, None)
+    let width = if rest_strokeless {
+        None
     } else {
-        (
-            line_width(&field, "text_area.field(NONE).stroke.width")?,
-            state_line_color(
-                &r.text_area.field(WidgetState::FOCUSED),
-                "text_area.field(FOCUSED).stroke.color",
-            )?,
-        )
+        line_width(&field, "text_area.field(NONE).stroke.width")?
+    };
+    let focus = if strokeless.contains(&true) {
+        None
+    } else {
+        state_line_color(&focused, "text_area.field(FOCUSED).stroke.color")?
     };
     let mut notes = Vec::new();
     build::meet_corners(&field, "text_area.field(NONE).corners", &mut notes);

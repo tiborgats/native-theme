@@ -439,7 +439,9 @@ the theme states one on, over a box the application frames itself. A text
 field's line on some sides only is such a stroke: `input_frame` and
 `text_area_frame` then give a frame with no stroke, its margin holding each
 side's line, and the
-application paints the lines of the field's state over it. A `Role::Input`
+application paints the lines of the field's state over it. Where only the
+focused field's line is such (windows-11's), the frame has no stroke while the
+field has the focus. A `Role::Input`
 scope lays text at the single-line field's line (`input.text(NONE).line_height`,
 kde-breeze's font height, as Qt lays a line edit's text); call
 `text_area_line(ui, theme)` in a text area's scope, before its

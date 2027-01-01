@@ -2479,24 +2479,34 @@ mod tests {
                 corners_or(&item, sw.inactive.corner_radius)
             );
         }
-        // adwaita states no menu panel padding: the popover's (the 0.8.3 spec's E3)
-        assert!(
-            !r.menu
-                .panel(S::NONE)
-                .stated
-                .intersects(PartStated::PADDING_TOP | PartStated::PADDING_LEFT)
-        );
-        let p = r.popover.panel.padding;
-        assert_eq!(
-            c.spacing.menu_margin,
-            egui::Margin {
-                left: i8_from_f32_saturating(p.left),
-                right: i8_from_f32_saturating(p.right),
-                top: i8_from_f32_saturating(p.top),
-                bottom: i8_from_f32_saturating(p.bottom),
-            }
-        );
-        assert_ne!(c.spacing.menu_margin, base.spacing.menu_margin);
+        // the menu panel's own padding (adwaita), and where the theme states none (material-3)
+        // the popover's (the 0.8.3 spec's E3)
+        let silent = resolved(Preset::Material3, egui::Theme::Light);
+        for (r, own) in [(&r, true), (&silent, false)] {
+            let (c, base, _) = cell(r, egui::Theme::Light, Role::Menu);
+            let panel = r.menu.panel(S::NONE);
+            assert_eq!(
+                panel
+                    .stated
+                    .intersects(PartStated::PADDING_TOP | PartStated::PADDING_LEFT),
+                own
+            );
+            let p = if own {
+                panel.padding
+            } else {
+                r.popover.panel.padding
+            };
+            assert_eq!(
+                c.spacing.menu_margin,
+                egui::Margin {
+                    left: i8_from_f32_saturating(p.left),
+                    right: i8_from_f32_saturating(p.right),
+                    top: i8_from_f32_saturating(p.top),
+                    bottom: i8_from_f32_saturating(p.bottom),
+                }
+            );
+            assert_ne!(c.spacing.menu_margin, base.spacing.menu_margin);
+        }
 
         // over both: the item padding over menu_style's vec2(2.0, 0.0)
         // (`egui/src/containers/menu.rs:23`), its `x` the stated left side on both sides (E4),
@@ -2634,7 +2644,7 @@ mod tests {
         let base = compiled(
             &r,
             Role::Window,
-            &crate::mapping::build::sources(&r, &r, &mut Vec::new())?,
+            &*crate::mapping::build::sources(&r, &r, &mut Vec::new())?,
         );
         assert_ne!(base.visuals.widgets.inactive.corner_radius, own);
         for v in [None, Some(f32::NAN), Some(f32::INFINITY)] {
@@ -4382,12 +4392,12 @@ mod tests {
     }
 
     /// Where the theme states nothing of a grid, neither whether a table shows one nor how wide
-    /// (windows-11, macos-tahoe, material-3), the line between two columns, the resize line at
+    /// (windows-11, material-3), the line between two columns, the resize line at
     /// rest and the line under the header are the separator's width in `list.grid_color`, as in
     /// 0.8.2, and no line between two rows is drawn.
     #[test]
     fn a_table_without_a_stated_grid_is_lined_as_a_separator() {
-        for preset in [Preset::Windows11, Preset::MacosTahoe, Preset::Material3] {
+        for preset in [Preset::Windows11, Preset::Material3] {
             for scheme in [egui::Theme::Light, egui::Theme::Dark] {
                 let r = resolved(preset, scheme);
                 assert_eq!((r.list.grid_shown, r.list.grid_width), (None, None));

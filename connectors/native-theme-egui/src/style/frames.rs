@@ -649,7 +649,7 @@ mod tests {
         assert_eq!(f.shadow, egui::Shadow::NONE);
         assert!(notes.is_empty());
 
-        let theme = Theme::preset(Preset::Adwaita);
+        let theme = Theme::preset(Preset::Material3);
         let r = theme.resolve(&ThemeContext::light());
         assert_eq!(
             r.group_box.container(WidgetState::NONE),

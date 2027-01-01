@@ -1103,6 +1103,14 @@ fn compile_scheme(
     )
 }
 
+/// A copy of `theme` on the heap, made in a function of its own: a theme is about 46 KB, and four
+/// copies in [`Builder::build`]'s own frame would stand beside all it calls, on a main thread that
+/// has 1 MiB of stack on Windows.
+#[inline(never)]
+fn boxed(theme: &ResolvedTheme) -> Box<ResolvedTheme> {
+    Box::new(theme.clone())
+}
+
 /// Whether `inactive` equals `active` but for the context each was resolved for, which holds
 /// `window_active` (E9). A value that is not equal to itself, a NaN, makes them differ, and
 /// costs one compilation more.
@@ -1334,12 +1342,9 @@ impl<'a> Builder<'a> {
         let icon_theme = |t: &ResolvedTheme| t.icons.theme.as_deref().map(str::to_owned);
         Ok(ThemeAtlas(Arc::new(AtlasInner {
             name: light.name.to_string(),
-            light: Box::new(light.clone()),
-            dark: Box::new(dark.clone()),
-            inactive: [
-                Box::new(self.light_inactive.clone()),
-                Box::new(self.dark_inactive.clone()),
-            ],
+            light: boxed(light),
+            dark: boxed(dark),
+            inactive: [boxed(self.light_inactive), boxed(self.dark_inactive)],
             schemes,
             inactive_schemes,
             accessibility: crate::accessibility_of(light),

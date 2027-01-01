@@ -185,15 +185,16 @@ pub(crate) fn text_area_margin_from(input: egui::Margin, text_area: &Padded) -> 
 
 /// What [`crate::input_frame`] and [`crate::text_area_frame`] read: the margin
 /// before the state's `expansion − stroke.width`, the focused stroke's colour where the theme
-/// states one, the field's own border, where it has one, whether the frame strokes no side,
-/// the field's line lying on some sides only, which the caller paints, and the theme with what
+/// states one, the field's own border, where it has one, whether the frame strokes no side in any
+/// state, and whether in the focused one, the field's line there lying on some sides only, which
+/// the caller paints, and the theme with what
 /// its line changes by: the fades the field states at its base (`PartStyle::stated_fades`), or,
 /// where it says nothing of them, the transition it states in the state it goes to.
 pub(crate) struct FieldFrameSource<'a> {
     pub margin: egui::Margin,
     pub focus: Option<egui::Color32>,
     pub own: Option<OwnBorder>,
-    pub strokeless: bool,
+    pub strokeless: [bool; 2],
     pub theme: &'a ResolvedTheme,
     pub fades: Option<&'a [FlagFade]>,
     pub transition: &'a dyn Fn(WidgetState) -> Option<Transition>,
@@ -265,7 +266,8 @@ pub(crate) fn field_frame(ui: &egui::Ui, id: egui::Id, src: &FieldFrameSource<'_
         }
     }
     let line = |state: WidgetState| field_line(widgets, src.focus, src.own.as_ref(), state);
-    let stroke = if src.strokeless {
+    let [strokeless, focused_strokeless] = src.strokeless;
+    let stroke = if strokeless || focused && focused_strokeless {
         egui::Stroke::NONE
     } else if let Some(fades) = src.fades {
         let fades = FlagFades::of(ctx, (id, None), src.theme, fades, state);

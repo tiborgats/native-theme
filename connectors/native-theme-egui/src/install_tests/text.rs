@@ -297,10 +297,10 @@ fn composed_text_of_another_kind() -> Res<()> {
     ] {
         let atlas = match kind {
             None => {
-                let adwaita = themes(Preset::Adwaita, |_| {});
-                let stated = adwaita[0].typography.composition_underline;
+                let silent = themes(Preset::Material3, |_| {});
+                let stated = silent[0].typography.composition_underline;
                 assert_eq!(stated, None, "the premise");
-                atlas(&adwaita, None)?
+                atlas(&silent, None)?
             }
             Some(kind) => {
                 let line = TextDecoration {

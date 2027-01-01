@@ -139,7 +139,7 @@ fn a_side_bars_fixed_width_is_the_one_it_opens_at() -> TestResult {
 /// Under a theme that states no width the panel is as the application made it, egui's own.
 #[test]
 fn a_silent_theme_leaves_the_side_panel_alone() -> TestResult {
-    let theme = Theme::preset(Preset::Windows11);
+    let theme = Theme::preset(Preset::Material3);
     let window = Window::of(&theme)?;
     assert_eq!(window.theme.sidebar.width, None, "the case");
     let mut own = 0.0;

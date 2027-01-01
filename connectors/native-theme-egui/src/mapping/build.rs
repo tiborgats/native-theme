@@ -2902,13 +2902,13 @@ pub(crate) fn sources(
     r: &ResolvedTheme,
     inactive: &ResolvedTheme,
     notes: &mut Vec<Note>,
-) -> Mapped<Sources> {
+) -> Mapped<Box<Sources>> {
     note_inner_layers(r, notes);
     crate::popups::note_transitions(r, notes);
     note_field_fades(r, notes);
     note_unread_hinting(r, notes);
     note_unread_titles(r, notes);
-    Ok(Sources {
+    Ok(Box::new(Sources {
         base: base_source(r, notes),
         cells: cell_source(r, notes),
         variants: variant_source(r, notes),
@@ -2919,7 +2919,7 @@ pub(crate) fn sources(
         area_rings: area_ring_sources(r, notes),
         carriers: crate::shadow::carrier::CarrierSource::of(r),
         frame_paths: crate::style::frame_paths::FramePathSource::of(r),
-    })
+    }))
 }
 
 /// The homes of a focus indicator's fields, which a note names where egui cannot draw them:

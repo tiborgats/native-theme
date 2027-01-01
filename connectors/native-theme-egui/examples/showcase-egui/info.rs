@@ -440,11 +440,13 @@ pub(crate) fn info_theme(atlas: &OldAtlas, ctx: &egui::Context) -> Result<InfoTh
 }
 
 /// [`info_theme`] for each scheme, for an active and an inactive window, made on first use and
-/// kept until the next install: Widget Info and the Theme Map read it on every pass.
+/// kept until the next install: Widget Info and the Theme Map read it on every pass. Each is on
+/// the heap: an [`InfoTheme`] holds a whole theme, and the application would be too large for
+/// the stack.
 #[derive(Default)]
 pub(crate) struct JsonCache {
     /// `[light, dark]`, each `[active, inactive]`.
-    cells: [[std::cell::OnceCell<Result<InfoTheme, String>>; 2]; 2],
+    cells: [[std::cell::OnceCell<Box<Result<InfoTheme, String>>>; 2]; 2],
 }
 
 impl JsonCache {
@@ -460,7 +462,7 @@ impl JsonCache {
         } else {
             active
         };
-        cell.get_or_init(|| info_theme(atlas, ctx))
+        cell.get_or_init(|| Box::new(info_theme(atlas, ctx)))
     }
 }
 

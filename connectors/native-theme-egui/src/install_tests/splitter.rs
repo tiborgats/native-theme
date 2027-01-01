@@ -62,7 +62,7 @@ fn the_splitter_is_taken_hold_of_in_the_stated_strip() -> TestResult {
 #[test]
 fn a_silent_theme_keeps_eguis_strip() -> TestResult {
     let own = egui::style::Interaction::default().resize_grab_radius_side;
-    for preset in [Preset::KdeBreeze, Preset::Windows11] {
+    for preset in [Preset::KdeBreeze, Preset::Material3] {
         let theme = patched(preset, "[widgets.splitter]\ndivider_width = 1.0\n")?;
         let (from, to) = strip(&theme)?;
         assert!(

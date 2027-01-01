@@ -1956,6 +1956,11 @@ fn the_disabled_text_is_clearly_read_or_lost_on_a_chosen_fill()
         ("macos-tahoe", dark, "tab"),
         ("macos-tahoe", dark, "side bar item"),
         ("macos-tahoe", dark, "segment"),
+        // its chosen tab is neutral, where the disabled text is read
+        ("macos-golden-gate", light, "side bar item"),
+        ("macos-golden-gate", light, "segment"),
+        ("macos-golden-gate", dark, "side bar item"),
+        ("macos-golden-gate", dark, "segment"),
     ];
     assert_eq!(kept, want, "keep their selected label:\n{table}");
     Ok(())

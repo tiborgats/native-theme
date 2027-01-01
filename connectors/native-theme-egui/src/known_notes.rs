@@ -53,6 +53,16 @@ const MACOS_MONTEREY: &[(&str, &str)] = &[
     ("Unmapped", "segmented_control.segment(HOVER).stroke.width"),
 ];
 
+/// macos-golden-gate's: macos-tahoe's, and the lines its chosen tab and its tool button state at
+/// their sides, which no one `egui::Stroke` holds ([`crate::paint_edges`] draws them).
+const MACOS_GOLDEN_GATE: &[(&str, &str)] = &[
+    ("Unmapped", "layout.scroll_chaining"),
+    ("Unread", "menu_bar.item_label(NONE).color"),
+    ("Unread", "menu_bar.item_label(DISABLED).color"),
+    ("Unmapped", "tab.tab(SELECTED).stroke.width"),
+    ("Unmapped", "toolbar.button(NONE).stroke.width"),
+];
+
 /// The notes of `preset`'s own values, as `(kind, path)`.
 pub(crate) fn of(preset: Preset) -> &'static [(&'static str, &'static str)] {
     match preset {
@@ -60,7 +70,8 @@ pub(crate) fn of(preset: Preset) -> &'static [(&'static str, &'static str)] {
         Preset::Adwaita => ADWAITA,
         Preset::Windows11 => WINDOWS_11,
         Preset::MacosMonterey => MACOS_MONTEREY,
-        Preset::MacosTahoe | Preset::MacosGoldenGate => MACOS_TAHOE,
+        Preset::MacosTahoe => MACOS_TAHOE,
+        Preset::MacosGoldenGate => MACOS_GOLDEN_GATE,
         _ => UNSTATED_TITLES,
     }
 }

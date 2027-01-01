@@ -942,12 +942,22 @@ fn in_window(
         .expect("the window shows its widget")
 }
 
-/// An installed atlas and a probe registered after it.
+/// An installed atlas and a probe registered after it, under reduced motion: a ring whose theme
+/// fades it in (adwaita) is whole in the first pass it is drawn in.
 fn ring_harness(
     preset: Preset,
 ) -> Result<(egui::Context, ThemeAtlas, LayerProbe), crate::Unmapped> {
     let ctx = bare_context();
-    let atlas = preset_atlas(preset)?;
+    let theme = NtTheme::preset(preset);
+    let still = |ctx: ThemeContext| {
+        theme.resolve(&ctx.with_motion(native_theme::MotionPreference::Reduced))
+    };
+    let atlas = crate::to_theme(
+        &still(ThemeContext::light()),
+        &still(ThemeContext::light().with_window_active(false)),
+        &still(ThemeContext::dark()),
+        &still(ThemeContext::dark().with_window_active(false)),
+    )?;
     atlas.install(&ctx);
     let probe = LayerProbe::default();
     ctx.add_plugin(probe.clone());
@@ -3318,13 +3328,14 @@ mod t18_accessors {
             crate::convert::padding_with_line(sides, 1.5),
         ));
         assert_eq!((m.right, m.bottom), (cell.right, cell.bottom));
-        let own = egui::Margin::from(
-            styles
-                .cell(Role::Input, RoleVariant::Normal)
-                .spacing
-                .button_padding,
+        let own = styles
+            .cell(Role::Input, RoleVariant::Normal)
+            .spacing
+            .button_padding;
+        assert_eq!(
+            crate::accessors::in_field_height(crate::input_margin(&t)?, own.y),
+            egui::Margin::from(own)
         );
-        assert_eq!(crate::input_margin(&t)?, own);
         Ok(())
     }
 
@@ -3746,7 +3757,7 @@ mod t18_accessors {
     /// T18 (h), last clause: with the focused stroke colour a rule states equal to the cell's
     /// selection stroke colour, egui's own focused frame's, and a `1.0` stroke width — egui's
     /// selection-stroke width — the field paints exactly the shapes egui's own frame paints for
-    /// the same `TextEdit` given `.margin(input_margin(t))`.
+    /// the same `TextEdit` given `.margin(input_margin(t))`, raised as the cell raises its own.
     #[test]
     fn t18_h_with_egui_s_own_colours_the_frame_is_egui_s_frame() -> TestResult {
         let [rest, ..] = schemes(&Theme::preset(Preset::Adwaita));
@@ -3778,7 +3789,13 @@ mod t18_accessors {
         let theme = with_patches(Preset::Adwaita, &[width, focused])?;
         let [t, ..] = schemes(&theme);
         let atlas = theme_atlas(&theme)?;
-        let margin = crate::input_margin(&t)?;
+        let cell = atlas
+            .scheme(egui::Theme::Light)
+            .cell(Role::Input, RoleVariant::Normal);
+        let margin = crate::accessors::in_field_height(
+            crate::input_margin(&t)?,
+            cell.spacing.button_padding.y,
+        );
         let id = egui::Id::unique("t18h-equal");
         let with_frame = egui::Context::default();
         let with_margin = egui::Context::default();
@@ -4410,7 +4427,8 @@ mod t13_accessibility {
     /// `interact_size.y`, which count a list's rows of Body text (`style::roles::list_row`), the
     /// width of the lines under composed text, which is the field's text's underline
     /// (`style::base::compose_lines`), a tooltip's greatest width, which adwaita states in digits
-    /// of its text, and nothing else — in the base styles, the 78 cells and the 11 surface frames (`atlas_diff`), none of
+    /// of its text, the caret's width, which adwaita counts from the line's height
+    /// (gnome-rows.md GN-34), and nothing else — in the base styles, the 78 cells and the 11 surface frames (`atlas_diff`), none of
     /// whose fields may move: scaling never turns into a zoom of every length.
     #[test]
     fn t13b_scaling_moves_only_text_sizes_and_what_follows_them() -> TestResult {
@@ -4448,6 +4466,7 @@ mod t13_accessibility {
                             || path == "spacing.scroll.kinetic.decay_time"
                             || path == "spacing.scroll.kinetic.rubber_band"
                             || path == "spacing.extra_text_line_spacing"
+                            || path == "visuals.text_cursor.stroke.width"
                             || (path.starts_with("visuals.ime_composition.")
                                 && path.ends_with("_underline_stroke.width"))
                             || (is_slider
@@ -5711,7 +5730,7 @@ fn field_insets(
 /// (`interact_size.y`), both ways have the half, in whole points, of what the text leaves of it
 /// above and below. Where the field's lines differ from side to side (macos-monterey's dark one),
 /// which the caller paints, `input_frame` adds each side its own. On an unstated side the two ways
-/// agree, and the cell's `button_padding` component is the base style's. The bottom is
+/// agree, and the cell's `button_padding` component is the base style's, or that half. The bottom is
 /// asserted through the height: the larger of `interact_size.y` and the top, the text's row
 /// and the expected bottom. Every expected value passes through egui's own rounding
 /// (`Frame::apply_stroke_and_expansion_without_layout_shift`, `Frame::total_margin`,
@@ -5810,7 +5829,8 @@ fn e6_a_resting_field_keeps_the_platform_padding_either_way() -> TestResult {
                         ));
                     }
                 }
-                let want_bottom = want[3].unwrap_or(unstated.bottom);
+                let unstated_bottom = unstated.bottom.max(one(room).bottom);
+                let want_bottom = want[3].unwrap_or(unstated_bottom);
                 // the allocated rect at egui's GUI rounding (`egui-0.37.0/src/layout.rs`,
                 // `GuiRounding::round_ui`, `emath-0.37.0/src/gui_rounding.rs`)
                 let want_height = cell
@@ -5844,9 +5864,11 @@ fn e6_a_resting_field_keeps_the_platform_padding_either_way() -> TestResult {
                     cell.spacing.button_padding.x, base.x
                 ));
             }
-            if (top.is_none() || bottom.is_none()) && cell.spacing.button_padding.y != base.y {
+            if (top.is_none() || bottom.is_none())
+                && cell.spacing.button_padding.y != base.y.max(room)
+            {
                 faults.push(format!(
-                    "{tag}: the cell's button_padding.y {}, the base style's {}",
+                    "{tag}: the cell's button_padding.y {}, the base style's {}, the room {room}",
                     cell.spacing.button_padding.y, base.y
                 ));
             }
@@ -5912,33 +5934,21 @@ fn the_field_accessors_take_the_input_cell_s_padding_where_none_is_stated() -> T
             let [ap_top, ap_right, ap_bottom, ap_left] =
                 crate::padding_of(&t.text_area.field(WidgetState::NONE));
             let tag = format!("{preset:?} {scheme:?}");
-            let sides = [
-                ("left", ip_left, ap_left, input.left, area.left, cell.left),
-                (
-                    "right",
-                    ip_right,
-                    ap_right,
-                    input.right,
-                    area.right,
-                    cell.right,
-                ),
-                ("top", ip_top, ap_top, input.top, area.top, cell.top),
-                (
-                    "bottom",
-                    ip_bottom,
-                    ap_bottom,
-                    input.bottom,
-                    area.bottom,
-                    cell.bottom,
-                ),
+            type Side = fn(&egui::Margin) -> i8;
+            let sides: [(&str, Option<f32>, Option<f32>, Side); 4] = [
+                ("left", ip_left, ap_left, |m: &egui::Margin| m.left),
+                ("right", ip_right, ap_right, |m: &egui::Margin| m.right),
+                ("top", ip_top, ap_top, |m: &egui::Margin| m.top),
+                ("bottom", ip_bottom, ap_bottom, |m: &egui::Margin| m.bottom),
             ];
-            for (label, own, area_own, got, area_got, want) in sides {
+            for (label, own, area_own, side) in sides {
+                let (got, want) = (side(&framed), side(&cell));
                 if !stated(own) && got != want {
                     faults.push(format!(
-                        "{tag}: input_margin's unstated {label} {got}, the cell's {want}"
+                        "{tag}: input_margin's unstated {label}, raised, {got}, the cell's {want}"
                     ));
                 }
-                let area_want = if stated(own) { got } else { want };
+                let (area_got, area_want) = (side(&area), side(&input));
                 if !stated(area_own) && area_got != area_want {
                     faults.push(format!(
                         "{tag}: text_area_margin's unstated {label} {area_got}, expected {area_want}"
@@ -6000,8 +6010,16 @@ fn egui_s_own_button_padding_stands_where_the_theme_states_none() -> TestResult 
                 left.is_none() && right.is_none(),
                 top.is_none() && bottom.is_none(),
             );
-            assert_eq!(base.x == own.x, x_unstated, "{at}: x");
-            assert_eq!(base.y == own.y, y_unstated, "{at}: y");
+            // a stated side can give egui's own value too (macos-monterey's 8)
+            let body = t.button.body(WidgetState::NONE);
+            let line = crate::stroke_width_of(&body).unwrap_or_default();
+            let want = crate::convert::button_padding_outside(
+                own,
+                crate::convert::padding_with_line([top, right, bottom, left], line),
+            );
+            assert_eq!(base, want, "{at}");
+            assert!(!x_unstated || base.x == own.x, "{at}: x");
+            assert!(!y_unstated || base.y == own.y, "{at}: y");
             own_seen |= x_unstated && y_unstated;
             stated_seen |= !x_unstated && !y_unstated;
         }
@@ -7402,7 +7420,7 @@ fn a_thin_line_is_qts_where_the_theme_states_the_raster_rule() -> TestResult {
     Ok(())
 }
 
-/// Where the theme states no `timings.long_press_clicks` (adwaita), egui's own limit stays: a
+/// Where the theme states no `timings.long_press_clicks` (material-3), egui's own limit stays: a
 /// mouse press held past it is no click; with `true` stated by a patch, it clicks.
 #[test]
 fn a_long_mouse_press_clicks_where_the_theme_states_it() -> TestResult {
@@ -7413,7 +7431,7 @@ fn a_long_mouse_press_clicks_where_the_theme_states_it() -> TestResult {
         } else {
             "[timings]\n"
         };
-        let theme = patched(Preset::Adwaita, toml)?;
+        let theme = patched(Preset::Material3, toml)?;
         theme_atlas(&theme)?.install(&ctx);
         let held = hold(
             &ctx,

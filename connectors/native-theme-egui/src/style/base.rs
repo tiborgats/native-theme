@@ -1268,8 +1268,7 @@ mod tests {
         );
         for (preset, scheme) in [
             (Preset::KdeBreeze, egui::Theme::Light),
-            (Preset::Windows11, egui::Theme::Light),
-            (Preset::Windows11, egui::Theme::Dark),
+            (Preset::KdeBreeze, egui::Theme::Dark),
             (Preset::Material3, egui::Theme::Light),
         ] {
             let r = resolved(preset, scheme);
@@ -1359,21 +1358,16 @@ mod tests {
         assert_eq!(blink_of(&s), (true, 0.65, 0.35), "ios-13");
         assert!(notes.is_empty(), "ios-13: {notes:?}");
 
-        // 0.7.2's catppuccin-mocha preset stated no blink; on the 0.8.0 model a palette states
-        // colours alone, and the macOS presets are the bundled themes that state none
-        let r = resolved(Preset::MacosTahoe, egui::Theme::Dark);
-        assert_eq!(
-            (r.caret.blink_on_ms, r.caret.blink_off_ms),
-            (None, None),
-            "macos-tahoe states no blink"
-        );
+        // every bundled preset states a blink, so it is taken out here
+        let mut r = resolved(Preset::Ios13, egui::Theme::Dark);
+        (r.caret.blink_on_ms, r.caret.blink_off_ms) = (None, None);
         let (s, notes) = build(egui::Theme::Dark, &r, None);
         assert_eq!(
             blink_of(&s),
             blink_of(&egui::Theme::Dark.default_style()),
-            "macos-tahoe"
+            "no blink stated"
         );
-        assert!(notes.is_empty(), "macos-tahoe: {notes:?}");
+        assert!(notes.is_empty(), "no blink stated: {notes:?}");
 
         let mut r = resolved(Preset::Adwaita, egui::Theme::Light);
         r.caret.blink_on_ms = Some(600);

@@ -6,13 +6,13 @@ use super::*;
 /// A view of kde-breeze whose bars lie over the content and hide 2000 ms after what shows them,
 /// `patch` in its scroll bar.
 fn overlaid(patch: &str) -> View {
-    let patch = format!(
-        "[timings]\nscrollbar_auto_hide_ms = 2000\n[widgets.scrollbar]\noverlay_mode = true\n{patch}"
-    );
+    let patch = format!("[widgets.scrollbar]\noverlay_mode = true\n{patch}");
     let patch = native_theme::ThemePatch::from_toml(&patch).unwrap();
     let theme = Theme::preset(Preset::KdeBreeze).with_patch(patch);
+    let mut theme = theme.resolve(&ThemeContext::light());
+    theme.timings.scrollbar_auto_hide_ms = Some(2000);
     View {
-        ctx: installed(&theme.resolve(&ThemeContext::light())),
+        ctx: installed(&theme),
         focused: true,
         content: vec2(100.0, 600.0),
         id: egui::Id::NULL,
