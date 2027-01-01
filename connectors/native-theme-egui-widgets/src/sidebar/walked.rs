@@ -119,6 +119,19 @@ pub(super) fn chosen(walk: Walk, laid: &Laid) -> Option<usize> {
     }
 }
 
+/// The item the focus is on in WinUI's side bar `id` of `count` items, none of them selected:
+/// `kept` while it has the focus; as it takes it the first, at a Shift+Tab the last; none without
+/// it, as the item that had it before is not remembered (E108).
+pub(super) fn entered(ui: &egui::Ui, id: Id, kept: Option<usize>, count: usize) -> Option<usize> {
+    let (focused, via) = ui.memory(|m| (m.has_focus(id), m.focused_via()));
+    let last = count.checked_sub(1).filter(|_| focused)?;
+    kept.or(if via == Some(egui::FocusDirection::Previous) {
+        Some(last)
+    } else {
+        Some(0)
+    })
+}
+
 /// Starts the wait `wait` where the pass chose an item ([`chosen`]), at whose end an item shown
 /// in part is shown whole: at once under GTK's model (GN-83.22), `reveal` after the press under
 /// AppKit's (MAC-48.1), where the theme states that time; none under WinUI's, no source being

@@ -12,9 +12,13 @@ use super::{Did, Rows};
 /// chosen, the view shows that end and the key goes on (E36, E37). Enter and Space select the
 /// row, Ctrl+Space turns its selection over and Alt+Space is the window's, whose menu the system
 /// opens (E38). Left and Right do nothing and go on (E36). Where several rows may be selected,
-/// Shift with a key that moves selects the range and Ctrl+A every row (E43). Shift where one row
-/// is selected at a time, and the other keys, no row reads: they go on as egui's.
+/// Shift with a key that moves selects the range and Ctrl+A every row (E43); where one is selected
+/// at a time Shift changes nothing (E109). The other keys no row reads: they go on as egui's.
 pub(super) fn list(key: Key, held: Modifiers, at: Option<usize>, rows: Rows<'_>) -> Did {
+    let held = Modifiers {
+        shift: held.shift && rows.several,
+        ..held
+    };
     let ctrl = held.ctrl || held.command;
     if held.alt {
         return other_alt(key);
@@ -24,9 +28,7 @@ pub(super) fn list(key: Key, held: Modifiers, at: Option<usize>, rows: Rows<'_>)
         Key::A if ctrl && !held.shift && rows.several => return Did::All,
         Key::Space if ctrl && !held.shift => return at.map_or(Did::Nothing, Did::Turn),
         Key::Enter | Key::Space if !held.any() => return at.map_or(Did::Nothing, Did::Select),
-        Key::ArrowDown | Key::ArrowUp | Key::Home | Key::End | Key::PageDown | Key::PageUp
-            if !held.shift || rows.several =>
-        {
+        Key::ArrowDown | Key::ArrowUp | Key::Home | Key::End | Key::PageDown | Key::PageUp => {
             match (key, at) {
                 (Key::Home, _) => rows.first().filter(|row| Some(*row) != at),
                 (Key::End, _) => rows.last().filter(|row| Some(*row) != at),
@@ -132,8 +134,10 @@ mod tests {
             (true, Key::ArrowDown, both, range(5, true)),
             (true, Key::A, ctrl, Did::All),
             (false, Key::A, ctrl, Did::Passes),
-            // not read
-            (false, Key::ArrowDown, shift, Did::Passes),
+            // E109
+            (false, Key::ArrowDown, shift, Did::Select(5)),
+            (false, Key::ArrowDown, both, Did::Focus(5)),
+            (false, Key::Space, shift, Did::Select(4)),
         ] {
             let did = Walk::WinUi.key(key, held, Some(4), rows(several));
             assert_eq!(did, want, "{key:?} with {held:?}, several: {several}");

@@ -1676,6 +1676,12 @@ fn show_themed<R>(
     let holder = held
         .filter(|&held| held == stop || kept.body.is_some_and(|body| parent(held) == Some(body)))
         .filter(|_| qt || walk.is_some());
+    if walk == Some(Walk::WinUi) && holder.is_some() && cursor.current.is_none() {
+        // with no row selected Tab and Shift+Tab go to the row that had the focus last, which
+        // stays current, where none had it to the first enabled one (E107)
+        let first = (0..rows).find(|row| !disabled_rows.contains(row));
+        cursor.current = first.map(|row| (row, 0));
+    }
     // an open menu over the view has the keys there (GN-27, GN-84.8), under Qt's model the focus
     // as well
     let behind = walk.is_some() && popups::open_over(ui);

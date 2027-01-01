@@ -254,6 +254,34 @@ fn an_item_in_part_is_shown_whole_at_gtks_click() -> TestResult {
     Ok(())
 }
 
+/// E108: with no item selected Tab goes to the first item of WinUI's pane and Shift+Tab to the
+/// last, whichever had the focus before, and shows none. Were the item before kept, the second
+/// Enter would show the page 2.
+#[test]
+fn tab_into_a_win_ui_side_bar_of_none_selected() {
+    use egui::{Key, Modifiers};
+    const NONE: usize = usize::MAX;
+    let window = Window::new(WIN_UI, 400.0);
+    for (button_first, held, want) in [
+        (false, Modifiers::NONE, 1),
+        (true, Modifiers::SHIFT, PAGES.len() - 1),
+    ] {
+        window.page.set(NONE);
+        let from = window.button.get().filter(|_| button_first);
+        window.ctx.memory_mut(|m| match from {
+            Some(button) => m.request_focus(button),
+            None => m.stop_text_input(),
+        });
+        window.settle(idle());
+        window.key(Key::Tab, held);
+        assert_eq!(window.focused(), window.bar.get(), "{held:?}");
+        assert_eq!(window.page.get(), NONE, "{held:?}");
+        window.key(Key::ArrowDown, Modifiers::NONE);
+        window.key(Key::Enter, Modifiers::NONE);
+        assert_eq!(window.page.get(), want, "{held:?}");
+    }
+}
+
 /// A theme that states no model binds no key and gives no focus at a press, as before.
 #[test]
 fn a_silent_theme_binds_no_key() -> TestResult {

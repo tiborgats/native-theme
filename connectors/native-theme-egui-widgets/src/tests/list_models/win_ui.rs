@@ -180,6 +180,39 @@ fn tab_goes_to_the_selected_row() -> TestResult {
     Ok(())
 }
 
+/// E107: with no row selected Shift+Tab goes to the first row, and later to the one that had the
+/// focus last, selecting none. Were none current, Down would select the row 0, and Enter none.
+#[test]
+fn tab_with_no_row_selected_goes_to_the_row_that_had_the_focus_last() {
+    use egui::{Key, Modifiers};
+    let window = Window::new(WIN_UI, Some(Selection::Row), 480.0);
+    let back = || {
+        if let Some(after) = window.after.get() {
+            window.ctx.memory_mut(|m| m.request_focus(after));
+        }
+        window.settle(idle());
+        tapped(&window, Modifiers::SHIFT, Key::Tab);
+        assert!(window.in_list(), "Shift+Tab");
+        assert!(window.selected().is_empty(), "Shift+Tab");
+    };
+    back();
+    for _ in 0..2 {
+        tapped(&window, Modifiers::CTRL, Key::ArrowDown);
+    }
+    back();
+    tapped(&window, Modifiers::NONE, Key::Enter);
+    assert_eq!(window.selected(), [2]);
+
+    let window = Window::new(WIN_UI, Some(Selection::Row), 480.0);
+    if let Some(before) = window.before.get() {
+        window.ctx.memory_mut(|m| m.request_focus(before));
+    }
+    window.settle(idle());
+    tapped(&window, Modifiers::NONE, Key::Tab);
+    tapped(&window, Modifiers::NONE, Key::ArrowDown);
+    assert_eq!(window.selected(), [1], "from the first row");
+}
+
 /// E44: Shift+F10 asks for the menu at its press and the Menu key at its release, at the focused
 /// row. Were the Menu key read as KDE's, its press would ask.
 #[test]

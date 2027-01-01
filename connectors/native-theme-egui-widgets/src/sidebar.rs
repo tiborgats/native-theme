@@ -373,6 +373,11 @@ impl<'a> Sidebar<'a> {
             .flatten()
             .filter(|_| qt || model.is_some());
         let chosen = selected.iter().position(|s| *s);
+        let kept = if model == Some(Walk::WinUiPane) && chosen.is_none() {
+            walked::entered(ui, id, kept, selected.len())
+        } else {
+            kept
+        };
         // under GTK's model Ctrl moves the focus off the selected item (GN-83.19), under WinUI's
         // every key that moves (E45), and it stays there while the side bar has it
         let apart =

@@ -603,9 +603,10 @@ egui_extras' own `TableBuilder::striped`.
   its row the focus, and Shift+F10 and the Menu key's release ask for the row's menu
   (`ListOutput::menu_key_point`). Where several may be selected
   (`Selection::Rows`, WinUI's Extended): Shift the range from the anchor, the rest
-  kept with Ctrl, and Ctrl+A every row or none. Chosen here: a held Ctrl+Space turns
-  the row over once; Shift where one row is selected at a time does nothing of the
-  list's, no source being read for it. WinUI's Multiple is no mode of `Selection`.
+  kept with Ctrl, and Ctrl+A every row or none; where one is selected at a time Shift
+  changes nothing (E109). With no row selected Tab goes to the row that had the focus
+  last, else to the first (E107). Chosen here: a held Ctrl+Space turns the row over
+  once. WinUI's Multiple is no mode of `Selection`.
 - While a menu or a list is open over them, a list, a table and a side bar under the
   models of GTK, AppKit and WinUI take no key (GN-27, GN-84.8).
 - A side bar under them (`sidebar.interaction` `gtk_list_box`, an `AdwSidebar`'s
@@ -615,7 +616,8 @@ egui_extras' own `TableBuilder::striped`.
   field states it (not measured), as a list's. Under WinUI's
   (`win_ui_navigation_view`, E45 to E49) Up, Down, Home and End move the focus
   alone and stay at the ends, Enter and Space show the focused item's page, not
-  again while held, and the click acts at its release. Its items are one group
+  again while held, and the click acts at its release; with none selected Tab goes
+  to the first item and Shift+Tab to the last (E108). Its items are one group
   without parents, so what WinUI does with a footer and with children has no case.
 - A drop-down under them (`combo_box.interaction`): under `ns_pop_up_button` the
   press opens the list (MENUS-5.1), and Space, Down and Option+Down do on the
