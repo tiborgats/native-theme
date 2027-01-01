@@ -1,12 +1,13 @@
-//! How a focus's indicator comes and goes (`FocusIndicator::transition`):
-//! its colours' alphas along the stated curve, turned round from where they
-//! stand. Under a theme that states none nothing is kept, no frame asked for
-//! and the indicator there and gone at once.
+//! How a focus's indicator comes (`FocusIndicator::transition`) and goes
+//! (`FocusIndicator::exit_transition`): its colours' alphas along the stated
+//! curve, turned round from where they stand. One that states no way in is
+//! there at once, one that states no way out gone at once; under a theme that
+//! states neither nothing is kept and no frame asked for.
 
 use iced_core::time::Instant;
 use iced_core::{Event, Shell, window};
 
-use super::timeout::Stays;
+use super::timeout::{Stay, Stays};
 use super::{Focus, RingLook, UnderlineLook};
 use crate::fade::{Fade, Motion};
 
@@ -28,8 +29,10 @@ pub(crate) trait Indicator: Copy {
     fn keyboard_only(&self) -> bool;
     /// How long it stays without a key, in ms.
     fn timeout_ms(&self) -> Option<u32>;
-    /// How it comes and goes; `None` at once.
+    /// How it comes; `None` at once.
     fn motion(&self) -> Option<Motion>;
+    /// How it goes; `None` at once.
+    fn exit(&self) -> Option<Motion>;
     /// It with each colour's alpha times `weight`.
     fn at(self, weight: f32) -> Self;
 }
@@ -45,6 +48,10 @@ impl Indicator for RingLook {
 
     fn motion(&self) -> Option<Motion> {
         self.motion
+    }
+
+    fn exit(&self) -> Option<Motion> {
+        self.exit
     }
 
     fn at(self, weight: f32) -> Self {
@@ -69,6 +76,10 @@ impl Indicator for UnderlineLook {
         self.motion
     }
 
+    fn exit(&self) -> Option<Motion> {
+        self.exit
+    }
+
     fn at(self, weight: f32) -> Self {
         Self {
             color: self.color.scale_alpha(weight),
@@ -91,9 +102,10 @@ fn for_focus<I: Indicator>(by_key: bool, pointer: Option<I>, key: Option<I>) -> 
 impl Focus {
     /// Takes in `event`, which a widget that shows the focus by the
     /// indicators of `stays` hands on once the event has changed the focus:
-    /// at a frame they set off in or out where one is newly shown or gone, by
-    /// the first transition among them, and the next frame is asked for while
-    /// they are on their way.
+    /// at a frame they set off in where one is newly shown, by the first
+    /// transition among them, and out where they are gone, by the first exit
+    /// transition among them, and the next frame is asked for while they are
+    /// on their way.
     pub(crate) fn come_and_go<Message>(
         &mut self,
         event: &Event,
@@ -107,7 +119,10 @@ impl Focus {
         let of = |by_key: bool| {
             (stays.iter()).filter_map(move |[pointer, key]| if by_key { *key } else { *pointer })
         };
-        if of(false).chain(of(true)).all(|stay| stay.motion.is_none()) {
+        if of(false)
+            .chain(of(true))
+            .all(|stay| stay.motion.is_none() && stay.exit.is_none())
+        {
             self.turn = None;
             return;
         }
@@ -123,7 +138,8 @@ impl Focus {
         if shown {
             turn.by_key = self.by_key;
         }
-        let motion = of(turn.by_key).find_map(|stay| stay.motion);
+        let way = |stay: Stay| if shown { stay.motion } else { stay.exit };
+        let motion = of(turn.by_key).find_map(way);
         turn.weight.go(end, motion, now);
         turn.now = now;
         turn.weight.request_frames(now, shell);
@@ -139,20 +155,19 @@ impl Focus {
             .filter(|own| self.field && self.window && !self.quiet.gone(own.timeout_ms()))
     }
 
-    /// The indicator drawn: the one [`Self::held`]; one that states how it
-    /// comes and goes is as far in as the last frame had it, and there while
-    /// it leaves.
+    /// The indicator drawn: the one [`Self::held`], as far in as the last
+    /// frame had it where it states how it comes; and one that leaves, as far
+    /// as the last frame had it where it states how it goes.
     pub(super) fn indicated<I: Indicator>(self, pointer: Option<I>, key: Option<I>) -> Option<I> {
         let shown = self.held(pointer, key);
         let Some(turn) = self.turn.filter(|turn| turn.weight.is_running(turn.now)) else {
             return shown;
         };
-        let own = shown.or_else(|| {
-            for_focus(turn.by_key, pointer, key).filter(|own| own.motion().is_some())
-        })?;
-        if own.motion().is_none() {
-            return Some(own);
-        }
+        let own = match shown {
+            Some(own) if own.motion().is_none() => return Some(own),
+            Some(own) => own,
+            None => for_focus(turn.by_key, pointer, key).filter(|own| own.exit().is_some())?,
+        };
         let weight = turn.weight.look(turn.now).clamp(0.0, 1.0);
         (weight > 0.0).then(|| own.at(weight))
     }

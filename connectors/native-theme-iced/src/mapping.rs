@@ -1416,10 +1416,12 @@ fn switch_look_of(
 /// [`styles::toggler`] for its status: `Hovered` under the pointer,
 /// `Disabled` without `on_toggle`, `Active` otherwise; held under the
 /// pointer, its track is drawn as `switch.track(PRESSED)` states it, or
-/// `PRESSED` with `CHECKED` while it is on, where the theme states that. The
-/// thumb takes the
-/// toggler's foreground for `Active` or `Disabled`, as the toggler's own
-/// thumb does in every state. The track takes its `border_radius`; the thumb
+/// `PRESSED` with `CHECKED` while it is on, where the theme states that. An
+/// enabled thumb is filled as `switch.thumb` states it for every state that
+/// holds (`HOVER` under the pointer, `PRESSED` while it is held, `CHECKED`
+/// while it is on), in its fill at rest where the theme states none for
+/// them, where iced's own toggler halves the alpha of a hovered one that is
+/// on. The track takes its `border_radius`; the thumb
 /// is round, as gpui's and egui's switches draw it, where iced's toggler
 /// gives it the track's radius (`toggler.rs:435`, `:461`), and
 /// qqc2-desktop-style's 18 handle on its 12 track is `Math.floor(width / 2)`
@@ -1449,7 +1451,8 @@ fn switch_look_of(
 /// holds while it slides the unchecked fill, over it the
 /// checked one from the off end to the thumb's far edge, and the line of the
 /// state it goes to; elsewhere the track's fill and line go to their new look
-/// in every state by `switch.track`'s `transition`. Nothing else fades. A
+/// in every state by `switch.track`'s `transition`, and the thumb's fill by
+/// `switch.thumb`'s. Nothing else fades. A
 /// change is at once where its
 /// transition is unstated, the part states its `fades` (its transition is
 /// then not read) or the theme is resolved for less motion. From right to
@@ -1501,7 +1504,7 @@ where
     Ok(crate::switch_from(
         (look, switch_slide(r)),
         crate::SwitchStyles {
-            own: Box::new(styles::toggler_over(r, backdrop)?),
+            own: Box::new(styles::toggler_with(r, backdrop, WidgetState::NONE)?),
             focused: Box::new(styles::toggler_with(
                 r,
                 backdrop,
@@ -1533,8 +1536,7 @@ where
 pub(crate) fn switch_slide(r: &ResolvedTheme) -> crate::SwitchSlide {
     let motion = |state: WidgetState| {
         let thumb = r.switch.thumb(state);
-        let homes = ("switch.thumb.transition", "switch.thumb.fades");
-        crate::fade::Motion::of_part(r, &thumb, homes)
+        crate::fade::Motion::of_part(r, &thumb, crate::switch_track::THUMB_HOMES)
     };
     let each = |state: WidgetState| [motion(state), motion(state | WidgetState::CHECKED)];
     crate::SwitchSlide {
@@ -1543,7 +1545,8 @@ pub(crate) fn switch_slide(r: &ResolvedTheme) -> crate::SwitchSlide {
             each(WidgetState::HOVER),
             each(WidgetState::DISABLED),
         ],
-        track: crate::switch_track::TrackMotions::of(r),
+        track: crate::switch_track::FaceMotions::of_track(r),
+        thumb: crate::switch_track::FaceMotions::of_thumb(r),
         rtl: r.context.direction == native_theme::Direction::Rtl,
         inset: r.switch.thumb_inset,
         breeze_fill: matches!(
@@ -2021,8 +2024,9 @@ pub(crate) fn ring_stroke(stroke: &Stroke, home: &'static str) -> Mapped<Option<
 /// stays without a key (`focus_ring.timeout_ms`), a second ring inside it (`focus_ring.inner_stroke`) and the corners of the
 /// line the offset places, between the two (`focus_ring.corners`, the
 /// field's grown by the offset where the theme states none; spec §2,
-/// `FocusIndicator`), and how it comes and goes (`focus_ring.transition`, at
-/// once where unstated and under less motion); `None` where the theme states no stroke. The ring is
+/// `FocusIndicator`), how it comes (`focus_ring.transition`) and how it goes
+/// (`focus_ring.exit_transition`), each at once where unstated and under less
+/// motion; `None` where the theme states no stroke. The ring is
 /// painted over the field: one inset at the field's edge (offset minus its
 /// width, libadwaita's) is the band over the field's outermost width, which
 /// the field styles leave to it ([`styles::text_input`]).
@@ -2056,6 +2060,8 @@ pub struct RingHomes {
     /// Its `transition`, whose curve draws none
     /// ([`crate::widgets::transitions_unmapped`]).
     pub transition: &'static str,
+    /// Its `exit_transition`, named as its `transition`.
+    pub exit_transition: &'static str,
 }
 
 impl RingHomes {
@@ -2066,6 +2072,7 @@ impl RingHomes {
         inner_stroke: "focus_ring.inner_stroke",
         corners: "focus_ring.corners",
         transition: "focus_ring.transition",
+        exit_transition: "focus_ring.exit_transition",
     };
     /// The text field's own, `input.field`.
     pub const INPUT: Self = Self {
@@ -2074,6 +2081,7 @@ impl RingHomes {
         inner_stroke: "input.field(FOCUSED).focus.inner_stroke",
         corners: "input.field(FOCUSED).focus.corners",
         transition: "input.field(FOCUSED).focus.transition",
+        exit_transition: "input.field(FOCUSED).focus.exit_transition",
     };
     /// The multi-line field's own, `text_area.field`.
     pub const TEXT_AREA: Self = Self {
@@ -2082,6 +2090,7 @@ impl RingHomes {
         inner_stroke: "text_area.field(FOCUSED).focus.inner_stroke",
         corners: "text_area.field(FOCUSED).focus.corners",
         transition: "text_area.field(FOCUSED).focus.transition",
+        exit_transition: "text_area.field(FOCUSED).focus.exit_transition",
     };
     /// The push button's own, `button.body`.
     pub const BUTTON: Self = Self {
@@ -2090,6 +2099,7 @@ impl RingHomes {
         inner_stroke: "button.body(FOCUSED).focus.inner_stroke",
         corners: "button.body(FOCUSED).focus.corners",
         transition: "button.body(FOCUSED).focus.transition",
+        exit_transition: "button.body(FOCUSED).focus.exit_transition",
     };
     /// The toolbar button's own, `toolbar.button`.
     pub const TOOLBAR_BUTTON: Self = Self {
@@ -2098,6 +2108,7 @@ impl RingHomes {
         inner_stroke: "toolbar.button(FOCUSED).focus.inner_stroke",
         corners: "toolbar.button(FOCUSED).focus.corners",
         transition: "toolbar.button(FOCUSED).focus.transition",
+        exit_transition: "toolbar.button(FOCUSED).focus.exit_transition",
     };
     /// The slider handle's own, `slider.thumb`.
     pub const SLIDER_THUMB: Self = Self {
@@ -2106,6 +2117,7 @@ impl RingHomes {
         inner_stroke: "slider.thumb(FOCUSED).focus.inner_stroke",
         corners: "slider.thumb(FOCUSED).focus.corners",
         transition: "slider.thumb(FOCUSED).focus.transition",
+        exit_transition: "slider.thumb(FOCUSED).focus.exit_transition",
     };
     /// The check box's own, `checkbox.indicator`.
     pub const CHECKBOX: Self = Self {
@@ -2114,6 +2126,7 @@ impl RingHomes {
         inner_stroke: "checkbox.indicator(FOCUSED).focus.inner_stroke",
         corners: "checkbox.indicator(FOCUSED).focus.corners",
         transition: "checkbox.indicator(FOCUSED).focus.transition",
+        exit_transition: "checkbox.indicator(FOCUSED).focus.exit_transition",
     };
     /// The radio button's own, `radio.indicator`.
     pub const RADIO: Self = Self {
@@ -2122,6 +2135,7 @@ impl RingHomes {
         inner_stroke: "radio.indicator(FOCUSED).focus.inner_stroke",
         corners: "radio.indicator(FOCUSED).focus.corners",
         transition: "radio.indicator(FOCUSED).focus.transition",
+        exit_transition: "radio.indicator(FOCUSED).focus.exit_transition",
     };
     /// The whole check box's, its label's line or the ring round it:
     /// `checkbox.container`.
@@ -2131,6 +2145,7 @@ impl RingHomes {
         inner_stroke: "checkbox.container(FOCUSED).focus.inner_stroke",
         corners: "checkbox.container(FOCUSED).focus.corners",
         transition: "checkbox.container(FOCUSED).focus.transition",
+        exit_transition: "checkbox.container(FOCUSED).focus.exit_transition",
     };
     /// The whole radio button's, its label's line or the ring round it:
     /// `radio.container`.
@@ -2140,6 +2155,7 @@ impl RingHomes {
         inner_stroke: "radio.container(FOCUSED).focus.inner_stroke",
         corners: "radio.container(FOCUSED).focus.corners",
         transition: "radio.container(FOCUSED).focus.transition",
+        exit_transition: "radio.container(FOCUSED).focus.exit_transition",
     };
     /// The drop-down's own, `combo_box.field`.
     pub const COMBO_BOX: Self = Self {
@@ -2148,6 +2164,7 @@ impl RingHomes {
         inner_stroke: "combo_box.field(FOCUSED).focus.inner_stroke",
         corners: "combo_box.field(FOCUSED).focus.corners",
         transition: "combo_box.field(FOCUSED).focus.transition",
+        exit_transition: "combo_box.field(FOCUSED).focus.exit_transition",
     };
     /// The editable combo box's own, `combo_box.edit_focus`.
     pub const COMBO_EDIT: Self = Self {
@@ -2156,6 +2173,7 @@ impl RingHomes {
         inner_stroke: "combo_box.edit_focus.inner_stroke",
         corners: "combo_box.edit_focus.corners",
         transition: "combo_box.edit_focus.transition",
+        exit_transition: "combo_box.edit_focus.exit_transition",
     };
     /// A menu's row's own, `menu.item`.
     pub const MENU_ITEM: Self = Self {
@@ -2164,6 +2182,7 @@ impl RingHomes {
         inner_stroke: "menu.item(FOCUSED).focus.inner_stroke",
         corners: "menu.item(FOCUSED).focus.corners",
         transition: "menu.item(FOCUSED).focus.transition",
+        exit_transition: "menu.item(FOCUSED).focus.exit_transition",
     };
     /// A menu bar's title's own, `menu_bar.item`.
     pub const MENU_BAR_ITEM: Self = Self {
@@ -2172,6 +2191,7 @@ impl RingHomes {
         inner_stroke: "menu_bar.item(FOCUSED).focus.inner_stroke",
         corners: "menu_bar.item(FOCUSED).focus.corners",
         transition: "menu_bar.item(FOCUSED).focus.transition",
+        exit_transition: "menu_bar.item(FOCUSED).focus.exit_transition",
     };
     /// The switch's own, `switch.track`.
     pub const SWITCH: Self = Self {
@@ -2180,6 +2200,7 @@ impl RingHomes {
         inner_stroke: "switch.track(FOCUSED).focus.inner_stroke",
         corners: "switch.track(FOCUSED).focus.corners",
         transition: "switch.track(FOCUSED).focus.transition",
+        exit_transition: "switch.track(FOCUSED).focus.exit_transition",
     };
     /// The expander header's own, `expander.header`.
     pub const EXPANDER_HEADER: Self = Self {
@@ -2188,6 +2209,7 @@ impl RingHomes {
         inner_stroke: "expander.header(FOCUSED).focus.inner_stroke",
         corners: "expander.header(FOCUSED).focus.corners",
         transition: "expander.header(FOCUSED).focus.transition",
+        exit_transition: "expander.header(FOCUSED).focus.exit_transition",
     };
     /// The segmented control's segment's own, `segmented_control.segment`.
     pub const SEGMENT: Self = Self {
@@ -2196,6 +2218,7 @@ impl RingHomes {
         inner_stroke: "segmented_control.segment(FOCUSED).focus.inner_stroke",
         corners: "segmented_control.segment(FOCUSED).focus.corners",
         transition: "segmented_control.segment(FOCUSED).focus.transition",
+        exit_transition: "segmented_control.segment(FOCUSED).focus.exit_transition",
     };
     /// The tab's own, `tab.tab`.
     pub const TAB: Self = Self {
@@ -2204,6 +2227,7 @@ impl RingHomes {
         inner_stroke: "tab.tab(FOCUSED).focus.inner_stroke",
         corners: "tab.tab(FOCUSED).focus.corners",
         transition: "tab.tab(FOCUSED).focus.transition",
+        exit_transition: "tab.tab(FOCUSED).focus.exit_transition",
     };
     /// The side bar's own, `sidebar.container`.
     pub const SIDEBAR: Self = Self {
@@ -2212,6 +2236,7 @@ impl RingHomes {
         inner_stroke: "sidebar.container(FOCUSED).focus.inner_stroke",
         corners: "sidebar.container(FOCUSED).focus.corners",
         transition: "sidebar.container(FOCUSED).focus.transition",
+        exit_transition: "sidebar.container(FOCUSED).focus.exit_transition",
     };
     /// The whole slider's own, `slider.container`.
     pub const SLIDER_CONTAINER: Self = Self {
@@ -2220,6 +2245,7 @@ impl RingHomes {
         inner_stroke: "slider.container(FOCUSED).focus.inner_stroke",
         corners: "slider.container(FOCUSED).focus.corners",
         transition: "slider.container(FOCUSED).focus.transition",
+        exit_transition: "slider.container(FOCUSED).focus.exit_transition",
     };
     /// A list's and a table's row's own, `list.row`.
     pub const LIST_ROW: Self = Self {
@@ -2228,6 +2254,7 @@ impl RingHomes {
         inner_stroke: "list.row(FOCUSED).focus.inner_stroke",
         corners: "list.row(FOCUSED).focus.corners",
         transition: "list.row(FOCUSED).focus.transition",
+        exit_transition: "list.row(FOCUSED).focus.exit_transition",
     };
     /// A side bar's item's own, `sidebar.item`.
     pub const SIDEBAR_ITEM: Self = Self {
@@ -2236,6 +2263,7 @@ impl RingHomes {
         inner_stroke: "sidebar.item(FOCUSED).focus.inner_stroke",
         corners: "sidebar.item(FOCUSED).focus.corners",
         transition: "sidebar.item(FOCUSED).focus.transition",
+        exit_transition: "sidebar.item(FOCUSED).focus.exit_transition",
     };
     /// The list's and the table's own, `list.container`.
     pub const LIST: Self = Self {
@@ -2244,6 +2272,7 @@ impl RingHomes {
         inner_stroke: "list.container(FOCUSED).focus.inner_stroke",
         corners: "list.container(FOCUSED).focus.corners",
         transition: "list.container(FOCUSED).focus.transition",
+        exit_transition: "list.container(FOCUSED).focus.exit_transition",
     };
 }
 
@@ -2314,8 +2343,8 @@ pub(crate) fn edit_focus_rings(
 
 /// The line of the indicator `f` of kind `Underline`, the homes of its
 /// fields `homes`: its stroke's colour and width, its offset, its trigger,
-/// its time without a key and its transition; `None` where its stroke draws no line or its width or offset is
-/// not finite.
+/// its time without a key and how it comes and goes; `None` where its stroke
+/// draws no line or its width or offset is not finite.
 ///
 /// # Errors
 ///
@@ -2341,6 +2370,7 @@ pub(crate) fn underline_look(
             keyboard_only: f.trigger == Some(FocusTrigger::KeyboardOnly),
             timeout_ms: f.timeout_ms,
             motion: crate::fade::Motion::of(r, f.transition, homes.transition),
+            exit: crate::fade::Motion::of(r, f.exit_transition, homes.exit_transition),
         }))
 }
 
@@ -2378,6 +2408,7 @@ fn indicator_look(
         offset_sides: f.offset_sides,
         timeout_ms: f.timeout_ms,
         motion: crate::fade::Motion::of(r, f.transition, homes.transition),
+        exit: crate::fade::Motion::of(r, f.exit_transition, homes.exit_transition),
         ..look.with(inner, corners)
     }))
 }

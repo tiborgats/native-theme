@@ -95,9 +95,11 @@ fn a_bar_is_as_wide_as_stated_under_the_pointer() -> TestResult {
     Ok(())
 }
 
-/// Each width is gone to by the part's transition: half-way through it the
-/// groove reaches 17.5 into the area. Without it the bar is 24 wide in the
-/// first frame.
+/// Each width is gone to by the part's transition, and the handle's margin
+/// by the handle's: half-way through it the
+/// groove reaches 17.5 into the area and the handle, 5.5 wide, stands 6 from
+/// its edge, 4 off the bar and 8 on it. Without it the bar is 24 wide in the
+/// first frame, and the handle ends 8 from the edge.
 #[test]
 fn a_bar_widens_over_the_stated_transition() -> TestResult {
     let mut s = followed(&theme(Some(Transition {
@@ -112,8 +114,94 @@ fn a_bar_widens_over_the_stated_transition() -> TestResult {
     let _ = s.at(200, on);
     assert!(same(Some(s.px((184, 150))), Some(GROOVE)));
     assert!(same(Some(s.px((181, 150))), Some([255; 3])));
+    assert!(same(Some(s.px((193, 20))), Some(HANDLE)));
+    assert!(same(Some(s.px((194, 20))), Some(GROOVE)));
     assert_eq!(drawn(s.at(300, on)), widened());
     assert!(!s.redraw, "nothing to draw further");
+    Ok(())
+}
+
+/// [`theme`]'s look by a linear transition of 200 ms, its grooves, its
+/// handles and the handle's margins off the bar and on it changed to these,
+/// the groove's at once.
+fn changed(grooves: [f32; 2], handles: [f32; 2], margins: [Option<f32>; 2]) -> Mapped<ScrollLook> {
+    let r = theme(Some(Transition {
+        duration_ms: 200,
+        delay_ms: 0,
+        timing: Timing::Linear,
+    }));
+    let mut look = scroll_look(&r, WidgetState::NONE)?;
+    for bar in look.bars.iter_mut() {
+        let [off, ..] = &bar.handles;
+        let motion = off.motion;
+        let each =
+            |[off, on]: [f32; 2], motion| [off, on, on, on].map(|across| Width { across, motion });
+        bar.grooves = each(grooves, None);
+        bar.handles = each(handles, motion);
+        let [off, on] = margins.map(|across| across.map(|across| Width { across, motion }));
+        bar.margins = [off, on, on, on];
+    }
+    Ok(look)
+}
+
+/// An area of `look` as [`followed`]'s.
+fn area_of(look: ScrollLook) -> El<'static> {
+    let content = Space::new().width(100.0).height(1000.0);
+    scroll_with(look, Scroll::Vertical, content)
+        .width(200.0)
+        .height(200.0)
+        .into()
+}
+
+/// A handle of no stated margin is in the middle of its bar in every frame,
+/// also where the groove, 12 and 24 wide, widens at once and the handle, 4
+/// and 8, over a transition. Without the code its place glides with its
+/// width, and it stands off the middle until the end.
+#[test]
+fn a_handle_of_no_stated_margin_keeps_to_the_middle() -> TestResult {
+    let look = changed([12.0, 24.0], [4.0, 8.0], [None; 2])?;
+    let mut s = Timed::new(area_of(look), WINDOW)?;
+    let (off, on) = (at(50.0, 50.0), at(195.0, 150.0));
+    for (ms, cursor, groove, handle) in [
+        (0, off, 188..200, 192..196),
+        (100, on, 176..200, 186..190),
+        (200, on, 176..200, 185..191),
+        (300, on, 176..200, 184..192),
+        (400, off, 188..200, 190..198),
+        (500, off, 188..200, 191..197),
+        (600, off, 188..200, 192..196),
+    ] {
+        let want = [groove, handle].map(|columns| columns.collect::<Vec<u32>>());
+        assert_eq!(drawn(s.at(ms, cursor)), want, "{ms} ms");
+    }
+    assert!(!s.redraw, "nothing to draw further");
+    Ok(())
+}
+
+/// Under another theme a bar is at once as thick, and its handle at once
+/// where, as that one states them, and asks for no frame; a bar of the same
+/// theme built anew goes on with its way. Without the code the handle of the
+/// new theme glides from the old one's place and width.
+#[test]
+fn another_themes_bar_is_there_at_once() -> TestResult {
+    let (off, on) = (at(50.0, 50.0), at(195.0, 150.0));
+    let old = || changed([11.0, 24.0], [3.0, 8.0], [Some(4.0), Some(8.0)]);
+    let mut s = Timed::new(area_of(old()?), WINDOW)?;
+    assert_eq!(drawn(s.at(0, off)), at_rest());
+    let new = changed([20.0, 24.0], [6.0, 8.0], [Some(10.0), Some(8.0)])?;
+    s.window.rebuild(area_of(new));
+    let want = [180..200, 184..190].map(|columns| columns.collect::<Vec<u32>>());
+    assert_eq!(drawn(s.at(100, off)), want);
+    assert!(!s.redraw, "no way to go");
+
+    s.window.rebuild(area_of(old()?));
+    let _ = s.at(200, off);
+    let _ = s.at(300, on);
+    s.window.rebuild(area_of(old()?));
+    let want = [176..200, 193..196].map(|columns| columns.collect::<Vec<u32>>());
+    assert_eq!(drawn(s.at(300, on)), want, "its start");
+    assert!(s.redraw, "on its way still");
+    assert_eq!(drawn(s.at(500, on)), widened());
     Ok(())
 }
 
@@ -146,7 +234,7 @@ fn a_wide_bar_leaves_the_other_as_it_is() -> TestResult {
     let mut ours =
         scroll::<(), iced::Renderer>(&theme(None), WidgetState::NONE, Scroll::Both, Space::new())?;
     let area = Rectangle::new(Point::ORIGIN, Size::new(200.0, 200.0));
-    let wide = [[24.0, 8.0], [11.0, 3.0]];
+    let wide = [[24.0, 8.0, 8.0], [11.0, 3.0, 4.0]];
     for (rtl, left, start, corner) in [(false, 176.0, 0.0, 189.0), (true, 0.0, 11.0, 0.0)] {
         ours.look.rtl = rtl;
         let bars = ours.bars(area, area, Size::new(1000.0, 1000.0), Vector::ZERO, wide);

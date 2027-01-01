@@ -1,5 +1,6 @@
-//! A switch's track on its way from one look to the next, by the transition
-//! the theme states for it (`switch.track`).
+//! A switch's track, and its thumb's fill, on the way from one look to the
+//! next, each by the transition the theme states for it (`switch.track`,
+//! `switch.thumb`).
 //!
 //! iced hands a widget its theme only as it draws, so what the switch's tree
 //! keeps is not the look but the states it is of, each with its share.
@@ -7,9 +8,10 @@
 use iced_core::time::Instant;
 use iced_core::{Background, Color};
 use iced_widget::toggler::Style;
-use native_theme::{ResolvedTheme, WidgetState};
+use native_theme::{PartStyle, ResolvedTheme, WidgetState};
 
 use crate::fade::{Blend, Fade, Motion};
+use crate::mapping::ramp::Ramp;
 
 /// A state the track has a look of, off and on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,7 +31,18 @@ pub(crate) enum Face {
 }
 
 impl Face {
-    fn state(self) -> WidgetState {
+    pub(crate) const ALL: [Self; 8] = [
+        Self::Rest,
+        Self::Hovered,
+        Self::Focused,
+        Self::FocusedHovered,
+        Self::Pressed,
+        Self::PressedHovered,
+        Self::Disabled,
+        Self::DisabledHovered,
+    ];
+
+    pub(crate) fn state(self) -> WidgetState {
         match self {
             Self::Rest => WidgetState::NONE,
             Self::Hovered => WidgetState::HOVER,
@@ -43,10 +56,10 @@ impl Face {
     }
 }
 
-/// The motions to a [`Face`], off and on; all `None`, at once, where the
-/// theme states none.
+/// The motions of the track, or of the thumb's fill, to a [`Face`], off and
+/// on; all `None`, at once, where the theme states none.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct TrackMotions {
+pub(crate) struct FaceMotions {
     rest: [Option<Motion>; 2],
     hovered: [Option<Motion>; 2],
     focused: [Option<Motion>; 2],
@@ -61,15 +74,35 @@ pub(crate) struct TrackMotions {
 /// not draw.
 pub(crate) const HOMES: (&str, &str) = ("switch.track.transition", "switch.track.fades");
 
-impl TrackMotions {
-    /// `r`'s: each the `transition` of `switch.track` in the state the track
-    /// goes to ([`Motion::of_part`]); none where the checked fill follows the
-    /// thumb (`switch.slide_fill`), which is then the track's motion.
-    pub(crate) fn of(r: &ResolvedTheme) -> Self {
+/// The homes of the thumb's transition and of its fades, which a thumb does
+/// not draw.
+pub(crate) const THUMB_HOMES: (&str, &str) = ("switch.thumb.transition", "switch.thumb.fades");
+
+impl FaceMotions {
+    /// The track's: each the `transition` of `switch.track` in the state the
+    /// track goes to.
+    pub(crate) fn of_track(r: &ResolvedTheme) -> Self {
+        Self::of(r, |state| r.switch.track(state), HOMES)
+    }
+
+    /// The thumb's fill's: each the `transition` of `switch.thumb` in the
+    /// state the thumb goes to.
+    pub(crate) fn of_thumb(r: &ResolvedTheme) -> Self {
+        Self::of(r, |state| r.switch.thumb(state), THUMB_HOMES)
+    }
+
+    /// `part`'s, stated at `homes` ([`Motion::of_part`]); none where the
+    /// checked fill follows the thumb (`switch.slide_fill`): the thumb's way
+    /// is then the switch's one motion.
+    fn of(
+        r: &ResolvedTheme,
+        part: impl Fn(WidgetState) -> PartStyle,
+        homes: (&'static str, &'static str),
+    ) -> Self {
         let to = |face: Face| {
             [WidgetState::NONE, WidgetState::CHECKED].map(|on| {
-                let track = r.switch.track(face.state() | on);
-                Motion::of_part(r, &track, HOMES).filter(|_| r.switch.slide_fill.is_none())
+                Motion::of_part(r, &part(face.state() | on), homes)
+                    .filter(|_| r.switch.slide_fill.is_none())
             })
         };
         Self {
@@ -84,7 +117,7 @@ impl TrackMotions {
         }
     }
 
-    fn to(&self, (face, is_toggled): (Face, bool)) -> Option<Motion> {
+    pub(crate) fn to(&self, (face, is_toggled): (Face, bool)) -> Option<Motion> {
         let [off, on] = match face {
             Face::Rest => self.rest,
             Face::Hovered => self.hovered,
@@ -123,14 +156,15 @@ impl Blend for Shares {
     }
 }
 
-/// What a switch's tree keeps of its track, made at the first frame.
-pub(crate) struct Track {
+/// What a switch's tree keeps of its track, or of its thumb's fill, made at
+/// the first frame.
+pub(crate) struct Fading {
     fade: Fade<Shares>,
     /// What the last frame showed it go to, and that frame's time.
     shown: ((Face, bool), Instant),
 }
 
-impl Track {
+impl Fading {
     pub(crate) fn new(look: (Face, bool), now: Instant) -> Self {
         Self {
             fade: Fade::new(Shares(vec![(look, 1.0)]), now),
@@ -138,34 +172,38 @@ impl Track {
         }
     }
 
-    /// The frame at `now` of a track in `look`: set off towards it from what
+    /// The frame at `now` of a part in `look`: set off towards it from what
     /// it shows. Whether it changes after it.
-    pub(crate) fn go(&mut self, look: (Face, bool), motions: &TrackMotions, now: Instant) -> bool {
+    pub(crate) fn go(&mut self, look: (Face, bool), motions: &FaceMotions, now: Instant) -> bool {
         self.fade
             .go(Shares(vec![(look, 1.0)]), motions.to(look), now);
         self.shown = (look, now);
         self.fade.is_running(now)
     }
 
-    /// The track's fill, its line's colour and its line's width between the
-    /// looks it is on its way through, each as `style` has it; `None` where
-    /// it stands at its own, where the switch has changed since the last
-    /// frame, which shows the change at once until a frame takes it, and
-    /// where a fill is no single colour, which changes at once.
+    /// The fill, its line's colour and its line's width between the
+    /// looks it is on its way through, each as `style` has it, a gradient
+    /// mixed stop by stop ([`Ramp::mixed`]); `None` where it stands at its
+    /// own, where the switch has changed since the last frame, which shows the
+    /// change at once until a frame takes it, and between two gradients of
+    /// different angles, which change at once.
     pub(crate) fn between(
         &self,
         look: (Face, bool),
         style: impl Fn((Face, bool)) -> Style,
-    ) -> Option<(Color, Color, f32)> {
+    ) -> Option<(Background, Color, f32)> {
         let (shown, now) = self.shown;
         if shown != look || !self.fade.is_running(now) {
             return None;
         }
-        let (mut passed, mut mix) = (0.0, None);
-        for (look, share) in self.fade.look(now).0 {
-            let style = style(look);
-            let Background::Color(fill) = style.background else {
-                return None;
+        let looks: Vec<(Style, f32)> = (self.fade.look(now).0.into_iter())
+            .map(|(look, share)| (style(look), share))
+            .collect();
+        let (mut passed, mut mix) = (0.0_f32, None);
+        for (style, share) in &looks {
+            let fill = match style.background {
+                Background::Color(fill) => fill,
+                Background::Gradient(_) => Color::TRANSPARENT,
             };
             let next = (
                 fill,
@@ -183,6 +221,21 @@ impl Track {
                 ),
             });
         }
-        mix
+        let (fill, line, width) = mix?;
+        let ramps: Vec<(Option<Ramp>, Option<Color>, f32)> = (looks.iter())
+            .map(|(style, share)| match &style.background {
+                Background::Color(fill) => (None, Some(*fill), *share),
+                Background::Gradient(gradient) => (Some(Ramp::of_iced(gradient)), None, *share),
+            })
+            .collect();
+        let fill = if ramps.iter().any(|(ramp, ..)| ramp.is_some()) {
+            let fills: Vec<_> = (ramps.iter())
+                .map(|(ramp, fill, share)| (ramp.as_ref(), *fill, *share))
+                .collect();
+            Ramp::mixed(&fills)?.background()
+        } else {
+            fill.into()
+        };
+        Some((fill, line, width))
     }
 }

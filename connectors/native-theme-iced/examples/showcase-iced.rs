@@ -6440,9 +6440,12 @@ fn list_frame_room(r: &native_theme::ResolvedTheme) -> f32 {
 /// Where the vertical scroll bar of the Basic list, laid out at `list`, is
 /// drawn at rest, its content at the start, and where its handle is, as the
 /// connector's `widgets::scroll` places them: the groove in the room the
-/// scroll area keeps beside the rows' view, the handle as long as the view's
-/// share of the rows, at least `scrollbar.min_thumb_length`, and
-/// [`bar_widths`] wide, centred in the groove inside its line. `None` where
+/// scroll area keeps beside the rows' view, less `scrollbar.track`'s margins
+/// at its top and its bottom, the handle in it, less the track's padding
+/// there, as long as the view's share of the rows, at least
+/// `scrollbar.min_thumb_length`, less its own margins there, and
+/// [`bar_widths`] wide, `scrollbar.thumb`'s margin from the view's edge, or
+/// centred in the groove inside its line where that is unstated. `None` where
 /// the bar floats (`scrollbar.overlay_mode`): it is then drawn under the
 /// pointer alone, as egui and gpui draw theirs.
 fn list_bar_parts(
@@ -6459,25 +6462,47 @@ fn list_bar_parts(
     if width <= 0.0 {
         return None;
     }
+    let upright = StyleQuery::new(WidgetState::NONE).orientation(Orientation::Vertical);
+    let track = r.scrollbar.track(upright);
+    let side = |part: &PartStyle, side: PartStated, distance: f32| {
+        let stated = part.stated.contains(side).then_some(distance);
+        stated.unwrap_or_default()
+    };
+    let top = side(&track, PartStated::MARGIN_TOP, track.margin.top);
+    let bottom = side(&track, PartStated::MARGIN_BOTTOM, track.margin.bottom);
     let groove = iced::Rectangle {
         x: if r.context.direction == Direction::Rtl {
             area.x
         } else {
             view.x + view.width
         },
+        y: area.y + top,
         width,
-        ..area
+        height: (area.height - top - bottom).max(0.0),
     };
     let (_, thumb) = bar_widths(r);
     let (before, after) = groove_line(r);
-    let long = (groove.height * view.height / rows.height)
+    let part = r.scrollbar.thumb(upright);
+    let before_run = side(&track, PartStated::PADDING_TOP, track.padding.top);
+    let after_run = side(&track, PartStated::PADDING_BOTTOM, track.padding.bottom);
+    let run = (groove.height - before_run - after_run).max(0.0);
+    let long = (run * view.height / rows.height)
         .max(r.scrollbar.min_thumb_length)
-        .min(groove.height);
+        .min(run);
+    let above = side(&part, PartStated::MARGIN_TOP, part.margin.top);
+    let below = side(&part, PartStated::MARGIN_BOTTOM, part.margin.bottom);
+    let over = match r.context.direction {
+        Direction::Rtl if part.stated.contains(PartStated::MARGIN_LEFT) => part.margin.left,
+        Direction::Ltr if part.stated.contains(PartStated::MARGIN_RIGHT) => {
+            width - part.margin.right - thumb
+        }
+        _ => before + (width - before - after - thumb) / 2.0,
+    };
     let handle = iced::Rectangle {
-        x: groove.x + before + (width - before - after - thumb) / 2.0,
+        x: groove.x + over,
+        y: groove.y + before_run + above,
         width: thumb,
-        height: long,
-        ..groove
+        height: (long - above - below).max(0.0),
     };
     Some((groove, handle))
 }
@@ -18831,11 +18856,18 @@ fn switch_info(state: &State) -> String {
         "Switch (native_theme_iced::switch)",
         &toggler_paints(state),
         &config,
-        &[(
-            "widget",
-            "iced's toggler lays its track out 2 x its height (toggler.rs:287): \
-             a widget of the connector's instead, in styles::toggler's colours",
-        )],
+        &[
+            (
+                "widget",
+                "iced's toggler lays its track out 2 x its height (toggler.rs:287): \
+                 a widget of the connector's instead, in styles::toggler's colours",
+            ),
+            (
+                "thumb by state",
+                "switch.thumb(state).fill of every state that holds (HOVER, PRESSED, CHECKED), \
+                 the one at rest where no rule states one, by switch.thumb's transition",
+            ),
+        ],
     )
 }
 
@@ -22681,7 +22713,8 @@ fn boxes_info(state: &State) -> String {
                 "crate::widgets::AnchoredPopover — the Popover box's Open: popover.panel's \
                  box under its button, on another side where the window has no room there, \
                  with popover.arrow at the button's middle where the theme states its least \
-                 size; in by popover.panel's transition, out by popover.exit_transition",
+                 size; in by popover.panel's transition, out by popover.exit_transition, \
+                 grown from popover.entrance_scale about the arrow's tip where stated",
             ),
             (
                 "dialog buttons",

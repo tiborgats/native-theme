@@ -6,15 +6,16 @@ use iced_core::{Background, Border, Rectangle};
 use native_theme::{ResolvedTheme, ShadowLayer, WidgetState};
 
 use crate::paint::{Look, paint_part_at, rounded_or, shadows_of};
+use crate::switch_track::Face;
 use crate::{LineAlign, Mapped};
 
-/// The layers of `switch.thumb`, off and on, enabled and disabled.
+/// The layers of `switch.thumb` in each of its faces, off and on.
 #[derive(Debug)]
-pub(crate) struct ThumbShadows([[Arc<[ShadowLayer]>; 2]; 2]);
+pub(crate) struct ThumbShadows(Vec<((Face, bool), Arc<[ShadowLayer]>)>);
 
 impl ThumbShadows {
-    /// The layers `r` states, none where it states none. A disabled thumb's
-    /// that are the enabled one's fade with the switch by
+    /// The layers `r` states in each state, none where it states none. A
+    /// disabled thumb's that are the enabled one's fade with the switch by
     /// `switch.disabled_opacity`; others are drawn as stated.
     ///
     /// # Errors
@@ -29,42 +30,50 @@ impl ThumbShadows {
             )
         };
         let opacity = (r.switch.disabled_opacity).filter(|o| (0.0..1.0).contains(o));
-        let pair = |state: WidgetState| -> Mapped<[Arc<[ShadowLayer]>; 2]> {
-            let on = at(state)?;
-            let off = at(state | WidgetState::DISABLED)?;
-            let off = match opacity {
-                Some(opacity) if off == on => (off.iter())
-                    .map(|layer| {
-                        let mut layer = *layer;
-                        layer.color.a *= opacity;
-                        layer
-                    })
-                    .collect(),
-                _ => off,
-            };
-            Ok([on, off])
-        };
-        Ok(Self([
-            pair(WidgetState::NONE)?,
-            pair(WidgetState::CHECKED)?,
-        ]))
+        let mut all = Vec::with_capacity(Face::ALL.len().saturating_mul(2));
+        for face in Face::ALL {
+            for (is_toggled, on) in [(false, WidgetState::NONE), (true, WidgetState::CHECKED)] {
+                let layers = at(face.state() | on)?;
+                let enabled = match face {
+                    Face::Disabled => Some(Face::Rest),
+                    Face::DisabledHovered => Some(Face::Hovered),
+                    _ => None,
+                };
+                let layers = match (opacity, enabled) {
+                    (Some(opacity), Some(enabled)) if layers == at(enabled.state() | on)? => layers
+                        .iter()
+                        .map(|layer| {
+                            let mut layer = *layer;
+                            layer.color.a *= opacity;
+                            layer
+                        })
+                        .collect(),
+                    _ => layers,
+                };
+                all.push(((face, is_toggled), layers));
+            }
+        }
+        Ok(Self(all))
     }
 
-    /// The round thumb at `bounds` over its shadows; `false`, and nothing
-    /// drawn, where it has none.
+    /// The layers of a thumb in `look`; none where it has none.
+    fn layers(&self, look: (Face, bool)) -> Option<&Arc<[ShadowLayer]>> {
+        let (_, layers) = self.0.iter().find(|(own, _)| *own == look)?;
+        Some(layers).filter(|layers| !layers.is_empty())
+    }
+
+    /// The round thumb in `look` at `bounds` over its shadows; `false`, and
+    /// nothing drawn, where it has none.
     pub(crate) fn paint<Renderer: iced_core::Renderer>(
         &self,
         renderer: &mut Renderer,
         bounds: Rectangle,
         (fill, border): (Background, Border),
-        (is_toggled, enabled): (bool, bool),
+        look: (Face, bool),
     ) -> bool {
-        let Self([off, on]) = self;
-        let [shown, disabled] = if is_toggled { on } else { off };
-        let layers = if enabled { shown } else { disabled };
-        if layers.is_empty() {
+        let Some(layers) = self.layers(look) else {
             return false;
-        }
+        };
         let look = Look::of_style(Some(fill), border, Arc::clone(layers), LineAlign::Inside);
         paint_part_at(renderer, bounds, &look);
         true
@@ -119,7 +128,7 @@ mod tests {
                             renderer,
                             bounds,
                             (iced_core::Color::WHITE.into(), border),
-                            (is_toggled, true),
+                            (Face::Rest, is_toggled),
                         );
                     });
                 })?;
@@ -142,23 +151,70 @@ mod tests {
             .with_patch(ThemePatch::new().switch(rule))
             .resolve(&ThemeContext::light());
         let opacity = r.switch.disabled_opacity.ok_or("no opacity stated")?;
-        let ThumbShadows([[shown, disabled], _]) = ThumbShadows::of(&r, 20.0)?;
-        assert_eq!(shown.first().map(|layer| layer.color.a), Some(1.0));
-        assert_eq!(disabled.first().map(|layer| layer.color.a), Some(opacity));
+        let shadows = ThumbShadows::of(&r, 20.0)?;
+        let alpha = |face| {
+            let layers = shadows.layers((face, false))?;
+            layers.first().map(|layer| layer.color.a)
+        };
+        assert_eq!(alpha(Face::Rest), Some(1.0));
+        assert_eq!(alpha(Face::Disabled), Some(opacity));
         Ok(())
     }
 
-    /// No preset states one: the thumb stays the quad it was.
+    /// Under every preset a thumb has as many layers as its state states,
+    /// off and on: on macOS 26 and 27 some in every enabled one, held too,
+    /// and none in a disabled one. Without the disabled state read the
+    /// shadow would stay under a disabled thumb.
     #[test]
-    fn a_silent_thumb_has_none() -> TestResult {
+    fn a_thumb_has_the_shadows_of_its_state() -> TestResult {
         for &preset in Preset::ALL {
+            for context in [ThemeContext::light(), ThemeContext::dark()] {
+                let r = Model::preset(preset).resolve(&context);
+                let shadows = ThumbShadows::of(&r, 20.0)?;
+                for face in Face::ALL {
+                    for (is_toggled, on) in
+                        [(false, WidgetState::NONE), (true, WidgetState::CHECKED)]
+                    {
+                        let stated = (r.switch.thumb(face.state() | on).shadows)
+                            .filter(|layers| !layers.is_empty());
+                        let drawn = shadows.layers((face, is_toggled));
+                        assert_eq!(
+                            drawn.map(|layers| layers.len()),
+                            stated.map(|layers| layers.len()),
+                            "{preset:?}, {face:?}, on {is_toggled}"
+                        );
+                    }
+                }
+            }
+        }
+        for preset in [Preset::MacosTahoe, Preset::MacosGoldenGate] {
             let r = Model::preset(preset).resolve(&ThemeContext::light());
-            let stated = [WidgetState::NONE, WidgetState::CHECKED]
-                .into_iter()
-                .any(|state| r.switch.thumb(state).shadows.is_some());
-            let ThumbShadows(all) = ThumbShadows::of(&r, 20.0)?;
-            let none = all.iter().flatten().all(|layers| layers.is_empty());
-            assert_eq!(none, !stated, "{preset:?}");
+            let shadows = ThumbShadows::of(&r, 20.0)?;
+            for face in Face::ALL {
+                let enabled = !matches!(face, Face::Disabled | Face::DisabledHovered);
+                let drawn = shadows.layers((face, true)).is_some();
+                assert_eq!(drawn, enabled, "{preset:?}, {face:?}");
+            }
+        }
+        Ok(())
+    }
+
+    /// A shadow stated for the pressed thumb alone is the pressed one's
+    /// alone. Without the states read it is drawn in none.
+    #[test]
+    fn a_held_thumbs_own_shadow_is_drawn_while_it_is_held() -> TestResult {
+        let bare = SwitchRule::new().thumb(PartPatch::new().shadows(None));
+        let held = SwitchRule::new()
+            .states(WidgetState::PRESSED)
+            .thumb(PartPatch::new().shadows(Some(Arc::from([red()]))));
+        let r = Model::preset(Preset::Adwaita)
+            .with_patch(ThemePatch::new().switch(bare).switch(held))
+            .resolve(&ThemeContext::light());
+        let shadows = ThumbShadows::of(&r, 20.0)?;
+        for face in Face::ALL {
+            let pressed = matches!(face, Face::Pressed | Face::PressedHovered);
+            let drawn = shadows.layers((face, false)).is_some();
+            assert_eq!(drawn, pressed, "{face:?}");
         }
         Ok(())
     }

@@ -37,7 +37,7 @@ mod focus;
 mod footer;
 mod inside;
 mod own_button;
-mod stand;
+pub(super) mod stand;
 #[cfg(test)]
 mod tests;
 
@@ -485,9 +485,11 @@ pub fn dialog_button_icon(r: &ResolvedTheme, accept: bool) -> Mapped<Option<svg:
 /// at once. It comes in by the theme's entrance (`dialog.entrance`; a
 /// `ScaleFade` grows from `dialog.entrance_scale` about the panel's middle,
 /// past its size where its curve passes its end, and only fades where the
-/// theme states no scale) and
+/// theme states no scale) along `dialog.entrance_transition`, its opacity
+/// along `dialog.entrance_fade_transition` where the theme states one, and
 /// leaves by the same way back over `dialog.exit_transition`; while it
-/// leaves, keep its content in the view too.
+/// leaves, keep its content in the view too. While it grows, the pointer
+/// meets it where it will stand.
 ///
 /// While the dialog is there, `base` gets no pointer, touch or key and no
 /// keyboard focus. A focus the application sets as it opens it stays. The
@@ -1806,7 +1808,7 @@ where
         } else {
             nowhere
         };
-        let view = stand.view(viewport);
+        let view = stand.drawn_view(viewport);
         with_opacity(self.opacity(state), || {
             renderer.with_layer(clip, |renderer| {
                 let fill = |renderer: &mut Renderer, bounds: Rectangle, color: Color| {
@@ -1913,7 +1915,7 @@ where
             return None;
         }
         let stand = Stand::of(self.look.start, progress, panel.bounds());
-        let translation = translation + stand.overlay_shift();
+        let translation = translation + stand.shift();
         let overlays: Vec<_> = (parts.iter_mut().zip(trees).zip(panel.children()))
             .filter_map(|((part, tree), layout)| {
                 part.as_widget_mut()

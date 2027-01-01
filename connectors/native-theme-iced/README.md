@@ -243,7 +243,12 @@ let controls: Column<'_, Message> = column![
   track is taller. A press toggles
   it. Held, by the pointer or by a key, its track and its thumb are drawn as
   `switch.track(PRESSED)` and `switch.thumb(PRESSED)` state them, or
-  `PRESSED` with `CHECKED` while it is on. Where the theme states `button.interaction` `QAbstractButton`
+  `PRESSED` with `CHECKED` while it is on. The thumb is filled as
+  `switch.thumb` states it for every state that holds, `HOVER` under the
+  pointer too, and as at rest where it states none for them, never as iced's
+  own hovered one; the shadows `switch.thumb` states
+  in a state lie under the thumb in it, a disabled one's as at rest fading
+  with the switch. Where the theme states `button.interaction` `QAbstractButton`
   (kde-breeze, K177) it takes the keyboard focus by Tab and by a press,
   Space and Select toggling it once per key press, at the key's release, as
   Qt's buttons, Escape or the focus leaving
@@ -255,10 +260,13 @@ let controls: Column<'_, Message> = column![
   no focus, Tab passing it, as iced's `Toggler`. It draws
   the focus ring round its track. Toggled, its thumb slides as
   `switch.thumb`'s transition states, from where it stands when toggled
-  back on the way; where the theme states `switch.slide_fill`
+  back on the way and past its end, inside the track, where the curve
+  passes it; where the theme states `switch.slide_fill`
   `BreezeTrack` (K190) the checked fill reaches the thumb's far edge over
-  the unchecked one, else the track goes to its new fill and line by
-  `switch.track`'s transition, at once where it states none, and
+  the unchecked one, else the track goes to its new fill, a gradient too,
+  and line by `switch.track`'s transition in the state it goes to, and
+  the thumb's fill by `switch.thumb`'s, at once
+  where it states none or one of 0 ms, as macOS' track for a press, and
   nothing else fades. From right to left off is the right end.
 - `widgets::Checkbox` (`Checked`) / `widgets::Radio` — a check box (off, on
   and mixed) and a radio button whose box or circle, mark or dot and label
@@ -748,8 +756,9 @@ let controls: Column<'_, Message> = column![
 - `focus_ring` / `focus_ring_with` / `focus_rings_with` — paints the theme's
   outer + optional inner focus ring around any `Focusable` widget (honouring
   `focus_ring.trigger` keyboard-only rules, `offset_sides` at the left and
-  right edges, `timeout_ms`, after which it goes until the next key, and
-  `transition`, along which it comes and goes).
+  right edges, `timeout_ms`, after which it goes until the next key,
+  `transition`, along which it comes, and `exit_transition`, along which it
+  goes).
 - `tab_indicator` / `tab_indicator_line` & `tab_flares` — draws active tab
   indicators and WinUI 3 outward folder-tab bottom corners.
 - `widgets::TabBar` — a tab bar drawn as `tab.*` states it: the bar's fill,
@@ -1425,15 +1434,23 @@ let controls: Column<'_, Message> = column![
   of the theme's look: the groove (`scrollbar.track`, kde-breeze's line on
   its inner edge, at the left from right to left; painted in the middle of
   its width where `scrollbar.track_painted_width` is narrower, the handle and
-  the pointer keeping the whole), the handle at least
-  `scrollbar.min_thumb_length` long in `scrollbar.thumb`'s state off the bar,
-  on the groove, on the handle and held, each in iced's own corners and the
-  handle in iced's own colour where the theme states none, the groove and the
+  the pointer keeping the whole; beginning and ending `scrollbar.track`'s
+  margins inside the bar's two ends, the top and the bottom one of an upright
+  bar, the left and the right one of a flat one, the handle running within
+  it, `scrollbar.track`'s padding there from its ends, and the pointer
+  keeping the whole), the handle at least
+  `scrollbar.min_thumb_length` long, `scrollbar.thumb`'s margins at the bar's
+  ends counted in that length and held by a press but not drawn, in
+  `scrollbar.thumb`'s state off the bar,
+  on the groove, on the handle and held, its shadows round it in the states
+  that state them (macOS 15's line of one pixel), each in iced's own corners
+  and the handle in iced's own colour where the theme states none, the groove and the
   handle as wide as the theme states them in each of these states (a bar
   that widens under the pointer grows from the area's edge, by the part's
-  `transition`, and moves no content), the handle in the middle of the groove
-  or, in a floating bar as wide off the bar as under the pointer
-  (windows-11's), as far from the area's edge as it is there, a floating
+  `transition`, and moves no content), the handle as far from the area's edge
+  as `scrollbar.thumb`'s margin on that side says in each of them (the right
+  one, the left one from right to left, the bottom one of a flat bar), in the
+  middle of the groove where the theme states none, a floating
   groove going to its state's look by its `transition`, beside the
   content or, under
   `scrollbar.overlay_mode`, over it while the pointer is there, or, where
@@ -1445,7 +1462,8 @@ let controls: Column<'_, Message> = column![
   `NONE` where the area itself holds the keyboard focus (a list),
   `UNFOCUSED_VIEW` otherwise. A press on the handle holds it, in a floating
   bar one beside it too, at any place across the bar; a press on the
-  groove moves the handle's middle there and holds it; where
+  groove moves the handle's middle there and holds it; a handle as long as
+  its run has no way to go and moves nothing; where
   `layout.scroll_chaining` is `Some(true)` the wheel goes on to the area
   round it as soon as the inner one stops moving. `width`, `height`, `id`
   (for iced's `scroll_to` and `snap_to`) and `on_scroll` are the
@@ -1486,8 +1504,13 @@ let controls: Column<'_, Message> = column![
   [Animated spinners](#animated-spinners)).
 - `widgets::Popover` / `popover` — any content in `popover.panel`'s box and
   `popover.text`'s colour, fading in over the panel's transition and, where
-  `Popover::open(false)` closes it, out over `popover.exit_transition`. While
-  it fades out it takes no input; once gone it lays out as nothing. `popover`
+  `Popover::open(false)` closes it, out over `popover.exit_transition`; where
+  it draws an arrow and the theme states a `popover.entrance_scale` other than
+  1, growing from that part of its size with its arrow and its content, the
+  arrow's tip in its place, and shrinking back to it; without an arrow it
+  keeps its size and fades alone. While
+  it fades out it takes no input, and while it grows the pointer meets it
+  where it will stand; once gone it lays out as nothing. `popover`
   is one always open. Where it stands is the application's;
   `Popover::beside` names the side of its anchor it is on, and where the theme
   states the size of `popover.arrow` the popover then points at the anchor with
@@ -1536,9 +1559,12 @@ let controls: Column<'_, Message> = column![
   last row above the buttons' alone while more of the content lies below,
   or, where it is `FooterAlways`, always in a row of its own above them;
   `dialog.button_row`'s fill, where stated, lies under the buttons' area.
-  It comes in by `dialog.entrance`, a `ScaleFade` growing from
-  `dialog.entrance_scale` by its curve, and leaves the same way back over
-  `dialog.exit_transition` (`Dialog::open(false)`). While it is there the
+  It comes in by `dialog.entrance`, a `ScaleFade` growing, its texts too,
+  from `dialog.entrance_scale` about its middle by its curve, its opacity
+  along `dialog.entrance_fade_transition` where the theme times it apart,
+  and leaves the same way back over `dialog.exit_transition`
+  (`Dialog::open(false)`); while it grows the pointer meets it where it
+  will stand. While it is there the
   window behind takes no input, and a focus the application sets as it
   opens it stays. Its keys and focus are the rule `dialog.interaction`
   states. Under `QDialog` (Qt Widgets, K234, K584 to K586, K932 to K934) it
@@ -1984,10 +2010,12 @@ focus; where the platform shows its ring for keyboard focus only
 (`focus_ring.trigger`: KDE, Windows, Material), only after a key press; where
 the theme states how long it stays without a key (`focus_ring.timeout_ms`), it
 goes then and comes back with the next key, while a ring a click showed stays.
-Where the theme states how it comes and goes (`focus_ring.transition`, or the
-part's own ring's), the ring, or the line, of every widget here fades in and
-out along it, at once under less motion; a list's, a table's and a tab bar's
-goes with the row or the tab that takes the focus next, in one step.
+Where the theme states how it comes (`focus_ring.transition`) and how it goes
+(`focus_ring.exit_transition`), or the part's own ring does, the ring, or the
+line, of every widget here fades in along the one and out along the other, at
+once where that one is unstated or 0 ms and under less motion; a list's, a
+table's and a tab bar's goes with the row or the tab that takes the focus
+next, in one step.
 iced moves the focus by Tab only if the application does: send
 `iced::widget::operation::focus_next()` on Tab and `focus_previous()` on
 Shift+Tab, as the showcase does.
@@ -2362,8 +2390,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   another's focus: under `tooltip.dismissal` `QToolTip` a focus that moves
   between two other controls hides no tooltip, where Qt's does (K930).
 - **A dialog's entrance:** a `ScaleFade` is drawn as a fade where the theme
-  states no `dialog.entrance_scale`. A list opened in a dialog that still
-  grows opens where the dialog will stand, at its own size: iced lays an
+  states no `dialog.entrance_scale`. A list opened in a dialog or a popover
+  that still grows opens where that will stand, at its own size: iced lays an
   overlay out at a translation alone.
 - **The caret after a dialog:** iced's focus puts a text input's caret at the
   text's end, and no operation of iced's reads where it was. So iced's own
@@ -2878,10 +2906,12 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
 - **Scrollbars, lists, menus, icons:** iced's own `Scrollable`
   (`styles::scrollable`, `styles::scrollbar`) cannot draw a line on one edge
   of the groove, paint the groove narrower than it is
-  (`scrollbar.track_painted_width`), tell the pointer on the groove from the
-  pointer on the handle, draw a bar in another width under the pointer (it
+  (`scrollbar.track_painted_width`) or shorter than its view
+  (`scrollbar.track`'s margins at its ends), keep the handle from its ends
+  (the track's padding, the handle's own margins), tell the pointer on the
+  groove from the pointer on the handle, draw a bar in another width under the pointer (it
   keeps the one at rest), or hold the handle to a least length (iced keeps
-  2 px); the scroll area `widgets::scroll` draws its own bars with all five;
+  2 px); the scroll area `widgets::scroll` draws its own bars with all seven;
   `iced_aw`'s
   `Sidebar` and `SelectionList` styles (`styles::aw::selection_list`) have
   no border radius, and a `SelectionList` row's highlight is a square,

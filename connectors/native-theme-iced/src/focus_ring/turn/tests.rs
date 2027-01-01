@@ -18,11 +18,13 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 fn theme(motion: MotionPreference, timing: Option<Timing>) -> ResolvedTheme {
     let context = ThemeContext::light().with_motion(motion);
     let mut r = Theme::preset(Preset::Adwaita).resolve(&context);
-    r.focus_ring.transition = timing.map(|timing| Transition {
+    let both = timing.map(|timing| Transition {
         duration_ms: 200,
         delay_ms: 0,
         timing,
     });
+    r.focus_ring.transition = both;
+    r.focus_ring.exit_transition = both;
     r
 }
 
@@ -32,11 +34,12 @@ fn ring(
     r: &ResolvedTheme,
     timeout_ms: Option<u32>,
 ) -> Result<RingLook, Box<dyn std::error::Error>> {
-    let motion = crate::ring_look(r, 4.0)?.ok_or("no ring")?.motion;
+    let own = crate::ring_look(r, 4.0)?.ok_or("no ring")?;
     let ring = ring_look_from(Color::BLACK, 2.0, 1.0, 4.0, false).ok_or("no ring")?;
     Ok(RingLook {
         timeout_ms,
-        motion,
+        motion: own.motion,
+        exit: own.exit,
         ..ring
     })
 }
@@ -94,6 +97,82 @@ fn a_ring_comes_and_goes_along_its_transition() -> TestResult {
     focus.window_event(&window::Event::Unfocused);
     assert_frame(frame(&mut focus, rings, at(600)), Some(1.0), true);
     assert_frame(frame(&mut focus, rings, at(800)), None, false);
+    Ok(())
+}
+
+/// The ring goes by its exit transition, not by the one it comes by: 100 ms
+/// out after 200 ms in; gone in one frame where the exit is 0 ms or unstated,
+/// while it still comes in 200 ms, and out along its exit where it is there at
+/// once. Without the code it goes by the transition it came by.
+#[test]
+fn a_ring_goes_by_its_exit_transition() -> TestResult {
+    let start = Instant::now();
+    let at = |ms| start + Duration::from_millis(ms);
+    let linear = |duration_ms| {
+        Some(Transition {
+            duration_ms,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        })
+    };
+    let ring_of = |comes: Option<Transition>, goes: Option<Transition>| {
+        let mut r = theme(MotionPreference::Full, None);
+        r.focus_ring.transition = comes;
+        r.focus_ring.exit_transition = goes;
+        ring(&r, None)
+    };
+
+    let own = ring_of(linear(200), linear(100))?;
+    let rings = (Some(own), Some(own));
+    let mut focus = Focus::default();
+    focus.focus();
+    assert_frame(frame(&mut focus, rings, at(0)), Some(1.0), false);
+    focus.unfocus();
+    assert_frame(frame(&mut focus, rings, at(100)), Some(1.0), true);
+    assert_frame(frame(&mut focus, rings, at(150)), Some(0.5), true);
+    assert_frame(frame(&mut focus, rings, at(200)), None, false);
+
+    for goes in [linear(0), None] {
+        let own = ring_of(linear(200), goes)?;
+        let rings = (Some(own), Some(own));
+        let mut focus = Focus::default();
+        assert_frame(frame(&mut focus, rings, at(0)), None, false);
+        focus.focus();
+        assert_frame(frame(&mut focus, rings, at(0)), None, true);
+        assert_frame(frame(&mut focus, rings, at(100)), Some(0.5), true);
+        focus.unfocus();
+        assert_frame(frame(&mut focus, rings, at(150)), None, false);
+    }
+
+    let own = ring_of(None, linear(100))?;
+    let rings = (Some(own), Some(own));
+    let mut focus = Focus::default();
+    assert_frame(frame(&mut focus, rings, at(0)), None, false);
+    focus.focus();
+    assert_frame(frame(&mut focus, rings, at(0)), Some(1.0), false);
+    focus.unfocus();
+    assert_frame(frame(&mut focus, rings, at(10)), Some(1.0), true);
+    assert_frame(frame(&mut focus, rings, at(60)), Some(0.5), true);
+    assert_frame(frame(&mut focus, rings, at(110)), None, false);
+    Ok(())
+}
+
+/// A part's own ring goes by its own exit transition: the editable combo
+/// box's at once where it states none, while the global ring states one.
+/// Without the code the part's own goes by what it comes by.
+#[test]
+fn a_parts_own_ring_goes_by_its_own() -> TestResult {
+    let mut r = theme(MotionPreference::Full, Some(Timing::Linear));
+    let own = native_theme::FocusIndicator {
+        exit_transition: None,
+        ..r.focus_ring.clone()
+    };
+    r.combo_box.edit_focus = Some(own);
+    let (own, _) = crate::mapping::edit_focus_rings(&r, 4.0)?.ok_or("no rings")?;
+    let own = own.ok_or("no ring")?;
+    assert!(own.motion.is_some() && own.exit.is_none(), "{own:?}");
+    let global = crate::ring_look(&r, 4.0)?.ok_or("no ring")?;
+    assert!(global.exit.is_some(), "{global:?}");
     Ok(())
 }
 
@@ -184,7 +263,7 @@ fn a_ring_comes_at_once_where_the_theme_says_no_more() -> TestResult {
         theme(MotionPreference::Full, None),
     ] {
         let own = ring(&r, None)?;
-        assert_eq!(own.motion, None);
+        assert_eq!((own.motion, own.exit), (None, None));
         let rings = (Some(own), Some(own));
         let now = Instant::now();
         let mut focus = Focus::default();
@@ -209,7 +288,8 @@ fn a_line_leaves_along_its_transition() -> TestResult {
         offset: 0.0,
         keyboard_only: false,
         timeout_ms: None,
-        motion: ring(&r, None)?.motion,
+        motion: None,
+        exit: ring(&r, None)?.exit,
     };
     let start = Instant::now();
     let mut focus = Focus::default();
@@ -242,9 +322,13 @@ fn a_rings_undrawn_transition_is_named() {
         crate::widgets::transitions_unmapped(r).contains(&crate::Unmapped(home))
     };
     assert!(named(&r, "focus_ring.transition"));
+    assert!(named(&r, "focus_ring.exit_transition"));
     let edit = r.focus_ring.clone();
     r.focus_ring.transition = None;
+    r.focus_ring.exit_transition = None;
     assert!(!named(&r, "focus_ring.transition"));
+    assert!(!named(&r, "focus_ring.exit_transition"));
     r.combo_box.edit_focus = Some(edit);
     assert!(named(&r, "combo_box.edit_focus.transition"));
+    assert!(named(&r, "combo_box.edit_focus.exit_transition"));
 }

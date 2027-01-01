@@ -126,19 +126,18 @@ impl Arrow {
         ]
     }
 
-    /// Draws the arrow of `panel`, which stands on the side `position` of its
-    /// anchor: its tip `along` the panel's edge from the panel's left or top,
-    /// in its middle where `None`, as near to it as the round corners leave
-    /// room for the foot; its line over its fill.
-    pub(super) fn draw<Renderer: svg::Renderer>(
+    /// The point of `panel`, which stands on the side `position` of its anchor,
+    /// `a` along the panel's edge from the tip's place and `out` of the panel.
+    /// The tip stands `along` the edge from the panel's left or top, in its
+    /// middle where `None`, as near to it as the round corners leave room for
+    /// the foot.
+    fn point(
         self,
-        renderer: &mut Renderer,
         panel: Rectangle,
         (position, along): (Position, Option<f32>),
-        clip: &Rectangle,
-    ) {
-        let scale = crate::scale::current();
-        let foot = self.depth(scale);
+        a: f32,
+        out: f32,
+    ) -> Point {
         let middle = |long: f32| {
             let half = self.width / 2.0;
             let (first, last) = (self.corner + half, long - self.corner - half);
@@ -147,8 +146,7 @@ impl Arrow {
                 None => long / 2.0,
             }
         };
-        // A point `a` along the edge from the tip's place, `out` of the panel.
-        let point = |a: f32, out: f32| match position {
+        match position {
             Position::Bottom => Point::new(panel.x + middle(panel.width) + a, panel.y - out),
             Position::Right => Point::new(panel.x - out, panel.y + middle(panel.height) + a),
             Position::Left => Point::new(
@@ -159,7 +157,28 @@ impl Arrow {
                 panel.x + middle(panel.width) + a,
                 panel.y + panel.height + out,
             ),
-        };
+        }
+    }
+
+    /// The tip of the arrow of `panel`, placed by `at` as [`Self::draw`] draws
+    /// it.
+    pub(super) fn tip(self, panel: Rectangle, at: (Position, Option<f32>)) -> Point {
+        self.point(panel, at, 0.0, self.height)
+    }
+
+    /// Draws the arrow of `panel`, which stands on the side of its anchor `at`
+    /// names, its tip along the panel's edge as [`Self::point`] places it; its
+    /// line over its fill.
+    pub(super) fn draw<Renderer: svg::Renderer>(
+        self,
+        renderer: &mut Renderer,
+        panel: Rectangle,
+        at: (Position, Option<f32>),
+        clip: &Rectangle,
+    ) {
+        let scale = crate::scale::current();
+        let foot = self.depth(scale);
+        let point = |a: f32, out: f32| self.point(panel, at, a, out);
         let half = self.width / 2.0;
         let corners = [
             point(-half, -foot),
@@ -169,7 +188,7 @@ impl Arrow {
             point(half, -foot),
         ];
         paint(renderer, &corners, self.color, scale, clip);
-        if let Some((width, color)) = self.line(position) {
+        if let Some((width, color)) = self.line(at.0) {
             let corners = self.band(width).map(|(a, out)| point(a, out));
             paint(renderer, &corners, color, scale, clip);
         }

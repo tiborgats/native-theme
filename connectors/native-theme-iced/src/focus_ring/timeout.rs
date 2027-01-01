@@ -16,8 +16,10 @@ use crate::fade::Motion;
 pub(crate) struct Stay {
     /// Its time-out, in ms.
     pub(super) timeout_ms: Option<u32>,
-    /// How it comes and goes ([`super::turn`]).
+    /// How it comes ([`super::turn`]).
     pub(super) motion: Option<Motion>,
+    /// How it goes.
+    pub(super) exit: Option<Motion>,
 }
 
 /// The [`Stay`]s of one indicator: for a focus that followed no key,
@@ -41,6 +43,7 @@ fn stays<I: Indicator>(pointer: Option<I>, key: Option<I>) -> Stays {
         own.map(|own| Stay {
             timeout_ms: own.timeout_ms(),
             motion: own.motion(),
+            exit: own.exit(),
         })
     })
 }
@@ -323,6 +326,7 @@ mod tests {
             keyboard_only: false,
             timeout_ms: Some(3000),
             motion: None,
+            exit: None,
         };
         let drawn = |focus: Focus| focus.underlined([Some(line); 2]).is_some();
         let flags = WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE;

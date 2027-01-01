@@ -2499,7 +2499,7 @@ fn a_switch_thumb_no_hover_rule_states_is_iceds_own() -> TestResult {
 /// A pressed switch's thumb is filled as `switch.thumb(PRESSED)` states it,
 /// or `PRESSED` with `CHECKED` while it is on, held by the pointer and by a
 /// key, its track the hovered one and the one at rest where the theme states
-/// none pressed. Without the code the thumb keeps the hovered fill, and a
+/// none pressed. Without the code the thumb keeps the one at rest, and a
 /// key shows no press.
 #[test]
 fn a_pressed_switchs_thumb_is_the_stated_one() -> TestResult {
@@ -2523,6 +2523,46 @@ fn a_pressed_switchs_thumb_is_the_stated_one() -> TestResult {
                     [track, thumb].map(|color| Some(to_color(color))),
                     "{preset:?} {also:?} {is_toggled}"
                 );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A pressed switch whose theme states no fill for a pressed thumb has the
+/// thumb at rest, held by the pointer and by a key, but the hovered one,
+/// where the theme states it, under the pointer. Without the code a held one
+/// is at rest where the theme states it hovered, and where the theme states
+/// neither, toggled, iced's hovered one of half the alpha.
+#[test]
+fn a_pressed_thumb_the_theme_states_no_fill_for_is_the_one_at_rest() -> TestResult {
+    use iced_widget::toggler::Status;
+    let fill = |color| PartPatch::new().fill(Paint::Solid(color));
+    let rule = SwitchRule::new()
+        .states(WidgetState::HOVER)
+        .thumb(fill(LABEL));
+    for (patch, hovered) in [
+        (ThemePatch::new(), None),
+        (ThemePatch::new().switch(rule), Some(to_color(LABEL).into())),
+    ] {
+        for scheme in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = Theme::preset(Preset::KdeBreeze)
+                .with_patch(patch.clone())
+                .resolve(&scheme);
+            let theme = to_theme(&r)?;
+            let at_rest = super::toggler(&r)?;
+            for also in [WidgetState::HOVER, WidgetState::FOCUS_VISIBLE] {
+                let held = super::toggler_pressed_over(&r, IcedColor::WHITE, also)?;
+                for is_toggled in [false, true] {
+                    let rest = at_rest(&theme, Status::Active { is_toggled }).foreground;
+                    let pointed = hovered.filter(|_| also == WidgetState::HOVER);
+                    assert_eq!(
+                        held(&theme, is_toggled).foreground,
+                        pointed.unwrap_or(rest),
+                        "{:?}, {also:?}, {is_toggled}",
+                        r.context.scheme
+                    );
+                }
             }
         }
     }
@@ -6267,8 +6307,7 @@ fn a_scrollbar_that_is_not_an_overlay_is_embedded() -> TestResult {
 /// scroller in its stated hovered fill, the rails in the track's fill, here
 /// a patch's opaque one, so that a rail shown at rest is seen. A bar that
 /// does not float is shown at rest, its scroller in the fill the theme
-/// states at rest, else iced's own (macos-tahoe states none for a floating
-/// knob at rest).
+/// states at rest, else iced's own.
 #[test]
 fn a_floating_scrollbar_is_hidden_at_rest() -> TestResult {
     use iced_widget::scrollable::Status;

@@ -1717,9 +1717,9 @@ impl Reading {
         );
         // What the scroll area's bars draw, by the view's focus and the
         // bar's orientation: the groove and the handle off the bar, on the
-        // groove, on the handle and held, their thicknesses with the motion
-        // to each and the line's reach into the groove; and how the area
-        // lays them out.
+        // groove, on the handle and held, their thicknesses and the handle's
+        // distance from the area's edge with the motion to each; and how the
+        // area lays them out.
         for (view, view_name) in [
             (WidgetState::NONE, "focused view"),
             (WidgetState::UNFOCUSED_VIEW, "unfocused view"),
@@ -1732,7 +1732,7 @@ impl Reading {
                     &format!("crate::widgets::scroll ({view_name}, {bar}, groove)"),
                     bar_look
                         .as_ref()
-                        .map(|l| l.as_ref().map(|l| (l.tracks.clone(), l.grooves, l.inside))),
+                        .map(|l| l.as_ref().map(|l| (l.tracks.clone(), l.grooves, l.margins))),
                 );
                 for (p, pointer) in ["rest", "on the groove", "on the handle", "held"]
                     .into_iter()

@@ -232,7 +232,9 @@ pub(crate) struct SwitchSlide {
     /// The motion to a state, off or on: at rest, hovered and disabled.
     pub(crate) motions: [[Option<fade::Motion>; 2]; 3],
     /// The track's own motions.
-    pub(crate) track: switch_track::TrackMotions,
+    pub(crate) track: switch_track::FaceMotions,
+    /// Its thumb's fill's own motions.
+    pub(crate) thumb: switch_track::FaceMotions,
     /// Right to left: off is the right end.
     pub(crate) rtl: bool,
     /// The thumb's distance from the track's end it stands at
@@ -288,14 +290,15 @@ where
     })
 }
 
-/// The style a [`SwitchBox`] is coloured by: [`styles::toggler_over()`]'s.
+/// The style a [`SwitchBox`] is coloured by: [`styles::toggler_over()`]'s
+/// with a thumb the theme states no hovered fill for in its fill at rest.
 #[cfg(feature = "widgets")]
 type SwitchStyle<'a> = Box<
     dyn Fn(&iced_core::Theme, iced_widget::toggler::Status) -> iced_widget::toggler::Style + 'a,
 >;
 
-/// The track's look a [`SwitchBox`] takes, off or on, while it is held
-/// pressed.
+/// The look a [`SwitchBox`] takes, its track's and its thumb's, off or on,
+/// while it is held pressed.
 #[cfg(feature = "widgets")]
 type PressedStyle<'a> = Box<dyn Fn(&iced_core::Theme, bool) -> iced_widget::toggler::Style + 'a>;
 
@@ -351,7 +354,8 @@ struct SwitchState {
     /// does not tell.
     last_status: Option<(iced_widget::toggler::Status, bool)>,
     thumb: Option<SwitchThumb>,
-    track: Option<switch_track::Track>,
+    track: Option<switch_track::Fading>,
+    thumb_fill: Option<switch_track::Fading>,
 }
 
 /// A press of the pointer on a switch of GTK's.
@@ -502,18 +506,18 @@ impl<Message> SwitchBox<'_, Message> {
 
     /// Where the thumb stands while it slides, as the last frame showed it;
     /// `None` at its end, and where the switch has been toggled since that
-    /// frame, which shows the change at once until a frame takes it. A curve
-    /// that overshoots is held to the ends, the thumb and the checked fill
-    /// inside the track.
+    /// frame, which shows the change at once until a frame takes it. Past its
+    /// end where the curve passes it, as a spring does.
     fn sliding(&self, state: &SwitchState) -> Option<f32> {
         let thumb = state.thumb.as_ref()?;
         let (shown, now) = thumb.shown;
         (shown == self.is_toggled && thumb.position.is_running(now))
-            .then(|| thumb.position.look(now).clamp(0.0, 1.0))
+            .then(|| thumb.position.look(now))
     }
 
     /// The track of a switch at `bounds` and its thumb, `position` of the
-    /// way from the off end to the on end.
+    /// way from the off end to the on end, past an end as far as the track
+    /// reaches.
     fn parts(
         &self,
         bounds: iced_core::Rectangle,
@@ -529,11 +533,15 @@ impl<Message> SwitchBox<'_, Message> {
             from.x = if rtl { right - off } else { track.x + inset };
             to.x = if rtl { track.x + inset } else { right - on };
         }
+        let grown = position.clamp(0.0, 1.0);
+        let width = from.width.blend(&to.width, grown);
+        let first = track.x.min(from.x).min(to.x);
+        let last = (track.x + track.width - width).max(from.x).max(to.x);
         let thumb = iced_core::Rectangle {
-            x: from.x.blend(&to.x, position),
-            y: from.y.blend(&to.y, position),
-            width: from.width.blend(&to.width, position),
-            height: from.height.blend(&to.height, position),
+            x: from.x.blend(&to.x, position).max(first).min(last),
+            y: from.y.blend(&to.y, grown),
+            width,
+            height: from.height.blend(&to.height, grown),
         };
         (track, thumb)
     }
@@ -608,6 +616,7 @@ where
             last_status: None,
             thumb: None,
             track: None,
+            thumb_fill: None,
         })
     }
 
@@ -812,11 +821,11 @@ where
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.last_status = Some(shown);
             let face = self.face(Some(&*state), cursor.is_over(bounds));
-            let blends = state
-                .track
-                .get_or_insert_with(|| switch_track::Track::new(face, *now))
-                .go(face, &self.slide.track, *now);
-            if self.slide(state, status, *now) || blends {
+            let start = || switch_track::Fading::new(face, *now);
+            let track = (state.track.get_or_insert_with(start)).go(face, &self.slide.track, *now);
+            let thumb =
+                (state.thumb_fill.get_or_insert_with(start)).go(face, &self.slide.thumb, *now);
+            if self.slide(state, status, *now) || track || thumb {
                 shell.request_redraw();
             }
         } else if state.last_status.is_some_and(|last| last != shown)
@@ -854,7 +863,6 @@ where
         cursor: iced_core::mouse::Cursor,
         _viewport: &iced_core::Rectangle,
     ) {
-        use iced_widget::toggler::Status;
         let bounds = layout.bounds();
         let focus = widgets::state_of::<SwitchState>(tree).map(|state| focus_ring::Focus {
             field: state.focus.field && self.on_toggle.is_some(),
@@ -866,13 +874,6 @@ where
             Some(position) => self.parts(bounds, position),
             None => self.parts(bounds, self.end()),
         };
-        let style = if self.on_toggle.is_none() && cursor.is_over(bounds) {
-            &self.styles.pointed
-        } else if focus.is_some_and(|focus| focus.field && focus.window && focus.by_key) {
-            &self.styles.focused
-        } else {
-            &self.styles.own
-        };
         let state = widgets::state_of::<SwitchState>(tree);
         let shown = self.face(state, cursor.is_over(bounds));
         let look = |is_toggled: bool| self.look(theme, (shown.0, is_toggled));
@@ -881,21 +882,22 @@ where
             .and_then(|state| state.track.as_ref())
             .and_then(|track| track.between(shown, |look| self.look(theme, look)))
         {
-            t.background = fill.into();
+            t.background = fill;
             t.background_border_color = line;
             t.background_border_width = width;
         }
-        // The thumb takes the Active or the Disabled foreground, as iced's
-        // toggler draws one thumb in every enabled status, and its line its
-        // own status'.
-        let thumb_style = style(
-            theme,
-            if self.on_toggle.is_some() {
-                Status::Active { is_toggled }
-            } else {
-                Status::Disabled { is_toggled }
-            },
-        );
+        let thumb_fill = state
+            .and_then(|state| state.thumb_fill.as_ref())
+            .and_then(|thumb| {
+                thumb.between(shown, |look| {
+                    let style = self.look(theme, look);
+                    iced_widget::toggler::Style {
+                        background: style.foreground,
+                        ..style
+                    }
+                })
+            })
+            .map_or(t.foreground, |(fill, ..)| fill);
         let radius = t.border_radius.unwrap_or(self.round);
         let line = iced_core::Border {
             color: t.background_border_color,
@@ -942,12 +944,11 @@ where
             width: t.foreground_border_width,
             radius: iced_core::border::Radius::new(thumb.width / 2.0),
         };
-        if !self.styles.thumb.paint(
-            renderer,
-            thumb,
-            (thumb_style.foreground, thumb_line),
-            (is_toggled, self.on_toggle.is_some()),
-        ) {
+        if !self
+            .styles
+            .thumb
+            .paint(renderer, thumb, (thumb_fill, thumb_line), shown)
+        {
             fill(
                 renderer,
                 iced_core::renderer::Quad {
@@ -956,7 +957,7 @@ where
                     shadow: iced_widget::container::Style::default().shadow,
                     snap: iced_widget::container::Style::default().snap,
                 },
-                thumb_style.foreground,
+                thumb_fill,
             );
         }
         let rounded = |ring: Option<focus_ring::RingLook>| {

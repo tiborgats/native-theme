@@ -1,4 +1,5 @@
-//! Where and how large a dialog's panel stands on its way in or out.
+//! Where and how large a dialog's or a popover's panel stands on its way in or
+//! out.
 
 use std::borrow::Cow;
 
@@ -40,47 +41,65 @@ impl Start {
     }
 }
 
-/// How a panel is drawn in one frame: scaled, then moved.
+/// How a panel, a dialog's or a popover's, is drawn in one frame: scaled, then
+/// moved.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Stand {
+pub(crate) struct Stand {
+    /// 0 where nothing of it is drawn.
     scale: f32,
     offset: Vector,
 }
 
 impl Stand {
+    /// A panel come `progress` of the way from the share `start` of its size,
+    /// the point `about` staying where it is: 1 at its size, above it where the
+    /// curve passes its end, as a spring does.
+    pub(crate) fn growing(start: f32, progress: f32, about: Point) -> Self {
+        let scale = 1.0 + (start - 1.0) * (1.0 - progress);
+        // A curve far past its end, on the way from a larger panel or out to a
+        // small one, would turn it over.
+        let scale = if scale > 0.0 { scale } else { start.min(1.0) };
+        Self {
+            scale,
+            offset: Vector::new(about.x * (1.0 - scale), about.y * (1.0 - scale)),
+        }
+    }
+
+    /// A panel at its place.
+    pub(crate) const PLACE: Self = Self {
+        scale: 1.0,
+        offset: Vector::ZERO,
+    };
+
     /// The panel whose place is `bounds` come `progress` of the way from
     /// `start`: 1 at its place, above it where the curve passes its end, as
     /// a spring does.
     pub(super) fn of(start: Option<Start>, progress: f32, bounds: Rectangle) -> Self {
         match start {
-            Some(Start::Scale(start)) => {
-                let scale = 1.0 + (start - 1.0) * (1.0 - progress);
-                // A curve far past its end on the way from a larger panel
-                // would turn it over.
-                let scale = if scale > 0.0 { scale } else { start.min(1.0) };
-                let middle = bounds.center();
-                Self {
-                    scale,
-                    offset: Vector::new(middle.x * (1.0 - scale), middle.y * (1.0 - scale)),
-                }
-            }
+            Some(Start::Scale(start)) => Self::growing(start, progress, bounds.center()),
             Some(Start::Below(distance)) => Self {
                 scale: 1.0,
                 offset: Vector::new(0.0, (1.0 - progress.clamp(0.0, 1.0)) * distance),
             },
-            None => Self {
-                scale: 1.0,
-                offset: Vector::ZERO,
-            },
+            None => Self::PLACE,
         }
     }
 
-    /// Where the panel's layout has what is drawn at `point`.
+    /// How far the panel's layout stands from where it meets the pointer and
+    /// its overlays open: where it is drawn while it is drawn at its own
+    /// size, and its place at rest while it is scaled, as input lands there
+    /// and iced gives an overlay no scale.
+    pub(super) fn shift(self) -> Vector {
+        if self.scale == 1.0 {
+            self.offset
+        } else {
+            Vector::ZERO
+        }
+    }
+
+    /// The point of the panel's layout that `point` of the window meets.
     fn back(self, point: Point) -> Point {
-        Point::new(
-            (point.x - self.offset.x) / self.scale,
-            (point.y - self.offset.y) / self.scale,
-        )
+        point - self.shift()
     }
 
     /// `cursor` as the panel's layout meets it.
@@ -124,39 +143,32 @@ impl Stand {
         Cow::Owned(moved)
     }
 
-    /// `viewport` as the panel's layout meets it.
+    /// `viewport` as the panel's layout meets the input in it.
     pub(super) fn view(self, viewport: &Rectangle) -> Rectangle {
-        let Point { x, y } = self.back(viewport.position());
+        *viewport - self.shift()
+    }
+
+    /// The part of the panel's layout that is drawn in `viewport`.
+    pub(crate) fn drawn_view(self, viewport: &Rectangle) -> Rectangle {
         Rectangle {
-            x,
-            y,
+            x: (viewport.x - self.offset.x) / self.scale,
+            y: (viewport.y - self.offset.y) / self.scale,
             width: viewport.width / self.scale,
             height: viewport.height / self.scale,
         }
     }
 
     /// What `draw` draws at the panel's layout, where the panel stands.
-    pub(super) fn draw<Renderer: renderer::Renderer>(
+    pub(crate) fn draw<Renderer: renderer::Renderer>(
         self,
         renderer: &mut Renderer,
         draw: impl FnOnce(&mut Renderer),
     ) {
         if self.scale == 1.0 {
             renderer.with_translation(self.offset, draw);
-        } else {
+        } else if self.scale > 0.0 {
             let moved = Transformation::translate(self.offset.x, self.offset.y);
             renderer.with_transformation(moved * Transformation::scale(self.scale), draw);
-        }
-    }
-
-    /// How far the panel is moved where it is drawn at its own size; an
-    /// overlay of a panel on its way to its size opens where the panel will
-    /// stand, as iced gives an overlay no scale.
-    pub(super) fn overlay_shift(self) -> Vector {
-        if self.scale == 1.0 {
-            self.offset
-        } else {
-            Vector::ZERO
         }
     }
 }

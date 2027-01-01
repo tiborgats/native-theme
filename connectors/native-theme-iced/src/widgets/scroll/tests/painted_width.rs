@@ -66,7 +66,7 @@ fn the_groove_is_painted_in_the_stated_width() -> TestResult {
 #[test]
 fn the_handle_and_the_press_keep_the_grooves_own_width() -> TestResult {
     let [whole, narrow] = [None, Some(7.0)].map(|width| theme(width, Stroke::None));
-    let handle = |r: &ResolvedTheme| -> Result<[f32; 2], Box<dyn std::error::Error>> {
+    let handle = |r: &ResolvedTheme| -> Result<[f32; 3], Box<dyn std::error::Error>> {
         let look = scroll_look(r, WidgetState::UNFOCUSED_VIEW)?;
         let [bar, _] = &*look.bars;
         Ok(bar.at_rest())
