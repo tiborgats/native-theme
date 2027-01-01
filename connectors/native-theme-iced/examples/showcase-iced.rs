@@ -9568,11 +9568,11 @@ fn contract_homes() -> Option<&'static ContractHomes> {
 }
 
 /// Whether this build has a row the export records under `cfg`: the
-/// `styles::aw` rows need `iced_aw`; the `Spinner`'s need `spinner`, which
-/// the showcase requires.
+/// `styles::aw` rows need `iced_aw`; the `Spinner`'s need `spinner` and the
+/// `RichText`'s `markdown`, which the showcase requires.
 fn row_built(cfg: Option<&str>) -> bool {
     match cfg {
-        None | Some("spinner") => true,
+        None | Some("spinner" | "markdown") => true,
         Some("iced_aw") => true,
         Some(_) => false,
     }

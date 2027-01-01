@@ -91,14 +91,14 @@ pub use boxes::{
 };
 #[cfg(test)]
 pub(crate) use button::KINDS as BUTTON_KINDS;
-#[cfg(all(test, feature = "iced_aw"))]
-pub(crate) use button::button_look;
 #[cfg(feature = "spinner")]
 pub(crate) use button::own_colors_at;
 pub use button::{
     Button, ButtonKind, Icon, button_kind_body, button_kind_content_min_size, button_kind_padding,
     button_margin, own_colors_icon, text_icon, tool_button_margin, tool_button_padding,
 };
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) use button::{button_look, header_look as expander_header_look};
 pub(crate) use button::{is_gtk_key, states_gtk_buttons, states_qt_buttons};
 #[cfg(feature = "iced_aw")]
 pub use calendar::{calendar_days_unmapped, date_picker};
@@ -141,7 +141,11 @@ pub(crate) use mnemonic::{
 };
 pub use number_field::{FieldNumber, NumberField, NumberFieldFault};
 pub use pane_grab::pane_grid_leeway;
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) use pane_grip::grip as splitter_grip;
 pub use pane_grip::pane_grid_splits;
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) use popover::popover_arrow;
 pub use popover::{AnchoredPopover, Popover, popover};
 pub use progress_bar::ProgressBar;
 #[cfg(all(test, feature = "iced_aw"))]
@@ -153,6 +157,8 @@ pub use rows::ListRow;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use scroll::scroll_look;
 pub use scroll::{Scroll, ScrollArea, scroll};
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) use search_match::match_fill;
 pub use search_match::match_highlighted;
 pub use segmented::Segmented;
 #[cfg(all(test, feature = "iced_aw"))]
@@ -167,15 +173,17 @@ pub(crate) use side_bar::{row_states as side_row_states, side_bar_look};
 pub(crate) use slider::slider_look;
 pub use slider::{Slider, TickSide};
 #[cfg(all(test, feature = "iced_aw"))]
-pub(crate) use steps::{StepColumn, StepPaints};
+pub(crate) use steps::{StepColumn, StepPaints, step_boxes};
 pub use tab_bar::TabBar;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use tab_bar::{tab_bar_look, tab_states};
 pub(crate) use tab_moves::tab_from;
 pub use tab_moves::{focus_next_by_tab, focus_previous_by_tab};
-pub use table::{Column, Sort, Table};
 #[cfg(all(test, feature = "iced_aw"))]
-pub(crate) use table::{cell_states as table_cell_states, header_states, table_look};
+pub(crate) use table::{
+    Chosen, cell_states as table_cell_states, edge_tint, header_states, table_look,
+};
+pub use table::{Column, Sort, Table};
 pub use text_area::TextArea;
 pub use text_field::TextField;
 #[cfg(all(test, feature = "spinner"))]
@@ -183,7 +191,7 @@ pub(crate) use text_field::tests::Timed;
 #[cfg(test)]
 pub(crate) use text_field::tests::{El, Window};
 #[cfg(all(test, feature = "iced_aw"))]
-pub(crate) use text_field::text_look;
+pub(crate) use text_field::{field_rings, text_look};
 pub(crate) use text_field::{state_mut, state_of};
 pub use text_line::TextLine;
 pub use tooltip::Tooltip;

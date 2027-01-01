@@ -26,7 +26,7 @@ const SHORTEST: f32 = 0.01;
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct ArcLook {
     /// `spinner.ring_color`: the full ring under the arc.
-    ring: Option<Color>,
+    pub(crate) ring: Option<Color>,
     /// The spinner that states how the arc grows and shrinks
     /// (`spinner.arc_motion`, `spinner.period_ms`).
     grows: Option<Box<SpinnerWidget>>,

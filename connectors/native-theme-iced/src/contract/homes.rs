@@ -19,9 +19,9 @@
 
 use super::*;
 
-use crate::Mapped;
 use crate::styles;
 use crate::toolkit::styles::SegmentPosition;
+use crate::{Mapped, RingHomes};
 use iced_aw::style::{
     badge, card, color_picker, date_picker, menu_bar, selection_list, sidebar, tab_bar, time_picker,
 };
@@ -1047,6 +1047,14 @@ impl Reading {
                 tabs.as_ref().map(|look| look.tabs.get(i).cloned()),
             );
         }
+        x.accessor(
+            "crate::widgets::TabBar (separators)",
+            tabs.as_ref().map(|look| look.separators),
+        );
+        x.accessor(
+            "crate::widgets::TabBar (scroll buttons)",
+            tabs.as_ref().map(|look| look.notebook.clone()),
+        );
         // What the side bar draws: the panel without the focus and with
         // it, the rows' room and place, the ring, the headers' colour, the
         // current row's frame, and each row's highlight, label and icon
@@ -1203,6 +1211,25 @@ impl Reading {
                 table.as_ref().map(|look| look.headers.get(i).cloned()),
             );
         }
+        x.accessor(
+            "crate::widgets::Table (header's row beyond the last section)",
+            table.as_ref().map(|look| look.rest.clone()),
+        );
+        for (view, name) in ["focused view", "unfocused view"].into_iter().enumerate() {
+            x.accessor(
+                &format!("crate::widgets::Table (selected row's edge, {name})"),
+                table.as_ref().map(|look| {
+                    let list = look.edge_fills.as_deref()?;
+                    let entry = list.selected_edge_fills.as_deref()?.first()?;
+                    let chosen = crate::widgets::Chosen {
+                        alternate: true,
+                        pointer: 0,
+                        view,
+                    };
+                    crate::widgets::edge_tint(look, chosen, entry.scale, entry.edge, entry.cover)
+                }),
+            );
+        }
         // What the slider draws, along each orientation, by the pointer's
         // state and the focus's, and disabled: the groove, the filled part,
         // the handle and the marks; and its focus ring. The part comes
@@ -1329,16 +1356,40 @@ impl Reading {
             }
         }
         x.accessor("crate::switch (ring)", crate::mapping::switch_rings(r));
-        // The expander's arrow at rest and hovered: its paint where stated.
-        for (state, name) in [(WidgetState::NONE, "rest"), (WidgetState::HOVER, "hovered")] {
+        // The expander's arrow at rest and hovered, closed and open: its
+        // paint where stated; and what its header draws beside its style
+        // function.
+        for (state, name) in [
+            (WidgetState::NONE, "rest"),
+            (WidgetState::HOVER, "hovered"),
+            (WidgetState::OPEN, "open"),
+            (WidgetState::OPEN | WidgetState::HOVER, "open, hovered"),
+        ] {
             x.accessor(
                 &format!("crate::widgets::expander_arrow ({name})"),
                 crate::widgets::MarkPaint::of(&r.expander.arrow(state)),
             );
         }
+        let header = crate::widgets::expander_header_look(r);
+        x.accessor(
+            "crate::widgets::Button::expander_header (focus)",
+            header.as_ref().map(|(focus, _, _)| focus),
+        );
+        x.accessor(
+            "crate::widgets::Button::expander_header (arrow, disabled)",
+            header.as_ref().map(|(_, arrow, _)| arrow),
+        );
+        x.accessor(
+            "crate::widgets::Button::expander_header (arrow's box)",
+            header.as_ref().map(|(_, _, around)| around),
+        );
         x.accessor(
             "crate::widgets::NumberField, number_arrows (arrows)",
             crate::widgets::StepPaints::of(r),
+        );
+        x.accessor(
+            "crate::widgets::NumberField, number_arrows (step buttons' boxes)",
+            crate::widgets::step_boxes(r),
         );
         x.accessor(
             "crate::widgets::NumberField, number_arrows (step buttons)",
@@ -1346,14 +1397,21 @@ impl Reading {
         );
         // What the boxes draw: each part's box and its text colour
         // (`widgets::popover`, `status_bar`, `tool_bar`, `card`, `dialog`),
-        // the group box with its title's.
+        // the group box with its title's, at rest and disabled.
         let title = r.group_box.title(WidgetState::NONE);
+        let title_off = r.group_box.title(WidgetState::DISABLED);
         for (name, part, home, text) in [
             (
                 "group_box",
                 r.group_box.container(WidgetState::NONE),
                 "group_box.container(NONE)",
                 Some(&title),
+            ),
+            (
+                "group_box (disabled)",
+                r.group_box.container(WidgetState::DISABLED),
+                "group_box.container(DISABLED)",
+                Some(&title_off),
             ),
             (
                 "popover",
@@ -1400,6 +1458,32 @@ impl Reading {
         x.accessor(
             "crate::widgets::Dialog",
             (crate::widgets::dialog_look(r), &r.dialog.title),
+        );
+        x.accessor(
+            "crate::widgets::Popover (arrow)",
+            crate::widgets::popover_arrow(r),
+        );
+        // The mark on a pane grid's splits.
+        for (state, name) in [
+            (WidgetState::NONE, "rest"),
+            (WidgetState::HOVER, "hovered"),
+            (WidgetState::HOVER | WidgetState::PRESSED, "dragged"),
+            (WidgetState::DISABLED, "disabled"),
+        ] {
+            x.accessor(
+                &format!("crate::widgets::pane_grid_splits ({name})"),
+                crate::widgets::splitter_grip(r, state),
+            );
+        }
+        x.accessor(
+            "crate::widgets::match_highlighted",
+            crate::widgets::match_fill(r),
+        );
+        // The inner widget of a `RichText` is the application's.
+        #[cfg(feature = "markdown")]
+        x.accessor(
+            "crate::widgets::RichText",
+            crate::widgets::RichText::new(r, ()),
         );
         // What `iced_aw`'s slide bar is given: its groove and the part before
         // its value.
@@ -1469,6 +1553,14 @@ impl Reading {
              colors.text_selection's, else the focused one)",
             text.as_ref().map(|look| look.unfocused_foreground),
         );
+        x.accessor(
+            "crate::widgets::TextField (ring)",
+            crate::widgets::field_rings(r, |state| r.input.field(state), RingHomes::INPUT),
+        );
+        x.accessor(
+            "crate::widgets::TextArea (ring)",
+            crate::widgets::field_rings(r, |state| r.text_area.field(state), RingHomes::TEXT_AREA),
+        );
         // What the drop-down and the editable combo box draw: the field by
         // open or not, the pointer's state and the focus's, and disabled;
         // its placeholder and ring; the editable box's arrow; the open
@@ -1518,6 +1610,10 @@ impl Reading {
             drop_down.as_ref().map(|look| look.edit_arrow),
         );
         x.accessor(
+            "crate::widgets::ComboBox (arrow's box)",
+            drop_down.as_ref().map(|look| look.edit_area.clone()),
+        );
+        x.accessor(
             "crate::widgets::DropDown, ComboBox (list panel)",
             drop_down.as_ref().map(|look| look.list.panel.clone()),
         );
@@ -1532,6 +1628,18 @@ impl Reading {
                     .map(|look| look.list.rows.get(row).cloned()),
             );
         }
+        x.accessor(
+            "crate::widgets::DropDown, ComboBox (chosen row's bar)",
+            drop_down.as_ref().map(|look| look.list.bars.clone()),
+        );
+        x.accessor(
+            "crate::widgets::DropDown, ComboBox (chosen row's mark)",
+            drop_down.as_ref().map(|look| look.list.check.clone()),
+        );
+        x.accessor(
+            "crate::widgets::DropDown, ComboBox (list rows' icons)",
+            drop_down.as_ref().map(|look| look.list.icons),
+        );
         // What a menu's rows, separators, headings and shadow and a menu
         // bar's titles draw.
         for (accessor, value) in crate::widgets::menu::walked(r) {
@@ -1547,6 +1655,10 @@ impl Reading {
             x.accessor(
                 "crate::Spinner (freedesktop currentColor)",
                 spinner.as_ref().map(|look| look.current_color),
+            );
+            x.accessor(
+                "crate::Spinner (ring under the arc)",
+                spinner.as_ref().map(|look| look.arc.ring),
             );
         }
 

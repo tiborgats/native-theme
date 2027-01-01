@@ -32,7 +32,7 @@ where
         }
     };
     let mut from = 0;
-    if let Some(fill) = r.colors.find_highlight.map(to_color) {
+    if let Some(fill) = match_fill(r) {
         for range in match_ranges(text, query) {
             add(from..range.start, None);
             from = range.end;
@@ -41,6 +41,12 @@ where
     }
     add(from..text.len(), None);
     Rich::with_spans(spans)
+}
+
+/// The fill of what a search matched, `colors.find_highlight`; `None` where
+/// the theme states none.
+pub(crate) fn match_fill(r: &ResolvedTheme) -> Option<Color> {
+    r.colors.find_highlight.map(to_color)
 }
 
 /// The byte ranges of `text` that `query` matches, compared in lowercase,

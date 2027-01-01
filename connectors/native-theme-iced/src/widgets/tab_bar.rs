@@ -188,7 +188,7 @@ pub(crate) struct TabBarLook {
     /// `tab.item_gap`: the space between neighbours.
     pub(crate) gap: f32,
     /// `tab.separator`: the line between neighbours.
-    separators: Separators,
+    pub(crate) separators: Separators,
     /// The room the strip keeps at both ends for the selected tab's flares.
     pub(crate) room: f32,
     /// The selected tab's flares, where the theme states them.

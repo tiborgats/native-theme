@@ -68,7 +68,7 @@ where
 }
 
 /// `splitter.grip(state)`; `None` where it states no fill.
-fn grip(r: &ResolvedTheme, state: WidgetState) -> Mapped<Option<Bar>> {
+pub(crate) fn grip(r: &ResolvedTheme, state: WidgetState) -> Mapped<Option<Bar>> {
     let part = r.splitter.grip(state);
     let sized = |side: Option<f32>| side.is_some_and(|side| side.is_finite() && side > 0.0);
     if part.stated.contains(PartStated::FILL) && !part.min_size.into_iter().all(sized) {

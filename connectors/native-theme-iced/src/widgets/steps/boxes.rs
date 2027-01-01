@@ -12,6 +12,7 @@ use crate::paint::Look;
 const HOME: &str = "input.step_button";
 
 /// What the two buttons' boxes draw.
+#[derive(Debug)]
 pub(super) struct StepBoxes {
     /// At rest, under the pointer, pressed, unable to step, and of a
     /// disabled field ([`StepBoxes::at`]).

@@ -6991,9 +6991,10 @@ where
 
 /// What a menu and a bar's titles draw of the theme `r`, each part by name
 /// as text, for the contract's walk: a row's fill and its label's,
-/// shortcut's, icon's and arrow's colours at rest, hovered, pressed and
-/// disabled, the separator, the heading, the shadow, and a title's style
-/// at rest, hovered, with its menu open and disabled.
+/// shortcut's, icon's, check's and arrow's colours at rest, hovered, pressed
+/// and disabled, the separator, the heading, the shadow, the focus's rings,
+/// a tall menu's scrollers, a title's style at rest, hovered, with its menu
+/// open and disabled, and the bar's box.
 #[cfg(test)]
 pub(crate) fn walked(r: &ResolvedTheme) -> Vec<(String, String)> {
     use iced_widget::button::Status;
@@ -7022,6 +7023,10 @@ pub(crate) fn walked(r: &ResolvedTheme) -> Vec<(String, String)> {
                     format!("{:?}", look.icons.get(i)),
                 );
                 row(
+                    &format!("check, {state}"),
+                    format!("{:?}", look.checks.get(i)),
+                );
+                row(
                     &format!("arrow, {state}"),
                     format!("{:?}", look.arrows.get(i)),
                 );
@@ -7030,6 +7035,9 @@ pub(crate) fn walked(r: &ResolvedTheme) -> Vec<(String, String)> {
             row("separator", format!("{:?}", (s.fill, s.line, s.margin)));
             row("heading", format!("{:?}", look.section.color));
             row("shadow", format!("{:?}", look.shadow));
+            row("rings, a row's and a title's", format!("{:?}", look.rings));
+            let scrollers = Scrollers::of(r, look.qt_keys);
+            row("scrollers", format!("{scrollers:?}"));
         }
     }
     for (status, name) in [
@@ -7052,6 +7060,9 @@ pub(crate) fn walked(r: &ResolvedTheme) -> Vec<(String, String)> {
     }
     let bar = r.menu_bar.bar(WidgetState::DISABLED);
     row("bar, disabled", format!("{:?}", crate::fill_of(&bar, "")));
+    let bar = r.menu_bar.bar(WidgetState::NONE);
+    let look = crate::paint::Look::of(&bar, "menu_bar.bar(NONE)", None);
+    row("bar", format!("{look:?}"));
     rows
 }
 
