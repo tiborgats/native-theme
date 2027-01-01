@@ -29,6 +29,7 @@ use super::text_field::state_of;
 use super::text_line::TextLine;
 use crate::mapping::{line_width, padding_inside};
 use crate::opacity::{ink, with_opacity};
+use crate::paint::pixels::{whole_box, whole_length};
 use crate::paint::{Look, paint_part};
 use crate::{Mapped, Unmapped, text_color_of, to_color};
 
@@ -258,6 +259,18 @@ impl Paddings {
                 Padding { top: 0.0, ..panel },
             ],
         }
+    }
+}
+
+/// The box within a line `line` wide along the inside of `panel`'s edge, as
+/// the painter draws the two ([`whole_box`], [`whole_length`]).
+fn within_line(panel: Rectangle, line: f32) -> Rectangle {
+    let (panel, line) = (whole_box(panel), whole_length(line));
+    Rectangle {
+        x: panel.x + line,
+        y: panel.y + line,
+        width: panel.width - line - line,
+        height: panel.height - line - line,
     }
 }
 
@@ -1117,13 +1130,12 @@ where
         if let (Some(row), Some(footer)) = (row, panel.children().nth(2)) {
             let has_header = self.has_title || self.has_close;
             let [_, _, below] = self.look.paddings.laid(has_header, true);
-            let edge = self.look.paddings.line;
+            let within = within_line(bounds, self.look.paddings.line);
             let top = footer.bounds().y - below.top;
             let inside = Rectangle {
-                x: bounds.x + edge,
                 y: top,
-                width: bounds.width - edge - edge,
-                height: bounds.y + bounds.height - edge - top,
+                height: within.y + within.height - top,
+                ..within
             };
             if inside.width > 0.0 && inside.height > 0.0 {
                 paint_part(renderer, inside, row);
@@ -1145,13 +1157,13 @@ where
         }
         let has_header = self.has_title || self.has_close;
         let [_, around, below] = self.look.paddings.laid(has_header, self.has_footer);
-        let (bounds, body) = (panel.bounds(), body.bounds());
-        let edge = self.look.paddings.line;
+        let within = within_line(panel.bounds(), self.look.paddings.line);
+        let body = body.bounds();
         let line = |y: f32| Rectangle {
-            x: bounds.x + edge,
             y,
-            width: (bounds.width - edge - edge).max(0.0),
+            width: within.width.max(0.0),
             height: width,
+            ..within
         };
         let under = has_header.then(|| line(body.y - around.top - width));
         let over = (self.has_footer).then(|| line(footer.bounds().y - below.top));

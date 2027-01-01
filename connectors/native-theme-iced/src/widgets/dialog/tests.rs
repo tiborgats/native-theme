@@ -847,6 +847,37 @@ fn the_button_rows_fill_reaches_the_panels_foot() -> TestResult {
     Ok(())
 }
 
+/// At 1.5 a panel from 100.5 to 400.5 is drawn on the pixels 151 to 601,
+/// its line of 1 two of them: the button row and the area lines run from
+/// 153 to 599. Inset by the line as stated they began on 152, over it.
+#[test]
+fn what_lies_within_the_panels_line_starts_past_its_pixels() {
+    let panel = Rectangle {
+        x: 100.5,
+        y: 50.0,
+        width: 300.0,
+        height: 200.0,
+    };
+    let edges = |within: Rectangle, scale: f32| {
+        [
+            within.x,
+            within.y,
+            within.x + within.width,
+            within.y + within.height,
+        ]
+        .map(|edge| edge * scale)
+    };
+    let within = crate::scale::with_scale(Some(1.5), || within_line(panel, 1.0));
+    for (edge, want) in edges(within, 1.5)
+        .into_iter()
+        .zip([153.0, 77.0, 599.0, 373.0])
+    {
+        assert!((edge - want).abs() < 1e-3, "{within:?}: {edge}, not {want}");
+    }
+    let unstated = edges(within_line(panel, 1.0), 1.0);
+    assert_eq!(unstated, [101.5, 51.0, 399.5, 249.0]);
+}
+
 /// Between two device pixels, at 1.25 and 1.5, the line above the footer is
 /// drawn as the same line by iced's own quad, as a menu's separator is: on
 /// wgpu on whole device pixels.
