@@ -2182,6 +2182,7 @@ impl RingHomes {
         inner_stroke: "combo_box.edit_arrow_focus.inner_stroke",
         corners: "combo_box.edit_arrow_focus.corners",
         transition: "combo_box.edit_arrow_focus.transition",
+        exit_transition: "combo_box.edit_arrow_focus.exit_transition",
     };
     /// A menu's row's own, `menu.item`.
     pub const MENU_ITEM: Self = Self {
