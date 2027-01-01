@@ -2645,25 +2645,63 @@ pub fn native_slider(r: &NtTheme, vertical: bool, range: bool) -> WidgetInfo {
                 "a pill, gpui-component's radius_full (gpui-component/slider.rs, Slider::render): the theme states no slider.track(NONE).corners"
             },
         );
+    // The whole slider's least size across its rail, where the theme states
+    // one.
+    let (axis, side) = if vertical {
+        (native_theme::Orientation::Vertical, 0)
+    } else {
+        (native_theme::Orientation::Horizontal, 1)
+    };
+    let at = native_theme::StyleQuery::new(WidgetState::NONE).orientation(axis);
+    let least = r.slider.container(at).min_size.get(side).copied().flatten();
+    let info = match least {
+        Some(least) => info.config(
+            "least thickness",
+            format!(
+                "slider.container(NONE).min_size[{side}]: {}px, the whole slider across its rail, the rail and the thumb in its middle",
+                px_text(least)
+            ),
+        ),
+        None => info,
+    };
     let info = native_thumb_outline(info, r, ground, &rest);
     let info = if vertical {
         info.not_themeable("length", "the caller's height; gpui-component's 120px where none is given (gpui-component/slider.rs, Slider::render): the model states no slider length")
     } else {
         info
     };
-    // The focused end thumb draws the ring.
-    slider_keys(
+    // The focused end thumb draws the ring, and the whole slider the one the
+    // theme states for it.
+    let thumb = r.slider.thumb(WidgetState::FOCUSED);
+    let whole = r.slider.container(WidgetState::FOCUSED);
+    let own = |part: &native_theme::PartStyle| part.stated.contains(PartStated::FOCUS);
+    let info = if own(&thumb) || !own(&whole) {
         focus_ring(
             info,
             r,
             RingControl::Slider,
             "end thumb",
-            &r.slider.thumb(WidgetState::FOCUSED),
+            &thumb,
             "end thumb",
             RingHomes::SLIDER,
-        ),
-        range,
-    )
+        )
+    } else {
+        info
+    };
+    let info = if own(&whole) {
+        focus_ring(
+            info,
+            r,
+            RingControl::Slider,
+            "whole slider",
+            &whole,
+            "whole slider",
+            RingHomes::SLIDER_CONTAINER,
+        )
+    } else {
+        info
+    };
+    slider_keys(info, range)
 }
 
 /// A theme-drawn slider's thumb outline in `info`, as the widget draws it

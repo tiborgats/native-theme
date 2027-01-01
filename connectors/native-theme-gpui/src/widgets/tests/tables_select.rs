@@ -11,6 +11,7 @@ use gpui_component::table::{Column, TableSelection, TableState};
 use super::*;
 
 mod gtk;
+mod row_ring;
 
 /// The columns' widths, by the application's index.
 const WIDTHS: [f32; 3] = [120., 90., 60.];

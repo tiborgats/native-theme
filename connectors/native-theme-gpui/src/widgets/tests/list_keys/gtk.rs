@@ -11,14 +11,7 @@ fn gnome<'a>(
     mode: SelectionMode,
     off: &'static [usize],
 ) -> (&'a mut VisualTestContext, Drawn) {
-    cx.update(|cx| {
-        cx.bind_keys([
-            gpui::KeyBinding::new("tab", ToList, Some(OTHER_KEYS)),
-            gpui::KeyBinding::new("shift-tab", ToList, Some(OTHER_KEYS)),
-            gpui::KeyBinding::new("secondary-tab", ToList, Some(OTHER_KEYS)),
-            gpui::KeyBinding::new("secondary-shift-tab", ToList, Some(OTHER_KEYS)),
-        ]);
-    });
+    cx.update(|cx| bind_tabs(cx, &ToList, OTHER_KEYS));
     list_window_in(cx, mode, Some(With::Disabled(off)), |r| {
         r.list.interaction = Some(GTK);
     })

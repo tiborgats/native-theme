@@ -230,7 +230,7 @@ fn back(length: Pixels) -> Pixels {
 /// A table's query at `state`: `list.*` asked for a table
 /// (`ListVariant::Table`), whose highlight kde-breeze lays over the whole
 /// cell with square corners.
-fn table(state: WidgetState) -> ListQuery {
+pub(super) fn table(state: WidgetState) -> ListQuery {
     ListQuery::new(state).variant(ListKind {
         variant: ListVariant::Table,
         alternate: false,

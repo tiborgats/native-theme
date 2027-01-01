@@ -50,7 +50,7 @@ pub struct SliderLook {
     pub track_height: Pixels,
     /// `slider.thumb(NONE).min_size[0]`.
     pub thumb: Pixels,
-    /// The widget's height: the larger of the thumb and the rail.
+    /// The larger of the thumb and the rail; the widget may be thicker ([`Slider`]).
     pub height: Pixels,
     /// The rail: `slider.track(NONE).fill`, or `(DISABLED)`'s disabled; of a
     /// fill with linear gradients what lies under them, transparent for
@@ -335,9 +335,9 @@ struct SliderReads {
 /// the minimum, and a change emits `SliderEvent::Change` then `Release`; a
 /// horizontal slider in a right-to-left layout (`LayoutDirection::global`)
 /// swaps Left and Right. These are gpui-base's slider's rules (gpui-base
-/// 1.0.0 slider.rs, `key_delta`, `step_thumb`), ported in `slider/steps.rs`. The
-/// thumb's centre travels the widget's length less one thumb radius at each
-/// end, so the thumb stays inside the widget.
+/// 1.0.0 slider.rs, `key_delta`, `step_thumb`), ported in `slider/steps.rs`. Its
+/// focus ring is the thumb's, and `slider.container`'s round it all where stated.
+/// The thumb's centre travels the length less a thumb radius at each end.
 ///
 /// A horizontal slider runs from the start edge of the layout direction, the
 /// right in a right-to-left layout, where gpui-base maps the pointer from
@@ -383,8 +383,8 @@ struct SliderReads {
 /// (Windows' accent dot).
 ///
 /// Its length is the caller's (`Styled`): a horizontal slider's width, a
-/// vertical one's height, gpui-component's 120 px where not given. Without a
-/// native theme it renders gpui-component's `Slider`.
+/// vertical one's height, gpui-component's 120 px where not given; across, `slider.container`'s
+/// `min_size` is its least. Without a native theme it renders gpui-component's `Slider`.
 pub struct Slider {
     state: Entity<SliderState>,
     axis: Axis,
@@ -1111,6 +1111,14 @@ impl RenderOnce for Slider {
                 (room, room)
             }
         };
+        // The thumb stays in the middle of the least thickness, which the
+        // marks lie within as far as they fit.
+        let spare = ThemeSource::of(cx)
+            .and_then(|ThemeSource::Next(r)| least_across(r, at, vertical))
+            .map_or(px(0.), |least| {
+                px((least.as_f32() - look.height.as_f32()) / 2.)
+            });
+        let (before, after) = (before.max(spare), after.max(spare));
         // gpui-base's slider's id (slider.rs:794), under which gpui-kit's
         // test API finds gpui-component's slider, so one query finds either.
         let id = ElementId::from(("slider", entity_id));
@@ -1130,21 +1138,11 @@ impl RenderOnce for Slider {
                 .absolute()
                 .inset_0()
         });
-        // The thumb's own ring where the theme states one, else the global
-        // ring, round the thumb.
-        let at = super::checked_disabled(false, disabled);
+        // The thumb's own ring and the whole slider's where the theme states
+        // them, else the global ring, round the thumb.
+        let states = (super::checked_disabled(false, disabled), at);
         let seen = super::focus_seen((id.clone(), "focus-visible"), focused, window, cx);
-        let ring = seen.and_then(|by_key| {
-            // Read again: the keyed states took `cx` mutably.
-            ThemeSource::of(cx)?.ring(
-                by_key,
-                super::OwnTrigger::AnyFocus,
-                move |r, focus| r.slider.thumb(focus | at),
-                super::RingHomes::SLIDER,
-            )
-        });
-        let ring = super::ring_fade::RingFade::of((id.clone(), "focus-ring"), window, cx)
-            .drawn(ring, window, cx);
+        let [ring, whole_ring] = super::part_rings::slider_rings(&id, states, seen, window, cx);
         let framed = |state: WidgetState| {
             let ThemeSource::Next(r) = ThemeSource::of(cx)?;
             let frame = framed_thumb(r, state, look.thumb, disabled, fill_line)?;
@@ -1350,7 +1348,8 @@ impl RenderOnce for Slider {
                     window.listener_for(&state, |state, _, _, cx| state.handle_release(cx)),
                 )
             })
-            .child(track);
+            .child(track)
+            .when_some(whole_ring, |root, ring| ring.draw(root, window));
         // Registered for gpui-kit's test API outside the disabled mark, so its
         // snapshot sees the flag, and the focus bound after the registration,
         // so the snapshot sees the binding (gpui-base a11y_disabled.rs:63-72,
@@ -1362,6 +1361,20 @@ impl RenderOnce for Slider {
             })
             .into_any_element()
     }
+}
+
+/// `slider.container`'s `min_size` across a slider `vertical` or not, laid
+/// out as `at` says: the least thickness of the whole control, its thumb and
+/// rail in the middle (Windows' 32 round its 22 px thumb, windows.md W-10);
+/// `None` where the theme states none, or no finite length.
+fn least_across(
+    r: &native_theme::ResolvedTheme,
+    at: native_theme::StyleQuery,
+    vertical: bool,
+) -> Option<Pixels> {
+    let [width, height] = r.slider.container(at).min_size;
+    let least = if vertical { width } else { height };
+    least.and_then(super::length)
 }
 
 /// What fades the disabled slider `s` as a whole: `slider.disabled_opacity`

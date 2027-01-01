@@ -14,6 +14,8 @@ use gpui_component::table::{Column, DataTable, TableDelegate, TableState};
 use super::*;
 use crate::widgets::ViewFrame;
 
+mod row_focus;
+
 /// Where the frame lies in a window drawn to pixels, and its size.
 const AT: u32 = 10;
 const SIZE: [u32; 2] = [120, 80];
@@ -373,13 +375,17 @@ fn a_view_starts_past_a_line_of_half_a_pixel(cx: &mut TestAppContext) {
     }
 }
 
-/// Keyboard focus on a view shows under every preset, in both modes, and
-/// with no theme a frame draws nothing of its own.
+/// Keyboard focus on a view shows under every preset, in both modes, but
+/// where the view's current row shows it (`row_focus`), and with no theme a
+/// frame draws nothing of its own.
 #[gpui::test]
 fn a_focused_view_shows_it_under_every_preset(cx: &mut TestAppContext) {
     for preset in Preset::ALL {
         for context in [ThemeContext::light(), ThemeContext::dark()] {
             let r = preset_resolved(*preset, &context);
+            if crate::widgets::part_rings::rows_show_focus(&r, true) {
+                continue;
+            }
             let (cx, focus) = framed(cx, Some(&r), |frame| frame);
             fades::pass(cx, 1000);
             let rest = scene(cx);

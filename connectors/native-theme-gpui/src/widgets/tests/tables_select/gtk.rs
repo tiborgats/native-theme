@@ -14,7 +14,7 @@ const OTHER: &str = "TableKeysOther";
 
 /// A [`gnome_window`]'s table, what stands before it, and the rows it told
 /// activated.
-struct Drawn {
+pub(super) struct Drawn {
     state: PicksState,
     other: FocusHandle,
     opened: Rc<RefCell<Vec<usize>>>,
@@ -39,14 +39,18 @@ pub(super) fn rows_window_with<'a>(
     off: &'static [usize],
     edit: impl FnOnce(&mut native_theme::ResolvedTheme),
 ) -> (&'a mut VisualTestContext, Drawn) {
-    cx.update(|cx| {
-        cx.bind_keys([
-            gpui::KeyBinding::new("tab", ToTable, Some(OTHER)),
-            gpui::KeyBinding::new("shift-tab", ToTable, Some(OTHER)),
-            gpui::KeyBinding::new("secondary-tab", ToTable, Some(OTHER)),
-            gpui::KeyBinding::new("secondary-shift-tab", ToTable, Some(OTHER)),
-        ]);
-    });
+    rows_window_high(cx, mode, off, 480., edit)
+}
+
+/// [`rows_window_with`], the table in a box `high`.
+pub(super) fn rows_window_high<'a>(
+    cx: &'a mut TestAppContext,
+    mode: Option<(SelectionMode, SelectionUnit)>,
+    off: &'static [usize],
+    high: f32,
+    edit: impl FnOnce(&mut native_theme::ResolvedTheme),
+) -> (&'a mut VisualTestContext, Drawn) {
+    cx.update(|cx| bind_tabs(cx, &ToTable, OTHER));
     let held: Rc<RefCell<Option<(PicksState, FocusHandle)>>> = Rc::default();
     let kept = held.clone();
     let cx = window_with_resolved(
@@ -91,7 +95,7 @@ pub(super) fn rows_window_with<'a>(
                 .child(
                     div()
                         .w(px(400.))
-                        .h(px(480.))
+                        .h(px(high))
                         .child(TablePlace::new(&state, &parts, table, cx)),
                 )
                 .into_any_element()

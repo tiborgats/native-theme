@@ -70,6 +70,7 @@ mod off_place;
 mod overlay;
 mod pagination;
 mod painted_groove;
+mod part_rings;
 
 mod date_field;
 mod dimmed;

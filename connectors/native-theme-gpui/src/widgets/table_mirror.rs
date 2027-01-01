@@ -33,7 +33,7 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, AppContext as _, Background, Bounds, Context, Div, DragMoveEvent, Edges,
-    Entity, EntityId, FocusHandle, Focusable as _, InteractiveElement as _, IntoElement,
+    ElementId, Entity, EntityId, FocusHandle, Focusable as _, InteractiveElement as _, IntoElement,
     MouseButton, MouseDownEvent, ParentElement as _, Pixels, Render, RenderOnce, SharedString,
     Stateful, StatefulInteractiveElement as _, Styled as _, Window, canvas, div,
     prelude::FluentBuilder as _, px,
@@ -45,12 +45,14 @@ use gpui_component::table::{
     TableSelection, TableState,
 };
 use gpui_component::{ActiveTheme as _, Icon, IconName, Sizable as _, Size, h_flex};
+use native_theme::WidgetState;
 
 mod gtk;
 
 pub(super) use gtk::GnomeRoom;
 
 use super::list_select::selects_at_press;
+use super::part_rings::RowFocus;
 use super::{
     CurrentAct, CurrentKey, CurrentView, HeaderSection, ItemSelection, KeyMenu, SelectMove,
     SelectPress, SelectionMode, SelectionUnit,
@@ -530,6 +532,10 @@ pub struct TableMirror<S: TableSource> {
     /// The selection the current cell last followed
     /// ([`TableMirror::follow_selection`]).
     followed: Cell<TableSelection>,
+    /// The selection component's table has, as of the last time it told that
+    /// it changed ([`TableMirror::selected`]) or the mirror moved it with its
+    /// row.
+    told: Cell<TableSelection>,
     /// Whether a [`super::TablePlace`], which moves the current cell, holds
     /// the table: without one no cell is current.
     held: Cell<bool>,
@@ -541,6 +547,12 @@ pub struct TableMirror<S: TableSource> {
     /// Whether the view had the focus in the active window when its header
     /// was last drawn.
     focused: bool,
+    /// Whether the view's focus shows as a key's, for the ring round the row
+    /// its keys are at.
+    row_focus: RowFocus,
+    /// Whether component's own table selected another item since its header
+    /// was last drawn ([`TableMirror::selected`]).
+    reselected: Cell<bool>,
     /// How many rows the table had when it was last drawn, those its body
     /// was laid out with ([`TableMirror::in_view`]).
     laid: Cell<usize>,
@@ -687,10 +699,13 @@ impl<S: TableSource> TableMirror<S> {
             start_pinned: None,
             current: Cell::default(),
             followed: Cell::default(),
+            told: Cell::default(),
             held: Cell::new(false),
             focus: None,
             body: None,
             focused: false,
+            row_focus: RowFocus::default(),
+            reselected: Cell::new(false),
             laid: Cell::new(0),
             wait: None,
             presses: Cell::new(Presses::default()),
@@ -725,7 +740,56 @@ impl<S: TableSource> TableMirror<S> {
         let focus = state.focus_handle(cx);
         state.delegate_mut().focus = Some(focus);
         state.delegate_mut().body = Some(state.vertical_scroll_handle.clone());
+        cx.observe_window_activation(window, |table, window, cx| {
+            if super::gives_back_by_no_key(window, cx) {
+                Self::focus_cleared(table, cx);
+            }
+        })
+        .detach();
+        // The mirror cannot ask the table while it is drawn, and no
+        // `TablePlace` need hold it to tell.
+        cx.observe_self(|table, _| Self::selected(table)).detach();
         state
+    }
+
+    /// Records the selection of component's own `table`, which the rows and
+    /// cells of a table whose current cell no [`super::TablePlace`] moves are
+    /// drawn by ([`TableMirror::drawn_selection`]); another one than before is
+    /// by a key or a press of component's, or by the application.
+    fn selected(table: &TableState<Self>) {
+        let selection = table.selection();
+        let mirror = table.delegate();
+        if mirror.told.replace(selection) != selection && !mirror.held.get() {
+            mirror.reselected.set(true);
+        }
+    }
+
+    /// The selection the rows and cells are drawn by: the one the current
+    /// cell follows where a [`super::TablePlace`] moves one, else that of
+    /// component's table.
+    fn drawn_selection(&self) -> TableSelection {
+        if self.held.get() {
+            self.followed.get()
+        } else {
+            self.told.get()
+        }
+    }
+
+    /// The focus of `table` shows as no key's from now on
+    /// ([`RowFocus::cleared`]).
+    fn focus_cleared(table: &mut TableState<Self>, cx: &mut TableCx<'_, S>) {
+        if table.delegate_mut().row_focus.cleared() {
+            cx.notify();
+        }
+    }
+
+    /// A key has been answered, the current cell `before` it: where it moved
+    /// that, the focus shows as a key's ([`RowFocus`]).
+    fn key_moved(table: &mut TableState<Self>, before: Option<(usize, usize)>) {
+        let mirror = table.delegate_mut();
+        if mirror.current.get().get() != before {
+            mirror.row_focus.moved(true);
+        }
     }
 
     /// The table's current cell, by the application's column.
@@ -744,6 +808,7 @@ impl<S: TableSource> TableMirror<S> {
         let mirror = table.delegate();
         mirror.with_current(super::CurrentItem::replaced);
         mirror.followed.set(TableSelection::None);
+        mirror.told.set(TableSelection::None);
         let before = mirror.selection();
         mirror.change_selection(ItemSelection::replaced);
         Self::selection_told(table, &before, cx);
@@ -1359,6 +1424,7 @@ impl<S: TableSource> TableMirror<S> {
         mirror
             .followed
             .set(Self::moved(mirror.followed.get(), &moved));
+        mirror.told.set(after);
         if after != before {
             table.set_selection(after, cx);
         }
@@ -1943,6 +2009,7 @@ impl<S: TableSource> TableMirror<S> {
             }
             act => act,
         };
+        Self::key_moved(table, before);
         if !matches!(act, CurrentAct::Leave { .. }) {
             Self::key_received(table);
         }
@@ -2102,6 +2169,7 @@ impl<S: TableSource> TableMirror<S> {
         let act = mirror.with_current(|current| {
             current.key_skipping(key, view, |row| source.row_disabled(row, cx))
         });
+        Self::key_moved(table, before_current);
         if !matches!(act, CurrentAct::Leave { .. }) {
             Self::key_received(table);
         }
@@ -2266,11 +2334,13 @@ impl<S: TableSource> TableMirror<S> {
     /// current cell, as under a theme that states no Qt item view: no cell
     /// is then current and component's table takes the presses. Its
     /// selection is still recorded, so the rows and cells the mirror draws
-    /// know they are chosen (the review of round 27, S1).
+    /// know they are chosen (the review of round 27, S1), as in a table no
+    /// place holds ([`TableMirror::selected`]).
     pub(super) fn let_go(table: &TableState<Self>) {
+        table.delegate().held.set(false);
+        Self::selected(table);
         let mirror = table.delegate();
-        mirror.held.set(false);
-        mirror.followed.set(table.selection());
+        mirror.followed.set(mirror.told.get());
     }
 
     /// Marks the table as held by a [`super::TablePlace`] whose box ends at
@@ -2425,6 +2495,78 @@ impl<S: TableSource> TableMirror<S> {
                 row.child(cell)
             }
         }
+    }
+
+    /// Whether the keys of the focused table are at row `row_ix`, `disabled`
+    /// or not: the current cell's row where the mirror moves one, else the
+    /// row component's table selected, or the selected cell's; with none
+    /// selected the first enabled one, which its keys choose first.
+    fn has_focus_at(&self, row_ix: usize, disabled: bool, cx: &App) -> bool {
+        if self.held.get() {
+            let current = self.current.get().get();
+            return current.is_some_and(|(row, _)| row == row_ix);
+        }
+        match self.drawn_selection() {
+            TableSelection::Row(row) | TableSelection::Cell(row, _) => row == row_ix,
+            TableSelection::Column(_) | TableSelection::None => {
+                !disabled && (0..row_ix).all(|row| self.source.row_disabled(row, cx))
+            }
+        }
+    }
+
+    /// `row`, the element the source handed for row `row_ix`, `disabled` and
+    /// `chosen` as given, with the focus ring the theme states for
+    /// `list.row` while the focused table's keys are at the row
+    /// ([`TableMirror::has_focus_at`]): round the element as high as the
+    /// row, its lower line too, over its cells in a [`super::TableLayer`];
+    /// outside one it lies over the row's own fills and under what a cell
+    /// fills, as component adds the cells after it. A press on the row, its
+    /// header too, but not on a scroll bar over it, takes the ring away.
+    fn with_ring(
+        &self,
+        mut row: Stateful<Div>,
+        row_ix: usize,
+        (disabled, chosen): (bool, bool),
+        window: &mut Window,
+        cx: &mut TableCx<'_, S>,
+    ) -> Stateful<Div> {
+        let mut state = WidgetState::NONE;
+        for (set, flag) in [
+            (disabled, WidgetState::DISABLED),
+            (chosen, WidgetState::SELECTED),
+            (!self.focused, WidgetState::UNFOCUSED_VIEW),
+        ] {
+            if set {
+                state |= flag;
+            }
+        }
+        let current = self.focused && self.has_focus_at(row_ix, disabled, cx);
+        let id = ElementId::from((
+            ElementId::from(("native-table", cx.entity_id())),
+            format!("row-{row_ix}"),
+        ));
+        let query = super::table_parts::table(state);
+        if !super::part_rings::row_has_ring(query, cx) {
+            return row;
+        }
+        row = row.capture_any_mouse_down(cx.listener(
+            |table, event: &gpui::MouseDownEvent, _, cx| {
+                if !Self::on_the_bar(table, event.position) {
+                    Self::focus_cleared(table, cx);
+                }
+            },
+        ));
+        let seen = current.then_some(self.row_focus.by_key());
+        let Some(ring) = super::part_rings::row_ring(&id, query, seen, window, cx) else {
+            return row;
+        };
+        let height = row
+            .style()
+            .size
+            .height
+            .unwrap_or_else(|| self.source.size(cx).table_row_height().into());
+        let whole = div().absolute().top_0().left_0().w_full().h(height);
+        row.child(super::table::Layered::new(ring.draw(whole, window)))
     }
 
     /// Where the [`super::TablePlace`] holding the table sets the radius of
@@ -2927,11 +3069,16 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
                 }
             });
         }
-        self.focused = window.is_window_active()
-            && self
-                .focus
-                .as_ref()
-                .is_some_and(|focus| focus.contains_focused(window, cx));
+        let holds = self
+            .focus
+            .as_ref()
+            .is_some_and(|focus| focus.contains_focused(window, cx));
+        self.focused = window.is_window_active() && holds;
+        let keyboard = window.last_input_was_keyboard();
+        self.row_focus.seen(holds, keyboard);
+        if self.reselected.take() && holds {
+            self.row_focus.moved(keyboard);
+        }
         let rows = self.source.rows_count(cx);
         self.laid.set(rows);
         if let Some(row) = self.gnome_tabbed_into(window, cx) {
@@ -3099,10 +3246,11 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
                 && unit == SelectionUnit::Rows
                 && self.change_selection(|selection| selection.is_selected(row_ix, 0))
         });
+        let chosen = !disabled
+            && (owned == Some(true) || self.drawn_selection() == TableSelection::Row(row_ix));
         let state = super::table_parts::RowState {
             disabled,
-            chosen: !disabled
-                && (owned == Some(true) || self.followed.get() == TableSelection::Row(row_ix)),
+            chosen,
             cells: self.cells.get(),
             owned,
             scale: Some(window.scale_factor()),
@@ -3117,6 +3265,11 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         let strip: Option<StripPlace> =
             (disabled && self.owned.get().is_some()).then(StripPlace::default);
         let row = self.with_strip(row, at, strip.clone(), window, cx);
+        let row = if laid {
+            self.with_ring(row, row_ix, (disabled, chosen), window, cx)
+        } else {
+            row
+        };
         if !disabled {
             return row;
         }
@@ -3192,7 +3345,7 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
             Some(owned) => owned.selected,
             None => {
                 !disabled
-                    && match self.followed.get() {
+                    && match self.drawn_selection() {
                         TableSelection::Row(row) => row == row_ix,
                         TableSelection::Cell(row, laid) => row == row_ix && laid == col_ix,
                         TableSelection::Column(laid) => laid == col_ix,
@@ -3271,7 +3424,7 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         let cell = super::table_parts::CurrentCell {
             current,
             disabled,
-            column: self.followed.get() == TableSelection::Column(col_ix),
+            column: self.drawn_selection() == TableSelection::Column(col_ix),
             chosen: selected,
             cells: self.cells.get(),
             owned,
