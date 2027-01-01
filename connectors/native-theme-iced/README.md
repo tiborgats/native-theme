@@ -1905,6 +1905,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
 - **Menus come and go at once:** `iced_aw` 0.14.1 draws a menu's panel whole
   in the first frame and no more in the one that closes it, so
   `menu.panel`'s transition and `menu.exit_transition` are not drawn.
+- **The theme's motion tokens:** `motion_tokens` reach nothing: iced 0.14's
+  theme carries colours alone, and iced's own widgets change their looks at
+  once. This crate's widgets take each part's own transition.
 - **Parts drawn without motion:** a widget or a style here changes these
   parts' looks at once, and draws none of their `transition` and `fades`:
   a combo box's field, rows and arrow, a menu's panel, items, separators,
