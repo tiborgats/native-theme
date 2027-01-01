@@ -2473,7 +2473,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `widgets::scroll` too at every place they are scrolled to; in iced's own
   `Scrollable`, which tells them of no offset, up to a device pixel off at a
   scale of 1.25 or 1.5. iced's texts are always hinted,
-  whatever `typography.rendering.hinting` states.
+  whatever `typography.rendering.hinting` states, and a glyph's coverage is
+  always its alpha, so DirectWrite's correction
+  (`typography.rendering.coverage` under windows-11) is not drawn.
 - **A text's width where KDE sizes a widget by it:** a `widgets::DropDown`
   whose theme states `combo_box.text_end_room` (kde-breeze) is as wide as
   its widest row or placeholder as KDE's Qt measures a text

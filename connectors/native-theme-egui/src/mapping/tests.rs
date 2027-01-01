@@ -713,7 +713,8 @@ fn to_theme_builds_each_scheme_from_its_own_theme() -> Result<(), super::Unmappe
 /// dark theme in the light slot: the slot's style starts from egui's own dark style, the
 /// scheme the theme was resolved in (`context.scheme`), so egui draws it as dark
 /// (`Visuals::dark_mode`, and the dark text transfer function, egui-0.37.0 `src/style.rs`,
-/// `Visuals::dark`), not as the light slot's own; a theme of its own scheme keeps the slot's.
+/// `Visuals::dark`, where the theme states no coverage of its own), not as the light slot's own; a
+/// theme of its own scheme keeps the slot's.
 #[test]
 fn a_slot_is_styled_in_the_scheme_its_theme_was_resolved_in()
 -> Result<(), Box<dyn std::error::Error>> {
@@ -731,12 +732,14 @@ fn a_slot_is_styled_in_the_scheme_its_theme_was_resolved_in()
             "{key}: the palette did not lock dark"
         );
         let atlas = super::to_theme(&light, &light_inactive, &dark, &dark_inactive)?;
+        let stated = light.typography.rendering.coverage.is_some();
         for slot in [egui::Theme::Light, egui::Theme::Dark] {
             let visuals = &atlas.scheme(slot).base.visuals;
             assert!(visuals.dark_mode, "{key} {slot:?}: not drawn as dark");
-            assert_eq!(
-                visuals.text_options.color_transfer_function,
-                dark_own.text_options.color_transfer_function,
+            assert!(
+                stated
+                    || visuals.text_options.color_transfer_function
+                        == dark_own.text_options.color_transfer_function,
                 "{key} {slot:?}: not the dark text transfer function"
             );
         }
@@ -747,9 +750,10 @@ fn a_slot_is_styled_in_the_scheme_its_theme_was_resolved_in()
             !visuals.dark_mode,
             "{key}: its own light theme drawn as dark"
         );
-        assert_eq!(
-            visuals.text_options.color_transfer_function,
-            light_own.text_options.color_transfer_function,
+        assert!(
+            stated
+                || visuals.text_options.color_transfer_function
+                    == light_own.text_options.color_transfer_function,
             "{key}: its own light theme not in the light text transfer function"
         );
     }
