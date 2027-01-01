@@ -13831,6 +13831,41 @@ fn a_count_badge_and_a_dot_badge_show_different_infos(cx: &mut TestAppContext) {
     );
 }
 
+/// The Feedback page's text beside a ProgressCircle stands in the middle of
+/// its row, as high as the circle, where a label pinned to the row's top
+/// stood higher; and the indeterminate circle is the theme's spinner's whole
+/// diameter, which as a `Size` it draws at 0.75.
+#[gpui::test]
+fn the_circles_texts_are_in_the_middle_and_the_loading_one_is_whole(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Feedback);
+    for (circle, text) in [
+        ("feedback-circle-73", "feedback-circle-73-label"),
+        ("feedback-circle-100", "feedback-circle-100-label"),
+        (FEEDBACK_CIRCLE_LOADING, "feedback-circle-loading-label"),
+    ] {
+        let circle_at = f32::from(bounds_of(&mut cx, circle).center().y);
+        let text_at = f32::from(bounds_of(&mut cx, text).center().y);
+        assert!(
+            (circle_at - text_at).abs() <= 1.0,
+            "{text} is centred at {text_at}, and {circle} beside it at {circle_at}"
+        );
+    }
+    let diameter = read(&mut cx, &showcase, |_, cx| {
+        match crate::support::value(cx, native_theme_gpui::geometry::spinner_size) {
+            Some(Ok(gpui_component::Size::Size(diameter))) => Some(diameter),
+            _ => None,
+        }
+    });
+    assert!(diameter.is_some(), "kde-breeze states no spinner diameter");
+    assert_eq!(
+        Some(bounds_of(&mut cx, FEEDBACK_CIRCLE_LOADING).size.height),
+        diameter,
+        "the indeterminate circle is not the spinner's whole diameter"
+    );
+}
+
 /// What an animated widget's info says holds only while motion is on:
 /// under reduced motion gpui draws a repeating animation's start state and
 /// schedules no frames (gpui elements/animation.rs, AnimationExt). The
