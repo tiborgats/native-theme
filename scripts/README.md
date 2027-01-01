@@ -384,7 +384,10 @@ cfg that matches nothing still exits 0. `CONTRIBUTING.md` lists every check.
 With `--beside-ci` it runs only the steps CI does not run, so that nothing CI
 passes is run here again. Started on the pushed commit together with CI, it is
 the release's other half: a release needs both green on its commit, and no full
-run. `check_ci_split.py` (below) decides which steps those are and ends the run
+run. It refuses a tree with tracked changes and a commit no branch of origin
+holds, as CI has seen neither, and where it passes it writes the commit's id to
+`target/check-release-beside-ci`, which `publish_release.sh` compares with the
+commit it releases. `check_ci_split.py` (below) decides which steps those are and ends the run
 before its first step where one is in neither. It adds ten steps only it has,
 on this host: the tests of each connector's library and showcase, the gpui
 ones on both cores, and the egui connector's `every_theme_maps`, since on CI's
@@ -515,7 +518,8 @@ and more:
 - the CHANGELOG entry, dated today, and its compare link, ending in `...vX.Y.Z`;
 - the commit on origin, with `main` able to fast-forward to it;
 - both stamps;
-- a successful CI run on the commit.
+- a successful CI run on the commit;
+- a pass of `check_release.sh --beside-ci` on the commit, in the same clone.
 
 It then asks for the tag to be typed. Each step skips itself once it is done,
 so after a failure the same command resumes. `--dry-run` runs the checks only.

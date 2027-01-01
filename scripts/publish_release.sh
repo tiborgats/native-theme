@@ -26,7 +26,8 @@
 # pushed: the date is the publishing day); the commit on origin; main an ancestor of it; the asset and
 # compatibility stamps (what publish.yml's gate checks); the release check for
 # known errors (scripts/check_known_errors.py, which the gate runs too); a successful CI run on
-# the commit; a tag of the version, where one exists, on that commit; the notes
+# the commit; until the tag is pushed, a pass of `check_release.sh --beside-ci`
+# in this clone on the commit (target/check-release-beside-ci holds its id); a tag of the version, where one exists, on that commit; the notes
 # file. Then it shows what it will do and waits for the tag to be typed.
 #
 # Usage:
@@ -206,6 +207,19 @@ ci_ok=$(gh api "repos/$repo/actions/runs?head_sha=$commit&per_page=100" \
 [ "$ci_ok" -gt 0 ] \
     || die "no successful CI run on ${commit:0:9}: wait for it, or see 'gh run list --commit $commit'"
 ok "CI passed on it"
+
+# What CI does not run: check_release.sh --beside-ci writes the commit it
+# passed on.
+beside_ci_record="target/check-release-beside-ci"
+if [ -n "$remote_tag_commit" ]; then
+    skip "check_release.sh --beside-ci: origin has $tag already (resumed run)"
+else
+    beside_ci_commit=""
+    [ ! -f "$beside_ci_record" ] || beside_ci_commit=$(cat "$beside_ci_record")
+    [ "$beside_ci_commit" = "$commit" ] \
+        || die "scripts/check_release.sh --beside-ci has not passed on ${commit:0:9} in this clone ($beside_ci_record names ${beside_ci_commit:-no commit}): run it on that commit"
+    ok "check_release.sh --beside-ci passed on it"
+fi
 
 if [ "$dry_run" = 1 ]; then
     printf '\nThe checks passed; --dry-run changes nothing.\n'

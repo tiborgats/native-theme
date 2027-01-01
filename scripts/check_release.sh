@@ -41,7 +41,12 @@
 #                  the summary, not run. scripts/check_ci_split.py decides
 #                  which those are, from ci.yml itself and scripts/ci_split.toml
 #                  (its docstring says how); a step that is in neither ends the
-#                  run before its first step. It adds the steps only it has:
+#                  run before its first step, and so do tracked changes and a
+#                  commit no branch of origin holds, which CI has not seen. A
+#                  run that passes writes its commit's id to
+#                  target/check-release-beside-ci, and
+#                  scripts/publish_release.sh releases no other commit. It
+#                  adds the steps only it has:
 #                  the connectors' and the showcases' tests on this host, as
 #                  on CI's runner those that need a GPU adapter, a desktop's
 #                  icon themes or its fonts skip themselves or check less.
@@ -106,7 +111,8 @@
 # each failure is printed where it happens and again in the summary, and the
 # script exits 1 where any step failed. A failed step's dependants still run
 # and may fail for its cause. The preflight's own failures (no Cargo.toml, no
-# jq, no cargo metadata, no Python 3.11, a step the gate itself names wrongly)
+# jq, no cargo metadata, no Python 3.11, a step the gate itself names wrongly,
+# a tree or a commit --beside-ci refuses)
 # still end the run at once. Without it the first hard failure ends the run,
 # as the release needs.
 #
@@ -125,7 +131,9 @@ Usage: scripts/check_release.sh [--beside-ci | --commit | --quick] [--no-cache] 
   --beside-ci    only the steps CI does not run (scripts/check_ci_split.py
                  and scripts/ci_split.toml say which); started beside CI on
                  the pushed commit before a release, it and CI are the
-                 release's whole check
+                 release's whole check; refuses tracked changes and a commit
+                 that is on no branch of origin, and records the commit it
+                 passed on for publish_release.sh
   (no argument)  every step, CI's among them; where CI runs on the commit,
                  --beside-ci does the rest
   --commit       the per-commit subset: every lint, check, test, docs,
@@ -315,6 +323,27 @@ print_info() {
 # The steps --beside-ci runs, by description: read from check_ci_split.py
 # before the first step.
 declare -A LOCAL_STEPS=()
+
+# The commit CI runs on, for --beside-ci: HEAD with no tracked change on it,
+# held by a branch of origin. Prints its id, or why there is none (then 1).
+pushed_commit() {
+    local commit changes holders
+    commit=$(git rev-parse --verify HEAD 2>&1) || { printf "%s" "$commit"; return 1; }
+    changes=$(git status --porcelain --untracked-files=no 2>&1) || { printf "%s" "$changes"; return 1; }
+    if [ -n "$changes" ]; then
+        printf "the tree has tracked changes, which CI does not check: commit and push them first"
+        return 1
+    fi
+    holders=$(git for-each-ref --contains "$commit" refs/remotes/origin 2>&1) || { printf "%s" "$holders"; return 1; }
+    if [ -z "$holders" ]; then
+        printf "no branch of origin holds %s, so CI does not run on it: push it first" "${commit:0:9}"
+        return 1
+    fi
+    printf "%s" "$commit"
+}
+# The id of the commit --beside-ci last passed on; scripts/publish_release.sh
+# reads it.
+BESIDE_CI_RECORD="target/check-release-beside-ci"
 
 # Whether this run makes the step $1, without a word about it.
 step_planned() {
@@ -821,6 +850,11 @@ CURRENT_VERSION=$(grep -E '^version\s*=' Cargo.toml | sed -E 's/.*"([^"]+)".*/\1
 
 if [[ $BESIDE_CI ]]; then
     printf "\n${BOLD}${ICON_ROCKET} native-theme v%s · the checks CI does not run (--beside-ci)${NC}\n" "$CURRENT_VERSION"
+    if ! BESIDE_CI_COMMIT=$(pushed_commit); then
+        print_fail "--beside-ci checks the commit CI runs on: $BESIDE_CI_COMMIT"
+        exit 1
+    fi
+    rm -f "$BESIDE_CI_RECORD"
     if ! LOCAL_STEP_NAMES=$(python3 -I scripts/check_ci_split.py --local-steps); then
         print_fail "the steps CI runs are not known (scripts/check_ci_split.py, above)"
         exit 1
@@ -2485,6 +2519,20 @@ fi
 
 [[ ! $LIST_STEPS ]] || exit 0
 
+if [[ $BESIDE_CI ]]; then
+    # The steps read the working tree, so it is held to the same commit to
+    # the end.
+    if ! END_COMMIT=$(pushed_commit); then
+        print_fail "the commit checked, at the end of the run: $END_COMMIT"
+    elif [ "$END_COMMIT" != "$BESIDE_CI_COMMIT" ]; then
+        print_fail "HEAD moved from ${BESIDE_CI_COMMIT:0:9} to ${END_COMMIT:0:9} during the run"
+    fi
+    if [ "$FAIL_COUNT" -eq 0 ] \
+        && ! { mkdir -p target && printf "%s\n" "$BESIDE_CI_COMMIT" >"$BESIDE_CI_RECORD"; }; then
+        print_fail "$BESIDE_CI_RECORD could not be written"
+    fi
+fi
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Final summary
 # ─────────────────────────────────────────────────────────────────────────────
@@ -2569,7 +2617,7 @@ printf "${BOLD}═════════════════════�
 if [[ $BESIDE_CI ]]; then
     if [ "$FAIL_COUNT" -eq 0 ]; then
         printf "\n   CI's own steps are not run here: this and a green CI run on the same commit\n"
-        printf "   (${DIM}gh run list --commit %s${NC}) are the release's check.\n\n" "$(git rev-parse --short HEAD 2>/dev/null || printf HEAD)"
+        printf "   (${DIM}gh run list --commit %s${NC}) are the release's check.\n\n" "$BESIDE_CI_COMMIT"
         exit 0
     fi
     exit 1
