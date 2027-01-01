@@ -128,6 +128,12 @@ fn a_refused_day_is_struck_through() -> TestResult {
         .resolve(&ThemeContext::light().with_contrast(Contrast::High));
     let strike = high.calendar.refused_day_strike.ok_or("no line")?;
     assert_eq!(strike.color, button_text);
+    // The names and the days' numbers are of one brush, CalendarItemForeground (windows.md E130).
+    let day = high
+        .calendar
+        .day_label(CalendarQuery::new(WidgetState::NONE));
+    assert_eq!(high.calendar.weekday_label.color, button_text);
+    assert_eq!(day.color, button_text);
     Ok(())
 }
 
@@ -1044,8 +1050,10 @@ fn a_face_no_row_measures_states_no_baseline() {
 /// With *Animation effects* off every change between states ends at once
 /// (windows.md E101): `MotionPreference::Reduced`, which the reader gives for
 /// it, collapses the exits, the motion tokens and the parts' transitions, the
-/// scroll bar's wait with them, as `None` does. The preset states no entrance
-/// of the dialog.
+/// scroll bar's wait with them, as `None` does. The one exception is the fade
+/// of a scroll bar that hides: it was measured with the effects off too
+/// (windows-rows.md W-99), so `Reduced` keeps it, and the application's own
+/// `None` ends it. The preset states no entrance of the dialog.
 #[test]
 fn reduced_motion_ends_every_change_at_once() {
     let resolve = |motion: MotionPreference| {
@@ -1064,6 +1072,15 @@ fn reduced_motion_ends_every_change_at_once() {
         // windows.md E74, E75, E18
         [Some((83, 0)), Some((83, 84)), Some((167, 0))]
     );
+    for (motion, hides) in [
+        (MotionPreference::Full, 123),
+        (MotionPreference::Reduced, 123),
+        (MotionPreference::None, 0),
+    ] {
+        let fade = resolve(motion).scrollbar.hide_transition;
+        let fade = fade.map(|t| (t.duration_ms, t.delay_ms));
+        assert_eq!(fade, Some((hides, 0)), "{motion:?}");
+    }
     for motion in [MotionPreference::None, MotionPreference::Reduced] {
         let theme = resolve(motion);
         assert_eq!(exits(&theme), [Some((0, 0)); 3], "{motion:?}");
@@ -1072,9 +1089,6 @@ fn reduced_motion_ends_every_change_at_once() {
         let changes = [
             theme.motion_tokens.fast,
             theme.motion_tokens.standard,
-            theme.button.body(ButtonQuery::new(none)).transition,
-            theme.toolbar.button(none).transition,
-            theme.segmented_control.segment(none).transition,
             theme.switch.track(none).transition,
             theme.switch.thumb(none).transition,
             theme.radio.dot(WidgetState::HOVER).transition,
@@ -1084,7 +1098,7 @@ fn reduced_motion_ends_every_change_at_once() {
         ];
         assert_eq!(
             changes.map(|change| change.map(|t| (t.duration_ms, t.delay_ms))),
-            [Some((0, 0)); 11],
+            [Some((0, 0)); 8],
             "{motion:?}"
         );
         assert_eq!(theme.dialog.entrance, None, "{motion:?}");
@@ -4001,10 +4015,12 @@ fn winui_fades_the_fill_alone() -> TestResult {
             );
         }
     }
-    let still = ThemeContext::light().with_motion(MotionPreference::None);
-    for (part, _) in parts(&Theme::preset(Preset::Windows11).resolve(&still)) {
-        let fades = part.stated_fades().ok_or("no fades")?;
-        assert!(fades.iter().all(|fade| !fade.runs(true, 0.0)));
+    for motion in [MotionPreference::None, MotionPreference::Reduced] {
+        let still = ThemeContext::light().with_motion(motion);
+        for (part, _) in parts(&Theme::preset(Preset::Windows11).resolve(&still)) {
+            let fades = part.stated_fades().ok_or("no fades")?;
+            assert!(fades.iter().all(|fade| !fade.runs(true, 0.0)));
+        }
     }
     Ok(())
 }
