@@ -704,8 +704,11 @@ pub enum DialogAreaLinePlacement {
     /// and goes in one frame).
     FooterOverMore,
     /// One above the footer alone, always: whether the content scrolls or
-    /// fits, wherever it is scrolled to, and none under the header. WinUI's
-    /// `ContentDialog` (windows-rows.md W-16, W-39).
+    /// fits, wherever it is scrolled to, and none under the header. Since it
+    /// never goes, it has room of its own between the two, over the footer's
+    /// fill ([`DialogWidget::button_row`](crate::DialogWidget::button_row)).
+    /// WinUI's `ContentDialog` (windows-rows.md W-16, W-39, measured: the
+    /// content's last row, the line's, the command area's 80 from the next).
     FooterAlways,
 }
 
