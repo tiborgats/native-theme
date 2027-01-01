@@ -41,6 +41,9 @@ const LEFT_OUT: [Tag; 16] = [
 /// TrueType outlines (OpenType, `maxp`).
 const MAXP_LENGTH: usize = 32;
 
+/// The points a glyph can have: `maxp` counts them in two bytes.
+const MOST_POINTS: usize = u16::MAX as usize;
+
 /// The `OS/2` weight a face is marked bold from (`fsSelection`, `macStyle`).
 const BOLD: u16 = 700;
 
@@ -305,9 +308,13 @@ struct Outline {
 }
 
 impl Outline {
+    /// Adds a point; none once the outline is broken, so a file whose glyph
+    /// has no end of points takes no more memory than one that is stated.
     fn point(&mut self, x: f32, y: f32, on: bool) {
         match (coordinate(x), coordinate(y)) {
-            (Some(x), Some(y)) => self.points.push(Point { x, y, on }),
+            (Some(x), Some(y)) if !self.broken && self.points.len() < MOST_POINTS => {
+                self.points.push(Point { x, y, on });
+            }
             _ => self.broken = true,
         }
     }
@@ -451,4 +458,29 @@ fn parts(across: Cubic, up: Cubic) -> u16 {
     let distance = 3_f32.sqrt() / 36. * across.bend().hypot(up.bend());
     // No curve whose points the table can state needs more than 33.
     (distance / WITHIN).cbrt().ceil().clamp(1., 64.) as u16
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An outline takes as many points as the table counts, and the next
+    /// one breaks it for good. Without the bound each point of a damaged
+    /// file's glyph was kept until the glyph's end.
+    #[test]
+    fn an_outline_keeps_no_more_points_than_the_table_counts() {
+        let mut outline = Outline::default();
+        for _ in 0..MOST_POINTS {
+            outline.line_to(0., 0.);
+        }
+        assert!(!outline.broken);
+        outline.line_to(0., 0.);
+        assert!(outline.broken);
+        assert_eq!(outline.points.len(), MOST_POINTS);
+
+        let mut outline = Outline::default();
+        outline.line_to(f32::MAX, 0.);
+        outline.line_to(0., 0.);
+        assert!(outline.broken && outline.points.is_empty());
+    }
 }
