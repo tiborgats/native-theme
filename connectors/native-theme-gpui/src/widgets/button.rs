@@ -1191,13 +1191,13 @@ impl Button {
             .use_keyed_state((self.id.clone(), "focus"), cx, |_, cx| cx.focus_handle())
             .read(cx)
             .clone();
+        let (id, enabled) = (
+            (self.id.clone(), "mnemonic"),
+            !(self.disabled || self.loading),
+        );
         if self.mark.is_some() && !toolbar && menu.is_none() {
-            let control = MnemonicControl::new(
-                self.mark,
-                !(self.disabled || self.loading),
-                true,
-                MnemonicControlKind::Button,
-            );
+            let control =
+                MnemonicControl::new(self.mark, enabled, true, MnemonicControlKind::Button);
             let (click, own) = (self.on_click.clone(), focus.clone());
             let act: super::mnemonic::Act = Rc::new(move |effect, window, cx| match effect {
                 MnemonicEffect::Click => {
@@ -1208,8 +1208,9 @@ impl Button {
                 MnemonicEffect::Focus => own.focus(window, cx),
                 _ => {}
             });
-            let id = (self.id.clone(), "mnemonic");
             super::mnemonic::offer(id, control, Some(&focus), act, window, cx);
+        } else if !toolbar {
+            super::mnemonic::offer_in_box(id, enabled, &focus, window, cx);
         }
         let open = menu.is_some_and(ButtonMenu::is_open);
         let focused = !no_focus

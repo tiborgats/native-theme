@@ -936,6 +936,76 @@ fn disabled_opacity_of(disabled: bool, opacity: Option<f32>) -> f32 {
     }
 }
 
+/// How strong gpui-component leaves a disabled control: its enabled look at
+/// this opacity, once (gpui-component 1.2.0 styled.rs, `DISABLED_OPACITY`).
+const KIT_DISABLED: f32 = 0.5;
+
+/// gpui-component's disabled look ([`KIT_DISABLED`]), which a control gives
+/// the parts its theme states no look of for `DISABLED` (0.8.0 spec §10, rule
+/// 0). Where the theme fades the control by an opacity of its own below 1
+/// such a part stays as it is enabled, as that opacity dims it: a part is
+/// dimmed once (docs/platform-facts.md §2.1.6).
+#[derive(Clone, Copy)]
+struct KitDisabled {
+    halves: bool,
+    /// The window's background without its transparency, as gpui-component
+    /// takes it (styled.rs, `opaque_background`); `None` where the theme
+    /// states none gpui can draw.
+    ground: Option<Hsla>,
+}
+
+impl KitDisabled {
+    /// Of a control of the theme `r` whose `disabled_opacity` is `own`.
+    fn of(r: &native_theme::ResolvedTheme, own: Option<f32>) -> Self {
+        let frame = r.window.frame(native_theme::WindowState::default());
+        let ground = crate::fill(&frame, "window.frame(normal).fill").ok();
+        Self {
+            halves: !own.is_some_and(|opacity| opacity < 1.0),
+            ground: ground.map(|ground| {
+                if ground.a > 0.0 {
+                    ground.alpha(1.)
+                } else if r.is_dark() {
+                    gpui::black()
+                } else {
+                    gpui::white()
+                }
+            }),
+        }
+    }
+
+    /// `colour` of a fill, of a line round an empty box or of a label.
+    fn part(self, colour: Hsla) -> Hsla {
+        if self.halves {
+            colour.opacity(KIT_DISABLED)
+        } else {
+            colour
+        }
+    }
+
+    /// `colour` of a mark or a thumb on the control's enabled fill `under`:
+    /// opaque, as it shows over the window's background, so that the faded
+    /// fill does not show through it (styled.rs, `disabled_on_fill`).
+    fn on_fill(self, under: Hsla, colour: Hsla) -> Hsla {
+        match self.ground {
+            Some(ground) if self.halves && colour.a > 0.0 => {
+                faded(ground, over(ground, under), colour, KIT_DISABLED)
+            }
+            _ => self.part(colour),
+        }
+    }
+
+    /// `colour` of the line round the enabled fill `under`: none where it is
+    /// the fill's own colour, which two translucent layers of it would show
+    /// (styled.rs, `DISABLED_OPACITY`).
+    fn line(self, under: Hsla, colour: Hsla) -> Hsla {
+        if self.halves && colour == under {
+            gpui::transparent_black()
+        } else {
+            self.on_fill(under, colour)
+        }
+    }
+}
+
 /// The opacity that dims the label of an item row at `state`, a list's, a
 /// table's, a sidebar's, a drop-down's or a menu's, `label` giving the
 /// theme's answer at a state; `None` where nothing is to dim. An item row has
@@ -1509,6 +1579,13 @@ mod code_editor;
 pub use code_editor::{CodeEditor, SearchWords};
 
 into_element!(CodeEditor);
+
+// The group box whose title is read with mnemonics.
+mod group_box;
+
+pub use group_box::group_box_mnemonic;
+
+into_element!(group_box::Titled);
 
 // The keys of the controls above, kept from what lies round them.
 mod keys;

@@ -755,6 +755,7 @@ impl Showcase {
                     "basic-link",
                     "Link",
                     "https://github.com/tiborgats/native-theme",
+                    false,
                 )
                 .into_any_element()])
                 .chain(TYPE_LINES_BELOW_LINK.map(type_line))

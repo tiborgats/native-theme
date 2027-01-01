@@ -1144,7 +1144,11 @@ fn step_back_within(
 
 /// Moves the focus to the next Tab stop in `dialog`, as Tab does, and gives
 /// it; `None` where the dialog has none.
-fn step_within(dialog: &FocusHandle, window: &mut Window, cx: &mut App) -> Option<FocusHandle> {
+pub(super) fn step_within(
+    dialog: &FocusHandle,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<FocusHandle> {
     let mut passed = Vec::new();
     loop {
         window.focus_next(cx);

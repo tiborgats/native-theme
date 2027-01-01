@@ -656,7 +656,7 @@ pub(crate) fn combobox_from(
     line_height: f32,
     text_scale: f32,
 ) -> StyleRefinement {
-    text(combo_frame(c, text_scale), font, line_height)
+    coloured_text(combo_frame(c, text_scale), font, line_height)
 }
 
 /// [`crate::geometry::title_bar_inactive`] of the inactive bar's fill
@@ -826,11 +826,13 @@ pub(crate) fn input_height_from(
 /// The theme's values a field's fill is made of
 /// ([`crate::geometry::input_fill`],
 /// [`crate::geometry::combo_box_fill`]): the fill at rest, the
-/// disabled fill where the theme states one, the disabled text colour and
+/// disabled fill where the theme states one, the disabled line's colour
+/// where the toolkit's own is not to stand, the disabled text colour and
 /// opacity.
 pub(crate) struct FieldFill {
     pub(crate) rest: Hsla,
     pub(crate) disabled_fill: Option<Hsla>,
+    pub(crate) disabled_line: Option<Hsla>,
     pub(crate) disabled_text: Hsla,
     pub(crate) disabled_opacity: f32,
 }
@@ -839,10 +841,14 @@ pub(crate) struct FieldFill {
 /// [`crate::geometry::combo_box_fill`] of the fill `f`.
 pub(crate) fn field_fill(f: &FieldFill, disabled: bool) -> StyleRefinement {
     if disabled {
-        StyleRefinement::default()
+        let style = StyleRefinement::default()
             .bg(f.disabled_fill.unwrap_or(f.rest))
             .text_color(f.disabled_text)
-            .opacity(unit(f.disabled_opacity))
+            .opacity(unit(f.disabled_opacity));
+        match f.disabled_line {
+            Some(line) => style.border_color(line),
+            None => style,
+        }
     } else {
         StyleRefinement::default().bg(f.rest)
     }
@@ -1629,8 +1635,10 @@ mod tests {
 
     /// `input_fill` is `input.field(NONE).fill`, or for a disabled field
     /// `input.field(DISABLED).fill` where a rule states it (the enabled fill
-    /// where none does) and `input.text(DISABLED).color`, faded by
-    /// `input.disabled_opacity`; it carries nothing else.
+    /// where none does), `input.field(DISABLED).stroke.color` and
+    /// `input.text(DISABLED).color`, faded by `input.disabled_opacity`; it
+    /// carries nothing else. Without the line's colour a disabled `Input`
+    /// keeps upstream's, halved before the field's opacity fades it again.
     #[test]
     fn input_fill_is_the_platforms_in_either_state() -> Mapped<()> {
         let mut stated_disabled = 0usize;
@@ -1664,17 +1672,29 @@ mod tests {
                 )?),
                 "{at}: disabled text"
             );
+            let line = crate::line_of(
+                &i.field(WidgetState::DISABLED),
+                "input.field(DISABLED).stroke.color",
+            );
+            assert_eq!(
+                disabled.border_color,
+                line.map(|(_, line)| line)
+                    .or_else(|| r.colors.window.border.map(crate::hsla)),
+                "{at}: disabled line"
+            );
+            assert!(disabled.border_color.is_some(), "{at}: a line of its own");
             stated_disabled += usize::from(disabled_fill.is_some());
             let bare = StyleRefinement {
                 background: None,
                 opacity: None,
                 text: Default::default(),
+                border_color: None,
                 ..disabled
             };
             assert_eq!(
                 bare,
                 StyleRefinement::default(),
-                "{at}: only the fill, the text colour and the fade"
+                "{at}: only the fill, the line, the text colour and the fade"
             );
         }
         assert!(stated_disabled > 0, "no preset states a disabled fill");
@@ -2427,6 +2447,10 @@ mod tests {
                 crate::state_stroke_color(&body, "button.body(DISABLED).stroke.color"),
                 "{at}: disabled edge"
             );
+            assert!(
+                crate::geometry::button(&r)?.border_color.is_some(),
+                "{at}: without the edge at rest upstream's own, halved, is faded again"
+            );
             stated_fill += usize::from(ruled.is_some());
             let bare = StyleRefinement {
                 background: None,
@@ -3173,7 +3197,7 @@ mod tests {
     /// reaches the text *and* upstream's state colours still win afterwards:
     /// upstream either sets a token of its own on the very element the
     /// refinement lands on and re-applies its state colours after it, or sets
-    /// no colour on that element at all. Ten are checked here, over every
+    /// no colour on that element at all. Eleven are checked here, over every
     /// preset in both schemes; [`input`], [`text_area`] and
     /// `text_area_xsmall` in
     /// `a_field_draws_its_text_in_the_platforms_input_colour`.
@@ -3183,22 +3207,22 @@ mod tests {
     /// would otherwise paint, so leaving the colour out left the widget
     /// labelled with a colour the platform did not state.
     ///
-    /// The other seven -- `list_item`, `radio`, `select`, `title_bar`,
-    /// `dialog_title`, `accordion_title`, `toolbar` -- get no such check: the
-    /// colour is carried because nothing stands in its way -- upstream labels
-    /// the first three with `foreground` one refinement earlier and mutes the
-    /// disabled state on a child afterwards, an open accordion title and the
-    /// title bar with `foreground` and no disabled colour at all, and a
-    /// dialog's title and a toolbar with nothing at all
-    /// (`title_bar.rs:522-525`, `dialog/title.rs:39-46`,
+    /// The other eight -- `list_item`, `radio`, `select`, `combobox`,
+    /// `title_bar`, `dialog_title`, `accordion_title`, `toolbar` -- get no such
+    /// check: the colour is carried because nothing stands in its way --
+    /// upstream labels the first four with `foreground` one refinement
+    /// earlier and dims the disabled state by an opacity or on a child, an
+    /// open accordion title and the title bar with `foreground` and no
+    /// disabled colour at all, and a dialog's title and a toolbar with nothing
+    /// at all (`title_bar.rs:522-525`, `dialog/title.rs:39-46`,
     /// `toolbar.rs:243-257`) -- so where a theme states a colour of its own
     /// for one of them, the element is painted with it instead of silently
     /// keeping the window's.
     ///
-    /// `checkbox` and `combobox` do not carry it although upstream paints them
-    /// from `foreground` too: the route is blocked at the other end, which
-    /// `checkbox_and_combobox_carry_no_colour_because_upstream_leaves_no_route`
-    /// spells out.
+    /// `checkbox` does not carry it although upstream paints it from
+    /// `foreground` too: the route is blocked at the other end, which
+    /// `checkbox_carries_no_colour_because_upstream_leaves_no_route` spells
+    /// out.
     #[test]
     fn text_colour_is_the_platforms_wherever_upstream_would_override_it() -> Mapped<()> {
         let mut tooltip_differs = 0usize;
@@ -3226,11 +3250,11 @@ mod tests {
             );
 
             // The same mechanism, upstream's `foreground` one refinement
-            // earlier and its disabled colour on a child afterwards:
-            // `list/list_item.rs:207` -> `:211`, `radio.rs:229` -> `:240`
-            // (child muted at `:275-276`) and `select.rs:569` -> `:576`
-            // (through `input_style`, `input/input.rs:218`; the title child
-            // re-mutes at `select.rs:496-498`).
+            // earlier, its disabled look a colour on a child afterwards (the
+            // list row) or an opacity (gpui-component 1.2.0
+            // list/list_item.rs, `RenderOnce for ListItem`; radio.rs,
+            // `RenderOnce for Radio`; select.rs, `Render for SelectState`;
+            // combobox.rs, `render_trigger_container`).
             assert_eq!(
                 crate::geometry::list_item(&r)?.text.color,
                 ink(
@@ -3254,6 +3278,14 @@ mod tests {
                     "combo_box.label(NONE).color"
                 )?,
                 "{at}: select text"
+            );
+            assert_eq!(
+                crate::geometry::combobox(&r)?.text.color,
+                ink(
+                    &r.combo_box.label(WidgetState::NONE),
+                    "combo_box.label(NONE).color"
+                )?,
+                "{at}: combobox text"
             );
             // Upstream labels the bar with `foreground` before it refines
             // (`title_bar.rs:531-534`), so the route is open and the carried
@@ -3285,16 +3317,11 @@ mod tests {
                 "{at}: toolbar text"
             );
 
-            // The two the route is blocked for; the guard below says why.
+            // The one the route is blocked for; the guard below says why.
             assert_eq!(
                 crate::geometry::checkbox(&r)?.text.color,
                 None,
                 "{at}: checkbox label text must stay upstream's"
-            );
-            assert_eq!(
-                crate::geometry::combobox(&r)?.text.color,
-                None,
-                "{at}: combobox text must stay upstream's"
             );
 
             // What upstream paints without the refinement: muted_foreground
@@ -3325,82 +3352,38 @@ mod tests {
         Ok(())
     }
 
-    /// The combinations whose preset states a combo box text colour of its own,
-    /// which gpui-component 0.9.1 gives no route for (Tier U): an iOS select's
-    /// text is systemBlue (WebKit html.css@31adf9d1:1099).
-    const STATED_COMBO_TEXT: [&str; 2] = ["Ios13/Light", "Ios13/Dark"];
-
-    /// `geometry::checkbox` and `geometry::combobox` carry no colour although
-    /// upstream paints both from `foreground`: the route is blocked past the
-    /// element the refinement lands on. A `Checkbox::label` sits in a wrapper
-    /// that sets `foreground` itself (`checkbox.rs:406-411`), so a carried
-    /// colour never reaches it; and both widgets apply their disabled colour
-    /// *before* the refinement (`checkbox.rs:316-320`, and
-    /// `input_style(disabled, ..)` at `input/input.rs:212-216` feeding
-    /// `combobox.rs:1037` -> `:1044`, whose selected-title branch `:617-623` sets
-    /// no colour to re-mute with), so a carried colour would displace it.
+    /// `geometry::checkbox` carries no colour although upstream paints it from
+    /// `foreground`: the route is blocked past the element the refinement
+    /// lands on. A `Checkbox::label` sits in a wrapper that sets `foreground`
+    /// itself (gpui-component 1.2.0 checkbox.rs, `RenderOnce for Checkbox`),
+    /// so a carried colour never reaches it.
     ///
-    /// The run therefore also guards the preconditions: every preset states
-    /// for both widgets exactly the colour upstream already paints there
-    /// (`colors.window.foreground` -> `foreground`), so the two builders lose
-    /// nothing today, except the combinations in [`STATED_COMBO_TEXT`].
+    /// The run therefore also guards the precondition: every preset states
+    /// for it exactly the colour upstream already paints there
+    /// (`colors.window.foreground` -> `foreground`), so the builder loses
+    /// nothing today.
     #[test]
-    fn checkbox_and_combobox_carry_no_colour_because_upstream_leaves_no_route() -> Mapped<()> {
+    fn checkbox_carries_no_colour_because_upstream_leaves_no_route() -> Mapped<()> {
         for (at, r) in unscaled() {
             let window = r.colors.window.foreground.map(crate::hsla);
             let checkbox_ink = crate::text_color(
                 &r.checkbox.label(WidgetState::NONE),
                 "checkbox.label(NONE).color",
             )?;
-            let combo_ink = crate::text_color(
-                &r.combo_box.label(WidgetState::NONE),
-                "combo_box.label(NONE).color",
-            )?;
             assert_eq!(
                 crate::geometry::checkbox(&r)?.text.color,
                 None,
                 "{at}: geometry::checkbox set a text colour; upstream's \
-                 label wrapper paints `foreground` itself \
-                 (checkbox.rs:406-411) so it cannot arrive, and the \
-                 disabled hook (checkbox.rs:316-320) would take it instead \
-                 of `muted_foreground`"
-            );
-            assert_eq!(
-                crate::geometry::combobox(&r)?.text.color,
-                None,
-                "{at}: geometry::combobox set a text colour; upstream \
-                 applies the disabled `muted_foreground` before this \
-                 refinement (input/input.rs:212-216 -> combobox.rs:1037 -> \
-                 :1044), so it would displace the disabled colour"
+                 label wrapper paints `foreground` itself, so it cannot \
+                 arrive"
             );
             assert_eq!(
                 Some(checkbox_ink),
                 window,
                 "{at}: this preset states a checkbox label text colour \
-                 that gpui-component gives no route for \
-                 (checkbox.rs:406-411) -- record it as a Tier U candidate; \
-                 do NOT carry it in the builder, it would displace the \
-                 disabled colour (checkbox.rs:316-320)"
+                 that gpui-component gives no route for -- record it as a \
+                 Tier U candidate"
             );
-            if STATED_COMBO_TEXT.contains(&at.as_str()) {
-                assert_ne!(
-                    Some(combo_ink),
-                    window,
-                    "{at}: declared in STATED_COMBO_TEXT but no longer \
-                     states a combo box text colour of its own -- remove \
-                     it from the list"
-                );
-            } else {
-                assert_eq!(
-                    Some(combo_ink),
-                    window,
-                    "{at}: this preset states a combo box text colour that \
-                     gpui-component gives no route for \
-                     (combobox.rs:1037 -> :1044) -- record it as a Tier U \
-                     candidate; do NOT carry it in the builder, it would \
-                     displace the disabled colour (input/input.rs:212-216)"
-                );
-            }
         }
         Ok(())
     }

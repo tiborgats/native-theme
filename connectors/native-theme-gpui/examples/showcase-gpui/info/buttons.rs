@@ -2015,6 +2015,44 @@ pub fn toggle_group(t: &Theme) -> WidgetInfo {
         .instance("toggles", "Left, Center and Right, none checked. ToggleGroup::child takes a Toggle, not an element a target could wrap, so they report through the group (button/toggle.rs, ToggleGroup::child)")
 }
 
+/// A segmented, single-choice `ToggleGroup` of outlined Toggles reading
+/// `labels`, the one at `checked` checked and the last disabled, which report
+/// through the group. Where its Toggles take `geometry::toggle`, the caller
+/// adds [`styled_toggle`]'s line.
+pub fn segmented_toggle_group(
+    t: &Theme,
+    labels: &[&'static str],
+    checked: Option<usize>,
+) -> WidgetInfo {
+    let info = WidgetInfo::new("ToggleGroup")
+        .variant("Outline, segmented, single")
+        .color(claim(
+            "edge",
+            "border",
+            t.border,
+            "gpui-component/button/toggle.rs:241",
+        ))
+        .color(claim(
+            "unchecked bg",
+            "background",
+            t.background,
+            "gpui-component/button/toggle.rs:242",
+        ));
+    let checked = checked
+        .and_then(|ix| labels.get(ix))
+        .map_or("none checked".to_string(), |label| {
+            format!("{label} checked")
+        });
+    let last = labels.last().copied().unwrap_or_default();
+    toggle_notes(toggle_checked(toggle_hover(info, t), t), t)
+        .not_themeable("gap", "none: a segmented group joins its toggles, each but the first without a left edge, the outer corners alone round (button/toggle.rs, ToggleGroup::segmented)")
+        .not_themeable("focus look above", "the focused toggle's look is painted over its neighbours, which would cover it otherwise (gpui-component/button/toggle.rs, ToggleGroup; gpui-component/styled.rs, FocusRingLayer)")
+        .not_themeable("disabled look", "the toggle's own look at half strength, label and edge (gpui-component/button/toggle.rs, Toggle; gpui-component/styled.rs, DISABLED_OPACITY)")
+        .instance("toggles", format!("{}, {checked}, {last} disabled. ToggleGroup::child takes a Toggle, not an element a target could wrap, so they report through the group (button/toggle.rs, ToggleGroup::child)", labels.join(", ")))
+        .instance("click", "checks it and clears the others; on the checked one, clears it; the showcase keeps the state")
+        .instance("keys", "one Tab stop, the checked toggle; Left, Right, Home and End move the focus, Enter and Space click (gpui-base/toggle_group.rs, ToggleGroup)")
+}
+
 /// A `Clipboard` copying `value`, reading `label` beside its icon where one
 /// is given.
 pub fn clipboard(t: &Theme, value: &'static str, label: Option<&'static str>) -> WidgetInfo {

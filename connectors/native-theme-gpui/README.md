@@ -461,12 +461,13 @@ gpui-component's where the theme's cannot be seen:
 | `SegmentedControl`, `Segment` | `segmented_control.segment` per state and position as a `PartFrame`, the track only where stated, the line between segments, `segment_gap` (an overlap paints the highlighted segment last), right to left mirrored |
 | `TextField` | gpui-component's `Input`, `Textarea` and gpui-base's `NumberInput` framed by `input.field` / `text_area.field` at rest, hovered, focused and disabled as a `PartFrame`, ringed where the theme rings a focused field; the text, placeholder, selected text, caret and a misspelled word's wave in the theme's colours; no caret in a focused read-only field where `caret.shown_in_read_only` is false (the application's `Input::readonly`); where `input.caret_typing` is `SolidUntilRelease`, a single-line field's caret kept shown while keys come and its blink started again, shown, at each key's release; a caret of the field's own where the theme states one gpui-base cannot draw, another width than 1 px (`caret.width`), a fade (`caret.fade_ms`) or two unequal blink times, which stays shown after `caret.blink_timeout_ms` and answers typing by `input.caret_typing` or `text_area.caret_typing`; a disabled field's frame, text, placeholder, decorations and arrows each faded once by `disabled_opacity` where the theme states them no disabled look; the number field's step arrows `marks.arrow` in `input.step_arrow`'s colours, placed by `input.step_column` |
 | `TextField::time` | gpui-base's `TimeField` in the single-line field's frame, its figures all of one width |
-| `TextField::number_field`, `NumberFieldState` | KDE's spin box over the number field's frame: typed text judged as Qt's `QSpinBox` and `QDoubleSpinBox` judge it (refused text keeps the text and the caret; unfinished text gives way to the number on Enter, the loss of the focus and a step; white space at the ends dropped; the decimal separator typed on the separator steps over it; the application's decimal and group separators); a step selects the number; where the theme states `input.interaction`, Page Up and Page Down are ten steps and so is a step with Control (Command on macOS); a held arrow repeats by `timings.spin_repeat_delay_ms` and `spin_repeat_interval_ms`; the arrows are drawn at their bound by the number, not the text; a focus by Tab selects the number; the wheel steps where `input.wheel_steps` is true, a part of a notch stepping by none and a touchpad's scroll in pixels never (K1081); Escape goes on to the window; a number, range or step that is not finite and a separator that is a digit, a sign, `e` or `E`, or a decimal one that is white space, are refused and reported by `NumberFieldState::fault` (white space such as U+00A0 may group digits) |
+| `TextField::number_field`, `NumberFieldState` | KDE's spin box over the number field's frame: typed text judged as Qt's `QSpinBox` and `QDoubleSpinBox` judge it (refused text keeps the text and the caret; unfinished text gives way to the number on Enter, the loss of the focus and a step; white space at the ends dropped; the decimal separator typed on the separator steps over it; the application's decimal and group separators); a step selects the number; Page Up and Page Down are ten steps, and where the theme states `input.interaction` so is a step with Control (Command on macOS); a held arrow repeats by `timings.spin_repeat_delay_ms` and `spin_repeat_interval_ms`; the arrows are drawn at their bound by the number, not the text; a focus by Tab selects the number; the wheel steps where `input.wheel_steps` is true, a part of a notch stepping by none and a touchpad's scroll in pixels never (K1081); Escape goes on to the window; a number, range or step that is not finite and a separator that is a digit, a sign, `e` or `E`, or a decimal one that is white space, are refused and reported by `NumberFieldState::fault` (white space such as U+00A0 may group digits) |
 | `DropDown`, `DropDownState` | `combo_box.field`, `label` and `chevron` at each state, the arrow from `marks.arrow`; the list in `combo_box.list` with rows of `combo_box.item`, fading in, and out over `combo_box.list_exit_transition`; the keys of KDE's combo box, closed and open; one value or several, searched or not, a match set on `colors.find_highlight` (`match_highlighted`) |
 | `EditableDropDown` | A `TextField` over the application's `InputState` with the list's arrow, `combo_box.edit_chevron`, at its end: in its own column where the theme states `combo_box.arrow_area_width`, else as far inside the field as a `DropDown`'s, and as large and in the colour of a `DropDown`'s where `edit_chevron` states no size or no colour |
 | `ColorField` | KDE's colour combo box over the application's own colours, its rows a list's (`list.highlight`, `list.item_label`) round the colours' boxes of `combo_box.swatch`; a `ColorChoice::custom` row asks the application for a colour of the user's own, as the field has no picker (gpui-component's `ColorSelect` has one, in its own frame) |
 | `DateField`, `DateLocale`, `DateWords` | The drop-down's trigger and, open, a calendar of `calendar.*`, `list.item_label` and `list.highlight` in `menu.panel`, its weekday names, other months' days and today KDE's date picker's where `calendar.table_placement` is `KDateTable` and gpui-component's calendar's elsewhere: the month's and the year's button and the arrows, the grid with today, the chosen day and the free days, and below it today's button, a field to type the date in and the year's weeks, the controls of each row `layout.widget_gap` apart where the theme states no `KDateTable`; dates are `jiff::civil::Date` (jiff 1) |
 | `Pagination` | Flat `Button`s for the pages, the current one checked, and a menu of the pages a gap stands for |
+| `group_box_mnemonic` | gpui-component's `GroupBox` in `geometry::group_box`'s styles (`group_box.*`), at rest or disabled, its title read with mnemonics: Alt and the letter give the focus to the first Tab stop in it |
 | `CodeEditor`, `SearchWords` | An `Editor`'s search panel: `TextField`s and flat `Button`s over gpui-base's search session, opened by the editor's own keys in place of gpui-component's panel, with every option that one has |
 | `open_dialog`, `open_sheet`, `show_toast` | Overlays from `dialog.*` (panel, title, body, the buttons' order and icons, scrim, place, entrance and exit), `card.container` (a sheet) and `popover.panel` with `popover.text` (a toast), shown over the window; a dialog keeps the focus within |
 | `Message` | `message.container`, `message.label` and the theme's own icon of the status kind, in its own colours, at `message.icon`'s size, where an `Alert` draws an icon in one colour; an optional title and close button |
@@ -528,10 +529,12 @@ enabled tab and reveals it, the strip scrolling a tab the bar clips into view, w
 without an `on_click` handler, and `TabBar::track_scroll` takes the
 application's own `ScrollHandle`. A `RadioGroup` is one Tab stop, which Tab
 enters on the checked radio, and the arrow keys move the focus and the
-selection to the next or previous enabled radio in it. A `SegmentedControl`
-makes every enabled segment a Tab stop of its own, in order, as Kirigami's
-segments are; Space chooses the focused one, at its release, and the arrow
-keys move nothing. A theme-drawn `Checkbox`, `Radio` and `Switch` toggle on
+selection to the next or previous enabled radio in it. Where the theme
+states `button.interaction` a `SegmentedControl` makes every enabled segment
+a Tab stop of its own, in order, as Kirigami's segments are; Space chooses
+the focused one, at its release, and the arrow keys move nothing; elsewhere
+it is one Tab stop, as gpui-base's `ToggleGroup`, the arrow keys moving the
+focus and choosing nothing. A theme-drawn `Checkbox`, `Radio` and `Switch` toggle on
 Space, at its release, as Qt's buttons do. On all four Enter, its press and
 its release, goes on to the window. The `Slider` and the number field
 (`TextField::number` and `TextField::number_field`, which draw no text of
@@ -967,10 +970,14 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   and Space opening it, its open list taking gpui-component's `List`'s keys,
   the pointer not moving the current row, a single choice checked and
   Escape closing it, as gpui-component's `Select`; a
-  number field takes no Page Up, Page Down or step-modifier step without
-  `input.interaction` (K264), gpui-base's Up and Down stepping by one; the
-  date field's month menu opens under its button, not over it with the shown
-  month's row, without `calendar.table_placement` `KDateTable` (K187); a
+  number field's keys are gpui-base's without `input.interaction` (K264), Up
+  and Down stepping by one and Page Up and Page Down by ten, and Control
+  (Command on macOS) adds no step to them, to an arrow or to the wheel; a
+  `widgets::SegmentedControl` is gpui-base's `ToggleGroup` without
+  `button.interaction`, one Tab stop whose Left, Right, Home and End move
+  the focus and choose nothing, Enter and Space choosing the focused
+  segment; the date field's month menu opens under its button, not over it
+  with the shown month's row, without `calendar.table_placement` `KDateTable` (K187); a
   drop-down's arrow turns on the focus a click gives only where the theme
   states `combo_box.interaction` (K44); a sorting table header answers the
   pointer and keeps its click from the table, and a disabled `ViewFrame`
@@ -1066,7 +1073,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   its `&` as written. The connectors give no automatic mnemonics: the
   application writes `&` as in Qt; KXmlGui's automatic choice of letters is
   KDE's application framework's. `Button`, `Checkbox`, `Radio` and `TabBar`
-  read theirs with their own `mnemonics`. While Alt is held the line under
+  read theirs with their own `mnemonics`, a group box's title is read by
+  `widgets::group_box_mnemonic`. While Alt is held the line under
   the marked letter shows where the theme places it as Qt's band
   (`typography.mnemonic_line`, `kde-breeze`; gpui draws no line of its own
   elsewhere), the label drawn in Qt's pieces. Qt's band lies under the
