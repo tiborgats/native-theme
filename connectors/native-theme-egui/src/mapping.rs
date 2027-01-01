@@ -26,8 +26,9 @@ use std::time::Duration;
 use egui::{Color32, FontId};
 use native_theme::{
     ButtonInteraction, Contrast, CornerRadius, DialogButtonOrder, ExpanderWidget, FontStyle,
-    MotionPreference, Orientation, PartStated, PartStyle, RasterRule, ResolvedTheme, Scheme,
-    Stroke, StyleQuery, TextStated, TextStyle, WidgetState, WindowState,
+    ListKind, ListQuery, ListVariant, MotionPreference, Orientation, PartStated, PartStyle,
+    RasterRule, ResolvedTheme, Scheme, Stroke, StyleQuery, TextStated, TextStyle, WidgetState,
+    WindowState,
 };
 
 use crate::accessors::text_size_or_stock;
@@ -1293,14 +1294,21 @@ pub fn window_title_bar_text_color(r: &ResolvedTheme) -> Mapped<Color32> {
 ///
 /// [`Unmapped`] where the theme states no header size.
 pub fn list_header_font(r: &ResolvedTheme) -> Mapped<FontId> {
-    let size = text_size(
-        &r.list.header_label(WidgetState::NONE),
-        "list.header_label(NONE).size_px",
-    )?;
+    let size = text_size(&header_label(r), "list.header_label(NONE).size_px")?;
     Ok(FontId::proportional(text_size_or_stock(
         size,
         &egui::TextStyle::Body,
     )))
+}
+
+/// `list.header_label(NONE)` of a table, the one list that has a header.
+pub(crate) fn header_label(r: &ResolvedTheme) -> TextStyle {
+    let table = ListKind {
+        variant: ListVariant::Table,
+        alternate: false,
+    };
+    r.list
+        .header_label(ListQuery::new(WidgetState::NONE).variant(table))
 }
 
 /// `typography.body.family`, the family name the theme states for the body

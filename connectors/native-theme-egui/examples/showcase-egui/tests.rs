@@ -12467,10 +12467,15 @@ fn the_theme_maps_scrolled_table_keeps_inside_the_frames_corners() -> Result<(),
                 .collect::<Vec<_>>()
         };
         let (_, inside) = table(&harness, width, padding)?;
-        harness.hover_at(egui::pos2(
-            inside.right() - scroll.bar_outer_margin - 0.5 * scroll.bar_width,
-            inside.center().y,
-        ));
+        // the middle of the bar: of one over the cells as wide as it is at rest (adwaita's 11),
+        // where egui senses it
+        let track = native_theme::StyleQuery::new(WidgetState::NONE)
+            .orientation(native_theme::Orientation::Vertical);
+        let middle = match r.scrollbar.track(track).min_size[0] {
+            Some(rest) if scroll.floating => 0.5 * rest,
+            _ => scroll.bar_outer_margin + 0.5 * scroll.bar_width,
+        };
+        harness.hover_at(egui::pos2(inside.right() - middle, inside.center().y));
         harness.run_steps(30);
         let mut tops = Vec::new();
         for scrolled in [false, true] {

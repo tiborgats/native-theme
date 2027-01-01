@@ -677,12 +677,13 @@ fn the_chosen_row_has_its_own_fill_at_rest_and_under_the_pointer() -> TestResult
 }
 
 /// The chosen row at rest where the theme states the list and no fill of its rows (ios-13 with a
-/// stated row height) is in egui's own fill of what is chosen (spec §10, rule 0), and where it
+/// stated padding of its rows) is in egui's own fill of what is chosen (spec §10, rule 0), and where it
 /// states that they have none (adwaita, GN-83.6) in no fill. Without the first half the list would
 /// not show which row is chosen.
 #[test]
 fn a_chosen_row_without_a_stated_fill_has_eguis_own_at_rest() -> TestResult {
-    let patch = "[[widgets.combo_box.rules]]\nstates = []\nitem.min_size = [0.0, 30.0]\n";
+    let patch = "[[widgets.combo_box.rules]]\nstates = []\n\
+                 item.padding = { top = 4.0, right = 4.0, bottom = 4.0, left = 4.0 }\n";
     for (theme, filled) in [
         (patched_theme(Preset::Ios13, patch), true),
         (NtTheme::preset(Preset::Adwaita), false),

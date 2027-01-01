@@ -778,7 +778,7 @@ impl ThemeAtlas {
     pub fn list_header_font(&self, theme: egui::Theme) -> crate::Mapped<egui::FontId> {
         let r = self.0.source(theme);
         let font = crate::list_header_font(r)?;
-        let text = r.list.header_label(native_theme::WidgetState::NONE);
+        let text = crate::mapping::header_label(r);
         Ok(egui::FontId::new(font.size, self.font_family(&text)))
     }
 
