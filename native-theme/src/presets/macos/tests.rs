@@ -1445,6 +1445,17 @@ fn right_to_left_mirrors_the_pop_up_button_s_and_the_title_bar_s_sides_alone() {
             assert_eq!(r.padding.top, l.padding.top, "{preset:?}");
             assert_eq!(r.padding.bottom, l.padding.bottom, "{preset:?}");
             assert_ne!(r.stated, l.stated, "{preset:?}");
+            // Up to macOS 15 the accent square stands 2 from the field's trailing edge; macOS 26
+            // has none.
+            let square = |t: &ResolvedTheme| t.combo_box.arrow_area(WidgetState::NONE).margin;
+            let (l, r) = (square(&ltr), square(&rtl));
+            let inset = if preset == Preset::MacosMonterey {
+                2.0
+            } else {
+                0.0
+            };
+            assert_eq!([l.left, l.right], [0.0, inset], "{preset:?}");
+            assert_eq!([r.left, r.right], [inset, 0.0], "{preset:?}");
             let close = |t: &ResolvedTheme| {
                 t.window
                     .caption_button(CaptionButtonKind::Close, WidgetState::NONE)
