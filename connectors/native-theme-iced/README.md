@@ -304,18 +304,22 @@ let controls: Column<'_, Message> = column![
   down in `input.step_column`, each in `input.step_arrow`'s colour for its
   button's state, fading as that states (where the theme states no column, as
   wide as the arrow at the field's padding; no arrow, the renderer's
-  chevrons). Where the theme states `input.interaction`, as wide as its
+  chevrons). Where the theme states `input.interaction` `QLineEdit`, as wide as its
   range needs (K161), else `iced_aw`'s 127, unless `width` says otherwise;
   from right to left the column at its left. An arrow steps at the press and
   while it is held by `timings.spin_repeat_delay_ms` and
   `timings.spin_repeat_interval_ms` (once where either is unstated);
-  where the theme states `input.interaction`, Control makes a step ten, a
+  where the theme states `input.interaction` `QLineEdit`, Control makes a step ten, a
   press on an arrow gives the field the focus and one on an arrow that
   cannot step goes on to what is round the field, as Qt's spin box (K243);
   the wheel steps where `input.wheel_steps` says
   so, its parts summed, and under `window_scale` gives the field the focus,
   taking it from another widget; without `window_scale` it gives none.
-  Where the theme states no `input.interaction`, the field binds no key
+  Under `GtkEntry` Up and Down step by one and Page Up and Page Down by ten,
+  each without a modifier alone, and an arrow that steps gives the field the
+  focus; the rest is as where none is stated.
+  Where the theme states no `input.interaction`, and under `NsTextField`, whose
+  stepper's keys are not read, the field binds no key
   and selects nothing, a step is one whatever the modifiers, and a press on
   an arrow gives no focus and is kept, as `iced_aw`'s `NumberInput` takes
   it; typing is checked as `iced_aw`'s `NumberInput`

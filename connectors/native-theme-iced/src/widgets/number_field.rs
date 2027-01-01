@@ -68,7 +68,7 @@ const ICED_AW_WIDTH: f32 = 127.0;
 ///
 /// A step moves the number by [`Self::step`], no further than the range's
 /// end, and, where the theme states `input.interaction` `QLineEdit` (K243),
-/// selects it; the keys below step only there. A step is:
+/// selects it; the keys below step there and under `GtkEntry`. A step is:
 ///
 /// - a press on an arrow, at once, and again while it is held after
 ///   `timings.spin_repeat_delay_ms` and then every
@@ -80,13 +80,16 @@ const ICED_AW_WIDTH: f32 = 127.0;
 ///   true, the parts of a notch summed; the field keeps the wheel at the
 ///   range's end too, and a disabled one hands it on.
 ///
-/// With Control a step of the arrows, Up, Down and the wheel is ten. A press
-/// on an arrow gives the field the focus; where `input.interaction` is
-/// stated, a focus from another widget selects the number. Each event of
-/// the wheel, a part of a notch too, takes what was typed, and selects the
-/// number where `input.interaction` is stated.
+/// Under `QLineEdit` a step of the arrows, Up, Down and the wheel is ten
+/// with Control, a press on an arrow gives the field the focus, and a focus
+/// from another widget selects the number, as each event of the wheel does.
+/// Under `GtkEntry` the keys step without a modifier alone, a step is one
+/// whatever is held, and an arrow that steps gives the field the focus
+/// (gnome-rows.md GN-23, GN-83.21). Elsewhere no key steps, `NsTextField`'s
+/// not being read, a step is one and an arrow gives no focus. Each event of
+/// the wheel, a part of a notch too, takes what was typed.
 ///
-/// Where the theme states no `input.interaction`, typing is checked as
+/// Where the theme does not state `QLineEdit`, typing is checked as
 /// iced_aw's `NumberInput` checks it (iced_aw 0.14.1
 /// `src/widget/number_input.rs`, `update`'s `check_value`): an edit stands
 /// where the text it leaves is a number of the range as `T::from_str`
@@ -190,6 +193,10 @@ struct Look {
     /// the field binds no key and a step leaves the text's selection as
     /// it was.
     qt: bool,
+    /// `input.interaction` `GtkEntry`: the same keys step, without a
+    /// modifier alone, and a step of an arrow gives the field the focus
+    /// (gnome-rows.md GN-23, GN-83.21); the rest as where none is stated.
+    gtk: bool,
 }
 
 /// What the [`TextField`] of a [`NumberField`] sends: its text, changed.
@@ -255,6 +262,10 @@ where
                 qt: matches!(
                     r.input.interaction,
                     Some(native_theme::InputInteraction::QLineEdit)
+                ),
+                gtk: matches!(
+                    r.input.interaction,
+                    Some(native_theme::InputInteraction::GtkEntry)
                 ),
             },
         })
@@ -610,8 +621,8 @@ where
     }
 
     /// The step `event` asks for while the field holds the focus: up or
-    /// not, and how many.
-    fn key_step(event: &Event) -> Option<(bool, u32)> {
+    /// not, and how many. GTK's takes none with a modifier (GN-83.21).
+    fn key_step(&self, event: &Event) -> Option<(bool, u32)> {
         use keyboard::key::Named;
         // The key as the keyboard's locks leave it: with Num Lock on, the
         // keypad's 8 is an 8, not Up.
@@ -623,6 +634,9 @@ where
         else {
             return None;
         };
+        if !(self.look.qt || self.look.gtk && modifiers.is_empty()) {
+            return None;
+        }
         let short = if modifiers.command() { LONG } else { 1 };
         match named {
             Named::ArrowUp => Some((true, short)),
@@ -635,8 +649,9 @@ where
 
     /// How many steps an arrow's press or a wheel's notch makes: ten while
     /// Control is held, as Qt's spin box takes them (K243), where the theme
-    /// states `input.interaction`; else one, as `iced_aw`'s `NumberInput`
-    /// steps whatever the modifiers.
+    /// states `input.interaction` `QLineEdit`; else one, as `iced_aw`'s
+    /// `NumberInput` steps whatever the modifiers, and GTK's spin button at
+    /// the wheel (GN-23).
     fn short(&self, state: &State<Renderer::Paragraph>) -> u32 {
         if self.look.qt && state.modifiers.command() {
             LONG
@@ -673,6 +688,9 @@ where
                     give_focus::<Renderer::Paragraph>(field);
                 }
                 if self.step(up, short, state, field, shell) {
+                    if self.look.gtk {
+                        give_focus::<Renderer::Paragraph>(field);
+                    }
                     state.held = Some(Hold { up, due: None });
                     shell.capture_event();
                 } else if !self.look.qt {
@@ -705,7 +723,7 @@ where
                 true
             }
             _ => {
-                let Some((up, count)) = Self::key_step(event).filter(|_| self.look.qt) else {
+                let Some((up, count)) = self.key_step(event) else {
                     return false;
                 };
                 if !is_focused::<Renderer::Paragraph>(field) {
