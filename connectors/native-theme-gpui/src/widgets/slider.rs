@@ -38,8 +38,8 @@ const VERTICAL_LENGTH: Pixels = gpui::px(120.);
 /// The group name the thumb's hover style listens to.
 const THUMB_GROUP: &str = "native-theme-slider-thumb";
 
-/// What a slider paints, per state, from `SliderWidget`
-/// (`docs/archive/todo_gpui-widgets-spec.md` §2.4).
+/// What a slider paints, per state, from `SliderWidget`: gpui-component's own draws
+/// its rail as the fill at a fifth of its alpha and sizes its parts itself.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct SliderLook {
@@ -310,7 +310,7 @@ struct SliderReads {
 }
 
 /// A slider over a gpui-base `SliderState` whose rail, fill and thumbs are
-/// `SliderWidget`'s (`docs/archive/todo_gpui-widgets-spec.md` §2.4),
+/// `SliderWidget`'s, where gpui-component's are its own ([`SliderLook`]),
 /// horizontal or vertical ([`Slider::axis`]).
 ///
 /// gpui-base's parts own the pointer: a press on the rail sets the value, a

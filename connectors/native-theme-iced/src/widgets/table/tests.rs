@@ -7736,7 +7736,7 @@ const NO: keyboard::Modifiers = keyboard::Modifiers::empty();
 const SHIFT: keyboard::Modifiers = keyboard::Modifiers::SHIFT;
 const CTRL: keyboard::Modifiers = keyboard::Modifiers::CTRL;
 
-/// kde-more.md K1173 (probe Q63, KQ-63.3) in a table selecting several
+/// kde-more.md K1173 (probe Q63) in a table selecting several
 /// rows: from a click on (5, 1) Shift+Down selects 5-6; Shift+Right moves
 /// the current cell to (6, 2) and Shift+Home to (6, 0), the selection
 /// kept; Ctrl+Shift+End moves it to (11, 2) without extending; a Ctrl+click
@@ -7770,12 +7770,12 @@ fn a_table_selecting_several_rows_keeps_them_as_a_list_does() -> TestResult {
 
 /// Probe Q77 in a table selecting several rows: with rows 3 and 5 selected
 /// by a click and a Ctrl+click, a plain right press on selected row 3
-/// keeps both, row 3 current (KQ-77.13), and is the anchor, a Shift+click
-/// on row 1 then selecting rows 1-3 alone (KQ-77.10); on unselected row 8
+/// keeps both, row 3 current (K1270), and is the anchor, a Shift+click
+/// on row 1 then selecting rows 1-3 alone (K1267); on unselected row 8
 /// it selects it alone. With Shift or with Control a right press moves the
 /// current row alone, the selection as it was, on an unselected, a
-/// selected and the current row (KQ-77.6). The middle button presses as a
-/// plain left one: on unselected row 8 it selects it alone (KQ-77.4).
+/// selected and the current row (K1263). The middle button presses as a
+/// plain left one: on unselected row 8 it selects it alone (K1261).
 #[test]
 fn a_tables_right_press_keeps_a_selection_and_with_a_modifier_moves_alone() -> TestResult {
     let (right, middle) = (mouse::Button::Right, mouse::Button::Middle);
@@ -7805,7 +7805,7 @@ fn a_tables_right_press_keeps_a_selection_and_with_a_modifier_moves_alone() -> T
     Ok(())
 }
 
-/// KQ-77.5: in a table selecting several rows, the current row removed
+/// K1262: in a table selecting several rows, the current row removed
 /// makes the row above it current, unselected, the other rows' selection
 /// kept, and hands over the rows then selected, as `selectionChanged`
 /// fires: rows 2, 8 and 5 selected in that order, 5 current, row 5 removed
@@ -7878,7 +7878,7 @@ fn a_tables_lost_finger_selects_nothing() -> TestResult {
     Ok(())
 }
 
-/// KQ-77.5 against the application's own selection: in a table selecting
+/// K1262 against the application's own selection: in a table selecting
 /// several rows, rows 2, 5 and 8 selected, 5 current, row 5 removed by an
 /// application that in the same update clears its selection or selects
 /// row 0: the table sends nothing, then or at the next event, the
@@ -7902,7 +7902,7 @@ fn a_tables_removal_leaves_the_applications_own_selection_standing() -> TestResu
     Ok(())
 }
 
-/// KQ-77.5 with a press as the first event after the removal: in a table
+/// K1262 with a press as the first event after the removal: in a table
 /// selecting several rows, rows 2, 5 and 8 selected, 5 current, row 5
 /// removed by an application that keeps the row numbers it held; a
 /// Ctrl+press on (0, 1) then turns row 0 over among the rows the removal
@@ -7942,7 +7942,7 @@ fn a_tables_press_after_a_removal_acts_on_the_rows_it_hands_over() -> TestResult
     Ok(())
 }
 
-/// K446, K474, K1261 (KQ-77.4): in a table selecting several rows, rows 3
+/// K446, K474, K1261: in a table selecting several rows, rows 3
 /// and 5 selected, a plain press of the left or the middle button on
 /// selected row 3 sends nothing, row 3 made current; its release there
 /// selects row 3 alone. Released on row 7 instead it changes nothing (not
@@ -7978,7 +7978,7 @@ fn a_plain_press_on_a_selected_row_selects_it_alone_at_its_release() -> TestResu
     Ok(())
 }
 
-/// KQ-77.9: with no row current a Shift+click selects from the row at the
+/// K1266: with no row current a Shift+click selects from the row at the
 /// view's top, row 0 unscrolled: rows 0-6; after a Tab in, which makes
 /// (0, 0) current, Shift+Down selects rows 0 and 1.
 #[test]
@@ -8007,7 +8007,7 @@ fn a_range_with_no_anchor_runs_from_the_current_row_or_the_top_one() -> TestResu
     Ok(())
 }
 
-/// KQ-77.2: Tab moves the current cell as Right does and Shift+Tab as
+/// K1259: Tab moves the current cell as Right does and Shift+Tab as
 /// Left, with the selection change of that plain key, wrapping at a row's
 /// end to the next row's first cell and at its start to the row above's
 /// last: from (5, 1) Tab selects row 5 at (5, 2); with rows 5 and 8
@@ -8040,7 +8040,7 @@ fn tab_moves_and_selects_as_right_and_wraps() -> TestResult {
     Ok(())
 }
 
-/// KQ-77.1 in a table selecting several columns (Extended): from a click on
+/// K1258 in a table selecting several columns (Extended): from a click on
 /// (5, 1) Shift+Right selects columns 1-2; Ctrl+Space turns column 1 off
 /// and on again, Space keeps it; Ctrl+Right moves the current cell alone,
 /// Space then adds column 2; Ctrl+A selects every column, Ctrl+Space then
@@ -8068,7 +8068,7 @@ fn a_table_selecting_several_columns_keys_them_as_extended() -> TestResult {
     Ok(())
 }
 
-/// KQ-77.7, KQ-77.8: a header press makes row 0's cell in its column
+/// K1264, K1265: a header press makes row 0's cell in its column
 /// current. Selecting several columns, from a click on (5, 1): plain on
 /// header 2 selects column 2 alone; Shift columns 1-2; Control adds column
 /// 2, and on header 1 turns column 1 off, (0, 1) current. With row 0
@@ -8109,7 +8109,7 @@ fn a_header_press_makes_row_0_current_and_counts_shift_and_control() -> TestResu
     Ok(())
 }
 
-/// KQ-78.2: Ctrl+Tab and Ctrl+Shift+Tab move the current cell as Tab and
+/// K1274: Ctrl+Tab and Ctrl+Shift+Tab move the current cell as Tab and
 /// Shift+Tab do, wrapping round inside the table at its ends, the
 /// selection of several rows or columns kept: from (5, 1) Ctrl+Tab goes to
 /// (5, 2), row 5 kept; from (11, 2) to (0, 0), row 11 kept, and
@@ -8134,7 +8134,7 @@ fn control_tab_moves_as_tab_and_keeps_the_selection() -> TestResult {
     Ok(())
 }
 
-/// KQ-78.4: a right press in a table selecting columns makes its cell
+/// K1276: a right press in a table selecting columns makes its cell
 /// current. Several columns, 0 and 1 by a click and a Ctrl+click: a plain
 /// press on selected column 0 keeps both, on column 2 selects it alone;
 /// with Shift or Control on column 2 both are kept. One column at most,
@@ -8167,7 +8167,7 @@ fn a_right_press_in_a_column_table_keeps_or_selects_by_mode() -> TestResult {
     Ok(())
 }
 
-/// KQ-78.1: with rows 3 and 5 selected by a click and a Ctrl+click, row 5
+/// K1273: with rows 3 and 5 selected by a click and a Ctrl+click, row 5
 /// current, Space changes nothing, Ctrl+Space turns row 5 alone off and
 /// Space adds it back; one column at most, columns 0 and 2 named by the
 /// application with column 2 current, Space selects column 2 alone.
@@ -8193,7 +8193,7 @@ fn space_with_others_selected_acts_on_the_current_alone() -> TestResult {
     Ok(())
 }
 
-/// KQ-77.12: Ctrl+A with no row current, after a press under the rows
+/// K1269: Ctrl+A with no row current, after a press under the rows
 /// gave the focus, selects every row and makes none current; Down then
 /// makes (0, 0) current and selects row 0 alone.
 #[test]
@@ -8210,7 +8210,7 @@ fn control_a_with_none_current_makes_none_current() -> TestResult {
     Ok(())
 }
 
-/// KQ-63.3: the anchor is the row clicked, an item. Rows 1 and 3 selected
+/// K1173: the anchor is the row clicked, an item. Rows 1 and 3 selected
 /// by a click and a Ctrl+click, the rows then shown in the reverse order
 /// (items 1 and 3 now at rows 10 and 8), a Shift+click on row 5 selects the
 /// range from item 3 to row 5 and keeps item 1: rows 5-8 and 10. The
@@ -8235,7 +8235,7 @@ fn the_anchor_and_the_kept_rows_follow_their_items() -> TestResult {
     Ok(())
 }
 
-/// kde-more.md K1182 (probe Q65, KQ-65.1): a table selecting columns, one
+/// kde-more.md K1182 (probe Q65): a table selecting columns, one
 /// at most and several alike but where named: after Tab in (0, 0) is
 /// current and nothing selected; Down selects column 0, Right column 1;
 /// Ctrl+End makes (11, 2) current, selecting column 2 alone where one at
@@ -8285,7 +8285,7 @@ fn a_table_selecting_columns_is_a_row_selecting_one_traded() -> TestResult {
     Ok(())
 }
 
-/// kde-more.md K1183 (probe Q65, KQ-65.2): in a table selecting columns a
+/// kde-more.md K1183 (probe Q65): in a table selecting columns a
 /// press on header 1 with no cell current makes (0, 1) current and
 /// selects column 1, Down then (1, 1), the column kept; with (2, 1)
 /// current a press on header 0 makes (0, 0) current, row 0 rather than
@@ -8309,7 +8309,7 @@ fn a_header_press_makes_its_columns_first_cell_current() -> TestResult {
     Ok(())
 }
 
-/// kde-more.md K1184 (probe Q65, KQ-65.3): a table selecting nothing
+/// kde-more.md K1184 (probe Q65): a table selecting nothing
 /// never selects or draws a cell selected, and rings its current cell
 /// while focused (kde-breeze dark #23262a, K267): after Tab (0, 0), Down
 /// (1, 0); a press on header 1 makes (0, 1) current; a click on (2, 1)
@@ -8357,7 +8357,7 @@ fn a_table_selecting_nothing_rings_its_current_cell() -> TestResult {
     Ok(())
 }
 
-/// kde-more.md K1182 (KQ-65.1's marks): a selected column's cells in view
+/// kde-more.md K1182 (its marks): a selected column's cells in view
 /// are drawn selected and the others not, and its header stands over a
 /// selected cell, `list.header(SELECTED)`, the others at rest.
 #[test]

@@ -3221,7 +3221,7 @@ fn framed(out: &egui::FullOutput, fill: egui::Color32) -> Option<egui::epaint::R
 /// covered by the scale's fraction (0.245, 0.504, 0.748 light; 0.246, 0.500, 0.754 dark at
 /// 1.25, 1.5 and 1.75), the third is the fill. kde-breeze's menu, opened from a bar, and its
 /// drop-down's list, each in a window on X11 at a whole device pixel, are drawn so, within 0.02.
-/// The bottom and right edges are not asserted (K1201, KQ-68.3): KWin shows Qt's last pixel
+/// The bottom and right edges are not asserted (K1201): KWin shows Qt's last pixel
 /// there translucent over its shadow, by where the window's device end falls, which no egui
 /// popup lays (Qt's window is whole device pixels; egui's frame ends at its logical edge), and
 /// neither popup laid here ends on a whole device pixel, where they would mirror the near ones.

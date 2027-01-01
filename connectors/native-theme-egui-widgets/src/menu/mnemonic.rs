@@ -551,7 +551,7 @@ pub(super) fn lay_title(
 /// Records the item `id` of `holder`, a bar where `bar_off` is `Some` (disabled whole where it
 /// is `true`). A bar hidden (not laid) or disabled whole takes no key ([`before`]), so no press
 /// moves a letter's turn meanwhile (K692, K693) and the turns are kept through it as they were,
-/// as Qt keeps a turn taken before the hide or the disable (probe Q29, KQ-29.19).
+/// as Qt keeps a turn taken before the hide or the disable (probe Q29, K733).
 fn lay_in(
     ctx: &egui::Context,
     (holder, bar_off): (Id, Option<bool>),
