@@ -924,7 +924,10 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   colour, and the power is the one that lays as much ink under the theme's
   text colour, every coverage counted alike. Under windows-11 a pixel's alpha
   is then off by up to 0.03 for black text and 0.07 for white, the most where
-  a glyph covers about a tenth of it or less (computed from the formula).
+  a glyph covers about a tenth of it or less (computed from the formula). A
+  text of another lightness keeps the same curve: a white label on the light
+  theme's accent button is about 0.2 of the alpha lighter at half coverage
+  than DirectWrite draws it.
 - **The row a text stands on:** egui centres a text's line box and paints it from
   the nearest whole pixel; Qt centres the letters' own height
   (`TextStyle::centre_baseline`), so a text egui's own `Button` or `Label`
