@@ -812,9 +812,11 @@ fn right_to_left_mirrors_the_unequal_sides() {
                 Edges::new(0.0, 12.0, 0.0, 22.0),
             ]
         );
-        // And nothing else differs.
+        // And nothing else differs, but the scroll handle's side, which
+        // `the_scroll_bar_s_parts_stand_and_end_as_winui_s` reads.
         let mut same = rtl.clone();
         same.context = ltr.context.clone();
+        same.scrollbar.thumb = ltr.scrollbar.thumb.clone();
         same.list = ltr.list.clone();
         same.input = ltr.input.clone();
         same.text_area = ltr.text_area.clone();
@@ -3932,7 +3934,62 @@ fn dots_grow_and_the_scroll_bar_waits() {
     }
 }
 
-/// What a part does not draw is stated as none (windows.md E133 to E141; windows-rows.md W-53):
+/// The scroll bar's indicator and its thumb stand 3 from the groove's outer edge (W-55), the
+/// groove's ends are round at twice the thumb's corners (ScrollBar_themeresources.xaml at
+/// microsoft-ui-xaml 2.7.2): with no margin the indicator of 2 stood in the middle of the 12, and
+/// the groove had each toolkit's own ends. The groove reaches both ends of its view and keeps 12 at
+/// each, and 3 at each end of the handle are not drawn, at rest too (W-133): without the 12 the
+/// handle ran under the arrows' places, and without the 3 all the 30 of the shortest were drawn.
+#[test]
+fn the_scroll_bar_s_parts_stand_and_end_as_winui_s() {
+    let along_upright = PartStated::MARGIN_TOP
+        | PartStated::MARGIN_BOTTOM
+        | PartStated::PADDING_TOP
+        | PartStated::PADDING_BOTTOM;
+    let along_flat = PartStated::MARGIN_LEFT
+        | PartStated::MARGIN_RIGHT
+        | PartStated::PADDING_LEFT
+        | PartStated::PADDING_RIGHT;
+    for (direction, edge) in [
+        (Direction::Ltr, Edges::new(3.0, 3.0, 3.0, 0.0)),
+        (Direction::Rtl, Edges::new(3.0, 0.0, 3.0, 3.0)),
+    ] {
+        let theme = Theme::preset(Preset::Windows11)
+            .resolve(&ThemeContext::light().with_direction(direction));
+        let bar = &theme.scrollbar;
+        // the handle's box, the undrawn 3 at each end counted in
+        assert_eq!(bar.min_thumb_length, 30.0);
+        for state in [REST, WidgetState::HOVER_WITHIN] {
+            let at =
+                |orientation| -> StyleQuery { StyleQuery::new(state).orientation(orientation) };
+            let upright = bar.thumb(at(Orientation::Vertical));
+            assert_eq!(upright.margin, edge, "{direction:?} {state:?}");
+            let flat = bar.thumb(at(Orientation::Horizontal));
+            assert_eq!(flat.margin, Edges::new(0.0, 3.0, 3.0, 3.0), "{state:?}");
+            for (orientation, ends, arrows) in [
+                (
+                    Orientation::Vertical,
+                    along_upright,
+                    Edges::symmetric(12.0, 0.0),
+                ),
+                (
+                    Orientation::Horizontal,
+                    along_flat,
+                    Edges::symmetric(0.0, 12.0),
+                ),
+            ] {
+                let track = bar.track(at(orientation));
+                assert!(track.stated.contains(PartStated::CORNERS), "{state:?}");
+                assert_eq!(track.corners, Corners::uniform(6.0), "{state:?}");
+                assert!(track.stated.contains(ends), "{orientation:?} {state:?}");
+                assert_eq!(track.margin, Edges::all(0.0), "{orientation:?} {state:?}");
+                assert_eq!(track.padding, arrows, "{orientation:?} {state:?}");
+            }
+        }
+    }
+}
+
+/// What a part does not draw is stated as none (windows.md E133 to E141; windows-rows.md W-53, W-134):
 /// left unstated, a toolkit would draw its own fill, line, shadow or ring there.
 #[test]
 fn a_part_that_draws_nothing_says_so() {
@@ -3989,6 +4046,11 @@ fn a_part_that_draws_nothing_says_so() {
             ("scroll bar's handle", theme.scrollbar.thumb(REST)),
             ("progress bar", theme.progress_bar.fill(REST)),
             ("badge", theme.badge.container(StatusKind::Information)),
+            ("tab's close button", theme.tab.close_button(REST)),
+            (
+                "tab's close button hovered",
+                theme.tab.close_button(WidgetState::HOVER),
+            ),
         ] {
             nothing(name, &part, PartStated::STROKE);
         }
@@ -3999,10 +4061,17 @@ fn a_part_that_draws_nothing_says_so() {
             ("knob", theme.switch.thumb(REST)),
             ("slider's handle", theme.slider.thumb(REST)),
             ("scroll bar's handle", theme.scrollbar.thumb(REST)),
+            ("tab's close button", theme.tab.close_button(REST)),
         ] {
             nothing(name, &part, PartStated::SHADOWS);
         }
         for (name, part) in [
+            (
+                "tab's close button",
+                theme
+                    .tab
+                    .close_button(WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE),
+            ),
             ("check box", theme.checkbox.indicator(REST)),
             ("radio button", theme.radio.indicator(REST)),
             ("slider's handle", theme.slider.thumb(REST)),

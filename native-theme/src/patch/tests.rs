@@ -1276,9 +1276,9 @@ fn a_patch_states_the_popup_placement() {
     );
 }
 
-/// `layout.context_menu_dismissal`: kde-breeze (K705, K706) and adwaita (gnome.md E34) state it,
-/// every other preset states none and takes it from a patch, and a patch that states nothing leaves
-/// it.
+/// `layout.context_menu_dismissal`: kde-breeze (K705, K706), adwaita (gnome.md E34) and the macOS
+/// presets (F2I-7.1) state it, every other preset states none and takes it from a patch, and a patch
+/// that states nothing leaves it.
 #[test]
 fn a_patch_states_the_context_menu_dismissal() {
     assert_eq!(
@@ -1286,7 +1286,10 @@ fn a_patch_states_the_context_menu_dismissal() {
         Some(ContextMenuDismissal::OutsidePressConsumed)
     );
     for &preset in Preset::ALL {
-        if !matches!(preset, Preset::KdeBreeze | Preset::Adwaita) {
+        if matches!(
+            preset,
+            Preset::Windows11 | Preset::Ios13 | Preset::Material3
+        ) {
             let theme = Theme::preset(preset).resolve_current();
             assert_eq!(theme.layout.context_menu_dismissal, None, "{preset:?}");
             let patched = Theme::preset(preset)
@@ -2108,6 +2111,40 @@ a_patch_states! {
         ToolbarPatch::new().layout(crate::widgets::ToolbarLayout::QToolBar)
     ));
     widgets(WidgetPatchMap::new().toolbar(ToolbarPatch::new().menu_arrow_room(20.0)))
+}
+
+/// `toolbar.image_button_width` (MAC-60.59): macOS 15's and 27's presets alone state it; a patch
+/// states it on macos-tahoe, where the arrow's room alone states none; it is a width, which the
+/// spacing scale leaves as it is.
+#[test]
+fn a_patch_states_the_toolbar_image_button_width() {
+    for &preset in Preset::ALL {
+        let theme = Theme::preset(preset).resolve_current();
+        let want = match preset {
+            Preset::MacosMonterey => Some(40.0),
+            Preset::MacosGoldenGate => Some(36.0),
+            _ => None,
+        };
+        assert_eq!(theme.toolbar.image_button_width, want, "{preset:?}");
+    }
+    let tahoe = |patch: ThemePatch| {
+        Theme::preset(Preset::MacosTahoe)
+            .with_patch(patch)
+            .resolve_current()
+            .toolbar
+            .image_button_width
+    };
+    let room = ToolbarPatch::new().menu_arrow_room(20.0);
+    assert_eq!(tahoe(widgets(WidgetPatchMap::new().toolbar(room))), None);
+    let width = ToolbarPatch::new().image_button_width(44.0);
+    assert_eq!(
+        tahoe(widgets(WidgetPatchMap::new().toolbar(width))),
+        Some(44.0)
+    );
+    let scaled = Theme::preset(Preset::MacosGoldenGate)
+        .with_patch(ThemePatch::new().spacing_scale(SCALE))
+        .resolve_current();
+    assert_eq!(scaled.toolbar.image_button_width, Some(36.0));
 }
 
 /// `toolbar.text_button_as_push_button` (gnome-black-box.md GN-51): adwaita alone states it; a

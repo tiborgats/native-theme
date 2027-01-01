@@ -244,18 +244,12 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ${{ matrix.apt }}
       - run: cargo test -p native-theme ${{ matrix.flags }}
       # Each changes a setting of the runner's user and puts it back, one at a
-      # time, so they are ignored in the leg above. The probe before them prints
-      # what one `UnwatchedSettings::read` costs, which an application pays at
-      # each activation of a window. The counts keep a run without the tests from
-      # passing.
+      # time, so they are ignored in the leg above. The condition names the one
+      # Windows leg with `watch`.
       - name: Settings changed while a program watches (Windows)
-        if: runner.os == 'Windows' && contains(matrix.flags, 'watch')
+        if: matrix.flags == '--features windows,watch,system-icons,toml'
         shell: bash
-        run: |
-          cargo test -p native-theme ${{ matrix.flags }} --test timings -- --ignored --nocapture --exact unwatched_settings | tee "$RUNNER_TEMP/timing.txt"
-          grep -F 'test result: ok. 1 passed;' "$RUNNER_TEMP/timing.txt"
-          cargo test -p native-theme ${{ matrix.flags }} --test windows_settings -- --ignored --test-threads=1 | tee "$RUNNER_TEMP/settings.txt"
-          grep -F 'test result: ok. 4 passed;' "$RUNNER_TEMP/settings.txt"
+        run: bash scripts/check_windows_settings.sh ${{ matrix.flags }}
       # Both connectors enable `system-icons` by default, and its icon code
       # imports the platform crates, so it must build alone on each platform.
       - name: Check system-icons alone
@@ -381,15 +375,10 @@ jobs:
         env:
           NT_NO_GPU: "1"
       # The showcase requires iced_aw: the runs above without it leave its
-      # tests out unasked, so the one with it is held to listing them; where
-      # it lists none, cargo's own output says why.
+      # tests out unasked, so the one with it is held to listing them.
       - name: The iced showcase lists its tests
         if: matrix.package == 'native-theme-iced'
-        run: |
-          out=$(cargo test -p native-theme-iced --features iced_aw,watch,native --example showcase-iced -- --list 2>&1) || true
-          listed=$(printf '%s\n' "$out" | grep -c ': test$' || true)
-          echo "$listed showcase tests listed"
-          if [ "$listed" -eq 0 ]; then printf '%s\n' "$out"; exit 1; fi
+        run: bash scripts/check_tests_listed.sh -p native-theme-iced --features iced_aw,watch,native --example showcase-iced
       # The connector's other two supported configurations (spec §11), gated by
       # scripts/check_release.sh as well so a release cannot pass on one CI never ran.
       - name: Test the egui connector's other configurations
@@ -423,13 +412,17 @@ jobs:
         run: cargo test -p native-theme-gpui --features native,watch
         env:
           NT_NO_GPU: "1"
-      # On GPUI Fast, with native and watch. Doctests excluded: each is a
-      # crate of its own that names official GPUI as `gpui`, not GPUI through gpui-kit.
+      # On GPUI Fast, with native and watch. `--all-targets` leaves the
+      # doctests out; the next step runs them.
       - name: Test the gpui connector on GPUI Fast
         if: matrix.package == 'native-theme-gpui'
         run: cargo test -p native-theme-gpui --features gpui-fast,native,watch --all-targets
         env:
           NT_NO_GPU: "1"
+      # None names `gpui::`, all go through `gpui_kit`, which is either core.
+      - name: Doctests of the gpui connector on GPUI Fast
+        if: matrix.package == 'native-theme-gpui'
+        run: cargo test --doc -p native-theme-gpui --features gpui-fast,native,watch
       # The showcase's tests that read painted glyphs, which GPUI Fast alone
       # gives, of the menus and the table it draws without `widgets`.
       - name: Test the gpui showcase on GPUI Fast with the default features but widgets
@@ -548,13 +541,13 @@ jobs:
       # check relies on, on canned outputs; it runs no cargo.
       - run: bash scripts/check_msrv_floor.sh --self-test
       # The other self-tests scripts/check_release.sh runs, each on its own
-      # synthetic input, none with a build: the public API's comparison of
-      # types (check_api_compat.py, which the release run applies to the
-      # crates' rustdoc JSON), the panic-pattern scan's lexing and test-module
-      # rules, and the step cache's (its cargo a stub).
-      - run: python3 -I scripts/check_api_compat.py --self-test
+      # synthetic input, none with a build: the panic-pattern scan's lexing
+      # and test-module rules, and the step cache's (its cargo a stub).
       - run: python3 scripts/check_panic_patterns.py --self-test
       - run: bash scripts/step_cache.sh --self-test
+      # The compatibility run's choice of connectors, its stamp and its
+      # restored Cargo.lock, in a synthetic repository (its cargo a stub).
+      - run: bash scripts/update_compatibility.sh --self-test
       # The one gate of the palettes' contrast, which no other check runs: the
       # test palette_themes writes the theme of each bundled palette over each
       # preset, and the script reads them. It needs the build the steps above
@@ -562,11 +555,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: The contrast of the bundled palettes over the presets
-        run: |
-          cargo test -p native-theme --features serde --test palette_themes
-          python3 -I scripts/check_contrast.py --palettes "$NATIVE_THEME_PALETTE_THEMES" --form
-        env:
-          NATIVE_THEME_PALETTE_THEMES: ${{ runner.temp }}/palette-themes
+        run: bash scripts/check_palette_contrast.sh
 
   doc:
     name: Documentation
@@ -590,6 +579,20 @@ jobs:
           python3 --version
           python3 scripts/check_readme_versions.py
           python3 scripts/check_readme_versions.py --self-test
+      # Fails on a step of scripts/check_release.sh that no job here runs and
+      # that scripts/ci_split.toml does not leave to check_release.sh
+      # --beside-ci, the release's local half, so that a release misses none.
+      # It reads this file and asks check_release.sh for its list of steps
+      # (which needs cargo metadata and jq); it builds nothing.
+      - name: Every step of check_release.sh runs here or in --beside-ci
+        run: |
+          python3 -I scripts/check_ci_split.py
+          python3 -I scripts/check_ci_split.py --self-test
+      # Both modes of check_release.sh run whole on stubs that only record
+      # their arguments (cargo metadata alone is real): every step it lists is
+      # made, and --beside-ci records only a commit it passed on.
+      - name: check_release.sh makes the steps it lists
+        run: python3 -I scripts/check_release_self_test.py
       - run: cargo doc --workspace --no-deps
       # `--workspace` unifies the members' features, so native-theme is
       # documented there with the features the connectors turn on; each
