@@ -67,6 +67,7 @@ fn a_dialogs_shadow_round_a_continuous_corner_is_gpuis(cx: &mut TestAppContext) 
                 let frame = crate::widgets::PartFrame::new(&part, "test.part")
                     .expect("the part maps")
                     .casting(&part, shadows.clone())
+                    .flex_none()
                     .w(px(200.))
                     .h(px(120.));
                 div().p(px(60.)).flex().child(frame).into_any_element()
@@ -79,19 +80,19 @@ fn a_dialogs_shadow_round_a_continuous_corner_is_gpuis(cx: &mut TestAppContext) 
     }
 }
 
-/// A tooltip 80 % opaque (GNOME's), whose theme states no shadow and then
-/// one: each lies outside the panel, and none of it under it. Cast under the
+/// A tooltip 80 % opaque (GNOME's), whose theme states no shadow (ios-13)
+/// and then one: each lies outside the panel, and none of it under it. Cast under the
 /// whole box, as gpui casts one, it darkened the panel, and no quad of it
 /// lay outside.
 #[gpui::test]
 fn no_shadow_lies_under_a_tooltip_seen_through(cx: &mut TestAppContext) {
-    let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let mut r = preset_resolved(Preset::Ios13, &ThemeContext::light());
     let panel = &mut r.tooltip.panel;
     panel.fill = Paint::Solid(Color::new(0.0, 0.0, 0.02, 0.8));
     panel.stated |= PartStated::FILL;
     assert!(
         !panel.stated.contains(PartStated::SHADOWS),
-        "precondition: adwaita states no shadow of it"
+        "precondition: ios-13 states no shadow of it"
     );
     for stated in [false, true] {
         if stated {

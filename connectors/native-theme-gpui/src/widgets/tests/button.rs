@@ -1186,7 +1186,8 @@ fn a_toolbar_text_button_is_drawn_as_a_push_button_where_stated(cx: &mut TestApp
             }),
         );
         cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
-        redraw(cx);
+        // The fill fades as the pointer leaves (gnome-rows.md GN-30).
+        settle(cx);
         let filled = |cx: &mut VisualTestContext, name: &'static str| {
             let b = bounds(cx, name);
             cx.update(|window, _| {

@@ -585,16 +585,16 @@ fn the_grooves_round_end_is_antialiased_once() {
 }
 
 /// K237's gate: under a theme that states no `progress_bar.label_layout`
-/// (adwaita), a bar asked to show its value is still the theme's, and
+/// (material-3), a bar asked to show its value is still the theme's, and
 /// shows none, as gpui-component's `Progress`; with the layout stated and
 /// no `progress_bar.label`, its text is in the body text's font and colour,
 /// as `ProgressBarWidget::label` says.
 #[gpui::test]
 fn a_bar_shows_its_value_in_the_body_text_where_no_label_is_stated(base: &mut TestAppContext) {
-    let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let mut r = preset_resolved(Preset::Material3, &ThemeContext::light());
     assert_eq!(
         r.progress_bar.label_layout, None,
-        "precondition: adwaita states no label layout"
+        "precondition: material-3 states no label layout"
     );
     for (layout, written) in [
         (None, false),
@@ -623,20 +623,20 @@ fn a_bar_shows_its_value_in_the_body_text_where_no_label_is_stated(base: &mut Te
     }
 }
 
-/// Where no `progress_bar.label` is stated (adwaita), the value's text is
+/// Where no `progress_bar.label` is stated (material-3), the value's text is
 /// in the body text's colour.
 #[test]
 fn a_bars_value_is_in_the_body_texts_colour_where_no_label_is_stated() {
-    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let r = preset_resolved(Preset::Material3, &ThemeContext::light());
     let label = r.progress_bar.label(WidgetState::NONE);
     assert!(
         crate::text_color_of(&label).is_none(),
-        "adwaita states no progress_bar.label"
+        "material-3 states no progress_bar.label"
     );
     let text = crate::widgets::progress::ValueText::of(&r, WidgetState::NONE);
     assert!(text.is_ok(), "the value's text: {text:?}");
     let body = crate::text_color_of(&r.typography.body);
-    assert!(body.is_some(), "adwaita states the body text's colour");
+    assert!(body.is_some(), "material-3 states the body text's colour");
     assert_eq!(
         text.ok().and_then(|t| t.colour),
         body,
