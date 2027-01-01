@@ -22,6 +22,20 @@ pub(crate) fn any_open(ctx: &egui::Context) -> bool {
     egui::Popup::is_any_open(ctx) || with(ctx, |open, _| !open.is_empty())
 }
 
+/// Whether the widget `id` lies in a popup of egui's, a menu, a submenu or a list, as this pass or the
+/// one before laid it.
+pub(crate) fn inside(ctx: &egui::Context, id: egui::Id) -> bool {
+    ctx.viewport(|viewport| {
+        [&viewport.this_pass, &viewport.prev_pass]
+            .into_iter()
+            .any(|pass| {
+                let popup = pass.widgets.get(id).map(|widget| widget.layer_id.id);
+                let mut layers = pass.layers.values();
+                popup.is_some_and(|popup| layers.any(|layer| layer.open_popups.contains(&popup)))
+            })
+    })
+}
+
 /// Whether a popup is open over what stands in `ui`, which then lies in none itself: this pass's
 /// keys are the popup's.
 pub(crate) fn open_over(ui: &egui::Ui) -> bool {

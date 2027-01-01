@@ -1,13 +1,17 @@
 //! Whose the keyboard is while a menu or a drop-down's list is open under a model of GTK, AppKit
-//! or WinUI: the popup's alone (GN-27 and GN-84.8 have the focus in it). A key its model does not
+//! or WinUI, and while a `QMenu` is: the popup's alone (GN-27 and GN-84.8 have the focus in it;
+//! kde-more.md K1300). A key its model does not
 //! read does nothing, and reaches neither the popup nor what lies behind it; an application's
-//! shortcut, Ctrl or Cmd with a letter, goes on. egui hands every widget and the application one
+//! shortcut, Ctrl or Cmd with a letter, goes on, but not past a `QMenu` ([`own_all`]). egui hands
+//! every widget and the application one
 //! input, so the keys are taken out of it before the pass, and kept for the popup
 //! ([`dropped`]), which reads a letter of them, or an arrow while the focus is on what opened it.
 
 use std::collections::HashMap;
 
 use native_theme_egui::egui::{self, Event, Id, Key, LayerId, Modifiers, ViewportId};
+
+use crate::popups;
 
 /// The popups of a viewport that have its keyboard, as a pass drew them.
 #[derive(Debug)]
@@ -17,6 +21,9 @@ struct Owner {
     holder: Option<Id>,
     /// Whether the holder is a field that is typed in, as an editable drop-down's.
     typed_in: bool,
+    /// Whether they are `QMenu`s, which have an application's shortcuts too, and their `keys` with
+    /// the focus behind them as well.
+    all: bool,
     /// The keys their model reads, without a modifier.
     keys: &'static [Key],
     focus: Focus,
@@ -76,7 +83,7 @@ impl egui::Plugin for Keyboard {
         };
         let held = view.held;
         view.held = held.filter(|(id, _)| ctx.memory(|m| m.focused()) == Some(*id));
-        if !crate::popups::any_open(ctx) {
+        if !popups::any_open(ctx) {
             view.owner = None;
         }
         let Some(owner) = &mut view.owner else {
@@ -88,7 +95,10 @@ impl egui::Plugin for Keyboard {
         owner.focus = match focused {
             Some(r) if Some(r.id) == owner.holder && owner.typed_in => Focus::Holder,
             Some(r) if Some(r.id) == owner.holder => Focus::Row,
-            Some(r) if !owner.layers.contains(&r.layer_id) => Focus::Behind,
+            // a submenu of a field alone lays no row, which would tell its layer
+            Some(r) if !owner.layers.contains(&r.layer_id) && !popups::inside(ctx, r.id) => {
+                Focus::Behind
+            }
             Some(r) if r.sense.senses_drag() => Focus::Field,
             Some(_) => Focus::Row,
             None => Focus::Behind,
@@ -140,11 +150,13 @@ impl egui::Plugin for Keyboard {
         let keys = match owner.focus {
             Focus::Field => return,
             Focus::Row | Focus::Holder => owner.keys,
+            Focus::Behind if owner.all => owner.keys,
             Focus::Behind => &[Key::Escape],
         };
         let typed_in = owner.focus == Focus::Holder;
         for event in std::mem::take(&mut input.events) {
-            if goes_on(&event, keys) || typed_in && is_a_fields(&event) {
+            let goes = goes_on(&event, keys) && !(owner.all && is_an_applications(&event));
+            if goes || typed_in && is_a_fields(&event) {
                 input.events.push(event);
             } else {
                 if let Event::Key { key, .. } = &event
@@ -200,6 +212,21 @@ fn is_a_fields(event: &Event) -> bool {
     }
 }
 
+/// Whether `event` is the press of an application's shortcut: Ctrl or Cmd with a letter, and the
+/// three egui has events of their own for.
+fn is_an_applications(event: &Event) -> bool {
+    match event {
+        Event::Key {
+            key,
+            pressed: true,
+            modifiers,
+            ..
+        } => is_shortcut(*key, *modifiers),
+        Event::Copy | Event::Cut | Event::Paste(_) => true,
+        _ => false,
+    }
+}
+
 /// Ctrl or Cmd with a letter.
 fn is_shortcut(key: Key, modifiers: Modifiers) -> bool {
     let mut name = key.name().chars();
@@ -234,19 +261,32 @@ pub(crate) fn is_modifier(key: Key) -> bool {
 /// `keys`, with the widget that keeps the focus for its rows where one does. A menu and the
 /// submenus opened from it have it together.
 pub(crate) fn own(ctx: &egui::Context, layer: LayerId, holder: Option<Id>, keys: &'static [Key]) {
-    own_with(ctx, layer, (holder, false), keys);
+    own_with(ctx, layer, (holder, false, false), keys);
+}
+
+/// [`own`] for a `QMenu`, which has every key, an application's shortcut too, and which the view it
+/// is open over keeps the focus under (kde-more.md K1300): `keys` are left in the input wherever the
+/// focus is, and the others kept for it ([`dropped`]).
+pub(crate) fn own_all(ctx: &egui::Context, layer: LayerId, keys: &'static [Key]) {
+    own_with(ctx, layer, (None, false, true), keys);
+}
+
+/// Registers the plugin that takes the keys, for what calls [`own_all`] from inside a plugin of its
+/// own.
+pub(crate) fn register(ctx: &egui::Context) {
+    let _ = ctx.plugin_or_default::<Keyboard>();
 }
 
 /// [`own`] for the list of the field `holder`, which keeps the focus and has the keys it is typed
 /// in with beside `keys`.
 pub(crate) fn own_beside(ctx: &egui::Context, layer: LayerId, holder: Id, keys: &'static [Key]) {
-    own_with(ctx, layer, (Some(holder), true), keys);
+    own_with(ctx, layer, (Some(holder), true, false), keys);
 }
 
 fn own_with(
     ctx: &egui::Context,
     layer: LayerId,
-    (holder, typed_in): (Option<Id>, bool),
+    (holder, typed_in, all): (Option<Id>, bool, bool),
     keys: &'static [Key],
 ) {
     let viewport = ctx.viewport_id();
@@ -257,10 +297,12 @@ fn own_with(
         layers: Vec::new(),
         holder,
         typed_in,
+        all,
         keys,
         focus: Focus::Behind,
     });
-    (owner.holder, owner.typed_in, owner.keys) = (holder, typed_in, keys);
+    (owner.holder, owner.typed_in) = (holder, typed_in);
+    (owner.all, owner.keys) = (all, keys);
     if !owner.layers.contains(&layer) {
         owner.layers.push(layer);
     }
@@ -431,6 +473,32 @@ mod tests {
             (press(Key::PageDown, none), false),
         ] {
             assert_eq!(is_a_fields(&event), its, "{event:?}");
+        }
+    }
+
+    /// Ctrl with a letter and egui's own copy, cut and paste are an application's; a letter alone,
+    /// Ctrl with an arrow and a release are not.
+    #[test]
+    fn a_shortcut_is_an_applications() {
+        let press = |key, pressed, modifiers| Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers,
+        };
+        for (event, is) in [
+            (press(Key::S, true, Modifiers::CTRL), true),
+            (press(Key::S, true, Modifiers::NONE), false),
+            (press(Key::S, false, Modifiers::CTRL), false),
+            (press(Key::ArrowDown, true, Modifiers::CTRL), false),
+            (Event::Copy, true),
+            (Event::Cut, true),
+            (Event::Paste("s".to_owned()), true),
+            (Event::Text("s".to_owned()), false),
+            (Event::PointerGone, false),
+        ] {
+            assert_eq!(is_an_applications(&event), is, "{event:?}");
         }
     }
 

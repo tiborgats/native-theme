@@ -865,8 +865,9 @@ fn pressed_key(viewport: egui::ViewportId) -> Id {
 /// application's own test does not see it, and says what it did ([`alt_shortcut_press`])
 /// (kde-more.md K688, K690, K691, K696 to K700). A press the window does not take, where the
 /// theme gives no letters, no title or control read with mnemonics is shown, a modal dialog
-/// stands over the window (K622, K625) or a menu is open (whose own keys take the letter, K694),
-/// is left in the input for the application's test.
+/// stands over the window (K622, K625) or a popup is open, is left in the input for the
+/// application's test, but for a menu's: its own keys take the letter (K694), and no test sees it
+/// (K1300).
 pub fn alt_shortcuts(ctx: &egui::Context, shortcuts: &[AltShortcut]) {
     let key = handed_key(ctx.viewport_id());
     let pass = ctx.cumulative_pass_nr();

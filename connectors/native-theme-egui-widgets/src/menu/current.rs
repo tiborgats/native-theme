@@ -6,7 +6,6 @@
 //! highlights a row for the pointer and one for the focus, and its Left and Right leave no menu
 //! of a bar (egui-0.38.0 `src/containers/menu.rs`, `MenuState::handle_keyboard`).
 
-use native_theme_egui::ThemeAtlas;
 use native_theme_egui::egui::containers::menu::{
     MenuState, SubMenu as EguiSubMenu, find_menu_root,
 };
@@ -14,13 +13,15 @@ use native_theme_egui::egui::{self, Id, Key};
 use native_theme_egui::native_theme::WidgetState;
 
 use super::mnemonic::{self, MenuMove};
+use crate::keyboard;
 
 mod behind;
+mod buttons;
 mod gtk;
 mod walked;
 
-pub(crate) use behind::view_behind;
 pub(super) use behind::{asked, shows, shows_of_title, watch};
+pub(crate) use behind::{kept_focus, view_behind};
 pub(super) use gtk::let_go;
 pub(super) use walked::{Model, back_from, say, use_keys, use_rows_keys};
 
@@ -153,7 +154,8 @@ impl Opened {
 /// pass the menu is no longer open in, so that the same menu opened by the pointer later takes no
 /// focus. A menu may draw nothing in the passes between its opening and its first drawing, which
 /// the menu's own code does not see. It follows what has the focus behind a menu too
-/// ([`behind`]). Registered by the first menu a key opens, and by [`watch`].
+/// ([`behind`]), and reads the keys of a menu of egui's own buttons ([`buttons`]). Registered by the
+/// first menu a key opens, and by [`watch`].
 #[derive(Debug, Default)]
 struct OpenMenus;
 
@@ -164,11 +166,13 @@ impl egui::Plugin for OpenMenus {
 
     fn on_begin_pass(&mut self, ui: &mut egui::Ui) {
         behind::begin(ui.ctx());
+        buttons::keys(ui.ctx());
     }
 
     fn on_end_pass(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx();
         behind::end(ctx);
+        buttons::own_keyboard(ctx);
         let key = Opened::key(ctx);
         let waited = ctx.data(|d| d.get_temp::<Opened>(key));
         if waited.is_some_and(|opened| !opened.is_open(ctx)) {
@@ -220,6 +224,8 @@ pub(super) fn state(
     });
     if model.is_some() {
         walked::own_keyboard(ui);
+    } else if super::q_menu_in(ctx) {
+        keyboard::own_all(ctx, ui.layer_id(), Q_MENU_KEYS);
     }
     if !ui.is_sizing_pass() {
         let asked = first_time(ctx, menu, now);
@@ -271,6 +277,23 @@ pub(super) fn state(
     }
     state
 }
+
+/// The keys a `QMenu` reads ([`menu_keys`]) and its bar ([`Bar::way`]), left in egui's input, which
+/// moves the focus and clicks the focused row by them. The letters of its mnemonics are kept for it,
+/// and with any other key they reach neither the view behind it nor the application (kde-more.md
+/// K1300).
+const Q_MENU_KEYS: &[Key] = &[
+    Key::ArrowDown,
+    Key::ArrowUp,
+    Key::ArrowLeft,
+    Key::ArrowRight,
+    Key::Home,
+    Key::End,
+    Key::PageDown,
+    Key::PageUp,
+    Key::Enter,
+    Key::Escape,
+];
 
 /// Where the menus whose keys a pass has taken are kept.
 fn handled_key() -> Id {
@@ -366,15 +389,8 @@ fn menu_keys(ui: &egui::Ui, menu: Id, now: u64) {
         }
         return;
     }
-    let atlas = ThemeAtlas::from_ctx(ctx);
     let active = focused.filter(|id| rows.contains(id));
-    let moved = atlas
-        .as_ref()
-        .and_then(|a| a.resolved(ctx))
-        .filter(|_| deepest)
-        .and_then(|r| mnemonic::menu_key(ui, r, menu, active));
-    if let Some(moved) = moved {
-        mnemonic_moves(ui, moved, menu);
+    if deepest && walked::mnemonics(ui, menu, active, &keyboard::dropped(ctx)) {
         return;
     }
     if deepest && pressed(ui, Key::Escape) {

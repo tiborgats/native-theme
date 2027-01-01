@@ -518,7 +518,7 @@ removing the current row of a table that selects columns or nothing makes the
 next row current by K275's rule, the selection untouched. While a menu or another popup is open
 over a table, a list or a side bar no key reaches the view: the menu has them
 (K643), and once it is closed the view has the focus and its keys again, with no
-click between (K1300). Ctrl+A is
+click between; under a `QMenu` it is drawn with the focus all along (K1300). Ctrl+A is
 the key in A's place on a Latin key map as egui reads it; on another script's
 key map (K1271, not measured) egui's own reading stands. The table's
 documentation (`Table::selection`) states each rule.
@@ -793,10 +793,15 @@ egui_extras' own `TableBuilder::striped`.
   menu keeps the focus it has, for the rows that act on it: Down then goes to the
   first row and Up to the last. Not measured, and chosen here: AppKit's Up stays on the first
   row; Enter and Space on a row run it and close every menu.
-- Under `q_menu` an application's menu of egui's own buttons, over a focused table,
-  list or side bar, takes no arrow and no letter; the view behind takes none either.
-- While a menu is open under `q_menu`, Ctrl with a letter still reaches the
-  application's own shortcuts, where KDE's menu uses it up (K1300).
+- Under `q_menu` a menu of egui's own buttons (`egui::Popup::menu`,
+  `Response::context_menu`) over a focused table, list or side bar has a `QMenu`'s
+  arrows, Home, End, page keys and Return, and no key reaches the view behind it or the
+  application (K1300). Its buttons mark no letter, so none does anything in it (K580);
+  Return runs a button, and the menu closes only where the application closes it
+  (`Ui::close`); a menu with a text field or a slider of egui's keeps egui's own keys.
+  Letters need rows of `menu::Item` and `menu::SubMenu`. Over anything else that has the
+  focus such a menu has egui's keys, and the application hears the others.
+- Tab does nothing in a menu open under `q_menu` (not measured, and chosen here).
 - `list.takes_focus_at_press` says whether a press on a row gives the list or the
   table the focus, where the theme states no Qt view: `true`, it does; `false`,
   the widget that has the focus keeps it, which egui takes from it at the click

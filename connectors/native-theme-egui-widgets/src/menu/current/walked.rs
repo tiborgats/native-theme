@@ -203,7 +203,7 @@ pub(super) fn keys(ui: &egui::Ui, menu: Id, model: Model, now: u64) {
     }
     if model == Model::AppKit {
         letters(ctx, menu, &dropped);
-    } else if deepest {
+    } else if deepest && !dropped.is_empty() {
         mnemonics(ui, menu, focused.filter(|_| at.is_some()), &dropped);
     }
     if at.is_some() {
@@ -239,15 +239,12 @@ fn letters(ctx: &egui::Context, menu: Id, typed: &[Event]) {
 }
 
 /// A mnemonic of `menu` among the keys `dropped` from this pass, its active row `active`: back in
-/// the input for it alone ([`mnemonic::menu_key`]).
-fn mnemonics(ui: &egui::Ui, menu: Id, active: Option<Id>, dropped: &[Event]) {
-    if dropped.is_empty() {
-        return;
-    }
+/// the input for it alone ([`mnemonic::menu_key`]). Whether a key of the pass was the menu's so.
+pub(super) fn mnemonics(ui: &egui::Ui, menu: Id, active: Option<Id>, dropped: &[Event]) -> bool {
     let ctx = ui.ctx();
     let atlas = ThemeAtlas::from_ctx(ctx);
     let Some(r) = atlas.as_ref().and_then(|a| a.resolved(ctx)) else {
-        return;
+        return false;
     };
     ui.input_mut(|i| i.events.extend(dropped.iter().cloned()));
     let moved = mnemonic::menu_key(ui, r, menu, active);
@@ -255,6 +252,7 @@ fn mnemonics(ui: &egui::Ui, menu: Id, active: Option<Id>, dropped: &[Event]) {
     if let Some(moved) = moved {
         super::mnemonic_moves(ui, moved, menu);
     }
+    moved.is_some()
 }
 
 /// Where the row WinUI's Enter or Space holds down is kept, with the key.

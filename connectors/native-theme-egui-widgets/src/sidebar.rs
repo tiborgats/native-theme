@@ -17,7 +17,7 @@ use crate::highlight::Highlight;
 use crate::indicator::{inset, item_focus_shapes};
 use crate::part_rings::{self, ViewRing};
 use crate::row_walk::Walk;
-use crate::{fade, popups, reads, scope, small_parts, text, views};
+use crate::{fade, menu, popups, reads, scope, small_parts, text, views};
 
 mod walked;
 
@@ -332,7 +332,7 @@ impl<'a> Sidebar<'a> {
         // its bar drawn focused while the side bar has the focus, as of the last pass; in a row
         // that wraps, the view wrapped by its widest row with its text on one line where an
         // atlas is installed, as egui leaves its own area without one
-        let focused = ui.memory(|m| m.has_focus(id));
+        let focused = ui.memory(|m| m.has_focus(id)) || kept_by(ui.ctx(), id).is_some();
         let lay = |ui: &mut egui::Ui| {
             let fade = scope::stated_edge_fade(ui);
             let scrolled = ui.native_scroll(area, focused, |ui| self.rows(ui, id));
@@ -689,10 +689,14 @@ impl<'a> Sidebar<'a> {
         metrics: &Metrics,
         (shown, current): (Shown, Option<usize>),
     ) -> Laid {
-        let focused = ui.ctx().input(|i| i.focused) && ui.ctx().memory(|m| m.has_focus(id));
+        let ctx = ui.ctx();
+        let active = ctx.input(|i| i.focused);
+        let focused = active && ctx.memory(|m| m.has_focus(id));
+        // a menu open over the side bar has egui's focus, and it is drawn with its own
+        let under_menu = kept_by(ctx, id).filter(|_| active && !focused);
         let view = View {
-            focused,
-            by_key: focused && focus_by_key(ui.ctx(), id),
+            focused: focused || under_menu.is_some(),
+            by_key: under_menu.unwrap_or_else(|| focused && focus_by_key(ctx, id)),
             held_at_rest: !page_view(r) && r.sidebar.selects_at_press == Some(false),
         };
         let spacing = ui.spacing().item_spacing.y;
@@ -1011,6 +1015,13 @@ fn drawn(r: &ResolvedTheme) -> bool {
     let none = PartStated::default();
     r.sidebar.item(WidgetState::NONE).stated != none
         || r.sidebar.container(WidgetState::NONE).stated != none
+}
+
+/// Whether a key gave the side bar `id` the focus it keeps while a `QMenu` is open over it
+/// (kde-more.md K1300); `None` where none is.
+fn kept_by(ctx: &egui::Context, id: egui::Id) -> Option<bool> {
+    let (view, by_key) = menu::kept_focus(ctx)?;
+    (view == id).then_some(by_key)
 }
 
 /// The item the keys of this pass choose in the side bar `id`, `selected` telling which are,
