@@ -76888,7 +76888,7 @@ preset = "macos-tahoe"
 scheme = "light"
 at = "checkbox.indicator(NONE).shadows"
 value = "none"
-source = "measured/macos-rows.md MAC-RDS-1.8; macos.md 27"
+source = "platform-facts.md §2.5 (`border.shadow_enabled`): the render draws nothing outside the control's frame"
 
 [[entry]]
 row = "macOS 27"
@@ -76897,7 +76897,7 @@ preset = "macos-tahoe"
 scheme = "dark"
 at = "checkbox.indicator(NONE).shadows"
 value = "none"
-source = "measured/macos-rows.md MAC-RDS-1.8; macos.md 27"
+source = "platform-facts.md §2.5 (`border.shadow_enabled`): the render draws nothing outside the control's frame"
 
 [[entry]]
 row = "macOS 27"
@@ -76906,7 +76906,7 @@ preset = "macos-golden-gate"
 scheme = "light"
 at = "checkbox.indicator(NONE).shadows"
 value = "none"
-source = "measured/macos-rows.md MAC-RDS-1.8; macos.md 27"
+source = "platform-facts.md §2.5 (`border.shadow_enabled`): the render draws nothing outside the control's frame"
 
 [[entry]]
 row = "macOS 27"
@@ -76915,7 +76915,7 @@ preset = "macos-golden-gate"
 scheme = "dark"
 at = "checkbox.indicator(NONE).shadows"
 value = "none"
-source = "measured/macos-rows.md MAC-RDS-1.8; macos.md 27"
+source = "platform-facts.md §2.5 (`border.shadow_enabled`): the render draws nothing outside the control's frame"
 
 [[entry]]
 row = "macOS 27"
@@ -76924,7 +76924,7 @@ preset = "macos-tahoe"
 scheme = "light"
 at = "radio.indicator(NONE).shadows"
 value = "none"
-source = "measured/macos-rows.md MAC-RDS-1.8; macos.md 27"
+source = "platform-facts.md §2.5 (`border.shadow_enabled`): the render draws nothing outside the control's frame"
 
 [[entry]]
 row = "macOS 27"
@@ -76933,7 +76933,7 @@ preset = "macos-tahoe"
 scheme = "dark"
 at = "radio.indicator(NONE).shadows"
 value = "none"
-source = "measured/macos-rows.md MAC-RDS-1.8; macos.md 27"
+source = "platform-facts.md §2.5 (`border.shadow_enabled`): the render draws nothing outside the control's frame"
 
 [[entry]]
 row = "macOS 27"
@@ -76942,7 +76942,7 @@ preset = "macos-golden-gate"
 scheme = "light"
 at = "radio.indicator(NONE).shadows"
 value = "none"
-source = "measured/macos-rows.md MAC-RDS-1.8; macos.md 27"
+source = "platform-facts.md §2.5 (`border.shadow_enabled`): the render draws nothing outside the control's frame"
 
 [[entry]]
 row = "macOS 27"
@@ -76951,7 +76951,7 @@ preset = "macos-golden-gate"
 scheme = "dark"
 at = "radio.indicator(NONE).shadows"
 value = "none"
-source = "measured/macos-rows.md MAC-RDS-1.8; macos.md 27"
+source = "platform-facts.md §2.5 (`border.shadow_enabled`): the render draws nothing outside the control's frame"
 
 [[entry]]
 row = "macOS 69"

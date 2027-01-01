@@ -5705,6 +5705,28 @@ fn a_menu_item_s_image_is_in_its_label_s_colour() {
     }
 }
 
+/// An item at rest shows the panel (MENUS-3.1), and the check box and the
+/// radio button of macOS 26 and 27 cast no shadow (platform-facts.md §2.5):
+/// left out, a toolkit's own fill and shadow would stay.
+#[test]
+fn an_item_at_rest_is_the_panel_and_a_check_box_casts_no_shadow() {
+    let none = WidgetState::NONE;
+    for (preset, theme) in every_theme() {
+        for item in [theme.menu.item(none), theme.combo_box.item(none)] {
+            let bare = PartStated::FILL | PartStated::STROKE | PartStated::SHADOWS;
+            assert!(item.stated.contains(bare), "{preset:?}");
+            assert_eq!(item.fill, Paint::None, "{preset:?}");
+            assert_eq!((item.stroke, item.shadows), (Stroke::None, None));
+        }
+        if preset != Preset::MacosMonterey {
+            for part in [theme.checkbox.indicator(none), theme.radio.indicator(none)] {
+                assert!(part.stated.contains(PartStated::SHADOWS), "{preset:?}");
+                assert_eq!(part.shadows, None, "{preset:?}");
+            }
+        }
+    }
+}
+
 /// The slider's and the progress bar's ends are round and have no line, the
 /// slider's tick marks their own colour (MAC-60.16, MAC-60.17), and an empty
 /// progress bar shows its cap (MAC-CTL-9.4): unstated, a toolkit's square bar

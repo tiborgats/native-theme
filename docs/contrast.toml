@@ -241,42 +241,42 @@ question = "a tab's label, pressed, in TextFillColorTertiary #72000000. No row o
 # ---------------------------------------------------------------------------
 
 [[reason]]
-presets = ["macos-monterey", "macos-tahoe"]
+presets = ["macos-*"]
 pairs = ["colors.{window,view}.foreground_muted"]
 colours = ["#0000007f on #ececec", "#0000007f on #ffffff"]
 row = 'platform-facts.md "| `muted_color`"'
 reason = "AppKit's own secondaryLabelColor"
 
 [[reason]]
-presets = ["macos-monterey", "macos-tahoe"]
+presets = ["macos-*"]
 pairs = ["breadcrumb.item_label"]
 colours = ["#0000007f on #ececec", "#0000007f on #ffffff"]
 row = 'macos-rows.md MAC-CTL-7.1'
 reason = "every item of a path control in secondaryLabelColor"
 
 [[reason]]
-presets = ["macos-monterey", "macos-tahoe"]
+presets = ["macos-*"]
 pairs = ["{input,text_area}.placeholder"]
 colours = ["#ffffff3f on #1e1e1e", "#ffffff3f on #3c3c3c", "#0000003f on #ffffff", "#0000007f on #ffffff"]
 row = 'platform-facts.md "| `placeholder_color`"'
 reason = "AppKit's own placeholderTextColor on a text field's ground"
 
 [[reason]]
-presets = ["macos-monterey", "macos-tahoe"]
+presets = ["macos-*"]
 pairs = ["menu.shortcut"]
-colours = ["#ffffff3f on #141414", "#ffffff3f on #323232", "#0000003f on #ececec", "#0000003f on #f2f2f2"]
-row = 'macos-rows.md MENUS-4.1; macos-rows.md MENUS-4.6; macos-rows.md MAC-23.5'
+colours = ["#ffffff3f on #141414", "#ffffff3f on #323232", "#0000003f on #ececec", "#0000003f on #f2f2f2", "#0000003f on #ffffff"]
+row = 'macos-rows.md MAC-58.18; macos-rows.md MENUS-4.1; macos-rows.md MENUS-4.6; macos-rows.md MAC-23.5'
 reason = "a key equivalent in the colour of a disabled item, as the menu draws it"
 
 [[reason]]
-presets = ["macos-monterey", "macos-tahoe"]
+presets = ["macos-*"]
 pairs = ["menu.section_label"]
-colours = ["#ffffff3f on #141414", "#ffffff3f on #323232", "#0000003f on #ececec", "#0000003f on #f2f2f2"]
-row = 'macos.md E31; macos-rows.md MAC-23.5'
+colours = ["#ffffff3f on #141414", "#ffffff3f on #323232", "#0000003f on #ececec", "#0000003f on #f2f2f2", "#0000003f on #ffffff"]
+row = 'macos.md E31; macos-rows.md MAC-58.18; macos-rows.md MAC-23.5'
 reason = "a section's heading in the colour of a disabled item"
 
 [[reason]]
-presets = ["macos-monterey", "macos-tahoe"]
+presets = ["macos-*"]
 pairs = ["colors.caret"]
 colours = ["#007aff on #1e1e1e", "#007aff on #323232", "#007aff on #ececec", "#007aff on #ffffff"]
 row = 'platform-facts.md "| `caret_color`"'
@@ -290,14 +290,14 @@ row = 'platform-facts.md "| `link_color`"'
 reason = "AppKit's own linkColor on the window"
 
 [[reason]]
-presets = ["macos-monterey", "macos-tahoe"]
+presets = ["macos-*"]
 pairs = ["colors.accent.foreground"]
 colours = ["#ffffff on #007aff"]
 row = 'platform-facts.md "| `accent_text_color`"; macos-rows.md MAC-50.1'
 reason = "AppKit's own white on its accent #007aff"
 
 [[reason]]
-presets = ["macos-monterey", "macos-tahoe"]
+presets = ["macos-*"]
 pairs = ["colors.{error,success,info}.foreground"]
 colours = [
   "#ffffff on #007aff", "#ffffff on #0088ff", "#ffffff on #0091ff", "#ffffff on #0a84ff",
@@ -307,16 +307,11 @@ colours = [
 row = 'measured/macos.md R3; platform-facts.md "| `danger_color`"; platform-facts.md "| `success_color`"; platform-facts.md "| `info_color`"'
 reason = "AppKit has no text on a system colour: the model's named default, white"
 
-[[open]]
-presets = ["macos-monterey", "macos-tahoe"]
-pairs = ["button.label"]
-colours = ["#00000080 on #ececec", "#00000080 on #ffffff"]
-question = "a borderless button's label, #00000080, which the preset cites from os-probe run 41006842699; no row of the fact files holds it. Give it a row"
-
 [[reason]]
 presets = ["macos-monterey"]
 pairs = ["button.label"]
 colours = ["#ffffffd8 on #177feb", "#ffffffd8 on #187ce8", "#ffffffd8 on #257df6", "#ffffff on #2c93ff"]
+at = ["primary", "checked"]
 row = 'macos-rows.md MAC-50.3; macos-rows.md MAC-50.9'
 reason = "the default button and a button that is on: white on the accent's gradient, whose lightest row is the ground here"
 
@@ -324,6 +319,7 @@ reason = "the default button and a button that is on: white on the accent's grad
 presets = ["macos-monterey"]
 pairs = ["button.label", "combo_box.label"]
 colours = ["#ffffffd8 on #7c7c7c"]
+at = ["pressed"]
 row = 'platform-facts.md "**(measured)** L #f0f0f0, D #ffffff5c"'
 reason = "a pressed button and pop-up in the dark scheme: labelColor on white at 92/255 over the window"
 
@@ -334,86 +330,104 @@ colours = ["#f01e14 on #656565", "#ff3b30 on #ffffff"]
 row = 'macos-rows.md MAC-27.1; measured/macos.md R3'
 reason = "an alert's destructive button, lettered in red on the plain bezel"
 
-[[open]]
-presets = ["macos-monterey"]
-pairs = ["button.label"]
-colours = ["#f01e14 on #7c7c7c", "#ff3b30 on #f0f0f0"]
-question = "a destructive button, pressed: MAC-27.1 read it at rest alone, and the preset keeps the red on the pressed bezel, at 1.03 in the dark scheme. Read a destructive button pressed"
-
-[[open]]
-presets = ["macos-monterey"]
-pairs = ["button.label"]
-colours = ["#ff3b30 on #177feb", "#f01e14 on #187ce8", "#f01e14 on #1e71e5", "#ff3b30 on #2c93ff"]
-question = "a destructive button that is on: the preset's red label stands on the accent's gradient at 1.04 to 1.14, a pair no row holds and no one can read. Either the label follows the fill (white, as every button that is on, MAC-50.9) or the destructive bezel stays; a rule of the preset"
-
-[[open]]
-presets = ["macos-monterey"]
-pairs = ["segmented_control.label"]
-colours = ["#ffffffd8 on #777777", "#ffffffd8 on #898989"]
-question = "the selected segment in the dark scheme. The preset's #e3e3e35a was taken over the window, where it gives #707070 (platform-facts.md §2.25 measured #666666), but the model lays it over the track's #ffffff0d and gets #777777, pressed #898989: a lighter ground than macOS draws. Take the track's layer out of the segment's fill"
-
-[[open]]
-presets = ["macos-monterey"]
-pairs = ["tab.label"]
-colours = ["#ffffffd8 on #828282"]
-question = "an unselected tab, pressed, in the dark scheme: #ffffff64, which the preset cites from os-probe run 45198750893; the rows hold that fill of a pressed segment alone (measured/macos-rows.md MAC-51.2). Give the tab a row"
-
 [[reason]]
 presets = ["macos-monterey"]
 pairs = ["tab.label"]
 colours = ["#ffffffd8 on #6d6d6d"]
+at = ["selected"]
 row = 'platform-facts.md "**(measured)** L #ffffff, D #ffffff49"'
 reason = "the selected tab: labelColor on white at 73/255"
 
-[[open]]
-presets = ["macos-monterey", "macos-tahoe"]
-pairs = ["menu.item_label", "combo_box.item_label"]
-colours = ["#ffffff on #439dfa", "#ffffff on #459efc"]
-question = "the highlighted item, light. The preset lays the highlight of a menu without Reduce Transparency (#0b82ffbf, MENUS-3.1) over the panel of one with it (#ececec, #f2f2f2, MAC-23.5); with Reduce Transparency macOS 26 draws the highlight opaque, #0064e1 and dark #0052d2 (MAC-58.16), on which white stands at 5.37 and 6.69. One of the two settings for both"
-
 [[reason]]
-presets = ["macos-tahoe"]
+presets = ["macos-tahoe", "macos-golden-gate"]
 pairs = ["button.label"]
-colours = ["#f01e14 on #4f2020", "#ff383c on #f5c3c4"]
-row = 'macos-rows.md MAC-27.1'
+colours = ["#f01e14 on #4f2020", "#ff383c on #f5c3c4", "#ff383c on #ffcdce"]
+row = 'macos-rows.md MAC-27.1; macos-rows.md MAC-58.11'
 reason = "an alert's destructive button, its red on the bezel tinted with it"
 
 [[reason]]
-presets = ["macos-tahoe"]
+presets = ["macos-tahoe", "macos-golden-gate"]
 pairs = ["button.label"]
 colours = [
   "#ffffff on #0077f9", "#ffffff on #007aff", "#ffffff on #067dff", "#ffffff on #1987ff",
   "#ffffff on #1f8aff",
 ]
-row = 'fits-accents.md 2.2; macos-rows.md MAC-50.3'
+at = ["primary", "checked"]
+row = 'fits-accents.md 2.2; macos-rows.md MAC-50.3; macos-rows.md MAC-56.2'
 reason = "the default button and a button that is on: white on the accent"
 
 [[reason]]
-presets = ["macos-tahoe"]
+presets = ["macos-tahoe", "macos-golden-gate"]
 pairs = ["segmented_control.label"]
 colours = ["#ffffff on #0077f9", "#ffffff on #067dff", "#ffffff on #1f8aff"]
-row = 'fits-accents.md 2.2; platform-facts.md "0077f9 / #077dff"'
+at = ["selected"]
+row = 'fits-accents.md 2.2; platform-facts.md "0077f9 / #077dff"; macos-rows.md MAC-56.2'
 reason = "the selected segment: white on the accent"
 
 [[reason]]
 presets = ["macos-tahoe"]
 pairs = ["tab.label"]
 colours = ["#ffffff on #0077f9", "#ffffff on #077dff"]
+at = ["selected"]
 row = 'platform-facts.md "on the default accent L #0077f9, D #077dff"'
 reason = "the selected tab: white on the accent"
 
 [[reason]]
-presets = ["macos-tahoe"]
+presets = ["macos-tahoe", "macos-golden-gate"]
 pairs = ["toolbar.button_label"]
 colours = ["#ffffff on #007aff", "#ffffff on #148eff", "#ffffff on #239dff"]
-row = 'macos.md 34; fits-accents.md 2.2; macos-rows.md MAC-57.20'
+at = ["checked"]
+row = 'macos.md 34; fits-accents.md 2.2; macos-rows.md MAC-57.20; macos-rows.md MAC-56.2'
 reason = "a toolbar button that is on: white on the accent, hovered and pressed on a lighter one"
 
-[[open]]
+[[reason]]
+presets = ["macos-*"]
+pairs = ["button.label"]
+colours = ["#00000080 on #ececec", "#00000080 on #ffffff"]
+row = 'macos-rows.md MAC-60.1'
+reason = "a borderless button's label, black at half strength"
+
+[[reason]]
+presets = ["macos-monterey"]
+pairs = ["segmented_control.label"]
+colours = ["#ffffffd8 on #707070", "#ffffffd8 on #828282"]
+at = ["dark selected", "dark pressed"]
+row = 'macos-rows.md MAC-50.4; macos-rows.md MAC-51.2'
+reason = "the selected and the pressed segment in the dark scheme: labelColor on a layer of white over the window"
+
+[[reason]]
+presets = ["macos-monterey"]
+pairs = ["tab.label"]
+colours = ["#ffffffd8 on #828282"]
+at = ["dark pressed"]
+row = 'macos-rows.md MAC-60.2'
+reason = "an unselected tab, pressed: #ffffff64 over the window"
+
+[[reason]]
 presets = ["macos-tahoe"]
 pairs = ["sidebar.item_label"]
 colours = ["#ffffff on #0076fb", "#ffffff on #1c96ff"]
-question = "a pressed sidebar row: white on #0076fb and dark #1c96ff, which the preset cites from os-probe run 45231684209; no row of the fact files holds them. Give them a row"
+at = ["pressed"]
+row = 'macos-rows.md MAC-60.3'
+reason = "a pressed row: white on the accent's own fill for it"
+
+[[reason]]
+presets = ["macos-golden-gate"]
+pairs = ["{menu,combo_box}.item_label"]
+colours = ["#ffffff on #007aff"]
+at = ["hover"]
+row = 'macos-rows.md MAC-58.16; macos-rows.md MAC-56.2'
+reason = "the highlighted item: white on the accent, opaque"
+
+[[open]]
+presets = ["macos-*"]
+pairs = ["button.label"]
+colours = [
+  "#f01e14 on #7c7c7c", "#ff3b30 on #f0f0f0", "#f01e14 on #4f2020", "#ff383c on #f5c3c4",
+  "#ff383c on #ffcdce",
+]
+at = ["destructive pressed"]
+question = "a destructive button, pressed: MAC-27.1 and MAC-58.11 read it at rest alone, and the presets keep the red on the pressed bezel. A line of 'To measure' in the report of 0.8.4's macOS unit (reports/A4-macos.md)"
 
 # ---------------------------------------------------------------------------
 # A text whose colour the preset does not state
@@ -453,19 +467,32 @@ pairs = [
 colours = ["unstated"]
 question = "the preset states this text and not its colour, so each toolkit draws its own, on the ground the preset states. Which colour does the platform draw it in? Where it is the surface's text, that is to be stated"
 
+[[reason]]
+presets = ["macos-*"]
+pairs = ["message.label"]
+colours = ["unstated"]
+row = 'macos.md E32'
+reason = "AppKit has no message bar"
+
+[[reason]]
+presets = ["macos-golden-gate"]
+pairs = ["tooltip.text"]
+colours = ["unstated"]
+at = ["dark"]
+row = 'macos-rows.md MAC-52.1'
+reason = "the help tag's ink in dark is lighter than controlTextColor at any coverage, so its colour is not known"
+
 [[open]]
-presets = ["macos-monterey", "macos-tahoe"]
+presets = ["macos-*"]
 pairs = [
   "calendar.day_label",
   "combo_box.placeholder",
   "group_box.title",
-  "input.helper_text",
+  "{input,text_area}.helper_text",
   "menu.shortcut",
   "menu_bar.item_label",
-  "message.label",
   "progress_bar.label",
   "sidebar.section_header",
-  "text_area.helper_text",
 ]
 colours = ["unstated"]
-question = "the preset states this text and not its colour, so each toolkit draws its own, on the ground the preset states. Which colour does the platform draw it in? Where it is the surface's text, that is to be stated"
+question = "the preset states this text and not its colour, so each toolkit draws its own, on the ground the preset states. Which colour does the platform draw it in, if it has the text? Each is a line of 'To measure' in the report of 0.8.4's macOS unit (reports/A4-macos.md)"

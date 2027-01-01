@@ -961,7 +961,7 @@ reason = "the list is the menu laid over the button: its row is the menu's item,
 [[reason]]
 presets = ["macos-*"]
 properties = ["{checkbox,radio}.indicator.padding"]
-row = "measured/macos-rows.md MAC-RDS-1.8, MAC-57.38"
+row = "measured/macos-rows.md MAC-RDS-1.8"
 reason = "the indicator holds its mark alone, whose own size and shape say where it stands"
 
 [[reason]]
