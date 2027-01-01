@@ -68,10 +68,12 @@ impl Own {
     }
 
     /// The two ends of the arc that stands still: where it is longest the
-    /// first time, as it may have no length at its start.
+    /// first time, as it may have no length at its start. That is a moment
+    /// before it has grown: one that shrinks in no time is at its least once
+    /// it has.
     pub(super) fn still_ends(&self) -> Option<(f32, f32)> {
-        let grown = self.widget.arc_motion.as_ref()?.grow_ms;
-        self.ends(Duration::from_millis(u64::from(grown)))
+        let grown = Duration::from_millis(self.widget.arc_motion.as_ref()?.grow_ms.into());
+        self.ends(grown.saturating_sub(Duration::from_nanos(1)))
     }
 
     /// One even turn: `spinner.period_ms`, else `ARC_PERIOD`. The arc drawn
@@ -284,7 +286,7 @@ pub(super) fn gone(elapsed: Duration, cycle: Duration) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use native_theme::{Preset, SpinnerSpokes, Theme, ThemeContext};
+    use native_theme::{ArcMotion, ArcTurns, Preset, SpinnerSpokes, Theme, ThemeContext};
 
     /// M17's wheel (fits.md): eight spokes, the strongest at the top, the
     /// next one against the turn weaker, none beyond the spinner's edge, each
@@ -325,6 +327,25 @@ mod tests {
         }
         let alphas: Vec<f32> = spokes.iter().map(|spoke| spoke.colour.a).collect();
         assert!(alphas.is_sorted_by(|a, b| a > b), "{alphas:?}");
+    }
+
+    /// An arc stands still where it is longest, 103.5 degrees, whether it
+    /// then shrinks (gnome.md E61), rests at once or starts again. Read at
+    /// the end of its growth the last two are the shortest arc, 2.4.
+    #[test]
+    fn a_still_arc_is_the_longest_one() {
+        let mut r = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+        r.spinner.period_ms = Some(1170.);
+        for (shrink, rest) in [(550, 600), (0, 600), (0, 0)] {
+            let turns = ArcTurns::TrailingEnd;
+            r.spinner.arc_motion = Some(ArcMotion::new(2.4, 103.5, 400, shrink, rest, turns));
+            let ends = Own::of(&r).still_ends();
+            let length = ends.map(|(from, to)| (to - from) * 360.);
+            assert!(
+                length.is_some_and(|length| (length - 103.5).abs() < 0.01),
+                "{shrink}, {rest}: {length:?}"
+            );
+        }
     }
 
     #[test]

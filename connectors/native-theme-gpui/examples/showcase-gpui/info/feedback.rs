@@ -427,7 +427,7 @@ fn spinner_look(
             .color(claim("mark", "spinner.color", look.color, "native-theme-gpui/widgets/spinner.rs:895"))
             .config("stroke", stroke)
             .config("turn", match look.period {
-                Some(period) => format!("spinner.period_ms: a turn every {} ms at an even speed", period.as_millis()),
+                Some(period) => format!("spinner.period_ms: a turn every {} ms at an even speed", px_text(period.as_secs_f32() * 1000.)),
                 None => "a turn a second, gpui-component's indeterminate period: the theme states none".to_owned(),
             })
             .instance("animation", match (reduce_motion, s.ignores_motion == Some(true)) {
@@ -461,7 +461,7 @@ fn spinner_look(
         let turn = match look.period {
             Some(period) => format!(
                 "spinner.period_ms: a turn every {} ms at an even speed",
-                period.as_millis()
+                px_text(period.as_secs_f32() * 1000.)
             ),
             None => "a turn every 0.8 s with ease_in_out, gpui-component's own spinner's (spinner.rs, Spinner::new): the theme states no period".to_owned(),
         };
