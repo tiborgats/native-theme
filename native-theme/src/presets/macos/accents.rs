@@ -237,12 +237,14 @@ fn mixed_in(scheme: Scheme) -> Color {
     }
 }
 
-/// Each channel of `accent`, of 0 to 255, times `slope` plus `offset`.
+/// Each channel of `accent`, of 0 to 255, times `slope` plus `offset`, held
+/// within sRGB, or within the accent's own channel where that lies outside it.
 fn line(accent: Color, slope: f32, offset: f32) -> Color {
     let channel = |v: f32| {
-        ((v * 255.0).round() * slope + offset)
+        let level = (v * 255.0).round();
+        (level * slope + offset)
             .round()
-            .clamp(0.0, 255.0)
+            .clamp(level.min(0.0), level.max(255.0))
             / 255.0
     };
     Color::rgb(channel(accent.r), channel(accent.g), channel(accent.b))

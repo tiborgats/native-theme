@@ -4756,6 +4756,45 @@ fn the_shapes_of_toolbar_buttons_outline_macos_15_s() {
     }
 }
 
+/// An accent outside sRGB, as a Display P3 one is, keeps what the selection,
+/// the focus ring and macOS 26's pressed toolbar button paint from it outside
+/// sRGB too, no further out than the accent: its channels are 300, 100 and -20
+/// of 255 here. Clamped to sRGB, each was a duller red than the accent's own.
+#[test]
+fn an_accent_outside_srgb_keeps_its_gamut() {
+    let accent = Color::rgb(300.0 / 255.0, 100.0 / 255.0, -20.0 / 255.0);
+    let theme = Theme::preset(Preset::MacosTahoe)
+        .with_accent(accent)
+        .resolve(&ThemeContext::light());
+    let held = WidgetState::CHECKED | WidgetState::PRESSED;
+    for (part, got, want) in [
+        (
+            "selection",
+            Some(theme.colors.selection.background),
+            [267.0, 79.0, -20.0],
+        ),
+        (
+            "focus ring",
+            Some(theme.colors.focus_ring),
+            [292.0, 80.0, -20.0],
+        ),
+        (
+            "toolbar button",
+            solid(&theme.toolbar.button(held).fill),
+            [275.0, 75.0, -20.0],
+        ),
+    ] {
+        let near = got.is_some_and(|got| {
+            let channels = [got.r, got.g, got.b].map(|v| v * 255.0);
+            channels
+                .iter()
+                .zip(want)
+                .all(|(v, want)| (v - want).abs() < 0.1)
+        });
+        assert!(near, "{part}: {got:?}");
+    }
+}
+
 /// The text on an accent the application gives is white to a contrast of 3
 /// and black below it (spec §5, "Accent and gradients"); the system's own
 /// accent keeps AppKit's white, yellow too. White on yellow has a contrast
