@@ -52,7 +52,7 @@ use super::widgets::{
 };
 use super::widgets::{
     BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, CaretTyping, ComboBoxInteraction,
-    DateTablePlacement, GroupBoxWidget, InputInteraction, ListInteraction, MarkReveal,
+    DateTablePlacement, DayStrike, GroupBoxWidget, InputInteraction, ListInteraction, MarkReveal,
     MenuInteraction, MessageWidget, ProgressLabelLayout, ProgressShortFill, RichTextLayout,
     RichTextWidget, SelectedEdgeFill, SidebarInteraction, TagWidget,
 };
@@ -1737,6 +1737,7 @@ widget_patch! {
         parts { day: PartPatch, day_label: TextPatch }
         fixed {
             title: TextPatch,
+            weekday_label: TextPatch,
             year_popup: PartPatch,
             popup: PartPatch,
             container: PartPatch,
@@ -1749,6 +1750,7 @@ widget_patch! {
             highlight_margin: Edges => padding,
             refused_day_fill: Color => color,
             refused_day_hover_fill: Color => color,
+            refused_day_strike: DayStrike => strike,
             year_bevel: BevelFrame => bevel,
             year_field_chars: f32 => positive,
             table_placement: DateTablePlacement => none,
@@ -2266,6 +2268,12 @@ impl Finite for BevelFrame {
             && self.dark.all_finite()
             && self.line_width.is_finite()
             && self.mid_width.is_finite()
+    }
+}
+
+impl Finite for DayStrike {
+    fn all_finite(&self) -> bool {
+        self.color.all_finite() && self.width.is_finite() && self.side_em.is_finite()
     }
 }
 
@@ -3724,8 +3732,8 @@ impl ThemePatch {
 /// [`Error::InvalidTheme`] of the value at `path` where it fails.
 pub(crate) mod check {
     use super::{
-        ArcMotion, BevelFrame, Color, ColorSwatch, CornerRadius, Corners, DialogButtonRole,
-        DialogButtonShares, Edges, Error, FlagFade, FocusIndicator, GradientStop,
+        ArcMotion, BevelFrame, Color, ColorSwatch, CornerRadius, Corners, DayStrike,
+        DialogButtonRole, DialogButtonShares, Edges, Error, FlagFade, FocusIndicator, GradientStop,
         IndeterminateMotion, MarkShape, MenuSection, Paint, PaintLayer, PanelUnroll,
         ProgressStripes, RowCheckPlacement, SelectedEdgeFill, ShadowLayer, SidebarWidth,
         SpinnerSpokes, StepButtons, Stroke, TextDecoration, Timing, Transform, Transition,
@@ -4096,6 +4104,14 @@ pub(crate) mod check {
         self::color(&format!("{path}.dark"), &value.dark)?;
         positive(&format!("{path}.line_width"), &value.line_width)?;
         size(&format!("{path}.mid_width"), &value.mid_width)
+    }
+
+    /// The line over a day that cannot be chosen: a colour, and a width and a
+    /// square's side above zero.
+    pub(super) fn strike(path: &str, value: &DayStrike) -> Result<(), Error> {
+        self::color(&format!("{path}.color"), &value.color)?;
+        positive(&format!("{path}.width"), &value.width)?;
+        positive(&format!("{path}.side_em"), &value.side_em)
     }
 
     /// A menu's heading: its padding, least height and gap, each a size.

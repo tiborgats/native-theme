@@ -82,7 +82,7 @@ mod toolbar;
 pub use badge::{BadgeParts, BadgeWidget};
 pub use breadcrumb::{BreadcrumbParts, BreadcrumbWidget};
 pub use calendar::{
-    BevelFrame, CalendarInteraction, CalendarParts, CalendarWidget, DateTablePlacement,
+    BevelFrame, CalendarInteraction, CalendarParts, CalendarWidget, DateTablePlacement, DayStrike,
 };
 pub use card::{CardParts, CardWidget};
 pub use combo_box::{

@@ -1875,3 +1875,27 @@ presets = ["kde-breeze", "adwaita"]
 properties = ["message.symbol"]
 row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
 reason = "no row of this platform names a second picture on a message's icon"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["calendar.{weekday_label,refused_day_strike}"]
+row = "measured/macos-rows.md MAC-CTL-8.1; macos.md E38"
+reason = "the graphical date picker was read as a whole, its cells were not"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["calendar.weekday_label"]
+row = "kde-more.md K133, K187"
+reason = "the names' colours, weight and line are `calendar.table_placement`'s"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["calendar.refused_day_strike"]
+row = "kde-more.md K236"
+reason = "a day that cannot be chosen has a fill"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["calendar.{weekday_label,refused_day_strike}"]
+row = "gnome-rows.md GN-83.15"
+reason = "GtkCalendar's weekday names and a day it refuses have no row of their own"

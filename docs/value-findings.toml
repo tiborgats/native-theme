@@ -93879,3 +93879,93 @@ scheme = "dark"
 at = "message.symbol(NONE; kind=Information).rendering_mode"
 value = "monochrome"
 source = "windows.md E140"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.weekday_label.weight"
+value = 600
+source = "windows-rows.md W-27: SemiBold"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.weekday_label.weight"
+value = 600
+source = "windows-rows.md W-27: SemiBold"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.weekday_label.color"
+value = "#000000e4"
+source = "windows-rows.md W-27: TextFillColorPrimary"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.weekday_label.color"
+value = "#ffffff"
+source = "windows-rows.md W-27: TextFillColorPrimary"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.refused_day_strike.color"
+value = "#00000072"
+source = "windows.md E147; windows-rows.md W-27: ControlStrongStrokeColorDefault"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.refused_day_strike.color"
+value = "#ffffff8b"
+source = "windows.md E147; windows-rows.md W-27: ControlStrongStrokeColorDefault"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.refused_day_strike.width"
+value = 1.0
+source = "windows.md E147; windows-rows.md W-27"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.refused_day_strike.width"
+value = 1.0
+source = "windows.md E147; windows-rows.md W-27"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.refused_day_strike.side_em"
+value = 1.25
+source = "windows.md E147; windows-rows.md W-27"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.refused_day_strike.side_em"
+value = 1.25
+source = "windows.md E147; windows-rows.md W-27"

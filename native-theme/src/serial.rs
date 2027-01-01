@@ -1498,8 +1498,9 @@ ruled_widget! {
     BadgeWidget { origin, icon_text_gap; container, label }
     BreadcrumbWidget { origin, arrow_room; container, item, item_label }
     CalendarWidget {
-        origin, holiday, title, cell_min_height, cell_extra_width, highlight_margin,
-        refused_day_fill, refused_day_hover_fill, year_popup, year_bevel, year_field_chars,
+        origin, holiday, title, weekday_label, cell_min_height, cell_extra_width,
+        highlight_margin,
+        refused_day_fill, refused_day_hover_fill, refused_day_strike, year_popup, year_bevel, year_field_chars,
         table_placement, popup, popup_date_actions, interaction, container;
         day, day_label
     }

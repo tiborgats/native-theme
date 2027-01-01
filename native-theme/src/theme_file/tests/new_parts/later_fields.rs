@@ -5,7 +5,7 @@ use super::*;
 
 use crate::patch::{ButtonPatch, CheckboxPatch, MessageRule, SliderPatch, SwitchRule};
 use crate::style::IconStyle;
-use crate::{ButtonInteraction, PanelUnroll, SliderInteraction};
+use crate::{ButtonInteraction, DayStrike, PanelUnroll, SliderInteraction};
 
 /// WinUI's, AppKit's and GTK's variant of a button's and a slider's interaction, by its name in a
 /// theme file.
@@ -207,6 +207,35 @@ fn a_message_s_symbol_is_read_back() -> TestResult {
     Ok(())
 }
 
+a_field_is_read_back! {
+    /// `calendar.refused_day_strike`; the fill of such a day alone states none.
+    a_refused_day_s_line_is_read_back:
+    calendar.refused_day_strike = DayStrike::new(RED, 1.0, 1.25);
+    ThemePatch::new().widget_rules(
+        WidgetPatchMap::new()
+            .calendar(CalendarPatch::new().refused_day_strike(DayStrike::new(RED, 1.0, 1.25))),
+    );
+    "[widgets.calendar]\nrefused_day_strike = { color = \"#ff0000\", width = 1.0, side_em = 1.25 }\n";
+    "[widgets.calendar]\nrefused_day_fill = \"#ff0000\"\n"
+}
+
+/// `calendar.weekday_label`: the title and the days keep their own.
+#[test]
+fn the_weekdays_names_are_read_back() -> TestResult {
+    let base = Theme::preset(Preset::Ios13).resolve_current();
+    assert!(base.calendar.weekday_label.stated.is_empty());
+    let patch = ThemePatch::new().widget_rules(
+        WidgetPatchMap::new()
+            .calendar(CalendarPatch::new().weekday_label(TextPatch::new().color(RED).weight(600))),
+    );
+    let file = "[widgets.calendar]\nweekday_label = { color = \"#ff0000\", weight = 600 }\n";
+    let theme = read_back(&patch, file)?;
+    let names = &theme.calendar.weekday_label;
+    assert_eq!((names.color, names.weight), (RED, 600));
+    assert_eq!(theme.calendar.title, base.calendar.title);
+    Ok(())
+}
+
 /// The numbers a theme file is refused for, each by its path.
 #[test]
 fn numbers_out_of_their_range_are_refused() -> TestResult {
@@ -216,6 +245,11 @@ fn numbers_out_of_their_range_are_refused() -> TestResult {
             "menu.scroll_step_ms",
         ),
         ("[widgets.menu]\npage_scroll = 1.5\n", "menu.page_scroll"),
+        (
+            "[widgets.calendar]\n\
+             refused_day_strike = { color = \"#ff0000\", width = 0.0, side_em = 1.25 }\n",
+            "calendar.refused_day_strike.width",
+        ),
         (unroll_file!("menu", "unroll", "1.5"), "menu.unroll.hidden"),
         (
             unroll_file!("combo_box", "list_exit_unroll", "-0.1"),

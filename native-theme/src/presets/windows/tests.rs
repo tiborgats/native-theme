@@ -90,6 +90,47 @@ fn winui_fills_an_expanders_content() {
     }
 }
 
+/// A day that cannot be chosen has one straight line over it, from the top left to the bottom right
+/// of a square of 1.25 font sizes (windows.md E147); the weekdays' names are the day's text, semibold
+/// (windows-rows.md W-27). No other preset states either.
+#[test]
+fn a_refused_day_is_struck_through() -> TestResult {
+    for (theme, color) in both_schemes()
+        .iter()
+        .zip([srgb8(0x0000_0072), srgb8(0xffff_ff8b)])
+    {
+        let calendar = &theme.calendar;
+        let strike = calendar.refused_day_strike.ok_or("no line")?;
+        assert_eq!(strike, DayStrike::new(color, 1.0, 1.25));
+        assert_eq!(strike.line([40.0; 2], 14.0), [[11.0; 2], [29.0; 2]]);
+        // A text wider than the box: the corners of the box.
+        assert_eq!(strike.line([40.0, 30.0], 40.0), [[0.0; 2], [40.0, 30.0]]);
+        let names = &calendar.weekday_label;
+        let day = calendar.day_label(CalendarQuery::new(WidgetState::NONE));
+        assert_eq!((names.weight, names.size_px), (600, day.size_px));
+        assert_eq!((&names.family, names.color), (&day.family, day.color));
+    }
+    for &preset in Preset::ALL {
+        let calendar = Theme::preset(preset).resolve_current().calendar;
+        let windows = preset == Preset::Windows11;
+        assert_eq!(calendar.refused_day_strike.is_some(), windows, "{preset:?}");
+        let names = &calendar.weekday_label;
+        assert_eq!(!names.stated.is_empty(), windows, "{preset:?}");
+    }
+    let [button_text, highlight, highlight_text, gray] =
+        [2, 3, 4, 5].map(|b| Color::from_srgb8(0, 0, b, 0xff));
+    let high = Theme::preset(Preset::Windows11)
+        .with_system_overrides(high_contrast_system(
+            button_text,
+            Some([highlight, highlight_text]),
+            gray,
+        ))
+        .resolve(&ThemeContext::light().with_contrast(Contrast::High));
+    let strike = high.calendar.refused_day_strike.ok_or("no line")?;
+    assert_eq!(strike.color, button_text);
+    Ok(())
+}
+
 /// The left button's press, Ctrl alone, the control moved and the focus leaving it close a tooltip
 /// (W-125, W-126). Unstated, each connector closed it by a rule of its own.
 #[test]

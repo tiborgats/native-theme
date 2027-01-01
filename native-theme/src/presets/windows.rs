@@ -267,7 +267,7 @@ use crate::style::{
 };
 use crate::typography::{Antialiasing, MnemonicUnderline, TextCoverage, TextRendering, Typography};
 use crate::widgets::{
-    ArcMotion, ArcTurns, BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget,
+    ArcMotion, ArcTurns, BadgeWidget, BreadcrumbWidget, CalendarWidget, DayStrike, GroupBoxWidget,
     IndeterminateMotion, IndeterminateSegment, MessageWidget, RichTextWidget, TagWidget,
 };
 use crate::widgets::{
@@ -2138,6 +2138,11 @@ const CALENDAR_DAY_SIZE: f32 = 40.0;
 const CALENDAR_CELL_HEIGHT: f32 = 42.0;
 const CALENDAR_DAY_MARGIN: Edges = Edges::all(1.0);
 const CALENDAR_TITLE_WEIGHT: u16 = 600;
+// the weekdays' names SemiBold, 600 (windows-rows.md W-27)
+const CALENDAR_NAMES_WEIGHT: u16 = 600;
+// `calendar.refused_day_strike`: windows.md E147: 1 wide, over a square of 1.25 font sizes
+const CALENDAR_STRIKE_WIDTH: f32 = 1.0;
+const CALENDAR_STRIKE_SIDE: f32 = 1.25;
 // a chosen today's second line: 1 wide, 1 inside the day's edge (windows.md E130)
 const CALENDAR_TODAY_LINE_INSET: f32 = 1.5;
 
@@ -7700,10 +7705,9 @@ fn breadcrumb(
 
 /// The calendar (CalendarView; windows.md W-27, E88): the month's text
 /// semibold, a day's height with the room round it, and the popup a date field
-/// opens it in: the calendar's own fill and line in the large corners. A
-/// refused day is WinUI's struck through, which has no field here, so the
-/// toolkit's own look marks it. Under high contrast the popup is the button
-/// face in the button text and has no shadow.
+/// opens it in: the calendar's own fill and line in the large corners; the
+/// weekdays' names semibold, and a line over a refused day. Under high
+/// contrast the popup is the button face in the button text and has no shadow.
 fn calendar(
     c: &SchemeColors,
     hc: &HighContrast,
@@ -7750,6 +7754,17 @@ fn calendar(
     ] {
         calendar.container.apply(&prop);
     }
+    // `calendar.weekday_label`: windows-rows.md W-27: the day's text SemiBold, 600, in
+    // TextFillColorPrimary
+    calendar.weekday_label = label(&typography.body, hc.button_text);
+    calendar.weekday_label.weight = CALENDAR_NAMES_WEIGHT;
+    // `calendar.refused_day_strike`: windows.md E147; windows-rows.md W-27:
+    // ControlStrongStrokeColorDefault, under high contrast the button text
+    calendar.refused_day_strike = Some(DayStrike::new(
+        hc.button_text.unwrap_or(c.strong_stroke),
+        CALENDAR_STRIKE_WIDTH,
+        CALENDAR_STRIKE_SIDE,
+    ));
     calendar.day = calendar_day(c, hc, layout);
     calendar.day_label = calendar_day_label(c, hc, palette, typography);
     calendar

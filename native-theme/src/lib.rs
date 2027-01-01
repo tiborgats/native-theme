@@ -381,8 +381,8 @@ pub use widgets::{
 };
 pub use widgets::{
     BadgeParts, BadgeWidget, BevelFrame, BreadcrumbParts, BreadcrumbWidget, CalendarParts,
-    CalendarWidget, DateTablePlacement, GroupBoxParts, GroupBoxWidget, MessageParts, MessageWidget,
-    RichTextLayout, RichTextWidget, TagParts, TagWidget,
+    CalendarWidget, DateTablePlacement, DayStrike, GroupBoxParts, GroupBoxWidget, MessageParts,
+    MessageWidget, RichTextLayout, RichTextWidget, TagParts, TagWidget,
 };
 pub use widgets::{
     ButtonInteraction, CalendarInteraction, DialogInteraction, DotReveal, ScrollbarInteraction,

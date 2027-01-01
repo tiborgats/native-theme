@@ -798,6 +798,8 @@ fn windows_11_states_what_it_has_read_of_the_new_widgets() {
         // the metrics is as unstated.
         let mut want = CalendarWidget::unstated(WidgetOrigin::Native);
         want.title = calendar.title.clone();
+        want.weekday_label = calendar.weekday_label.clone();
+        want.refused_day_strike = calendar.refused_day_strike;
         want.popup = calendar.popup.clone();
         want.container = calendar.container.clone();
         want.day = calendar.day.clone();

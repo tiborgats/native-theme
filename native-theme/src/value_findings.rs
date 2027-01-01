@@ -661,7 +661,7 @@ const OMITTING: [Within; 5] = [
 
 /// The static parts, each a widget's style that holds in every state, by
 /// the serialised theme's names.
-const STATIC_PARTS: [(&str, &str, Within); 36] = [
+const STATIC_PARTS: [(&str, &str, Within); 37] = [
     ("tooltip", "panel", Within::Part),
     ("tooltip", "text", Within::Text),
     ("popover", "panel", Within::Part),
@@ -678,6 +678,7 @@ const STATIC_PARTS: [(&str, &str, Within); 36] = [
     ("status_bar", "separator", Within::Part),
     ("menu", "section_label", Within::Text),
     ("calendar", "title", Within::Text),
+    ("calendar", "weekday_label", Within::Text),
     ("calendar", "container", Within::Part),
     ("rich_text", "code", Within::Part),
     ("rich_text", "code_label", Within::Text),
