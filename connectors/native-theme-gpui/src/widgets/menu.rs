@@ -1351,12 +1351,13 @@ pub enum MenuEvent {
 /// in `menu.item_label`'s font and colour, its shortcut in
 /// `menu.shortcut`'s colour, the label's as it is drawn in that state where
 /// the theme states none, a submenu's arrow `menu.submenu_arrow_shape`, else
-/// `marks.arrow`, in `menu.submenu_arrow`'s, a heading in `menu.section_label` with its line,
-/// a separator in `menu.separator` with its margins. A checkable row shows
-/// its check box or radio button at `check_column` in a menu whose check
-/// style is `Indicator` (empty where off; the hover look in a highlighted
-/// row, K40), or the bare mark where it is `Mark`, either's check of
-/// `menu.check_shape`, else `marks.check`. Without an installed theme, or where it states what gpui cannot draw, the menu is
+/// `marks.arrow`, in `menu.submenu_arrow`'s, a heading in
+/// `menu.section_label` with its line, a separator in `menu.separator` with
+/// its margins. A checkable row shows its check box or radio button at
+/// `check_column` in a menu whose check style is `Indicator` (empty where
+/// off; the hover look in a highlighted row, K40), or the bare mark where it
+/// is `Mark`, the check `menu.check_shape`, else `marks.check`. Without an
+/// installed theme, or where it states what gpui cannot draw, the menu is
 /// drawn in gpui-component's tokens.
 ///
 /// Where the theme leaves `menu.interaction` unstated, a menu and a menu
