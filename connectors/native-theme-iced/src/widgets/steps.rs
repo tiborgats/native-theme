@@ -206,6 +206,16 @@ pub(crate) struct StepArrows {
     boxes: Option<StepBoxes>,
 }
 
+/// The step buttons' boxes of `r` ([`StepBoxes`]), for the contract's walk.
+///
+/// # Errors
+///
+/// As [`StepArrows::of`].
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) fn step_boxes(r: &ResolvedTheme) -> Mapped<impl std::fmt::Debug> {
+    StepBoxes::of(r)
+}
+
 impl StepArrows {
     /// `r`'s.
     ///

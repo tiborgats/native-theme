@@ -1144,7 +1144,8 @@ fn a_translucent_high_contrast_list_frame_is_drawn_translucent() -> TestResult {
         let at = format!("{ctx:?}");
         let look = list_look(&r, true)?;
         assert_eq!(look.frame.rest().border().color, line, "{at}");
-        assert_eq!(crate::widgets::pane_grid_line(&r)?, Some(line), "{at}");
+        let split = crate::widgets::pane_grid_line(&r, false)?;
+        assert_eq!(split, Some(line), "{at}");
         let (mut window, _) = rows_of(&r, 3, None, Length::Fixed(100.0))?;
         let (list, _) = nodes(&window);
         let shot = window.shot(1.0);

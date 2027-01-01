@@ -129,6 +129,7 @@ fn button_source(r: &ResolvedTheme) -> Mapped<ButtonSource> {
     let pressed = b.body(WidgetState::PRESSED);
     let default = b.body(WidgetState::DEFAULT);
     let primary = b.body(ButtonQuery::primary());
+    let primary_off = b.body(ButtonQuery::primary().state(WidgetState::DISABLED));
     let c = &r.colors;
     let checked_background =
         state_fill_of(&b.body(WidgetState::CHECKED), "button.body(CHECKED).fill")?;
@@ -195,7 +196,7 @@ fn button_source(r: &ResolvedTheme) -> Mapped<ButtonSource> {
             "button.body(DISABLED).stroke.color",
         )?,
         primary_disabled_border_color: state_line(
-            &b.body(ButtonQuery::primary().state(WidgetState::DISABLED)),
+            &primary_off,
             "button.body(DISABLED; variant=Primary).stroke.color",
         )?,
         // A checked toggle's own strokes, which [`button_toggle`] reads alone.
@@ -218,6 +219,15 @@ fn button_source(r: &ResolvedTheme) -> Mapped<ButtonSource> {
             &b.label(ButtonQuery::primary().state(WidgetState::PRESSED)),
             "button.label(PRESSED; variant=Primary).color",
         )?,
+        primary_disabled_background: state_fill_of(
+            &primary_off,
+            "button.body(DISABLED; variant=Primary).fill",
+        )?,
+        primary_disabled_label: state_text_color(
+            &b.label(ButtonQuery::primary().state(WidgetState::DISABLED)),
+            "button.label(DISABLED; variant=Primary).color",
+        )?,
+        primary_other_disabled_gradient: other_gradient(&primary_off, &primary),
         default_background: state_fill_of(&default, "button.body(DEFAULT).fill")?,
         default_label: state_text_color(
             &b.label(WidgetState::DEFAULT),
@@ -750,7 +760,10 @@ pub(crate) fn toolbar_button_undimmed(
 /// `button::primary` paints it (`button.rs:598-610`): the pair's `strong`
 /// fill while hovered, its `base` fill while pressed, and its label in both.
 ///
-/// Disabled, it is outlined in
+/// Disabled, it is filled in `button.body(DISABLED; variant=Primary).fill`
+/// and lettered in `button.label(DISABLED; variant=Primary).color` where a
+/// rule states that fill for `DISABLED`, one that names no variant too, else
+/// in its pair at rest, faded; outlined in
 /// `button.body(DISABLED; variant=Primary)`'s stroke where a rule states it
 /// for `DISABLED` (windows-11: none), else in the one at rest, faded as the
 /// fill is.
@@ -775,6 +788,8 @@ pub fn button_primary(
 /// Where the theme states no fill of its own for the default button, it is
 /// [`button_primary`] in every state: the default button is the primary one
 /// on macOS and Windows (`docs/platform-facts.md` §2.3).
+/// Where it states one, a disabled default button is the disabled plain one
+/// in the theme's fill and stroke for `button.body(DISABLED|DEFAULT)`.
 ///
 /// # Errors
 ///
@@ -787,7 +802,26 @@ pub fn button_default(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
 > {
-    Ok(ButtonShown::of_default(r).with(old::button_default_from(&button_source(r)?)))
+    let source = button_source(r)?;
+    let alone = r.button.body(WidgetState::DISABLED);
+    let off = disabled_default(r);
+    let disabled = ButtonSource {
+        disabled_background: flagged(&alone, &off, PartStated::FILL, |p| {
+            fill(p, "button.body(DISABLED|DEFAULT).fill")
+        })?,
+        disabled_border_color: flagged(&alone, &off, PartStated::STROKE, |p| {
+            line_or_none(p, "button.body(DISABLED|DEFAULT).stroke.color")
+        })?,
+        other_disabled_gradient: other_gradient(&off, &r.button.body(WidgetState::NONE)),
+        ..source
+    };
+    Ok(ButtonShown::of_default(r).with(old::button_default_from(&source, &disabled)))
+}
+
+/// The body of a disabled default button, asked for `DISABLED`.
+fn disabled_default(r: &ResolvedTheme) -> PartStyle {
+    let both = WidgetState::DISABLED | WidgetState::DEFAULT;
+    (r.button).body(ButtonQuery::new(both).asking(WidgetState::DISABLED))
 }
 
 /// The platform's own destructive button, for `button(..).style(..)`.
@@ -2941,13 +2975,14 @@ pub fn toolbar_rule(
 }
 
 /// The platform's own split lines, for `pane_grid(..).style(..)`: the
-/// splitter's handle under the pointer and its divider width.
+/// splitter's handle under the pointer, `splitter.handle(HOVER).fill`, and
+/// dragged, `splitter.handle(HOVER|PRESSED).fill`, and its divider width.
 ///
 /// Replaces `iced_widget::pane_grid::default` (`pane_grid.rs:1319`), the class
 /// a `PaneGrid` gets with no `.style(..)`, which draws a hovered split in the
 /// palette's primary and a picked one in its strong primary, both 2 px wide.
-/// A picked split -- one being dragged -- is the same line as a hovered one:
-/// the dragged line is the one under the pointer, so it keeps its hover. iced
+/// A picked split is one being dragged, the line under the pointer, so where
+/// the theme states nothing for the press it keeps its hover. iced
 /// draws a split only while it is hovered or picked (`pane_grid.rs:949-956`),
 /// never at rest, so a divider's colour at rest has no receiver.
 /// `hovered_region`, the highlight under a pane dragged over another, comes
@@ -2958,14 +2993,19 @@ pub fn toolbar_rule(
 ///
 /// # Errors
 ///
-/// [`super::Unmapped`] where the theme states the hovered handle's fill in
-/// a form iced cannot paint (a layered fill with no fallback colour).
+/// [`super::Unmapped`] where the theme states the hovered or the dragged
+/// handle's fill in a form iced cannot paint (a layered fill with no fallback
+/// colour).
 pub fn pane_grid(
     r: &ResolvedTheme,
 ) -> Mapped<impl Fn(&Theme) -> iced_widget::pane_grid::Style + Clone + use<>> {
     let s = &r.splitter;
-    let color = fill_of(&s.handle(WidgetState::HOVER), "splitter.handle(HOVER).fill")?;
-    Ok(old::pane_grid_from(color, s.divider_width))
+    let hovered = fill_of(&s.handle(WidgetState::HOVER), "splitter.handle(HOVER).fill")?;
+    let picked = fill_of(
+        &s.handle(WidgetState::HOVER | WidgetState::PRESSED),
+        "splitter.handle(HOVER|PRESSED).fill",
+    )?;
+    Ok(old::pane_grid_from(hovered, picked, s.divider_width))
 }
 
 /// A pane's own fill, for `pane_grid::Content::style(..)`: the window's

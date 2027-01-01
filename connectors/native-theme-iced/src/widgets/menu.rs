@@ -2346,15 +2346,18 @@ fn states_titles(r: &ResolvedTheme) -> bool {
 /// ([`states_titles`]), from the title's own parts alone: no
 /// fill at rest, its label `menu_bar.item_label(NONE).color`; under the
 /// pointer `menu_bar.item(HOVER).fill`, lettered
-/// `menu_bar.item_label(HOVER).color`; while its menu is open (`open`) or
-/// the title is pressed `menu_bar.item(OPEN).fill`, else the hover fill,
-/// lettered `menu_bar.item_label(OPEN).color`, else the hover label; in a
-/// disabled bar `menu_bar.item(DISABLED).fill`, lettered
+/// `menu_bar.item_label(HOVER).color`; while its menu is open (`open`)
+/// `menu_bar.item(OPEN).fill`, else the hover fill, lettered
+/// `menu_bar.item_label(OPEN).color`, else the hover label; pressed with its
+/// menu closed `menu_bar.item(PRESSED).fill`, lettered
+/// `menu_bar.item_label(PRESSED).color`, each else as with its menu open; in
+/// a disabled bar `menu_bar.item(DISABLED).fill`, lettered
 /// `menu_bar.item_label(DISABLED).color`, the title `open` names, there the
 /// one under the pointer, asked with `HOVER` too where the theme states
 /// `menu.interaction` ([`pointed`]); rounded by
 /// `menu_bar.item(NONE).corners`. Where it states none, as a menu's row, from
-/// `menu.item` and `menu.item_label` in the same states, a disabled title
+/// `menu.item` and `menu.item_label` in the same states, a pressed title as
+/// with its menu open, a disabled title
 /// alike under the pointer and away from it, rounded by
 /// `menu.item(NONE).corners`, else `menu.panel(NONE).corners`. A disabled
 /// title whose stated colour is the one at rest, or that is stated none
@@ -2401,6 +2404,12 @@ fn title_style(
         ["menu_bar.item(OPEN).fill", "menu.item(OPEN).fill"],
     )?;
     let (open_fill, open_label) = (open_fill.or(hover), open_label.or(hover_label));
+    let (held_fill, held_label) = if own {
+        in_state_of(WidgetState::PRESSED, ["menu_bar.item(PRESSED).fill"; 2])?
+    } else {
+        (None, None)
+    };
+    let (held_fill, held_label) = (held_fill.or(open_fill), held_label.or(open_label));
     let off = in_state_of(
         WidgetState::DISABLED,
         ["menu_bar.item(DISABLED).fill", "menu.item(DISABLED).fill"],
@@ -2427,9 +2436,10 @@ fn title_style(
         )
     });
     Ok(move |theme: &Theme, status: Status| {
+        let is_open = open.get() == Some(index);
         let shown = match status {
             Status::Disabled => status,
-            _ if open.get() == Some(index) => Status::Pressed,
+            _ if is_open => Status::Pressed,
             _ => status,
         };
         let rest = button::text(theme, Status::Active);
@@ -2437,8 +2447,9 @@ fn title_style(
         let (fill, text) = match shown {
             Status::Active => (None, None),
             Status::Hovered => (hover, hover_label),
-            Status::Pressed => (open_fill, open_label),
-            Status::Disabled if open.get() == Some(index) => disabled[1],
+            Status::Pressed if is_open => (open_fill, open_label),
+            Status::Pressed => (held_fill, held_label),
+            Status::Disabled if is_open => disabled[1],
             Status::Disabled => disabled[0],
         };
         button::Style {
@@ -6993,9 +7004,10 @@ where
 
 /// What a menu and a bar's titles draw of the theme `r`, each part by name
 /// as text, for the contract's walk: a row's fill and its label's,
-/// shortcut's, icon's and arrow's colours at rest, hovered, pressed and
-/// disabled, the separator, the heading, the shadow, and a title's style
-/// at rest, hovered, with its menu open and disabled.
+/// shortcut's, icon's, check's and arrow's colours at rest, hovered, pressed
+/// and disabled, the separator, the heading, the shadow, the focus's rings,
+/// a tall menu's scrollers, a title's style at rest, hovered, with its menu
+/// open and disabled, and the bar's box.
 #[cfg(test)]
 pub(crate) fn walked(r: &ResolvedTheme) -> Vec<(String, String)> {
     use iced_widget::button::Status;
@@ -7024,6 +7036,10 @@ pub(crate) fn walked(r: &ResolvedTheme) -> Vec<(String, String)> {
                     format!("{:?}", look.icons.get(i)),
                 );
                 row(
+                    &format!("check, {state}"),
+                    format!("{:?}", look.checks.get(i)),
+                );
+                row(
                     &format!("arrow, {state}"),
                     format!("{:?}", look.arrows.get(i)),
                 );
@@ -7032,6 +7048,9 @@ pub(crate) fn walked(r: &ResolvedTheme) -> Vec<(String, String)> {
             row("separator", format!("{:?}", (s.fill, s.line, s.margin)));
             row("heading", format!("{:?}", look.section.color));
             row("shadow", format!("{:?}", look.shadow));
+            row("rings, a row's and a title's", format!("{:?}", look.rings));
+            let scrollers = Scrollers::of(r, look.qt_keys);
+            row("scrollers", format!("{scrollers:?}"));
         }
     }
     for (status, name) in [
@@ -7054,6 +7073,9 @@ pub(crate) fn walked(r: &ResolvedTheme) -> Vec<(String, String)> {
     }
     let bar = r.menu_bar.bar(WidgetState::DISABLED);
     row("bar, disabled", format!("{:?}", crate::fill_of(&bar, "")));
+    let bar = r.menu_bar.bar(WidgetState::NONE);
+    let look = crate::paint::Look::of(&bar, "menu_bar.bar(NONE)", None);
+    row("bar", format!("{look:?}"));
     rows
 }
 

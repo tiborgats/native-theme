@@ -574,6 +574,36 @@ pub(crate) fn margin_of(part: &PartStyle, homes: [&'static str; 4]) -> Mapped<Pa
     })
 }
 
+/// What [`Button::expander_header`] reads of `r` beside its style function,
+/// for the contract's walk: the focus's rings and underline, a disabled
+/// header's arrow closed and open, and the arrow's box.
+///
+/// # Errors
+///
+/// As [`Button::expander_header`].
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) fn header_look(
+    r: &ResolvedTheme,
+) -> Mapped<(
+    impl std::fmt::Debug,
+    impl std::fmt::Debug,
+    impl std::fmt::Debug,
+)> {
+    let header = Button::<(), iced::Renderer>::expander_header(
+        r,
+        |_: &Theme, _| Style::default(),
+        iced_widget::space(),
+        iced_widget::space(),
+        0.0,
+    )?;
+    let look = header.look;
+    Ok((
+        (look.rings, look.underline),
+        look.arrow_off,
+        header.arrow_box,
+    ))
+}
+
 /// The [`ButtonLook`] of a `kind` button of `r`: in each status, unchecked
 /// and checked (`CHECKED` added for every kind), the body's shadows (a
 /// link's none), the body's stroke for `FOCUS_VISIBLE` where a rule states it for `FOCUSED`

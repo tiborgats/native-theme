@@ -2524,7 +2524,7 @@ where
             shell.publish(message);
         }
         if self.look.row_ring.is_some() {
-            let by_press = doubled || pressed.or(self.view.right.get()).is_some();
+            let by_press = doubled || pressed.or(self.view.focused_row.get()).is_some();
             RowRing::reached(&mut state.focus, event, by_press, reveal.is_some());
         }
         let focus = state.focus;

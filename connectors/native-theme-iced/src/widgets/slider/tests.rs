@@ -5,8 +5,8 @@ use iced_core::keyboard::key;
 use iced_core::time::Instant;
 use iced_core::widget::operation::focusable;
 use native_theme::{
-    MotionPreference, Paint, PartPatch, Preset, SliderPatch, SliderRule, ThemeContext, ThemePatch,
-    WidgetPatchMap,
+    MotionPreference, Paint, PartPatch, PartStated, Preset, SliderPatch, SliderRule, ThemeContext,
+    ThemePatch, WidgetPatchMap,
 };
 
 use super::*;

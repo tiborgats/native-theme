@@ -2130,6 +2130,32 @@ fn open_title_fill_beside_a_hovered_one() -> TestResult {
     Ok(())
 }
 
+/// A title pressed with its menu closed is lettered in
+/// `menu_bar.item_label(PRESSED).color`, which windows-11 states fainter
+/// than `(OPEN)`'s, and with its menu open in `(OPEN)`'s: read alone, the
+/// open title's colour would stand in both.
+#[test]
+fn a_pressed_title_is_lettered_as_pressed() -> TestResult {
+    use iced_widget::button::Status;
+    for context in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = native_theme::Theme::preset(Preset::Windows11).resolve(&context);
+        let label = |state| state_text_color_of(&r.menu_bar.item_label(state));
+        let fill = |state| crate::state_fill_of(&r.menu_bar.item(state), "fill");
+        assert_ne!(label(WidgetState::PRESSED), label(WidgetState::OPEN));
+        for (open, state) in [(None, WidgetState::PRESSED), (Some(0), WidgetState::OPEN)] {
+            let style = title_style(&r, 0, Rc::new(Cell::new(open)))?;
+            let drawn = style(&Theme::Light, Status::Pressed);
+            assert_eq!(Some(drawn.text_color), label(state), "{state:?}");
+            assert_eq!(
+                drawn.background,
+                fill(state)?.map(Background::Color),
+                "{state:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// The open title keeps its fill across a view built anew while its menu
 /// is open, as iced builds one after every message, the pointer gone.
 #[test]

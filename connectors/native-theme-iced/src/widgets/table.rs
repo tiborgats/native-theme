@@ -3304,7 +3304,7 @@ where
         if self.look.row_ring.is_some() {
             let by_press = doubled
                 || header_cell.is_some()
-                || pressed_cell.or(self.shared.right_cell.get()).is_some();
+                || pressed_cell.or(self.shared.focused_cell.get()).is_some();
             RowRing::reached(&mut state.focus, event, by_press, reveal.is_some());
         }
         let focus = state.focus;

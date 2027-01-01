@@ -799,8 +799,8 @@ let controls: Column<'_, Message> = column![
   right to left) and Control with Page Up and Page Down go round, Home and
   End go to the ends; the wheel chooses no tab; the strip moves, by whole
   tabs, only for a tab that was not shown. Tabs do
-  not close: the bar has no close button, `tab.close_button` and
-  `tab.close_icon` being read by no widget here;
+  not close: the bar draws no close button, which several presets state
+  (`tab.close_button`, `tab.close_icon`);
   `iced_aw`'s `TabBar` with `styles::aw::tab_bar` stays for that.
 - `widgets::SideBar` (`ListRow`) — a side bar's panel and rows drawn as
   `sidebar.*` states them: the panel's fill and its line, on the edge
@@ -1134,8 +1134,8 @@ let controls: Column<'_, Message> = column![
 - `widgets::pane_grid_splits` — the same with the mark in the middle of each
   split where the theme states one (`splitter.grip`), by the split's state.
   It takes the grid's `State` and the leeway its `on_resize` took, which
-  iced's `PaneGrid` keeps to itself; without a leeway the marks are the
-  disabled ones. The marks are drawn in a layer over the grid, so they lie
+  iced's `PaneGrid` keeps to itself; without a leeway the marks and the
+  lines are the disabled ones. The marks are drawn in a layer over the grid, so they lie
   over a pane while it is dragged too: `PaneGrid` draws that pane in a layer
   of its own and tells the application alone (`on_drag`) that it is dragged.
 - `widgets::match_highlighted` — a text with every occurrence of a searched

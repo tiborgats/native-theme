@@ -135,7 +135,7 @@ pub(crate) struct ListLook {
     pub(crate) rows: [RowLook; 3],
     /// The bar at the start of the chosen row, `combo_box.selection_indicator`
     /// with `SELECTED`, in the states of `rows`.
-    bars: [Option<Bar>; 3],
+    pub(crate) bars: [Option<Bar>; 3],
     /// The room between a row's outer edge and its text.
     pub(crate) row_padding: Padding,
     /// The first row's: `combo_box.first_row_padding` where stated, else
@@ -162,9 +162,9 @@ pub(crate) struct ListLook {
     /// by the top margin, or above it by the bottom one.
     pub(crate) room: [f32; 4],
     /// A row's leading icon: `combo_box.item_icon`, its gap and room.
-    icons: IconLook,
+    pub(crate) icons: IconLook,
     /// The chosen row's mark, where the theme states its place.
-    check: Option<CheckLook>,
+    pub(crate) check: Option<CheckLook>,
     /// `combo_box.max_rows`, where stated and above 0.
     pub(crate) max_rows: Option<u32>,
     /// `combo_box.list(NONE).max_size`'s height, where stated: the most the

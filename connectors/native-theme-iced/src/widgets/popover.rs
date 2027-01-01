@@ -26,6 +26,16 @@ use arrow::Arrow;
 #[cfg(test)]
 mod tests;
 
+/// The arrow of `r`'s popovers ([`Arrow`]), for the contract's walk.
+///
+/// # Errors
+///
+/// As [`Popover::new`], for the arrow.
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) fn popover_arrow(r: &ResolvedTheme) -> Mapped<impl std::fmt::Debug> {
+    Arrow::of(r)
+}
+
 /// Content in the theme's popover: `popover.panel`'s box (KDE's panel
 /// shadow K11) in `popover.text`'s colour, which fades in over
 /// `popover.panel`'s `transition` from its first frame on and, closed by

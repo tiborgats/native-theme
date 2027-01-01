@@ -9568,11 +9568,11 @@ fn contract_homes() -> Option<&'static ContractHomes> {
 }
 
 /// Whether this build has a row the export records under `cfg`: the
-/// `styles::aw` rows need `iced_aw`; the `Spinner`'s need `spinner`, which
-/// the showcase requires.
+/// `styles::aw` rows need `iced_aw`; the `Spinner`'s need `spinner` and the
+/// `RichText`'s `markdown`, which the showcase requires.
 fn row_built(cfg: Option<&str>) -> bool {
     match cfg {
-        None | Some("spinner") => true,
+        None | Some("spinner" | "markdown") => true,
         Some("iced_aw") => true,
         Some(_) => false,
     }
@@ -19101,7 +19101,8 @@ fn disabled_buttons_info(state: &State) -> String {
     let pair = format!(
         "{}, {}",
         if disabled_fill {
-            "button.body(DISABLED).fill with button.label(DISABLED).color, for every class"
+            "button.body(DISABLED).fill with button.label(DISABLED).color, for the primary and \
+             the danger class as their own variant's query answers"
         } else {
             "where no rule states button.body(DISABLED).fill, the primary and danger classes \
              keep their own pair, the plain button its own fill with \
