@@ -702,7 +702,7 @@ const LIGHT: SchemeColors = SchemeColors {
     // a disabled on switch's thumb (windows.md E2) and a disabled primary button's label (X11)
     accent_text_disabled: srgb8(0xffff_ffff),
     // a pressed tab's and a pressed breadcrumb item's label: TabViewItemHeaderForegroundPressed,
-    // BreadcrumbBarPressedForegroundBrush = TextFillColorTertiary #72000000 (windows.md E8, W-63)
+    // BreadcrumbBarPressedForegroundBrush = TextFillColorTertiary #72000000 (windows.md W-3, W-21)
     text_tertiary: srgb8(0x0000_0072),
     // `list.disabled_text_color`: a disabled item fades to ListViewItemDisabledThemeOpacity 0.3,
     // its text #E4000000 with it: 228 × 0.3 = 68.4 (windows.md D8, D9)
@@ -1125,7 +1125,7 @@ const DARK: SchemeColors = SchemeColors {
     // a disabled on switch's thumb (windows.md E2) and a disabled primary button's label (X11)
     accent_text_disabled: srgb8(0xffff_ff87),
     // a pressed tab's and a pressed breadcrumb item's label: TabViewItemHeaderForegroundPressed,
-    // BreadcrumbBarPressedForegroundBrush = TextFillColorTertiary #87FFFFFF (windows.md E8, W-63)
+    // BreadcrumbBarPressedForegroundBrush = TextFillColorTertiary #87FFFFFF (windows.md W-3, W-21)
     text_tertiary: srgb8(0xffff_ff87),
     // `list.disabled_text_color`: a disabled item fades to ListViewItemDisabledThemeOpacity 0.3,
     // its text #FFFFFF with it: 255 × 0.3 = 76.5 (windows.md D8, D9)

@@ -1205,6 +1205,39 @@ python3 -I scripts/check_unstated_properties.py --cases adwaita
 python3 -I scripts/check_unstated_properties.py --self-test
 ```
 
+## check_contrast.py
+
+The contrast of every text on its ground in the corrected presets
+(`CORRECTED` in `fact_rows.py`), from their snapshots, light and dark: the
+colour roles, and each widget's text on the stack of the fills below it, at
+rest and at every state set and variant a rule names, by WCAG 2. An enabled
+text below 4.5 has to be named in `docs/contrast.toml` with its colours: as
+the platform's own, with the fact row (`[[reason]]`), or as a question that
+is still open (`[[open]]`). A text named nowhere, a row that does not exist, a
+group that names nothing any more, and a text or a filled part the script does
+not know the place of fail; whole, an open question fails as well. The
+script's docstring states what is computed and the record's form. Exits 0 when
+nothing fails, 1 when something does, 2 on an input it cannot read.
+
+`--report PRESET` prints every pair of one preset, a preset that is not
+corrected yet too. `--palettes DIR` reads the bundled palettes over the
+corrected presets in place of the presets; the test `palette_themes` writes
+them. `ci.yml`'s parity job and `check_release.sh --commit` and `--quick` run
+`--form`; `check_release.sh`'s full run, `publish_release.sh` before the tag
+and `publish.yml`'s gate run it whole, and the first of them the palettes too;
+CI and `check_release.sh` run `--self-test`.
+
+Requires Python 3.11+ (for `tomllib`).
+
+```sh
+python3 -I scripts/check_contrast.py
+python3 -I scripts/check_contrast.py --form
+python3 -I scripts/check_contrast.py --report adwaita
+NATIVE_THEME_PALETTE_THEMES=/tmp/palettes cargo test -p native-theme --features serde --test palette_themes
+python3 -I scripts/check_contrast.py --palettes /tmp/palettes
+python3 -I scripts/check_contrast.py --self-test
+```
+
 ## fact_rows.py
 
 No program of its own: `check_preset_citations.py`,
