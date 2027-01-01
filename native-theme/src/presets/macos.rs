@@ -254,7 +254,9 @@ use std::sync::Arc;
 use crate::IconSet;
 use crate::color::Color;
 use crate::fonts::{is_macos_system_mono_family, is_macos_system_ui_family};
-use crate::geometry::{Corners, Edges, ShadowLayer, Stroke, StrokeAlign, StrokeSide};
+use crate::geometry::{
+    CornerCurve, CornerRadius, Corners, Edges, ShadowLayer, Stroke, StrokeAlign, StrokeSide,
+};
 use crate::icons::{IconSizes, IconThemeSpec};
 use crate::layout::{
     ArrowSide, ContextMenuDismissal, DialogButtonOrder, DialogButtonShares, DialogPlacement,
@@ -3057,6 +3059,11 @@ struct Generation {
     corner_radius: f32,
     /// The plain window's corners.
     corner_radius_lg: f32,
+    /// The curve of the corners fitted both as circles and as the continuous
+    /// curve: the push button's and the pop-up button's, the check box's, the
+    /// plain window's, the menu's, the alert's with its buttons' and the
+    /// popover's ([`fitted_corners`]). Every other part's are circles.
+    fitted_curve: CornerCurve,
     border_width: f32,
     border_opacity: f32,
     shadow_enabled: bool,
@@ -3339,6 +3346,10 @@ const MONTEREY: Generation = Generation {
     // `defaults.border.corner_radius_lg`: the plain window's corners, 10 (measured, macos.md 48,
     // measured/macos-rows.md F2W-6.1)
     corner_radius_lg: 10.0,
+    // `button.body.corners`, `checkbox.indicator.corners`, `window.frame.corners`,
+    // `dialog.button.corners`: circles (measured, macos.md 1, 44, 48, measured/macos-rows.md
+    // MAC-43.2, MAC-60.49)
+    fitted_curve: CornerCurve::Circular,
     // `defaults.border.line_width`: one pixel (measured, macos.md 41)
     border_width: 1.0,
     // `defaults.border.opacity`: platform-facts.md (§2.1.6): separatorColor's alpha, 25/255
@@ -3864,11 +3875,18 @@ const TAHOE: Generation = Generation {
     // `defaults.mono_font.weight`: weight trait 0, regular (the same read; macos.md 52)
     mono_weight: 400,
     // `defaults.border.corner_radius`: platform-facts.md (§2.1.6): 6, the push button's and
-    // pop-up's (WebKit's vector drawing; macos.md 44)
+    // pop-up's (WebKit's vector drawing; macos.md 44; fits.md C2)
     corner_radius: 6.0,
     // `defaults.border.corner_radius_lg`: the plain window's corners, 16 (fitted to the capture,
     // fits.md C4)
     corner_radius_lg: 16.0,
+    // `button.body.corners`, `combo_box.field.corners`, `checkbox.indicator.corners`,
+    // `window.frame.corners`, `menu.panel.corners`, `dialog.panel.corners`,
+    // `popover.panel.corners`: the continuous curve, which fits each of them better than a circle
+    // (fits.md C1, C2, C4, C5, C6, C7). macOS 27's are the same shapes: the window's contour line
+    // by line (measured/macos-rows.md MAC-58.24), the others' within their fits (there, "What
+    // stayed the same")
+    fitted_curve: CornerCurve::Continuous,
     // `defaults.border.line_width`: one pixel (measured, macos.md 42)
     border_width: 1.0,
     // `defaults.border.opacity`: platform-facts.md (§2.1.6): separatorColor's alpha, 25/255
@@ -3962,7 +3980,7 @@ const TAHOE: Generation = Generation {
     checked_shadow_unfitted: false,
     // `checkbox.indicator_width`: platform-facts.md (§2.5): imageRectForBounds 16 x 16 (probe)
     checkbox_indicator_width: 16.0,
-    // `checkbox.indicator.corners`: 5.5, the box's edge fitted (measured, macos.md 2)
+    // `checkbox.indicator.corners`: 5.5, the box's edge fitted (measured, macos.md 2, fits.md C2)
     checkbox_corner_radius: 5.5,
     // `checkbox.label_gap`: platform-facts.md (§2.5): the title rect starts 6 after the image rect
     // (probe)
@@ -4154,7 +4172,8 @@ const TAHOE: Generation = Generation {
     menu_icon_text_gap: 4.0,
     // `menu.icon_size`: 14 (measured, macos.md E22, measured/macos-rows.md MAC-46.1)
     menu_icon_size: 14.0,
-    // `menu.panel.corners`: 12 (measured, measured/macos.md R1, measured/macos-rows.md MENUS-1.3)
+    // `menu.panel.corners`: 12 (measured, measured/macos.md R1, measured/macos-rows.md MENUS-1.3;
+    // fits.md C6)
     menu_corner_radius: 12.0,
     // `menu.item.corners`: 7 (measured, measured/macos.md A28, measured/macos-rows.md MENUS-3.1)
     menu_item_radius: 7.0,
@@ -4248,9 +4267,11 @@ const TAHOE: Generation = Generation {
             timing: DEFAULT_CURVE,
         },
     ],
-    // `dialog.panel.corners`: 26 (measured, measured/macos.md R1, measured/macos-rows.md MAC-18.8)
+    // `dialog.panel.corners`: 26 (measured, measured/macos.md R1, measured/macos-rows.md MAC-18.8;
+    // fits.md C5)
     dialog_corner_radius: 26.0,
-    // `popover.panel.corners`: 21 (measured, measured/macos.md R1, measured/macos-rows.md MAC-18.9)
+    // `popover.panel.corners`: 21 (measured, measured/macos.md R1, measured/macos-rows.md MAC-18.9;
+    // fits.md C7)
     popover_corner_radius: 21.0,
     // `popover.arrow.min_size`: base 24 along one edge and 25 along the other, depth 10 (measured,
     // measured/macos.md A30, measured/macos-rows.md MAC-18.10)
@@ -5901,6 +5922,15 @@ fn corners(layout: &LayoutMetrics) -> PartProp {
     PartProp::Corners(Corners::uniform(layout.corner_radius))
 }
 
+/// Corners of `radius` in the curve fitted to the part's own
+/// ([`Generation::fitted_curve`]).
+fn fitted_corners(g: &Generation, radius: f32) -> PartProp {
+    PartProp::Corners(Corners {
+        radius: CornerRadius::Uniform(radius),
+        curve: g.fitted_curve,
+    })
+}
+
 /// No shadow where the TOML states `shadow_enabled = false`; nothing where
 /// it states `true`, as 0.7.2 gives a shadow no geometry (spec §5, notes to
 /// the table).
@@ -6056,7 +6086,7 @@ fn button(
         fill(c.button_background),
         stroke.clone(),
         // `button.border.corner_radius`: platform-facts.md (§2.3, §2.1.6)
-        corners(layout),
+        fitted_corners(g, layout.corner_radius),
         PartProp::Padding(Edges::new(
             g.button_padding_top,
             g.button_padding_horizontal,
@@ -6095,7 +6125,7 @@ fn button(
             body.rule(
                 RuleSelector::on(WidgetState::NONE).size(size),
                 radius
-                    .map(|r| PartProp::Corners(Corners::uniform(r)))
+                    .map(|r| fitted_corners(g, r))
                     .into_iter()
                     .chain([PartProp::MinSize([Some(g.button_min_width), Some(height)])]),
             )
@@ -6461,7 +6491,7 @@ fn checkbox(
         disabled: c.checkbox_disabled_border,
     };
     let indicator = indicator(c, g, paints, layout, edges).base([
-        PartProp::Corners(Corners::uniform(g.checkbox_corner_radius)),
+        fitted_corners(g, g.checkbox_corner_radius),
         // `checkbox.indicator.focus` (measured, measured/macos-rows.md F2F-3.1, F2F-3.2)
         part_ring(g, roles, motion),
     ]);
@@ -6472,7 +6502,7 @@ fn checkbox(
         .fold(indicator, |rules, (size, radius)| {
             rules.rule(
                 RuleSelector::on(WidgetState::NONE).size(size),
-                [PartProp::Corners(Corners::uniform(radius))],
+                [fitted_corners(g, radius)],
             )
         })
         .build();
@@ -7051,7 +7081,7 @@ fn window(
         fill(c.background),
         shadows(Some(shadow)),
         // `window.border.corner_radius`: platform-facts.md (§2.2, §2.1.6)
-        PartProp::Corners(Corners::uniform(layout.corner_radius_lg)),
+        fitted_corners(g, layout.corner_radius_lg),
     ]
     .into_iter()
     .chain(rim.stroke())
@@ -7625,7 +7655,7 @@ fn menu(
         .base([
             fill(c.menu_background),
             shadows(Some(c.menu_shadow)),
-            PartProp::Corners(Corners::uniform(g.menu_corner_radius)),
+            fitted_corners(g, g.menu_corner_radius),
             PartProp::Padding(Edges::symmetric(MENU_PANEL_PADDING, 0.0)),
         ])
         .base(c.menu_rim.stroke())
@@ -8258,7 +8288,7 @@ fn popover(
         // `popover.background_color`: platform-facts.md (§2.16)
         fill(roles.popover.background.unwrap_or(c.popover_background)),
         shadows(Some(c.popover_shadow)),
-        PartProp::Corners(Corners::uniform(g.popover_corner_radius)),
+        fitted_corners(g, g.popover_corner_radius),
         // `popover.panel.padding`: none, the content fills the panel (measured,
         // measured/macos-rows.md MAC-60.18)
         PartProp::Padding(Edges::all(0.0)),
@@ -8522,7 +8552,7 @@ fn dialog(
         // `dialog.background_color`: platform-facts.md (§2.22)
         fill(roles.dialog.background.unwrap_or(c.dialog_background)),
         shadows(Some(c.dialog_shadow.unwrap_or(c.window_shadow))),
-        PartProp::Corners(Corners::uniform(g.dialog_corner_radius)),
+        fitted_corners(g, g.dialog_corner_radius),
         PartProp::MinSize([Some(DIALOG_MIN_WIDTH), None]),
         // none below: the footer's own padding is the whole room from the last text to the buttons
         PartProp::Padding(Edges::new(
@@ -8574,7 +8604,7 @@ fn dialog(
     dialog.button_row_max = Some(DIALOG_BUTTONS_IN_A_ROW);
     dialog.button_stack_gap = Some(DIALOG_BUTTON_STACK_GAP);
     // `dialog.button`: 28 high (measured, measured/macos-rows.md F2D-2.1, F2D-2.2), which is the
-    // large push button, on 26 a capsule (MAC-RDS-2.1)
+    // large push button, on 26 a capsule (MAC-RDS-2.1) in that button's curve (fits.md C2)
     for (_, height, radius) in g
         .button_sizes
         .into_iter()
@@ -8584,9 +8614,7 @@ fn dialog(
             .button
             .apply(&PartProp::MinSize([None, Some(height)]));
         if let Some(radius) = g.dialog_button_radius.or(radius) {
-            dialog
-                .button
-                .apply(&PartProp::Corners(Corners::uniform(radius)));
+            dialog.button.apply(&fitted_corners(g, radius));
         }
     }
     dialog.text_align = Some(g.dialog_text_align);
@@ -8646,7 +8674,7 @@ fn combo_box(
         fill(c.combo_background),
         stroke.clone(),
         // `combo_box.border.corner_radius`: platform-facts.md (§2.24, §2.1.6)
-        corners(layout),
+        fitted_corners(g, layout.corner_radius),
         PartProp::PaddingSides(
             physical_edges(
                 Edges::new(
@@ -8672,7 +8700,7 @@ fn combo_box(
             field.rule(
                 RuleSelector::on(WidgetState::NONE).size(size),
                 radius
-                    .map(|r| PartProp::Corners(Corners::uniform(r)))
+                    .map(|r| fitted_corners(g, r))
                     .into_iter()
                     .chain([PartProp::MinSize([None, Some(height)])]),
             )
