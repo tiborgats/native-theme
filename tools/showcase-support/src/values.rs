@@ -399,11 +399,13 @@ pub fn ruled_style(
         ("input", "placeholder") => Styled::Text(theme.input.placeholder(q.input()?)),
         ("input", "helper_text") => Styled::Text(theme.input.helper_text(q.input()?)),
         ("input", "step_arrow") => Styled::Icon(theme.input.step_arrow(q.input()?)),
+        ("input", "step_button") => Styled::Part(theme.input.step_button(q.input()?)),
         ("text_area", "field") => Styled::Part(theme.text_area.field(q.input()?)),
         ("text_area", "text") => Styled::Text(theme.text_area.text(q.input()?)),
         ("text_area", "placeholder") => Styled::Text(theme.text_area.placeholder(q.input()?)),
         ("text_area", "helper_text") => Styled::Text(theme.text_area.helper_text(q.input()?)),
         ("text_area", "step_arrow") => Styled::Icon(theme.text_area.step_arrow(q.input()?)),
+        ("text_area", "step_button") => Styled::Part(theme.text_area.step_button(q.input()?)),
         ("link", "container") => Styled::Part(theme.link.container(q.style()?)),
         ("link", "label") => Styled::Text(theme.link.label(q.style()?)),
         ("slider", "track") => Styled::Part(theme.slider.track(q.style()?)),
@@ -937,8 +939,9 @@ const LENGTHS: [&str; 84] = [
 /// body font's "x" (`calendar.year_field_chars`) or of a label font's space
 /// (`toolbar.button_label_spaces`), a display scale and a share of a device
 /// row (`list.selected_edge_fills`' `scale` and `cover`).
-const UNITLESS: [&str; 20] = [
+const UNITLESS: [&str; 21] = [
     "entrance_scale",
+    "x11_font_text_scale",
     "cubic_bezier",
     "opacity",
     "disabled_opacity",

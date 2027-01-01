@@ -8,9 +8,9 @@ use crate::layout::TitleAlign;
 use crate::motion::DragRule;
 use crate::patch::{
     CaretPatch, CheckboxRule, ComboBoxPatch, ComboBoxRule, DialogPatch, ExpanderRule, InputPatch,
-    ListPatch, ListRule, ProgressBarPatch, RadioRule, SegmentedControlRule, SidebarPatch,
-    SidebarRule, SliderRule, SpinnerPatch, SplitterPatch, SplitterRule, TabRule, TimingsPatch,
-    ToolbarPatch, WindowPatch,
+    InputRule, ListPatch, ListRule, ProgressBarPatch, RadioRule, ScrollbarPatch,
+    SegmentedControlRule, SidebarPatch, SidebarRule, SliderRule, SpinnerPatch, SplitterPatch,
+    SplitterRule, TabRule, TimingsPatch, ToolbarPatch, WindowPatch,
 };
 use crate::style::PartStyle;
 use crate::typography::MnemonicUnderline;
@@ -126,6 +126,8 @@ parts_are_read_back! {
     a_sidebar_s_selection_indicator_is_read_back: sidebar.selection_indicator, SidebarRule;
     /// `expander.arrow_button`.
     an_expander_s_arrow_button_is_read_back: expander.arrow_button, ExpanderRule;
+    /// `input.step_button`.
+    an_input_s_step_button_is_read_back: input.step_button, InputRule;
 }
 
 /// A tab bar's line between two tabs, asked with the union of both neighbours' flags: one rule for
@@ -213,7 +215,7 @@ fn a_combo_box_s_chevron_shape_is_read_back() -> TestResult {
             Arc::from([[0.2, 0.4], [0.5, 0.1], [0.8, 0.4]]),
             Arc::from([[0.2, 0.6], [0.5, 0.9], [0.8, 0.6]]),
         ]),
-        round_ends: true,
+        round: true,
     };
     let patch = ThemePatch::new().widget_rules(
         WidgetPatchMap::new().combo_box(ComboBoxPatch::new().chevron_shape(shape.clone())),
@@ -221,13 +223,13 @@ fn a_combo_box_s_chevron_shape_is_read_back() -> TestResult {
     let theme = read_back(
         &patch,
         "[widgets.combo_box]\nchevron_shape = { lines = [[[0.2, 0.4], [0.5, 0.1], [0.8, 0.4]], \
-         [[0.2, 0.6], [0.5, 0.9], [0.8, 0.6]]], round_ends = true }\n",
+         [[0.2, 0.6], [0.5, 0.9], [0.8, 0.6]]], round = true }\n",
     )?;
     assert_eq!(theme.combo_box.chevron_shape, Some(shape));
     assert_eq!(theme.marks.arrow, base.marks.arrow);
     assert!(
         invalid(ThemePatch::from_toml(
-            "[widgets.combo_box]\nchevron_shape = { lines = [[[0.2, inf]]], round_ends = true }\n",
+            "[widgets.combo_box]\nchevron_shape = { lines = [[[0.2, inf]]], round = true }\n",
         ))?
         .starts_with("widgets.combo_box.chevron_shape")
     );
@@ -390,6 +392,16 @@ a_field_is_read_back! {
         .widget_rules(WidgetPatchMap::new().splitter(SplitterPatch::new().grab_width(13.0)));
     "[widgets.splitter]\ngrab_width = 13.0\n";
     "[widgets.splitter]\ndivider_width = 13.0\n"
+}
+
+a_field_is_read_back! {
+    /// `scrollbar.track_painted_width`; the weight of the handle's line states none.
+    a_groove_s_painted_width_is_read_back:
+    scrollbar.track_painted_width = 8.0;
+    ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().scrollbar(ScrollbarPatch::new().track_painted_width(8.0)));
+    "[widgets.scrollbar]\ntrack_painted_width = 8.0\n";
+    "[widgets.scrollbar]\nidle_line_weight = 0.5\n"
 }
 
 a_field_is_read_back! {
@@ -565,6 +577,17 @@ a_field_is_read_back! {
 }
 
 a_field_is_read_back! {
+    /// `spinner.period_ms` of a part of a millisecond (windows.md E71: 2000 / 3); the room alone
+    /// states none.
+    a_spinner_s_period_is_read_back:
+    spinner.period_ms = 666.666_7;
+    ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().spinner(SpinnerPatch::new().period_ms(666.666_7)));
+    "[widgets.spinner]\nperiod_ms = 666.6667\n";
+    "[widgets.spinner]\nroom = 20.0\n"
+}
+
+a_field_is_read_back! {
     /// `progress_bar.label_layout` above the bar; the gap alone states none.
     a_progress_label_above_the_bar_is_read_back:
     progress_bar.label_layout = ProgressLabelLayout::GtkProgressBar;
@@ -656,6 +679,18 @@ fn a_motion_that_cannot_be_drawn_is_refused() -> TestResult {
     let times = "grow_ms = 1, shrink_ms = 1, rest_ms = 1";
     let cycle = |file: String| format!("{file}\nindeterminate_period_ms = 2000");
     for (path, file) in [
+        (
+            "spinner.period_ms",
+            "[widgets.spinner]\nperiod_ms = 0".to_owned(),
+        ),
+        (
+            "spinner.period_ms",
+            "[widgets.spinner]\nperiod_ms = -1.5".to_owned(),
+        ),
+        (
+            "spinner.period_ms",
+            "[widgets.spinner]\nperiod_ms = inf".to_owned(),
+        ),
         ("spinner.arc_motion.least", arc("-1.0", "9.0", times)),
         ("spinner.arc_motion.greatest", arc("0.0", "361.0", times)),
         ("spinner.arc_motion.greatest", arc("9.0", "8.0", times)),
@@ -723,6 +758,8 @@ fn the_new_numbers_are_checked() -> TestResult {
         ("dialog.entrance_scale", "inf"),
         ("splitter.grab_width", "-1.0"),
         ("splitter.grab_width", "nan"),
+        ("scrollbar.track_painted_width", "-1.0"),
+        ("scrollbar.track_painted_width", "inf"),
     ] {
         let (widget, field) = path.split_once('.').ok_or("no field")?;
         let file = format!("[widgets.{widget}]\n{field} = {value}\n");
