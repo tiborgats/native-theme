@@ -2635,19 +2635,38 @@ pub fn native_slider(r: &NtTheme, vertical: bool, range: bool) -> WidgetInfo {
     } else {
         info
     };
-    // The focused end thumb draws the ring.
-    slider_keys(
+    // The focused end thumb draws the ring, and the whole slider the one the
+    // theme states for it.
+    let thumb = r.slider.thumb(WidgetState::FOCUSED);
+    let whole = r.slider.container(WidgetState::FOCUSED);
+    let own = |part: &native_theme::PartStyle| part.stated.contains(PartStated::FOCUS);
+    let info = if own(&thumb) || !own(&whole) {
         focus_ring(
             info,
             r,
             RingControl::Slider,
             "end thumb",
-            &r.slider.thumb(WidgetState::FOCUSED),
+            &thumb,
             "end thumb",
             RingHomes::SLIDER,
-        ),
-        range,
-    )
+        )
+    } else {
+        info
+    };
+    let info = if own(&whole) {
+        focus_ring(
+            info,
+            r,
+            RingControl::Slider,
+            "whole slider",
+            &whole,
+            "whole slider",
+            RingHomes::SLIDER_CONTAINER,
+        )
+    } else {
+        info
+    };
+    slider_keys(info, range)
 }
 
 /// A theme-drawn slider's thumb outline in `info`, as the widget draws it

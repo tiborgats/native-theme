@@ -36151,13 +36151,26 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
             ],
             &["focus ring"],
         ));
+        // The ring the theme states for the whole slider, else the thumb's.
+        let whole = r.slider.container(WidgetState::FOCUSED);
+        let (ringed, homes) = if whole.stated.contains(native_theme::PartStated::FOCUS) {
+            (
+                whole,
+                native_theme_gpui::widgets::RingHomes::SLIDER_CONTAINER,
+            )
+        } else {
+            (
+                r.slider.thumb(WidgetState::FOCUSED),
+                native_theme_gpui::widgets::RingHomes::SLIDER,
+            )
+        };
         wrong.extend(ring_findings(
             &format!("{name}: the Slider"),
             &info,
             &r,
             true,
-            &r.slider.thumb(WidgetState::FOCUSED),
-            native_theme_gpui::widgets::RingHomes::SLIDER,
+            &ringed,
+            homes,
         ));
         for (what, home, length) in [
             ("rail", "slider.track(NONE).min_size[1]", look.track_height),
@@ -36183,8 +36196,8 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                 &format!("{name}, focus_ring.trigger {trigger:?}: the Slider"),
                 &inputs::native_slider(&r, false, false),
                 &r,
-                &r.slider.thumb(WidgetState::FOCUSED),
-                native_theme_gpui::widgets::RingHomes::SLIDER,
+                &ringed,
+                homes,
                 "on any focus: the theme states no trigger, and gpui-component's own slider rings its end thumb on any focus",
             );
             wrong.extend(found);
