@@ -492,15 +492,6 @@ row = 'kde-more.md K133, K187'
 reason = "a day is drawn as a list's row, in list.item_label's colours, where the calendar states nothing of its own"
 
 [[open]]
-presets = ["kde-breeze"]
-pairs = [
-  "rich_text.table_header",
-  "sidebar.section_header",
-]
-colours = ["unstated"]
-question = "a table's title cell in rich text is read as bold (kde-more.md K836), its colour not, and no run shows a section's heading in a side bar (the table \"To measure\" in reports/A4-kde.md)"
-
-[[open]]
 presets = ["adwaita"]
 pairs = ["combo_box.placeholder"]
 colours = ["unstated"]

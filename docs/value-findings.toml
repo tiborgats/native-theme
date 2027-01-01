@@ -23783,6 +23783,564 @@ value = "none"
 source = "kde-more.md K1290: every edge pixel of a resting row is the panel's colour"
 
 [[entry]]
+row = "KDE K1291"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "layout.cursor_theme"
+value = "breeze_cursors"
+source = "kde-more.md K1291: Breeze's global themes write this theme and no size into kdedefaults/kcminputrc; KWin draws it at 24"
+
+[[entry]]
+row = "KDE K1291"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "layout.cursor_theme"
+value = "breeze_cursors"
+source = "kde-more.md K1291: Breeze's global themes write this theme and no size into kdedefaults/kcminputrc; KWin draws it at 24"
+
+[[entry]]
+row = "KDE K1291"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "layout.cursor_size_px"
+value = 24.0
+source = "kde-more.md K1291: Breeze's global themes write this theme and no size into kdedefaults/kcminputrc; KWin draws it at 24"
+
+[[entry]]
+row = "KDE K1291"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "layout.cursor_size_px"
+value = 24.0
+source = "kde-more.md K1291: Breeze's global themes write this theme and no size into kdedefaults/kcminputrc; KWin draws it at 24"
+
+[[entry]]
+row = "KDE K1292"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.close_icon(NONE).size"
+value = 16.0
+source = "kde-more.md K1292: a cross of its own, 16 x 16, two lines 1.02 wide"
+
+[[entry]]
+row = "KDE K1292"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.close_icon(NONE).size"
+value = 16.0
+source = "kde-more.md K1292: a cross of its own, 16 x 16, two lines 1.02 wide"
+
+[[entry]]
+row = "KDE K1292"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.close_icon(NONE).stroke_width"
+value = 1.02
+source = "kde-more.md K1292: a cross of its own, 16 x 16, two lines 1.02 wide"
+
+[[entry]]
+row = "KDE K1292"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.close_icon(NONE).stroke_width"
+value = 1.02
+source = "kde-more.md K1292: a cross of its own, 16 x 16, two lines 1.02 wide"
+
+[[entry]]
+row = "KDE K1292"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.close_icon(NONE).color"
+value = "#898b8d"
+source = "kde-more.md K1292: a cross of its own, 16 x 16, two lines 1.02 wide, WindowText half over Window"
+
+[[entry]]
+row = "KDE K1292"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.close_icon(NONE).color"
+value = "#8e9091"
+source = "kde-more.md K1292: a cross of its own, 16 x 16, two lines 1.02 wide, WindowText half over Window"
+
+[[entry]]
+row = "KDE K1292"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.close_icon(HOVER).color"
+value = "#cbe3f0"
+source = "kde-more.md K1292: a cross of its own, 16 x 16, two lines 1.02 wide; hovered a hole in the button's disc, the hovered tab's fill over Window"
+
+[[entry]]
+row = "KDE K1292"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.close_icon(HOVER).color"
+value = "#263f4d"
+source = "kde-more.md K1292: a cross of its own, 16 x 16, two lines 1.02 wide; hovered a hole in the button's disc, the hovered tab's fill over Window"
+
+[[entry]]
+row = "KDE K1292"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.close_icon(PRESSED).color"
+value = "#cbe3f0"
+source = "kde-more.md K1292: a cross of its own, 16 x 16, two lines 1.02 wide; pressed a hole in the button's disc, the hovered tab's fill over Window"
+
+[[entry]]
+row = "KDE K1292"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.close_icon(PRESSED).color"
+value = "#263f4d"
+source = "kde-more.md K1292: a cross of its own, 16 x 16, two lines 1.02 wide; pressed a hole in the button's disc, the hovered tab's fill over Window"
+
+[[entry]]
+row = "KDE K1292"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.close_icon(SELECTED).color"
+value = "#898b8d"
+source = "kde-more.md K1292: a cross of its own, 16 x 16, two lines 1.02 wide, the same on the selected tab"
+
+[[entry]]
+row = "KDE K1292"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.close_icon(SELECTED).color"
+value = "#8e9091"
+source = "kde-more.md K1292: a cross of its own, 16 x 16, two lines 1.02 wide, the same on the selected tab"
+
+[[entry]]
+row = "KDE K1292"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.close_icon(HOVER|SELECTED).color"
+value = "#eff0f1"
+source = "kde-more.md K1292: a cross of its own, 16 x 16, two lines 1.02 wide; hovered a hole in the button's disc, the tab's own fill, the preset's selected tab being the document bar's (kde.md U18)"
+
+[[entry]]
+row = "KDE K1292"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.close_icon(HOVER|SELECTED).color"
+value = "#202326"
+source = "kde-more.md K1292: a cross of its own, 16 x 16, two lines 1.02 wide; hovered a hole in the button's disc, the tab's own fill, the preset's selected tab being the document bar's (kde.md U18)"
+
+[[entry]]
+row = "KDE K1292"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.close_icon(DISABLED).color"
+value = "#c6c8c9"
+source = "kde-more.md K1292: a cross of its own, 16 x 16, two lines 1.02 wide; the widget disabled"
+
+[[entry]]
+row = "KDE K1292"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.close_icon(DISABLED).color"
+value = "#4c4e51"
+source = "kde-more.md K1292: a cross of its own, 16 x 16, two lines 1.02 wide; the widget disabled"
+
+[[entry]]
+row = "KDE K1293"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.close_button(NONE).fill"
+value = "none"
+source = "kde-more.md K1293: 16 x 16, no fill and no line at rest, a full disc under the pointer and pressed, no focus"
+
+[[entry]]
+row = "KDE K1293"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.close_button(NONE).fill"
+value = "none"
+source = "kde-more.md K1293: 16 x 16, no fill and no line at rest, a full disc under the pointer and pressed, no focus"
+
+[[entry]]
+row = "KDE K1293"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.close_button(NONE).stroke"
+value = "none"
+source = "kde-more.md K1293: 16 x 16, no fill and no line at rest, a full disc under the pointer and pressed, no focus"
+
+[[entry]]
+row = "KDE K1293"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.close_button(NONE).stroke"
+value = "none"
+source = "kde-more.md K1293: 16 x 16, no fill and no line at rest, a full disc under the pointer and pressed, no focus"
+
+[[entry]]
+row = "KDE K1293"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.close_button(NONE).focus"
+value = "none"
+source = "kde-more.md K1293: 16 x 16, no fill and no line at rest, a full disc under the pointer and pressed, no focus"
+
+[[entry]]
+row = "KDE K1293"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.close_button(NONE).focus"
+value = "none"
+source = "kde-more.md K1293: 16 x 16, no fill and no line at rest, a full disc under the pointer and pressed, no focus"
+
+[[entry]]
+row = "KDE K1293"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.close_button(NONE).corners"
+value = 8.0
+source = "kde-more.md K1293: 16 x 16, no fill and no line at rest, a full disc under the pointer and pressed, no focus"
+
+[[entry]]
+row = "KDE K1293"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.close_button(NONE).corners"
+value = 8.0
+source = "kde-more.md K1293: 16 x 16, no fill and no line at rest, a full disc under the pointer and pressed, no focus"
+
+[[entry]]
+row = "KDE K1293"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.close_button(NONE).min_size"
+value = [16.0, 16.0]
+source = "kde-more.md K1293: 16 x 16, no fill and no line at rest, a full disc under the pointer and pressed, no focus"
+
+[[entry]]
+row = "KDE K1293"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.close_button(NONE).min_size"
+value = [16.0, 16.0]
+source = "kde-more.md K1293: 16 x 16, no fill and no line at rest, a full disc under the pointer and pressed, no focus"
+
+[[entry]]
+row = "KDE K1293"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.close_button(HOVER).fill"
+value = "#e59aa2"
+source = "kde-more.md K1293: 16 x 16, no fill and no line at rest, a full disc under the pointer and pressed, no focus; ForegroundNegative half over Window"
+
+[[entry]]
+row = "KDE K1293"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.close_button(HOVER).fill"
+value = "#7d343d"
+source = "kde-more.md K1293: 16 x 16, no fill and no line at rest, a full disc under the pointer and pressed, no focus; ForegroundNegative half over Window"
+
+[[entry]]
+row = "KDE K1293"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.close_button(PRESSED).fill"
+value = "#e07882"
+source = "kde-more.md K1293: 16 x 16, no fill and no line at rest, a full disc under the pointer and pressed, no focus; ForegroundNegative at 0.7 over Window"
+
+[[entry]]
+row = "KDE K1293"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.close_button(PRESSED).fill"
+value = "#a23a46"
+source = "kde-more.md K1293: 16 x 16, no fill and no line at rest, a full disc under the pointer and pressed, no focus; ForegroundNegative at 0.7 over Window"
+
+[[entry]]
+row = "KDE K1293"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.close_button(DISABLED|HOVER).fill"
+value = "none"
+source = "kde-more.md K1293: 16 x 16, no fill and no line at rest, a full disc under the pointer and pressed, no focus; in a disabled widget nothing comes"
+
+[[entry]]
+row = "KDE K1293"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.close_button(DISABLED|HOVER).fill"
+value = "none"
+source = "kde-more.md K1293: 16 x 16, no fill and no line at rest, a full disc under the pointer and pressed, no focus; in a disabled widget nothing comes"
+
+[[entry]]
+row = "KDE K341"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.close_button(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 4.0 }
+source = "kde-more.md K341: the label's box ends at W - 28 and the button begins at W - 24 in a tab W wide, left to right"
+
+[[entry]]
+row = "KDE K341"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.close_button(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 4.0 }
+source = "kde-more.md K341: the label's box ends at W - 28 and the button begins at W - 24 in a tab W wide, left to right"
+
+[[entry]]
+row = "KDE K1294"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "switch.track(FOCUSED).focus"
+value = "none"
+source = "kde-more.md K1294: nothing outside the switch's own outline changes with the focus"
+
+[[entry]]
+row = "KDE K1294"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "switch.track(FOCUSED).focus"
+value = "none"
+source = "kde-more.md K1294: nothing outside the switch's own outline changes with the focus"
+
+[[entry]]
+row = "KDE K1294"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "switch.track(FOCUS_VISIBLE).focus"
+value = "none"
+source = "kde-more.md K1294: nothing outside the switch's own outline changes with the focus"
+
+[[entry]]
+row = "KDE K1294"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "switch.track(FOCUS_VISIBLE).focus"
+value = "none"
+source = "kde-more.md K1294: nothing outside the switch's own outline changes with the focus"
+
+[[entry]]
+row = "KDE K1294"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "switch.thumb(CHECKED|FOCUS_VISIBLE).stroke.color"
+value = "#3daee9"
+source = "kde-more.md K1294: nothing outside the switch's own outline changes with the focus, but the outlines' colour"
+
+[[entry]]
+row = "KDE K1294"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "switch.thumb(CHECKED|FOCUS_VISIBLE).stroke.color"
+value = "#3daee9"
+source = "kde-more.md K1294: nothing outside the switch's own outline changes with the focus, but the outlines' colour"
+
+[[entry]]
+row = "KDE K1295"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "card.container(NONE).focus"
+value = "none"
+source = "kde-more.md K1295: with the focus not one pixel changes"
+
+[[entry]]
+row = "KDE K1295"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "card.container(NONE).focus"
+value = "none"
+source = "kde-more.md K1295: with the focus not one pixel changes"
+
+[[entry]]
+row = "KDE K1296"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "dialog.text_align"
+value = "start"
+source = "kde-more.md K1296: the text aligned left in the content, with a width and without"
+
+[[entry]]
+row = "KDE K1296"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "dialog.text_align"
+value = "start"
+source = "kde-more.md K1296: the text aligned left in the content, with a width and without"
+
+[[entry]]
+row = "KDE K1297"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "menu_bar.item_label(NONE).centre_baseline"
+value = 5.046875
+source = "kde-more.md K1297: K188's rule from the menu font's own face, 28 of 28"
+
+[[entry]]
+row = "KDE K1297"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "menu_bar.item_label(NONE).centre_baseline"
+value = 5.046875
+source = "kde-more.md K1297: K188's rule from the menu font's own face, 28 of 28"
+
+[[entry]]
+row = "KDE K1297"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "menu_bar.item_label(NONE).line_gap"
+value = 0.0
+source = "kde-more.md K1297: two lines of a title the font's height apart"
+
+[[entry]]
+row = "KDE K1297"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "menu_bar.item_label(NONE).line_gap"
+value = 0.0
+source = "kde-more.md K1297: two lines of a title the font's height apart"
+
+[[entry]]
+row = "KDE K1298"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "sidebar.section_header(NONE).size_px"
+value = 13.0
+source = "kde-more.md K1298: Kirigami's ListSectionHeader: the general font 10 pt, weight 700, at opacity 0.75, 18 high"
+
+[[entry]]
+row = "KDE K1298"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "sidebar.section_header(NONE).size_px"
+value = 13.0
+source = "kde-more.md K1298: Kirigami's ListSectionHeader: the general font 10 pt, weight 700, at opacity 0.75, 18 high"
+
+[[entry]]
+row = "KDE K1298"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "sidebar.section_header(NONE).weight"
+value = 700
+source = "kde-more.md K1298: Kirigami's ListSectionHeader: the general font 10 pt, weight 700, at opacity 0.75, 18 high"
+
+[[entry]]
+row = "KDE K1298"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "sidebar.section_header(NONE).weight"
+value = 700
+source = "kde-more.md K1298: Kirigami's ListSectionHeader: the general font 10 pt, weight 700, at opacity 0.75, 18 high"
+
+[[entry]]
+row = "KDE K1298"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "sidebar.section_header(NONE).line_height"
+value = 18.0
+source = "kde-more.md K1298: Kirigami's ListSectionHeader: the general font 10 pt, weight 700, at opacity 0.75, 18 high"
+
+[[entry]]
+row = "KDE K1298"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "sidebar.section_header(NONE).line_height"
+value = 18.0
+source = "kde-more.md K1298: Kirigami's ListSectionHeader: the general font 10 pt, weight 700, at opacity 0.75, 18 high"
+
+[[entry]]
+row = "KDE K1298"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "sidebar.section_header(NONE).color"
+value = "#232629bf"
+source = "kde-more.md K1298: Kirigami's ListSectionHeader: the general font 10 pt, weight 700, at opacity 0.75, 18 high: #5a5c5f / #c2c3c3 on the View's #ffffff / #141618"
+
+[[entry]]
+row = "KDE K1298"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "sidebar.section_header(NONE).color"
+value = "#fcfcfcbf"
+source = "kde-more.md K1298: Kirigami's ListSectionHeader: the general font 10 pt, weight 700, at opacity 0.75, 18 high: #5a5c5f / #c2c3c3 on the View's #ffffff / #141618"
+
+[[entry]]
+row = "KDE K1299"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "rich_text.table_header.color"
+value = "#232629"
+source = "kde-more.md K1299: the palette's Text, as the body"
+
+[[entry]]
+row = "KDE K1299"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "rich_text.table_header.color"
+value = "#fcfcfc"
+source = "kde-more.md K1299: the palette's Text, as the body"
+
+[[entry]]
 row = "KDE U63"
 release = "0.8.3"
 preset = "kde-breeze"
