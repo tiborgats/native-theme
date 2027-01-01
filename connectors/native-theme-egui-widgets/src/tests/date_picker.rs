@@ -906,7 +906,8 @@ fn the_calendar_is_not_squeezed() -> TestResult {
     wrong.sort();
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     assert!(bare.contains(&Preset::Material3), "the case: {bare:?}");
-    assert!(stated.contains(&Preset::Windows11), "the case: {stated:?}");
+    // windows-11 states the calendar's own row (windows-rows.md W-27)
+    assert!(stated.contains(&Preset::MacosTahoe), "the case: {stated:?}");
     Ok(())
 }
 
