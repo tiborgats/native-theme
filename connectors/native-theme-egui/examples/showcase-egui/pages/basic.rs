@@ -2312,7 +2312,32 @@ fn table(reg: &mut Registry, ui: &mut egui::Ui) {
         reg.note_last(what, note);
     }
     reg.tag("basic.table.frame", &frame_response);
+    for (text, id) in TABLE_HEADER
+        .into_iter()
+        .zip(["basic.table.header.name", "basic.table.header.size"])
+    {
+        let cell = places.iter().find(|(place, _)| place == id);
+        if let Some(title) = cell.and_then(|(_, cell)| painted_text(ui, text, *cell)) {
+            places.push((format!("{id}.text"), title));
+        }
+    }
     for (id, rect) in places {
         reg.place(ui, &id, rect);
     }
+}
+
+/// Where the text `text` whose middle lies in `cell` was painted on `ui`'s layer this pass: its
+/// galley's rectangle. `None` where none was. A table's title is painted once the table is laid
+/// (`table::Look::title`), so the response of its cell has no place of its text.
+fn painted_text(ui: &egui::Ui, text: &str, cell: egui::Rect) -> Option<egui::Rect> {
+    let layer = ui.layer_id();
+    ui.ctx().graphics(|layers| {
+        layers.get(layer)?.all_entries().find_map(|entry| {
+            let egui::Shape::Text(shape) = &entry.shape else {
+                return None;
+            };
+            let rect = shape.galley.rect.translate(shape.pos.to_vec2());
+            (shape.galley.job.text == text && cell.contains(rect.center())).then_some(rect)
+        })
+    })
 }
