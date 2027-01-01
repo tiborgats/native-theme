@@ -6143,6 +6143,12 @@ note     = "a home of the 0.8.0 model alone: 0.7.2 has no busy bar; the time one
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: ProgressBar::busy (the 0.8.3 spec's E21); egui's busy animation has its own clock (time.cos())"
 
+["progress_bar.indeterminate_rest_ms"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no busy bar; how long the busy bar's fill rests at each end of a slide or of growing and shrinking, a dot of progress_bar.fill's least width (MAC-49.1); unstated, no rest"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: ProgressBar::busy (progress_bar/moving); egui's busy bar has no fill that moves"
+
 ["progress_bar.indeterminate_stripes.color"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2 has no busy bar; the busy bar's second bands (K56: the accent mixed 70 % towards the window)"

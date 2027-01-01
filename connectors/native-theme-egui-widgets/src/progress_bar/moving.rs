@@ -13,7 +13,7 @@ use crate::indicator::{Outline, line_inset, under_line};
 use crate::parts::Parts;
 use crate::{reads, scope};
 
-use super::{AsOne, BUSY_FILL_HOME, Bar, OwnBusy, groove, least_width, shown};
+use super::{AsOne, BUSY_FILL_HOME, Bar, OwnBusy, groove, least_fill, least_width, shown};
 
 /// The home of the motion.
 const HOME: &str = "progress_bar.indeterminate_motion";
@@ -151,14 +151,24 @@ fn paint(
             Some(IndeterminateMotion::Segments(_))
         )
         && rect.width() > 0.0;
+    let least = least_fill(&part, rect.width());
     for [from, to] in moved.unwrap_or_else(|| vec![[0.0, 1.0]]) {
         let past = |cut: bool| {
             if cut && goes_on { rect.height() } else { 0.0 }
         };
-        let (from, to) = (
-            rect.width() * from - past(from <= 0.0),
-            rect.width() * to + past(to >= 1.0),
+        let (at_start, at_end) = (from <= 0.0, to >= 1.0);
+        let (mut from, mut to) = (
+            rect.width() * from - past(at_start),
+            rect.width() * to + past(at_end),
         );
+        if at_start {
+            to = to.max(from + least);
+        } else if at_end {
+            from = from.min(to - least);
+        }
+        if from >= to {
+            continue;
+        }
         let along = if r.context.direction == Direction::Rtl {
             rect.right() - to..=rect.right() - from
         } else {

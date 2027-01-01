@@ -41,7 +41,8 @@ const WHOLE: f32 = 100.0;
 /// and accessibility (`Role::ProgressIndicator`) remain egui's. A fill shorter than its two
 /// rounded ends, which egui draws as wide as they are, shows only as far as the progress goes
 /// where the theme states `progress_bar.short_fill` `BreezeCut` (K924), cut straight at its own
-/// length; elsewhere it is egui's, shown whole.
+/// length; elsewhere it is egui's, shown whole. No fill is shorter than `progress_bar.fill`'s
+/// stated least width, at 0 too.
 ///
 /// As wide as the `Ui`'s available width, at least `progress_bar.track(NONE)`'s
 /// minimum width (egui's own floor where unstated), or [`Self::desired_width`].
@@ -90,7 +91,9 @@ const WHOLE: f32 = 100.0;
 /// whatever stripes are stated: the groove as above (under `IndeterminateMotion::Segments` only
 /// where `progress_bar.track(INDETERMINATE)` states a fill), and over it each piece
 /// `ProgressBarWidget::indeterminate_spans` gives at the context's time, from the bar's leading
-/// end, in `progress_bar.fill(INDETERMINATE)`'s fill, corners and line. Standing still, under reduced
+/// end, in `progress_bar.fill(INDETERMINATE)`'s fill, corners and line; one at an end of the bar
+/// is no shorter than that fill's least width, so that what rests there
+/// (`progress_bar.indeterminate_rest_ms`) is a dot. Standing still, under reduced
 /// motion as the stripes do or at a period of 0, it is filled whole. A motion without a period
 /// or with a curve that is none is noted ([`crate::fills_unmapped`]), and the bar is the one
 /// drawn without it.
@@ -606,6 +609,15 @@ fn least_width(desired_width: Option<f32>, min_width: Option<f32>) -> f32 {
         .unwrap_or(EGUI_PROGRESS_BAR_FLOOR)
 }
 
+/// The least length of the fill `part` in a bar `whole` long; 0 where the theme states none.
+fn least_fill(part: &PartStyle, whole: f32) -> f32 {
+    let [length, _] = part.min_size;
+    length
+        .and_then(scope::length)
+        .unwrap_or_default()
+        .min(whole)
+}
+
 /// egui's own least width of a `ProgressBar` given no width (`egui-0.38.0/src/widgets/
 /// progress_bar.rs`, `ProgressBar::ui`, `at_least(96.0)`).
 pub(super) const EGUI_PROGRESS_BAR_FLOOR: f32 = 96.0;
@@ -903,10 +915,15 @@ fn determinate(
             // (`egui-0.37.0/src/widgets/progress_bar.rs`, `ProgressBar::ui`).
             let radius = stated.unwrap_or_else(|| (0.5 * outer.height()).into());
             // egui's fill: from the bar's start, `progress` of its width, at least as wide as
-            // its rounded ends (`egui/src/widgets/progress_bar.rs`); of those no more shows than
-            // `progress` of the bar. From right to left both lie at its right end.
+            // its rounded ends (`egui/src/widgets/progress_bar.rs`) and as the theme's least length;
+            // of those ends no more shows than `progress` of the bar. From right to left both lie
+            // at its right end.
             let rounded = f32::from(radius.sw.max(radius.nw)).min(0.5 * outer.height());
-            let reached = outer.width() * progress.clamp(0.0, 1.0);
+            let own = outer.width() * progress.clamp(0.0, 1.0);
+            let shortest = least_fill(&r.progress_bar.fill(WidgetState::NONE), outer.width());
+            let reached = own.max(shortest);
+            // longer than egui's
+            let longer = reached > own.max(rounded + rounded);
             let drawn = reached.max(rounded + rounded);
             let from_start = |width: f32| at_end(outer, 0.0, width, !rtl);
             // Breeze cuts a fill shorter than its ends at its own length (K924), egui shows it
@@ -915,7 +932,7 @@ fn determinate(
             let filled = from_start(if cut { reached } else { drawn });
             let place = from_start(drawn);
             let after_track = first.0.saturating_add(1);
-            if ui.is_rect_visible(outer) && (rtl || (cut && reached < drawn)) {
+            if ui.is_rect_visible(outer) && (rtl || longer || (cut && reached < drawn)) {
                 ui.ctx().graphics_mut(|graphics| {
                     let list = graphics.entry(ui.layer_id());
                     list.mutate_shape(egui::layers::ShapeIdx(after_track), |fill| {
