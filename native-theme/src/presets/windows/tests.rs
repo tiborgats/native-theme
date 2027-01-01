@@ -3291,6 +3291,29 @@ fn a_palette_recolours_what_it_states_and_nothing_else() {
             p.foreground
         );
         assert_eq!(theme.input.placeholder(none).color, p.foreground_muted);
+        let pressed = |t: &ResolvedTheme| {
+            [
+                t.breadcrumb.item_label(WidgetState::PRESSED).color,
+                t.button
+                    .label(ButtonQuery::primary().state(WidgetState::PRESSED))
+                    .color,
+                t.button
+                    .label(ButtonQuery::new(
+                        WidgetState::PRESSED | WidgetState::CHECKED,
+                    ))
+                    .color,
+            ]
+        };
+        let [third, primary, checked] = pressed(&preset).map(|text| text.a);
+        assert_eq!(
+            pressed(&theme),
+            [
+                p.foreground.mul_alpha(third),
+                p.accent_fg.mul_alpha(primary),
+                p.accent_fg.mul_alpha(checked),
+            ],
+            "{scheme:?}"
+        );
         let unchanged = |t: &ResolvedTheme| {
             [
                 solid(&t.button.body(ButtonQuery::new(none)).fill),
@@ -3366,6 +3389,12 @@ fn an_explicit_accent_replaces_the_palette_s_accent_slots() {
         for (name, got) in accent_fills(&theme) {
             assert_eq!(got, Some(accent), "{scheme:?} {name}");
         }
+        let pressed = ButtonQuery::primary().state(WidgetState::PRESSED);
+        assert_eq!(
+            theme.button.label(pressed).color,
+            c.accent_text_secondary,
+            "{scheme:?}"
+        );
         assert_eq!(colors.window, palette_only.colors.window);
         assert_eq!(colors.card, palette_only.colors.card);
         assert_eq!(colors.tooltip, palette_only.colors.tooltip);

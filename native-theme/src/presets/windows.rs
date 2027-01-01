@@ -20,7 +20,9 @@
 //! background, so also the title bar's, the list's header and the dialog's
 //! panel; `view_bg` is the view's (`CardBackgroundFillColorDefault`, 0.7.2's
 //! `defaults.surface_color`); `sidebar_bg` is the sidebar's; `foreground` is
-//! the window's text, in which the preset letters its widgets, and the text
+//! the window's text, in which the preset letters its widgets, at WinUI's
+//! alpha the third text (`TextFillColorTertiary`, a pressed tab's, a pressed
+//! breadcrumb's), and the text
 //! of the eight surfaces (§7: one text colour); `foreground_muted` and
 //! `border` are the window's, so every outline drawn in the default border,
 //! the popups' and the neutral elevation borders' colour (the push
@@ -30,7 +32,8 @@
 //! stated (spec §6, step 2); `error`,
 //! `warning`, `success` and `info` are the status fills; `accent` is the
 //! accent, written as given as an explicit accent is (below), and `accent_fg`
-//! the text on it; `selection_bg` and `selection_fg` are the selection's,
+//! the text on it, at WinUI's alpha the text on a pressed accent fill
+//! (`TextOnAccentFillColorSecondary`); `selection_bg` and `selection_fg` are the selection's,
 //! which the text selection takes; `divider` is the separators'
 //! (`DividerStrokeColorDefault`). A slot with no WinUI colour of its name
 //! states its role alone, and a widget that draws that role takes it:
@@ -41,7 +44,8 @@
 //! layers below: the control fills, strokes and hover layers (the accent
 //! elevation border of the primary and the checked buttons among them,
 //! WinUI's `ControlStrokeColorOnAccentDefault` and its edge), every disabled
-//! colour, the focus ring, the status colours' text.
+//! colour, the focus ring, and the status colours' text where it is readable
+//! on the palette's colour ([`Palette::text_on`]).
 //!
 //! An explicit accent, or else a palette's `accent`, is written as given;
 //! no colour is computed from it (spec §6, step 2;
@@ -57,7 +61,8 @@
 //! hovered and pressed colours, WinUI's text shades, keep the value of the
 //! layers below. An explicit accent over a palette replaces its `accent`,
 //! `accent_fg`, `info`, `selection_bg` and `selection_fg`; the selection's
-//! text is then the one of the layers below the palette.
+//! text and the one on a pressed accent fill are then those of the layers
+//! below the palette.
 //!
 //! The colours are what WinUI 3 draws (the header of 0.7.2's
 //! `windows-11.toml`): a brush with alpha as the resource gives it (ARGB
@@ -2585,12 +2590,14 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, explicit_accent: bool) {
     c.error = p.error;
     c.warning = p.warning;
     c.success = p.success;
+    c.text_tertiary = p.foreground.mul_alpha(c.text_tertiary.a);
     if explicit_accent {
         return;
     }
     c.accent = p.accent;
     c.accent_fill = p.accent;
     c.accent_foreground = p.accent_fg;
+    c.accent_text_secondary = p.accent_fg.mul_alpha(c.accent_text_secondary.a);
     c.info = p.info;
     c.selection_foreground = p.selection_fg;
 }
