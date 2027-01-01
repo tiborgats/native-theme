@@ -32099,14 +32099,6 @@ const NOT_RECORDED: &[(&str, &str)] = &[
         "Showcase::field_text_bounds",
     ),
     ("basic.text_area.field.text", "Showcase::field_text_bounds"),
-    (
-        "basic.drop_down.trigger.text",
-        "the Select draws its value inside its trigger and reports no bounds of it (select.rs)",
-    ),
-    (
-        "basic.drop_down.trigger.arrow",
-        "the Select draws its arrow inside its trigger and reports no bounds of it (select.rs)",
-    ),
 ];
 
 /// Every id the showcase records is an element of the list, none is
@@ -32142,8 +32134,8 @@ fn the_layout_dump_holds_every_element_drawn(cx: &mut TestAppContext) {
         );
     }
     // Shown only under a condition: an open menu, a hover, a scrollbar at
-    // rest -- which the gpui List draws inside itself (list/list.rs). A
-    // build with no icon set draws no icon.
+    // rest (`the_basic_drop_down_and_scroll_bar_are_recorded_where_they_are_drawn`).
+    // A build with no icon set draws no icon.
     let icons = cfg!(any(
         feature = "material-icons",
         feature = "lucide-icons",
@@ -32239,6 +32231,69 @@ fn the_basic_table_titles_are_recorded_where_they_are_laid(cx: &mut TestAppConte
                     "{preset}: {title_id} {title:?}, laid at {laid:?} in {cell:?}"
                 ));
             }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// The Basic drop-down's text and arrow and the Basic list's scroll bar and
+/// handle are recorded for the layout dump where the connector's widgets
+/// draw them (`widgets::DropDown::on_part_bounds`,
+/// `widgets::ScrollBars::on_part_bounds`), as the iced and egui showcases
+/// record theirs: the text and the arrow inside the field, the text before
+/// the arrow; under kde-breeze, whose bars
+/// do not float, the bar at the list's trailing edge and its handle in it.
+/// Under adwaita, whose bar floats and hides at rest, the bar has no record.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_basic_drop_down_and_scroll_bar_are_recorded_where_they_are_drawn(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    let mut faults = Vec::new();
+    for (preset, shows_bar) in [("kde-breeze", true), ("adwaita", false)] {
+        use_light_preset(&mut cx, &showcase, preset);
+        show(&mut cx, &showcase, Page::Basic);
+        draw(&mut cx);
+        let drawn = read(&mut cx, &showcase, |this, cx| {
+            this.info_ui.read(cx).layout_drawn()
+        });
+        let place = |id: &str| drawn.get(id).copied();
+        match (
+            place("basic.drop_down.trigger"),
+            place("basic.drop_down.trigger.text"),
+            place("basic.drop_down.trigger.arrow"),
+        ) {
+            (Some(field), Some(text), Some(arrow)) => {
+                let inside = text.union(&arrow);
+                if text.right() >= arrow.left()
+                    || inside.left() <= field.left()
+                    || inside.right() >= field.right()
+                    || inside.top() < field.top()
+                    || inside.bottom() > field.bottom()
+                {
+                    faults.push(format!("{preset}: {text:?}, {arrow:?} in {field:?}"));
+                }
+            }
+            parts => faults.push(format!("{preset}: {parts:?}")),
+        }
+        match (
+            place("basic.list.frame"),
+            place("basic.list.scrollbar"),
+            place("basic.list.scrollbar.thumb"),
+        ) {
+            (Some(list), Some(bar), Some(thumb)) if shows_bar => {
+                let middle = list.center().x;
+                if bar.left() <= middle
+                    || bar.right() > list.right()
+                    || thumb.left() < bar.left()
+                    || thumb.right() > bar.right()
+                    || thumb.top() < bar.top()
+                    || thumb.bottom() >= bar.bottom()
+                {
+                    faults.push(format!("{preset}: {thumb:?} in {bar:?} in {list:?}"));
+                }
+            }
+            (Some(_), None, None) if !shows_bar => {}
+            parts => faults.push(format!("{preset}: {parts:?}")),
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");

@@ -417,6 +417,89 @@ fn the_arrow_column_is_each_themes(cx: &mut TestAppContext) {
     );
 }
 
+/// `DropDown::on_part_bounds` hands over the field, its text and its arrow,
+/// each once a frame: the text as wide as its letters and not as its room,
+/// at the room's start, the arrow in the middle of its column, as large as
+/// the theme draws it; the widget is laid out as one nobody observes is.
+/// Without its two parts only the field is handed over.
+#[gpui::test]
+fn the_field_hands_over_its_text_and_its_arrow(cx: &mut TestAppContext) {
+    type Seen = Rc<RefCell<Vec<(Part, Bounds<Pixels>)>>>;
+    let seen: Seen = Rc::new(RefCell::new(Vec::new()));
+    let kept = seen.clone();
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |window, cx| {
+            let item = |title: &'static str| Item {
+                title: title.into(),
+                off: false,
+            };
+            let state = window.use_keyed_state("dd-state", cx, move |window, cx| {
+                DropDownState::new(
+                    SearchableVec::new(vec![item("Nord")]),
+                    vec![IndexPath::default()],
+                    window,
+                    cx,
+                )
+            });
+            let plain = window.use_keyed_state("plain-state", cx, move |window, cx| {
+                DropDownState::new(
+                    SearchableVec::new(vec![item("Nord")]),
+                    vec![IndexPath::default()],
+                    window,
+                    cx,
+                )
+            });
+            let kept = kept.clone();
+            let observer: PartBounds =
+                Rc::new(move |part, bounds, _, _| kept.borrow_mut().push((part, bounds)));
+            div()
+                .w(px(150.))
+                .child(DropDown::new(&state).id("dd").on_part_bounds(observer))
+                .child(DropDown::new(&plain).id("plain"))
+                .into_any_element()
+        }),
+    );
+    settle(cx);
+    seen.borrow_mut().clear();
+    redraw(cx);
+    let parts = seen.borrow().clone();
+    let of = |part: Part| -> Bounds<Pixels> {
+        let found: Vec<_> = parts.iter().filter(|(p, _)| *p == part).collect();
+        match found.as_slice() {
+            [(_, bounds)] => *bounds,
+            _ => panic!("{part:?} once a frame: {parts:?}"),
+        }
+    };
+    let (field, text, mark) = (of(Part::Frame), of(Part::Label), of(Part::Mark));
+    let (room, column) = (bounds(cx, "dd-label"), bounds(cx, "dd-arrow"));
+    assert!(
+        field.contains(&text.center()) && field.contains(&mark.center()),
+        "{text:?} and {mark:?} in {field:?}"
+    );
+    assert_eq!(text.left(), room.left(), "at the room's start");
+    assert!(
+        text.size.width > Pixels::ZERO && text.size.width < room.size.width,
+        "{text:?}, its room {room:?}"
+    );
+    assert!(
+        (f32::from(mark.center().x) - f32::from(column.center().x)).abs() <= 0.5,
+        "{mark:?} in {column:?}"
+    );
+    assert_eq!(
+        mark.size.width,
+        px(r.combo_box.chevron(WidgetState::NONE).size),
+        "the arrow's size"
+    );
+    for (observed, plain) in [("dd-label", "plain-label"), ("dd-arrow", "plain-arrow")] {
+        let (observed, plain) = (bounds(cx, observed), bounds(cx, plain));
+        assert_eq!(observed.size, plain.size);
+        assert_eq!(observed.left(), plain.left());
+    }
+}
+
 /// The open list is `combo_box.list` (K131, K2, K132): its fill and line,
 /// touching the field's lower edge and 1 px wider at each side (its side
 /// margins), ten rows of eleven, the first 31 high and the others 30 (K982),

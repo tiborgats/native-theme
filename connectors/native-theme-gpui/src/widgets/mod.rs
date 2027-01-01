@@ -121,15 +121,15 @@ use crate::colors::over;
 pub enum Part {
     /// A checkbox's box or a radio button's circle.
     Indicator,
-    /// A checkbox's check mark or a radio button's dot, laid out whether it shows or not.
+    /// A checkbox's check mark or a radio button's dot, laid out whether it shows or not; a [`DropDown`]'s arrow.
     Mark,
-    /// The text beside a checkbox, a radio button or a switch.
+    /// The text beside a checkbox, a radio button or a switch; a [`DropDown`]'s text in its field.
     Label,
-    /// A switch's track, or the rail a slider's thumb travels along.
+    /// A switch's track, the rail a slider's thumb travels along, or the groove of [`ScrollBars`]' vertical bar.
     Track,
     /// The filled stretch of a slider's rail or a progress bar's track.
     Fill,
-    /// A switch's or a slider's thumb; a range slider's end thumb.
+    /// A switch's or a slider's thumb; a range slider's end thumb; the handle of [`ScrollBars`]' vertical bar.
     Thumb,
     /// A range slider's start thumb.
     StartThumb,

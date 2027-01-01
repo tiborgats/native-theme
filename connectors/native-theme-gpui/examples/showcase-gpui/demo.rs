@@ -7511,7 +7511,7 @@ fn select_drawn(
                 .searchable(highlight)
                 .highlight_matches(highlight)
                 .w(width)
-                .when_some(elements::frame_observer(ui, id), |d, observer| {
+                .when_some(elements::framed_part_observer(ui, id), |d, observer| {
                     d.on_part_bounds(observer)
                 }),
         ),
@@ -8501,7 +8501,7 @@ pub(crate) fn list(
 ) -> Stateful<Div> {
     let mut list_info = info::data::list(state.read(cx).delegate().items.len(), resolved(cx));
     let focus = state.focus_handle(cx);
-    let rows = list_with_bars(id, state, cx);
+    let rows = list_with_bars(ui, id, state, cx);
     framed_rows(
         cx,
         id,
@@ -8732,8 +8732,11 @@ pub(crate) fn editor_scroll_bar(
 /// disabled row, keeps the current row and makes none current where none
 /// is, as it gives the List the focus. All of it where the theme states a
 /// Qt item view (`support::qt_list`); elsewhere the List takes its keys.
+/// The bar and its handle are recorded where they are elements of the list
+/// (`elements::part_observer`).
 #[cfg(feature = "widgets")]
 fn list_with_bars(
+    ui: &Entity<InfoRegistry>,
     id: &'static str,
     state: &Entity<ListState<SampleListDelegate>>,
     cx: &App,
@@ -8747,6 +8750,10 @@ fn list_with_bars(
     )
     .vertical(&handle)
     .of_view(&state.focus_handle(cx));
+    let bars = match elements::part_observer(ui, id) {
+        Some(observer) => bars.on_part_bounds(observer),
+        None => bars,
+    };
     if !crate::support::qt_list(cx) {
         return div().size_full().child(bars).into_any_element();
     }
@@ -8867,6 +8874,7 @@ fn list_with_bars(
 /// The `List` over `state`, with gpui-base's scroll bar.
 #[cfg(not(feature = "widgets"))]
 fn list_with_bars(
+    _: &Entity<InfoRegistry>,
     _: &'static str,
     state: &Entity<ListState<SampleListDelegate>>,
     _: &App,

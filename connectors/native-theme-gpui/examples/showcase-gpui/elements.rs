@@ -235,6 +235,20 @@ const PARTS: &[ControlParts] = &[
         ],
     ),
     (
+        "basic-select",
+        &[
+            (Part::Label, "basic.drop_down.trigger.text"),
+            (Part::Mark, "basic.drop_down.trigger.arrow"),
+        ],
+    ),
+    (
+        "basic-list",
+        &[
+            (Part::Track, "basic.list.scrollbar"),
+            (Part::Thumb, "basic.list.scrollbar.thumb"),
+        ],
+    ),
+    (
         "basic-progress",
         &[(Part::Fill, "basic.progress_bar.bar.fill")],
     ),
@@ -374,6 +388,22 @@ pub fn frame_observer(ui: &Entity<InfoRegistry>, info_id: &str) -> Option<PartBo
             }
         },
     ))
+}
+
+/// What records the theme-drawn control reporting itself as `info_id` by its
+/// frame ([`frame_observer`]) and its parts that are elements of the list
+/// ([`part_observer`]); `None` where neither is one.
+#[cfg(feature = "widgets")]
+pub fn framed_part_observer(ui: &Entity<InfoRegistry>, info_id: &str) -> Option<PartBounds> {
+    match (frame_observer(ui, info_id), part_observer(ui, info_id)) {
+        (Some(frame), Some(parts)) => Some(std::rc::Rc::new(
+            move |part, bounds, window: &mut Window, cx: &mut App| {
+                frame(part, bounds, window, cx);
+                parts(part, bounds, window, cx);
+            },
+        )),
+        (frame, parts) => frame.or(parts),
+    }
 }
 
 /// The icon-only Buttons whose icons are elements of the list, as (Button

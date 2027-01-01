@@ -418,13 +418,13 @@ keys = [
 ]
 
 [[parity.group]]
-reason = "gpui's text input draws its placeholder itself and reports no rectangle of it (gpui-base 1.1.0 src/input/base/element.rs, TextElement; src/input/base/state.rs, InputState::range_to_bounds covers the value only), so the dump has none; the placeholder is drawn"
+reason = "gpui's text input draws its placeholder itself and reports no rectangle of it (gpui-base 1.2.0 src/input/base/element.rs, TextElement; src/input/base/state.rs, InputState::range_to_bounds covers the value only), so the dump has none; the placeholder is drawn"
 keys = [
     "basic.text_inputs.placeholder.text.present",
 ]
 
 [[parity.group]]
-reason = "gpui's text input reports no rectangle of its placeholder (gpui-base 1.1.0 src/input/base/element.rs, TextElement), so there is none to compare. iced keeps adwaita's fractional line, 17.75 high and 8.13 down the field, and egui lays a line of 18, 8 down (epaint 0.38.1 src/text/text_layout.rs, galley_from_rows)"
+reason = "gpui's text input reports no rectangle of its placeholder (gpui-base 1.2.0 src/input/base/element.rs, TextElement), so there is none to compare. iced keeps adwaita's fractional line, 17.75 high and 8.13 down the field, and egui lays a line of 18, 8 down (epaint 0.38.1 src/text/text_layout.rs, galley_from_rows)"
 keys = [
     "adwaita:basic.text_inputs.placeholder.text.y",
     "adwaita:basic.text_inputs.placeholder.text.h",
@@ -449,14 +449,7 @@ keys = [
 ]
 
 [[parity.group]]
-reason = "native_theme_gpui::widgets::DropDown reports the rectangle of its field alone (on_part_bounds, Part::Frame), so the dump has none of its value and its arrow; both are drawn"
-keys = [
-    "basic.drop_down.trigger.text.present",
-    "basic.drop_down.trigger.arrow.present",
-]
-
-[[parity.group]]
-reason = "theme silence: material-3 states no width of the drop-down's arrow column (combo_box.arrow_area_width), so the arrow, 24 wide, stands at the end of the field's content. iced ends it the stated right padding, 11, inside the 1 px line, at 174. egui's button has one padding for both sides (egui 0.38.1 src/style/spacing.rs, Spacing::button_padding), the left one, 15, so its arrow stands at 170. gpui's drop-down draws its arrow and reports no rectangle of it"
+reason = "theme silence: material-3 states no width of the drop-down's arrow column (combo_box.arrow_area_width), so the arrow, 24 wide, stands at the end of the field's content. iced ends it the stated right padding, 11, inside the 1 px line, at 174. egui's button has one padding for both sides (egui 0.38.1 src/style/spacing.rs, Spacing::button_padding), the left one, 15, so its arrow stands at 170. gpui's place of it is recorded from 0.8.4 on (native_theme_gpui::widgets::DropDown::on_part_bounds) and is read at the next parity run"
 keys = [
     "material-3:basic.drop_down.trigger.arrow.x",
 ]
@@ -499,14 +492,7 @@ keys = [
 ]
 
 [[parity.group]]
-reason = "native_theme_gpui::widgets::ScrollBars, which draws the list's scroll bar in the gpui showcase, reports no rectangle of the bar or its thumb, so the dump has none; both are drawn"
-keys = [
-    "basic.list.scrollbar.present",
-    "basic.list.scrollbar.thumb.present",
-]
-
-[[parity.group]]
-reason = "gpui's scroll bar is drawn and reports no rectangle (native_theme_gpui::widgets::ScrollBars). In iced material-3's track runs the whole inside of the list's frame, 90.06, cut by its round corners. egui does not cut the bar to the corners, so its showcase starts and ends the track where they end, 11 in from the inside's top and bottom (examples/showcase-egui/pages/basic.rs, arc_inset). The lists differ in height as well (theme silence, see the rows' keys), and the thumb is the track's share"
+reason = "gpui's bar and thumb are recorded from 0.8.4 on (native_theme_gpui::widgets::ScrollBars::on_part_bounds) and are read at the next parity run. In iced material-3's track runs the whole inside of the list's frame, 90.06, cut by its round corners. egui does not cut the bar to the corners, so its showcase starts and ends the track where they end, 11 in from the inside's top and bottom (examples/showcase-egui/pages/basic.rs, arc_inset). The lists differ in height as well (theme silence, see the rows' keys), and the thumb is the track's share"
 keys = [
     "material-3:basic.list.scrollbar.y",
     "material-3:basic.list.scrollbar.h",
