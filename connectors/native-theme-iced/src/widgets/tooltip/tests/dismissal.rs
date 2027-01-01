@@ -98,6 +98,60 @@ fn after_the_window_was_inactive_it_waits_for_a_move() -> TestResult {
     Ok(())
 }
 
+/// The click or the wheel on a control that comes as its window becomes the
+/// active one keeps the tooltip away until the pointer has left the control,
+/// as any does, whether the window hears of the click first or of its being
+/// active: the next small move brings none, and the pointer that comes back
+/// shows it after its whole delay. Without it the move brought the tooltip
+/// up over the control just clicked.
+#[test]
+fn the_click_that_activates_the_window_brings_no_tooltip() -> TestResult {
+    let r = dark();
+    let focused = || Event::Window(window::Event::Focused);
+    let press = || Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+    let wheel = || {
+        Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Lines { x: 0.0, y: 1.0 },
+        })
+    };
+    let aside =
+        mouse::Cursor::Available(on(0).position().unwrap_or_default() + Vector::new(3.0, 0.0));
+    for (what, events) in [
+        ("active, then the click", [focused(), press()]),
+        ("the click, then active", [press(), focused()]),
+        ("active, then the wheel", [focused(), wheel()]),
+    ] {
+        let mut clock = Clock::new(controls(&r, &["Tip"])?)?;
+        clock.at(0, on(0));
+        clock.at(700, on(0));
+        assert_eq!(clock.panels().len(), 1, "{what}: before");
+        let unfocused = Event::Window(window::Event::Unfocused);
+        let _ = clock.window.event(unfocused, on(0));
+        clock.at(1_000, on(0));
+        clock.at(3_000, on(0));
+        for event in events {
+            let _ = clock.window.event(event, on(0));
+            clock.at(3_010, on(0));
+        }
+        let release = mouse::Event::ButtonReleased(mouse::Button::Left);
+        let _ = clock.window.event(Event::Mouse(release), on(0));
+        moved_to(&mut clock, aside);
+        for ms in [3_100, 3_800, 6_000] {
+            clock.at(ms, aside);
+        }
+        assert_eq!(clock.panels(), [], "{what}: after a move");
+        moved_to(&mut clock, AWAY);
+        clock.at(6_100, AWAY);
+        moved_to(&mut clock, on(0));
+        clock.at(6_200, on(0));
+        clock.at(6_899, on(0));
+        assert_eq!(clock.panels(), [], "{what}: before its delay");
+        clock.at(6_900, on(0));
+        assert_eq!(clock.panels().len(), 1, "{what}: come back");
+    }
+    Ok(())
+}
+
 /// The control's losing the keyboard focus hides its tooltip, the pointer
 /// still on it (K930); where the theme states no dismissal it stays.
 #[test]

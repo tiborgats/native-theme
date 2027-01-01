@@ -188,6 +188,11 @@ struct QtState {
     /// The window became the active one with the pointer on the control: the
     /// tip waits for a move of the pointer (K974).
     unmoved: bool,
+    /// A press or the wheel came with the pointer on the control since the
+    /// window was last left, and the pointer has not left the control: the
+    /// tip waits until it has, also where the window becomes the active one
+    /// by that press, before or after it.
+    pressed: bool,
     /// Whether the control held the focus at the last frame with the pointer
     /// on it or its tip shown.
     focused: Option<bool>,
@@ -237,17 +242,24 @@ impl State {
     /// beside what hides any, with the pointer `over` the control; whether it
     /// needs a frame.
     fn qt_event(&mut self, event: &Event, over: Option<Point>) -> bool {
+        self.qt.pressed &= over.is_some();
         match event {
             Event::Window(window::Event::Unfocused) => {
                 self.qt.inactive = true;
                 self.qt.unmoved = false;
+                self.qt.pressed = false;
             }
             Event::Window(window::Event::Focused) => {
                 self.qt.inactive = false;
                 if self.over.is_some() && !self.is_open() {
                     self.phase = Phase::Spent;
-                    self.qt.unmoved = true;
+                    self.qt.unmoved = !self.qt.pressed;
                 }
+            }
+            Event::Mouse(mouse::Event::ButtonPressed(_) | mouse::Event::WheelScrolled { .. })
+            | Event::Touch(touch::Event::FingerPressed { .. }) => {
+                self.qt.unmoved = false;
+                self.qt.pressed = over.is_some();
             }
             Event::Mouse(mouse::Event::CursorMoved { .. }) if self.qt.unmoved => {
                 self.qt.unmoved = false;
