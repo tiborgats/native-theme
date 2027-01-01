@@ -560,6 +560,29 @@ fn expander_arrow_turns_by_side_and_state() {
     assert_eq!(expander_turn(&r, true), Turn::Up);
 }
 
+/// An expander's own shape is drawn in the place of the theme's arrow, as
+/// that one would be, and leaves every other arrow alone: kde-breeze whose
+/// expander has the check mark's shape draws what it draws with that shape
+/// for `marks.arrow`. Left unread the two would differ.
+#[test]
+fn an_expanders_own_arrow_is_drawn_in_the_arrows_place() -> TestResult {
+    let drawn = |r: &ResolvedTheme| -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+        let arrow: El<'static> = expander_arrow(r, true, false)?;
+        let element = crate::widgets::window_scale(Some(1.0), arrow);
+        Ok(Window::new(element, Size::new(40.0, 40.0))?.shot(1.0))
+    };
+    let r = kde();
+    assert!(r.expander.arrow_shape.is_none());
+    let check = r.marks.check.clone().ok_or("no check mark")?;
+    let (mut own, mut shared) = (r.clone(), r.clone());
+    own.expander.arrow_shape = Some(check.clone());
+    shared.marks.arrow = Some(check);
+    let drawn_own = drawn(&own)?;
+    assert!(drawn_own == drawn(&shared)?, "not as the arrow is drawn");
+    assert!(drawn_own != drawn(&r)?, "still the theme's arrow");
+    Ok(())
+}
+
 /// The colours the expander's arrow is drawn in at rest and hovered: the
 /// arrow's own (kde-breeze, kde.md D9), and the colour handed down where
 /// the arrow states none; without `marks.arrow` the renderer's chevron.

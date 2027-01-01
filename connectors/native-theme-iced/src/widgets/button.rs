@@ -3,6 +3,7 @@
 //! colour; [`text_icon`], an icon in the text colour round it, and
 //! [`own_colors_icon`], one in its own.
 
+mod arrow_box;
 mod beside;
 mod even;
 mod spaced;
@@ -27,6 +28,7 @@ use native_theme::{
     ShadowLayer, StyleQuery, WidgetState,
 };
 
+use self::arrow_box::ArrowBox;
 use self::even::EvenBox;
 use super::mark::MarkPaint;
 use super::mnemonic::{Disabled, MnemonicLine, Spot, owner, publishes};
@@ -932,6 +934,8 @@ pub struct Button<'a, Message, Renderer> {
     /// An expander header's arrow, and whether it stands after the title
     /// (the label); `None` on every other button.
     arrow: Option<(Element<'a, Message, Theme, Renderer>, bool)>,
+    /// The box round that arrow, where the theme states one.
+    arrow_box: Option<Box<ArrowBox>>,
     /// Whether the expander whose header this is stands open.
     expanded: bool,
     /// The letter its label marks ([`Self::mnemonic`]).
@@ -1050,6 +1054,7 @@ where
             min,
             gap: r.button.icon_text_gap,
             arrow: None,
+            arrow_box: None,
             expanded: false,
             rtl: r.context.direction == native_theme::Direction::Rtl,
             label_spaces,
@@ -1206,6 +1211,7 @@ where
             min: [None, None],
             gap: 0.0,
             arrow: None,
+            arrow_box: None,
             expanded: false,
             rtl: false,
             label_spaces: None,
@@ -1232,11 +1238,14 @@ where
     /// `ExpanderWidget::header` focus; K201). Its padding is
     /// `expander.header(NONE)`'s stated sides, iced's button padding on the
     /// others; disabled until [`Self::on_press_maybe`] gives it a message.
+    /// Where the theme states `expander.arrow_button`'s size, `arrow` stands
+    /// in the middle of that box, drawn in the header's state, its margin
+    /// on the arrow's side in place of the padding there.
     ///
     /// # Errors
     ///
-    /// [`crate::Unmapped`] where the theme states the focus indicator in a
-    /// form iced cannot draw.
+    /// [`crate::Unmapped`] where the theme states the focus indicator or the
+    /// box round the arrow in a form iced cannot draw.
     pub fn expander_header(
         r: &ResolvedTheme,
         style: impl Fn(&Theme, Status) -> Style + Clone + 'a,
@@ -1300,6 +1309,7 @@ where
             arrow.into(),
             r.expander.arrow_side == Some(native_theme::ArrowSide::Trailing),
         ));
+        button.arrow_box = ArrowBox::of(r)?.map(Box::new);
         Ok(button)
     }
 
@@ -1458,6 +1468,9 @@ struct ButtonWidget<'a, Message, Renderer> {
     accepting: bool,
     /// An expander header's title: its index in the content's row.
     title: Option<usize>,
+    /// The box round an expander header's arrow, and the arrow's index in
+    /// the content's row.
+    arrow_box: Option<(Box<ArrowBox>, usize)>,
     /// Whether the expander whose header this is stands open.
     expanded: bool,
     /// The letter its label marks ([`Button::mnemonic`]).
@@ -1940,6 +1953,11 @@ where
             over,
         });
         if let (Some(child), Some(content)) = (tree.children.first(), layout.children().next()) {
+            if let Some((around, at)) = &self.arrow_box
+                && let Some(arrow) = content.children().nth(*at)
+            {
+                around.paint(renderer, arrow.bounds(), self.flags(status, focus));
+            }
             let draw = |renderer: &mut Renderer| {
                 self.content.as_widget().draw(
                     child,
@@ -2063,7 +2081,11 @@ where
                 paint: Paint::Button(Rc::clone(&paint)),
             })
         });
-        let mut title = None;
+        let (mut title, mut arrow_at) = (None, None);
+        let padding = match &button.arrow_box {
+            Some(around) => around.padding(button.padding),
+            None => button.padding,
+        };
         let beside = button.qt && !button.rtl && button.arrow.is_none();
         let centres_label = button.label.is_some()
             && button.arrow.is_none()
@@ -2075,6 +2097,16 @@ where
             match (icon, button.label, button.arrow) {
                 (_, label, Some((arrow, trailing))) => {
                     let label = label.unwrap_or_else(|| iced_widget::Space::new().into());
+                    let arrow: Element<'a, Message, Theme, Renderer> = match &button.arrow_box {
+                        Some(around) => {
+                            let size = around.size();
+                            iced_widget::container(arrow)
+                                .center_x(Length::Fixed(size.width))
+                                .center_y(Length::Fixed(size.height))
+                                .into()
+                        }
+                        None => arrow,
+                    };
                     let row = iced_widget::Row::new()
                         .spacing(button.gap)
                         .align_y(iced_core::alignment::Vertical::Center)
@@ -2083,19 +2115,19 @@ where
                     let rest = || iced_widget::Space::new().width(Length::Fill);
                     let row = match (trailing, button.rtl) {
                         (true, false) => {
-                            title = Some(0);
+                            (title, arrow_at) = (Some(0), Some(2));
                             row.push(label).push(rest()).push(arrow)
                         }
                         (true, true) => {
-                            title = Some(2);
+                            (title, arrow_at) = (Some(2), Some(0));
                             row.push(arrow).push(rest()).push(label)
                         }
                         (false, false) => {
-                            title = Some(1);
+                            (title, arrow_at) = (Some(1), Some(0));
                             row.push(arrow).push(label)
                         }
                         (false, true) => {
-                            title = Some(1);
+                            (title, arrow_at) = (Some(1), Some(2));
                             row.push(rest()).push(label).push(arrow)
                         }
                     };
@@ -2129,6 +2161,7 @@ where
                 },
                 (None, None, None) => iced_widget::Space::new().into(),
             };
+        let arrow_box = button.arrow_box.zip(arrow_at);
         let enabled = button.enabled.unwrap_or(button.on_press.is_some());
         let style = if button.checked && button.kind.draws_checked() {
             button.checked_style
@@ -2136,20 +2169,21 @@ where
             button.style
         };
         Element::new(ButtonWidget {
-            content: floored(content, button.min, button.padding),
+            content: floored(content, button.min, padding),
             on_press: button.on_press,
             enabled,
             checked: button.checked,
             id: button.id,
             style,
             look: *button.look,
-            padding: button.padding,
+            padding,
             margin: button.margin,
             icon: paint,
             own_colors,
             accepts: button.kind == ButtonKind::Default,
             accepting: button.kind == ButtonKind::Default || button.accepting,
             title,
+            arrow_box,
             expanded: button.expanded,
             mnemonic: button.mnemonic,
             centres_label,

@@ -297,7 +297,8 @@ let controls: Column<'_, Message> = column![
   (`segmented_control.indicator`).
 - `widgets::mark` (`Turn`) / `widgets::expander_arrow` — a theme mark
   (`marks.check`, `marks.mixed`, `marks.arrow`) written as an SVG from its
-  points, sharp at every scale; the expander's disclosure arrow, turned by
+  points, sharp at every scale; the expander's disclosure arrow, its own
+  shape where the theme states one (`expander.arrow_shape`), turned by
   `expander.arrow_side` and coloured as `expander.arrow` states it at rest
   and, where the application says the header is hovered, under the
   pointer (the renderer's own chevron where the theme states no arrow).
@@ -1113,7 +1114,9 @@ let controls: Column<'_, Message> = column![
   `QAbstractButton` it is a Tab stop and a press of any button toggles it and Space and Enter toggle
   it at the key's press, as KDE's `KCollapsibleGroupBox` was read to (not
   measured), elsewhere a left press alone and no key; ringed by `expander.header(FOCUSED)`'s focus where
-  the theme states one, else the theme's `focus_ring`.
+  the theme states one, else the theme's `focus_ring`. Where the theme states
+  a box round the arrow (`expander.arrow_button`), the arrow stands in its
+  middle, the box drawn in the header's state at its margin from the edge.
 - `widgets::own_colors_icon` / `text_icon` — an SVG icon alone, in its own
   colours or in the text colour round it.
 - From right to left (`ThemeContext::direction`) each widget of the crate is
