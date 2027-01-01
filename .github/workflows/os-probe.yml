@@ -25,7 +25,7 @@ on:
         required: false
         default: ""
       passes:
-        description: "The probe job's passes, comma-separated without spaces (probe, button, symbols, sdk-headers, button-focus, focus-transition, button-contrast, button-accent, button-not-key, button-inactive, button-key-not-main, button-main-not-key, button-inactive-contrast, probe-rt-off, probe-contrast, probe-tinting-off, probe-rt-tinting-off, probe-accent, probe-contrast-accent, button-focus-accent, reads, reads-accent, reads-rtl, events, motion, motion-reduce-motion-off, colors, colors-highlight-red, probe-not-key, app-bundle, controls, controls-accent, menus, dialogs, text, focus-rings, window, interaction, menus-contrast, dialogs-contrast, text-contrast, controls-contrast, menus-reduce-motion-off, dialogs-reduce-motion-off, menus-rt-on, dialogs-rt-on, window-rt-on, window-desktop2, accents, settings, events-rt-on); empty runs every pass, each pass of each image a job of its own. The image's settings and wallpaper are recorded always"
+        description: "The probe job's passes, comma-separated without spaces (probe, button, symbols, sdk-headers, button-focus, focus-transition, button-contrast, button-accent, button-not-key, button-inactive, button-key-not-main, button-main-not-key, button-inactive-contrast, probe-rt-off, probe-contrast, probe-tinting-off, probe-rt-tinting-off, probe-accent, probe-contrast-accent, button-focus-accent, reads, reads-accent, reads-rtl, events, motion, motion-reduce-motion-off, colors, colors-highlight-red, probe-not-key, app-bundle, controls, controls-accent, menus, dialogs, text, focus-rings, window, interaction, menus-contrast, dialogs-contrast, text-contrast, controls-contrast, menus-reduce-motion-off, dialogs-reduce-motion-off, menus-rt-on, dialogs-rt-on, window-rt-on, window-desktop2, accents, settings, events-rt-on, window-contrast, remaining, show-borders); empty runs every pass, each pass of each image a job of its own. The image's settings and wallpaper are recorded always"
         required: false
         default: ""
       images:
@@ -90,7 +90,8 @@ jobs:
                    "interaction", "menus-contrast", "dialogs-contrast", "text-contrast",
                    "controls-contrast", "menus-reduce-motion-off", "dialogs-reduce-motion-off",
                    "menus-rt-on", "dialogs-rt-on", "window-rt-on", "window-desktop2",
-                   "accents", "settings", "events-rt-on"]
+                   "accents", "settings", "events-rt-on", "window-contrast", "remaining",
+                   "show-borders"]
           asked = [p for p in os.environ["PASSES"].split(",") if p] or every
           unknown = [p for p in asked if p not in every]
           if unknown:
@@ -711,7 +712,8 @@ jobs:
         if: >-
           runner.os == 'macOS' && contains(fromJSON('["menus", "dialogs", "text", "window", "focus-rings",
           "interaction", "menus-contrast", "dialogs-contrast", "text-contrast", "menus-reduce-motion-off",
-          "dialogs-reduce-motion-off", "menus-rt-on", "dialogs-rt-on", "window-rt-on", "window-desktop2"]'), matrix.pass)
+          "dialogs-reduce-motion-off", "menus-rt-on", "dialogs-rt-on", "window-rt-on", "window-desktop2",
+          "window-contrast"]'), matrix.pass)
         # Run D: a failure here (new probe code) leaves the job green; the
         # artifact and the step's log say what happened.
         continue-on-error: true
@@ -786,7 +788,7 @@ jobs:
               done
               case "$pass" in
                 *-rt-on) set_setting com.apple.universalaccess reduceTransparency -bool true 1 ;;
-                menus*|dialogs*|window|window-desktop2) set_setting com.apple.universalaccess reduceTransparency -bool false 0 ;;
+                menus*|dialogs*|window|window-desktop2|window-contrast) set_setting com.apple.universalaccess reduceTransparency -bool false 0 ;;
               esac
               # Run D: window-desktop2 is the window pass over a second
               # desktop picture, a plain colour other than the images' black
@@ -1137,6 +1139,261 @@ jobs:
             unreadable*) ;;
             *) set_key -g AppleHighlightColor -string "$image_highlight" "$image_highlight" ;;
           esac
+          say "the step's result: $failed"
+          exit $failed
+      # Run F: what the runs before left unread. `remaining` runs every case
+      # of `--button-pass --remaining` (tooltip, destructive, cmd-click,
+      # type-select, drag-axes, disabled, sizes, overlay-handle,
+      # sidebar-divider) with Reduce Transparency off into
+      # remaining/rt-off/<case>/, then tooltip and destructive with it on
+      # (rt-on/). `show-borders` reads macOS 27's "Show borders" beside
+      # "Increase contrast" on the same Display pane of System Settings: both
+      # are pressed there through System Events, as their user defaults are
+      # not documented, and the pane is listed after every press, which says
+      # whether the one turns the other; per state the specimens pass and the
+      # tooltip, destructive and disabled cases: baseline/ (both off),
+      # contrast/ (Increase contrast pressed, "Show borders" as System
+      # Settings then leaves it), contrast-borders-<on|off>/ (the same with
+      # "Show borders" the other way) and borders/ (Increase contrast off
+      # again, "Show borders" on). An image without that switch (macOS 15 and
+      # 26) runs baseline/ and contrast/ alone. Reduce Transparency is
+      # written off before baseline/ and again after the last press of each
+      # state; what System Settings and the probe's process then read of it is
+      # recorded, and is no failure. Each press compares the user defaults
+      # before and after (<state>-defaults.txt). Every case is a process of
+      # its own, given 900 s and a second try (the first's output is kept as
+      # <case>-attempt-1/), and none stops the next; after 5 hours the rest is
+      # left out, so that the job's own 6 cost no artifact. settings.txt records
+      # every write, read-back, press and exit status, and the step's result
+      # says at its end whether any failed.
+      - name: Run the remaining cases, or the controls under Show borders (macOS)
+        if: runner.os == 'macOS' && (matrix.pass == 'remaining' || matrix.pass == 'show-borders')
+        continue-on-error: true
+        run: |
+          set +e
+          pass="${{ matrix.pass }}"
+          probe="$PWD/target/release/native-theme-os-probe"
+          root="os-probe-out/$pass"
+          log="$root/settings.txt"
+          ua=com.apple.universalaccess
+          mkdir -p "$root"
+          failed=0
+          cargo build -p native-theme-os-probe --release
+          status=$?
+          if [ $status -ne 0 ]; then echo "cargo build: exit $status"; exit $status; fi
+          say() { echo "$*" | tee -a "$log"; }
+          fail() { say "::error::$*"; failed=1; }
+          # limited <seconds> <command...>: the command's exit status, 124
+          # where it was killed after that time.
+          limited() {
+            limit="$1"; shift
+            "$@" &
+            pid=$!
+            for _ in $(seq 1 "$limit"); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+            if kill -0 "$pid" 2>/dev/null; then kill -9 "$pid"; wait "$pid" 2>/dev/null; return 124; fi
+            wait "$pid"
+          }
+          # run_case <state> <case>: the case (or `specimens`, that pass) into
+          # <root>/<state>/<case>/, a second time where the first fails.
+          run_case() {
+            out="$root/$1/$2"
+            case "$2" in
+              specimens) flags="--specimens" ;;
+              *) flags="--remaining $2" ;;
+            esac
+            for attempt in 1 2; do
+              left=$((18000 - SECONDS))
+              if [ $left -lt 60 ]; then fail "$1/$2: left out: the step's 5 hours are used"; return; fi
+              mkdir -p "$out"
+              limited $((left < 900 ? left : 900)) "$probe" --out "$out" --button-pass $flags > "$out/probe.txt" 2>&1
+              status=$?
+              say "$1/$2: attempt $attempt: exit $status, $(tail -n 1 "$out/probe.txt" | cut -c1-300)"
+              if [ $status -eq 0 ]; then break; fi
+              if [ $attempt -eq 1 ]; then mv "$out" "$out-attempt-1"; fi
+            done
+            if [ $status -ne 0 ]; then fail "$1/$2: the probe failed twice"; fi
+            say "$1/$2: $(grep -E '^accessibilityDisplayShould(IncreaseContrast|ReduceTransparency) = ' "$out/probe.toml" 2>/dev/null | tr '\n' ' ')"
+          }
+          # write_bool <key> <true or false> <read-back>
+          write_bool() {
+            defaults write $ua "$1" -bool "$2"
+            say "write $1 $2: exit $?"
+            back="$(defaults read $ua "$1" 2>&1)"
+            say "read back $1: $back"
+            if [ "$back" != "$3" ]; then fail "$1 reads back '$back', not '$3'"; return 1; fi
+          }
+          # restore <key>: as the image had it.
+          restore() {
+            image="$(cat "$RUNNER_TEMP/universalaccess/$1" 2>/dev/null || echo 'not recorded')"
+            case "$image" in
+              1) write_bool "$1" true 1 ;;
+              0) write_bool "$1" false 0 ;;
+              absent) defaults delete $ua "$1" 2>/dev/null; say "restore $1 to the image's (absent): exit $?" ;;
+              *) say "$1 is not restored: the image's is $image" ;;
+            esac
+          }
+          {
+            sw_vers
+            for service in kTCCServiceAccessibility kTCCServicePostEvent; do
+              sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" \
+                "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version) \
+                 VALUES ('$service', '$probe', 1, 2, 4, 1);"
+              echo "grant $service to $probe: exit $?"
+            done
+          } 2>&1 | tee -a "$log"
+          write_bool reduceTransparency false 0
+
+          if [ "$pass" = remaining ]; then
+            for case in tooltip destructive cmd-click type-select drag-axes disabled sizes overlay-handle sidebar-divider; do
+              run_case rt-off "$case"
+            done
+            if write_bool reduceTransparency true 1; then
+              for case in tooltip destructive; do run_case rt-on "$case"; done
+            fi
+          else
+            # set-switch.applescript <id> <0, 1 or nothing>: the front
+            # window's elements, a line each (log writes to standard error, so
+            # a script that is stopped keeps its lines); with a value, the
+            # check box of that AXIdentifier is pressed where its value is
+            # another one, and the elements are listed again 3 s later.
+            cat > "$RUNNER_TEMP/set-switch.applescript" <<'OSA'
+          property wantedId : ""
+          property wantedValue : ""
+          property pressed : false
+          on attr(e, what)
+            tell application "System Events"
+              try
+                if what is "name" then return (name of e) as text
+                if what is "description" then return (description of e) as text
+                if what is "value" then return (value of e) as text
+                if what is "id" then return (value of attribute "AXIdentifier" of e) as text
+              end try
+            end tell
+            return ""
+          end attr
+          on walk(e, depth)
+            tell application "System Events"
+              try
+                set r to (role of e) as text
+              on error m
+                log "role not read: " & m
+                return
+              end try
+              set i to my attr(e, "id")
+              set v to my attr(e, "value")
+              set l to (depth as text) & " " & r & " | name " & my attr(e, "name") & " | description " & my attr(e, "description") & " | value " & v & " | id " & i
+              if r is "AXCheckBox" and wantedValue is not "" and not pressed and i is wantedId and v is not wantedValue then
+                perform action "AXPress" of e
+                set pressed to true
+                set l to l & " | PRESSED"
+              end if
+              log l
+              try
+                set kids to UI elements of e
+              on error m
+                log "children not read: " & m
+                return
+              end try
+            end tell
+            repeat with k in kids
+              walk(contents of k, depth + 1)
+            end repeat
+          end walk
+          on run argv
+            set wantedId to item 1 of argv
+            set wantedValue to item 2 of argv
+            set pressed to false
+            tell application "System Events"
+              set p to process "System Settings"
+              set frontmost of p to true
+              log "window: " & (name of window 1 of p)
+              set w to window 1 of p
+            end tell
+            walk(w, 0)
+            if pressed then
+              delay 3
+              log "after the press"
+              walk(w, 0)
+            end if
+          end run
+          OSA
+            # switch_value <listing> <id>: the switch's value in the listing's
+            # last line of it, `missing` where it has none.
+            switch_value() {
+              value="$(grep "| id $2" "$1" | grep 'AXCheckBox' | tail -n 1 | sed -n 's/.*| value \([^ ]*\) | id .*/\1/p')"
+              echo "${value:-missing}"
+            }
+            all_defaults() { { defaults read; defaults -currentHost read; for d in $ua com.apple.Accessibility -g; do echo "domain $d"; defaults read "$d"; done; } > "$1" 2>&1; }
+            # pane <name> <id> <0, 1 or nothing>: the Display pane opened by
+            # the first of three URLs that reaches it, the switch set, the
+            # listing in <root>/<name>-pane.txt, the screen in
+            # <name>-pane.png and the changed user defaults in
+            # <name>-defaults.txt; whether the pane was read.
+            pane() {
+              list="$root/$1-pane.txt"
+              all_defaults "$RUNNER_TEMP/defaults-before.txt"
+              read_pane=1
+              for url in "x-apple.systempreferences:com.apple.preference.universalaccess?Seeing_Display" \
+                         "x-apple.systempreferences:com.apple.Accessibility-Settings.extension?AX_FEATURE_DISPLAY" \
+                         "x-apple.systempreferences:com.apple.Accessibility-Settings.extension?Seeing_Display" \
+                         "x-apple.systempreferences:com.apple.preference.universalaccess?Seeing_Display" \
+                         "x-apple.systempreferences:com.apple.Accessibility-Settings.extension?AX_FEATURE_DISPLAY"; do
+                killall "System Settings" 2>/dev/null; sleep 2
+                open "$url"; sleep 8
+                limited 300 osascript "$RUNNER_TEMP/set-switch.applescript" "$2" "$3" > "$list" 2>&1
+                say "$1: pane script ($url): exit $?, $(wc -l < "$list" | tr -d ' ') lines, $(head -n 1 "$list")"
+                if grep -q 'id AX_INCREASE_CONTRAST' "$list"; then read_pane=0; break; fi
+              done
+              screencapture -x "$root/$1-pane.png"
+              all_defaults "$RUNNER_TEMP/defaults-after.txt"
+              diff "$RUNNER_TEMP/defaults-before.txt" "$RUNNER_TEMP/defaults-after.txt" > "$root/$1-defaults.txt"
+              killall "System Settings" 2>/dev/null; sleep 2
+              contrast="$(switch_value "$list" AX_INCREASE_CONTRAST)"
+              borders="$(switch_value "$list" AX_SHOW_BORDERS)"
+              say "$1: pressed: $(grep -c '| PRESSED$' "$list"); the pane reads Increase contrast $contrast, Show borders $borders, Reduce transparency $(switch_value "$list" AX_REDUCE_TRANSPARENCY)"
+              say "$1: defaults lines changed that name contrast, border or transparency: $(grep -iE 'contrast|border|transparen' "$root/$1-defaults.txt" | tr '\n' ' ')"
+              return $read_pane
+            }
+            # state <name>: the state's cases, Reduce Transparency written off
+            # first (a press of Increase contrast may have turned it on).
+            state() {
+              write_bool reduceTransparency false 0
+              for case in specimens destructive disabled tooltip; do run_case "$1" "$case"; done
+            }
+            pane baseline AX_INCREASE_CONTRAST 0 || fail "the Display pane was not read"
+            image_borders="$borders"
+            if [ "$image_borders" = 1 ]; then pane baseline-borders-off AX_SHOW_BORDERS 0 || fail "the Display pane was not read"; fi
+            state baseline
+            # An unread pane leaves the switches to the user default, which
+            # the contrast passes write; it says nothing of Show borders.
+            pane contrast AX_INCREASE_CONTRAST 1
+            if [ "$contrast" != 1 ]; then
+              fail "Increase contrast was not set in System Settings: written as a user default instead"
+              write_bool increaseContrast true 1
+            fi
+            state contrast
+            case "$borders" in
+              0) pane contrast-borders-on AX_SHOW_BORDERS 1
+                 if [ "$borders" = 1 ]; then state contrast-borders-on; else fail "Show borders was not turned on beside Increase contrast"; fi ;;
+              1) pane contrast-borders-off AX_SHOW_BORDERS 0
+                 if [ "$borders" = 0 ]; then state contrast-borders-off; else fail "Show borders was not turned off beside Increase contrast"; fi ;;
+              *) say "the pane has no switch Show borders: the states with it are left out" ;;
+            esac
+            pane contrast-off AX_INCREASE_CONTRAST 0
+            say "Show borders after Increase contrast was turned off: $borders"
+            case "$borders" in
+              0) pane borders AX_SHOW_BORDERS 1 ;;
+            esac
+            case "$borders" in
+              1) if [ "$contrast" = 0 ]; then state borders; else fail "Increase contrast was not turned off: Show borders alone is left out"; fi ;;
+              0) fail "Show borders was not turned on" ;;
+            esac
+            case "$image_borders" in
+              0|1) pane restored AX_SHOW_BORDERS "$image_borders" ;;
+            esac
+            restore increaseContrast
+          fi
+          restore reduceTransparency
           say "the step's result: $failed"
           exit $failed
       # The dialogs passes' sheet recordings (run C) are cut the same way,
