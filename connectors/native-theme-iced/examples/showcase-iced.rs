@@ -107,8 +107,8 @@ use native_theme_showcase_support::status;
 use native_theme_showcase_support::status::DrawnFamily as FontDrawing;
 use native_theme_showcase_support::values::{StatedFont, Styled, ruled_style};
 use native_theme_showcase_support::{
-    CAPTURE_WAIT, DIALOG_PADDING_PX, INFO_SETTLE, Kind, WINDOW_SIZE_PX, capture, dump, rows,
-    title_bar, values,
+    CAPTURE_WAIT, DIALOG_PADDING_PX, INFO_SETTLE, Kind, TOOLBAR_GAP, TOOLBAR_PADDING,
+    WINDOW_SIZE_PX, capture, dump, rows, title_bar, values,
 };
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -428,8 +428,8 @@ const INSPECTOR_TABS_ID: &str = "showcase-inspector-tabs";
 /// `None` through `with_gap`), and the inspector's Theme tab says the
 /// distance is not stated. The exceptions are the page's sections, which
 /// touched with no space between them and take the showcase's own
-/// ([`own_section_gap`]), and the chrome bars and the dialog, each falling
-/// back on gpui's own value where the theme states none
+/// ([`section_gap_of`]), and the chrome bars and the dialog, each falling
+/// back on the showcases' own value where the theme states none
 /// ([`MENU_BAR_PADDING`], [`TOOLBAR_PADDING`], [`TOOLBAR_GAP`],
 /// [`THEME_SETTINGS_GAP`], [`status_bar_padding`], [`DIALOG_PADDING_PX`]).
 struct Gaps {
@@ -441,7 +441,7 @@ struct Gaps {
     /// Padding inside the main window, `layout.window_margin`.
     window: f32,
     /// Space between major content sections, `layout.section_gap`, or the
-    /// showcase's own where that is unstated ([`own_section_gap`]).
+    /// showcase's own where that is unstated ([`section_gap_of`]).
     section: f32,
 }
 
@@ -454,23 +454,25 @@ impl Gaps {
             widget: layout.widget_gap.unwrap_or_default(),
             container: layout.container_margin.unwrap_or_default(),
             window: layout.window_margin.unwrap_or_default(),
-            section: layout.section_gap.unwrap_or_else(|| own_section_gap(r)),
+            section: section_gap_of(r),
         }
     }
 }
 
-/// The space between a page's sections where the theme states none
-/// (macos-tahoe: no source gives macOS 26's, `docs/platform-facts.md`
-/// §2.20), the showcase's own: a blank line of the body's text, which grows
-/// with it. The pages' Widget Info names it ([`layout_gap_route`]).
-fn own_section_gap(r: &native_theme::ResolvedTheme) -> f32 {
-    line_box(&r.typography, &r.typography.body)
+/// The space between two sections: `layout.section_gap`, and where the theme
+/// states none (macos-tahoe: no source gives macOS 26's,
+/// `docs/platform-facts.md` §2.20) the three showcases' own, a line of the
+/// body's text (`native_theme_showcase_support::section_gap`). The pages'
+/// Widget Info names it ([`layout_gap_route`]).
+fn section_gap_of(r: &native_theme::ResolvedTheme) -> f32 {
+    let line = line_box(&r.typography, &r.typography.body);
+    native_theme_showcase_support::section_gap(r.layout.section_gap, line)
 }
 
 /// How one layout distance reads in the inspector's Theme tab: the
 /// platform's value, or `not stated` where it states none, as Widget Info
 /// prints it ([`values::NOT_STATED`]): none is drawn for it, a section gap
-/// aside, for which the pages take their own ([`own_section_gap`]).
+/// aside, for which the pages take their own ([`section_gap_of`]).
 fn layout_value(stated: Option<f32>) -> String {
     match stated {
         Some(v) => px_text(v),
@@ -515,19 +517,6 @@ fn card_padding(r: &native_theme::ResolvedTheme) -> Padding {
 /// is the showcases' own choice, not a platform's value, and the row's Widget
 /// Info says so.
 const MENU_BAR_PADDING: f32 = 8.0;
-
-/// The toolbar's padding on a side the theme leaves unstated twice over,
-/// neither `toolbar.bar(NONE).padding` nor `layout.container_margin` stating it
-/// (unstated-sizes spec §3.1): the gpui showcase's `TOOLBAR_PADDING`
-/// (`showcase-gpui/demo.rs`), the showcases' own choice, which the toolbar's
-/// Widget Info names.
-const TOOLBAR_PADDING: f32 = 8.0;
-
-/// The gap between the toolbar's items where the theme leaves it unstated
-/// twice over, neither `toolbar.item_gap` nor `layout.widget_gap` stating it:
-/// the gpui showcase's `TOOLBAR_GAP` (`showcase-gpui/demo.rs`), the
-/// showcases' own choice, which the toolbar's Widget Info names.
-const TOOLBAR_GAP: f32 = 4.0;
 
 /// The gap between the theme settings' rows, and between each row's label
 /// and its control, where `layout.widget_gap` is unstated (unstated-sizes spec §3.1): the
@@ -9389,8 +9378,8 @@ fn info_text<'a>(
         .wrapping(text::Wrapping::None)
 }
 
-/// A layout gap of Widget Info: the theme's, or none where it states none,
-/// as the gpui and egui showcases' Widget Info lay it out.
+/// The gap between two rows of Widget Info: the theme's, or none where it
+/// states none, as the gpui and egui showcases' Widget Info lay it out.
 fn info_gap(stated: Option<f32>) -> f32 {
     stated.unwrap_or_default()
 }
@@ -9404,7 +9393,7 @@ fn info_gap(stated: Option<f32>) -> f32 {
 /// nothing for, the "Not themeable" section. Every line in the side panel's
 /// label, `sidebar.item_label(NONE)` ([`info_text`]), the swatch its line box
 /// square, the title and the section names at [`HEADING_WEIGHT`]
-/// ([`info_gap`] for the gaps). The layout the gpui and egui showcases'
+/// ([`info_gap`] and [`section_gap_of`] for the gaps). The layout the gpui and egui showcases'
 /// Widget Info has.
 fn element_info_view<'a>(
     state: &'a State,
@@ -9413,7 +9402,7 @@ fn element_info_view<'a>(
 ) -> Element<'a, Message> {
     let r = state.shown();
     let widget_gap = info_gap(r.layout.widget_gap);
-    let section_gap = info_gap(r.layout.section_gap);
+    let section_gap = section_gap_of(r);
     let (ink, muted) = info_inks(r);
     let label = r.sidebar.item_label(WidgetState::NONE);
     let regular = label.weight;
@@ -13000,7 +12989,7 @@ fn layout_gap_route(home: &str) -> Option<&'static str> {
         "layout.window_margin" => "the page's padding",
         "layout.section_gap" => {
             "Row/Column::spacing between the columns and between the groups; where unstated the \
-             showcase's own, a line of typography.body (own_section_gap)"
+             showcase's own, a line of typography.body (section_gap_of)"
         }
         _ => return None,
     })
@@ -14015,7 +14004,7 @@ fn chrome_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Option
         "toolbar.item_gap" => format!(
             "ToolbarLayout: toolbar.item_gap (native_theme_iced::toolbar_item_gap), the buttons' \
              Row::spacing; layout.widget_gap where unstated, and TOOLBAR_GAP, {TOOLBAR_GAP}px, \
-             gpui's showcase constant, where that is unstated too"
+             the showcase's own, where that is unstated too"
         )
         .into(),
         "toolbar.bar(NONE).stroke.width" => {
@@ -14030,7 +14019,7 @@ fn chrome_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Option
         | "toolbar.bar(NONE).padding.left" => format!(
             "widgets::tool_bar: the side of toolbar.bar(NONE).padding; where unstated \
              ToolbarLayout's round the items, layout.container_margin, and \
-             TOOLBAR_PADDING, {TOOLBAR_PADDING}px, gpui's showcase constant, where that is \
+             TOOLBAR_PADDING, {TOOLBAR_PADDING}px, the showcase's own, where that is \
              unstated too"
         )
         .into(),
@@ -35192,10 +35181,8 @@ mod tests {
                 Some((number.parse().ok()?, rems))
             })
         };
-        let pairs: [(&str, f32, bool); 10] = [
+        let pairs: [(&str, f32, bool); 8] = [
             ("MENU_BAR_PADDING", MENU_BAR_PADDING, false),
-            ("TOOLBAR_PADDING", TOOLBAR_PADDING, false),
-            ("TOOLBAR_GAP", TOOLBAR_GAP, false),
             ("THEME_SETTINGS_GAP", THEME_SETTINGS_GAP, false),
             ("SWATCH_GAP_X", SWATCH_GAP_X, false),
             ("SWATCH_GAP_Y", SWATCH_GAP_Y, false),
@@ -52094,6 +52081,22 @@ mod tests {
         );
     }
 
+    /// Under macos-tahoe the space between sections is the number the three
+    /// showcases share, the one showcase-support gives for a line of the
+    /// body's text, on the pages and in Widget Info, and a stated one is the
+    /// theme's. A choice of this showcase's own would part from it.
+    #[test]
+    fn the_section_gap_is_the_showcases_one() {
+        let mut theme =
+            native_theme::Theme::preset(Preset::MacosTahoe).resolve(&ThemeContext::default());
+        let line = line_box(&theme.typography, &theme.typography.body);
+        let shared = native_theme_showcase_support::section_gap(None, line);
+        assert_eq!(section_gap_of(&theme), shared);
+        assert_eq!(Gaps::from_next(&theme).section, shared);
+        theme.layout.section_gap = Some(3.0);
+        assert_eq!(section_gap_of(&theme), 3.0);
+    }
+
     /// Under macos-tahoe, which states no `layout.section_gap`, the Basic
     /// page's groups stand a line of the body's text apart, and its columns
     /// too; drawn with none between them they touched.
@@ -52102,7 +52105,7 @@ mod tests {
         let mut state = loaded("macos-tahoe", false);
         state.active_tab = Tab::Basic;
         state.side_panel_visible = false;
-        let line = own_section_gap(state.shown());
+        let line = section_gap_of(state.shown());
         let (_, rects, _) = basic_frame(&state);
         let rect = |id: &str| match rects.get(id) {
             Some(rect) => *rect,
