@@ -428,6 +428,27 @@ fn a_disabled_placeholder_is_the_stated_one() -> TestResult {
     Ok(())
 }
 
+/// Pressed, a drop-down's placeholder is the colour windows-11 states for
+/// it, and with the keyboard's focus the one at rest again (windows.md
+/// E137). Without the code it is the one at rest under every press.
+#[test]
+fn a_pressed_placeholder_is_the_stated_one() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Windows11).resolve(&ThemeContext::light());
+    let look = drop_down_look(&r)?;
+    let drawn = |pointer: usize, focus: usize| {
+        let field = look.field(true, false, pointer, focus, None);
+        field.and_then(|field| field.placeholder)
+    };
+    let rest = crate::text_color_of(&r.combo_box.placeholder(WidgetState::NONE));
+    let pressed = crate::text_color_of(&r.combo_box.placeholder(WidgetState::PRESSED));
+    assert!(pressed.is_some() && pressed != rest, "{pressed:?}");
+    assert_eq!(drawn(0, 0), rest);
+    assert_eq!(drawn(2, 0), pressed);
+    assert_eq!(drawn(2, 1), pressed);
+    assert_eq!(drawn(2, 2), rest);
+    Ok(())
+}
+
 /// K197: a closed combo box's line changes in one frame each way, as
 /// Breeze's (`combo_box.field` states no fades and a transition of 0 ms).
 #[test]
