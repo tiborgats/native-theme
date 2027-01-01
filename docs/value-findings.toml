@@ -88156,7 +88156,7 @@ preset = "macos-tahoe"
 scheme = "light"
 at = "switch.track(NONE).transition"
 value = { duration_ms = 268, delay_ms = 0, timing = { cubic_bezier = [0.42, 0.0, 0.58, 1.0] } }
-source = "measured/macos-rows.md MAC-60.40: off"
+source = "measured/macos-rows.md MAC-60.55: off"
 
 [[entry]]
 row = "macOS E49"
@@ -88165,7 +88165,7 @@ preset = "macos-tahoe"
 scheme = "dark"
 at = "switch.track(NONE).transition"
 value = { duration_ms = 268, delay_ms = 0, timing = { cubic_bezier = [0.42, 0.0, 0.58, 1.0] } }
-source = "measured/macos-rows.md MAC-60.40: off"
+source = "measured/macos-rows.md MAC-60.55: off"
 
 [[entry]]
 row = "macOS E49"
@@ -88174,7 +88174,7 @@ preset = "macos-tahoe"
 scheme = "light"
 at = "switch.track(CHECKED).transition"
 value = { duration_ms = 248, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.1, 0.25, 1.0] } }
-source = "measured/macos-rows.md MAC-60.40: on"
+source = "measured/macos-rows.md MAC-60.55: on"
 
 [[entry]]
 row = "macOS E49"
@@ -88183,7 +88183,7 @@ preset = "macos-tahoe"
 scheme = "dark"
 at = "switch.track(CHECKED).transition"
 value = { duration_ms = 248, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.1, 0.25, 1.0] } }
-source = "measured/macos-rows.md MAC-60.40: on"
+source = "measured/macos-rows.md MAC-60.55: on"
 
 [[entry]]
 row = "macOS E49"
@@ -88191,8 +88191,8 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "switch.track(NONE).transition"
-value = { duration_ms = 258, delay_ms = 0, timing = { cubic_bezier = [0.42, 0.0, 0.58, 1.0] } }
-source = "measured/macos-rows.md MAC-60.40: off"
+value = { duration_ms = 268, delay_ms = 0, timing = { cubic_bezier = [0.42, 0.0, 0.58, 1.0] } }
+source = "measured/macos-rows.md MAC-60.55: off, as on 26"
 
 [[entry]]
 row = "macOS E49"
@@ -88200,8 +88200,8 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "switch.track(NONE).transition"
-value = { duration_ms = 258, delay_ms = 0, timing = { cubic_bezier = [0.42, 0.0, 0.58, 1.0] } }
-source = "measured/macos-rows.md MAC-60.40: off"
+value = { duration_ms = 268, delay_ms = 0, timing = { cubic_bezier = [0.42, 0.0, 0.58, 1.0] } }
+source = "measured/macos-rows.md MAC-60.55: off, as on 26"
 
 [[entry]]
 row = "macOS E49"
@@ -88209,8 +88209,8 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "switch.track(CHECKED).transition"
-value = { duration_ms = 227, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.1, 0.25, 1.0] } }
-source = "measured/macos-rows.md MAC-60.40: on"
+value = { duration_ms = 248, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.1, 0.25, 1.0] } }
+source = "measured/macos-rows.md MAC-60.55: on, as on 26"
 
 [[entry]]
 row = "macOS E49"
@@ -88218,8 +88218,8 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "switch.track(CHECKED).transition"
-value = { duration_ms = 227, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.1, 0.25, 1.0] } }
-source = "measured/macos-rows.md MAC-60.40: on"
+value = { duration_ms = 248, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.1, 0.25, 1.0] } }
+source = "measured/macos-rows.md MAC-60.55: on, as on 26"
 
 [[entry]]
 row = "macOS E49"
@@ -88228,7 +88228,7 @@ preset = "macos-monterey"
 scheme = "light"
 at = "switch.track(PRESSED).transition.duration_ms"
 value = 0
-source = "measured/macos-rows.md MAC-60.40: macOS draws the press in one frame; `mac-fits/switch_read`: on 15 too"
+source = "measured/macos-rows.md MAC-60.40, MAC-60.54: macOS draws the press in one frame, on 15 too"
 
 [[entry]]
 row = "macOS E49"
@@ -88237,7 +88237,7 @@ preset = "macos-monterey"
 scheme = "dark"
 at = "switch.track(PRESSED).transition.duration_ms"
 value = 0
-source = "measured/macos-rows.md MAC-60.40: macOS draws the press in one frame; `mac-fits/switch_read`: on 15 too"
+source = "measured/macos-rows.md MAC-60.40, MAC-60.54: macOS draws the press in one frame, on 15 too"
 
 [[entry]]
 row = "macOS E49"
@@ -88246,7 +88246,7 @@ preset = "macos-tahoe"
 scheme = "light"
 at = "switch.track(PRESSED).transition.duration_ms"
 value = 0
-source = "measured/macos-rows.md MAC-60.40: macOS draws the press in one frame; `mac-fits/switch_read`: on 15 too"
+source = "measured/macos-rows.md MAC-60.40, MAC-60.54: macOS draws the press in one frame, on 15 too"
 
 [[entry]]
 row = "macOS E49"
@@ -88255,7 +88255,7 @@ preset = "macos-tahoe"
 scheme = "dark"
 at = "switch.track(PRESSED).transition.duration_ms"
 value = 0
-source = "measured/macos-rows.md MAC-60.40: macOS draws the press in one frame; `mac-fits/switch_read`: on 15 too"
+source = "measured/macos-rows.md MAC-60.40, MAC-60.54: macOS draws the press in one frame, on 15 too"
 
 [[entry]]
 row = "macOS E49"
@@ -88264,7 +88264,7 @@ preset = "macos-golden-gate"
 scheme = "light"
 at = "switch.track(PRESSED).transition.duration_ms"
 value = 0
-source = "measured/macos-rows.md MAC-60.40: macOS draws the press in one frame; `mac-fits/switch_read`: on 15 too"
+source = "measured/macos-rows.md MAC-60.40, MAC-60.54: macOS draws the press in one frame, on 15 too"
 
 [[entry]]
 row = "macOS E49"
@@ -88273,7 +88273,7 @@ preset = "macos-golden-gate"
 scheme = "dark"
 at = "switch.track(PRESSED).transition.duration_ms"
 value = 0
-source = "measured/macos-rows.md MAC-60.40: macOS draws the press in one frame; `mac-fits/switch_read`: on 15 too"
+source = "measured/macos-rows.md MAC-60.40, MAC-60.54: macOS draws the press in one frame, on 15 too"
 
 [[entry]]
 row = "macOS E49"
@@ -88282,7 +88282,7 @@ preset = "macos-monterey"
 scheme = "light"
 at = "switch.track(CHECKED|PRESSED).transition.duration_ms"
 value = 0
-source = "measured/macos-rows.md MAC-60.40: macOS draws the press in one frame; `mac-fits/switch_read`: on 15 too"
+source = "measured/macos-rows.md MAC-60.40, MAC-60.54: macOS draws the press in one frame, on 15 too"
 
 [[entry]]
 row = "macOS E49"
@@ -88291,7 +88291,7 @@ preset = "macos-monterey"
 scheme = "dark"
 at = "switch.track(CHECKED|PRESSED).transition.duration_ms"
 value = 0
-source = "measured/macos-rows.md MAC-60.40: macOS draws the press in one frame; `mac-fits/switch_read`: on 15 too"
+source = "measured/macos-rows.md MAC-60.40, MAC-60.54: macOS draws the press in one frame, on 15 too"
 
 [[entry]]
 row = "macOS E49"
@@ -88300,7 +88300,7 @@ preset = "macos-tahoe"
 scheme = "light"
 at = "switch.track(CHECKED|PRESSED).transition.duration_ms"
 value = 0
-source = "measured/macos-rows.md MAC-60.40: macOS draws the press in one frame; `mac-fits/switch_read`: on 15 too"
+source = "measured/macos-rows.md MAC-60.40, MAC-60.54: macOS draws the press in one frame, on 15 too"
 
 [[entry]]
 row = "macOS E49"
@@ -88309,7 +88309,7 @@ preset = "macos-tahoe"
 scheme = "dark"
 at = "switch.track(CHECKED|PRESSED).transition.duration_ms"
 value = 0
-source = "measured/macos-rows.md MAC-60.40: macOS draws the press in one frame; `mac-fits/switch_read`: on 15 too"
+source = "measured/macos-rows.md MAC-60.40, MAC-60.54: macOS draws the press in one frame, on 15 too"
 
 [[entry]]
 row = "macOS E49"
@@ -88318,7 +88318,7 @@ preset = "macos-golden-gate"
 scheme = "light"
 at = "switch.track(CHECKED|PRESSED).transition.duration_ms"
 value = 0
-source = "measured/macos-rows.md MAC-60.40: macOS draws the press in one frame; `mac-fits/switch_read`: on 15 too"
+source = "measured/macos-rows.md MAC-60.40, MAC-60.54: macOS draws the press in one frame, on 15 too"
 
 [[entry]]
 row = "macOS E49"
@@ -88327,7 +88327,7 @@ preset = "macos-golden-gate"
 scheme = "dark"
 at = "switch.track(CHECKED|PRESSED).transition.duration_ms"
 value = 0
-source = "measured/macos-rows.md MAC-60.40: macOS draws the press in one frame; `mac-fits/switch_read`: on 15 too"
+source = "measured/macos-rows.md MAC-60.40, MAC-60.54: macOS draws the press in one frame, on 15 too"
 
 [[entry]]
 row = "macOS 50"
@@ -88948,7 +88948,7 @@ preset = "macos-tahoe"
 scheme = "light"
 at = "scrollbar.track(HOVER_WITHIN).fill"
 value = "#0000000c"
-source = "measured/macos-rows.md MAC-60.47, mac-fits/scroller_fit (overlay)"
+source = "measured/macos-rows.md MAC-60.47, MAC-60.52 (overlay)"
 
 [[entry]]
 row = "macOS 23"
@@ -88957,7 +88957,7 @@ preset = "macos-golden-gate"
 scheme = "light"
 at = "scrollbar.track(HOVER_WITHIN).fill"
 value = "#0000000c"
-source = "measured/macos-rows.md MAC-60.47, mac-fits/scroller_fit (overlay)"
+source = "measured/macos-rows.md MAC-60.47, MAC-60.52 (overlay)"
 
 [[entry]]
 row = "macOS 23"
@@ -88966,7 +88966,7 @@ preset = "macos-tahoe"
 scheme = "dark"
 at = "scrollbar.track(HOVER_WITHIN).fill"
 value = "#ffffff0c"
-source = "measured/macos-rows.md MAC-60.47, mac-fits/scroller_fit (overlay)"
+source = "measured/macos-rows.md MAC-60.47, MAC-60.52 (overlay)"
 
 [[entry]]
 row = "macOS 23"
@@ -88975,7 +88975,7 @@ preset = "macos-golden-gate"
 scheme = "dark"
 at = "scrollbar.track(HOVER_WITHIN).fill"
 value = "#ffffff0c"
-source = "measured/macos-rows.md MAC-60.47, mac-fits/scroller_fit (overlay)"
+source = "measured/macos-rows.md MAC-60.47, MAC-60.52 (overlay)"
 
 [[entry]]
 row = "macOS 23"
@@ -89056,7 +89056,7 @@ preset = "macos-monterey"
 scheme = "light"
 at = "scrollbar.track(NONE).corners"
 value = "none"
-source = "measured/macos-rows.md TEXT-1.2, MAC-60.47: its columns run straight to its ends"
+source = "measured/macos-rows.md TEXT-1.2, MAC-60.47, MAC-60.51: its columns run straight to its ends"
 
 [[entry]]
 row = "macOS 23"
@@ -89065,7 +89065,7 @@ preset = "macos-monterey"
 scheme = "dark"
 at = "scrollbar.track(NONE).corners"
 value = "none"
-source = "measured/macos-rows.md TEXT-1.2, MAC-60.47: its columns run straight to its ends"
+source = "measured/macos-rows.md TEXT-1.2, MAC-60.47, MAC-60.51: its columns run straight to its ends"
 
 [[entry]]
 row = "macOS 23"
@@ -89074,7 +89074,7 @@ preset = "macos-tahoe"
 scheme = "light"
 at = "scrollbar.track(NONE).corners"
 value = "pill"
-source = "measured/macos-rows.md TEXT-1.2: rounded ends"
+source = "measured/macos-rows.md TEXT-1.2, MAC-60.52: rounded ends"
 
 [[entry]]
 row = "macOS 23"
@@ -89083,7 +89083,7 @@ preset = "macos-tahoe"
 scheme = "dark"
 at = "scrollbar.track(NONE).corners"
 value = "pill"
-source = "measured/macos-rows.md TEXT-1.2: rounded ends"
+source = "measured/macos-rows.md TEXT-1.2, MAC-60.52: rounded ends"
 
 [[entry]]
 row = "macOS 23"
@@ -89092,7 +89092,7 @@ preset = "macos-golden-gate"
 scheme = "light"
 at = "scrollbar.track(NONE).corners"
 value = "pill"
-source = "measured/macos-rows.md TEXT-1.2: rounded ends"
+source = "measured/macos-rows.md TEXT-1.2, MAC-60.52: rounded ends"
 
 [[entry]]
 row = "macOS 23"
@@ -89101,7 +89101,7 @@ preset = "macos-golden-gate"
 scheme = "dark"
 at = "scrollbar.track(NONE).corners"
 value = "pill"
-source = "measured/macos-rows.md TEXT-1.2: rounded ends"
+source = "measured/macos-rows.md TEXT-1.2, MAC-60.52: rounded ends"
 
 [[entry]]
 row = "macOS 23"
@@ -89110,7 +89110,7 @@ preset = "macos-tahoe"
 scheme = "light"
 at = "scrollbar.track_painted_width"
 value = 11.0
-source = "measured/macos-rows.md TEXT-1.2, MAC-60.47"
+source = "measured/macos-rows.md TEXT-1.2, MAC-60.52"
 
 [[entry]]
 row = "macOS 23"
@@ -89119,7 +89119,7 @@ preset = "macos-tahoe"
 scheme = "dark"
 at = "scrollbar.track_painted_width"
 value = 11.0
-source = "measured/macos-rows.md TEXT-1.2, MAC-60.47"
+source = "measured/macos-rows.md TEXT-1.2, MAC-60.52"
 
 [[entry]]
 row = "macOS 23"
@@ -89128,7 +89128,7 @@ preset = "macos-golden-gate"
 scheme = "light"
 at = "scrollbar.track_painted_width"
 value = 11.0
-source = "measured/macos-rows.md TEXT-1.2, MAC-60.47"
+source = "measured/macos-rows.md TEXT-1.2, MAC-60.52"
 
 [[entry]]
 row = "macOS 23"
@@ -89137,7 +89137,271 @@ preset = "macos-golden-gate"
 scheme = "dark"
 at = "scrollbar.track_painted_width"
 value = 11.0
-source = "measured/macos-rows.md TEXT-1.2, MAC-60.47"
+source = "measured/macos-rows.md TEXT-1.2, MAC-60.52"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Vertical).margin.top"
+value = 3.0
+source = "measured/macos-rows.md MAC-60.52: rows 3 to 116 of 120"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Vertical).margin.top"
+value = 3.0
+source = "measured/macos-rows.md MAC-60.52: rows 3 to 116 of 120"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Vertical).margin.top"
+value = 3.0
+source = "measured/macos-rows.md MAC-60.52: rows 3 to 116 of 120"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Vertical).margin.top"
+value = 3.0
+source = "measured/macos-rows.md MAC-60.52: rows 3 to 116 of 120"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Vertical).margin.bottom"
+value = 3.0
+source = "measured/macos-rows.md MAC-60.52: rows 3 to 116 of 120"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Vertical).margin.bottom"
+value = 3.0
+source = "measured/macos-rows.md MAC-60.52: rows 3 to 116 of 120"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Vertical).margin.bottom"
+value = 3.0
+source = "measured/macos-rows.md MAC-60.52: rows 3 to 116 of 120"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Vertical).margin.bottom"
+value = 3.0
+source = "measured/macos-rows.md MAC-60.52: rows 3 to 116 of 120"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Horizontal).margin.left"
+value = 3.0
+source = "measured/macos-rows.md MAC-60.52: rows 3 to 116 of 120; a flat bar as an upright one"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Horizontal).margin.left"
+value = 3.0
+source = "measured/macos-rows.md MAC-60.52: rows 3 to 116 of 120; a flat bar as an upright one"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Horizontal).margin.left"
+value = 3.0
+source = "measured/macos-rows.md MAC-60.52: rows 3 to 116 of 120; a flat bar as an upright one"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Horizontal).margin.left"
+value = 3.0
+source = "measured/macos-rows.md MAC-60.52: rows 3 to 116 of 120; a flat bar as an upright one"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Horizontal).margin.right"
+value = 3.0
+source = "measured/macos-rows.md MAC-60.52: rows 3 to 116 of 120; a flat bar as an upright one"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Horizontal).margin.right"
+value = 3.0
+source = "measured/macos-rows.md MAC-60.52: rows 3 to 116 of 120; a flat bar as an upright one"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Horizontal).margin.right"
+value = 3.0
+source = "measured/macos-rows.md MAC-60.52: rows 3 to 116 of 120; a flat bar as an upright one"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Horizontal).margin.right"
+value = 3.0
+source = "measured/macos-rows.md MAC-60.52: rows 3 to 116 of 120; a flat bar as an upright one"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "scrollbar.thumb(NONE).fill"
+context = { contrast = "increased" }
+value = "#000000c1"
+source = "measured/macos-rows.md MAC-60.56: Increase Contrast on (overlay); derived: over the groove's #00000026 it gives the #000000ca read; read on macOS 27 alone, whose bar is macOS 26's in every other look"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "scrollbar.thumb(HOVER).fill"
+context = { contrast = "increased" }
+value = "#000000c1"
+source = "measured/macos-rows.md MAC-60.56: Increase Contrast on (overlay); derived: over the groove's #00000026 it gives the #000000ca read; read on macOS 27 alone, whose bar is macOS 26's in every other look"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "scrollbar.track(HOVER_WITHIN).fill"
+context = { contrast = "increased" }
+value = "#00000026"
+source = "measured/macos-rows.md MAC-60.56: Increase Contrast on (overlay); read on macOS 27 alone, whose bar is macOS 26's in every other look"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "scrollbar.thumb(NONE).fill"
+context = { contrast = "increased" }
+value = "#ffffffb3"
+source = "measured/macos-rows.md MAC-60.56: Increase Contrast on (overlay); derived: over the groove's #ffffff26 it gives the #ffffffbe read; read on macOS 27 alone, whose bar is macOS 26's in every other look"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "scrollbar.thumb(HOVER).fill"
+context = { contrast = "increased" }
+value = "#ffffffb3"
+source = "measured/macos-rows.md MAC-60.56: Increase Contrast on (overlay); derived: over the groove's #ffffff26 it gives the #ffffffbe read; read on macOS 27 alone, whose bar is macOS 26's in every other look"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "scrollbar.track(HOVER_WITHIN).fill"
+context = { contrast = "increased" }
+value = "#ffffff26"
+source = "measured/macos-rows.md MAC-60.56: Increase Contrast on (overlay); read on macOS 27 alone, whose bar is macOS 26's in every other look"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "scrollbar.thumb(NONE).fill"
+context = { contrast = "increased" }
+value = "#000000c1"
+source = "measured/macos-rows.md MAC-60.56: Increase Contrast on (overlay); derived: over the groove's #00000026 it gives the #000000ca read"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "scrollbar.thumb(HOVER).fill"
+context = { contrast = "increased" }
+value = "#000000c1"
+source = "measured/macos-rows.md MAC-60.56: Increase Contrast on (overlay); derived: over the groove's #00000026 it gives the #000000ca read"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "scrollbar.track(HOVER_WITHIN).fill"
+context = { contrast = "increased" }
+value = "#00000026"
+source = "measured/macos-rows.md MAC-60.56: Increase Contrast on (overlay)"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "scrollbar.thumb(NONE).fill"
+context = { contrast = "increased" }
+value = "#ffffffb3"
+source = "measured/macos-rows.md MAC-60.56: Increase Contrast on (overlay); derived: over the groove's #ffffff26 it gives the #ffffffbe read"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "scrollbar.thumb(HOVER).fill"
+context = { contrast = "increased" }
+value = "#ffffffb3"
+source = "measured/macos-rows.md MAC-60.56: Increase Contrast on (overlay); derived: over the groove's #ffffff26 it gives the #ffffffbe read"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "scrollbar.track(HOVER_WITHIN).fill"
+context = { contrast = "increased" }
+value = "#ffffff26"
+source = "measured/macos-rows.md MAC-60.56: Increase Contrast on (overlay)"
 
 [[entry]]
 row = "macOS E48"
@@ -89363,7 +89627,7 @@ scheme = "light"
 at = "checkbox.indicator(CHECKED).fill"
 context = { contrast = "increased" }
 value = [{ kind = "solid", color = "#0157ae" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#0162c5" }, { offset = 1.0, color = "#004b96" }] }]
-source = "run 51667813609 (macos-15) controls-contrast, controls/normal-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+source = "measured/macos-rows.md MAC-60.57: Increase Contrast on, the default accent"
 
 [[entry]]
 row = "limits L216"
@@ -89373,7 +89637,7 @@ scheme = "light"
 at = "checkbox.indicator(CHECKED|PRESSED).fill"
 context = { contrast = "increased" }
 value = [{ kind = "solid", color = "#013568" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#013b76" }, { offset = 1.0, color = "#002e5a" }] }]
-source = "run 51667813609 (macos-15) controls-contrast, controls/highlighted-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+source = "measured/macos-rows.md MAC-60.57: Increase Contrast on, the default accent"
 
 [[entry]]
 row = "limits L216"
@@ -89383,7 +89647,7 @@ scheme = "light"
 at = "checkbox.indicator(INDETERMINATE).fill"
 context = { contrast = "increased" }
 value = [{ kind = "solid", color = "#0157ae" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#0162c5" }, { offset = 1.0, color = "#004b96" }] }]
-source = "run 51667813609 (macos-15) controls-contrast, controls/normal-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+source = "measured/macos-rows.md MAC-60.57: Increase Contrast on, the default accent"
 
 [[entry]]
 row = "limits L216"
@@ -89393,7 +89657,7 @@ scheme = "light"
 at = "checkbox.indicator(INDETERMINATE|PRESSED).fill"
 context = { contrast = "increased" }
 value = [{ kind = "solid", color = "#013568" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#013b76" }, { offset = 1.0, color = "#002e5a" }] }]
-source = "run 51667813609 (macos-15) controls-contrast, controls/highlighted-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+source = "measured/macos-rows.md MAC-60.57: Increase Contrast on, the default accent"
 
 [[entry]]
 row = "limits L216"
@@ -89403,7 +89667,7 @@ scheme = "light"
 at = "radio.indicator(CHECKED).fill"
 context = { contrast = "increased" }
 value = [{ kind = "solid", color = "#0157ae" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#0162c5" }, { offset = 1.0, color = "#004b96" }] }]
-source = "run 51667813609 (macos-15) controls-contrast, controls/normal-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+source = "measured/macos-rows.md MAC-60.57: Increase Contrast on, the default accent"
 
 [[entry]]
 row = "limits L216"
@@ -89413,7 +89677,7 @@ scheme = "light"
 at = "radio.indicator(CHECKED|PRESSED).fill"
 context = { contrast = "increased" }
 value = [{ kind = "solid", color = "#013568" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#013b76" }, { offset = 1.0, color = "#002e5a" }] }]
-source = "run 51667813609 (macos-15) controls-contrast, controls/highlighted-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+source = "measured/macos-rows.md MAC-60.57: Increase Contrast on, the default accent"
 
 [[entry]]
 row = "limits L216"
@@ -89423,7 +89687,7 @@ scheme = "light"
 at = "switch.track(CHECKED).fill"
 context = { contrast = "increased" }
 value = [{ kind = "solid", color = "#0056ac" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#004a95" }, { offset = 1.0, color = "#0061c2" }] }]
-source = "run 51667813609 (macos-15) controls-contrast, controls/normal-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+source = "measured/macos-rows.md MAC-60.57: Increase Contrast on, the default accent"
 
 [[entry]]
 row = "limits L216"
@@ -89433,7 +89697,7 @@ scheme = "light"
 at = "switch.track(CHECKED|PRESSED).fill"
 context = { contrast = "increased" }
 value = [{ kind = "solid", color = "#003467" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#002d59" }, { offset = 1.0, color = "#003a74" }] }]
-source = "run 51667813609 (macos-15) controls-contrast, controls/clicked-switch_on-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+source = "measured/macos-rows.md MAC-60.57: Increase Contrast on, the default accent"
 
 [[entry]]
 row = "limits L216"
@@ -89443,7 +89707,7 @@ scheme = "dark"
 at = "checkbox.indicator(CHECKED).fill"
 context = { contrast = "increased" }
 value = [{ kind = "solid", color = "#1175dc" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#127deb" }, { offset = 1.0, color = "#106ccd" }] }]
-source = "run 51667813609 (macos-15) controls-contrast, controls/normal-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+source = "measured/macos-rows.md MAC-60.57: Increase Contrast on, the default accent"
 
 [[entry]]
 row = "limits L216"
@@ -89453,7 +89717,7 @@ scheme = "dark"
 at = "checkbox.indicator(CHECKED|PRESSED).fill"
 context = { contrast = "increased" }
 value = [{ kind = "solid", color = "#1d88ef" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#218ef8" }, { offset = 1.0, color = "#1981e6" }] }]
-source = "run 51667813609 (macos-15) controls-contrast, controls/highlighted-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+source = "measured/macos-rows.md MAC-60.57: Increase Contrast on, the default accent"
 
 [[entry]]
 row = "limits L216"
@@ -89463,7 +89727,7 @@ scheme = "dark"
 at = "checkbox.indicator(INDETERMINATE).fill"
 context = { contrast = "increased" }
 value = [{ kind = "solid", color = "#1175dc" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#127deb" }, { offset = 1.0, color = "#106ccd" }] }]
-source = "run 51667813609 (macos-15) controls-contrast, controls/normal-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+source = "measured/macos-rows.md MAC-60.57: Increase Contrast on, the default accent"
 
 [[entry]]
 row = "limits L216"
@@ -89473,7 +89737,7 @@ scheme = "dark"
 at = "checkbox.indicator(INDETERMINATE|PRESSED).fill"
 context = { contrast = "increased" }
 value = [{ kind = "solid", color = "#1d88ef" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#218ef8" }, { offset = 1.0, color = "#1981e6" }] }]
-source = "run 51667813609 (macos-15) controls-contrast, controls/highlighted-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+source = "measured/macos-rows.md MAC-60.57: Increase Contrast on, the default accent"
 
 [[entry]]
 row = "limits L216"
@@ -89483,7 +89747,7 @@ scheme = "dark"
 at = "radio.indicator(CHECKED).fill"
 context = { contrast = "increased" }
 value = [{ kind = "solid", color = "#1175dc" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#127deb" }, { offset = 1.0, color = "#106ccd" }] }]
-source = "run 51667813609 (macos-15) controls-contrast, controls/normal-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+source = "measured/macos-rows.md MAC-60.57: Increase Contrast on, the default accent"
 
 [[entry]]
 row = "limits L216"
@@ -89493,7 +89757,7 @@ scheme = "dark"
 at = "radio.indicator(CHECKED|PRESSED).fill"
 context = { contrast = "increased" }
 value = [{ kind = "solid", color = "#1d88ef" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#218ef8" }, { offset = 1.0, color = "#1981e6" }] }]
-source = "run 51667813609 (macos-15) controls-contrast, controls/highlighted-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+source = "measured/macos-rows.md MAC-60.57: Increase Contrast on, the default accent"
 
 [[entry]]
 row = "limits L216"
@@ -89503,7 +89767,7 @@ scheme = "dark"
 at = "switch.track(CHECKED).fill"
 context = { contrast = "increased" }
 value = [{ kind = "solid", color = "#1174db" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#106ccb" }, { offset = 1.0, color = "#127cea" }] }]
-source = "run 51667813609 (macos-15) controls-contrast, controls/normal-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+source = "measured/macos-rows.md MAC-60.57: Increase Contrast on, the default accent"
 
 [[entry]]
 row = "limits L216"
@@ -89513,7 +89777,7 @@ scheme = "dark"
 at = "switch.track(CHECKED|PRESSED).fill"
 context = { contrast = "increased" }
 value = [{ kind = "solid", color = "#1d87ee" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#1a81e5" }, { offset = 1.0, color = "#1f8df7" }] }]
-source = "run 51667813609 (macos-15) controls-contrast, controls/clicked-switch_on-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+source = "measured/macos-rows.md MAC-60.57: Increase Contrast on, the default accent"
 
 [[entry]]
 row = "limits L216"
@@ -89523,7 +89787,7 @@ scheme = "dark"
 at = "combo_box.arrow_area(NONE).fill"
 context = { contrast = "increased" }
 value = [{ kind = "solid", color = "#1175dc" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#127deb" }, { offset = 1.0, color = "#106ccd" }] }]
-source = "run 51667813609 (macos-15) controls-contrast, controls/normal-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+source = "measured/macos-rows.md MAC-60.57: Increase Contrast on, the default accent"
 
 [[entry]]
 row = "limits L216"
@@ -89533,7 +89797,7 @@ scheme = "dark"
 at = "slider.active_track(NONE).fill"
 context = { contrast = "increased" }
 value = "#127be7"
-source = "run 51667813609 (macos-15) controls-contrast, controls/normal-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+source = "measured/macos-rows.md MAC-60.57: Increase Contrast on, the default accent"
 
 [[entry]]
 row = "limits L216"
@@ -89543,7 +89807,7 @@ scheme = "dark"
 at = "progress_bar.fill(NONE).fill"
 context = { contrast = "increased" }
 value = "#127be7"
-source = "run 51667813609 (macos-15) controls-contrast, controls_more/normal-layer.png, read 2027-01-01: Increase Contrast on, the default accent"
+source = "measured/macos-rows.md MAC-60.57: Increase Contrast on, the default accent"
 
 [[entry]]
 row = "macOS E1"
