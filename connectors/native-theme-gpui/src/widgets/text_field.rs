@@ -66,9 +66,9 @@ use crate::icons::OwnColours;
 ///   `input.caret_typing` (a text area's `text_area.caret_typing`) is
 ///   `SolidUntilRelease`, it starts again at a key's release too; where it
 ///   is `ShownAtPress`, at the focus alone, and a key shows the caret until
-///   the blink's next turn; where it is `Unaffected`, at the focus and at a
-///   key after the blink's end, and every other key leaves the blink as it
-///   is, its time-out counted anew. A text area with several carets keeps
+///   the blink's next turn; where it is `Unaffected`, at the focus, at a
+///   press in the field and at a key after the blink's end, and every other
+///   key leaves the blink as it is, its time-out counted anew. A text area with several carets keeps
 ///   gpui-base's, and so does an application that set `Theme::cursor_blink`
 ///   itself, but for the width. Elsewhere gpui-base's own.
 /// * **The text's row** in a single-line, a number and a time field: where
@@ -2020,6 +2020,11 @@ fn layered<S: FieldState>(
     // A key's release starts a line's blink again, and that of a caret drawn
     // here in a text area too.
     let typing = typing || (solid && clock.is_some());
+    // A press places the caret, which is then shown, also where keys leave
+    // its blink alone.
+    let placed = clock
+        .clone()
+        .filter(|_| caret_typing == Some(native_theme::CaretTyping::Unaffected));
     let restart = move |window: &mut Window, cx: &mut App| {
         restart_blink(&released, window, cx);
         if let Some(clock) = &clock {
@@ -2053,6 +2058,13 @@ fn layered<S: FieldState>(
             div()
                 .flex_1()
                 .min_w_0()
+                .when_some(placed, |field, clock| {
+                    field.capture_any_mouse_down(move |event, _, cx| {
+                        if event.button == gpui::MouseButton::Left {
+                            caret::restart(&clock, cx);
+                        }
+                    })
+                })
                 .when(typing, |field| {
                     let (lifted, held) = (restart.clone(), Rc::new(Cell::new(window.modifiers())));
                     field

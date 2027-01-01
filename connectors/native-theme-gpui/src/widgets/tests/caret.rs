@@ -309,6 +309,37 @@ fn keys_leave_the_blink_alone_where_the_theme_says_so(cx: &mut TestAppContext) {
     }
 }
 
+/// Under `Unaffected` a press in the focused field starts the blink again,
+/// shown, and no key does: hidden at 700, the caret is there at the press and
+/// 500 after it, and gone 700 after it, a key between them or not. Left to
+/// what the press does to the selection, it would stay hidden until 1200.
+#[gpui::test]
+fn a_press_shows_a_caret_that_keys_leave_alone(cx: &mut TestAppContext) {
+    for area in [false, true] {
+        let cx = caret_field(cx, (area, false), |r| {
+            blink(r, 600, 600, None, None);
+            r.input.caret_typing = Some(CaretTyping::Unaffected);
+            r.text_area.caret_typing = Some(CaretTyping::Unaffected);
+        });
+        let at = |what: &str| format!("text area {area}: {what}");
+        pass(cx, 700);
+        assert_share(cx, 0.0, &at("hidden"));
+        let inside = bounds(cx, FIELD).center();
+        cx.simulate_click(inside, Modifiers::default());
+        cx.run_until_parked();
+        pass(cx, 0);
+        assert_share(cx, 1.0, &at("the press"));
+        pass(cx, 200);
+        super::button::key_down(cx, "a", false);
+        super::button::key_up(cx, "a");
+        cx.run_until_parked();
+        pass(cx, 300);
+        assert_share(cx, 1.0, &at("500 after the press"));
+        pass(cx, 200);
+        assert_share(cx, 0.0, &at("700 after the press"));
+    }
+}
+
 /// Under `Unaffected` the blink still ends, shown, its time-out after the
 /// last key, and a key after that starts it again. Counted from the focus
 /// alone it would have ended at 1000 and be shown at 1850.
