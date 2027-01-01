@@ -568,6 +568,11 @@ impl Look {
             .and_then(|r| r.calendar.cell_min_height)
             .and_then(scope::length);
         let days = Days::of(atlas, r);
+        let row = stated_row.map_or(own_row, |row| row.max(line));
+        let row = match &days {
+            Some(days) => row.max(days.size(ui, &day).y),
+            None => row,
+        };
         // `KDateTable`'s colours under its placement (K133, K187); under none egui_extras'
         // picker's: no ground of its own under the names or the days, the names in the label's
         // own colour, the line under them egui_extras' header line ([`Self::paint_names`])
@@ -607,9 +612,7 @@ impl Look {
             hovered,
             refused,
             margin,
-            row: stated_row
-                .map_or(own_row, |row| row.max(line))
-                .max(days.as_ref().map(Days::size).unwrap_or_default().y),
+            row,
             extra: r
                 .and_then(|r| r.calendar.cell_extra_width)
                 .and_then(scope::length),
@@ -676,18 +679,32 @@ impl Look {
             .map(|name| self.names.size(ui, name).x)
             .fold(0.0, f32::max);
         let column = self.extra.map_or(widest, |extra| widest + extra);
-        let cell = egui::vec2(column.max(self.day.size(ui, "88").x), self.row);
-        let day = self.days.as_ref().map(Days::size).unwrap_or_default();
-        egui::vec2(cell.x.max(day.x), cell.y)
+        let day = match &self.days {
+            Some(days) => days.size(ui, &self.day).x,
+            None => self.day.size(ui, "88").x,
+        };
+        egui::vec2(column.max(day), self.row)
     }
 
     /// The colour `calendar.day_label` states for `day`, the day `which` of the month; `None`
     /// where another rule's holds: a date table's placement for today and another month's days,
-    /// the holiday colour for a `free` day.
-    fn stated_color(&self, day: &Day, which: CalendarDay, free: bool) -> Option<egui::Color32> {
+    /// the holiday colour for a `free` day. Dimmed ([`Days::off_color`]) where the day is `off`.
+    fn stated_color(
+        &self,
+        ui: &egui::Ui,
+        day: &Day,
+        which: CalendarDay,
+        (free, off): (bool, bool),
+    ) -> Option<egui::Color32> {
         let placed = self.table.is_some() && which != CalendarDay::InMonth;
         let holiday = self.holiday.is_some() && free && which != CalendarDay::OtherMonth;
-        day.color().filter(|_| !placed && !holiday)
+        if placed || holiday {
+            None
+        } else if off {
+            self.days.as_ref()?.off_color(ui, which)
+        } else {
+            day.color()
+        }
     }
 
     /// The colour of `date`'s text in the month of `shown`, `known` telling the days that can be
@@ -1032,14 +1049,15 @@ pub(super) fn show(
                 let corners = lit.map_or(look.chosen.corners, |lit| lit.corners);
                 register_focus_shape(ui.ctx(), id, place, corners);
             }
-            if let Some(lit) = lit {
-                lit.paint(ui, place);
-            }
-            if let Some(day) = own {
-                day.paint_lines(ui, place);
+            match (own, lit) {
+                (Some(day), lit) => day.paint(ui, place, lit),
+                (None, Some(lit)) => lit.paint(ui, place),
+                (None, None) => {}
             }
             let free = date.weekday() == Weekday::Sunday;
-            let color = own.and_then(|day| look.stated_color(day, which, free));
+            // what dims a day that cannot be chosen; the chosen one nothing does
+            let off = !known && !chosen;
+            let color = own.and_then(|day| look.stated_color(ui, day, which, (free, off)));
             let color = color.unwrap_or_else(|| look.color(date, month.shown, month.today, known));
             letters.paint(ui, cell, &number, color, look.text_less());
         }

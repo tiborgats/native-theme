@@ -98,6 +98,92 @@ fn a_day_is_no_smaller_than_its_number() -> TestResult {
     Ok(())
 }
 
+/// A cell is no smaller than its day's box: a number of 30 in a line of 36 with 9 round it makes
+/// the rows and the columns that much larger. Without the code each cell is as large as the list's
+/// label needs, and the boxes of two days overlap.
+#[test]
+fn a_cell_grows_with_its_day() -> TestResult {
+    const LARGE: &str = "[widgets.calendar]\ncell_min_height = 10.0\n\
+        [[widgets.calendar.rules]]\nday.min_size = [2.0, 2.0]\n\
+        day.padding = { top = 9.0, right = 9.0, bottom = 9.0, left = 9.0 }\n\
+        day_label.size_px = 30.0\nday_label.line_height = 36.0\n\
+        [[widgets.calendar.rules]]\nstates = [\"selected\"]\nday.fill = \"#0000ff\"\n";
+    let theme = patched_theme(Preset::Adwaita, LARGE);
+    let picker = Picker::open(&theme, egui::Theme::Light, CHOSEN);
+    let cell = picker.day(CHOSEN)?.0;
+    let number = picker.text_in(cell)?.galley.size();
+    let lit = picker.lit_in(cell.expand(60.0));
+    let lit = lit
+        .into_iter()
+        .find(|(_, fill)| *fill == egui::Color32::BLUE);
+    let (place, _) = lit.ok_or("no box")?;
+    let more = place.size() - number;
+    assert!((more - egui::vec2(18.0, 18.0)).length() <= 1.5, "{more:?}");
+    assert!((place.height() - 54.0).abs() <= 1.0, "{place:?}");
+    // the box's edges on whole pixels
+    assert!(
+        cell.expand(1.0).contains_rect(place),
+        "{place:?} in {cell:?}"
+    );
+    Ok(())
+}
+
+/// A day that cannot be chosen, for which the theme states no colour of its own, has the days'
+/// colour dimmed by `colors.disabled_opacity`; the chosen day is not dimmed where it cannot be
+/// chosen. Without the code the refused day looks like any other.
+#[test]
+fn a_refused_days_number_is_dimmed() -> TestResult {
+    const REFUSED: Date = date(2026, 12, 18);
+    let refusing: Change = |picker| picker.choosable(|day| day != REFUSED && day != CHOSEN);
+    let patch = "[colors]\ndisabled_opacity = 0.5\n\
+        [[widgets.calendar.rules]]\nday_label.color = \"#ff0000\"\n";
+    let theme = patched_theme(Preset::KdeBreeze, patch);
+    let picker = Picker::of(installed_still(&theme), CHOSEN, refusing);
+    let red = egui::Color32::RED;
+    for (day, color) in [
+        (PLAIN, red),
+        (REFUSED, red.gamma_multiply(0.5)),
+        (CHOSEN, red),
+    ] {
+        let number = colour(&picker.text_in(picker.day(day)?.0)?);
+        assert_eq!(number, color, "{day}");
+    }
+    Ok(())
+}
+
+/// A day's line lies as far inside its box as the theme states: 1 wide with its middle 1.5 in, a
+/// pixel of the fill before it. Without the code the line is the box's edge.
+#[test]
+fn a_days_line_lies_where_the_theme_states_it() -> TestResult {
+    use super::super::pixels::Picture;
+
+    const LINED: &str = "[widgets.calendar]\ncell_min_height = 50.0\n\
+        [[widgets.calendar.rules]]\nday.min_size = [40.0, 40.0]\nday.corners.radius = 0.0\n\
+        [[widgets.calendar.rules]]\nstates = [\"selected\"]\nday.fill = \"#ff0000\"\n\
+        day.stroke = { width = 1.0, color = \"#00ff00\", align = \"inside\" }\n\
+        day.stroke_inset = 1.5\n";
+    let theme = patched_theme(Preset::Adwaita, LINED);
+    let mut picker = Picker::open(&theme, egui::Theme::Light, CHOSEN);
+    let cell = picker.day(CHOSEN)?.0;
+    let out = std::mem::take(&mut picker.out);
+    let picture = Picture::of(&picker.ctx, out.shapes);
+    // the pixels of a row through the box, from the cell's leading edge on
+    let y = cell.center().y.floor() + 10.5;
+    let row: Vec<_> = (0_u8..20)
+        .map(|n| cell.left().floor() + 0.5 + f32::from(n))
+        .map(|x| picture.at(egui::Color32::WHITE, egui::pos2(x, y)))
+        // a pixel at an edge can be a step or two off
+        .filter_map(|color| match [color.r(), color.g(), color.b()] {
+            [200.., ..=55, ..=55] => Some("fill"),
+            [..=55, 200.., ..=55] => Some("line"),
+            _ => None,
+        })
+        .take(4)
+        .collect();
+    assert_eq!(row, ["fill", "line", "fill", "fill"]);
+    Ok(())
+}
+
 /// Under `table_placement` today's and another month's numbers keep that placement's colours
 /// (kde-breeze), the month's other days the stated one.
 #[test]

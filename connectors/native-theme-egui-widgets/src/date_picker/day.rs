@@ -4,16 +4,17 @@
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    CalendarDay, CalendarQuery, CalendarWidget, PartStated, PartStyle, ResolvedTheme, TextStated,
-    TextStyle, WidgetState,
+    CalendarDay, CalendarQuery, CalendarWidget, PartStated, PartStyle, ResolvedTheme, StyleQuery,
+    TextStated, TextStyle, WidgetState,
 };
 use native_theme_egui::{
-    Note, ThemeAtlas, edge_strokes_of, padding_of, paint_edges, stroke_width_of,
+    Note, ThemeAtlas, disabled_label, edge_strokes_of, padding_of, paint_edges, stroke_width_of,
 };
 
 use super::grid::Letters;
 use crate::highlight::Highlight;
-use crate::{reads, scope};
+use crate::indicator::{Outline, line_inset};
+use crate::{fade, reads, scope};
 
 const FILL_HOME: &str = "calendar.day.fill";
 
@@ -47,10 +48,48 @@ impl Days {
         }
     }
 
-    /// The stated size of a resting day's box.
-    pub(super) fn size(&self) -> egui::Vec2 {
-        let [wide, high] = self.at(CalendarDay::InMonth, WidgetState::NONE).size();
-        egui::vec2(wide.unwrap_or_default(), high.unwrap_or_default())
+    /// What a cell holds at least: the box of any day, its number in its own letters, `own` with
+    /// what `calendar.day_label` states.
+    pub(super) fn size(&self, ui: &egui::Ui, own: &Letters) -> egui::Vec2 {
+        let mut most = egui::Vec2::ZERO;
+        for which in [
+            CalendarDay::InMonth,
+            CalendarDay::Today,
+            CalendarDay::OtherMonth,
+        ] {
+            for state in [WidgetState::NONE, WidgetState::SELECTED] {
+                let day = self.at(which, state);
+                let letters = self.letters(ui, &day, own);
+                let number = letters.as_ref().unwrap_or(own).size(ui, "88");
+                let [wide, high] = day.boxed(number);
+                let held = egui::vec2(wide.unwrap_or(number.x), high.unwrap_or(number.y));
+                most = most.max(held);
+            }
+        }
+        most
+    }
+
+    /// The stated colour of the number of a day `which` that cannot be chosen: the one the theme
+    /// states for it alone, else its own dimmed by `colors.disabled_opacity`, or, where that is 1,
+    /// the theme's disabled text.
+    pub(super) fn off_color(&self, ui: &egui::Ui, which: CalendarDay) -> Option<egui::Color32> {
+        let r = self.atlas.resolved(ui.ctx())?;
+        let off = WidgetState::DISABLED;
+        let alpha = r.colors.disabled_opacity;
+        let ask = |q: StyleQuery| CalendarQuery::new(q.state).asking(q.asked).variant(which);
+        let label = |q| r.calendar.day_label(ask(q));
+        reads::text_color_of(&label(StyleQuery::new(off)))?;
+        let dimmed = disabled_label(
+            r,
+            off,
+            alpha,
+            egui::Color32::TRANSPARENT,
+            |q| r.calendar.day(ask(q)),
+            label,
+        );
+        let color = reads::text_color_of(&dimmed)?;
+        let own = fade::own_disabled_label(off, |state| label(StyleQuery::new(state)));
+        Some(own.unwrap_or(color.gamma_multiply(alpha)))
     }
 
     /// The letters of `day`, `own` with what `calendar.day_label` states in place of it; `None`
@@ -94,20 +133,29 @@ impl Day {
         reads::text_color_of(&self.label)
     }
 
-    /// Its box: the stated size, its least, in the middle of `cell`, more where its number, `text`
-    /// large, needs it in the stated padding; an axis without a size `own`'s.
-    pub(super) fn place(&self, cell: egui::Rect, own: egui::Rect, text: egui::Vec2) -> egui::Rect {
+    /// Its box's width and height where the theme states a size: that one, its least, or more
+    /// where its number, `text` large, needs it in the stated padding.
+    fn boxed(&self, text: egui::Vec2) -> [Option<f32>; 2] {
         let [wide, high] = self.size();
         let [top, right, bottom, left] =
             padding_of(&self.part).map(|side| side.and_then(scope::length).unwrap_or_default());
+        [
+            wide.map(|wide| wide.max(left + text.x + right)),
+            high.map(|high| high.max(top + text.y + bottom)),
+        ]
+    }
+
+    /// Its box ([`Self::boxed`]) in the middle of `cell`; an axis without a size `own`'s.
+    pub(super) fn place(&self, cell: egui::Rect, own: egui::Rect, text: egui::Vec2) -> egui::Rect {
+        let [wide, high] = self.boxed(text);
         let mut rect = own;
         if let Some(wide) = wide {
-            let half = 0.5 * wide.max(left + text.x + right);
+            let half = 0.5 * wide;
             rect.min.x = cell.center().x - half;
             rect.max.x = cell.center().x + half;
         }
         if let Some(high) = high {
-            let half = 0.5 * high.max(top + text.y + bottom);
+            let half = 0.5 * high;
             rect.min.y = cell.center().y - half;
             rect.max.y = cell.center().y + half;
         }
@@ -139,8 +187,19 @@ impl Day {
         Some(lit)
     }
 
-    /// The lines of a box that has not one all round: a line along each edge that states one.
-    pub(super) fn paint_lines(&self, ui: &egui::Ui, rect: egui::Rect) {
+    /// Its box `rect` as `lit` ([`Self::highlight`]), the line's centre as far inside the edge as
+    /// the theme states it, and over it a line along each edge that states one where the box has
+    /// not one all round.
+    pub(super) fn paint(&self, ui: &egui::Ui, rect: egui::Rect, lit: Option<Highlight>) {
+        if let Some(lit) = lit {
+            let inset = line_inset(&self.part);
+            Outline::stated_box(rect, &self.part, lit.corners).paint_at(
+                ui.painter(),
+                lit.fill,
+                lit.line,
+                (lit.under_line, inset),
+            );
+        }
         let apart = stroke_width_of(&self.part).is_none();
         if apart && edge_strokes_of(&self.part).iter().any(Option::is_some) {
             paint_edges(ui.painter(), rect, &self.part);
