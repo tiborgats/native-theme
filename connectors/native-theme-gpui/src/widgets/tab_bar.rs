@@ -1019,7 +1019,10 @@ type TabReorder = Rc<dyn Fn(usize, usize, &mut Window, &mut App)>;
 /// neighbour too, and inside the row's clip, so a tab scrolled away takes
 /// its flares with it; the row keeps that radius free at both ends, so the
 /// end tabs' flares show, and beside a selected tab scrolled just into view.
-/// Nothing else marks it: gpui-component's own
+/// Where the theme states `tab.separator`'s fill and width for the flags of
+/// the two, a line lies on the boundary of two neighbours, its margin above
+/// and below it.
+/// Nothing else marks the selected tab: gpui-component's own
 /// variants add a primary underline or a frame in `border`
 /// (tab/tab.rs, `TabVariant`), whatever the platform draws. Every tab is at
 /// least `tab.tab(NONE).min_size`'s width by its height, its label the stated padding
@@ -1847,6 +1850,9 @@ impl RenderOnce for TabBar {
         let Ok(bar_line) = line::BarLine::of(r, state, self.pages, cx) else {
             return self.fallback();
         };
+        let Ok(separators) = separator::Separators::of(r, state, self.tabs.len()) else {
+            return self.fallback();
+        };
         let kit_line = bar_line.as_ref().and_then(line::KitLine::of);
         let qt_layout = r.tab.layout == Some(native_theme::TabLayout::QTabBar);
         let opening = match look.border_sides {
@@ -2288,6 +2294,13 @@ impl RenderOnce for TabBar {
                             part_bounds_above(Part::Tab(ix), o, look.border_width, bottom)
                         }),
                     )
+                    // A selected tab, which nothing else of it follows the
+                    // pointer on, is drawn anew as the pointer comes and goes.
+                    .when_some(separators.as_ref(), |tab, lines| {
+                        let recorder = lines.recorder(ix);
+                        tab.when(is_selected, |tab| tab.hover(|style| style))
+                            .child(outer_edge(look.border_width, bottom, recorder))
+                    })
                     .children(observer.clone().map(|o| {
                         // Laid out inside the strip's clip, which the window's
                         // content mask holds while the tab is.
@@ -2522,6 +2535,7 @@ impl RenderOnce for TabBar {
             .debug_selector(|| TAB_STRIP_SELECTOR.into())
             .track_scroll(&laid)
             .children(tabs)
+            .children(separators.map(|lines| lines.painter(selected, look.gap)))
             .children(outward.map(|_| {
                 let look = TabLook {
                     border: flare_line,
@@ -2705,6 +2719,9 @@ mod drag;
 
 // The room beside a revealed tab that curves out.
 mod flare;
+
+// The lines between the tabs.
+mod separator;
 
 // The page under the bar and its keys.
 mod page;
