@@ -29,6 +29,7 @@ use crate::spinner::Spinner;
 use crate::switch::Switch;
 
 mod busy;
+mod busy_motion;
 mod button;
 mod caret_fade;
 mod combo_color;

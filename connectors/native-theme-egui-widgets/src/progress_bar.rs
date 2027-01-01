@@ -18,6 +18,10 @@ use crate::indicator::{
 use crate::parts::Parts;
 use crate::{fade, reads, scope, text};
 
+use moving::Moving;
+
+mod moving;
+
 /// The home of the busy bar's first bands.
 const BUSY_FILL_HOME: &str = "progress_bar.fill(INDETERMINATE).fill";
 /// The whole bar in percent.
@@ -77,8 +81,17 @@ const WHOLE: f32 = 100.0;
 /// such picture: its `animate` pulses the fill and turns an arc at its end
 /// (`egui-0.38.0/src/widgets/progress_bar.rs`, `ProgressBar::ui`). Without the stripes, or without
 /// an atlas, the busy bar is egui's own with `animate`, filled whole, its fill pulsing. In
-/// both forms its AccessKit node is a `ProgressIndicator` with no value: egui's bar reports its
+/// every form its AccessKit node is a `ProgressIndicator` with no value: egui's bar reports its
 /// progress, which a busy bar has not.
+///
+/// Where `progress_bar.busy_motion` states how the fill moves, the bar is painted here whatever
+/// stripes are stated: the groove as above (under `BusyMotion::Segments` only where
+/// `progress_bar.track(INDETERMINATE)` states a fill), and over it each piece
+/// `ProgressBarWidget::busy_spans` gives at the context's time, from the bar's leading end, in
+/// `progress_bar.fill(INDETERMINATE)`'s fill, corners and line. Standing still, under reduced
+/// motion as the stripes do or at a period of 0, it is filled whole. A motion without a period
+/// or with a curve that is none is noted ([`crate::fills_unmapped`]), and the bar is the one
+/// drawn without it.
 #[must_use = "You should put this widget in a ui with `ui.add(widget);`"]
 pub struct ProgressBar {
     /// `None` for a busy bar.
@@ -211,6 +224,12 @@ impl Bar {
             fill_line: line(&r.progress_bar.fill(state)),
         }
     }
+
+    /// The corners' radius of a bar at `rect`: the stated one, else egui's own.
+    fn radius_in(&self, rect: egui::Rect) -> f32 {
+        let half = 0.5 * rect.height();
+        self.radius.unwrap_or(half)
+    }
 }
 
 /// What a busy bar reads of a theme (K56), where it draws the stripes: `None` where
@@ -290,6 +309,7 @@ pub(crate) fn noted(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) {
     for enabled in [true, false] {
         let _ = Busy::read(r, enabled, unmapped);
     }
+    moving::noted(r, unmapped);
 }
 
 impl egui::Widget for ProgressBar {
@@ -339,6 +359,18 @@ impl AsOne {
         fade::faded(self.ground, shown, self.alpha)
     }
 
+    /// `colour` over those `under` it, faded with them where the bar is faded as one.
+    fn shown(
+        as_one: Option<Self>,
+        under: &[egui::Color32],
+        colour: egui::Color32,
+    ) -> egui::Color32 {
+        match as_one {
+            Some(as_one) => as_one.over(&[under, &[colour]].concat()),
+            None => colour,
+        }
+    }
+
     /// The colours egui paints a bar in, of `visuals`: the groove's fill, the bar's over it, and
     /// the text and the turning arc over both.
     fn lay(&self, visuals: &mut egui::Visuals) {
@@ -363,7 +395,8 @@ impl AsOne {
     }
 }
 
-/// The busy bar: the stripes where the installed theme states them, else egui's own animated
+/// The busy bar: its fill moved as the installed theme states ([`moving`]), or the stripes where
+/// it states them, else egui's own animated
 /// bar with its value cleared, filled whole as the stripes fill it: at 0 egui draws no more than
 /// its rounded ends, of a square bar nothing.
 fn busy(
@@ -373,6 +406,18 @@ fn busy(
 ) -> egui::Response {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     let r = atlas.as_ref().and_then(|a| a.resolved(ui.ctx()));
+    // still under reduced motion and under none, unless the theme states that the bar moves
+    // whatever the motion preference is (`indeterminate_ignores_motion`: Breeze's stripes go on
+    // at an animation factor of 0, K56, K110)
+    let still = |r: &NtResolvedTheme| {
+        atlas
+            .as_ref()
+            .is_some_and(|a| a.accessibility().reduce_motion)
+            && r.progress_bar.indeterminate_ignores_motion != Some(true)
+    };
+    if let Some((r, look)) = r.and_then(|r| Some((r, Moving::of(r, ui.is_enabled())?))) {
+        return moving::bar(ui, r, (look, still(r)), desired_width, backdrop);
+    }
     let read = r.and_then(|r| Busy::of(r, ui.is_enabled()).map(|busy| (r, busy)));
     let Some((r, look)) = read else {
         // egui animates only a bar short of the whole (`ProgressBar::ui`)
@@ -383,13 +428,7 @@ fn busy(
             .accesskit_node_builder(response.id, |node| node.clear_numeric_value());
         return response;
     };
-    // still under reduced motion and under none, unless the theme states that the stripes move
-    // whatever the motion preference is (`indeterminate_ignores_motion`: Breeze's go on at an
-    // animation factor of 0, K56, K110)
-    let still = atlas
-        .as_ref()
-        .is_some_and(|a| a.accessibility().reduce_motion)
-        && r.progress_bar.indeterminate_ignores_motion != Some(true);
+    let still = still(r);
     let track = r.progress_bar.track(look.state);
     let fill = r.progress_bar.fill(look.state);
     let bar = Bar::at(r, look.state);
@@ -431,40 +470,17 @@ fn striped(
     if !ui.is_rect_visible(rect) {
         return response;
     }
-    let half = 0.5 * rect.height();
-    let track_radius = bar.radius.unwrap_or(half);
+    let track_radius = bar.radius_in(rect);
     let painter = ui.painter();
-    let ground = reads::fill(
-        track,
-        "progress_bar.track(INDETERMINATE).fill",
-        &mut Vec::new(),
-    )
-    .unwrap_or(ui.visuals().extreme_bg_color);
-    // each part's colour over those under it, faded with them where the bar is faded as one
-    let shown = |under: &[egui::Color32], colour: egui::Color32| match as_one {
-        Some(as_one) => as_one.over(&[under, &[colour]].concat()),
-        None => colour,
-    };
+    let shown =
+        |under: &[egui::Color32], colour: egui::Color32| AsOne::shown(as_one, under, colour);
+    let ground = groove(ui, rect, as_one, (bar, track));
     let bed = look.first;
     let look = &Busy {
         first: shown(&[ground], look.first),
         second: shown(&[ground], look.second),
         ..*look
     };
-    let outline = match bar.outline {
-        Some((line, color)) => egui::Stroke::new(line, shown(&[ground], color)),
-        None => egui::Stroke::NONE,
-    };
-    Outline::Box(rect, track_radius.into()).paint_at(
-        painter,
-        Some(shown(&[], ground)),
-        outline,
-        (under_line(track), line_inset(track)),
-    );
-    if bar.outline.is_none() && sided(track) {
-        let painter = as_one.map_or_else(|| painter.clone(), |as_one| as_one.apart(painter));
-        native_theme_egui::paint_edges(&painter, rect, track);
-    }
     let radius = reads::radius(fill, Some(rect.width()), Some(rect.height()))
         .filter(|r| r.is_finite())
         .unwrap_or(track_radius);
@@ -507,6 +523,37 @@ fn striped(
         (under_line(fill), line_inset(fill)),
     );
     response
+}
+
+/// Paints a busy bar's groove at `rect`, its `track`, and gives its colour, not faded.
+fn groove(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    as_one: Option<AsOne>,
+    (bar, track): (&Bar, &PartStyle),
+) -> egui::Color32 {
+    let painter = ui.painter();
+    let ground = reads::fill(
+        track,
+        "progress_bar.track(INDETERMINATE).fill",
+        &mut Vec::new(),
+    )
+    .unwrap_or(ui.visuals().extreme_bg_color);
+    let outline = match bar.outline {
+        Some((line, color)) => egui::Stroke::new(line, AsOne::shown(as_one, &[ground], color)),
+        None => egui::Stroke::NONE,
+    };
+    Outline::Box(rect, bar.radius_in(rect).into()).paint_at(
+        painter,
+        Some(AsOne::shown(as_one, &[], ground)),
+        outline,
+        (under_line(track), line_inset(track)),
+    );
+    if bar.outline.is_none() && sided(track) {
+        let painter = as_one.map_or_else(|| painter.clone(), |as_one| as_one.apart(painter));
+        native_theme_egui::paint_edges(&painter, rect, track);
+    }
+    ground
 }
 
 /// A bar's least width: `desired_width` where given, else the theme's `min_width`, else egui's

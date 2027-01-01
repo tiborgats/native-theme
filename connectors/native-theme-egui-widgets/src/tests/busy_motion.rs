@@ -1,0 +1,210 @@
+//! The busy progress bar whose fill moves as the theme states (`progress_bar.busy_motion`):
+//! GNOME's block (gnome-black-box.md GN-84.17), macOS 26's growing fill (MAC-49.1) and Windows'
+//! two segments (windows.md E69).
+
+use super::busy::repaint_delay;
+use super::*;
+
+use std::time::Duration;
+
+use native_theme_egui::Note;
+use native_theme_egui::native_theme::{Direction, MotionPreference};
+
+const WIDTH: f32 = 200.0;
+const RED: egui::Color32 = egui::Color32::RED;
+const BLUE: egui::Color32 = egui::Color32::BLUE;
+
+/// The fill red and the groove blue, so that each is told from the other.
+const COLOURS: &str = "[[widgets.progress_bar.rules]]\nstates = []\n\
+    fill.fill = \"#ff0000\"\ntrack.fill = \"#0000ff\"\n";
+
+const SLIDE: &str = "indeterminate_period_ms = 3100\nbusy_motion = { slide = { length = 0.2 } }\n";
+const GROW: &str = "indeterminate_period_ms = 1900\nbusy_motion = \"grow_shrink\"\n";
+const SEGMENTS: &str = "indeterminate_period_ms = 2000\nbusy_motion = { segments = [\
+    { length = 0.4, from = -0.4, to = 1.2, start_ms = 0, end_ms = 1500, \
+    timing = { cubic_bezier = [0.4, 0.0, 0.6, 1.0] } }, \
+    { length = 0.6, from = -0.9, to = 0.996, start_ms = 750, end_ms = 2000, \
+    timing = { cubic_bezier = [0.4, 0.0, 0.6, 1.0] } }] }\n";
+
+/// `motion` and the two colours over a preset that states no stripes.
+fn theme(motion: &str) -> NtTheme {
+    patched_theme(
+        Preset::Adwaita,
+        &format!("[widgets.progress_bar]\n{motion}\n{COLOURS}"),
+    )
+}
+
+/// The pieces of `colour` a busy bar of `ctx` draws at `time`, each from and to which part of its
+/// width, and how long until the next frame is asked for.
+fn pieces(
+    ctx: &egui::Context,
+    time: f64,
+    colour: egui::Color32,
+) -> Result<(Vec<[f32; 2]>, Duration), Box<dyn std::error::Error>> {
+    let busy = |ui: &mut egui::Ui| ui.add(ProgressBar::busy().desired_width(WIDTH));
+    // egui repaints its first passes itself (the fonts, the first layout)
+    for before in [0.03, 0.02, 0.01] {
+        let _ = response(ctx, at(time - before), busy);
+    }
+    let (out, bar) = response(ctx, at(time), busy);
+    let pieces = rects(&out)
+        .into_iter()
+        .filter(|shape| shape.fill == colour)
+        .map(|shape| {
+            [shape.rect.left(), shape.rect.right()]
+                .map(|edge| (edge - bar.rect.left()) / bar.rect.width())
+        })
+        .collect();
+    Ok((pieces, repaint_delay(&out)?))
+}
+
+/// Whether `drawn` are `stated`, each edge within a pixel of the bar's 200.
+fn alike(drawn: &[[f32; 2]], stated: &[[f32; 2]]) -> bool {
+    drawn.len() == stated.len()
+        && drawn
+            .iter()
+            .flatten()
+            .zip(stated.iter().flatten())
+            .all(|(drawn, stated)| (drawn - stated).abs() <= 1.0 / WIDTH)
+}
+
+/// Each motion at moments of its fifth cycle, from left to right and mirrored from right to left,
+/// the next frame asked for. Without the code the bar is filled whole and pulses.
+#[test]
+fn the_fill_is_where_its_motion_has_it() -> TestResult {
+    let cases: [(&str, f64, [f32; 2]); 8] = [
+        (SLIDE, 4.0 * 3.1, [0.0, 0.2]),
+        (SLIDE, 4.25 * 3.1, [0.4, 0.6]),
+        (SLIDE, 4.5 * 3.1, [0.8, 1.0]),
+        (SLIDE, 4.75 * 3.1, [0.4, 0.6]),
+        (GROW, 4.125 * 1.9, [0.0, 0.5]),
+        (GROW, 4.375 * 1.9, [0.5, 1.0]),
+        // the first segment half way, the second not yet in sight
+        (SEGMENTS, 8.75, [0.4, 0.8]),
+        // the second half way, the first past the end
+        (SEGMENTS, 9.375, [0.048, 0.648]),
+    ];
+    for (motion, time, [from, to]) in cases {
+        let theme = theme(motion);
+        for (direction, stated) in [
+            (Direction::Ltr, [from, to]),
+            (Direction::Rtl, [1.0 - to, 1.0 - from]),
+        ] {
+            let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+            let (drawn, delay) = pieces(&ctx, time, RED)?;
+            assert!(
+                alike(&drawn, &[stated]),
+                "{motion} {time} {direction:?}: {drawn:?}, not {stated:?}"
+            );
+            assert_eq!(delay, Duration::ZERO, "{motion} {time}: it moves");
+        }
+    }
+    Ok(())
+}
+
+/// The groove lies under a block whatever the theme states; under segments only where the theme
+/// states a fill for it (windows.md E69: none). Without the code segments lie on a groove too.
+#[test]
+fn segments_lie_on_a_groove_only_where_it_has_a_fill() -> TestResult {
+    let none = "[[widgets.progress_bar.rules]]\nstates = [\"indeterminate\"]\n\
+        track.fill = \"none\"\n";
+    for (motion, rule, groove) in [
+        (SLIDE, "", true),
+        (SEGMENTS, "", true),
+        (SEGMENTS, none, false),
+    ] {
+        let patch = format!("[widgets.progress_bar]\n{motion}\n{COLOURS}\n{rule}");
+        let ctx = installed(&patched_theme(Preset::Adwaita, &patch));
+        let (drawn, _) = pieces(&ctx, 8.75, BLUE)?;
+        let whole: &[[f32; 2]] = if groove { &[[0.0, 1.0]] } else { &[] };
+        assert!(alike(&drawn, whole), "{motion} {rule}: {drawn:?}");
+        let (fill, _) = pieces(&ctx, 8.75, RED)?;
+        assert_eq!(fill.len(), 1, "{motion} {rule}");
+    }
+    Ok(())
+}
+
+/// Between two segments nothing is drawn, and the next frame is asked for when the next one
+/// starts, not before. Without the code a frame is asked for at once, again and again.
+#[test]
+fn a_bar_between_two_segments_sleeps_until_the_next() -> TestResult {
+    let motion = "indeterminate_period_ms = 2000\nbusy_motion = { segments = [\
+        { length = 0.5, from = 0.0, to = 0.5, start_ms = 0, end_ms = 500, timing = \"linear\" }, \
+        { length = 0.5, from = 0.0, to = 0.5, start_ms = 1000, end_ms = 1500, \
+        timing = \"linear\" }] }\n";
+    let ctx = installed(&theme(motion));
+    // in the pause between them, and in the one after the last, over the cycle's end
+    for (time, wait) in [(8.6, 0.4), (9.7, 0.3)] {
+        let (drawn, delay) = pieces(&ctx, time, RED)?;
+        assert!(drawn.is_empty(), "{time}: {drawn:?}");
+        // egui takes the length of a frame off a wait
+        let waits = delay.as_secs_f64();
+        assert!(
+            waits <= wait + 1e-3 && waits > wait - 0.1,
+            "{time}: {waits}, not {wait}"
+        );
+    }
+    let (drawn, delay) = pieces(&ctx, 9.25, RED)?;
+    assert!(alike(&drawn, &[[0.25, 0.75]]), "{drawn:?}");
+    assert_eq!(delay, Duration::ZERO);
+    Ok(())
+}
+
+/// Under less motion the bar stands still, filled whole, and asks for no frame; it goes on where
+/// the theme states `indeterminate_ignores_motion` true. At a period of 0 it stands still under
+/// any motion. Without the code it moves on, or stands still in every case.
+#[test]
+fn the_fill_stands_still_as_the_stripes_do() -> TestResult {
+    let ignores = format!("{SLIDE}indeterminate_ignores_motion = true\n");
+    let no_time = "indeterminate_period_ms = 0\nbusy_motion = \"grow_shrink\"\n";
+    for (motion, preference, moves) in [
+        (SLIDE, MotionPreference::Full, true),
+        (SLIDE, MotionPreference::Reduced, false),
+        (SLIDE, MotionPreference::None, false),
+        (ignores.as_str(), MotionPreference::Reduced, true),
+        (ignores.as_str(), MotionPreference::None, true),
+        (no_time, MotionPreference::Full, false),
+    ] {
+        let ctx = installed_atlas(&atlas_of(&theme(motion), |c| c.with_motion(preference)));
+        let (drawn, delay) = pieces(&ctx, 4.25 * 3.1, RED)?;
+        let (stated, asked) = if moves {
+            ([0.4, 0.6], Duration::ZERO)
+        } else {
+            ([0.0, 1.0], Duration::MAX)
+        };
+        assert!(
+            alike(&drawn, &[stated]),
+            "{motion} {preference:?}: {drawn:?}"
+        );
+        assert_eq!(delay, asked, "{motion} {preference:?}");
+    }
+    Ok(())
+}
+
+/// A motion with no period is noted at its home, and the bar drawn is the one of a theme that
+/// states none; a motion that can be drawn is not noted. Without the code nothing says so.
+#[test]
+fn a_motion_that_cannot_be_drawn_is_noted() -> TestResult {
+    let home = Note::unmapped("progress_bar.busy_motion");
+    let notes = |theme: &NtTheme| {
+        let mut notes = Vec::new();
+        crate::progress_bar::noted(&light(theme), &mut notes);
+        notes
+    };
+    let plain = theme("").with_transform(|r| r.progress_bar.indeterminate_period_ms = None);
+    let timeless = theme("busy_motion = \"grow_shrink\"\n")
+        .with_transform(|r| r.progress_bar.indeterminate_period_ms = None);
+    assert_eq!(notes(&timeless), vec![home]);
+    for motion in [SLIDE, GROW, SEGMENTS] {
+        assert_eq!(notes(&theme(motion)), vec![], "{motion}");
+    }
+    let drawn = |theme: &NtTheme| {
+        let ctx = installed_still(theme);
+        let (out, _) = response(&ctx, at(1.0), |ui| {
+            ui.add(ProgressBar::busy().desired_width(WIDTH))
+        });
+        rects(&out)
+    };
+    assert_eq!(drawn(&timeless), drawn(&plain));
+    Ok(())
+}
