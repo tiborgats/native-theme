@@ -562,8 +562,10 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     }
 
     /// Replaces the delegate's items, keeping the choice on the values that
-    /// are still among them. A [`ColorField`]'s custom colour goes to the
-    /// new custom row, unless a row of its own has it now.
+    /// are still among them, in an open list the one Escape brings back too;
+    /// no row counts as the pointer's until it moves. A [`ColorField`]'s
+    /// custom colour goes to the new custom row, unless a row of its own has
+    /// it now.
     pub fn set_items(&mut self, items: D, window: &mut Window, cx: &mut Context<Self>) {
         self.clear_query(window, cx);
         let items = match self.keeps {
@@ -578,8 +580,15 @@ impl<D: SearchableListDelegate> DropDownState<D> {
                 Some((ix, items.item(ix)?.clone()))
             })
             .collect();
-        self.list
-            .update(cx, |list, _| list.delegate_mut().delegate = items);
+        self.before = self.before.and_then(|ix| {
+            let old = &self.list.read(cx).delegate().delegate;
+            items.position(old.item(ix)?.value())
+        });
+        self.list.update(cx, |list, _| {
+            let rows = list.delegate_mut();
+            rows.delegate = items;
+            rows.pointed = None;
+        });
         self.selection = selection;
         let cursor = self.selection.first().map(|(ix, _)| *ix);
         self.sync(cursor, window, cx);

@@ -588,6 +588,43 @@ fn windowss_pointer_leaves_the_current_row(base: &mut TestAppContext) {
     }
 }
 
+/// The items replaced while the list is open: Windows' Escape brings back the
+/// value chosen as it opened, wherever its row is now (E105), and GNOME's
+/// Return takes the chosen row, not the place the pointer was on before
+/// (GN-28).
+#[gpui::test]
+fn items_replaced_in_an_open_list_keep_their_values(base: &mut TestAppContext) {
+    for toolkit in [WINUI, GTK] {
+        let mut base = base.clone();
+        let (cx, opened) = focused(&mut base, toolkit);
+        press(cx, "space");
+        if toolkit == WINUI {
+            press(cx, "n");
+            assert_eq!(now(cx, &opened), (Some(8), Some(8)), "Nord");
+        } else {
+            let row = centre(bounds(cx, "native-drop-row-0-2"));
+            cx.simulate_mouse_move(row, None, Modifiers::default());
+            settle(cx);
+            cx.simulate_mouse_move(point(px(600.), px(600.)), None, Modifiers::default());
+            settle(cx);
+        }
+        let state = opened.state();
+        cx.update(|window, cx| {
+            state.update(cx, |state, cx| {
+                let rows = NAMES.iter().rev().map(|title| Item {
+                    title: (*title).into(),
+                    off: false,
+                });
+                state.set_items(SearchableVec::new(rows.collect::<Vec<_>>()), window, cx);
+            });
+        });
+        settle(cx);
+        press(cx, if toolkit == WINUI { "escape" } else { "enter" });
+        let elementary = NAMES.len() - 1 - 4;
+        assert_eq!(now(cx, &opened), (None, Some(elementary)), "{toolkit:?}");
+    }
+}
+
 /// GN-83.6: GNOME's opens at the button's release, as Windows' (E60);
 /// MENUS-5.1: macOS's at its press, and the release leaves it open. Were the
 /// press not taken for macOS's, the list would open at the release as
