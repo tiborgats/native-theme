@@ -2888,6 +2888,48 @@ fn a_messages_icon_stands_as_the_themes_centring_puts_it(base: &mut TestAppConte
     assert!(off.is_empty(), "{off:#?}");
 }
 
+/// windows.md E140: on a message's icon lies the symbol the set names for its
+/// kind, its middle on the icon's, in `message.symbol`'s size and one colour;
+/// KDE's set names none, and the icon stands alone. Without the second
+/// picture there is nothing to lay.
+#[gpui::test]
+fn a_messages_symbol_lies_on_its_icon(cx: &mut TestAppContext) {
+    use crate::widgets::message::laid_on;
+    use crate::widgets::named_icon::{SymbolOf, one_colour};
+    use native_theme::icons::{IconProvider as _, IconSet, message_symbol_name};
+    for (kind, _) in KINDS {
+        let symbol = SymbolOf(kind);
+        let fluent = symbol.icon_name(IconSet::SegoeFluent);
+        assert!(fluent.is_some(), "{kind:?}");
+        assert_eq!(fluent, message_symbol_name(kind, IconSet::SegoeFluent));
+        assert_eq!(symbol.icon_name(IconSet::Freedesktop), None, "{kind:?}");
+    }
+    let windows = preset_resolved(Preset::Windows11, &ThemeContext::light());
+    let style = windows.message.symbol(StatusKind::Error);
+    assert_eq!(one_colour(&style), Some(style.color));
+    let breeze = kde(&ThemeContext::light()).message.icon(StatusKind::Error);
+    assert_eq!(one_colour(&breeze), None, "KDE's own colours");
+
+    let part = |name: &'static str, side: f32| {
+        div()
+            .size(px(side))
+            .debug_selector(move || name.into())
+            .into_any_element()
+    };
+    let cx = window_with_preset_resolved(
+        cx,
+        &windows,
+        Box::new(move |_, _| {
+            let icon = laid_on(part("disc", 16.), Some(part("symbol", 10.)));
+            div().flex().child(icon).into_any_element()
+        }),
+    );
+    redraw(cx);
+    let [disc, symbol] = ["disc", "symbol"].map(|name| bounds(cx, name));
+    assert_eq!(symbol.size, gpui::size(px(10.), px(10.)));
+    assert_eq!(symbol.center(), disc.center());
+}
+
 /// A message's text wraps beside its icon, at text scale 2 and right to
 /// left too, and the box grows with it.
 #[gpui::test]

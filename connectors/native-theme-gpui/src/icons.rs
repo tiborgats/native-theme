@@ -990,12 +990,23 @@ pub(crate) fn themed_icon_data(
     provider: &(impl IconProvider + ?Sized),
     size: Option<u32>,
 ) -> Option<IconData> {
+    themed_icon_data_in(r, provider, size, r.colors.window.foreground)
+}
+
+/// [`themed_icon_data`], an icon that leaves its foreground to the caller in
+/// `color`.
+pub(crate) fn themed_icon_data_in(
+    r: &native_theme::ResolvedTheme,
+    provider: &(impl IconProvider + ?Sized),
+    size: Option<u32>,
+    color: Option<native_theme::Color>,
+) -> Option<IconData> {
     load_custom_icon_with_scheme(
         provider,
         r.icons.set,
         r.icons.theme.as_deref(),
         Some(IconColors::from_theme(r)),
-        r.colors.window.foreground,
+        color,
         size,
     )
 }
