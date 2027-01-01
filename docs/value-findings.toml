@@ -42895,6 +42895,10 @@ value = "none"
 source = "measured/macos-rows.md MAC-59.3: a window that is not key, Reduce Transparency on, as the fills are stated: every edge pixel is the fill"
 context = { window_active = false }
 
+[[not_taken]]
+row = "limits L194"
+reason = "the 1 px ring of a titled tool bar button of macos-monterey at rest, #0000000d in light and #ffffff0d in dark (measured/macos-rows.md MAC-17.2; #dfdfdf and #414141 over the bar): a button with an icon alone has none until the user asks for button shapes (MAC-54.2), and the model has one tool bar button for both, so the ring would be drawn round every icon"
+
 # native-theme 0.8.4, unit A1: the icon of a row of a combo box's open list (K1282, K993)
 
 [[entry]]
