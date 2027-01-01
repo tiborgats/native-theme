@@ -20,6 +20,8 @@ use super::frame::{Fade, Motion};
 /// it too.
 struct Presses {
     last: HashMap<WindowId, (Instant, u64)>,
+    /// How many there were as the wheel turned last ([`wheel_turned`]).
+    turned: HashMap<WindowId, u64>,
     _heard: [Subscription; 2],
 }
 
@@ -42,11 +44,14 @@ pub(crate) fn hear_presses(cx: &mut App) {
     });
     let closed = cx.on_window_closed(|cx, window| {
         if cx.has_global::<Presses>() {
-            cx.global_mut::<Presses>().last.remove(&window);
+            let presses = cx.global_mut::<Presses>();
+            presses.last.remove(&window);
+            presses.turned.remove(&window);
         }
     });
     cx.set_global(Presses {
         last: HashMap::new(),
+        turned: HashMap::new(),
         _heard: [keys, closed],
     });
 }
@@ -57,6 +62,25 @@ pub(super) fn key_presses(window: &Window, cx: &App) -> Option<u64> {
     let id = window.window_handle().window_id();
     let (_, count) = cx.try_global::<Presses>()?.last.get(&id)?;
     Some(*count)
+}
+
+/// Notes that the wheel turned in `window`: no key pressed so far is the last
+/// input any more ([`key_since_turn`]).
+pub(super) fn wheel_turned(window: &Window, cx: &mut App) {
+    if let Some(count) = key_presses(window, cx) {
+        let id = window.window_handle().window_id();
+        cx.global_mut::<Presses>().turned.insert(id, count);
+    }
+}
+
+/// Whether a key was pressed in `window` since the wheel turned there last.
+pub(super) fn key_since_turn(window: &Window, cx: &App) -> bool {
+    let id = window.window_handle().window_id();
+    let count = key_presses(window, cx);
+    count.is_some()
+        && cx
+            .try_global::<Presses>()
+            .is_some_and(|presses| presses.turned.get(&id).copied() != count)
 }
 
 /// How long a ring or a line stays, where its theme states a time.

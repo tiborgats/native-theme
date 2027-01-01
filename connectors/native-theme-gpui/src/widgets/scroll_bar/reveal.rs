@@ -54,7 +54,8 @@ impl Reveal {
 
 /// How a bar that hides comes and goes under `r`
 /// (`scrollbar.reveal_transition`, `scrollbar.hide_transition`), one that is
-/// unstated at once; `None`, over gpui-base's own motion, where the theme
+/// unstated at once, both at once where the theme's motion does not run
+/// (`stated_motion_runs`); `None`, over gpui-base's own motion, where the theme
 /// states neither nor what shows the bar, or a bar that does not hide.
 pub(super) fn comes_and_goes(r: &ResolvedTheme) -> Option<[Option<Motion>; 2]> {
     let bar = &r.scrollbar;

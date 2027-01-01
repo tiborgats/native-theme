@@ -578,6 +578,27 @@ fn forward_reduce_motion(reduce: bool, cx: &mut App) {
     gpui_base::apply_system_reduce_motion(cx);
 }
 
+/// Whether a movement the theme itself states runs: always where gpui is not
+/// asked for less motion, and where it is, only under a theme resolved for
+/// that (`MotionPreference::Reduced`), which then states what the platform
+/// keeps, and only while the application has not chosen `Reduce` itself
+/// ([`set_motion_preference`]). A flag the application switched on beside it
+/// (`App::set_reduce_motion`) cannot be told from the system's.
+#[cfg(feature = "widgets")]
+pub(crate) fn stated_motion_runs(cx: &App) -> bool {
+    if !cx.reduce_motion() {
+        return true;
+    }
+    let chosen = cx
+        .try_global::<MotionChoice>()
+        .is_some_and(|choice| choice.0 == ReduceMotionPreference::Reduce);
+    !chosen
+        && cx
+            .native_theme()
+            .and_then(|theme| theme.resolved(cx))
+            .is_some_and(|r| r.context.motion == native_theme::MotionPreference::Reduced)
+}
+
 /// A setting of the application's that the connector writes where the theme
 /// states it: what the connector wrote last and the application's own value,
 /// which a theme that states none brings back (GPUI Kit 0.7.3 spec §7.4).

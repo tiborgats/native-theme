@@ -873,11 +873,13 @@ impl Element for Bar {
         let base = gpui_base::Theme::global(cx);
         let mode = self.mode.unwrap_or(base.scrollbar.mode());
         let motion = base.scrollbar.motion();
-        let ways = if mode == ScrollbarMode::Always || cx.reduce_motion() {
-            [None; 2]
-        } else {
-            self.ways
-                .unwrap_or_else(|| [motion.enter(), motion.exit()].map(Motion::even))
+        // The theme's own ways run as it was resolved (W-99: Windows' bar
+        // fades with the system's animations off), gpui-base's as gpui says.
+        let ways = match self.ways {
+            _ if mode == ScrollbarMode::Always => [None; 2],
+            Some(ways) if crate::stated_motion_runs(cx) => ways,
+            None if !cx.reduce_motion() => [motion.enter(), motion.exit()].map(Motion::even),
+            _ => [None; 2],
         };
         let reveal = self.reveal.filter(|reveal| reveal.mode == mode);
         let idle = reveal

@@ -11,7 +11,7 @@ use native_theme::{ButtonInteraction, SliderInteraction};
 
 use super::button::{key_down, key_up};
 use super::gnome_buttons::{
-    Asked, CONTROLS, Control, check_box, control_window, has_focus, said, segments,
+    Asked, CONTROLS, Control, check_box, control_window, has_focus, said, segments, switch,
 };
 use super::*;
 use crate::widgets::RadioGroup;
@@ -43,6 +43,41 @@ fn winuis_controls_act_at_the_release_of_space(base: &mut TestAppContext) {
         assert_eq!(said(&asked), NOTHING, "{selector}: held");
         key_up(cx, "space");
         assert_eq!(said(&asked), [wanted(selector)], "{selector}: let go");
+    }
+}
+
+/// Under windows-11 a switch held by Space looks as at rest and changes at
+/// the release, where a check box held so is drawn pressed. Drawn by its
+/// hold the switch would take `switch.track(PRESSED)`.
+#[gpui::test]
+fn winuis_space_draws_no_switch_pressed(base: &mut TestAppContext) {
+    use native_theme::MotionPreference::Reduced;
+    let r = preset_resolved(
+        Preset::Windows11,
+        &ThemeContext::light().with_motion(Reduced),
+    );
+    assert_eq!(r.button.interaction, Some(WINUI), "precondition");
+    let fill = |state| r.switch.track(state).fill;
+    assert_ne!(
+        fill(WidgetState::PRESSED),
+        fill(WidgetState::NONE),
+        "precondition"
+    );
+    let builds: [(Control, &str, bool); 2] =
+        [(switch, "switch", false), (check_box, "check box", true)];
+    for (build, what, pressed) in builds {
+        let mut base = base.clone();
+        let asked = Asked::default();
+        let noted = asked.clone();
+        let cx = window_with_preset_resolved(
+            &mut base,
+            &r,
+            Box::new(move |_, _| build(false, noted.clone())),
+        );
+        focus_next(cx);
+        let [rest, held] = super::button::space_held_look(cx);
+        assert_eq!(held != rest, pressed, "{what}: Space held");
+        assert_eq!(said(&asked), [true], "{what}: the release");
     }
 }
 
@@ -322,8 +357,10 @@ fn slider_under(
     (cx, state)
 }
 
-/// Each toolkit's keys from 50: WinUI's page keys nothing, AppKit's arrows a
-/// twentieth of the range, with Option too, and its page keys to the ends.
+/// Each toolkit's keys from 50: WinUI's page keys nothing, AppKit's Right a
+/// twentieth of the range, with Option too, and its page keys to the ends;
+/// its Left, which was not measured, gpui-base's single step, and with Option
+/// nothing.
 #[gpui::test]
 fn a_sliders_keys_are_its_toolkits(base: &mut TestAppContext) {
     use SliderInteraction::{NsSlider, WinUiSlider};
@@ -346,8 +383,8 @@ fn a_sliders_keys_are_its_toolkits(base: &mut TestAppContext) {
             &[
                 ("right", 55.),
                 ("alt-right", 60.),
-                ("left", 55.),
-                ("alt-left", 50.),
+                ("left", 59.),
+                ("alt-left", 59.),
                 ("pageup", 100.),
                 ("pagedown", 0.),
             ],

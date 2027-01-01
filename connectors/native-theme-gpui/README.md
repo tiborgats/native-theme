@@ -549,7 +549,7 @@ its release, goes on to the window. Where the theme states
 and on a `Button` at the key's press, a held key's repeats and its release
 doing nothing, and a press of the pointer gives all but the `Switch` the
 focus (gnome-rows.md GN-89.25, GN-89.26). Under `WinUiButton` Space holds each
-of them down from the key's press and acts at its release, another key between
+of them down from the key's press, a `Switch` without drawing it pressed, and acts at its release, another key between
 the two dropping it, Enter does the same on a `Button` and a segment and
 nothing on the others, a left press gives the focus, the keypad's `+` and `-`
 check and uncheck a `Checkbox`, and a `RadioGroup`'s arrows stop at its ends
@@ -685,7 +685,9 @@ up, and GPUI picks the raster size (`icons::to_image_source` documents it).
   `App::reduce_motion` on, unless the application chose otherwise through
   `set_motion_preference`, the call for a motion setting of its own (one made
   through gpui-base's `set_reduce_motion_preference` is not seen here, and the
-  next `apply` may switch motion off over it); `reduced_transparency` hides the overlay behind a
+  next `apply` may switch motion off over it), and a bar drawn by `ScrollBar` still comes and goes as
+  the theme states it for `MotionPreference::Reduced` (Windows' fades, windows-rows.md W-99), at once under
+  `None` and where the application chose `Reduce`; `reduced_transparency` hides the overlay behind a
   dialog or sheet, which stays modal; `contrast` selects the theme's own
   raised-contrast colours where its preset or the system states them.
   Re-resolve and re-`apply` whenever a setting changes.
@@ -1233,7 +1235,7 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `slider.interaction` `QSlider`, hovered as gpui-component's elsewhere,
   but that WinUI's (`WinUiSlider`) takes the focus and the thumb at a left
   press anywhere on it and no page key, and AppKit's (`NsSlider`) takes the
-  focus at no press, moves a twentieth of its range by Left and Right, no less
+  focus at no press, moves a twentieth of its range by Right, no less
   than one step, and goes to its ends by Page Up and Page Down;
   and only under `QSlider` a slider of one value takes the wheel over it, three
   single steps a notch, a page step with Control or Shift, sideways too, and
@@ -1247,7 +1249,9 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   thumb held still for 1.2 s and then dragged goes with the pointer, where
   GTK's goes slower by an amount that was not measured; a vertical slider has
   its greatest value at the top, where GTK's has its least unless the
-  application turns it round, and up goes up in both. Not so under
+  application turns it round, and up goes up in both; and a turn of the wheel
+  that another part of the window takes first, drawn before the slider, is no
+  input between a key and a press, whose ring then shows. Not so under
   `QSlider`: a thumb taken off its centre is
   dragged by its centre, which gpui-base's thumb puts under the pointer
   at the first move, where Qt keeps the place it was taken at (K1015); a
@@ -1310,9 +1314,13 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   Windows and macOS the main keyboard's check and uncheck a `Checkbox` under
   `WinUiButton` too. A modifier key pressed alone while Space or Enter is held
   does not drop the press, as gpui tells it as no key's press. Which key works
-  a focused button under `NsButton`, and a slider's Up, Down, Home, End and the
+  a focused button under `NsButton`, and a slider's Left, Up, Down, Home, End and the
   press on its rail under `NsSlider`, were not measured: gpui's and
-  gpui-base's own stand.
+  gpui-base's own stand. `Radio`s outside a `RadioGroup` leave the arrow keys
+  alone, where WinUI's move the focus among those of one parent, round the
+  ends, and choose nothing: gpui hands an element that renders neither its
+  parent nor its siblings (`RenderOnce::render`), and gpui-base's radios know
+  each other only inside its group.
 - **A selected row's edge tints:** a selected alternate row of a striped
   `TableMirror` table tints the device row its edge cuts by
   `list.selected_edge_fill` (kde-breeze, K747 to K752) only where Qt and gpui

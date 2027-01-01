@@ -1829,6 +1829,8 @@ impl RenderOnce for DateField {
             .when_some(accessibility_label, |t, label| t.aria_label(label))
             .on_prepaint(move |bounds, _, _| at.set(bounds))
             .when(!disabled, |t| {
+                // A Tab stop whatever `button.takes_tab` says: the trigger is
+                // a text field's part, not a button's.
                 t.track_focus(&focus.clone().tab_stop(true))
                     .on_key_down(move |event: &KeyDownEvent, window, cx| {
                         if keys.update(cx, |s, cx| s.field_key(event, window, cx)) {

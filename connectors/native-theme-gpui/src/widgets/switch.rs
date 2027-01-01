@@ -747,9 +747,9 @@ fn outline_width(part: &native_theme::PartStyle, home: &'static str) -> Mapped<O
 ///
 /// Where the theme states `button.interaction` `GtkButton`, Space and Enter
 /// change it at their press and a press of the pointer gives it no focus
-/// (gnome-rows.md GN-89.25, GN-89.26). Under `WinUiButton` Space holds it
-/// down, drawn pressed, and changes it at its release, another key between
-/// the two lifts it, and Enter does nothing. Under `NsButton` a press gives
+/// (gnome-rows.md GN-89.25, GN-89.26). Under `WinUiButton` Space changes it
+/// at its release, not drawn pressed while the key is held, another key
+/// between the two drops that, and Enter does nothing. Under `NsButton` a press gives
 /// it no focus. Where `button.takes_tab` is false Tab passes it by.
 ///
 /// Controlled: [`Switch::on_change`] receives the requested value. Its
@@ -968,10 +968,11 @@ impl Switch {
         let at = super::checked_disabled(checked, disabled);
         let rung = seen.filter(|_| !self.disabled && self.focus_ring);
         let [ring, whole_ring] = switch_rings(&self.id, at, rung, window, cx);
-        // Held down by Space until its release under WinUI 3's buttons.
+        // Held by Space until its release under WinUI 3's buttons, whose
+        // switch the key does not draw pressed.
         let holder = Holder::of(false, cx)
             .filter(|holder| !disabled && matches!(holder, Holder::WinUi { .. }));
-        let (hold, held) = super::button::space_hold(
+        let (hold, _) = super::button::space_hold(
             (self.id.clone(), "space"),
             focus_handle.is_focused(window),
             holder.is_some(),
@@ -980,12 +981,7 @@ impl Switch {
         );
         // The whole row is the control the pointer hovers.
         let pointer = FramePointer::default();
-        let pressed = if held {
-            native_theme::WidgetState::PRESSED
-        } else {
-            native_theme::WidgetState::NONE
-        };
-        let state = at | pressed | seen.map_or(native_theme::WidgetState::NONE, super::focus_state);
+        let state = at | seen.map_or(native_theme::WidgetState::NONE, super::focus_state);
         let slides = (thumb_left != look.thumb_left(checked)).then_some((disabled, ground));
         let frames = ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| {
             Frames::of(r, &look, state, fades, &pointer, slides).ok()

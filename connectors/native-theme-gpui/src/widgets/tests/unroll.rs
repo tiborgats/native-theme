@@ -21,11 +21,7 @@ fn over(duration_ms: u32) -> Transition {
 }
 
 fn unroll(hidden: f32, content_moves: bool) -> Option<PanelUnroll> {
-    Some(PanelUnroll {
-        hidden,
-        content_moves,
-        transition: over(LASTS),
-    })
+    Some(PanelUnroll::new(hidden, content_moves, over(LASTS)))
 }
 
 /// The top and the lower edge of what is let through of the largest quad as

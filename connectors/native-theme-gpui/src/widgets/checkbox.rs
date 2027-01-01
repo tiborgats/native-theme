@@ -2391,7 +2391,10 @@ impl RenderOnce for Checkbox {
 /// gpui-component's `IconName::Check` through the application's icon
 /// resolver (`gpui_component::set_icon_resolver`). Its focus is shown as
 /// [`Checkbox`]'s, from `radio.indicator` and `radio.container`. Its `Styled`
-/// style refines the row, as [`Checkbox`]'s does.
+/// style refines the row, as [`Checkbox`]'s does. The arrow keys do nothing on
+/// one outside a [`RadioGroup`], under `WinUiButton` too, where they would
+/// move the focus among the radios of one parent: gpui tells an element as it
+/// renders nothing of its siblings.
 pub struct Radio {
     parts: Parts,
     position: Option<(usize, usize)>,

@@ -48,17 +48,17 @@ pub(super) fn key_delta(
     }
 }
 
-/// The part of its range an arrow moves AppKit's slider by (native-theme
+/// The part of its range Right moves AppKit's slider by (native-theme
 /// `SliderInteraction::NsSlider`).
 const APPKIT_ARROW: f32 = 0.05;
 
 /// [`key_delta`] under the slider rules of `of` (`slider.interaction`):
 /// WinUI 3's slider takes no Page Up and no Page Down; AppKit's moves by a
-/// twentieth of the range with Left and Right, with Option as without it, and
+/// twentieth of the range with Right, with Option as without it, and
 /// by no less than one step, as the value stands on the steps, and goes to
 /// its ends with Page Up and Page Down; GTK's keys are [`gtk_delta`]'s. Every
-/// other toolkit's keys, and those of WinUI's and AppKit's no row reads, are
-/// gpui-base's.
+/// other toolkit's keys, and those of WinUI's and AppKit's no row reads, Left
+/// under AppKit's among them, are gpui-base's.
 pub(super) fn key_delta_of(
     of: Option<Toolkit>,
     keystroke: &Keystroke,
@@ -72,7 +72,7 @@ pub(super) fn key_delta_of(
     match of {
         Some(Toolkit::WinUi) if matches!(key, "pageup" | "pagedown") => None,
         Some(Toolkit::AppKit) => match key {
-            "left" | "right" => {
+            "right" => {
                 let plain = Keystroke {
                     modifiers: Modifiers {
                         alt: false,

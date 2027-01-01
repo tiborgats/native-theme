@@ -99,6 +99,16 @@ pub(super) fn one_colour(icon: &IconStyle) -> Option<Color> {
         .then_some(icon.color)
 }
 
+/// What a test lets stand in for the set's drawings, as Windows alone has
+/// Segoe's: each icon asked for, its size, and how and in what colour it is
+/// drawn, an empty box of that size in its place.
+#[cfg(test)]
+#[derive(Default)]
+pub(super) struct StandIn(pub(super) Vec<(Named, Pixels, OwnColours, Option<Color>)>);
+
+#[cfg(test)]
+impl gpui::Global for StandIn {}
+
 /// [`named_icon`], an icon that leaves its colour to the caller in `colour`,
 /// else in the window's text's.
 pub(super) fn named_icon_in(
@@ -124,6 +134,15 @@ pub(super) fn named_icon_in(
         Named::Role(role) => role.name(),
         Named::Symbol(SymbolOf(_)) => "message-symbol",
     };
+    #[cfg(test)]
+    if cx.has_global::<StandIn>() {
+        let asked = &mut cx.global_mut::<StandIn>().0;
+        asked.push((icon, size, own, colour));
+        let stand_in = gpui::div()
+            .debug_selector(move || format!("native-icon-{name}"))
+            .size(size);
+        return Some(stand_in.into_any_element());
+    }
     // One drawing kept for each way of drawing it, so a button's drawings at
     // rest, under the pointer and pressed are not loaded anew each frame.
     let drawn = u64::from(own.gray) | u64::from(own.lightened) << 1;

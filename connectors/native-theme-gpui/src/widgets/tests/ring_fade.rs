@@ -223,7 +223,7 @@ fn a_rings_edges_travel_in() {
             None,
             None,
         );
-        ring.travel = Some(native_theme::FocusTravel { outer, inner });
+        ring.travel = Some(native_theme::FocusTravel::new(outer, inner));
         let ring = FocusRing::indicator(&ring, &RingHomes::GLOBAL)
             .ok()
             .flatten();
@@ -255,10 +255,7 @@ fn a_ring_on_its_way_is_drawn_outside_its_place(cx: &mut TestAppContext) {
     );
     (ring.transition, ring.exit_transition) = (linear(), linear());
     ring.timeout_ms = Some(STAYS);
-    ring.travel = Some(native_theme::FocusTravel {
-        outer: 8.0,
-        inner: 0.0,
-    });
+    ring.travel = Some(native_theme::FocusTravel::new(8.0, 0.0));
     let part = PartPatch::new().focus(Some(Arc::new(ring)));
     let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
     r.apply_patch(

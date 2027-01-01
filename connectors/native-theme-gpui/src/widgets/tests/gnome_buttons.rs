@@ -44,7 +44,7 @@ fn radio(on: bool, asked: Asked) -> AnyElement {
         .into_any_element()
 }
 
-fn switch(on: bool, asked: Asked) -> AnyElement {
+pub(super) fn switch(on: bool, asked: Asked) -> AnyElement {
     Switch::new("s")
         .label("Label")
         .checked(on)

@@ -14,7 +14,7 @@ use gpui_base::slider::{SliderEvent, SliderState};
 
 use super::{qt, steps};
 use crate::widgets::number_field::NOTCH_LINES;
-use crate::widgets::ring_stay::key_presses;
+use crate::widgets::ring_stay::{key_presses, key_since_turn, wheel_turned};
 
 /// The waits of a press held with Shift on the groove, from it to its second
 /// page and between those after it (GN-93.3).
@@ -167,7 +167,8 @@ fn creep(
 ///   none, by a page a notch ([`wheel_steps`]), whatever key is held; taken
 ///   ahead of a scroll area round the slider, at the range's ends too;
 /// * a press of any button anywhere on the slider gives it the focus, as by
-///   a key where a key was the input before ([`Held::take_after_key`]);
+///   a key where a key was the input before, no press and no turn of the
+///   wheel since ([`Held::take_after_key`]);
 /// * the primary button beside the knob puts the knob under the pointer, off
 ///   the step grid; on the knob it moves nothing; either way the knob goes
 ///   with the pointer from then on, keeping its place under it;
@@ -194,7 +195,11 @@ pub(super) fn pointer(
             {
                 let (state, held, hitbox) = (state.clone(), held.clone(), hitbox.clone());
                 window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
-                    if phase != DispatchPhase::Capture || !hitbox.should_handle_scroll(window) {
+                    if phase != DispatchPhase::Capture {
+                        return;
+                    }
+                    wheel_turned(window, cx);
+                    if !hitbox.should_handle_scroll(window) {
                         return;
                     }
                     let Some(turned) = wheel_steps(&event.delta) else {
@@ -218,10 +223,11 @@ pub(super) fn pointer(
                     }
                     let heard = key_presses(window, cx);
                     let hovered = hitbox.is_hovered(window);
+                    let since_turn = key_since_turn(window, cx);
                     held.update(cx, |held, cx| {
                         let before = std::mem::replace(&mut held.keys_heard, heard);
                         if hovered {
-                            held.after_key = before != heard;
+                            held.after_key = before != heard && since_turn;
                             cx.notify();
                         }
                     });

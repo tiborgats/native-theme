@@ -275,6 +275,49 @@ fn gtks_other_presses_page_and_creep(base: &mut TestAppContext) {
     assert!((value(cx) - 99.).abs() < 0.01, "let go");
 }
 
+/// GN-93.3: a turn of the wheel between a key and a press, on the slider or
+/// beside it, is the last input before the press, so its ring does not show;
+/// a key after the turn shows it again. With the presses of buttons alone
+/// counted between keys it shows in all four.
+#[gpui::test]
+fn a_turn_of_the_wheel_ends_what_a_key_began(base: &mut TestAppContext) {
+    // Where the wheel turns after the key, and whether a key follows it.
+    for (turned, key_again, want) in [
+        (None, false, true),
+        (Some("slider"), false, false),
+        (Some("view"), false, false),
+        (Some("slider"), true, true),
+    ] {
+        let what = format!("turned over {turned:?}, a key again {key_again}");
+        let mut base = base.clone();
+        let (cx, _) = scale_window(&mut base, 50., false);
+        cx.simulate_keystrokes("a");
+        if let Some(over) = turned {
+            let position = match over {
+                "slider" => bounds(cx, "native-slider").center(),
+                _ => gpui::point(px(190.), px(150.)),
+            };
+            cx.simulate_event(gpui::ScrollEvent {
+                position,
+                delta: ScrollDelta::Lines(gpui::point(0., 3.)),
+                modifiers: Modifiers::none(),
+                touch_phase: gpui::TouchPhase::Moved,
+                source: gpui::ScrollSource::Pointer,
+            });
+            redraw(cx);
+        }
+        if key_again {
+            cx.simulate_keystrokes("a");
+        }
+        let on_knob = bounds(cx, "native-slider-thumb").center();
+        down(cx, on_knob, MouseButton::Left, Modifiers::none());
+        later(cx, 1000);
+        assert!(has_focus(cx), "{what}");
+        assert_eq!(shown(cx, "native-focus-ring"), want, "{what}");
+        up(cx, on_knob, MouseButton::Left);
+    }
+}
+
 /// GN-93.3: a press of any button gives the focus, its ring shown only where
 /// a key was the input before. Without the code no press after a key shows
 /// one.

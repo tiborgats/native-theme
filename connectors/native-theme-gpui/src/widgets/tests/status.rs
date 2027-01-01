@@ -2914,10 +2914,65 @@ fn a_messages_icon_stands_as_the_themes_centring_puts_it(base: &mut TestAppConte
     assert!(off.is_empty(), "{off:#?}");
 }
 
+/// windows.md E140: a message under windows-11 draws two pictures, the icon of
+/// its kind in `message.icon`'s size and one colour and the kind's symbol in
+/// `message.symbol`'s, the symbol in the icon's place; under kde-breeze the
+/// icon alone, in its own colours. Empty boxes stand in for the drawings,
+/// which Windows alone has. With the symbol not laid, or in the icon's or the
+/// text's colour, what was asked for differs.
+#[gpui::test]
+fn a_message_draws_its_icon_and_its_symbol(base: &mut TestAppContext) {
+    use crate::icons::OwnColours;
+    use crate::widgets::named_icon::{Named, StandIn, SymbolOf};
+    use native_theme::icons::IconRole;
+    let windows = preset_resolved(Preset::Windows11, &ThemeContext::light());
+    let breeze = kde(&ThemeContext::light());
+    for (kind, name) in KINDS {
+        let role = IconRole::for_message(kind);
+        for (r, two) in [(&windows, true), (&breeze, false)] {
+            let mut base = base.clone();
+            base.update(|cx| cx.set_global(StandIn::default()));
+            let cx = window_with_preset_resolved(
+                &mut base,
+                r,
+                Box::new(move |_, _| Message::new("m", kind, "Text").into_any_element()),
+            );
+            cx.update(|_, cx| cx.set_global(StandIn::default()));
+            redraw(cx);
+            let (icon, symbol) = (r.message.icon(kind), r.message.symbol(kind));
+            let mut want = vec![(
+                Named::Role(role),
+                px(icon.size),
+                OwnColours::of(&icon),
+                two.then_some(icon.color),
+            )];
+            if two {
+                assert_ne!(symbol.color, icon.color, "{name}: precondition");
+                want.push((
+                    Named::Symbol(SymbolOf(kind)),
+                    px(symbol.size),
+                    OwnColours::of(&symbol),
+                    Some(symbol.color),
+                ));
+            }
+            let asked = cx.update(|_, cx| cx.global::<StandIn>().0.clone());
+            // Each frame drawn asks for the same.
+            assert!(
+                !asked.is_empty() && asked.chunks(want.len()).all(|frame| frame == want),
+                "{name}, of two pictures {two}: {asked:?}, not {want:?}"
+            );
+            if two {
+                let place = bounds(cx, "native-message-icon");
+                let laid = bounds(cx, "native-icon-message-symbol");
+                assert_eq!(laid.center(), place.center(), "{name}");
+            }
+        }
+    }
+}
+
 /// windows.md E140: on a message's icon lies the symbol the set names for its
-/// kind, its middle on the icon's, in `message.symbol`'s size and one colour;
-/// KDE's set names none, and the icon stands alone. Without the second
-/// picture there is nothing to lay.
+/// kind, its middle on the icon's, and KDE's set names none. Without the
+/// second picture there is nothing to lay.
 #[gpui::test]
 fn a_messages_symbol_lies_on_its_icon(cx: &mut TestAppContext) {
     use crate::widgets::message::laid_on;
