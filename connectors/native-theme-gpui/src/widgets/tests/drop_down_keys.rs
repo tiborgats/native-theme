@@ -533,17 +533,17 @@ fn windowss_editable_completes_the_text(base: &mut TestAppContext) {
         cx.update(|_, cx| input.update(cx, |input, cx| input.set_selected_range(0..7, cx)));
         cx.simulate_input("n");
         settle(cx);
-        assert_eq!(text(cx, &edited).0, "nord");
+        assert_eq!(text(cx, &edited).0, "Nord", "the row's own letters");
         assert_eq!(selected(cx), 1..4);
         cx.simulate_input("o");
         settle(cx);
-        assert_eq!(text(cx, &edited).0, "nord");
+        assert_eq!(text(cx, &edited).0, "Nord");
         assert_eq!(selected(cx), 2..4);
         assert!(edited.opened.log.borrow().is_empty(), "nothing taken yet");
         let (row, shown) = match end {
             "escape" => {
                 press(cx, "backspace");
-                assert_eq!(text(cx, &edited).0, "no", "made shorter");
+                assert_eq!(text(cx, &edited).0, "No", "made shorter");
                 press(cx, "escape");
                 (0, "Adwaita")
             }
@@ -560,6 +560,70 @@ fn windowss_editable_completes_the_text(base: &mut TestAppContext) {
         assert_eq!(now(cx, &edited.opened), (None, Some(row)), "{end}");
         assert_eq!(text(cx, &edited), (shown.to_owned(), end != "leaves"));
     }
+}
+
+/// E123: it is the edit that tells typing from taking out, not the text
+/// before it: a letter typed over the whole of a row's text is completed,
+/// one typed inside the text too, and Backspace never is. E121: what the box
+/// writes is all selected. E104: the row moved to is the one taken, where
+/// another's title is the same but for its case.
+#[gpui::test]
+fn windowss_editable_tells_typing_from_taking_out(cx: &mut TestAppContext) {
+    let (cx, edited) = windowss_editable(cx);
+    let input = edited.input();
+    let select = |cx: &mut VisualTestContext, range: std::ops::Range<usize>| {
+        cx.update(|_, cx| input.update(cx, |input, cx| input.set_selected_range(range, cx)));
+    };
+    let selected = |cx: &mut VisualTestContext| cx.update(|_, cx| input.read(cx).selected_range());
+    press(cx, "down");
+    press(cx, "end");
+    press(cx, "pagedown");
+    assert_eq!(text(cx, &edited).0, "Oxygen");
+    assert_eq!(selected(cx), 0..6, "written by a key");
+    press(cx, "escape");
+    assert_eq!(text(cx, &edited).0, "Adwaita");
+    assert_eq!(selected(cx), 0..7, "brought back");
+
+    cx.simulate_input("A");
+    settle(cx);
+    assert_eq!(text(cx, &edited).0, "Adwaita", "over the text it begins");
+    assert_eq!(selected(cx), 1..7);
+
+    press(cx, "end");
+    press(cx, "backspace");
+    assert_eq!(text(cx, &edited).0, "Adwait", "nothing put back");
+    press(cx, "backspace");
+    assert_eq!(text(cx, &edited).0, "Adwai");
+
+    select(cx, 1..2);
+    press(cx, "backspace");
+    assert_eq!(text(cx, &edited).0, "Awai");
+    cx.simulate_input("d");
+    settle(cx);
+    assert_eq!(text(cx, &edited).0, "Adwaita", "typed inside it");
+    assert_eq!(selected(cx), 2..7, "all after the caret");
+
+    select(cx, 0..7);
+    press(cx, "backspace");
+    press(cx, "enter");
+    assert_eq!(text(cx, &edited).0, "Adwaita", "no text is not taken");
+    assert!(edited.opened.log.borrow().is_empty(), "nothing chosen");
+
+    let state = edited.opened.state();
+    cx.update(|window, cx| {
+        state.update(cx, |state, cx| {
+            let rows = ["Moka", "moka"].map(|title| Item {
+                title: title.into(),
+                off: false,
+            });
+            state.set_items(SearchableVec::new(rows.to_vec()), window, cx);
+        });
+    });
+    settle(cx);
+    for key in ["down", "down", "enter"] {
+        press(cx, key);
+    }
+    assert_eq!(now(cx, &edited.opened), (None, Some(1)), "the row moved to");
 }
 
 /// E60: the arrow opens the editable one's list at the release.
