@@ -7,6 +7,8 @@
 )]
 //! The showcase's self-tests (spec §13 T11): the real `eframe::App`, driven headlessly.
 
+mod last_fields;
+
 use egui_kittest::Harness;
 use native_theme::AccessibilityPreferences;
 

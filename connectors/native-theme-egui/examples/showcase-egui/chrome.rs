@@ -3,7 +3,7 @@
 use egui::IntoAtoms as _;
 use native_theme::icons::IconSet;
 use native_theme::icons::{IconRole, IconSetChoice};
-use native_theme::{IconStated, PartStated, StatusKind, WidgetState};
+use native_theme::{IconStated, PartStated, StatusKind, TitleAlign, WidgetState};
 use native_theme_egui::convert::{to_corner_radius, to_margin};
 use native_theme_egui::{NativeThemeUiExt as _, PanelSide, Role, RoleVariant, Surface};
 use native_theme_egui_widgets::button::{Button as ThemedButton, ButtonKind, in_tool_margin};
@@ -2062,6 +2062,7 @@ struct MessageLook {
     label: Option<egui::Color32>,
     icon: Option<f32>,
     gap: Option<f32>,
+    align: Option<TitleAlign>,
 }
 
 impl MessageLook {
@@ -2093,6 +2094,7 @@ impl MessageLook {
                 label: text_color_of(&parts.label),
                 icon: icon.stated.contains(IconStated::SIZE).then_some(icon.size),
                 gap: r.message.icon_text_gap,
+                align: r.message.label_align,
             })
         })
         .flatten()
@@ -2130,11 +2132,37 @@ fn message(
                         ui.add_sized(egui::Vec2::splat(size), icon)
                     });
                 }
+                let text = egui::RichText::new(text);
+                let text = match look.label {
+                    Some(colour) => text.color(colour),
+                    None => text,
+                };
+                // the share of the room beside the icon that stays before the text, and where the
+                // lines of a text that fills the room stand
+                let end = match ui.layout().main_dir() {
+                    egui::Direction::RightToLeft => egui::Align::Min,
+                    _ => egui::Align::Max,
+                };
+                let placed = match look.align {
+                    Some(TitleAlign::Center) => Some((0.5, egui::Align::Center)),
+                    Some(TitleAlign::End) => Some((1.0, end)),
+                    _ => None,
+                };
+                if let Some((before, _)) = placed {
+                    let room = ui.available_width();
+                    let laid = egui::WidgetText::from(text.clone()).into_galley(
+                        ui,
+                        None,
+                        room,
+                        egui::TextStyle::Body,
+                    );
+                    ui.add_space(before * (room - laid.size().x).max(0.0));
+                }
                 demo::contained(reg, ui, words, |ui, _| {
-                    let text = egui::RichText::new(text);
-                    ui.label(match look.label {
-                        Some(colour) => text.color(colour),
-                        None => text,
+                    let label = egui::Label::new(text);
+                    ui.add(match placed {
+                        Some((_, halign)) => label.halign(halign),
+                        None => label,
                     })
                 });
             });
@@ -2145,8 +2173,8 @@ fn message(
         "message",
         "read by the showcase with the connector's public readers, as neither egui nor this \
          crate's companion draws one: message.container's fill, line, corners and padding of the \
-         message's status kind, message.label's colour, message.icon's size and \
-         message.icon_text_gap",
+         message's status kind, message.label's colour, message.icon's size, \
+         message.icon_text_gap and message.label_align",
     );
 }
 
