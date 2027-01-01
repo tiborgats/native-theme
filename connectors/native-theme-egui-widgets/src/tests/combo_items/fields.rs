@@ -262,6 +262,266 @@ fn a_press_beside_a_gtk_list_closes_it_and_does_nothing_else() -> TestResult {
     Ok(())
 }
 
+/// The press of another button than the left one beside GTK's open list closes it and goes on,
+/// release and all, where the left one's is used up. Were every button's taken, the window would
+/// not hear the right one's.
+#[test]
+fn another_button_s_press_beside_a_gtk_list_goes_on() -> TestResult {
+    use egui::PointerButton::{Middle, Primary, Secondary};
+    for (button, goes_on) in [(Primary, false), (Secondary, true), (Middle, true)] {
+        let mut field = caret_at_two(combo(GTK, true), true);
+        let arrow = opener(&field)?;
+        field.click(arrow);
+        rest(&mut field);
+        assert!(field.is_open(), "{button:?}: open");
+        let at = egui::pos2(400.0, 300.0);
+        for pressed in [true, false] {
+            let event = egui::Event::PointerButton {
+                pos: at,
+                button,
+                pressed,
+                modifiers: Modifiers::NONE,
+            };
+            field.frame(egui::RawInput {
+                events: vec![egui::Event::PointerMoved(at), event],
+                ..idle()
+            });
+            let heard = field.ctx.input(|i| {
+                i.events.iter().any(|event| {
+                    matches!(event, egui::Event::PointerButton { button: b, .. } if *b == button)
+                })
+            });
+            assert_eq!(heard, goes_on, "{button:?}, pressed: {pressed}");
+            assert!(!field.is_open(), "{button:?}, pressed: {pressed}");
+            assert_eq!(field.text, "Banana", "{button:?}, pressed: {pressed}");
+            if pressed {
+                assert!(field.has_focus(), "{button:?}: the focus");
+                assert_eq!(selected(&field), Some((0, 6)), "{button:?}: the text");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A field under GTK's model with the focus on its arrow (`on_arrow`) or in its text, the cursor
+/// after the second letter, `text` in it as the application's and the rows of `off` disabled.
+fn word_at(text: &str, off: &[usize], on_arrow: bool) -> Combo {
+    let mut field = combo(GTK, true);
+    for row in off {
+        field.rows[*row] = Item::from(FRUITS[*row]).enabled(false);
+    }
+    field.text = text.to_owned();
+    field.frame(idle());
+    let mut field = caret_at_two(field, true);
+    if on_arrow {
+        field.press(Key::Tab);
+        rest(&mut field);
+    }
+    let at = if on_arrow {
+        field.id.with("arrow")
+    } else {
+        field.id
+    };
+    assert_eq!(held(&field), Some(at), "{text}, on the arrow: {on_arrow}");
+    field
+}
+
+/// Down on the last enabled word of a closed field under GTK's model and Up on the first change
+/// nothing; Page Up takes the first and Page Down the last, from the text and the arrow, Home and
+/// End so on the arrow alone; Up and Down pass disabled rows, also from one the application chose
+/// (GN-92.31, GN-92.35). The word taken has nothing selected and the cursor at its start, and the
+/// focus stays.
+#[test]
+fn the_keys_at_the_ends_of_a_gtk_field_s_list() {
+    let off: &[usize] = &[0, 2, 4];
+    for on_arrow in [false, true] {
+        let all: &[(&str, &[usize], Key, Option<&str>)] = &[
+            ("Banana split", &[], Key::ArrowDown, None),
+            ("Apple", &[], Key::ArrowUp, None),
+            ("Cherry", off, Key::ArrowDown, None),
+            ("Banana", off, Key::ArrowUp, None),
+            ("Banana", off, Key::ArrowDown, Some("Cherry")),
+            ("Cherry", off, Key::ArrowUp, Some("Banana")),
+            ("Blueberry", off, Key::ArrowDown, Some("Cherry")),
+            ("Blueberry", &[], Key::PageUp, Some("Apple")),
+            ("Blueberry", &[], Key::PageDown, Some("Banana split")),
+            ("Blueberry", off, Key::PageUp, Some("Banana")),
+            ("Blueberry", off, Key::PageDown, Some("Cherry")),
+        ];
+        let ends: &[(&str, &[usize], Key, Option<&str>)] = &[
+            ("Blueberry", &[], Key::Home, Some("Apple")),
+            ("Blueberry", off, Key::End, Some("Cherry")),
+        ];
+        for (text, off, key, want) in all.iter().chain(ends.iter().filter(|_| on_arrow)) {
+            let case = format!("{key:?} on {text}, off {off:?}, on the arrow: {on_arrow}");
+            let mut field = word_at(text, off, on_arrow);
+            let at = held(&field);
+            field.press(*key);
+            assert_eq!(field.changed, want.is_some(), "{case}");
+            rest(&mut field);
+            assert_eq!(field.text, want.unwrap_or(text), "{case}");
+            assert!(!field.is_open(), "{case}");
+            assert_eq!(held(&field), at, "{case}: the focus");
+            let caret = if want.is_some() { 0 } else { 2 };
+            assert_eq!(selected(&field), Some((caret, caret)), "{case}");
+        }
+    }
+    for (key, caret) in [(Key::Home, 0), (Key::End, 9)] {
+        let mut field = word_at("Blueberry", &[], false);
+        field.press(key);
+        rest(&mut field);
+        assert_eq!(field.text, "Blueberry", "{key:?} in the text");
+        assert_eq!(selected(&field), Some((caret, caret)), "{key:?}");
+    }
+}
+
+/// A text typed in a field under GTK's model, one that equals a row's and an empty one too, is no
+/// row's: Down takes the first word, then the second, Up the last, then the last but one, from the
+/// text and the arrow (GN-92.32). One the application set is the row's it equals. Were the typed
+/// one looked for, Down would go from "Blueberry" to "Cherry".
+#[test]
+fn a_text_typed_in_a_gtk_field_is_no_row_s() {
+    for typed in ["Xyz", "App", "Blueberry", ""] {
+        for on_arrow in [false, true] {
+            for (key, want) in [
+                (Key::ArrowDown, ["Apple", "Banana"]),
+                (Key::ArrowUp, ["Banana split", "Cherry"]),
+            ] {
+                let case = format!("{key:?} on {typed:?}, on the arrow: {on_arrow}");
+                let mut field = word_at("Banana", &[], false);
+                if typed.is_empty() {
+                    field.press_with(Key::A, Modifiers::COMMAND);
+                    field.press(Key::Backspace);
+                } else {
+                    type_over(&mut field, typed);
+                }
+                assert_eq!(field.text, typed, "{case}");
+                if on_arrow {
+                    field.press(Key::Tab);
+                }
+                rest(&mut field);
+                let at = held(&field);
+                for want in want {
+                    field.press(key);
+                    rest(&mut field);
+                    assert_eq!(field.text, want, "{case}");
+                    assert_eq!(selected(&field), Some((0, 0)), "{case}");
+                    assert_eq!(held(&field), at, "{case}: the focus");
+                }
+            }
+        }
+    }
+    let mut field = word_at("Blueberry", &[], false);
+    field.press(Key::ArrowDown);
+    assert_eq!(field.text, "Cherry", "the application's text");
+}
+
+/// In the text of a field under GTK's model Space is a letter and Enter leaves the text, the
+/// cursor and the focus and is told as [`Edited::activated`](crate::combo_box::Edited); neither
+/// opens the list (GN-92.33). Under egui's own rule Enter would take the focus away.
+#[test]
+fn space_and_enter_in_a_gtk_field_s_text() {
+    let mut field = word_at("Banana", &[], false);
+    field.press(Key::Enter);
+    assert!(field.activated, "Enter");
+    rest(&mut field);
+    assert!(!field.is_open() && field.has_focus(), "Enter");
+    assert_eq!(field.text, "Banana", "Enter");
+    assert_eq!(selected(&field), Some((2, 2)), "Enter");
+    let mut events = pressed(Key::Space).events;
+    events.push(egui::Event::Text(" ".to_owned()));
+    field.frame(egui::RawInput { events, ..idle() });
+    rest(&mut field);
+    assert!(!field.is_open() && field.has_focus(), "Space");
+    assert_eq!(field.text, "Ba nana");
+    field.press(Key::ArrowDown);
+    assert_eq!(field.text, "Apple", "no row chosen after it");
+}
+
+/// In the open list of a field under GTK's model the focus starts on the first enabled row, goes
+/// past disabled ones and stops at the last and the first (GN-92.35). By egui's own rule Up on the
+/// first row would take it to the field above the list.
+#[test]
+fn the_focus_in_a_gtk_field_s_list_stays_in_it() {
+    let mut field = word_at("Cherry", &[0, 2, 4], true);
+    field.press_with(Key::ArrowDown, Modifiers::ALT);
+    rest(&mut field);
+    let mut at = None;
+    for (key, want) in [
+        (None, "Banana"),
+        (Some(Key::ArrowUp), "Banana"),
+        (Some(Key::ArrowDown), "Cherry"),
+        (Some(Key::ArrowDown), "Cherry"),
+        (Some(Key::ArrowUp), "Banana"),
+    ] {
+        if let Some(key) = key {
+            field.press(key);
+            rest(&mut field);
+        }
+        assert!(field.is_open(), "{key:?} after {at:?}");
+        let row = held(&field).and_then(|row| field.ctx.read_response(row));
+        let row = row.map(|row| row.rect);
+        let place = field.row(want);
+        let on = place.is_ok_and(|place| row.is_some_and(|row| row.contains(place)));
+        assert!(on, "{key:?} after {at:?}: {want}, {row:?}");
+        at = Some(want);
+    }
+}
+
+/// Enter or Space held on the arrow under GTK's model opens the list and takes nothing of it; let
+/// go and pressed again it takes the first row. Were the repeats egui's clicks, the first one
+/// would take "Apple".
+#[test]
+fn a_key_held_on_a_gtk_arrow_takes_no_row() {
+    for key in [Key::Enter, Key::Space] {
+        let mut field = word_at("Banana", &[], true);
+        field.press(key);
+        for _ in 0..4 {
+            // a press with no release before it is a repeat
+            field.press(key);
+            assert!(field.is_open(), "{key:?} held");
+        }
+        rest(&mut field);
+        assert_eq!((field.text.as_str(), field.is_open()), ("Banana", true));
+        let _ = field.release(key);
+        field.press(key);
+        rest(&mut field);
+        assert_eq!(
+            (field.text.as_str(), field.is_open()),
+            ("Apple", false),
+            "{key:?} pressed again"
+        );
+    }
+}
+
+/// A press on GTK's arrow drawn to where a row stands in the open list opens nothing while it is
+/// held, nor where it is let go there; drawn back onto the arrow its release opens the list
+/// (GN-92.34).
+#[test]
+fn a_press_drawn_from_a_gtk_arrow_opens_at_its_release_on_it() -> TestResult {
+    for back in [false, true] {
+        let mut field = word_at("Banana", &[], false);
+        let arrow = opener(&field)?;
+        let row = field.rect.left_bottom() + egui::vec2(20.0, 30.0);
+        field.frame(moved(arrow));
+        field.frame(pointer(arrow, true));
+        field.frame(moved(row));
+        rest(&mut field);
+        assert!(!field.is_open(), "held");
+        let at = if back { arrow } else { row };
+        field.frame(moved(at));
+        field.frame(pointer(at, false));
+        rest(&mut field);
+        assert_eq!(field.is_open(), back, "back: {back}");
+        assert_eq!(field.text, "Banana", "back: {back}");
+        if !back {
+            assert_eq!(held(&field), Some(field.id.with("arrow")));
+            assert_eq!(selected(&field), Some((2, 2)));
+        }
+    }
+    Ok(())
+}
+
 /// A row of GTK's editable list is taken, and the list closed, at the press (GN-92.29), where
 /// egui's click takes it at the release; the release does nothing more.
 #[test]
@@ -361,6 +621,94 @@ fn adwaita_rings_the_field_s_part_with_the_focus() -> TestResult {
     rest(&mut field);
     assert!(field.is_open());
     assert_eq!(rings_in(&field), [], "the list open");
+    Ok(())
+}
+
+/// adwaita rings the arrow a press gave the focus where a key was pressed last before it, though the
+/// pointer moved between, and not after another press (GN-92.28). By the connector's own rule a
+/// press would never ring it.
+#[test]
+fn a_press_after_a_key_rings_adwaita_s_arrow() -> TestResult {
+    let theme = NtTheme::preset(Preset::Adwaita);
+    for (key, pressed_before, rings) in [(true, false, 1), (true, true, 0), (false, false, 0)] {
+        let case = format!("a key {key}, then a press {pressed_before}");
+        let mut field = Combo::of(installed_still(&theme), true).focused();
+        if key {
+            field.press(Key::Home);
+        }
+        if pressed_before {
+            field.click(field.rect.left_center() + egui::vec2(20.0, 0.0));
+        }
+        let arrow = opener(&field)?;
+        field.frame(moved(arrow - egui::vec2(0.0, 2.0)));
+        field.frame(moved(arrow));
+        field.frame(pointer(arrow, true));
+        field.frame(idle());
+        assert_eq!(held(&field), Some(field.id.with("arrow")), "{case}");
+        let drawn = rings_in(&field);
+        assert_eq!(drawn.len(), rings, "{case}: {drawn:?}");
+        let meets = field.rect.right() - 36.0;
+        assert!(
+            drawn.iter().all(|(ring, _)| ring.left() >= meets),
+            "{case}: {drawn:?}"
+        );
+    }
+    Ok(())
+}
+
+/// adwaita fills the arrow's part of the field, 36 wide, at its end and as high as it, in one colour
+/// under the pointer and in another pressed, which stays while the list is open, and not at all at
+/// rest (GN-92.28). Asked without `WidgetState::OPEN` it would be bare while the list is open.
+#[test]
+fn adwaita_fills_the_arrow_s_part() -> TestResult {
+    let theme = NtTheme::preset(Preset::Adwaita);
+    let r = light(&theme);
+    let fill = |state| -> Result<egui::Color32, String> {
+        let area = r.combo_box.edit_arrow_area(state);
+        native_theme_egui::fill_of(&area, "combo_box.edit_arrow_area.fill")
+            .map_err(|e| format!("{e:?}"))?
+            .ok_or(format!("no fill at {state:?}"))
+    };
+    let hover = fill(WidgetState::HOVER)?;
+    let pressed = fill(WidgetState::HOVER | WidgetState::PRESSED)?;
+    let open = fill(WidgetState::OPEN)?;
+    assert!(hover != pressed && pressed == open, "the case");
+    let mut field = Combo::of(installed_still(&theme), true);
+    let arrow = opener(&field)?;
+    let away = egui::pos2(400.0, 300.0);
+    let boxes = |field: &Combo| -> Vec<(egui::Rect, egui::Color32)> {
+        rects(&field.out)
+            .into_iter()
+            .filter(|s| [hover, open].contains(&s.fill) && (s.rect.width() - 36.0).abs() <= 1.0)
+            .map(|s| (s.rect, s.fill))
+            .collect()
+    };
+    field.frame(moved(away));
+    rest(&mut field);
+    assert_eq!(boxes(&field), [], "at rest");
+    for (input, fill, case) in [
+        (moved(arrow), hover, "under the pointer"),
+        (pointer(arrow, true), pressed, "pressed"),
+        (pointer(arrow, false), open, "open"),
+        (moved(away), open, "open, the pointer away"),
+    ] {
+        field.frame(input);
+        rest(&mut field);
+        let found = boxes(&field);
+        let [(at, drawn)] = found.as_slice() else {
+            return Err(format!("{case}: {found:?}").into());
+        };
+        assert_eq!(*drawn, fill, "{case}");
+        let whole = field.rect;
+        for (at, edge) in [
+            (at.right(), whole.right()),
+            (at.top(), whole.top()),
+            (at.bottom(), whole.bottom()),
+        ] {
+            assert!((at - edge).abs() <= 1.0, "{case}: {found:?} in {whole:?}");
+        }
+    }
+    assert!(field.is_open());
     Ok(())
 }
 

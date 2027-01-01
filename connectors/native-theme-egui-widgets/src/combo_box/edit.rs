@@ -60,15 +60,19 @@ impl ComboBox {
     /// E106). Another text written in place of the field's is selected (E121), and a click on the
     /// arrow, which opens the list and closes it at its release, takes the focus to the field, all
     /// of its text selected, or with a finger the cursor at its end (W-127). Under `GtkDropDown`
-    /// (GN-92.22 to GN-92.29) the press takes the focus to the arrow and the release on it opens the
-    /// list, the focus on its first row, which alone is marked, as the pointer's, whatever is
-    /// chosen, among which Up and Down then move it and Enter chooses; a row is taken at the press;
-    /// a press beside the list, on the arrow too, closes it and does nothing else; as the list
-    /// closes the focus goes to the field, all of its text selected. Alt+Down opens the closed
+    /// (GN-92.22 to GN-92.35) the press takes the focus to the arrow and the release on it opens the
+    /// list, the focus on its first enabled row, which alone is marked, as the pointer's, whatever is
+    /// chosen, among which Up and Down then move it, stopping at the ends, and Enter chooses; a row
+    /// is taken at the press; a press of the left button or of a finger beside the list, on the
+    /// arrow too, closes it and does nothing else, another button's closes it and goes on; as the
+    /// list closes the focus goes to the field, all of its text selected. Alt+Down opens the closed
     /// list, from the text or the arrow, which is the Tab stop after the text and which Space and
-    /// Enter open it from too; Up and Down take the word before or after, and F4 does nothing; a
-    /// text typed that is no row's leaves none chosen. Where the theme states
-    /// `combo_box.edit_arrow_focus` the arrow and the text have a ring each.
+    /// Enter open it from too; Up and Down take the word before or after, past disabled rows and no
+    /// farther than the ends, Page Up and Page Down the first and the last, as Home and End do on
+    /// the arrow, and F4 does nothing. A text typed is no row's, one that equals a row's too, and
+    /// an empty one: Down then takes the first word and Up the last; one the application sets is
+    /// the row's it equals. Where the theme states `combo_box.edit_arrow_focus` the arrow and the
+    /// text have a ring each, the arrow's after a press too where a key was pressed last before it.
     /// [`Self::selected_text`], [`Self::selected_image`] and [`Self::truncate`] do nothing here.
     /// Without an atlas the field
     /// and the list are in egui's own look.
@@ -89,12 +93,16 @@ impl ComboBox {
 
         // the row a key moves on from: the text's, else the one chosen last, but under AppKit's
         // and GTK's models, where a typed text that is no row's leaves none chosen (F2I-5.2,
-        // GN-92.27)
+        // GN-92.27), under GTK's one that is a row's too (GN-92.32)
         let key = id.with("native_theme_egui_widgets::combo_box::chosen");
         let model = r.and_then(PopUp::of);
+        let typed_key = id.with("native_theme_egui_widgets::combo_box::typed");
+        let mut by_typing = model == Some(PopUp::Gtk)
+            && ctx.data(|d| d.get_temp::<String>(typed_key)).as_ref() == Some(&*text);
         let mut chosen = items
             .iter()
             .position(|item| item.text == *text)
+            .filter(|_| !by_typing)
             .or_else(|| {
                 let last: Option<usize> = ctx.data(|d| d.get_temp(key));
                 last.filter(|_| !matches!(model, Some(PopUp::AppKit | PopUp::Gtk)))
@@ -171,15 +179,20 @@ impl ComboBox {
             && !items.is_empty()
         {
             egui::Popup::open_id(&ctx, popup);
+        } else if was_open && model == Some(PopUp::Gtk) {
+            gtk::field_open(&ctx, popup, &items);
         } else if enabled
-            && !was_open
             && model == Some(PopUp::Gtk)
             && ctx.memory(|m| m.has_focus(id) || m.has_focus(arrow_of(id)))
         {
-            let (row, opens) = gtk::closed(&ctx, &items, chosen);
+            let on_arrow = !focused;
+            if on_arrow {
+                PopUp::Gtk.keep_focus(&ctx, arrow_of(id));
+            }
+            let (row, opens) = gtk::closed(&ctx, &items, chosen, on_arrow);
             (picked, stepped) = (row, row.is_some());
             if opens && !items.is_empty() {
-                gtk::opens(&ctx, popup);
+                gtk::opens(&ctx, popup, &items);
                 egui::Popup::open_id(&ctx, popup);
             }
         }
@@ -197,6 +210,7 @@ impl ComboBox {
         take(picked, &mut chosen, text);
         if stepped {
             cursor_at_start(&ctx, id);
+            by_typing = false;
         }
         // a letter typed in this pass, which completes the text under WinUI's model
         let typed = model == Some(PopUp::WinUi) && ui.input(|i| win_ui::types(&i.events));
@@ -263,8 +277,13 @@ impl ComboBox {
             hold_focus(&ctx, id);
         }
         let activated = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if activated && (qt || model == Some(PopUp::WinUi)) {
+        // GTK's Return changes nothing in the field either (GN-92.33)
+        if activated && (qt || matches!(model, Some(PopUp::WinUi | PopUp::Gtk))) {
             ctx.memory_mut(|m| m.request_focus(id));
+        }
+        if model == Some(PopUp::Gtk) && response.changed() {
+            by_typing = true;
+            chosen = None;
         }
         if typed && *text != taken {
             win_ui::complete(&ctx, id, &items, text);
@@ -284,9 +303,18 @@ impl ComboBox {
                 Some(PopUp::Gtk) => {
                     if pressed {
                         arrow.request_focus();
+                        native_theme_egui::focus_as_before_press(&ctx, arrow.id);
                     }
-                    if arrow.clicked() && !was_open {
-                        gtk::opens(&ctx, popup);
+                    // a press drawn off the arrow and back is no click of egui's (GN-92.34)
+                    let drawn = arrow.drag_stopped_by(egui::PointerButton::Primary)
+                        && ui
+                            .input(|i| i.pointer.latest_pos())
+                            .is_some_and(|at| arrow.rect.contains(at));
+                    if !was_open && (arrow.clicked() || drawn) {
+                        gtk::opens(&ctx, popup, &items);
+                        if !arrow.clicked() {
+                            egui::Popup::open_id(&ctx, popup);
+                        }
                     }
                 }
                 Some(PopUp::WinUi) => {
@@ -376,8 +404,16 @@ impl ComboBox {
                 // egui closes it at a pointer's click alone, and Enter chooses a row too (GN-86.2),
                 // and the press (GN-92.29)
                 egui::Popup::close_id(&ctx, popup);
+                by_typing = false;
             }
         }
+        ctx.data_mut(|d| {
+            if by_typing {
+                d.insert_temp(typed_key, text.clone());
+            } else {
+                d.remove::<String>(typed_key);
+            }
+        });
         let open = egui::Popup::is_id_open(&ctx, popup);
         if let Some(rect) = listed.filter(|_| open) {
             // a press beside it closes GTK's list and reaches nothing else (GN-92.24, GN-92.25)
@@ -551,8 +587,8 @@ fn ring_parts(
 /// look under the pointer where the pointer is on it, and its disabled one where the field is
 /// disabled or the list is `empty`; its size and its pen the plain drop-down's
 /// (`combo_box.chevron`) where the theme states none for it. Behind it `combo_box.edit_arrow_area`
-/// at the frame's end where the theme states it (windows-rows.md W-129), else
-/// `combo_box.arrow_area`.
+/// at the frame's end where the theme states it (windows-rows.md W-129, gnome-rows.md GN-92.28),
+/// asked with [`WidgetState::OPEN`] while the list is open, else `combo_box.arrow_area`.
 fn draw_arrow(
     ui: &egui::Ui,
     r: Option<&NtResolvedTheme>,
@@ -566,7 +602,14 @@ fn draw_arrow(
     } else {
         // the drags too, which egui gives the field under it else: a press on the arrow would put
         // the cursor there under every model and a move after it select the text
-        egui::Sense::CLICK | egui::Sense::DRAG
+        let pressed = egui::Sense::CLICK | egui::Sense::DRAG;
+        // the Tab stop after the text under GTK's model alone (GN-92.26); egui takes the focus
+        // away from what does not sense it
+        if r.and_then(PopUp::of) == Some(PopUp::Gtk) {
+            pressed | egui::Sense::FOCUSABLE
+        } else {
+            pressed
+        }
     };
     let response = ui
         .interact(column, id, sense)
@@ -595,6 +638,9 @@ fn draw_arrow(
                 }
                 if at.contains(WidgetState::HOVER) && response.is_pointer_button_down_on() {
                     at |= WidgetState::PRESSED;
+                }
+                if egui::Popup::is_id_open(ui.ctx(), popup_id(field)) {
+                    at |= WidgetState::OPEN;
                 }
             }
             let end = r.combo_box.edit_arrow_area(at);

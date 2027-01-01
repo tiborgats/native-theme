@@ -133,14 +133,17 @@ pub(super) fn forget(ctx: &egui::Context, popup: Id) {
 }
 
 /// What the keys of this pass do to the closed editable drop-down of `items`, whose chosen row is
-/// `chosen`, where its text or its arrow has the focus (GN-92.26): the row whose word Down or Up
-/// takes, the one after or before, and whether Alt+Down opens the list. Those keys are used, and
-/// egui's move of its focus by them is called off; Space and Enter on the arrow are egui's click.
-/// At either end, and from no row, as [`Move`] goes: not measured.
+/// `chosen`, where its text or its arrow (`on_arrow`) has the focus (GN-92.26, GN-92.31, GN-92.32,
+/// GN-92.35): the enabled row whose word Down or Up takes, the next or the one before, none beyond
+/// the last, and with none chosen the first or the last; Page Up and Page Down the first and the
+/// last, on the arrow Home and End too; and whether Alt+Down opens the list. Those keys are used,
+/// and egui's move of its focus by them is called off; Space and Enter on the arrow are egui's
+/// click.
 pub(super) fn closed(
     ctx: &egui::Context,
     items: &[Item],
     chosen: Option<usize>,
+    on_arrow: bool,
 ) -> (Option<usize>, bool) {
     let (mut row, mut opens, mut used) = (chosen, false, false);
     ctx.input_mut(|i| {
@@ -159,8 +162,14 @@ pub(super) fn closed(
                     (opens, used) = (true, true);
                     return false;
                 }
-                Key::ArrowDown if modifiers.is_none() => Move::Next,
-                Key::ArrowUp if modifiers.is_none() => Move::Previous,
+                _ if !modifiers.is_none() => return true,
+                Key::ArrowDown => Move::Next,
+                Key::ArrowUp if row.is_none() => Move::Last,
+                Key::ArrowUp => Move::Previous,
+                Key::PageUp => Move::First,
+                Key::PageDown => Move::Last,
+                Key::Home if on_arrow => Move::First,
+                Key::End if on_arrow => Move::Last,
                 _ => return true,
             };
             row = step.to(items, row).or(row);
@@ -221,30 +230,90 @@ pub(super) fn lit(ui: &egui::Ui, id: Id) -> Option<bool> {
     (last == Some(pass)).then(|| ui.ctx().memory(|m| m.has_focus(id)))
 }
 
-/// Where the list `popup` of an editable drop-down keeps that it opens.
-fn opening(popup: Id) -> Id {
-    popup.with("native_theme_egui_widgets::combo_box::gtk::opening")
+/// Where the list `popup` of an editable drop-down keeps the row that gets the focus once its rows
+/// are laid ([`entered`]).
+fn asked(popup: Id) -> Id {
+    popup.with("native_theme_egui_widgets::combo_box::gtk::asked")
 }
 
-/// The list `popup` of an editable drop-down opens in this pass: its first row has the focus once
-/// its rows are laid ([`entered`]).
-pub(super) fn opens(ctx: &egui::Context, popup: Id) {
-    ctx.data_mut(|d| d.insert_temp(opening(popup), true));
+/// Where the open list `popup` of an editable drop-down keeps the row that had the focus last.
+fn focused(popup: Id) -> Id {
+    popup.with("native_theme_egui_widgets::combo_box::gtk::focused")
 }
 
-/// After the `rows` of an editable drop-down's open list were laid: the first enabled one has the
-/// focus as the list opens, whichever is chosen (GN-92.22), and a row the pointer moves on takes
-/// it.
-pub(super) fn entered(ui: &egui::Ui, items: &[Item], rows: &[egui::Response]) {
+/// The list `popup` of `items` of an editable drop-down opens in this pass, the focus on its first
+/// enabled row, whichever is chosen (GN-92.22, GN-92.35).
+pub(super) fn opens(ctx: &egui::Context, popup: Id, items: &[Item]) {
+    let first = Move::First.to(items, None);
+    ctx.data_mut(|d| {
+        d.remove::<usize>(focused(popup));
+        match first {
+            Some(row) => {
+                d.insert_temp(asked(popup), row);
+            }
+            None => d.remove::<usize>(asked(popup)),
+        }
+    });
+}
+
+/// What the keys of this pass do to the open list `popup` of an editable drop-down of `items`: Down
+/// and Up move the focus to the next enabled row and the one before, and stop at the last and the
+/// first (GN-92.35), where egui's own move of it would go on to a widget behind the list. They are
+/// used, and so are a Space and an Enter still held since they opened the list, which egui would
+/// click the row at; their first press is its click.
+pub(super) fn field_open(ctx: &egui::Context, popup: Id, items: &[Item]) {
+    let (next, last) = ctx.data(|d| (d.get_temp(asked(popup)), d.get_temp(focused(popup))));
+    let at: Option<usize> = next.or(last);
+    let (mut row, mut moves) = (at, false);
+    ctx.input_mut(|i| {
+        i.events.retain(|event| {
+            let Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                repeat,
+                ..
+            } = event
+            else {
+                return true;
+            };
+            let step = match key {
+                Key::Space | Key::Enter => return !repeat,
+                _ if !modifiers.is_none() => return true,
+                Key::ArrowDown => Move::Next,
+                Key::ArrowUp => Move::Previous,
+                _ => return true,
+            };
+            row = step.to(items, row).or(row);
+            moves = true;
+            false
+        });
+    });
+    if moves {
+        ctx.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
+    }
+    if let Some(row) = row.filter(|_| row != at) {
+        ctx.data_mut(|d| d.insert_temp(asked(popup), row));
+    }
+}
+
+/// After the `rows` of an editable drop-down's open list were laid: the row a key or the opening
+/// asked for has the focus, and a row the pointer moves on takes it.
+pub(super) fn entered(ui: &egui::Ui, rows: &[egui::Response]) {
     if ui.is_sizing_pass() {
         return;
     }
-    let key = opening(ui.layer_id().id);
-    if ui.ctx().data_mut(|d| d.remove_temp::<bool>(key)).is_some() {
-        show_row(rows, Move::First.to(items, None), None);
+    let (ctx, popup) = (ui.ctx(), ui.layer_id().id);
+    let row: Option<usize> = ctx.data_mut(|d| d.remove_temp(asked(popup)));
+    if row.is_some() {
+        show_row(rows, row, None);
+        ctx.request_repaint();
     } else if ui.input(|i| i.pointer.delta() != egui::Vec2::ZERO) {
         let under = rows.iter().position(egui::Response::hovered);
         show_row(rows, under, under);
+    }
+    if let Some(at) = rows.iter().position(egui::Response::has_focus) {
+        ctx.data_mut(|d| d.insert_temp(focused(popup), at));
     }
 }
 
