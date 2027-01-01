@@ -19,7 +19,7 @@ use super::{
 };
 #[cfg(not(feature = "widgets"))]
 use crate::demo::{ButtonKind, FrameFrom, MenuRowsLook, MenuRowsParts};
-use crate::demo::{ButtonState, Overlay, SAMPLE_MENU, SheetSide};
+use crate::demo::{ButtonState, Overlay, SAMPLE_MENU, SAMPLE_SUBMENU, SheetSide};
 use crate::support::SampleIcon;
 #[cfg(not(feature = "widgets"))]
 use crate::support::{drawn_fill, drawn_state_fill};
@@ -407,12 +407,13 @@ pub fn hover_card(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
         )
 }
 
-/// What the page's two menus hold, as `SAMPLE_MENU` lists it, the danger
-/// item made by `danger_by`.
+/// What the page's two menus hold, as `SAMPLE_MENU` and `SAMPLE_SUBMENU`
+/// list it, the danger item made by `danger_by`.
 fn menu_items(danger_by: &str) -> String {
     let (first, last, danger) = SAMPLE_MENU;
+    let (submenu, item) = SAMPLE_SUBMENU;
     format!(
-        "{}, a separator, then {last}, a second separator, then {danger}, a danger item ({danger_by}); each runs gpui::NoAction, so choosing one only closes the menu",
+        "{}, a separator, then {last} and {submenu}, which opens a menu of its own holding {item}, a second separator, then {danger}, a danger item ({danger_by}); each item runs gpui::NoAction, so choosing one only closes the menu",
         first.join(", ")
     )
 }
@@ -420,10 +421,17 @@ fn menu_items(danger_by: &str) -> String {
 /// What makes a `PopupMenu`'s danger item.
 const POPUP_DANGER: &str = "gpui-component/menu/popup_menu.rs, PopupMenuItem::danger";
 
-/// What the page's two menus paint for their danger item, `SAMPLE_MENU`'s
-/// third part, over what every `PopupMenu` paints.
-fn danger_item(info: WidgetInfo, t: &Theme) -> WidgetInfo {
+/// What the page's two menus paint for the arrow of their submenu and for
+/// their danger item, `SAMPLE_MENU`'s third part, over what every
+/// `PopupMenu` paints.
+fn submenu_and_danger_item(info: WidgetInfo, t: &Theme) -> WidgetInfo {
     info.color(claim(
+        "submenu arrow",
+        "muted_foreground",
+        t.muted_foreground,
+        "gpui-component/menu/popup_menu.rs:1861",
+    ))
+    .color(claim(
         "danger item text",
         "danger",
         t.danger,
@@ -497,7 +505,7 @@ pub fn context_menu(t: &Theme, _: Option<&NtTheme>) -> WidgetInfo {
             "showcase",
         ))
         .color(claim("area frame", "border", t.border, "showcase"));
-    danger_item(popup_menu(info, t), t)
+    submenu_and_danger_item(popup_menu(info, t), t)
         .not_themeable(
             "surface",
             "a ContextMenu is a PopupMenu wrapper and reads no theme field itself (menu/context_menu.rs)",
@@ -547,7 +555,7 @@ pub fn dropdown_menu(t: &Theme) -> WidgetInfo {
 
 /// [`dropdown_menu`]'s lines every build gives.
 fn dropdown_popup_menu(t: &Theme) -> WidgetInfo {
-    danger_item(
+    submenu_and_danger_item(
         popup_menu(
             WidgetInfo::new("PopupMenu").variant("Button::dropdown_menu"),
             t,

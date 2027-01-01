@@ -1232,8 +1232,8 @@ pub(super) fn widget_menu(
 
 /// What every `PopupMenu` the showcase opens paints -- the Overlays page's
 /// ContextMenu's and its dropdown menu's -- and what cannot
-/// be given to it. Its menus hold plain items and separators, so every row
-/// is one `MenuItemElement` of upstream's.
+/// be given to it. Its menus hold plain items, separators and a submenu, so
+/// every row is one `MenuItemElement` of upstream's.
 pub(super) fn popup_menu(info: WidgetInfo, t: &Theme) -> WidgetInfo {
     info.color(claim(
         "menu bg",

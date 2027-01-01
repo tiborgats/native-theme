@@ -20796,7 +20796,9 @@ fn the_context_menus_danger_row_follows_the_menus_origin(cx: &mut TestAppContext
             "native {native}: the context menu did not open"
         );
         press(&mut cx, "up");
-        let delete = fills_inside(&mut cx, "native-menu-row-0-6");
+        let delete = fills_inside(&mut cx, "native-menu-row-0-7");
+        // Over the separator and the row of the submenu.
+        press(&mut cx, "up");
         press(&mut cx, "up");
         let select_all = fills_inside(&mut cx, "native-menu-row-0-4");
         if native {
@@ -20816,6 +20818,39 @@ fn the_context_menus_danger_row_follows_the_menus_origin(cx: &mut TestAppContext
         }
         press(&mut cx, "escape");
     }
+}
+
+/// The Overlays page's context menu has a row that opens a submenu: Up from
+/// none twice reaches it, over Delete and the separator, and Right opens the menu of its one item beside it. Without the row no second panel
+/// opens.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_context_menus_submenu_opens(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Overlays);
+    let at = bounds_of(&mut cx, "overlays-context-menu").center();
+    cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
+    cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
+    cx.run_until_parked();
+    cx.executor().advance_clock(Duration::from_millis(400));
+    draw(&mut cx);
+    draw(&mut cx);
+    let row = bounds_of(&mut cx, "native-menu-row-0-5");
+    assert!(
+        cx.debug_bounds("native-menu-panel-1").is_none(),
+        "the submenu is open before its row is chosen"
+    );
+    press(&mut cx, "up");
+    press(&mut cx, "up");
+    press(&mut cx, "right");
+    draw(&mut cx);
+    let item = bounds_of(&mut cx, "native-menu-row-1-0");
+    assert!(
+        item.left() > row.center().x,
+        "the submenu's item {item:?} is not beside its row {row:?}"
+    );
 }
 
 /// The Overlays page's long menu, a `widgets::Menu` opened by a

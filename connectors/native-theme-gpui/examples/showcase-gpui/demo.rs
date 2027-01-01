@@ -12845,9 +12845,15 @@ impl Overlay {
 pub(crate) const SAMPLE_MENU: ([&str; 3], &str, &str) =
     (["Cut", "Copy", "Paste"], "Select All", "Delete");
 
-/// `menu` holding `SAMPLE_MENU`, each item running `gpui::NoAction`.
-fn sample_menu(menu: PopupMenu) -> PopupMenu {
+/// The row after `SAMPLE_MENU`'s second part that opens a submenu, and the
+/// submenu's one item, in the words of egui's showcase.
+pub(crate) const SAMPLE_SUBMENU: (&str, &str) = ("A submenu", "A submenu item");
+
+/// `menu` holding `SAMPLE_MENU` and `SAMPLE_SUBMENU`, each item running
+/// `gpui::NoAction`.
+fn sample_menu(menu: PopupMenu, window: &mut Window, cx: &mut Context<PopupMenu>) -> PopupMenu {
     let (first, last, danger) = SAMPLE_MENU;
+    let (submenu, item) = SAMPLE_SUBMENU;
     first
         .iter()
         .fold(menu, |menu, &label| {
@@ -12855,6 +12861,9 @@ fn sample_menu(menu: PopupMenu) -> PopupMenu {
         })
         .separator()
         .menu(last, Box::new(gpui::NoAction))
+        .submenu(submenu, window, cx, move |menu, _, _| {
+            menu.menu(item, Box::new(gpui::NoAction))
+        })
         .separator()
         .item(
             PopupMenuItem::new(danger)
@@ -13452,23 +13461,25 @@ pub(crate) fn context_menu_area(
                 .native_context_menu(sample_rows)
                 .id("overlays-context-menu-state");
             #[cfg(not(feature = "widgets"))]
-            let area = area.context_menu(|menu, _window, _cx| sample_menu(menu));
+            let area = area.context_menu(sample_menu);
             area
         })
         .info(ui, id, info::overlays::context_menu(t, resolved(cx)))
         .debug_selector(move || id.into())
 }
 
-/// `SAMPLE_MENU`'s rows as `widgets::Menu` builds them, each running
-/// `gpui::NoAction`, the last a danger row.
+/// The rows of `SAMPLE_MENU` and `SAMPLE_SUBMENU` as `widgets::Menu` builds
+/// them, each item running `gpui::NoAction`, the last a danger row.
 #[cfg(feature = "widgets")]
 fn sample_rows(b: widgets::MenuBuilder) -> widgets::MenuBuilder {
     let (first, last, danger) = SAMPLE_MENU;
+    let (submenu, item) = SAMPLE_SUBMENU;
     first
         .iter()
         .fold(b, |b, &label| b.action(label, Box::new(gpui::NoAction)))
         .separator()
         .action(last, Box::new(gpui::NoAction))
+        .submenu(submenu, move |b| b.action(item, Box::new(gpui::NoAction)))
         .separator()
         .item(
             widgets::MenuItem::new(danger)
@@ -13500,7 +13511,7 @@ pub(crate) fn dropdown_menu(
         id,
         label,
     )
-    .dropdown_menu(|menu, _window, _cx| sample_menu(menu))
+    .dropdown_menu(sample_menu)
     .info(ui, id, menu_info)
     .debug_selector(move || id.into())
 }
