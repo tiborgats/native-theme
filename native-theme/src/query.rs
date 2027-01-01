@@ -541,7 +541,8 @@ pub enum Orientation {
 ///
 /// Simple state-only queries convert directly from [`WidgetState`] via `From`.
 /// For widgets with variant axes, use the type aliases [`ButtonQuery`],
-/// [`InputQuery`], [`TabQuery`], [`ListQuery`], and [`StatusQuery`].
+/// [`InputQuery`], [`TabQuery`], [`ListQuery`], [`CalendarQuery`], and
+/// [`StatusQuery`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub struct StyleQuery<V = ()> {
@@ -894,6 +895,34 @@ impl From<ListVariant> for ListQuery {
             variant,
             alternate: false,
         })
+    }
+}
+
+/// Which day of a month view a day is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum CalendarDay {
+    /// A day of the shown month.
+    #[default]
+    InMonth,
+    /// Today, whichever month is shown.
+    Today,
+    /// A day of the month before or after the shown one.
+    OtherMonth,
+}
+
+/// The query of a calendar's day; the chosen day is asked with
+/// [`WidgetState::SELECTED`].
+pub type CalendarQuery = StyleQuery<CalendarDay>;
+
+impl From<CalendarDay> for CalendarQuery {
+    fn from(day: CalendarDay) -> Self {
+        Self::new(WidgetState::NONE).variant(day)
     }
 }
 

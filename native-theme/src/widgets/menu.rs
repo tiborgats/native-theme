@@ -336,6 +336,7 @@ pub struct MenuWidget {
     pub(crate) item_label: TextRules,
     pub(crate) shortcut: TextRules,
     pub(crate) icon: IconRules,
+    pub(crate) check: IconRules,
     pub(crate) submenu_arrow: IconRules,
     pub(crate) separator: PartRules,
     pub(crate) scroller: PartRules,
@@ -356,6 +357,8 @@ pub struct MenuParts {
     pub shortcut: TextStyle,
     /// An item's icon.
     pub icon: IconStyle,
+    /// A checked item's mark.
+    pub check: IconStyle,
     /// The arrow of an item that opens a submenu.
     pub submenu_arrow: IconStyle,
     /// The line between groups of items.
@@ -406,6 +409,7 @@ impl MenuWidget {
             item_label,
             shortcut,
             icon,
+            check: unstated_icon(),
             submenu_arrow,
             separator,
             scroller: unstated_part(),
@@ -465,6 +469,21 @@ impl MenuWidget {
         self.icon.eval(&query.into())
     }
 
+    /// The style for `query` of the mark a checked item shows where
+    /// [`check_style`](Self::check_style) is [`MenuCheckStyle::Mark`], asked
+    /// with the item's flags: its size, its colour and its stroke width; its
+    /// shape is [`check_shape`](Self::check_shape)'s. Where it states no
+    /// colour, the mark has the colour of the item's text,
+    /// [`item_label`](Self::item_label)'s at the same flags, and never that
+    /// of a check box's mark
+    /// ([`CheckboxWidget::checkmark`](crate::CheckboxWidget::checkmark)),
+    /// which is made for the box's fill; where it states no size or no
+    /// stroke width, those are the check box's mark's.
+    #[must_use]
+    pub fn check(&self, query: impl Into<StyleQuery>) -> IconStyle {
+        self.check.eval(&query.into())
+    }
+
     /// The submenu arrow's style for `query`.
     #[must_use]
     pub fn submenu_arrow(&self, query: impl Into<StyleQuery>) -> IconStyle {
@@ -504,6 +523,7 @@ impl MenuWidget {
             item_label: self.item_label.eval(&query),
             shortcut: self.shortcut.eval(&query),
             icon: self.icon.eval(&query),
+            check: self.check.eval(&query),
             submenu_arrow: self.submenu_arrow.eval(&query),
             separator: self.separator.eval(&query),
             scroller: self.scroller.eval(&query),
@@ -520,6 +540,7 @@ impl MenuWidget {
             ("menu.item_label", self.item_label.dead_rules()),
             ("menu.shortcut", self.shortcut.dead_rules()),
             ("menu.icon", self.icon.dead_rules()),
+            ("menu.check", self.check.dead_rules()),
             ("menu.submenu_arrow", self.submenu_arrow.dead_rules()),
             ("menu.separator", self.separator.dead_rules()),
             ("menu.scroller", self.scroller.dead_rules()),

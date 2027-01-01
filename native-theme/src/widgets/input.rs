@@ -50,13 +50,35 @@ pub enum CaretTyping {
     /// apart in 8 of 8 captures, and while a key is held 450 ms in 7 of 8).
     /// Not measured: `QPlainTextEdit` and Qt Quick's text areas.
     ShownAtPress,
-    /// A key moves the caret and nothing else: the blink goes on through the
-    /// keys, its phase and its fades
-    /// ([`CaretSpec::fade_ms`](crate::CaretSpec::fade_ms)) as they were, so
-    /// a hidden caret stays hidden. GTK's entry (gnome-rows.md GN-34: a key
-    /// every 330 ms, the 1200 ms cycle going on; GN-74: the fade's frames
-    /// between keys every 300 ms).
+    /// A typed letter moves the caret and nothing else: the blink goes on,
+    /// its phase, its fades
+    /// ([`CaretSpec::fade_ms`](crate::CaretSpec::fade_ms)) and its end as
+    /// they were, so a hidden caret stays hidden; only after that end does a
+    /// letter start it again. An arrow key starts the blink again as
+    /// [`RestartsAtPress`](Self::RestartsAtPress) says. GTK's entry
+    /// (gnome-rows.md GN-34: a letter every 330 ms, the 1200 ms cycle going
+    /// on; GN-74: the fade's frames between letters every 300 ms; GN-86.7:
+    /// letters and arrows at nine places of the cycle). Not measured:
+    /// Backspace, Delete, a paste.
+    ///
+    /// A press of the pointer neither starts the blink again nor shows a
+    /// hidden caret, at another place and at the caret's own: the blink goes
+    /// on in its phase, and its end is put off to the whole time-out after
+    /// the press (GN-86.5: 72 presses, the entry and the text view; GN-86.6:
+    /// 10 s, [`CaretSpec::blink_timeout_ms`](crate::CaretSpec::blink_timeout_ms)).
+    /// After that end a press elsewhere starts the blink again; one at the
+    /// caret's own place does in the text view and not in the entry.
     Unaffected,
+    /// Every key's press, a letter's and an arrow's, starts the blink again:
+    /// the caret is shown in full at once, its next fade comes the shown
+    /// part of a cycle later, and the blink's end is put off to the whole
+    /// time-out after the key. So keys closer together than that keep the
+    /// caret shown. GTK's text view (gnome-rows.md GN-86.7: the fade 882 to
+    /// 904 ms after the key at a cycle of 1200 ms, the end 10 s after it).
+    /// A press of the pointer acts as under
+    /// [`Unaffected`](Self::Unaffected). Not measured: Backspace, Delete, a
+    /// paste; that keys keep it shown follows from the rest and was not run.
+    RestartsAtPress,
 }
 
 /// How a number field's two step buttons stand at its trailing end

@@ -19,9 +19,9 @@ use super::geometry::{CornerRadius, Corners, Cursor, Edges, ShadowLayer, Stroke,
 use super::layout::LayoutMetrics;
 use super::layout::{
     ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
-    DialogButtonShares, DialogDefaultButton, DialogPlacement, DialogTitlePlacement,
-    HeaderLinePlacement, LabelSide, MenuCheckStyle, OverlayDialogPlacement, PopupPlacement,
-    RasterRule, TabIndicatorSide, TitleAlign, WholePixelCentring,
+    DialogButtonShares, DialogDefaultButton, DialogPlacement, DialogTextAlign,
+    DialogTitlePlacement, HeaderLinePlacement, LabelSide, MenuCheckStyle, OverlayDialogPlacement,
+    PopupPlacement, RasterRule, TabIndicatorSide, TitleAlign, WholePixelCentring,
 };
 use super::marks::{MarkShape, Marks};
 use super::motion::{
@@ -29,8 +29,8 @@ use super::motion::{
 };
 use super::paint::{BlendMode, GradientStop, Paint, PaintLayer};
 use super::query::{
-    ButtonShape, ButtonVariant, ControlSize, GroupPosition, InputVariant, ListVariant, Orientation,
-    Surface, TabVariant, WidgetState,
+    ButtonShape, ButtonVariant, CalendarDay, ControlSize, GroupPosition, InputVariant, ListVariant,
+    Orientation, Surface, TabVariant, WidgetState,
 };
 use super::required::RequiredValue;
 use super::roles::{
@@ -46,7 +46,8 @@ use super::style::{
 };
 use super::typography::{MnemonicLinePlacement, MnemonicUnderline, TextMetrics, Typography};
 use super::widgets::{
-    ArcMotion, BusyMotion, ButtonFocus, SidebarWidth, SpinnerSpokes, StepButtons,
+    ArcMotion, BusyMotion, ButtonFocus, RowCheckPlace, ScrollbarReveal, SidebarWidth,
+    SpinnerSpokes, StepButtons,
 };
 use super::widgets::{
     BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, CaretTyping, ComboBoxInteraction,
@@ -1191,17 +1192,32 @@ impl CaretPatch {
 }
 
 sparse! {
-    /// A sparse [`WindowChrome`]: the title's place it states.
+    /// A sparse [`WindowChrome`]: the title's place and the application's
+    /// content in an inactive window's title bar it states.
     pub struct WindowPatch {
         /// `title_place`.
         title_place: opt TitleAlign,
+        /// `inactive_content_opacity`, in `0.0..=1.0`.
+        inactive_content_opacity: opt f32,
     }
 }
 
 impl WindowPatch {
-    /// The title's place it states written.
+    /// The first invalid value, its path under `path`.
+    fn check(&self, path: &str) -> Result<(), Error> {
+        match &self.inactive_content_opacity {
+            Some(opacity) => check::unit(&format!("{path}.inactive_content_opacity"), opacity),
+            None => Ok(()),
+        }
+    }
+
+    /// What it states written, a number where finite.
     fn apply_to(&self, window: &mut WindowChrome) {
         set_some(&mut window.title_place, self.title_place);
+        set_some(
+            &mut window.inactive_content_opacity,
+            self.inactive_content_opacity.filter(Finite::all_finite),
+        );
     }
 }
 
@@ -1375,6 +1391,7 @@ widget_patch! {
             idle_line_weight: f32 => unit,
             track_painted_width: f32 => size,
             interaction: ScrollbarInteraction => none,
+            reveal: ScrollbarReveal => none,
         }
     }
 }
@@ -1411,6 +1428,7 @@ widget_patch! {
             item_label: TextPatch,
             shortcut: TextPatch,
             icon: IconPatch,
+            check: IconPatch,
             submenu_arrow: IconPatch,
             separator: PartPatch,
             scroller: PartPatch,
@@ -1548,6 +1566,7 @@ widget_patch! {
             placeholder: TextPatch,
             arrow_area: PartPatch,
             item_icon: IconPatch,
+            item_check: IconPatch,
             selection_indicator: PartPatch,
         }
         set {}
@@ -1570,6 +1589,7 @@ widget_patch! {
             edit_focus: FocusIndicator => focus,
             interaction: ComboBoxInteraction => none,
             chevron_shape: MarkShape => mark,
+            item_check_place: RowCheckPlace => check_place,
         }
     }
 }
@@ -1653,6 +1673,7 @@ widget_patch! {
             icon_text_gap: f32 => size,
             fill_corners: Corners => corners,
             icon_centred_up_to: f32 => size,
+            label_align: TitleAlign => none,
         }
     }
 }
@@ -1682,8 +1703,14 @@ widget_patch! {
 }
 
 widget_patch! {
-    static calendar: CalendarWidget, CalendarPatch {
-        parts { title: TextPatch, year_popup: PartPatch, popup: PartPatch }
+    ruled calendar: CalendarWidget, CalendarPatch, CalendarRule<Option<CalendarDay>> {
+        parts { day: PartPatch, day_label: TextPatch }
+        fixed {
+            title: TextPatch,
+            year_popup: PartPatch,
+            popup: PartPatch,
+            container: PartPatch,
+        }
         set {}
         opt {
             holiday: Color => color,
@@ -1753,6 +1780,7 @@ widget_patch! {
             body: TextPatch,
             icon: IconPatch,
             button_row: PartPatch,
+            button: PartPatch,
         }
         set { button_gap: f32 => size }
         opt {
@@ -1777,7 +1805,10 @@ widget_patch! {
             title_placement: DialogTitlePlacement => none,
             title_close_gap: f32 => size,
             button_row_stacks: bool => none,
-            button_row_shares: DialogButtonShares => none,
+            button_row_shares: DialogButtonShares => button_shares,
+            button_row_most: u32 => positive,
+            button_stack_gap: f32 => size,
+            text_align: DialogTextAlign => none,
             interaction: DialogInteraction => none,
         }
     }
@@ -1815,6 +1846,8 @@ widget_patch! {
             spokes: SpinnerSpokes => spokes,
             arc_motion: ArcMotion => arc_motion,
             ignores_motion: bool => none,
+            max_diameter: f32 => size,
+            stroke_scales: bool => none,
         }
     }
 }
@@ -1866,6 +1899,15 @@ impl MessageRule {
     #[must_use]
     pub fn variant(mut self, kind: StatusKind) -> Self {
         self.selector.matcher = Some(kind);
+        self
+    }
+}
+
+impl CalendarRule {
+    /// This rule, limited to the days `day` names.
+    #[must_use]
+    pub fn variant(mut self, day: CalendarDay) -> Self {
+        self.selector.matcher = Some(day);
         self
     }
 }
@@ -2056,6 +2098,7 @@ finite_without_numbers!(
     DialogDefaultButton,
     DialogButtonAlign,
     DialogButtonShares,
+    DialogTextAlign,
     DialogEntranceStyle,
     DialogPlacement,
     DialogTitlePlacement,
@@ -2079,6 +2122,7 @@ finite_without_numbers!(
     TabInteraction,
     SliderInteraction,
     ScrollbarInteraction,
+    ScrollbarReveal,
     DotReveal,
     SlideFill,
     MenuCheckStyle,
@@ -2125,6 +2169,15 @@ impl Finite for SidebarWidth {
                 least,
                 greatest,
             } => of_window.is_finite() && least.is_finite() && greatest.is_none_or(f32::is_finite),
+        }
+    }
+}
+
+impl Finite for RowCheckPlace {
+    fn all_finite(&self) -> bool {
+        match self {
+            Self::Leading { inset, room } => inset.is_finite() && room.is_finite(),
+            Self::Trailing => true,
         }
     }
 }
@@ -2745,6 +2798,7 @@ impl Rescale {
         self.optional_gap(&mut theme.toolbar.item_gap);
         self.optional_gap(&mut theme.expander.arrow_gap);
         self.gap(&mut theme.dialog.button_gap);
+        self.optional_gap(&mut theme.dialog.button_stack_gap);
         self.optional_gap(&mut theme.separator.margin);
         self.optional_gap(&mut theme.message.icon_text_gap);
         self.optional_gap(&mut theme.badge.icon_text_gap);
@@ -2766,6 +2820,11 @@ impl Rescale {
         self.optional_padding(&mut theme.combo_box.first_row_padding);
         self.optional_gap(&mut theme.combo_box.item_icon_text_gap);
         self.optional_gap(&mut theme.combo_box.item_icon_room);
+        if let Some(RowCheckPlace::Leading { inset, room }) = &mut theme.combo_box.item_check_place
+        {
+            self.gap(inset);
+            self.gap(room);
+        }
         self.optional_gap(&mut theme.dialog.window_margin);
         self.optional_padding(&mut theme.calendar.highlight_margin);
         self.optional_gap(&mut theme.rich_text.list_indent);
@@ -3209,7 +3268,8 @@ pub struct ThemePatch {
     pub timings: TimingsPatch,
     /// The caret's fade it states.
     pub caret: CaretPatch,
-    /// The place of the window's title it states.
+    /// What it states of the window: the title's place and the opacity of the
+    /// application's content in an inactive window's title bar.
     pub window: WindowPatch,
     /// The mark shapes it replaces.
     pub marks: MarksPatch,
@@ -3405,6 +3465,7 @@ rule_shortcuts! {
     tag: TagRule,
     badge: BadgeRule,
     breadcrumb: BreadcrumbRule,
+    calendar: CalendarRule,
 }
 
 impl ThemePatch {
@@ -3572,6 +3633,7 @@ impl ThemePatch {
         if let Some(slide) = &self.timings.tab_slide {
             check::transition("timings.tab_slide", slide)?;
         }
+        self.window.check("window")?;
         self.marks.check_shapes("marks")?;
         self.widget_rules.check("widgets")?;
         for (key, color) in &self.custom_colors {
@@ -3589,9 +3651,10 @@ impl ThemePatch {
 pub(crate) mod check {
     use super::{
         ArcMotion, BevelFrame, BusyMotion, Color, ColorSwatch, CornerRadius, Corners,
-        DialogButtonRole, Edges, Error, FlagFade, FocusIndicator, GradientStop, MarkShape,
-        MenuSection, Paint, PaintLayer, ProgressStripes, SelectedEdgeFill, ShadowLayer,
-        SidebarWidth, SpinnerSpokes, Stroke, TextDecoration, Timing, Transform, Transition,
+        DialogButtonRole, DialogButtonShares, Edges, Error, FlagFade, FocusIndicator, GradientStop,
+        MarkShape, MenuSection, Paint, PaintLayer, ProgressStripes, RowCheckPlace,
+        SelectedEdgeFill, ShadowLayer, SidebarWidth, SpinnerSpokes, Stroke, TextDecoration, Timing,
+        Transform, Transition,
     };
     use crate::style::{IconStated, PartStated};
     use std::sync::Arc;
@@ -3858,6 +3921,26 @@ pub(crate) mod check {
                 "a role named before it",
             )),
             None => Ok(()),
+        }
+    }
+
+    /// A button row's shares: at least one where it names their number.
+    pub(super) fn button_shares(path: &str, value: &DialogButtonShares) -> Result<(), Error> {
+        match value {
+            DialogButtonShares::EqualUpToNatural => Ok(()),
+            DialogButtonShares::Equal { least } => positive(&format!("{path}.equal.least"), least),
+        }
+    }
+
+    /// The place of a row's check mark: a leading one's inset and room
+    /// sizes.
+    pub(super) fn check_place(path: &str, value: &RowCheckPlace) -> Result<(), Error> {
+        match value {
+            RowCheckPlace::Leading { inset, room } => {
+                size(&format!("{path}.leading.inset"), inset)?;
+                size(&format!("{path}.leading.room"), room)
+            }
+            RowCheckPlace::Trailing => Ok(()),
         }
     }
 
