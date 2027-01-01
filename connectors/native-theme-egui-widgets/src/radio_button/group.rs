@@ -116,8 +116,8 @@ pub(super) fn walk(
 
 impl Group {
     /// Whether Tab, or Shift+Tab, stops at the button `id`, which had the focus not in the last
-    /// pass: at the chosen one of that pass, where none was at the first, while the focus is on no other button of the group,
-    /// which Tab then leaves as a whole. At each where the last pass laid none.
+    /// pass: at the chosen one of that pass, where none was at the first, while the focus is on no
+    /// other button of the group, which Tab then leaves as a whole. At each where the last pass laid none.
     fn stops_at(&self, ctx: &egui::Context, id: Id) -> bool {
         let stop = self.was_on.or_else(|| self.before.first().copied());
         let inside = ctx.memory(|m| {
