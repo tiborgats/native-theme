@@ -1018,4 +1018,12 @@ mod tests {
         assert!(read_font_group_family("ja-JP").is_ok_and(|family| !family.is_empty()));
         assert_eq!(read_script("en-US").as_deref(), Some("Latn"));
     }
+
+    /// The script of a language's full name, as `ApplicationLanguages` gives
+    /// it: the one the name states.
+    #[cfg(all(target_os = "windows", feature = "windows"))]
+    #[test]
+    fn a_language_that_names_its_script_has_that_script() {
+        assert_eq!(read_script("zh-Hans-CN").as_deref(), Some("Hans"));
+    }
 }

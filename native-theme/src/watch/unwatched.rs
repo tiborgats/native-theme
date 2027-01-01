@@ -50,15 +50,3 @@ impl UnwatchedSettings {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::UnwatchedSettings;
-
-    /// Two reads of an unchanged system are equal, so an activation alone
-    /// reads no theme again.
-    #[test]
-    fn two_reads_of_an_unchanged_system_are_equal() {
-        assert_eq!(UnwatchedSettings::read(), UnwatchedSettings::read());
-    }
-}

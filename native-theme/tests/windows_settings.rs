@@ -8,8 +8,8 @@
 //!
 //! `cargo test -p native-theme --features windows,watch --test windows_settings -- --ignored --test-threads=1`
 //!
-//! Nothing here is timed: a test waits for a callback after which the read is
-//! right, and [`PATIENCE`] only ends one that will never come.
+//! A test waits for a callback, and [`PATIENCE`] only ends a wait for one that
+//! will never come; then until none has come for [`QUIET`]; and reads once.
 
 #![cfg(all(target_os = "windows", feature = "windows", feature = "watch"))]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -23,6 +23,10 @@ use native_theme::{Scheme, Theme};
 
 /// How long a test waits for a callback before it fails.
 const PATIENCE: Duration = Duration::from_secs(120);
+
+/// How long no callback comes before a test takes the last one for the last:
+/// longer than the watcher's longest wait for a burst, 2 s.
+const QUIET: Duration = Duration::from_secs(3);
 
 /// Runs `script` in a PowerShell of its own and returns what it printed.
 fn powershell(script: &str) -> String {
@@ -111,15 +115,12 @@ fn assert_the_change_is_reported(
     .unwrap();
     assert!(watcher.diagnostics().is_empty(), "{watcher:?}");
     setting.set(value);
-    loop {
-        assert!(
-            rx.recv_timeout(PATIENCE).is_ok(),
-            "no callback after which the theme read is right"
-        );
-        if right(&Theme::from_system().unwrap()) {
-            break;
-        }
-    }
+    assert!(rx.recv_timeout(PATIENCE).is_ok(), "no callback");
+    while rx.recv_timeout(QUIET).is_ok() {}
+    assert!(
+        right(&Theme::from_system().unwrap()),
+        "the theme read after the last callback is not right"
+    );
 }
 
 /// Not measured before this test: where it is red on CI, no event reports the

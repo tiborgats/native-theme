@@ -19,7 +19,8 @@
 #![allow(unsafe_code)]
 
 use std::marker::PhantomData;
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
 
 use ::windows::Foundation::TypedEventHandler;
 use ::windows::UI::ViewManagement::{
@@ -168,6 +169,11 @@ pub(crate) fn watch_windows(
     // events Windows refused, or the setup step that failed.
     let (ready_tx, ready_rx) = mpsc::channel::<crate::Result<(u32, Vec<crate::DiagnosticEntry>)>>();
 
+    // Set before WM_QUIT is posted, and read after each message: a full queue
+    // refuses the WM_QUIT, but then messages wait that wake the pump.
+    let stopped = Arc::new(AtomicBool::new(false));
+    let stop = Arc::clone(&stopped);
+
     let thread = std::thread::spawn(move || {
         let setup_failed = |step: &str, err: ::windows::core::Error| crate::Error::ReaderFailed {
             reader: crate::reader_names::WINDOWS_WATCHER,
@@ -289,7 +295,8 @@ pub(crate) fn watch_windows(
             // arrives. When WM_QUIT is posted (via PostThreadMessageW from
             // the shutdown closure), GetMessageW returns FALSE (0), breaking
             // the loop; it returns -1 on an error, which ends the loop too
-            // instead of spinning on it.
+            // instead of spinning on it. `stopped` ends it where WM_QUIT
+            // could not be posted.
             // SAFETY: GetMessageW and DispatchMessageW are standard Win32
             // message pump functions. We pass None for HWND (thread
             // messages), 0 for filter range (all messages). SetTimer and
@@ -297,7 +304,7 @@ pub(crate) fn watch_windows(
             // this thread, whose WM_TIMER comes with no window and its ID in
             // `wParam` (https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-settimer).
             unsafe {
-                while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
+                while GetMessageW(&mut msg, None, 0, 0).0 > 0 && !stopped.load(Ordering::SeqCst) {
                     let thread_message = msg.hwnd.is_invalid();
                     if thread_message && msg.message == WM_THEME_CHANGED {
                         // Restart the window: the callback fires once, after
@@ -381,6 +388,7 @@ pub(crate) fn watch_windows(
     // Build the platform shutdown closure: posts WM_QUIT to the watcher
     // thread's message queue, causing GetMessageW to return FALSE.
     let platform_shutdown = Box::new(move || {
+        stop.store(true, Ordering::SeqCst);
         // SAFETY: PostThreadMessageW is safe to call from any thread. The
         // thread has its message queue and runs the pump until this WM_QUIT
         // arrives, and we call this before joining the thread.
