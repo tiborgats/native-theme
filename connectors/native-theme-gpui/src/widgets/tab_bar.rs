@@ -1143,7 +1143,9 @@ type TabReorder = Rc<dyn Fn(usize, usize, &mut Window, &mut App)>;
 /// (K813, K814, K1008; `line::Rows`). Under `tab.layout` `GtkNotebook` it
 /// is the same side as thick as stated on the bar's last rows, across the
 /// whole bar, taking no room, a tab with no fill showing it
-/// (gnome-black-box.md GN-46, GN-78). Under no stated layout it is
+/// (gnome-black-box.md GN-46, GN-78). Under no stated layout it is the same
+/// side too at the bar's bottom, over the resting tabs' fills and open under
+/// the selected tab, and where `tab.bar` states no stroke
 /// gpui-component's, 1 px in its `border` token at the bar's bottom, over
 /// the resting tabs' fills and covered by the selected tab's, none
 /// under a selected tab that curves out at its feet, and none over its pages.
@@ -2314,6 +2316,13 @@ impl RenderOnce for TabBar {
                             recorded.set(Some(b));
                         }))
                     })
+                    .children(
+                        kit_line
+                            .as_ref()
+                            .filter(|_| is_selected)
+                            .and_then(line::KitLine::open)
+                            .map(|open| outer_edge(look.border_width, bottom, open)),
+                    )
                     // Where the line opens under the selected tab, where it lies
                     // and the part of it the strip shows.
                     .when_some(opening_at.clone().filter(|_| is_selected), |tab, at| {
