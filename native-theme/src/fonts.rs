@@ -384,29 +384,33 @@ fn face_in(
 /// changes, not per frame. A family the system has no face of is `None`:
 /// nothing is substituted here; [`substitute_family`] names the family the
 /// platform draws in its place, to ask this function for next. On macOS a
-/// `family` that names the system UI
-/// font — [`is_macos_system_ui_family`], or caselessly Core Text's own
-/// family name for it — is found by its file instead: fontdb files that
-/// font under `.SF NS`, not under the platform's name, so Core Text is
-/// asked which file its system font is (upright, or its italic for an
-/// `Italic` or `Oblique` style), that file alone is loaded, and
-/// [`select_face`] picks among its faces by width, style and weight under
-/// the family the file itself records; a `None` from Core Text, or a file
-/// that yields no face, is `None` here too. Every other family, on macOS as
-/// elsewhere, goes through the name lookup.
+/// `family` that names the system UI font — [`is_macos_system_ui_family`],
+/// or caselessly Core Text's own family name for it — or the system
+/// monospaced font — [`is_macos_system_mono_family`], or Core Text's name —
+/// is found by its file instead: fontdb files the system fonts under names
+/// of their own (`.SF NS`), not under the platform's, so Core Text is asked
+/// which file its font is (upright, or its italic for an `Italic` or
+/// `Oblique` style), that file alone is loaded, and [`select_face`] picks
+/// among its faces by width, style and weight under the family the file
+/// itself records; a file that yields no face is `None` here too. Every
+/// other family, on macOS as elsewhere, and one Core Text names no font of,
+/// goes through the name lookup.
 #[cfg(feature = "system-fonts")]
 #[must_use]
 pub fn system_face(family: &str, weight: u16, style: FontStyle) -> Option<SystemFace> {
     #[cfg(target_os = "macos")]
     {
         let italic = matches!(style, FontStyle::Italic | FontStyle::Oblique);
-        let ui = crate::macos::system_ui_font(italic);
-        let names_it = is_macos_system_ui_family(family)
-            || ui.as_ref().is_some_and(|font| {
-                unicase::UniCase::new(family) == unicase::UniCase::new(font.family.as_str())
-            });
-        if names_it {
-            return ui.and_then(|font| face_in_file(&font.path, weight, style));
+        for (monospaced, named) in [
+            (false, is_macos_system_ui_family(family)),
+            (true, is_macos_system_mono_family(family)),
+        ] {
+            if let Some(font) = crate::macos::system_ui_font(monospaced, italic)
+                && (named
+                    || unicase::UniCase::new(family) == unicase::UniCase::new(font.family.as_str()))
+            {
+                return face_in_file(&font.path, weight, style);
+            }
         }
     }
     face_in(database(), family, weight, style)
@@ -961,8 +965,8 @@ fn named_faces_in(info: &fontdb::FaceInfo, data: &[u8], index: u32) -> Vec<Named
     )
 }
 
-/// The face of one font file — the macOS system UI font's — selected by
-/// width, style and weight under the family the file's first face records.
+/// The face of one font file — a macOS system font's — selected by width,
+/// style and weight under the family the file's first face records.
 #[cfg(all(feature = "system-fonts", target_os = "macos"))]
 fn face_in_file(path: &std::path::Path, weight: u16, style: FontStyle) -> Option<SystemFace> {
     let mut db = fontdb::Database::new();
@@ -992,8 +996,13 @@ fn face_in_file(path: &std::path::Path, weight: u16, style: FontStyle) -> Option
 /// when a theme changes, not per frame; [`substitute_family_cached`] asks
 /// once per family and keeps the answer for the process.
 ///
-/// macOS, Windows and every other platform: `None`. Their own fallback for a
-/// missing family is not implemented: no code path of this crate reads it.
+/// On macOS and Windows a family the system has no face of is drawn in the
+/// system's own font, whatever the family: on macOS the system UI font, by
+/// the family name Core Text gives it, which [`system_face`] finds (as it
+/// finds the system monospaced font under "SF Mono", so neither system font
+/// has a substitute there); on Windows, with feature `windows`, the message
+/// font of `SPI_GETNONCLIENTMETRICS`. `None` where the system does not name
+/// that font, on Windows without the feature, and on every other platform.
 #[cfg(feature = "system-fonts")]
 #[must_use]
 pub fn substitute_family(family: &str) -> Option<String> {
@@ -1077,12 +1086,25 @@ fn platform_substitute(family: &str) -> Option<String> {
 
 #[cfg(all(
     feature = "system-fonts",
-    not(all(
-        unix,
-        not(target_os = "macos"),
-        not(target_os = "ios"),
-        not(target_os = "android")
-    ))
+    any(target_os = "macos", all(target_os = "windows", feature = "windows"))
+))]
+fn platform_substitute(family: &str) -> Option<String> {
+    #[cfg(target_os = "macos")]
+    let system = crate::macos::system_ui_font(false, false).map(|font| font.family);
+    #[cfg(target_os = "windows")]
+    let system = crate::windows::message_font_family();
+    let has = |family: &str| system_face(family, 400, FontStyle::Normal).is_some();
+    system.filter(|system| !has(family) && has(system))
+}
+
+#[cfg(all(
+    feature = "system-fonts",
+    any(
+        target_os = "ios",
+        target_os = "android",
+        all(target_os = "windows", not(feature = "windows")),
+        not(any(unix, target_os = "windows"))
+    )
 ))]
 fn platform_substitute(_family: &str) -> Option<String> {
     None
@@ -1684,10 +1706,12 @@ mod tests {
     mod system {
         use super::super::*;
 
-        /// A family no system has is drawn in fontconfig's best match, a
-        /// family the system has, so its substitute is itself `None`. On a
-        /// fontconfig platform where `fc-match` cannot be run, and on every
-        /// other platform, there is no substitute.
+        /// A family no system has is drawn in a family the system has, so its
+        /// substitute is itself `None`: fontconfig's best match, and on macOS
+        /// and, with feature `windows`, on Windows the system's own font. On
+        /// a fontconfig platform where `fc-match` cannot be run, on Windows
+        /// without the feature, and on every other platform, there is no
+        /// substitute.
         #[test]
         fn a_missing_family_has_a_substitute_the_system_has() {
             let missing = format!("native-theme-no-such-family-{}", std::process::id());
@@ -1702,20 +1726,55 @@ mod tests {
                 .arg("--version")
                 .output()
                 .is_ok_and(|output| output.status.success());
-            if !(fontconfig_platform && fc_match_runs) {
+            let system_names_one = cfg!(any(
+                target_os = "macos",
+                all(target_os = "windows", feature = "windows")
+            ));
+            if !(system_names_one || fontconfig_platform && fc_match_runs) {
                 println!(
-                    "a_missing_family_has_a_substitute_the_system_has: fc-match not run here, \
-                     substitute {substitute:?}"
+                    "a_missing_family_has_a_substitute_the_system_has: no substitute asked of \
+                     this system, substitute {substitute:?}"
                 );
                 assert_eq!(substitute, None);
                 return;
             }
-            let substitute = substitute.expect("fc-match names a substitute");
+            let substitute = substitute.expect("the system names a substitute");
             assert!(
                 system_face(&substitute, 400, FontStyle::Normal).is_some(),
                 "the substitute {substitute:?} has a system face"
             );
             assert_eq!(substitute_family(&substitute), None);
+        }
+
+        /// "SF Mono", the macOS presets' family for code, is drawn on macOS in
+        /// the system's monospaced font, which it names, found by its file
+        /// (backlog 5520), and on Windows in the system's font as any family
+        /// that is not there, where no font of that name is installed.
+        #[cfg(any(target_os = "macos", all(target_os = "windows", feature = "windows")))]
+        #[test]
+        fn sf_mono_is_drawn_in_a_system_font() {
+            let face = system_face("SF Mono", 400, FontStyle::Normal);
+            let substitute = substitute_family("SF Mono");
+            println!(
+                "SF Mono: face {:?}, substitute {substitute:?}",
+                face.as_ref().map(|face| &face.family)
+            );
+            #[cfg(target_os = "macos")]
+            {
+                let face = face.expect("Core Text names the system's monospaced font's file");
+                assert_eq!(substitute, None);
+                let parsed = ttf_parser::Face::parse(&face.data, face.index)
+                    .expect("the system's monospaced font parses");
+                let advance = |c| {
+                    parsed
+                        .glyph_index(c)
+                        .and_then(|glyph| parsed.glyph_hor_advance(glyph))
+                };
+                assert!(advance('i').is_some());
+                assert_eq!(advance('i'), advance('M'), "{:?}", face.family);
+            }
+            #[cfg(target_os = "windows")]
+            assert_eq!(face.is_none(), substitute.is_some());
         }
 
         /// Never substituted: a family no system has is `None`.
@@ -1825,7 +1884,7 @@ mod tests {
         #[cfg(target_os = "macos")]
         #[test]
         fn the_macos_system_ui_font_is_found_by_its_file() {
-            let ui = crate::macos::system_ui_font(false)
+            let ui = crate::macos::system_ui_font(false, false)
                 .expect("Core Text names the system UI font's file");
             let expected = {
                 let mut db = fontdb::Database::new();

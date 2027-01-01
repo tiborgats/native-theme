@@ -268,6 +268,16 @@ fn read_all_system_fonts() -> AllFonts {
     }
 }
 
+/// The family of the system's own UI font, `lfMessageFont`
+/// ([`read_all_system_fonts`]); `None` where the system call fails.
+#[cfg(all(target_os = "windows", feature = "windows", feature = "system-fonts"))]
+pub(crate) fn message_font_family() -> Option<String> {
+    read_all_system_fonts()
+        .msg
+        .family
+        .map(|family| family.to_string())
+}
+
 /// Read a system metric in logical pixels, the unit of every length in the
 /// model.
 ///
