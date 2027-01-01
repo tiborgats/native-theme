@@ -113,6 +113,9 @@ use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
+#[path = "showcase-iced/submenu_arrow.rs"]
+mod submenu_arrow;
+
 /// The window `main` opens, and the viewport `every_tab_renders` lays out in:
 /// the shared crate's `WINDOW_SIZE_PX`, the maintainer's default for every
 /// showcase, in iced's logical pixels.
@@ -25056,6 +25059,13 @@ fn aw_menu_info(state: &State) -> String {
                  menu.item_label(DISABLED).color",
             ),
             (
+                "submenu arrow",
+                "the showcase's own at the end of a row that opens a menu, as iced_aw \
+                 draws none: marks.arrow in menu.submenu_arrow(NONE)'s size, stroke and \
+                 colour, in every state of the row, whose button tells it none; iced's \
+                 own chevron where either is unstated",
+            ),
+            (
                 "title padding",
                 "title_padding: menu_bar.item(NONE).padding's stated sides, \
                  the item padding's sides where unstated",
@@ -25113,9 +25123,10 @@ fn aw_menu_info(state: &State) -> String {
             ),
             (
                 "menu width",
-                "the theme states none — its widest row inside the item padding \
-                 where iced draws the label in the theme's font, iced_aw's own \
-                 width where it does not",
+                "the theme states none — its widest row inside the item padding, \
+                 and a submenu's arrow layout.widget_gap after it, where iced \
+                 draws the label in the theme's font, iced_aw's own width where \
+                 it does not",
             ),
         ],
     )
@@ -25997,7 +26008,8 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
     // connector's (`widgets::menu::context`). A row
     // of a stated height holds its label in the middle of it, as the
     // window's menu rows do and gpui's (`popup_menu.rs`, `items_center`).
-    let menu_item = move |label: &'static str, chosen: String| -> Element<'_, Message> {
+    // A row that opens a submenu ends in its arrow ([`submenu_arrow::view`]).
+    let menu_entry = move |label: &'static str, submenu: bool| -> Element<'_, Message> {
         let line = match row_height {
             Some(_) => Fill,
             None => Length::Shrink,
@@ -26008,10 +26020,12 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
                 &next.menu.item_label(WidgetState::NONE),
                 label
             )]
+            .push(submenu.then(|| space().width(Fill)))
+            .push(submenu.then(|| submenu_arrow::view(next)))
             .align_y(iced::Center)
             .height(line),
         )
-        .on_press(Message::AwActionChosen(chosen))
+        .on_press(Message::AwActionChosen(format!("Menu: {label}")))
         .style(menu_row(next))
         .width(Fill)
         .padding(item_pad);
@@ -26023,7 +26037,6 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
             },
         )
     };
-    let menu_entry = move |label: &'static str| menu_item(label, format!("Menu: {label}"));
     // A title is never held open here, as the window's are (`HeldMenu`):
     // iced_aw marks the title whose menu is open itself, handing it a
     // pointer at its centre (`menu_title`).
@@ -26045,26 +26058,34 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
     // A menu of the rows `entries`, each with the menu it opens where it
     // opens one, as wide as its widest row where iced draws the label in
     // the theme's font ([`drawn_font`]), iced_aw's own width where it
-    // does not. Its panel's side `facing` the item that opens it
+    // does not. Where a row opens a submenu every row keeps its arrow's
+    // room, `layout.widget_gap` after the widest label, as the connector's
+    // menus do. Its panel's side `facing` the item that opens it
     // (`popup_pad.top` under a title, `.left` beside a row) lies
     // [`AW_MENU_GAP`] from that item.
     let drop = |entries: Vec<(&'static str, Option<_>)>, facing: f32| {
         let label = next.menu.item_label(WidgetState::NONE);
+        let arrow_room = if entries.iter().any(|(_, menu)| menu.is_some()) {
+            submenu_arrow::side(next) + gap.widget
+        } else {
+            0.0
+        };
         let width = drawn_font(&label).map(|font| {
-            menu_width(
-                &state.label_widths,
-                entries.iter().map(|&(label, _)| (label, None)),
-                font,
-                label.size_px,
-                item_pad,
-                next.layout.widget_gap,
-            )
+            arrow_room
+                + menu_width(
+                    &state.label_widths,
+                    entries.iter().map(|&(label, _)| (label, None)),
+                    font,
+                    label.size_px,
+                    item_pad,
+                    next.layout.widget_gap,
+                )
         });
         let items = entries
             .into_iter()
             .map(|(label, menu)| match menu {
-                Some(menu) => Item::with_menu(menu_entry(label), menu),
-                None => Item::new(menu_entry(label)),
+                Some(menu) => Item::with_menu(menu_entry(label, true), menu),
+                None => Item::new(menu_entry(label, false)),
             })
             .collect();
         aw_menu(items, width, AW_MENU_GAP, row_gap, facing, popup_pad)
@@ -44692,6 +44713,63 @@ mod tests {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right)),
             Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Right)),
         ]);
+    }
+
+    /// The Extra page's Recent row ends in the arrow of the submenu it opens,
+    /// and the row above it, which opens none, in blank: under kde-breeze the
+    /// theme's mark, in `menu.submenu_arrow(NONE)`'s colour, which a patch of
+    /// it moves; under adwaita iced's chevron. Without the arrow nothing told
+    /// Recent from a row that acts.
+    #[test]
+    fn the_recent_row_ends_in_its_submenus_arrow() -> Result<(), String> {
+        let trailing = |state: &State| -> Result<[Vec<[u8; 4]>; 2], String> {
+            let (image, rects, scale) = extra_frame(state, open_extra_file_menu);
+            let r = state.shown();
+            let side = submenu_arrow::side(r);
+            let pad = menu_row_padding(r);
+            let end = |id: &str| -> Result<Vec<[u8; 4]>, String> {
+                let row = (rects.get(id)).ok_or_else(|| format!("{id} is not drawn"))?;
+                let place = Rectangle {
+                    x: row.x + row.width - pad.right - side,
+                    y: row.center_y() - side / 2.0,
+                    width: side,
+                    height: side,
+                };
+                Ok(pixels_in(&image, place, scale))
+            };
+            Ok([end(probes::AW_RECENT)?, end(probes::AW_NEW_WINDOW)?])
+        };
+        let blank = |pixels: &[[u8; 4]]| pixels.windows(2).all(|pair| pair[0] == pair[1]);
+        let mut faults = Vec::new();
+        for (preset, themed) in [("kde-breeze", true), ("adwaita", false)] {
+            let mut state = extra_state(preset, AppColorMode::Light);
+            if state.shown().marks.arrow.is_some() != themed {
+                faults.push(format!(
+                    "{preset}: marks.arrow is not as this test takes it"
+                ));
+            }
+            let [recent, plain] = trailing(&state)?;
+            if recent.is_empty() || blank(&recent) {
+                faults.push(format!("{preset}: no arrow at the end of Recent"));
+            }
+            if plain.is_empty() || !blank(&plain) {
+                faults.push(format!("{preset}: New window's end is not blank"));
+            }
+            if themed {
+                let theirs = themes(&state);
+                let colour = home_toml("menu.submenu_arrow(NONE).color", "#9b1357")?;
+                patched(&mut state, &theirs, &colour)?;
+                let [moved, _] = trailing(&state)?;
+                if moved == recent {
+                    faults.push(format!("{preset}: the arrow is not in its own colour"));
+                }
+            }
+        }
+        if faults.is_empty() {
+            Ok(())
+        } else {
+            Err(faults.join("\n"))
+        }
     }
 
     /// M9-150's class on the Extra page (theme-data): the `iced_aw` menus'
