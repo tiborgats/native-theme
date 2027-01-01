@@ -6,7 +6,10 @@ use native_theme_egui::{
     NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtlas, register_popup,
 };
 
-use super::items::{Item, close, closed_keys, grab, hold_focus, items, open_keys, opening, rows};
+use super::items::{
+    Item, ListKeys, close, closed_keys, grab, hold_focus, items, open_keys, opening, rows,
+};
+use super::pop_up::{PopUp, field_opens};
 use super::{
     ComboBox, EndRoom, Sides, arrow_box, field_end, forget_rows, list_role, popup_id, q_combo_box,
     qt_list_inside, qt_rows, rows_width, shown_height,
@@ -40,7 +43,9 @@ impl ComboBox {
     /// Closed, Up and Page Up take the row before, Down and Page Down the next, and Alt+Down and
     /// F4 open the list, whose keys are [`Self::show_index`]'s, where the installed theme states
     /// `combo_box.interaction` `QComboBox`; where it states none, a press on the arrow opens the
-    /// list and one on a row chooses it, and the keys are the text field's.
+    /// list and one on a row chooses it, and the keys are the text field's. Under `NsPopUpButton`
+    /// Down opens the closed list, Option+Down does nothing (F2I-5.2), and of the open one's keys
+    /// Space and the letters are the field's.
     /// [`Self::selected_text`], [`Self::selected_image`] and [`Self::truncate`] do nothing here.
     /// Without an atlas the field
     /// and the list are in egui's own look.
@@ -70,12 +75,21 @@ impl ComboBox {
         let mut picked = None;
         let mut passed = false;
         let qt = r.is_some_and(q_combo_box);
+        let app_kit = r.and_then(PopUp::of) == Some(PopUp::AppKit);
+        let keyed = qt || app_kit;
         if was_open && !enabled {
             egui::Popup::close_id(&ctx, popup);
-        } else if was_open && qt {
+        } else if was_open && keyed {
             hold_focus(&ctx, id);
-            let done = open_keys(&ctx, popup, &items, chosen);
-            grab(&ctx, done.passed);
+            let whose = if qt {
+                ListKeys::Qt
+            } else {
+                ListKeys::AppKitField
+            };
+            let done = open_keys(&ctx, popup, &items, chosen, whose);
+            if qt {
+                grab(&ctx, done.passed);
+            }
             passed = done.passed;
             picked = done.chosen;
             if done.closed {
@@ -86,6 +100,13 @@ impl ComboBox {
             if opening(&ctx) && !items.is_empty() {
                 egui::Popup::open_id(&ctx, popup);
             }
+        } else if enabled
+            && app_kit
+            && ctx.memory(|m| m.has_focus(id))
+            && field_opens(&ctx)
+            && !items.is_empty()
+        {
+            egui::Popup::open_id(&ctx, popup);
         }
         let take = |picked: Option<usize>, chosen: &mut Option<usize>, text: &mut String| {
             if let Some((row, item)) = picked.and_then(|row| Some((row, items.get(row)?))) {
@@ -148,7 +169,7 @@ impl ComboBox {
         };
         // the box, its frame the whole widget, cut to the widget's device pixels (K254, K413)
         crate::field::cut_to_widget(ui, first, response.rect);
-        if qt && egui::Popup::is_id_open(&ctx, popup) {
+        if keyed && egui::Popup::is_id_open(&ctx, popup) {
             hold_focus(&ctx, id);
         }
         let activated = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
@@ -157,7 +178,7 @@ impl ComboBox {
         }
 
         if let Some(arrow) = arrow.filter(|_| enabled) {
-            if arrow.clicked() && qt {
+            if arrow.clicked() && keyed {
                 ctx.memory_mut(|m| m.request_focus(id));
             }
             let modifier = self.popup_style.or_else(|| {
@@ -192,7 +213,7 @@ impl ComboBox {
                 let list = |ui: &mut egui::Ui, area: egui::ScrollArea| {
                     ui.native_scroll(area, true, |ui| {
                         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                        rows(ui, &items, chosen, qt)
+                        rows(ui, &items, chosen, keyed)
                     })
                 };
                 match inside {
@@ -211,7 +232,7 @@ impl ComboBox {
             take(clicked.and_then(|out| out.inner), &mut chosen, text);
         }
         let open = egui::Popup::is_id_open(&ctx, popup);
-        if qt && was_open && !open {
+        if keyed && was_open && !open {
             close(&ctx, id);
         }
         if !open {

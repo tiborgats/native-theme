@@ -8,6 +8,8 @@ use native_theme_egui::native_theme::{Direction, WidgetState};
 use crate::combo_box::Item;
 use crate::reads;
 
+mod models;
+
 const FRUITS: [&str; 5] = ["Apple", "Banana", "Blueberry", "Cherry", "Banana split"];
 
 /// A drop-down of `rows`, driven pass by pass, `text` its field's where `editable`; the clock

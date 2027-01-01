@@ -598,6 +598,17 @@ egui_extras' own `TableBuilder::striped`.
   GTK's Space does nothing, and Enter, Return and Ctrl+Space select the item
   with the focus; the press that chooses gives the side bar the focus, where no
   field states it (not measured), as a list's.
+- A drop-down under them (`combo_box.interaction`): under `ns_pop_up_button` the
+  press opens the list (MENUS-5.1), and Space, Down and Option+Down do on the
+  closed one, an editable one's list Down alone (F2I-5); the open list has one
+  current row, the chosen one as it opens, and a menu's keys (F2I-11): Down stops
+  at the last row and a letter goes to the first that begins with it. Under
+  `gtk_drop_down` Down, Up, Alt+Down and F4 do nothing on the closed one, which
+  Space, Enter and the button's release open, and Enter in the open list chooses
+  the row last under the pointer (GN-28, GN-83.6). Not measured, and chosen here,
+  for the open list under `ns_pop_up_button`: Up goes back and stops at the first
+  row, Enter and Space choose the row, and in an editable one what is typed is
+  the field's.
 - `list.takes_focus_at_press` says whether a press on a row gives the list or the
   table the focus, where the theme states no Qt view: `true`, it does; `false`,
   the widget that has the focus keeps it, which egui takes from it at the click
