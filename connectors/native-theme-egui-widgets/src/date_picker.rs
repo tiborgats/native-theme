@@ -124,7 +124,8 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<Date> + 'a>;
 ///   ([`Self::choosable`]) lies on `calendar.refused_day_fill`, under the pointer on
 ///   `calendar.refused_day_hover_fill`, its text as it would be; where the theme states no such
 ///   fill it has none, and the text of another month's day. Over its box and its number goes
-///   `calendar.refused_day_strike`'s line, where the theme states one.
+///   `calendar.refused_day_strike`'s line, where the theme states one, on today and in a disabled
+///   calendar in the colour `calendar.day_label` states for the day's state.
 /// - *Under the days* a button to today (`go-jump-today`, where the icon set has it), a field
 ///   that takes a typed date, and the year's weeks. Where the theme states
 ///   `calendar.popup_date_actions` true, a menu's separator and rows of dates stand below

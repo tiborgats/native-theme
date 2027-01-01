@@ -79,3 +79,41 @@ fn a_refused_day_is_struck_through() -> TestResult {
     assert!(strokes("")?.1.is_empty());
     Ok(())
 }
+
+/// Over today the line is in the colour the theme states for today's number in its state, over any
+/// other day in its own (windows.md E147). Without the code both are in its own, which on
+/// Windows' filled today is not the number's.
+#[test]
+fn the_line_over_today_is_in_its_numbers_colour() -> TestResult {
+    let toml = format!(
+        "{STRIKE}[[widgets.calendar.rules]]\nvariant = \"today\"\nstates = [\"disabled\"]\n\
+         day_label.color = \"#00ff00\"\n"
+    );
+    let theme = patched_theme(Preset::Adwaita, &toml);
+    let stated = (resolved(&theme, egui::Theme::Light).calendar)
+        .day_label(CalendarQuery::new(WidgetState::DISABLED).variant(CalendarDay::Today));
+    assert_eq!(
+        crate::reads::text_color_of(&stated),
+        Some(egui::Color32::GREEN)
+    );
+    let refusing: Change = |picker| picker.choosable(|day| day != TODAY && day != REFUSED);
+    let picker = Picker::of(installed_still(&theme), CHOSEN, refusing);
+    let lines: Vec<_> = flat(&picker.out.shapes)
+        .into_iter()
+        .filter_map(|shape| match shape {
+            egui::Shape::LineSegment { points, stroke } if stroke.width == 2.0 => {
+                Some((points[0].lerp(points[1], 0.5), stroke.color))
+            }
+            _ => None,
+        })
+        .collect();
+    let over = |date: Date| -> Result<egui::Color32, String> {
+        let cell = picker.day(date)?.0;
+        let on = lines.iter().find(|(middle, _)| cell.contains(*middle));
+        on.map(|(_, color)| *color)
+            .ok_or(format!("no line over {date}: {lines:?}"))
+    };
+    assert_eq!(over(TODAY)?, egui::Color32::GREEN);
+    assert_eq!(over(REFUSED)?, egui::Color32::from_rgb(255, 0, 255));
+    Ok(())
+}

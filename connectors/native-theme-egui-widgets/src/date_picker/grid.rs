@@ -1072,7 +1072,8 @@ pub(super) fn show(
             let color = color.unwrap_or_else(|| look.color(date, month.shown, month.today, known));
             letters.paint(ui, cell, &number, color, look.text_less());
             if let Some(days) = look.days.as_ref().filter(|_| !known) {
-                days.strike(ui, place, letters.font.size);
+                let color = days.strike_color(ui, (which, state), off);
+                days.strike(ui, place, letters.font.size, color);
             }
         }
     }

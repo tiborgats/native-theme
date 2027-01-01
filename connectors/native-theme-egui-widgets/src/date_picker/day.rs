@@ -140,9 +140,35 @@ impl Days {
             })
     }
 
-    /// `calendar.refused_day_strike` over a day whose box is `rect`, its number `font` large;
-    /// nothing where the theme states none or a length egui cannot draw.
-    pub(super) fn strike(&self, ui: &egui::Ui, rect: egui::Rect, font: f32) {
+    /// The colour of the line over the day `which` in `state` that cannot be chosen, where it is
+    /// the number's: on today and in a disabled calendar the one `calendar.day_label` states for
+    /// the state (windows.md E147), dimmed as the number is where the day is `off`; `None` on any
+    /// other day, and where the theme states none.
+    pub(super) fn strike_color(
+        &self,
+        ui: &egui::Ui,
+        (which, state): (CalendarDay, WidgetState),
+        off: bool,
+    ) -> Option<egui::Color32> {
+        if which != CalendarDay::Today && ui.is_enabled() {
+            None
+        } else if off {
+            self.off_color(ui, which)
+        } else {
+            self.at(which, state).color()
+        }
+    }
+
+    /// `calendar.refused_day_strike` over a day whose box is `rect`, its number `font` large, in
+    /// `color` or, without one, its own; nothing where the theme states none or a length egui
+    /// cannot draw.
+    pub(super) fn strike(
+        &self,
+        ui: &egui::Ui,
+        rect: egui::Rect,
+        font: f32,
+        color: Option<egui::Color32>,
+    ) {
         let Some(strike) = self.calendar.refused_day_strike else {
             return;
         };
@@ -153,8 +179,9 @@ impl Days {
         let ends = strike
             .line(rect.size().into(), font)
             .map(|end| rect.min + egui::Vec2::from(end));
+        let color = color.unwrap_or_else(|| to_color32(strike.color));
         ui.painter()
-            .line_segment(ends, egui::Stroke::new(width, to_color32(strike.color)));
+            .line_segment(ends, egui::Stroke::new(width, color));
     }
 }
 
