@@ -6524,10 +6524,34 @@ fn combo_box(
         Direction::Ltr => (0.0, round),
         Direction::Rtl => (round, 0.0),
     };
+    // `combo_box.edit_arrow_button` stroke: gnome-rows.md GN-94.1, GN-93.6 (measured): the entry and
+    // the arrow share one column, in which each one's fill, and under high contrast each one's
+    // line, lies on the other's: over the field's fill, #000006 at 0.08 and white at 0.1, under high
+    // contrast at 0.67 and 0.775. The arrow's fill of its state lies under it too
+    let lines = c.contrast.control_line.into_iter().flat_map(|one| [one; 2]);
+    let through: f32 = lines
+        .chain([BUTTON_ALPHA])
+        .map(|alpha| 1.0 - text.a * alpha)
+        .product();
+    let join = StrokeSide {
+        width: CONTROL_LINE_WIDTH,
+        paint: Paint::Solid(layer_of(text.with_alpha(1.0), 1.0 - through)),
+    };
+    let none = StrokeSide::default;
+    let (at_left, at_right) = match direction {
+        Direction::Ltr => (join, none()),
+        Direction::Rtl => (none(), join),
+    };
     combo_box.edit_arrow_button = RuleBuilder::new(PartStyle::default())
         .base([
             PartProp::Fill(Paint::None),
-            PartProp::Stroke(Stroke::None),
+            PartProp::Stroke(Stroke::sides(
+                none(),
+                at_right,
+                none(),
+                at_left,
+                StrokeAlign::Inside,
+            )),
             PartProp::Corners(Corners {
                 radius: CornerRadius::PerCorner {
                     top_left: left,

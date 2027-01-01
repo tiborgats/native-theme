@@ -94383,3 +94383,59 @@ scheme = "dark"
 at = "text_area.placeholder(NONE).line_gap"
 value = 0.0
 source = "kde-more.md K1302 (measured): lines 18 apart, the text's own line, nothing between"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.edit_arrow_button(NONE).stroke.left.width"
+value = 1.0
+source = "measured/gnome-rows.md GN-94.1: the one column the entry and the arrow share, at the arrow's side toward the entry"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.edit_arrow_button(NONE).stroke.left.width"
+value = 1.0
+source = "measured/gnome-rows.md GN-94.1: the one column the entry and the arrow share, at the arrow's side toward the entry"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.edit_arrow_button(NONE).stroke.left.paint"
+value = "#00000614"
+source = "measured/gnome-rows.md GN-94.1: the field's own fill once more: #d4d4d5 between #e6e6e7, #4c4c4e between #38383b"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.edit_arrow_button(NONE).stroke.left.paint"
+value = "#ffffff1a"
+source = "measured/gnome-rows.md GN-94.1: the field's own fill once more: #d4d4d5 between #e6e6e7, #4c4c4e between #38383b"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.edit_arrow_button(NONE).stroke.left.paint"
+value = "#000006ab"
+context = { contrast = "high" }
+source = "measured/gnome-rows.md GN-93.6: both parts' lines over both fills, #4c4c50 and #d3d3d3: over the field's fill #000006 at 0.67 and white at 0.775"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.edit_arrow_button(NONE).stroke.left.paint"
+value = "#ffffffc6"
+context = { contrast = "high" }
+source = "measured/gnome-rows.md GN-93.6: both parts' lines over both fills, #4c4c50 and #d3d3d3: over the field's fill #000006 at 0.67 and white at 0.775"

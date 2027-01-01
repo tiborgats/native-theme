@@ -484,6 +484,71 @@ fn an_editable_drop_down_s_arrow_has_a_button_s_fills() -> TestResult {
     Ok(())
 }
 
+/// Between an editable drop-down's entry and its arrow lies the column the two share, 1 wide, at
+/// the arrow's side toward the entry (GN-94.1, GN-93.6): over the window and the field's fill it
+/// comes to the colours read there, at rest and with the arrow hovered and pressed, at normal and at
+/// high contrast. Without it the two would be one box until the pointer comes.
+#[test]
+fn an_editable_drop_down_s_two_parts_share_a_column() -> TestResult {
+    const STATES: [WidgetState; 3] = [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED];
+    let cases = [
+        (
+            ThemeContext::light(),
+            [0xd4d4_d5ff, 0xcbcb_ccff, 0xafaf_b1ff],
+        ),
+        (
+            ThemeContext::dark(),
+            [0x4c4c_4eff, 0x5656_58ff, 0x7373_75ff],
+        ),
+        (
+            ThemeContext::light().with_contrast(Contrast::High),
+            [0x4c4c_50ff, 0x4949_4cff, 0x3f3f_43ff],
+        ),
+        (
+            ThemeContext::dark().with_contrast(Contrast::High),
+            [0xd3d3_d3ff, 0xd5d5_d6ff, 0xdddd_ddff],
+        ),
+    ];
+    for (ctx, wanted) in cases {
+        let theme = at(&ctx);
+        let rtl = at(&ctx.clone().with_direction(Direction::Rtl));
+        let window = theme.colors.window.background.ok_or("no window")?;
+        let Paint::Solid(field) = theme.combo_box.field(WidgetState::NONE).fill else {
+            return Err("the field has no fill".into());
+        };
+        for (state, want) in STATES.into_iter().zip(wanted) {
+            let arrow = theme.combo_box.edit_arrow_button(state);
+            let Stroke::Complex(line) = &arrow.stroke else {
+                return Err(format!("no line at {state:?}").into());
+            };
+            assert_eq!((line.left.width, line.align), (1.0, StrokeAlign::Inside));
+            for side in [&line.top, &line.right, &line.bottom] {
+                assert_eq!(*side, StrokeSide::default());
+            }
+            let Paint::Solid(color) = line.left.paint else {
+                return Err("the line has no colour".into());
+            };
+            let mut below = field.composite_over(window);
+            if let Paint::Solid(layer) = arrow.fill {
+                below = layer.composite_over(below);
+            }
+            let got = color.composite_over(below).to_srgb8();
+            let want = srgb8(want).to_srgb8();
+            let near = got
+                .iter()
+                .zip(want)
+                .all(|(got, want)| got.abs_diff(want) <= 2);
+            assert!(near, "{ctx:?} {state:?}: {got:?}, not {want:?}");
+            let Stroke::Complex(mirrored) = rtl.combo_box.edit_arrow_button(state).stroke else {
+                return Err(format!("no line from right to left at {state:?}").into());
+            };
+            assert_eq!(mirrored.right, line.left);
+            assert_eq!(mirrored.left, StrokeSide::default());
+        }
+    }
+    Ok(())
+}
+
 /// The chosen row's check is the check box's path in the text's colour at the row's end, and the
 /// list is at most 400 high (GN-83.6); a menu's check is that path too and states no colour
 /// (fits.md M1). Without the mark's place no row of the list would show which one is chosen.

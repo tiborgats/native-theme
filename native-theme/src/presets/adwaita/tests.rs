@@ -1342,8 +1342,8 @@ fn an_inactive_window_s_title_is_at_half_opacity() {
 
 /// From right to left three things change: the side bar's line, which stays on the edge to the
 /// content, the left one there (gnome.md 3.22), and would lie on the window's were it stated for
-/// the right edge alone; the corners of an editable combo box's arrow, round at its end; and the
-/// side of the scroll handle's distance
+/// the right edge alone; the corners of an editable combo box's arrow, round at its end, and its
+/// line toward the entry; and the side of the scroll handle's distance
 /// ([`the_scroll_handle_stands_at_its_distance_from_the_edge`]).
 #[test]
 fn right_to_left_moves_a_line_an_arrow_s_corners_and_the_scroll_handle_alone() {
