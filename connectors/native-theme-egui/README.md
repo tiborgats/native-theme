@@ -451,8 +451,8 @@ use native_theme_egui::{NativeThemeUiExt, Role, RoleVariant};
 
 fn sidebar(ui: &mut egui::Ui, t: &ResolvedTheme, filter: &mut String) {
     let panel = egui::Panel::left("sidebar").resizable(true);
-    let key = (egui::Id::unique("sidebar"), 0.0);
-    let panel = native_theme_egui::sidebar_panel(ui, panel, key, t.sidebar.width);
+    let width = t.sidebar.width;
+    let panel = native_theme_egui::sidebar_panel(ui, panel, ("sidebar", 0.0), width);
     panel.show(ui, |ui| {
         ui.take_available_width();
         let id = egui::Id::unique("filter");

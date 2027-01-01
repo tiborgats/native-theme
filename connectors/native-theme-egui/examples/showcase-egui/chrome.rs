@@ -1293,8 +1293,7 @@ pub(crate) fn side_panel(app: &mut App, ui: &mut egui::Ui) {
     let side_bar = demo::value(ui, |r| r.sidebar.width).flatten();
     let stated_width = side_bar.map(|width| width.in_window(ui.ctx().content_rect().width()));
     let panel = egui::Panel::left("side-panel").default_size(LEFT_PANEL_WIDTH + splitter);
-    let key = (egui::Id::unique("side-panel"), splitter);
-    let out = native_theme_egui::sidebar_panel(ui, panel, key, side_bar)
+    let out = native_theme_egui::sidebar_panel(ui, panel, ("side-panel", splitter), side_bar)
         .resizable(true)
         .frame(seams.frame)
         .show_collapsible(ui, &mut visible, |ui| {

@@ -1,6 +1,6 @@
 //! A side bar's panel at the theme's width (`sidebar.width`, `crate::sidebar_panel`).
 
-use egui::{Id, Rect, pos2, vec2};
+use egui::{Rect, pos2, vec2};
 use native_theme::{Preset, ResolvedTheme, Theme, ThemeContext};
 
 use super::{TestResult, pass, patched, theme_atlas};
@@ -37,7 +37,7 @@ impl Window {
             };
             let _ = pass(&self.ctx, input, |ui| {
                 let side = egui::Panel::left("side").resizable(true);
-                let key = (Id::unique("side"), beside);
+                let key = ("side", beside);
                 let side = crate::sidebar_panel(ui, side, key, self.theme.sidebar.width);
                 panel = shown(ui, side);
             });
@@ -84,6 +84,42 @@ fn a_side_bars_share_of_the_window_follows_the_window() -> TestResult {
     assert_eq!(window.drag(2000.0, (280.0, 320.0)), 320.0, "the user's own");
     assert_eq!(window.panel(1900.0, 0.0, vec![]), 320.0, "the same share");
     assert_eq!(window.panel(1000.0, 0.0, vec![]), 250.0, "another share");
+    Ok(())
+}
+
+/// A window resized while the panel is hidden, and while it slides, gives it the new window's
+/// share when it is shown whole again, and the user's own size is then kept as before. Counted
+/// as given in a pass egui did not lay the panel out in, the width would be the old window's.
+#[test]
+fn a_hidden_side_bar_takes_the_new_windows_share() -> TestResult {
+    let share = "{ fraction = { of_window = 0.25, least = 180.0, greatest = 280.0 } }";
+    let window = Window::of(&with_width(share)?)?;
+    let time = std::cell::Cell::new(0.0);
+    let frame = |width: f32, mut open: bool| {
+        time.set(time.get() + 0.02);
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(width, 400.0))),
+            time: Some(time.get()),
+            ..Default::default()
+        };
+        let mut panel = None;
+        let _ = pass(&window.ctx, input, |ui| {
+            let side = egui::Panel::left("side").resizable(true);
+            let stated = window.theme.sidebar.width;
+            let side = crate::sidebar_panel(ui, side, ("side", 0.0), stated);
+            panel = side
+                .show_collapsible(ui, &mut open, |ui| ui.take_available_width())
+                .map(|shown| shown.response.rect.width());
+        });
+        panel
+    };
+    let settled = |width: f32, open: bool| (0..60).map(|_| frame(width, open)).last().flatten();
+    assert_eq!(settled(1000.0, true), Some(250.0));
+    assert_eq!(settled(1000.0, false), None, "hidden");
+    assert_eq!(settled(800.0, false), None);
+    assert_eq!(settled(800.0, true), Some(200.0), "resized while hidden");
+    let _ = (frame(800.0, false), frame(1000.0, false));
+    assert_eq!(settled(1000.0, true), Some(250.0), "while it slid");
     Ok(())
 }
 
