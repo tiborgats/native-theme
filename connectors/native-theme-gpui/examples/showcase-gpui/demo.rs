@@ -882,9 +882,9 @@ impl MenuLook {
     /// ([`padded`], over the stated sides the builder set already), an
     /// unstated top or bottom by nothing. Where the builder has no font gpui
     /// can take, the row is upstream's `text_sm` and, unless a top or bottom
-    /// padding is stated, `MENU_ROW_HEIGHT` tall. Left to right, as the
-    /// theme states a row's sides; the menu turns it with the layout
-    /// direction.
+    /// padding is stated, `MENU_ROW_HEIGHT` tall. Its sides follow the
+    /// theme's direction already ([`padded`]); its children run left to
+    /// right, which the menu turns with the layout direction.
     pub(crate) fn row(&self, lit: bool) -> Div {
         // The shortcut is the plain text of a Kbd without its appearance
         // (kbd.rs:251-253), which takes the row's font and line box.
@@ -916,7 +916,10 @@ impl MenuLook {
 /// `native_theme_gpui::padding_of` reads it (top, right, bottom, left, each `None` where
 /// unstated), and on a side it leaves unstated by `x` (left and right) or
 /// `y` (top and bottom), where given: a side neither states is left as it
-/// is.
+/// is. Physical sides, set as they are in either layout direction: a
+/// resolved theme's follow its context's direction already
+/// (`native_theme::ThemeContext::direction`), which is the layout's
+/// (`app.rs`, `try_install`).
 fn padded<E: Styled, L: Into<DefiniteLength> + Copy>(
     el: E,
     sides: [Option<f32>; 4],
@@ -973,7 +976,7 @@ impl Selectable for MenuTitle {
 
 #[cfg(not(feature = "widgets"))]
 impl RenderOnce for MenuTitle {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
         let title = div()
             .id(("menu-title", self.ix))
             .flex()
@@ -990,7 +993,7 @@ impl RenderOnce for MenuTitle {
             format!("menu-title-{}", self.name),
         ));
         match self.look {
-            Some(look) => look.title(title, self.selected).padding_dir(cx),
+            Some(look) => look.title(title, self.selected),
             None => title
                 .px(MENU_TITLE_PADDING_X)
                 .py(MENU_TITLE_PADDING_Y)
@@ -1332,7 +1335,6 @@ impl MenuBar {
                 Some(MENU_POPUP_PADDING),
                 Some(MENU_POPUP_PADDING),
             )
-            .padding_dir(cx)
             .when_some(look.popup_row_gap, |body, gap| body.gap(gap)),
             None => v_flex().p(MENU_POPUP_PADDING).gap(MENU_POPUP_ROW_GAP),
         };
@@ -1389,7 +1391,7 @@ impl MenuBar {
                             });
                         let dispatched = action.boxed_clone();
                         let row = match look {
-                            Some(look) => look.row(lit).flex_row_dir(cx).padding_dir(cx),
+                            Some(look) => look.row(lit).flex_row_dir(cx),
                             None => h_row(cx)
                                 .px(MENU_ROW_PADDING_X)
                                 .h(MENU_ROW_HEIGHT)
@@ -1666,10 +1668,13 @@ pub(crate) fn menu_bar(
         Some(stated) => px(stated),
         None => borrowed,
     };
-    let row = h_row(cx)
-        .ps(side(left), cx)
-        .pe(side(right), cx)
-        .child(app_menus(ui, cx, info::MenuHost::Row, menus));
+    // Physical sides, as the theme states the bar's (`padded`).
+    let row = h_row(cx).pl(side(left)).pr(side(right)).child(app_menus(
+        ui,
+        cx,
+        info::MenuHost::Row,
+        menus,
+    ));
     // The bar's fill and its line along the whole row, the line below the
     // titles (GN-48), which `widgets::MenuBar` leaves to the row
     // (`MenuBar::unfilled`).
@@ -1837,7 +1842,6 @@ pub(crate) fn toolbar(
         "toolbar",
         &mut row_info,
     )
-    .padding_dir(cx)
     .children(items);
     row.info(ui, "chrome-toolbar", row_info)
 }
@@ -2888,7 +2892,7 @@ pub(crate) fn side_panel(
         .bg(cx.theme().sidebar)
         .text_color(cx.theme().sidebar_foreground)
         .when_some(own, |panel, sides| {
-            padded(panel, sides, container_margin, container_margin).padding_dir(cx)
+            padded(panel, sides, container_margin, container_margin)
         })
         .child(
             crate::support::gutter_scroll(
@@ -9279,7 +9283,6 @@ fn list_row_item(
     refined(item, selected_text)
         .when_some(gutter, |item, gutter| item.mr(gutter))
         .when_some(row_box, |item, b| b.inset(item, gutter))
-        .padding_dir(cx)
         .group(LIST_ROW_GROUP)
 }
 
@@ -9361,7 +9364,8 @@ pub(crate) fn list_inner_radius(r: &native_theme::ResolvedTheme) -> Option<Pixel
 /// pointer fills. The content keeps `list.row(NONE)`'s stated padding from
 /// the rectangle, so on a side with a margin the box is padded by that
 /// padding less the margin, and it is that much lower than
-/// `list.row(NONE).min_size[1]`, which `geometry::list_item` gives it.
+/// `list.row(NONE).min_size[1]`, which `geometry::list_item` gives it. Its
+/// sides are physical, as [`padded`]'s are.
 struct RowBox {
     margin: [Option<f32>; 4],
     padding: [Option<f32>; 4],
@@ -9392,14 +9396,6 @@ impl RowBox {
         let [mt, mr, mb, ml] = margin;
         let less = |p: Option<f32>, m: Option<f32>| p.zip(m).map(|(p, m)| (p - m).max(0.0));
         let vertical: f32 = mt.into_iter().chain(mb).sum();
-        // The theme states its sides for a layout from left to right. The
-        // padding is exchanged with the rest of the row's
-        // (`NativeStyled::padding_dir`).
-        let margin = if r.context.direction == native_theme::Direction::Rtl {
-            [mt, ml, mb, mr]
-        } else {
-            margin
-        };
         Self {
             margin,
             padding: [less(pt, mt), less(pr, mr), less(pb, mb), less(pl, ml)],
@@ -9591,7 +9587,6 @@ impl ListRow {
             item.rounded_bl(r).rounded_br(r)
         })
         .when_some(row_box, |item, b| b.inset(item, None))
-        .padding_dir(cx)
         // The outline on the row's corners: `ListItem` puts the suffix into
         // its `relative()` root (list/list_item.rs, `RenderOnce for
         // ListItem`), as upstream lays a right-clicked row's outline.
@@ -12340,7 +12335,7 @@ pub(crate) fn group_box(
             if sides.iter().any(Option::is_none) {
                 box_info = box_info.geometry("container_margin");
             }
-            padded(content_style, sides, Some(margin), Some(margin)).padding_dir(cx)
+            padded(content_style, sides, Some(margin), Some(margin))
         }
         _ => content_style,
     };
@@ -12444,7 +12439,7 @@ pub(crate) fn card(
             if sides.iter().any(Option::is_none) {
                 card_info = card_info.geometry("container_margin");
             }
-            padded(content_style, sides, Some(margin), Some(margin)).padding_dir(cx)
+            padded(content_style, sides, Some(margin), Some(margin))
         }
         _ => content_style,
     };
@@ -14395,8 +14390,7 @@ pub(crate) fn menu_rows(
         look.panel_padding,
         None::<Pixels>,
         None,
-    )
-    .padding_dir(cx);
+    );
     let (hover_bg, hover_text, radius) = (look.hover, look.hover_text, look.radius);
     frame
         .debug_selector(|| MENU_ROWS_FRAME.into())
@@ -14436,7 +14430,6 @@ pub(crate) fn menu_rows(
                 "menu_item",
                 &mut row_info,
             )
-            .padding_dir(cx)
             .map(|row| look.pressed(row))
             .info(ui, id, row_info)
             .debug_selector(move || id.into())
@@ -15360,7 +15353,7 @@ fn listed_icon(
 /// the toolbar's outline, `native_theme_gpui::geometry::toolbar_button_rest`'s border is
 /// transparent at rest). `None` before `native_theme_gpui::apply` ran.
 fn tool_button_box(cx: &App) -> Option<StyleRefinement> {
-    value(cx, tool_box_of).map(|style| style.padding_dir(cx))
+    value(cx, tool_box_of)
 }
 
 /// [`tool_button_box`] under the 0.8.0 theme `r`.
@@ -16758,7 +16751,6 @@ pub(crate) fn files_table(
                         .pb(own.bottom)
                         .pl(own.left)
                         .refine_style(&look.padding)
-                        .padding_dir(cx)
                         .map(|cell| match spec.align {
                             Some(native_theme::TitleAlign::Center) => cell.justify_center(),
                             Some(native_theme::TitleAlign::End) => cell.justify_flex_end(),

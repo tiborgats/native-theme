@@ -597,16 +597,6 @@ pub(crate) trait NativeStyled: Styled + Sized {
         }
     }
 
-    /// The left and the right padding set so far, which the theme states for
-    /// a layout from left to right, exchanged right to left.
-    fn padding_dir(mut self, cx: &App) -> Self {
-        if LayoutDirection::global(cx).is_rtl() {
-            let padding = &mut self.style().padding;
-            std::mem::swap(&mut padding.left, &mut padding.right);
-        }
-        self
-    }
-
     /// `.demo_frame(cx)`: the one frame this showcase draws around a
     /// demonstration.
     ///
@@ -1446,9 +1436,9 @@ impl SharedDialogIcons {
 // ---------------------------------------------------------------------------
 
 /// The Data page's table state: with the `widgets` feature over
-/// `widgets::TableMirror`, which lays the columns from the right right to
-/// left; the showcase is always left to right, so the mirror lays them as
-/// the delegate gives them.
+/// `widgets::TableMirror`, which lays the columns from the right while the
+/// showcase is laid out from right to left
+/// (`demo::set_layout_direction`), else as the delegate gives them.
 #[cfg(feature = "widgets")]
 pub(crate) type SampleTableState =
     TableState<native_theme_gpui::widgets::TableMirror<SampleTableDelegate>>;
