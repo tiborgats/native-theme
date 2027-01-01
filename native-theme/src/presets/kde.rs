@@ -7962,6 +7962,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 .and_then(|s| s.caret_blink_off_ms)
                 .or(Some(CARET_BLINK_OFF_MS)),
             blink_timeout_ms: system.and_then(|s| s.caret_blink_timeout_ms),
+            fade_ms: None,
             shape: Some(CaretShape::Bar),
             shown_in_read_only: Some(CARET_SHOWN_IN_READ_ONLY),
             // `caret.direction_mark`: kde-more.md K808 (measured, probe Q36): one cursor at every

@@ -22,6 +22,12 @@ pub struct FocusIndicator {
     pub kind: FocusKind,
     /// Its primary stroke, which grows outward from the ring's inner edge
     /// (see `offset`).
+    ///
+    /// `offset` alone places it: the stroke's [`StrokeAlign`] has no meaning
+    /// here, whatever it says, and neither has `inner_stroke`'s. It is not
+    /// laid by the part's outline, and it cuts no fill.
+    ///
+    /// [`StrokeAlign`]: crate::StrokeAlign
     pub stroke: Stroke,
     /// A second stroke inside the first (for example, WinUI's dual white/black
     /// focus ring), which grows inward from the ring's inner edge;
@@ -31,17 +37,30 @@ pub struct FocusIndicator {
     /// logical pixels: positive lies outside the part, negative inside.
     /// `stroke` grows outward from it, `inner_stroke` inward.
     pub offset: f32,
+    /// [`offset`](Self::offset) at the part's left and right edges, where a
+    /// ring lies at another distance there than above and below (WinUI's,
+    /// round a whole check box, radio button or slider); `None` where
+    /// `offset` holds at all four edges.
+    pub offset_sides: Option<f32>,
     /// The radii of the ring's inner edge, the line `offset` places; the
     /// outer edge is concentric with it. `None` means concentric with the
-    /// part's corners.
+    /// part's corners, by `offset`.
     pub corners: Option<Corners>,
     /// When the indicator is shown; `None` when the theme states no rule and
     /// the toolkit's own focus trigger applies.
     pub trigger: Option<FocusTrigger>,
+    /// How long the indicator stays after the last key press, in
+    /// milliseconds: then it goes until a key brings it back. An indicator a
+    /// click shows, where `trigger` lets it, has had no key and stays.
+    /// `None` where it stays as long as `trigger` shows it, or no source
+    /// states a time.
+    pub timeout_ms: Option<u32>,
 }
 
 impl FocusIndicator {
-    /// An indicator of these fields.
+    /// An indicator of these fields, its
+    /// [`offset_sides`](Self::offset_sides) and
+    /// [`timeout_ms`](Self::timeout_ms) unstated.
     #[must_use]
     pub fn new(
         kind: FocusKind,
@@ -56,8 +75,10 @@ impl FocusIndicator {
             stroke,
             inner_stroke,
             offset,
+            offset_sides: None,
             corners,
             trigger,
+            timeout_ms: None,
         }
     }
 }
