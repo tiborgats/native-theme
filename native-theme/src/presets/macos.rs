@@ -4136,6 +4136,7 @@ fn typography(
         font_whole_pixels: None,
         text_metrics: None,
         mnemonic_line: None,
+        mnemonic_delay_ms: None,
     }
 }
 

@@ -7,6 +7,28 @@ use crate::layout::WholePixelCentring;
 use crate::query::StyleQuery;
 use crate::style::{IconStyle, PartStyle, TextStyle};
 
+/// What gives a tool bar's button the keyboard focus
+/// ([`ToolbarWidget::button_focus`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum ButtonFocus {
+    /// Nothing: the button is no Tab stop, and a press leaves the focus
+    /// where it is (KDE's Qt Widgets, kde-more.md K140).
+    Never,
+    /// The Tab key alone: the button is a Tab stop, and a press leaves the
+    /// focus where it is (Windows, windows-rows.md W-67).
+    Tab,
+    /// The Tab key and a press of the pointer (GNOME, gnome-rows.md
+    /// GN-83.18).
+    TabAndClick,
+}
+
 /// How a tool bar lays its handle, the items that do not fit and a button's
 /// menu arrow ([`ToolbarWidget::layout`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -76,9 +98,9 @@ pub struct ToolbarWidget {
     /// The space between adjacent items, in logical pixels; `None` where no
     /// source states it.
     pub item_gap: Option<f32>,
-    /// Whether a button takes the keyboard focus (is a Tab stop); `None`
-    /// where no source states it.
-    pub button_takes_focus: Option<bool>,
+    /// What gives a button the keyboard focus; `None` where no source states
+    /// it.
+    pub button_focus: Option<ButtonFocus>,
     /// The room a button keeps beside its label, in advances of its label
     /// font's space, each rounded to a whole pixel, halves up: the label
     /// takes its width and this room, alone, beside the button's icon or
@@ -167,7 +189,7 @@ impl ToolbarWidget {
         Self {
             origin,
             item_gap,
-            button_takes_focus: None,
+            button_focus: None,
             button_label_spaces: None,
             item_centring: None,
             layout: None,

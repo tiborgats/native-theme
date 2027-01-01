@@ -1,7 +1,11 @@
 //! The progress bar, `progress_bar` (spec §5).
 
+use std::sync::Arc;
+use std::time::Duration;
+
 use super::{PartRules, TextRules, WidgetOrigin, unstated_part, unstated_text};
 use crate::color::Color;
+use crate::motion::{Timing, within_cycle};
 use crate::query::StyleQuery;
 use crate::style::{PartStyle, TextStyle};
 
@@ -66,6 +70,100 @@ pub enum ProgressLabelLayout {
     /// light and dark, scales 1 and 2). Not measured: a value below the
     /// minimum, other formats than the percent, and an inverted bar.
     QProgressBar,
+    /// GTK 4's `GtkProgressBar` with `show-text`, as libadwaita 1.10 styles
+    /// it (gnome-black-box.md GN-44): the value's text stands above the
+    /// groove, [`label_gap`](ProgressBarWidget::label_gap) between the two,
+    /// and the groove keeps the bar's whole length;
+    /// [`label_end_inset`](ProgressBarWidget::label_end_inset) is not read.
+    ///
+    /// Not measured: where the text stands along the bar, how the percent is
+    /// made whole, and a busy and a vertical bar's text.
+    GtkProgressBar,
+}
+
+/// One segment of a busy bar's fill ([`BusyMotion::Segments`]): it moves one
+/// way, once in each cycle, and is out of sight before its start and after
+/// its end.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
+pub struct BusySegment {
+    /// Its length, as a part of the bar's width, above zero.
+    pub length: f32,
+    /// Where its left edge starts, as a part of the bar's width from the
+    /// bar's left edge; below 0 or above 1, outside the bar.
+    pub from: f32,
+    /// Where its left edge ends, as [`from`](Self::from).
+    pub to: f32,
+    /// When it starts, in milliseconds within the cycle,
+    /// [`ProgressBarWidget::indeterminate_period_ms`].
+    pub start_ms: u32,
+    /// When it ends, in milliseconds within the cycle: after its start, not
+    /// after the cycle.
+    pub end_ms: u32,
+    /// The curve of its way between the two.
+    pub timing: Timing,
+}
+
+impl BusySegment {
+    /// A segment `length` long whose left edge goes `from` one place `to`
+    /// another between `start_ms` and `end_ms` along `timing`.
+    #[must_use]
+    pub fn new(
+        length: f32,
+        from: f32,
+        to: f32,
+        start_ms: u32,
+        end_ms: u32,
+        timing: Timing,
+    ) -> Self {
+        Self {
+            length,
+            from,
+            to,
+            start_ms,
+            end_ms,
+            timing,
+        }
+    }
+}
+
+/// How the fill of a busy bar moves ([`ProgressBarWidget::busy_motion`]),
+/// again and again in cycles of
+/// [`ProgressBarWidget::indeterminate_period_ms`].
+/// [`ProgressBarWidget::busy_spans`] gives what is drawn at a moment.
+#[derive(Clone, Debug, PartialEq)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case", deny_unknown_fields)
+)]
+pub enum BusyMotion {
+    /// One segment goes from the bar's left end to its right end in the first
+    /// half of the cycle and back in the second, at an even speed: GTK's
+    /// pulsing block (gnome-black-box.md GN-84.17), and macOS 15's, which
+    /// also shortens and waits for an instant at each end (MAC-49.1).
+    Slide {
+        /// The segment's length, as a part of the bar's width, above 0 and
+        /// at most 1.
+        length: f32,
+    },
+    /// The fill grows from one end to the whole bar and shrinks into the
+    /// other, then the same from that end back, each of the four a quarter of
+    /// the cycle, at an even speed; the first growth is from the left. macOS
+    /// 26's, which rests at each end as a dot for an instant (MAC-49.1).
+    GrowShrink,
+    /// These segments, at least one, each in its own time: WinUI's two
+    /// (windows.md E69). The groove is drawn only where
+    /// [`ProgressBarWidget::track`] states a fill for a query with
+    /// [`WidgetState::INDETERMINATE`](crate::query::WidgetState::INDETERMINATE).
+    Segments(Arc<[BusySegment]>),
 }
 
 /// How a progress bar draws a fill no longer than its groove is thick
@@ -137,6 +235,15 @@ pub struct ProgressBarWidget {
     /// fill by the stated rule whatever the fill's corners, and not where
     /// it is `None`.
     pub short_fill: Option<ProgressShortFill>,
+    /// How the fill of a busy bar moves, whose look is
+    /// [`fill`](Self::fill)'s for a query with
+    /// [`WidgetState::INDETERMINATE`](crate::query::WidgetState::INDETERMINATE);
+    /// [`indeterminate_ignores_motion`](Self::indeterminate_ignores_motion)
+    /// says whether it goes on under less motion. `None` where no source
+    /// states it: the stripes' motion where
+    /// [`indeterminate_stripes`](Self::indeterminate_stripes) are stated, the
+    /// toolkit's own elsewhere.
+    pub busy_motion: Option<BusyMotion>,
     pub(crate) track: PartRules,
     pub(crate) fill: PartRules,
     pub(crate) label: TextRules,
@@ -172,6 +279,7 @@ impl ProgressBarWidget {
             label_end_inset: None,
             label_layout: None,
             short_fill: None,
+            busy_motion: None,
             track,
             fill,
             label: unstated_text(),
@@ -190,6 +298,62 @@ impl ProgressBarWidget {
         self.origin == WidgetOrigin::Native
     }
 
+    /// What a busy bar draws of its fill `elapsed` after it started, by
+    /// [`busy_motion`](Self::busy_motion): the left and the right edge of
+    /// each piece, as parts of the bar's width from its left edge, cut to the
+    /// bar, `0.0..=1.0`, in the segments' order; a piece out of sight is left
+    /// out, so the list may be empty. `None` where the theme states no
+    /// `busy_motion` or no
+    /// [`indeterminate_period_ms`](Self::indeterminate_period_ms), or one of
+    /// no length, or where the curve of a segment in its time draws none (a
+    /// Bézier that is no function of time, a spring without mass, no steps).
+    #[must_use]
+    pub fn busy_spans(&self, elapsed: Duration) -> Option<Vec<[f32; 2]>> {
+        let motion = self.busy_motion.as_ref()?;
+        let period = self.indeterminate_period_ms?;
+        let at = within_cycle(elapsed, period)?;
+        let part = at / f64::from(period);
+        let mut spans = Vec::new();
+        match motion {
+            BusyMotion::Slide { length } => {
+                let length = f64::from(*length);
+                let left = (1.0 - length) * (1.0 - (2.0 * part - 1.0).abs());
+                spans.push([left, left + length]);
+            }
+            BusyMotion::GrowShrink => {
+                let leg = part * 4.0;
+                let gone = leg.fract();
+                spans.push(match leg {
+                    ..1.0 => [0.0, gone],
+                    ..2.0 => [gone, 1.0],
+                    ..3.0 => [1.0 - gone, 1.0],
+                    _ => [0.0, 1.0 - gone],
+                });
+            }
+            BusyMotion::Segments(segments) => {
+                for segment in segments.iter() {
+                    let [start, end] = [segment.start_ms, segment.end_ms].map(f64::from);
+                    if at < start || at >= end {
+                        continue;
+                    }
+                    let gone = segment
+                        .timing
+                        .eased((at - start) / (end - start), end - start)?;
+                    let [from, to] = [segment.from, segment.to].map(f64::from);
+                    let left = from + (to - from) * gone;
+                    spans.push([left, left + f64::from(segment.length)]);
+                }
+            }
+        }
+        Some(
+            spans
+                .into_iter()
+                .map(|span| span.map(|edge| edge.clamp(0.0, 1.0) as f32))
+                .filter(|[left, right]| left < right)
+                .collect(),
+        )
+    }
+
     /// The groove's style for `query`.
     #[must_use]
     pub fn track(&self, query: impl Into<StyleQuery>) -> PartStyle {
@@ -204,10 +368,12 @@ impl ProgressBarWidget {
         self.fill.eval(&query.into())
     }
 
-    /// The style for `query` of the text beside the groove that says the
-    /// value, "40%", where the application shows one.
+    /// The style for `query` of the text that says the value, "40%", where
+    /// the application shows one; [`label_layout`](Self::label_layout) says
+    /// where it stands.
     ///
-    /// The text stands at a horizontal bar's trailing end, mirrored from
+    /// Beside the groove ([`ProgressLabelLayout::QProgressBar`]) the text
+    /// stands at a horizontal bar's trailing end, mirrored from
     /// right to left, in a box as wide as the wider of itself and "100%",
     /// centred in it across and centred in the bar's height. The bar stays
     /// as large as without the text: the groove ends

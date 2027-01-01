@@ -1260,7 +1260,7 @@ scroll_chaining = false
 overscroll = true
 
 [marks]
-check = { lines = [[[0.25, 0.5], [0.4, 0.65], [0.75, 0.3]]], round_ends = false }
+check = { lines = [[[0.25, 0.5], [0.4, 0.65], [0.75, 0.3]]], round = false }
 mixed = { boxes = [[0.25, 0.45, 0.5, 0.1]], corner_radius = 0.0 }
 
 [timings]
@@ -1371,7 +1371,7 @@ states = ["disabled"]
 item_icon = { opacity = 0.25, rendering_mode = "grayscale" }
 
 [widgets.sidebar]
-width = 200.0
+width = { fixed = 200.0 }
 icon_inset = 3.0
 icon_text_gap = 8.0
 icon_room = 3.0
@@ -1381,7 +1381,7 @@ states = ["focused"]
 item_focus = { fill = "#00ff00", margin = { top = 2.0, right = 1.0, bottom = 2.0, left = 1.0 } }
 
 [widgets.toolbar]
-button_takes_focus = true
+button_focus = "tab"
 button_label_spaces = 3.0
 
 [[widgets.toolbar.rules]]
@@ -1763,7 +1763,7 @@ a_theme_file_states! {
     /// `sidebar.interaction`; the width alone states none.
     a_theme_file_states_the_sidebar_interaction:
     sidebar.interaction = crate::SidebarInteraction::KPageView;
-    "widgets.sidebar", "interaction = \"k_page_view\""; "width = 200.0"
+    "widgets.sidebar", "interaction = \"k_page_view\""; "width = { fixed = 200.0 }"
 }
 
 a_theme_file_states! {
@@ -1962,7 +1962,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
         resolved.marks.check,
         Some(MarkShape::Lines {
             lines: Arc::from([Arc::from([[0.25, 0.5], [0.4, 0.65], [0.75, 0.3]])]),
-            round_ends: false,
+            round: false,
         })
     );
     assert_eq!(
@@ -2117,7 +2117,10 @@ fn every_new_key_reads_and_applies() -> TestResult {
     );
     assert_eq!(resolved.list.grid_color_disabled, Some(RED));
     assert_eq!(resolved.list.sort_arrow_gap, Some(6.0));
-    assert_eq!(resolved.sidebar.width, Some(200.0));
+    assert_eq!(
+        resolved.sidebar.width,
+        Some(crate::SidebarWidth::Fixed(200.0))
+    );
     assert_eq!(resolved.sidebar.icon_inset, Some(3.0));
     assert_eq!(resolved.sidebar.icon_text_gap, Some(8.0));
     assert_eq!(resolved.sidebar.icon_room, Some(3.0));
@@ -2156,7 +2159,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
             5
         ))
     );
-    assert_eq!(resolved.toolbar.button_takes_focus, Some(true));
+    assert_eq!(resolved.toolbar.button_focus, Some(crate::ButtonFocus::Tab));
     assert_eq!(resolved.toolbar.button_label_spaces, Some(3.0));
     assert_eq!(
         resolved
@@ -2369,7 +2372,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(list.rows_end_at_last_column);
     differs_from_base!(list.selected_edge_fills);
     differs_from_base!(combo_box.swatch);
-    differs_from_base!(toolbar.button_takes_focus);
+    differs_from_base!(toolbar.button_focus);
     differs_from_base!(toolbar.button_label_spaces);
     differs_from_base!(combo_box.row_padding);
     differs_from_base!(combo_box.first_row_padding);
@@ -2489,7 +2492,27 @@ fn the_new_keys_are_checked() -> TestResult {
             "[colors]\nspelling_error = \"srgb(1.0, 0.0, 0.0, 2.0)\"",
             "line 2, column 18",
         ),
-        ("[widgets.sidebar]\nwidth = -1.0", "widgets.sidebar.width"),
+        (
+            "[widgets.sidebar]\nwidth = { fixed = -1.0 }",
+            "widgets.sidebar.width.fixed",
+        ),
+        (
+            "[widgets.sidebar]\nwidth = { fraction = { of_window = 0.0, least = 1.0 } }",
+            "widgets.sidebar.width.fraction.of_window",
+        ),
+        (
+            "[widgets.sidebar]\nwidth = { fraction = { of_window = 1.5, least = 1.0 } }",
+            "widgets.sidebar.width.fraction.of_window",
+        ),
+        (
+            "[widgets.sidebar]\nwidth = { fraction = { of_window = 0.5, least = -1.0 } }",
+            "widgets.sidebar.width.fraction.least",
+        ),
+        (
+            "[widgets.sidebar]\n\
+             width = { fraction = { of_window = 0.5, least = 9.0, greatest = 8.0 } }",
+            "widgets.sidebar.width.fraction.greatest",
+        ),
         (
             "[widgets.sidebar]\nicon_inset = -1.0",
             "widgets.sidebar.icon_inset",
@@ -2499,7 +2522,7 @@ fn the_new_keys_are_checked() -> TestResult {
             "marks.mixed.boxes[0][2]",
         ),
         (
-            "[marks]\ncheck = { lines = [[[0.0, 0.0], [0.5, nan]]], round_ends = true }",
+            "[marks]\ncheck = { lines = [[[0.0, 0.0], [0.5, nan]]], round = true }",
             "marks.check.lines[0][1][1]",
         ),
         (
@@ -2704,7 +2727,7 @@ fn the_new_sections_refuse_what_they_do_not_hold() -> TestResult {
         "[timings]\nspin_repeat_delay_ms = -500",
         "[widgets.calendar]\nyear_bevel = { light = \"#ff0000\", mid = \"#00ff00\", line_width = 1.0, mid_width = 2.0 }",
         "[timings]\ntooltip_reshow_delay_ms = 20.5",
-        "[marks]\ncheck = { lines = [[[0.0, 0.0], [1.0, 1.0]]], round_ends = true, width = 2.0 }",
+        "[marks]\ncheck = { lines = [[[0.0, 0.0], [1.0, 1.0]]], round = true, width = 2.0 }",
         "[marks]\ncheck = { lines = [[[0.0, 0.0], [1.0, 1.0]]] }",
         "[marks]\nmixed = { boxes = [[0.0, 0.0, 1.0, 1.0]] }",
         "[[widgets.checkbox.rules]]\ncontainer.gap = 4.0",

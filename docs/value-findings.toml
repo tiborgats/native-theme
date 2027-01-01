@@ -3594,7 +3594,7 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "marks.check"
-value = { lines = [[[0.25, 0.5], [0.4375, 0.6875], [0.78125, 0.34375]]], round_ends = false }
+value = { lines = [[[0.25, 0.5], [0.4375, 0.6875], [0.78125, 0.34375]]], round = false }
 source = "kde-more.md K36: one open line through (4, 8), (7, 11), (12.5, 5.5) in the 16 px box, square ends, mitred (breezehelper.cpp renderCheckBox; qpen.cpp default cap); / 16 (computed)"
 
 [[entry]]
@@ -3603,7 +3603,7 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "marks.check"
-value = { lines = [[[0.25, 0.5], [0.4375, 0.6875], [0.78125, 0.34375]]], round_ends = false }
+value = { lines = [[[0.25, 0.5], [0.4375, 0.6875], [0.78125, 0.34375]]], round = false }
 source = "kde-more.md K36: one open line through (4, 8), (7, 11), (12.5, 5.5) in the 16 px box, square ends, mitred (breezehelper.cpp renderCheckBox; qpen.cpp default cap); / 16 (computed)"
 
 [[entry]]
@@ -3756,7 +3756,7 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "marks.arrow"
-value = { lines = [[[0.05, 0.35], [0.5, 0.8], [0.95, 0.35]]], round_ends = false }
+value = { lines = [[[0.05, 0.35], [0.5, 0.8], [0.95, 0.35]]], round = false }
 source = "kde-more.md K42: down (0.5, 3.5), (5, 8), (9.5, 3.5) in a square of 10, pen 1.001, square ends, mitred (breezehelper.cpp renderArrow); / 10 (computed)"
 
 [[entry]]
@@ -3765,7 +3765,7 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "marks.arrow"
-value = { lines = [[[0.05, 0.35], [0.5, 0.8], [0.95, 0.35]]], round_ends = false }
+value = { lines = [[[0.05, 0.35], [0.5, 0.8], [0.95, 0.35]]], round = false }
 source = "kde-more.md K42: down (0.5, 3.5), (5, 8), (9.5, 3.5) in a square of 10, pen 1.001, square ends, mitred (breezehelper.cpp renderArrow); / 10 (computed)"
 
 [[entry]]
@@ -6141,7 +6141,7 @@ row = "KDE K116"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
-at = "sidebar.width"
+at = "sidebar.width.fixed"
 value = 300.0
 source = "kde-more.md K116 and S §2.6 (backlog 4220): KPageView's flat list, 300 fixed (kpageview_p.cpp), the sidebar being Qt Widgets'"
 
@@ -6150,7 +6150,7 @@ row = "KDE K116"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
-at = "sidebar.width"
+at = "sidebar.width.fixed"
 value = 300.0
 source = "kde-more.md K116 and S §2.6 (backlog 4220): KPageView's flat list, 300 fixed (kpageview_p.cpp), the sidebar being Qt Widgets'"
 
@@ -9033,8 +9033,8 @@ row = "backlog 2214"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
-at = "toolbar.button_takes_focus"
-value = false
+at = "toolbar.button_focus"
+value = "never"
 source = "backlog.md 2214 and S §2.6: Breeze's tool buttons are no Tab stop"
 
 [[entry]]
@@ -9042,8 +9042,8 @@ row = "backlog 2214"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
-at = "toolbar.button_takes_focus"
-value = false
+at = "toolbar.button_focus"
+value = "never"
 source = "backlog.md 2214 and S §2.6: Breeze's tool buttons are no Tab stop"
 
 [[entry]]
@@ -17248,8 +17248,8 @@ row = "KDE K140"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
-at = "toolbar.button_takes_focus"
-value = false
+at = "toolbar.button_focus"
+value = "never"
 source = "kde-more.md K140: Qt Widgets makes every tool bar button with Qt::NoFocus (qtoolbarlayout.cpp QToolBarLayout::createItem at qtbase v6.12.1); the preset follows Qt Widgets (S §3.1)"
 
 [[entry]]
@@ -17257,8 +17257,8 @@ row = "KDE K140"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
-at = "toolbar.button_takes_focus"
-value = false
+at = "toolbar.button_focus"
+value = "never"
 source = "kde-more.md K140: Qt Widgets makes every tool bar button with Qt::NoFocus (qtoolbarlayout.cpp QToolBarLayout::createItem at qtbase v6.12.1); the preset follows Qt Widgets (S §3.1)"
 
 [[entry]]
@@ -38090,3 +38090,131 @@ source = "macos.md 118, 14, 15: stated by the preset"
 [[not_taken]]
 row = "macOS 35"
 reason = "a gradient: no source gives it in one colour; unit M2"
+
+# native-theme 0.8.4, unit A1: the icon of a row of a combo box's open list (K1282, K993)
+
+[[entry]]
+row = "KDE K1282"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.item_icon_text_gap"
+value = 6.0
+source = "kde-more.md K1282 (measured, probe Q79, plain and editable, light and dark, 1 and 2): the icon's box 16 x 16 at 3 from the row's left, the text's pen at 25, 22 further right than in a row without an icon, so 6 between the box and the text"
+
+[[entry]]
+row = "KDE K1282"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.item_icon_room"
+value = 2.0
+source = "kde-more.md K1282 (measured, probe Q79): a row with a 16 px icon 32 high, the first 33, where rows without one are 30 and 31; the line 18, above the icon's 16, and the row's padding 6 + 6 leave 2, K154's Qt rule for a list's row; another icon size or font size not measured"
+
+[[entry]]
+row = "KDE K1282"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.item_icon(DISABLED).opacity"
+value = 0.5
+source = "kde-more.md K1282 and K993 (measured, probes Q79 and Q44): a disabled row, the pointer on it or not, draws QIcon's Disabled pixmap, for a theme's icon K224's look: the icon's alpha halved"
+
+[[entry]]
+row = "KDE K1282"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.item_icon(DISABLED).rendering_mode"
+value = "grayscale"
+source = "kde-more.md K1282 and K993 (measured, probes Q79 and Q44): a disabled row, the pointer on it or not, draws QIcon's Disabled pixmap, for a theme's icon K224's look: each colour's grey"
+
+[[entry]]
+row = "KDE K1282"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.item_icon(DISABLED).color"
+value = "#252525"
+source = "kde-more.md K1282 and K993 (measured, probes Q79 and Q44): a disabled row, the pointer on it or not, draws QIcon's Disabled pixmap, for a theme's icon K224's look: the grey of the enabled window text, 37 and 252 (drawn #242424 and #fdfdfd, within 1 of it)"
+
+[[entry]]
+row = "KDE K1282"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.item_icon(NONE).color"
+value = "unstated"
+source = "kde-more.md K1282 and K993 (measured): every row but a disabled one, current and hovered too, draws QIcon's Normal pixmap, unchanged"
+
+[[entry]]
+row = "KDE K1282"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.item_icon(SELECTED).color"
+value = "unstated"
+source = "kde-more.md K1282 and K993 (measured): every row but a disabled one, current and hovered too, draws QIcon's Normal pixmap, unchanged"
+
+[[entry]]
+row = "KDE K1282"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.item_icon_text_gap"
+value = 6.0
+source = "kde-more.md K1282 (measured, probe Q79, plain and editable, light and dark, 1 and 2): the icon's box 16 x 16 at 3 from the row's left, the text's pen at 25, 22 further right than in a row without an icon, so 6 between the box and the text"
+
+[[entry]]
+row = "KDE K1282"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.item_icon_room"
+value = 2.0
+source = "kde-more.md K1282 (measured, probe Q79): a row with a 16 px icon 32 high, the first 33, where rows without one are 30 and 31; the line 18, above the icon's 16, and the row's padding 6 + 6 leave 2, K154's Qt rule for a list's row; another icon size or font size not measured"
+
+[[entry]]
+row = "KDE K1282"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.item_icon(DISABLED).opacity"
+value = 0.5
+source = "kde-more.md K1282 and K993 (measured, probes Q79 and Q44): a disabled row, the pointer on it or not, draws QIcon's Disabled pixmap, for a theme's icon K224's look: the icon's alpha halved"
+
+[[entry]]
+row = "KDE K1282"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.item_icon(DISABLED).rendering_mode"
+value = "grayscale"
+source = "kde-more.md K1282 and K993 (measured, probes Q79 and Q44): a disabled row, the pointer on it or not, draws QIcon's Disabled pixmap, for a theme's icon K224's look: each colour's grey"
+
+[[entry]]
+row = "KDE K1282"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.item_icon(DISABLED).color"
+value = "#fcfcfc"
+source = "kde-more.md K1282 and K993 (measured, probes Q79 and Q44): a disabled row, the pointer on it or not, draws QIcon's Disabled pixmap, for a theme's icon K224's look: the grey of the enabled window text, 37 and 252 (drawn #242424 and #fdfdfd, within 1 of it)"
+
+[[entry]]
+row = "KDE K1282"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.item_icon(NONE).color"
+value = "unstated"
+source = "kde-more.md K1282 and K993 (measured): every row but a disabled one, current and hovered too, draws QIcon's Normal pixmap, unchanged"
+
+[[entry]]
+row = "KDE K1282"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.item_icon(SELECTED).color"
+value = "unstated"
+source = "kde-more.md K1282 and K993 (measured): every row but a disabled one, current and hovered too, draws QIcon's Normal pixmap, unchanged"

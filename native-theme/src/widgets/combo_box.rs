@@ -5,6 +5,7 @@ use super::{
 };
 use crate::color::Color;
 use crate::geometry::{Edges, Stroke};
+use crate::marks::MarkShape;
 use crate::motion::Transition;
 use crate::query::StyleQuery;
 use crate::style::{FocusIndicator, IconStyle, PartStyle, TextStyle};
@@ -132,6 +133,28 @@ pub enum ComboBoxInteraction {
     /// Not measured: a list long enough to scroll, Escape after the pointer
     /// left, and a release outside the list.
     QComboBox,
+    /// GTK 4's `GtkDropDown`, as libadwaita 1.10 runs it (gnome-rows.md):
+    ///
+    /// * **Closed** (GN-28, GN-83.6): Space, Return and the keypad's Enter
+    ///   open the list; Up, Down, Home, End, Page Down, Alt+Down and F4 do
+    ///   not and change nothing. The pointer opens it at the release, not
+    ///   at the press.
+    /// * **Open** (GN-28): the row under the pointer is hovered, the chosen
+    ///   row stays marked; Return chooses the row last under the pointer.
+    ///   The chosen row has a check mark and no fill, the focused row, the
+    ///   first after the opening, draws nothing more (GN-83.6).
+    ///
+    /// Not measured: the other keys of the open list, typed letters.
+    GtkDropDown,
+    /// AppKit's `NSPopUpButton`, on macOS 15 and 26 (macos-rows.md
+    /// F2I-5.1): Space, Down and Option+Down open the list; a letter on the
+    /// closed button neither opens it nor changes the choice. The open list
+    /// is a menu and answers as
+    /// [`MenuInteraction::NsMenu`](crate::MenuInteraction::NsMenu).
+    ///
+    /// An editable combo box (`NSComboBox`, F2I-5.2): Down alone opens the
+    /// list, Option+Down does not; Space and letters are typed.
+    NsPopUpButton,
 }
 
 /// A combo box, the button that opens a drop-down list: its field, the
@@ -199,6 +222,16 @@ pub struct ComboBoxWidget {
     /// lower. `None` where no source states it: the first row's padding is
     /// `row_padding`.
     pub first_row_padding: Option<Edges>,
+    /// The space between a row's leading icon ([`item_icon`](Self::item_icon))
+    /// and its text in the open list, in logical pixels; `None` where no
+    /// source states it ([`ListWidget::icon_text_gap`](crate::ListWidget::icon_text_gap)).
+    pub item_icon_text_gap: Option<f32>,
+    /// The height a leading icon adds to its row of the open list, in logical
+    /// pixels: the content of a row with an icon is as high as the larger of
+    /// the text's line and the icon, plus this, and the row's padding, the
+    /// first row's its own, comes on top; `None` where no source states it
+    /// (the larger of the two alone).
+    pub item_icon_room: Option<f32>,
     /// How many rows the open list shows before it scrolls, at least one; a
     /// colour combo box's list shows [`ColorSwatch::max_rows`] where
     /// [`swatch`](Self::swatch) is stated. `None` where no source states it.
@@ -242,6 +275,12 @@ pub struct ComboBoxWidget {
     /// connector runs the stated model whatever the combo box's look, and
     /// where it is `None` leaves the keys to its toolkit's own drop-down.
     pub interaction: Option<ComboBoxInteraction>,
+    /// The shape of the arrow, drawn as it stands and not turned, by
+    /// [`chevron`](Self::chevron)'s and [`edit_chevron`](Self::edit_chevron)'s
+    /// size, colour and stroke width, in place of
+    /// [`Marks::arrow`](crate::Marks::arrow). `None` where no source states
+    /// it: `Marks::arrow`.
+    pub chevron_shape: Option<MarkShape>,
     pub(crate) field: PartRules,
     pub(crate) label: TextRules,
     pub(crate) list: PartRules,
@@ -250,6 +289,9 @@ pub struct ComboBoxWidget {
     pub(crate) chevron: IconRules,
     pub(crate) edit_chevron: IconRules,
     pub(crate) placeholder: TextRules,
+    pub(crate) arrow_area: PartRules,
+    pub(crate) item_icon: IconRules,
+    pub(crate) selection_indicator: PartRules,
     /// Where the preset derives [`edit_height`](Self::edit_height) from the
     /// label's text line alone: its least height and what it adds to the
     /// line, the height the larger of the least height and the line plus
@@ -281,6 +323,12 @@ pub struct ComboBoxParts {
     pub edit_chevron: IconStyle,
     /// The text shown while nothing is chosen.
     pub placeholder: TextStyle,
+    /// The box behind the chevron.
+    pub arrow_area: PartStyle,
+    /// A row of the open list's leading icon.
+    pub item_icon: IconStyle,
+    /// The bar at the start of the open list's selected row.
+    pub selection_indicator: PartStyle,
 }
 
 impl ComboBoxWidget {
@@ -304,6 +352,8 @@ impl ComboBoxWidget {
             disabled_opacity,
             row_padding: None,
             first_row_padding: None,
+            item_icon_text_gap: None,
+            item_icon_room: None,
             max_rows: None,
             swatch: None,
             list_exit_transition: None,
@@ -311,6 +361,7 @@ impl ComboBoxWidget {
             edit_list_as_plain: None,
             edit_focus: None,
             interaction: None,
+            chevron_shape: None,
             field,
             label,
             list: unstated_part(),
@@ -319,6 +370,9 @@ impl ComboBoxWidget {
             chevron,
             edit_chevron: unstated_icon(),
             placeholder: unstated_text(),
+            arrow_area: unstated_part(),
+            item_icon: unstated_icon(),
+            selection_indicator: unstated_part(),
             edit_height_from_line: None,
         }
     }
@@ -420,10 +474,7 @@ impl ComboBoxWidget {
     /// nothing, as where no source states it, a row looks as the list's own
     /// row, [`ListWidget::row`](crate::ListWidget::row) and
     /// [`ListWidget::highlight`](crate::ListWidget::highlight). A row's icon,
-    /// before its text, is the list's
-    /// [`ListWidget::item_icon`](crate::ListWidget::item_icon), asked with
-    /// the row's flags, at [`ListWidget::icon_size`](crate::ListWidget::icon_size);
-    /// its box starts at the row's padding.
+    /// before its text, is [`item_icon`](Self::item_icon).
     #[must_use]
     pub fn item(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.item.eval(&query.into())
@@ -438,6 +489,41 @@ impl ComboBoxWidget {
     #[must_use]
     pub fn item_label(&self, query: impl Into<StyleQuery>) -> TextStyle {
         self.item_label.eval(&query.into())
+    }
+
+    /// The style for `query` of the leading icon of a row of the open list,
+    /// asked with the row's flags; its box starts at the row's padding. Each
+    /// property it does not state is that of the list's
+    /// [`ListWidget::item_icon`](crate::ListWidget::item_icon) at the same
+    /// flags, the size [`ListWidget::icon_size`](crate::ListWidget::icon_size).
+    /// Where neither states a colour, an icon painted in one colour takes the
+    /// row's text colour.
+    #[must_use]
+    pub fn item_icon(&self, query: impl Into<StyleQuery>) -> IconStyle {
+        self.item_icon.eval(&query.into())
+    }
+
+    /// The style for `query` of the bar at the start of the open list's
+    /// selected row, asked with the row's flags and drawn over the
+    /// [`item`](Self::item)'s fill: its colour is the `fill`, its size the
+    /// `min_size`, its `margin` its distance from the row's edges, centred in
+    /// the row's height where the margin states none above and below. A row
+    /// whose indicator states no fill has no bar.
+    #[must_use]
+    pub fn selection_indicator(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.selection_indicator.eval(&query.into())
+    }
+
+    /// The style for `query` of the box behind the chevron, asked with the
+    /// chevron's flags: its fill, line and corners, its size the `min_size`,
+    /// which the `max_size` equals, centred in the field's height, its
+    /// `margin` the room on its sides within the arrow's column. The column,
+    /// whose width the label leaves free, stays
+    /// [`arrow_area_width`](Self::arrow_area_width)'s. Where it states
+    /// neither fill nor line, the field shows behind the chevron.
+    #[must_use]
+    pub fn arrow_area(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.arrow_area.eval(&query.into())
     }
 
     /// The chevron's style for `query`.
@@ -477,6 +563,9 @@ impl ComboBoxWidget {
             chevron: self.chevron.eval(&query),
             edit_chevron: self.edit_chevron.eval(&query),
             placeholder: self.placeholder.eval(&query),
+            arrow_area: self.arrow_area.eval(&query),
+            item_icon: self.item_icon.eval(&query),
+            selection_indicator: self.selection_indicator.eval(&query),
         }
     }
 
@@ -492,6 +581,12 @@ impl ComboBoxWidget {
             ("combo_box.chevron", self.chevron.dead_rules()),
             ("combo_box.edit_chevron", self.edit_chevron.dead_rules()),
             ("combo_box.placeholder", self.placeholder.dead_rules()),
+            ("combo_box.arrow_area", self.arrow_area.dead_rules()),
+            ("combo_box.item_icon", self.item_icon.dead_rules()),
+            (
+                "combo_box.selection_indicator",
+                self.selection_indicator.dead_rules(),
+            ),
         ]
     }
 }
