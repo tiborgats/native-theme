@@ -67,9 +67,10 @@ Then follow your connector's Quick start:
 - **[Core `native-theme` Quick start](native-theme/README.md#quick-start)**
 
 Without `native`, `Theme::from_system()` returns `Error::FeatureDisabled` on
-KDE, GNOME, macOS, and Windows (and the `adwaita` preset on other Linux
-desktops); `Theme::from_system_or_default()` gives the platform's preset
-where `from_system()` fails.
+KDE, macOS, and Windows, and the `adwaita` preset on GNOME and Budgie (with a
+diagnostic that the desktop's settings are not read) and other Linux desktops;
+`Theme::from_system_or_default()` gives the platform's preset where
+`from_system()` fails.
 
 ## How the 6 crates fit together
 
