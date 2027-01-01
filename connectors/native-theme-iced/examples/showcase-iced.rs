@@ -10315,6 +10315,11 @@ fn drawing(element: &ShowcaseElement, home: &str, shown: Shown<'_>) -> Option<Dr
         _ if under("chrome.menu") || id.starts_with("chrome.menu_bar.") => {
             Drawing::of(&["crate::widgets::menu (", "styles::aw::menu."])
         }
+        // The line the tabs stand on is their bar's own, where it states one
+        // ([`bar_lines_the_pages`]).
+        _ if id == "chrome.page_tabs.rule" && home.starts_with("tab.bar(") => {
+            Drawing::of(&["crate::widgets::TabBar (bar)"])
+        }
         _ if under("basic.separator")
             || id == "chrome.page_tabs.rule"
             || id == "chrome.side_panel.separator" =>
@@ -12418,12 +12423,11 @@ fn menu_home_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Opt
              unstated (menu_bar_padding); MENU_BAR_PADDING, {MENU_BAR_PADDING}px, gpui's showcase \
              constant, where unstated too"
         ),
-        "menu_bar.bar(NONE).stroke.width" | "menu_bar.bar(NONE).stroke.color" => {
-            "widgets::menu::mnemonic_bar: the bar's stroke on each side it states, inside the \
-             bar and outside its padding, over its fill (adwaita's line along the bottom, under \
-             the titles, GN-48); none where unstated"
-                .to_owned()
-        }
+        "menu_bar.bar(NONE).stroke.width" | "menu_bar.bar(NONE).stroke.color" => format!(
+            "widgets::menu::mnemonic_bar: {home} on each side the bar's stroke states, inside \
+             the bar and outside its padding, over its fill (adwaita's line along the bottom, \
+             under the titles, GN-48); none where unstated"
+        ),
         "menu_bar.bar(NONE).padding.top"
         | "menu_bar.bar(NONE).padding.right"
         | "menu_bar.bar(NONE).padding.bottom"
@@ -30152,7 +30156,7 @@ mod tests {
                         greys.map(|v| Color::from_rgb8(v, v, v).scale_alpha(stated.opacity))
                     }
                     None => {
-                        let tint = iced_colour(stated.color);
+                        let tint = iced_colour(stated.color).scale_alpha(stated.opacity);
                         assert_eq!(disabled_tool_tint(&r), Some(tint), "{what}");
                         [tint; 2]
                     }
@@ -37075,8 +37079,9 @@ mod tests {
     /// does, and by iced's own table padding, [`ICED_TABLE_CELL_PAD`], only
     /// on a side the theme leaves unstated: under every bundled preset in
     /// both modes, the first header cell is its column's text width plus
-    /// that padding wide, its label and the `section_heading` cell's text
-    /// that padding's left side in from the table's left edge, and the
+    /// that padding wide, or the header's own ([`layout_header_padding`])
+    /// where that is wider, its label and the `section_heading` cell's text
+    /// each its padding's left side in from the table's left edge, and the
     /// Table info prints the padding.
     #[test]
     fn the_layout_table_pads_its_cells_by_the_lists_padding() {
@@ -37107,7 +37112,7 @@ mod tests {
                 "{preset} (dark: {dark}): the first header cell is {}px wide, want {column}px",
                 header.width
             );
-            let mut labels = vec!["section_heading"];
+            let mut labels = vec![("section_heading", pad.left)];
             let centred = Some(native_theme::TitleAlign::Center);
             if state.shown().list.header_align == centred {
                 let title = at("text_scale role");
@@ -37119,14 +37124,13 @@ mod tests {
                     "{preset} (dark: {dark}): the title at {title:?} is not centred"
                 );
             } else {
-                labels.push("text_scale role");
+                labels.push(("text_scale role", header_pad.left));
             }
-            for label in labels {
+            for (label, want) in labels {
                 let inset = at(label).x - table.x;
                 assert!(
-                    near(inset, pad.left),
-                    "{preset} (dark: {dark}): {label:?} is {inset}px in, want {}px",
-                    pad.left
+                    near(inset, want),
+                    "{preset} (dark: {dark}): {label:?} is {inset}px in, want {want}px"
                 );
             }
             let row = format!(
@@ -38148,7 +38152,7 @@ mod tests {
     /// infos by `widgets::Button`, the Tooltip, PaneGrid and Card infos by
     /// [`in_button_margin`], a primary or danger button by its variant's
     /// body; kde-breeze's 1 on every side (K262), "none" where a theme
-    /// states no side (adwaita), and a theme stating the plain body 2, the
+    /// states no side (material-3), and a theme stating the plain body 2, the
     /// primary 3 and the destructive 4, each its own.
     #[test]
     fn the_button_infos_name_the_margin() -> Result<(), String> {
@@ -38166,7 +38170,7 @@ mod tests {
         let (plain, primary, danger) = (ButtonKind::Plain, ButtonKind::Primary, ButtonKind::Danger);
         for (preset, patched, stated) in [
             ("kde-breeze", false, true),
-            ("adwaita", false, false),
+            ("material-3", false, false),
             ("kde-breeze", true, true),
         ] {
             let mut state = loaded(preset, false);
@@ -40123,7 +40127,7 @@ mod tests {
     /// padding, as libadwaita rounds every toggle (`_toggle-group.scss:29`
     /// at libadwaita 1.10.0); its framed expander is filled with
     /// `expander.container(NONE).fill` and casts one shadow, the first of the
-    /// two layers adwaita states (§2.27), iced's `Shadow` being one (spec
+    /// three layers adwaita states (gnome.md 3.21), iced's `Shadow` being one (spec
     /// §10, rule 2): in both schemes.
     #[test]
     fn adwaita_s_segmented_control_and_expander_are_drawn_as_stated() -> Result<(), String> {
@@ -40156,11 +40160,11 @@ mod tests {
             }
             let container = next.expander.container(WidgetState::NONE);
             let layers = container.shadows.as_deref().unwrap_or_default();
-            let (Some(fill), Some(layer), 2) =
+            let (Some(fill), Some(layer), 3) =
                 (drawn_fill(&container), layers.first(), layers.len())
             else {
                 return Err(format!(
-                    "{mode:?}: adwaita states no expander fill or not its two shadow layers"
+                    "{mode:?}: adwaita states no expander fill or not its three shadow layers"
                 ));
             };
             if next.expander.frame_enabled != Some(true) {
@@ -41271,7 +41275,6 @@ mod tests {
             resolved.spinner.arc_motion = None;
             resolved.spinner.ring_color = None;
             let s = &resolved.spinner;
-            let fill = iced_colour(s.color).into_rgba8();
             let spinner = match native_theme_iced::spinner(&resolved, IconSet::SegoeFluent, None) {
                 Ok(spinner) => spinner,
                 Err(error) => panic!("{preset}: {}", error.home()),
@@ -41313,6 +41316,10 @@ mod tests {
                 };
                 let scale = image.width() as f32 / s.diameter;
                 let background = image.get_pixel(0, 0).0;
+                // adwaita's colour is translucent.
+                let [red, green, blue, _] = background;
+                let ground = Color::from_rgb8(red, green, blue);
+                let fill = styles::composite_over(iced_colour(s.color), ground).into_rgba8();
                 let ink: Vec<(f32, f32)> = image
                     .enumerate_pixels()
                     .filter(|(_, _, pixel)| {
@@ -42523,6 +42530,16 @@ mod tests {
                 format!("{:?}", image.as_raw())
             }
             "menu_bar_row" => format!("{:?}", menu_bar_row(r)),
+            "widgets::menu::mnemonic_bar" => {
+                let state = State {
+                    resolved: r.clone(),
+                    inactive: r.clone(),
+                    ..State::default()
+                };
+                let size = Size::new(BASIC_WIDE, 100.0);
+                let (image, _, _) = frame_of(&state, menu_bar(&state), size);
+                format!("{:?}", image.as_raw())
+            }
             "widgets::menu::style" => native_theme_iced::widgets::menu::style(r).map_or_else(
                 |e| format!("{e:?}"),
                 |style| format!("{:?}", style(&theme, iced_aw::style::Status::Active)),
@@ -45512,10 +45529,11 @@ mod tests {
     /// Where it states one, the bar begins at the panel's edge.
     #[test]
     fn the_page_tabs_keep_the_container_margin_without_a_tab_layout() {
-        // windows-11's bar keeps 4 more for its open tab's flares.
-        for (preset, margin, flares) in [
+        // windows-11's bar is padded 8 before its tabs and keeps 4 more for
+        // its open tab's flares.
+        for (preset, margin, inside) in [
             ("material-3", 6.0, 0.0),
-            ("windows-11", 16.0, 4.0),
+            ("windows-11", 16.0, 12.0),
             ("macos-tahoe", 0.0, 0.0),
             ("kde-breeze", 0.0, 0.0),
             ("adwaita", 0.0, 0.0),
@@ -45532,15 +45550,20 @@ mod tests {
             }
             let tab = listed(&rects, "chrome.page_tabs.basic");
             let menu = listed(&rects, "chrome.page_tabs.menu");
-            let rule = listed(&rects, "chrome.page_tabs.rule");
             assert!(
-                near(tab.x, panel.x + margin + flares),
+                near(tab.x, panel.x + margin + inside),
                 "{preset}: {tab:?} in {panel:?}"
             );
             assert!(
                 near(menu.x + menu.width + margin, panel.x + panel.width),
                 "{preset}: the menu {menu:?} in {panel:?}"
             );
+            // macOS states no line under its tabs.
+            if preset == "macos-tahoe" {
+                assert!(!rects.contains_key("chrome.page_tabs.rule"), "{preset}");
+                continue;
+            }
+            let rule = listed(&rects, "chrome.page_tabs.rule");
             assert!(
                 near(rule.x, panel.x) && near(rule.width, panel.width),
                 "{preset}: the rule {rule:?} in {panel:?}"
@@ -45550,8 +45573,9 @@ mod tests {
 
     /// G3 T13 (D1): the Basic page's column rule makes room for both
     /// flares: under windows-11, whose widest fixed-width control is its two
-    /// tabs, 200 wide, a content panel five 204-wide columns wide holds five
-    /// columns with the radius unstated and four with 4 stated (208), and
+    /// tabs, 200 wide in a bar padded 8 before them, a content panel five
+    /// 212-wide columns wide holds five columns with the radius unstated
+    /// (208) and four with 4 stated (216), and
     /// five again for a radius of 0, a negative or a non-finite one, which
     /// `widgets::TabBar` draws no flares for and keeps no room
     /// (`TabBar::shrink_width`, [`basic_tabs_width`]).
@@ -45567,8 +45591,8 @@ mod tests {
         } else {
             bar_widths(next).0
         };
-        assert_eq!(basic_widest(next, basic_tabs_width(&state).ok()), 200.0);
-        let content = 5.0 * 204.0 + 4.0 * gap + margin + margin + gutter;
+        assert_eq!(basic_widest(next, basic_tabs_width(&state).ok()), 208.0);
+        let content = 5.0 * 212.0 + 4.0 * gap + margin + margin + gutter;
         for (radius, columns) in [
             (None, 5),
             (Some(4.0), 4),
@@ -47293,12 +47317,12 @@ mod tests {
 
     /// M9-143, as M9b Step 8 N1 rules it (theme-data): the Extra page's
     /// `Card` pads each section by the one card rule ([`card_padding`]):
-    /// under kde-breeze, which states every side of
+    /// under kde-breeze and adwaita (0), which state every side of
     /// `card.container(NONE).padding`, the head's title and the body's
     /// caption start its left side plus `card.container(NONE).stroke.width`
     /// in from the card's left edge, and the title its top side plus the
-    /// stroke width below its top edge; under adwaita and material-3, which
-    /// state none, `layout.container_margin` plus the stroke width (iced's
+    /// stroke width below its top edge; under material-3, which states
+    /// none, `layout.container_margin` plus the stroke width (iced's
     /// own `Border::default`, no line, where the card states no stroke),
     /// where iced_aw's own 10 px stood (`DEFAULT_PADDING`, iced_aw 0.14.1
     /// `src/widget/card.rs:21`). Each is read from the homes at test time.
@@ -47320,7 +47344,7 @@ mod tests {
             };
             let [top, _, _, left] = sides;
             let (left, top) = (side(left)?, side(top)?);
-            if sides.iter().all(Option::is_some) != (preset == "kde-breeze") {
+            if sides.iter().all(Option::is_some) != (preset != "material-3") {
                 faults.push(format!(
                     "{preset}: card.container(NONE).padding is {sides:?}"
                 ));
@@ -54461,11 +54485,12 @@ mod tests {
     /// it is gone: the Theme menu of the window's bar, after which the
     /// window draws as before it, and the Icon theme drop-down's list, which
     /// says so, each opened by a press. Kept with the window's tree, each
-    /// would stand open again.
+    /// would stand open again. On the Layout page, as the Basic page's
+    /// spinner turns between two frames.
     #[test]
     fn a_dialog_closes_the_windows_menus() {
         recording(|| {
-            let mut state = page_state("kde-breeze", Tab::Basic);
+            let mut state = page_state("kde-breeze", Tab::Layout);
             state.side_panel_visible = true;
             let mut renderer = headless();
             let rest = {
