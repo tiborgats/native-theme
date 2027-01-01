@@ -14,6 +14,7 @@ use crate::reads;
 
 mod actions;
 mod days;
+mod names_and_strike;
 
 /// A week's days, the calendar's columns.
 const COLUMNS: f32 = 7.0;

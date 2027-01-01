@@ -585,11 +585,22 @@ impl Look {
                 },
                 color(view.map(|w| w.background)).unwrap_or(v.extreme_bg_color),
             ),
-            None => (
-                egui::Color32::TRANSPARENT,
-                Letters::of(ui, atlas, names_style.as_ref(), words),
-                egui::Color32::TRANSPARENT,
-            ),
+            None => {
+                let own = Letters::of(ui, atlas, names_style.as_ref(), words);
+                let names = match &days {
+                    Some(days) => days.names(ui, own),
+                    None => own,
+                };
+                (
+                    egui::Color32::TRANSPARENT,
+                    names,
+                    egui::Color32::TRANSPARENT,
+                )
+            }
+        };
+        let row = match table {
+            Some(_) => row,
+            None => row.max(names.size(ui, "0").y),
         };
         Self {
             names_ground,
@@ -1060,6 +1071,9 @@ pub(super) fn show(
             let color = own.and_then(|day| look.stated_color(ui, day, which, (free, off)));
             let color = color.unwrap_or_else(|| look.color(date, month.shown, month.today, known));
             letters.paint(ui, cell, &number, color, look.text_less());
+            if let Some(days) = look.days.as_ref().filter(|_| !known) {
+                days.strike(ui, place, letters.font.size);
+            }
         }
     }
     act

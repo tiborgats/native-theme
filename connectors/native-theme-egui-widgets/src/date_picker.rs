@@ -109,7 +109,8 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<Date> + 'a>;
 ///   egui_extras' own `<<<`, `<<`, `>>` and `>>>` on them. The month opens a menu of the
 ///   months, the year a field in a menu's panel, or, where the theme states
 ///   `calendar.year_bevel`, the bare text in a box of that bevel, `calendar.year_popup`'s fill, corners and padding, `calendar.year_field_chars` wide.
-/// - *The days:* the free days' names in `calendar.holiday`, as the Sundays of the month; the
+/// - *The days:* the weekdays' names in `calendar.weekday_label`, what it does not state the
+///   day's own text's; the free days' names in `calendar.holiday`, as the Sundays of the month; the
 ///   chosen day and the one under the pointer on `list.highlight`,
 ///   `calendar.highlight_margin` inside its cell, its size the cell's less the margins made whole,
 ///   a half up; today in the visited link's colour; a
@@ -122,7 +123,8 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<Date> + 'a>;
 ///   draws under a table's header. One that cannot be chosen
 ///   ([`Self::choosable`]) lies on `calendar.refused_day_fill`, under the pointer on
 ///   `calendar.refused_day_hover_fill`, its text as it would be; where the theme states no such
-///   fill it has none, and the text of another month's day.
+///   fill it has none, and the text of another month's day. Over its box and its number goes
+///   `calendar.refused_day_strike`'s line, where the theme states one.
 /// - *Under the days* a button to today (`go-jump-today`, where the icon set has it), a field
 ///   that takes a typed date, and the year's weeks. Where the theme states
 ///   `calendar.popup_date_actions` true, a menu's separator and rows of dates stand below

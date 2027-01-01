@@ -8543,6 +8543,7 @@ homes     = [
   "dialog.title.centre_baseline",
   "input.text(*).centre_baseline",
   "calendar.title.centre_baseline",
+  "calendar.weekday_label.centre_baseline",
   "typography.body.centre_baseline",
 ]
 verdict   = "unmappable"
@@ -8566,6 +8567,7 @@ homes     = [
   "menu_bar.item_label(*).line_gap",
   "dialog.title.line_gap",
   "calendar.title.line_gap",
+  "calendar.weekday_label.line_gap",
   "typography.body.line_gap",
 ]
 verdict   = "unmappable"
@@ -8593,6 +8595,7 @@ homes     = [
   "group_box.title(*).line_height",
   "progress_bar.label(*).line_height",
   "calendar.title.line_height",
+  "calendar.weekday_label.line_height",
 ]
 verdict   = "unmappable"
 sub_tag   = "widgets-crate"
@@ -8661,6 +8664,7 @@ homes     = [
   "calendar.day(*).*",
   "calendar.day_label(*).*",
   "calendar.title.*",
+  "calendar.weekday_label.*",
   "calendar.highlight_margin.*",
   "calendar.year_bevel.*",
   "calendar.popup.corners",
@@ -8675,6 +8679,7 @@ homes     = [
   "calendar.popup_date_actions",
   "calendar.refused_day_fill",
   "calendar.refused_day_hover_fill",
+  "calendar.refused_day_strike",
   "calendar.table_placement",
   "calendar.year_field_chars",
 ]
