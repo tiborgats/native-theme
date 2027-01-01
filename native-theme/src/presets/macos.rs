@@ -95,7 +95,8 @@
 //! `ButtonVariant::Flat` (AppKit's borderless button, `bordered` NO),
 //! `InputVariant::Search`, the title bar's buttons
 //! ([`CaptionButtonKind`]), a list's
-//! alternate rows (`ListKind::alternate`), the two orientations of the
+//! alternate rows (`ListKind::alternate`) and a table's room above its
+//! header (`ListVariant::Table`), the two orientations of the
 //! scroll bar and of the slider's groove and ticks, the control sizes of the
 //! push button and the text field, and the contrast
 //! levels `Normal` and `Increased`; a query for anything else returns the part's base
@@ -262,8 +263,8 @@ use crate::presets::helpers::{
     rest_color_rules,
 };
 use crate::query::{
-    ButtonVariant, Contrast, ControlSize, Direction, InputVariant, MotionPreference, Orientation,
-    Scheme, ThemeContext, WidgetState,
+    ButtonVariant, Contrast, ControlSize, Direction, InputVariant, ListVariant, MotionPreference,
+    Orientation, Scheme, ThemeContext, WidgetState,
 };
 use crate::reader::{OsColors, OsFont, SystemOverrides};
 use crate::required::{RequiredValue, Unstated};
@@ -475,6 +476,9 @@ struct SchemeColors {
     tab_selected_off_accent: Option<(Color, Color)>,
     /// The line outside a selected tab; `None` where it was not read.
     tab_selected_edge: Option<FieldEdge>,
+    /// A selected tab's shadow where it has one of its own; `None` where it
+    /// casts the selected segment's ([`segment_shadow`](Self::segment_shadow)).
+    tab_selected_shadow: Option<ShadowLayer>,
     sidebar_background: Color,
     sidebar_foreground: Color,
     /// A pressed source-list row's fill, measured on the default accent;
@@ -689,19 +693,25 @@ impl FieldEdge {
 }
 
 /// The lines AppKit draws round its controls under Increase Contrast alone,
-/// 1 wide.
+/// 1 wide; of two, the first is the control's at rest, the second the disabled
+/// one's.
 #[derive(Clone, Copy)]
 struct ContrastEdges {
     /// The push button's and the pop-up button's.
-    control: Option<FieldEdge>,
-    /// The same disabled, and the segmented control's. Where it was read, each
-    /// of the other controls keeps its line too while it is disabled; where
-    /// not, each disabled control has the normal level's look.
-    disabled: Option<FieldEdge>,
+    control: Option<[FieldEdge; 2]>,
+    /// The disabled segmented control's; `None` where it is the one at rest.
+    segmented_disabled: Option<FieldEdge>,
     /// The switch's while it is off.
-    switch: Option<FieldEdge>,
+    switch: Option<[FieldEdge; 2]>,
+    /// The switch's while it is on, laid over the accent's fill; `None` where
+    /// the accent's own line is drawn ([`AccentPaints::edge`]).
+    switch_on: Option<[Color; 2]>,
+    /// The switch's knob's.
+    switch_thumb: Option<[FieldEdge; 2]>,
+    /// The slider's groove's, and its filled part's while it is disabled.
+    slider_track: Option<FieldEdge>,
     /// The slider's knob's.
-    slider_thumb: Option<FieldEdge>,
+    slider_thumb: Option<[FieldEdge; 2]>,
     /// The progress bar's groove's.
     progress_bar: Option<FieldEdge>,
 }
@@ -710,17 +720,24 @@ impl ContrastEdges {
     /// There is none.
     const NONE: Self = Self {
         control: None,
-        disabled: None,
+        segmented_disabled: None,
         switch: None,
+        switch_on: None,
+        switch_thumb: None,
+        slider_track: None,
         slider_thumb: None,
         progress_bar: None,
     };
 
-    /// The stroke of a disabled push or pop-up button: its line, or the normal
-    /// level's none.
-    fn disabled_control(&self) -> PartProp {
-        self.disabled
-            .map_or(PartProp::Stroke(Stroke::None), |edge| edge.stroke(1.0))
+    /// The strokes of `edges`, at rest and disabled, or none.
+    fn strokes(edges: Option<[FieldEdge; 2]>) -> [PartProp; 2] {
+        edges.map_or(
+            [
+                PartProp::Stroke(Stroke::None),
+                PartProp::Stroke(Stroke::None),
+            ],
+            |edges| edges.map(|edge| edge.stroke(1.0)),
+        )
     }
 }
 
@@ -1021,6 +1038,7 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // Reduce Transparency off, `aqua.normal.tab_One` `fill`, `label`)
     tab_selected_off_accent: Some((srgb8(0xffff_ffff), srgb8(0x2626_26ff))),
     tab_selected_edge: None,
+    tab_selected_shadow: None,
     // `sidebar.background_color`: platform-facts.md (§2.12): NSVisualEffectView's sidebar
     // material, which blends what lies behind the window (#dddddd over the runners' black
     // desktop, os-probe run 45252258079, macOS 15, Reduce Transparency off,
@@ -1503,6 +1521,7 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // 45252258079, macOS 15, Reduce Transparency off, `darkAqua.normal.tab_One` `fill`, `label`)
     tab_selected_off_accent: Some((srgb8(0xffff_ff49), srgb8(0xffff_ffd8))),
     tab_selected_edge: None,
+    tab_selected_shadow: None,
     // `sidebar.background_color`: platform-facts.md (§2.12): the sidebar material, which blends
     // what lies behind the window (#424242 over the runners' black desktop, os-probe run
     // 45252258079, macOS 15, Reduce Transparency off, `*.normal.source_list_row` `fill`), stated
@@ -1992,6 +2011,7 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     tab_selected: Some(srgb8(0x0077_f9ff)),
     tab_selected_off_accent: None,
     tab_selected_edge: None,
+    tab_selected_shadow: None,
     // `sidebar.background_color`: platform-facts.md (§2.12): the sidebar material, which blends
     // what lies behind the window (#dddddd over the runners' black desktop, os-probe run
     // 45252258079, macOS 26, Reduce Transparency off, `*.normal.source_list_row` `fill`), stated
@@ -2443,6 +2463,7 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     tab_selected: Some(srgb8(0x077d_ffff)),
     tab_selected_off_accent: None,
     tab_selected_edge: None,
+    tab_selected_shadow: None,
     // `sidebar.background_color`: platform-facts.md (§2.12): the sidebar material, which blends
     // what lies behind the window (#424242 over the runners' black desktop, os-probe run
     // 45252258079, macOS 26, Reduce Transparency off, `*.normal.source_list_row` `fill`), stated
@@ -2459,9 +2480,11 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // `switch.unchecked_background`: platform-facts.md (§2.21): white at alpha 25/255 (measured),
     // systemFillColor's value (probe); over background_color #343434
     switch_unchecked: srgb8(0xffff_ff19),
-    // `switch.thumb_background`: platform-facts.md (§2.21): white at alpha 221/255 (measured,
-    // renders/darkAqua/switch-regular-off@2x.png)
-    switch_thumb: srgb8(0xffff_ffdd),
+    // `switch.thumb_background`: platform-facts.md (§2.21): white at alpha 221/255 with the off
+    // track under it (measured, renders/darkAqua/switch-regular-off@2x.png); over that track
+    // #ffffffd9 gives it, and over the track that is on, #077cfd, the #daecff read there (derived,
+    // measured/macos-rows.md MAC-60.29)
+    switch_thumb: srgb8(0xffff_ffd9),
     // `switch.track(PRESSED).fill`: the off track pressed, #fafafa at alpha 49/255, at rest #f5f5f5
     // at 26/255 (measured, os-probe run 45217592058, macOS 26, `*.pressed.switch_off` `common`)
     switch_pressed_unchecked: srgb8(0xfafa_fa31),
@@ -2469,9 +2492,10 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // (measured, os-probe run 40348854007, renders/darkAqua/switch-regular-disabled-off@2x.png);
     // over background_color #292929
     switch_disabled_unchecked: srgb8(0xffff_ff0d),
-    // `switch.disabled_thumb_color`: platform-facts.md (§2.21): white at alpha 219/255, where the
-    // enabled knob is 221/255 (measured, the same render); over background_color #dfdfdf
-    switch_disabled_thumb: Some(srgb8(0xffff_ffdb)),
+    // `switch.disabled_thumb_color`: platform-facts.md (§2.21): white at alpha 219/255 with the
+    // disabled track under it (measured, the same render), which the enabled knob's #ffffffd9
+    // gives (derived, measured/macos-rows.md MAC-60.29)
+    switch_disabled_thumb: Some(srgb8(0xffff_ffd9)),
     // `combo_box.background_color`: platform-facts.md (§2.24): drawn in secondarySystemFillColor's
     // value (measured; probe); over background_color #303030
     combo_background: srgb8(0xffff_ff14),
@@ -2699,13 +2723,15 @@ const GOLDEN_GATE_LIGHT: SchemeColors = SchemeColors {
     // label labelColor, which over the body gives the #181818ec read (measured and derived,
     // measured/macos-rows.md MAC-57.9)
     tab_selected_off_accent: Some((srgb8(0xeded_ed90), srgb8(0x0000_00d8))),
-    // `tab.tab(SELECTED).stroke`: the line outside it at the sides, none above or below (measured,
-    // measured/macos-rows.md MAC-57.9)
+    // `tab.tab(SELECTED).stroke`: the line outside it, strong at the sides and faint above and
+    // below (measured, measured/macos-rows.md MAC-57.9, MAC-60.24)
     tab_selected_edge: Some(FieldEdge {
-        top: srgb8(0x0000_0000),
+        top: srgb8(0x0000_000b),
         side: srgb8(0x0000_0057),
-        bottom: srgb8(0x0000_0000),
+        bottom: srgb8(0x0000_000e),
     }),
+    // `tab.tab(SELECTED).shadows` (fitted, measured/macos-rows.md MAC-60.24)
+    tab_selected_shadow: Some(shadow_layer(3.0 / 255.0, 5.0, 0.0, 6.25)),
     sidebar_pressed: None,
     // `toolbar.button.fill`, `(HOVER)`, `(PRESSED)`: the middle of the body, #f9f9f9, #efefef and
     // #e5e5e5, up to 8 levels lighter at its top and its bottom, opaque over the opaque title bar,
@@ -2805,6 +2831,8 @@ const GOLDEN_GATE_DARK: SchemeColors = SchemeColors {
         side: srgb8(0x0909_0993),
         bottom: srgb8(0x0000_0000),
     }),
+    // `tab.tab(SELECTED).shadows`, as in light (fitted, measured/macos-rows.md MAC-60.24)
+    tab_selected_shadow: Some(shadow_layer(3.0 / 255.0, 5.0, 0.0, 6.25)),
     sidebar_pressed: None,
     // `toolbar.button.fill`, `(HOVER)`, `(PRESSED)`: the middle of the body, #404040, #545454 and
     // #545454, lighter in its first and last rows, opaque over the opaque title bar, Reduce
@@ -3014,10 +3042,12 @@ struct Generation {
     /// How far below the middle of its row the baseline of a menu's heading
     /// lies.
     menu_heading_baseline: f32,
-    /// The plain window's title bar.
+    /// The plain window's title bar, the line under it included: the part's
+    /// last row is the line's.
     title_bar_height: f32,
-    /// Where the line under the title bar lies: in the bar's last row or below
-    /// it.
+    /// Where the bar's fill ends: under the line where AppKit draws it in the
+    /// bar's last row, above the line where it draws it in the first row below
+    /// the bar.
     title_bar_line_align: StrokeAlign,
     /// Where the title stands in the plain window's title bar.
     title_place: TitleAlign,
@@ -3396,9 +3426,10 @@ const MONTEREY: Generation = Generation {
     bar_baseline: 4.0,
     input_baseline: 4.5,
     menu_heading_baseline: 5.0,
-    // `window.title_bar.min_size`: 28 (measured, measured/macos-rows.md F2W-1.1)
-    title_bar_height: 28.0,
-    // `window.title_bar.stroke`: the line is the first row below the bar (measured,
+    // `window.title_bar.min_size`: 29, the bar's 28 and the line's 1 (measured,
+    // measured/macos-rows.md F2W-1.1, F2W-4.4)
+    title_bar_height: 29.0,
+    // `window.title_bar.stroke`: the line is the first row below the 28 (measured,
     // measured/macos-rows.md F2W-4.4, MAC-60.12)
     title_bar_line_align: StrokeAlign::Outside,
     // `window.title_place`: centred (measured, macos.md E14, measured/macos-rows.md F2W-3.1)
@@ -4127,7 +4158,10 @@ const GOLDEN_GATE: Generation = Generation {
     tab_padding_horizontal: 14.0,
     tab_corner_radius: None,
     tab_selected_on_accent: false,
-    // `window.title_bar.stroke`: the line is the first row below the bar (measured,
+    // `window.title_bar.min_size`: 33, the bar's 32, as on macOS 26, and the line's 1 (measured,
+    // measured/macos-rows.md MAC-58.26)
+    title_bar_height: 33.0,
+    // `window.title_bar.stroke`: the line is the first row below the 32 (measured,
     // measured/macos-rows.md MAC-58.26)
     title_bar_line_align: StrokeAlign::Outside,
     // `toolbar.item_gap`: 8 (measured, measured/macos-rows.md MAC-57.16)
@@ -4169,13 +4203,15 @@ const LARGE_TITLE_LINE_PT: f32 = 32.0;
 /// The lines AppKit sets its UI font and its monospaced font in, each as the
 /// font's size, the baseline below the line's top and the line's height;
 /// several lines follow with nothing between them (measured,
-/// measured/macos-rows.md MAC-60.6). A line of 26 was read 31 and 32 high, so
-/// it is not among them.
-const FONT_LINES: [(f32, f32, f32); 4] = [
+/// measured/macos-rows.md MAC-60.6). The line of 26 is 32, as far as the next
+/// line lies below it in the layout manager and in a text field alike; only a
+/// field of one line is 31 high.
+const FONT_LINES: [(f32, f32, f32); 5] = [
     (10.0, 10.0, 13.0),
     (11.0, 11.0, 14.0),
     (13.0, 13.0, 16.0),
     (22.0, 21.0, 26.0),
+    (26.0, 25.0, 32.0),
 ];
 
 /// How the family names AppKit reports for its own fonts begin:
@@ -4578,18 +4614,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
             ..UiTimings::default()
         },
         motion_tokens: motion_tokens(MotionTokens::default(), motion),
-        // 0.7.2's `defaults.focus_ring_*`: a ring.
-        focus_ring: FocusIndicator::new(
-            FocusKind::Ring,
-            Stroke::uniform(g.focus_ring_width, colors.focus_ring),
-            Stroke::None,
-            g.focus_ring_offset,
-            None,
-            // `focus_ring.trigger`: a click gives no control but a text field the focus, and no
-            // ring; the field's own says so ([`input`]) (measured, measured/macos-rows.md F2F-2.1,
-            // F2F-2.2)
-            Some(FocusTrigger::KeyboardOnly),
-        ),
+        focus_ring: control_ring(g, &colors),
         caret: CaretSpec {
             // `caret.width`, `caret.shape`, `caret.shown_in_read_only`: a bar two wide, and none in
             // a field that cannot be edited (measured, measured/macos-rows.md MAC-60.11)
@@ -5530,6 +5555,31 @@ fn across(
         )
 }
 
+/// The ring of a control that has the focus (0.7.2's `defaults.focus_ring_*`).
+fn control_ring(g: &Generation, roles: &ColorRoles) -> FocusIndicator {
+    FocusIndicator::new(
+        FocusKind::Ring,
+        // `focus_ring.stroke`, `focus_ring.offset`: platform-facts.md (§2.1.5); measured,
+        // measured/macos.md R2, measured/macos-rows.md F2F-3.3
+        Stroke::uniform(g.focus_ring_width, roles.focus_ring),
+        Stroke::None,
+        g.focus_ring_offset,
+        None,
+        // `focus_ring.trigger`: a click gives no control but a text field the focus, and no
+        // ring; the field's own says so ([`input`]) (measured, measured/macos-rows.md F2F-2.1,
+        // F2F-2.2)
+        Some(FocusTrigger::KeyboardOnly),
+    )
+}
+
+/// The same ring on the one part of a control it goes round: the box of a
+/// check box, the circle of a radio button, a switch's track, a slider's knob,
+/// a segment, each 3 past that part's edge, not round the label or the rest
+/// of the control (measured, measured/macos-rows.md F2F-3.1, F2F-3.2).
+fn part_ring(g: &Generation, roles: &ColorRoles) -> PartProp {
+    PartProp::Focus(Some(Arc::new(control_ring(g, roles))))
+}
+
 /// A widget's label: the UI font (0.7.2: a widget's font is `defaults.font`
 /// where unstated, `resolve_font_inheritance`) without its line height, which
 /// no 0.7.2 widget font has, in `color` where given, else in the UI font's.
@@ -5602,7 +5652,7 @@ fn button(
     // `key.push.<appearance>.normal.regular-plain.stroke` absent). Under Increase Contrast, the
     // line of [`ContrastEdges::control`]; on the accent's fills, the accent's own.
     let edge = c.contrast_edges.control;
-    let stroke = edge.map_or(PartProp::Stroke(Stroke::None), |edge| edge.stroke(1.0));
+    let [stroke, disabled_stroke] = ContrastEdges::strokes(edge);
     let on_accent_stroke = edge.map(|_| paints.contrast_stroke());
     // Hovered, the bezel as at rest: hover draws nothing on a push button, every hovered push
     // button differs from its normal capture in 0 pixels (`docs/facts/macos/state-models.toml` on
@@ -5720,14 +5770,13 @@ fn button(
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
-            std::iter::once(fill(c.button_disabled))
-                .chain(edge.map(|_| c.contrast_edges.disabled_control())),
+            std::iter::once(fill(c.button_disabled)).chain(edge.map(|_| disabled_stroke)),
         )
         .rule(flat(WidgetState::DISABLED), [PartProp::Fill(Paint::None)])
         .rule(
             RuleSelector::on(WidgetState::CHECKED | WidgetState::DISABLED),
             std::iter::once(painted(&paints.toggle_disabled))
-                .chain(c.contrast_edges.disabled.map(|_| paints.contrast_stroke())),
+                .chain(paints.disabled_contrast_stroke()),
         )
         // The borderless button (`bordered` NO) draws no outline, after the push button's rules
         // so that its own win: on macOS 15 at rest, pressed and disabled (measured, os-probe run
@@ -5923,7 +5972,7 @@ fn indicator(
             checked_disabled
                 .map(PartProp::Fill)
                 .into_iter()
-                .chain(paints.edge.map(|_| paints.contrast_stroke())),
+                .chain(paints.disabled_contrast_stroke()),
         );
     g.check_sizes.into_iter().fold(indicator, |rules, check| {
         rules.rule(
@@ -5965,21 +6014,10 @@ fn check_row() -> RuleBuilder<PartStyle, PartProp> {
         // measured/macos-rows.md F2F-3.2, MAC-RDS-1.8)
         PartProp::Padding(Edges::all(0.0)),
         PartProp::Corners(Corners::uniform(0.0)),
-        // `checkbox.container`, `radio.container`, focus: the ring is round the box alone, not the
-        // label (measured, measured/macos-rows.md F2F-3.1, F2F-3.2)
+        // `checkbox.container`, `radio.container`, focus: the ring is round the box alone, which
+        // states it ([`part_ring`]) (measured, measured/macos-rows.md F2F-3.1, F2F-3.2)
         PartProp::Focus(None),
     ])
-}
-
-/// The room a list and a source list leave round their rows: 10 above the
-/// first, none at the sides; what is left below the last was not read
-/// (measured, measured/macos-rows.md MAC-60.14, whose table with a header
-/// leaves 5, for which the part has no variant).
-fn list_room() -> PartProp {
-    PartProp::PaddingSides(
-        Edges::new(LIST_PADDING_TOP, 0.0, 0.0, 0.0),
-        EdgeFlags::TOP | EdgeFlags::LEFT | EdgeFlags::RIGHT,
-    )
 }
 
 /// The check box: [`indicator`] with its own corners, a check mark in the
@@ -6035,9 +6073,11 @@ fn checkbox(
         pressed: c.checkbox_pressed_border,
         disabled: c.checkbox_disabled_border,
     };
-    let indicator = indicator(c, g, paints, layout, edges).base([PartProp::Corners(
-        Corners::uniform(g.checkbox_corner_radius),
-    )]);
+    let indicator = indicator(c, g, paints, layout, edges).base([
+        PartProp::Corners(Corners::uniform(g.checkbox_corner_radius)),
+        // `checkbox.indicator.focus` (measured, measured/macos-rows.md F2F-3.1, F2F-3.2)
+        part_ring(g, roles),
+    ]);
     let indicator = g
         .check_sizes
         .into_iter()
@@ -6121,7 +6161,10 @@ fn radio(
     };
     RadioWidget::new(
         WidgetOrigin::Native,
-        indicator(c, g, paints, layout, edges).build(),
+        indicator(c, g, paints, layout, edges)
+            // `radio.indicator.focus` (measured, measured/macos-rows.md F2F-3.1, F2F-3.2)
+            .base([part_ring(g, roles)])
+            .build(),
         dot,
         check_label(roles, typography).build(),
         check_row().build(),
@@ -6161,8 +6204,23 @@ fn list(
             // `list.container.focus`: no ring, its selected row's colour shows the focus
             // (measured, measured/macos-rows.md MAC-30.3, F2F-4.1)
             PartProp::Focus(None),
-            list_room(),
+            // `list.container.padding`: 10 above the first row, none at the sides; what is left
+            // below the last was not read (measured, measured/macos-rows.md MAC-60.14)
+            PartProp::PaddingSides(
+                Edges::new(LIST_PADDING_TOP, 0.0, 0.0, 0.0),
+                EdgeFlags::TOP | EdgeFlags::LEFT | EdgeFlags::RIGHT,
+            ),
         ])
+        // `list.container.padding`, a table's: none above its header, which stands at the scroll
+        // view's top; the 5 between the header and the first row have no property (measured,
+        // measured/macos-rows.md MAC-60.14)
+        .rule(
+            RuleSelector::on(WidgetState::NONE).matcher(ListMatcher {
+                variant: Some(ListVariant::Table),
+                alternate: None,
+            }),
+            [PartProp::PaddingSides(Edges::all(0.0), EdgeFlags::TOP)],
+        )
         .build();
     let alternate = RuleSelector::on(WidgetState::NONE).matcher(ListMatcher {
         variant: None,
@@ -6813,23 +6871,27 @@ fn square(
 /// part in the accent's fill ([`AccentPaints::slider`]), pressed in its own
 /// where the generation has one, a knob of an exact diameter in its colour where the
 /// scheme states one, else the view's background (0.7.2:
-/// `slider.thumb_color` is `defaults.surface_color` where unstated), with
-/// Increase Contrast's line ([`ContrastEdges::slider_thumb`]) and
+/// `slider.thumb_color` is `defaults.surface_color` where unstated), and
 /// `macos-monterey`'s hovered knob; disabled, the value's part in its
-/// colour and `macos-monterey`'s groove and knob; its tick marks of an exact
-/// thickness and length.
+/// colour and `macos-monterey`'s groove and knob; Increase Contrast's lines
+/// round the groove, the value's part and the knob
+/// ([`ContrastEdges::slider_track`], [`AccentPaints::edge`],
+/// [`ContrastEdges::slider_thumb`]); its tick marks of an exact thickness and
+/// length.
 fn slider(
     c: &SchemeColors,
     g: &Generation,
     paints: &AccentPaints,
     roles: &ColorRoles,
 ) -> SliderWidget {
+    let groove_edge = c.contrast_edges.slider_track;
     let track = across(
         RuleBuilder::new(PartStyle::default()).base([
             fill(c.slider_track),
-            // `slider.track`, `slider.active_track`, stroke, corners: no line; the groove's ends
-            // are half circles (measured, measured/macos-rows.md MAC-60.16)
-            PartProp::Stroke(Stroke::None),
+            // `slider.track`, `slider.active_track`, stroke, corners: no line but Increase
+            // Contrast's; the groove's ends are half circles (measured, measured/macos-rows.md
+            // MAC-60.16, MAC-60.26)
+            groove_edge.map_or(PartProp::Stroke(Stroke::None), |edge| edge.stroke(1.0)),
             PartProp::Corners(Corners::uniform(g.slider_track_height / 2.0)),
         ]),
         g.slider_track_height,
@@ -6843,7 +6905,7 @@ fn slider(
     let active_track = RuleBuilder::new(PartStyle::default())
         .base([
             painted(&paints.slider),
-            PartProp::Stroke(Stroke::None),
+            paints.contrast_stroke(),
             PartProp::Corners(Corners::uniform(g.slider_fill_radius)),
         ])
         .rules(
@@ -6855,7 +6917,8 @@ fn slider(
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
-            [fill(c.slider_disabled_fill)],
+            std::iter::once(fill(c.slider_disabled_fill))
+                .chain(groove_edge.map(|edge| edge.stroke(1.0))),
         )
         .build();
     // Hovered, the knob as at rest (macOS 15: os-probe run 45198750893, macOS 26: run 45217592058,
@@ -6866,6 +6929,7 @@ fn slider(
     let rest_thumb = c.slider_thumb.or(roles.view.background);
     let pressed_thumb = c.slider_thumb_pressed.or(rest_thumb);
     let edge = c.contrast_edges.slider_thumb;
+    let [thumb_stroke, thumb_disabled_stroke] = ContrastEdges::strokes(edge);
     let thumb = square(
         RuleBuilder::new(PartStyle::default())
             .base(rest_thumb.map(fill))
@@ -6874,20 +6938,15 @@ fn slider(
             // measured/macos-rows.md MAC-60.16)
             .base([
                 PartProp::Corners(Corners::pill()),
-                PartProp::Stroke(Stroke::None),
+                thumb_stroke,
+                // `slider.thumb.focus` (measured, measured/macos-rows.md F2F-3.1, F2F-3.2)
+                part_ring(g, roles),
             ]),
         g.slider_thumb_diameter,
     )
     .rules(
-        edge.map(|_| {
-            let every = RuleSelector::on(WidgetState::NONE);
-            if c.contrast_edges.disabled.is_some() {
-                every
-            } else {
-                every.except(WidgetState::DISABLED)
-            }
-        }),
-        edge.map(|edge| edge.stroke(1.0)),
+        edge.map(|_| RuleSelector::on(WidgetState::DISABLED)),
+        [thumb_disabled_stroke],
     )
     .rules(
         rest_thumb.map(|_| RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED)),
@@ -7241,8 +7300,9 @@ fn menu_bar(c: &SchemeColors) -> MenuBarWidget {
 /// off the accent without a measured label (0.7.2: `tab.font` is
 /// `defaults.font`, `hover_text_color` `tab.font.color` and
 /// `active_text_color` `defaults.text_color` where unstated).
-/// The selected tab's line where it was read ([`SchemeColors::tab_selected_edge`]);
-/// 0.7.2 states no outline, corners, shadow or indicator.
+/// The selected tab's line where it was read ([`SchemeColors::tab_selected_edge`])
+/// and its shadow ([`SchemeColors::tab_selected_shadow`]); 0.7.2 states no
+/// outline, corners, shadow or indicator.
 fn tab(
     c: &SchemeColors,
     g: &Generation,
@@ -7258,6 +7318,10 @@ fn tab(
             PartProp::Padding(Edges::all(0.0)),
         ])
         .build();
+    let cast: Option<Arc<[ShadowLayer]>> = c
+        .tab_selected_shadow
+        .map(|layer| Arc::from([layer]))
+        .or_else(|| c.segment_shadow.map(Arc::from));
     let tab = RuleBuilder::new(PartStyle::default())
         .base([
             fill(c.tab_fill),
@@ -7278,12 +7342,12 @@ fn tab(
             g.tab_corner_radius
                 .map(|radius| PartProp::Corners(Corners::uniform(radius))),
         )
-        // Selected, the selected segment's shadow, its pixels the same (measured,
-        // measured/macos-rows.md MAC-60.19).
+        // Selected, its own shadow, else the selected segment's, its pixels the same (measured,
+        // measured/macos-rows.md MAC-60.19, MAC-60.24).
         .rules(
-            c.segment_shadow
+            cast.as_ref()
                 .map(|_| RuleSelector::on(WidgetState::SELECTED)),
-            c.segment_shadow.map(|layers| shadows(Some(layers))),
+            cast.map(|layers| PartProp::Shadows(Some(layers))),
         )
         // Hovered, the fill as at rest (the label's measurement below), where 0.7.2
         // macos-monterey.toml states an uncited hover fill (#e8e8ed / #3a3a3c); an unselected tab
@@ -7398,7 +7462,6 @@ fn sidebar(
             // `sidebar.container.focus`: no ring, as the table's (measured,
             // measured/macos-rows.md MAC-30.3, F2F-4.1)
             PartProp::Focus(None),
-            list_room(),
         ])
         .build();
     // Hovered, transparent: the hovered source-list row differs from its normal capture in 0 pixels
@@ -7734,13 +7797,13 @@ fn popover(
 /// ([`ContrastEdges::switch`]), off in its fill,
 /// `macos-monterey`'s hovered off fill, on in the accent's fill
 /// ([`AccentPaints::switch`]), whether hovered or not, pressed and disabled
-/// in its own; disabled, off in its fill, its line kept where
-/// [`ContrastEdges::disabled`] says so; a knob of an exact diameter, on and off (0.7.2:
-/// `unchecked_thumb_diameter` and `unchecked_thumb_background` are
+/// in its own; disabled, off in its fill; a knob of an exact diameter, on and
+/// off (0.7.2: `unchecked_thumb_diameter` and `unchecked_thumb_background` are
 /// `thumb_diameter` and `thumb_background` where unset), in its colour with
-/// no outline, disabled in the preset's disabled colour where the scheme
-/// states one; its marks for on and off where `state_glyphs`, the user's
-/// setting to differentiate without colour.
+/// no outline but Increase Contrast's ([`ContrastEdges::switch_thumb`]),
+/// disabled in the preset's disabled colour where the scheme states one; its
+/// marks for on and off where `state_glyphs`, the user's setting to
+/// differentiate without colour.
 fn switch(
     c: &SchemeColors,
     g: &Generation,
@@ -7750,14 +7813,26 @@ fn switch(
     state_glyphs: bool,
 ) -> SwitchWidget {
     let size = [Some(g.switch_track_width), Some(g.switch_track_height)];
-    let no_stroke = PartProp::Stroke(Stroke::None);
     let edge = c.contrast_edges.switch;
+    let [stroke, disabled_stroke] = ContrastEdges::strokes(edge);
+    let (on_stroke, on_disabled_stroke) = match c.contrast_edges.switch_on {
+        Some(lines) => {
+            let [on, disabled] = lines.map(|line| PartProp::Stroke(Stroke::uniform(1.0, line)));
+            (Some(on), Some(disabled))
+        }
+        None => (
+            edge.map(|_| paints.contrast_stroke()),
+            paints.disabled_contrast_stroke(),
+        ),
+    };
     let track = RuleBuilder::new(PartStyle::default()).base([
         fill(c.switch_unchecked),
-        edge.map_or(no_stroke.clone(), |edge| edge.stroke(1.0)),
+        stroke,
         PartProp::Corners(Corners::uniform(g.switch_track_radius)),
         PartProp::MinSize(size),
         PartProp::MaxSize(size),
+        // `switch.track.focus` (measured, measured/macos-rows.md F2F-3.1, F2F-3.2)
+        part_ring(g, roles),
     ]);
     // In the other control sizes the track's ends are half circles too.
     let track = g
@@ -7787,7 +7862,7 @@ fn switch(
         )
         .rule(
             RuleSelector::on(WidgetState::CHECKED),
-            std::iter::once(painted(&paints.switch)).chain(edge.map(|_| paints.contrast_stroke())),
+            std::iter::once(painted(&paints.switch)).chain(on_stroke),
         )
         .rule(
             RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED)
@@ -7796,19 +7871,17 @@ fn switch(
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
-            std::iter::once(fill(c.switch_disabled_unchecked)).chain(
-                edge.filter(|_| c.contrast_edges.disabled.is_none())
-                    .map(|_| no_stroke),
-            ),
+            std::iter::once(fill(c.switch_disabled_unchecked)).chain(edge.map(|_| disabled_stroke)),
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED | WidgetState::CHECKED),
-            [painted(&paints.switch_disabled)],
+            std::iter::once(painted(&paints.switch_disabled)).chain(on_disabled_stroke),
         )
         .build();
+    let thumb_edge = c.contrast_edges.switch_thumb;
+    let [thumb_stroke, thumb_disabled_stroke] = ContrastEdges::strokes(thumb_edge);
     let thumb = square(
-        RuleBuilder::new(PartStyle::default())
-            .base([fill(c.switch_thumb), PartProp::Stroke(Stroke::None)]),
+        RuleBuilder::new(PartStyle::default()).base([fill(c.switch_thumb), thumb_stroke]),
         g.switch_thumb_diameter,
     )
     // The on thumb, `switch.thumb_background`: platform-facts.md (§2.21), white, in the dark scheme
@@ -7840,6 +7913,10 @@ fn switch(
             c.switch_disabled_thumb
                 .map(|_| RuleSelector::on(WidgetState::DISABLED)),
             c.switch_disabled_thumb.map(fill),
+        )
+        .rules(
+            thumb_edge.map(|_| RuleSelector::on(WidgetState::DISABLED)),
+            [thumb_disabled_stroke],
         )
         .build();
     // The label: a text label in labelColor (platform-facts.md (§2.1.1) `color`), the system font
@@ -8010,7 +8087,7 @@ fn combo_box(
     // `edge_*`), and on macOS 26 the pop-up's edge pixels are its fill (the same run). Under
     // Increase Contrast, the line of [`ContrastEdges::control`].
     let edge = c.contrast_edges.control;
-    let stroke = edge.map_or(PartProp::Stroke(Stroke::None), |edge| edge.stroke(1.0));
+    let [stroke, disabled_stroke] = ContrastEdges::strokes(edge);
     // Hovered and pressed, the edge as at rest: the hovered pop-up differs from its normal
     // capture in 0 pixels, the highlighted one's edge pixels are the rest ones (macOS 15), the
     // pressed one's uncovered edge is its fill (macOS 26) (os-probe runs 45198750893 and
@@ -8067,7 +8144,7 @@ fn combo_box(
                     c.button_shadow
                         .map(|layers| shadows(Some(disabled_shadow(layers)))),
                 )
-                .chain(edge.map(|_| c.contrast_edges.disabled_control())),
+                .chain(edge.map(|_| disabled_stroke)),
         )
         .build();
     // Hovered, the label as at rest (`*.hovered.popup` differs in 0 pixels, the same runs);
@@ -8273,9 +8350,11 @@ fn segmented_control(
         })
         .rules(
             c.contrast_edges
-                .disabled
+                .segmented_disabled
                 .map(|_| RuleSelector::on(WidgetState::DISABLED)),
-            [c.contrast_edges.disabled_control()],
+            c.contrast_edges
+                .segmented_disabled
+                .map(|edge| edge.stroke(1.0)),
         )
         .build();
     let (selected, selected_pressed) = match c.segmented_active {
@@ -8299,6 +8378,9 @@ fn segmented_control(
             corners(layout),
             // `segmented_control.segment.transition` (measured, measured/macos-rows.md MAC-60.10)
             PartProp::Transition(Some(AT_ONCE)),
+            // `segmented_control.segment.focus`: round the selected one, which has the focus
+            // (measured, measured/macos-rows.md F2F-3.1, F2F-3.2)
+            part_ring(g, roles),
         ]),
         |segment, (size, height, radius)| {
             segment.rule(

@@ -528,13 +528,19 @@ at = ["dark"]
 row = 'macos-rows.md MAC-52.1'
 reason = "the help tag's ink in dark is lighter than controlTextColor at any coverage, so its colour is not known"
 
+[[reason]]
+presets = ["macos-*"]
+pairs = ["menu_bar.item_label"]
+colours = ["unstated"]
+row = 'platform-facts.md "displayed within the system-wide menu bar"'
+reason = "the menu bar is the system's, and no application draws its titles"
+
 [[open]]
 presets = ["macos-*"]
 pairs = [
   "calendar.day_label",
   "combo_box.placeholder",
   "{input,text_area}.helper_text",
-  "menu_bar.item_label",
   "sidebar.section_header",
 ]
 colours = ["unstated"]
