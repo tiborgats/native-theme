@@ -351,6 +351,73 @@ fn a_continuous_corner_starts_before_the_circles() -> TestResult {
     Ok(())
 }
 
+/// Where the outline `points`, from the left edge to the top one, crosses
+/// `depth` below the top edge: 0 past its start, its end above that.
+fn outline_at(points: &[[f32; 2]], depth: f32) -> f32 {
+    if points.first().is_none_or(|[_, start]| depth >= *start) {
+        return 0.0;
+    }
+    points
+        .windows(2)
+        .find_map(|two| match two {
+            [[x0, y0], [x1, y1]] if *y1 <= depth && depth < *y0 => {
+                Some(x0 + (x1 - x0) * (y0 - depth) / (y0 - y1))
+            }
+            _ => None,
+        })
+        .or(points.last().map(|[end, _]| *end))
+        .unwrap_or_default()
+}
+
+/// The corner is the core's: every pixel of it covered as far as the
+/// outline through [`native_theme::continuous_corner`]'s points covers it,
+/// at a small, a middle and a pill's radius and at one the box has no room
+/// for. Without it a curve of iced's own could part from the other
+/// connectors'.
+#[test]
+fn a_continuous_corner_is_the_cores() -> TestResult {
+    const ROWS: u8 = 64;
+    for radius in [4.0, 8.0, 12.0, 30.0] {
+        let mut part = part(radius);
+        part.corners.curve = CornerCurve::Continuous;
+        let drawn = Picture::of(&part)?;
+        let corner = native_theme::continuous_corner(radius, [BOUNDS.width, BOUNDS.height])
+            .ok_or("the core draws no corner")?;
+        let points: Vec<[f32; 2]> = corner
+            .iter()
+            .flat_map(|[a, b, c, d]| {
+                (0..=u8::MAX).map(move |i| {
+                    let t = f32::from(i) / f32::from(u8::MAX);
+                    let u = 1.0 - t;
+                    [0, 1].map(|k| {
+                        u * u * u * a[k]
+                            + 3.0 * u * u * t * b[k]
+                            + 3.0 * u * t * t * c[k]
+                            + t * t * t * d[k]
+                    })
+                })
+            })
+            .collect();
+        for y in 0..12_usize {
+            let edges: Vec<f32> = (0..ROWS)
+                .map(|i| y as f32 + (f32::from(i) + 0.5) / f32::from(ROWS))
+                .map(|depth| outline_at(&points, depth))
+                .collect();
+            for x in 0..20_usize {
+                let open = edges.iter().map(|edge| (edge - x as f32).clamp(0.0, 1.0));
+                let covered = 1.0 - open.sum::<f32>() / f32::from(ROWS);
+                let apart = (drawn.alpha(x, y) - covered).abs();
+                assert!(
+                    apart < 2.0 / 255.0,
+                    "{radius}, [{x}, {y}]: {} against {covered}",
+                    drawn.alpha(x, y)
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 /// At 1.25 a line of 1 beside a continuous corner is one whole pixel, the
 /// fill beside it whole: the box from 12.5 to 62.5 has the pixels 13 to 63.
 /// Laid at its exact width the line covered a quarter of the next pixel
