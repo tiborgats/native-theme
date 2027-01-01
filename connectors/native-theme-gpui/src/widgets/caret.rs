@@ -250,6 +250,7 @@ impl Clock {
     fn answer(&mut self, cx: &mut Context<Self>) {
         match self.look.typing {
             Some(CaretTyping::ShownAtPress) => self.show(cx),
+            Some(CaretTyping::Unaffected) => {}
             _ => self.start(cx),
         }
     }
