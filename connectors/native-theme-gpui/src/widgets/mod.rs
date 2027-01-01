@@ -328,22 +328,22 @@ fn color(rgba: Rgba) -> Hsla {
 ///
 /// The ring is placed as the model places one (0.8.0 spec §2, `FocusIndicator`, CSS's
 /// `outline` and `outline-offset`): its base line is the element's edge moved
-/// out by `focus_ring.offset` (inward where negative), its corners
+/// out by `focus_ring.offset` (inward where negative), at the left and the
+/// right by `focus_ring.offset_sides` where the theme states it, its corners
 /// `focus_ring.corners` where the theme states them, else the element's grown
-/// by the offset, floored at 0. The ring is a band `focus_ring.stroke`'s width
-/// wide outward from that line in its colour, alpha included, and the second
-/// ring `focus_ring.inner_stroke` states a band of its
-/// width inward from it; each band's far edge is concentric. Each band is an
-/// absolute child laid out against the element's padding box, so it moves
-/// nothing (as upstream's `focus_ring`), which puts its edges at the border
-/// widths the element states, plus the offset, outside; an unstated border
+/// by `focus_ring.offset`, floored at 0. The ring is a band `focus_ring.stroke`'s
+/// width wide outward from that line in its colour, alpha included, and the second ring
+/// `focus_ring.inner_stroke` states a band of its width inward from it; each band's far
+/// edge is concentric. Each band is an absolute child laid out against the element's
+/// padding box, so it moves nothing (as upstream's `focus_ring`), which puts its edges at the
+/// border widths the element states, plus the offset, outside; an unstated border
 /// width or radius is none, as gpui lays it out (upstream reads them the same
 /// way, `src/styled.rs:199-223`). The same geometry as the iced connector's
 /// `focus_ring::RingLook::quad` and the egui connector's `paint_focus_ring`
 /// (`connectors/native-theme-iced/src/focus_ring.rs`,
 /// `connectors/native-theme-egui/src/plugin.rs`).
 ///
-/// No ring where the width is not positive or the width or the offset is not
+/// No ring where the width is not positive or the width or an offset is not
 /// finite. The ring is painted over the element, inside its edge too, where an
 /// inset ring (libadwaita's, `offset` minus `width`) lies: the caller adds it
 /// after the element's other children and after its own refinement, which it
@@ -360,6 +360,8 @@ struct FocusRing {
     width: f32,
     /// `focus_ring.offset`: finite.
     offset: f32,
+    /// `focus_ring.offset_sides`, the offset where unstated: finite.
+    sides: f32,
     /// The second ring, inward from the base line: `focus_ring.inner_stroke`'s
     /// colour and its positive, finite width; `None` where the theme states
     /// none.
@@ -372,9 +374,9 @@ struct FocusRing {
 
 impl FocusRing {
     /// The ring a 0.8.0 theme states, read from the homes of its fields:
-    /// `focus_ring.stroke`'s colour and width, its offset
-    /// (`focus_ring.offset`), the second ring inside it
-    /// (`focus_ring.inner_stroke`) and the corners of its base line
+    /// `focus_ring.stroke`'s colour and width, its offsets
+    /// (`focus_ring.offset`, `focus_ring.offset_sides`), the second ring
+    /// inside it (`focus_ring.inner_stroke`) and the corners of its base line
     /// (`focus_ring.corners`); `Ok(None)` where the ring has no stroke, or one
     /// of a width that is not positive, or a width or an offset that is not
     /// finite.
@@ -416,16 +418,16 @@ impl FocusRing {
             Some(corners) => Some(ring_corners(corners, homes.corners)?),
             None => None,
         };
-        let offset = f.offset;
-        Ok(
-            (width.is_finite() && offset.is_finite() && width > 0.0).then(|| Self {
-                color: crate::hsla(stroke_color),
-                width,
-                offset,
-                inner,
-                corners,
-            }),
-        )
+        let (offset, sides) = (f.offset, f.offset_sides.unwrap_or(f.offset));
+        let drawn = [width, offset, sides].iter().all(|v| v.is_finite()) && width > 0.0;
+        Ok(drawn.then(|| Self {
+            color: crate::hsla(stroke_color),
+            width,
+            offset,
+            sides,
+            inner,
+            corners,
+        }))
     }
 
     /// `element` with the ring over it, and the second ring inside the first
@@ -452,10 +454,12 @@ impl FocusRing {
             .corners
             .unwrap_or_else(|| radii.map(|r| r + self.offset))
             .map(|r| r.max(0.0));
-        // How far out from the element's edge the ring's inner edge lies.
+        // How far out from the element's edge the ring's inner edge lies,
+        // on the sides where it lies the least far.
+        let least = self.offset.min(self.sides);
         let reach = match self.inner {
-            Some((_, width)) => self.offset - width,
-            None => self.offset,
+            Some((_, width)) => least - width,
+            None => least,
         };
         let border_shows = style.border_color.is_some_and(|c| !c.is_transparent())
             && edges.iter().any(|w| *w > 0.0);
@@ -468,23 +472,19 @@ impl FocusRing {
                 ..Default::default()
             };
             style.border_color = Some(gpui::transparent_black());
-            element = element.child(band(edges, 0.0, None, &own));
+            element = element.child(band(edges, [0.0; 2], None, &own));
         }
         let mut look = ring_band(base.map(|r| r + self.width), self.width, self.color);
+        let out = [self.offset, self.sides];
         element = element.child(band(
             edges,
-            self.offset + self.width,
+            out.map(|out| out + self.width),
             Some(FOCUS_RING_SELECTOR),
             &look,
         ));
         if let Some((color, width)) = self.inner {
             look = ring_band(base, width, color);
-            element = element.child(band(
-                edges,
-                self.offset,
-                Some(FOCUS_RING_INNER_SELECTOR),
-                &look,
-            ));
+            element = element.child(band(edges, out, Some(FOCUS_RING_INNER_SELECTOR), &look));
         }
         element
     }
@@ -515,7 +515,7 @@ pub struct RingHomes {
     pub inner_stroke: &'static str,
     /// Its `corners`, concentric.
     pub corners: &'static str,
-    /// Its `offset`, where a control cannot place it.
+    /// Its `offset` or `offset_sides`, where a control cannot place it.
     pub offset: &'static str,
 }
 
@@ -545,7 +545,7 @@ impl RingHomes {
         offset: "radio.indicator(FOCUSED).focus.offset",
     };
     /// The theme-drawn check box's own, `checkbox.container`: a line under
-    /// its label.
+    /// its label, or a ring round its indicator and its label.
     pub const CHECKBOX_CONTAINER: Self = Self {
         kind: "checkbox.container(FOCUSED).focus.kind",
         stroke: "checkbox.container(FOCUSED).focus.stroke.color",
@@ -554,7 +554,7 @@ impl RingHomes {
         offset: "checkbox.container(FOCUSED).focus.offset",
     };
     /// The theme-drawn radio's own, `radio.container`: a line under its
-    /// label.
+    /// label, or a ring round its indicator and its label.
     pub const RADIO_CONTAINER: Self = Self {
         kind: "radio.container(FOCUSED).focus.kind",
         stroke: "radio.container(FOCUSED).focus.stroke.color",
@@ -743,11 +743,12 @@ fn ring_band(radii: [f32; 4], width: f32, color: Hsla) -> gpui::StyleRefinement 
 }
 
 /// An absolute box over an element whose border widths are `edges` (top,
-/// right, bottom, left), its edge the element's grown by `grow`, styled by
+/// right, bottom, left), its edge the element's grown by `grow`, above and
+/// below by the first and at the left and the right by the second, styled by
 /// `look`, under the debug selector `selector` where one is given.
 fn band(
     edges: [f32; 4],
-    grow: f32,
+    [grow, sides]: [f32; 2],
     selector: Option<&'static str>,
     look: &gpui::StyleRefinement,
 ) -> gpui::Div {
@@ -761,9 +762,9 @@ fn band(
         .flex_none()
         .absolute()
         .top(px(-(grow + top)))
-        .right(px(-(grow + right)))
+        .right(px(-(sides + right)))
         .bottom(px(-(grow + bottom)))
-        .left(px(-(grow + left)))
+        .left(px(-(sides + left)))
         .refine_style(look)
 }
 
