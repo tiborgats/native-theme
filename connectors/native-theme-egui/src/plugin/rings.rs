@@ -1,5 +1,6 @@
-//! The focus rings as the install plugin paints them: each at once, or coming and going along the
-//! transition its theme states (`FocusIndicator::transition`).
+//! The focus rings as the install plugin paints them: each there and gone at once, or coming and
+//! going along the transitions its theme states (`FocusIndicator::transition`, its
+//! `exit_transition`).
 
 use egui::{Context, CornerRadius, Id, Pos2, Rect, StrokeKind, Vec2};
 
@@ -24,8 +25,10 @@ pub(super) struct Laid {
     /// Where what it goes round is shown, in place of the widget and its parent: a row, a control
     /// the widget is a part of.
     pub(super) shown: Option<Rect>,
-    /// How it comes and goes; `None`: at once.
+    /// How it comes; `None`: at once.
     pub(super) motion: Option<Motion>,
+    /// How it goes; `None`: at once.
+    pub(super) exit: Option<Motion>,
 }
 
 impl Laid {
@@ -103,7 +106,7 @@ impl Laid {
     }
 }
 
-/// The rings of a viewport that come or go by a motion, as the last pass painted them.
+/// The rings of a viewport that come or go by a motion of theirs, as the last pass painted them.
 #[derive(Debug, Default)]
 pub(super) struct Rings(Vec<Laid>);
 
@@ -121,12 +124,13 @@ impl Rings {
         before.retain(|kept| laid.iter().all(|now| now.id() != kept.id()));
         let leaving = before.into_iter().map(|ring| (ring, 0.0));
         for (ring, end) in leaving.chain(laid.into_iter().map(|ring| (ring, 1.0))) {
-            if ring.motion.is_none() {
+            if ring.motion.is_none() && ring.exit.is_none() {
                 ring.paint(ctx, end);
                 continue;
             }
+            let motion = if end == 0.0 { ring.exit } else { ring.motion };
             // one that comes sets off from nothing
-            let share = fade_from(ctx, ring.id(), 0.0_f32, end, ring.motion);
+            let share = fade_from(ctx, ring.id(), 0.0_f32, end, motion);
             if end == 0.0 && share <= 0.0 {
                 continue;
             }

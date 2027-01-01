@@ -40,8 +40,10 @@ pub(crate) struct FocusRingSource {
     pub around: Option<(RingCorners, &'static str)>,
     /// How long the ring stays after the last key press, where the theme states it.
     pub timeout_ms: Option<u32>,
-    /// How it comes and goes, as [`Motion::of`] reads the transition.
+    /// How it comes, as [`Motion::of`] reads the transition.
     pub motion: Mapped<Option<Motion>>,
+    /// And how it goes.
+    pub exit: Mapped<Option<Motion>>,
 }
 
 /// The ring a role's part states of its own (`PartStyle.focus`, 0.8.0 spec §2 `FocusIndicator`),
@@ -242,13 +244,13 @@ pub(crate) fn build_focus_ring_from(
         finite_corners(corners, path, notes).unwrap_or(RingCorners::Radii([0.0; 4]))
     });
     // a transition no curve can be drawn of: the ring is there and gone at once, reported
-    let motion = match src.motion {
-        Ok(motion) => motion,
+    let [motion, exit] = [&src.motion, &src.exit].map(|motion| match motion {
+        Ok(motion) => *motion,
         Err(Unmapped(path)) => {
-            push_note(notes, Note::Unmapped { path });
+            push_note(notes, Note::Unmapped { path: *path });
             None
         }
-    };
+    });
     Some(FocusRing {
         stroke: egui::Stroke::new(width, to_color32(color)),
         offset,
@@ -259,6 +261,7 @@ pub(crate) fn build_focus_ring_from(
         around,
         timeout: src.timeout_ms.map(|ms| f64::from(ms) / 1000.0),
         motion,
+        exit,
     })
 }
 
@@ -2221,6 +2224,7 @@ fn focus_rings(ui: &egui::Ui, by_key: bool, last_key: Option<f64>) -> Vec<rings:
                 item.map(|(_, _, _, shown)| *shown)
             },
             motion: ring.motion,
+            exit: ring.exit,
         });
     }
     laid

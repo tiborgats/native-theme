@@ -168,8 +168,10 @@ pub(crate) struct FocusRing {
     /// How long, in seconds, the ring of a focus that followed a key stays after the last key
     /// press, where the theme states a time.
     pub(crate) timeout: Option<f64>,
-    /// How the ring comes and goes; `None`: at once.
+    /// How the ring comes; `None`: at once.
     pub(crate) motion: Option<crate::Motion>,
+    /// How it goes; `None`: at once.
+    pub(crate) exit: Option<crate::Motion>,
 }
 
 /// One colour scheme's compiled styles (spec §3.4).

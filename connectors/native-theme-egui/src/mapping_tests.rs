@@ -213,10 +213,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 555, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 557, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1207,
+        1209,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -535,7 +535,7 @@ fn verdict_totals_match_the_specification() {
     // [direct, scoped, derived, unmappable] per group, in `GROUPS`' order: foundation,
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
-        [29, 3, 53, 20],
+        [29, 3, 55, 20],
         [8, 76, 53, 92],
         [15, 150, 46, 90],
         [3, 87, 63, 80],
@@ -1603,8 +1603,12 @@ const HOMES: &[&str] = &[
 /// four widths of a scroll bar and its handle under the pointer, derived; and the fill of a
 /// drop-down's chosen row, scoped; and the two of a slider's least thickness, scoped; and the fill
 /// of a scroll bar's groove under the pointer and its transition, derived; and the six distances
-/// of its handle from the view's edge, derived. Each row has no `leaf` and notes why.
+/// of its handle from the view's edge, derived; and the focus ring's coming and going, derived.
+/// Each row has no `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
+    // how the focus ring comes and goes
+    "focus_ring.exit_transition",
+    "focus_ring.transition",
     // how far a scroll bar's handle stands from the view's edge
     "scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Horizontal).margin.bottom",
     "scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).margin.left",

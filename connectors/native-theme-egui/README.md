@@ -1168,9 +1168,11 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   click with no key since, it stays. A
   focus line (`FocusKind::Underline`) goes and comes back by the same rule; a
   widget of your own asks `focus_in_time` for it. Where a ring states a
-  `transition`, its opacity comes and goes along it, the ring of the widget the
-  focus leaves as the next one's comes; a ring whose widget is no longer drawn
-  is gone at once, as every ring is under reduced motion. The parts:
+  `transition`, its opacity comes along it, and where it states an
+  `exit_transition`, it goes along that one, the ring of the widget the focus
+  leaves as the next one's comes; with none, or one of 0 ms (macOS's going), it
+  is there or gone at once. A ring whose widget is no longer drawn is gone at
+  once, as every ring is under reduced motion. The parts:
 
   | Role | Part |
   |---|---|

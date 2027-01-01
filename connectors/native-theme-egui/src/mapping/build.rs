@@ -2972,6 +2972,7 @@ pub(crate) struct RingHomes {
     inner_width: &'static str,
     corners: &'static str,
     transition: &'static str,
+    exit_transition: &'static str,
 }
 
 /// The [`RingHomes`] of the indicator at `$p` followed by `$at`.
@@ -2986,6 +2987,7 @@ macro_rules! ring_homes {
             inner_width: concat!($p, $at, ".inner_stroke.width"),
             corners: concat!($p, $at, ".corners"),
             transition: concat!($p, $at, ".transition"),
+            exit_transition: concat!($p, $at, ".exit_transition"),
         }
     };
 }
@@ -3277,7 +3279,8 @@ fn edit_ring_source(
 /// [`super::focus_ring_width`] cannot map it), its offset, its trigger, and where the theme
 /// states them its offset at the sides (`offset_sides`), the second ring inside it
 /// (`inner_stroke`), the corners of the line the offset places (`corners`), its time after
-/// the last key press (`timeout_ms`) and the way it comes and goes (`transition`). The plugin strokes the ring outward from the widget's edge grown by the
+/// the last key press (`timeout_ms`) and the ways it comes and goes (`transition`,
+/// `exit_transition`). The plugin strokes the ring outward from the widget's edge grown by the
 /// offset and the second ring inward from it (0.8.0 spec §2, `FocusIndicator`); a continuous curve
 /// is drawn as the circular corner of its radius (0.8.0 spec §10, rule 2).
 ///
@@ -3331,6 +3334,7 @@ fn indicator_source(
         around: None,
         timeout_ms: ring.timeout_ms,
         motion: crate::Motion::of(r, ring.transition, homes.transition),
+        exit: crate::Motion::of(r, ring.exit_transition, homes.exit_transition),
     })
 }
 

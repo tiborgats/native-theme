@@ -1,5 +1,6 @@
-//! A focus ring that comes and goes along the transition its theme states
-//! (`FocusIndicator::transition`), GNOME's 200 ms here (the 0.8.4 specification, *Motion*).
+//! A focus ring that comes and goes along the transitions its theme states
+//! (`FocusIndicator::transition`, its `exit_transition`), GNOME's 200 ms both ways here (the
+//! 0.8.4 specification, *Motion*).
 
 use super::*;
 
@@ -11,6 +12,15 @@ fn ringed(
     timing: Timing,
     motion: MotionPreference,
 ) -> Result<(egui::Context, crate::ThemeAtlas), crate::Unmapped> {
+    ringed_by([Some(200); 2], timing, motion)
+}
+
+/// [`ringed`], the ring coming and going in the milliseconds `ms`.
+fn ringed_by(
+    ms: [Option<u32>; 2],
+    timing: Timing,
+    motion: MotionPreference,
+) -> Result<(egui::Context, crate::ThemeAtlas), crate::Unmapped> {
     let mut ring = FocusIndicator::new(
         FocusKind::Ring,
         Stroke::uniform(3.0, Color::new(1.0, 0.0, 1.0, 1.0)),
@@ -19,10 +29,12 @@ fn ringed(
         None,
         None,
     );
-    ring.transition = Some(Transition {
-        duration_ms: 200,
-        delay_ms: 0,
-        timing,
+    [ring.transition, ring.exit_transition] = ms.map(|ms| {
+        ms.map(|duration_ms| Transition {
+            duration_ms,
+            delay_ms: 0,
+            timing,
+        })
     });
     let patch = ThemePatch::new().button(
         ButtonRule::new()
@@ -104,8 +116,51 @@ fn a_ring_comes_and_goes_by_its_transition() -> TestResult {
     Ok(())
 }
 
+/// The ring goes by its own transition: gone in one frame where that is 0 ms long (macOS's) or
+/// unstated, mid-way in its coming too, no frame asked for after; in the stated time where the
+/// ring is there at once. Without the code the first two go in the 200 ms they came in, and the
+/// third at once.
+#[test]
+fn a_ring_goes_by_its_own_transition() -> TestResult {
+    let to = |ctx: &egui::Context, time: f64| rings_at(ctx, time, vec![]);
+    for goes in [Some(0), None] {
+        let (ctx, _) = ringed_by([Some(200), goes], Timing::Linear, MotionPreference::Full)?;
+        let _ = to(&ctx, 0.0);
+        let _ = rings_at(&ctx, 1.0, press(egui::Key::Tab));
+        let (drawn, _) = to(&ctx, 1.1);
+        assert!(near(&drawn, &[128]), "{goes:?}: {drawn:?}");
+        let _ = rings_at(&ctx, 1.1, press(egui::Key::Escape));
+        let (drawn, _) = to(&ctx, 1.101);
+        assert!(drawn.is_empty(), "{goes:?}: {drawn:?}");
+        let (drawn, delay) = to(&ctx, 1.2);
+        assert_eq!((drawn.len(), delay), (0, Duration::MAX), "{goes:?}");
+
+        // from one to another: the one left is gone as the other comes
+        let _ = rings_at(&ctx, 2.0, press(egui::Key::Tab));
+        let _ = to(&ctx, 2.3);
+        let _ = rings_at(&ctx, 3.0, press(egui::Key::Tab));
+        let (drawn, _) = to(&ctx, 3.05);
+        assert!(near(&drawn, &[64]), "{goes:?}: {drawn:?}");
+    }
+
+    let (ctx, _) = ringed_by([None, Some(200)], Timing::Linear, MotionPreference::Full)?;
+    let _ = to(&ctx, 0.0);
+    let _ = rings_at(&ctx, 1.0, press(egui::Key::Tab));
+    let (drawn, _) = to(&ctx, 1.001);
+    assert!(near(&drawn, &[255]), "there at once: {drawn:?}");
+    let (_, delay) = to(&ctx, 1.1);
+    assert_eq!(delay, Duration::MAX, "it stands");
+    let _ = rings_at(&ctx, 2.0, press(egui::Key::Escape));
+    let (drawn, delay) = to(&ctx, 2.05);
+    assert!(near(&drawn, &[191]), "on its way out: {drawn:?}");
+    assert_eq!(delay, Duration::ZERO);
+    let (drawn, _) = to(&ctx, 2.2);
+    assert!(drawn.is_empty(), "gone: {drawn:?}");
+    Ok(())
+}
+
 /// Under less motion the ring is there and gone at once, and so it is where no curve can be
-/// drawn of the transition, which is noted at its home. Without the preference's read the ring
+/// drawn of the transitions, each noted at its home. Without the preference's read the ring
 /// would be seen half-way; without the note nothing says why it changes at once.
 #[test]
 fn a_ring_is_there_at_once_without_motion_or_a_curve() -> TestResult {
@@ -126,7 +181,9 @@ fn a_ring_is_there_at_once_without_motion_or_a_curve() -> TestResult {
         assert!(drawn.is_empty(), "{motion:?}: {drawn:?}");
         for home in [
             "button.body(FOCUSED).focus.transition",
+            "button.body(FOCUSED).focus.exit_transition",
             "button.body(FOCUS_VISIBLE).focus.transition",
+            "button.body(FOCUS_VISIBLE).focus.exit_transition",
         ] {
             let has = atlas.notes().contains(&Note::Unmapped { path: home });
             assert_eq!(has, noted, "{motion:?}: {home}");

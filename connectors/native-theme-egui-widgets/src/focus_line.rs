@@ -3,11 +3,10 @@
 //! button's under their labels.
 
 use native_theme_egui::native_theme::{
-    PartStated, PartStyle, ResolvedTheme, TextStated, TextStyle, WidgetState,
+    PartStated, PartStyle, ResolvedTheme, TextStated, TextStyle, Transition, WidgetState,
 };
 use native_theme_egui::{
-    FlagFades, Mapped, Motion, Note, egui, fade, focus_in_time, focus_underline_of,
-    focus_underline_rect,
+    FlagFades, Motion, Note, egui, fade, focus_in_time, focus_underline_of, focus_underline_rect,
 };
 
 /// The box of the label `text` laid out as `at`, as the line lies under it: as high as the
@@ -22,53 +21,57 @@ pub(crate) fn text_box(text: &TextStyle, at: egui::Rect, one_row: bool) -> egui:
     egui::Rect::from_min_max(line.min.floor(), line.max.ceil())
 }
 
-/// How the focus line `part` states comes and goes (`FocusIndicator::transition`, whose home is
-/// `home`); `None` where it states no line, or no transition of it, or the user asked for less
-/// motion.
-///
-/// # Errors
-///
-/// As [`Motion::of`].
-fn motion(r: &ResolvedTheme, part: &PartStyle, home: &'static str) -> Mapped<Option<Motion>> {
-    let focus = part.focus.as_deref();
-    let transition = focus
-        .filter(|_| focus_underline_of(part).is_some())
-        .and_then(|focus| focus.transition);
-    Motion::of(r, transition, home)
+/// How the focus line `part` states comes and how it goes (`FocusIndicator::transition` and its
+/// `exit_transition`), each `None` where it states no line or no such transition of it.
+fn transitions(part: &PartStyle) -> [Option<Transition>; 2] {
+    let line = focus_underline_of(part).and(part.focus.as_deref());
+    line.map_or([None; 2], |line| [line.transition, line.exit_transition])
+}
+
+/// The homes of the two transitions of the focus of `$part`.
+macro_rules! homes {
+    ($part:literal) => {
+        [
+            concat!($part, ".focus.transition"),
+            concat!($part, ".focus.exit_transition"),
+        ]
+    };
 }
 
 /// A [`Note::Unmapped`] at the home of each focus line's transition of which no curve can be
-/// drawn, for [`crate::fills_unmapped`]: the line changes as without it.
+/// drawn, for [`crate::fills_unmapped`]: the line changes as without them.
 pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
     let (focused, by_key) = (WidgetState::FOCUSED, WidgetState::FOCUS_VISIBLE);
-    for (part, home) in [
+    for (part, homes) in [
         (
             r.checkbox.container(focused),
-            "checkbox.container(FOCUSED).focus.transition",
+            homes!("checkbox.container(FOCUSED)"),
         ),
         (
             r.checkbox.container(by_key),
-            "checkbox.container(FOCUS_VISIBLE).focus.transition",
+            homes!("checkbox.container(FOCUS_VISIBLE)"),
         ),
         (
             r.radio.container(focused),
-            "radio.container(FOCUSED).focus.transition",
+            homes!("radio.container(FOCUSED)"),
         ),
         (
             r.radio.container(by_key),
-            "radio.container(FOCUS_VISIBLE).focus.transition",
+            homes!("radio.container(FOCUS_VISIBLE)"),
         ),
         (
             r.expander.header(focused),
-            "expander.header(FOCUSED).focus.transition",
+            homes!("expander.header(FOCUSED)"),
         ),
         (
             r.expander.header(by_key),
-            "expander.header(FOCUS_VISIBLE).focus.transition",
+            homes!("expander.header(FOCUS_VISIBLE)"),
         ),
     ] {
-        if motion(r, &part, home).is_err() {
-            unmapped.push(Note::unmapped(home));
+        for (transition, home) in transitions(&part).into_iter().zip(homes) {
+            if Motion::of(r, transition, home).is_err() {
+                unmapped.push(Note::unmapped(home));
+            }
         }
     }
 }
@@ -76,8 +79,9 @@ pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
 /// The focus line of the widget `id` of the theme `r` at `state`, under its label's box `text`
 /// and cut to the widget's `rect`: the one `part` states at a state with the focus
 /// ([`focus_underline_of`]), for the time after the last key that it states ([`focus_in_time`]),
-/// changing by the transition the focus states ([`motion`]), else by the fades `part` states at
-/// its base ([`FlagFades`]); `None` where nothing of it is seen.
+/// coming and going by the transitions the focus states ([`transitions`]), at once where it states
+/// the other alone, and by the fades `part` states at its base ([`FlagFades`]) where it states
+/// neither or one draws no curve; `None` where nothing of it is seen.
 ///
 /// Call it once per pass for an `id`, in every pass the widget is drawn in.
 pub(crate) fn shape(
@@ -105,10 +109,16 @@ pub(crate) fn shape(
     let fades = FlagFades::of(ui.ctx(), (id.with("focus_line"), None), r, fades, state);
     let color_at =
         |state: WidgetState| line_at(state).map_or(egui::Color32::TRANSPARENT, |line| line.color);
-    let color = match motion(r, &part(state | focus), "") {
-        Ok(Some(motion)) => {
+    let stated = transitions(&part(state | focus));
+    let color = match stated.map(|transition| Motion::of(r, transition, "")) {
+        [Ok(comes), Ok(goes)] if stated != [None; 2] => {
+            let motion = if line_at(state).is_some() {
+                comes
+            } else {
+                goes
+            };
             let id = id.with("focus_line_transition");
-            fade(ui.ctx(), id, color_at(state), Some(motion))
+            fade(ui.ctx(), id, color_at(state), motion)
         }
         _ => fades.color(PartStated::FOCUS, |state| Some(color_at(state)))?,
     };
