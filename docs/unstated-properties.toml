@@ -880,6 +880,12 @@ reason = "nothing is drawn at rest, so there is nothing to round"
 
 [[reason]]
 presets = ["kde-breeze"]
+properties = ["segmented_control.track.corners"]
+row = "kde-more.md K18, K26"
+reason = "KDE has no track: the segments stand side by side and round their own outer corners, by their place in the row"
+
+[[reason]]
+presets = ["kde-breeze"]
 properties = ["tab.tab.corners.rest"]
 row = "kde-more.md K249, K1283"
 reason = "stated by the tab's place: round at the bar's ends, square between"

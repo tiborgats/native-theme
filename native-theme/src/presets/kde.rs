@@ -15152,10 +15152,8 @@ fn segmented_control(
             PartProp::Stroke(Stroke::None),
             // `segmented_control.border.shadow_enabled`: platform-facts.md (§2.25): no shadow
             PartProp::Shadows(None),
-            // kde-more.md K18; exceptions.md 862: no track, so no corners, the segments side by
-            // side with no room round them (templates/SegmentedButton.qml at kirigami-addons
-            // v1.16.2)
-            PartProp::Corners(Corners::NONE),
+            // kde-more.md K18; exceptions.md 862: no track, the segments side by side with no
+            // room round them (templates/SegmentedButton.qml at kirigami-addons v1.16.2)
             PartProp::Padding(Edges::ZERO),
         ])
         .build();

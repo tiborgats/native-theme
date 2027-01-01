@@ -2958,24 +2958,6 @@ value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
 source = "exceptions.md 862 with kde-more.md K18: KDE states no track, so its padding is 0 (gpui's 4 px inset is the showcase's)"
 
 [[entry]]
-row = "KDE K18"
-release = "0.8.4"
-preset = "kde-breeze"
-scheme = "light"
-at = "segmented_control.track(NONE).corners"
-value = "none"
-source = "kde-more.md K18: no track"
-
-[[entry]]
-row = "KDE K18"
-release = "0.8.4"
-preset = "kde-breeze"
-scheme = "dark"
-at = "segmented_control.track(NONE).corners"
-value = "none"
-source = "kde-more.md K18: no track"
-
-[[entry]]
 row = "KDE K19"
 release = "0.8.3"
 preset = "kde-breeze"

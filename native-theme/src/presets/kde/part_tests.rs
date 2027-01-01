@@ -118,19 +118,14 @@ fn the_parts_with_no_room_say_so() {
     }
 }
 
-/// A tab bar's scroll buttons are plain rectangles and a segmented control has no track to round
-/// (kde-more.md K1000, K18), and a slider's handle is a circle of 18 (kde-more.md K1015; kde.md
-/// U50). Without it a toolkit rounded them as its buttons.
+/// A tab bar's scroll buttons are plain rectangles (kde-more.md K1000) and a slider's handle is a
+/// circle of 18 (kde-more.md K1015; kde.md U50). Without it a toolkit rounded them as its buttons.
 #[test]
-fn the_square_parts_are_square() {
+fn a_scroll_button_is_square_and_a_slider_s_handle_round() {
     for theme in both_schemes() {
-        for (what, part) in [
-            ("scroll button", theme.tab.scroll_button(NONE)),
-            ("track", theme.segmented_control.track(NONE)),
-        ] {
-            assert!(part.stated.contains(PartStated::CORNERS), "{what}");
-            assert_eq!(part.corners, Corners::NONE, "{what}");
-        }
+        let button = theme.tab.scroll_button(NONE);
+        assert!(button.stated.contains(PartStated::CORNERS));
+        assert_eq!(button.corners, Corners::NONE);
         assert_eq!(theme.slider.thumb(NONE).corners, Corners::uniform(9.0));
     }
 }
