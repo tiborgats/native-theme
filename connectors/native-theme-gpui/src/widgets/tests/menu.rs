@@ -399,7 +399,7 @@ fn a_row_is_as_high_as_the_theme_states_it(cx: &mut TestAppContext) {
             exact.push((preset, height));
         }
     }
-    for want in [(Preset::Material3, 48.0), (Preset::Adwaita, 32.0)] {
+    for want in [(Preset::Material3, 48.0), (Preset::MacosTahoe, 24.0)] {
         assert!(exact.contains(&want), "{want:?} not among {exact:?}");
     }
 }
@@ -1581,7 +1581,7 @@ fn a_context_menu_opened_by_its_key_keeps_the_elements_corner(cx: &mut TestAppCo
 
 /// Review 25 M1: under a theme that states neither KDE's placement
 /// (`layout.popup_placement`) nor its dismissal
-/// (`layout.context_menu_dismissal`), adwaita's, a context menu opened near
+/// (`layout.context_menu_dismissal`), material-3's, a context menu opened near
 /// the window's foot keeps its top left corner at the pointer and slides up
 /// into the window, kept `CONTEXT_MENU_MARGIN` from its edge as
 /// gpui-component's `ContextMenu` keeps it, not flipped above
@@ -1591,7 +1591,7 @@ fn a_context_menu_opened_by_its_key_keeps_the_elements_corner(cx: &mut TestAppCo
 fn a_context_menu_where_the_theme_states_no_placement_slides_and_passes_the_press_on(
     cx: &mut TestAppContext,
 ) {
-    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let r = preset_resolved(Preset::Material3, &ThemeContext::light());
     assert_eq!(r.layout.popup_placement, None, "precondition");
     assert_eq!(r.layout.context_menu_dismissal, None, "precondition");
     cx.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
@@ -2483,7 +2483,7 @@ fn a_menu_opens_with_its_row_over_the_control(cx: &mut TestAppContext) {
     let themes: [(&str, Themed, bool); 5] = [
         ("kde", Some((Preset::KdeBreeze, light())), false),
         ("kde, rtl", Some((Preset::KdeBreeze, rtl())), true),
-        ("adwaita", Some((Preset::Adwaita, light())), false),
+        ("material-3", Some((Preset::Material3, light())), false),
         ("no theme", None, false),
         ("no theme, rtl", None, true),
     ];
@@ -3573,7 +3573,7 @@ fn the_titles_take_the_menu_bars_font(cx: &mut TestAppContext) {
 }
 
 /// M3 of the G9 review: where the theme states no fill for a title open
-/// (adwaita), and without a theme, the title is filled as gpui-component's
+/// (material-3), and without a theme, the title is filled as gpui-component's
 /// own, its `AppMenuBar`'s ghost Button: `secondary_active` open, `accent`
 /// under the pointer (0.8.0 spec §10, rule 0). A theme's hovered title it
 /// states no fill for is a hovered menu row's, `menu.item(HOVER).fill`,
@@ -3588,22 +3588,22 @@ fn an_unstated_title_fill_is_gpui_components_own(cx: &mut TestAppContext) {
         let dark = ctx.as_ref() == Some(&ThemeContext::dark());
         let mut row = None;
         if let Some(ctx) = &ctx {
-            let r = preset_resolved(Preset::Adwaita, ctx);
+            let r = preset_resolved(Preset::Material3, ctx);
             let hovered = r.menu.item(WidgetState::HOVER);
             row = crate::state_fill_of(&hovered, "menu.item").ok().flatten();
-            assert!(row.is_some(), "adwaita states a hovered row's fill");
+            assert!(row.is_some(), "material-3 states a hovered row's fill");
             for state in [WidgetState::HOVER, WidgetState::OPEN] {
                 let part = r.menu_bar.item(state);
                 assert_eq!(
                     crate::state_fill_of(&part, "menu_bar.item").ok().flatten(),
                     None,
-                    "adwaita states a title's fill"
+                    "material-3 states a title's fill"
                 );
             }
         }
         let cx = window_with(
             cx,
-            ctx.map(|ctx| (Preset::Adwaita, ctx)),
+            ctx.map(|ctx| (Preset::Material3, ctx)),
             Box::new(|window, cx| {
                 let bar = window.use_keyed_state("bar", cx, |_, cx| {
                     MenuBar::of(Vec::new(), cx).menu("File", |b| b.item(MenuItem::new("Quit")))
@@ -5917,15 +5917,15 @@ fn a_letter_in_an_open_menu_triggers_its_row(cx: &mut TestAppContext) {
 }
 
 /// K593 to K595, K643 and ruling 2: the keys work under each of Breeze's
-/// modes, `never` too; under a theme that states none (`adwaita`) no key
-/// opens a menu; a context menu read with mnemonics takes its rows' letters
-/// as the bar's menus do.
+/// modes, `never` too; under a theme that states none (`adwaita`, its own
+/// taken out) no key opens a menu; a context menu read with mnemonics takes
+/// its rows' letters as the bar's menus do.
 #[gpui::test]
 fn the_keys_follow_the_themes_mnemonic_mode(base: &mut TestAppContext) {
     use native_theme::MnemonicUnderline;
 
-    let adwaita = preset_resolved(Preset::Adwaita, &ThemeContext::light());
-    assert_eq!(adwaita.typography.mnemonic_underline, None);
+    let mut adwaita = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    adwaita.typography.mnemonic_underline = None;
     let modes = [
         MnemonicUnderline::WhileAltHeld,
         MnemonicUnderline::Always,

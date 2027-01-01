@@ -190,14 +190,17 @@ fn a_ring_has_its_parts_corners(cx: &mut TestAppContext) {
                     let control = bounds(cx, "control");
                     cx.simulate_click(centre(control), Modifiers::default());
                 }
-                redraw(cx);
-                redraw(cx);
+                // A ring that comes over a transition (adwaita's) is there.
+                super::button::settle(cx);
                 let state = crate::widgets::focus_state(by_key);
                 let part = part(&r, state);
                 let Some((radii, size)) = ring_radii(cx) else {
-                    // An expander's title is ringed by its own ring alone.
+                    // An expander's title is ringed by its own ring alone,
+                    // and a part may state that it has none (windows-11's
+                    // fields, adwaita's text area).
                     let own = part.stated.contains(native_theme::PartStated::FOCUS);
-                    assert!(!by_key || name == "expander" && !own, "{what}: no ring");
+                    let none = own && part.focus.is_none() || name == "expander" && !own;
+                    assert!(!by_key || none, "{what}: no ring");
                     continue;
                 };
                 let Some((focus, _)) = crate::widgets::part_focus(&r, &part, homes) else {

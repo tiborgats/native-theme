@@ -351,7 +351,7 @@ fn a_theme_it_cannot_draw_opens_components_dialog(cx: &mut TestAppContext) {
 
 /// Under kde-breeze the panel is as wide as its body with the panel's side
 /// paddings and lines, in the middle of the window (K65, K189), and never
-/// nearer its edge than `dialog.window_margin`; under adwaita, which states
+/// nearer its edge than `dialog.window_margin`; under material-3, which states
 /// neither, component's 448 px, at most the panel's greatest width, a tenth
 /// of the window down.
 #[gpui::test]
@@ -390,7 +390,7 @@ fn a_dialog_is_centred_and_sized_in_three_window_sizes(cx: &mut TestAppContext) 
         );
     }
 
-    let r = adwaita();
+    let r = preset_resolved(Preset::Material3, &ThemeContext::light());
     assert_eq!(
         (r.dialog.placement, r.dialog.width_from_content),
         (None, None)
@@ -2197,23 +2197,27 @@ fn the_entrance_at_half_time_and_at_zero_duration(cx: &mut TestAppContext) {
     assert_eq!(bounds(&mut window, "native-dialog-0"), rest);
 }
 
-/// A dialog whose theme states an entrance and no shadow (adwaita,
-/// windows-11, material-3) casts its shadow outside the panel while it
+/// A dialog whose theme states an entrance and no shadow (adwaita's,
+/// windows-11's and material-3's panels, a fade of 200 ms patched in and a
+/// stated shadow taken out) casts its shadow outside the panel while it
 /// fades: half way in, it is quads round the panel. As gpui's shadow, which
 /// lies under the whole box, it darkened the panel, and no quad lay there.
 #[gpui::test]
 fn a_fading_dialogs_shadow_lies_outside_it(cx: &mut TestAppContext) {
     for preset in [Preset::Adwaita, Preset::Windows11, Preset::Material3] {
-        let r = preset_resolved(preset, &ThemeContext::light());
-        let panel = &r.dialog.panel;
-        assert!(
-            !panel.stated.contains(native_theme::PartStated::SHADOWS),
-            "precondition: {preset:?} states no shadow of it"
-        );
-        let entrance = r.dialog.entrance_transition.expect("a stated entrance");
+        let mut r = preset_resolved(preset, &ThemeContext::light());
+        let stated = r.dialog.panel.stated;
+        r.dialog.panel.stated = stated.difference(native_theme::PartStated::SHADOWS);
+        r.dialog.entrance = Some(native_theme::DialogEntranceStyle::Fade);
+        r.dialog.entrance_scale = None;
+        r.dialog.entrance_transition = Some(native_theme::Transition {
+            duration_ms: 200,
+            delay_ms: 0,
+            timing: native_theme::Timing::Linear,
+        });
         let (mut window, _) = themed(cx, &r);
         open(&mut window, |dialog| sample(dialog, 40.));
-        later(&mut window, u64::from(entrance.duration_ms) / 2);
+        later(&mut window, 100);
         let panel = bounds(&mut window, "native-dialog-0");
         let filled = fills(&mut window);
         assert!(

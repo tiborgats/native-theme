@@ -222,13 +222,13 @@ fn each_boxs_letter_reaches_its_own_child(cx: &mut TestAppContext) {
     }
 }
 
-/// Under a theme that states no mnemonic mode (`adwaita`) the letter does
+/// Under a theme that states no mnemonic mode (`material-3`) the letter does
 /// nothing (K595).
 #[gpui::test]
 fn without_a_stated_mode_a_group_boxs_letter_does_nothing(cx: &mut TestAppContext) {
-    let adwaita = preset_resolved(Preset::Adwaita, &ThemeContext::light());
-    let (own, log) = (adwaita.clone(), Log::default());
-    let (cx, anchor) = stage(cx, &adwaita, move |_, _| {
+    let silent = preset_resolved(Preset::Material3, &ThemeContext::light());
+    let (own, log) = (silent.clone(), Log::default());
+    let (cx, anchor) = stage(cx, &silent, move |_, _| {
         grouped(&own, WidgetState::NONE, logging("in", "In", &log))
     });
     key(cx, "alt-u");
