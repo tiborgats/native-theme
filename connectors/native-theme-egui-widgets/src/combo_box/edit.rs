@@ -46,12 +46,14 @@ impl ComboBox {
     /// `combo_box.interaction` `QComboBox`; where it states none, a press on the arrow opens the
     /// list and one on a row chooses it, and the keys are the text field's. Under `NsPopUpButton`
     /// Down opens the closed list, Option+Down does nothing (F2I-5.2), and of the open one's keys
-    /// Space and the letters are the field's. Under `WinUiComboBox` Down, Up, with Alt too, and F4
-    /// open it, a typed letter completes the text with the first row that begins so, the added
-    /// part selected, and Escape brings back the text the field took the focus with or Enter took
-    /// (windows.md E58); in the open list Up, Down and the page keys write their row into the
-    /// text, F4, Tab and Enter close with it, [`Edited::activated`] telling the Enter on a text
-    /// that is no row's, and Escape brings back the text of the opening (E104, E106).
+    /// Space and the letters are the field's; a text typed there that is no row's leaves no row
+    /// current, and Enter then closes the list and keeps it. Under `WinUiComboBox` Down, Up, with
+    /// Alt too, and F4 open it, a typed letter completes the text with the first row that begins
+    /// so, the added part selected, which an undo and a paste do not, and Escape brings back the
+    /// text the field took the focus with, or the one Enter, a row, the wheel or the application
+    /// gave it since (windows.md E58); a text taken that is no row's leaves no row chosen. In the
+    /// open list Up, Down and the page keys write their row into the text, F4, Tab and Enter close
+    /// with it, [`Edited::activated`] telling the Enter on a text that is no row's, and Escape brings back the text of the opening (E104, E106).
     /// [`Self::selected_text`], [`Self::selected_image`] and [`Self::truncate`] do nothing here.
     /// Without an atlas the field
     /// and the list are in egui's own look.
@@ -70,12 +72,17 @@ impl ComboBox {
         let popup = popup_id(id);
         let enabled = self.enabled && ui.is_enabled();
 
-        // the row a key moves on from: the text's, else the one chosen last
+        // the row a key moves on from: the text's, else the one chosen last, but under AppKit's
+        // model, where a typed text that is no row's leaves none chosen (F2I-5.2)
         let key = id.with("native_theme_egui_widgets::combo_box::chosen");
         let mut chosen = items
             .iter()
             .position(|item| item.text == *text)
-            .or_else(|| ctx.data(|d| d.get_temp(key)));
+            .or_else(|| {
+                let last: Option<usize> = ctx.data(|d| d.get_temp(key));
+                last.filter(|_| r.and_then(PopUp::of) != Some(PopUp::AppKit))
+            });
+        let of_a_row = |text: &str| items.iter().any(|item| item.text == text);
         let before = text.clone();
         let was_open = egui::Popup::is_id_open(&ctx, popup);
         let mut picked = None;
@@ -102,6 +109,9 @@ impl ComboBox {
                 egui::Popup::close_id(&ctx, popup);
             }
         } else if enabled && focused && model == Some(PopUp::WinUi) {
+            if win_ui::follow(&ctx, id, text) {
+                chosen = chosen.filter(|_| of_a_row(text));
+            }
             if let Some(back) = win_ui::reverted(&ctx, id, text) {
                 *text = back;
                 cursor_at_end(&ctx, id, text);
@@ -149,11 +159,7 @@ impl ComboBox {
         };
         take(picked, &mut chosen, text);
         // a letter typed in this pass, which completes the text under WinUI's model
-        let typed = model == Some(PopUp::WinUi)
-            && ui.input(|i| {
-                let letter = |event: &egui::Event| matches!(event, egui::Event::Text(_));
-                i.events.iter().any(letter)
-            });
+        let typed = model == Some(PopUp::WinUi) && ui.input(|i| win_ui::types(&i.events));
         let taken = text.clone();
 
         let column = Column::of(ui, r);
@@ -256,6 +262,9 @@ impl ComboBox {
             let laid = list.get_popup_rect();
             let clicked = list.show(|ui| {
                 register_popup(ui, Role::ComboBoxList);
+                if let Some(model) = model {
+                    model.own_beside(ui, id);
+                }
                 let list = |ui: &mut egui::Ui, area: egui::ScrollArea| {
                     ui.native_scroll(area, true, |ui| {
                         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
@@ -291,9 +300,15 @@ impl ComboBox {
         }
         if model == Some(PopUp::WinUi) && !open {
             win_ui::keep_back(&ctx, popup, text);
-            if was_open || activated || !focused {
+            // closed, a row is picked by the wheel alone, which is a choice as the list's (E61)
+            if was_open || picked.is_some() || activated || !focused {
                 win_ui::keep_back(&ctx, id, text);
+                // a text taken that is no row's leaves none chosen, as WinUI's custom value does
+                chosen = chosen.filter(|_| of_a_row(text));
             }
+        }
+        if model == Some(PopUp::WinUi) {
+            win_ui::leave_text(&ctx, id, text);
         }
         ctx.data_mut(|d| match chosen {
             Some(row) => {

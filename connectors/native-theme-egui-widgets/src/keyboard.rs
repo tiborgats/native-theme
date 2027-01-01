@@ -15,6 +15,8 @@ struct Owner {
     layers: Vec<LayerId>,
     /// The widget that keeps the focus for the popup's rows, as a drop-down does.
     holder: Option<Id>,
+    /// Whether the holder is a field that is typed in, as an editable drop-down's.
+    typed_in: bool,
     /// The keys their model reads, without a modifier.
     keys: &'static [Key],
     focus: Focus,
@@ -27,6 +29,8 @@ enum Focus {
     Row,
     /// On a field in the popups that is typed in, whose the keys are then.
     Field,
+    /// On the field that keeps it for them, which has its keys beside the popup's.
+    Holder,
     /// On nothing, or on a widget behind them.
     Behind,
 }
@@ -34,7 +38,8 @@ enum Focus {
 #[derive(Debug, Default)]
 struct View {
     owner: Option<Owner>,
-    dropped: Vec<Event>,
+    /// The events taken out of the pass's input, each with how many left in it came before.
+    dropped: Vec<(usize, Event)>,
 }
 
 /// The plugin that takes the keys out of a viewport's input, registered by the first popup that
@@ -64,6 +69,7 @@ impl egui::Plugin for Keyboard {
             .memory(|m| m.focused())
             .and_then(|id| ctx.read_response(id));
         owner.focus = match focused {
+            Some(r) if Some(r.id) == owner.holder && owner.typed_in => Focus::Holder,
             Some(r) if Some(r.id) == owner.holder => Focus::Row,
             Some(r) if !owner.layers.contains(&r.layer_id) => Focus::Behind,
             Some(r) if r.sense.senses_drag() => Focus::Field,
@@ -82,13 +88,17 @@ impl egui::Plugin for Keyboard {
         };
         let keys = match owner.focus {
             Focus::Field => return,
-            Focus::Row => owner.keys,
+            Focus::Row | Focus::Holder => owner.keys,
             Focus::Behind => &[Key::Escape],
         };
-        let events = std::mem::take(&mut input.events);
-        let (kept, dropped) = events.into_iter().partition(|event| goes_on(event, keys));
-        input.events = kept;
-        view.dropped = dropped;
+        let typed_in = owner.focus == Focus::Holder;
+        for event in std::mem::take(&mut input.events) {
+            if goes_on(&event, keys) || typed_in && is_a_fields(&event) {
+                input.events.push(event);
+            } else {
+                view.dropped.push((input.events.len(), event));
+            }
+        }
     }
 }
 
@@ -107,6 +117,28 @@ pub(crate) fn goes_on(event: &Event, keys: &[Key]) -> bool {
                 || is_shortcut(*key, *modifiers)
         }
         Event::Text(_) => false,
+        _ => true,
+    }
+}
+
+/// Whether egui's text field reads `event`: the text typed, by whatever key, and the keys that
+/// move its caret, delete and leave it, with whatever modifiers.
+fn is_a_fields(event: &Event) -> bool {
+    match event {
+        Event::Key { key, .. } => matches!(
+            key,
+            Key::ArrowLeft
+                | Key::ArrowRight
+                | Key::ArrowUp
+                | Key::ArrowDown
+                | Key::Home
+                | Key::End
+                | Key::Backspace
+                | Key::Delete
+                | Key::Enter
+                | Key::Tab
+                | Key::Escape
+        ),
         _ => true,
     }
 }
@@ -145,16 +177,33 @@ pub(crate) fn is_modifier(key: Key) -> bool {
 /// `keys`, with the widget that keeps the focus for its rows where one does. A menu and the
 /// submenus opened from it have it together.
 pub(crate) fn own(ctx: &egui::Context, layer: LayerId, holder: Option<Id>, keys: &'static [Key]) {
+    own_with(ctx, layer, (holder, false), keys);
+}
+
+/// [`own`] for the list of the field `holder`, which keeps the focus and has the keys it is typed
+/// in with beside `keys`.
+pub(crate) fn own_beside(ctx: &egui::Context, layer: LayerId, holder: Id, keys: &'static [Key]) {
+    own_with(ctx, layer, (Some(holder), true), keys);
+}
+
+fn own_with(
+    ctx: &egui::Context,
+    layer: LayerId,
+    (holder, typed_in): (Option<Id>, bool),
+    keys: &'static [Key],
+) {
+    let viewport = ctx.viewport_id();
     let keyboard = ctx.plugin_or_default::<Keyboard>();
     let mut keyboard = keyboard.lock();
-    let view = keyboard.views.entry(ctx.viewport_id()).or_default();
+    let view = keyboard.views.entry(viewport).or_default();
     let owner = view.owner.get_or_insert(Owner {
         layers: Vec::new(),
         holder,
+        typed_in,
         keys,
         focus: Focus::Behind,
     });
-    (owner.holder, owner.keys) = (holder, keys);
+    (owner.holder, owner.typed_in, owner.keys) = (holder, typed_in, keys);
     if !owner.layers.contains(&layer) {
         owner.layers.push(layer);
     }
@@ -163,6 +212,35 @@ pub(crate) fn own(ctx: &egui::Context, layer: LayerId, holder: Option<Id>, keys:
 /// The keys and the text taken out of this pass's input, for the popup that has the keyboard;
 /// given once.
 pub(crate) fn dropped(ctx: &egui::Context) -> Vec<Event> {
+    let dropped = placed(ctx).into_iter();
+    dropped.map(|(_, event)| event).collect()
+}
+
+/// [`dropped`], and the events `take` answers `true` for, which are taken out of this pass's input
+/// too, in the order they came.
+pub(crate) fn heard(ctx: &egui::Context, take: impl Fn(&Event) -> bool) -> Vec<Event> {
+    let mut dropped = placed(ctx).into_iter().peekable();
+    let mut events = Vec::new();
+    let mut place = 0;
+    ctx.input_mut(|i| {
+        i.events.retain(|event| {
+            while let Some((_, before)) = dropped.next_if(|(at, _)| *at <= place) {
+                events.push(before);
+            }
+            place += 1;
+            let taken = take(event);
+            if taken {
+                events.push(event.clone());
+            }
+            !taken
+        });
+    });
+    events.extend(dropped.map(|(_, event)| event));
+    events
+}
+
+/// The events taken out of this pass's input, with their places; given once.
+fn placed(ctx: &egui::Context) -> Vec<(usize, Event)> {
     let viewport = ctx.viewport_id();
     ctx.with_plugin(|keyboard: &mut Keyboard| {
         keyboard

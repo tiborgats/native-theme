@@ -257,7 +257,38 @@ fn an_open_list_has_the_keyboard_alone() {
         rest(&mut list);
         list.press(Key::Escape);
         assert_eq!(list.passed, [Key::Escape], "{model}: the next Escape");
+        // it does nothing on GTK's and WinUI's (GN-86.1, E56); AppKit's was not measured
+        if [GTK, WIN_UI].contains(&model) {
+            assert!(list.has_focus(), "{model}: the next Escape");
+        }
     }
+}
+
+/// The keys of one pass act on GTK's list in the order they came: Space marks the first row and
+/// Down the next one, which Return takes. Were the keys taken out of the input before the others
+/// the first, Down would mark the first row and Space leave it.
+#[test]
+fn the_keys_of_one_pass_keep_their_order() {
+    let mut list = combo(GTK, false).focused();
+    list.selected = 3;
+    list.press(Key::Space);
+    rest(&mut list);
+    let mut keys = pressed(Key::Space);
+    keys.events.extend(pressed(Key::ArrowDown).events);
+    list.frame(keys);
+    rest(&mut list);
+    list.press(Key::Enter);
+    assert_eq!((list.selected, list.is_open()), (1, false));
+}
+
+/// On WinUI's closed drop-down whose number is no row's Down chooses the first row, as where none
+/// is chosen. Were the number taken for a row past the last one, Down would choose none.
+#[test]
+fn a_number_that_is_no_rows_is_none_chosen() {
+    let mut combo = combo(WIN_UI, false).focused();
+    combo.selected = FRUITS.len();
+    combo.press(Key::ArrowDown);
+    assert_eq!(combo.selected, 0);
 }
 
 /// Up and Down move the focus from GTK's closed drop-down to its neighbours (GN-86.1), and Tab
@@ -317,8 +348,7 @@ fn the_focus_goes_on_to_the_neighbour() {
 #[test]
 fn a_win_ui_field_completes_what_is_typed() {
     let mut field = combo(WIN_UI, true).focused();
-    field.text.clear();
-    field.frame(idle());
+    field.press_with(Key::A, Modifiers::COMMAND);
     field.letter("c");
     assert_eq!(field.text, "Cherry");
     field.letter("x");

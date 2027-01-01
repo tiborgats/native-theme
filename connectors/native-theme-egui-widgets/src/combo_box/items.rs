@@ -118,7 +118,8 @@ impl ComboBox {
     ///
     /// Under `WinUiComboBox` Down, Up, Home, End, a letter and the wheel over the focused, closed
     /// drop-down choose a row at once, Page Up and Page Down do not (windows.md E56, E57, E61).
-    /// The open list's keys move the focus alone and Enter and Space choose its row; F4, Alt+Up,
+    /// The open list's keys move the focus alone and Enter and Space choose its row, with Ctrl
+    /// another row than the chosen one alone ([`Self::show_index_optional`]); F4, Alt+Up,
     /// Alt+Down and Tab close and choose none; a letter chooses at once and leaves the list open,
     /// and Escape brings back the row it opened with (E59, E103, E105).
     ///
@@ -133,12 +134,61 @@ impl ComboBox {
         len: usize,
         get: impl Fn(usize) -> T,
     ) -> egui::Response {
-        let items = items(len, get);
-        let text = |row: usize| {
-            items
-                .get(row)
-                .map(|item| item.text.clone())
-                .unwrap_or_default()
+        let mut row = Some(*selected);
+        let response = self.show_rows(ui, (&mut row, false), items(len, get));
+        if let Some(row) = row {
+            *selected = row;
+        }
+        response
+    }
+
+    /// [`Self::show_index`] where no row may be chosen: with `None` the drop-down shows
+    /// [`Self::selected_text`], and its keys start from no row. Under `combo_box.interaction`
+    /// `WinUiComboBox` Ctrl with Enter or Space on the chosen row of the open list sets `selected`
+    /// to `None`, and the list stays open (windows.md E59); no key of another model does.
+    ///
+    /// ```rust,no_run
+    /// use native_theme_egui_widgets::combo_box::ComboBox;
+    /// use native_theme_egui_widgets::connector::egui;
+    ///
+    /// fn printer(ui: &mut egui::Ui, printer: &mut Option<usize>) {
+    ///     let names = ["Hall", "Office"];
+    ///     ComboBox::from_id_salt("printer")
+    ///         .selected_text("Choose a printer")
+    ///         .show_index_optional(ui, printer, names.len(), |row| names[row]);
+    /// }
+    /// ```
+    pub fn show_index_optional<T: Into<Item>>(
+        self,
+        ui: &mut egui::Ui,
+        selected: &mut Option<usize>,
+        len: usize,
+        get: impl Fn(usize) -> T,
+    ) -> egui::Response {
+        self.show_rows(ui, (selected, true), items(len, get))
+    }
+
+    /// The drop-down of `items`, `selected` the chosen one's number, which a key may take away
+    /// where it `clears`.
+    fn show_rows(
+        self,
+        ui: &mut egui::Ui,
+        (selected, clears): (&mut Option<usize>, bool),
+        items: Vec<Item>,
+    ) -> egui::Response {
+        let none = self.selected_text.clone();
+        let text = |row: Option<usize>| match row {
+            Some(row) => {
+                let text = items.get(row).map(|item| item.text.clone());
+                egui::WidgetText::from(text.unwrap_or_default())
+            }
+            None => none.clone(),
+        };
+        // the chosen row's colour, the application's where `selected` is no row's
+        let own = self.selected_color;
+        let color = |row: Option<usize>| {
+            let item = row.and_then(|row| items.get(row));
+            item.map_or(own, |item| item.color)
         };
         let chosen = Cell::new(*selected);
         let was_open = Cell::new(false);
@@ -148,6 +198,7 @@ impl ComboBox {
             let ctx = ui.ctx();
             let popup = popup_id(id);
             was_open.set(egui::Popup::is_id_open(ctx, popup));
+            let mut cleared = false;
             let picked = if model == Some(PopUp::Gtk) {
                 let done = if was_open.get() {
                     gtk::open(ctx, popup, &items, chosen.get())
@@ -161,13 +212,16 @@ impl ComboBox {
                 done.chosen
             } else if model == Some(PopUp::WinUi) {
                 if was_open.get() {
-                    let done = win_ui::open(ctx, (id, popup), &items, chosen.get());
+                    let done = win_ui::open(ctx, (id, popup), &items, (chosen.get(), clears));
                     if done.closed {
                         egui::Popup::close_id(ctx, popup);
                     }
+                    cleared = done.cleared;
                     done.chosen
                 } else {
-                    win_ui::closed(ui, id, &items, Some(chosen.get()))
+                    // a number that is no row's is none chosen
+                    let at = chosen.get().filter(|row| *row < items.len());
+                    win_ui::closed(ui, id, &items, at)
                 }
             } else if !keyed {
                 None
@@ -177,36 +231,34 @@ impl ComboBox {
                     Some(_) => ListKeys::AppKit,
                     None => ListKeys::Qt,
                 };
-                let done = open_keys(ctx, popup, &items, Some(chosen.get()), whose);
+                let done = open_keys(ctx, popup, &items, chosen.get(), whose);
                 if done.closed {
                     egui::Popup::close_id(ctx, popup);
                 }
                 done.chosen
             } else if model.is_none() && ctx.memory(|m| m.has_focus(id)) {
                 hold_arrows(ctx, id);
-                closed_keys(ctx, &items, Some(chosen.get()), false)
+                closed_keys(ctx, &items, chosen.get(), false)
             } else {
                 None
             };
-            picked.map(|row| {
-                chosen.set(row);
+            (picked.is_some() || cleared).then(|| {
+                chosen.set(picked);
                 Shown {
-                    text: text(row).into(),
-                    color: items.get(row).and_then(|item| item.color),
+                    text: text(picked),
+                    color: color(picked),
                 }
             })
         };
         let mut combo = self.selected_text(text(*selected));
         combo.rows = items.iter().map(|item| item.text.clone()).collect();
         if of_colors(&items) {
-            let own = combo.selected_color;
-            let color = items.get(*selected).map_or(own, |item| item.color);
-            combo = combo.selected_color(color);
+            combo = combo.selected_color(color(*selected));
         }
         let mut response = combo
             .drop_down(ui, keys, |ui| {
-                if let Some(row) = rows(ui, &items, Some(chosen.get()), (keyed, false)) {
-                    chosen.set(row);
+                if let Some(row) = rows(ui, &items, chosen.get(), (keyed, false)) {
+                    chosen.set(Some(row));
                 }
             })
             .response;
@@ -298,6 +350,8 @@ pub(super) fn place_of(before: &[egui::Id], keys: &[egui::Id], row: usize) -> Op
 pub(super) struct Done {
     pub(super) chosen: Option<usize>,
     pub(super) closed: bool,
+    /// No row is chosen any more.
+    pub(super) cleared: bool,
     /// The Enter that chose the row is not used.
     pub(super) passed: bool,
 }
@@ -406,7 +460,8 @@ pub(super) enum ListKeys {
 ///
 /// Where `whose` is AppKit's, a letter goes to the first row that starts with it, not the next, and
 /// Enter and Space choose, not one still held since it opened the list; Home, End and F4 are
-/// not used.
+/// not used. What is typed in an editable drop-down's field leaves no row current, and Enter then
+/// closes the list and chooses none.
 pub(super) fn open_keys(
     ctx: &egui::Context,
     popup: egui::Id,
@@ -468,7 +523,7 @@ pub(super) fn open_keys(
                     done = Done {
                         chosen: row.filter(|row| items.get(*row).is_some_and(|item| item.enabled)),
                         closed: true,
-                        passed: false,
+                        ..Done::default()
                     };
                     let answers = |row: usize| {
                         let asks = |item: &Item| of_colors(items) && !item.text.is_empty();
@@ -490,11 +545,19 @@ pub(super) fn open_keys(
                     // one still held
                     egui::Key::Enter => return true,
                     egui::Key::Space if field => return false,
+                    egui::Key::Backspace | egui::Key::Delete if field => {
+                        (row, moved) = (None, true);
+                        return false;
+                    }
                     egui::Key::Space | egui::Key::Tab => return true,
                     _ => return field && keyboard::is_function(*key),
                 }
             }
-            egui::Event::Text(_) if field => return false,
+            egui::Event::Text(_) | egui::Event::Paste(_) | egui::Event::Cut if field => {
+                // the text is no row's until the next pass finds it one (F2I-5.2)
+                (row, moved) = (None, true);
+                return false;
+            }
             egui::Event::Text(_) => match typed(event) {
                 Some(text) => Move::Letter(text.to_owned()),
                 None => return true,

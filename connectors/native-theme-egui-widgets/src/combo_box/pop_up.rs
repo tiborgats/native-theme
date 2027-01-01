@@ -21,14 +21,27 @@ pub(super) enum PopUp {
 
 /// The keys left to egui's input while an open list moves the focus among its rows itself, which
 /// tells their press from a repeat ([`key_events`]).
-const ROW_KEYS: [Key; 2] = [Key::Enter, Key::Space];
+const ROW_KEYS: &[Key] = &[Key::Enter, Key::Space];
 
 /// The keys left to an open list whose rows egui moves the focus among, and to AppKit's.
-const LIST_KEYS: [Key; 5] = [
+const LIST_KEYS: &[Key] = &[
     Key::ArrowDown,
     Key::ArrowUp,
     Key::Enter,
     Key::Space,
+    Key::Escape,
+];
+
+/// The keys of WinUI's list that writes its row into the field it belongs to
+/// ([`win_ui::field_open`]).
+const WRITE_KEYS: &[Key] = &[
+    Key::ArrowDown,
+    Key::ArrowUp,
+    Key::PageDown,
+    Key::PageUp,
+    Key::F4,
+    Key::Enter,
+    Key::Tab,
     Key::Escape,
 ];
 
@@ -81,18 +94,37 @@ impl PopUp {
     /// had it as a click opened the list. `knows` where the drop-down knows its rows and moves
     /// the focus of GTK's and WinUI's list among them itself.
     pub(super) fn own_keyboard(self, list: &egui::Ui, id: egui::Id, knows: bool) {
-        let (ctx, layer) = (list.ctx(), list.layer_id());
-        let inside = |held: egui::Id| ctx.read_response(held).is_some_and(|r| r.layer_id == layer);
-        let held = ctx.memory(|m| m.focused());
-        if !held.is_some_and(|held| held == id || inside(held)) {
-            ctx.memory_mut(|m| m.request_focus(id));
-        }
-        let keys: &'static [Key] = if self != Self::AppKit && knows {
-            &ROW_KEYS
+        focus_in(list, id);
+        let keys = if self != Self::AppKit && knows {
+            ROW_KEYS
         } else {
-            &LIST_KEYS
+            LIST_KEYS
         };
-        keyboard::own(ctx, layer, Some(id), keys);
+        keyboard::own(list.ctx(), list.layer_id(), Some(id), keys);
+    }
+
+    /// [`Self::own_keyboard`] for the `list` of an editable drop-down, whose field `id` has its
+    /// own keys too: of the others none but the list's is heard (GN-86.4).
+    pub(super) fn own_beside(self, list: &egui::Ui, id: egui::Id) {
+        focus_in(list, id);
+        let keys = if self == Self::WinUi {
+            WRITE_KEYS
+        } else {
+            LIST_KEYS
+        };
+        keyboard::own_beside(list.ctx(), list.layer_id(), id, keys);
+    }
+
+    /// The closed drop-down `id` keeps the focus at Escape, which goes on, under GTK's and WinUI's
+    /// models (GN-86.1, windows.md E56), where egui takes it away; asked in each pass it has it.
+    pub(super) fn keep_focus(self, ctx: &egui::Context, id: egui::Id) {
+        if self != Self::AppKit {
+            let escape = egui::EventFilter {
+                escape: true,
+                ..Default::default()
+            };
+            ctx.memory_mut(|m| m.set_focus_lock_filter(id, escape));
+        }
     }
 
     /// What the drop-down `id` does as its open list closed in this pass: the focus the list had
@@ -110,6 +142,16 @@ impl PopUp {
             ctx.memory_mut(|m| m.request_focus(id));
         }
         let _ = taken(ctx, |key, held| key == Key::Escape && held.is_none());
+    }
+}
+
+/// Gives the focus to the drop-down `id` of the open `list` where neither has it.
+fn focus_in(list: &egui::Ui, id: egui::Id) {
+    let (ctx, layer) = (list.ctx(), list.layer_id());
+    let inside = |held: egui::Id| ctx.read_response(held).is_some_and(|r| r.layer_id == layer);
+    let held = ctx.memory(|m| m.focused());
+    if !held.is_some_and(|held| held == id || inside(held)) {
+        ctx.memory_mut(|m| m.request_focus(id));
     }
 }
 
@@ -134,21 +176,11 @@ pub(super) fn field_opens(ctx: &egui::Context) -> bool {
     taken(ctx, |key, held| key == Key::ArrowDown && !held.any())
 }
 
-/// The keys pressed and the text typed in this pass for an open list that moves the focus among
-/// its rows itself, none of it left to egui: a popup's that has the keyboard, and those a pass
-/// before it had it left in the input. A modifier alone and a shortcut go on.
+/// The keys pressed and the text typed in this pass, in their order, for an open list that moves
+/// the focus among its rows itself, none of it left to egui: a popup's that has the keyboard, and
+/// those a pass before it had it left in the input. A modifier alone and a shortcut go on.
 pub(super) fn key_events(ctx: &egui::Context) -> Vec<Event> {
-    let mut events = keyboard::dropped(ctx);
-    ctx.input_mut(|i| {
-        i.events.retain(|event| {
-            let goes_on = keyboard::goes_on(event, &[]);
-            if !goes_on {
-                events.push(event.clone());
-            }
-            goes_on
-        });
-    });
-    events
+    keyboard::heard(ctx, |event| !keyboard::goes_on(event, &[]))
 }
 
 /// How many of the `rows` of an open list are whole in view, a row on the view's edge within

@@ -15,8 +15,9 @@ struct List {
     /// The one last scrolled into view.
     shown: Option<usize>,
     mark: Option<usize>,
-    /// The row last under the pointer.
+    /// The row the pointer came to last and has not left, and where it stood in the last pass.
     under: Option<usize>,
+    pointer: Option<egui::Pos2>,
     /// The drop-down's chosen row.
     chosen: Option<usize>,
     /// The rows, each by what makes it the same one ([`Item::id`]).
@@ -44,6 +45,7 @@ impl List {
             shown: None,
             mark: chosen,
             under: None,
+            pointer: None,
             chosen,
             items: keys.clone(),
             whole: 0,
@@ -61,7 +63,7 @@ impl List {
             (list.mark, list.chosen) = (chosen, chosen);
         }
         if list.pass.saturating_add(1) < pass {
-            (list.at, list.shown, list.under) = (None, None, None);
+            list.end();
         }
         let enabled = |row: &usize| items.get(*row).is_some_and(|item| item.enabled);
         list.at = list
@@ -70,6 +72,12 @@ impl List {
             .or_else(|| Move::First.to(items, None));
         list.pass = pass;
         list
+    }
+
+    /// Forgets all but the mark, as the list closes.
+    fn end(&mut self) {
+        (self.at, self.shown) = (None, None);
+        (self.under, self.pointer) = (None, None);
     }
 
     fn keep(self, ctx: &egui::Context, popup: Id) {
@@ -82,7 +90,7 @@ impl List {
         // a page is one row less than are whole in view: 9 in the list measured
         let page = |list: &Self, step: Move| {
             let mut row = list.at;
-            for _ in 1..list.whole.max(2) {
+            for _ in 0..list.whole.saturating_sub(1).max(1) {
                 row = step.to(items, row).or(row);
             }
             row
@@ -118,7 +126,7 @@ impl List {
 pub(super) fn forget(ctx: &egui::Context, popup: Id) {
     ctx.data_mut(|d| {
         if let Some(mut list) = d.get_temp::<List>(List::key(popup)) {
-            (list.at, list.shown, list.under) = (None, None, None);
+            list.end();
             d.insert_temp(List::key(popup), list);
         }
     });
@@ -130,8 +138,8 @@ pub(super) fn forget(ctx: &egui::Context, popup: Id) {
 /// and the last, the page keys one a page on; Space the row with the focus. Tab and Shift+Tab walk
 /// the focus alone, round both ends. Return takes the marked row and closes, not one still held
 /// since it opened the list; Escape closes. Any other key does nothing.
-pub(super) fn open(ctx: &egui::Context, popup: Id, items: &[Item], chosen: usize) -> Done {
-    let mut list = List::of(ctx, popup, items, Some(chosen));
+pub(super) fn open(ctx: &egui::Context, popup: Id, items: &[Item], chosen: Option<usize>) -> Done {
+    let mut list = List::of(ctx, popup, items, chosen);
     let mut done = Done::default();
     for event in key_events(ctx) {
         let Event::Key {
@@ -191,14 +199,16 @@ pub(super) fn laid(ui: &egui::Ui, items: &[Item], chosen: Option<usize>, rows: &
     let mut list = List::of(ctx, popup, items, chosen);
     list.whole = whole_rows(ui, rows);
     let under = rows.iter().position(egui::Response::hovered);
-    if under.is_some() && under != list.under {
-        // the list opened under the pointer: it came to no row
-        if list.shown.is_some() {
+    let pointer = ctx.input(|i| i.pointer.latest_pos());
+    // a pointer that rests comes to no row: the list opened under it, or scrolled
+    if under.is_none() || pointer != list.pointer {
+        if under.is_some() && under != list.under && list.shown.is_some() {
             list.mark = under;
             ctx.request_repaint();
         }
         list.under = under;
     }
+    list.pointer = pointer;
     show_row(rows, list.at, list.shown);
     list.shown = list.at;
     list.keep(ctx, popup);

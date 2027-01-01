@@ -8,8 +8,8 @@ use super::items::{Done, Item, Move, place_of};
 use super::pop_up::{key_events, show_row, taken, whole_rows};
 use crate::{keyboard, popups, spin_box};
 
-/// How many seconds after a letter the next one still belongs to its word (E57).
-const WORD: f64 = 1.0;
+/// How many milliseconds after a letter the next one still belongs to its word (E57): a second.
+const WORD_MS: f64 = 1000.0;
 
 /// The letters typed on a drop-down that are one word, and the time of the last.
 #[derive(Clone, Debug, Default)]
@@ -35,8 +35,9 @@ impl Word {
     /// Whether a letter typed at `now` belongs to it: a pass's time is given in seconds, the
     /// pause is in whole milliseconds.
     fn is_open(&self, now: f64) -> bool {
-        let pause = (1000.0 * (now - self.last)).round();
-        !self.letters.is_empty() && pause <= 1000.0 * WORD
+        // a second has as many milliseconds as the word's pause
+        let pause = (WORD_MS * (now - self.last)).round();
+        !self.letters.is_empty() && pause <= WORD_MS
     }
 
     /// Adds `text` typed at `now` and answers the enabled row of `items` that begins with the
@@ -92,6 +93,11 @@ fn beginning(items: &[Item], letters: &str) -> Vec<usize> {
 /// Whether Alt alone is held.
 fn only_alt(held: Modifiers) -> bool {
     held.alt && !(held.ctrl || held.shift || held.command || held.mac_cmd)
+}
+
+/// Whether Ctrl alone is held.
+fn only_ctrl(held: Modifiers) -> bool {
+    held.ctrl && !(held.alt || held.shift || held.mac_cmd)
 }
 
 /// Whether a key of this pass opens the focused, closed drop-down where egui's click does not:
@@ -282,18 +288,18 @@ pub(super) fn forget(ctx: &egui::Context, popup: Id) {
 /// Enter and Space take its row and close, not one still held since it opened the list; F4,
 /// Alt+Up, Alt+Down and Tab close and take nothing, and Tab goes on to the next control (E59,
 /// E103). A letter chooses the next row that begins with the word at once, the focus going to it,
-/// and Escape closes and brings back the row chosen as the list opened (E105). Any other key does
-/// nothing, Ctrl with Enter or Space too, as [`ComboBox::show_index`] has no number for no row.
-///
-/// [`ComboBox::show_index`]: super::ComboBox::show_index
+/// and Escape closes and brings back the row chosen as the list opened (E105). Ctrl with Enter or
+/// Space on the chosen row takes the choice away and leaves the list open, and on another one
+/// takes it and closes (E59); where the drop-down has no number for no row (`clears` false), it
+/// does nothing on the chosen one. Any other key does nothing.
 pub(super) fn open(
     ctx: &egui::Context,
     (id, popup): (Id, Id),
     items: &[Item],
-    chosen: usize,
+    (chosen, clears): (Option<usize>, bool),
 ) -> Done {
     let now = ctx.input(|i| i.time);
-    let mut list = List::of(ctx, popup, items, Some(chosen));
+    let mut list = List::of(ctx, popup, items, chosen);
     let mut word = Word::of(ctx, id);
     let mut row = list.chosen;
     let mut done = Done::default();
@@ -317,9 +323,14 @@ pub(super) fn open(
             _ => continue,
         };
         match key {
-            Key::Space if held.is_none() && word.is_open(now) => {}
+            Key::Space if word.is_open(now) => {}
+            Key::Enter | Key::Space if only_ctrl(held) && list.at == row => {
+                if clears {
+                    row = None;
+                }
+            }
             Key::Enter | Key::Space => {
-                if held.is_none() && !repeat {
+                if (held.is_none() || only_ctrl(held)) && !repeat {
                     row = list.at.or(row);
                     done.closed = true;
                 }
@@ -327,7 +338,7 @@ pub(super) fn open(
             Key::F4 if held.is_none() => done.closed = true,
             Key::ArrowDown | Key::ArrowUp if only_alt(held) => done.closed = true,
             Key::Escape if held.is_none() => {
-                row = list.before.or(row);
+                row = list.before.or(row.filter(|_| !clears));
                 done.closed = true;
             }
             Key::Tab if held.is_none() || held.shift_only() => {
@@ -342,6 +353,7 @@ pub(super) fn open(
         }
     }
     done.chosen = row.filter(|_| row != list.chosen);
+    done.cleared = row.is_none() && list.chosen.is_some();
     list.chosen = row;
     if done.closed {
         word = Word::default();
@@ -500,7 +512,8 @@ pub(super) fn field_open(
 }
 
 /// Where a text taken back at Escape is kept: for a field's id the one it had as it took the
-/// focus, or as Enter or a closing list took one (E58); for a list's the one it opened with.
+/// focus, or as Enter, a closing list, the wheel or the application gave it one (E58); for a
+/// list's the one it opened with.
 fn back_key(id: Id) -> Id {
     id.with("native_theme_egui_widgets::combo_box::win_ui::back")
 }
@@ -513,6 +526,43 @@ pub(super) fn back(ctx: &egui::Context, id: Id) -> Option<String> {
 /// Keeps `text` as the one `id` takes back ([`back`]).
 pub(super) fn keep_back(ctx: &egui::Context, id: Id, text: &str) {
     ctx.data_mut(|d| d.insert_temp(back_key(id), text.to_owned()));
+}
+
+fn left_key(id: Id) -> Id {
+    id.with("native_theme_egui_widgets::combo_box::win_ui::left")
+}
+
+/// Keeps `text` as the one the field `id` left at the end of a pass.
+pub(super) fn leave_text(ctx: &egui::Context, id: Id, text: &str) {
+    ctx.data_mut(|d| d.insert_temp(left_key(id), text.to_owned()));
+}
+
+/// Keeps `text` as the one the field `id` takes back ([`keep_back`]) where the application set it
+/// since the pass before ([`leave_text`]), and answers whether it did: it is the value then (E58).
+pub(super) fn follow(ctx: &egui::Context, id: Id, text: &str) -> bool {
+    let left: Option<String> = ctx.data(|d| d.get_temp(left_key(id)));
+    let set = left.is_some_and(|left| left != text);
+    if set {
+        keep_back(ctx, id, text);
+    }
+    set
+}
+
+/// Whether the last of `events` that changes a field's text is a typed character, which alone
+/// completes it (windows.md E58, E123): an undo, a redo and a paste do not.
+pub(super) fn types(events: &[Event]) -> bool {
+    let changes = |event: &&Event| match event {
+        Event::Text(_) | Event::Paste(_) => true,
+        Event::Key {
+            key: Key::Z | Key::Y,
+            pressed: true,
+            modifiers,
+            ..
+        } => modifiers.command,
+        _ => false,
+    };
+    let last = events.iter().rev().find(changes);
+    matches!(last, Some(Event::Text(_)))
 }
 
 /// The text Escape brings back to the closed field `id`, which holds `text`; the key is used

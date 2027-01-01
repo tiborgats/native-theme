@@ -556,7 +556,11 @@ impl ComboBox {
                 let model = resolved.and_then(PopUp::of);
                 if let Some(model) = model.filter(|_| ui.is_enabled()) {
                     let popup = popup_id(button_id);
-                    let focused = ctx.memory(|m| m.has_focus(button_id)) && !popups::open_over(ui);
+                    let held = ctx.memory(|m| m.has_focus(button_id));
+                    if held && !open {
+                        model.keep_focus(&ctx, button_id);
+                    }
+                    let focused = held && !popups::open_over(ui);
                     if !open && focused && model.opens(&ctx) {
                         egui::Popup::open_id(&ctx, popup);
                     }

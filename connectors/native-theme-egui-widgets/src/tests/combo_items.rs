@@ -8,7 +8,10 @@ use native_theme_egui::native_theme::{Direction, WidgetState};
 use crate::combo_box::Item;
 use crate::reads;
 
+mod fields;
+mod long_lists;
 mod models;
+mod no_choice;
 mod open_lists;
 
 const FRUITS: [&str; 5] = ["Apple", "Banana", "Blueberry", "Cherry", "Banana split"];
@@ -21,6 +24,8 @@ struct Combo {
     editable: bool,
     enabled: bool,
     selected: usize,
+    /// Of a drop-down that may have no row chosen, its choice in place of `selected`.
+    choice: Option<Option<usize>>,
     text: String,
     time: f64,
     out: egui::FullOutput,
@@ -40,6 +45,7 @@ impl Combo {
             editable,
             enabled: true,
             selected: 1,
+            choice: None,
             text: FRUITS[1].to_owned(),
             time: 0.0,
             out: egui::FullOutput::default(),
@@ -67,6 +73,7 @@ impl Combo {
             editable,
             enabled,
             selected,
+            choice,
             text,
             activated,
             passed,
@@ -81,6 +88,9 @@ impl Combo {
                 let edited = combo.show_editable(ui, text, rows.len(), get);
                 *activated = edited.activated;
                 edited.response
+            } else if let Some(choice) = choice {
+                let combo = combo.selected_text("none");
+                combo.show_index_optional(ui, choice, rows.len(), get)
             } else {
                 combo.show_index(ui, selected, rows.len(), get)
             };
