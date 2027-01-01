@@ -114,6 +114,8 @@ parts_are_read_back! {
     a_slider_s_container_is_read_back: slider.container, SliderRule;
     /// `combo_box.arrow_area`.
     a_combo_box_s_arrow_area_is_read_back: combo_box.arrow_area, ComboBoxRule;
+    /// `combo_box.edit_arrow_area`.
+    an_editable_combo_box_s_arrow_area_is_read_back: combo_box.edit_arrow_area, ComboBoxRule;
     /// `combo_box.selection_indicator`.
     a_combo_box_s_selection_indicator_is_read_back: combo_box.selection_indicator, ComboBoxRule;
     /// `splitter.grip`.

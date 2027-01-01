@@ -3410,6 +3410,16 @@ fn keyboard_ring(roles: &ColorRoles, offset: f32, motion: Motion) -> FocusIndica
     ring
 }
 
+/// An entry's focus ring, which the pointer brings too.
+fn entry_ring(roles: &ColorRoles, motion: Motion) -> FocusIndicator {
+    // `input.field` focus: gnome-rows.md GN-32 (measured): a click into an entry shows its ring,
+    // which stays 4 s and more; how long it stays after the last key was not read.
+    let mut ring = keyboard_ring(roles, FOCUS_RING_OFFSET, motion);
+    ring.trigger = Some(FocusTrigger::Always);
+    ring.timeout_ms = None;
+    ring
+}
+
 /// A part's own focus ring, [`keyboard_ring`] at the part's `offset`, where
 /// libadwaita includes `focus-ring` with an `$offset` of its own (the global
 /// ring is the mixin's default, `-$width`, _drawing.scss:12 at libadwaita
@@ -4647,11 +4657,7 @@ fn input_field(
     // _buttons.scss:1 at libadwaita 1.10.0), the window text at BUTTON_ALPHA, translucent over
     // what lies behind as libadwaita's `background-color` is, where 0.7.2 stated it laid over the
     // window.
-    // `input.field` focus: gnome-rows.md GN-32 (measured): a click into an entry shows its ring,
-    // which stays 4 s and more; how long it stays after the last key was not read.
-    let mut ring = keyboard_ring(roles, FOCUS_RING_OFFSET, motion);
-    ring.trigger = Some(FocusTrigger::Always);
-    ring.timeout_ms = None;
+    let ring = entry_ring(roles, motion);
     let outline = || control_outline(c, roles, INPUT_BORDER_WIDTH);
     RuleBuilder::new(PartStyle::default())
         .base([
@@ -6368,6 +6374,11 @@ fn combo_box(
             [TextProp::Color(roles.disabled_text)],
         )
         .build();
+    // `combo_box.edit_focus`, `combo_box.edit_arrow_focus`: gnome-rows.md GN-92.28 (measured): 2 px
+    // inside the entry's own edge whenever it has the focus, and inside the arrow's where the
+    // keyboard shows it
+    combo_box.edit_focus = Some(entry_ring(roles, motion));
+    combo_box.edit_arrow_focus = Some(keyboard_ring(roles, FOCUS_RING_OFFSET, motion));
     // `combo_box.interaction`: gnome.md E35 (measured): GTK's drop-down
     combo_box.interaction = Some(ComboBoxInteraction::GtkDropDown);
     combo_box
