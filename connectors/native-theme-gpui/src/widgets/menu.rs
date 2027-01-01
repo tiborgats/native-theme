@@ -1348,6 +1348,14 @@ fn reporter(observer: MenuPartBounds, part: MenuPart) -> impl IntoElement {
     .size_full()
 }
 
+/// The key that shows a row of WinUI 3's menu pressed until its own release
+/// runs it (windows.md E51), and what hears the other keys meanwhile.
+struct Armed {
+    key: String,
+    row: usize,
+    _others: Subscription,
+}
+
 /// What a menu tells the element that opened it, beside `DismissEvent`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MenuEvent {
@@ -1447,7 +1455,7 @@ pub struct Menu {
     pointed: Option<usize>,
     keyed: bool,
     let_up: Option<usize>,
-    armed: Option<(String, usize)>,
+    armed: Option<Armed>,
     submenu: Option<(usize, Entity<Menu>, Subscription)>,
     focus: FocusHandle,
     restore: Option<FocusHandle>,
@@ -2206,8 +2214,8 @@ impl Menu {
             return;
         }
         if event.keystroke.modifiers.modified() {
+            self.disarm(cx);
             if !self.inline && !keys::is_shortcut(&event.keystroke, cx) {
-                self.disarm(cx);
                 cx.stop_propagation();
             }
             return;
@@ -2215,7 +2223,7 @@ impl Menu {
         let rtl = LayoutDirection::global(cx).is_rtl();
         let key = event.keystroke.key.as_str();
         let winui = toolkit == Toolkit::WinUi;
-        if !(event.is_held && self.armed.as_ref().is_some_and(|(held, _)| held == key)) {
+        if !(event.is_held && self.armed.as_ref().is_some_and(|armed| armed.key == key)) {
             self.disarm(cx);
         }
         match key {
@@ -2227,7 +2235,19 @@ impl Menu {
                     if matches!(self.rows.get(ix), Some(Row::Submenu(..))) {
                         self.choose(ix, true, window, cx);
                     } else {
-                        self.armed = Some((key.to_owned(), ix));
+                        // A key bound to an application's action, which the
+                        // menu's own listener does not hear, drops it too.
+                        let others = cx.observe_keystrokes(|this, event, _, cx| {
+                            let key = &event.keystroke.key;
+                            if this.armed.as_ref().is_some_and(|armed| armed.key != *key) {
+                                this.disarm(cx);
+                            }
+                        });
+                        self.armed = Some(Armed {
+                            key: key.to_owned(),
+                            row: ix,
+                            _others: others,
+                        });
                         self.keyed = true;
                         cx.notify();
                     }
@@ -2272,8 +2292,9 @@ impl Menu {
     /// A key let go in WinUI 3's menu: the one that showed a row pressed
     /// runs it (windows.md E51).
     fn key_released(&mut self, event: &KeyUpEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some((_, ix)) = self.armed.take_if(|(key, _)| *key == event.keystroke.key) {
-            self.choose(ix, true, window, cx);
+        let released = |armed: &mut Armed| armed.key == event.keystroke.key;
+        if let Some(armed) = self.armed.take_if(released) {
+            self.choose(armed.row, true, window, cx);
             cx.stop_propagation();
         }
     }
@@ -2983,7 +3004,7 @@ impl Render for Menu {
                     // One row alone, `QMenu`'s current action (K225): an open
                     // submenu's is at rest while the pointer is on another.
                     let highlighted = self.lit(ix, winui);
-                    let armed = self.armed.as_ref().is_some_and(|(_, at)| *at == ix);
+                    let armed = self.armed.as_ref().is_some_and(|armed| armed.row == ix);
                     let pressed = highlighted && (self.pressed == Some(ix) || armed);
                     let label = self.shown(&item.label);
                     let parts = RowParts {

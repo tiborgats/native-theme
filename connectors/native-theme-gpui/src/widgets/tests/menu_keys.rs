@@ -8,6 +8,8 @@ use native_theme::{ContextMenuDismissal, MenuInteraction, ResolvedTheme};
 
 use super::*;
 
+gpui::actions!(native_menu_keys_test, [Saves]);
+
 /// The menu shown in the window, once built.
 type Slot = Rc<RefCell<Option<Entity<Menu>>>>;
 
@@ -361,6 +363,22 @@ fn windowss_item_runs_at_the_keys_release(base: &mut TestAppContext) {
         activate_key(cx, "down");
         up(cx);
         assert_eq!(opened.ran.get(), None, "{key}: another key between");
+        // A shortcut, heard by the application's action or by no one.
+        activate_key(cx, "up");
+        for (shortcut, bound) in [("secondary-s", false), ("secondary-d", true)] {
+            if bound {
+                let binding = gpui::KeyBinding::new(shortcut, Saves, None);
+                cx.update(|_, cx| {
+                    cx.bind_keys([binding]);
+                    cx.on_action(|_: &Saves, _| {});
+                });
+            }
+            cx.simulate_keystrokes(key);
+            activate_key(cx, shortcut);
+            up(cx);
+            assert_eq!(opened.ran.get(), None, "{key}: {shortcut} between");
+        }
+        activate_key(cx, "down");
         cx.simulate_keystrokes(key);
         up(cx);
         assert_eq!(opened.ran.get(), Some(BRAVO), "{key}: let go");
