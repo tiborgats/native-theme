@@ -120,8 +120,8 @@ const ICED_AW_WIDTH: f32 = 127.0;
 /// [`Self::decimals`] is rounded, and the value comes back for text that is
 /// no number, and for an empty one, which WinUI takes as no value and
 /// `on_change` cannot tell. Escape's release brings the value back, both
-/// keys' releases are the field's, and a focus by a key or a press selects
-/// the number (E64).
+/// keys are the field's, their presses too, and a focus by a key or a press
+/// selects the number (E64).
 ///
 /// Where the theme states another or no interaction, `QLineEdit` aside,
 /// typing is checked as
@@ -802,7 +802,17 @@ where
                 shell.capture_event();
                 true
             }
-            // Its box takes Enter and Escape at their release (E64).
+            // Its box takes Enter and Escape at their release (E64), and
+            // what is round it has neither press: a dialog that closed at
+            // one would do so before the number is read.
+            Event::Keyboard(keyboard::Event::KeyPressed {
+                key:
+                    keyboard::Key::Named(keyboard::key::Named::Enter | keyboard::key::Named::Escape),
+                ..
+            }) if self.look.win && is_focused::<Renderer::Paragraph>(field) => {
+                shell.capture_event();
+                true
+            }
             Event::Keyboard(keyboard::Event::KeyReleased {
                 key: keyboard::Key::Named(named),
                 ..

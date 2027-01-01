@@ -328,7 +328,8 @@ let controls: Column<'_, Message> = column![
   text may be typed and nothing is sent until a step, Enter's release or the
   loss of the focus takes it: a number beyond the range is then its end, and
   text that is no number gives way to the value, as all of it does at
-  Escape's release. A focus by a key or a press selects the number.
+  Escape's release. Both keys are the field's, their presses too, so what is
+  round it closes at neither. A focus by a key or a press selects the number.
   Where the theme states no `input.interaction`, and under `NsTextField`, whose
   stepper's keys are not read, the field binds no key
   and selects nothing, a step is one whatever the modifiers, and a press on
@@ -360,10 +361,10 @@ let controls: Column<'_, Message> = column![
   that is a digit, a sign, `e` or `E`, and a decimal separator that is white
   space, is refused: the field keeps the one it had, and
   `NumberField::fault` reports it (`NumberFieldFault::Separator`), as the
-  egui connector's spin box does. Where the theme states
-  `input.interaction`, Escape is left to what is round it, as Qt's spin box
-  (K270) and GTK's (GN-23) keep the focus at it: the text, the number and
-  the focus stay, and a `Dialog`
+  egui connector's spin box does. Under
+  `QLineEdit`, `GtkEntry` and `NsTextField` Escape is left to what is round
+  the field, as Qt's spin box (K270) and GTK's (GN-23) keep the focus at it:
+  the text, the number and the focus stay, and a `Dialog`
   round it closes at the first press, the number typed or stepped to
   already sent.
 - `widgets::number_arrows` (feature `iced_aw`) — for an application that has
@@ -2300,7 +2301,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   the focus up, as iced's; a field's Enter, with any modifier, submits
   and is taken, as iced's `TextInput`'s; a number field is `iced_aw`'s
   127 px wide. A number field typed into checks its text as Qt's spin box does
-  only where `input.interaction` is stated; elsewhere as `iced_aw`'s
+  only under `QLineEdit`, and reads it as WinUI's number box only under
+  `WinUiTextBox`; elsewhere it checks it as `iced_aw`'s
   `NumberInput` does, by `FromStr` and the range, the empty text and a
   `-` alone standing for zero, and it neither selects its number nor puts
   the last one back. The button-like widgets' keys and presses

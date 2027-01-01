@@ -73,8 +73,9 @@ fn keys_step_by_the_small_and_the_large_change() -> TestResult {
 
 /// E62, E64: what is typed stands unread and unsent until a step, Enter's
 /// release or the loss of the focus takes it; Escape's release brings the
-/// value back. Checked as it is typed, the letter would be refused and 70
-/// sent at once.
+/// value back; neither key's press goes on, which would accept or close a
+/// form round the field before the number is read. Checked as it is typed,
+/// the letter would be refused and 70 sent at once.
 #[test]
 fn typed_text_is_read_as_it_is_taken() -> TestResult {
     let r = windows();
@@ -94,14 +95,14 @@ fn typed_text_is_read_as_it_is_taken() -> TestResult {
         };
 
         let mut app = typed()?;
-        let _ = app.key(Named::Enter)?;
+        assert!(app.key(Named::Enter)?.captured, "{text:?}: Enter's press");
         assert_eq!(app.shown().0, text, "{text:?}: Enter's press");
         assert!(app.event(let_go(Named::Enter), NONE)?.captured);
         assert_eq!(app.shown().0, taken.to_string(), "{text:?}: Enter");
         assert_eq!((app.value, app.focused()), (taken, true), "{text:?}: Enter");
 
         let mut app = typed()?;
-        let _ = app.key(Named::Escape)?;
+        assert!(app.key(Named::Escape)?.captured, "{text:?}: Escape's press");
         assert_eq!(app.shown().0, text, "{text:?}: Escape's press");
         assert!(app.event(let_go(Named::Escape), NONE)?.captured);
         assert_eq!(app.shown().0, "50", "{text:?}: Escape");
