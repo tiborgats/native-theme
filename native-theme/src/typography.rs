@@ -740,9 +740,9 @@ mod tests {
         assert_eq!(r.coverage, Some(TextCoverage::Linear));
     }
 
-    /// GNOME lays a glyph's coverage as it is (gnome-rows.md GN-90), also where its reader
-    /// states the rest of the rendering; WinUI corrects it as DirectWrite does for greyscale
-    /// text (windows-rows.md W-42). The other presets state nothing.
+    /// GNOME and KDE lay a glyph's coverage as it is (gnome-rows.md GN-90; kde-more.md K1285,
+    /// K1286); WinUI corrects it as DirectWrite does for greyscale text (windows-rows.md W-42).
+    /// The other presets state nothing.
     #[test]
     fn the_coverage_is_stated_where_it_was_measured() {
         let winui = TextCoverage::DirectWrite {
@@ -751,7 +751,7 @@ mod tests {
         };
         for preset in Preset::ALL {
             let want = match preset {
-                Preset::Adwaita => Some(TextCoverage::Linear),
+                Preset::Adwaita | Preset::KdeBreeze => Some(TextCoverage::Linear),
                 Preset::Windows11 => Some(winui),
                 _ => None,
             };

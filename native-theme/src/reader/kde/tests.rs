@@ -3675,19 +3675,26 @@ fn the_title_font_s_face_is_its_own_or_its_substitute_s_and_counted_emboldened_a
 }
 
 /// The builder lays the font rendering the reader read over the preset's,
-/// which states none.
+/// which states its coverage alone; no setting changes that one.
 #[test]
 fn the_theme_renders_text_as_the_fixture_says() {
+    let coverage = Some(crate::typography::TextCoverage::Linear);
     let snapshot = snapshot_from_kdeglobals(&parsed(FONT_RENDERING), None, None);
     let theme = crate::preset::Theme::preset(snapshot.preset)
         .with_system_overrides(snapshot.overrides.clone())
         .resolve(&snapshot.context);
     assert_eq!(
         Some(theme.typography.rendering),
-        snapshot.overrides.text_rendering
+        snapshot
+            .overrides
+            .text_rendering
+            .map(|read| TextRendering { coverage, ..read })
     );
     let preset = crate::preset::Theme::preset(Preset::KdeBreeze).resolve(&snapshot.context);
-    assert_eq!(preset.typography.rendering, TextRendering::default());
+    assert_eq!(
+        preset.typography.rendering,
+        TextRendering::new(None, None, None, None, coverage)
+    );
 }
 
 /// The colours of the file `content` for its scheme.

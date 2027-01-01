@@ -56106,3 +56106,21 @@ scheme = "dark"
 at = "typography.rendering.coverage"
 value = { direct_write = { gamma_level = 1800, contrast_level = 100 } }
 source = "measured/windows.md O13; measured/windows-rows.md W-42: gamma 1.8, the greyscale enhanced contrast 1"
+
+[[entry]]
+row = "backlog 31"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "typography.rendering.coverage"
+value = "linear"
+source = "kde-more.md K1285, K1286: the coverage is the alpha, whatever the colours, in Qt Widgets and in Qt Quick's native rendering"
+
+[[entry]]
+row = "backlog 31"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "typography.rendering.coverage"
+value = "linear"
+source = "kde-more.md K1285, K1286: the coverage is the alpha, whatever the colours, in Qt Widgets and in Qt Quick's native rendering"
