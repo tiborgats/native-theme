@@ -2787,8 +2787,9 @@ mod tests {
 
     /// §5.3's Checkbox rows: the box on `bg_fill` (idle `unchecked_background`, else
     /// `background_color`, §6.4), the hover layer composited over it (C17), the mark on
-    /// `fg_stroke`, the unchecked border in all five but `hovered` and `active`, which take
-    /// `hover_border_color` where stated, the label on `override_text_color` (B4).
+    /// `fg_stroke`, the unchecked border in all five but `hovered` and `active`, which take the
+    /// outline stated for `HOVER` and for `PRESSED` with it, the label on `override_text_color`
+    /// (B4).
     #[test]
     fn checkbox_cell_writes_its_rows() -> TestResult {
         use crate::mapping::reads::{icon, state_icon};
@@ -2875,12 +2876,15 @@ mod tests {
                 widths,
                 "{at}: the check mark's stroke"
             );
+            // the pressed box has the pointer over it: kde-breeze states its hover line for a
+            // press too (kde-more.md K166), which the query of `PRESSED` alone does not hold
+            let press_over = k.indicator(S::PRESSED | S::HOVER);
             assert_borders(
                 &at,
                 scheme,
                 (&c, &base),
                 &rest,
-                [&hover, &press],
+                [&hover, &press_over],
                 Some(FillField::Bg),
                 false,
             );
