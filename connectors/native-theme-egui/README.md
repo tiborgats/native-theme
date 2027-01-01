@@ -1379,7 +1379,8 @@ the capture scripts take it). The window opens at 1280 × 720; with
 
 The `macos-monterey` preset, which covers macOS 12 to 15, and `macos-tahoe`,
 macOS 26's own look, both captured on GitHub's `macos-26` runner (macOS
-26.7.2), so the Monterey pair shows that preset drawn on macOS 26.
+26.7.2), so the Monterey pair shows that preset drawn on macOS 26. The third
+macOS preset, `macos-golden-gate`, macOS 27's own look, is not pictured here.
 
 | Light | Dark |
 |---|---|

@@ -1244,6 +1244,7 @@ mod tests {
             (Preset::MacosMonterey, egui::Theme::Light),
             (Preset::MacosMonterey, egui::Theme::Dark),
             (Preset::MacosTahoe, egui::Theme::Light),
+            (Preset::MacosGoldenGate, egui::Theme::Light),
         ] {
             let r = resolved(preset, scheme);
             assert!(r.scrollbar.overlay_mode, "{preset:?}: an overlay bar");

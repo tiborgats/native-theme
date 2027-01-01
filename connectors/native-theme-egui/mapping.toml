@@ -2980,7 +2980,7 @@ sinks   = [
 ["checkbox.indicator(NONE).corners"]
 leaf    = "checkbox.border.corner_radius"
 verdict = "scoped"
-note    = "egui-limited above round(0.3 × spacing.icon_width): egui draws the box's corners at most that (egui-0.37.0/src/theme/default_style.rs:194-197), so ios-13 draws 7 for 10, macos-monterey 4 for 5 and macos-tahoe 5 for 6; adwaita's 6, kde-breeze's, windows-11's and material-3's are within the cap"
+note    = "egui-limited above round(0.3 × spacing.icon_width): egui draws the box's corners at most that (egui-0.37.0/src/theme/default_style.rs:194-197), so ios-13 draws 7 for 10, macos-tahoe and macos-golden-gate 5 for 5.5; adwaita's 6, kde-breeze's, windows-11's, macos-monterey's and material-3's are within the cap"
 sinks   = [
   { path = "visuals.widgets.noninteractive.corner_radius", scope = "checkbox" },
   { path = "visuals.widgets.inactive.corner_radius", scope = "checkbox" },
