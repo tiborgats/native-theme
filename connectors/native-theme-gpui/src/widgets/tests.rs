@@ -44,6 +44,7 @@ mod link;
 mod list_keys;
 mod lists;
 mod lists_select;
+mod long_press;
 mod mask_pixels;
 mod menu;
 mod menu_keys;

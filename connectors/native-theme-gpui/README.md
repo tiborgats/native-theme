@@ -1023,6 +1023,19 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   onto it, as each tab's focus handle is gpui-base's own (`tabs.rs`,
   `Tab::render`), and from the page Control with Tab never reaches a bar
   that does not hold the page.
+- **GNOME's and macOS's keys and presses:** where the theme states GNOME's
+  or macOS's `interaction`, a `SelectingList`, a `SelectingTree`, a
+  `Sidebar`, a `Menu`, a `DropDown`, an `EditableDropDown` and, GNOME's
+  alone, a number field answer the keys and the button as measured there
+  (gnome-rows.md GN-23, GN-27 to GN-29, GN-83, GN-84; macos-rows.md F2I,
+  MENUS). A key that was not measured does what it does where the theme
+  states nothing, and none goes round at an end. Under both a list's row is
+  chosen at the button's release, and whether a press gives the list the
+  focus is `list.takes_focus_at_press`; under macOS's a letter goes to the
+  first row that begins with what was typed, the typed beginning given up when no row has
+  it, since the time after which the platforms give it up was not measured.
+  Tables keep gpui-component's keys under both. No theme states Windows'
+  yet, as the model has no variant for it.
 - **A selected row's edge tints:** a selected alternate row of a striped
   `TableMirror` table tints the device row its edge cuts by
   `list.selected_edge_fill` (kde-breeze, K747 to K752) only where Qt and gpui

@@ -204,6 +204,12 @@ kind = "absent"
 reason = "gpui's `widgets` module re-exports from its private modules (connectors/native-theme-gpui/src/widgets/mod.rs) what gpui and gpui-component need of their own: the dialogs it draws over gpui-component's `Root` (`open_dialog`, `close_dialog`, `has_overlay_host`, src/widgets/overlay.rs), the `Diff` laid out at a rem of 16 px (`diff_sized`, diff.rs), the fill of a searched row's matches (`match_highlighted`, drop_down.rs), a scroll area's wheel and bounce (`scroll_area`, scroll_bar.rs), gpui-base's resizable panels and their handles (`h_resizable`, `v_resizable`, `splitter_handle`, `splitter_reserve`, splitter.rs), and a part's shadows and sides for a gpui style refinement, with the shadows a frame left out while painting (`shadows_of`, `stroke_sides_of`, `dropped_shadows`, frame.rs). iced draws its dialogs, panes and scroll bars as iced widgets of its own (its `widgets::Dialog`, `widgets::pane_grid_lines`, `widgets::scroll`), and egui's `widgets` module holds only the reports of what the theme's widgets are drawn without (connectors/native-theme-egui/src/widgets.rs), its widgets being the native-theme-egui-widgets crate's"
 
 [[exception]]
+connector = ["iced", "egui"]
+name = "widgets::mnemonic_line_root"
+kind = "absent"
+reason = "gpui tells a modifier pressed or released only to the elements round the focused one (`dispatch_modifiers_changed_event`, gpui 0.3.0 src/window.rs), which a label with a marked letter is not, so the application gives its window's outer element to gpui's `widgets::mnemonic_line_root` for the line under the letter to come and go with Alt (connectors/native-theme-gpui/src/widgets/mnemonic_line.rs, its doc). iced's labels hear `keyboard::Event::ModifiersChanged` in their own `update` (connectors/native-theme-iced/src/widgets/mnemonic.rs), and egui keeps the held modifiers in its input, which any widget reads (`InputState::modifiers`, egui src/input_state/mod.rs), so neither needs an element round the window"
+
+[[exception]]
 connector = "iced"
 name = ["widgets::caption_unmapped", "icons::window_icon"]
 kind = "absent"
