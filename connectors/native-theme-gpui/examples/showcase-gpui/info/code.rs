@@ -169,6 +169,68 @@ pub fn editor_language(info: WidgetInfo, t: &Theme) -> WidgetInfo {
         t.danger,
         "gpui-component/input/popovers/rename_popover.rs:102",
     ))
+    .color(claim(
+        "completion",
+        "foreground",
+        t.foreground,
+        "gpui-component/menu/menu_item.rs:155",
+    ))
+    .color(claim(
+        "completion's typed letters",
+        "blue",
+        t.blue,
+        "gpui-component/input/popovers/completion_menu.rs:140",
+    ))
+    .color(claim(
+        "completion's detail",
+        "muted_foreground",
+        t.muted_foreground,
+        "gpui-component/input/popovers/completion_menu.rs:170",
+    ))
+    .color(claim(
+        "selected or hovered completion",
+        "accent",
+        t.accent,
+        "gpui-component/menu/menu_item.rs:168",
+    ))
+    .color(claim(
+        "selected or hovered completion's text",
+        "accent_foreground",
+        t.accent_foreground,
+        "gpui-component/menu/menu_item.rs:169",
+    ))
+    .color(claim(
+        "selected code action",
+        "accent",
+        t.accent,
+        "gpui-component/input/popovers/code_action_menu.rs:120",
+    ))
+    .color(claim(
+        "selected code action's text",
+        "accent_foreground",
+        t.accent_foreground,
+        "gpui-component/input/popovers/code_action_menu.rs:121",
+    ))
+    .color(claim(
+        "hovered code action, accent at 80%",
+        "accent",
+        t.accent.opacity(0.8),
+        "gpui-component/input/popovers/code_action_menu.rs:113",
+    ))
+    .color(claim(
+        "disabled code action",
+        "muted_foreground",
+        t.muted_foreground,
+        "gpui-component/input/popovers/code_action_menu.rs:117",
+    ))
+    .not_themeable(
+        "popovers' edge and shadow",
+        "popover_style's ring, a 1px shadow of foreground at a literal 10%, over its two shadow layers; the editor's popovers take no geometry of the theme's (gpui-component/styled.rs, popover_style)",
+    )
+    .not_themeable(
+        "completion menu's width",
+        "at most 320px, upstream's default, which the showcase leaves (gpui-base/input/editor/lsp/completions.rs, CompletionMenuOptions)",
+    )
     .not_themeable(
         "bracket outline",
         "on by default, around the bracket the caret touches and its partner while the editor has the focus, at half the text's colour, a literal (gpui-base/input/editor/bracket_match.rs, set_match_brackets; gpui-base/input/base/element.rs, layout_bracket_matches)",
@@ -178,8 +240,20 @@ pub fn editor_language(info: WidgetInfo, t: &Theme) -> WidgetInfo {
         "filled at a literal 12% of the text's colour, and 24% where the provider says the name is written (gpui-base/input/editor/lsp/document_highlights.rs, document_highlight_fills)",
     )
     .not_themeable(
-        "signature help's active parameter",
-        "upstream's blue, which the connector sets from the theme's info colour (native-theme-gpui/colors.rs, assign_base_hues); no theme states a colour for this part (gpui-component/input/popovers/signature_help_popover.rs, SignatureHelpPopover)",
+        "active parameter and typed letters",
+        "upstream's blue, which the connector sets from the theme's info colour (native-theme-gpui/colors.rs, assign_base_hues); no theme states a colour for these parts (gpui-component/input/popovers/signature_help_popover.rs, SignatureHelpPopover; gpui-component/input/popovers/completion_menu.rs, CompletionMenu)",
+    )
+    .instance(
+        "hover popover",
+        "for the names the sample declares by let and for four names of native-theme's crates, in Markdown, 150 ms after the pointer rests on one (gpui-base/input/editor/lsp/hover.rs, HoverProvider; gpui-component/input/popovers/hover_popover.rs, HoverPopover)",
+    )
+    .instance(
+        "completion menu",
+        "the same names, opened by the button under the editor: nothing typed opens it here. The selected name's description stands in a popover beside the menu (gpui-component/input/popovers/completion_menu.rs, CompletionMenu)",
+    )
+    .instance(
+        "code action menu",
+        "one action for each name the sample declares by let, which puts its value where the name is read; disabled, with the reason after its title, where the name is not read exactly once. Ctrl+. (Cmd+. on macOS) or the button under the editor opens it (gpui-component/input/popovers/code_action_menu.rs, CodeActionMenu)",
     )
     .instance(
         "places of a name",
@@ -199,6 +273,6 @@ pub fn editor_language(info: WidgetInfo, t: &Theme) -> WidgetInfo {
     )
     .instance(
         "snippets",
-        "a completion whose text is a snippet selects its first stop, Tab and Shift+Tab going through the rest; the editor paints nothing of its own for a stop but the selection (gpui-base/input/editor/lsp/snippet.rs, move_to_snippet_stop)",
+        "a completion whose text is a snippet, as apply's here, selects its first stop, Tab and Shift+Tab going through the rest; the editor paints nothing of its own for a stop but the selection (gpui-base/input/editor/lsp/snippet.rs, move_to_snippet_stop)",
     )
 }

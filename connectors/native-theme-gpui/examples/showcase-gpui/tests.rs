@@ -18493,6 +18493,161 @@ fn the_editors_language_renames_a_local_at_every_place() {
     assert_eq!(edits("fn install", "setup"), Ok(Vec::new()));
 }
 
+/// The declarations the code editor's hover popover shows for the crates'
+/// names are the sources' own: one that fell behind its source would be
+/// shown as the crate's.
+#[test]
+fn the_editors_crate_names_are_declared_as_it_says() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    for known in &crate::demo_editor::CRATE_NAMES {
+        let source = match known.from {
+            "native_theme" => "../../native-theme/src/preset.rs",
+            "native_theme_gpui" => "src/mapping.rs",
+            other => panic!("{} is from {other}, which is no crate here", known.name),
+        };
+        let text = std::fs::read_to_string(root.join(source)).expect("the source is read");
+        assert!(
+            text.contains(&format!("{} {{", known.declaration)),
+            "{source} does not declare `{}` as `{}`",
+            known.name,
+            known.declaration
+        );
+    }
+}
+
+/// The code editor's language says what a name is where the pointer is on
+/// it, a local by its `let` and a crate's name by its declaration, over the
+/// name's own range, and says nothing beside them.
+#[test]
+fn the_editors_language_describes_the_name_under_the_pointer() {
+    use gpui_component::input::{Rope, RopeExt as _};
+    let text = Rope::from(crate::support::EDITOR_SAMPLE);
+    let said = |at: usize| {
+        crate::demo_editor::hover(&text, at).map(|hover| {
+            let range = hover.range.map(|range| {
+                text.position_to_offset(&range.start)..text.position_to_offset(&range.end)
+            });
+            let lsp_types::HoverContents::Markup(markup) = hover.contents else {
+                panic!("the hover is not Markdown");
+            };
+            (range, markup.value)
+        })
+    };
+    let local = in_the_sample("theme.resolve_current");
+    assert_eq!(
+        said(local + 2),
+        Some((
+            Some(local..local + "theme".len()),
+            "```rust\nlet theme = Theme::from_system()?;\n```".to_owned()
+        ))
+    );
+    let known = in_the_sample("resolve_current");
+    let (range, value) = said(known).expect("resolve_current is described");
+    assert_eq!(range, Some(known..known + "resolve_current".len()));
+    assert!(
+        value.contains("pub fn resolve_current(&self) -> ResolvedTheme"),
+        "resolve_current is described by another declaration: {value}"
+    );
+    assert_eq!(said(in_the_sample("fn install")), None);
+}
+
+/// The code editor's language completes the word before the caret by the
+/// locals and the crates' names that start with it, each replacing the whole
+/// word, and `apply` as a snippet with its two arguments; a start no name
+/// has gets none.
+#[test]
+fn the_editors_language_completes_the_word_at_the_caret() {
+    use crate::demo_editor::{completion_place, completions};
+    use gpui_component::input::{Rope, RopeExt as _};
+    use lsp_types::{CompletionTextEdit, InsertTextFormat};
+    let sample = crate::support::EDITOR_SAMPLE;
+    let text = Rope::from(sample);
+    // Each completion's label, the text it replaces, its own text and
+    // whether that is a snippet.
+    let offered = |at: usize| -> Vec<(String, String, String, bool)> {
+        completions(&text, at)
+            .into_iter()
+            .map(|item| {
+                let Some(CompletionTextEdit::Edit(edit)) = item.text_edit else {
+                    panic!("{} replaces nothing", item.label);
+                };
+                let replaced = text.position_to_offset(&edit.range.start)
+                    ..text.position_to_offset(&edit.range.end);
+                (
+                    item.label,
+                    sample[replaced].to_owned(),
+                    edit.new_text,
+                    item.insert_text_format == Some(InsertTextFormat::SNIPPET),
+                )
+            })
+            .collect()
+    };
+    let whole = |label: &str| {
+        (
+            label.to_owned(),
+            "resolve_current".to_owned(),
+            label.to_owned(),
+            false,
+        )
+    };
+    assert_eq!(
+        completion_place(sample).map(offered),
+        Some(vec![whole("resolved"), whole("resolve_current")])
+    );
+    assert_eq!(
+        offered(in_the_sample("apply(&") + "ap".len()),
+        vec![(
+            "apply".to_owned(),
+            "apply".to_owned(),
+            "apply(${1:&resolved}, ${2:cx})?".to_owned(),
+            true
+        )]
+    );
+    assert_eq!(offered(in_the_sample("install") + "ins".len()), Vec::new());
+}
+
+/// `EDITOR_SAMPLE` once the code action inlined `theme`.
+fn the_sample_with_theme_inlined() -> String {
+    crate::support::EDITOR_SAMPLE
+        .replace("    let theme = Theme::from_system()?;\n", "")
+        .replace(
+            "theme.resolve_current",
+            "Theme::from_system()?.resolve_current",
+        )
+}
+
+/// The code editor's language offers to inline each local, `theme`, which is
+/// read once, and `resolved`, which is read more often, disabled with its
+/// reason; the first one's edits make the text that says the same without
+/// the `let`, and the disabled one has none.
+#[test]
+fn the_editors_code_action_inlines_the_local_read_once() {
+    use crate::demo_editor::{code_actions, inline_edits};
+    let sample = crate::support::EDITOR_SAMPLE;
+    let offered: Vec<_> = code_actions(sample)
+        .into_iter()
+        .map(|action| (action.title, action.disabled.map(|why| why.reason)))
+        .collect();
+    assert_eq!(
+        offered,
+        vec![
+            ("Inline `theme`".to_owned(), None),
+            (
+                "Inline `resolved`".to_owned(),
+                Some("read 3 times".to_owned())
+            ),
+        ]
+    );
+    let mut edits = inline_edits(sample, "Inline `theme`");
+    edits.sort_by_key(|(range, _)| std::cmp::Reverse(range.start));
+    let mut text = sample.to_owned();
+    for (range, new_text) in edits {
+        text.replace_range(range, &new_text);
+    }
+    assert_eq!(text, the_sample_with_theme_inlined());
+    assert!(inline_edits(sample, "Inline `resolved`").is_empty());
+}
+
 /// How many quads the last frame filled in `colour` that reach into the code
 /// editor: one more than before once a popover with that ground opened there.
 fn grounds_over_the_editor(cx: &mut VisualTestContext, colour: gpui::Hsla) -> usize {
@@ -18596,6 +18751,128 @@ fn the_rename_button_renames_the_first_local(cx: &mut TestAppContext) {
     cx.dispatch_action(gpui_component::input::Undo);
     cx.run_until_parked();
     assert_eq!(text(&mut cx), sample, "one Undo does not take it back");
+}
+
+/// The pointer resting on `from_system` opens the code editor's hover
+/// popover for that name, on the ground the editor's info claims: without
+/// the provider it opens none (GPUI Kit 1.0.0's D28).
+#[gpui::test]
+fn the_pointer_on_a_name_opens_the_editors_hover_popover(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    show(&mut cx, &showcase, Page::Typography);
+    let ground = editor_claim(&mut cx, &showcase, "popovers' bg");
+    let before = grounds_over_the_editor(&mut cx, ground);
+    let at = in_the_sample("from_system");
+    let name = at..at + "from_system".len();
+    let centre = read(&mut cx, &showcase, |this, cx| {
+        let bounds = this.editor_state.read(cx).range_to_bounds(&name);
+        bounds.map(|bounds| bounds.center())
+    });
+    assert!(centre.is_some(), "the name is not laid out in the editor");
+    hover(&mut cx, centre.unwrap_or_default());
+    cx.executor().advance_clock(Duration::from_millis(200));
+    cx.run_until_parked();
+    draw(&mut cx);
+    draw(&mut cx);
+    let open = read(&mut cx, &showcase, |this, cx| {
+        let popover = this.editor_state.read(cx).hover_popover();
+        popover.map(|popover| popover.symbol_range.clone())
+    });
+    assert_eq!(open, Some(name), "no hover popover opened for the name");
+    let after = grounds_over_the_editor(&mut cx, ground);
+    assert!(
+        after > before,
+        "no popover on {ground:?} is drawn over the editor: {before} quads before, {after} after"
+    );
+}
+
+/// The button under the code editor opens the completion menu with the two
+/// names that start as the word before the caret, its selected row filled in
+/// the colour the editor's info claims, and Enter puts the selected one in
+/// the word's place.
+#[gpui::test]
+fn the_completions_button_opens_the_completion_menu(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    show(&mut cx, &showcase, Page::Typography);
+    activate(&mut cx);
+    draw(&mut cx);
+    let row = editor_claim(&mut cx, &showcase, "selected or hovered completion");
+    let before = grounds_over_the_editor(&mut cx, row);
+    click(&mut cx, "typography-editor-completions");
+    draw(&mut cx);
+    let listed = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            let menu = this.editor_state.read(cx).completion_menu_state();
+            menu.open.then(|| {
+                let labels = menu.items.iter().map(|item| item.label.clone());
+                labels.collect::<Vec<_>>()
+            })
+        })
+    };
+    assert_eq!(
+        listed(&mut cx),
+        Some(vec!["resolved".to_owned(), "resolve_current".to_owned()])
+    );
+    let after = grounds_over_the_editor(&mut cx, row);
+    assert!(
+        after > before,
+        "no row on {row:?} is drawn over the editor: {before} quads before, {after} after"
+    );
+    press(&mut cx, "enter");
+    assert_eq!(listed(&mut cx), None, "Enter leaves the menu open");
+    assert_eq!(
+        read(&mut cx, &showcase, |this, cx| {
+            this.editor_state.read(cx).value().to_string()
+        }),
+        crate::support::EDITOR_SAMPLE.replace("theme.resolve_current()", "theme.resolved()")
+    );
+}
+
+/// The button under the code editor opens the code action menu, and Enter
+/// makes its first action, which inlines `theme` in one step that one Undo
+/// takes back.
+#[gpui::test]
+fn the_code_actions_button_opens_the_code_action_menu(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    show(&mut cx, &showcase, Page::Typography);
+    activate(&mut cx);
+    draw(&mut cx);
+    click(&mut cx, "typography-editor-code-actions");
+    draw(&mut cx);
+    let listed = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            let menu = this.editor_state.read(cx).code_action_menu_state();
+            menu.open.then(|| {
+                let titles = menu.items.iter().map(|item| item.action.title.clone());
+                titles.collect::<Vec<_>>()
+            })
+        })
+    };
+    let text = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            this.editor_state.read(cx).value().to_string()
+        })
+    };
+    assert_eq!(
+        listed(&mut cx),
+        Some(vec![
+            "Inline `theme`".to_owned(),
+            "Inline `resolved`".to_owned()
+        ])
+    );
+    press(&mut cx, "enter");
+    assert_eq!(listed(&mut cx), None, "Enter leaves the menu open");
+    assert_eq!(text(&mut cx), the_sample_with_theme_inlined());
+    cx.dispatch_action(gpui_component::input::Undo);
+    cx.run_until_parked();
+    assert_eq!(
+        text(&mut cx),
+        crate::support::EDITOR_SAMPLE,
+        "one Undo does not take the action back"
+    );
 }
 
 /// With the caret after the bracket of `apply(`, the editor outlines that
