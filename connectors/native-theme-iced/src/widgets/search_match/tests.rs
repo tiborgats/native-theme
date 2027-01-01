@@ -53,3 +53,12 @@ fn matches_are_found_on_character_boundaries() {
     assert!(match_ranges("Breeze", "").is_empty());
     assert!(match_ranges("", "a").is_empty());
 }
+
+/// Two matches that meet within one character, `İ`, whose lowercase is an
+/// `i` and a dot above it, share none of it, and the whole text is shown
+/// once. With each match from its own first character on, the second starts
+/// before the first one's end.
+#[test]
+fn two_matches_within_one_character_do_not_overlap() {
+    assert_eq!(match_ranges("İİİ", "\u{307}i"), [0..4, 4..6]);
+}

@@ -60,12 +60,16 @@ fn match_ranges(text: &str, query: &str) -> Vec<Range<usize>> {
     if wanted.is_empty() {
         return ranges;
     }
+    // Where the last match ends: the next may begin within the character
+    // whose lowercase that one ends within.
+    let mut ended: usize = 0;
     let mut at: usize = 0;
     while let Some(window) = lowered.get(at..at.saturating_add(wanted.len())) {
         if window.iter().map(|(c, _, _)| *c).eq(wanted.iter().copied())
             && let (Some(first), Some(last)) = (window.first(), window.last())
         {
-            ranges.push(first.1..last.2);
+            ranges.push(first.1.max(ended)..last.2);
+            ended = last.2;
             at = at.saturating_add(wanted.len());
         } else {
             at = at.saturating_add(1);
