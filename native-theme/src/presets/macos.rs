@@ -759,7 +759,10 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     },
     // `checkbox.indicator(DISABLED|CHECKED).fill`: not the accent: the unchecked one's white at
     // alpha 128/255 (measured, the same run, `*.normal.checkbox_disabled_on`,
-    // `*.normal.radio_disabled_on` `fill`), the same under every accent (MAC-50.4)
+    // `*.normal.radio_disabled_on` `fill`; MAC-CTL-2.1, read again in the layer of run 51618929382),
+    // the same under every accent (MAC-50.4). The #f2f2f280 and #f3f3f380 of fits-accents.md, 2.3
+    // are not taken: they are the colours in the window's image, over its background, beside the
+    // layer's alpha
     checkbox_checked_disabled: Some(srgb8(0xffff_ff80)),
     // `checkbox.checkmark(DISABLED|CHECKED).color`, `radio.dot(DISABLED|CHECKED).fill`: #01010140
     // (measured, the same run, `*.normal.checkbox_disabled_on`, `*.normal.radio_disabled_on`

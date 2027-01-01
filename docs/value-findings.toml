@@ -42695,6 +42695,10 @@ source = "os-probe run 53052267363, macos-15 accents, blue, darkAqua, popup_arro
 row = "macOS E48"
 reason = "switch on macos-tahoe: the tracks of the other sizes are read, their knobs are not (macos-monterey's are, and are stated)"
 
+[[not_taken]]
+row = "macOS 40"
+reason = "checkbox.indicator(DISABLED|CHECKED).fill and radio.indicator(DISABLED|CHECKED).fill, macos-monterey, light: fits-accents.md 2.3's #f2f2f280 and #f3f3f380 are the window image's colours beside the layer's alpha; the layer's own, #ffffff80 (MAC-CTL-2.1, macos-run-e-accents.toml's `column`), is stated, as before"
+
 # native-theme 0.8.4, unit A1: the icon of a row of a combo box's open list (K1282, K993)
 
 [[entry]]
