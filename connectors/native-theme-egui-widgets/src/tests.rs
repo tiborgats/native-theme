@@ -92,6 +92,7 @@ mod sidebar;
 mod slider_qt;
 mod spin_box;
 mod spinner;
+mod spinner_lines;
 mod tab_rows;
 #[cfg(feature = "tables")]
 mod table;
@@ -5149,6 +5150,7 @@ fn spliced(
         "colors.warning.standalone" => r.colors.warning.standalone = Some(colour),
         "colors.error.standalone" => r.colors.error.standalone = Some(colour),
         "spinner.color" => r.spinner.color = colour,
+        "spinner.ring_color" => r.spinner.ring_color = Some(colour),
         "separator.color" => r.separator.color = colour,
         "typography.body.color" => text(&mut r.typography.body),
         "typography.monospace.color" => text(&mut r.typography.monospace),
@@ -5248,6 +5250,7 @@ const WIDGET_READS: &[(&str, &[&str])] = &[
         "Spinner",
         &[
             "spinner.color",
+            "spinner.ring_color",
             "colors.window.foreground",
             "colors.window.background",
             "colors.selection.background",
