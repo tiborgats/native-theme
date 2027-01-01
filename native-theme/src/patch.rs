@@ -1650,6 +1650,7 @@ widget_patch! {
             header_label: TextPatch,
             arrow: IconPatch,
             arrow_button: PartPatch,
+            content: PartPatch,
         }
         set {}
         opt {

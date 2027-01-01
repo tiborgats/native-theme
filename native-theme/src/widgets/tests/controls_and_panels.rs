@@ -211,6 +211,7 @@ fn expander_getters_evaluate_their_rule_sets() {
                 header_label: expander.header_label(query),
                 arrow: expander.arrow(query),
                 arrow_button: expander.arrow_button(query),
+                content: expander.content(query),
             }
         );
     }
@@ -430,6 +431,7 @@ fn the_unstated_controls_and_panels_state_nothing() {
         let expander = theme.expander.parts(q);
         assert!(expander.container.stated.is_empty() && expander.header.stated.is_empty());
         assert!(expander.header_label.stated.is_empty() && expander.arrow.stated.is_empty());
+        assert!(expander.content.stated.is_empty());
     }
     let popover = &theme.popover;
     assert!(popover.panel.stated.is_empty() && popover.arrow.stated.is_empty());

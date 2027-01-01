@@ -499,6 +499,7 @@ pub fn ruled_style(
         ("expander", "header_label") => Styled::Text(theme.expander.header_label(q.style()?)),
         ("expander", "arrow") => Styled::Icon(theme.expander.arrow(q.style()?)),
         ("expander", "arrow_button") => Styled::Part(theme.expander.arrow_button(q.style()?)),
+        ("expander", "content") => Styled::Part(theme.expander.content(q.style()?)),
         ("group_box", "container") => Styled::Part(theme.group_box.container(q.style()?)),
         ("group_box", "title") => Styled::Text(theme.group_box.title(q.style()?)),
         ("message", "container") => Styled::Part(theme.message.container(q.status()?)),

@@ -1484,7 +1484,7 @@ ruled_widget! {
     }
     ExpanderWidget {
         origin, arrow_side, arrow_gap, content_indent, frame_enabled, arrow_shape;
-        container, header, header_label, arrow, arrow_button
+        container, header, header_label, arrow, arrow_button, content
     }
     CardWidget { origin; container }
     SplitterWidget { origin, divider_width, grab_width; handle, grip }

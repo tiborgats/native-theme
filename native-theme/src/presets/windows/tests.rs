@@ -36,6 +36,60 @@ fn a_tag_and_the_exits_without_a_source_are_unstated() {
     }
 }
 
+/// An Expander's open content stands on a fill of its own, CardBackgroundFillColorSecondary, 16 in
+/// from it, under high contrast on the window's colour (windows.md E26, E141); under a palette the
+/// fill is the palette's at WinUI's alpha, as its other neutral fills are. No other preset states a
+/// ground there.
+#[test]
+fn winui_fills_an_expanders_content() {
+    use crate::reader::{OsColors, OsSurfaceOverrides};
+    let content = |theme: &ResolvedTheme| theme.expander.content(WidgetState::NONE);
+    for (theme, want) in both_schemes()
+        .iter()
+        .zip([srgb8(0xf6f6_f680), srgb8(0xffff_ff08)])
+    {
+        let content = content(theme);
+        assert_eq!(content.fill, Paint::Solid(want));
+        assert_eq!(content.padding, Edges::all(16.0));
+    }
+    let window = Color::from_srgb8(0, 0, 1, 0xff);
+    let colors = OsColors {
+        surfaces: Some(OsSurfaceOverrides {
+            window: Some(SurfaceColors {
+                background: Some(window),
+                ..SurfaceColors::default()
+            }),
+            ..OsSurfaceOverrides::default()
+        }),
+        ..OsColors::default()
+    };
+    let high = Theme::preset(Preset::Windows11)
+        .with_system_overrides(SystemOverrides {
+            color_schemes: vec![((Scheme::Light, Contrast::High), colors)],
+            ..SystemOverrides::default()
+        })
+        .resolve(&ThemeContext::light().with_contrast(Contrast::High));
+    assert_eq!(content(&high).fill, Paint::Solid(window));
+    for (scheme, ctx) in [
+        (Scheme::Light, ThemeContext::light()),
+        (Scheme::Dark, ThemeContext::dark()),
+    ] {
+        let p = distinct_palette(scheme);
+        let want = match scheme {
+            Scheme::Dark => p.foreground.mul_alpha(DARK.card_fill_secondary.a),
+            Scheme::Light => p.surface_bg.mul_alpha(LIGHT.card_fill_secondary.a),
+        };
+        let theme = Theme::preset(Preset::Windows11)
+            .with_palette(p)
+            .resolve(&ctx);
+        assert_eq!(content(&theme).fill, Paint::Solid(want), "{scheme:?}");
+    }
+    for &preset in Preset::ALL {
+        let stated = content(&Theme::preset(preset).resolve_current()).stated;
+        assert_eq!(stated.is_empty(), preset != Preset::Windows11, "{preset:?}");
+    }
+}
+
 /// The left button's press, Ctrl alone, the control moved and the focus leaving it close a tooltip
 /// (W-125, W-126). Unstated, each connector closed it by a rule of its own.
 #[test]

@@ -93735,3 +93735,39 @@ scheme = "dark"
 at = "checkbox.check_reveal_transition"
 value = { duration_ms = 317, delay_ms = 0, timing = { cubic_bezier = [0.55, 0.0, 0.0, 1.0] } }
 source = "windows.md E146: from pressed to hovered, 317 ms, 19 frames of 60 a second"
+
+[[entry]]
+row = "Windows E141"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.content(NONE).fill"
+value = "#f6f6f680"
+source = "windows.md E141: ExpanderContentBackground = CardBackgroundFillColorSecondary, #80F6F6F6 light, #08FFFFFF dark (ARGB)"
+
+[[entry]]
+row = "Windows E141"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.content(NONE).fill"
+value = "#ffffff08"
+source = "windows.md E141: ExpanderContentBackground = CardBackgroundFillColorSecondary, #80F6F6F6 light, #08FFFFFF dark (ARGB)"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.content(NONE).padding"
+value = 16.0
+source = "windows.md E26: content fill Secondary, padding 16"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.content(NONE).padding"
+value = 16.0
+source = "windows.md E26: content fill Secondary, padding 16"

@@ -917,6 +917,7 @@ fn ruled(
         ("expander", "header_label") => style(theme.expander.header_label(q.style()?)),
         ("expander", "arrow") => style(theme.expander.arrow(q.style()?)),
         ("expander", "arrow_button") => style(theme.expander.arrow_button(q.style()?)),
+        ("expander", "content") => style(theme.expander.content(q.style()?)),
         ("group_box", "container") => style(theme.group_box.container(q.style()?)),
         ("group_box", "title") => style(theme.group_box.title(q.style()?)),
         ("message", "container") => style(theme.message.container(q.status()?)),

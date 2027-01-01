@@ -316,6 +316,7 @@ fn query_controls(theme: &ResolvedTheme, state: WidgetState) {
     black_box(theme.expander.header(q));
     black_box(theme.expander.header_label(q));
     black_box(theme.expander.arrow(q));
+    black_box(theme.expander.content(q));
     black_box(theme.expander.parts(q));
 }
 

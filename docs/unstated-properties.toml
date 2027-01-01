@@ -1863,3 +1863,9 @@ presets = ["kde-breeze"]
 properties = ["checkbox.check_reveal_transition"]
 row = "kde-more.md K178, K52"
 reason = "the mark is drawn by the indicator's fade, which is what none stated says"
+
+[[reason]]
+presets = ["kde-breeze", "adwaita", "macos-*"]
+properties = ["expander.content"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "no row of this platform names a ground of the content: the frame's own fill shows"

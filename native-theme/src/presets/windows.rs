@@ -301,6 +301,8 @@ struct SchemeColors {
     window_border: Color,
     disabled_text: Color,
     view_background: Color,
+    /// An expander's open content.
+    card_fill_secondary: Color,
     accent: Color,
     accent_foreground: Color,
     accent_fill: Color,
@@ -472,6 +474,8 @@ const LIGHT: SchemeColors = SchemeColors {
     // `defaults.surface_color`: platform-facts.md: CardBackgroundFillColorDefault #B3FFFFFF; over
     // background_color #fbfbfb
     view_background: srgb8(0xffff_ffb3),
+    // `expander.content.fill`: windows.md E141: CardBackgroundFillColorSecondary #80F6F6F6
+    card_fill_secondary: srgb8(0xf6f6_f680),
     // `defaults.accent_color`: SystemAccentColor, UISettings' Accent (SystemThemingInterop.cpp:262,
     // :295 at microsoft-ui-xaml 2.5.1), #0078d4 on Windows 11 25H2 (OS probe,
     // `docs/evidence/os-probe/2026-10-26-run-40348854007`, probe.toml
@@ -902,6 +906,8 @@ const DARK: SchemeColors = SchemeColors {
     // `defaults.surface_color`: platform-facts.md: CardBackgroundFillColorDefault #0DFFFFFF; over
     // background_color #2b2b2b
     view_background: srgb8(0xffff_ff0d),
+    // `expander.content.fill`: windows.md E141: CardBackgroundFillColorSecondary #08FFFFFF
+    card_fill_secondary: srgb8(0xffff_ff08),
     // `defaults.accent_color`: SystemAccentColor, UISettings' Accent (SystemThemingInterop.cpp:262,
     // :295 at microsoft-ui-xaml 2.5.1), #0078d4 on Windows 11 25H2 (OS probe,
     // `docs/evidence/os-probe/2026-10-26-run-40348854007`, probe.toml
@@ -2097,6 +2103,8 @@ const EXPANDER_ARROW_BUTTON_SIZE: [Option<f32>; 2] = [Some(32.0); 2];
 const EXPANDER_ARROW_BUTTON_INSET: f32 = 8.0;
 // `expander.content_indent`: windows.md U45
 const EXPANDER_CONTENT_INDENT: f32 = 16.0;
+// `expander.content.padding`: windows.md E26: 16
+const EXPANDER_CONTENT_PADDING: Edges = Edges::all(16.0);
 // `expander.frame_enabled`: windows.md U45
 const EXPANDER_FRAME_ENABLED: bool = true;
 // `expander.border.padding.top`, `expander.border.padding.bottom`: windows.md U45
@@ -2869,6 +2877,7 @@ fn lay_palette_layers_over(
         &mut c.tab_pressed,
         &mut c.slider_thumb,
         &mut c.info_background,
+        &mut c.card_fill_secondary,
     ] {
         *neutral = in_palette(*neutral, own, p);
     }
@@ -7368,8 +7377,8 @@ fn expander(
             corners(layout.corner_radius),
             // `expander.border.shadow_enabled`: platform-facts.md (§2.27): no shadow
             PartProp::Shadows(None),
-            // The frame has no fill of its own: the header and the content each have one, and the
-            // content's has no field (windows.md E26, E141).
+            // The frame has no fill of its own: the header and the content each have one (windows.md
+            // E26, E141).
             PartProp::Fill(Paint::None),
         ])
         .rules(
@@ -7477,6 +7486,13 @@ fn expander(
         Some(EXPANDER_FRAME_ENABLED),
     );
     expander.arrow_button = arrow_button;
+    expander.content = RuleBuilder::new(PartStyle::default())
+        .base([
+            // `expander.content.fill`: windows.md E141, under high contrast the window's colour
+            fill(hc.window.unwrap_or(c.card_fill_secondary)),
+            PartProp::Padding(EXPANDER_CONTENT_PADDING),
+        ])
+        .build();
     expander
 }
 

@@ -41,6 +41,8 @@ parts_are_read_back! {
     a_switch_s_mark_for_on_is_read_back: switch.on_mark, SwitchRule;
     /// `switch.off_mark`.
     a_switch_s_mark_for_off_is_read_back: switch.off_mark, SwitchRule;
+    /// `expander.content`.
+    an_expander_s_content_is_read_back: expander.content, ExpanderRule;
 }
 
 a_field_is_read_back! {
