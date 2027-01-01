@@ -1908,6 +1908,7 @@ fn layered<S: FieldState>(
     let masked_all = focused && !read.selected().is_empty() && read.masked_all_selected();
     let empty = read.shows_placeholder();
     let seen = focus_seen((id.clone(), "focus-visible"), focused, window, cx);
+    let fade = super::ring_fade::RingFade::of((id.clone(), "focus-ring"), window, cx);
     let focus = state.focus_handle(cx);
     super::mnemonic::offer_in_box((id.clone(), "mnemonic"), !off, &focus, window, cx);
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -1976,6 +1977,7 @@ fn layered<S: FieldState>(
             kind.rings(),
         ),
     });
+    let ring = fade.drawn(ring, window, cx);
     let mut letters = Letters::of(r, kind, at, empty);
     if masked_all {
         letters.text = Some(letters.selected);
@@ -2137,6 +2139,7 @@ fn time_field(
     let id = ElementId::from(("native-time-field", state.entity_id()));
     let focused = !disabled && state.read(cx).focus_handle(cx).is_focused(window);
     let seen = focus_seen((id.clone(), "focus-visible"), focused, window, cx);
+    let fade = super::ring_fade::RingFade::of((id.clone(), "focus-ring"), window, cx);
     let upstream = |state| {
         gpui_component::time_field::TimeField::new(state)
             .disabled(disabled)
@@ -2168,6 +2171,7 @@ fn time_field(
             kind.rings(),
         )
     });
+    let ring = fade.drawn(ring, window, cx);
     let selection = &r.colors.text_selection;
     let chosen = colour_at(crate::hsla(selection.background), kind.dim(r).at(at));
     let chosen_text = kind

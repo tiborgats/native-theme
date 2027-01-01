@@ -65,6 +65,7 @@ mod popovers;
 mod progress;
 mod radio_ring;
 mod ring_corners;
+mod ring_fade;
 mod ring_timeout;
 mod root_text;
 mod rounding;

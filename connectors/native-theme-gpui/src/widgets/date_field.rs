@@ -1730,6 +1730,7 @@ impl RenderOnce for DateField {
                         })
                     })
             });
+        let ring = super::ring_fade::RingFade::of((id.clone(), "focus-ring"), window, cx);
         let trigger = dressed(
             trigger,
             label,
@@ -1738,6 +1739,7 @@ impl RenderOnce for DateField {
                 open,
                 disabled,
                 seen,
+                ring,
                 focused,
                 titled,
                 pictured: false,

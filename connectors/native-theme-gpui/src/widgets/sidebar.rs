@@ -1328,6 +1328,11 @@ impl RowContext<'_> {
         if self.disabled {
             state |= WidgetState::DISABLED;
         }
+        let fade = super::ring_fade::RingFade::of(
+            ElementId::from((self.id.clone(), format!("item-{ix}-focus-ring"))),
+            window,
+            cx,
+        );
         let theme = ThemeSource::of(cx);
         let ring = theme.filter(|_| marked).and_then(|t| {
             t.ring(
@@ -1337,6 +1342,7 @@ impl RowContext<'_> {
                 RING,
             )
         });
+        let ring = fade.drawn(ring, window, cx);
         // `Look::of` mapped the item at rest; a state it cannot draw shows
         // the resting one.
         let look = theme.and_then(|t| {

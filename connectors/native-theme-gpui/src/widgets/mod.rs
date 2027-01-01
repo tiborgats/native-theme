@@ -374,6 +374,9 @@ struct FocusRing {
     /// How long it stays after the last key press, `focus_ring.timeout_ms`, as
     /// [`ThemeSource::ring`] reads it; `None` where it stays.
     stay: Option<ring_stay::Stay>,
+    /// How it comes and goes, `focus_ring.transition`, drawn by
+    /// [`ring_fade::RingFade`]; `None`: at once.
+    motion: Option<frame::Motion>,
 }
 
 impl FocusRing {
@@ -396,11 +399,7 @@ impl FocusRing {
     }
 
     /// The ring the indicator `f` states, as [`FocusRing::of`] reads the
-    /// global one, the homes of its fields `homes`.
-    ///
-    /// # Errors
-    ///
-    /// As [`FocusRing::of`], at `homes`.
+    /// global one, the homes of its fields, and of its errors, `homes`.
     fn indicator(f: &FocusIndicator, homes: &RingHomes) -> Mapped<Option<Self>> {
         use native_theme::{FocusKind, Stroke};
         if f.kind != FocusKind::Ring {
@@ -432,6 +431,7 @@ impl FocusRing {
             inner,
             corners,
             stay: None,
+            motion: frame::Motion::drawn(f.transition),
         }))
     }
 
@@ -487,7 +487,7 @@ impl FocusRing {
             band(edges, out, Some(FOCUS_RING_INNER_SELECTOR), &look)
         });
         let bands = [Some(ring), inner].into_iter().flatten();
-        element.children(ring_stay::staying(self.stay, bands))
+        element.children(ring_stay::staying(self.stay, self.motion, bands))
     }
 }
 
@@ -1630,12 +1630,12 @@ const BUTTON_VARIANTS: [native_theme::ButtonVariant; 8] = {
 /// The transitions of `r` whose parameters draw no curve (a Bézier that is
 /// no function of time, a spring without a stiffness, no steps), by their
 /// homes, of those the widgets play themselves: how a menu, a drop-down's
-/// list, a date field's calendar, a popover, a tooltip and a dialog come and
-/// go, and the fade of every part a widget draws between its looks, asked at
-/// rest, focused, selected, checked, partly checked, open and disabled, each
-/// alone, under the pointer and pressed (a button in every variant, the rest
-/// in their standard one). Such a part keeps its look and changes at once;
-/// empty where every one is played.
+/// list, a date field's calendar, a popover, a tooltip, a dialog and the
+/// theme's focus ring come and go, and the fade of every part a widget draws
+/// between its looks, asked at rest, focused, selected, checked, partly
+/// checked, open and disabled, each alone, under the pointer and pressed (a
+/// button in every variant, the rest in their standard one). Such a part keeps
+/// its look and changes at once; empty where every one is played.
 #[must_use]
 pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
     use native_theme::{ButtonQuery, PartStyle, ResolvedTheme, Transition};
@@ -1697,6 +1697,7 @@ pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
         ("tooltip.exit_transition", r.tooltip.exit_transition),
         ("dialog.entrance_transition", r.dialog.entrance_transition),
         ("dialog.exit_transition", r.dialog.exit_transition),
+        ("focus_ring.transition", r.focus_ring.transition),
     ];
     let button = BUTTON_VARIANTS
         .into_iter()
@@ -1861,6 +1862,9 @@ into_element!(TitleBar);
 
 // How long a focus ring or line stays after a key press (`FocusIndicator::timeout_ms`).
 mod ring_stay;
+
+// How a focus ring comes and goes (`FocusIndicator::transition`).
+mod ring_fade;
 
 pub(crate) use ring_stay::hear_presses;
 

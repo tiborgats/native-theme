@@ -661,12 +661,12 @@ impl Parts {
         } else {
             super::RingHomes::CHECKBOX
         };
-        // Read again: the keyed states took `cx` mutably.
+        let (indicator_ring, row_ring) =
+            rings_drawn((&self.id, seen), part, homes, (round, at), window, cx);
+        // Read again, and once more below for the line: the keyed states, of
+        // the focus, of the two rings and of the line's clocks, each take `cx`
+        // mutably.
         let theme = ThemeSource::of(cx);
-        let (indicator_ring, row_ring) = match (theme, seen) {
-            (Some(theme), Some(by_key)) => rings(theme, by_key, part, homes, (round, at)),
-            _ => (None, None),
-        };
         let corners = theme.and_then(|theme| container_corners(theme, round, at));
         let around = match theme {
             Some(ThemeSource::Next(r)) => Around::of(r, round, at),
@@ -987,6 +987,29 @@ pub(super) fn mixed_state(
                 .contains(PartStated::FOCUS)
         });
     if mixed && ruled { state } else { at }
+}
+
+/// The rings the check box `id`, or a radio where `round`, draws in this
+/// frame, `seen` its focus: [`rings`]'s, each on its way in or out where the
+/// theme states a transition for it.
+fn rings_drawn(
+    (id, seen): (&gpui::ElementId, Option<bool>),
+    part: impl Fn(&native_theme::ResolvedTheme, native_theme::WidgetState) -> native_theme::PartStyle,
+    homes: super::RingHomes,
+    at: (bool, native_theme::WidgetState),
+    window: &mut Window,
+    cx: &mut App,
+) -> (Option<super::FocusRing>, Option<super::FocusRing>) {
+    let [own, row] = ["focus-ring", "row-focus-ring"]
+        .map(|ring| super::ring_fade::RingFade::of((id.clone(), ring), window, cx));
+    let (own_ring, row_ring) = match (ThemeSource::of(cx), seen) {
+        (Some(theme), Some(by_key)) => rings(theme, by_key, part, homes, at),
+        _ => (None, None),
+    };
+    (
+        own.drawn(own_ring, window, cx),
+        row.drawn(row_ring, window, cx),
+    )
 }
 
 /// The rings a focused check box, or a radio where `round`, draws at the

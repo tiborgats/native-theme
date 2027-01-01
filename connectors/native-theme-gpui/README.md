@@ -696,6 +696,11 @@ up, and GPUI picks the raster size (`icons::to_image_source` documents it).
   long after the last key press in its window and comes back with the next, a
   modifier alone being none; that of a focus a click gave stays until a key
   is pressed.
+  A ring whose theme states a transition for it (`focus_ring.transition`, or
+  a part's own `focus.transition`) comes and goes over it, by its colours, and
+  turns back from where it stands; under reduced motion, and where none is
+  stated, it is there and gone at once. A line under a label follows the
+  transition of its part.
 
 ## Common recipes
 

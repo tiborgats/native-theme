@@ -1990,6 +1990,7 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
                     })
                 })
             });
+        let ring = super::ring_fade::RingFade::of((id.clone(), "focus-ring"), window, cx);
         let theme = ThemeSource::of(cx).map(|ThemeSource::Next(r)| r);
         let trigger = dressed(
             trigger,
@@ -1999,6 +2000,7 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
                 open,
                 disabled,
                 seen,
+                ring,
                 focused,
                 titled: title.is_some(),
                 pictured: colours,
@@ -2868,6 +2870,7 @@ pub(super) struct Trigger {
     pub(super) disabled: bool,
     /// [`focus_seen`]'s answer.
     pub(super) seen: Option<bool>,
+    pub(super) ring: super::ring_fade::RingFade,
     pub(super) focused: bool,
     /// Its label is a value, not the placeholder.
     pub(super) titled: bool,
@@ -3067,7 +3070,7 @@ fn themed(
             RingHomes::COMBO_BOX,
         )
     });
-    let row = match ring {
+    let row = match is.ring.drawn(ring, window, cx) {
         Some(ring) => ring.draw(row, window),
         None => row,
     };

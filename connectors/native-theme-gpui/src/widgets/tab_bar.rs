@@ -1636,6 +1636,13 @@ impl RenderOnce for TabBar {
             }
         }
         let by_key = super::focus_followed_key((self.id.clone(), "focus-visible"), window, cx);
+        let ring_fades: Vec<super::ring_fade::RingFade> = numbers
+            .iter()
+            .map(|number| {
+                let id = format!("{}-focus-ring-{number}", self.id);
+                super::ring_fade::RingFade::of(id, window, cx)
+            })
+            .collect();
         // How far the line under each tab's label has come or gone, and which
         // of the tabs' hover fills went off last. The released tab's line
         // goes at once where the left end of its drawn box leaves its own
@@ -1741,6 +1748,18 @@ impl RenderOnce for TabBar {
             )
         };
         let (idle_ring, selected_ring) = (tab_ring(state), tab_ring(chosen));
+        let rings: Vec<Option<super::FocusRing>> = ring_fades
+            .iter()
+            .enumerate()
+            .map(|(ix, fade)| {
+                let ring = if ix == self.selected {
+                    selected_ring
+                } else {
+                    idle_ring
+                };
+                fade.drawn(ring.filter(|_| focused == Some(ix)), window, cx)
+            })
+            .collect();
         // Where the tab's indicator is an underline, the line under the
         // focused tab's label in place of the ring: `tab.tab` at the focused
         // state, selected or not (kde-breeze states it on a selected tab
@@ -2369,50 +2388,38 @@ impl RenderOnce for TabBar {
                     // the tab's corners and the second those less its width,
                     // floored at 0. The offset is the band's
                     // (`TabLook::ring_unmapped`).
-                    .when_some(
-                        if is_selected {
-                            selected_ring
+                    .when_some(rings.get(ix).copied().flatten(), |tab, ring| {
+                        let edges = [top, right, bottom, left].map(f32::from);
+                        let top_radius = if is_selected {
+                            f32::from(look.radius)
                         } else {
-                            idle_ring
-                        },
-                        |tab, ring| {
-                            let edges = [top, right, bottom, left].map(f32::from);
-                            let top_radius = if is_selected {
-                                f32::from(look.radius)
-                            } else {
-                                0.
-                            };
-                            let radii = [top_radius, top_radius, 0., 0.];
-                            let (radii, inner_radii) = match ring.corners {
-                                Some(corners) => {
-                                    let base = corners.map(|r| r.max(0.));
-                                    (base.map(|r| r + ring.width), base)
-                                }
-                                None => (radii, radii.map(|r| (r - ring.width).max(0.))),
-                            };
-                            let outer = (focused == Some(ix)).then(|| {
-                                super::band(
-                                    edges,
-                                    [0.; 2],
-                                    Some(super::FOCUS_RING_SELECTOR),
-                                    &super::ring_band(radii, ring.width, ring.color),
-                                )
-                            });
-                            let inner =
-                                ring.inner
-                                    .filter(|_| focused == Some(ix))
-                                    .map(|(color, width)| {
-                                        super::band(
-                                            edges,
-                                            [-ring.width; 2],
-                                            Some(super::FOCUS_RING_INNER_SELECTOR),
-                                            &super::ring_band(inner_radii, width, color),
-                                        )
-                                    });
-                            let bands = outer.into_iter().chain(inner);
-                            tab.children(super::ring_stay::staying(ring.stay, bands))
-                        },
-                    )
+                            0.
+                        };
+                        let radii = [top_radius, top_radius, 0., 0.];
+                        let (radii, inner_radii) = match ring.corners {
+                            Some(corners) => {
+                                let base = corners.map(|r| r.max(0.));
+                                (base.map(|r| r + ring.width), base)
+                            }
+                            None => (radii, radii.map(|r| (r - ring.width).max(0.))),
+                        };
+                        let outer = super::band(
+                            edges,
+                            [0.; 2],
+                            Some(super::FOCUS_RING_SELECTOR),
+                            &super::ring_band(radii, ring.width, ring.color),
+                        );
+                        let inner = ring.inner.map(|(color, width)| {
+                            super::band(
+                                edges,
+                                [-ring.width; 2],
+                                Some(super::FOCUS_RING_INNER_SELECTOR),
+                                &super::ring_band(inner_radii, width, color),
+                            )
+                        });
+                        let bands = [outer].into_iter().chain(inner);
+                        tab.children(super::ring_stay::staying(ring.stay, ring.motion, bands))
+                    })
                     // Right to left, the last tab, the leftmost, takes the free
                     // space before it, so the strip runs from the right; once the
                     // tabs overflow the margin is none, and they scroll from the

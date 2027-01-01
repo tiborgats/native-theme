@@ -531,11 +531,17 @@ impl RenderOnce for Expander {
                     window,
                     cx,
                 );
+                let fade = super::ring_fade::RingFade::of(
+                    SharedString::from(format!("{id}-focus-ring-{ix}")),
+                    window,
+                    cx,
+                );
                 let (row_ring, row_line) = match seen {
                     Some(true) => (key_ring, key_line),
                     Some(false) => (pointer_ring, pointer_line),
                     None => (None, None),
                 };
+                let row_ring = fade.drawn(row_ring, window, cx);
                 let title_box = super::underline::TextBox::default();
                 let colour = match look.arrow_hovered {
                     Some(hover) if is_hovered => hover,
