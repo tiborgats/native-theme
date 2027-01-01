@@ -452,7 +452,9 @@ pub(super) const TAHOE_DARK: SchemeColors = {
 /// controls' fills alone change (measured/macos-rows.md MAC-57.27, MAC-58.7,
 /// MAC-58.53).
 pub(super) const GOLDEN_GATE_LIGHT: SchemeColors = SchemeColors {
-    // (measured, measured/macos-rows.md MAC-57.29); the fill is the normal level's (MAC-58.42)
+    // (measured, measured/macos-rows.md MAC-57.29), in a window as the normal level's; a field drawn
+    // offscreen shows #00000046, in dark #ffffff30 (MAC-58.53), stronger there than in a window as
+    // on the normal level (MAC-57.3, MAC-58.43). The fill is the normal level's (MAC-58.42)
     input_edge: FieldEdge::all(srgb8(0x0000_0026)),
     // (measured, measured/macos-rows.md MAC-57.28)
     checkbox_checked_disabled: Some(srgb8(0x0000_003d)),
