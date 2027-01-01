@@ -38039,3 +38039,93 @@ value = "#ffffff"
 source = "D13, D33: the system colour button text; the thumb has no state for either"
 context = { contrast = "high" }
 test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+# under contrast themes: the card, a table's header, the muted text
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "card.container(NONE).fill"
+value = "#fffaef"
+source = "W-107: the system colour face"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "card.container(NONE).fill"
+value = "#202020"
+source = "W-107: the system colour face"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "card.container(NONE).stroke.color"
+value = "#202020"
+source = "W-107: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "card.container(NONE).stroke.color"
+value = "#ffffff"
+source = "W-107: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.header(NONE).fill"
+value = "#fffaef"
+source = "W-106: the system colour window"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.header(NONE).fill"
+value = "#202020"
+source = "W-106: the system colour window"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "colors.window.foreground_muted"
+value = "#3d3d3d"
+source = "W-106, drawn in W-80: the system colour window text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "colors.window.foreground_muted"
+value = "#ffffff"
+source = "W-106, drawn in W-80: the system colour window text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"

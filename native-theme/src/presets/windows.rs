@@ -2207,7 +2207,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             motion,
         ),
         segmented_control: segmented_control(c, &hc, &typography, &layout),
-        card: card(c, &colors),
+        card: card(c, &hc, &colors, inputs.palette),
         expander: expander(c, &hc, &colors, &typography, &layout, direction),
         group_box: group_box(&typography),
         message: message(c, &hc, &typography, &layout, direction),
@@ -2348,7 +2348,9 @@ impl HighContrast {
     }
 
     /// Lay the colours over each of `c`'s fields whose every key takes the
-    /// same system colour: the view's background, the menu's and the focus
+    /// same system colour: the window's background, text, muted and fainter
+    /// text and border (`COLOR_WINDOW` and `COLOR_WINDOWTEXT`;
+    /// windows-rows.md W-106); the view's background, the menu's and the focus
     /// visual's inner ring (`COLOR_WINDOW`: `FocusStrokeColorInnerBrush` =
     /// `SystemColorWindowColor`, Common_themeresources_any.xaml:473 at
     /// microsoft-ui-xaml 8463f45); the accent, the accent's fill and the segmented
@@ -2376,6 +2378,11 @@ impl HighContrast {
                 *field = color;
             }
         };
+        lay(&mut c.window_background, self.window);
+        lay(&mut c.window_foreground, self.window_text);
+        lay(&mut c.window_foreground_muted, self.window_text);
+        lay(&mut c.text_tertiary, self.window_text);
+        lay(&mut c.window_border, self.window_text);
         lay(&mut c.view_background, self.window);
         lay(&mut c.menu_background, self.window);
         lay(&mut c.focus_ring_inner, self.window);
@@ -3625,7 +3632,9 @@ fn checkbox(
         )
         .rule(
             RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
-            [IconProp::Color(c.accent_text_secondary)],
+            [IconProp::Color(
+                hc.highlight_text.unwrap_or(c.accent_text_secondary),
+            )],
         )
         .rule(
             RuleSelector::on(WidgetState::HOVER | WidgetState::CHECKED)
@@ -6118,12 +6127,22 @@ fn segmented_control(
 /// card's background where a palette states it (`surface_bg`), else the
 /// view's (0.7.2: `card.background_color` is `defaults.surface_color` where
 /// unstated) in its outline, of its own width and corners, no shadow, padded,
-/// of least sizes.
-fn card(c: &SchemeColors, roles: &ColorRoles) -> CardWidget {
+/// of least sizes. Under high contrast the button face in the button text
+/// where no palette `palette` is kept (windows-rows.md W-107).
+fn card(
+    c: &SchemeColors,
+    hc: &HighContrast,
+    roles: &ColorRoles,
+    palette: Option<&Palette>,
+) -> CardWidget {
+    let ground = unless_palette(hc.button_face, palette)
+        .or(roles.card.background)
+        .or(roles.view.background);
+    let line = unless_palette(hc.button_text, palette).unwrap_or(c.window_border);
     let container = RuleBuilder::new(PartStyle::default())
-        .base(roles.card.background.or(roles.view.background).map(fill))
+        .base(ground.map(fill))
         .base([
-            stroke(CARD_BORDER_WIDTH, c.window_border),
+            stroke(CARD_BORDER_WIDTH, line),
             corners(CARD_CORNER_RADIUS),
             // `card.border.shadow_enabled`: 0.7.2 windows-11.toml (uncited)
             PartProp::Shadows(None),

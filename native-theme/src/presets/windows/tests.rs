@@ -1771,6 +1771,31 @@ fn contrast_themes_colour_lists_and_menus() {
     }
 }
 
+/// The surfaces and the muted text: the card, a table's header and the
+/// window's roles (windows-rows.md W-106, W-107), which kept the light and the
+/// dark scheme's colours.
+#[test]
+fn contrast_themes_colour_surfaces() {
+    for t in ContrastTheme::all() {
+        let theme = t.resolve();
+        let card = theme.card.container(REST);
+        let window = &theme.colors.window;
+        t.check(&[
+            ("card", look(&card).0, t.face),
+            ("card outline", look(&card).1, t.button_text),
+            (
+                "list header",
+                look(&theme.list.header(ListQuery::new(REST))).0,
+                t.window,
+            ),
+            ("window", window.background, t.window),
+            ("text", window.foreground, t.window_text),
+            ("muted text", window.foreground_muted, t.window_text),
+            ("border", window.border, t.window_text),
+        ]);
+    }
+}
+
 /// windows.md, *High contrast*: the switch, the slider and the scroll bar,
 /// each cell (D33).
 #[test]
