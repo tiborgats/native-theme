@@ -360,6 +360,9 @@ fn read_style(style: &Style, path: &str) -> Option<Val> {
         ["hover_highlight", "easing"] => Val::Easing(style.hover_highlight.easing),
         ["interaction", "tooltip_delay"] => Val::F32(style.interaction.tooltip_delay),
         ["interaction", "tooltip_grace_time"] => Val::F32(style.interaction.tooltip_grace_time),
+        ["interaction", "resize_grab_radius_side"] => {
+            Val::F32(style.interaction.resize_grab_radius_side)
+        }
         _ => return None,
     })
 }
@@ -718,6 +721,14 @@ fn part_value(p: &native_theme::PartStyle, property: &str) -> Option<Native> {
         "padding.right" => number_or_null(right),
         "padding.bottom" => number_or_null(bottom),
         "padding.left" => number_or_null(left),
+        "margin.top" => number_or_null(stated(PartStated::MARGIN_TOP).then_some(p.margin.top)),
+        "margin.right" => {
+            number_or_null(stated(PartStated::MARGIN_RIGHT).then_some(p.margin.right))
+        }
+        "margin.bottom" => {
+            number_or_null(stated(PartStated::MARGIN_BOTTOM).then_some(p.margin.bottom))
+        }
+        "margin.left" => number_or_null(stated(PartStated::MARGIN_LEFT).then_some(p.margin.left)),
         "min_size[0]" => number_or_null(p.min_size[0]),
         "min_size[1]" => number_or_null(p.min_size[1]),
         "max_size[0]" => number_or_null(p.max_size[0]),
@@ -2699,6 +2710,23 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
             };
             Some(Val::F32(y.max(convert::clamp_length(room))))
         }
+        // ---- a field's least height: the button's the base holds, and where the field's line is
+        // spaced at least that line and the padding, in whole points as egui pads by
+        // (`style::roles::field_height`) ----
+        (Some("input"), "normal", None, "spacing.interact_size.y") => {
+            let cell = cell().ok_or("a scoped sink")?;
+            let row = cell
+                .text_styles
+                .get(&egui::TextStyle::Body)
+                .and_then(|font| c.row_height_at(font.size))
+                .ok_or("a measured row")?;
+            let spaced = cell.spacing.extra_text_line_spacing;
+            let height = (row + spaced + 2.0 * cell.spacing.button_padding.y.round()).ceil();
+            (spaced > 0.0).then(|| {
+                let least = inherited_style().spacing.interact_size.y;
+                Val::F32(least.max(convert::clamp_length(height)))
+            })
+        }
         (_, "normal", None, p @ ("spacing.button_padding.x" | "spacing.button_padding.y"))
             if padded_part(scope).is_some() =>
         {
@@ -3407,7 +3435,8 @@ struct Pair {
     /// Both colours from one native widget's pair (§13 T12): asserted; else printed.
     asserted: bool,
     /// `[("preset/mode", "why")]`: a combination on which the pair may fall below the native
-    /// ratio by `composite_over`'s `u8` rounding alone; it is held to its `rounding_floor`.
+    /// ratio by the `u8` rounding of `composite_over` or of `Color32`'s premultiplied channels
+    /// alone; it is held to its `rounding_floor`.
     exceptions: &'static [(&'static str, &'static str)],
 }
 
@@ -3417,8 +3446,9 @@ fn base(c: &Combination) -> &Style {
 
 /// The colour `home` has on `c`'s theme, as Widget Info reads it (showcase-support's
 /// `home_value`, a state's colour stated at rest being the rest colour), straight, through
-/// `Color::to_srgb8` as egui receives it; an error where `mapping.toml` has no row of the home
-/// or the home holds no colour.
+/// `Color::to_srgb8` as egui receives it, a layered fill's the one colour it has for a toolkit of
+/// one (`Paint::fallback_color`, 0.8.0 spec §10, rule 2); an error where `mapping.toml` has no row
+/// of the home or the home holds no colour.
 fn native_colour(
     raw: &toml::Table,
     c: &Combination,
@@ -3432,8 +3462,14 @@ fn native_colour(
         native_theme_showcase_support::values::home_value(home, &c.resolved, json, &|_, font| {
             font.family.clone()
         })?;
+    let layered = || {
+        serde_json::from_str::<native_theme::Paint>(&value.text)
+            .ok()
+            .and_then(|paint| paint.fallback_color())
+    };
     let colour = value
         .colour
+        .or_else(layered)
         .ok_or_else(|| format!("`{home}` holds no colour: {}", value.text))?;
     let [r, g, b, a] = colour.to_srgb8();
     Ok(Straight {
@@ -3511,7 +3547,8 @@ const PAIRS: &[Pair] = &[
         )],
     },
     Pair {
-        what: "Button text on its hovered fill (C17 composite)",
+        // a state's fill is whole: it replaces the resting one (0.8.0 spec §6, step 2)
+        what: "Button text on its hovered fill",
         site: "egui/src/widget_style.rs:133-136, :159; §6.1",
         emitted: |c| {
             let s = c.cell(Role::Button, RoleVariant::Normal);
@@ -3524,7 +3561,7 @@ const PAIRS: &[Pair] = &[
         native: [
             "button.label(HOVER).color",
             "button.body(HOVER).fill",
-            "button.body(NONE).fill",
+            "colors.window.background",
         ],
         asserted: true,
         exceptions: &[],
@@ -3565,7 +3602,11 @@ const PAIRS: &[Pair] = &[
             "colors.window.background",
         ],
         asserted: true,
-        exceptions: &[],
+        exceptions: &[(
+            "adwaita/light",
+            "the selection's fill is the accent at a quarter of its alpha, which egui holds \
+             premultiplied in u8",
+        )],
     },
     Pair {
         what: "The checkbox mark on the checked box",

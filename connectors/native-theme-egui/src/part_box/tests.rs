@@ -187,10 +187,12 @@ fn a_continuous_corner_lies_on_the_fitted_curve() {
 /// A box with too little room for its continuous corner, macOS 26's large push button, 28 high with
 /// corners of 14, and a square that is all corner: in one colour, with a line, with a gradient and
 /// with lines that differ, every vertex epaint makes of it is a place, and the pixels at the middle
-/// of the left and the right side hold the line and the fill. Where the curve ran over the middle
-/// and back, two opposite edges met there and epaint's vertices were no number.
+/// of the left and the right side hold the line and the fill, the outermost but for what the curve
+/// leaves of it there. Where the curve ran over the middle and back, two opposite edges met there
+/// and epaint's vertices were no number.
 #[test]
 fn a_small_box_with_a_continuous_corner_is_whole() {
+    use crate::shadow::curve::{across_at, reach};
     let corners = |radius| round(radius, CornerCurve::Continuous);
     let uniform = Line::Uniform {
         width: 2.0,
@@ -244,14 +246,22 @@ fn a_small_box_with_a_continuous_corner_is_whole() {
             }
             let shape = part_box(&frame, &stated, on(), 1.0).expect("a curve");
             let lined = !matches!(line, Line::None);
-            for (from_side, blue) in [(0.0, lined), (1.0, lined), (3.0, false)] {
+            // what the curve leaves of the outermost pixel at its centre, half a pixel below the
+            // middle, and the hundredth of a pixel its chords may lie inside it, in steps of 255
+            let (radius, half) = (f64::from(radius), 0.5 * f64::from(h));
+            let reaches = [reach(radius, 0.5 * f64::from(w)), reach(radius, half)];
+            let left = 255.0 * (across_at(radius, reaches, half - 0.5) + 0.01) + 1.0;
+            for (from_side, blue, left) in [
+                (0.0, lined, left as f32),
+                (1.0, lined, 20.0),
+                (3.0, false, 20.0),
+            ] {
                 for x in [from_side, w - 1.0 - from_side] {
                     let y = (0.5 * h).floor();
                     let [red, green, of_blue] = seen(&shape, x, y);
                     let (most, least) = if blue { (of_blue, red) } else { (red, of_blue) };
-                    // the curve lies up to 0.061 inside the side there
                     assert!(
-                        most > 230.0 && least < 20.0 && green < 20.0,
+                        most > 255.0 - left && least < left && green < left,
                         "{look}, {w} by {h}, at {x}, {y}: {red}, {green}, {of_blue}"
                     );
                 }

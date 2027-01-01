@@ -30,9 +30,10 @@ fn black(blur: f32, spread: f32) -> ShadowLayer {
 }
 
 /// What the layer's box covers of a pixel is its curve's share, crisp and blurred, read from the
-/// corner's table and summed on its rows: the box summed on rows a hundredth of a pixel apart,
-/// each from the curve on the left to the right side. On circular corners the pixels beside the
-/// curve's ends are off by up to half a pixel's share.
+/// corner's table and summed on its rows: the box summed on rows a 500th of a pixel apart, each
+/// from the curve on the left to the right side, as the curve's place goes by the cube root of the
+/// depth beside its upper end. On circular corners the pixels beside the curve's ends are off by
+/// up to half a pixel's share.
 #[test]
 fn a_continuous_corners_field_follows_the_curve() -> Result<(), String> {
     let cast = shape();
@@ -48,12 +49,12 @@ fn a_continuous_corners_field_follows_the_curve() -> Result<(), String> {
         let field = Field::new(cast, sigma, cuts);
         for (px, py) in [(25, 40), (20, 60), (31, 31), (60, 20), (74, 20), (48, 24)] {
             let (x, y) = (f64::from(px) + 0.5, f64::from(py) + 0.5);
-            let want: f64 = (0..9000_u32)
+            let want: f64 = (0..45000_u32)
                 .map(|i| {
-                    let depth = (f64::from(i) + 0.5) * long / 9000.0;
+                    let depth = (f64::from(i) + 0.5) * long / 45000.0;
                     // the rows at the bottom corner as those at the top
                     let from = curve::across_at(40.0, corner.reaches, depth.min(long - depth));
-                    let row = vertical_density(sigma, y - cast.top - depth) * long / 9000.0;
+                    let row = vertical_density(sigma, y - cast.top - depth) * long / 45000.0;
                     row * pixel_share(sigma, x, cast.left + from, cast.right - from)
                 })
                 .sum();
@@ -70,9 +71,10 @@ fn a_continuous_corners_field_follows_the_curve() -> Result<(), String> {
 }
 
 /// The line macOS lays round a panel, a layer without a blur a point wide, closes on the panel's
-/// continuous corner: every pixel from the part's soft edge to just before the line's outer edge
-/// is the line's, and none inside the part is drawn. On circular corners a sliver up to 0.0138 of
-/// the radius wide, two thirds of a pixel here, is neither's.
+/// continuous corner: every pixel from the part's soft edge, its own pixels among them, to just
+/// before the line's outer edge is the line's, and none inside the part is drawn. On circular
+/// corners, whose layers begin up to 0.0138 of the radius farther out, two thirds of a pixel here,
+/// some of the soft edge's pixels have no line under them.
 #[test]
 fn a_line_round_a_continuous_corner_leaves_no_gap() -> Result<(), String> {
     let (ppp, radius) = (2.0_f32, 26.0_f32);
@@ -105,7 +107,7 @@ fn a_line_round_a_continuous_corner_leaves_no_gap() -> Result<(), String> {
                     let (x, y) = (f64::from(px) + 0.5, f64::from(py) + 0.5);
                     let d = part.distance_by(curves.as_ref(), x, y);
                     let (rgb, touched) = canvas.at(px, py).ok_or("outside the canvas")?;
-                    let on_line = d > 0.6 && d < 1.2;
+                    let on_line = d > -0.4 && d < 1.2;
                     gaps += usize::from(on_line && rgb.iter().any(|c| *c > 1.0));
                     gaps += usize::from(d < -0.6 && touched);
                 }

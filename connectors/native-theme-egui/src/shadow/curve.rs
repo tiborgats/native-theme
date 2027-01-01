@@ -34,7 +34,7 @@ const HALVINGS: u32 = 24;
 /// How far from the box's corner the curve of `radius` starts along a side whose half is `half`
 /// long: [`REACH`] radii, or the middle of the side where the box has less room, the radius kept
 /// (fits.md C2); at least the radius.
-pub(super) fn reach(radius: f64, half: f64) -> f64 {
+pub(crate) fn reach(radius: f64, half: f64) -> f64 {
     if radius > 0.0 {
         half.max(radius).min(REACH * radius)
     } else {
@@ -45,7 +45,7 @@ pub(super) fn reach(radius: f64, half: f64) -> f64 {
 /// How far from the vertical side the curve of `radius` lies at `depth` from the horizontal one,
 /// where it starts `across` from the box's corner along the horizontal side and `down` along the
 /// vertical one ([`reach`]); 0 at its end on the vertical side and past it.
-pub(super) fn across_at(radius: f64, [across, down]: [f64; 2], depth: f64) -> f64 {
+pub(crate) fn across_at(radius: f64, [across, down]: [f64; 2], depth: f64) -> f64 {
     if !(radius > 0.0 && depth < down) {
         return 0.0;
     }

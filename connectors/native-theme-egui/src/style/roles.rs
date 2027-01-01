@@ -1752,8 +1752,8 @@ mod tests {
     use egui::{FontFamily, FontId, TextStyle};
     use native_theme::{
         ButtonQuery, Edges, IconStated, ListKind, ListQuery, ListRule, ListVariant, PartPatch,
-        PartStated, PartStyle, Preset, ResolvedTheme, Stroke, TextStated, TextStyle as NtText,
-        Theme, ThemeContext, ThemePatch, WidgetState as S,
+        PartStated, PartStyle, Preset, ResolvedTheme, Stroke, TabQuery, TextStated,
+        TextStyle as NtText, Theme, ThemeContext, ThemePatch, WidgetState as S,
     };
 
     use super::*;
@@ -3209,14 +3209,22 @@ mod tests {
                 "{at}"
             );
             // the selected tab's outline is the tab's (the table of homes' `tab.border` rows), as
-            // a tab bar draws it (K249)
+            // a tab bar draws it (K249), in a state too where the theme states a tab's for it
             let selected = tb.tab(S::SELECTED);
+            let [hovered, pressed] =
+                [(S::HOVER, &hover), (S::PRESSED, &press)].map(|(s, alone)| {
+                    let mut own = tb.tab(TabQuery::new(s | S::SELECTED).asking(s));
+                    if alone.from_state.contains(PartStated::STROKE) {
+                        own.from_state = alone.from_state;
+                    }
+                    crate::mapping::build::drawn_tab(&own)
+                });
             assert_borders(
                 &at,
                 scheme,
                 (&c, &base),
                 &crate::mapping::build::drawn_tab(&selected),
-                [&hover, &press],
+                [&hovered, &pressed],
                 Some(FillField::Weak),
                 true,
             );
