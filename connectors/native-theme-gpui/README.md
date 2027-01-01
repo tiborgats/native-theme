@@ -1424,10 +1424,13 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   A `Tree` takes the rows as `ListItem::from(ListRow)`.
 - **Theme parts with no widget to draw them:** `list.drop_indicator` (no list,
   tree or table here takes a drag and drop of its rows), `toolbar.handle` (no
-  toolbar can be moved), and `toolbar.extension_button` with its
+  toolbar can be moved), `toolbar.extension_button` with its
   `toolbar.extension_arrow` (no toolbar gathers the items it has no room for
   into a menu: gpui-base's `Toolbar` lays them out and moves the focus,
-  nothing more). The theme states them, and no call of this connector reads
+  nothing more), `toolbar.menu_arrow_room` (a `Button` with a menu opens it
+  from anywhere on it, and has no part of its own for that), and
+  `input.helper_text` and `text_area.helper_text` (no field here shows a text
+  beside itself). The theme states them, and no call of this connector reads
   them.
 - **Labels of several lines:** a `Button`, `Checkbox`, `Radio`, `Switch`,
   `SegmentedControl`, `Expander` title, `Message`, tooltip, dialog title and
