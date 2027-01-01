@@ -398,7 +398,8 @@ fn a_groove_ends_as_far_inside_its_view_as_its_margin(base: &mut TestAppContext)
         let mut app = base.clone();
         let stated = |r: &mut ResolvedTheme| {
             r.scrollbar.min_thumb_length = 10.;
-            let track = PartPatch::new().margin(margin);
+            // kde-breeze's groove keeps 3 free for its arrows (K300).
+            let track = PartPatch::new().margin(margin).padding(Edges::ZERO);
             r.apply_patch(&ThemePatch::new().scrollbar(ScrollbarRule::new().track(track)));
         };
         let cx = area_along(&mut app, stated, &handle, axis, ScrollbarMode::Always);
@@ -578,7 +579,9 @@ fn a_handle_as_long_as_its_groove_scrolls_nothing(base: &mut TestAppContext) {
         let stated = |r: &mut ResolvedTheme| {
             r.scrollbar.overlay_mode = floats;
             r.scrollbar.min_thumb_length = SIDE;
-            let track = PartPatch::new().margin(Edges::new(3., 0., 3., 0.));
+            let track = PartPatch::new()
+                .margin(Edges::new(3., 0., 3., 0.))
+                .padding(Edges::ZERO);
             r.apply_patch(&ThemePatch::new().scrollbar(ScrollbarRule::new().track(track)));
         };
         let mut app = base.clone();
@@ -604,7 +607,9 @@ fn a_press_past_the_groove_holds_the_handle_at_its_end(base: &mut TestAppContext
             r.scrollbar.overlay_mode = true;
             r.scrollbar.interaction = None;
             r.scrollbar.min_thumb_length = 10.;
-            let track = PartPatch::new().margin(Edges::new(3., 0., 3., 0.));
+            let track = PartPatch::new()
+                .margin(Edges::new(3., 0., 3., 0.))
+                .padding(Edges::ZERO);
             r.apply_patch(&ThemePatch::new().scrollbar(ScrollbarRule::new().track(track)));
         };
         let mut app = base.clone();
@@ -679,21 +684,21 @@ fn a_bar_does_not_go_from_theme_to_theme(cx: &mut TestAppContext) {
 }
 
 /// macOS 26's and 27's groove and handle begin as far inside their view as
-/// the presets state (macos-rows.md MAC-60.52), macOS 12's at its end
-/// (MAC-60.51).
+/// the presets state (macos-rows.md MAC-60.52), macOS 12's groove at its end
+/// (MAC-60.51) and its handle, drawn 1 short, 1 in (MAC-CTL-10.3).
 #[gpui::test]
 fn a_macos_groove_keeps_its_stated_ends(base: &mut TestAppContext) {
-    for (preset, want) in [
-        (Preset::MacosMonterey, 0.),
-        (Preset::MacosTahoe, 3.),
-        (Preset::MacosGoldenGate, 3.),
+    for (preset, want, short) in [
+        (Preset::MacosMonterey, 0., 1.),
+        (Preset::MacosTahoe, 3., 0.),
+        (Preset::MacosGoldenGate, 3., 0.),
     ] {
         let r = preset_resolved(preset, &ThemeContext::light());
         let mut app = base.clone();
         let cx = area(&mut app, |theme| *theme = r);
         let (track, thumb) = (bounds(cx, TRACK), bounds(cx, THUMB));
         let ends = [track.top(), px(SIDE) - track.bottom(), thumb.top()];
-        assert_eq!(ends, [px(want); 3], "{preset:?}");
+        assert_eq!(ends, [want, want, want + short].map(px), "{preset:?}");
     }
 }
 

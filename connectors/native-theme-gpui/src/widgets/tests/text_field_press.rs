@@ -77,7 +77,8 @@ fn a_drag_from_beside_the_text_selects(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_right_click_beside_the_text_opens_the_fields_menu(base: &mut TestAppContext) {
     for (range, left) in [(0..2, 0..2), (2..2, 0..0)] {
-        let mut app = base.clone();
+        // gpui-base opens no menu in an application with one open.
+        let mut app = base.new_app();
         let (cx, state) = with_text(&mut app, "ab");
         cx.update(|_, cx| state.update(cx, |s, cx| s.set_selected_range(range.clone(), cx)));
         redraw(cx);

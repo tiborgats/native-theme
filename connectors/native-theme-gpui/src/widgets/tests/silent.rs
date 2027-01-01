@@ -239,16 +239,6 @@ const SILENT: &[(&str, &str, &[Preset], &str)] = &[
     ),
     (
         "scrollbar.thumb, at rest",
-        "fill",
-        &[
-            Preset::MacosMonterey,
-            Preset::MacosTahoe,
-            Preset::MacosGoldenGate,
-        ],
-        "gpui-component's scrollbar_thumb",
-    ),
-    (
-        "scrollbar.thumb, at rest",
         "corners",
         BARE,
         "layout.corner_radius",
@@ -854,7 +844,8 @@ mod shadows {
     /// panel fades, by the cube of the panel's opacity on top of it, as
     /// gpui-component's (`popover.rs`, `dropdown_popup`; `notification.rs`),
     /// and lies outside the panel alone till the panel covers it: below its
-    /// edge what a Gaussian of 3 leaves 3.5 inside a shadow moved 4 down.
+    /// edge what a Gaussian of 3 leaves 3.75 inside a shadow moved 4 down, in
+    /// the middle of the first pixel of a test window, whose scale is 2.
     #[gpui::test]
     fn a_fading_panels_shadow_goes_by_the_cube(cx: &mut TestAppContext) {
         let theme = preset_resolved(Preset::Material3, &ThemeContext::light());
@@ -885,7 +876,7 @@ mod shadows {
                 let (below, under) = super::super::cast::cut_shadow(&mut cx, panel);
                 // A pixel lies within two tenths of a step of 255 of its
                 // quad's colour (`frame/mesh.rs`, `MERGE`).
-                let left = 0.877 * want.a;
+                let left = 0.894 * want.a;
                 assert!(
                     below.is_some_and(|below| (below - left).abs() < 0.2 / 255.0),
                     "at {share}: {below:?} below the panel, not {left}"
@@ -1616,13 +1607,14 @@ fn a_header_without_a_stated_line_has_components(cx: &mut TestAppContext) {
 
 /// A sortable title not yet sorted ends with gpui-component's icon
 /// (`table/state.rs`, `render_sort_icon`) where the theme states no sort
-/// arrow, its shape, size and stroke; under kde-breeze, adwaita, macos-tahoe
-/// and macos-golden-gate, which state one, with none.
+/// arrow, its shape, size and stroke; under kde-breeze, adwaita and the macOS
+/// presets (macos-rows.md MAC-CTL-11.4), which state one, with none.
 #[gpui::test]
 fn an_unsorted_title_shows_that_it_sorts(cx: &mut TestAppContext) {
     let stating = [
         Preset::KdeBreeze,
         Preset::Adwaita,
+        Preset::MacosMonterey,
         Preset::MacosTahoe,
         Preset::MacosGoldenGate,
     ];

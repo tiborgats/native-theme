@@ -267,7 +267,8 @@ pub(super) fn roomless() -> Vec<(Preset, ResolvedTheme)> {
 /// padding, rounded by its corners, on each side where the theme states none
 /// of `toolbar.button`, and at least as high as the theme states one: 72 x 44
 /// round material-3's 24 px icon, 36 x 36 under macos-tahoe, whose 8 to the
-/// left and right are the tool button's own. The padding lies inside the tool
+/// left and right are the tool button's own, as macOS' 0 above and below
+/// (macos-rows.md MAC-57.16). The padding lies inside the tool
 /// button's own line, which macos-golden-gate alone states
 /// (measured/macos-rows.md MAC-57.17); beside the icon it counts only where
 /// the theme states no `toolbar.image_button_width` (MAC-60.59).
@@ -277,7 +278,8 @@ fn a_tool_button_is_padded_and_rounded_as_a_push_button(cx: &mut TestAppContext)
         let tool = r.toolbar.button(WidgetState::NONE);
         let own = crate::padding_of(&tool);
         let [above, _, below, _] = own;
-        assert_eq!([above, below], [None; 2], "precondition: {at}");
+        let stated = at.starts_with("Macos").then_some(0.0);
+        assert_eq!([above, below], [stated; 2], "precondition: {at}");
         let push = r.button.body(WidgetState::NONE);
         let look = ButtonLook::of(&r, ButtonQuery::default(), true).expect("the button maps");
         let rounded = if tool.stated.contains(PartStated::CORNERS) {
@@ -324,9 +326,14 @@ fn a_tool_button_is_padded_and_rounded_as_a_push_button(cx: &mut TestAppContext)
             (icon + px(top + bottom)).max(least),
         );
         assert_eq!(size, want, "{at}");
-        let known = [("MacosTahoe", 36., 36.), ("Material3", 72., 44.)]
-            .into_iter()
-            .find(|(preset, _, _)| at.starts_with(preset));
+        let known = [
+            ("MacosMonterey", 40., 22.),
+            ("MacosTahoe", 36., 36.),
+            ("MacosGoldenGate", 36., 36.),
+            ("Material3", 72., 44.),
+        ]
+        .into_iter()
+        .find(|(preset, _, _)| at.starts_with(preset));
         if let Some((_, w, h)) = known {
             assert_eq!(size, gpui::size(px(w), px(h)), "{at}");
         }

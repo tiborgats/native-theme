@@ -659,7 +659,8 @@ fn a_drop_downs_selected_row_shows_its_own_bar(cx: &mut TestAppContext) {
 /// The box behind the chevron of a drop-down and of an editable one: its
 /// size in the middle of what its margin leaves of the column, as high up as
 /// the field's middle, the chevron in its middle. Without it the field shows
-/// behind the chevron.
+/// behind the chevron. The editable one is asked under a theme with no
+/// `combo_box.edit_arrow_area`, which windows-11 states in its place (W-129).
 #[gpui::test]
 fn a_combo_boxs_chevron_stands_on_its_box(cx: &mut TestAppContext) {
     let cases = [(false, "dd"), (true, "dd"), (false, "ec"), (true, "ec")]
@@ -667,7 +668,13 @@ fn a_combo_boxs_chevron_stands_on_its_box(cx: &mut TestAppContext) {
         .flat_map(|(stated, selector)| DIRECTIONS.map(|way| (stated, selector, way)));
     for (stated, selector, direction) in cases {
         let context = ThemeContext::light().with_direction(direction);
-        let mut r = preset_resolved(Preset::Windows11, &context);
+        let editable = selector == "ec";
+        let preset = if editable {
+            Preset::Material3
+        } else {
+            Preset::Windows11
+        };
+        let mut r = preset_resolved(preset, &context);
         r.combo_box.arrow_area_width = Some(24.0);
         if stated {
             let area =
@@ -675,7 +682,6 @@ fn a_combo_boxs_chevron_stands_on_its_box(cx: &mut TestAppContext) {
             r.apply_patch(&ThemePatch::new().combo_box(ComboBoxRule::new().arrow_area(area)));
         }
         let mut app = cx.clone();
-        let editable = selector == "ec";
         let cx = shown(
             &mut app,
             &r,

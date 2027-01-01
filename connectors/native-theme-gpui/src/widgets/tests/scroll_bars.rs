@@ -159,15 +159,18 @@ fn the_handle_is_its_full_share() {
 
 /// Painted, on a 21 px track (kde-breeze), one of 11 whose ground is painted
 /// 8 wide (adwaita, `scrollbar.track_painted_width`) and one of 12
-/// (material-3): the handle is the track's length times the view over the
-/// content, on material-3, which states no corners of it, drawn 4 px shorter
-/// at each end, as far as it lies from the track's sides, as gpui-base's.
+/// (material-3): the handle is its run's length times the view over the
+/// content. The run is the view's less the 3 that kde-breeze's arrows take at
+/// each end of the track (K300) and the 9 that adwaita's track ends inside
+/// the view (gnome-rows.md GN-92.30). On material-3, which states no corners
+/// of it, the handle is drawn 4 px shorter at each end, as far as it lies
+/// from the track's sides, as gpui-base's.
 #[gpui::test]
 fn the_painted_handle_is_its_full_share(cx: &mut TestAppContext) {
-    for (preset, ends) in [
-        (Preset::KdeBreeze, 0.),
-        (Preset::Adwaita, 0.),
-        (Preset::Material3, 4.),
+    for (preset, [outside, kept, ends]) in [
+        (Preset::KdeBreeze, [0., 3., 0.]),
+        (Preset::Adwaita, [9., 0., 0.]),
+        (Preset::Material3, [0., 0., 4.]),
     ] {
         let r = preset_resolved(preset, &ThemeContext::light());
         let groove = r
@@ -186,18 +189,19 @@ fn the_painted_handle_is_its_full_share(cx: &mut TestAppContext) {
             "{preset:?}: the track's width"
         );
         assert_eq!(
-            track.size.height,
-            px(SIDE),
-            "{preset:?}: the track's length"
+            [track.top(), track.size.height],
+            [px(outside), px(SIDE - outside * 2.)],
+            "{preset:?}: the track's start and length"
         );
+        let run = SIDE - (outside + kept) * 2.;
         assert_eq!(
             thumb.size.height,
-            px(SIDE * SIDE / CONTENT - ends * 2.),
+            px(run * SIDE / CONTENT - ends * 2.),
             "{preset:?}: the handle's length"
         );
         assert_eq!(
             thumb.top(),
-            track.top() + px(ends),
+            track.top() + px(kept + ends),
             "{preset:?}: the handle at the start"
         );
     }
@@ -685,12 +689,14 @@ fn a_press_on_the_track_then_a_move_drags_the_handle(cx: &mut TestAppContext) {
     );
     let track = bounds(cx, "native-scroll-bar-vertical-track");
     let extent = CONTENT - SIDE;
-    let length = SIDE * SIDE / CONTENT;
-    let travel = SIDE - length;
+    // The handle runs inside the 3 each arrow takes (K300).
+    let run = SIDE - 6.;
+    let length = run * SIDE / CONTENT;
+    let travel = run - length;
     let at = point(track.center().x, px(150.));
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
     settle(cx);
-    let expected = |middle: f32| extent * ((middle - length / 2.) / travel);
+    let expected = |middle: f32| extent * ((middle - 3. - length / 2.) / travel);
     assert_eq!(handle.offset().y, px(-expected(150.)), "the jump");
     let colour = fill_over(cx, "native-scroll-bar-vertical-thumb");
     assert!(colour.is_some_and(|c| same(c, CYAN)), "held: {colour:?}");

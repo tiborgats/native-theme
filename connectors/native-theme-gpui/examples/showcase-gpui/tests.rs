@@ -32836,30 +32836,12 @@ fn the_open_theme_menus_rows_have_the_presets_height(cx: &mut TestAppContext) {
     }
 }
 
-/// The macOS presets state no fill for the scroll thumb at rest, so the
-/// List's scroll bar and its thumb route their rest fills to what gpui draws
-/// there, gpui-component's own `scrollbar_thumb`, as the Theme Map's
+/// The List's scroll bar and its thumb say what gpui draws where a theme
+/// states no fill for the scroll thumb at rest (every preset states one):
+/// gpui-component's own `scrollbar_thumb`, as the Theme Map's
 /// `scrollbar_thumb` token says (`native_theme_gpui::thumb_at_rest`).
 #[test]
 fn the_thumb_at_rest_names_upstreams_own_where_unstated() {
-    use native_theme::{Preset, Theme as NtTheme, ThemeContext, WidgetState};
-    for preset in [
-        Preset::MacosMonterey,
-        Preset::MacosTahoe,
-        Preset::MacosGoldenGate,
-    ] {
-        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
-            let r = NtTheme::preset(preset).resolve(&ctx);
-            for state in [WidgetState::NONE, WidgetState::UNFOCUSED_VIEW] {
-                assert_eq!(
-                    native_theme_gpui::fill_of(&r.scrollbar.thumb(state), "thumb"),
-                    Ok(None),
-                    "{preset:?} {:?} states a thumb fill at rest {state:?}, so this proves nothing",
-                    ctx.scheme
-                );
-            }
-        }
-    }
     for id in ["basic.list.scrollbar", "basic.list.scrollbar.thumb"] {
         for home in [
             "scrollbar.thumb(NONE).fill",
