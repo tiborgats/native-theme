@@ -7,8 +7,8 @@ use native_theme_egui::NativeThemeUiExt as _;
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::ResolvedTheme;
 
-use super::DatePickerButton;
-use super::grid::{days_on, months_on};
+use super::grid::{WEEK, days_on, months_on};
+use super::{DatePickerButton, MONTHS};
 use crate::menu;
 
 /// The rows, a year, a month, a week and a day on, today, and as far back.
@@ -17,16 +17,17 @@ pub(super) const ROWS: usize = 9;
 /// The date of each row, top to bottom, counted from `today`; `None` where jiff holds no such
 /// date.
 fn dates(today: Date) -> [Option<Date>; ROWS] {
+    let year = MONTHS as i64;
     [
-        months_on(today, 12),
+        months_on(today, year),
         months_on(today, 1),
-        days_on(today, 7),
+        days_on(today, WEEK),
         days_on(today, 1),
         Some(today),
         days_on(today, -1),
-        days_on(today, -7),
+        days_on(today, -WEEK),
         months_on(today, -1),
-        months_on(today, -12),
+        months_on(today, -year),
     ]
 }
 

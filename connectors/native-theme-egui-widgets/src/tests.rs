@@ -3131,7 +3131,8 @@ fn blank(code: &str) -> String {
 }
 
 /// Every numeric literal in `code`: a digit that does not continue an identifier, with the
-/// digits, `.` and `_` after it.
+/// digits, `.` and `_` after it, a `_` before a type's name (`0.0_f32`) aside. The length of an
+/// array (`[f32; 2]`, `[None; 2]`) is none: it counts what the array holds and draws nothing.
 fn literals(code: &str) -> Vec<String> {
     let chars: Vec<char> = code.chars().collect();
     let mut out = Vec::new();
@@ -3149,7 +3150,11 @@ fn literals(code: &str) -> Vec<String> {
             {
                 j += 1;
             }
-            out.push(chars[i..j].iter().collect());
+            let length = chars.get(j) == Some(&']') && chars[..i].ends_with(&[';', ' ']);
+            if !length {
+                let literal: String = chars[i..j].iter().collect();
+                out.push(literal.trim_end_matches('_').to_owned());
+            }
             i = j;
         } else if c.is_alphanumeric() || c == '_' {
             while i < chars.len() && (chars[i].is_alphanumeric() || chars[i] == '_') {
@@ -3208,13 +3213,19 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
     named.sort_unstable();
     assert_eq!(named, NAMED_LITERALS, "each named constant once");
     assert_eq!(literals("x2 1.5 f32 a_1 0..8"), vec!["1.5", "0", "8"]);
+    assert_eq!(
+        literals("0.0_f32 [f32; 2] [2.0; 3] (2)"),
+        ["0.0", "2.0", "2"]
+    );
     Ok(())
 }
 
 /// The literals T6 allows only as the value of one named constant, each with its file, in that
 /// order: the advances of an "x" an empty drop-down takes (`combo_box::EMPTY_TEXT`), the pause
 /// that ends a word typed on WinUI's drop-down (`combo_box::win_ui::WORD_MS`), the
-/// calendar's twelve months and seven days (`date_picker`), Qt's
+/// calendar's twelve months and seven days (`date_picker`) and its nine rows of dates
+/// (`date_picker::actions::ROWS`, kde-more.md K859), the part of its view a page key scrolls
+/// GTK's menu by (`menu::scroll::PAGE`, gnome-rows.md GN-89.15), Qt's
 /// mitre limit (`marks::MITRE_LIMIT`), egui's separator room
 /// (`menu::EGUI_SEPARATOR_SPACING`), the 1/1024 px grid (`indicator::GRID`), how near two places
 /// and two widths are one (`part_boxes::PLACE`, `part_boxes::SAME_WIDTH`), how many sides a box
@@ -3232,16 +3243,18 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 /// (`table::resize::MAX_SHRINKAGE_PER_FRAME`), the grid a button's and its icon's widths are put on
 /// (`text::ICON_GRID`), the steps Qt rounds a font's pixel size to (`text::PIXEL_SIZE_STEPS`, K251),
 /// the units of a pixel Qt's advances are in (`text::UNITS_PER_PIXEL`).
-const NAMED_LITERALS: [(&str, &str, &str); 35] = [
+const NAMED_LITERALS: [(&str, &str, &str); 37] = [
     ("combo_box.rs", "EMPTY_TEXT: f32", "7.0"),
     ("combo_box/win_ui.rs", "WORD_MS: f64", "1000.0"),
     ("date_picker.rs", "MONTHS: usize", "12"),
+    ("date_picker/actions.rs", "ROWS: usize", "9"),
     ("date_picker/grid.rs", "COLUMNS: usize", "7"),
     ("indicator.rs", "GRID: f32", "1024.0"),
     ("line_field.rs", "HELD_PASSES: u64", "2"),
     ("links.rs", "BACK_PASSES: u64", "2"),
     ("marks.rs", "MITRE_LIMIT: f32", "2.0"),
     ("menu.rs", "EGUI_SEPARATOR_SPACING: f32", "6.0"),
+    ("menu/scroll.rs", "PAGE: f32", "0.9"),
     ("menu/scroll.rs", "STEP_EVERY: f64", "0.050"),
     ("part_boxes.rs", "PLACE: f32", "0.1"),
     ("part_boxes.rs", "SAME_WIDTH: f32", "0.001"),

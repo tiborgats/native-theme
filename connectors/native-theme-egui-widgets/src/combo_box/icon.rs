@@ -55,9 +55,9 @@ pub(super) fn content_height(r: &NtResolvedTheme, line: f32, icon: f32) -> f32 {
 /// Whether `image` takes what room it is given, egui's default fit, and so has no size of the
 /// application's.
 fn fills_its_room(image: &egui::Image<'_>) -> bool {
-    let source = Some(egui::Vec2::splat(8.0));
+    let source = Some(egui::Vec2::splat(1.0));
     let within = |room: f32| image.calc_size(egui::Vec2::splat(room), source);
-    within(8.0) != within(4.0)
+    within(1.0) != within(0.5)
 }
 
 /// Lays the icon that `atoms`, a row's content in reading order, starts with, as far as the
