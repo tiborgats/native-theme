@@ -374,7 +374,9 @@ pub(super) const TAHOE_LIGHT: SchemeColors = {
         sidebar_pressed: None,
         toolbar_checked_hover: None,
         // `toolbar.button.fill`, `toolbar.button.stroke` at rest (measured, measured/macos-rows.md
-        // MAC-57.32)
+        // MAC-57.32). Hovered and held the fills are the normal level's: the row gives the most that
+        // any pixel of the button changes, 37 and 88 levels, in dark 35 and 70, not which pixel, so
+        // not the fills
         toolbar_button_rest: Some(srgb8(0xf8f8_f8ff)),
         toolbar_button_edge: Some(FieldEdge::all(srgb8(0x0d0d_0dff))),
         menu_rim,
