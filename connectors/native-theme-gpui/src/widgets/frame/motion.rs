@@ -123,13 +123,20 @@ impl Motion {
 
     /// The share of the duration passed `elapsed` after the start, which
     /// the delay puts off.
-    pub(super) fn passed(self, elapsed: Duration) -> f32 {
+    pub(crate) fn passed(self, elapsed: Duration) -> f32 {
         elapsed.saturating_sub(self.delay).as_secs_f32() / self.duration.as_secs_f32()
     }
 
     /// How far the look has gone at `t`, the share of the duration passed.
-    pub(super) fn curve(self, t: f32) -> f32 {
+    pub(crate) fn curve(self, t: f32) -> f32 {
         at(self.timing, t, self.duration)
+    }
+
+    /// The motion over `share` of its duration, after the same delay; at
+    /// once where that leaves no time.
+    pub(crate) fn scaled(self, share: f32) -> Option<Self> {
+        let duration = Duration::try_from_secs_f32(self.duration.as_secs_f32() * share).ok()?;
+        (!duration.is_zero()).then_some(Self { duration, ..self })
     }
 }
 

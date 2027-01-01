@@ -325,6 +325,39 @@ fn every_page_lays_out(cx: &mut TestAppContext) {
     }
 }
 
+/// K936: under kde-breeze Ctrl+Tab and Ctrl+Shift+Tab, with the focus in the
+/// Basic page's text field, show the page beside it, round the ends, as the
+/// page tabs' `QTabWidget` does. Without `chrome::under_page_tabs` the field
+/// keeps its page.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn control_tab_in_a_page_shows_the_page_beside(base: &mut TestAppContext) {
+    for (keys, want) in [
+        ("ctrl-tab", Page::ALL[1]),
+        ("ctrl-shift-tab", Page::ALL[Page::ALL.len() - 1]),
+    ] {
+        let mut app = base.clone();
+        let (showcase, _root, mut cx) = open(&mut app, WINDOW_SIZE);
+        use_preset(&mut cx, &showcase, "kde-breeze");
+        show(&mut cx, &showcase, Page::Basic);
+        activate(&mut cx);
+        cx.update(|window, cx| {
+            let field = showcase.read(cx).basic_text_state.clone();
+            field.update(cx, |field, cx| field.focus(window, cx));
+        });
+        cx.run_until_parked();
+        draw(&mut cx);
+        cx.simulate_keystrokes(keys);
+        cx.run_until_parked();
+        draw(&mut cx);
+        assert_eq!(
+            read(&mut cx, &showcase, |this, _| this.active_page),
+            want,
+            "{keys}"
+        );
+    }
+}
+
 /// Install a bundled preset, so a measurement does not depend on the
 /// desktop the test runs on. A preset that does not install fails the test,
 /// which would otherwise measure the theme installed before.
@@ -14506,8 +14539,42 @@ fn the_grid_layouts_info_says_its_gap_and_motion_are_upstreams() {
     );
 }
 
-/// The Folder TabBar paints its bar in `tab_bar` (gpui-component
-/// `tab/tab_bar.rs:448`) and the 1px separator between two unselected tabs
+/// Under kde-breeze, whose `tab_bar` and `tab_active` are one colour, the
+/// Folder bar is filled with the unselected tabs' `tab`, which the selected
+/// tab's shape shows on; left to upstream the chosen tab is not told.
+#[gpui::test]
+fn the_folder_tab_bar_tells_its_chosen_tab(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Layout);
+    hover(&mut cx, point(px(4.), px(4.)));
+    draw(&mut cx);
+    let (tab, active, bar) = cx.update(|_window, cx| {
+        let t = Theme::global(cx);
+        (t.tab, t.tab_active, t.tab_bar)
+    });
+    assert_eq!(
+        bar, active,
+        "kde-breeze's bar and selected tab are one colour"
+    );
+    assert_ne!(tab, active, "kde-breeze's unselected tab is another");
+    let second = bounds_of(&mut cx, FOLDER_TAB_SECOND);
+    let under = cx.update(|window, _cx| {
+        let at = second.center().scale(window.scale_factor());
+        scene_quads(window)
+            .iter()
+            .filter(|q| q.bounds.contains(&at))
+            .any(|q| q.background.as_solid() == Some(tab))
+    });
+    assert!(
+        under,
+        "no quad under an unselected Folder tab is in {tab:?}"
+    );
+}
+
+/// The Folder TabBar paints its bar in its fill, `tab_bar` (gpui-component
+/// `tab/tab_bar.rs:448`) or the one `demo::folder_bar_fill` gives it, and
+/// the 1px separator between two unselected tabs
 /// in `border` (`tab/tab.rs:1063`), the colours its Widget Info claims, read
 /// off the painted scene under the first two bundled presets whose mapped
 /// `tab_bar` and `border` are opaque. The pointer is kept off the bar: a
@@ -14527,7 +14594,8 @@ fn the_folder_tab_bar_paints_its_bar_and_separators_in_their_claims(cx: &mut Tes
         use_preset(&mut cx, &showcase, preset);
         let (bar, border) = cx.update(|_window, cx| {
             let t = Theme::global(cx);
-            (t.tab_bar, t.border)
+            let bar = crate::demo::folder_bar_fill(t).unwrap_or(t.tab_bar);
+            (bar, t.border)
         });
         if bar.a < 1.0 || border.a < 1.0 {
             continue;
@@ -14558,7 +14626,7 @@ fn the_folder_tab_bar_paints_its_bar_and_separators_in_their_claims(cx: &mut Tes
         });
         assert!(
             bar_painted,
-            "{preset}: no quad under the Folder tabs is painted in tab_bar {bar:?}"
+            "{preset}: no quad under the Folder tabs is painted in the bar's fill {bar:?}"
         );
         assert!(
             separator_painted,

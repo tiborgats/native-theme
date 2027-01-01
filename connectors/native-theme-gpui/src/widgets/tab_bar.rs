@@ -557,6 +557,49 @@ pub(super) fn laid_as_qt(look: &TabLook, scale: f32) -> bool {
         })
 }
 
+/// The selected tab's fill where it ends under its line: at the line's
+/// centre line where the stroke is `Center` (kde-breeze's pen, K440), at its
+/// inner edge where it is `Outside` (`super::frame::paint_fill_under`), on
+/// the sides that draw one, none at the bottom of a tab that `curves_out`.
+/// A translucent line shows it, and the rim of a round corner
+/// (native-theme `StrokeAlign`). `None` under a line `Inside` and under an
+/// opaque one of the fill's colour, as in a [`PartFrame`](super::PartFrame):
+/// the outline's own box fills the whole tab.
+fn fill_under_line(
+    r: &native_theme::ResolvedTheme,
+    chosen: native_theme::WidgetState,
+    look: &TabLook,
+    curves_out: bool,
+) -> Option<gpui::AnyElement> {
+    use native_theme::StrokeAlign;
+    let align = super::frame::align_of(&Dim::of(r).part(chosen, |s| r.tab.tab(s)).stroke);
+    let ends = matches!(align, StrokeAlign::Center | StrokeAlign::Outside);
+    if !ends || (look.border == look.active && look.border.a >= 1.0) {
+        return None;
+    }
+    let [top, right, bottom, left] = look
+        .border_sides
+        .unwrap_or([look.border_width; 4])
+        .map(f32::from);
+    let bottom = if curves_out { 0.0 } else { bottom };
+    let radius = f32::from(look.radius);
+    let fill = look.active;
+    let painted = canvas(
+        |_, _, _| {},
+        move |bounds, (), window, _| {
+            super::frame::paint_fill_under(
+                bounds,
+                fill,
+                [radius, radius, 0.0, 0.0],
+                [top, right, bottom, left],
+                align,
+                window,
+            )
+        },
+    );
+    Some(painted.size_full().into_any_element())
+}
+
 /// The 8-bit colour `c` is drawn in, as the theme stated it.
 fn qt_colour(c: Hsla) -> native_theme::Color {
     let rgba: gpui::Rgba = c.into();
@@ -930,6 +973,9 @@ impl Tab {
 /// What a click on the tab at an index runs.
 type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 
+/// What a dragged tab's move runs, with its index and the one it moves to.
+type TabReorder = Rc<dyn Fn(usize, usize, &mut Window, &mut App)>;
+
 /// A row of tabs drawn as `tab.*` states them, on gpui-base's headless
 /// `Tabs` (role `TabList`) and `Tab` (role `Tab`, selected state, position
 /// in the set, activation by click).
@@ -1052,6 +1098,12 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// steps them (the next tab lies to the left), and where the tabs overflow
 /// the strip scrolls from its origin, as gpui-component's tab bar does.
 ///
+/// Where the application lets the tabs be moved
+/// ([`on_reorder`](Self::on_reorder)), under `tab.interaction` `QTabBar` a
+/// drag reorders them as KDE's movable `QTabBar` does, no preview and no drop
+/// marker drawn, the tabs sliding into their slots over
+/// `timings.tab_slide` (kde-more.md K1175, K1178 to K1180, K1228, K1229).
+///
 /// A disabled bar ([`disabled`](Self::disabled)) draws every part at its
 /// state with `DISABLED`, a tab under the pointer with `HOVER` too where the
 /// theme states `tab.interaction` `QTabBar` (kde-breeze; elsewhere a
@@ -1094,6 +1146,8 @@ pub struct TabBar {
     /// Where it stands over its pages ([`TabBar::over_pages`]); alone
     /// where `None`.
     pages: Option<TabPages>,
+    /// What a dragged tab's move runs ([`TabBar::on_reorder`]).
+    on_reorder: Option<TabReorder>,
 }
 
 impl TabBar {
@@ -1113,7 +1167,54 @@ impl TabBar {
             disabled: false,
             mnemonics: false,
             pages: None,
+            on_reorder: None,
         }
+    }
+
+    /// Lets the tabs be moved by a drag, as `QTabBar::setMovable` does,
+    /// under `tab.interaction` `QTabBar` (kde-breeze; native-theme
+    /// `TabInteraction::QTabBar`, "A drag"); under every other rule, and on
+    /// a disabled bar or one that wraps, a drag moves nothing. Where
+    /// gpui-component's bar stands in, its own `TabBar::on_reorder`, which
+    /// moves a tab at the drop.
+    ///
+    /// `handler` is called with the dragged tab's index and the index it
+    /// moves to, a neighbour's, each time the two swap places, as
+    /// `QTabBar::tabMoved` is: the application moves its tab there, and the
+    /// selected index with it, before the bar is drawn again; a bar whose
+    /// labels do not follow ends the drag, every tab in its slot.
+    ///
+    /// A left press on a tab makes it current at the press, through
+    /// [`on_click`](Self::on_click) (kde-more.md K976, K1175). Once the
+    /// pointer has moved more than `timings.drag_threshold_px` from the
+    /// press, as the Manhattan length (gpui's own 2 px where the theme
+    /// states none), the tab follows the pointer across, drawn over the
+    /// others in its selected look, its slot left in the bar's ground; no
+    /// preview and no drop marker are drawn (K1175). Where its leading edge
+    /// passes a neighbour's middle the two swap, the neighbour sliding from
+    /// where it is drawn into the dragged tab's old slot over
+    /// `timings.tab_slide` on its curve, the other tabs still (K1178). At
+    /// the release the tab slides from where it was dropped into its slot,
+    /// over that duration times the distance over its width (K1179); a
+    /// `tab_slide` of 0 ms, none stated, or an application asking for less
+    /// motion puts it there at once. The
+    /// dragged tab shows the focus line only where the bar has the focus
+    /// and, at the drag's start, it stood at the bar's column 1, in the
+    /// colour its line had then, or no tab stood there, the full line;
+    /// after the release the sliding tab shows it where the left end of its
+    /// drawn box lies over its own slot, fading in by the tab's `FOCUSED`
+    /// fade where that starts to hold (K1180, K1228, K1229). Not measured,
+    /// and so as this bar does it: a drag past the bar's ends (not held),
+    /// in a scrolled strip, which stays where it is during the drag, over
+    /// its pages or in document mode, and a neighbour passed again while it
+    /// still slides (its slide starts again from where it is drawn).
+    #[must_use]
+    pub fn on_reorder(
+        mut self,
+        handler: impl Fn(usize, usize, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_reorder = Some(Rc::new(handler));
+        self
     }
 
     /// Stands over its pages, framed or in document mode, as a
@@ -1296,6 +1397,9 @@ impl TabBar {
             .when_some(on_click, |bar, on_click| {
                 bar.on_click(move |ix, window, cx| on_click(ix, window, cx))
             })
+            .when_some(self.on_reorder, |bar, on_reorder| {
+                bar.on_reorder(move |from, to, window, cx| on_reorder(from, to, window, cx))
+            })
             .when_some(self.suffix, |bar, suffix| bar.suffix(suffix))
             .refine_style(&self.style)
             .into_any_element()
@@ -1308,19 +1412,22 @@ impl Styled for TabBar {
     }
 }
 
-/// What `tab.tab` states of an unselected tab's fill and of how it changes:
-/// the fill and the fades alone, and no fill on a selected tab.
+/// What `tab.tab` states of an unselected tab's fill at its `position` in
+/// the bar and of how it changes: the fill, its corners and the fades alone,
+/// and no fill on a selected tab.
 fn idle_fill(
     r: &native_theme::ResolvedTheme,
     state: native_theme::WidgetState,
+    position: native_theme::GroupPosition,
 ) -> native_theme::PartStyle {
-    use native_theme::{PartStated, PartStyle, WidgetState};
-    let tab = r.tab.tab(state);
+    use native_theme::{PartStated, PartStyle, TabQuery, WidgetState};
+    let tab = r.tab.tab(TabQuery::new(state).position(position));
     let mut part = PartStyle::default();
     let mut kept = PartStated::TRANSITION | PartStated::FADES;
     if !state.contains(WidgetState::SELECTED) {
-        kept |= PartStated::FILL;
+        kept |= PartStated::FILL | PartStated::CORNERS;
         part.fill = tab.fill;
+        part.corners = tab.corners;
     }
     part.transition = tab.transition;
     part.fades = tab.fades;
@@ -1413,16 +1520,45 @@ impl RenderOnce for TabBar {
                 .clone()
         });
         let view = window.current_view();
+        // A drag moves the tabs where the application lets it and the theme
+        // states `QTabBar`'s drag (`on_reorder`). Its tabs' slides, those
+        // ended forgotten, and the number each tab's kept state goes by, its
+        // index until a swap moves it (`drag::Moving`).
+        let movable = self.on_reorder.is_some()
+            && !disabled
+            && !self.wrap
+            && ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
+                r.tab.interaction == Some(native_theme::TabInteraction::QTabBar)
+                    && r.tab.layout != Some(native_theme::TabLayout::GtkNotebook)
+            });
+        let now = cx.background_executor().now();
+        let moving = window.use_keyed_state(format!("{}-moving", self.id), cx, |_, _| {
+            drag::Moving::default()
+        });
+        let labels: Vec<SharedString> = self.tabs.iter().map(|tab| tab.label.clone()).collect();
+        let (numbers, dragged, sliding) = moving.update(cx, |moving, _| {
+            if !movable {
+                moving.stop();
+            }
+            moving.settle(now);
+            moving.shows(labels);
+            let numbers: Vec<usize> = (0..self.tabs.len()).map(|ix| moving.number(ix)).collect();
+            (numbers, moving.drag, moving.sliding(now))
+        });
+        if sliding {
+            window.request_animation_frame();
+        }
         // A probe inside each tab, not a tab stop, whose handle is within the
         // focused element while its tab has the focus
         // (`FocusHandle::within_focused`): where the focus moves to a tab,
         // the strip scrolls to it. The focused tab is the one whose probe
         // alone is within the focus: where an element round the bar has it,
         // every probe is, and the strip stays where it is.
-        let probes: Vec<gpui::FocusHandle> = (0..self.tabs.len())
-            .map(|ix| {
+        let probes: Vec<gpui::FocusHandle> = numbers
+            .iter()
+            .map(|number| {
                 window
-                    .use_keyed_state(format!("{}-probe-{ix}", self.id), cx, |_, cx| {
+                    .use_keyed_state(format!("{}-probe-{number}", self.id), cx, |_, cx| {
                         cx.focus_handle().tab_stop(false)
                     })
                     .read(cx)
@@ -1457,7 +1593,7 @@ impl RenderOnce for TabBar {
         // `QTabBar` keeps its current tab visible (not measured); a change
         // of the strip's width does so from the frame that lays it out
         // (`width_probe`). The focus moved to a tab in the same frame
-        // scrolls to that tab after it.
+        // scrolls to that tab after it. A swap under a drag scrolls nothing.
         let selected = self.selected;
         let current = window.use_keyed_state(format!("{}-current", self.id), cx, |_, _| None);
         let shown = Shown {
@@ -1470,28 +1606,41 @@ impl RenderOnce for TabBar {
         };
         if current.read(cx).as_ref() != Some(&shown) {
             current.update(cx, |v, _| *v = Some(shown));
-            if !self.wrap && selected < self.tabs.len() {
+            if !self.wrap && selected < self.tabs.len() && dragged.is_none() {
                 scroll.scroll_to_item(selected);
             }
         }
         let last = window.use_keyed_state(format!("{}-focused", self.id), cx, |_, _| None::<usize>);
         if *last.read(cx) != focused {
             last.update(cx, |v, _| *v = focused);
-            if let Some(ix) = focused {
+            if let Some(ix) = focused.filter(|_| dragged.is_none()) {
                 scroll.scroll_to_item(ix);
             }
         }
         let by_key = super::focus_followed_key((self.id.clone(), "focus-visible"), window, cx);
         // How far the line under each tab's label has come or gone, and which
-        // of the tabs' hover fills went off last.
-        let line_clocks: Vec<super::frame::Clocks> = (0..self.tabs.len())
-            .map(|ix| {
-                window
-                    .use_keyed_state(format!("{}-line-{ix}", self.id), cx, |_, _| {
+        // of the tabs' hover fills went off last. The released tab's line
+        // goes at once where the left end of its drawn box leaves its own
+        // slot, its clock begun again from nothing, so that it fades in from
+        // nothing where it comes back (K1229).
+        let hidden =
+            (0..self.tabs.len()).find(|ix| moving.read(cx).released_line(*ix, now) == Some(false));
+        let hides = hidden.filter(|_| !moving.read(cx).line_hidden);
+        if hides.is_some() {
+            moving.update(cx, |moving, _| moving.line_hidden = true);
+        }
+        let line_clocks: Vec<super::frame::Clocks> = numbers
+            .iter()
+            .enumerate()
+            .map(|(ix, number)| {
+                let clocks =
+                    window.use_keyed_state(format!("{}-line-{number}", self.id), cx, |_, _| {
                         super::frame::Clocks::default()
-                    })
-                    .read(cx)
-                    .clone()
+                    });
+                if hides == Some(ix) {
+                    clocks.update(cx, |clocks, _| *clocks = super::frame::Clocks::default());
+                }
+                clocks.read(cx).clone()
             })
             .collect();
         let fills = window
@@ -1580,14 +1729,16 @@ impl RenderOnce for TabBar {
         // alone, K164), coming and going by the tab's fades: under the tab
         // selected now alone, as a tab no longer selected states none (K203).
         let ThemeSource::Next(r) = theme;
-        let lines: Vec<_> = line_clocks
+        // A released tab whose line is gone is read as unfocused (K1229).
+        let mut lines: Vec<_> = line_clocks
             .iter()
             .enumerate()
             .map(|(ix, clocks)| {
                 let at = if ix == self.selected { chosen } else { state };
+                let lined = focused == Some(ix) && hidden != Some(ix);
                 super::underline::Underline::fading(
                     r,
-                    ((focused == Some(ix)).then_some(by_key), at),
+                    (lined.then_some(by_key), at),
                     super::RingHomes::TAB,
                     |r, s| r.tab.tab(s),
                     clocks,
@@ -1596,29 +1747,58 @@ impl RenderOnce for TabBar {
                 )
             })
             .collect();
+        // The dragged tab is the picture taken in the drag's first frame and
+        // kept until the release (K1229; `drag::Picture`), no line in it
+        // without the bar's focus.
+        let picture = dragged.map(|drag| {
+            let line = drag.line.unwrap_or_else(|| match drag.picture {
+                drag::Picture::Own => lines.get(drag.tab).copied().flatten(),
+                drag::Picture::Full => focused.and_then(|_| {
+                    super::underline::Underline::shown(
+                        r,
+                        by_key,
+                        chosen,
+                        super::RingHomes::TAB,
+                        |r, s| r.tab.tab(s),
+                    )
+                }),
+                drag::Picture::None => None,
+            });
+            (drag.tab, line)
+        });
+        if let Some((tab, picture)) = picture
+            && let Some(line) = lines.get_mut(tab)
+        {
+            *line = picture;
+        }
         // An unselected tab's fill, at rest and under the pointer, and its
         // fade between them (K57, K198), as an unselected tab draws no line;
         // the hovered fill lies over the bar, as Breeze paints it. A selected
         // tab has none, and keeps the fade's progress. A disabled bar's tabs
-        // do not fade.
-        let parts = |at| {
-            let part = |at| Dim::of(r).part(at, |s| idle_fill(r, s));
+        // do not fade. Read for each tab's place in the bar, as the corners
+        // at a row's two ends may be others than between them
+        // (docs/platform-facts.md §2.11, `border.corner_radius`, KDE).
+        let parts = |at, position| {
+            let part = |at| Dim::of(r).part(at, |s| idle_fill(r, s, position));
             if disabled {
                 super::FrameParts::inert(at, focus_stays_on_selected(r), part)
             } else {
                 super::FrameParts::of(at, part)
             }
         };
-        let (idle_parts, chosen_parts) = (parts(state), parts(chosen));
-        let fading = |at| {
-            super::frame::Fading::of(r, at, idle_fill)
+        let fading = |at, position| {
+            super::frame::Fading::of(r, at, move |r, s| idle_fill(r, s, position))
                 .filter(|_| !disabled)
                 .map(|fading| fading.among(&fills))
         };
-        let (idle_fading, chosen_fading) = (fading(state), fading(chosen));
         let selects = !disabled && focus_stays_on_selected(r);
         let pages =
             !disabled && r.tab.interaction == Some(native_theme::TabInteraction::GtkNotebook);
+        // Where a drag starts, and the slide, at once where the application
+        // asks for less motion.
+        let drag_start = drag::DragStart::of(r.timings.drag_threshold_px);
+        let tab_slide =
+            super::frame::Motion::drawn(r.timings.tab_slide).filter(|_| !cx.reduce_motion());
         // The line the bar stands on and, under `tab.layout` `QTabBar`, its
         // opening under a selected tab whose stroke has no bottom side
         // (`line::BarLine`, `line::Opening`), over the pages and in a bar
@@ -1761,6 +1941,8 @@ impl RenderOnce for TabBar {
                 let written = written.get(ix).cloned().flatten();
                 let on_click = self.on_click.clone();
                 let scroll = scroll.clone();
+                let number = numbers.get(ix).copied().unwrap_or(ix);
+                let pressed = movable.then(|| (moving.clone(), on_click.clone(), scroll.clone()));
                 let is_selected = ix == selected;
                 // A selected tab that curves out at its feet has no bottom edge,
                 // so nothing is inset from its bottom side.
@@ -1862,7 +2044,12 @@ impl RenderOnce for TabBar {
                     .centred
                     .map(|(line, baseline)| held.max(line) / 2.0 + baseline);
                 let edge_of = TabEdge::default();
-                BaseTab::new(ix)
+                let (own_parts, own_fading) = {
+                    let position = crate::segment_position(ix, total);
+                    let at = if is_selected { chosen } else { state };
+                    (parts(at, position), fading(at, position))
+                };
+                BaseTab::new(number)
                     .relative()
                     .selected(is_selected)
                     .disabled(disabled)
@@ -1878,7 +2065,7 @@ impl RenderOnce for TabBar {
                     .map(|tab| {
                         let edge = |width: Pixels| px(-f32::from(width));
                         let fill = |parts, fading: &Option<super::frame::Fading>| {
-                            super::PartFrame::answering(("tab-fill", ix), parts, "tab.tab").map(
+                            super::PartFrame::answering(("tab-fill", number), parts, "tab.tab").map(
                                 |frame| {
                                     frame
                                         .fading(fading.clone())
@@ -1930,31 +2117,36 @@ impl RenderOnce for TabBar {
                                 // own border over its children, here the
                                 // indicator (kde-more.md K249).
                                 None => {
+                                    let laid = |part: gpui::Div| {
+                                        part.absolute()
+                                            .top(edge(top))
+                                            .left(edge(left))
+                                            .right(edge(right))
+                                            .bottom(edge(bottom))
+                                    };
+                                    let fill = fill_under_line(r, chosen, &look, curves_out);
                                     let outline = super::edged(
-                                        div().absolute(),
+                                        laid(div()),
                                         look.border_width,
                                         look.border_sides,
                                     )
-                                    .top(edge(top))
-                                    .left(edge(left))
-                                    .right(edge(right))
-                                    .bottom(edge(bottom))
-                                    .bg(look.active)
+                                    .when(fill.is_none(), |outline| outline.bg(look.active))
                                     .border_color(look.border)
                                     .rounded_tl(look.radius)
                                     .rounded_tr(look.radius)
                                     .when(curves_out, |outline| outline.border_b(px(0.)));
                                     tab.border_color(transparent_black())
                                         .when(curves_out, |tab| tab.border_b(px(0.)))
+                                        .children(fill.map(|fill| laid(div()).child(fill)))
                                         .child(outline)
                                 }
                             };
                             tab.text_color(look.active_text)
-                                .when(chosen_fading.is_some(), |tab| {
-                                    tab.children(fill(&chosen_parts, &chosen_fading).ok())
+                                .when(own_fading.is_some(), |tab| {
+                                    tab.children(fill(&own_parts, &own_fading).ok())
                                 })
                         } else {
-                            match fill(&idle_parts, &idle_fading) {
+                            match fill(&own_parts, &own_fading) {
                                 Ok(fill) => tab
                                     .relative()
                                     .child(fill)
@@ -2081,10 +2273,32 @@ impl RenderOnce for TabBar {
                         ))
                     })
                     .when_some(on_click, |tab, on_click| {
-                        tab.on_click(move |_, window, cx| {
+                        tab.on_click(move |event, window, cx| {
+                            // A movable bar's tab was chosen at the press.
+                            if movable && matches!(event, gpui::ClickEvent::Mouse(_)) {
+                                return;
+                            }
                             scroll.scroll_to_item(ix);
                             cx.notify(view);
                             on_click(&ix, window, cx)
+                        })
+                    })
+                    // A movable bar's left press: the tab current at the press
+                    // (kde-more.md K976, K1175), and the press a drag may
+                    // start from (`drag::follow`), in the capture phase:
+                    // gpui-base's `Tab` ends the press's bubble.
+                    .when_some(pressed, |tab, (moving, on_click, scroll)| {
+                        tab.capture_any_mouse_down(move |event, window, cx| {
+                            if event.button != gpui::MouseButton::Left {
+                                return;
+                            }
+                            let at = (f32::from(event.position.x), f32::from(event.position.y));
+                            moving.update(cx, |moving, _| moving.press(ix, at));
+                            cx.notify(view);
+                            if let Some(on_click) = on_click.as_ref().filter(|_| !is_selected) {
+                                scroll.scroll_to_item(ix);
+                                on_click(&ix, window, cx);
+                            }
                         })
                     })
                     .when_some(tab.selector, |tab, selector| {
@@ -2193,6 +2407,13 @@ impl RenderOnce for TabBar {
                             .size(px(0.))
                             .track_focus(probe)
                     }))
+                    .map(|tab| {
+                        if movable {
+                            drag::Placed::new(tab, (ix, total), &moving, now, cx).into_any_element()
+                        } else {
+                            tab.into_any_element()
+                        }
+                    })
             })
             .collect();
         if from_end {
@@ -2353,8 +2574,27 @@ impl RenderOnce for TabBar {
             }
         });
         let width_check = width_probe(current, scroll.clone(), selected, total, self.wrap);
+        if let Some((_, picture)) = picture {
+            moving.update(cx, |moving, _| {
+                if let Some(drag) = &mut moving.drag {
+                    drag.line.get_or_insert(picture);
+                }
+            });
+        }
+        let follow = self.on_reorder.filter(|_| movable).map(|on_reorder| {
+            drag::follow(drag::Follow {
+                moving,
+                start: drag_start,
+                slide: tab_slide,
+                rtl,
+                on_reorder,
+                view,
+            })
+        });
         let page_keys = pages.then(|| keys_page(probes.clone(), rtl, self.on_click.clone(), view));
-        let keys = selects.then(|| keys_select(probes, rtl, self.on_click, scroll, view));
+        let round = (selects && self.pages.is_some())
+            .then(|| window.use_keyed_state(format!("{}-round", self.id), cx, |_, _| false));
+        let keys = selects.then(|| keys_select(probes, rtl, self.on_click, scroll, view, round));
         let line_painter =
             bar_line.map(|line| line::painter(line, stated_tabs, opening, kit_line, observer));
         div()
@@ -2377,6 +2617,7 @@ impl RenderOnce for TabBar {
             )
             .children(overflow_probe)
             .child(width_check)
+            .children(follow)
             .into_any_element()
     }
 }
@@ -2397,7 +2638,14 @@ pub(super) mod scroll;
 // The line the bar stands on.
 pub(super) mod line;
 
+// A movable bar's drag (`TabBar::on_reorder`).
+mod drag;
+
+// The page under the bar and its keys.
+mod page;
+
 pub use line::TabPages;
+pub use page::TabPage;
 
 /// What the keys do while a tab of the bar has the focus, before gpui-base's
 /// `Tabs` takes them, under a theme whose focus stays on the selected tab
@@ -2410,22 +2658,54 @@ pub use line::TabPages;
 /// stopping at the ends; Home and End do nothing (kde-more.md K231, K936),
 /// and gpui-base's `Tabs` does not take them either. Without an `on_click` no tab can be selected, and the focus
 /// stays. `probes` are the tabs' focus probes, in order.
+///
+/// Left and Right with Control do the same and, in a bar over its pages
+/// (`round`, `QTabWidget`'s), Ctrl+Tab makes the next tab current and
+/// Ctrl+Shift+Tab the previous, going round at the ends and the same right
+/// to left, the focus staying on the bar (K936). Each is dispatched again as
+/// the arrow it stands for, which gpui-base's `Tabs` moves the focus by, on
+/// handles of its own; `round` is set while that arrow goes round.
 fn keys_select(
     probes: Vec<gpui::FocusHandle>,
     rtl: bool,
     on_click: Option<TabClick>,
     scroll: ScrollHandle,
     view: gpui::EntityId,
+    round: Option<gpui::Entity<bool>>,
 ) -> impl Fn(&gpui::KeyDownEvent, &mut Window, &mut App) + 'static {
     move |event, window, cx| {
-        if event.keystroke.modifiers.modified() {
+        let modifiers = &event.keystroke.modifiers;
+        let control_alone = gpui::Modifiers {
+            control: true,
+            ..gpui::Modifiers::default()
+        };
+        let arrow = match event.keystroke.key.as_str() {
+            key @ ("left" | "right") if *modifiers == control_alone => Some((key, None)),
+            _ => round
+                .as_ref()
+                .zip(page::control_tab(&event.keystroke))
+                .map(|(round, next)| {
+                    let key = if next == rtl { "left" } else { "right" };
+                    (key, Some(round.clone()))
+                }),
+        };
+        if arrow.is_none() && modifiers.modified() {
             return;
         }
+        let goes_round = round.as_ref().is_some_and(|round| *round.read(cx));
         let last = probes.len().saturating_sub(1);
+        let beside = |focused: usize, next: bool| {
+            if goes_round {
+                page::beside(focused, probes.len(), next)
+            } else if next {
+                Some(focused.saturating_add(1).min(last))
+            } else {
+                Some(focused.saturating_sub(1))
+            }
+        };
         let to = |focused: usize| match event.keystroke.key.as_str() {
-            "left" if rtl => Some(focused.saturating_add(1).min(last)),
-            "right" if !rtl => Some(focused.saturating_add(1).min(last)),
-            "left" | "right" => Some(focused.saturating_sub(1)),
+            "left" => beside(focused, rtl),
+            "right" => beside(focused, !rtl),
             "home" | "end" => Some(focused),
             _ => None,
         };
@@ -2438,6 +2718,15 @@ fn keys_select(
         let (Some(focused), None) = (within.next(), within.next()) else {
             return;
         };
+        if let Some((key, round)) = arrow {
+            cx.stop_propagation();
+            if let Ok(keystroke) = gpui::Keystroke::parse(key) {
+                window.defer(cx, move |window, cx| {
+                    arrow_again(keystroke, round, window, cx)
+                });
+            }
+            return;
+        }
         let Some(target) = to(focused) else {
             return;
         };
@@ -2448,6 +2737,31 @@ fn keys_select(
         scroll.scroll_to_item(target);
         cx.notify(view);
         on_click(&target, window, cx);
+    }
+}
+
+/// Dispatches the arrow `keystroke` to the focused tab, `round` set
+/// meanwhile where one is given ([`keys_select`]); as a key event alone, as
+/// `Window::dispatch_keystroke` would also type into a field.
+fn arrow_again(
+    keystroke: gpui::Keystroke,
+    round: Option<gpui::Entity<bool>>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    if let Some(round) = &round {
+        round.update(cx, |round, _| *round = true);
+    }
+    window.dispatch_event(
+        gpui::PlatformInput::KeyDown(gpui::KeyDownEvent {
+            keystroke,
+            is_held: false,
+            prefer_character_input: false,
+        }),
+        cx,
+    );
+    if let Some(round) = &round {
+        round.update(cx, |round, _| *round = false);
     }
 }
 

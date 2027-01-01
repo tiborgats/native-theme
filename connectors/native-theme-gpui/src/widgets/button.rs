@@ -4,6 +4,7 @@
 //! `Button`, which brings the activation, the focus and the role and draws
 //! nothing.
 
+mod pens;
 mod variant;
 
 use std::rc::Rc;
@@ -1309,10 +1310,9 @@ impl Button {
             .written
             .clone()
             .filter(|_| !self.toolbar && menu.is_none());
-        // The button's rect, its margin in it, which cuts the line (K708).
-        let rect = written
-            .as_ref()
-            .map(|_| Rc::new(std::cell::Cell::new(None)));
+        // The button's rect, its margin in it, which cuts the line (K708) and
+        // places the icon and the label (`pens::Places`).
+        let rect = pens::ButtonBox::default();
         let base = self.base(&focus, no_focus);
         let Self {
             id,
@@ -1337,6 +1337,36 @@ impl Button {
             }
             None => (look.font.clone(), None),
         };
+        // A push button's label of one line, alone or after an icon, and a
+        // toolbar's button's after its icon stand where KDE's Qt puts them,
+        // in the button's box, its margin in it (kde-more.md K325, K350;
+        // not measured: an icon after the label, one from right to left, a
+        // spinner, a toolbar's label alone); in the room the application's
+        // own padding leaves, gpui centres them.
+        let padded = style.padding.left.is_some() || style.padding.right.is_some();
+        let content = match (&icon, toolbar) {
+            _ if loading || room.is_some() || padded => None,
+            (None, false) => Some(pens::Content::Label),
+            (None, true) => None,
+            (Some(_), toolbar) => (!icon_last && !gpui_base::LayoutDirection::global(cx).is_rtl())
+                .then(|| pens::Content::Beside {
+                    icon: f32::from(icon_size),
+                    gap: f32::from(look.gap),
+                    toolbar,
+                }),
+        };
+        let places = label
+            .as_ref()
+            .filter(|text| {
+                !text.contains('\n')
+                    && r.typography.text_metrics == Some(native_theme::TextMetrics::QtFontMetrics)
+            })
+            .zip(content)
+            .and_then(|(text, content)| {
+                let style = label_at(r, query, kind);
+                let scale = window.scale_factor();
+                pens::Places::of(content, (&font, &style, text), scale, rect.clone())
+            });
         let colours = |colours: ButtonColors, element: gpui::Stateful<gpui::Div>| {
             let rest = if held { colours.pressed } else { colours.rest };
             element.text_color(rest).when(!inert && !held, |element| {
@@ -1413,6 +1443,10 @@ impl Button {
             )
             .child(icon)
         });
+        let icon = icon.map(|icon| match &places {
+            Some(places) => places.icon(icon.into_any_element()),
+            None => icon.into_any_element(),
+        });
         // A toolbar's button showing its label alone keeps
         // `toolbar.button_label_spaces` advances of the space beside it
         // (kde-more.md K258).
@@ -1422,6 +1456,8 @@ impl Button {
                 look.label,
                 font.text()
                     .when(room.is_some(), |text| text.text_center())
+                    // From its pen, whatever the button stands in aligns.
+                    .when(places.is_some(), |text| text.text_left())
                     .when_some(spaced, |text, (room, width)| {
                         text.text_center()
                             .px(px(room / 2.0))
@@ -1447,14 +1483,17 @@ impl Button {
             // the label's bounds are then its text's, inside that box.
             .child({
                 let text_box = observer.clone().filter(|_| even).map(|o| (o, Part::Label));
-                match (&written, &rect) {
-                    (Some(written), Some(rect)) => super::mnemonic::lined(
+                let pen = places.as_ref().map(pens::Places::pen);
+                match &written {
+                    Some(written) => super::mnemonic::lined(
                         written,
-                        super::paragraph::laid(label, font.line_gap, even, text_box),
+                        super::paragraph::laid(label, font.line_gap, even, text_box, pen),
                         super::mnemonic::line_mode(cx),
                         super::mnemonic::LabelOwner::PushButton(rect.clone()),
                     ),
-                    _ if even => super::paragraph::even_paragraph(label, font.line_gap, text_box),
+                    _ if even || pen.is_some() => {
+                        super::paragraph::laid(label, font.line_gap, even, text_box, pen).0
+                    }
                     _ => super::paragraph::paragraph(label, font.line_gap),
                 }
             })
@@ -1465,6 +1504,10 @@ impl Button {
                     .filter(|_| !even)
                     .map(|o| super::part_bounds(Part::Label, o, px(0.))),
             )
+        });
+        let label = label.map(|label| match &places {
+            Some(places) => places.label(label.into_any_element()),
+            None => label.into_any_element(),
         });
         // The padding is the space inside the stroke (0.8.0 spec §2), so a
         // side's band is added to it. The band is the resting framed button's
@@ -1631,14 +1674,15 @@ impl Button {
                 let id = id.clone();
                 move || format!("{id}")
             })
-            .child(frame)
-            .when_some(rect, |base, rect| {
+            // Before the frame, whose label and icon read it as they are laid.
+            .when(written.is_some() || places.is_some(), |base| {
                 base.child(
                     gpui::canvas(move |bounds, _, _| rect.set(Some(bounds)), |_, (), _, _| {})
                         .absolute()
                         .inset_0(),
                 )
             })
+            .child(frame)
             .refine_style(&style))
     }
 }

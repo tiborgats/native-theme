@@ -3107,52 +3107,55 @@ impl Render for Showcase {
                         // rendered nothing. That is what makes the ten
                         // `impl IntoElement + InteractiveElement` signatures worth
                         // their noise.
-                        .child(match active_page {
-                            Page::Basic => self
-                                .render_basic_page(window, cx)
-                                .debug_selector(|| PAGE_ROOT.into())
-                                .into_any_element(),
-                            Page::Buttons => self
-                                .render_buttons_page(window, cx)
-                                .debug_selector(|| PAGE_ROOT.into())
-                                .into_any_element(),
-                            Page::Inputs => self
-                                .render_inputs_page(window, cx)
-                                .debug_selector(|| PAGE_ROOT.into())
-                                .into_any_element(),
-                            Page::Data => self
-                                .render_data_page(window, cx)
-                                .debug_selector(|| PAGE_ROOT.into())
-                                .into_any_element(),
-                            Page::Feedback => self
-                                .render_feedback_page(window, cx)
-                                .debug_selector(|| PAGE_ROOT.into())
-                                .into_any_element(),
-                            Page::Typography => self
-                                .render_typography_page(window, cx)
-                                .debug_selector(|| PAGE_ROOT.into())
-                                .into_any_element(),
-                            Page::Layout => self
-                                .render_layout_page(window, cx)
-                                .debug_selector(|| PAGE_ROOT.into())
-                                .into_any_element(),
-                            Page::Overlays => self
-                                .render_overlays_page(window, cx)
-                                .debug_selector(|| PAGE_ROOT.into())
-                                .into_any_element(),
-                            Page::Charts => self
-                                .render_charts_page(cx)
-                                .debug_selector(|| PAGE_ROOT.into())
-                                .into_any_element(),
-                            Page::Icons => self
-                                .render_icons_page(cx)
-                                .debug_selector(|| PAGE_ROOT.into())
-                                .into_any_element(),
-                            Page::ThemeMap => self
-                                .render_theme_map_page(cx)
-                                .debug_selector(|| PAGE_ROOT.into())
-                                .into_any_element(),
-                        }),
+                        .child(chrome::under_page_tabs(
+                            self,
+                            match active_page {
+                                Page::Basic => self
+                                    .render_basic_page(window, cx)
+                                    .debug_selector(|| PAGE_ROOT.into())
+                                    .into_any_element(),
+                                Page::Buttons => self
+                                    .render_buttons_page(window, cx)
+                                    .debug_selector(|| PAGE_ROOT.into())
+                                    .into_any_element(),
+                                Page::Inputs => self
+                                    .render_inputs_page(window, cx)
+                                    .debug_selector(|| PAGE_ROOT.into())
+                                    .into_any_element(),
+                                Page::Data => self
+                                    .render_data_page(window, cx)
+                                    .debug_selector(|| PAGE_ROOT.into())
+                                    .into_any_element(),
+                                Page::Feedback => self
+                                    .render_feedback_page(window, cx)
+                                    .debug_selector(|| PAGE_ROOT.into())
+                                    .into_any_element(),
+                                Page::Typography => self
+                                    .render_typography_page(window, cx)
+                                    .debug_selector(|| PAGE_ROOT.into())
+                                    .into_any_element(),
+                                Page::Layout => self
+                                    .render_layout_page(window, cx)
+                                    .debug_selector(|| PAGE_ROOT.into())
+                                    .into_any_element(),
+                                Page::Overlays => self
+                                    .render_overlays_page(window, cx)
+                                    .debug_selector(|| PAGE_ROOT.into())
+                                    .into_any_element(),
+                                Page::Charts => self
+                                    .render_charts_page(cx)
+                                    .debug_selector(|| PAGE_ROOT.into())
+                                    .into_any_element(),
+                                Page::Icons => self
+                                    .render_icons_page(cx)
+                                    .debug_selector(|| PAGE_ROOT.into())
+                                    .into_any_element(),
+                                Page::ThemeMap => self
+                                    .render_theme_map_page(cx)
+                                    .debug_selector(|| PAGE_ROOT.into())
+                                    .into_any_element(),
+                            },
+                        )),
                     {
                         let this = cx.entity().downgrade();
                         move |cx: &mut gpui::App| {

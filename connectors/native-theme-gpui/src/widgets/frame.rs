@@ -1169,11 +1169,7 @@ impl Look {
         Ok(Self {
             fill: fill_of(part, home)?,
             sides,
-            align: match &stroke {
-                Stroke::Uniform { align, .. } => *align,
-                Stroke::Complex(sides) => sides.align,
-                _ => StrokeAlign::Inside,
-            },
+            align: align_of(&stroke),
             radii,
             fill_radii: None,
             shadows,
@@ -1758,6 +1754,23 @@ impl Look {
         let row = ends.map(|end| inward(end.floor()));
         let row_box = moved(edge, row);
         let [first, ..] = ends;
+        // Beside a round corner ([`paint_fill_under`]) one ring, without
+        // the sides the fill reaches the edge on.
+        let round = radii.iter().any(|radius| *radius > 0.0);
+        let under = ends.into_iter().find(|end| *end > 0.0).filter(|_| round);
+        let of_one_end = |end: f32| ends.iter().all(|other| *other == end || *other == 0.0);
+        if let Some(end) = under.filter(|end| of_one_end(*end)) {
+            if end.fract() > 0.0 {
+                let ring = ends.map(|end| if end > 0.0 { 1.0 / scale } else { 0.0 });
+                window.paint_quad(
+                    gpui::fill(row_box, gpui::transparent_black())
+                        .corner_radii(corners(adjusted(radii, row)))
+                        .border_widths(edges(ring))
+                        .border_color(faded(partly(end))),
+                );
+            }
+            return;
+        }
         if ends.iter().all(|end| *end == first) {
             if first.fract() > 0.0 {
                 window.paint_quad(
@@ -1777,6 +1790,47 @@ impl Look {
             }
         }
     }
+}
+
+/// How `stroke` lies on its part's edge; `Inside` where it is none.
+pub(crate) fn align_of(stroke: &Stroke) -> StrokeAlign {
+    match stroke {
+        Stroke::Uniform { align, .. } => *align,
+        Stroke::Complex(sides) => sides.align,
+        _ => StrokeAlign::Inside,
+    }
+}
+
+/// Paints `fill` in the box `bounds` with the corner radii `radii` (top
+/// left, top right, bottom right, bottom left) as a [`PartFrame`] does under
+/// a line of `align` whose sides are `widths` wide, top, right, bottom, left
+/// ([`Look::fill_ends`]), the line not painted: for a line on some sides
+/// beside round corners, which a [`PartFrame`] does not draw.
+pub(crate) fn paint_fill_under(
+    bounds: Bounds<Pixels>,
+    fill: Hsla,
+    radii: [f32; 4],
+    widths: [f32; 4],
+    align: StrokeAlign,
+    window: &mut Window,
+) {
+    let look = Look {
+        fill: Some(fill),
+        sides: widths.map(|width| (width > 0.0).then_some((fill, width))),
+        align,
+        radii,
+        fill_radii: None,
+        shadows: Vec::new(),
+        opacity: 1.0,
+        motion: None,
+        by_fades: false,
+        fine: false,
+        qt_corners: false,
+        inset: None,
+        home: "paint_fill_under",
+    };
+    let round = RoundBox::new(bounds, radii, false).circular();
+    look.paint_fill(bounds, round, &|colour| colour, window);
 }
 
 /// The rounded box a view's frame cuts what is painted inside it by on

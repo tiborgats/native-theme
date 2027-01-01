@@ -1,0 +1,329 @@
+//! A movable tab bar's drag under `tab.interaction` `QTabBar` (kde-breeze;
+//! kde-more.md K1175, K1178, K1179): the press makes the tab current, the
+//! swap comes as the dragged tab's leading edge passes the neighbour's
+//! middle, the neighbour slides into the dragged tab's old slot over
+//! `timings.tab_slide` on its curve, and the released tab slides into its
+//! slot over the share of that time its distance is of its width.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::time::Duration;
+
+use gpui::{Modifiers, MouseButton};
+
+use super::*;
+
+/// The two tabs of [`drag_window`]'s bar, each its own debug selector.
+const DRAG_NAMES: [&str; 2] = ["drag0", "drag1"];
+
+/// The application's side of a movable bar: its tabs' order, the selected
+/// index, the moves it was handed, whether it makes them, and the part of
+/// each tab the strip shows, as last told.
+#[derive(Clone)]
+struct Tabs {
+    order: Rc<RefCell<Vec<&'static str>>>,
+    selected: Rc<Cell<usize>>,
+    moves: Rc<RefCell<Vec<(usize, usize)>>>,
+    follows: bool,
+    seen: Rc<RefCell<[Option<Bounds<Pixels>>; 2]>>,
+}
+
+impl Tabs {
+    fn new(follows: bool) -> Self {
+        Self {
+            order: Rc::new(RefCell::new(DRAG_NAMES.to_vec())),
+            selected: Rc::default(),
+            moves: Rc::default(),
+            follows,
+            seen: Rc::default(),
+        }
+    }
+}
+
+/// A window drawing a bar of [`DRAG_NAMES`]' tabs in `tabs`' order under
+/// `preset`'s light theme, movable, a click and a move told to `tabs` as an
+/// application keeps them.
+fn drag_window<'a>(
+    cx: &'a mut TestAppContext,
+    preset: Preset,
+    tabs: &Tabs,
+) -> &'a mut VisualTestContext {
+    let tabs = tabs.clone();
+    let cx = window_with_next(
+        cx,
+        preset,
+        &ThemeContext::light(),
+        Box::new(move |_, _| {
+            let (clicked, moved, told) = (tabs.clone(), tabs.clone(), tabs.clone());
+            let names: Vec<&'static str> = tabs.order.borrow().clone();
+            TabBar::new("t")
+                .w_full()
+                .children(
+                    names
+                        .into_iter()
+                        .map(|name| Tab::new(name).debug_selector(|| name.into())),
+                )
+                .selected_index(tabs.selected.get())
+                .on_click(move |ix, _, _| clicked.selected.set(*ix))
+                .on_reorder(move |from, to, _, _| {
+                    moved.moves.borrow_mut().push((from, to));
+                    if !moved.follows {
+                        return;
+                    }
+                    moved.order.borrow_mut().swap(from, to);
+                    if moved.selected.get() == from {
+                        moved.selected.set(to);
+                    }
+                })
+                .on_part_bounds(Rc::new(move |part, bounds, _, _| {
+                    if let Part::TabSeen(ix) = part
+                        && let Some(seen) = told.seen.borrow_mut().get_mut(ix)
+                    {
+                        *seen = Some(bounds);
+                    }
+                }))
+                .into_any_element()
+        }),
+    );
+    repaint(cx);
+    cx
+}
+
+/// `ms` milliseconds on, the tasks they wake run and the window drawn.
+fn after(cx: &mut VisualTestContext, ms: u64) {
+    cx.executor().advance_clock(Duration::from_millis(ms));
+    cx.run_until_parked();
+    repaint(cx);
+}
+
+fn press(cx: &mut VisualTestContext, at: gpui::Point<Pixels>) {
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+    repaint(cx);
+}
+
+/// The pointer at `at`, the left button held.
+fn drag_to(cx: &mut VisualTestContext, at: gpui::Point<Pixels>) {
+    cx.simulate_mouse_move(at, Some(MouseButton::Left), Modifiers::default());
+    repaint(cx);
+}
+
+fn release(cx: &mut VisualTestContext, at: gpui::Point<Pixels>) {
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+    repaint(cx);
+}
+
+fn left_of(cx: &mut VisualTestContext, selector: &'static str) -> f32 {
+    f32::from(bounds(cx, selector).left())
+}
+
+/// Qt's `easeInOutQuad` at `t`.
+fn quad(t: f32) -> f32 {
+    if t < 0.5 {
+        2.0 * t * t
+    } else {
+        1.0 - (2.0 - 2.0 * t).powi(2) / 2.0
+    }
+}
+
+/// kde-breeze's `timings.tab_slide`, in ms, which this test reads the
+/// positions by.
+fn slide_ms() -> f32 {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let slide = r
+        .timings
+        .tab_slide
+        .expect("kde-breeze states the slide (K1178)");
+    slide.duration_ms as f32
+}
+
+/// K1175, K1178, K1179: the second tab is pressed and current at the press;
+/// dragged left in 2 px steps it swaps with the first at the step that
+/// takes its left edge past the first's middle, not before; the first tab
+/// then slides from where it stood into the second's old slot, half way at
+/// half the slide's time on InOutQuad and there at its end; released, the
+/// dragged tab slides from where it was dropped into its new slot over the
+/// slide's time times the distance over its width. Without the drag every
+/// tab stays where it is laid and no move is told.
+#[gpui::test]
+fn a_dragged_tab_swaps_and_the_tabs_slide_into_their_slots(cx: &mut TestAppContext) {
+    let duration = slide_ms();
+    let tabs = Tabs::new(true);
+    let cx = drag_window(cx, Preset::KdeBreeze, &tabs);
+    let first = bounds(cx, "drag0");
+    let second = bounds(cx, "drag1");
+    let at = second.center();
+    press(cx, at);
+    assert_eq!(tabs.selected.get(), 1, "current at the press (K976)");
+    // The step that takes the left edge past the first tab's middle.
+    let middle = f32::from(first.center().x);
+    let mut moved = 0.0_f32;
+    while tabs.moves.borrow().is_empty() && moved < f32::from(second.size.width) {
+        assert!(
+            f32::from(second.left()) - moved >= middle,
+            "no swap at {moved} left, the left edge past {middle}"
+        );
+        moved += 2.0;
+        drag_to(cx, point(at.x - px(moved), at.y));
+    }
+    assert_eq!(*tabs.moves.borrow(), vec![(1, 0)], "one swap, 1 to 0");
+    assert!(f32::from(second.left()) - moved < middle, "past the middle");
+    assert_eq!(*tabs.order.borrow(), vec!["drag1", "drag0"]);
+    assert_eq!(tabs.selected.get(), 0, "the current tab moved with it");
+    // The first tab, now in slot 1, slides from its old place; the gap
+    // between the tabs kept.
+    let gap = f32::from(second.left()) - f32::from(first.right());
+    let new_slot = f32::from(first.left()) + f32::from(second.size.width) + gap;
+    let from = f32::from(first.left()) - new_slot;
+    let drawn = left_of(cx, "drag0");
+    assert!(
+        (drawn - f32::from(first.left())).abs() <= 1.0,
+        "at the swap where it stood: {drawn}"
+    );
+    let half = (duration / 2.0) as u64;
+    after(cx, half);
+    let expected = new_slot + from * (1.0 - quad(half as f32 / duration));
+    let drawn = left_of(cx, "drag0");
+    assert!(
+        (drawn - expected).abs() <= 1.0,
+        "half way at {half} ms: {drawn} against {expected}"
+    );
+    after(cx, duration as u64 - half);
+    let drawn = left_of(cx, "drag0");
+    assert!(
+        (drawn - new_slot).abs() <= 1.0,
+        "in its slot at the slide's end: {drawn}"
+    );
+    // The dragged tab, at index 0 now, its slot at the first's old left.
+    let dropped = f32::from(second.left()) - moved;
+    let slot = f32::from(first.left());
+    let distance = dropped - slot;
+    release(cx, point(at.x - px(moved), at.y));
+    let drawn = left_of(cx, "drag1");
+    assert!(
+        (drawn - dropped).abs() <= 1.0,
+        "at the release where it was dropped: {drawn}"
+    );
+    let share = duration * distance.abs() / f32::from(second.size.width);
+    let quarter = (share / 4.0) as u64;
+    after(cx, quarter);
+    let expected = slot + distance * (1.0 - quad(quarter as f32 / share));
+    let drawn = left_of(cx, "drag1");
+    assert!(
+        (drawn - expected).abs() <= 1.0,
+        "a quarter in: {drawn} against {expected}"
+    );
+    after(cx, share.ceil() as u64);
+    let drawn = left_of(cx, "drag1");
+    assert!((drawn - slot).abs() <= 1.0, "in its slot: {drawn}");
+    assert_eq!(
+        tabs.selected.get(),
+        0,
+        "the release's click chose nothing more"
+    );
+}
+
+/// K1175: a press moved no farther than `timings.drag_threshold_px` starts
+/// no drag: nothing moves and no swap is asked for. With gpui's own 2 px the
+/// tab would follow the pointer.
+#[gpui::test]
+fn a_press_moved_within_the_drag_distance_moves_nothing(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let distance = r
+        .timings
+        .drag_threshold_px
+        .expect("kde-breeze states the drag distance (K83)");
+    let tabs = Tabs::new(true);
+    let cx = drag_window(cx, Preset::KdeBreeze, &tabs);
+    let second = bounds(cx, "drag1");
+    let at = second.center();
+    press(cx, at);
+    let pointer = point(at.x - px(distance), at.y);
+    drag_to(cx, pointer);
+    assert!(
+        (left_of(cx, "drag1") - f32::from(second.left())).abs() < 0.01,
+        "the tab stays in its slot"
+    );
+    release(cx, pointer);
+    assert!(tabs.moves.borrow().is_empty());
+}
+
+/// The dragged tab keeps the focus it had at the press, its kept state going
+/// with it: Right on the bar then makes the tab after its new place current.
+/// Kept by index, the focus would stay at the place the tab left, the last
+/// one, where Right does nothing.
+#[gpui::test]
+fn the_focus_goes_with_a_dragged_tab(cx: &mut TestAppContext) {
+    let tabs = Tabs::new(true);
+    let cx = drag_window(cx, Preset::KdeBreeze, &tabs);
+    focus_next(cx);
+    repaint(cx);
+    let (first, second) = (bounds(cx, "drag0"), bounds(cx, "drag1"));
+    let at = second.center();
+    press(cx, at);
+    let pointer = point(at.x - first.size.width, at.y);
+    drag_to(cx, pointer);
+    release(cx, pointer);
+    after(cx, slide_ms() as u64);
+    assert_eq!(*tabs.order.borrow(), vec!["drag1", "drag0"]);
+    assert_eq!(tabs.selected.get(), 0);
+    activate_key(cx, "right");
+    assert_eq!(tabs.selected.get(), 1);
+}
+
+/// An application that does not move its tab ends the drag: every tab in its
+/// slot, and the next move asks for nothing. Kept, the drag would ask for
+/// the same move at every step.
+#[gpui::test]
+fn a_move_the_application_does_not_make_ends_the_drag(cx: &mut TestAppContext) {
+    let tabs = Tabs::new(false);
+    let cx = drag_window(cx, Preset::KdeBreeze, &tabs);
+    let (first, second) = (bounds(cx, "drag0"), bounds(cx, "drag1"));
+    let at = second.center();
+    press(cx, at);
+    drag_to(cx, point(at.x - first.size.width, at.y));
+    drag_to(cx, point(at.x - first.size.width - px(2.0), at.y));
+    assert_eq!(*tabs.moves.borrow(), vec![(1, 0)]);
+    assert!((left_of(cx, "drag0") - f32::from(first.left())).abs() < 0.01);
+    assert!((left_of(cx, "drag1") - f32::from(second.left())).abs() < 0.01);
+}
+
+/// The dragged tab is cut at the strip's end, as the tabs in their slots
+/// are: dragged far past the bar, no part of it shows. gpui's own `deferred`
+/// drops the strip's mask, so it would be drawn over what stands beside the
+/// bar.
+#[gpui::test]
+fn a_dragged_tab_is_cut_at_the_strips_end(cx: &mut TestAppContext) {
+    let tabs = Tabs::new(true);
+    let cx = drag_window(cx, Preset::KdeBreeze, &tabs);
+    let bar = bounds(cx, "native-tab-bar");
+    let second = bounds(cx, "drag1");
+    let at = second.center();
+    press(cx, at);
+    drag_to(cx, point(at.x + bar.size.width, at.y));
+    assert!(
+        left_of(cx, "drag1") >= f32::from(bar.right()),
+        "past the bar: {}",
+        left_of(cx, "drag1")
+    );
+    let seen = tabs.seen.borrow()[1].expect("the bar told what the strip shows");
+    assert_eq!(seen.size.width, px(0.0), "none of it shows: {seen:?}");
+}
+
+/// Under a theme whose tabs state no `QTabBar` interaction a drag moves
+/// nothing, and a press chooses at its release, as every tab there does.
+#[gpui::test]
+fn a_drag_moves_nothing_without_qtabbars_rules(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Material3, &ThemeContext::light());
+    assert_eq!(r.tab.interaction, None, "precondition");
+    let tabs = Tabs::new(true);
+    let cx = drag_window(cx, Preset::Material3, &tabs);
+    let (first, second) = (bounds(cx, "drag0"), bounds(cx, "drag1"));
+    let at = second.center();
+    press(cx, at);
+    assert_eq!(tabs.selected.get(), 0, "not at the press");
+    let pointer = point(at.x - first.size.width, at.y);
+    drag_to(cx, pointer);
+    assert!((left_of(cx, "drag1") - f32::from(second.left())).abs() < 0.01);
+    release(cx, pointer);
+    assert!(tabs.moves.borrow().is_empty());
+}

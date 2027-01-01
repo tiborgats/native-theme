@@ -711,12 +711,15 @@ pub fn folder_tab_row(
     };
     let info = WidgetInfo::new("TabBar")
         .variant("Folder")
-        .color(claim(
-            "bar",
-            "tab_bar",
-            t.tab_bar,
-            "gpui-component/tab/tab_bar.rs:568",
-        ))
+        .color(match crate::demo::folder_bar_fill(t) {
+            Some(fill) => claim("bar", "tab", fill, "showcase"),
+            None => claim(
+                "bar",
+                "tab_bar",
+                t.tab_bar,
+                "gpui-component/tab/tab_bar.rs:568",
+            ),
+        })
         .color(claim(
             "label",
             "tab_foreground",
