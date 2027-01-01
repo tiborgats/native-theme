@@ -123,11 +123,15 @@ fn line(
     drawn(false).map(|line| Part { over, ..line })
 }
 
-/// The one line a part states on some of its sides.
+/// The one line a part states on some of its sides, at the opacity it states of the part.
 fn side_line(name: &'static str, held: S, style: impl Fn(S) -> PartStyle) -> Option<Part> {
     part(name, Kind::Shape, held, |state| {
-        let sides = native_theme_egui::edge_strokes_of(&style(state));
-        sides.into_iter().flatten().next().map(|line| line.color)
+        let style = style(state);
+        let stated = style.stated.contains(PartStated::OPACITY);
+        let opacity = if stated { style.opacity } else { 1.0 };
+        let sides = native_theme_egui::edge_strokes_of(&style);
+        let line = sides.into_iter().flatten().next()?;
+        Some(line.color.gamma_multiply(opacity))
     })
 }
 
@@ -473,8 +477,14 @@ fn cases() -> Vec<Case> {
                     own: part.own.filter(|_| !by_opacity),
                     ..part
                 }));
+                // a button dimmed by an opacity fades with the field too (GN-89.31)
                 let button = |state| r.input.step_button(state);
-                parts.push(side_line("button's line", S::NONE, button).filter(|_| row));
+                let faded = button(S::DISABLED).stated.contains(PartStated::OPACITY);
+                let line = side_line("button's line", S::NONE, button).filter(|_| row);
+                parts.push(line.map(|line| Part {
+                    own: line.own.filter(|_| !faded),
+                    ..line
+                }));
                 parts
             },
         )
@@ -603,10 +613,22 @@ fn cases() -> Vec<Case> {
                     None => label(state),
                 }
             };
+            // a heading the theme states no disabled colour for, where no opacity dims it either, is
+            // in the disabled text's (`native_theme_egui::disabled_label`)
+            let heading = |state: S| {
+                let own = reads::text_color_of(&header(state));
+                let undimmed = state.contains(S::DISABLED)
+                    && r.colors.disabled_opacity >= 1.0
+                    && own == reads::text_color_of(&header(S::NONE));
+                match undimmed {
+                    true => Some(reads::disabled_text_color(r)),
+                    false => own,
+                }
+            };
             let chosen = S::SELECTED | S::UNFOCUSED_VIEW;
             let highlight = fill("highlight", chosen, |state| s.item(state));
             vec![
-                text("Section", S::NONE, header, None),
+                part("label", Kind::Text("Section"), S::NONE, heading),
                 text("Word", S::NONE, label, None),
                 on(text("Chosen", chosen, label, None), highlight, window(r)),
                 highlight,
