@@ -97,9 +97,11 @@ fn a_leading_mark_counts_from_the_reading_side(cx: &mut TestAppContext) {
     assert_eq!(f32::from(list.right() - mark.right()), 5.0);
 }
 
-/// A trailing mark ends 12 before the row's end, its trailing padding, has
-/// the check box's mark's size where the theme states it none, and the row's
-/// text's colour, not the check box's mark's; it makes no row higher.
+/// A trailing mark ends 12 before the row's end, its trailing padding, which
+/// is 21 before the list's, where kde-breeze's scroll bar has its strip
+/// (kde.md U38), has the check box's mark's size where the theme states it
+/// none, and the row's text's colour, not the check box's mark's; it makes no
+/// row higher.
 #[gpui::test]
 fn a_trailing_mark_ends_at_the_rows_padding(cx: &mut TestAppContext) {
     let mut r = placed(Preset::KdeBreeze, RowCheckPlace::Trailing, IconPatch::new());
@@ -110,9 +112,11 @@ fn a_trailing_mark_ends_at_the_rows_padding(cx: &mut TestAppContext) {
     let row = {
         let cx = opened(cx, &r, None);
         let list = bounds(cx, "native-drop-down-rows");
+        let row = bounds(cx, "native-drop-row-0-0");
+        assert_eq!(f32::from(list.right() - row.right()), 21.0, "the bar");
         let mark = bounds(cx, MARK);
         assert!((f32::from(mark.size.width) - size).abs() <= 0.5, "{mark:?}");
-        let from_end = f32::from(list.right() - mark.right());
+        let from_end = f32::from(row.right() - mark.right());
         assert!((from_end - 12.0).abs() <= 0.5, "{from_end}");
         assert_eq!(rgba8(inked_in(cx, MARK)), rgba8(crate::hsla(text)));
         height(cx, "native-drop-row-0-0")

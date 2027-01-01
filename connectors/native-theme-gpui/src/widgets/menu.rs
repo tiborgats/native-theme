@@ -46,7 +46,7 @@ use super::mnemonic::{mnemonic_key, mnemonic_keys_on};
 use super::popup::QtPlaced;
 use super::{
     A11yDisabled, CheckboxLook, LabelFont, Mark, PartFrame, ThemeSource, at_opacity,
-    item_icon_opacity, item_opacity, item_own_colours, keys, length,
+    item_icon_opacity, item_opacity, item_own_colours, keys, laid_over, length,
 };
 use crate::Mapped;
 use crate::icons::OwnColours;
@@ -3028,10 +3028,13 @@ fn indicator(
     .ok()?;
     if look.check_style != Some(MenuCheckStyle::Indicator) {
         let text = text.unwrap_or(cx.theme().popover_foreground);
-        let size = bare.and_then(stated_size).unwrap_or(box_look.mark_size);
-        let stroke = bare
-            .filter(|bare| bare.stated.contains(IconStated::STROKE_WIDTH))
-            .and_then(|bare| length(bare.stroke_width?))
+        let box_mark = r.checkbox.checkmark(WidgetState::NONE);
+        let own = laid_over::mark(bare.cloned().unwrap_or_default(), &box_mark);
+        let size = stated_size(&own).unwrap_or(box_look.mark_size);
+        let stroke = own
+            .stroke_width
+            .filter(|_| own.stated.contains(IconStated::STROKE_WIDTH))
+            .and_then(length)
             .or(box_look.mark_stroke);
         let colour = match bare {
             Some(bare) => icon_colour(bare).unwrap_or_else(|| crate::at_icon_opacity(bare, text)),
@@ -3069,14 +3072,16 @@ fn stated_size(mark: &IconStyle) -> Option<Pixels> {
 
 /// The width a menu's checks take under `r` where the theme states no
 /// column: the check box's side for `Indicator`, the mark's otherwise,
-/// `menu.check`'s where stated.
+/// `menu.check`'s where stated, else the check box's mark's.
 fn check_width(r: &ResolvedTheme, look: &MenuLook) -> Option<f32> {
     let box_look = CheckboxLook::of(r, true, false).ok()?;
     Some(f32::from(
         if look.check_style == Some(MenuCheckStyle::Indicator) {
             box_look.indicator
         } else {
-            stated_size(&r.menu.check(WidgetState::NONE)).unwrap_or(box_look.mark_size)
+            let rest = WidgetState::NONE;
+            let mark = laid_over::mark(r.menu.check(rest), &r.checkbox.checkmark(rest));
+            stated_size(&mark).unwrap_or(box_look.mark_size)
         },
     ))
 }

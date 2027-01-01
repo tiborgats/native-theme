@@ -89,16 +89,24 @@ fn a_tabs_box_is_drawn_off_its_place(base: &mut TestAppContext) {
                 base,
                 &r,
                 Box::new(|_, _| {
-                    TabBar::new("t")
-                        .child(Tab::new("One").debug_selector(|| "one".into()))
-                        .child(Tab::new("Two").debug_selector(|| "two".into()))
-                        .child(Tab::new("Three").debug_selector(|| "three".into()))
-                        .selected_index(1)
+                    // Wide enough for the three, windows-11's each at least
+                    // 100: the strip's edge hides a tab from the pointer.
+                    div()
+                        .w(px(600.))
+                        .child(
+                            TabBar::new("t")
+                                .child(Tab::new("One").debug_selector(|| "one".into()))
+                                .child(Tab::new("Two").debug_selector(|| "two".into()))
+                                .child(Tab::new("Three").debug_selector(|| "three".into()))
+                                .selected_index(1),
+                        )
                         .into_any_element()
                 }),
             );
             cx.update(|_, cx| cx.set_reduce_motion(true));
             let (chosen, last) = (bounds(cx, "two"), bounds(cx, "three"));
+            let bar = bounds(cx, "native-tab-bar");
+            assert!(last.right() <= bar.right(), "{preset:?}: precondition");
             cx.simulate_mouse_move(last.center(), None, Modifiers::default());
             settle(cx);
             let of = |a: [f32; 4]| if stated { a } else { [0.; 4] };

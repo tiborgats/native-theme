@@ -44,13 +44,21 @@ fn framed_window(
     let applied = cx.update(|cx| {
         gpui_component::init(cx);
         let applied = crate::apply(&r, cx);
-        if let Some(radius) = radius {
-            gpui_component::Theme::global_mut(cx).window_radius = radius;
-        }
         plugin(cx);
         applied
     });
     assert_eq!(applied, Ok(()), "the theme maps");
+    // In an update of its own: a second `gpui_component::init` in one
+    // application sets the theme registry anew, and the first one's observer
+    // of it loads the theme's config again as the update ends, its
+    // `window.radius` too.
+    if let Some(radius) = radius {
+        cx.update(|cx| gpui_component::Theme::global_mut(cx).window_radius = radius);
+    }
+    let asked = radius
+        .or_else(|| crate::mapping::radius_of(&r.window.frame(WindowState::default())).map(px));
+    let drawn = cx.update(|cx| gpui_component::Theme::global(cx).window_radius);
+    assert_eq!(Some(drawn), asked, "precondition: the frame's corners");
     let handle = cx.add_window(|window, cx| {
         let page = cx.new(|_| Page);
         gpui_component::Root::new(page, window, cx)
