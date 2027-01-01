@@ -24,6 +24,7 @@ use crate::shadow::shadow_round;
 use crate::{FlagFades, Motion, ThemeAtlas, edge_cover, fade, shadow_corners};
 use across::Across;
 use along::{Ends, Lane, within};
+pub(crate) use reveal::note_transitions;
 
 /// The home of the handle's transition.
 pub(crate) const THUMB_TRANSITION_HOME: &str = "scrollbar.thumb(NONE).transition";

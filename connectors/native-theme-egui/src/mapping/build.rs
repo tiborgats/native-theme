@@ -2948,6 +2948,7 @@ pub(crate) fn sources(
 ) -> Mapped<Box<Sources>> {
     note_inner_layers(r, notes);
     crate::popups::note_transitions(r, notes);
+    crate::scroll::note_transitions(r, notes);
     note_field_fades(r, notes);
     note_unread_hinting(r, notes);
     note_unread_titles(r, notes);

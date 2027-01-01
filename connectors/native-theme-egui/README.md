@@ -453,8 +453,10 @@ point outside macOS 15's and adwaita's.
 A bar laid over the content (`scrollbar.overlay_mode`) is hidden until the view
 scrolls, or also until the pointer moves in it, as `scrollbar.reveal` says, and
 hides `timings.scrollbar_auto_hide_ms` after the last such event, but not under
-the pointer; where the theme does not state both, egui shows it while the
-pointer is over the view. Hidden, it still takes a press, as egui's does. Bar
+the pointer; it comes by `scrollbar.reveal_transition` and goes by
+`scrollbar.hide_transition`, at once where the theme states none or the user
+asked for less motion. Where the theme does not state both the event and the
+time, egui shows it while the pointer is over the view. Hidden, it still takes a press, as egui's does. Bar
 and handle are as wide as the theme states at rest and under the pointer
 (adwaita's 11 with a handle of 3, and 24 with one of 8). They widen over the
 handle's transition, or egui's own time where the theme states none. The groove has its state's fill, adwaita's

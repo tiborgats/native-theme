@@ -6438,6 +6438,16 @@ verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: 0.7.2's [scrollbar] has no such rule; what shows a bar laid over the content, a scroll, and a move of the pointer in the view or on the bar's strip, hidden again timings.scrollbar_auto_hide_ms after the last, but not under the pointer, drawn by `native_scroll` and `ScrollBars`; unstated, or with no such time, egui's own, shown while the pointer is over the view"
 tested_by = "T18(i)"
 
+["scrollbar.reveal_transition"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: how a bar that hides comes, its opacity from nothing to the whole, back from where it stands at an event while it goes, drawn by `native_scroll` and `ScrollBars`; unstated, or under less motion than full, at once; one no curve can be drawn of is noted"
+tested_by = "T18(i)"
+
+["scrollbar.hide_transition"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: how a bar that hides goes, `timings.scrollbar_auto_hide_ms` after the last event that shows it, as scrollbar.reveal_transition has it come"
+tested_by = "T18(i)"
+
 ["scrollbar.track_painted_width"]
 verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: how wide across the bar the groove's fill and line are painted, in the middle of the groove's own width, drawn by `native_scroll` and `ScrollBars`; a bar laid over the content narrows egui's own groove; unstated, and in a ScrollArea shown without either, the groove's whole width"
