@@ -1018,8 +1018,9 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   to egui; one changed on a `Ui` inside a role's scope is not seen: a caret in
   another stroke than the scope's is then shown without a blink. In a menu or
   a popup styled by `role_modifier` egui's own clock goes on beside the fade,
-  after the time-out too. A field with a clock of its own hands the plugin the start
-  of its blink with `caret_blink_from`.
+  after the time-out too. In a `Role::Input` scope the theme's
+  `input.caret_typing`, in a text area `text_area.caret_typing`, says what a key
+  does to the blink.
 - **Tables:** inside `native_scope(Role::List, …)` a `TableBuilder` (and an
   `egui_table` table, which reads the same style) draws the header's fill, the
   line under it, the column lines and the row's padding from the theme. To

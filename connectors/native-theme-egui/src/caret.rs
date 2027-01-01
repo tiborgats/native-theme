@@ -14,11 +14,11 @@ use std::sync::Arc;
 
 use egui::layers::ShapeIdx;
 use egui::style::TextCursorStyle;
-use egui::text::CCursorRange;
 use egui::{Context, Id, Shape};
 use native_theme::CaretSpec;
 
 use crate::ThemeAtlas;
+use crate::caret_typing::{BlinkTimes, keep_clock, kept_now};
 
 /// A theme's blink, in seconds.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -31,43 +31,71 @@ pub(crate) struct CaretBlink {
 }
 
 impl CaretBlink {
-    /// The blink of `cursor`, a compiled style's, with the fade and the time-out `spec` states;
-    /// `None` where it states neither, or the caret is steady: egui's own blink then.
-    fn of(spec: &CaretSpec, cursor: &TextCursorStyle) -> Option<Self> {
-        let seconds = |ms: u32| f64::from(ms) / 1000.0;
+    /// The blink of `cursor`'s two times alone, whether or not it says that the caret blinks;
+    /// `None` where either is none or endless.
+    pub(crate) fn of_times(cursor: &TextCursorStyle) -> Option<Self> {
         let (on, off) = (
             f64::from(cursor.on_duration),
             f64::from(cursor.off_duration),
         );
+        (on > 0.0 && off > 0.0 && (on + off).is_finite()).then_some(Self {
+            on,
+            off,
+            fade: None,
+            timeout: None,
+        })
+    }
+
+    /// The blink of `cursor`, a compiled style's, with the fade and the time-out `spec` states;
+    /// `None` where it states neither, or the caret is steady: egui's own blink then.
+    fn of(spec: &CaretSpec, cursor: &TextCursorStyle) -> Option<Self> {
+        let seconds = |ms: u32| f64::from(ms) / 1000.0;
         // the fade is read only where both times are stated (`CaretSpec::fade_ms`)
         let both = spec.blink_on_ms.is_some() && spec.blink_off_ms.is_some();
         let fade = spec.fade_ms.filter(|ms| both && *ms > 0).map(seconds);
         let timeout = spec.blink_timeout_ms.map(seconds);
-        let blinks = cursor.blink && on > 0.0 && off > 0.0 && (on + off).is_finite();
-        (blinks && (fade.is_some() || timeout.is_some())).then_some(Self {
-            on,
-            off,
+        let times = Self::of_times(cursor).filter(|_| cursor.blink)?;
+        (fade.is_some() || timeout.is_some()).then_some(Self {
             fade,
             timeout,
+            ..times
         })
     }
 
     /// [`CaretBlink::of`] the installed theme, in the scheme and for the window whose pass runs.
-    fn installed(ctx: &Context) -> Option<Self> {
+    pub(crate) fn installed(ctx: &Context) -> Option<Self> {
         let atlas = ThemeAtlas::from_ctx(ctx)?;
         let spec = atlas.resolved(ctx)?.caret;
         Self::of(&spec, &atlas.styles(ctx).base.visuals.text_cursor)
     }
 
-    /// The caret's opacity `since` seconds after its blink started, shown, and in how many
-    /// seconds it changes next: 0 while it fades, `None` once the time-out stopped it.
-    fn at(&self, since: f64) -> (f32, Option<f64>) {
-        let since = since.max(0.0);
-        let to_end = self.timeout.map(|timeout| timeout - since);
-        if to_end.is_some_and(|left| left <= 0.0) {
+    /// Whether the time-out has ended the blink `quiet` seconds after what last kept it going.
+    pub(crate) fn ended(&self, quiet: f64) -> bool {
+        self.timeout.is_some_and(|timeout| quiet >= timeout)
+    }
+
+    /// When a blink that started at `started` has to have started for its caret to be shown at
+    /// `now` and hide at its next turn: `started` itself where it is shown there.
+    pub(crate) fn shown_by(&self, now: f64, started: f64) -> f64 {
+        let phase = (now - started).max(0.0).rem_euclid(self.on + self.off);
+        if phase < self.on {
+            started
+        } else {
+            now - phase + self.off
+        }
+    }
+
+    /// The caret's opacity at `now` where its blink counts from `times`, and in how many seconds
+    /// it changes next: 0 while it fades, `None` once the time-out stopped it.
+    pub(crate) fn at(&self, now: f64, times: BlinkTimes) -> (f32, Option<f64>) {
+        let quiet = (now - times.kept).max(0.0);
+        if self.ended(quiet) {
             return (1.0, None);
         }
-        let phase = since.rem_euclid(self.on + self.off);
+        let to_end = self.timeout.map(|timeout| timeout - quiet);
+        let phase = (now - times.started)
+            .max(0.0)
+            .rem_euclid(self.on + self.off);
         let is_on = phase < self.on;
         let (left, half) = if is_on {
             (self.on - phase, self.on)
@@ -84,17 +112,6 @@ impl CaretBlink {
         let next = to_end.map_or(next, |end| next.min(end));
         (opacity as f32, Some(next.max(0.0)))
     }
-}
-
-/// The focused text field of a viewport whose blink the plugin draws.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct CaretClock {
-    id: Id,
-    /// When the blink last started, shown, in egui's seconds; `None` in a window without the
-    /// focus, where there is no caret.
-    started: Option<f64>,
-    /// The selection after the last pass.
-    range: Option<CCursorRange>,
 }
 
 /// The key of the word, while a pass of `viewport` runs, that its focused text field's blink is
@@ -120,91 +137,58 @@ pub(crate) fn shown(style: &Arc<egui::Style>) -> Arc<egui::Style> {
     Arc::new(shown)
 }
 
-/// Start the blink of the focused text field `id` at `started`, a time of egui's
-/// (`InputState::time`), in **this pass**, by a clock of the caller's: a field that keeps its
-/// caret shown by another rule than egui's, under a held key say (`input.caret_typing`).
-///
-/// `true` where the installed theme states a fade (`caret.fade_ms`) or a time-out
-/// (`caret.blink_timeout_ms`) of its blink, which the install plugin then draws from `started`:
-/// the field paints its caret whole in every pass and asks for no repaint for it. `false` where it
-/// states neither, or no atlas is installed: the blink is the caller's to draw. Call it once the
-/// field has been added, in every pass it has the focus in.
-#[must_use]
-pub fn caret_blink_from(ctx: &Context, id: Id, started: f64) -> bool {
-    let drawn = CaretBlink::installed(ctx).is_some();
-    if drawn {
-        crate::plugin::with_entry(ctx, |entry| entry.caret = Some((id, started)));
-    }
-    drawn
-}
-
 /// The end of a pass whose root `Ui` is `ui`: the caret of the focused text field, a widget of
 /// this pass that keeps a `TextEdit`'s state under its id, drawn by its blink where the installed
-/// theme states a fade or a time-out; `clock` is the viewport's, `None` while there is no such
-/// field.
+/// theme states a fade or a time-out. Whether there is such a field, `last` whether the pass
+/// before had one.
 ///
 /// The blink starts again, shown, where egui starts its own: at a change of the text or the
 /// selection and at a press on the field (`TextEditState::last_interaction_time`, which egui
 /// keeps to itself), and when the focus comes to the field or the window has it again; for a
-/// field of [`caret_blink_from`], where its caller says. A caret the field's scope or the root's
-/// style states steady, or blinking by times of its own, is left alone.
-pub(crate) fn end_pass(ui: &egui::Ui, clock: &mut Option<CaretClock>) {
+/// field in an input's scope, where the theme's `caret_typing` says ([`crate::caret_typing`]). A
+/// caret the field's scope or the root's style states steady, or blinking by times of its own, is
+/// left alone.
+pub(crate) fn end_pass(ui: &egui::Ui, last: bool) -> bool {
     let ctx = ui.ctx();
-    let last = clock.take();
     let Some(id) = ctx.memory(|m| m.focused()) else {
-        return;
+        return false;
     };
     let Some(widget) = ctx.viewport(|v| v.this_pass.widgets.get(id).copied()) else {
-        return;
+        return false;
     };
-    let Some(state) = egui::TextEdit::load_state(ctx, id) else {
-        return;
-    };
+    if egui::TextEdit::load_state(ctx, id).is_none() {
+        return false;
+    }
     let Some(blink) = CaretBlink::installed(ctx) else {
-        if last.is_some() {
+        if last {
             // the styles are egui's blink's again in the next pass
             ctx.request_repaint();
         }
-        return;
+        return false;
     };
-    let (from, cursor) = crate::plugin::caret_look(ui, &widget);
+    let cursor = crate::plugin::caret_look(ui, &widget);
     if !cursor.blink {
-        return;
+        return false;
     }
-    let (now, focused, touched) = ctx.input(|i| {
-        let pressed = i.pointer.any_down()
-            && i.pointer
-                .interact_pos()
-                .is_some_and(|at| widget.interact_rect.contains(at));
-        // a deletion after the cursor leaves it where it was
-        let deleted = i.key_pressed(egui::Key::Delete);
-        (i.time, i.focused, pressed || deleted)
-    });
-    let range = state.cursor.char_range();
-    let goes_on = last
-        .filter(|last| last.id == id && last.range == range && !touched)
-        .and_then(|last| last.started);
-    let started = from.or(goes_on).unwrap_or(now);
-    *clock = Some(CaretClock {
-        id,
-        started: focused.then_some(started),
-        range,
-    });
+    let (now, focused) = ctx.input(|i| (i.time, i.focused));
     if !focused {
-        return; // egui paints no caret in a window without the focus
+        return true; // egui paints no caret in a window without the focus
     }
-    if last.is_some() && from.is_none() && cursor.on_duration.is_finite() {
-        return; // a style of the application's own, which egui blinks
+    let typed = kept_now(ctx, id);
+    let times = typed.unwrap_or_else(|| keep_clock(ctx, id, None, &blink));
+    if last && typed.is_none() && cursor.on_duration.is_finite() {
+        return true; // a style of the application's own, which egui blinks
     }
-    let (opacity, next) = blink.at(now - started);
+    let (opacity, next) = blink.at(now, times);
     if draw_at(ctx, &widget, cursor.stroke, opacity) {
         if let Some(next) = next {
             ctx.request_repaint_after_secs(next as f32);
         }
-    } else if last.is_none() {
+    } else if !last {
         // egui's own clock hid it: shown from the next pass on
         ctx.request_repaint();
     }
+    true
 }
 
 /// Draws the caret egui painted in the text field `widget` at `opacity`; whether it painted one.
@@ -262,9 +246,13 @@ mod tests {
         CaretBlink::of(&spec, &cursor)
     }
 
-    /// The opacity at `since` in thousandths, and its next change in milliseconds.
+    /// The opacity `since` its start in thousandths, and its next change in milliseconds.
     fn looks(blink: CaretBlink, since: f64) -> (i32, Option<i32>) {
-        let (opacity, next) = blink.at(since);
+        let times = BlinkTimes {
+            started: 0.0,
+            kept: 0.0,
+        };
+        let (opacity, next) = blink.at(since, times);
         let whole = |v: f64| (v * 1000.0).round() as i32;
         (whole(f64::from(opacity)), next.map(whole))
     }
@@ -340,7 +328,7 @@ mod tests {
             let mut seen = None;
             let _ = crate::install_tests::pass(&Context::default(), Default::default(), |ui| {
                 let field = ui.allocate_response(egui::vec2(40.0, 20.0), egui::Sense::click());
-                let mut line = |x: f32, stroke: egui::Stroke| {
+                let line = |x: f32, stroke: egui::Stroke| {
                     let x = field.rect.left() + x;
                     ui.painter().line_segment(
                         [
