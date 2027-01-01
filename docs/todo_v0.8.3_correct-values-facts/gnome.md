@@ -423,3 +423,9 @@ at `78ee0efd`, which cites libadwaita 1.10.0 and GTK 4.24.1 for each of its rows
 | E131 | `card`, `message`, `badge`, `group_box` | paddings, the badge's line, the frame's shadow unstated | a card with no padding, a banner 6 on every side, a badge with no line, a frame with no shadow and 4 at its foot | GN-91.14, GN-91.18 | UNSTATED | A4 |
 | E132 | `transition` of the row fill, the side bar's row, a menu, a popover, a tooltip, a drop-down's list, a switch's knob, a drop-down; `dialog.entrance_distance` | unstated | none: the row fills, the panels and the knob's look change at once; a drop-down's look over 200 ms, ease-out quad; an alert comes in its place, 0 | GN-30, GN-73, GN-84.1, GN-84.2, GN-84.4 | UNSTATED | A4 |
 | E133 | `separator.{inset,margin}`, `{checkbox,radio}.indicator.focus`, `caret.shape`, `dialog.close_button` | unstated | a separator its full length with no room of its own; the ring of a check box and a radio button goes round the box and its label, none round the box; the caret a plain bar; an alert is closed by a button of its own | GN-15, GN-34, GN-58, GN-83.13 | UNSTATED | A4 |
+
+### Measured on 1 January 2027: what closes a tooltip (GN-92.19 to .21)
+
+| # | home | today | read or measured | source | verdict | unit |
+|---|---|---|---|---|---|---|
+| E147 | `tooltip.dismissal` | unstated; `TooltipDismissal` has `QToolTip` alone | a press of either button, any key and the wheel close the tooltip at once; the window's loss of the focus does not. None of them ends the time in which the next one comes sooner (500 ms from the closing), and the control's own comes back at the pointer's next move on it | GN-92.19, GN-92.20, GN-92.21 | UNSTATED | - |
