@@ -2221,13 +2221,13 @@ a_patch_states! {
     ));
     also: [
         // windows-rows.md W-16, W-39
-        Windows11 => crate::DialogButtonShares::Equal { least: 2 },
+        Windows11 => crate::DialogButtonShares::Equal { min_shares:2 },
         // gnome-rows.md GN-56
-        Adwaita => crate::DialogButtonShares::Equal { least: 1 },
+        Adwaita => crate::DialogButtonShares::Equal { min_shares:1 },
         // macos-rows.md F2D-2.1, F2D-2.2
-        MacosMonterey => crate::DialogButtonShares::Equal { least: 1 },
-        MacosTahoe => crate::DialogButtonShares::Equal { least: 1 },
-        MacosGoldenGate => crate::DialogButtonShares::Equal { least: 1 },
+        MacosMonterey => crate::DialogButtonShares::Equal { min_shares:1 },
+        MacosTahoe => crate::DialogButtonShares::Equal { min_shares:1 },
+        MacosGoldenGate => crate::DialogButtonShares::Equal { min_shares:1 },
     ]
 }
 

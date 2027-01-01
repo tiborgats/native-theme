@@ -954,7 +954,7 @@ const MARK_SHAPES: [&str; 4] = [
 
 /// The properties and fields shown without a unit: an opacity, a weight or
 /// width class, a factor, a dots-per-inch count, a count of rows
-/// (`combo_box.max_rows`), of buttons (`dialog.button_row_most`), of
+/// (`combo_box.max_rows`), of buttons (`dialog.button_row_max`), of
 /// characters
 /// (`timings.tooltip_hide_per_char.after_chars`) or of a curve's steps
 /// (`Timing::Steps`), a timing curve's control points
@@ -972,7 +972,7 @@ const UNITLESS: [&str; 28] = [
     "gamma_level",
     "contrast_level",
     "inactive_content_opacity",
-    "button_row_most",
+    "button_row_max",
     "entrance_scale",
     "x11_font_text_scale",
     "cubic_bezier",
@@ -1047,7 +1047,7 @@ pub fn unit_of(segments: &[&str]) -> Result<Option<&'static str>, String> {
         (Some("shadows"), "offset_x" | "offset_y" | "blur" | "spread") => Some("px"),
         (Some("stroke" | "line" | "caret"), "width") => Some("px"),
         (Some("column"), "width" | "height") => Some("px"),
-        (Some("equal"), "least") => None,
+        (Some("equal"), "min_shares") => None,
         (Some("corners"), "radius") => Some("px"),
         (Some("arc_motion"), "least" | "greatest") => Some("deg"),
         (Some("width"), "fixed") => Some("px"),
@@ -2059,8 +2059,8 @@ mod tests {
             ("menu.submenu_arrow_shape.lines.lines.0.0.0", None),
             ("scrollbar.track_painted_width", Some("px")),
             ("dialog.entrance_scale", None),
-            ("dialog.button_row_most", None),
-            ("dialog.button_row_shares.equal.least", None),
+            ("dialog.button_row_max", None),
+            ("dialog.button_row_shares.equal.min_shares", None),
             ("dialog.button_stack_gap", Some("px")),
             ("combo_box.item_check_placement.leading.inset", Some("px")),
             ("combo_box.item_check_placement.leading.room", Some("px")),

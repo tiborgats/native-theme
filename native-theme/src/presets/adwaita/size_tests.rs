@@ -376,9 +376,9 @@ fn a_dialog_comes_and_goes_on_a_spring() {
     assert_eq!(dialog.button.stated, PartStated::CORNERS);
     assert_eq!(
         dialog.button_row_shares,
-        Some(DialogButtonShares::Equal { least: 1 })
+        Some(DialogButtonShares::Equal { min_shares: 1 })
     );
-    assert_eq!(dialog.button_row_most, None);
+    assert_eq!(dialog.button_row_max, None);
     assert_eq!(dialog.text_align, Some(DialogTextAlign::Center));
     let still = at(&ThemeContext::light().with_motion(MotionPreference::None)).dialog;
     assert_eq!(still.entrance_transition, Some(spring(0)));

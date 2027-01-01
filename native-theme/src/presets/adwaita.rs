@@ -6250,7 +6250,7 @@ fn dialog(
     ] {
         dialog.button.apply(&prop);
     }
-    dialog.button_row_shares = Some(DialogButtonShares::Equal { least: 1 });
+    dialog.button_row_shares = Some(DialogButtonShares::Equal { min_shares: 1 });
     dialog.text_align = Some(DialogTextAlign::Center);
     dialog.title_close_gap = Some(DIALOG_TITLE_CLOSE_GAP);
     dialog.header_padding = Some(physical_edges(

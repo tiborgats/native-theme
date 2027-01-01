@@ -8570,8 +8570,8 @@ fn dialog(
     dialog.exit_transition = Some(transition(DIALOG_GOES, motion));
     dialog.placement = Some(DialogPlacement::Centered);
     dialog.button_icons = Some(false);
-    dialog.button_row_shares = Some(DialogButtonShares::Equal { least: 1 });
-    dialog.button_row_most = Some(DIALOG_BUTTONS_IN_A_ROW);
+    dialog.button_row_shares = Some(DialogButtonShares::Equal { min_shares: 1 });
+    dialog.button_row_max = Some(DIALOG_BUTTONS_IN_A_ROW);
     dialog.button_stack_gap = Some(DIALOG_BUTTON_STACK_GAP);
     // `dialog.button`: 28 high (measured, measured/macos-rows.md F2D-2.1, F2D-2.2), which is the
     // large push button, on 26 a capsule (MAC-RDS-2.1)

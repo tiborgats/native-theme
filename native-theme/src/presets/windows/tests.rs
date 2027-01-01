@@ -1839,7 +1839,7 @@ fn a_dialog_s_buttons_share_the_row() {
         let dialog = &theme.dialog;
         assert_eq!(
             dialog.button_row_shares,
-            Some(DialogButtonShares::Equal { least: 2 })
+            Some(DialogButtonShares::Equal { min_shares: 2 })
         );
         assert_eq!(dialog.text_align, Some(DialogTextAlign::Start));
     }

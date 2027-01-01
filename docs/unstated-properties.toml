@@ -673,7 +673,7 @@ reason = "no row of this platform names it"
 presets = ["adwaita", "windows-11"]
 properties = [
   "combo_box.item_icon_text_gap",
-  "dialog.{button_row_most,button_stack_gap,default_button}",
+  "dialog.{button_row_max,button_stack_gap,default_button}",
   "progress_bar.short_fill",
 ]
 row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
@@ -1241,7 +1241,7 @@ reason = "a dialog's buttons are the push button's"
 
 [[reason]]
 presets = ["kde-breeze"]
-properties = ["dialog.{button_row_most,button_stack_gap}"]
+properties = ["dialog.{button_row_max,button_stack_gap}"]
 row = "kde-more.md K833, K1070"
 reason = "the buttons never stack: they share the row"
 

@@ -321,12 +321,12 @@ fn a_dialog_s_button_is_read_back() -> TestResult {
 fn the_new_numbers_out_of_range_are_refused() -> TestResult {
     for (file, path) in [
         (
-            "[widgets.dialog]\nbutton_row_shares = { equal = { least = 0 } }\n",
-            "widgets.dialog.button_row_shares.equal.least",
+            "[widgets.dialog]\nbutton_row_shares = { equal = { min_shares =0 } }\n",
+            "widgets.dialog.button_row_shares.equal.min_shares",
         ),
         (
-            "[widgets.dialog]\nbutton_row_most = 0\n",
-            "widgets.dialog.button_row_most",
+            "[widgets.dialog]\nbutton_row_max = 0\n",
+            "widgets.dialog.button_row_max",
         ),
         (
             "[widgets.combo_box]\nitem_check_placement = { leading = { inset = -1.0, room = 2.0 } }\n",
@@ -866,21 +866,21 @@ a_field_is_read_back! {
 a_field_is_read_back! {
     /// `dialog.button_row_shares` in equal shares; the stacking alone states none.
     a_dialog_s_equal_shares_are_read_back:
-    dialog.button_row_shares = DialogButtonShares::Equal { least: 2 };
+    dialog.button_row_shares = DialogButtonShares::Equal { min_shares: 2 };
     ThemePatch::new().widget_rules(WidgetPatchMap::new().dialog(
-        DialogPatch::new().button_row_shares(DialogButtonShares::Equal { least: 2 }),
+        DialogPatch::new().button_row_shares(DialogButtonShares::Equal { min_shares: 2 }),
     ));
-    "[widgets.dialog]\nbutton_row_shares = { equal = { least = 2 } }\n";
+    "[widgets.dialog]\nbutton_row_shares = { equal = { min_shares =2 } }\n";
     "[widgets.dialog]\nbutton_row_stacks = true\n"
 }
 
 a_field_is_read_back! {
-    /// `dialog.button_row_most`; the stacking alone states none.
+    /// `dialog.button_row_max`; the stacking alone states none.
     a_dialog_s_most_buttons_in_a_row_are_read_back:
-    dialog.button_row_most = 2;
+    dialog.button_row_max = 2;
     ThemePatch::new()
-        .widget_rules(WidgetPatchMap::new().dialog(DialogPatch::new().button_row_most(2)));
-    "[widgets.dialog]\nbutton_row_most = 2\n";
+        .widget_rules(WidgetPatchMap::new().dialog(DialogPatch::new().button_row_max(2)));
+    "[widgets.dialog]\nbutton_row_max = 2\n";
     "[widgets.dialog]\nbutton_row_stacks = true\n"
 }
 

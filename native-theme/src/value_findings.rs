@@ -1652,7 +1652,7 @@ mod tests {
                 entry(
                     "unstated, so",
                     "light",
-                    "dialog.button_row_most",
+                    "dialog.button_row_max",
                     text("unstated"),
                 ),
                 "match",

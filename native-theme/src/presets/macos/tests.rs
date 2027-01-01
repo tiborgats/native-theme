@@ -2405,9 +2405,9 @@ fn an_alert_s_buttons_and_texts_stand_as_measured() {
         let dialog = &theme.dialog;
         assert_eq!(
             dialog.button_row_shares,
-            Some(DialogButtonShares::Equal { least: 1 })
+            Some(DialogButtonShares::Equal { min_shares: 1 })
         );
-        assert_eq!(dialog.button_row_most, Some(2));
+        assert_eq!(dialog.button_row_max, Some(2));
         assert_eq!(dialog.button_stack_gap, Some(6.0));
         assert_eq!(dialog.button.min_size, [None, Some(28.0)]);
         // 26's large push button is a capsule (MAC-RDS-2.1); 15's alert button's corners are

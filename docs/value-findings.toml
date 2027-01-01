@@ -64226,7 +64226,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "dialog.button_row_shares"
-value = { equal = { least = 1 } }
+value = { equal = { min_shares = 1 } }
 source = "GN-56: the buttons share the row evenly"
 
 [[entry]]
@@ -64235,7 +64235,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "dialog.button_row_shares"
-value = { equal = { least = 1 } }
+value = { equal = { min_shares = 1 } }
 source = "GN-56: the buttons share the row evenly"
 
 [[entry]]
@@ -65200,7 +65200,7 @@ release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
 at = "dialog.button_row_shares"
-value = { equal = { least = 2 } }
+value = { equal = { min_shares = 2 } }
 source = "W-39: 85, 89 and 80 wide in a row of 270, 8 apart: a third each (84.67), but 89 where the text needs it and the rest to the last; W-16: two parts at least"
 
 [[entry]]
@@ -65209,7 +65209,7 @@ release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
 at = "dialog.button_row_shares"
-value = { equal = { least = 2 } }
+value = { equal = { min_shares = 2 } }
 source = "W-39: 85, 89 and 80 wide in a row of 270, 8 apart: a third each (84.67), but 89 where the text needs it and the rest to the last; W-16: two parts at least"
 
 [[entry]]
@@ -65418,7 +65418,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "dialog.button_row_shares"
-value = { equal = { least = 1 } }
+value = { equal = { min_shares = 1 } }
 source = "F2D-2.1, F2D-2.2: two of 110 in a row of 228, one over the whole of it"
 
 [[entry]]
@@ -65427,7 +65427,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "dialog.button_row_shares"
-value = { equal = { least = 1 } }
+value = { equal = { min_shares = 1 } }
 source = "F2D-2.1, F2D-2.2: two of 110 in a row of 228, one over the whole of it"
 
 [[entry]]
@@ -65436,7 +65436,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "dialog.button_row_shares"
-value = { equal = { least = 1 } }
+value = { equal = { min_shares = 1 } }
 source = "F2D-2.1, F2D-2.2: two of 110 in a row of 228, one over the whole of it"
 
 [[entry]]
@@ -65445,7 +65445,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "dialog.button_row_shares"
-value = { equal = { least = 1 } }
+value = { equal = { min_shares = 1 } }
 source = "F2D-2.1, F2D-2.2: two of 110 in a row of 228, one over the whole of it"
 
 [[entry]]
@@ -65453,7 +65453,7 @@ row = "macOS 90"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
-at = "dialog.button_row_most"
+at = "dialog.button_row_max"
 value = 2
 source = "F2D-2.1, F2D-2.2: three stand in a column"
 
@@ -65462,7 +65462,7 @@ row = "macOS 90"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
-at = "dialog.button_row_most"
+at = "dialog.button_row_max"
 value = 2
 source = "F2D-2.1, F2D-2.2: three stand in a column"
 
@@ -65471,7 +65471,7 @@ row = "macOS 90"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
-at = "dialog.button_row_most"
+at = "dialog.button_row_max"
 value = 2
 source = "F2D-2.1, F2D-2.2: three stand in a column"
 
@@ -65480,7 +65480,7 @@ row = "macOS 90"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
-at = "dialog.button_row_most"
+at = "dialog.button_row_max"
 value = 2
 source = "F2D-2.1, F2D-2.2: three stand in a column"
 

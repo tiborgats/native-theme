@@ -6720,7 +6720,7 @@ fn dialog(
     // and 8 apart, a lone button in the last of two (`PrimaryVisible`, `SecondaryVisible`,
     // `CloseVisible`); the title's `HorizontalAlignment` Left
     // so the shares are of 2 columns at least
-    dialog.button_row_shares = Some(DialogButtonShares::Equal { least: 2 });
+    dialog.button_row_shares = Some(DialogButtonShares::Equal { min_shares: 2 });
     dialog.text_align = Some(DialogTextAlign::Start);
     dialog.exit_transition = Some(transition(DIALOG_EXIT, motion));
     dialog

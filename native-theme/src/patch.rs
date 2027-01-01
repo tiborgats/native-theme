@@ -1819,7 +1819,7 @@ widget_patch! {
             title_close_gap: f32 => size,
             button_row_stacks: bool => none,
             button_row_shares: DialogButtonShares => button_shares,
-            button_row_most: u32 => positive,
+            button_row_max: u32 => positive,
             button_stack_gap: f32 => size,
             text_align: DialogTextAlign => none,
             interaction: DialogInteraction => none,
@@ -3966,7 +3966,9 @@ pub(crate) mod check {
     pub(super) fn button_shares(path: &str, value: &DialogButtonShares) -> Result<(), Error> {
         match value {
             DialogButtonShares::EqualUpToNatural => Ok(()),
-            DialogButtonShares::Equal { least } => positive(&format!("{path}.equal.least"), least),
+            DialogButtonShares::Equal { min_shares } => {
+                positive(&format!("{path}.equal.min_shares"), min_shares)
+            }
         }
     }
 
