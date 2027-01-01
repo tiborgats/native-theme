@@ -1889,10 +1889,11 @@ mod tests {
     }
 
     /// The presets the tests below resolve.
-    const PRESETS: [Preset; 7] = [
+    const PRESETS: [Preset; 8] = [
         Preset::KdeBreeze,
         Preset::Adwaita,
         Preset::Windows11,
+        Preset::MacosGoldenGate,
         Preset::MacosTahoe,
         Preset::MacosMonterey,
         Preset::Material3,
