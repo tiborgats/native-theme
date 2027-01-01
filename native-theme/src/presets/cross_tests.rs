@@ -3,9 +3,10 @@
 
 use crate::color::Color;
 use crate::geometry::{Corners, Edges, Stroke};
+use crate::motion::{Timing, Transition};
 use crate::paint::Paint;
 use crate::preset::{Preset, Theme};
-use crate::query::{Scheme, ThemeContext, WidgetState};
+use crate::query::{MotionPreference, Scheme, ThemeContext, WidgetState};
 use crate::reader::SystemOverrides;
 use crate::style::{FocusTravel, PartStyle};
 use crate::widgets::{ButtonInteraction, ResolvedTheme, SliderInteraction};
@@ -185,6 +186,31 @@ fn stated_by_macos<T: Copy + PartialEq + std::fmt::Debug>(
 #[test]
 fn macos_menus_linger() {
     stated_by_macos([118, 116, 125], |theme| theme.timings.menu_linger_ms);
+}
+
+/// The dimming behind a macOS sheet takes longer to come than the sheet's own opacity, 133 ms
+/// (macos-rows.md MAC-60.37); under Reduce Motion it is there at once (MAC-28.1).
+#[test]
+fn macos_sheets_dim_by_their_own_time() {
+    let linear = |duration_ms| Transition {
+        duration_ms,
+        delay_ms: 0,
+        timing: Timing::Linear,
+    };
+    stated_by_macos([241, 271, 251].map(linear), |theme| {
+        theme.dialog.scrim_transition
+    });
+    for preset in MACOS {
+        let reduced = ThemeContext::light().with_motion(MotionPreference::Reduced);
+        assert_eq!(
+            Theme::preset(preset)
+                .resolve(&reduced)
+                .dialog
+                .scrim_transition,
+            Some(linear(0)),
+            "{preset:?}"
+        );
+    }
 }
 
 /// Tab reaches macOS' controls with Full Keyboard Access on alone (macos-rows.md F2F-1.1, F2F-1.2),

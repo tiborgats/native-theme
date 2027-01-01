@@ -1821,6 +1821,7 @@ widget_patch! {
             entrance_transition: Transition => transition,
             entrance_fade_transition: Transition => transition,
             exit_transition: Transition => transition,
+            scrim_transition: Transition => transition,
             window_margin: f32 => size,
             width_from_content: bool => none,
             placement: DialogPlacement => none,

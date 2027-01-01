@@ -1839,3 +1839,15 @@ presets = ["kde-breeze", "adwaita", "windows-11"]
 properties = ["timings.menu_linger_ms"]
 row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
 reason = "a stay after a click was read for macOS alone: no row of this platform names it"
+
+[[reason]]
+presets = ["adwaita", "kde-breeze"]
+properties = ["dialog.scrim_transition"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "the dimming was timed on macOS alone: none stated says it comes with the opacity"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["dialog.scrim_transition"]
+row = "measured/windows-rows.md W-59, W-77"
+reason = "the dialog as drawn has no entrance: it is there in its first frame, and the dimming with it"

@@ -3286,6 +3286,9 @@ struct Generation {
     dialog_button_order: DialogButtonOrder,
     /// Where an alert's icon and texts stand.
     dialog_text_align: DialogTextAlign,
+    /// How long the dimming behind a sheet takes to come, linear and without
+    /// a delay.
+    dialog_scrim_ms: u32,
     alert_title_size_pt: f32,
     alert_title_weight: u16,
     /// The alert's informative text.
@@ -3784,6 +3787,8 @@ const MONTEREY: Generation = Generation {
     // `dialog.text_align`: centred in every alert (measured, macos.md E13,
     // measured/macos-rows.md F2D-3.3)
     dialog_text_align: DialogTextAlign::Center,
+    // `dialog.scrim_transition`: linear in 241 (measured, measured/macos-rows.md MAC-60.37)
+    dialog_scrim_ms: 241,
     // `dialog.title_font.size`: platform-facts.md (§2.22): the emphasized system font, 13pt Bold
     alert_title_size_pt: 13.0,
     // `dialog.title_font.weight`: 700 (measured, macos.md 93, measured/macos-rows.md F2D-3.1)
@@ -4331,6 +4336,8 @@ const TAHOE: Generation = Generation {
     // `dialog.text_align`: leading with an informative text, centred with the message alone
     // (measured, macos.md E13, measured/macos-rows.md F2D-3.3)
     dialog_text_align: DialogTextAlign::StartWithBody,
+    // `dialog.scrim_transition`: linear in 271 (measured, measured/macos-rows.md MAC-60.37)
+    dialog_scrim_ms: 271,
     // `dialog.title_font` size and weight: 13 at 700 (measured, macos.md 93, measured/macos-rows.md
     // F2D-3.1)
     alert_title_size_pt: 13.0,
@@ -4435,6 +4442,8 @@ const GOLDEN_GATE: Generation = Generation {
     // `dialog.text_align`: centred with the message alone and with a short informative text
     // (measured, measured/macos-rows.md MAC-58.8); it leads with a long one, which has no form
     dialog_text_align: DialogTextAlign::Center,
+    // `dialog.scrim_transition`: linear in 251 (measured, measured/macos-rows.md MAC-60.37)
+    dialog_scrim_ms: 251,
     // `timings.menu_linger_ms`: 125 after the button goes up (measured, measured/macos-rows.md
     // MAC-60.32)
     menu_linger_ms: 125,
@@ -8690,6 +8699,14 @@ fn dialog(
     dialog.entrance_transition = Some(transition(DIALOG_COMES, motion));
     dialog.entrance_fade_transition = Some(transition(DIALOG_FADES_IN, motion));
     dialog.exit_transition = Some(transition(DIALOG_GOES, motion));
+    dialog.scrim_transition = Some(transition(
+        Transition {
+            duration_ms: g.dialog_scrim_ms,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        },
+        motion,
+    ));
     dialog.placement = Some(DialogPlacement::Centered);
     dialog.button_icons = Some(false);
     dialog.button_row_shares = Some(DialogButtonShares::Equal { min_shares: 1 });

@@ -93513,3 +93513,117 @@ scheme = "dark"
 at = "timings.menu_linger_ms"
 value = 125
 source = "macos-rows.md MAC-60.32: after a click on an item the fade begins so long after the button goes up"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.scrim_transition"
+value = { duration_ms = 241, delay_ms = 0, timing = "linear" }
+source = "measured/macos-rows.md MAC-60.37: the parent's dimming begins with the sheet, linear"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.scrim_transition"
+value = { duration_ms = 241, delay_ms = 0, timing = "linear" }
+source = "measured/macos-rows.md MAC-60.37: the parent's dimming begins with the sheet, linear"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.scrim_transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+context = { motion = "reduced" }
+source = "measured/macos-rows.md MAC-28.1: at once"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.scrim_transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+context = { motion = "reduced" }
+source = "measured/macos-rows.md MAC-28.1: at once"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.scrim_transition"
+value = { duration_ms = 271, delay_ms = 0, timing = "linear" }
+source = "measured/macos-rows.md MAC-60.37: the parent's dimming begins with the sheet, linear"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.scrim_transition"
+value = { duration_ms = 271, delay_ms = 0, timing = "linear" }
+source = "measured/macos-rows.md MAC-60.37: the parent's dimming begins with the sheet, linear"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.scrim_transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+context = { motion = "reduced" }
+source = "measured/macos-rows.md MAC-28.1: at once"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.scrim_transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+context = { motion = "reduced" }
+source = "measured/macos-rows.md MAC-28.1: at once"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "dialog.scrim_transition"
+value = { duration_ms = 251, delay_ms = 0, timing = "linear" }
+source = "measured/macos-rows.md MAC-60.37: the parent's dimming begins with the sheet, linear"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "dialog.scrim_transition"
+value = { duration_ms = 251, delay_ms = 0, timing = "linear" }
+source = "measured/macos-rows.md MAC-60.37: the parent's dimming begins with the sheet, linear"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "dialog.scrim_transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+context = { motion = "reduced" }
+source = "measured/macos-rows.md MAC-28.1: at once"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "dialog.scrim_transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+context = { motion = "reduced" }
+source = "measured/macos-rows.md MAC-28.1: at once"

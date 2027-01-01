@@ -3,7 +3,7 @@
 
 use super::*;
 
-use crate::patch::{ButtonPatch, MenuPatch, SliderPatch, SwitchRule};
+use crate::patch::{ButtonPatch, SliderPatch, SwitchRule};
 use crate::{ButtonInteraction, SliderInteraction};
 
 /// WinUI's, AppKit's and GTK's variant of a button's and a slider's interaction, by its name in a
@@ -68,6 +68,25 @@ a_field_is_read_back! {
     ThemePatch::new().timings(TimingsPatch::new().menu_linger_ms(118));
     "[timings]\nmenu_linger_ms = 118\n";
     "[timings]\ntooltip_linger_ms = 118\n"
+}
+
+a_field_is_read_back! {
+    /// `dialog.scrim_transition`; the fade of the panel alone states none.
+    a_dialog_s_dimming_is_read_back:
+    dialog.scrim_transition = Transition {
+        duration_ms: 241,
+        delay_ms: 0,
+        timing: Timing::Linear,
+    };
+    ThemePatch::new().widget_rules(WidgetPatchMap::new().dialog(
+        DialogPatch::new().scrim_transition(Transition {
+            duration_ms: 241,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        }),
+    ));
+    "[widgets.dialog]\nscrim_transition = { duration_ms = 241, delay_ms = 0, timing = \"linear\" }\n";
+    "[widgets.dialog]\nentrance_fade_transition = { duration_ms = 241, delay_ms = 0, timing = \"linear\" }\n"
 }
 
 /// The numbers a theme file is refused for, each by its path.

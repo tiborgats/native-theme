@@ -238,6 +238,14 @@ pub struct DialogWidget {
     /// How the dialog leaves: its entrance run backwards over this
     /// transition; `None` where no source states it (it is gone at once).
     pub exit_transition: Option<Transition>,
+    /// How the scrim behind the dialog comes
+    /// ([`ColorRoles::scrim`](crate::ColorRoles::scrim)), from nothing to
+    /// whole, begun with the entrance; `None` where no source states it: with
+    /// the panel's opacity
+    /// ([`entrance_fade_transition`](Self::entrance_fade_transition), else
+    /// [`entrance_transition`](Self::entrance_transition)). It goes over
+    /// [`exit_transition`](Self::exit_transition) either way.
+    pub scrim_transition: Option<Transition>,
     /// The least distance between the panel and the window's edge, in
     /// logical pixels; `None` where no source states it.
     pub window_margin: Option<f32>,
@@ -379,6 +387,7 @@ impl DialogWidget {
             entrance_transition: None,
             entrance_fade_transition: None,
             exit_transition: None,
+            scrim_transition: None,
             window_margin: None,
             width_from_content: None,
             placement: None,
