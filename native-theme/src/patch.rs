@@ -24,7 +24,9 @@ use super::layout::{
     RasterRule, TabIndicatorSide, TitleAlign, WholePixelCentring,
 };
 use super::marks::{MarkShape, Marks};
-use super::motion::{DialogEntranceStyle, Timing, TooltipCharTime, Transition, UiTimings};
+use super::motion::{
+    CaretSpec, DialogEntranceStyle, Timing, TooltipCharTime, Transition, UiTimings,
+};
 use super::paint::{BlendMode, GradientStop, Paint, PaintLayer};
 use super::query::{
     ButtonShape, ButtonVariant, ControlSize, GroupPosition, InputVariant, ListVariant, Orientation,
@@ -1071,7 +1073,7 @@ impl ColorPatch {
 }
 
 // ---------------------------------------------------------------------------
-// The layout's, the timings' and the marks' patches
+// The layout's, the timings', the caret's and the marks' patches
 // ---------------------------------------------------------------------------
 
 sparse! {
@@ -1162,6 +1164,21 @@ impl TimingsPatch {
         set_some(&mut timings.row_reveal_extra_ms, self.row_reveal_extra_ms);
         set_some(&mut timings.long_press_clicks, self.long_press_clicks);
         set_some(&mut timings.tab_slide, self.tab_slide);
+    }
+}
+
+sparse! {
+    /// A sparse [`CaretSpec`]: the fade it states.
+    pub struct CaretPatch {
+        /// `fade_ms`.
+        fade_ms: opt u32,
+    }
+}
+
+impl CaretPatch {
+    /// The fade it states written.
+    fn apply_to(&self, caret: &mut CaretSpec) {
+        set_some(&mut caret.fade_ms, self.fade_ms);
     }
 }
 
@@ -2187,6 +2204,7 @@ impl Finite for FocusIndicator {
         self.stroke.all_finite()
             && self.inner_stroke.all_finite()
             && self.offset.is_finite()
+            && self.offset_sides.all_finite()
             && self.corners.all_finite()
     }
 }
@@ -2868,6 +2886,7 @@ impl ResolvedTheme {
         }
         patch.layout.apply_to(&mut self.layout);
         patch.timings.apply_to(&mut self.timings);
+        patch.caret.apply_to(&mut self.caret);
         patch.marks.apply_to(&mut self.marks);
         patch.widget_rules.apply_to(self);
         sources.follow(self, patch);
@@ -3029,6 +3048,8 @@ pub struct ThemePatch {
     pub layout: LayoutPatch,
     /// The tooltip timings it states.
     pub timings: TimingsPatch,
+    /// The caret's fade it states.
+    pub caret: CaretPatch,
     /// The mark shapes it replaces.
     pub marks: MarksPatch,
     /// Per widget: the rules appended to a ruled widget's parts, the
@@ -3043,9 +3064,9 @@ pub struct ThemePatch {
 }
 
 /// A theme patch as a TOML file lays it out (spec §7): `[metrics]`,
-/// `[typography]`, `[colors]`, `[layout]`, `[timings]`, `[marks]`,
-/// `[widgets]`, `[custom_colors]` and `[custom_metrics]`, each may be left
-/// out.
+/// `[typography]`, `[colors]`, `[layout]`, `[timings]`, `[caret]`,
+/// `[marks]`, `[widgets]`, `[custom_colors]` and `[custom_metrics]`, each may
+/// be left out.
 #[cfg(feature = "serde")]
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -3060,6 +3081,8 @@ pub(crate) struct PatchFile {
     pub(crate) layout: LayoutPatch,
     #[serde(skip_serializing_if = "crate::serial::is_default")]
     pub(crate) timings: TimingsPatch,
+    #[serde(skip_serializing_if = "crate::serial::is_default")]
+    pub(crate) caret: CaretPatch,
     #[serde(skip_serializing_if = "crate::serial::is_default")]
     pub(crate) marks: MarksPatch,
     #[serde(skip_serializing_if = "crate::serial::is_default")]
@@ -3115,6 +3138,7 @@ impl From<PatchFile> for ThemePatch {
             color_overrides: file.colors,
             layout: file.layout,
             timings: file.timings,
+            caret: file.caret,
             marks: file.marks,
             widget_rules: file.widgets,
             custom_colors: file.custom_colors,
@@ -3142,6 +3166,7 @@ impl From<ThemePatch> for PatchFile {
             colors: patch.color_overrides,
             layout: patch.layout,
             timings: patch.timings,
+            caret: patch.caret,
             marks: patch.marks,
             widgets: patch.widget_rules,
             custom_colors: patch.custom_colors,
@@ -3297,6 +3322,13 @@ impl ThemePatch {
     #[must_use]
     pub fn timings(mut self, timings: TimingsPatch) -> Self {
         self.timings = timings;
+        self
+    }
+
+    /// This patch with its caret patch replaced.
+    #[must_use]
+    pub fn caret(mut self, caret: CaretPatch) -> Self {
+        self.caret = caret;
         self
     }
 
@@ -3769,6 +3801,9 @@ pub(crate) mod check {
         stroke(&format!("{path}.stroke"), &focus.stroke)?;
         stroke(&format!("{path}.inner_stroke"), &focus.inner_stroke)?;
         finite(&format!("{path}.offset"), &focus.offset)?;
+        if let Some(sides) = &focus.offset_sides {
+            finite(&format!("{path}.offset_sides"), sides)?;
+        }
         match &focus.corners {
             Some(c) => corners(&format!("{path}.corners"), c),
             None => Ok(()),

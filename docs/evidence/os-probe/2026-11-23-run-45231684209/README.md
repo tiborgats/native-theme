@@ -6,7 +6,8 @@ its item in the overflow menu), a target whose view is in no window reported as 
 styles read once the window is shown and set again; dispatched by hand through `.github/workflows/os-probe.yml` (jobs
 `probe`, passes `controls`, images macOS 15 and 26): <https://github.com/tiborgats/native-theme/actions/runs/45231684209>.
 The run is green: both probe jobs passed and the iOS host job was skipped. GitHub deletes the run's artifacts after 90
-days; this folder keeps them whole, as the run uploaded them (PNGs byte for byte).
+days; this folder keeps the rest as the run uploaded it. The PNG captures are not kept: `CAPTURES.sha256` holds the SHA-256 and path of each
+(`docs/evidence/README.md`).
 
 | Folder | Preset | Runner | Xcode | Rust |
 |---|---|---|---|---|
