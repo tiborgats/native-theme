@@ -353,6 +353,12 @@ fn every_undrawable_way_in_and_out_is_named(_: &mut TestAppContext) {
         ("dialog.entrance_fade_transition", |r, t| {
             r.dialog.entrance_fade_transition = Some(t);
         }),
+        ("scrollbar.reveal_transition", |r, t| {
+            r.scrollbar.reveal_transition = Some(t);
+        }),
+        ("scrollbar.hide_transition", |r, t| {
+            r.scrollbar.hide_transition = Some(t);
+        }),
         ("dialog.scrim_transition", |r, t| {
             r.dialog.scrim_transition = Some(t);
         }),

@@ -104,6 +104,16 @@ impl Motion {
         Self::of(transition).flatten()
     }
 
+    /// An even motion over `duration`, a toolkit's own; `None`, at once, where
+    /// that is no time.
+    pub(crate) fn even(duration: Duration) -> Option<Self> {
+        (!duration.is_zero()).then_some(Self {
+            delay: Duration::ZERO,
+            duration,
+            timing: Timing::Linear,
+        })
+    }
+
     /// The motion as gpui-base's value transition, which finishes at once
     /// where the application asks for less motion (`ReducedMotion::Finish`,
     /// its default).

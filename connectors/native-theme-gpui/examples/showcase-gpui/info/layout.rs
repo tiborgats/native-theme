@@ -2607,8 +2607,26 @@ fn themed_scroll_area(t: &Theme, r: &NtTheme, items: usize) -> WidgetInfo {
         }
         _ => "as the view scrolls, for gpui-base's own wait: the theme states no scrollbar.reveal",
     };
+    let way = |stated: Option<native_theme::Transition>| {
+        stated.map_or_else(|| "at once".to_owned(), |t| format!("{} ms", t.duration_ms))
+    };
+    let bar = &r.scrollbar;
+    let states_way =
+        bar.reveal.is_some() || bar.reveal_transition.is_some() || bar.hide_transition.is_some();
+    let goes = if !bar.overlay_mode {
+        "neither: the bar does not hide".to_owned()
+    } else if states_way {
+        format!(
+            "over scrollbar.reveal_transition, {}, and scrollbar.hide_transition, {}; shown while it goes it turns round where it stands (native-theme-gpui/widgets/scroll_bar/reveal.rs, comes_and_goes)",
+            way(bar.reveal_transition),
+            way(bar.hide_transition)
+        )
+    } else {
+        "over gpui-base's own motion: the theme states none".to_owned()
+    };
     WidgetInfo::new("ScrollBar")
         .config("shows", shows)
+        .config("comes and goes", goes)
         .instance(
             "drawn by",
             "native_theme_gpui::widgets::scroll_area: a div tracking the showcase's handle, in widgets::ScrollBars, in gpui-base's ScrollBounce (native-theme-gpui/widgets/scroll_bar.rs, scroll_area)",

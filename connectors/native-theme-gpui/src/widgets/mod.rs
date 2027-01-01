@@ -1812,6 +1812,8 @@ pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
             "checkbox.check_reveal_transition",
             r.checkbox.check_reveal_transition,
         ),
+        ("scrollbar.reveal_transition", r.scrollbar.reveal_transition),
+        ("scrollbar.hide_transition", r.scrollbar.hide_transition),
         ("popover.panel.transition", r.popover.panel.transition),
         ("popover.exit_transition", r.popover.exit_transition),
         ("calendar.popup.transition", r.calendar.popup.transition),
