@@ -11,6 +11,8 @@ use gpui_component::input::InputState;
 
 use super::*;
 
+mod gtk;
+
 /// The field's wrapper's debug selector.
 const FIELD: &str = "number-field";
 
@@ -526,12 +528,14 @@ fn the_page_keys_and_the_step_modifier_step_by_ten(cx: &mut TestAppContext) {
 
 /// Each key, the wheel and an arrow's press by `input.interaction`, from 50,
 /// as the numbers they give: GNOME's Page keys are ten steps and take no
-/// modifier, and its notch is one step with Ctrl or Shift held too
-/// (gnome-rows.md GN-23, GN-83.21), where Qt's with Ctrl are ten (K243).
+/// modifier but Ctrl, which gives the range's end, and its notch is one step
+/// with Ctrl or Shift held too
+/// (gnome-rows.md GN-23, GN-83.21, GN-89.28), where Qt's with Ctrl are ten
+/// (K243).
 /// Windows' Page keys move by 10 and Ctrl changes nothing (windows.md E62);
 /// its keys with Shift were not read. macOS's stepper was not measured, so
 /// it is as where the theme states none, gpui-base's, whose keys give what
-/// GNOME's do. Under Qt's rules GNOME's row would read 60 at the Ctrl keys.
+/// GNOME's do but for Ctrl with Page Up, which does nothing. Under Qt's rules GNOME's row would read 60 at the Ctrl keys.
 #[gpui::test]
 fn a_number_fields_keys_are_its_toolkits(base: &mut TestAppContext) {
     use native_theme::InputInteraction;
@@ -546,13 +550,14 @@ fn a_number_fields_keys_are_its_toolkits(base: &mut TestAppContext) {
         "shift-pageup",
         "shift-up",
     ];
-    let gtk = [51.0, 49.0, 60.0, 40.0, 50.0, 50.0, 50.0, 50.0, 50.0];
+    let gtk = [51.0, 49.0, 60.0, 40.0, 50.0, 50.0, 100.0, 50.0, 50.0];
+    let silent = [51.0, 49.0, 60.0, 40.0, 50.0, 50.0, 50.0, 50.0, 50.0];
     let winui = [51.0, 49.0, 60.0, 40.0, 51.0, 49.0, 60.0, 50.0, 50.0];
     for (toolkit, want) in [
         (Some(InputInteraction::WinUiTextBox), winui),
         (Some(InputInteraction::GtkEntry), gtk),
-        (Some(InputInteraction::NsTextField), gtk),
-        (None, gtk),
+        (Some(InputInteraction::NsTextField), silent),
+        (None, silent),
     ] {
         for (key, want) in keys.into_iter().zip(want) {
             let mut base = base.clone();

@@ -12,6 +12,9 @@ use native_theme::{ListInteraction, ResolvedTheme};
 
 use super::*;
 
+mod at_press;
+mod gtk;
+
 gpui::actions!(native_list_keys_test, [Bound, ToList]);
 
 /// The rows' texts, by which letters choose them.
@@ -40,18 +43,25 @@ const NAMES: [&str; 12] = [
 const VIEW: &str = "list-key-view";
 const HIGH: f32 = 200.;
 
-/// What has the focus beside the list.
+/// What has the focus beside the list, and its key context.
 const OTHER: &str = "list-key-other";
+const OTHER_KEYS: &str = "ListKeysOther";
 
 /// A list of [`TEXTS`] that counts the rows confirmed.
 struct Rows {
     rows: RowSelection,
+    /// The rows disabled.
+    off: &'static [usize],
     confirmed: Rc<RefCell<Vec<Option<usize>>>>,
     menus: Rc<Cell<usize>>,
 }
 
 impl ListDelegate for Rows {
     type Item = SelectRow;
+
+    fn is_item_disabled(&self, ix: IndexPath, _: &App) -> bool {
+        self.off.contains(&ix.row)
+    }
 
     fn items_count(&self, _: usize, _: &App) -> usize {
         TEXTS.len()
@@ -129,9 +139,11 @@ enum With {
     ContextMenu,
     /// A menu bar above it.
     MenuBar,
+    /// No menu, and these rows disabled.
+    Disabled(&'static [usize]),
 }
 
-/// [`list_window`], the list with a menu.
+/// [`list_window`], the list with a menu or with disabled rows.
 fn list_window_in(
     cx: &mut TestAppContext,
     mode: SelectionMode,
@@ -151,15 +163,22 @@ fn list_window_in(
         Box::new(move |window, cx| {
             let (told, asked, went) = (told.clone(), asked.clone(), went.clone());
             let state = window.use_keyed_state("list-keys", cx, |window, cx| {
+                let off: &[usize] = match with {
+                    Some(With::Disabled(off)) => off,
+                    _ => &[],
+                };
                 let rows = Rows {
                     rows: RowSelection::new(mode),
+                    off,
                     confirmed: told,
                     menus: asked,
                 };
                 ListState::new(rows, window, cx)
             });
             let other = window
-                .use_keyed_state("list-keys-other", cx, |_, cx| cx.focus_handle())
+                .use_keyed_state("list-keys-other", cx, |_, cx| {
+                    cx.focus_handle().tab_stop(true)
+                })
                 .read(cx)
                 .clone();
             *kept.borrow_mut() = Some((state.clone(), other.clone()));
@@ -179,6 +198,7 @@ fn list_window_in(
                 .child(
                     div()
                         .debug_selector(|| OTHER.into())
+                        .key_context(OTHER_KEYS)
                         .h(px(20.))
                         .track_focus(&other),
                 )
@@ -260,6 +280,8 @@ const GTK: ListInteraction = ListInteraction::GtkListBox;
 const APPKIT: ListInteraction = ListInteraction::NsTableView;
 const WINUI: ListInteraction = ListInteraction::WinUiListView;
 const CTRL_DOWN_SPACE: &str = "secondary-down secondary-space";
+const CTRL_DOWN_ENTER: &str = "secondary-down secondary-enter";
+const CTRL_SPACE_TWICE: &str = "secondary-space secondary-space";
 
 /// A key's case: whose list, the row chosen first, the keys, then the
 /// current row, the selected ones and the fact row.
@@ -278,19 +300,30 @@ type Case = (
 const KEYS: &[Case] = &[
     (GTK, 2, "down", 3, &[3], "GN-29"),
     (GTK, 2, "up", 1, &[1], "GN-29"),
-    (GTK, 2, "shift-down", 3, &[3], "GN-29"),
+    (GTK, 2, "shift-down", 3, &[3], "GN-89.3"),
     (GTK, 2, "end", 11, &[11], "GN-29"),
     (GTK, 2, "home", 0, &[0], "GN-29"),
     (GTK, 2, "left", 2, &[2], "GN-29"),
     (GTK, 2, "right", 2, &[2], "GN-29"),
-    (GTK, 2, "secondary-down", 3, &[2], "GN-29"),
-    (GTK, 2, "secondary-up", 1, &[2], "GN-83.19"),
-    (GTK, 2, "secondary-down space", 3, &[3], "GN-29"),
-    (GTK, 2, CTRL_DOWN_SPACE, 3, &[3], "GN-83.19"),
-    (GTK, 2, "secondary-space", 2, &[2], "GN-83.19: never undone"),
-    (GTK, 2, "secondary-down enter", 3, &[3], "GN-83.19"),
-    (GTK, 2, "b", 2, &[2], "no letters measured"),
-    (GTK, 11, "down", 11, &[11], "the last row stays"),
+    (GTK, 2, "secondary-down", 3, &[2], "GN-89.2"),
+    (GTK, 2, "secondary-up", 1, &[2], "GN-89.2"),
+    (GTK, 2, "secondary-home", 0, &[2], "GN-89.2"),
+    (GTK, 2, "secondary-end", 11, &[2], "GN-89.2"),
+    (GTK, 2, "secondary-shift-down", 3, &[2], "GN-89.3"),
+    (GTK, 2, "secondary-shift-end", 11, &[2], "GN-89.3"),
+    (GTK, 2, "space", 2, &[2], "GN-89.4: never undone"),
+    (GTK, 2, "secondary-down space", 3, &[3], "GN-89.4"),
+    (GTK, 2, CTRL_DOWN_SPACE, 3, &[3], "GN-89.4"),
+    (GTK, 2, "secondary-space", 2, &[], "GN-89.4: turned over"),
+    (GTK, 2, CTRL_SPACE_TWICE, 2, &[2], "GN-89.4: and back"),
+    (GTK, 2, "secondary-down enter", 3, &[3], "GN-89.5"),
+    (GTK, 2, "secondary-down shift-enter", 3, &[2], "GN-89.5"),
+    (GTK, 2, CTRL_DOWN_ENTER, 3, &[2], "GN-89.5"),
+    (GTK, 2, "secondary-a", 2, &[2], "GN-89.6: one row"),
+    (GTK, 2, "b", 2, &[2], "GN-89.6"),
+    (GTK, 2, "tab", 3, &[3], "GN-89.7"),
+    (GTK, 2, "shift-tab", 1, &[1], "GN-89.7"),
+    (GTK, 11, "down", 11, &[11], "GN-89.1"),
     (APPKIT, 2, "down", 3, &[3], "F2I-3.1"),
     (APPKIT, 2, "up", 1, &[1], "F2I-3.1"),
     (APPKIT, 2, "end", 2, &[2], "F2I-3.2"),
@@ -986,13 +1019,30 @@ fn outline_window(
     base: &mut TestAppContext,
     toolkit: ListInteraction,
 ) -> (&mut VisualTestContext, Outline) {
+    outline_window_with(base, |r| r.list.interaction = Some(toolkit))
+}
+
+/// [`outline_window`] under kde-breeze light with `edit` made to it.
+fn outline_window_with(
+    base: &mut TestAppContext,
+    edit: impl FnOnce(&mut ResolvedTheme),
+) -> (&mut VisualTestContext, Outline) {
+    outline_window_of(base, SelectionMode::Single, edit)
+}
+
+/// [`outline_window_with`] of a tree that selects by `mode`.
+fn outline_window_of(
+    base: &mut TestAppContext,
+    mode: SelectionMode,
+    edit: impl FnOnce(&mut ResolvedTheme),
+) -> (&mut VisualTestContext, Outline) {
     let held: Rc<RefCell<Option<Outline>>> = Rc::default();
     let kept = held.clone();
     let cx = window_with_resolved(
         base,
         Preset::KdeBreeze,
         ThemeContext::light(),
-        |r| r.list.interaction = Some(toolkit),
+        edit,
         Box::new(move |window, cx| {
             let state = window.use_keyed_state("outline", cx, |_, cx| {
                 TreeState::new(cx).items(vec![
@@ -1003,12 +1053,15 @@ fn outline_window(
                     TreeItem::new("o", "Other"),
                 ])
             });
-            let selection = window.use_keyed_state("outline-rows", cx, |_, _| {
-                TreeSelection::new(SelectionMode::Single)
-            });
+            let selection =
+                window.use_keyed_state("outline-rows", cx, |_, _| TreeSelection::new(mode));
             *kept.borrow_mut() = Some((state.clone(), selection.clone()));
             let tree = SelectingTree::new(&state, &selection, |ix, entry, _, _| {
-                ListRow::new(("outline-row", ix)).child(entry.item().label.clone())
+                ListRow::new(("outline-row", ix)).child(
+                    div()
+                        .debug_selector(move || format!("outline-row-{ix}"))
+                        .child(entry.item().label.clone()),
+                )
             });
             div().w(px(300.)).h(px(HIGH)).child(tree).into_any_element()
         }),

@@ -54,6 +54,21 @@ pub enum SelectMove {
     Control,
 }
 
+/// What GNOME's view of several rows (`GtkListView`, `GtkColumnView`) does
+/// with an item a key reached or a click was on ([`ItemSelection::picked`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum RowPick {
+    /// It is selected alone.
+    Alone,
+    /// It is turned over.
+    TurnOver,
+    /// It is selected beside the others, and stays so where it is already.
+    Add,
+    /// The range from the anchor to it is selected, beside what was selected
+    /// where `keep`.
+    Range { keep: bool },
+}
+
 /// A press's button and modifiers, for [`ItemSelection::pressed`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SelectPress {
@@ -349,6 +364,57 @@ impl ItemSelection {
                 self.set.extend(range);
                 self.kept.clear();
             }
+        }
+    }
+
+    /// The item at `at` selected as `how` says by GNOME's view of several
+    /// rows, `from` the item current before, where a range starts with no
+    /// anchor kept (gnome-rows.md GN-89.3, GN-89.4, GN-89.8). GTK has one mode
+    /// that selects several, which [`SelectionMode::Extended`] and
+    /// [`SelectionMode::Multi`] both are; [`SelectionMode::Contiguous`], which
+    /// it has not, holds one range, so an item turned over or added is
+    /// selected alone.
+    /// Under [`SelectionMode::Single`] the item is selected alone whatever
+    /// `how` (GN-89.4: never unselected), under
+    /// [`SelectionMode::NoSelection`] nothing is.
+    pub(super) fn picked(
+        &mut self,
+        from: Option<(usize, usize)>,
+        at: (usize, usize),
+        how: RowPick,
+        disabled: &dyn Fn(usize) -> bool,
+    ) {
+        self.pending = None;
+        match (self.mode, how) {
+            (SelectionMode::NoSelection, _) => {}
+            (_, RowPick::Add) if self.set.contains(&self.unit_of(at)) => {}
+            (SelectionMode::Single, _)
+            | (_, RowPick::Alone)
+            | (SelectionMode::Contiguous, RowPick::TurnOver | RowPick::Add) => {
+                self.anchored_alone(at, disabled);
+            }
+            (SelectionMode::Extended | SelectionMode::Multi, RowPick::TurnOver | RowPick::Add) => {
+                self.toggle_anchored(at, disabled);
+            }
+            (mode, RowPick::Range { keep }) => {
+                let anchor = self.anchor.or(from).unwrap_or(at);
+                self.anchor = Some(anchor);
+                let range = self.range(anchor, at, disabled);
+                if !keep || mode == SelectionMode::Contiguous {
+                    self.set.clear();
+                }
+                self.set.extend(range);
+                self.kept.clear();
+            }
+        }
+    }
+
+    /// Control with Shift and A in GNOME's view: nothing selected any more,
+    /// but under [`SelectionMode::Single`], where it changes nothing
+    /// (gnome-rows.md GN-89.6).
+    pub(super) fn emptied(&mut self) {
+        if self.mode != SelectionMode::Single {
+            self.clear();
         }
     }
 

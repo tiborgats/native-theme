@@ -8,7 +8,7 @@ use native_theme::{
     StrokeSide, ThemePatch,
 };
 
-use super::button::{quads_on, quads_within};
+use super::button::{quads_on, quads_within, same};
 use super::*;
 use crate::widgets::{NumberFieldState, TextField};
 
@@ -65,6 +65,16 @@ fn drawn<'a>(
     r: &ResolvedTheme,
     spin: bool,
 ) -> (&'a mut VisualTestContext, Entity<NumberFieldState>) {
+    drawn_as(cx, r, spin, false)
+}
+
+/// [`drawn`], the field disabled where `off`.
+fn drawn_as<'a>(
+    cx: &'a mut TestAppContext,
+    r: &ResolvedTheme,
+    spin: bool,
+    off: bool,
+) -> (&'a mut VisualTestContext, Entity<NumberFieldState>) {
     let held: Rc<RefCell<Option<Entity<NumberFieldState>>>> = Rc::default();
     let kept = held.clone();
     let cx = window_with_preset_resolved(
@@ -88,7 +98,7 @@ fn drawn<'a>(
             div()
                 .w(px(160.))
                 .debug_selector(|| FIELD.into())
-                .child(field)
+                .child(field.disabled(off))
                 .into_any_element()
         }),
     );
@@ -205,6 +215,42 @@ fn a_step_buttons_box_is_the_themes(cx: &mut TestAppContext) {
                 assert!((near - edge.as_f32()).abs() <= 0.5, "{case}: {line:?}");
                 assert!(right - left <= 1.5, "{case}: {line:?}");
             }
+        }
+    }
+}
+
+/// An opacity stated for a box at `DISABLED` is that button's own fade
+/// (gnome-rows.md GN-89.31): alone at its bound, and under the field's in a
+/// disabled field. Were it the box's final look, the disabled field's boxes
+/// would be as the one at its bound.
+#[gpui::test]
+fn a_disabled_fields_opacity_lies_over_its_step_boxes_own(base: &mut TestAppContext) {
+    const OWN: f32 = 0.3;
+    let fading = ThemePatch::new()
+        .input(InputRule::new().step_button(PartPatch::new().fill(Paint::solid(FILL))))
+        .input(
+            InputRule::new()
+                .states(WidgetState::DISABLED)
+                .step_button(PartPatch::new().opacity(OWN)),
+        );
+    let r = in_a_row(Some(PLACE), fading);
+    let field = r.input.disabled_opacity.expect("the field's opacity");
+    assert!(field < 1.0, "precondition");
+    // At 5 of 0 to 5 the increment is at its bound.
+    for (off, up, down) in [(false, OWN, 1.0), (true, OWN * field, OWN * field)] {
+        let mut base = base.clone();
+        let (cx, _) = drawn_as(&mut base, &r, true, off);
+        for (button, by) in [(UP, up), (DOWN, down)] {
+            let at = bounds(cx, button);
+            let want = crate::hsla(FILL).opacity(by);
+            let fills: Vec<_> = quads_on(cx, at)
+                .iter()
+                .filter_map(|q| q.background.as_solid())
+                .collect();
+            assert!(
+                fills.iter().any(|fill| same(*fill, want)),
+                "disabled {off}: {button} faded by {by}: {fills:?}"
+            );
         }
     }
 }

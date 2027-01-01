@@ -3252,7 +3252,18 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
                     })
                 })
                 .when(gtk && !open, |t| {
-                    t.on_key_down(move |event: &KeyDownEvent, window, cx| {
+                    // gpui's click by a key begins at a repeat too: the Enter
+                    // that chose a row, still held, would open the list again.
+                    t.capture_key_down(|event: &KeyDownEvent, window, cx| {
+                        let stroke = &event.keystroke;
+                        let opens = matches!(stroke.key.as_str(), "enter" | "space")
+                            && !stroke.modifiers.modified();
+                        if opens && event.is_held {
+                            window.prevent_default();
+                            cx.stop_propagation();
+                        }
+                    })
+                    .on_key_down(move |event: &KeyDownEvent, window, cx| {
                         let key = event.keystroke.key.as_str();
                         if !event.keystroke.modifiers.modified() && matches!(key, "up" | "down") {
                             cx.stop_propagation();

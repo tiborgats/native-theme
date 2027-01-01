@@ -26,9 +26,9 @@ use super::frame::{
 };
 use super::inert::keep_focus_out;
 use super::interaction::Toolkit;
-use super::list_keys::{RowAsk, TypedLetters, hear_keys, letter_in, letter_of};
+use super::list_keys::{RowAsk, TypedLetters, hear_keys, leave, letter_in, letter_of};
 use super::list_row::margin_of;
-use super::list_select::{reveal_left, stroke_key};
+use super::list_select::{reveal_left, stroke_key, watched};
 use super::{
     A11yDisabled, BUTTON_ICON_SIZE, ButtonIcon, CurrentKey, FrameParts, LabelFont, OwnTrigger,
     PartFrame, RingHomes, ThemeSource, at_opacity, colour_at, focus_seen, item_icon_opacity,
@@ -160,14 +160,22 @@ struct Section {
 /// End move the current item, at first the chosen one, and choose nothing;
 /// Enter and Space tell its handler; none with a modifier.
 ///
-/// Where it states GNOME's list box the keys choose the item they reach,
-/// Page Up and Page Down too, Control with Up and Down moves the focus
-/// alone and Ctrl+Space and Enter choose the focused item; an item clicked
-/// that is shown in part is scrolled whole at once. Where it states macOS's
+/// Where it states GNOME's list box it answers as `AdwSidebar`
+/// (gnome-rows.md GN-89.13, GN-89.14): the keys choose the item they reach,
+/// Page Up and Page Down too, and past an end give the focus to the control
+/// there; with Control they move the focus alone; Space, Ctrl+Space and
+/// Enter choose the focused item; the focus coming back goes to the chosen
+/// one; an item clicked that is shown in part is scrolled whole at once, a
+/// click gives the focus as it chooses, a press dragged off its item and
+/// back chooses nothing, and the other buttons move no focus. No item has a
+/// menu or can be disabled. Where it states macOS's
 /// outline view Up and Down choose, End scrolls to the last item and
 /// chooses nothing, a letter chooses the first item that begins with the
 /// letters typed, a press chooses, and an item pressed that is shown in part
 /// is scrolled whole after the theme's wait (`timings.row_reveal_wait_ms()`).
+/// Where the theme says when a left press chooses its item
+/// (`sidebar.selects_at_press`), at once or by the click at its release, as
+/// macOS 27, that holds under every one of these.
 /// Every other key is gpui-component's in both, and GNOME's click chooses at
 /// its release. Where it states WinUI 3's navigation view the keys are
 /// gpui-component's, a click gives the focus as it chooses, and the focus
@@ -576,6 +584,10 @@ struct Look {
     /// The toolkit whose rules the side bar follows, as the theme states it;
     /// `None` for gpui-component's.
     toolkit: Option<Toolkit>,
+    /// Whether a left press chooses its item, not the click at its release:
+    /// as the theme states it (`sidebar.selects_at_press`), else macOS's
+    /// alone, as on macOS 15 and 26 (macos-rows.md MAC-57.22).
+    at_press: bool,
 }
 
 impl Look {
@@ -637,6 +649,9 @@ impl Look {
                 .flatten(),
             page_view: Toolkit::sidebar(r) == Some(Toolkit::Qt),
             toolkit: Toolkit::sidebar(r),
+            at_press: s
+                .selects_at_press
+                .unwrap_or(Toolkit::sidebar(r) == Some(Toolkit::AppKit)),
         })
     }
 }
@@ -790,6 +805,11 @@ struct Wait {
     at: Option<Instant>,
     /// The letters typed in it ([`Toolkit::letters_choose`]).
     letters: TypedLetters,
+    /// The item the left button was last pressed on under GNOME's rules,
+    /// and whether the pointer left it since, whose release then chooses
+    /// nothing (gnome-rows.md GN-89.9).
+    held: Option<usize>,
+    strayed: bool,
 }
 
 impl Wait {
@@ -809,6 +829,8 @@ impl Wait {
             &timings(cx),
         ));
         self.doubled = false;
+        self.held = None;
+        self.strayed = false;
     }
 }
 
@@ -1002,9 +1024,10 @@ struct Walked {
 /// ([`Toolkit::row_ask`]); `None` for a key that list does not take. At an
 /// end no key goes round, and one that moves nothing chooses nothing.
 ///
-/// GNOME's (`GtkListBox`, gnome-rows.md GN-83.19): the keys that move choose
-/// the item they reach, with Control and an arrow the focus moves alone, and
-/// Ctrl+Space and Enter choose the focused item; Shift changes nothing.
+/// GNOME's (`GtkListBox`, gnome-rows.md GN-83.19, GN-89.13): the keys that
+/// move choose the item they reach, with Control the focus moves alone, and
+/// Space, Ctrl+Space and Enter choose the focused item; Shift changes
+/// nothing. A key past an end is [`past_the_end`]'s.
 /// macOS's (`NSOutlineView`, macos-rows.md F2I-3.1, F2I-3.2): Up and Down
 /// choose, End scrolls to the last item and chooses nothing. WinUI 3's
 /// (`NavigationView`, windows.md E45 to E47) takes none here: its keys are
@@ -1055,7 +1078,11 @@ fn walked_by(
             moves: true,
             chooses: false,
         },
-        RowAsk::Select => Walked {
+        // GNOME's item is never turned back: what Ctrl+Space does on the
+        // chosen one is not measured (gnome-rows.md GN-89.13). WinUI 3's
+        // navigation view has no such key.
+        RowAsk::TurnOver if toolkit != Toolkit::Gtk => return None,
+        RowAsk::Select | RowAsk::TurnOver => Walked {
             target: current,
             moves: true,
             chooses: true,
@@ -1065,10 +1092,27 @@ fn walked_by(
             moves: false,
             chooses: false,
         },
-        RowAsk::Go(..) | RowAsk::Choose | RowAsk::ChooseShifted { .. } | RowAsk::TurnOver => {
-            return None;
-        }
+        RowAsk::Go(..)
+        | RowAsk::Choose
+        | RowAsk::ChooseShifted { .. }
+        | RowAsk::Step(..)
+        | RowAsk::Take(_) => return None,
     })
+}
+
+/// Whether `event` is a key that moves past an end of GNOME's side bar of
+/// `count` items, `current` the current one, back past the first where
+/// `true`: the focus then goes to the next control that way and the choice
+/// stays (gnome-rows.md GN-89.13). With Control, which is not measured
+/// there, it stays.
+fn past_the_end(event: &KeyDownEvent, (current, count): (usize, usize), cx: &App) -> Option<bool> {
+    let first = current == 0;
+    let last = current.saturating_add(1) >= count;
+    match stroke_key(event, false, cx)?.0 {
+        CurrentKey::Up | CurrentKey::PageUp if first => Some(true),
+        CurrentKey::Down | CurrentKey::PageDown if last => Some(false),
+        _ => None,
+    }
 }
 
 /// Scrolls `handle` by as much as brings `place` into its view, the panel's
@@ -1191,8 +1235,9 @@ impl RenderOnce for Sidebar {
         if !focused {
             at.shown = None;
             // The focus comes back to WinUI 3's chosen item (windows.md E49),
-            // and where none is chosen no item is remembered (E108).
-            if look.toolkit == Some(Toolkit::WinUi) {
+            // and where none is chosen no item is remembered (E108); to
+            // GNOME's chosen one too (gnome-rows.md GN-89.13).
+            if matches!(look.toolkit, Some(Toolkit::WinUi | Toolkit::Gtk)) {
                 at.current = None;
             }
         } else if look.toolkit == Some(Toolkit::WinUi)
@@ -1313,6 +1358,13 @@ impl RenderOnce for Sidebar {
                     row.map(|row| page_items(view, row, gap))
                 };
                 if let Some(toolkit) = other {
+                    let past = past_the_end(event, (current, count), cx)
+                        .filter(|_| toolkit == Toolkit::Gtk);
+                    if let Some(back) = past {
+                        cx.stop_propagation();
+                        leave(back, window, cx);
+                        return;
+                    }
                     let typed = toolkit
                         .letters_choose()
                         .then(|| letter_of(event))
@@ -1854,18 +1906,22 @@ impl RowContext<'_> {
                         at_press(event, window, cx);
                     }
                 };
-                // macOS 15 and 26 draw the item chosen at the press
-                // (macos-rows.md MAC-57.22).
-                let appkit = toolkit == Some(Toolkit::AppKit);
+                let at_once = self.look.at_press;
+                let gnome = toolkit == Some(Toolkit::Gtk);
+                let strayed = self.wait.clone();
                 row.when(page_view, |row| {
-                    row.on_mouse_down(gpui::MouseButton::Left, move |event, window, cx| {
-                        let (wait, scroll, places) = &pressed;
-                        press_on_item((wait, scroll, places), ix, event, window, cx);
-                    })
-                    .on_mouse_down(gpui::MouseButton::Right, other.clone())
-                    .on_mouse_down(gpui::MouseButton::Middle, other)
+                    let row = if at_once {
+                        row.on_mouse_down(gpui::MouseButton::Left, other.clone())
+                    } else {
+                        row.on_mouse_down(gpui::MouseButton::Left, move |event, window, cx| {
+                            let (wait, scroll, places) = &pressed;
+                            press_on_item((wait, scroll, places), ix, event, window, cx);
+                        })
+                    };
+                    row.on_mouse_down(gpui::MouseButton::Right, other.clone())
+                        .on_mouse_down(gpui::MouseButton::Middle, other)
                 })
-                .when(appkit, |row| {
+                .when(at_once && !page_view, |row| {
                     row.on_mouse_down(gpui::MouseButton::Left, at_press)
                 })
                 // WinUI 3's item takes the focus at the release, as the
@@ -1875,8 +1931,25 @@ impl RowContext<'_> {
                         window.prevent_default();
                     })
                 })
+                // So does GNOME's, and the other buttons move no focus; a
+                // press dragged off the item and back chooses nothing
+                // (gnome-rows.md GN-89.9, GN-89.14).
+                .when(gnome, |row| {
+                    let (held, left) = (self.wait.clone(), self.wait.downgrade());
+                    row.on_any_mouse_down(move |event, window, cx| {
+                        window.prevent_default();
+                        if event.button == gpui::MouseButton::Left {
+                            held.update(cx, |wait, _| wait.held = Some(ix));
+                        }
+                    })
+                    .child(watched(move |cx| {
+                        let _ = left.update(cx, |wait, _| wait.strayed |= wait.held == Some(ix));
+                    }))
+                })
                 .on_click(move |event, window, cx| {
-                    if !(appkit && matches!(event, ClickEvent::Mouse(_))) {
+                    let mouse = matches!(event, ClickEvent::Mouse(_));
+                    let dragged = gnome && strayed.read(cx).strayed;
+                    if !(mouse && (at_once || dragged)) {
                         choose(event, window, cx);
                     }
                 })

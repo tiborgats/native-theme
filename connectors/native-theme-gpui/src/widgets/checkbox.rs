@@ -597,6 +597,18 @@ impl Parts {
         super::mnemonic::offer(id, control, Some(focus), act, window, cx);
     }
 
+    /// What a key does to the control, a radio button where `round`: it asks
+    /// for the value a click would, a chosen radio button for none.
+    fn by_key(&self, round: bool) -> impl Fn(&mut Window, &mut App) + 'static + use<> {
+        let next = self.indeterminate || !self.checked;
+        let change = self.on_change.clone().filter(|_| !round || next);
+        move |window, cx| {
+            if let Some(change) = &change {
+                change(&next, window, cx);
+            }
+        }
+    }
+
     /// The control drawn from the theme: the look `of` gives, faded as one
     /// over the backdrop the caller gave or the window's,
     /// `colors.window.background` ([`CheckboxLook::faded_over`]); its
@@ -713,7 +725,8 @@ impl Parts {
             ))
         });
         let line = line.filter(|_| self.label.is_some());
-        let pressed = on_press(&self, !round && super::button::qbutton(cx), &focus_handle);
+        let takes = super::button::gtk_button(cx) || !round && super::button::qbutton(cx);
+        let pressed = on_press(&self, takes, &focus_handle);
         // Under `QAbstractButton` a check box answers the pointer over its
         // indicator and its text alone (kde-more.md K1072).
         let text_at: Option<Rc<Cell<Option<Bounds<Pixels>>>>> =
@@ -730,7 +743,20 @@ impl Parts {
             .map(|at| beyond_text(at, self.outside.clone(), rtl));
         let (style, id) = (std::mem::take(&mut self.style), self.id.clone());
         let [top, right, bottom, left] = around.padding.map(px);
-        Ok(space_pressed(id, base(self, &focus_handle), window, cx)
+        let gtk = !disabled && super::button::gtk_button(cx);
+        let by_key = self.by_key(round);
+        let row = space_pressed(id, base(self, &focus_handle), window, cx);
+        let row = if gtk {
+            super::keys::claim(cx);
+            super::button::acts_at_press(
+                row.key_context(super::keys::LINK),
+                &focus_handle,
+                move |_, window, cx| by_key(window, cx),
+            )
+        } else {
+            row
+        };
+        Ok(row
             .debug_selector(|| "native-checkbox-row".into())
             .group(HOVER_GROUP)
             .map(|row| gpui_base::LogicalStyledExt::flex_row_dir(row, cx))
@@ -1994,10 +2020,13 @@ fn indicator_and_label(
 /// A checkbox whose indicator, mark, label and states are `CheckboxWidget`'s,
 /// where gpui-component's are its own ([`CheckboxLook`]), on gpui-base's headless
 /// `Checkbox`: a click and Space, on its release, toggle it, Enter goes on
-/// to the dialog where the theme states `button.interaction` (`space_only`)
-/// and toggles it elsewhere, as gpui-base's does, a pointer press gives it
-/// the focus in the first case alone (`on_press`), a disabled one is inert,
-/// and it reports itself as a checkbox with its toggled state.
+/// to the dialog where the theme states `button.interaction`
+/// `QAbstractButton` (`space_only`) and toggles it elsewhere, as
+/// gpui-base's does, a pointer press gives it the focus in the first case
+/// and under `GtkButton` alone (`on_press`), a disabled one is inert, and
+/// it reports itself as a checkbox with its toggled state. Under
+/// `GtkButton` Space and Enter toggle it at their press (gnome-rows.md
+/// GN-89.25, GN-89.26).
 ///
 /// Enabled, its box is a [`PartFrame`] of `checkbox.indicator`, hovered and
 /// pressed with the pointer on the box or its label, as Qt's click
@@ -2207,8 +2236,8 @@ impl Checkbox {
 /// What a press of the left button on the row of `parts` does: it leaves the
 /// focus where it is, as gpui-component's controls do, and gives it to the
 /// control's own `focus` where the theme states that a press does (`takes`,
-/// `button.interaction` `QAbstractButton`, kde-more.md K205) and the control
-/// is enabled and pressed on its indicator or its text ([`beyond_text`]).
+/// `button.interaction` `QAbstractButton`, kde-more.md K205, and `GtkButton`,
+/// gnome-rows.md GN-89.25) and the control is enabled and pressed on its indicator or its text ([`beyond_text`]).
 fn on_press(
     parts: &Parts,
     takes: bool,

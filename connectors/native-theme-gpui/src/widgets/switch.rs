@@ -4,9 +4,9 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ElementId, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels,
-    RenderOnce, SharedString, StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _,
-    px, rems,
+    AnyElement, App, ElementId, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement,
+    Pixels, RenderOnce, SharedString, StyleRefinement, Styled, Window, div,
+    prelude::FluentBuilder as _, px, rems,
 };
 use gpui_base::{LogicalStyledExt as _, Switch as BaseSwitch, SwitchThumb, SwitchTrack, spring};
 use gpui_component::{ActiveTheme as _, Disableable as _, FocusableExt as _, StyledExt as _};
@@ -734,6 +734,10 @@ fn outline(part: &native_theme::PartStyle, home: &'static str) -> Mapped<Option<
 /// `switch.show_state_glyphs` asks for are not drawn
 /// ([`SwitchLook::glyphs_unmapped`]).
 ///
+/// Where the theme states `button.interaction` `GtkButton`, Space and Enter
+/// change it at their press and a press of the pointer gives it no focus
+/// (gnome-rows.md GN-89.25, GN-89.26).
+///
 /// Controlled: [`Switch::on_change`] receives the requested value. Its
 /// `Styled` style refines the row, after the widget's own: the row's layout,
 /// box and spacing; the track and the label set their own colours and text.
@@ -974,6 +978,13 @@ impl Switch {
         };
         let track = self.track(&look, frames, ring, thumb_left, window, cx);
         let qt = super::button::qbutton(cx);
+        // GNOME's keys act at their press, and its press takes no focus
+        // (gnome-rows.md GN-89.25, GN-89.26).
+        let gtk = !disabled && super::button::gtk_button(cx);
+        let by_key = self.on_change.clone().filter(|_| gtk);
+        if gtk {
+            super::keys::claim(cx);
+        }
         Ok(BaseSwitch::new(self.id)
             .checked(checked)
             .disabled(self.disabled)
@@ -981,6 +992,16 @@ impl Switch {
             .tab_stop(self.tab_stop)
             .tab_index(self.tab_index)
             .map(|switch| super::checkbox::space_only(switch, qt))
+            .when_some(by_key, |switch, on_change| {
+                super::button::acts_at_press(
+                    switch.key_context(super::keys::LINK),
+                    &focus_handle,
+                    move |_, window, cx| on_change(&!checked, window, cx),
+                )
+            })
+            .when(gtk, |switch| {
+                switch.on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+            })
             .when_some(
                 self.accessibility_label.or_else(|| self.label.clone()),
                 |switch, label| switch.accessibility_label(label),

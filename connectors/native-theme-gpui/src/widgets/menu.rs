@@ -593,6 +593,19 @@ fn winui(cx: &App) -> bool {
     Toolkit::installed(cx, Toolkit::menu) == Some(Toolkit::WinUi)
 }
 
+/// Whether the theme states GNOME's menus (`menu.interaction`
+/// `GtkPopoverMenu`).
+fn gtk(cx: &App) -> bool {
+    Toolkit::installed(cx, Toolkit::menu) == Some(Toolkit::Gtk)
+}
+
+/// Whether a menu bar's title can have the focus with no menu open, and keys
+/// of its own then: WinUI 3's (windows.md E55, E116) and GNOME's
+/// (gnome-rows.md GN-89.22 to GN-89.24).
+fn title_focuses(cx: &App) -> bool {
+    winui(cx) || gtk(cx)
+}
+
 /// Whether the pointer on a submenu's row opens the submenu: in GNOME's menu
 /// only where the theme states the time it does after
 /// (`timings.menu_hover_open_ms`), as a sliding submenu's row is only lit
@@ -1361,6 +1374,22 @@ struct Armed {
     _others: Subscription,
 }
 
+/// The step `stroke` is in GNOME's menu, forward or back (gnome-rows.md
+/// GN-89.15, GN-89.16): Down and Up, with Control too, and Tab and
+/// Shift+Tab, but in a menu laid in place where `inline`, which leaves them
+/// to the window.
+fn gtk_step(stroke: &Keystroke, inline: bool, cx: &App) -> Option<bool> {
+    let held = stroke.modifiers;
+    let control = held.secondary(cx) && held.number_of_modifiers() == 1;
+    match stroke.key.as_str() {
+        "down" if control || !held.modified() => Some(true),
+        "up" if control || !held.modified() => Some(false),
+        "tab" if !inline && !held.modified() => Some(true),
+        "tab" if !inline && held == gpui::Modifiers::shift() => Some(false),
+        _ => None,
+    }
+}
+
 /// What a menu tells the element that opened it, beside `DismissEvent`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MenuEvent {
@@ -1391,15 +1420,19 @@ pub enum MenuEvent {
 /// Where the theme leaves `menu.interaction` unstated, a menu and a menu
 /// bar answer no key but Escape, which closes them, a click choosing a row.
 /// Where it states GNOME's menu, macOS's or Windows', the keys are theirs
-/// (`Menu::key_of`): Up and Down go to the enabled row before and after, in
-/// Windows' alone round the ends, Enter runs the highlighted one, in
-/// Windows' at its release and Space too, Right and Left open and close a
-/// submenu and Escape closes the menu, in Windows' one level; GNOME's and
-/// Windows' open with their first row current, and macOS's with none, where
-/// a letter goes to the first row that begins with it. The pointer leaves
-/// Windows' current row, lights the one under it, and runs the one its press
-/// began on. The keys and the pointer below are where it states `QMenu`
-/// (kde-breeze).
+/// (`Menu::key_of`): Up and Down go to the enabled row before and after, but
+/// in macOS's round the ends, in GNOME's Tab and Shift+Tab too; Enter runs
+/// the highlighted one, in GNOME's and Windows' Space too, in Windows' at
+/// its release; Right and Left open and close a submenu and Escape closes
+/// the menu, in Windows' one level; GNOME's and Windows' open with their
+/// first row current, and macOS's with none, where a letter goes to the
+/// first row that begins with it. In GNOME's Home, End and the page keys
+/// scroll a long menu alone. The pointer leaves Windows' current row, lights
+/// the one under it, and runs the one its press began on. In GNOME's the row
+/// under it is current, and stays so, unlit, when it goes; any button runs
+/// the row its press began on, and the pointer off the menu closes nothing
+/// (gnome-rows.md GN-89.15 to GN-89.21). The keys and the pointer below are
+/// where it states `QMenu` (kde-breeze).
 ///
 /// Keys, as `QMenu` takes them under Breeze: Up and Down (Tab and
 /// Shift+Tab alike, not measured) move the highlight over the enabled rows,
@@ -1464,6 +1497,14 @@ pub struct Menu {
     keyed: bool,
     let_up: Option<usize>,
     armed: Option<Armed>,
+    /// Under GNOME's rules: whether `highlighted`, which the keys still act
+    /// on, shows no highlight, the pointer having left it for none
+    /// (gnome-rows.md GN-89.19); whether a press on a title of its bar is
+    /// still held, whose release runs the row it is over (GN-89.22); and the
+    /// focus of its bar, which a row run gives the title (GN-89.24).
+    unlit: bool,
+    title_held: Option<Rc<Cell<bool>>>,
+    title_focus: Option<FocusHandle>,
     submenu: Option<(usize, Entity<Menu>, Subscription)>,
     focus: FocusHandle,
     restore: Option<FocusHandle>,
@@ -1607,6 +1648,9 @@ impl Menu {
             keyed: false,
             let_up: None,
             armed: None,
+            unlit: false,
+            title_held: None,
+            title_focus: None,
             submenu: None,
             focus,
             restore,
@@ -1703,6 +1747,7 @@ impl Menu {
     pub fn highlight_first(&mut self, cx: &mut Context<Self>) {
         self.highlighted = self.next(None, true);
         self.keyed = true;
+        self.unlit = false;
         cx.notify();
     }
 
@@ -1749,12 +1794,13 @@ impl Menu {
         first.then(|| self.next(None, true)).flatten()
     }
 
-    /// Whether row `ix` is drawn lit: the highlighted one, and under WinUI
+    /// Whether row `ix` is drawn lit: the highlighted one, but where the
+    /// pointer left GNOME's ([`Menu::unlit`]), and under WinUI
     /// 3's rules where `winui` the one under the pointer, the one whose
     /// submenu is open (windows-rows.md W-76), and the highlighted one once
     /// the keyboard showed it, so that two may be (windows.md E53, E54).
     fn lit(&self, ix: usize, winui: bool) -> bool {
-        let highlighted = self.highlighted == Some(ix);
+        let highlighted = self.highlighted == Some(ix) && !self.unlit;
         if !winui {
             return highlighted;
         }
@@ -1911,6 +1957,7 @@ impl Menu {
                 if by_key {
                     menu.highlighted = menu.current_at_opening(true, cx);
                     menu.keyed = true;
+                    menu.unlit = false;
                     cx.notify();
                 }
                 menu.focus.focus(window, cx);
@@ -1962,7 +2009,9 @@ impl Menu {
 
     /// Chooses row `ix`: opens its submenu, the first row highlighted where
     /// `by_key`, or closes the chain and runs its action and handler from
-    /// the focus handed back.
+    /// the focus handed back. In a menu of GNOME's bar the title has the focus
+    /// before the handler runs (gnome-rows.md GN-89.24), which may give it to
+    /// another, the element that had it before too.
     fn choose(&mut self, ix: usize, by_key: bool, window: &mut Window, cx: &mut Context<Self>) {
         let item = match self.rows.get(ix) {
             Some(Row::Submenu(..)) => {
@@ -1972,19 +2021,30 @@ impl Menu {
             Some(Row::Item(item)) if !item.disabled => item.clone(),
             _ => return,
         };
-        match self.root(cx) {
-            None if self.inline => self.close_submenu(window, cx),
-            None => self.dismiss(window, cx),
+        let title = match self.root(cx) {
+            None if self.inline => {
+                self.close_submenu(window, cx);
+                None
+            }
+            None => {
+                self.dismiss(window, cx);
+                self.title_focus.clone()
+            }
             Some(root) => root.update(cx, |root, cx| {
                 if root.inline {
                     root.close_submenu(window, cx);
                 } else {
                     root.dismiss(window, cx);
                 }
+                root.title_focus.clone()
             }),
-        }
+        };
+        // gpui sends it, later, to what has the focus now.
         if let Some(action) = item.action {
             window.dispatch_action(action, cx);
+        }
+        if let Some(title) = title {
+            title.focus(window, cx);
         }
         if let Some(on_click) = item.on_click {
             on_click(window, cx);
@@ -2031,7 +2091,28 @@ impl Menu {
     fn highlight(&mut self, row: Option<usize>, cx: &mut Context<Self>) {
         self.highlighted = row;
         self.keyed = true;
+        self.unlit = false;
         self.reveal();
+        cx.notify();
+    }
+
+    /// Home, End, Page Up or Page Down, `key`, in GNOME's menu: a long one
+    /// scrolls to its start or its end, or by nine tenths of the height in
+    /// view, the current row staying (gnome-rows.md GN-89.15: a menu of 60
+    /// rows went on by 715 and ended at 1138, which leaves 794 of its rows,
+    /// 32 high each, and its padding of 6 in view).
+    fn scrolled_by(&self, key: &str, cx: &mut Context<Self>) {
+        let offset = self.scroll.offset();
+        let lowest = (-f32::from(self.scroll.max_offset().y)).min(0.0);
+        let page = f32::from(self.scroll.bounds().size.height) * 0.9;
+        let y = match key {
+            "home" => 0.0,
+            "end" => lowest,
+            "pageup" => f32::from(offset.y) + page,
+            _ => f32::from(offset.y) - page,
+        };
+        let y = y.clamp(lowest, 0.0);
+        self.scroll.set_offset(Point::new(offset.x, px(y)));
         cx.notify();
     }
 
@@ -2176,10 +2257,15 @@ impl Menu {
 
     /// A key pressed in the menu of `toolkit`, another than Qt's. Measured:
     ///
-    /// * GNOME's `GtkPopoverMenu` (gnome-rows.md GN-27): Up and Down go to
-    ///   the item before and after, Home and End do not move, Right opens a
-    ///   submenu and Left closes it, Escape closes the menu, the focus back
-    ///   where it was.
+    /// * GNOME's `GtkPopoverMenu` (gnome-rows.md GN-89.15 to GN-89.18): Up
+    ///   and Down, with Control too (Up with it, Down's mirror, was not
+    ///   read), go to the item before and after, round the ends, and so do
+    ///   Shift+Tab and Tab; Home, End and the page keys leave the item and
+    ///   scroll a long menu; Enter and Space run the item, or open its
+    ///   submenu, at the press; Right opens a submenu and Left closes it,
+    ///   right to left too, else they ask the bar for its neighbour; a
+    ///   letter no item marks does nothing ([`Menu::mnemonic`]); Escape
+    ///   closes every level, the focus back where it was.
     /// * macOS's `NSMenu` (macos-rows.md F2I-11.1 to F2I-11.4, MENUS-4.7):
     ///   Down goes to the first item where none is highlighted, else to the
     ///   next one that is enabled, and stops at the last; a letter goes to
@@ -2195,10 +2281,10 @@ impl Menu {
     ///   close one level, right to left too; else Left and Right ask the bar
     ///   for its neighbour.
     ///
-    /// What no row says of Enter, and of Escape in GNOME's and macOS's
-    /// submenus, is as gpui-component's `PopupMenu` (`menu/popup_menu.rs`):
-    /// Enter runs the highlighted item, or does nothing with none; Escape
-    /// closes every menu. macOS's Home and End, and its Up, were not
+    /// What no row says of macOS's Enter, and of Escape in its submenus, is
+    /// as gpui-component's `PopupMenu` (`menu/popup_menu.rs`): Enter runs
+    /// the highlighted item, or does nothing with none; Escape closes every
+    /// menu. macOS's Home and End, and its Up, were not
     /// measured: Up is Down's mirror, the two do nothing. An open menu owns
     /// the keyboard (gnome-rows.md GN-27, GN-84.8): every other key does
     /// nothing, in it or behind it, an application's shortcut alone, the
@@ -2218,6 +2304,12 @@ impl Menu {
             if row.is_some() {
                 self.highlight(row, cx);
             }
+            cx.stop_propagation();
+            return;
+        }
+        let gtk = toolkit == Toolkit::Gtk;
+        if gtk && let Some(forward) = gtk_step(&event.keystroke, self.inline, cx) {
+            self.highlight(self.next(self.highlighted, forward), cx);
             cx.stop_propagation();
             return;
         }
@@ -2268,6 +2360,13 @@ impl Menu {
             "left" | "right" if winui => self.neighbour((key == "right") != rtl, cx),
             "home" | "end" if winui => {}
             "escape" if winui && !self.inline => self.escape(window, cx),
+            "enter" | "space" if gtk => {
+                if let Some(ix) = self.highlighted.filter(|_| !event.is_held) {
+                    self.choose(ix, true, window, cx);
+                }
+            }
+            "left" | "right" if gtk => self.sideways(key == "right", window, cx),
+            "home" | "end" | "pageup" | "pagedown" if gtk => self.scrolled_by(key, cx),
             "up" | "down" => {
                 let row = self.beside(key == "down");
                 if row.is_some() {
@@ -2337,6 +2436,12 @@ impl Menu {
     /// where the menu is open and itself has the focus: a key its open submenu left
     /// bubbles here (gpui keeps a deferred element's dispatch parent), and
     /// the parent's letters do nothing in a submenu (K642).
+    ///
+    /// In GNOME's menu the marked letter runs its item, or opens its
+    /// submenu, with Alt it does nothing, and no title's letter counts
+    /// (gnome-rows.md GN-89.16, GN-89.22); every other key is the menu's own
+    /// ([`Menu::key_of`]). A letter two items share, not measured there, is
+    /// as in Qt's.
     pub(super) fn mnemonic(
         &mut self,
         keystroke: &Keystroke,
@@ -2352,6 +2457,10 @@ impl Menu {
         let Some(key) = mnemonic_key(keystroke).filter(|_| mnemonic_keys_on(cx)) else {
             return false;
         };
+        let gtk = gtk(cx);
+        if gtk && keystroke.modifiers.alt {
+            return false;
+        }
         let entries: Vec<(usize, MnemonicItem)> = self
             .rows
             .iter()
@@ -2371,12 +2480,15 @@ impl Menu {
             .highlighted
             .and_then(|at| entries.iter().position(|(ix, _)| *ix == at));
         let row = |at: usize| entries.get(at).map(|(ix, _)| *ix);
-        let action = if self.context {
+        let action = if gtk {
+            mnemonic_in_open_menu(&items, &[], active, key)
+        } else if self.context {
             mnemonic_in_context_menu(&items, &titles, active, key)
         } else {
             mnemonic_in_open_menu(&items, &titles, active, key)
         };
         match action {
+            Some(MnemonicAction::Nothing | MnemonicAction::PassOn) if gtk => return false,
             Some(MnemonicAction::Nothing) => {}
             // Qt sends the key on as a plain press to the menu, the bar and
             // the window, no shortcut firing and nothing opening or closing
@@ -2485,11 +2597,17 @@ impl Menu {
             self.pointed = None;
             cx.notify();
         }
+        // GNOME's keeps its current row, unlit, and its submenu open
+        // (gnome-rows.md GN-89.19, GN-89.21).
+        let gtk = gtk(cx);
         if self.submenu.is_none() {
-            if !winui && self.highlighted.take().is_some() {
+            if gtk {
+                self.unlit = true;
+                cx.notify();
+            } else if !winui && self.highlighted.take().is_some() {
                 cx.notify();
             }
-        } else if !self.holds_pointer(cx) {
+        } else if !self.holds_pointer(cx) && (!gtk || self.inline) {
             self.close_submenu_soon(true, window, cx);
         }
         if let Some(root) = self.root(cx).filter(|root| root.read(cx).inline) {
@@ -2533,8 +2651,12 @@ impl Menu {
             cx.background_executor().timer(stays).await;
             this.update_in(cx, |this, window, cx| {
                 this.sloppy_task = None;
-                if this.under.is_none() && !winui(cx) {
-                    this.highlighted = None;
+                if this.under.is_none() {
+                    if gtk(cx) {
+                        this.unlit = true;
+                    } else if !winui(cx) {
+                        this.highlighted = None;
+                    }
                 }
                 this.settle_hover(window, cx);
             })
@@ -2548,12 +2670,17 @@ impl Menu {
     /// on its way into it; once there, the submenu's row is highlighted
     /// again (Qt's sloppy submenus, which Breeze turns on: kde-more.md
     /// K225). WinUI 3's pointer only lights the row, the keys and the row
-    /// they act on staying where they were (windows.md E54).
+    /// they act on staying where they were (windows.md E54); on none of
+    /// GNOME's rows the current one stays so, unlit (gnome-rows.md
+    /// GN-89.19).
     fn hovered(&mut self, row: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
         if winui(cx) {
             self.pointed = row;
         } else {
-            self.highlighted = row;
+            self.unlit = row.is_none() && gtk(cx);
+            if !self.unlit {
+                self.highlighted = row;
+            }
             if row.is_some() && !self.inline && !self.focus.is_focused(window) {
                 self.focus.focus(window, cx);
             }
@@ -2599,13 +2726,24 @@ impl Menu {
         }
     }
 
-    /// The row the pointer lights: the highlighted one, under WinUI 3's
-    /// rules its own.
+    /// Whether the button now let go was pressed on a title of the bar this
+    /// menu, or the one it is a submenu of, opened from
+    /// ([`Menu::title_held`]).
+    fn pressed_from_title(&self, cx: &App) -> bool {
+        let held = match self.root(cx) {
+            Some(root) => root.read(cx).title_held.clone(),
+            None => self.title_held.clone(),
+        };
+        held.is_some_and(|held| held.get())
+    }
+
+    /// The row the pointer lights: the highlighted one, none where it left
+    /// GNOME's ([`Menu::unlit`]), under WinUI 3's rules its own.
     fn pointers(&self, cx: &App) -> Option<usize> {
         if winui(cx) {
             self.pointed
         } else {
-            self.highlighted
+            self.highlighted.filter(|_| !self.unlit)
         }
     }
 
@@ -2619,6 +2757,7 @@ impl Menu {
         self.sloppy_task = None;
         if let Some((at, ..)) = self.submenu.as_ref().filter(|_| !winui(cx)) {
             self.highlighted = Some(*at);
+            self.unlit = false;
         }
         if let Some(parent) = self.parent.as_ref().and_then(WeakEntity::upgrade) {
             parent.update(cx, |parent, cx| parent.child_entered(cx));
@@ -2965,6 +3104,13 @@ impl Render for Menu {
         let toolkit = skin.look().and_then(|look| look.toolkit);
         let answers = toolkit.is_some();
         let winui = toolkit == Some(Toolkit::WinUi);
+        let gtk = toolkit == Some(Toolkit::Gtk);
+        // The buttons that run an item (gnome-rows.md GN-89.20).
+        let buttons: &[MouseButton] = if gtk {
+            &[MouseButton::Left, MouseButton::Middle, MouseButton::Right]
+        } else {
+            &[MouseButton::Left]
+        };
         // The panel's padding from its line's inner edge (K88: Breeze's
         // items 3 inside the 1 px line); the frame paints the line without
         // taking room in the layout.
@@ -3079,39 +3225,47 @@ impl Render for Menu {
                                 })
                             })
                             .when(!item.disabled, |el| {
-                                el.on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(move |this, _, window, cx| {
-                                        window.prevent_default();
-                                        if this.inline {
-                                            this.focus.focus(window, cx);
-                                        }
-                                        this.pressed = Some(ix);
-                                        if winui {
-                                            this.pointed = Some(ix);
-                                        } else {
-                                            this.highlighted = Some(ix);
-                                        }
-                                        cx.notify();
-                                    }),
-                                )
-                                .on_mouse_up(
-                                    MouseButton::Left,
-                                    cx.listener(move |this, _, window, cx| {
-                                        this.pressed = None;
-                                        // WinUI 3 runs the item the press
-                                        // began on (windows.md E54).
-                                        let began = this.let_up.take() == Some(ix);
-                                        let runs = if winui {
-                                            began
-                                        } else {
-                                            this.highlighted == Some(ix)
-                                        };
-                                        if runs {
-                                            this.choose(ix, false, window, cx);
-                                        }
-                                    }),
-                                )
+                                buttons.iter().fold(el, |el, &button| {
+                                    el.on_mouse_down(
+                                        button,
+                                        cx.listener(move |this, _, window, cx| {
+                                            window.prevent_default();
+                                            if this.inline {
+                                                this.focus.focus(window, cx);
+                                            }
+                                            this.pressed = Some(ix);
+                                            if winui {
+                                                this.pointed = Some(ix);
+                                            } else {
+                                                this.highlighted = Some(ix);
+                                                this.unlit = false;
+                                            }
+                                            cx.notify();
+                                        }),
+                                    )
+                                    .on_mouse_up(
+                                        button,
+                                        cx.listener(move |this, _, window, cx| {
+                                            this.pressed = None;
+                                            // WinUI 3 and GNOME run the item
+                                            // the press began on (windows.md
+                                            // E54, gnome-rows.md GN-89.20),
+                                            // or that on the bar's title
+                                            // (GN-89.22).
+                                            let began = this.let_up.take() == Some(ix);
+                                            let runs = if winui {
+                                                began
+                                            } else if gtk {
+                                                began || this.pressed_from_title(cx)
+                                            } else {
+                                                this.highlighted == Some(ix)
+                                            };
+                                            if runs {
+                                                this.choose(ix, false, window, cx);
+                                            }
+                                        }),
+                                    )
+                                })
                             })
                             .into_any_element()
                     }
@@ -3284,7 +3438,11 @@ impl Render for Menu {
             .on_hover(cx.listener(Self::pointer_crossed))
             .on_mouse_down_out(cx.listener(Self::on_mouse_down_out))
             .capture_any_mouse_up(cx.listener(Self::released))
-            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::released))
+            .map(|menu| {
+                buttons.iter().fold(menu, |menu, &button| {
+                    menu.on_mouse_up_out(button, cx.listener(Self::released))
+                })
+            })
             // A popup takes the pointer from what lies under it; a menu laid
             // in place lets its own elements see it.
             .when(!self.inline, |menu| menu.occlude())
@@ -3939,6 +4097,16 @@ impl BarMenu {
 /// they open nothing; Left or Right from an open menu leaves the focus on it,
 /// and goes on from it (windows.md W-76, E55, E116).
 ///
+/// Where it states GNOME's `GtkPopoverMenuBar` a title has the focus too, by
+/// F10, which gives it to the first one and opens nothing, unless the
+/// application binds the key, and once Escape closed its menu or a row of it
+/// ran, drawn as in Windows': Down, Up, Enter and Space open its menu, Left
+/// and Right go round the titles, right to left too, Escape does nothing and
+/// Tab, which never comes to the bar, goes on from it. A row let go over
+/// after the press on the title runs (gnome-rows.md GN-89.18, GN-89.22 to
+/// GN-89.24). A title whose menu has no rows is not measured there: as
+/// Windows'.
+///
 /// [`MenuBar::mnemonics`] reads the labels with mnemonics, `&File`, as
 /// KDE's Qt does.
 ///
@@ -3959,6 +4127,8 @@ pub struct MenuBar {
     titles_at: Rc<RefCell<Vec<Option<Bounds<Pixels>>>>>,
     /// The bar as last laid.
     bar_at: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// Whether the left button is held since a press on a title.
+    title_held: Rc<Cell<bool>>,
     parts: Option<MenuPartBounds>,
     unfilled: bool,
     disabled: bool,
@@ -3998,6 +4168,7 @@ impl MenuBar {
             focus: cx.focus_handle(),
             titles_at: Rc::default(),
             bar_at: Rc::default(),
+            title_held: Rc::default(),
             parts: None,
             unfilled: false,
             disabled: false,
@@ -4176,7 +4347,7 @@ impl MenuBar {
         };
         if rows.is_empty() {
             // An empty title of WinUI 3's opens nothing (windows.md E55).
-            if !winui(cx) {
+            if !title_focuses(cx) {
                 self.light(ix, window, cx);
             }
             return;
@@ -4198,8 +4369,12 @@ impl MenuBar {
             .mnemonics
             .then(|| Rc::from(self.title_items().as_slice()));
         let title = self.shown_title(ix).unwrap_or(title);
+        let title_held = self.title_held.clone();
+        let title_focus = gtk(cx).then(|| self.focus.clone());
         let menu = cx.new(|cx| {
             let mut menu = Menu::with(rows, cx.focus_handle(), restore, None, 0);
+            menu.title_held = Some(title_held);
+            menu.title_focus = title_focus;
             menu.keyed = by_key;
             if let Some(row) = menu.current_at_opening(by_key, cx) {
                 menu.highlighted = Some(row);
@@ -4220,8 +4395,9 @@ impl MenuBar {
             move |this, _, _: &DismissEvent, window, cx| {
                 if this.open.as_ref().is_some_and(|(at, ..)| *at == ix) {
                     this.let_menu_go(cx);
-                    // The title that had the focus before has it again.
-                    if winui(cx) && this.focus.is_focused(window) {
+                    // The title that had the focus before has it again, and
+                    // GNOME's whose row ran ([`Menu::choose`]).
+                    if title_focuses(cx) && this.focus.is_focused(window) {
                         this.lit = Some(ix);
                     }
                 }
@@ -4233,7 +4409,7 @@ impl MenuBar {
             window,
             move |this, _, event: &MenuEvent, window, cx| match event {
                 MenuEvent::Neighbour(forward) => this.step(ix, *forward, window, cx),
-                MenuEvent::Escaped if winui(cx) => this.hold(ix, window, cx),
+                MenuEvent::Escaped if title_focuses(cx) => this.hold(ix, window, cx),
                 MenuEvent::Escaped => this.close(window, cx),
             },
         );
@@ -4263,7 +4439,8 @@ impl MenuBar {
     /// Escape in title `ix`'s menu under WinUI 3's rules, or a step onto one
     /// with no rows: the open menu closes and the focus is the title's
     /// (windows-rows.md W-76, windows.md E116), which is ringed while
-    /// it has it, and whose keys [`MenuBar::title_key`] takes.
+    /// it has it, and whose keys [`MenuBar::title_key`] takes. So does
+    /// GNOME's (gnome-rows.md GN-89.24).
     fn hold(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.let_menu_go(cx);
         self.lit = Some(ix);
@@ -4274,19 +4451,27 @@ impl MenuBar {
     /// A key on WinUI 3's focused title `lit` (windows.md E55): Down, Enter
     /// and Space open its menu, Left and Right go to the next title, round
     /// the ends and turned right to left. Escape, which is not measured,
-    /// hands the focus back where a menu took it from elsewhere. Whether the
-    /// title took the key.
+    /// hands the focus back where a menu took it from elsewhere. On GNOME's
+    /// Up opens the menu too, Left and Right are not turned, and Escape does
+    /// nothing (gnome-rows.md GN-89.18, GN-89.23, GN-89.24); nor does Enter
+    /// or Space still held since it ran an item, whose title then has the
+    /// focus. Whether the title took the key.
     fn title_key(
         &mut self,
         lit: usize,
-        key: &str,
+        event: &KeyDownEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        let key = event.keystroke.key.as_str();
         let count = self.menus.len();
-        let forward = (key == "right") != LayoutDirection::global(cx).is_rtl();
+        let gtk = gtk(cx);
+        let forward = (key == "right") != (LayoutDirection::global(cx).is_rtl() && !gtk);
         match key {
+            "enter" | "space" if gtk && event.is_held => {}
             "down" | "enter" | "space" => self.open(lit, true, window, cx),
+            "up" if gtk => self.open(lit, true, window, cx),
+            "escape" if gtk => {}
             "left" | "right" => {
                 let on = if forward { 1 } else { count.saturating_sub(1) };
                 self.lit = lit.saturating_add(on).checked_rem(count);
@@ -4298,6 +4483,49 @@ impl MenuBar {
             _ => return false,
         }
         true
+    }
+
+    /// F10 pressed in the window: the first title of GNOME's bar takes the
+    /// focus, and nothing opens (gnome-rows.md GN-89.22), where no popup has
+    /// the focus, no dialog is open and the application binds nothing to the
+    /// key. Whether the bar took it.
+    fn f10(&mut self, stroke: &Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let here = stroke.key == "f10" && !stroke.modifiers.modified();
+        if !here || !gtk(cx) || self.disabled || self.is_empty() || self.open.is_some() {
+            return false;
+        }
+        if keys::within(keys::POPUP, window)
+            || super::overlay::modal_shown(window, cx)
+            || super::mnemonic::shortcuts_on(stroke, window, cx) > 0
+        {
+            return false;
+        }
+        // On a title it does nothing (GN-89.23).
+        if !self.focus.is_focused(window) {
+            self.restore = window.focused(cx);
+            self.hold(0, window, cx);
+        }
+        true
+    }
+
+    /// Hears F10 in the window as long as the bar is drawn
+    /// ([`MenuBar::f10`]), before what has the focus does.
+    fn hear_f10(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let bar = cx.weak_entity();
+        let id = ("native-menu-bar-f10", cx.entity_id());
+        window.use_keyed_state(id, cx, move |window, cx| {
+            let of = window.window_handle();
+            App::intercept_keystrokes(cx, move |event, window, cx| {
+                let taken = window.window_handle() == of
+                    && bar
+                        .update(cx, |bar, cx| bar.f10(&event.keystroke, window, cx))
+                        .unwrap_or(false);
+                if taken {
+                    window.prevent_default();
+                    cx.stop_propagation();
+                }
+            })
+        });
     }
 
     /// The title the bar holds open: its menu's, or one lit with none.
@@ -4334,7 +4562,7 @@ impl MenuBar {
             return;
         };
         let empty = self.menus.get(next).is_some_and(|m| m.rows().is_empty());
-        if empty && winui(cx) {
+        if empty && title_focuses(cx) {
             self.hold(next, window, cx);
         } else {
             self.open(next, true, window, cx);
@@ -4343,9 +4571,9 @@ impl MenuBar {
 
     /// Closes the open menu, or lets the lit title go, and hands the focus
     /// back: under WinUI 3's rules to the same title where a title had it
-    /// (windows.md E116).
+    /// (windows.md E116), and under GNOME's, where it is not measured.
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let title = self.held().filter(|_| winui(cx));
+        let title = self.held().filter(|_| title_focuses(cx));
         self.let_menu_go(cx);
         self.lit = None;
         if let Some(focus) = self.restore.take() {
@@ -4625,10 +4853,18 @@ impl Render for MenuBar {
         });
         // WinUI 3's title is lit by the focus alone ([`MenuBar::hold`]),
         // and the bar is one stop of Tab, which finds its first title
-        // (windows.md E116; which one is not read).
-        let winui = winui(cx);
-        let focused = winui && !self.disabled && self.focus.is_focused(window);
-        if winui && self.lit.is_some() && !focused {
+        // (windows.md E116; which one is not read). GNOME's is too, but no
+        // stop of Tab (gnome-rows.md GN-89.23).
+        let (winui, focuses) = (winui(cx), title_focuses(cx));
+        // A press on a title whose release never came is over.
+        let lost = gtk(cx).then(|| {
+            self.hear_f10(window, cx);
+            let held = self.title_held.clone();
+            let id = ("native-menu-bar-lost", cx.entity_id());
+            super::list_select::losses(id, window, cx, move |_| held.set(false))
+        });
+        let focused = focuses && !self.disabled && self.focus.is_focused(window);
+        if focuses && self.lit.is_some() && !focused {
             self.lit = None;
             self.restore = None;
         } else if focused && self.held().is_none() && !self.is_empty() {
@@ -4637,7 +4873,7 @@ impl Render for MenuBar {
             self.restore = None;
         }
         // Drawn at rest in the focus ring (windows-rows.md W-76).
-        let open = if winui {
+        let open = if focuses {
             self.open.as_ref().map(|(ix, ..)| *ix)
         } else {
             self.held()
@@ -4707,10 +4943,11 @@ impl Render for MenuBar {
                                 cx.stop_propagation();
                                 // A lit title stays lit at a press (K556);
                                 // WinUI 3's, which has the focus alone,
-                                // opens (windows.md E55).
-                                if lit == Some(ix) && !winui {
+                                // opens (windows.md E55), and GNOME's.
+                                if lit == Some(ix) && !focuses {
                                     return;
                                 }
+                                this.title_held.set(true);
                                 if open == Some(ix) && lit != Some(ix) {
                                     this.close(window, cx);
                                 } else {
@@ -4719,8 +4956,9 @@ impl Render for MenuBar {
                             }),
                         )
                         .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
-                            // WinUI 3's only while a menu is open (E55).
-                            let by = this.held().filter(|_| this.open.is_some() || !winui);
+                            // WinUI 3's only while a menu is open (E55), and
+                            // GNOME's (gnome-rows.md GN-89.22).
+                            let by = this.held().filter(|_| this.open.is_some() || !focuses);
                             if *hovered && by.is_some_and(|held| held != ix) {
                                 this.open(ix, false, window, cx);
                             }
@@ -4814,7 +5052,7 @@ impl Render for MenuBar {
         // The bar's focus, in an element of no size that a press cannot
         // reach.
         let toolkit = theme.as_ref().and_then(Toolkit::menu);
-        let answers = matches!(toolkit, Some(Toolkit::Qt | Toolkit::WinUi));
+        let answers = matches!(toolkit, Some(Toolkit::Qt | Toolkit::WinUi | Toolkit::Gtk));
         let focus = self.focus.clone().tab_stop(winui && !disabled && count > 0);
         let own_focus = div()
             .absolute()
@@ -4828,8 +5066,8 @@ impl Render for MenuBar {
                 let Some(lit) = this.lit.filter(|_| !key.modifiers.modified()) else {
                     return;
                 };
-                if winui {
-                    if this.title_key(lit, &key.key, window, cx) {
+                if focuses {
+                    if this.title_key(lit, event, window, cx) {
                         window.prevent_default();
                         cx.stop_propagation();
                     }
@@ -4870,8 +5108,17 @@ impl Render for MenuBar {
             }))
         };
         let bar_at = self.bar_at.clone();
+        // The button let go anywhere, once the row under it heard it.
+        let let_go = |held: Rc<Cell<bool>>| {
+            move |_: &MouseUpEvent, _: &mut Window, cx: &mut App| {
+                let held = held.clone();
+                cx.defer(move |_| held.set(false));
+            }
+        };
         div()
             .id("native-menu-bar")
+            .on_mouse_up(MouseButton::Left, let_go(self.title_held.clone()))
+            .on_mouse_up_out(MouseButton::Left, let_go(self.title_held.clone()))
             .debug_selector(|| "native-menu-bar".into())
             .role(Role::MenuBar)
             .flex()
@@ -4892,8 +5139,8 @@ impl Render for MenuBar {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _, _, cx| {
-                    // WinUI 3's goes with the focus alone.
-                    if !winui && this.lit.take().is_some() {
+                    // WinUI 3's goes with the focus alone, and GNOME's.
+                    if !focuses && this.lit.take().is_some() {
                         this.restore = None;
                         cx.notify();
                     }
@@ -4901,6 +5148,7 @@ impl Render for MenuBar {
             )
             .child(own_focus)
             .children(titles)
+            .children(lost)
             .children(popups)
     }
 }
@@ -5242,6 +5490,9 @@ impl<E: IntoElement + 'static> RenderOnce for NativeContextMenu<E> {
 pub(super) struct ButtonState {
     menu: Option<(Entity<Menu>, Subscription)>,
     leaving: Leaving<()>,
+    /// Whether the last press on the button closed its menu, the release
+    /// then opening none under GNOME's rules.
+    closed_it: bool,
 }
 
 impl ButtonState {
@@ -5350,7 +5601,10 @@ impl ButtonMenu {
     /// the left press opens it as gpui-base's `Popover` does, which a
     /// gpui-component button's menu is (`popover.rs`, `on_mouse_down`: the
     /// press stopped there, the focus moving as gpui moves it), and Enter
-    /// and Space open it by gpui's keyboard click ([`Self::clicked`]).
+    /// and Space open it by gpui's keyboard click ([`Self::clicked`]). Under
+    /// GNOME's menus the press gives `focus` the focus and closes an open menu
+    /// alone, and the release over the button opens it (gnome-rows.md
+    /// GN-89.20, GN-89.25).
     pub(super) fn pressed<E: gpui::InteractiveElement>(
         &self,
         button: E,
@@ -5363,6 +5617,18 @@ impl ButtonMenu {
                     window.prevent_default();
                 } else {
                     cx.stop_propagation();
+                }
+                if gtk(cx) {
+                    let open = by_pointer.is_open();
+                    by_pointer
+                        .state
+                        .update(cx, |state, _| state.closed_it = open);
+                    if !open {
+                        if let Some(focus) = &focus {
+                            focus.focus(window, cx);
+                        }
+                        return;
+                    }
                 }
                 by_pointer.toggle(focus.as_ref(), false, window, cx);
             })
@@ -5379,14 +5645,16 @@ impl ButtonMenu {
     }
 
     /// What a click on the button does: one by a key or by touch opens the
-    /// menu; the mouse's has opened it at its press ([`Self::pressed`]).
+    /// menu; the mouse's has opened it at its press ([`Self::pressed`]), but
+    /// under GNOME's menus opens it now, unless its press closed it.
     pub(super) fn clicked(
         &self,
         focus: Option<FocusHandle>,
     ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
         let menu = self.clone();
         move |event, window, cx| {
-            if !matches!(event, ClickEvent::Mouse(_)) {
+            let at_release = gtk(cx) && !menu.state.read(cx).closed_it;
+            if at_release || !matches!(event, ClickEvent::Mouse(_)) {
                 let by_key = matches!(event, ClickEvent::Keyboard(_));
                 menu.toggle(focus.as_ref(), by_key, window, cx);
             }

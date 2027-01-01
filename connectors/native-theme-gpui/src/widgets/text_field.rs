@@ -902,6 +902,14 @@ pub(super) fn step_inks(r: &ResolvedTheme) -> [Option<Hsla>; 3] {
     [steps.rest, steps.hovered, steps.pressed]
 }
 
+/// The colours of a step's arrow in a field at `state` under `r`, at rest and
+/// at its bound. The tests' read, as [`step_inks`].
+#[cfg(test)]
+pub(super) fn bound_inks(r: &ResolvedTheme, state: WidgetState) -> [Option<Hsla>; 2] {
+    let steps = Steps::of(r, state);
+    [steps.rest, steps.bound]
+}
+
 /// The most component's chevron is drawn at in a step button under `r`:
 /// the step's height, so no chevron overflows its step; a step half
 /// `input.step_column`'s height where stated, else half the field's stated
@@ -972,8 +980,10 @@ impl Steps {
             true => Kind::Line.on_field(dim, r, at),
             false => dim,
         };
+        // A disabled field's opacity lies over its buttons' own fade.
+        let over = move |dim: Dim| if off { dim.over_fades() } else { dim };
         let arrow = move |r: &ResolvedTheme, state: WidgetState| {
-            let dim = stand(Kind::Line.dim(r), r, state);
+            let dim = over(stand(Kind::Line.dim(r), r, state));
             dim.icon_beside(state, |s| r.input.step_arrow(s), |s| r.input.text(s))
         };
         let colour = |extra: WidgetState| {
@@ -992,7 +1002,7 @@ impl Steps {
         };
         let rest = arrow(r, state);
         let own = if state.contains(WidgetState::DISABLED) {
-            kind.dim(r).own_colours(state, |s| r.input.step_arrow(s))
+            over(kind.dim(r)).own_colours(state, |s| r.input.step_arrow(s))
         } else {
             OwnColours::default()
         };
@@ -1027,13 +1037,14 @@ impl Steps {
         }
     }
 
-    /// The buttons' boxes `r` states for a field at `state`.
+    /// The buttons' boxes `r` states for a field at `state`, a disabled
+    /// field's opacity over their own fade, as over the arrows'.
     fn boxed(r: &ResolvedTheme, state: WidgetState) -> Option<StepBox> {
         let off = state.contains(WidgetState::DISABLED);
         StepBox::of(r, state, |at| {
             let dim = Kind::Line.dim(r);
             let dim = if off {
-                Kind::Line.on_field(dim, r, at)
+                Kind::Line.on_field(dim, r, at).over_fades()
             } else {
                 dim
             };
@@ -1526,6 +1537,7 @@ fn number_field(
     let toolkit = Toolkit::installed(cx, Toolkit::input);
     let qt = line_edit(cx);
     let winui = toolkit == Some(Toolkit::WinUi);
+    let gtk = toolkit == Some(Toolkit::Gtk);
     let spin_keys = match toolkit {
         _ if qt => Some(super::keys::SPIN),
         Some(Toolkit::Gtk | Toolkit::WinUi) => Some(super::keys::SPIN_STEPS),
@@ -1588,6 +1600,7 @@ fn number_field(
                             up,
                             off,
                             at_end,
+                            gtk,
                             places: &places,
                         };
                         arrows.push(spin_arrow(&steps, arrow(true, high), rtl));
@@ -1728,25 +1741,30 @@ impl ArrowPlaces {
 
 /// One arrow of a [`NumberFieldState`] `spin`: the up one or the down one
 /// (`up`), in a field that is disabled (`off`) or not, standing at its end
-/// of the range (`at_end`) or not, its place kept in `places`.
+/// of the range (`at_end`) or not, under GNOME's rules (`gtk`) or not, its
+/// place kept in `places`.
 struct Arrow<'a> {
     spin: &'a Entity<NumberFieldState>,
     up: bool,
     off: bool,
     at_end: bool,
+    gtk: bool,
     places: &'a Rc<ArrowPlaces>,
 }
 
 /// A [`NumberFieldState`]'s arrow, lettered and placed as [`Steps::letter`]
 /// does, drawn disabled where the field is or where it stands at its end
 /// of the range; a press steps and holds it ([`NumberFieldState::press`]),
-/// and at its end gives the field the focus alone (kde-more.md K243).
+/// GNOME's other buttons a page and to the range's end
+/// ([`NumberFieldState::to_end`]), and at its end gives the field the focus
+/// alone (kde-more.md K243).
 fn spin_arrow(steps: &Steps, arrow: Arrow<'_>, rtl: bool) -> gpui_base::Button {
     let Arrow {
         spin,
         up,
         off,
         at_end,
+        gtk,
         places,
     } = arrow;
     let (to, id) = if up {
@@ -1764,6 +1782,20 @@ fn spin_arrow(steps: &Steps, arrow: Arrow<'_>, rtl: bool) -> gpui_base::Button {
             arrow.on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
                 press.update(cx, |spin, cx| spin.press(up, window, cx));
             })
+        })
+        // GNOME's middle button steps a page at its press, the secondary goes
+        // to the range's end at its release (gnome-rows.md GN-89.28).
+        .when(gtk && !disabled, |arrow| {
+            let (page, end) = (spin.clone(), spin.clone());
+            arrow
+                .on_mouse_down(gpui::MouseButton::Middle, move |_, window, cx| {
+                    page.update(cx, |spin, cx| spin.long_step(up, window, cx));
+                })
+                .on_aux_click(move |event, window, cx| {
+                    if event.is_right_click() {
+                        end.update(cx, |spin, cx| spin.to_end(up, window, cx));
+                    }
+                })
         })
         // A disabled button stops the press in the bubble phase (gpui-base
         // `button.rs`, `RenderOnce for Button`): the focus is given before.

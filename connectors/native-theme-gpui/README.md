@@ -467,7 +467,7 @@ gpui-component's where the theme's cannot be seen:
 | `SegmentedControl`, `Segment` | `segmented_control.segment` per state and position as a `PartFrame`, its `margin` as paint alone, the track only where stated, the line between segments as high as `segmented_control.separator` states, in the middle of the gap and by the states of both its neighbours, the line along a segment's foot where `segmented_control.indicator` states a fill for its state, `segment_gap` (an overlap paints the highlighted segment last), right to left mirrored |
 | `TextField` | gpui-component's `Input`, `Textarea` and gpui-base's `NumberInput` framed by `input.field` / `text_area.field` at rest, hovered, focused and disabled as a `PartFrame`, ringed where the theme rings a focused field; the text, placeholder, selected text, caret and a misspelled word's wave in the theme's colours; no caret in a focused read-only field where `caret.shown_in_read_only` is false (the application's `Input::readonly`); where `input.caret_typing` is `SolidUntilRelease`, a single-line field's caret kept shown while keys come and its blink started again, shown, at each key's release; a caret of the field's own where the theme states one gpui-base cannot draw, another width than 1 px (`caret.width`), a fade (`caret.fade_ms`), two unequal blink times or a blink that answers keys as GTK's do (`Unaffected`: a letter leaves it alone, an arrow starts it again; `RestartsAtPress`: every key does; the next fade then a whole cycle less one fade later; under both a press of the pointer leaves its phase and puts its end off), which stays shown after `caret.blink_timeout_ms` and answers typing by `input.caret_typing` or `text_area.caret_typing`; a disabled field's frame, text, placeholder, decorations and arrows each faded once by `disabled_opacity` where the theme states them no disabled look; the number field's step arrows `marks.arrow` in `input.step_arrow`'s colours, placed by `input.step_column`, beside each other with a minus and a plus where `input.step_buttons` is `Row`, each on `input.step_button`'s box, named by `TextField::step_button_unmapped` where gpui cannot draw it |
 | `TextField::time` | gpui-base's `TimeField` in the single-line field's frame, its figures all of one width |
-| `TextField::number_field`, `NumberFieldState` | KDE's spin box over the number field's frame: typed text judged as Qt's `QSpinBox` and `QDoubleSpinBox` judge it (refused text keeps the text and the caret; unfinished text gives way to the number on Enter, the loss of the focus and a step; white space at the ends dropped; the decimal separator typed on the separator steps over it; the application's decimal and group separators); a step selects the number; Page Up and Page Down are ten steps, and where the theme states `input.interaction` so is a step with Control (Command on macOS); a held arrow repeats by `timings.spin_repeat_delay_ms` and `spin_repeat_interval_ms`; the arrows are drawn at their bound by the number, not the text; a focus by Tab selects the number; the wheel steps where `input.wheel_steps` is true, a part of a notch stepping by none and a touchpad's scroll in pixels never (K1081); Escape goes on to the window; a number, range or step that is not finite and a separator that is a digit, a sign, `e` or `E`, or a decimal one that is white space, are refused and reported by `NumberFieldState::fault` (white space such as U+00A0 may group digits) |
+| `TextField::number_field`, `NumberFieldState` | KDE's spin box over the number field's frame: typed text judged as Qt's `QSpinBox` and `QDoubleSpinBox` judge it (refused text keeps the text and the caret; unfinished text gives way to the number on Enter, the loss of the focus and a step; white space at the ends dropped; the decimal separator typed on the separator steps over it; the application's decimal and group separators); a step selects the number; Page Up and Page Down are ten steps, and under Qt's `input.interaction` so is a step with Control (Command on macOS); under `GtkEntry` (adwaita) any text may be typed and is read at Enter, at a step and as the focus leaves, the number it begins with, else 0, brought into the range (GN-89.30), a step leaves the caret before the number, Control with Page Up or Page Down and a secondary click on an arrow go to the range's ends, and a middle press is ten steps (GN-89.27 to GN-89.29); a held arrow repeats by `timings.spin_repeat_delay_ms` and `spin_repeat_interval_ms`; the arrows are drawn at their bound by the number, not the text; a focus by Tab selects the number; the wheel steps where `input.wheel_steps` is true, a part of a notch stepping by none and a touchpad's scroll in pixels never (K1081); Escape goes on to the window; a number, range or step that is not finite and a separator that is a digit, a sign, `e` or `E`, or a decimal one that is white space, are refused and reported by `NumberFieldState::fault` (white space such as U+00A0 may group digits) |
 | `DropDown`, `DropDownState` | `combo_box.field`, `label` and `chevron` at each state, the arrow from `combo_box.chevron_shape`, else `marks.arrow`, in the middle of the box `combo_box.arrow_area` where that is stated; the list in `combo_box.list` with rows of `combo_box.item`, the selected one's bar of `combo_box.selection_indicator`, fading in, and out over `combo_box.list_exit_transition`; the keys of KDE's combo box, closed and open; one value or several, searched or not, a match set on `colors.find_highlight` (`match_highlighted`); the open list at most as high as `combo_box.list`'s `max_size`; where `combo_box.item_check_place` states a place, the chosen row's mark there, `marks.check` as `combo_box.item_check` states it; an icon before a row's text by `row_icon`, in `combo_box.item_icon` with `combo_box.item_icon_text_gap` and `combo_box.item_icon_room`. What a theme that states `combo_box.item` leaves of its rows' text to gpui-component is named by `drop_down_rows_unmapped` |
 | `EditableDropDown` | A `TextField` over the application's `InputState` with the list's arrow, `combo_box.edit_chevron`, at its end: in its own column where the theme states `combo_box.arrow_area_width`, else as far inside the field as a `DropDown`'s, on the box of `combo_box.arrow_area` where that is stated, and as large and in the colour of a `DropDown`'s where `edit_chevron` states no size or no colour; an icon before a row's text by `row_icon`, as a `DropDown`'s |
 | `ColorField` | KDE's colour combo box over the application's own colours, its rows a list's (`list.highlight`, `list.item_label`) round the colours' boxes of `combo_box.swatch`, the chosen one's bar of `combo_box.selection_indicator`; a `ColorChoice::custom` row asks the application for a colour of the user's own, as the field has no picker (gpui-component's `ColorSelect` has one, in its own frame) |
@@ -494,7 +494,7 @@ gpui-component's where the theme's cannot be seen:
 | `TableSource`, `TableMirror`, `TableCx`, `TablePlace` | A `DataTable`'s columns laid from the right right to left: the application's table asked by its own columns, a column resized from its left edge (under `list.header_line_placement` `AliasedClipped` by the pointer's rounded places in the header, K1118), the widths, the selection and the sort kept across a change of direction, the table at the room's right with `list.header_rest` and its separator in the header's empty area (kde-more.md K246, K256); in a place, a table that selects cells or rows keeps a current cell, moved by the keys and Tab, framed in `list.item_focus`, its disabled rows (`TableSource::row_disabled`) stepped over and drawn disabled (K271, K273 to K277) |
 | `CurrentItem`, `CurrentKey`, `CurrentView`, `CurrentAct` | A view's current item apart from its selection, as a Qt view keeps its current index: made current by the focus, a choice and the keys, kept when its selection is cleared, disabled rows stepped over (`CurrentItem::key_skipping`), rows inserted and removed followed (`CurrentItem::inserted`, `CurrentItem::removed_skipping`) (kde-more.md K271, K273 to K277) |
 | `ItemSelection`, `SelectionMode`, `SelectionUnit`, `RowSelection` | The selected rows, columns or cells of a view, kept as a Qt item view keeps them in its selection mode (one, several, a run, each turned over by a click, none) from the presses, the headers' sections and the keys, with Shift from an anchor and with Control, and followed through rows inserted, removed and reordered; `TableSource::selection_mode` has a `TableMirror` keep one for its table, `RowSelection` is a list's or a tree's with its current row (kde-more.md K1172, K1173, K1182 to K1184, K1258 to K1279) |
-| `SelectingList`, `ListSelection`, `SelectRow`, `SelectingTree`, `TreeSelection` | gpui-component's `List` and `Tree` selecting by a `RowSelection` where the theme states Qt's item views (`list.interaction`), a tree's by its items as folders open and close; elsewhere each as it selects itself |
+| `SelectingList`, `ListSelection`, `SelectRow`, `SelectingTree`, `TreeSelection` | gpui-component's `List` and `Tree` selecting by a `RowSelection` as the item views of the toolkit do whose `list.interaction` the theme states, a tree's by its items as folders open and close; elsewhere each as it selects itself |
 | `KeyMenu`, `KeyMenuSlot` | Where the Menu key opens a table's, a list's or a tree's context menu under Qt's item views, the current item's centre, else the view's middle (`TableSource::menu_key`, `ListSelection::menu_key`, `SelectingTree::menu_key`), and `NativeContextMenu::key_menu`'s menu opened there (kde-more.md K1185, K1186, K1218 to K1223) |
 | `ViewFrame` | `list.container` round a list, a table or a tree and its scroll bars: the fill, the line hovered and focused by the theme's fades or transition, the padding, and the theme's focus indicator where it states no focused line |
 
@@ -543,7 +543,11 @@ the focused one, at its release, and the arrow keys move nothing; elsewhere
 it is one Tab stop, as gpui-base's `ToggleGroup`, the arrow keys moving the
 focus and choosing nothing. A theme-drawn `Checkbox`, `Radio` and `Switch` toggle on
 Space, at its release, as Qt's buttons do. On all four Enter, its press and
-its release, goes on to the window. The `Slider` and the number field
+its release, goes on to the window. Where the theme states
+`button.interaction` `GtkButton` (adwaita), Space and Enter act on all four
+and on a `Button` at the key's press, a held key's repeats and its release
+doing nothing, and a press of the pointer gives all but the `Switch` the
+focus (gnome-rows.md GN-89.25, GN-89.26). The `Slider` and the number field
 (`TextField::number` and `TextField::number_field`, which draw no text of
 their own to be named by) take an `accessibility_label`, the name a screen
 reader announces.
@@ -1218,25 +1222,42 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   that does not hold the page.
 - **GNOME's, macOS's and Windows' keys and presses:** where the theme states
   GNOME's, macOS's or Windows' `interaction`, a `SelectingList`, a
-  `SelectingTree`, a `Sidebar`, a `Menu`, a `DropDown`, an
+  `SelectingTree`, a `Sidebar`, a `Menu`, a `MenuBar`, a `DropDown`, an
   `EditableDropDown`, a number field (not macOS's) and a text field (macOS's
   alone) answer the keys and the buttons as measured or read there
-  (gnome-rows.md GN-23, GN-27 to GN-29, GN-83, GN-84, GN-86; macos-rows.md
-  F2I, MENUS, MAC-57; windows.md E35 to E67, E103 to E109, E116 to E126). A
+  (gnome-rows.md GN-23, GN-27 to GN-29, GN-83, GN-84, GN-86, GN-89;
+  macos-rows.md F2I, MENUS, MAC-57; windows.md E35 to E67, E103 to E109, E116 to E126). A
   key of a closed control that was not measured does what it does where the
   theme states nothing; an open menu or list keeps it, an application's
-  shortcut alone going on. Only the keys of Windows' menus, the letters of
-  its drop-down and GNOME's Tab in an open list go round at an end. A list's
-  row is chosen at the button's release under GNOME's and Windows', at the
-  press under macOS's, as on macOS 15 and 26; whether a press gives the list
+  shortcut alone going on. Only the keys of Windows' and GNOME's menus, the
+  letters of Windows' drop-down and GNOME's Tab in an open list go round at
+  an end. A list's row and a side bar's item are chosen at the button's
+  release under GNOME's and Windows', at the press under macOS's, unless
+  `list.selects_at_press` or `sidebar.selects_at_press` states the other;
+  whether a press gives the list
   the focus is `list.takes_focus_at_press`, under Windows' the release gives
   it. A letter goes to the first row that begins with what was typed under
   macOS's, the typed beginning given up when no row has it and at any other
   key, a press or the focus leaving, since the time after which the platform
   gives it up was not measured; under Windows' it chooses in a drop-down
   alone, a new word after a second, and accents and width are told apart
-  there, which Windows does not do. Tables keep gpui-component's keys under
-  all three.
+  there, which Windows does not do. A `TableMirror` table
+  that selects rows answers under GNOME's as a `GtkColumnView`; every other
+  table keeps gpui-component's keys under all three.
+- **Where the GNOME rules are not GTK's:** a list of one selectable row
+  follows `GtkListBox`, one of several, a tree and a table of rows
+  `GtkListView` and `GtkColumnView`. A disabled row is passed over by the
+  keys and never selected, where GTK selects an insensitive one while the
+  focus stays (GN-89.10). A press held longer than the double-click time
+  still selects at its release, where a `GtkListBox` does nothing (GN-89.9):
+  the model holds no double-click time. In a list of several rows a plain
+  Down after Ctrl+Down goes to the next row and selects it, where GTK
+  selects the focused one (GN-89.2). Control with Shift and A does nothing
+  in a list of one, where a `GtkListBox` unselects its row (GN-89.6). A click anywhere on a tree's folder
+  opens or closes it, as its arrow is no part of its own (GN-89.12). A
+  `Sidebar`'s items have no menu and no disabled state, so the Menu key,
+  Shift+F10 and the secondary button open nothing there (GN-89.14). A
+  `Switch` is not dragged (GN-89.25).
 - **A selected row's edge tints:** a selected alternate row of a striped
   `TableMirror` table tints the device row its edge cuts by
   `list.selected_edge_fill` (kde-breeze, K747 to K752) only where Qt and gpui
@@ -1786,7 +1807,9 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `button.interaction` `QAbstractButton`, which takes neither (K1075).
 - **Text fields:** `widgets::TextField` fades each part of a disabled field
   once, by `disabled_opacity`, but not one the theme states another look for
-  while disabled; the selection and a misspelled word's wave, which no theme
+  while disabled; an opacity stated for a step button's arrow while disabled
+  is that button's own, at its bound too, and a disabled field's comes over
+  it; the selection and a misspelled word's wave, which no theme
   states a disabled look of, are always faded; the text on a faded fill, the
   selected text on the selection's, as one with it where that fill is opaque,
   but the letters an application decorates, which fade alone. gpui-base halves the alpha

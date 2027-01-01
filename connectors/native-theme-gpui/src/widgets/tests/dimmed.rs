@@ -67,6 +67,9 @@ struct Part {
     covers: Option<Ground>,
     /// The part a label or a mark stands on.
     on: Option<Body>,
+    /// Whether an opacity stated for `DISABLED` is the part's own fade, which
+    /// the widget's lies over (gnome-rows.md GN-89.31).
+    fades: bool,
 }
 
 /// The part a label stands on: its fill, and the fills of the widget's own
@@ -87,6 +90,7 @@ const fn part(name: &'static str, kind: Kind, look: Look) -> Part {
         dim: |r| Some(r.colors.disabled_opacity),
         covers: None,
         on: None,
+        fades: false,
     }
 }
 
@@ -117,6 +121,13 @@ impl Part {
         }
     }
 
+    const fn fades(self) -> Self {
+        Self {
+            fades: true,
+            ..self
+        }
+    }
+
     /// The fill the part stands on and the opaque colour under that as it is
     /// drawn, where the opacity dims that fill, an opaque one: the two fade
     /// as one (`colours`).
@@ -143,7 +154,21 @@ impl Part {
         let dim = (self.dim)(r).unwrap_or(1.0);
         let off = (self.look)(r, self.held | OFF);
         let resting = [Some(on), (self.plain)(r, NONE)];
+        // The part's own fade: its colour at rest, at another alpha.
+        let faded = |own: &Hsla| self.fades && Hsla { a: on.a, ..*own } == on;
         let mut colours = match off.filter(|off| !resting.contains(&Some(*off))) {
+            Some(own) if faded(&own) => {
+                let share = own.a / on.a;
+                let dimmed = match self.faded_on(r) {
+                    Some([_, ground]) => laid_over(ground, on.opacity(dim)),
+                    None => on.opacity(dim),
+                };
+                Colours {
+                    on,
+                    off: dimmed.opacity(share),
+                    wrong: vec![on, own, own.opacity(dim * dim)],
+                }
+            }
             Some(own) => Colours {
                 on,
                 off: own,
@@ -666,7 +691,8 @@ const CASES: &[Case] = &[
                 icon_at(r.input.step_arrow(s)).filter(|_| !row)
             })
             .on(FIELD, &[])
-            .dim(INPUT),
+            .dim(INPUT)
+            .fades(),
         ],
     },
     Case {
@@ -2483,6 +2509,63 @@ fn no_disabled_arrow_is_as_dark_as_an_enabled_one(cx: &mut TestAppContext) {
         }
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// GN-89.31, under adwaita: a step's arrow is at the button's own opacity at
+/// its bound, and at that with the field's over it in a disabled field, a
+/// picture of colours of its own too. Were the stated opacity the arrow's
+/// final look, the disabled field's would be as the bound's. A colour of its
+/// own at `DISABLED` stays final.
+#[test]
+fn a_disabled_fields_opacity_lies_over_its_step_buttons_own() {
+    use crate::widgets::{dim::Dim as Dimmed, text_field::bound_inks};
+    use native_theme::{Color, IconPatch, InputRule, ThemePatch};
+    let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let dim = r.input.disabled_opacity.expect("the field's opacity");
+    let (on, off) = (r.input.step_arrow(NONE), r.input.step_arrow(OFF));
+    assert!(off.stated.contains(IconStated::OPACITY), "precondition");
+    assert!(
+        off.color == on.color && off.opacity < 1.0 && dim < 1.0,
+        "precondition"
+    );
+    let ink = crate::hsla(on.color);
+    let inks_are = |r: &ResolvedTheme, state, want: [Hsla; 2]| {
+        let got = bound_inks(r, state).map(|c| c.expect("a colour"));
+        assert!(
+            same(got[0], want[0]) && same(got[1], want[1]),
+            "{state:?}: {:?}, want {:?}",
+            got.map(hex),
+            want.map(hex)
+        );
+    };
+    let bound = ink.opacity(off.opacity);
+    inks_are(&r, NONE, [ink, bound]);
+    inks_are(&r, OFF, [bound.opacity(dim); 2]);
+    let field = Dimmed::by(&r, Some(dim)).over_fades();
+    let picture = field.own_colours(OFF, |s| r.input.step_arrow(s)).opacity;
+    let picture = picture.expect("a picture's opacity");
+    assert!(
+        (picture - off.opacity * dim).abs() < 1e-6,
+        "picture {picture}"
+    );
+    // A part of the button, its opacity its own, is faded as well.
+    let part = |state: WidgetState| {
+        let mut part = r.input.field(NONE);
+        if state.contains(OFF) {
+            part.opacity = off.opacity;
+        }
+        part
+    };
+    let fill = |dim: Dimmed| fill_at(dim.part(OFF, part)).expect("a fill");
+    let [stated, faded] = [Dimmed::by(&r, Some(dim)), field].map(fill);
+    assert!(same(faded, stated.opacity(dim)), "{}", hex(faded));
+    let own = Color::from_srgb8(0x12, 0x34, 0x56, 0xff);
+    let rule = InputRule::new()
+        .states(OFF)
+        .step_arrow(IconPatch::new().color(own));
+    r.apply_patch(&ThemePatch::new().input(rule));
+    let own = crate::hsla(own).opacity(off.opacity);
+    inks_are(&r, OFF, [own; 2]);
 }
 
 /// Under a theme that dims by no opacity (material-3), a label colour a rule

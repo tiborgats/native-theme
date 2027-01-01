@@ -45,6 +45,11 @@ const LARGE_CHANGE: f64 = 10.0;
 const ONES_HELD: u32 = 8;
 const ONES_KEYED: u32 = 6;
 
+/// What GNOME's spin button reads a text as that begins with no number, an
+/// empty one too, before it is put into the range (gnome-rows.md GN-89.30,
+/// measured).
+const GTK_NO_NUMBER: f64 = 0.0;
+
 /// The steps of the step `at`, counted from 0, of GNOME's spin button held:
 /// one in each of the first `ones`, two in each of the next six, and so on
 /// to ten (gnome-rows.md GN-84.11, GN-84.12).
@@ -141,7 +146,14 @@ pub enum NumberFieldFault {
 /// on macOS) held, which adds none elsewhere. Where it is GNOME's, no key
 /// steps with Control or Shift held, and a notch or an arrow steps once
 /// with them (gnome-rows.md GN-83.21), and an arrow or Up or Down held steps
-/// further the longer it is held (GN-84.11, GN-84.12). Where it is WinUI 3's
+/// further the longer it is held (GN-84.11, GN-84.12); Control with Page Up
+/// and Page Down gives the range's largest and smallest value, the middle
+/// button on an arrow ten steps at its press and the secondary one the
+/// range's end at its release (GN-89.28); a step leaves nothing selected and
+/// the caret before the number (GN-89.27); any text may be typed, and it is
+/// read by Enter, by a step and as the focus leaves: the number it begins
+/// with counts, else 0, brought into the range (GN-89.29, GN-89.30). Where it
+/// is WinUI 3's
 /// (windows.md E62 to E66), any text may be typed, and it is read by Enter at
 /// the key's release, by a step and as the focus leaves: brought into the
 /// range, a text that is no number replaced by the number's, and an empty
@@ -197,8 +209,8 @@ pub struct NumberFieldState {
     /// the held Up or Down key did ([`grown`]).
     made: u32,
     keyed: u32,
-    /// A step of WinUI 3's gives the field the focus, which selects nothing
-    /// then.
+    /// A step of WinUI 3's or of GNOME's gives the field the focus, which
+    /// selects nothing then.
     stepped: bool,
     /// Alive while the window's last frame drew the field's arrows: a hold
     /// whose field is gone ends.
@@ -215,8 +227,8 @@ pub struct NumberFieldState {
 struct Judge {
     numbers: Numbers,
     shown: String,
-    /// Whether any text may be typed, read only once it is taken: WinUI 3's
-    /// (windows.md E64).
+    /// Whether any text may be typed, read only once it is taken
+    /// ([`NumberFieldState::reads_late`]).
     free: bool,
 }
 
@@ -492,7 +504,7 @@ impl NumberFieldState {
     /// the number ([`at_ends`](Self::at_ends)), and gpui-base, which reads
     /// the number from the text with `.`, draws none.
     pub(crate) fn sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let free = Self::winui(cx);
+        let free = Self::reads_late(cx);
         if let Ok(mut judge) = self.judge.try_borrow_mut() {
             judge.free = free;
         }
@@ -518,13 +530,40 @@ impl NumberFieldState {
         Toolkit::installed(cx, Toolkit::input) == Some(Toolkit::WinUi)
     }
 
-    /// Reads the text as WinUI 3's number box does (windows.md E64): a
-    /// number, brought into the range, is the field's; an empty text is no
-    /// number; any other gives way to the number's. The caret is at the end
-    /// then, and nothing selected (E63).
+    /// Whether the field is GNOME's spin button (`input.interaction`
+    /// `GtkEntry`).
+    fn gtk(cx: &App) -> bool {
+        Toolkit::installed(cx, Toolkit::input) == Some(Toolkit::Gtk)
+    }
+
+    /// Whether any text may be typed, read only once it is taken, by Enter,
+    /// a step or the focus leaving: WinUI 3's number box (windows.md E64)
+    /// and GNOME's spin button (gnome-rows.md GN-89.29).
+    fn reads_late(cx: &App) -> bool {
+        Self::winui(cx) || Self::gtk(cx)
+    }
+
+    /// Reads the text as WinUI 3's number box does (windows.md E64) and
+    /// GNOME's spin button (gnome-rows.md GN-89.29, GN-89.30): a
+    /// number, brought into the range, is the field's; in the one an empty
+    /// text is no number and any other gives way to the number's, in the
+    /// other the number the text begins with counts, else 0
+    /// ([`Numbers::leading`], [`GTK_NO_NUMBER`]).
     fn take_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = self.input.read(cx).value().to_string();
         let text = text.trim();
+        if Self::gtk(cx) {
+            // A field that holds no number, its value refused, keeps none
+            // until one is typed.
+            let numbers = self.numbers();
+            let value = match numbers.leading(text) {
+                Some(number) => number,
+                None if text.is_empty() && !self.value.is_finite() => self.value,
+                None => numbers.fitted(GTK_NO_NUMBER),
+            };
+            self.set(value, false, window, cx);
+            return;
+        }
         if text.is_empty() {
             let told = self.value.is_finite();
             self.value = f64::NAN;
@@ -536,6 +575,13 @@ impl NumberFieldState {
         }
         let value = self.numbers().any(text).unwrap_or(self.value);
         self.set(value, false, window, cx);
+    }
+
+    /// The caret before the number, where it stands once GNOME's spin button
+    /// has read the text (gnome-rows.md GN-89.30).
+    fn caret_to_start(&self, cx: &mut Context<Self>) {
+        self.input
+            .update(cx, |input, cx| input.set_selected_range(0..0, cx));
     }
 
     /// WinUI 3's Enter and Escape, at their release (windows.md E64):
@@ -622,7 +668,8 @@ impl NumberFieldState {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if Self::winui(cx) {
+        if Self::reads_late(cx) {
+            let winui = Self::winui(cx);
             match event {
                 InputEvent::Change => {
                     let text = self.input.read(cx).value().to_string();
@@ -630,18 +677,32 @@ impl NumberFieldState {
                         judge.shown = text;
                     }
                 }
-                // Enter's release reads the text ([`Self::key_up`]).
-                InputEvent::PressEnter { .. } => {}
+                // WinUI 3's Enter reads the text at its release
+                // ([`Self::key_up`]).
+                InputEvent::PressEnter { .. } if winui => {}
+                InputEvent::PressEnter { .. } => {
+                    self.take_text(window, cx);
+                    self.caret_to_start(cx);
+                }
                 InputEvent::Blur => {
                     self.stepped = false;
+                    // A text the reading leaves as it was keeps its selection,
+                    // which a menu that took the focus copies or cuts.
+                    let typed = self.input.read(cx).value();
                     self.take_text(window, cx);
+                    if !winui && self.input.read(cx).value() != typed {
+                        self.caret_to_start(cx);
+                    }
                 }
                 InputEvent::Focus if std::mem::take(&mut self.stepped) => {}
-                InputEvent::Focus => {
+                // GNOME's selects at a focus by Tab alone (gnome-rows.md
+                // GN-89.29).
+                InputEvent::Focus if winui || window.last_input_was_keyboard() => {
                     let length = self.input.read(cx).value().len();
                     self.input
                         .update(cx, |input, cx| input.set_selected_range(0..length, cx));
                 }
+                InputEvent::Focus => {}
             }
             return;
         }
@@ -749,8 +810,8 @@ impl NumberFieldState {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if Self::winui(cx) {
-            self.win_step(|numbers, value| numbers.moved(value, up, count), window, cx);
+        if Self::reads_late(cx) {
+            self.read_and_step(|numbers, value| numbers.moved(value, up, count), window, cx);
             return;
         }
         let (value, held) = self.read(cx);
@@ -788,10 +849,12 @@ impl NumberFieldState {
         }
     }
 
-    /// A step of WinUI 3's number box, `moved` from the number the typed text
-    /// reads as (windows.md E62): the field has the focus, the caret at the
-    /// text's end and nothing selected (E63).
-    fn win_step(
+    /// A step of WinUI 3's number box and of GNOME's spin button, `moved`
+    /// from the number the typed text reads as (windows.md E62, gnome-rows.md
+    /// GN-89.29): the field has the focus, nothing selected and the caret at
+    /// the text's end in the one (E63), before the number in the other
+    /// (GN-89.27).
+    fn read_and_step(
         &mut self,
         moved: impl FnOnce(&Numbers, f64) -> f64,
         window: &mut Window,
@@ -804,9 +867,27 @@ impl NumberFieldState {
         }
         let value = moved(&self.numbers(), self.value);
         self.set(value, false, window, cx);
-        let end = self.input.read(cx).value().len();
+        let caret = if Self::gtk(cx) {
+            0
+        } else {
+            self.input.read(cx).value().len()
+        };
         self.input
-            .update(cx, |input, cx| input.set_selected_range(end..end, cx));
+            .update(cx, |input, cx| input.set_selected_range(caret..caret, cx));
+    }
+
+    /// The range's largest value, or its smallest where not `up`: GNOME's
+    /// Control with Page Up or Page Down, and the secondary button let go on
+    /// an arrow (gnome-rows.md GN-89.28).
+    pub(crate) fn to_end(&mut self, up: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.read_and_step(
+            |numbers, _| {
+                let (low, high) = numbers.ends();
+                numbers.fitted(if up { high } else { low })
+            },
+            window,
+            cx,
+        );
     }
 
     /// A press on the up arrow, or the down one where not `up`: a step at
@@ -940,7 +1021,8 @@ impl NumberFieldState {
     }
 
     /// [`LONG`] steps up, or down where not `up`: the step modifier with Up
-    /// or Down, bound in the field's text field (`keys::SpinLongUp`).
+    /// or Down, bound in the field's text field (`keys::SpinLongUp`), and the
+    /// middle button on GNOME's arrow (gnome-rows.md GN-89.28).
     pub(crate) fn long_step(&mut self, up: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.step_by(up, LONG, window, cx);
     }
@@ -962,10 +1044,12 @@ impl NumberFieldState {
     /// Qt's step modifier; whether it was one of them. What gpui-base's
     /// `NumberInput` binds under Qt's rules, the page keys alone and the
     /// arrows alone, goes to it first ([`step_asked`](Self::step_asked)).
-    /// Under GNOME's rules with no modifier alone (gnome-rows.md GN-83.21),
-    /// Up and Down held [`grown`] (GN-84.12); under WinUI 3's with Control or
-    /// without, Page Up and Page Down by [`LARGE_CHANGE`] (windows.md E62;
-    /// Shift and Alt were not read).
+    /// Under GNOME's rules with no modifier alone (gnome-rows.md GN-83.21,
+    /// GN-89.28), Up and Down held [`grown`] (GN-84.12), but for Control with
+    /// Page Up and Page Down, which go to the range's ends
+    /// ([`to_end`](Self::to_end)); under WinUI 3's with Control or without,
+    /// Page Up and Page Down by [`LARGE_CHANGE`] (windows.md E62; Shift and
+    /// Alt were not read).
     pub(crate) fn key(
         &mut self,
         event: &KeyDownEvent,
@@ -976,6 +1060,14 @@ impl NumberFieldState {
         let m = stroke.modifiers;
         let up_key = matches!(stroke.key.as_str(), "up" | "pageup");
         match Toolkit::installed(cx, Toolkit::input) {
+            Some(Toolkit::Gtk)
+                if m.secondary(cx)
+                    && m.number_of_modifiers() == 1
+                    && matches!(stroke.key.as_str(), "pageup" | "pagedown") =>
+            {
+                self.to_end(up_key, window, cx);
+                return true;
+            }
             Some(Toolkit::Gtk) if m.modified() => return false,
             Some(Toolkit::Gtk) if matches!(stroke.key.as_str(), "up" | "down") => {
                 self.keyed = if event.is_held {
@@ -994,7 +1086,7 @@ impl NumberFieldState {
                     "up" | "down" => self.step_by(up_key, 1, window, cx),
                     "pageup" | "pagedown" => {
                         let by = if up_key { LARGE_CHANGE } else { -LARGE_CHANGE };
-                        self.win_step(|numbers, value| numbers.fitted(value + by), window, cx);
+                        self.read_and_step(|numbers, value| numbers.fitted(value + by), window, cx);
                     }
                     _ => return false,
                 }
@@ -1042,6 +1134,10 @@ impl NumberFieldState {
             return takes;
         }
         let whole = whole_notches(&mut self.wheel, event);
+        // A part of a notch is no step, which alone reads GNOME's text.
+        if whole == 0 && Self::gtk(cx) {
+            return true;
+        }
         let count = whole
             .unsigned_abs()
             .saturating_mul(Self::steps_with(&event.modifiers, cx));
@@ -1182,6 +1278,35 @@ impl Numbers {
         let plain = self.group().map(|group| without(text, group));
         let number = self.decimal(text).or_else(|| self.decimal(&plain?))?;
         Some(self.fitted(number))
+    }
+
+    /// The number `text` leaves in GNOME's spin button, brought into the
+    /// range (gnome-rows.md GN-89.30): its own where it is one as a whole
+    /// ([`any`](Self::any)), else the one it [begins](Self::begun) with;
+    /// `None` where it begins with none.
+    fn leading(&self, text: &str) -> Option<f64> {
+        let text = text.trim();
+        self.any(text)
+            .or_else(|| self.begun(text).map(|number| self.fitted(number)))
+    }
+
+    /// The number `text` begins with: a sign and digits, with decimals the
+    /// separator and the digits after it too; `None` where it begins with
+    /// none.
+    fn begun(&self, text: &str) -> Option<f64> {
+        let digits = |s: &str| s.chars().take_while(char::is_ascii_digit).count();
+        let rest = text.strip_prefix(['+', '-']).unwrap_or(text);
+        let sign = text.len().saturating_sub(rest.len());
+        let whole = digits(rest);
+        let end = sign.saturating_add(whole);
+        let part = rest.get(whole..)?.strip_prefix(self.separator);
+        let end = match part.filter(|_| self.decimals.is_some()) {
+            Some(part) => end
+                .saturating_add(self.separator.len_utf8())
+                .saturating_add(digits(part)),
+            None => end,
+        };
+        self.decimal(text.get(..end)?)
     }
 
     /// What `text`, typed, is to the range, as Qt's spin box's validator
@@ -1393,6 +1518,31 @@ mod tests {
             decimals: Some(decimals),
             ..Numbers::default()
         }
+    }
+
+    /// GN-89.30: the number a text begins with, none where it begins with
+    /// none. Read as a whole alone, as Qt's, `427x` would be none.
+    #[test]
+    fn gnomes_text_counts_as_the_number_it_begins_with() {
+        let whole = whole_in(-50.0, 2000.0);
+        for (text, want) in [
+            ("", None),
+            ("x", None),
+            ("x7", None),
+            ("-", None),
+            (" 7", Some(7.0)),
+            ("427x", Some(427.0)),
+            ("427x9", Some(427.0)),
+            ("-42x", Some(-42.0)),
+            ("-427x", Some(-50.0)),
+            // A number as a whole, by the field's own parser.
+            ("1,000", Some(1000.0)),
+        ] {
+            assert_eq!(whole.leading(text), want, "{text:?}");
+        }
+        let decimal = decimal_in(-50.0, 50.0, 2);
+        assert_eq!(decimal.leading("-4.25"), Some(-4.25));
+        assert_eq!(decimal.leading("-4.25x"), Some(-4.25));
     }
 
     #[test]

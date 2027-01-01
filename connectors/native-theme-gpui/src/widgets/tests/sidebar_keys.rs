@@ -7,6 +7,9 @@ use native_theme::{ResolvedTheme, SidebarInteraction};
 
 use super::*;
 
+mod at_press;
+mod gtk;
+
 gpui::actions!(native_sidebar_keys_test, [Bound]);
 
 /// The items' labels, by which letters choose them.
@@ -115,11 +118,18 @@ const KEYS: &[Case] = &[
     (GTK, 2, "end", 11, 1, "GN-83.19"),
     (GTK, 2, "home", 0, 1, "GN-83.19"),
     (GTK, 2, "secondary-down", 2, 0, "GN-83.19: the focus alone"),
-    (GTK, 2, "secondary-down secondary-space", 3, 1, "GN-83.19"),
-    (GTK, 2, "secondary-up enter", 1, 1, "GN-83.19"),
+    (GTK, 2, "secondary-end", 2, 0, "GN-89.13: the focus alone"),
+    (GTK, 2, "secondary-end space", 11, 1, "GN-89.13"),
+    (GTK, 2, "secondary-home enter", 0, 1, "GN-89.13"),
+    (GTK, 2, "secondary-down secondary-space", 3, 1, "GN-89.13"),
+    (GTK, 2, "secondary-up enter", 1, 1, "GN-89.13"),
     (GTK, 2, "space", 2, 0, "GN-83.19: nothing more"),
-    (GTK, 2, "b", 2, 0, "no letters measured"),
-    (GTK, 11, "down", 11, 0, "the last item stays"),
+    (GTK, 2, "secondary-down shift-space", 2, 0, "GN-89.13"),
+    (GTK, 2, "left", 2, 0, "GN-89.13"),
+    (GTK, 2, "secondary-a", 2, 0, "GN-89.13"),
+    (GTK, 2, "b", 2, 0, "GN-89.13"),
+    (GTK, 11, "down", 11, 0, "GN-89.13: the choice stays"),
+    (GTK, 0, "pageup", 0, 0, "GN-89.13: the choice stays"),
     (APPKIT, 2, "down", 3, 1, "F2I-3.1"),
     (APPKIT, 2, "up", 1, 1, "F2I-3.1"),
     (APPKIT, 2, "end", 2, 0, "F2I-3.2"),
@@ -135,6 +145,15 @@ const KEYS: &[Case] = &[
     (WINUI, 11, "down enter", 11, 1, "E45: no wrap"),
     (WINUI, 2, "pagedown enter", 2, 1, "E47"),
     (WINUI, 2, "b enter", 2, 1, "E47"),
+    (
+        WINUI,
+        2,
+        "down secondary-space",
+        2,
+        0,
+        "not GNOME's Ctrl+Space",
+    ),
+    (APPKIT, 2, "secondary-space", 2, 0, "not GNOME's Ctrl+Space"),
 ];
 
 #[gpui::test]

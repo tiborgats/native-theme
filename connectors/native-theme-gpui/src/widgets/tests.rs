@@ -40,6 +40,7 @@ mod edge_fade;
 mod expander;
 mod fades;
 mod fill_ends;
+mod gnome_buttons;
 mod gradients;
 mod icon_alpha;
 #[cfg(all(target_os = "linux", feature = "system-icons", feature = "gpui-fast"))]

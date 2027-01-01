@@ -15,7 +15,7 @@ use gpui_component::table::{DataTable, TableDelegate as _, TableSelection, Table
 use gpui_component::{ActiveTheme as _, h_flex};
 
 use super::frame::round_half_toward_zero;
-use super::table_mirror::{Strip, TableMirror, TableSource, strip_width};
+use super::table_mirror::{GnomeRoom, Strip, TableMirror, TableSource, strip_width};
 use super::table_parts::{EmptyArea, TableParts};
 use super::{CurrentAct, CurrentKey, PartFrame, SelectMove};
 
@@ -267,9 +267,32 @@ impl Element for Layered {
 /// draws no border of its own, and its ground lies beside the box, not
 /// under the table's rounded corners.
 ///
+/// Under GNOME's lists (`list.interaction` `GtkListBox`) a table that selects
+/// rows, by its source's mode or component's own flags, answers as a
+/// `GtkColumnView` (gnome-rows.md GN-89.1 to GN-89.9). A left press gives it
+/// the focus and makes its row current, and the release, wherever it is,
+/// selects that row; where the source's mode selects several, Control turns
+/// the row over, Shift selects the range from the anchor in place of the
+/// rest, both beside it; the other buttons and a disabled row's press select
+/// nothing and move no focus. Up, Down, Home, End and the page keys select
+/// the row they reach, with Shift the range, with Control move the focus
+/// alone; Space, with Control too, turns the current row over, and selects
+/// it where one row is selected, with Shift selects it beside the others;
+/// Ctrl+A selects every row and Ctrl+Shift+A
+/// none; Enter tells `TableEvent::DoubleClickedRow`, the one way a table
+/// tells that a row is activated; Tab moves the focus to the next row and
+/// off the last one leaves the table, with Control at once. A column's
+/// header selects nothing, and component's own `multiple` mode is not used.
+///
+/// Where the theme says when a left press chooses (`list.selects_at_press`),
+/// at once or at the release over the same row, that goes before each of
+/// these moments; component's table then chooses the row of a plain press at
+/// once, a cell or a column still at the release.
+///
 /// The keys and presses below are a Qt item view's, taken where the theme
 /// states it (`list.interaction` `QtItemView`, `kde-breeze`, K267); under
-/// any other theme the room claims no key, no cell is current, and
+/// any other theme, and in a table of cells or columns under GNOME's, which
+/// has no such view, the room claims no key, no cell is current, and
 /// component's `DataTable` answers the keys and presses itself, but for a
 /// key that goes to a disabled row, which goes on to the next enabled one,
 /// and a press on one, which gives the table the focus alone.
@@ -331,6 +354,8 @@ pub struct TablePlace {
     /// What a key does before component's table takes it, where that takes
     /// the keys itself.
     stepped: Option<OnStep>,
+    /// What a key and a press do where the table answers as GNOME's rows.
+    gnome: Option<GnomeRoom>,
 }
 
 /// What a key ([`TableMirror::key`]) and a press in a [`TablePlace`]'s room
@@ -396,14 +421,14 @@ impl TablePlace {
         // (`list.interaction`); elsewhere component's `DataTable` takes
         // every key itself.
         let qt = parts.qt_item_view();
-        // The selection the mirror keeps itself, under Qt's item views alone
+        // GNOME's for a table of rows, as its column view.
+        let named = table_state.delegate().source().selection_mode(cx);
+        let gnome = parts.gtk_view() && TableMirror::of_rows(table_state, named);
+        // The selection the mirror keeps itself, under those two alone
         // (`TableSource::selection_mode`).
-        let owned = if qt {
-            table_state.delegate().source().selection_mode(cx)
-        } else {
-            None
-        };
+        let owned = named.filter(|_| qt || gnome);
         table_state.delegate().own(owned);
+        table_state.delegate().hold_gnome(gnome);
         // The current cell's keys stand in for component's, whatever the
         // table selects.
         let current = qt.then(|| {
@@ -455,7 +480,7 @@ impl TablePlace {
                 beside: cx.focus_handle(),
             }
         });
-        if qt {
+        if qt || gnome {
             TableMirror::follow_selection(table_state, cx);
         } else {
             TableMirror::let_go(table_state);
@@ -510,7 +535,8 @@ impl TablePlace {
             corner: mirror.corner(),
             focus: table_state.focus_handle(cx),
             current,
-            stepped: (!qt).then(|| {
+            gnome: gnome.then(|| GnomeRoom::of(state)),
+            stepped: (!qt && !gnome).then(|| {
                 let keyed = state.downgrade();
                 let stepped: OnStep = Rc::new(move |key, cx: &mut App| {
                     keyed
@@ -821,6 +847,7 @@ impl RenderOnce for TablePlace {
             focus,
             current,
             stepped,
+            gnome,
         } = self;
         super::keys::claim(cx);
         unstripped(cx);
@@ -973,6 +1000,7 @@ impl RenderOnce for TablePlace {
             .debug_selector(|| "native-table-place".into())
             .when_some(current, current_keys)
             .when_some(stepped, stepping_keys)
+            .when_some(gnome, |room, rows| rows.answering(room, window, cx))
             .size_full()
             .map(|room| {
                 if !placed {

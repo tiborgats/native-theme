@@ -93,21 +93,23 @@ type OnChange = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// theme's `segmented_control` states it, one of gpui-base's headless
 /// `Toggle`s per segment.
 ///
-/// **Keys.** Where the theme states `button.interaction`, every enabled
-/// segment is a Tab stop of its own, in index order, as Kirigami Addons'
-/// `SegmentedButton` is one button per action; Space chooses the focused
-/// segment on its release, as a QQC2 `AbstractButton` acts on the platform's
-/// press keys (Space and Select; gpui names no Select), Enter and Return go
-/// on to the dialog (`super::checkbox::space_only`), and the arrow keys are
-/// not taken. Elsewhere the segments stand in gpui-base's `ToggleGroup`:
+/// **Keys.** Where the theme states `button.interaction` `QAbstractButton`,
+/// every enabled segment is a Tab stop of its own, in index order, as
+/// Kirigami Addons' `SegmentedButton` is one button per action; Space
+/// chooses the focused segment on its release, as a QQC2 `AbstractButton`
+/// acts on the platform's press keys (Space and Select; gpui names no
+/// Select), Enter and Return go on to the dialog
+/// (`super::checkbox::space_only`), and the arrow keys are not taken.
+/// Elsewhere the segments stand in gpui-base's `ToggleGroup`:
 /// the control is one Tab stop, the chosen segment or else the first
 /// enabled one; Left and Right move the focus to the enabled segment before
 /// and after, wrapping at the ends (swapped where
 /// `gpui_base::LayoutDirection` is right to left), and Home and End to the
 /// first and the last, choosing none; Enter and Space choose the focused
 /// one by gpui's click at the key's release, and no press is drawn from a
-/// key. A disabled segment, or every segment of a disabled control, is no
-/// Tab stop.
+/// key; under `GtkButton` both choose at the key's press and do nothing on
+/// the chosen segment (gnome-rows.md GN-89.26). A disabled segment, or every
+/// segment of a disabled control, is no Tab stop.
 ///
 /// **Look.** Each segment is a [`PartFrame`] of
 /// `segmented_control.segment` at its state (`SELECTED` for the chosen one,
@@ -337,6 +339,10 @@ impl RenderOnce for SegmentedControl {
         // kirigami-addons' segments, QQC2 `AbstractButton`s, are (all-lanes
         // items 1 and 8), where the theme states `button.interaction`.
         let qt = super::button::qbutton(cx);
+        let gtk = super::button::gtk_button(cx);
+        if gtk {
+            super::keys::claim(cx);
+        }
         let holds: Vec<_> = handles
             .iter()
             .zip(&states)
@@ -608,6 +614,22 @@ impl RenderOnce for SegmentedControl {
                     super::button::space_held_row(toggle, hold, &handle)
                 }
                 _ => toggle,
+            };
+            // GNOME's keys act at their press, on the chosen one nothing
+            // (gnome-rows.md GN-89.26).
+            let by_key = on_change.clone().filter(|_| ix != self.selected);
+            let toggle = if gtk && !disabled {
+                super::button::acts_at_press(
+                    toggle.key_context(super::keys::LINK),
+                    &handle,
+                    move |_, window, cx| {
+                        if let Some(on_change) = &by_key {
+                            on_change(&ix, window, cx);
+                        }
+                    },
+                )
+            } else {
+                toggle
             }
             .track_focus(&handle)
             .tab_stop(!qt)

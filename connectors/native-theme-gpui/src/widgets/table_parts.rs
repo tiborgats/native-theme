@@ -108,7 +108,7 @@ pub(super) type CellPress = Rc<dyn Fn(&MouseDownEvent, &mut Window, &mut App)>;
 
 /// What a release over a table's cell tells its [`super::TableMirror`],
 /// before component hears it.
-pub(super) type CellRelease = Rc<dyn Fn(&gpui::MouseUpEvent, &mut App)>;
+pub(super) type CellRelease = Rc<dyn Fn(&gpui::MouseUpEvent, &mut Window, &mut App)>;
 
 /// What a [`super::TableMirror`] tells of the cell it renders.
 #[derive(Clone, Default)]
@@ -444,6 +444,9 @@ pub(super) struct TableLook {
     /// `list.interaction` stated `QtItemView`: the table's current cell and
     /// its keys as a Qt item view's ([`super::CurrentItem`], K267).
     pub(super) qt_item_view: bool,
+    /// `list.interaction` stated `GtkListBox`: the table's keys and presses
+    /// as a `GtkColumnView`'s.
+    gtk_view: bool,
     /// The list's datums, where it states a selected row's edge tints
     /// (`list.selected_edge_fills`), which [`EdgeTints`] looks up.
     edges: Option<Rc<native_theme::ListWidget>>,
@@ -719,6 +722,7 @@ impl TableLook {
                 least => least.map(px),
             },
             qt_item_view: l.interaction == Some(ListInteraction::QtItemView),
+            gtk_view: l.interaction == Some(ListInteraction::GtkListBox),
             edges: l.selected_edge_fills.is_some().then(|| Rc::new(l.clone())),
         })
     }
@@ -989,10 +993,17 @@ impl TableParts {
     }
 
     /// Whether the theme states the table's keys and current cell as a Qt
-    /// item view's (`list.interaction` `QtItemView`); where it does not,
-    /// component's `DataTable` takes the keys.
+    /// item view's (`list.interaction` `QtItemView`); where it states
+    /// neither these nor GNOME's ([`TableParts::gtk_view`]), component's
+    /// `DataTable` takes the keys.
     pub(super) fn qt_item_view(&self) -> bool {
         self.look().is_some_and(|look| look.qt_item_view)
+    }
+
+    /// Whether the theme states GNOME's lists (`list.interaction`
+    /// `GtkListBox`), as whose `GtkColumnView` a table of rows answers.
+    pub(super) fn gtk_view(&self) -> bool {
+        self.look().is_some_and(|look| look.gtk_view)
     }
 
     /// The header row's height given ([`TableParts::header_row_height`]).
@@ -1769,7 +1780,7 @@ impl RenderOnce for TableCell {
                 whole.on_any_mouse_down(move |event, window, cx| press(event, window, cx))
             })
             .when_some(self.release, |whole, release| {
-                whole.capture_any_mouse_up(move |event, _, cx| release(event, cx))
+                whole.capture_any_mouse_up(move |event, window, cx| release(event, window, cx))
             });
         let cell = div().relative().size_full();
         let Some(look) = &self.look else {

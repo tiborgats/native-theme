@@ -19,6 +19,8 @@ use gpui_base::actions::Confirm;
 use gpui_component::input::ToggleSearchRegex;
 use gpui_component::menu::ShowContextMenu;
 
+use super::interaction::Toolkit;
+
 /// A closed drop-down's trigger.
 pub(super) const DROP_DOWN: &str = "NativeOpens NativeSteps NativeJumps";
 /// That of a multiple choice, which has no value to step from.
@@ -67,10 +69,11 @@ pub(super) const MENU_BAR: &str = "NativeMenuBar";
 /// A sidebar, whose items are one place for the focus.
 pub(super) const SIDEBAR: &str = "NativeSidebar";
 /// A push button, which Enter presses in a dialog too where the theme
-/// states `button.interaction` (`qt`, kde-more.md K234); elsewhere as a
+/// states `button.interaction` (`stated`, kde-more.md K234, gnome-rows.md
+/// GN-89.26); elsewhere as a
 /// gpui-component button (gpui-component `dialog/mod.rs`, `CONTENT_CONTEXT`).
-pub(super) fn button(qt: bool) -> &'static str {
-    if qt {
+pub(super) fn button(stated: bool) -> &'static str {
+    if stated {
         "NativePresses NativeButton"
     } else {
         "NativeButton"
@@ -230,16 +233,23 @@ pub(super) const TABLE_KEYS: &str = "NativeTableKeys NativeItemView";
 /// Control and Shift too (kde-more.md K1275).
 pub(super) const TABLE_SELECTS: &str = "NativeTableKeys NativeTableSelects NativeItemView";
 
+/// What holds a table of rows under GNOME's rules
+/// ([`super::TablePlace`]), which hears every key its rows answer
+/// (gnome-rows.md GN-89.1 to GN-89.7).
+pub(super) const TABLE_GNOME: &str = "NativeTableKeys NativeGtkRows";
+
 /// What holds a list or a tree whose selection is a
 /// [`super::ListSelection`] ([`super::SelectingList`],
-/// [`super::SelectingTree`]): `qt`'s opens no menu at Shift+F10
+/// [`super::SelectingTree`]): Qt's opens no menu at Shift+F10
 /// ([`ITEM_VIEW`]), another toolkit's, where the key is not measured, keeps
-/// gpui-component's.
-pub(super) fn item_rows(qt: bool) -> &'static str {
-    if qt {
-        "NativeItemRows NativeItemView"
-    } else {
-        "NativeItemRows"
+/// gpui-component's; GNOME's keeps Tab, confirms nothing by Control with
+/// Enter, and hears Enter itself, whose repeats confirm nothing more
+/// (gnome-rows.md GN-89.5, GN-89.7).
+pub(super) fn item_rows(toolkit: Toolkit) -> &'static str {
+    match toolkit {
+        Toolkit::Qt => "NativeItemRows NativeItemView",
+        Toolkit::Gtk => "NativeItemRows NativeGtkRows",
+        Toolkit::AppKit | Toolkit::WinUi => "NativeItemRows",
     }
 }
 
@@ -249,7 +259,7 @@ pub(super) fn item_rows(qt: bool) -> &'static str {
 /// 1.2.0), and those that move a list's or a tree's one selected row or
 /// select several its own way (`list/list.rs`, `init`; gpui-base `tree.rs`,
 /// `init`).
-const SELECTING_VIEWS: [(&str, &[&str]); 6] = [
+const SELECTING_VIEWS: [(&str, &[&str]); 9] = [
     // No view, but macOS's text field ([`MAC_FIELD`]).
     ("NativeMacField > Input", &["home", "end"]),
     // No view, but the number field's text field ([`SPIN_STEPS`]).
@@ -266,6 +276,52 @@ const SELECTING_VIEWS: [(&str, &[&str]); 6] = [
     // Up and Down (gpui-base `input/base/state.rs`, `init`).
     ("NativeItemRows > List > Input", &["shift-up", "shift-down"]),
     ("NativeItemRows > Tree", ROW_KEYS),
+    (
+        "NativeGtkRows > List",
+        &[
+            "tab",
+            "shift-tab",
+            "secondary-tab",
+            "secondary-shift-tab",
+            "enter",
+            "secondary-enter",
+        ],
+    ),
+    // Left and Right, which open and close nothing there (gnome-rows.md
+    // GN-89.11).
+    (
+        "NativeGtkRows > Tree",
+        &[
+            "tab",
+            "shift-tab",
+            "secondary-tab",
+            "secondary-shift-tab",
+            "enter",
+            "left",
+            "right",
+        ],
+    ),
+    (
+        "NativeGtkRows > DataTable",
+        &[
+            "up",
+            "down",
+            "left",
+            "right",
+            "home",
+            "end",
+            "pageup",
+            "pagedown",
+            "shift-up",
+            "shift-down",
+            "shift-home",
+            "shift-end",
+            "shift-pageup",
+            "shift-pagedown",
+            "enter",
+            "secondary-a",
+        ],
+    ),
 ];
 const ROW_KEYS: &[&str] = &[
     "up",

@@ -1963,10 +1963,10 @@ pub fn segmented(
                 .config("segment look", "segmented_control.segment at each segment's state and position (first, middle, last, single): fill, line (none in a track the theme outlines), corners, shadow and motion, as the PartFrame draws them")
                 .config("gap", gap)
                 .config("segment margin", drawn_off("segmented_control.segment(SELECTED).margin", &r.segmented_control.segment(WidgetState::SELECTED).margin))
-                .config("keyboard", if r.button.interaction == Some(native_theme::ButtonInteraction::QAbstractButton) {
-                    "every enabled segment is a Tab stop of its own, in order; Space chooses the focused one as it is let go and Enter does not (button.interaction QAbstractButton); the arrow keys move nothing; a disabled segment is no Tab stop"
-                } else {
-                    "one Tab stop, the chosen segment; Left, Right, Home and End move the focus past a disabled segment, Enter and Space choose the focused one (gpui-base/toggle_group.rs, ToggleGroup)"
+                .config("keyboard", match r.button.interaction {
+                    Some(native_theme::ButtonInteraction::QAbstractButton) => "every enabled segment is a Tab stop of its own, in order; Space chooses the focused one as it is let go and Enter does not (button.interaction QAbstractButton); the arrow keys move nothing; a disabled segment is no Tab stop",
+                    Some(native_theme::ButtonInteraction::GtkButton) => "one Tab stop, the chosen segment; Left, Right, Home and End move the focus past a disabled segment, Enter and Space choose the focused one at the key's press (button.interaction GtkButton, gnome-rows.md GN-89.26; gpui-base/toggle_group.rs, ToggleGroup)",
+                    _ => "one Tab stop, the chosen segment; Left, Right, Home and End move the focus past a disabled segment, Enter and Space choose the focused one (gpui-base/toggle_group.rs, ToggleGroup)",
                 })
                 .config("focus", "the focused segment is drawn at segmented_control.segment(FOCUS_VISIBLE) after a key moved the focus; the connector's ring round it only where that state states a ring")
                 .config("direction", "right to left under a right-to-left theme: the first segment stands right-most")
@@ -3064,7 +3064,7 @@ pub fn native_sidebar(t: &Theme, native: Option<&NtTheme>, labels: &str) -> Widg
         "keys",
         match interaction {
             Some(SidebarInteraction::KPageView) => "one Tab stop: Up, Down, Home and End move through the items, Enter activates the current one and goes on to what holds the sidebar",
-            Some(SidebarInteraction::GtkListBox) => "one Tab stop: Up, Down, Home, End, Page Up and Page Down choose the item they reach, Control with Up and Down moves the focus alone, Ctrl+Space and Enter choose the focused item (gnome-rows.md GN-83.19; native-theme-gpui/widgets/sidebar.rs, Sidebar)",
+            Some(SidebarInteraction::GtkListBox) => "one Tab stop, entered on the chosen item: Up, Down, Home, End, Page Up and Page Down choose the item they reach, one past an end gives the focus to the control before or after, Control with a moving key moves the focus alone, Space, Ctrl+Space and Enter choose the focused item; a click chooses at the release (gnome-rows.md GN-83.19, GN-89.13, GN-89.14; native-theme-gpui/widgets/sidebar.rs, Sidebar)",
             Some(SidebarInteraction::WinUiNavigationView) => "one Tab stop, the chosen item, where none is chosen the first, by Shift+Tab the last: Up, Down, Home and End move the focus alone, Enter and Space choose the focused item, letters and the page keys do nothing (windows.md E45 to E49; native-theme-gpui/widgets/sidebar.rs, Sidebar)",
             Some(SidebarInteraction::NsOutlineView) => "one Tab stop: Up and Down choose the item they reach, End scrolls to the last one and chooses nothing, a letter chooses the first item that begins with the letters typed (macos-rows.md F2I-3.1 to F2I-3.3; native-theme-gpui/widgets/sidebar.rs, Sidebar)",
             _ => "one Tab stop, the theme stating no sidebar.interaction: Up, Down, Home and End move the current item and choose nothing, Enter and Space choose it, as gpui-component's own (native-theme-gpui/widgets/sidebar.rs, Sidebar)",
