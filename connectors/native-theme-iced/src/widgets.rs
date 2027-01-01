@@ -45,6 +45,7 @@ mod merged_layers;
 mod mirrored;
 mod mnemonic;
 mod number_field;
+mod paint_margin;
 mod pane_drag;
 mod pane_grab;
 mod popover;

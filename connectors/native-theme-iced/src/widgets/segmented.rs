@@ -16,6 +16,7 @@ use iced_widget::container;
 use native_theme::{Direction, GroupPosition, ResolvedTheme, StyleQuery, WidgetState};
 
 use super::checkbox::is_click_key;
+use super::paint_margin::PaintMargin;
 use super::text_field::{state_mut, state_of};
 use crate::focus_ring::{Focus, RingLook, rings_stay};
 use crate::opacity::ink;
@@ -154,6 +155,9 @@ pub(crate) struct SegmentedLook {
     /// `None`, and the control is today's: a track, separators and the
     /// segments `styles::segment` draws.
     pub(crate) own: Option<OwnSegments>,
+    /// How far a segment's box is drawn from the sides of its place, as
+    /// [`OwnSegments::states`] are ordered.
+    margins: [Vec<PaintMargin>; 4],
     /// Where `own` is `None`, the track.
     pub(crate) track: Track,
     /// A segment's padding round its label.
@@ -280,6 +284,12 @@ pub(crate) fn segmented_look(r: &ResolvedTheme) -> Mapped<SegmentedLook> {
     };
     Ok(SegmentedLook {
         own,
+        margins: POSITIONS.map(|position| {
+            (table_states().into_iter())
+                .map(|(flags, _)| StyleQuery::new(flags).position(position))
+                .map(|at| PaintMargin::of(&sc.segment(at)))
+                .collect()
+        }),
         track: Track {
             frame,
             separator: sc.separator_width,
@@ -927,6 +937,14 @@ where
                 );
             }
         };
+        // The box drawn of segment `i`, whose place is `bounds`.
+        let drawn_in = |i: usize, bounds: &Rectangle| {
+            let states = self.look.margins.get(position_index(position_of(i, count)));
+            let margin = (flags.get(i).copied())
+                .and_then(index_of)
+                .and_then(|at| states?.get(at));
+            margin.map_or(*bounds, |margin| margin.inside(*bounds))
+        };
         match (&self.look.own, &self.today) {
             (Some(own), _) => {
                 let highlighted = |i: &usize| {
@@ -950,7 +968,7 @@ where
                     else {
                         continue;
                     };
-                    paint_part(renderer, *bounds, &look.look);
+                    paint_part(renderer, drawn_in(i, bounds), &look.look);
                     if let Some(r) = radii.get_mut(i) {
                         *r = look.look.radii();
                     }
@@ -1019,7 +1037,7 @@ where
                     if let Some(r) = radii.get_mut(i) {
                         *r = look.radii();
                     }
-                    paint_part(renderer, *bounds, &look);
+                    paint_part(renderer, drawn_in(i, bounds), &look);
                     draw_label(renderer, i, ink(drawn.text_color));
                 }
                 if thin {

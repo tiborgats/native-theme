@@ -292,7 +292,9 @@ let controls: Column<'_, Message> = column![
   state, the neighbours the gap apart (KDE's -1: one shared line), the
   highlighted ones over the others, at least as wide as high where
   `segment_at_least_square` says so; else it is the control
-  `segmented_control`, `segment` and `segment_separator` style. Only this
+  `segmented_control`, `segment` and `segment_separator` style. In both a
+  segment's stated margin is paint alone: its box is drawn that far from its
+  place, below zero over its neighbours. Only this
   widget draws a segment's own line, its shadow and its focused look.
 - `widgets::mark` (`Turn`) / `widgets::expander_arrow` — a theme mark
   (`marks.check`, `marks.mixed`, `marks.arrow`) written as an SVG from its
@@ -617,7 +619,9 @@ let controls: Column<'_, Message> = column![
   hovered and pressed unselected tabs too, GN-78), cut from the same
   outline, and its outward corners, the tabs `tab.item_gap`
   apart and at least
-  `tab.tab(NONE).min_size`, inside the bar's line and padding, the line
+  `tab.tab(NONE).min_size`, each tab's box drawn its stated margin from its
+  place (paint alone, below zero over its neighbours), inside the bar's line
+  and padding, the line
   open under the selected tab (kde-breeze: the line under the tabs, the
   first tab 1 in, K813, K814). A bar with no pages under it (`alone`) outlines
   each tab in `iced_aw`'s own `TabBar`'s grey line where the theme states a

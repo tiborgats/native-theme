@@ -24,6 +24,7 @@ use super::button::Icon;
 use super::drop_down::bounding::{NaturalWidths, label_paragraph};
 use super::mark::MarkPaint;
 use super::mnemonic::{Spot, owner};
+use super::paint_margin::PaintMargin;
 use super::row::{Dim, line_opacity, part_opacity, pointed};
 use super::scroll::{asked, reaches_disabled};
 use super::text_field::{state_mut, state_of};
@@ -107,6 +108,8 @@ fn index_of(selected: bool, pointer: usize, focus: usize) -> Option<usize> {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TabLook {
     pub(crate) look: Look,
+    /// How far its box is drawn from the sides of the tab's place.
+    margin: PaintMargin,
     pub(crate) label: Option<Color>,
     /// What dims a disabled bar's label.
     dim: Dim,
@@ -376,6 +379,7 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
                 })?;
                 Ok(TabLook {
                     look: tab_of(flags, alone)?,
+                    margin: PaintMargin::of(&t.tab(shown(flags))),
                     label: text_color_of(&t.label(shown(flags))),
                     dim: dim.on(r, shown(flags), |state| {
                         [t.bar(state & WidgetState::DISABLED), t.tab(state)]
@@ -2013,13 +2017,14 @@ where
                         shared_sides(bounds, before, after)
                     }
                 };
+                let drawn = tab.margin.inside(bounds);
                 let layered = match (&look.fades, state.fades.get(i)) {
                     (Some(part), Some(fades)) => {
                         let flags = self.tab_state(state, i, hovered);
                         let faded = part.look(fades, flags, &tab.look);
-                        paint_part_layered(renderer, bounds, &faded, clip)
+                        paint_part_layered(renderer, drawn, &faded, clip)
                     }
-                    _ => paint_part_layered(renderer, bounds, &tab.look, clip),
+                    _ => paint_part_layered(renderer, drawn, &tab.look, clip),
                 };
                 let over = |renderer: &mut Renderer| {
                     if let (Some(label), Some(child), Some(placed), Some(content)) = (
@@ -2074,7 +2079,14 @@ where
             // ([`Look::draws`]).
             let any = count > usize::from(foot.is_some()) || strip.is_some();
             let tabs_drawn = |renderer: &mut Renderer| {
-                for i in (0..count).filter(|i| *i != self.selected) {
+                // One that reaches over its neighbours after them.
+                let reaches = |i: &usize| {
+                    (self.tab_look(state, *i, hovered)).is_some_and(|tab| tab.margin.reaches_out())
+                };
+                let (over, under): (Vec<usize>, Vec<usize>) = (0..count)
+                    .filter(|i| *i != self.selected)
+                    .partition(reaches);
+                for i in under.into_iter().chain(over) {
                     draw_tab(renderer, i, 0.0, clip);
                 }
                 let layered = foot.is_none() && draw_tab(renderer, self.selected, 0.0, clip);
