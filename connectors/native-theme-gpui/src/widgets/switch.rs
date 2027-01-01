@@ -21,7 +21,7 @@ use crate::{
 };
 
 /// The space between the track and the label where the theme states no
-/// `switch.label_gap`: gpui-component's own, `gap_2` (switch.rs:263).
+/// `switch.label_gap`: gpui-component's own, `gap_2` (switch.rs:273).
 pub(super) const LABEL_GAP: gpui::Rems = rems(0.5);
 
 type ChangeHandler = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
@@ -661,7 +661,7 @@ fn outline(part: &native_theme::PartStyle, home: &'static str) -> Mapped<Option<
 /// is inert, and it reports itself as a switch with its toggled state. The
 /// thumb slides over `switch.thumb`'s `transition` at the state it goes to
 /// (kde-more.md K54), at once where its curve cannot be drawn, and where the
-/// theme states none on gpui-component's spring (switch.rs:228-241).
+/// theme states none on gpui-component's spring (switch.rs:240-254).
 /// The track's and the thumb's lines are also those the theme states with the
 /// pointer on the row and with the keyboard's focus (kde.md D39).
 /// While focused, the track draws the theme's focus ring
@@ -669,7 +669,7 @@ fn outline(part: &native_theme::PartStyle, home: &'static str) -> Mapped<Option<
 /// as the other theme-drawn controls draw it): for a focus that followed a
 /// key press where the theme says keyboard only or states no trigger, on any
 /// focus where it says always; where gpui-component's switch draws its own
-/// (switch.rs:304-307).
+/// (switch.rs:315-317).
 ///
 /// It is laid out from the start edge of the layout direction
 /// (`LayoutDirection::global`), the right in a right-to-left layout, as
@@ -704,7 +704,7 @@ pub struct Switch {
 impl Switch {
     /// A new switch, off: a tab stop at index 0, as gpui-base's
     /// (switch.rs:256-257), that draws the focus ring, as gpui-component's
-    /// (switch.rs:51-53).
+    /// (switch.rs:58).
     #[must_use]
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
@@ -838,7 +838,7 @@ impl Switch {
         let ThemeSource::Next(r) = theme;
         // One line of the label's font, the line box the model states,
         // centred on the track -- where gpui-component makes the line box the
-        // track's height (switch.rs:329): `switch.label(NONE)`'s
+        // track's height (switch.rs:349): `switch.label(NONE)`'s
         // ([`SwitchLabelFont`]).
         let text = SwitchLabelFont::of(r)
             .ok()
@@ -946,8 +946,8 @@ impl Switch {
             .when(stretches, |row| row.justify_between())
             .opacity(look.opacity)
             // The caller's style, refined onto the row after the widget's
-            // own, as gpui-component refines its checkbox's (checkbox.rs:349);
-            // its switch refines it onto a box round the row (switch.rs:244).
+            // own, as gpui-component refines its checkbox's (checkbox.rs:347);
+            // its switch refines it onto a box round the row (switch.rs:257).
             .refine_style(&self.style)
             .map(|row| {
                 let label = self.label.map(|label| {
