@@ -681,6 +681,13 @@ pub struct ScrollbarWidget {
     /// while a fade of the handle's line runs, the share of that line in the
     /// mix ([`scrollbar_thumb_line_states`](crate::scrollbar_thumb_line_states)).
     pub idle_line_weight: Option<f32>,
+    /// The width across the bar in which the groove's fill and line are
+    /// painted, in logical pixels, centred in the groove's own width
+    /// ([`track`](Self::track)'s `min_size`), which the handle and the
+    /// pointer keep; one wider than the groove is cut to it. `None` where no
+    /// source states it: the groove's whole width. GNOME's hovered overlay
+    /// bar paints 8 of a groove 24 wide (gnome-rows.md GN-84.19).
+    pub track_painted_width: Option<f32>,
     /// How the bar answers the pointer: a press on its groove, the focus a
     /// press gives and a held handle's look; `None` where no source states
     /// it (the toolkit's own). A connector runs the stated model whatever
@@ -719,6 +726,7 @@ impl ScrollbarWidget {
             min_thumb_length,
             overlay_mode,
             idle_line_weight: None,
+            track_painted_width: None,
             interaction: None,
             track,
             thumb,
@@ -1141,6 +1149,53 @@ pub enum ListInteraction {
     /// Not measured: Page Down and Home, the time after which typed letters
     /// begin anew, Command+A in a program with a main menu (F2I-3.5).
     NsTableView,
+    /// WinUI 3's `ListView`, as the source of WinUI 2.7.2 has it
+    /// (windows.md); by default it selects one row, the selection following
+    /// the focus (E35):
+    ///
+    /// * **The keys that select** (E36): Down and Up focus and select the
+    ///   next and the previous row, Home and End the first and the last
+    ///   enabled one, disabled rows skipped. At an end nothing is chosen and
+    ///   nothing wraps: the key scrolls what is left of the view and goes on
+    ///   to the parent. Left and Right do nothing in one column and go on.
+    /// * **Page Down and Page Up** (E37) go to the last and the first row
+    ///   wholly shown; where the focus is there or past it, the view scrolls
+    ///   by a page and the last or the first row then wholly shown is taken,
+    ///   at least one row on. They select as Down does.
+    /// * **The focus alone** (E36): with Ctrl these keys move it and leave
+    ///   the selection.
+    /// * **Enter and Space** (E38) select the focused row at the press and
+    ///   change nothing on a selected one; Ctrl+Space turns its selection
+    ///   over, the one selected row's too. Alt+Space is the window's.
+    /// * **Typed letters** do nothing (E39).
+    /// * **A click** (E40) focuses and selects its row at the release; the
+    ///   press shows the pressed look alone. Ctrl and a click turn the row's
+    ///   selection over. The right button focuses the row and selects
+    ///   nothing. The list makes no double click: a second click is one more
+    ///   click.
+    /// * **Tab** (E41): the list is one stop. Tab into it focuses the
+    ///   selected row, and where none is, selects nothing; the next Tab
+    ///   leaves it.
+    /// * **A row shown in part** is scrolled whole at once when the release
+    ///   focuses it, and when a key does (E35, E42).
+    /// * **Several selected rows** (E43), in the two modes WinUI has for
+    ///   them. Extended: a click or a key that moves selects its row alone;
+    ///   with Shift, the range from the anchor, the rest cleared, or kept
+    ///   where Ctrl is held too; Ctrl with a click or Space turns one row
+    ///   over. Multiple: a key that moves moves the focus alone, a click or
+    ///   Space turns the row over, Shift selects the range and clears
+    ///   nothing. In both Ctrl+A selects every row, or none where every row
+    ///   is selected already; where one row is selected at a time it does
+    ///   nothing.
+    /// * **The context menu** (E44): Shift+F10 opens the focused row's at
+    ///   the key's press, the Menu key at its release; a touch held for 500
+    ///   ms opens it too.
+    ///
+    /// Not read: Shift with these keys where one row is selected at a time,
+    /// the row Tab focuses where none is selected, a tree's keys. WinUI has
+    /// no table with columns (E102), so what a table adds to a list is not
+    /// stated.
+    WinUiListView,
 }
 
 /// A list or table view. A row's and a header's least heights are
@@ -1886,6 +1941,7 @@ impl ResolvedTheme {
             ("input.placeholder", self.input.placeholder.dead_rules()),
             ("input.helper_text", self.input.helper_text.dead_rules()),
             ("input.step_arrow", self.input.step_arrow.dead_rules()),
+            ("input.step_button", self.input.step_button.dead_rules()),
             ("text_area.field", self.text_area.field.dead_rules()),
             ("text_area.text", self.text_area.text.dead_rules()),
             (
@@ -1899,6 +1955,10 @@ impl ResolvedTheme {
             (
                 "text_area.step_arrow",
                 self.text_area.step_arrow.dead_rules(),
+            ),
+            (
+                "text_area.step_button",
+                self.text_area.step_button.dead_rules(),
             ),
             ("link.container", self.link.container.dead_rules()),
             ("link.label", self.link.label.dead_rules()),

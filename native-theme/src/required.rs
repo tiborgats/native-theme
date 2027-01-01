@@ -219,19 +219,22 @@ mod tests {
         }
     }
 
-    /// Every preset but kde-breeze states every value; kde-breeze states the shadow's colour alone
-    /// (KDE spec §2.1; kde-more.md K5).
+    /// Every preset but kde-breeze and adwaita states every value; kde-breeze states the shadow's
+    /// colour alone (KDE spec §2.1; kde-more.md K5), and adwaita every value but that one
+    /// (gnome.md 1.9).
     #[test]
-    fn every_preset_but_kde_breeze_states_every_value() {
+    fn every_preset_but_kde_breeze_and_adwaita_states_every_value() {
         for preset in Preset::ALL {
             for ctx in [ThemeContext::light(), ThemeContext::dark()] {
                 let theme = Theme::preset(*preset).resolve(&ctx);
                 for value in ALL {
-                    assert_eq!(
-                        theme.states(value),
-                        *preset != Preset::KdeBreeze || value == RequiredValue::ShadowColor,
-                        "{preset:?} {value:?}"
-                    );
+                    let shadow = value == RequiredValue::ShadowColor;
+                    let stated = match preset {
+                        Preset::KdeBreeze => shadow,
+                        Preset::Adwaita => !shadow,
+                        _ => true,
+                    };
+                    assert_eq!(theme.states(value), stated, "{preset:?} {value:?}");
                 }
             }
         }

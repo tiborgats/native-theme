@@ -22,7 +22,9 @@ use crate::icons::IconSizes;
 use crate::preset::Preset;
 use crate::query::{Contrast, MotionPreference, Scheme, ThemeContext};
 use crate::roles::SurfaceColors;
-use crate::windows::{SysColors, WindowsSettings, caret_blink, menu_show_delay};
+use crate::windows::{
+    CARET_BLINK_FAILED, SysColors, WindowsSettings, caret_blink, menu_show_delay,
+};
 
 /// The theme's name, as the 0.7.2 reader names it (`windows::build_theme`).
 const THEME_NAME: &str = "Windows";
@@ -104,22 +106,50 @@ pub(crate) fn snapshot_from_settings(settings: &WindowsSettings) -> SystemSnapsh
     SystemSnapshot::new(Preset::Windows11, context, overrides)
 }
 
-/// A diagnostic for each of the family, `ColorPrevalence` and
-/// `MenuShowDelay` that could not be read: the preset's value stands.
+/// A diagnostic for each of these settings that could not be read, whose
+/// preset value stands: the family, `AutoHideScrollBars`, the caret's blink
+/// time, `MouseHoverTime`, `DoubleClickTime`, the system metrics,
+/// `ColorPrevalence` and `MenuShowDelay`.
 fn read_diagnostics(settings: &WindowsSettings) -> impl Iterator<Item = DiagnosticEntry> {
     let unwatched = &settings.unwatched;
+    let error = |name: &str, read: Option<&String>| {
+        read.map(|error| format!("{name} cannot be read: {error}"))
+    };
+    let failed = |name: &str, failed: bool| failed.then(|| format!("{name} cannot be read"));
+    let (small, large) = unwatched.icon_sizes;
     [
         settings.ui_font_family.as_ref().err().cloned(),
-        unwatched
-            .accent_on_title_bars
-            .as_ref()
-            .err()
-            .map(|e| format!("ColorPrevalence cannot be read: {e}")),
+        error(
+            "AutoHideScrollBars",
+            unwatched.auto_hide_scroll_bars.as_ref().err(),
+        ),
+        failed(
+            "GetCaretBlinkTime",
+            unwatched.caret_blink_time == CARET_BLINK_FAILED,
+        ),
+        error("MouseHoverTime", unwatched.hover_time.as_ref().err()),
+        error(
+            "DoubleClickTime",
+            unwatched.double_click_time.as_ref().err(),
+        ),
+        failed("SM_CXDRAG", metric(unwatched.drag_distance).is_none()),
+        failed("SM_CXBORDER", metric(unwatched.border_width).is_none()),
+        failed("SM_CXSMICON", metric(small).is_none()),
+        failed("SM_CXICON", metric(large).is_none()),
+        error(
+            "ColorPrevalence",
+            unwatched.accent_on_title_bars.as_ref().err(),
+        ),
         menu_show_delay(&unwatched.menu_show_delay).err(),
     ]
     .into_iter()
     .flatten()
     .map(|message| DiagnosticEntry::new(SOURCE, message))
+}
+
+/// The system metric `read`, `None` for the 0 of a failed call.
+fn metric(read: f32) -> Option<f32> {
+    (read > 0.0).then_some(read)
 }
 
 /// The context the system is in by the settings `settings` states (spec §8,
@@ -170,10 +200,15 @@ pub(crate) fn context_from_settings(
 /// where read, except the three 0.7.2's reader always sets: `scheme`,
 /// `theme_name` ([`THEME_NAME`]) and `font_dpi` (96,
 /// `windows::LOGICAL_DPI`). The font is the family alone: the size and the
-/// weight are the preset's. The caret times are `windows::caret_blink`'s.
+/// weight are the preset's. The caret times are `windows::caret_blink`'s. A
+/// tooltip waits two hover times, and one where another was just shown, as
+/// WinUI's does (V10 of the 0.8.3 facts' `windows.md`).
 /// `color_schemes` holds [`color_schemes`]' entries.
 pub(crate) fn overrides_from_settings(settings: &WindowsSettings) -> SystemOverrides {
     let unwatched = &settings.unwatched;
+    let (small, large) = unwatched.icon_sizes;
+    let (small, large) = (metric(small), metric(large));
+    let hover_time = unwatched.hover_time.as_ref().ok().copied();
     let [dark1, dark2, dark3, light1, light2, light3] = settings.accent_shades;
     SystemOverrides {
         color_schemes: color_schemes(settings),
@@ -190,14 +225,15 @@ pub(crate) fn overrides_from_settings(settings: &WindowsSettings) -> SystemOverr
             .ok()
             .map(|family| OsFont::new(Some(Arc::from(family.as_str())), None, None, None, None)),
         font_dpi: Some(crate::windows::LOGICAL_DPI as f32),
-        icon_sizes: unwatched
-            .icon_sizes
-            .map(|(small, large)| IconSizes::new(None, Some(small), Some(large), None, None)),
-        overlay_scrollbars: settings.auto_hide_scroll_bars,
-        double_click_ms: unwatched.double_click_time,
+        icon_sizes: (small.is_some() || large.is_some())
+            .then(|| IconSizes::new(None, small, large, None, None)),
+        overlay_scrollbars: unwatched.auto_hide_scroll_bars.as_ref().ok().copied(),
+        tooltip_show_ms: hover_time.map(|time| time.saturating_mul(2)),
+        tooltip_reshow_delay_ms: hover_time,
+        double_click_ms: unwatched.double_click_time.as_ref().ok().copied(),
         menu_hover_open_ms: menu_show_delay(&unwatched.menu_show_delay).ok().flatten(),
-        drag_threshold_px: (unwatched.drag_distance > 0.0).then_some(unwatched.drag_distance),
-        border_width_px: Some(unwatched.border_width),
+        drag_threshold_px: metric(unwatched.drag_distance),
+        border_width_px: metric(unwatched.border_width),
         ..caret_blink(unwatched.caret_blinking, unwatched.caret_blink_time)
     }
 }

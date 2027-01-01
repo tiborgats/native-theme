@@ -1271,6 +1271,7 @@ widget_patch! {
             placeholder: TextPatch,
             helper_text: TextPatch,
             step_arrow: IconPatch,
+            step_button: PartPatch,
         }
         set {}
         opt {
@@ -1370,7 +1371,11 @@ widget_patch! {
     ruled scrollbar: ScrollbarWidget, ScrollbarPatch, ScrollbarRule<()> {
         parts { track: PartPatch, thumb: PartPatch }
         set { min_thumb_length: f32 => size, overlay_mode: bool => none }
-        opt { idle_line_weight: f32 => unit, interaction: ScrollbarInteraction => none }
+        opt {
+            idle_line_weight: f32 => unit,
+            track_painted_width: f32 => size,
+            interaction: ScrollbarInteraction => none,
+        }
     }
 }
 
@@ -1426,6 +1431,8 @@ widget_patch! {
             shortcut_gap: f32 => size,
             trailing_padding_without_shortcuts: f32 => size,
             width_columns: [f32; 2] => sizes,
+            check_shape: MarkShape => mark,
+            submenu_arrow_shape: MarkShape => mark,
         }
     }
 }
@@ -1601,6 +1608,7 @@ widget_patch! {
             arrow_gap: f32 => size,
             content_indent: f32 => size,
             frame_enabled: bool => none,
+            arrow_shape: MarkShape => mark,
         }
     }
 }
@@ -1797,7 +1805,7 @@ widget_patch! {
             stroke_width: f32 => size,
         }
         opt {
-            period_ms: u32 => none,
+            period_ms: f32 => positive,
             kind: SpinnerKind => none,
             room: f32 => size,
             icon_sizes: Arc<[f32]> => ascending_sizes,
@@ -2320,6 +2328,7 @@ impl Finite for FocusIndicator {
             && self.offset.is_finite()
             && self.offset_sides.all_finite()
             && self.corners.all_finite()
+            && self.transition.all_finite()
     }
 }
 
@@ -2979,7 +2988,11 @@ impl ResolvedTheme {
     ///    fills of its own; a rule that names a variant other than a table
     ///    keeps them, and so does a row's or the highlight's fill in a rule
     ///    that requires a state
-    ///    [`ListWidget::selected_edge_fill`] gives `None` for
+    ///    [`ListWidget::selected_edge_fill`] gives `None` for. A busy progress
+    ///    bar's `busy_motion` is taken away, unstated, where one of its
+    ///    segments ends after the `indeterminate_period_ms` the bar has after
+    ///    the patch: [`ThemePatch::validate`] refuses such a pair where one
+    ///    patch states both, and sees no other
     /// 5. `custom_colors` and `custom_metrics`
     ///
     /// Because scales run before widget rules, a patch's scales do not rescale
@@ -3017,6 +3030,7 @@ impl ResolvedTheme {
         patch.widget_rules.apply_to(self);
         sources.follow(self, patch);
         follow_edge_fills(&mut self.list, &patch.widget_rules.list);
+        follow_cycle(&mut self.progress_bar);
         self.state_required(patch);
         self.custom_colors.extend(
             patch
@@ -3062,6 +3076,18 @@ fn follow_edge_fills(list: &mut ListWidget, patch: &ListPatch) {
     });
     if reaches && !stated {
         list.selected_edge_fills = None;
+    }
+}
+
+/// `bar`, which a patch has been applied to, its
+/// [`busy_motion`](ProgressBarWidget::busy_motion) taken away where one of its
+/// segments ends after the cycle it now has: the period and the segments may
+/// come from two patches, or from the preset and a patch, each valid alone.
+fn follow_cycle(bar: &mut ProgressBarWidget) {
+    if let (Some(motion), Some(period_ms)) = (&bar.busy_motion, bar.indeterminate_period_ms)
+        && check::busy_cycle("progress_bar.busy_motion", motion, period_ms).is_err()
+    {
+        bar.busy_motion = None;
     }
 }
 
@@ -3522,8 +3548,8 @@ impl ThemePatch {
 
     /// The strict check: every number finite, every size (a scale, a radius,
     /// a width, a blur, a padding, a gap, a font or icon size) `>= 0.0`, every
-    /// opacity (a colour's alpha included) in `0.0..=1.0`. The first value
-    /// that fails is returned as [`Error::InvalidTheme`], its path as a TOML
+    /// opacity (a colour's alpha included) in `0.0..=1.0`, every timing a
+    /// curve that can be drawn. The first value that fails is returned as [`Error::InvalidTheme`], its path as a TOML
     /// file would name it (`widgets.button.rules[0].body.opacity`).
     ///
     /// A static widget's entry holds no rule, so a state selector on a static
@@ -3962,8 +3988,11 @@ pub(crate) mod check {
         if let Some(sides) = &focus.offset_sides {
             finite(&format!("{path}.offset_sides"), sides)?;
         }
-        match &focus.corners {
-            Some(c) => corners(&format!("{path}.corners"), c),
+        if let Some(c) = &focus.corners {
+            corners(&format!("{path}.corners"), c)?;
+        }
+        match &focus.transition {
+            Some(value) => transition(&format!("{path}.transition"), value),
             None => Ok(()),
         }
     }
@@ -3978,17 +4007,20 @@ pub(crate) mod check {
                 for value in [x1, y1, x2, y2] {
                     finite(path, value)?;
                 }
-                Ok(())
+                if [x1, x2].iter().all(|x| (0.0..=1.0).contains(*x)) {
+                    Ok(())
+                } else {
+                    Err(invalid(path, "x1 or x2 outside 0 to 1 draws no curve"))
+                }
             }
             Timing::Spring {
                 mass,
                 stiffness,
                 damping,
             } => {
-                for value in [mass, stiffness, damping] {
-                    finite(path, value)?;
-                }
-                Ok(())
+                positive(path, mass)?;
+                positive(path, stiffness)?;
+                size(path, damping)
             }
             Timing::Steps(0) => Err(invalid(path, "0 steps draw no curve")),
             _ => Ok(()),

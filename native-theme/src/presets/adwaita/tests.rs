@@ -57,7 +57,7 @@ fn the_menu_bar_and_the_tool_bar_buttons_are_gn_48_s_and_gn_51_s() -> TestResult
 }
 
 /// A notebook's tabs as the GNOME black-box row GN-46 reads their boxes: 37 high, the label's box
-/// 3 below the top and 4 above the bottom, 12 from each side, no least width, 8 apart, the bar no
+/// 3 below the top and 4 above the bottom, 12 from each side, at least 54 wide, 8 apart, the bar no
 /// higher than its tabs and 8 from its ends to its tabs (GN-80); the selected tab's line 4 thick
 /// in the accent, a hovered or pressed unselected tab's 4 thick in the window text at 15 %,
 /// translucent (GN-78: #0000061f light, #ffffff26 dark).
@@ -65,7 +65,7 @@ fn the_menu_bar_and_the_tool_bar_buttons_are_gn_48_s_and_gn_51_s() -> TestResult
 fn the_notebook_s_tabs_are_gn_46_s() {
     for (theme, line_colour) in both_schemes().into_iter().zip([0x0000_061f, 0xffff_ff26]) {
         let tab = theme.tab.tab(WidgetState::NONE);
-        assert_eq!(tab.min_size, [None, Some(37.0)]);
+        assert_eq!(tab.min_size, [Some(54.0), Some(37.0)]);
         assert_eq!(tab.padding, Edges::new(3.0, 12.0, 4.0, 12.0));
         assert_eq!(theme.tab.item_gap, Some(8.0));
         let bar = theme.tab.bar(WidgetState::NONE);
@@ -233,6 +233,10 @@ fn under_high_contrast_the_default_border_is_the_text_at_half() {
             high.list
                 .container(ListQuery::new(WidgetState::NONE))
                 .stroke,
+            Stroke::None
+        );
+        assert_eq!(
+            high.group_box.container(WidgetState::NONE).stroke,
             Stroke::uniform(1.0, line)
         );
         assert_eq!(high.separator.color, line);
@@ -255,7 +259,17 @@ fn under_high_contrast_the_default_border_is_the_text_at_half() {
         let none = StrokeSide::default;
         assert_eq!(
             high.menu_bar.bar(WidgetState::NONE).stroke,
-            Stroke::sides(none(), none(), bar_line, none(), StrokeAlign::Inside)
+            Stroke::sides(
+                none(),
+                none(),
+                bar_line.clone(),
+                none(),
+                StrokeAlign::Inside
+            )
+        );
+        assert_eq!(
+            high.sidebar.container(WidgetState::NONE).stroke,
+            Stroke::sides(none(), bar_line, none(), none(), StrokeAlign::Inside)
         );
         for indicator in [
             high.checkbox.indicator(WidgetState::NONE),
@@ -263,9 +277,8 @@ fn under_high_contrast_the_default_border_is_the_text_at_half() {
         ] {
             assert_eq!(indicator.stroke, Stroke::uniform(2.0, line));
         }
-        // the dialog's panel and the window's frame outline in the default border colour
-        // (0.7.2's `resolve_border_inheritance`, the preset's `border`), so at high contrast in
-        // its line too; the tooltip's is its own, the same at high contrast (GN-69)
+        // the line inside the dialog's and the window's edge is in high contrast's line too; the
+        // tooltip's is its own, the same at high contrast (GN-69)
         assert_eq!(high.tooltip, normal.tooltip);
         for (part, outline) in [
             ("dialog", &high.dialog.panel.stroke),
@@ -556,13 +569,26 @@ fn under_high_contrast_the_focus_ring_is_at_alpha_0_8() -> TestResult {
         // the parts drawn in the default border colour, the separator's, the splitter's or the
         // unchecked outline's line, which
         // `under_high_contrast_the_default_border_is_the_text_at_half` checks: with those line
-        // colours left out (the default border and the separator's at normal contrast, the one
-        // line at high; the separator's at normal contrast is a groove's fill too, so left out of
-        // both), the same ([`widgets_but_line_colours_differ`])
+        // colours left out (the default border, the separator's, the side bar's edge and the line
+        // inside a window's edge at normal contrast, the one line at high; the separator's at
+        // normal contrast is a groove's fill too, so left out of both) and the ring's, which a
+        // check box's and a radio button's container has, the same
+        // ([`widgets_but_line_colours_differ`])
         #[cfg(feature = "serde")]
         {
-            let normal_lines = [normal.colors.window.border, Some(normal.separator.color)];
-            let high_lines = [high.colors.window.border, Some(normal.separator.color)];
+            let c = constants(ctx.scheme);
+            let normal_lines = [
+                normal.colors.window.border,
+                Some(normal.separator.color),
+                Some(c.sidebar_border),
+                Some(c.window_inner_line),
+                Some(normal.colors.focus_ring),
+            ];
+            let high_lines = [
+                high.colors.window.border,
+                Some(normal.separator.color),
+                Some(high.colors.focus_ring),
+            ];
             assert_eq!(
                 widgets_but_line_colours_differ((&same, &high_lines), (&normal, &normal_lines),)?,
                 Vec::<String>::new()
@@ -584,6 +610,7 @@ fn under_high_contrast_the_focus_ring_is_at_alpha_0_8() -> TestResult {
         same.combo_box = normal.combo_box.clone();
         same.progress_bar = normal.progress_bar.clone();
         same.toolbar = normal.toolbar.clone();
+        same.group_box = normal.group_box.clone();
         same.context = normal.context.clone();
         assert_eq!(same, normal);
     }
@@ -592,37 +619,36 @@ fn under_high_contrast_the_focus_ring_is_at_alpha_0_8() -> TestResult {
 
 /// The paths at which the widgets whose lines take the default border colour (list, tooltip,
 /// window, sidebar, dialog, menu, menu bar, separator, splitter, segmented control, check box,
-/// radio, combo box, progress bar, tool bar) differ between `a` and `b` once each theme's own line
-/// colours (`a_lines`, `b_lines`), wherever they stand, are left out.
+/// radio, combo box, progress bar, tool bar, group box) differ between `a` and `b`, but where each
+/// holds one of its theme's own line colours (`a_lines`, `b_lines`).
 #[cfg(feature = "serde")]
 fn widgets_but_line_colours_differ(
     (a, a_lines): (&ResolvedTheme, &[Option<Color>]),
     (b, b_lines): (&ResolvedTheme, &[Option<Color>]),
 ) -> Result<Vec<String>, serde_json::Error> {
     use serde_json::Value;
-    fn unlined(value: &mut Value, lines: &[Value]) {
-        match value {
-            Value::Object(map) => map.values_mut().for_each(|item| unlined(item, lines)),
-            Value::Array(items) => items.iter_mut().for_each(|item| unlined(item, lines)),
-            _ if lines.contains(value) => *value = Value::Null,
-            _ => {}
-        }
-    }
-    fn differ(a: &Value, b: &Value, at: &str, found: &mut Vec<String>) {
+    fn differ(
+        (a, a_lines): (&Value, &[Value]),
+        (b, b_lines): (&Value, &[Value]),
+        at: &str,
+        found: &mut Vec<String>,
+    ) {
         match (a, b) {
             (Value::Object(x), Value::Object(y)) => {
                 for key in x.keys().chain(y.keys().filter(|k| !x.contains_key(*k))) {
                     let null = Value::Null;
                     let (p, q) = (x.get(key).unwrap_or(&null), y.get(key).unwrap_or(&null));
-                    differ(p, q, &format!("{at}.{key}"), found);
+                    differ((p, a_lines), (q, b_lines), &format!("{at}.{key}"), found);
                 }
             }
             (Value::Array(x), Value::Array(y)) if x.len() == y.len() => {
                 for (i, (p, q)) in x.iter().zip(y).enumerate() {
-                    differ(p, q, &format!("{at}[{i}]"), found);
+                    differ((p, a_lines), (q, b_lines), &format!("{at}[{i}]"), found);
                 }
             }
-            _ if a != b => found.push(format!("{at}: {a} / {b}")),
+            _ if a != b && !(a_lines.contains(a) && b_lines.contains(b)) => {
+                found.push(format!("{at}: {a} / {b}"));
+            }
             _ => {}
         }
     }
@@ -642,13 +668,13 @@ fn widgets_but_line_colours_differ(
         "combo_box",
         "progress_bar",
         "toolbar",
+        "group_box",
     ];
-    let (mut x, mut y) = (serde_json::to_value(a)?, serde_json::to_value(b)?);
+    let (x, y) = (serde_json::to_value(a)?, serde_json::to_value(b)?);
     let colours = |lines: &[Option<Color>]| -> Result<Vec<Value>, serde_json::Error> {
         lines.iter().flatten().map(serde_json::to_value).collect()
     };
-    unlined(&mut x, &colours(a_lines)?);
-    unlined(&mut y, &colours(b_lines)?);
+    let (a_lines, b_lines) = (colours(a_lines)?, colours(b_lines)?);
     let mut found = Vec::new();
     for widget in widgets {
         let null = Value::Null;
@@ -656,7 +682,7 @@ fn widgets_but_line_colours_differ(
             x.get(widget).unwrap_or(&null),
             y.get(widget).unwrap_or(&null),
         );
-        differ(p, q, widget, &mut found);
+        differ((p, &a_lines), (q, &b_lines), widget, &mut found);
     }
     Ok(found)
 }
@@ -734,10 +760,10 @@ fn a_disabled_flat_button_link_and_toggle_are_at_0_3() -> TestResult {
                 Theme::preset(Preset::Adwaita).resolve(&ctx.clone().with_contrast(contrast));
             let text = theme.colors.window.foreground.ok_or("no text")?;
             let at = |color: Color, share: f32| {
-                assert_eq!([color.r, color.g, color.b], [text.r, text.g, text.b]);
-                assert!(
-                    (color.a - text.a * share).abs() <= 0.5 / 255.0,
-                    "{contrast:?}: {color:?}"
+                assert_eq!(
+                    color.to_srgb8(),
+                    layer_of(text, share).to_srgb8(),
+                    "{contrast:?}: {share} of {text:?}"
                 );
             };
             assert_eq!(theme.button.disabled_opacity, Some(fade));
@@ -1376,13 +1402,30 @@ fn an_inactive_window_s_title_is_at_half_opacity() {
     }
 }
 
+/// From right to left only the side bar's line changes: it stays on the edge to the content, the
+/// left one there (gnome.md 3.22); stated for the right edge alone it would lie on the window's.
 #[test]
-fn right_to_left_changes_nothing() {
+fn right_to_left_moves_the_side_bar_s_line_alone() {
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
         let theme = Theme::preset(Preset::Adwaita);
+        let ltr = theme.resolve(&ctx);
         let mut rtl = theme.resolve(&ctx.clone().with_direction(Direction::Rtl));
+        let line = || StrokeSide {
+            width: 1.0,
+            paint: Paint::Solid(constants(ctx.scheme).sidebar_border),
+        };
+        let none = StrokeSide::default;
+        assert_eq!(
+            ltr.sidebar.container(WidgetState::NONE).stroke,
+            Stroke::sides(none(), line(), none(), none(), StrokeAlign::Inside)
+        );
+        assert_eq!(
+            rtl.sidebar.container(WidgetState::NONE).stroke,
+            Stroke::sides(none(), none(), none(), line(), StrokeAlign::Inside)
+        );
         rtl.context = ctx.clone();
-        assert_eq!(rtl, theme.resolve(&ctx));
+        rtl.sidebar.container = ltr.sidebar.container.clone();
+        assert_eq!(rtl, ltr);
     }
 }
 
@@ -1435,15 +1478,20 @@ fn at_text_scale_2_every_font_size_is_doubled() -> TestResult {
 
 /// `MotionPreference::None` sets the dialog's entrance to
 /// `DialogEntranceStyle::None`; libadwaita's `ScaleFade` stays under full
-/// and under reduced motion. The preset states no motion token.
+/// and under reduced motion. The one motion token the preset states is the
+/// change of scheme, at once under each (gnome.md E34).
 #[test]
 fn no_motion_removes_the_dialog_s_entrance() {
     let resolve = |motion: MotionPreference| {
         Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light().with_motion(motion))
     };
+    let tokens = MotionTokens {
+        theme_change: Some(ThemeChangePolicy::Instant),
+        ..MotionTokens::default()
+    };
     let none = resolve(MotionPreference::None);
     assert_eq!(none.dialog.entrance, Some(DialogEntranceStyle::None));
-    assert_eq!(none.motion_tokens, MotionTokens::default());
+    assert_eq!(none.motion_tokens, tokens);
     for motion in [MotionPreference::Full, MotionPreference::Reduced] {
         let theme = resolve(motion);
         assert_eq!(
@@ -1451,7 +1499,7 @@ fn no_motion_removes_the_dialog_s_entrance() {
             Some(DialogEntranceStyle::ScaleFade),
             "{motion:?}"
         );
-        assert_eq!(theme.motion_tokens, MotionTokens::default(), "{motion:?}");
+        assert_eq!(theme.motion_tokens, tokens, "{motion:?}");
     }
 }
 
@@ -1841,8 +1889,9 @@ fn an_explicit_accent_replaces_the_palette_s_accent_slots() {
 /// button and the switch 1 px outside, the slider thumb and a segment at
 /// their edge, the expander header and the card 1 px inside
 /// (_buttons.scss:158, _switch.scss:18, _scale.scss:29, _toggle-group.scss:63,
-/// _lists.scss:344 at libadwaita 1.10.0; the card's GN-15, measured); a standard button and the check box keep the global
-/// ring, 2 px inside.
+/// _lists.scss:344 at libadwaita 1.10.0; the card's GN-15, measured); a standard button keeps the
+/// global ring, 2 px inside, and a check box's goes round its label too. The keyboard alone brings
+/// it, it goes 3 s after the last key and takes 200 ms to come and to go (GN-32, GN-84.13).
 #[test]
 fn a_part_with_its_own_ring_offset_states_its_ring() -> TestResult {
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
@@ -1865,19 +1914,21 @@ fn a_part_with_its_own_ring_offset_states_its_ring() -> TestResult {
                 let Some(ring) = part.focus.as_deref() else {
                     return Err(format!("{what} states no focus ring").into());
                 };
-                assert_eq!(
-                    ring,
-                    &FocusIndicator::new(
-                        FocusKind::Ring,
-                        theme.focus_ring.stroke.clone(),
-                        Stroke::None,
-                        offset,
-                        None,
-                        None,
-                    ),
-                    "{what} {contrast:?}"
-                );
+                let mut want = theme.focus_ring.clone();
+                want.offset = offset;
+                assert_eq!(ring, &want, "{what} {contrast:?}");
             }
+            let mut global = FocusIndicator::new(
+                FocusKind::Ring,
+                Stroke::uniform(FOCUS_RING_WIDTH, theme.colors.focus_ring),
+                Stroke::None,
+                FOCUS_RING_OFFSET,
+                None,
+                Some(FocusTrigger::KeyboardOnly),
+            );
+            global.timeout_ms = Some(3000);
+            global.transition = Some(STATE_TRANSITION);
+            assert_eq!(theme.focus_ring, global);
             assert_eq!(theme.button.body(ButtonQuery::new(none)).focus, None);
             assert_eq!(theme.checkbox.indicator(none).focus, None);
             assert_eq!(theme.focus_ring.offset, FOCUS_RING_OFFSET);
