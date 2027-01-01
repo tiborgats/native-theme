@@ -32,6 +32,52 @@ pub(super) fn cut_shadow(cx: &mut VisualTestContext, panel: Bounds<Pixels>) -> (
     })
 }
 
+/// Round an opaque panel with continuous corners of 13, as a dialog's under
+/// ios-13, gpui-component's dialog's shadow is gpui's own, which its blur
+/// makes the curve's within a tenth of a step of 255: no quad lies below the
+/// panel, where its mesh laid some thousand a frame. One blurred by 2 or
+/// not at all, a popover's or a line, follows the curve still, as does the
+/// dialog's while the panel is seen through.
+#[gpui::test]
+fn a_dialogs_shadow_round_a_continuous_corner_is_gpuis(cx: &mut TestAppContext) {
+    let layer = |down: f32, blur: f32, spread: f32| {
+        gpui::BoxShadow::new(px(0.), px(down), gpui::black().opacity(0.1))
+            .blur_radius(px(blur))
+            .spread_radius(px(spread))
+    };
+    let dialog = vec![layer(20., 25., -5.), layer(8., 10., -6.)];
+    let popover = vec![layer(4., 3., -1.), layer(2., 2., -2.)];
+    let line = vec![layer(0., 0., 1.)];
+    for (what, shadows, alpha, meshed) in [
+        ("a dialog's", dialog.clone(), 1.0, false),
+        ("a dialog's, seen through", dialog, 0.8, true),
+        ("a popover's", popover, 1.0, true),
+        ("a line", line, 1.0, true),
+    ] {
+        let mut part = native_theme::PartStyle::default();
+        part.fill = Paint::Solid(Color::new(1.0, 1.0, 1.0, alpha));
+        part.corners = native_theme::Corners::continuous(13.0);
+        part.stated |= PartStated::FILL | PartStated::CORNERS;
+        let mut app = cx.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &preset_resolved(Preset::Ios13, &ThemeContext::light()),
+            Box::new(move |_, _| {
+                let frame = crate::widgets::PartFrame::new(&part, "test.part")
+                    .expect("the part maps")
+                    .casting(&part, shadows.clone())
+                    .w(px(200.))
+                    .h(px(120.));
+                div().p(px(60.)).flex().child(frame).into_any_element()
+            }),
+        );
+        repaint(cx);
+        let panel = Bounds::new(point(px(60.), px(60.)), size(px(200.), px(120.)));
+        let (below, _) = cut_shadow(cx, panel);
+        assert_eq!(below.is_some(), meshed, "{what}: {below:?} below the panel");
+    }
+}
+
 /// A tooltip 80 % opaque (GNOME's), whose theme states no shadow and then
 /// one: each lies outside the panel, and none of it under it. Cast under the
 /// whole box, as gpui casts one, it darkened the panel, and no quad of it
