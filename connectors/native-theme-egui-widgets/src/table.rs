@@ -5134,6 +5134,7 @@ impl Look {
             return;
         };
         let layer = painter.layer_id();
+        let unfaded = small_parts::Unfaded::of(&painter, self.fade);
         // the line between two columns as the body's painter draws it, faded in a disabled `Ui`
         let column = egui::Stroke::new(
             self.column.width,
@@ -5228,10 +5229,11 @@ impl Look {
                 rect.min.x = rect.min.x.min(view.min);
                 rect.max.x = rect.max.x.max(view.max);
             }
-            let pieces = self.row_shapes(r, &row, rect.intersect(table));
+            let pieces = self.row_shapes(r, &row, rect.intersect(table), &unfaded);
             let mut clips = Vec::with_capacity(ROW_PIECES);
-            for (at, (shapes, clip)) in (row.slot.0..row.end.0).zip(pieces) {
+            for (i, (at, (shapes, clip))) in (row.slot.0..row.end.0).zip(pieces).enumerate() {
                 let at = egui::layers::ShapeIdx(at);
+                let painter = if i == BAR { &unfaded.painter } else { &painter };
                 painter.set(at, egui::Shape::Vec(shapes));
                 clips.push((at, clip));
             }
@@ -5310,6 +5312,7 @@ impl Look {
         r: &ResolvedTheme,
         row: &Pending,
         rect: egui::Rect,
+        unfaded: &small_parts::Unfaded,
     ) -> [Piece; ROW_PIECES] {
         let square = egui::CornerRadius::ZERO;
         let mut fills = Vec::new();
@@ -5340,10 +5343,14 @@ impl Look {
             lit.1 = Some(egui::Rect::from_x_y_ranges(across, held.y_range()));
         }
         // the bar at a selected row's start, over its highlight and at its edges
-        let bar = r.list.selection_indicator(row.query);
         let at = inset(rect, &r.list.highlight(row.query));
-        let rtl = r.context.direction == Direction::Rtl;
-        lit.0.extend(small_parts::bar(&self.measure, at, &bar, rtl));
+        let of = (row.query.state, r.context.direction == Direction::Rtl);
+        let bar = small_parts::bar(unfaded, at, of, |state| {
+            let mut query = row.query;
+            query.state = state;
+            r.list.selection_indicator(query)
+        });
+        let bar = (bar, lit.1);
         // a column-selecting table's selected cells, each filled whole as a selected row's
         // cell (kde-more.md K1182)
         let (chosen, cells) = &row.chosen_cells;
@@ -5362,7 +5369,7 @@ impl Look {
             let home = "list.item_focus(FOCUSED).fill";
             (item_focus_shapes(&self.measure, &part, cell, home), clip)
         });
-        [(fills, fills_clip), lit, cell, focus]
+        [(fills, fills_clip), lit, bar, cell, focus]
     }
 
     /// Where the theme states a selected row's edge fills (`list.selected_edge_fills`,
@@ -5508,7 +5515,11 @@ fn edge_cut(y: f32, scale: f64, edge: RowEdge) -> EdgeCut {
 const HUNDREDTHS: f64 = 100.0;
 
 /// How many shapes a body row reserves for its fills ([`Look::row_shapes`]).
-const ROW_PIECES: usize = 4;
+const ROW_PIECES: usize = 5;
+
+/// Which of them a selected row's bar is, painted by a painter of its own
+/// ([`small_parts::Unfaded`]).
+const BAR: usize = 2;
 
 /// The shapes of one piece of a body row's fills, and where they are cut ([`clip_box`]).
 type Piece = (Vec<egui::Shape>, Option<egui::Rect>);

@@ -415,7 +415,11 @@ impl egui::Widget for SegmentedControl<'_> {
                     if let Some((ground, before)) = disabled {
                         let alpha = ui.visuals().disabled_alpha();
                         if alpha < 1.0 {
+                            let lines = outline.lines;
                             fade_as_one(&mut outline, ui.visuals_mut(), ground, alpha);
+                            if lines::own_disabled(r) {
+                                outline.lines = lines;
+                            }
                             faded = Some(boxes::Faded { ground, alpha });
                         }
                         ui.set_opacity(before);

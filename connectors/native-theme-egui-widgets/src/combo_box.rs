@@ -617,8 +617,11 @@ impl ComboBox {
                 let boxed = boxed.map(|(at, part)| {
                     let at = if rtl { mirrored(at, button) } else { at };
                     if let Some((_, _, Some(under))) = arrow_box.get() {
-                        let shapes = small_parts::shapes(ui.painter(), at, &part);
-                        ui.painter().set(under, egui::Shape::Vec(shapes));
+                        let own = resolved
+                            .map(|r| small_parts::own(state, |q| r.combo_box.arrow_area(q)));
+                        let on = small_parts::Unfaded::of(ui.painter(), caller.taken(ui));
+                        let shapes = on.shapes(at, &part, own.unwrap_or_default());
+                        on.painter.set(under, egui::Shape::Vec(shapes));
                     }
                     at
                 });
@@ -850,9 +853,9 @@ fn laid_row<'a>(
             state |= WidgetState::HOVER;
         }
         let rtl = r.context.direction == Direction::Rtl;
-        let bar = r.combo_box.selection_indicator(state);
-        let bar = small_parts::bar(ui.painter(), row, &bar, rtl);
-        ui.painter().extend(bar);
+        small_parts::paint_bar(ui, fade::outer_fade(ui), row, (state, rtl), |q| {
+            r.combo_box.selection_indicator(q)
+        });
     }
     (response, row)
 }

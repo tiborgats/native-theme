@@ -337,7 +337,7 @@ fn draw_arrow(
             let area = r.combo_box.arrow_area(state);
             let boxed = small_parts::arrow_area(&area, column.x_range(), column, false);
             if let Some(boxed) = boxed {
-                small_parts::paint(ui.painter(), boxed, &area);
+                small_parts::paint(ui, boxed, state, |q| r.combo_box.arrow_area(q));
             }
             Arrow::of(r, &look(WidgetState::NONE)).or(plain).shape(
                 ui.ctx(),

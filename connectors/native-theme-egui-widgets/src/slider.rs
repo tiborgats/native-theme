@@ -2018,22 +2018,31 @@ fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
         layers::paint_inner(ui, part, drawn);
     }
     if let Some(r) = resolved {
-        // on the handle before its fade, which the dot then takes with it
-        let shown = |color| fade.map_or(color, |f| f.over(f.ground.blend(whole), color));
-        paint_dot(ui, r.slider.thumb_dot(state), knob.centre, shown);
+        // on the handle before its fade, which the dot then takes with it; on a handle that takes
+        // none, by itself
+        let shown = |color| {
+            fade.map_or(color, |f| {
+                let handle = f.ground.blend(whole);
+                let ground = if f.own.holds(whole) { handle } else { f.ground };
+                crate::fade::faded(ground, handle.blend(color), f.alpha)
+            })
+        };
+        paint_dot(ui, (r, state), knob.centre, shown);
     }
 }
 
 /// The dot `slider.thumb_dot` states in the middle of a handle at `centre`, over it: round, or
 /// with the corners it states, of its stated size (a width alone is its height too); none where
 /// it states no fill or no size. Its colour as `shown` gives it, in a slider faded as one mixed
-/// with the handle and the ground.
+/// with the handle and the ground, or as stated where it is a disabled dot's own.
 fn paint_dot(
     ui: &egui::Ui,
-    mut dot: PartStyle,
+    (r, state): (&NtResolvedTheme, WidgetState),
     centre: egui::Pos2,
     shown: impl Fn(egui::Color32) -> egui::Color32,
 ) {
+    let mut dot = r.slider.thumb_dot(state);
+    let own = small_parts::own(state, |q| r.slider.thumb_dot(q));
     let [width, height] = small_parts::size(&dot);
     let (Some(width), Some(fill)) = (width.or(height), small_parts::fill(&dot)) else {
         return;
@@ -2044,9 +2053,10 @@ fn paint_dot(
         dot.stated = dot.stated.difference(PartStated::STROKE);
         let size = egui::vec2(width, height.unwrap_or(width));
         let rect = egui::Rect::from_center_size(centre, size);
-        painter.extend(small_parts::shapes_shown(painter, rect, &dot, shown));
+        painter.extend(small_parts::shapes_shown(painter, rect, &dot, own, shown));
     } else {
-        painter.circle_filled(centre, 0.5 * width, shown(fill));
+        let fill = if own.fill { fill } else { shown(fill) };
+        painter.circle_filled(centre, 0.5 * width, fill);
     }
 }
 

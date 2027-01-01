@@ -904,8 +904,8 @@ fn header(
     // the painter fades what it is given
     painter.add(part_boxes::shape(&filled, &part, on, 1.0).unwrap_or(filled.into()));
     if layout.button.is_some() {
-        let boxed = r.expander.arrow_button(header_state(ui, r, &response));
-        small_parts::paint(painter, button, &boxed);
+        let state = header_state(ui, r, &response);
+        small_parts::paint(ui, button, state, |q| r.expander.arrow_button(q));
     }
     let own = visuals.fg_stroke.color;
     let width = ui.visuals().widgets.inactive.fg_stroke.width;

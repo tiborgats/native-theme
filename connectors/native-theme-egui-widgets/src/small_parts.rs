@@ -8,7 +8,7 @@ use native_theme_egui::native_theme::{PartStated, PartStyle, ResolvedTheme, Widg
 use native_theme_egui::{Note, egui};
 
 use crate::indicator::{Outline, line_inset, under_line};
-use crate::{reads, scope};
+use crate::{fade, reads, scope};
 
 /// The width and the height `part` states (`min_size`), each where it is a length above 0.
 pub(crate) fn size(part: &PartStyle) -> [Option<f32>; 2] {
@@ -58,26 +58,70 @@ fn look(part: &PartStyle) -> (Option<egui::Color32>, egui::Stroke) {
     (fill, line.unwrap_or(egui::Stroke::NONE))
 }
 
-/// `part`'s own box in `rect`, its fill, its line and its corners; nothing where it states
-/// neither fill nor line.
-pub(crate) fn shapes(
-    painter: &egui::Painter,
-    rect: egui::Rect,
-    part: &PartStyle,
-) -> Vec<egui::Shape> {
-    shapes_shown(painter, rect, part, |color| color)
+/// Which of a disabled part's fill and line the theme gives a colour of its own
+/// ([`fade::own_disabled`]): that colour is final, no fade over it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Own {
+    pub(crate) fill: bool,
+    pub(crate) line: bool,
 }
 
-/// [`shapes`] in the colours `shown` gives the part's own, as a control faded as one shows them.
+/// Which colours of `part` at `state` are a disabled one's own ([`Own`]).
+pub(crate) fn own(state: WidgetState, part: impl Fn(WidgetState) -> PartStyle) -> Own {
+    Own {
+        fill: fade::own_disabled(state, |q| fill(&part(q))).is_some(),
+        line: fade::own_disabled(state, |q| reads::stroke_color_of(&part(q))).is_some(),
+    }
+}
+
+/// The painter of a part of a widget whose painter may have taken a disabled `Ui`'s fade: at the
+/// opacity before it, each colour but a disabled one's own ([`Own`]) then faded by itself.
+pub(crate) struct Unfaded {
+    pub(crate) painter: egui::Painter,
+    share: f32,
+}
+
+impl Unfaded {
+    /// `painter` without the fade `taken` ([`fade::outer_fade`]); `painter` itself where that is
+    /// none.
+    pub(crate) fn of(painter: &egui::Painter, taken: Option<(f32, f32)>) -> Self {
+        let mut painter = painter.clone();
+        let mut share = 1.0;
+        if let Some((_, before)) = taken.filter(|(_, before)| *before > 0.0) {
+            share = painter.opacity() / before;
+            painter.set_opacity(before);
+        }
+        Self { painter, share }
+    }
+
+    /// `part`'s own box in `rect`, its fill, its line and its corners, for [`Self::painter`] to
+    /// paint; nothing where it states neither fill nor line.
+    pub(crate) fn shapes(&self, rect: egui::Rect, part: &PartStyle, own: Own) -> Vec<egui::Shape> {
+        shapes_shown(&self.painter, rect, part, own, |color| {
+            if self.share < 1.0 {
+                color.gamma_multiply(self.share)
+            } else {
+                color
+            }
+        })
+    }
+}
+
+/// `part`'s own box in `rect`, its fill, its line and its corners, in the colours `shown` gives
+/// the part's, as a control faded as one shows them, but those of `own`, which are as stated;
+/// nothing where it states neither fill nor line.
 pub(crate) fn shapes_shown(
     painter: &egui::Painter,
     rect: egui::Rect,
     part: &PartStyle,
+    own: Own,
     shown: impl Fn(egui::Color32) -> egui::Color32,
 ) -> Vec<egui::Shape> {
     let (fill, mut line) = look(part);
-    let fill = fill.map(&shown);
-    line.color = shown(line.color);
+    let fill = fill.map(|fill| if own.fill { fill } else { shown(fill) });
+    if !own.line {
+        line.color = shown(line.color);
+    }
     if (fill.is_none() && line.is_empty()) || !rect.is_positive() {
         return Vec::new();
     }
@@ -103,9 +147,17 @@ fn on_pixels(painter: &egui::Painter, rect: egui::Rect) -> egui::Rect {
     }
 }
 
-/// Paints [`shapes`].
-pub(crate) fn paint(painter: &egui::Painter, rect: egui::Rect, part: &PartStyle) {
-    painter.extend(shapes(painter, rect, part));
+/// Paints `part`, asked at `state`, in `rect` in `ui`, whose painter may have taken a disabled
+/// `Ui`'s fade ([`Unfaded`]).
+pub(crate) fn paint(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    state: WidgetState,
+    part: impl Fn(WidgetState) -> PartStyle,
+) {
+    let on = Unfaded::of(ui.painter(), fade::outer_fade(ui));
+    let shapes = on.shapes(rect, &part(state), own(state, &part));
+    on.painter.extend(shapes);
 }
 
 /// The place of the bar `part` states in the selected row's box `row`: its stated width, its
@@ -135,19 +187,33 @@ pub(crate) fn bar_place(row: egui::Rect, part: &PartStyle, rtl: bool) -> Option<
     place.is_positive().then_some(place)
 }
 
-/// The bar `part` states at the start of the selected row's box `row` ([`bar_place`]).
+/// The bar `part`, asked at the row's `state`, states at the start of the selected row's box `row`
+/// ([`bar_place`]), for `on` to paint.
 pub(crate) fn bar(
-    painter: &egui::Painter,
+    on: &Unfaded,
     row: egui::Rect,
-    part: &PartStyle,
-    rtl: bool,
+    (state, rtl): (WidgetState, bool),
+    part: impl Fn(WidgetState) -> PartStyle,
 ) -> Vec<egui::Shape> {
-    if !shows(part) {
+    let stated = part(state);
+    if !shows(&stated) {
         return Vec::new();
     }
-    bar_place(row, part, rtl)
-        .map(|place| shapes(painter, place, part))
+    bar_place(row, &stated, rtl)
+        .map(|place| on.shapes(place, &stated, own(state, &part)))
         .unwrap_or_default()
+}
+
+/// Paints [`bar`] in `ui`, whose painter has taken the fade `taken`.
+pub(crate) fn paint_bar(
+    ui: &egui::Ui,
+    taken: Option<(f32, f32)>,
+    row: egui::Rect,
+    of: (WidgetState, bool),
+    part: impl Fn(WidgetState) -> PartStyle,
+) {
+    let on = Unfaded::of(ui.painter(), taken);
+    on.painter.extend(bar(&on, row, of, part));
 }
 
 /// The place of the box `combo_box.arrow_area` states behind the chevron of `field`, whose arrow

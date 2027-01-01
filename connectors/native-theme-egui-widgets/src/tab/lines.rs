@@ -47,9 +47,9 @@ pub fn separators<'a>(ui: &egui::Ui, tabs: impl IntoIterator<Item = (&'a egui::R
         })
         .collect();
     for (&(first, a), &(second, b)) in tabs.iter().zip(tabs.iter().skip(1)) {
-        let part = r.tab.separator(a | b);
-        if let Some(place) = boundary(first, second, &part) {
-            small_parts::paint(ui.painter(), place, &part);
+        let line = |state: WidgetState| r.tab.separator(state);
+        if let Some(place) = boundary(first, second, &line(a | b)) {
+            small_parts::paint(ui, place, a | b, line);
         }
     }
 }
@@ -114,7 +114,10 @@ pub fn bar_line(ui: &egui::Ui, bar: egui::Rect, selected: Option<egui::Rect>) {
         WidgetState::DISABLED
     };
     let part = r.tab.bar(state);
-    let painter = ui.painter();
+    // a disabled bar's line of its own is final, no fade over it
+    let own = part.stroke != r.tab.bar(WidgetState::NONE).stroke;
+    let taken = crate::fade::outer_fade(ui).filter(|_| own);
+    let painter = &small_parts::Unfaded::of(ui.painter(), taken).painter;
     let Some(tab) = selected
         .map(|tab| tab.intersect(bar))
         .filter(|tab| tab.is_positive())

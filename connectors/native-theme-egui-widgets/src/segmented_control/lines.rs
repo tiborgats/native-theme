@@ -26,6 +26,11 @@ pub(super) fn stated(r: &NtResolvedTheme) -> bool {
     height.is_some() || BESIDE.into_iter().any(ruled)
 }
 
+/// Whether the theme gives a disabled control's lines a colour of their own, which takes no fade.
+pub(super) fn own_disabled(r: &NtResolvedTheme) -> bool {
+    small_parts::own(WidgetState::DISABLED, |q| r.segmented_control.separator(q)).fill
+}
+
 /// The lines between the `segments`, each with its state, in the order they follow one another:
 /// one in the middle of the space between two of one row, `segmented_control.separator_width`
 /// wide, as high as `segmented_control.separator`'s stated height, the lower of the two where it
@@ -66,7 +71,8 @@ pub(super) fn between(
             let high = height.unwrap_or(both.span()).min(both.span());
             let size = egui::vec2(width, high);
             let place = egui::Rect::from_center_size(egui::pos2(middle, both.center()), size);
-            small_parts::shapes_shown(painter, place, &part, &shown)
+            let own = small_parts::own(state, |q| sc.separator(q));
+            small_parts::shapes_shown(painter, place, &part, own, &shown)
         })
         .collect()
 }
@@ -81,8 +87,11 @@ pub(super) fn below(
     (rect, state, position): (egui::Rect, WidgetState, GroupPosition),
     shown: impl Fn(egui::Color32) -> egui::Color32,
 ) -> Vec<egui::Shape> {
-    let query = StyleQuery::new(state).position(position);
-    let part = r.segmented_control.indicator(query);
+    let line = |state: WidgetState| {
+        let query = StyleQuery::new(state).position(position);
+        r.segmented_control.indicator(query)
+    };
+    let part = line(state);
     let [width, Some(height)] = small_parts::size(&part) else {
         return Vec::new();
     };
@@ -96,5 +105,5 @@ pub(super) fn below(
     };
     let foot = rect.bottom() - bottom;
     let place = egui::Rect::from_x_y_ranges(across, egui::Rangef::new(foot - height, foot));
-    small_parts::shapes_shown(painter, place, &part, shown)
+    small_parts::shapes_shown(painter, place, &part, small_parts::own(state, line), shown)
 }

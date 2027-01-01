@@ -134,10 +134,10 @@ fn swatch_row(
         let part = r.list.highlight(state);
         let lit = Highlight::of(Some(&part), own(ui, state), &mut Vec::new());
         lit.paint_part(ui, under, &part);
-        let bar = r.combo_box.selection_indicator(state);
         let rtl = r.context.direction == Direction::Rtl;
-        let bar = small_parts::bar(ui.painter(), under, &bar, rtl);
-        ui.painter().extend(bar);
+        small_parts::paint_bar(ui, fade::outer_fade(ui), under, (state, rtl), |q| {
+            r.combo_box.selection_indicator(q)
+        });
     }
     let room = rect.shrink(swatch.row_inset);
     if let Some(color) = color {

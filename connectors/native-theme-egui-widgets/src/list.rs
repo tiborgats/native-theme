@@ -238,9 +238,9 @@ impl CheckRow<'_> {
             );
             let lit = Highlight::of(Some(&part), own(ui, state), &mut Vec::new());
             lit.paint_part(ui, under, &part);
-            let bar = r.list.selection_indicator(query(state));
-            let bar = small_parts::bar(ui.painter(), under, &bar, rtl);
-            ui.painter().extend(bar);
+            small_parts::paint_bar(ui, fade::outer_fade(ui), under, (state, rtl), |q| {
+                r.list.selection_indicator(query(q))
+            });
         }
         // the box as in an unselected row, unchanged by the pointer in a disabled one (K1007)
         let box_state = if !enabled {

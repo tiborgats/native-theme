@@ -9,6 +9,7 @@ use native_theme_egui::native_theme::Direction;
 use crate::combo_box;
 use crate::dialog::{Dialog, buttons};
 use crate::sidebar::{Sidebar, SidebarItem};
+use crate::slider::RangeSlider;
 use crate::tab;
 
 /// The colour the patches here state.
@@ -190,6 +191,140 @@ fn a_disabled_handles_dot_lies_on_the_handle() -> Result<(), String> {
     // half of (0, 200, 0) and half of the grey 127
     let want = egui::Color32::from_rgb(64, 164, 64);
     assert!(super::pixels::apart(dot, want) <= 2, "{dot:?}");
+    Ok(())
+}
+
+/// Adds a widget with a small part.
+type Draw = fn(&mut egui::Ui);
+
+/// Whether the theme's `widget` at half opacity, its `part` of `size` resting in one colour and
+/// disabled in `disabled`, shows [`MARKED`] in a disabled `Ui`; where `disabled` is `None` it
+/// rests in [`MARKED`] and states nothing for a disabled one.
+fn marked_disabled(
+    (widget, metrics, part, size): (&str, &str, &str, &str),
+    own: bool,
+    add: Draw,
+) -> Result<bool, String> {
+    let rest = if own { "#00ff00" } else { "#ff00fe" };
+    let disabled = if own {
+        format!("[[widgets.{widget}.rules]]\nstates = [\"disabled\"]\n{part}.fill = \"#ff00fe\"\n")
+    } else {
+        String::new()
+    };
+    let patch = format!(
+        "[colors]\ndisabled_opacity = 0.5\n[widgets.{widget}]\n{metrics}\
+         [[widgets.{widget}.rules]]\nstates = []\n{part}.fill = \"{rest}\"\n\
+         {part}.min_size = {size}\n{disabled}"
+    );
+    let (_, out, _) = third(&patch, Direction::Ltr, |ui| {
+        ui.add_enabled_ui(false, |ui| add(ui));
+    })?;
+    let dots = circles(&out).into_iter().any(|dot| dot.fill == MARKED);
+    Ok(dots || !marked(&out).is_empty())
+}
+
+/// A disabled widget's small part in a colour the theme states for it there is drawn in that
+/// colour, whatever the widget's or the `Ui`'s `disabled_opacity`; one that states none fades with
+/// the rest. Without the code every one of them was faded, its own colour too.
+#[test]
+fn a_disabled_parts_own_colour_takes_no_fade() -> Result<(), String> {
+    let faded = "disabled_opacity = 0.5\n";
+    let lined = "disabled_opacity = 0.5\nseparator_width = 1.0\n";
+    let segments: Draw = |ui| {
+        ui.add(SegmentedControl::new(&mut 0, ["A", "B", "C"]));
+    };
+    let boxed = "disabled_opacity = 0.5\nseparator_width = 1.0\nsegment_gap = 3.0\n";
+    let tabs: Draw = |ui| {
+        ui.native_scope(Role::Tab, RoleVariant::Normal, |ui| {
+            ui.horizontal(|ui| {
+                let tabs = ["One", "Two"].map(|label| ui.add(egui::Button::new(label)));
+                tab::separators(ui, tabs.iter().map(|tab| (tab, false)));
+            });
+        });
+    };
+    let parts: [(_, Draw); 9] = [
+        (
+            ("combo_box", faded, "selection_indicator", "[3.0, 16.0]"),
+            |ui| {
+                combo_row(ui, true);
+            },
+        ),
+        (("combo_box", faded, "arrow_area", "[16.0, 16.0]"), |ui| {
+            let combo = ComboBox::from_id_salt("list").width(150.0);
+            combo.selected_text("Row").show_ui(ui, |_| ());
+        }),
+        (
+            ("sidebar", "", "selection_indicator", "[3.0, 16.0]"),
+            |ui| {
+                side_row(ui, true);
+            },
+        ),
+        (("slider", faded, "thumb_dot", "[6.0, 6.0]"), |ui| {
+            ui.add(RangeSlider::new(&mut 0.2, &mut 0.8, 0.0..=1.0));
+        }),
+        (("expander", "", "arrow_button", "[24.0, 20.0]"), |ui| {
+            Expander::new("Details").show(ui, |_| ());
+        }),
+        (
+            ("segmented_control", lined, "separator", "[\"none\", 12.0]"),
+            segments,
+        ),
+        (
+            ("segmented_control", boxed, "separator", "[\"none\", 12.0]"),
+            segments,
+        ),
+        (
+            ("segmented_control", faded, "indicator", "[16.0, 3.0]"),
+            segments,
+        ),
+        (("tab", "", "separator", "[1.0, \"none\"]"), tabs),
+    ];
+    for (of, add) in parts {
+        assert!(marked_disabled(of, true, add)?, "{of:?}: its own");
+        assert!(!marked_disabled(of, false, add)?, "{of:?}: the resting one");
+    }
+    #[cfg(feature = "tables")]
+    {
+        let of = ("list", "", "selection_indicator", "[3.0, 16.0]");
+        let rows: Draw = |ui| {
+            let list = crate::list::List::new(ui).selected(&[1]);
+            let _ = list.show(3, |ui, i| drop(ui.label(format!("Row {i}"))));
+        };
+        assert!(marked_disabled(of, true, rows)?, "{of:?}: its own");
+        assert!(
+            !marked_disabled(of, false, rows)?,
+            "{of:?}: the resting one"
+        );
+    }
+    Ok(())
+}
+
+/// A disabled tab bar's rule in a colour of its own takes no fade either; one in the resting
+/// colour does.
+#[test]
+fn a_disabled_bars_own_rule_takes_no_fade() -> Result<(), String> {
+    let rule = |states: &str, paint: &str| {
+        format!(
+            "[[widgets.tab.rules]]\nstates = [{states}]\nbar.stroke = {{ \
+             top = {{ width = 0.0, paint = \"none\" }}, \
+             right = {{ width = 0.0, paint = \"none\" }}, \
+             bottom = {{ width = 2.0, paint = \"{paint}\" }}, \
+             left = {{ width = 0.0, paint = \"none\" }} }}\n"
+        )
+    };
+    let bar = egui::Rect::from_min_size(egui::pos2(20.0, 20.0), egui::vec2(200.0, 32.0));
+    for (rules, whole) in [
+        (rule("", "#00ff00") + &rule("\"disabled\"", "#ff00fe"), true),
+        (rule("", "#ff00fe"), false),
+    ] {
+        let patch = format!("[colors]\ndisabled_opacity = 0.5\n{rules}");
+        let (ctx, out, _) = third(&patch, Direction::Ltr, |ui| {
+            ui.add_enabled_ui(false, |ui| tab::bar_line(ui, bar, None));
+        })?;
+        let picture = Picture::of(&ctx, out.shapes);
+        let line = picture.at(egui::Color32::WHITE, egui::pos2(100.5, 51.0));
+        assert_eq!(line == MARKED, whole, "{line:?}");
+    }
     Ok(())
 }
 
@@ -478,7 +613,8 @@ fn a_small_part_is_as_wide_wherever_it_stands() -> Result<(), String> {
             for step in 0_u8..40 {
                 let place = egui::pos2(20.0 + 0.25 * f32::from(step), 20.0);
                 let line = egui::Rect::from_min_size(place, egui::vec2(width, 20.0));
-                for shape in crate::small_parts::shapes(ui.painter(), line, &part) {
+                let on = crate::small_parts::Unfaded::of(ui.painter(), None);
+                for shape in on.shapes(line, &part, crate::small_parts::Own::default()) {
                     let egui::Shape::Rect(drawn) = shape else {
                         wrong.push((place, None));
                         continue;
