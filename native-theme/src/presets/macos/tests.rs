@@ -4613,6 +4613,80 @@ fn increase_contrast_strengthens_the_panels_edges() {
     }
 }
 
+/// Under Increase Contrast a palette recolours no line that macOS 15 and 26
+/// draw stronger then; on macOS 27, which draws no such line, its border is the
+/// field's and the toolbar button's as at the normal level. Before, the
+/// fields', the panels' and the toolbar button's lines became the palette's
+/// border, while the buttons and the boxes kept theirs.
+#[test]
+fn a_palette_keeps_the_lines_of_increase_contrast() {
+    for ((preset, scheme), want) in every_scheme().into_iter().zip([
+        // The push button's, the field's, the menu's and the toolbar button's at the left.
+        Some([
+            Some(0x0000_00a8),
+            Some(0x0000_00a6),
+            Some(0xf6f6_f6ed),
+            None,
+        ]),
+        Some([
+            Some(0xffff_ffa6),
+            Some(0xffff_ffcf),
+            Some(0xcccc_ccea),
+            None,
+        ]),
+        Some([
+            Some(0x0000_00d2),
+            Some(0x0000_00a7),
+            Some(0xb6b6_b6ff),
+            Some(0x0d0d_0dff),
+        ]),
+        Some([
+            Some(0xffff_ffd3),
+            Some(0xf2f2_f2af),
+            Some(0xf8f8_f8ff),
+            Some(0xe8e8_e8ff),
+        ]),
+        None,
+        None,
+    ]) {
+        let at = format!("{preset:?} {scheme:?}");
+        let p = distinct_palette(scheme);
+        let border = p.border;
+        let parts = |theme: &ResolvedTheme| {
+            [
+                theme.button.body(ButtonQuery::new(WidgetState::NONE)),
+                theme.input.field(WidgetState::NONE),
+                theme.menu.panel(WidgetState::NONE),
+                theme.toolbar.button(WidgetState::NONE),
+            ]
+            .map(|part| part.stroke)
+        };
+        let ctx = increased(scheme);
+        let plain = parts(&Theme::preset(preset).resolve(&ctx));
+        let under = Theme::preset(preset).with_palette(p).resolve(&ctx);
+        let separator = solid(&under.menu.separator(WidgetState::NONE).fill);
+        let between = match scheme {
+            Scheme::Light => 0x0000_00a6,
+            Scheme::Dark => 0xffff_ff4c,
+        };
+        assert!(within(separator, between, 0), "{at}: {separator:?}");
+        let lines = parts(&under);
+        let Some(want) = want else {
+            let [button, field, _, toolbar] = lines.each_ref().map(line_colours);
+            assert_eq!(button, [None; 3], "{at}");
+            assert_eq!(field, [Some(border); 3], "{at}");
+            assert_eq!(toolbar[1], Some(border), "{at}");
+            continue;
+        };
+        assert_eq!(lines, plain, "{at}");
+        for (part, (line, want)) in lines.iter().zip(want).enumerate() {
+            let Some(want) = want else { continue };
+            let [_, side, _] = line_colours(line);
+            assert!(within(side, want, 0), "{at}, part {part}: {side:?}");
+        }
+    }
+}
+
 /// The black line outside a panel's edge, the first layer of its shadow, under
 /// Increase Contrast: with the shadow under it, it gives the pixels read
 /// outside the left and the top edge (RUNA-1.2, RUNA-1.6, RUNA-1.10, RUNA-1.11,

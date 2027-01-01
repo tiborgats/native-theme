@@ -4557,6 +4557,29 @@ fn same_srgb8(a: Color, b: Color) -> bool {
     a.to_srgb8() == b.to_srgb8()
 }
 
+/// Gives a text field's line and the window's and the panels' rims a palette's
+/// border on every side, and a selected tab's and a toolbar button's line
+/// where they have one.
+fn lay_border_over(c: &mut SchemeColors, border: Color) {
+    // beside the field's fill, where the one read lies
+    c.input_edge = FieldEdge::all(border);
+    c.input_disabled_edge = None;
+    for rim in [
+        &mut c.window_rim,
+        &mut c.window_inactive_rim,
+        &mut c.tooltip_rim,
+        &mut c.menu_rim,
+        &mut c.popover_rim,
+        &mut c.dialog_rim,
+    ] {
+        if let PanelRim::Line(_) = rim {
+            *rim = PanelRim::Palette(border);
+        }
+    }
+    c.tab_selected_edge = c.tab_selected_edge.map(|edge| edge.recoloured(border));
+    c.toolbar_button_edge = c.toolbar_button_edge.map(|edge| edge.recoloured(border));
+}
+
 /// Gives the line outside the menu, the popover and the alert its black under
 /// Increase Contrast: the first layer of each one's shadow, the alert's being
 /// the window's with that line.
@@ -4665,10 +4688,11 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
 /// slots are laid as given ([`lay_accent_over`]) with the palette's selection
 /// over the accent's, which the text selection and the hovered menu item's
 /// text take, unless an explicit accent (`explicit_accent`) replaces them.
-/// The menu's panel takes the window's background, a text field's line and
-/// the window's and the panels' rims the border on every side, a selected tab's
-/// and a toolbar button's line the border where they have one, and the title
-/// keeps its text in a window that is not key. The controls take the palette's surfaces and its text, in looks
+/// The menu's panel takes the window's background, the lines of the parts the
+/// border ([`lay_border_over`]), but where Increase Contrast draws lines round
+/// the controls: there every part keeps its own, as the user's wish for
+/// contrast goes before the palette's line; and the title keeps its text in a
+/// window that is not key. The controls take the palette's surfaces and its text, in looks
 /// the preset's measured ones give: a pressed or alternate fill moves as far
 /// towards the text as the preset's ([`share_to_text`]), a disabled one
 /// keeps its part of the alpha ([`dimmed`]), and the placeholder and the
@@ -4718,24 +4742,9 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, ctx: &ThemeContext, expli
     c.background = p.window_bg;
     c.menu_background = p.window_bg;
     c.title_inactive = None;
-    // beside the field's fill, where the one read lies
-    c.input_edge = FieldEdge::all(p.border);
-    c.input_disabled_edge = None;
-    for rim in [
-        &mut c.window_rim,
-        &mut c.window_inactive_rim,
-        &mut c.tooltip_rim,
-        &mut c.menu_rim,
-        &mut c.popover_rim,
-        &mut c.dialog_rim,
-    ] {
-        if let PanelRim::Line(_) = rim {
-            *rim = PanelRim::Palette(p.border);
-        }
+    if c.contrast_edges.control.is_none() {
+        lay_border_over(c, p.border);
     }
-    c.tab_selected_edge = c.tab_selected_edge.map(|edge| edge.recoloured(p.border));
-    c.toolbar_button_edge = c.toolbar_button_edge.map(|edge| edge.recoloured(p.border));
-    c.menu_separator = None;
     c.surface = p.view_bg;
     c.list_background = p.view_bg;
     c.sidebar_background = p.sidebar_bg;

@@ -62,10 +62,10 @@ const fn dark(normal: SchemeColors) -> SchemeColors {
         foreground: srgb8(0xffff_ffff),
         selection_inactive_foreground: srgb8(0xffff_ffff),
         muted: srgb8(0xffff_ffb2),
-        // the menu's separators too: over macOS 15's menu #797979cf (measured,
-        // measured/macos-rows.md RUNA-1.3)
         border: srgb8(0xffff_ff4c),
         list_grid: srgb8(0xffff_ff4c),
+        // the border, over macOS 15's menu #797979cf (measured, measured/macos-rows.md RUNA-1.3)
+        menu_separator: Some(srgb8(0xffff_ff4c)),
         // `controlBackgroundColor`, `textBackgroundColor` (probe-ic, `darkAqua`;
         // measured/macos-rows.md TEXTC-1.2)
         surface: srgb8(0x2020_20ff),
