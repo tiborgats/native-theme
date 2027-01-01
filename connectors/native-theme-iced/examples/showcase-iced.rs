@@ -45045,6 +45045,19 @@ mod tests {
         }
     }
 
+    /// The slider's info names AppKit's keys as the widget moves by them:
+    /// Right alone, which no vertical slider has; Left, which AppKit's leaves
+    /// alone, in none of them.
+    #[test]
+    fn the_sliders_info_names_appkits_keys() {
+        let mut state = loaded("macos-tahoe", false);
+        state.resolved.slider.interaction = Some(native_theme::SliderInteraction::NsSlider);
+        let keys = slider_keys(&state.resolved);
+        assert!(keys.starts_with("Right, alone or with Option"), "{keys}");
+        assert!(keys.contains("on a horizontal slider"), "{keys}");
+        assert!(!keys.contains("Left"), "{keys}");
+    }
+
     /// RV-iced3 S1: a switch's "Not themeable" names iced's toggler gap only
     /// where the theme states no `switch.label_gap`; where it states one,
     /// [`switch_row`] draws the theme's. kde-breeze light states it,
