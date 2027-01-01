@@ -17,7 +17,7 @@ use native_theme::{
 };
 
 use super::dim::Dim;
-use super::frame::FramePointer;
+use super::frame::{FramePointer, Place, Spot};
 use super::{
     FrameLook, FrameParts, OwnTrigger, Part, PartBounds, PartFrame, RingHomes, ThemeSource,
     colour_at, focus_seen,
@@ -104,7 +104,9 @@ type OnChange = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// `DISABLED`, `FOCUS_VISIBLE` for a focus that followed a key press, and
 /// the pointer's `HOVER` and `PRESSED`) and its position in the row
 /// (`First`, `Middle`, `Last`, `Single`): its fill, line, corners, shadows and
-/// fade; no line in a track the theme outlines. Where the theme states no
+/// fade; no line in a track the theme outlines. Where the theme states
+/// `segmented_control.indicator`'s fill at that state, a line of its size
+/// lies over the fill along the segment's foot. Where the theme states no
 /// corners there, an end segment's outer corners are concentric with the
 /// track ([`SegmentedLook::segment_corners`]).
 /// The label is `segmented_control.label` at the segment's state, in its
@@ -252,6 +254,9 @@ struct Drawn {
     parts: FrameParts,
     /// The looks while Space holds it down ([`FrameParts::held`]).
     held: FrameParts,
+    /// The line along its foot, `segmented_control.indicator`, where the
+    /// theme states one.
+    foot: Mapped<Option<Spot>>,
     /// The line's width at rest: the segment's padding lies inside it.
     line: f32,
     text: Hsla,
@@ -380,6 +385,20 @@ impl RenderOnce for SegmentedControl {
                     FrameParts::of(state, part)
                 };
                 let held = FrameParts::held(state, part);
+                let foot = |s: WidgetState| {
+                    dim.part(s, |s| {
+                        r.segmented_control
+                            .indicator(StyleQuery::new(s).position(at))
+                    })
+                };
+                let foot = if state.contains(WidgetState::DISABLED) && !qt {
+                    FrameParts::inert(state, false, foot)
+                } else if holds.get(ix).is_some_and(|(_, held)| *held) {
+                    FrameParts::held(state, foot)
+                } else {
+                    FrameParts::of(state, foot)
+                };
+                let foot = Spot::of(&foot, "segmented_control.indicator", Place::Foot);
                 let line = crate::stroke_width_of(&parts.rest).unwrap_or_default();
                 let own_label = |own: Hsla| dimmed(state).own_label(state, own);
                 let text =
@@ -391,6 +410,7 @@ impl RenderOnce for SegmentedControl {
                 Drawn {
                     parts,
                     held,
+                    foot,
                     line,
                     text,
                     hover_text,
@@ -435,7 +455,7 @@ impl RenderOnce for SegmentedControl {
         let Ok(track) = PartFrame::new(&track, "segmented_control.track(NONE)") else {
             return self.fallback();
         };
-        if frames.iter().any(Result::is_err) {
+        if frames.iter().any(Result::is_err) || drawn.iter().any(|d| d.foot.is_err()) {
             return self.fallback();
         }
         let separator = look
@@ -510,6 +530,12 @@ impl RenderOnce for SegmentedControl {
                 .pb(inset(pad_bottom, px(0.)))
                 .pl(inset(pad_left, side))
                 .pr(inset(pad_right, side))
+                .children(
+                    d.foot
+                        .ok()
+                        .flatten()
+                        .map(|foot| foot.sharing(&pointer).over()),
+                )
                 .child(label)
                 .when_some(observer.as_ref(), |frame, observer| {
                     let edge = if rtl {
