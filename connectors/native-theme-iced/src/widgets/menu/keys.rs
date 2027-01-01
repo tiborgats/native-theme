@@ -76,14 +76,17 @@ pub(super) fn current_at_opening(
 }
 
 /// Whether `event` is the pointer's that takes the lead from the keys
-/// under `rule`: GTK's menu, whose first row is current as it opens, keeps
-/// it over the release of the press that opened it.
-pub(super) fn pointer_leads(rule: Option<MenuInteraction>, event: &Event) -> bool {
+/// under `rule`, `on_row` whether it is over a row of an open menu: GTK's
+/// menu, whose first row is current as it opens, keeps it until the pointer
+/// is over a row or presses, and over the release of the press that opened
+/// it.
+pub(super) fn pointer_leads(rule: Option<MenuInteraction>, event: &Event, on_row: bool) -> bool {
+    let gtk = rule == Some(MenuInteraction::GtkPopoverMenu);
     match event {
-        Event::Mouse(mouse::Event::ButtonReleased(_)) => {
-            rule != Some(MenuInteraction::GtkPopoverMenu)
-        }
-        Event::Mouse(_) | Event::Touch(_) => true,
+        Event::Mouse(mouse::Event::ButtonReleased(_)) => !gtk,
+        Event::Mouse(mouse::Event::ButtonPressed(_))
+        | Event::Touch(touch::Event::FingerPressed { .. }) => true,
+        Event::Mouse(_) | Event::Touch(_) => !gtk || on_row,
         _ => false,
     }
 }

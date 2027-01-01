@@ -1234,20 +1234,23 @@ fn a_theme_without_a_column_has_chevrons() -> TestResult {
 }
 
 /// Each preset gives a field that draws, and Up steps it where the preset
-/// states Qt's spin box (`input.interaction` `QLineEdit`, kde-breeze alone)
-/// and nothing elsewhere: a widget only the connector has binds no platform
-/// key there.
+/// states an `input.interaction` whose spin box was read to step by it (not
+/// `NsTextField`) and nothing elsewhere: a widget only the connector has
+/// binds no platform key there.
 #[test]
 fn every_preset_has_a_number_field() -> TestResult {
     for preset in Preset::ALL {
         let r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
-        let qt = r.input.interaction.is_some();
+        let steps = !matches!(
+            r.input.interaction,
+            None | Some(native_theme::InputInteraction::NsTextField)
+        );
         let mut app = App::new(&r, 5, 0..=100, |field| field)?;
         app.window.focus(ID);
         let _ = app.at(0, NONE)?;
         let _ = app.window.shot(1.0);
         let _ = app.key(Named::ArrowUp)?;
-        let want: &[i32] = if qt { &[6] } else { &[] };
+        let want: &[i32] = if steps { &[6] } else { &[] };
         assert_eq!(app.sent(), want, "{preset:?}");
     }
     Ok(())

@@ -705,6 +705,11 @@ impl Record {
         });
     }
 
+    /// Whether `cursor` is over a row of an open menu, as drawn.
+    fn on_row(&self, cursor: mouse::Cursor) -> bool {
+        self.rows.iter().any(|spot| cursor.is_over(spot.shown))
+    }
+
     /// `cursor` where `iced_aw` laid out what is drawn under it: in the
     /// deepest open menu as drawn ([`Record::menus`]), moved back by that
     /// menu's move and no farther right than its entries' box as laid out,
@@ -4627,7 +4632,8 @@ where
             return;
         }
         // The pointer, moved, pressed or scrolled, leads again.
-        let pointer = keys::pointer_leads(self.look.rule, event);
+        let on_row = self.spots.borrow().on_row(cursor);
+        let pointer = keys::pointer_leads(self.look.rule, event, on_row);
         if pointer && self.wait.keyed.take().is_some() {
             shell.request_redraw();
         }
@@ -6298,7 +6304,8 @@ where
             shell.request_redraw();
         }
         // The pointer, moved, pressed or scrolled, leads again.
-        let pointer = keys::pointer_leads(self.look.rule, event);
+        let on_row = self.spots.borrow().on_row(cursor);
+        let pointer = keys::pointer_leads(self.look.rule, event, on_row);
         if pointer && self.wait.keyed.take().is_some() {
             shell.request_redraw();
         }

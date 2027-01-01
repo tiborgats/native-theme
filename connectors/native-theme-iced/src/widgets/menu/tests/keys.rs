@@ -172,9 +172,6 @@ fn an_open_menu_takes_the_stated_models_keys() -> TestResult {
         // current where the keys have made none.
         let place = Point::new(400.0, 300.0);
         hover(&mut window, place);
-        if rule == GTK {
-            let _ = send(&mut window, Key::Named(Named::ArrowDown).event(), at(place));
-        }
         let mut was = opening;
         for (key, left) in cases(rule) {
             let what = format!("{rule:?}, a context menu, {key:?}");
@@ -206,7 +203,7 @@ fn an_open_menu_takes_the_stated_models_keys() -> TestResult {
 fn an_open_menu_keeps_the_keys_from_the_list_behind_it() -> TestResult {
     use native_theme::ListInteraction;
     let lists = [
-        (GTK, ListInteraction::GtkListView),
+        (GTK, ListInteraction::GtkListBox),
         (NS, ListInteraction::NsTableView),
     ];
     for (rule, list) in lists {
@@ -239,8 +236,64 @@ fn an_open_menu_keeps_the_keys_from_the_list_behind_it() -> TestResult {
     Ok(())
 }
 
-/// Escape in a submenu closes the whole menu and publishes nothing (GN-27,
-/// F2I-11.4), where KDE's closes the submenu alone.
+/// GTK's first row, current as the menu opens (GN-27), stays so while the
+/// pointer moves over the title it was opened from, so that Down goes to
+/// the second; over a row the pointer leads. Were every move of it to lead,
+/// Down would go to the first.
+#[test]
+fn gtks_first_row_stays_current_until_the_pointer_is_on_a_row() -> TestResult {
+    let r = ruled(GTK);
+    let element = bar(&r, vec![(title("File"), rows(&r))])?;
+    let mut window = Window::new(framed(element, None), SIZE)?;
+    let file = titles(&window).first().ok_or("no File")?.center();
+    let _ = click(&mut window, file);
+    let _ = shot(&mut window, at(file));
+    hover(&mut window, Point::new(file.x + 1.0, file.y));
+    assert_eq!(current(&window)?, (Vec::new(), Some(0)), "over the title");
+    let _ = key_at(&mut window, Named::ArrowDown, file);
+    assert_eq!(current(&window)?, (Vec::new(), Some(1)), "Down");
+    let menus = open(&mut window);
+    let last = menus.first().and_then(|menu| menu.rows.last());
+    let close = last.ok_or("no Close")?.center();
+    hover(&mut window, close);
+    let _ = shot(&mut window, at(close));
+    let _ = key_at(&mut window, Named::ArrowUp, close);
+    assert_eq!(current(&window)?, (Vec::new(), Some(1)), "up from Close");
+    Ok(())
+}
+
+/// Right to left Left opens a submenu and Right closes it, under both
+/// models: the connector's choice, as KDE's menus have it, neither platform
+/// read right to left.
+#[test]
+fn right_to_left_the_submenus_arrows_trade_places() -> TestResult {
+    for rule in [GTK, NS] {
+        let mut r = ruled(rule);
+        r.context.direction = native_theme::Direction::Rtl;
+        let mut window = context_window_of(&r, rows(&r))?;
+        right_click(&mut window, Point::new(300.0, 80.0));
+        let away = Point::new(20.0, 380.0);
+        hover(&mut window, away);
+        let _ = shot(&mut window, at(away));
+        let downs = if rule == GTK { 1 } else { 2 };
+        for _ in 0..downs {
+            let _ = key_at(&mut window, Named::ArrowDown, away);
+        }
+        let recent = (Vec::new(), Some(1));
+        assert_eq!(context_led(&window)?, recent, "{rule:?}: precondition");
+        let _ = key_at(&mut window, Named::ArrowRight, away);
+        assert_eq!(context_led(&window)?, recent, "{rule:?}: Right opens none");
+        let _ = key_at(&mut window, Named::ArrowLeft, away);
+        assert_eq!(context_led(&window)?.0, [1], "{rule:?}: Left opens it");
+        let _ = key_at(&mut window, Named::ArrowRight, away);
+        assert_eq!(context_led(&window)?, recent, "{rule:?}: Right closes it");
+    }
+    Ok(())
+}
+
+/// Escape in a submenu closes the whole menu and publishes nothing, where
+/// KDE's closes the submenu alone: the connector's choice, as GTK's and
+/// AppKit's Escape was read with no submenu open alone (GN-27, F2I-11.4).
 #[test]
 fn escape_in_a_submenu_closes_the_whole_menu() -> TestResult {
     for rule in [GTK, NS] {

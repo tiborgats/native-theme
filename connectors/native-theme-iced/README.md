@@ -2206,15 +2206,19 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   and letters among them) and `NsPopUpButton` a key the
   platform was not read with goes on to the window, but from an open menu or
   a drop-down's open list, which has the keyboard: there it does nothing,
-  and only Ctrl or the logo key with a letter goes on; the time after which
-  AppKit's typed letters begin anew is not read either, so a letter begins
+  and only Ctrl or the logo key with a letter goes on. Some such keys act by
+  the connector's choice, as the platform's own were not read: Enter in the
+  menus of `GtkPopoverMenu` and `NsMenu` and Up in `NsMenu`'s, Enter in
+  `NsPopUpButton`'s open list and Escape in `GtkDropDown`'s. The time after
+  which AppKit's typed letters begin anew is not read either, so a letter begins
   anew where no row goes on with it, or after another key or a press.
 - **Keys and timers under a theme that states no interaction model:**
   the widgets iced has no counterpart of, `widgets::List`,
-  `widgets::Table`, the side bar and `widgets::NumberField`, run KDE's
-  model only where the theme states it (`list.interaction` `QtItemView`,
-  `sidebar.interaction` `KPageView`, `input.interaction` `QLineEdit`;
-  kde-breeze alone, or a theme file or patch that states it). Elsewhere
+  `widgets::Table`, the side bar and `widgets::NumberField`, run a
+  platform's model only where the theme states it (`list.interaction`,
+  `sidebar.interaction`, `input.interaction`: KDE's `QtItemView`,
+  `KPageView` and `QLineEdit`, which kde-breeze states, or another
+  platform's, which a theme file or patch may). Where it states none
   they keep only their API: a left press or a finger on a row chooses it
   (a right or a middle press chooses nothing, a Ctrl+click clears no
   choice), the current row
