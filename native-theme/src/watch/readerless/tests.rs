@@ -13,6 +13,42 @@ fn fake_monitor(script: &str) -> (CommandMonitor, mpsc::Receiver<()>) {
     (monitor, changed_rx)
 }
 
+/// A folder of a test's own in the temporary directory, removed on drop.
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new(tag: &str) -> io::Result<Self> {
+        let path = std::env::temp_dir().join(format!(
+            "native-theme-desktop-watcher-{}-{tag}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path)?;
+        Ok(Self(path))
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// A fake monitor that prints one change and then sleeps for 30 s, with the `/proc` folder of its
+/// process, not of the script around it: the process writes its number into `folder` first.
+fn sleeping_monitor(folder: &Folder) -> io::Result<(CommandMonitor, mpsc::Receiver<()>, PathBuf)> {
+    let number = folder.0.join("number");
+    let script = r#"echo $$ > "$1"; echo started; echo 'dpi: 120.0'; exec sleep 30"#;
+    let (changed_tx, changed_rx) = mpsc::channel();
+    let number_path = number.to_string_lossy();
+    let args = ["-c", script, "sh", &*number_path];
+    let monitor = CommandMonitor::start("sh", &args, "dpi", changed_tx)?;
+    assert_eq!(changed_rx.recv_timeout(TIMEOUT), Ok(()));
+    let process = Path::new("/proc").join(std::fs::read_to_string(&number)?.trim());
+    assert!(process.exists());
+    Ok((monitor, changed_rx, process))
+}
+
 /// How many messages `output` gives for the setting `named`.
 fn messages(output: &[u8], named: &str) -> usize {
     let (changed_tx, changed_rx) = mpsc::channel();
@@ -50,12 +86,49 @@ fn an_endless_line_is_read_in_pieces() {
     assert_eq!(done_rx.recv_timeout(TIMEOUT), Ok(()));
 }
 
-/// Limits L51: a change a running monitor prints reaches the callback, and dropping the monitor ends its
-/// process, which would sleep on for 30 s.
+/// Dropping the monitor ends the command itself, which would sleep on for 30 s, and not only the script
+/// around it.
 #[test]
-fn a_monitor_s_line_fires_and_the_drop_ends_it() {
+fn the_drop_ends_the_command() -> io::Result<()> {
+    let folder = Folder::new("drop")?;
+    let (monitor, _changed_rx, process) = sleeping_monitor(&folder)?;
+    let start = Instant::now();
+    drop(monitor);
+    assert!(start.elapsed() < TIMEOUT, "took {:?}", start.elapsed());
+    assert!(!process.exists(), "{} is still there", process.display());
+    Ok(())
+}
+
+/// The command ends with the program where no `Drop` runs, as the kernel then closes the script's
+/// stdin: here it is closed and nothing else is done. Started alone, the command would sleep on.
+#[test]
+fn the_command_ends_with_the_program() -> io::Result<()> {
+    let folder = Folder::new("program")?;
+    let (mut monitor, _changed_rx, process) = sleeping_monitor(&folder)?;
+    drop(monitor.0.stdin.take());
+    let start = Instant::now();
+    while process.exists() {
+        assert!(start.elapsed() < TIMEOUT, "still there");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    monitor.0.wait().map(|_| ())
+}
+
+/// The arguments reach the command as they are, a quote, a variable and a command of the shell's among
+/// them: `echo` prints them back.
+#[test]
+fn the_arguments_are_no_text_for_the_shell() {
+    const ARGUMENT: &str = r#"a  b "c" '$HOME' $(exit 3); exit 4 *"#;
+    let (changed_tx, changed_rx) = mpsc::channel();
+    let monitor = CommandMonitor::start("echo", &[ARGUMENT], ARGUMENT, changed_tx).unwrap();
+    assert_eq!(changed_rx.recv_timeout(TIMEOUT), Ok(()));
+    drop(monitor);
+}
+
+/// Limits L51: a change a running monitor prints reaches the callback.
+#[test]
+fn a_monitor_s_line_fires() {
     let (monitor, changed_rx) = fake_monitor("echo started; echo 'dpi: 120.0'; exec sleep 30");
-    let process = format!("/proc/{}", monitor.0.id());
     let (shutdown_tx, shutdown_rx) = mpsc::channel::<()>();
     let (fired_tx, fired_rx) = mpsc::channel();
     let watcher = std::thread::spawn(move || {
@@ -67,14 +140,9 @@ fn a_monitor_s_line_fires_and_the_drop_ends_it() {
         fired_rx.recv_timeout(TIMEOUT),
         Ok(ThemeChangeEvent::Changed)
     );
-    assert!(Path::new(&process).exists());
     drop(shutdown_tx);
     watcher.join().unwrap();
-
-    let start = Instant::now();
     drop(monitor);
-    assert!(start.elapsed() < TIMEOUT, "took {:?}", start.elapsed());
-    assert!(!Path::new(&process).exists(), "{process} is still there");
 }
 
 /// A monitor that ends at once sends nothing more and is no error: its output's thread ends, which the
@@ -103,36 +171,24 @@ fn a_drop_does_not_wait_for_a_held_output() {
     assert!(start.elapsed() < TIMEOUT, "took {:?}", start.elapsed());
 }
 
-/// A tool that is not installed is no monitor, and its sender is gone with it.
+/// A tool that is not installed gives no message, and its sender is gone at once.
 #[test]
-fn a_missing_tool_is_not_monitored() {
+fn a_missing_tool_is_silent() {
     let (changed_tx, changed_rx) = mpsc::channel();
-    let source = Source::Command {
-        program: "nt-test-no-such-program",
-        get: &[],
-        monitor: &[],
-        named: "dpi",
-    };
-    assert!(monitor(&source, changed_tx).is_none());
-    assert_eq!(changed_rx.try_recv(), Err(mpsc::TryRecvError::Disconnected));
+    let missing = "nt-test-no-such-program";
+    let monitor = CommandMonitor::start(missing, &[], "dpi", changed_tx).unwrap();
+    assert_eq!(
+        changed_rx.recv_timeout(TIMEOUT),
+        Err(mpsc::RecvTimeoutError::Disconnected)
+    );
+    drop(monitor);
 }
 
 /// A write to the file, its replacement by a rename and its removal are changes; a write to its
 /// neighbour and a read are not. A folder that does not exist is an error.
 #[test]
-fn a_file_is_watched_through_its_folder() {
-    struct Folder(PathBuf);
-    impl Drop for Folder {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-    let folder = Folder(std::env::temp_dir().join(format!(
-        "native-theme-desktop-watcher-{}",
-        std::process::id()
-    )));
-    let _ = std::fs::remove_dir_all(&folder.0);
-    std::fs::create_dir_all(&folder.0).unwrap();
+fn a_file_is_watched_through_its_folder() -> io::Result<()> {
+    let folder = Folder::new("file")?;
     let file = folder.0.join("session.conf");
     let neighbour = folder.0.join("session.conf.new");
 
@@ -163,4 +219,5 @@ fn a_file_is_watched_through_its_folder() {
 
     let (changed_tx, _changed_rx) = mpsc::channel();
     assert!(watch_file(folder.0.join("missing/session.conf"), changed_tx).is_err());
+    Ok(())
 }

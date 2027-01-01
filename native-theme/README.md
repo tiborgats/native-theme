@@ -278,8 +278,8 @@ Keep `_subscription` alive; dropping it stops the watcher.
 
 On a Linux desktop without a reader the watcher needs the `portal` feature. On
 Cinnamon, MATE and Xfce it also keeps the desktop's own tool running
-(`gsettings monitor`, `xfconf-query -m`) until the subscription is dropped, as
-the portal does not forward their text scale.
+(`gsettings monitor`, `xfconf-query -m`) until the subscription is dropped or
+the program ends, as the portal does not forward their text scale.
 
 ## Icon sets
 

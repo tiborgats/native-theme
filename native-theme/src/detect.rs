@@ -267,7 +267,7 @@ const POLL_INTERVAL_CAP: std::time::Duration = std::time::Duration::from_millis(
 /// 50 ms.
 #[cfg(unix)]
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn poll_intervals() -> impl Iterator<Item = std::time::Duration> {
+pub(crate) fn poll_intervals() -> impl Iterator<Item = std::time::Duration> {
     std::iter::successors(Some(std::time::Duration::from_millis(1)), |pause| {
         Some(pause.saturating_mul(2).min(POLL_INTERVAL_CAP))
     })

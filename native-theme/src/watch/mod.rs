@@ -459,8 +459,8 @@ impl Debounce {
 /// other Linux desktop the same signal, and the desktop's own text scale
 /// setting, which the portal does not forward: Cinnamon's, MATE's and Xfce's
 /// through the desktop's tool (`gsettings monitor`, `xfconf-query -m`), a
-/// process that runs until the subscription is dropped, and LXQt's in
-/// `lxqt/session.conf` in the config directory; on macOS the appearance,
+/// process that runs until the subscription is dropped or the program ends,
+/// and LXQt's in `lxqt/session.conf` in the config directory; on macOS the appearance,
 /// system-colour, scroller-style and accessibility-display notifications; on
 /// Windows `UISettings::ColorValuesChanged`,
 /// `TextScaleFactorChanged`, `AnimationsEnabledChanged` and

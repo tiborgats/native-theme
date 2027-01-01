@@ -9,6 +9,7 @@ use std::io::{self, BufRead, BufReader, Read};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 use notify::Watcher;
 
@@ -38,9 +39,10 @@ pub(crate) fn watch_readerless(
 }
 
 /// Send a message into `changed` for every change of `source`, until what
-/// this returns is dropped. `None` where the watch cannot start (the tool is
-/// not installed, the file's folder does not exist): the portal's settings
-/// are watched all the same, and a read reports what is missing.
+/// this returns is dropped. Where the tool is not installed no message comes,
+/// and `None` is returned where the watch cannot start (the file's folder
+/// does not exist): the portal's settings are watched all the same, and a
+/// read reports what is missing.
 fn monitor(source: &Source, changed: mpsc::Sender<()>) -> Option<Box<dyn Any>> {
     match source {
         Source::Command {
@@ -59,22 +61,47 @@ fn monitor(source: &Source, changed: mpsc::Sender<()>) -> Option<Box<dyn Any>> {
     }
 }
 
-/// A running monitor command, killed and reaped on drop.
+/// The shell script that runs a monitor command, its arguments, for as long
+/// as the script's stdin is open. Only this process holds the other end, and
+/// the kernel closes it however the process ends, by a signal or a crash too,
+/// where no `Drop` runs: started alone, the command would run on until it
+/// next prints.
+///
+/// The command is ended by a second process, which waits for the end of
+/// stdin; the script waits for the command and ends that process, so that a
+/// command that ends by itself leaves nothing behind, and no process that has
+/// its number later is signalled.
+const WHILE_STDIN_IS_OPEN: &str = r#"exec 3<&0
+"$@" 3<&- &
+command=$!
+{ read -r _ <&3; kill "$command"; } >/dev/null &
+ender=$!
+wait "$command"
+kill "$ender""#;
+
+/// The longest a drop waits for the script to end its command, which takes
+/// some milliseconds. A design value.
+const LONGEST_END: Duration = Duration::from_millis(500);
+
+/// A running monitor command, in [`WHILE_STDIN_IS_OPEN`], ended on drop.
 struct CommandMonitor(Child);
 
 impl CommandMonitor {
     /// Run `program` with `args`, and send a message into `changed` for each
     /// line it prints that holds `named` ([`forward`]), on a thread that ends
-    /// with its output.
+    /// with its output. Both reach the program as they are given: they are
+    /// the script's arguments, no part of its text. A program that is not
+    /// installed is no error here: its output ends at once.
     fn start(
         program: &str,
         args: &[&str],
         named: &'static str,
         changed: mpsc::Sender<()>,
     ) -> io::Result<Self> {
-        let mut child = Command::new(program)
+        let mut child = Command::new("sh")
+            .args(["-c", WHILE_STDIN_IS_OPEN, "sh", program])
             .args(args)
-            .stdin(Stdio::null())
+            .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()?;
@@ -91,6 +118,15 @@ impl Drop for CommandMonitor {
     fn drop(&mut self) {
         // The output's thread is not joined: a process the command started
         // may hold the output open.
+        drop(self.0.stdin.take());
+        let start = Instant::now();
+        for pause in crate::detect::poll_intervals() {
+            match self.0.try_wait() {
+                Ok(Some(_)) => return,
+                Ok(None) if start.elapsed() < LONGEST_END => std::thread::sleep(pause),
+                _ => break,
+            }
+        }
         if self.0.kill().is_ok() {
             let _ = self.0.wait();
         }
