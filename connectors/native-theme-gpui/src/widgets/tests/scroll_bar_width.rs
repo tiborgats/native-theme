@@ -3,6 +3,7 @@
 //! out.
 
 use gpui::{MouseButton, ScrollHandle};
+use gpui_base::{ScrollbarAxis, ScrollbarMode};
 use native_theme::{PartPatch, ResolvedTheme, ScrollbarRule, ThemePatch};
 
 use super::*;
@@ -13,24 +14,50 @@ const THUMB: &str = "native-scroll-bar-vertical-thumb";
 /// The area's side; its content is four times as high.
 const SIDE: f32 = 200.;
 
-/// A window under kde-breeze, `edit` applied, drawing a scroll area `SIDE`
-/// square that scrolls down, its bar always shown. With less motion, so a
-/// width is there at once.
+/// [`area_along`] of an area that scrolls down, its bar always shown.
 fn area(cx: &mut TestAppContext, edit: impl FnOnce(&mut ResolvedTheme)) -> &mut VisualTestContext {
-    cx.update(|cx| cx.set_reduce_motion(true));
     let handle = ScrollHandle::new();
+    area_along(
+        cx,
+        edit,
+        &handle,
+        ScrollbarAxis::Vertical,
+        ScrollbarMode::Always,
+    )
+}
+
+/// A window under kde-breeze, `edit` applied, drawing a scroll area `SIDE`
+/// square over a content four times as high, and as wide where it scrolls
+/// across, which scrolls by `handle` along `axis` and shows its bars by
+/// `mode`. With less motion, so
+/// a width is there at once.
+fn area_along<'a>(
+    cx: &'a mut TestAppContext,
+    edit: impl FnOnce(&mut ResolvedTheme),
+    handle: &ScrollHandle,
+    axis: ScrollbarAxis,
+    mode: ScrollbarMode,
+) -> &'a mut VisualTestContext {
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let handle = handle.clone();
     let cx = window_with_resolved(
         cx,
         Preset::KdeBreeze,
         ThemeContext::light(),
         edit,
         Box::new(move |_, _| {
+            let content = div().h(px(SIDE * 4.));
+            let content = match axis {
+                ScrollbarAxis::Vertical => content.w_full(),
+                ScrollbarAxis::Horizontal | ScrollbarAxis::Both => content.w(px(SIDE * 4.)),
+            };
             div()
                 .w(px(SIDE))
                 .h(px(SIDE))
                 .child(
-                    crate::widgets::scroll_area("area", &handle, div().w_full().h(px(SIDE * 4.)))
-                        .mode(gpui_base::ScrollbarMode::Always),
+                    crate::widgets::scroll_area("area", &handle, content)
+                        .axis(axis)
+                        .mode(mode),
                 )
                 .into_any_element()
         }),
@@ -101,6 +128,34 @@ fn a_bar_is_as_wide_as_stated_for_the_pointer(cx: &mut TestAppContext) {
     cx.simulate_mouse_move(away, None, Modifiers::default());
     settle(cx);
     assert_eq!(widths(cx, "let go"), [11., 3.]);
+}
+
+/// Two floating bars never overlap: the horizontal one ends where the
+/// vertical one reaches at its widest, and a press on the vertical one's
+/// lower end scrolls down. Ended at the vertical one's width at rest, the
+/// horizontal one lay over the widened one's lower end and took the press.
+#[gpui::test]
+fn a_widened_bar_keeps_its_lower_end_to_itself(cx: &mut TestAppContext) {
+    let handle = ScrollHandle::new();
+    let both = ScrollbarAxis::Both;
+    let cx = area_along(cx, widening, &handle, both, ScrollbarMode::Always);
+    let end = bounds(cx, "native-scroll-bar-horizontal-track").right();
+    assert_eq!(end, px(SIDE - 24.), "at rest");
+
+    cx.simulate_mouse_move(
+        point(px(SIDE - 3.), px(SIDE - 5.)),
+        None,
+        Modifiers::default(),
+    );
+    settle(cx);
+    let low = point(px(SIDE - 20.), px(SIDE - 5.));
+    assert!(bounds(cx, TRACK).contains(&low), "precondition: widened");
+    cx.simulate_mouse_move(low, None, Modifiers::default());
+    cx.simulate_mouse_down(low, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(low, MouseButton::Left, Modifiers::default());
+    let scrolled = handle.offset();
+    assert_eq!(scrolled.x, px(0.), "not across");
+    assert!(scrolled.y < px(0.), "down: {scrolled:?}");
 }
 
 /// kde-breeze states one width for every state: its bar keeps both with the

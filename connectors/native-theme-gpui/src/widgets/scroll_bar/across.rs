@@ -57,6 +57,19 @@ impl Width {
         ])
     }
 
+    /// The widest `r` states the track of a bar along `axis` for what the
+    /// pointer does, `view` the state of the view it scrolls.
+    pub(super) fn widest(r: &ResolvedTheme, axis: Axis, view: WidgetState) -> Mapped<Pixels> {
+        let on_bar = WidgetState::HOVER_WITHIN | WidgetState::HOVER;
+        let held = WidgetState::HOVER_WITHIN | WidgetState::PRESSED;
+        let mut widest = Pixels::ZERO;
+        for pointer in [WidgetState::NONE, on_bar, held, on_bar | held] {
+            let [track, _] = Self::of(r, axis, view | pointer, view | pointer)?;
+            widest = widest.max(track.to);
+        }
+        Ok(widest)
+    }
+
     /// This width, reached at once.
     pub(super) fn at_once(self) -> Self {
         Self {

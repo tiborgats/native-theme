@@ -1005,7 +1005,8 @@ fn listen(bar: &Bar, laid: &Laid, window: &mut Window) {
 /// to it, each only while its handle has something to scroll, as the last
 /// frame laid it out. The content is laid out smaller by the strips, which
 /// are the bars' room; the square where both meet is the track's fill.
-/// Where the bar floats, each lies over its handle's viewport.
+/// Where the bar floats, each lies over its handle's viewport, the
+/// horizontal one up to where the vertical one reaches at its widest.
 ///
 /// Its root is styled as a `div` is ([`Styled`]), the whole size of its
 /// parent unless the caller says otherwise. Without an installed theme the
@@ -1154,10 +1155,16 @@ impl RenderOnce for ScrollBars {
         );
         let root = div().id(self.id).size_full().refine_style(&self.style);
         let Some(room) = room else {
-            let vertical_groove = ThemeSource::of(cx)
-                .and_then(|t| t.look(|r| Metrics::of(r, Axis::Vertical)))
-                .map(|m| m.groove);
-            let end = match vertical_groove {
+            // The corner is the vertical bar's at its widest: each bar takes
+            // the presses on its own track alone.
+            let view = if self.disabled {
+                WidgetState::DISABLED
+            } else {
+                WidgetState::NONE
+            };
+            let widest = ThemeSource::of(cx)
+                .and_then(|t| t.look(|r| Width::widest(r, Axis::Vertical, view)));
+            let end = match widest {
                 Some(groove) if shows_vertical => groove,
                 _ => Pixels::ZERO,
             };
