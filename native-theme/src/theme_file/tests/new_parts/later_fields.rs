@@ -50,6 +50,10 @@ parts_are_read_back! {
     an_expander_s_content_is_read_back: expander.content, ExpanderRule;
     /// `tree.row`.
     a_tree_s_row_is_read_back: tree.row, TreeRule;
+    /// `tree.highlight`.
+    a_tree_s_highlight_is_read_back: tree.highlight, TreeRule;
+    /// `tree.selection_indicator`.
+    a_tree_s_selection_indicator_is_read_back: tree.selection_indicator, TreeRule;
     /// `tree.arrow_button`.
     a_tree_s_arrow_button_is_read_back: tree.arrow_button, TreeRule;
 }

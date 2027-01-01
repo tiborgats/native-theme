@@ -2365,25 +2365,85 @@ const CHECKED: WidgetState = WidgetState::CHECKED;
 const DISABLED: WidgetState = WidgetState::DISABLED;
 const REST: WidgetState = WidgetState::NONE;
 
-/// A tree's arrow is in the colour of the list's text on each of its fills,
-/// the highlight's own on none of them, and its disabled one the grey text.
+/// A tree's row in each state: its fill, its outline of 1, its text's and its
+/// arrow's colour, and the bar of a selected one (windows.md E151, E152;
+/// `TreeViewItemSelectionIndicatorForeground…`). Without a look of its own
+/// the row had the list's, the highlight for its fill.
 #[test]
-fn contrast_themes_letter_a_tree_s_arrow_as_the_list_s_text() {
+fn contrast_themes_outline_a_tree_s_rows() {
     for t in ContrastTheme::all() {
         let theme = t.resolve();
-        for (state, want) in [
-            (REST, t.button_text),
-            (HOVER, t.highlight_text),
-            (PRESSED, t.highlight_text),
-            (SELECTED, t.highlight_text),
-            (SELECTED | HOVER, t.highlight_text),
-            (SELECTED | PRESSED, t.highlight_text),
-            (DISABLED, t.gray),
+        for (state, fill, outline, ink, bar) in [
+            (REST, t.window, t.window, t.button_text, None),
+            (HOVER, t.window, t.highlight, t.highlight, None),
+            (PRESSED, t.window, t.window, t.highlight, None),
+            (DISABLED, t.window, t.window, t.gray, None),
+            (
+                SELECTED,
+                t.window,
+                t.highlight,
+                t.highlight,
+                Some(t.highlight),
+            ),
+            (
+                SELECTED | HOVER,
+                t.face,
+                t.button_text,
+                t.button_text,
+                Some(t.button_text),
+            ),
+            (
+                SELECTED | PRESSED,
+                t.face,
+                t.face,
+                t.button_text,
+                Some(t.button_text),
+            ),
+            (SELECTED | DISABLED, t.window, t.gray, t.gray, Some(t.gray)),
         ] {
-            assert_eq!(theme.tree.arrow(state).color, want, "{state:?} in {t:?}");
-            let text = theme.list.item_label(ListQuery::new(state)).color;
-            assert_eq!(text, want, "{state:?} in {t:?}");
+            let tree = theme.tree.parts(state);
+            let what = format!("{state:?} in {t:?}");
+            assert_eq!(solid(&tree.highlight.fill), Some(fill), "{what}");
+            let outline = Stroke::uniform(1.0, outline);
+            assert_eq!(tree.highlight.stroke, outline, "{what}");
+            assert_eq!(tree.arrow.color, ink, "{what}");
+            assert_eq!(tree.item_label.color, ink, "{what}");
+            assert_eq!(solid(&tree.selection_indicator.fill), bar, "{what}");
         }
+    }
+}
+
+/// In light and dark a tree's row is filled as a list's, in every state but
+/// one: a selected row of a disabled tree has no fill, and its bar is in the
+/// disabled text's colour, 3 by 16 as a list's (windows.md E150, E152).
+#[test]
+fn a_disabled_tree_s_selected_row_has_no_fill() {
+    for theme in both_schemes() {
+        for state in [
+            REST,
+            HOVER,
+            PRESSED,
+            SELECTED,
+            SELECTED | HOVER,
+            SELECTED | PRESSED,
+            DISABLED,
+        ] {
+            let own = theme.tree.highlight(state);
+            assert_eq!(own, PartStyle::default(), "{state:?}");
+        }
+        let off = theme.tree.highlight(SELECTED | DISABLED);
+        assert_eq!(off.fill, Paint::None);
+        assert!(off.stated.contains(PartStated::FILL));
+        let bar = |state| theme.tree.selection_indicator(state);
+        let accent = Some(theme.colors.accent.fill);
+        for state in [SELECTED, SELECTED | HOVER, SELECTED | PRESSED] {
+            assert_eq!(solid(&bar(state).fill), accent, "{state:?}");
+        }
+        let text = theme.tree.item_label(DISABLED).color;
+        assert_eq!(solid(&bar(SELECTED | DISABLED).fill), Some(text));
+        assert_eq!(bar(SELECTED).min_size, [Some(3.0), Some(16.0)]);
+        assert_eq!(bar(SELECTED).corners, Corners::uniform(2.0));
+        assert_eq!(bar(REST).fill, PartStyle::default().fill);
     }
 }
 

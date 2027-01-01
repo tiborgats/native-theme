@@ -2031,9 +2031,15 @@ reason = "no branch lines"
 
 [[reason]]
 presets = ["kde-breeze", "adwaita", "macos-*"]
-properties = ["{tree.row,tree.item_label}"]
+properties = ["{tree.row,tree.highlight,tree.item_label}"]
 row = "kde-more.md K1305; measured/gnome-rows.md GN-95.1; measured/macos-rows.md MAC-60.70"
-reason = "a tree's row and its text are a list's, which list.row and list.item_label state"
+reason = "a tree's row, its highlight and its text are a list's, which list.row, list.highlight and list.item_label state"
+
+[[reason]]
+presets = ["kde-breeze", "adwaita", "macos-*"]
+properties = ["tree.selection_indicator"]
+row = 'todo_v0.8.4_desktops-spec.md "| addition | type | filled by | for |"'
+reason = "the bar at a selected row's start is Windows', as list.selection_indicator"
 
 [[reason]]
 presets = ["kde-breeze"]

@@ -1553,6 +1553,9 @@ const TREE_ARROW_GAP: f32 = 0.0;
 // the glyph E70D at 8 (windows.md E151), the combo box's at 12 with its stroke of 1: 8 / 12
 const TREE_ARROW_SIZE: f32 = 8.0;
 const TREE_ARROW_STROKE_WIDTH: f32 = ARROW_MARK_STROKE_WIDTH * TREE_ARROW_SIZE / 12.0;
+// the bar at a selected tree row's start, as large as a list's, 3 x 16, its radius 2 (windows.md
+// E150)
+const TREE_SELECTION_BAR_CORNER_RADIUS: f32 = 2.0;
 // the bar at a selected item's start: a list row's, a sidebar item's
 // (NavigationViewSelectionIndicatorWidth, …Height) and a combo box row's (ComboBoxItemPillWidth,
 // …Height; pressed at ComboBoxItemPillMinScale 0.625, 16 x 0.625 = 10) (windows.md E13 to E15,
@@ -2208,6 +2211,11 @@ const HIGH_CONTRAST_THICK_BORDER_WIDTH: f32 = 2.0;
 /// `ScrollBarTrackBorderThemeThickness` is 1 in `HighContrast`, 0 else
 /// (windows-rows.md W-123).
 const HIGH_CONTRAST_SCROLLBAR_GROOVE_BORDER_WIDTH: f32 = 1.0;
+
+/// The outline of a tree's row under high contrast:
+/// `TreeViewItemBorderThemeThickness` is 1 in `HighContrast`, 0 else
+/// (windows.md E152).
+const HIGH_CONTRAST_TREE_BORDER_WIDTH: f32 = 1.0;
 
 /// The slider's groove under high contrast: `SliderTrackThemeHeight` is 2 in
 /// `HighContrast` (windows.md, *High contrast*).
@@ -4820,13 +4828,21 @@ fn list(
 /// box, which takes the press of any button and lies inside the row's
 /// highlight; no branch lines, and everything at once (E152 to E154).
 ///
-/// Under high contrast WinUI fills a tree's row with the window's colour,
-/// chosen and hovered or pressed with the button's face, and marks it by its
-/// outline and its text (`TreeViewItemBackground…`, `TreeViewItemBorderBrush…`,
-/// TreeView_themeresources.xaml at microsoft-ui-xaml 2.7.2). The model has one
-/// highlight for a list and a tree, so the row's fills are the list's, the
-/// highlight ([`item_fills`]), and the arrow is in the colour of the list's
-/// text on them: E151's arrow in the highlight's own colour would not show.
+/// The row's fills are a list's ([`item_fills`]) but for a selected row's in
+/// a disabled tree, which has none, and the bar at a selected row's start is
+/// in the disabled text's colour there (`TreeViewItemBackgroundSelectedDisabled`,
+/// `TreeViewItemSelectionIndicatorForegroundDisabled`,
+/// TreeView_themeresources.xaml at microsoft-ui-xaml 2.7.2; E150, E152).
+///
+/// Under high contrast no fill marks a row but its outline and its text: it
+/// is filled with the window's colour, selected and hovered or pressed with
+/// the button's face, in an outline of the highlight hovered or selected, of
+/// the button text selected and hovered, and of the fill else, a disabled
+/// selected one's the grey text; its text and its arrow are the highlight
+/// hovered, pressed or selected and the button text at rest and selected and
+/// hovered or pressed; the bar is the highlight, hovered and pressed the
+/// button text (`TreeViewItemBackground…`, `…BorderBrush…`, `…Foreground…`,
+/// `…SelectionIndicatorForeground…`, the same file; E151).
 fn tree(
     c: &SchemeColors,
     hc: &HighContrast,
@@ -4834,25 +4850,37 @@ fn tree(
     direction: Direction,
 ) -> TreeWidget {
     let on = |states: WidgetState| RuleSelector::on(states).except(WidgetState::DISABLED);
-    let marked = IconProp::Color(hc.highlight_text.unwrap_or(c.window_foreground));
-    let arrow = RuleBuilder::new(IconStyle::default())
-        .base([
-            IconProp::Size(TREE_ARROW_SIZE),
-            IconProp::StrokeWidth(Some(TREE_ARROW_STROKE_WIDTH)),
-            IconProp::Color(hc.button_text.unwrap_or(c.window_foreground)),
-        ])
-        .rule(on(WidgetState::HOVER), [marked.clone()])
-        .rule(RuleSelector::on(WidgetState::SELECTED), [marked])
-        .rule(
+    let disabled = RuleSelector::on(WidgetState::DISABLED);
+    let selected_disabled = RuleSelector::on(WidgetState::SELECTED | WidgetState::DISABLED);
+    let [selected_hover, selected_pressed] =
+        [WidgetState::HOVER, WidgetState::PRESSED].map(|state| on(WidgetState::SELECTED | state));
+    // The colour of the row's text and of its arrow.
+    let text = hc.button_text.unwrap_or(c.window_foreground);
+    let marked = hc.highlight.unwrap_or(c.window_foreground);
+    let inks = [
+        (on(WidgetState::HOVER), marked),
+        (on(WidgetState::SELECTED), marked),
+        (
             on(WidgetState::PRESSED),
-            [IconProp::Color(
-                hc.highlight_text.unwrap_or(c.window_foreground_muted),
-            )],
-        )
-        .rule(
-            RuleSelector::on(WidgetState::DISABLED),
-            [IconProp::Color(c.disabled_text)],
-        )
+            hc.highlight.unwrap_or(c.window_foreground_muted),
+        ),
+        (selected_hover, text),
+        (
+            selected_pressed,
+            hc.button_text.unwrap_or(c.window_foreground_muted),
+        ),
+        (disabled, c.disabled_text),
+    ];
+    let arrow = RuleBuilder::new(IconStyle::default()).base([
+        IconProp::Size(TREE_ARROW_SIZE),
+        IconProp::StrokeWidth(Some(TREE_ARROW_STROKE_WIDTH)),
+        IconProp::Color(text),
+    ]);
+    let arrow = inks
+        .iter()
+        .fold(arrow, |arrow, &(states, ink)| {
+            arrow.rule(states, [IconProp::Color(ink)])
+        })
         .build();
     let arrow_button = RuleBuilder::new(PartStyle::default())
         .base([
@@ -4873,17 +4901,42 @@ fn tree(
             PartProp::PaddingSides(TREE_ROW_PADDING, EdgeFlags::TOP | EdgeFlags::BOTTOM),
         ])
         .build();
-    let own_text = hc.highlight_text.is_none();
-    tree.item_label = RuleBuilder::new(TextStyle::default())
-        .base(own_text.then_some(TextProp::Color(c.window_foreground)))
-        .rules(
-            own_text.then(|| on(WidgetState::PRESSED)),
-            [TextProp::Color(c.window_foreground_muted)],
-        )
-        .rules(
-            own_text.then(|| RuleSelector::on(WidgetState::DISABLED)),
-            [TextProp::Color(c.disabled_text)],
-        )
+    let highlight = RuleBuilder::new(PartStyle::default());
+    tree.highlight = if hc.active() {
+        let ground = hc.window.unwrap_or(c.window_background);
+        let face = hc.button_face.unwrap_or(ground);
+        let outline = |color| stroke(HIGH_CONTRAST_TREE_BORDER_WIDTH, color);
+        highlight
+            .base([fill(ground), outline(ground)])
+            .rule(on(WidgetState::HOVER), [outline(marked)])
+            .rule(on(WidgetState::PRESSED), [outline(ground)])
+            .rule(on(WidgetState::SELECTED), [outline(marked)])
+            .rule(selected_hover, [fill(face), outline(text)])
+            .rule(selected_pressed, [fill(face), outline(face)])
+            .rule(selected_disabled, [outline(c.disabled_text)])
+    } else {
+        highlight.rule(selected_disabled, [PartProp::Fill(Paint::None)])
+    }
+    .build();
+    tree.selection_indicator = selection_bar(
+        TREE_SELECTION_BAR_CORNER_RADIUS,
+        hc.highlight.unwrap_or(c.accent_fill),
+    )
+    .rules(
+        hc.button_text
+            .map(|_| [selected_hover, selected_pressed])
+            .into_iter()
+            .flatten(),
+        [fill(text)],
+    )
+    .rule(selected_disabled, [fill(c.disabled_text)])
+    .build();
+    let item_label = RuleBuilder::new(TextStyle::default()).base([TextProp::Color(text)]);
+    tree.item_label = inks
+        .iter()
+        .fold(item_label, |label, &(states, ink)| {
+            label.rule(states, [TextProp::Color(ink)])
+        })
         .build();
     tree.indent = Some(TREE_INDENT);
     tree.arrow_gap = Some(TREE_ARROW_GAP);

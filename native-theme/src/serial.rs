@@ -1460,7 +1460,7 @@ ruled_widget! {
         origin, indent, arrow_gap, arrow_icon_gap, arrow_shape, toggles_at_press,
         highlight_after_arrow, branch_line, branch_line_disabled, branch_line_arrow_room,
         rows_transition;
-        row, item_label, arrow, arrow_button
+        row, highlight, selection_indicator, item_label, arrow, arrow_button
     }
     SidebarWidget {
         origin, item_gap, width, icon_inset, icon_text_gap, icon_room, interaction,

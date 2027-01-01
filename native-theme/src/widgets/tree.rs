@@ -81,6 +81,8 @@ pub struct TreeWidget {
     /// takes its new direction at once.
     pub rows_transition: Option<Transition>,
     pub(crate) row: PartRules,
+    pub(crate) highlight: PartRules,
+    pub(crate) selection_indicator: PartRules,
     pub(crate) item_label: TextRules,
     pub(crate) arrow: IconRules,
     pub(crate) arrow_button: PartRules,
@@ -92,6 +94,11 @@ pub struct TreeWidget {
 pub struct TreeParts {
     /// What a row states otherwise than a list's.
     pub row: PartStyle,
+    /// What a row's highlight states otherwise than a list's.
+    pub highlight: PartStyle,
+    /// What the bar at a selected row's start states otherwise than a
+    /// list's.
+    pub selection_indicator: PartStyle,
     /// What a row's text states otherwise than a list's.
     pub item_label: TextStyle,
     /// The arrow.
@@ -117,6 +124,8 @@ impl TreeWidget {
             branch_line_arrow_room: None,
             rows_transition: None,
             row: unstated_part(),
+            highlight: unstated_part(),
+            selection_indicator: unstated_part(),
             item_label: unstated_text(),
             arrow,
             arrow_button,
@@ -141,6 +150,23 @@ impl TreeWidget {
     #[must_use]
     pub fn row(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.row.eval(&query.into())
+    }
+
+    /// What the highlight of a tree's row states for `query` in place of
+    /// [`list.highlight`](crate::ListWidget::highlight); what it leaves out
+    /// is the list's, and a fill or an outline stated as none is none.
+    #[must_use]
+    pub fn highlight(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.highlight.eval(&query.into())
+    }
+
+    /// What the bar at the start of a tree's selected row states for `query`
+    /// in place of
+    /// [`list.selection_indicator`](crate::ListWidget::selection_indicator);
+    /// what it leaves out is the list's.
+    #[must_use]
+    pub fn selection_indicator(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.selection_indicator.eval(&query.into())
     }
 
     /// What the text of a tree's row states for `query` in place of
@@ -177,6 +203,8 @@ impl TreeWidget {
         let query = query.into();
         TreeParts {
             row: self.row.eval(&query),
+            highlight: self.highlight.eval(&query),
+            selection_indicator: self.selection_indicator.eval(&query),
             item_label: self.item_label.eval(&query),
             arrow: self.arrow.eval(&query),
             arrow_button: self.arrow_button.eval(&query),
@@ -188,6 +216,11 @@ impl TreeWidget {
     pub(crate) fn dead_rules(&self) -> Vec<(&'static str, Vec<usize>)> {
         vec![
             ("tree.row", self.row.dead_rules()),
+            ("tree.highlight", self.highlight.dead_rules()),
+            (
+                "tree.selection_indicator",
+                self.selection_indicator.dead_rules(),
+            ),
             ("tree.item_label", self.item_label.dead_rules()),
             ("tree.arrow", self.arrow.dead_rules()),
             ("tree.arrow_button", self.arrow_button.dead_rules()),

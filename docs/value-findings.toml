@@ -95383,6 +95383,96 @@ value = 0
 source = "windows.md E154: derived from the source: no transition acts"
 
 [[entry]]
+row = "Windows E152"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tree.highlight(SELECTED|DISABLED).fill"
+value = "none"
+source = "windows.md E152: disabled none, a selected row's too (TreeViewItemBackgroundSelectedDisabled)"
+
+[[entry]]
+row = "Windows E152"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tree.highlight(SELECTED|DISABLED).fill"
+value = "none"
+source = "windows.md E152: disabled none, a selected row's too (TreeViewItemBackgroundSelectedDisabled)"
+
+[[entry]]
+row = "Windows E150"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tree.selection_indicator(SELECTED).fill"
+value = "#0067c0"
+source = "windows.md E150: AccentFillColorDefaultBrush"
+
+[[entry]]
+row = "Windows E150"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tree.selection_indicator(SELECTED).fill"
+value = "#4cc2ff"
+source = "windows.md E150: AccentFillColorDefaultBrush"
+
+[[entry]]
+row = "Windows E150"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tree.selection_indicator(SELECTED|DISABLED).fill"
+value = "#0000005c"
+source = "windows.md E150: disabled TextFillColorDisabledBrush"
+
+[[entry]]
+row = "Windows E150"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tree.selection_indicator(SELECTED|DISABLED).fill"
+value = "#ffffff5d"
+source = "windows.md E150: disabled TextFillColorDisabledBrush"
+
+[[entry]]
+row = "Windows E150"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tree.selection_indicator(SELECTED).min_size"
+value = [3.0, 16.0]
+source = "windows.md E150: 3 x 16"
+
+[[entry]]
+row = "Windows E150"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tree.selection_indicator(SELECTED).min_size"
+value = [3.0, 16.0]
+source = "windows.md E150: 3 x 16"
+
+[[entry]]
+row = "Windows E150"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tree.selection_indicator(SELECTED).corners"
+value = 2.0
+source = "windows.md E150: radius 2"
+
+[[entry]]
+row = "Windows E150"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tree.selection_indicator(SELECTED).corners"
+value = 2.0
+source = "windows.md E150: radius 2"
+
+[[entry]]
 row = "macOS 110"
 release = "0.8.4"
 preset = "macos-monterey"
