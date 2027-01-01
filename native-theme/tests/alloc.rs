@@ -319,6 +319,8 @@ fn query_controls(theme: &ResolvedTheme, state: WidgetState) {
     black_box(theme.expander.content(q));
     black_box(theme.expander.parts(q));
     black_box(theme.tree.row(q));
+    black_box(theme.tree.highlight(q));
+    black_box(theme.tree.selection_indicator(q));
     black_box(theme.tree.item_label(q));
     black_box(theme.tree.arrow(q));
     black_box(theme.tree.arrow_button(q));

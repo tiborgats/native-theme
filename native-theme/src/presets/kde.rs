@@ -5390,14 +5390,16 @@ const TREE_ARROW_ICON_GAP: f32 = LIST_ICON_INSET;
 
 /// The width of a tree's branch lines, and the room they leave a folder's
 /// arrow.
-// `tree.branch_line` width, `tree.branch_line_arrow_room`: kde-more.md K1307 (measured): one pixel,
-// on column 9 and row 11 of 24; before a folder none from row 5 to 16 and up to column 14
+// `tree.branch_line` width, `tree.branch_line_arrow_room`: kde-more.md K1307 (measured): 1 wide
+// (one pixel), on column 9 and row 11 of 24; before a folder none from row 5 to 16, 12 rows, and
+// up to column 14
 const TREE_LINE_WIDTH: f32 = 1.0;
 const TREE_LINE_ARROW_ROOM: f32 = 12.0;
 
 /// The slide of a tree's rows as a folder opens and closes.
 // `tree.rows_transition`: kde-more.md K1309 (measured): 250 ms, InOutQuad, both ways, as long at
-// the factors 0.5 and 2, at once at 0; the arrow turns at once
+// the factor 2 as at 1, at once at 0, and the arrow turns at once; so as long at any other factor
+// (derived)
 const TREE_ROWS_SLIDE: Transition = Transition {
     duration_ms: 250,
     delay_ms: 0,
@@ -5753,8 +5755,8 @@ const BREEZE_DISABLED_EFFECTS: KdeStateEffects = KdeStateEffects {
 /// K43, K44).
 const ARROW_SHADE: f64 = 0.15;
 
-/// How much of the view's Text a tree's branch lines take into its Base
-/// (kde-more.md K1307).
+/// How much of the view's Text a tree's branch lines take into its Base: a
+/// quarter, 0.25 (kde-more.md K1307).
 const TREE_LINE_SHADE: f64 = 0.25;
 
 /// The alpha of the window text in a groove: its 0.2 times the groove's 0.7,

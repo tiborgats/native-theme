@@ -229,16 +229,28 @@ fn tree_getters_evaluate_their_rule_sets() {
     let mut tree = TreeWidget::new(WidgetOrigin::Native, arrow.clone(), arrow_button.clone());
     assert!(tree.is_native());
     assert_eq!((tree.indent, tree.arrow_gap), (None, None));
-    assert_eq!(tree.row(WidgetState::NONE), PartStyle::default());
-    assert_eq!(tree.item_label(WidgetState::NONE), TextStyle::default());
+    let rest = tree.parts(WidgetState::NONE);
+    assert_eq!(rest.row, PartStyle::default());
+    assert_eq!(rest.highlight, PartStyle::default());
+    assert_eq!(rest.selection_indicator, PartStyle::default());
+    assert_eq!(rest.item_label, TextStyle::default());
     let row = part_rules(GREEN, BLUE, RED, ());
+    let highlight = part_rules(BLUE, RED, GREEN, ());
+    let selection_indicator = part_rules(BLUE, GREEN, RED, ());
     let item_label = text_rules(BLUE, RED);
     tree.row = row.clone();
+    tree.highlight = highlight.clone();
+    tree.selection_indicator = selection_indicator.clone();
     tree.item_label = item_label.clone();
     for state in states() {
         let query = StyleQuery::new(state);
         let parts = tree.parts(query);
         assert_eq!(tree.row(query), row.eval(&query));
+        assert_eq!(tree.highlight(query), highlight.eval(&query));
+        assert_eq!(
+            tree.selection_indicator(query),
+            selection_indicator.eval(&query)
+        );
         assert_eq!(tree.item_label(query), item_label.eval(&query));
         assert_eq!(tree.arrow(query), arrow.eval(&query));
         assert_eq!(tree.arrow_button(query), arrow_button.eval(&query));
@@ -246,6 +258,8 @@ fn tree_getters_evaluate_their_rule_sets() {
             parts,
             TreeParts {
                 row: tree.row(query),
+                highlight: tree.highlight(query),
+                selection_indicator: tree.selection_indicator(query),
                 item_label: tree.item_label(query),
                 arrow: tree.arrow(query),
                 arrow_button: tree.arrow_button(query),
@@ -471,6 +485,7 @@ fn the_unstated_controls_and_panels_state_nothing() {
         assert!(expander.content.stated.is_empty());
         let tree = theme.tree.parts(q);
         assert!(tree.row.stated.is_empty() && tree.item_label.stated.is_empty());
+        assert!(tree.highlight.stated.is_empty() && tree.selection_indicator.stated.is_empty());
         assert!(tree.arrow.stated.is_empty() && tree.arrow_button.stated.is_empty());
     }
     let popover = &theme.popover;

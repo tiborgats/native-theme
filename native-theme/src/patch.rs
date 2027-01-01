@@ -1536,6 +1536,8 @@ widget_patch! {
     ruled tree: TreeWidget, TreePatch, TreeRule<()> {
         parts {
             row: PartPatch,
+            highlight: PartPatch,
+            selection_indicator: PartPatch,
             item_label: TextPatch,
             arrow: IconPatch,
             arrow_button: PartPatch,

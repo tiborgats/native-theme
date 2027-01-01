@@ -2365,6 +2365,109 @@ const CHECKED: WidgetState = WidgetState::CHECKED;
 const DISABLED: WidgetState = WidgetState::DISABLED;
 const REST: WidgetState = WidgetState::NONE;
 
+/// A tree's row in each state: its fill, its outline of 1, its text's and its
+/// arrow's colour, and the bar of a selected one (windows.md E151, E152;
+/// `TreeViewItemSelectionIndicatorForeground…`). Without a look of its own
+/// the row had the list's, the highlight for its fill.
+#[test]
+fn contrast_themes_outline_a_tree_s_rows() {
+    for t in ContrastTheme::all() {
+        let theme = t.resolve();
+        for (state, fill, outline, ink, bar) in [
+            (REST, t.window, t.window, t.button_text, None),
+            (HOVER, t.window, t.highlight, t.highlight, None),
+            (PRESSED, t.window, t.window, t.highlight, None),
+            (DISABLED, t.window, t.window, t.gray, None),
+            (
+                SELECTED,
+                t.window,
+                t.highlight,
+                t.highlight,
+                Some(t.highlight),
+            ),
+            (
+                SELECTED | HOVER,
+                t.face,
+                t.button_text,
+                t.button_text,
+                Some(t.button_text),
+            ),
+            (
+                SELECTED | PRESSED,
+                t.face,
+                t.face,
+                t.button_text,
+                Some(t.button_text),
+            ),
+            (SELECTED | DISABLED, t.window, t.gray, t.gray, Some(t.gray)),
+        ] {
+            let tree = theme.tree.parts(state);
+            let what = format!("{state:?} in {t:?}");
+            assert_eq!(solid(&tree.highlight.fill), Some(fill), "{what}");
+            let outline = Stroke::uniform(1.0, outline);
+            assert_eq!(tree.highlight.stroke, outline, "{what}");
+            assert_eq!(tree.arrow.color, ink, "{what}");
+            assert_eq!(tree.item_label.color, ink, "{what}");
+            assert_eq!(solid(&tree.selection_indicator.fill), bar, "{what}");
+        }
+    }
+}
+
+/// In light and dark a tree's row is filled as a list's, in every state but
+/// one: a selected row of a disabled tree has no fill, and its bar is in the
+/// disabled text's colour, 3 by 16 as a list's (windows.md E150, E152).
+#[test]
+fn a_disabled_tree_s_selected_row_has_no_fill() {
+    for theme in both_schemes() {
+        for state in [
+            REST,
+            HOVER,
+            PRESSED,
+            SELECTED,
+            SELECTED | HOVER,
+            SELECTED | PRESSED,
+            DISABLED,
+        ] {
+            let own = theme.tree.highlight(state);
+            assert_eq!(own, PartStyle::default(), "{state:?}");
+        }
+        let off = theme.tree.highlight(SELECTED | DISABLED);
+        assert_eq!(off.fill, Paint::None);
+        assert!(off.stated.contains(PartStated::FILL));
+        let bar = |state| theme.tree.selection_indicator(state);
+        let accent = Some(theme.colors.accent.fill);
+        for state in [SELECTED, SELECTED | HOVER, SELECTED | PRESSED] {
+            assert_eq!(solid(&bar(state).fill), accent, "{state:?}");
+        }
+        let text = theme.tree.item_label(DISABLED).color;
+        assert_eq!(solid(&bar(SELECTED | DISABLED).fill), Some(text));
+        assert_eq!(bar(SELECTED).min_size, [Some(3.0), Some(16.0)]);
+        assert_eq!(bar(SELECTED).corners, Corners::uniform(2.0));
+        assert_eq!(bar(REST).fill, PartStyle::default().fill);
+    }
+}
+
+/// The box of a tree's arrow is as high as the row's content (windows.md
+/// E153): WinUI's 20 where the text's line, 18.62 at 14 px, is lower, and the
+/// line where the system's text size makes it higher, 1.5 times that. A box
+/// of 20 alone left the arrow's press a part of such a row.
+#[test]
+fn a_tree_s_arrow_s_box_grows_with_the_text() {
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let height = |scale| {
+            let ctx = ctx.clone().with_text_scale(scale);
+            let scaled = Theme::preset(Preset::Windows11).resolve(&ctx);
+            let [width, height] = scaled.tree.arrow_button(REST).min_size;
+            assert_eq!(width, Some(40.0));
+            (height, scaled.typography.body.line_height)
+        };
+        assert_eq!(height(1.0).0, Some(20.0));
+        let (box_height, line) = height(1.5);
+        assert!(line > 20.0);
+        assert_eq!(box_height, Some(line));
+    }
+}
+
 /// windows.md, *High contrast*: the lists, the menus, the side bar and the
 /// combo box, each cell (D33, E9).
 #[test]
