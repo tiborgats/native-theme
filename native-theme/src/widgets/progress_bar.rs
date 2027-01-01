@@ -92,12 +92,13 @@ pub enum ProgressLabelLayout {
     serde(deny_unknown_fields)
 )]
 pub struct BusySegment {
-    /// Its length, as a part of the bar's width, above zero.
+    /// Its length, as a part of the bar's, above zero.
     pub length: f32,
-    /// Where its left edge starts, as a part of the bar's width from the
-    /// bar's left edge; below 0 or above 1, outside the bar.
+    /// Where its edge nearer the bar's start stands at first, as a part of
+    /// the bar's length from that start ([`BusyMotion`]); below 0 or above 1,
+    /// outside the bar.
     pub from: f32,
-    /// Where its left edge ends, as [`from`](Self::from).
+    /// Where that edge stands at last, as [`from`](Self::from).
     pub to: f32,
     /// When it starts, in milliseconds within the cycle,
     /// [`ProgressBarWidget::indeterminate_period_ms`].
@@ -110,8 +111,8 @@ pub struct BusySegment {
 }
 
 impl BusySegment {
-    /// A segment `length` long whose left edge goes `from` one place `to`
-    /// another between `start_ms` and `end_ms` along `timing`.
+    /// A segment `length` long that goes `from` one place `to` another
+    /// between `start_ms` and `end_ms` along `timing`.
     #[must_use]
     pub fn new(
         length: f32,
@@ -136,6 +137,13 @@ impl BusySegment {
 /// again and again in cycles of
 /// [`ProgressBarWidget::indeterminate_period_ms`].
 /// [`ProgressBarWidget::busy_spans`] gives what is drawn at a moment.
+///
+/// Its places run along the bar from its start, the end the fill of a value
+/// grows from: the leading edge in the reading direction, as
+/// [`ProgressBarWidget::indeterminate_reversed`] speaks of it, so the motion
+/// is mirrored from right to left; on a vertical bar the end its fill grows
+/// from. Not measured: each was read on a horizontal bar from left to right
+/// alone.
 #[derive(Clone, Debug, PartialEq)]
 // no `Default`: the type stands only in `Option` fields, where a default would be an invented value
 #[non_exhaustive]
@@ -145,18 +153,18 @@ impl BusySegment {
     serde(rename_all = "snake_case", deny_unknown_fields)
 )]
 pub enum BusyMotion {
-    /// One segment goes from the bar's left end to its right end in the first
+    /// One segment goes from the bar's start to its other end in the first
     /// half of the cycle and back in the second, at an even speed: GTK's
     /// pulsing block (gnome-black-box.md GN-84.17), and macOS 15's, which
     /// also shortens and waits for an instant at each end (MAC-49.1).
     Slide {
-        /// The segment's length, as a part of the bar's width, above 0 and
-        /// at most 1.
+        /// The segment's length, as a part of the bar's, above 0 and at
+        /// most 1.
         length: f32,
     },
     /// The fill grows from one end to the whole bar and shrinks into the
     /// other, then the same from that end back, each of the four a quarter of
-    /// the cycle, at an even speed; the first growth is from the left. macOS
+    /// the cycle, at an even speed; the first growth is from the start. macOS
     /// 26's, which rests at each end as a dot for an instant (MAC-49.1).
     GrowShrink,
     /// These segments, at least one, each in its own time: WinUI's two
@@ -299,20 +307,22 @@ impl ProgressBarWidget {
     }
 
     /// What a busy bar draws of its fill `elapsed` after it started, by
-    /// [`busy_motion`](Self::busy_motion): the left and the right edge of
-    /// each piece, as parts of the bar's width from its left edge, cut to the
-    /// bar, `0.0..=1.0`, in the segments' order; a piece out of sight is left
-    /// out, so the list may be empty. `None` where the theme states no
+    /// [`busy_motion`](Self::busy_motion): the near and the far edge of each
+    /// piece, as parts of the bar's length from its start ([`BusyMotion`]:
+    /// from right to left the connector mirrors them), cut to the bar,
+    /// `0.0..=1.0`, in the segments' order; a piece out of sight is left out,
+    /// so the list may be empty. `None` where the theme states no
     /// `busy_motion` or no
     /// [`indeterminate_period_ms`](Self::indeterminate_period_ms), or one of
-    /// no length, or where the curve of a segment in its time draws none (a
-    /// Bézier that is no function of time, a spring without mass, no steps).
+    /// no length, or where the curve of any segment draws none, at every
+    /// moment of the cycle alike (a Bézier that is no function of time, a
+    /// spring without mass, no steps).
     #[must_use]
     pub fn busy_spans(&self, elapsed: Duration) -> Option<Vec<[f32; 2]>> {
         let motion = self.busy_motion.as_ref()?;
-        let period = self.indeterminate_period_ms?;
+        let period = f64::from(self.indeterminate_period_ms?);
         let at = within_cycle(elapsed, period)?;
-        let part = at / f64::from(period);
+        let part = at / period;
         let mut spans = Vec::new();
         match motion {
             BusyMotion::Slide { length } => {
@@ -331,6 +341,12 @@ impl ProgressBarWidget {
                 });
             }
             BusyMotion::Segments(segments) => {
+                if segments
+                    .iter()
+                    .any(|segment| segment.timing.eased(0.0, 0.0).is_none())
+                {
+                    return None;
+                }
                 for segment in segments.iter() {
                     let [start, end] = [segment.start_ms, segment.end_ms].map(f64::from);
                     if at < start || at >= end {

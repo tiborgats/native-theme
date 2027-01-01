@@ -1278,38 +1278,76 @@ fn a_mark_of_boxes_is_turned_to_each_side(cx: &mut TestAppContext) {
     }
 }
 
-#[gpui::test]
-fn a_mark_of_round_lines_has_a_disc_on_each_point(cx: &mut TestAppContext) {
-    let shape = MarkShape::Lines {
-        lines: Arc::from([Arc::from([[0.25, 0.5], [0.5, 0.75], [0.75, 0.25]])]),
-        round_ends: true,
-    };
-    let mark = Mark::new(&shape, px(16.), px(2.), crate::hsla(RED));
-    let cx = mark_window(cx, mark);
-    for scale in [1.0, 2.0] {
-        cx.simulate_scale_factor_change(scale);
-        redraw(cx);
-        let origin = bounds(cx, "mark").origin;
-        let want: Vec<_> = [[4.0, 8.0], [8.0, 12.0], [12.0, 4.0]]
-            .map(|[x, y]| {
-                Bounds::new(
-                    point(origin.x + px(x - 1.0), origin.y + px(y - 1.0)),
-                    gpui::size(px(2.), px(2.)),
-                )
-                .scale(scale)
-            })
-            .to_vec();
-        let discs = cx.update(|window, _| {
-            scene_quads(window)
-                .into_iter()
-                .filter(|q| q.background.as_solid() == Some(crate::hsla(RED)))
-                .map(|q| q.bounds)
-                .collect::<Vec<_>>()
-        });
+/// `round` is a stroke's cap and join, both round; without it the cap is
+/// square and the join a mitre, at gpui's own mitre limit.
+#[test]
+fn round_is_the_cap_and_the_join() {
+    for (round, line_cap, line_join) in [
+        (true, gpui::LineCap::Round, gpui::LineJoin::Round),
+        (false, gpui::LineCap::Square, gpui::LineJoin::Miter),
+    ] {
         assert_eq!(
-            discs, want,
-            "a disc as wide as the line on each point at scale {scale}"
+            crate::widgets::mark::stroke_options(2.0, round),
+            gpui::StrokeOptions {
+                line_width: 2.0,
+                line_cap,
+                line_join,
+                ..gpui::StrokeOptions::default()
+            },
+            "round: {round}"
         );
+    }
+}
+
+/// A line is painted as its one path, with nothing over it: a disc on a
+/// point would lay a translucent colour twice. On GPUI Fast, which hands
+/// paths out, the path's box at scale 1 and 2: a V whose corner lies at
+/// (8, 12) of 16, 2 wide, reaches 1 past each point where it is round, also
+/// below the corner; where it is not, its mitre reaches the square root of 5
+/// below the corner and its square ends 3 / sqrt(5) past their points.
+#[gpui::test]
+fn a_line_is_one_path_round_at_its_corner_or_mitred(cx: &mut TestAppContext) {
+    let root = 5.0_f32.sqrt();
+    for (round, [end, tip]) in [(true, [1.0, 1.0]), (false, [3.0 / root, root])] {
+        let shape = MarkShape::Lines {
+            lines: Arc::from([Arc::from([[0.25, 0.25], [0.5, 0.75], [0.75, 0.25]])]),
+            round,
+        };
+        let colour = crate::hsla(RED).opacity(0.5);
+        let cx = mark_window(cx, Mark::new(&shape, px(16.), px(2.), colour));
+        for scale in [1.0_f32, 2.0] {
+            cx.simulate_scale_factor_change(scale);
+            redraw(cx);
+            let quads = cx.update(|window, _| {
+                scene_quads(window)
+                    .into_iter()
+                    .filter(|q| q.background.as_solid() == Some(colour))
+                    .count()
+            });
+            assert_eq!(quads, 0, "round {round} at scale {scale}: a quad");
+            #[cfg(feature = "gpui-fast")]
+            {
+                let origin = bounds(cx, "mark").origin;
+                let (x0, y0) = (f32::from(origin.x), f32::from(origin.y));
+                let want = [
+                    x0 + 4.0 - end,
+                    y0 + 4.0 - end,
+                    x0 + 12.0 + end,
+                    y0 + 12.0 + tip,
+                ]
+                .map(|v| v * scale);
+                let got = super::toggles::paths_in(cx, colour);
+                assert_eq!(got.len(), 1, "round {round} at scale {scale}: {got:?}");
+                for (g, w) in got[0].iter().zip(want) {
+                    assert!(
+                        (g - w).abs() < 0.05,
+                        "round {round} at scale {scale}: {got:?} against {want:?}"
+                    );
+                }
+            }
+            #[cfg(not(feature = "gpui-fast"))]
+            let _ = (end, tip);
+        }
     }
 }
 

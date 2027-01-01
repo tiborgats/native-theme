@@ -1,0 +1,272 @@
+gnome-window-active
+  stated  (0.15, 14, 5, 0)  (0.1, 5, 2, 0)  (0.05, 0, 1, 0)
+          greatest 5.64 at x 37, y 22; rms 0.57; strongest seen 56
+gnome-window-inactive
+  stated  (0.08, 10, 5, 0)  (0.05, 0, 1, 0)
+          greatest 2.35 at x 34, y 388; rms 0.31; strongest seen 29
+gnome-window-active-contrast
+  stated  (0.15, 14, 5, 0)  (0.1, 5, 2, 0)  (0.8, 0, 1, 0)
+          greatest 13.22 at x 38, y 385; rms 0.60; strongest seen 213
+gnome-dialog
+  stated  (0.0314, 14, 2, 0)  (0.102, 5, 2, 0)  (0.051, 0, 1, 0)
+          greatest 5.32 at x 63, y 49; rms 0.30; strongest seen 34
+gnome-menu
+  stated  (0.051, 0, 1, 0)  (0.0902, 5, 1, 1)  (0.051, 14, 3, 2)
+          greatest 3.97 at x 36, y 321; rms 0.43; strongest seen 37
+gnome-card
+  stated  (0.0314, 0, 1, 0)  (0.0706, 3, 1, 1)  (0.0314, 6, 2, 2)
+          greatest 3.40 at x 229, y 120; rms 0.20; strongest seen 29
+windows-light-tooltip
+  fitted  (0.127, 5.786, -0.61, 3.847)
+          greatest 2.10 at x 46, y 54; rms 0.18; strongest seen 24
+  stated  (0.13, 6, -0.6, 3.8)
+          greatest 1.81 at x 106, y 79; rms 0.20; strongest seen 24
+windows-light-menu
+  fitted  (0.141, 11.92, -1.82, 8.752)
+          greatest 1.57 at x 146, y 68; rms 0.18; strongest seen 31
+  stated  (0.14, 12, -1.8, 8.7)
+          greatest 1.55 at x 147, y 68; rms 0.18; strongest seen 31
+windows-light-flyout
+  fitted  (0.14, 11.4, -1.16, 7.756)
+          greatest 1.39 at x 47, y 61; rms 0.15; strongest seen 31
+  stated  (0.14, 11.4, -1.1, 7.8)
+          greatest 1.32 at x 132, y 101; rms 0.15; strongest seen 31
+windows-light-list
+  fitted  (0.139, 11.88, -1.86, 8.745)
+          greatest 1.92 at x 208, y 71; rms 0.26; strongest seen 31
+  stated  (0.14, 12, -1.8, 8.7)
+          greatest 2.16 at x 208, y 71; rms 0.25; strongest seen 31
+windows-light-dialog
+  tried   (0.206, 38.61, -1.56, 23.06)
+          greatest 11.04 at x 360, y 238; rms 2.37; strongest seen 52
+  tried   (0.0924, 12.53, 1.51, 2.739)  (0.0746, 22.47, 0.869, 27.56)  (0.0767, 91.82, -8.77, 60)
+          greatest 4.74 at x 45, y 96; rms 1.18; strongest seen 52
+  fitted  (0.0929, 12.32, 1.82, 3.084)  (0.133, 38.83, -1.43, 37.3)
+          greatest 5.74 at x 360, y 252; rms 1.37; strongest seen 52
+  stated  (0.093, 12, 1.8, 3)  (0.13, 39, -1.4, 37)
+          greatest 6.33 at x 359, y 247; rms 1.38; strongest seen 52
+windows-dark-tooltip
+  fitted  (0.238, 5.76, -0.596, 3.819)
+          greatest 3.36 at x 47, y 55; rms 0.32; strongest seen 45
+  stated  (0.24, 6, -0.6, 3.8)
+          greatest 3.04 at x 47, y 55; rms 0.34; strongest seen 45
+windows-dark-menu
+  fitted  (0.268, 12.01, -1.85, 8.772)
+          greatest 2.86 at x 146, y 68; rms 0.33; strongest seen 58
+  stated  (0.27, 12, -1.8, 8.7)
+          greatest 3.24 at x 146, y 68; rms 0.32; strongest seen 58
+windows-dark-flyout
+  fitted  (0.261, 11.25, -1.08, 7.763)
+          greatest 2.10 at x 46, y 61; rms 0.20; strongest seen 58
+  stated  (0.26, 11.4, -1.1, 7.8)
+          greatest 2.17 at x 46, y 61; rms 0.22; strongest seen 58
+windows-dark-list
+  fitted  (0.266, 12.09, -1.96, 8.79)
+          greatest 3.81 at x 208, y 66; rms 0.46; strongest seen 58
+  stated  (0.27, 12, -1.8, 8.7)
+          greatest 4.81 at x 208, y 66; rms 0.48; strongest seen 58
+windows-dark-dialog
+  tried   (0.427, 39.26, -1.18, 20.86)
+          greatest 22.70 at x 359, y 238; rms 5.12; strongest seen 102
+  tried   (0.216, 11.64, 1.77, 1.95)  (0.167, 23.42, 0.522, 27.14)  (0.155, 95.1, -10.7, 60)
+          greatest 8.22 at x 46, y 106; rms 2.20; strongest seen 102
+  fitted  (0.218, 11.59, 2.04, 2.301)  (0.268, 38.08, -1.35, 36.09)
+          greatest 10.47 at x 359, y 252; rms 2.52; strongest seen 102
+  stated  (0.22, 12, 2, 2.3)  (0.27, 38, -1.4, 36)
+          greatest 10.19 at x 359, y 252; rms 2.51; strongest seen 102
+macos15-light-window-key
+  fitted  (0.4, 39.45, 0.102, 17.92)
+          greatest 4.27 at x 98, y 107; rms 0.83; strongest seen 84
+  stated  (0.4, 40, 0, 18)
+          greatest 4.42 at x 98, y 395; rms 0.84; strongest seen 84
+  line    alpha above 0.122, below 0.136, left 0.127
+macos15-light-window-not-key
+  fitted  (0.25, 23.83, 0.147, 7.913)
+          greatest 4.15 at x 98, y 139; rms 0.61; strongest seen 48
+  stated  (0.25, 24, 0, 8)
+          greatest 4.50 at x 98, y 139; rms 0.62; strongest seen 48
+  line    alpha above 0.112, below 0.121, left 0.117
+macos15-light-alert
+  fitted  (0.402, 39.42, 0.0282, 17.84)
+          greatest 4.55 at x 38, y 72; rms 1.24; strongest seen 85
+  stated  (0.4, 40, 0, 18)
+          greatest 4.98 at x 38, y 72; rms 1.25; strongest seen 85
+  line    alpha above 0.139, below 0.142, left 0.122
+macos15-light-sheet
+  fitted  (0.256, 40.09, -0.128, 17.7)
+          greatest 5.28 at x 52, y 38; rms 1.60; strongest seen 55
+  stated  (0.26, 40, 0, 18)
+          greatest 5.77 at x 167, y 223; rms 1.67; strongest seen 55
+  line    alpha above 0.128, below 0.121, left 0.137
+macos15-light-menu
+  fitted  (0.267, 16.41, -0.461, 3.876)
+          greatest 3.71 at x 69, y 119; rms 0.75; strongest seen 42
+  stated  (0.25, 16, 0, 4)
+          greatest 3.99 at x 38, y 65; rms 0.76; strongest seen 42
+  line    alpha above 0.113, below 0.124, left 0.128
+macos15-light-popover
+  fitted  (0.274, 16.03, -0.466, 3.833)
+          greatest 3.96 at x 72, y 51; rms 0.61; strongest seen 31
+  stated  (0.25, 16, 0, 4)
+          greatest 4.68 at x 72, y 51; rms 0.62; strongest seen 31
+  line    alpha above 0.121, below 0.124, left 0.123
+macos15-light-tooltip
+  fitted  (0.208, 8.317, -0.0917, 1.927)
+          greatest 3.41 at x 75, y 32; rms 0.55; strongest seen 31
+  stated  (0.2, 8, 0, 2)
+          greatest 3.57 at x 45, y 34; rms 0.58; strongest seen 31
+  line    alpha above 0.072, below 0.081, left 0.082
+macos15-dark-window-key
+  fitted  (0.697, 39.5, 0.101, 17.98)
+          greatest 3.76 at x 121, y 420; rms 0.86; strongest seen 144
+  stated  (0.7, 40, 0, 18)
+          greatest 3.83 at x 291, y 77; rms 0.88; strongest seen 144
+  line    alpha above 0.951, below 0.928, left 0.952
+macos15-dark-window-not-key
+  fitted  (0.448, 24.03, 0.015, 8.023)
+          greatest 3.70 at x 82, y 145; rms 0.64; strongest seen 83
+  stated  (0.45, 24, 0, 8)
+          greatest 3.71 at x 82, y 145; rms 0.64; strongest seen 83
+  line    alpha above 0.851, below 0.836, left 0.850
+macos15-dark-alert
+  fitted  (0.7, 39.61, 0.0414, 17.97)
+          greatest 3.70 at x 3, y 275; rms 1.26; strongest seen 144
+  stated  (0.7, 40, 0, 18)
+          greatest 3.90 at x 3, y 275; rms 1.28; strongest seen 144
+  line    alpha above 0.942, below 0.928, left 0.940
+macos15-dark-sheet
+  fitted  (0.452, 39.93, -0.105, 17.98)
+          greatest 5.40 at x 31, y 134; rms 1.55; strongest seen 95
+  stated  (0.46, 40, 0, 18)
+          greatest 6.34 at x 31, y 134; rms 1.69; strongest seen 95
+  line    alpha above 0.957, below 0.950, left 0.949
+macos15-dark-menu
+  fitted  (0.308, 16.5, -0.292, 4.007)
+          greatest 3.51 at x 54, y 132; rms 0.76; strongest seen 49
+  stated  (0.31, 16, 0, 4)
+          greatest 4.54 at x 79, y 120; rms 0.81; strongest seen 49
+  line    alpha above 0.854, below 0.837, left 0.839
+macos15-dark-popover
+  fitted  (0.31, 16.47, -0.274, 4.034)
+          greatest 3.42 at x 76, y 46; rms 0.61; strongest seen 36
+  stated  (0.3, 16, 0, 4)
+          greatest 3.60 at x 40, y 76; rms 0.62; strongest seen 36
+  line    alpha above 0.850, below 0.853, left 0.845
+macos15-dark-tooltip
+  fitted  (0.25, 8.31, 0.0264, 1.998)
+          greatest 3.41 at x 43, y 32; rms 0.55; strongest seen 37
+  stated  (0.25, 8, 0, 2)
+          greatest 3.80 at x 48, y 148; rms 0.59; strongest seen 37
+  line    alpha above 0.445, below 0.453, left 0.456
+macos26-light-window-key
+  fitted  (0.396, 39.28, 0.202, 18)
+          greatest 1.88 at x 144, y 418; rms 0.36; strongest seen 82
+  stated  (0.4, 40, 0, 18)
+          greatest 2.09 at x 72, y 394; rms 0.38; strongest seen 82
+  line    alpha above 0.156, below 0.148, left 0.151
+macos26-light-window-not-key
+  fitted  (0.244, 23.24, 0.402, 7.992)
+          greatest 1.67 at x 86, y 133; rms 0.25; strongest seen 46
+  stated  (0.25, 24, 0, 8)
+          greatest 1.83 at x 86, y 133; rms 0.27; strongest seen 46
+  line    alpha above 0.145, below 0.140, left 0.139
+macos26-light-alert
+  fitted  (0.4, 39.36, -0.0346, 18.03)
+          greatest 1.84 at x 16, y 264; rms 0.54; strongest seen 82
+  stated  (0.4, 40, 0, 18)
+          greatest 2.21 at x 16, y 264; rms 0.60; strongest seen 82
+  line    alpha above 0.156, below 0.153, left 0.156
+macos26-light-sheet
+  fitted  (0.257, 41.04, -0.322, 17.96)
+          greatest 3.46 at x 97, y 163; rms 1.22; strongest seen 53
+  stated  (0.26, 40, 0, 18)
+          greatest 4.10 at x 68, y 140; rms 1.32; strongest seen 53
+  line    alpha above 0.157, below 0.156, left 0.161
+macos26-light-menu
+  fitted  (0.255, 15.97, -0.108, 3.963)
+          greatest 1.48 at x 48, y 138; rms 0.32; strongest seen 41
+  stated  (0.25, 16, 0, 4)
+          greatest 1.54 at x 48, y 138; rms 0.33; strongest seen 41
+  line    alpha above 0.142, below 0.138, left 0.141
+macos26-light-popover
+  fitted  (0.239, 15.51, 0.463, 3.987)
+          greatest 1.38 at x 40, y 86; rms 0.26; strongest seen 28
+  stated  (0.25, 16, 0, 4)
+          greatest 1.38 at x 56, y 55; rms 0.26; strongest seen 28
+  line    alpha above 0.273, below 0.279, left 0.275
+macos26-light-tooltip
+  fitted  (0.202, 8.16, -0.0145, 1.994)
+          greatest 0.65 at x 47, y 34; rms 0.13; strongest seen 28
+  stated  (0.2, 8, 0, 2)
+          greatest 0.70 at x 34, y 134; rms 0.17; strongest seen 28
+  line    alpha above 0.176, below 0.176, left 0.177
+macos26-dark-window-key
+  fitted  (0.71, 39.51, 0.126, 17.53)
+          greatest 3.87 at x 98, y 158; rms 0.58; strongest seen 146
+  stated  (0.7, 40, 0, 18)
+          greatest 5.64 at x 98, y 158; rms 0.55; strongest seen 146
+  line    alpha above 0.928, below 0.928, left 0.928
+macos26-dark-window-not-key
+  fitted  (0.464, 23.35, 0.135, 7.522)
+          greatest 3.59 at x 176, y 98; rms 0.45; strongest seen 85
+  stated  (0.45, 24, 0, 8)
+          greatest 5.54 at x 98, y 382; rms 0.44; strongest seen 85
+  line    alpha above 0.829, below 0.830, left 0.830
+macos26-dark-alert
+  fitted  (0.724, 39.61, -0.179, 17.27)
+          greatest 4.73 at x 119, y 38; rms 1.15; strongest seen 147
+  stated  (0.7, 40, 0, 18)
+          greatest 6.85 at x 89, y 285; rms 1.00; strongest seen 147
+  line    alpha above 0.915, below 0.910, left 0.916
+macos26-dark-sheet
+  fitted  (0.481, 40.54, -0.615, 17)
+          greatest 6.59 at x 38, y 84; rms 1.42; strongest seen 98
+  stated  (0.46, 40, 0, 18)
+          greatest 7.86 at x 80, y 38; rms 1.38; strongest seen 98
+  line    alpha above 0.910, below 0.919, left 0.912
+macos26-dark-menu
+  fitted  (0.346, 16.3, -0.768, 3.655)
+          greatest 2.70 at x 78, y 124; rms 0.42; strongest seen 52
+  stated  (0.31, 16, 0, 4)
+          greatest 3.58 at x 69, y 38; rms 0.44; strongest seen 52
+  line    alpha above 0.836, below 0.832, left 0.834
+macos26-dark-popover
+  fitted  (0.277, 15.2, 0.799, 3.978)
+          greatest 1.51 at x 79, y 51; rms 0.26; strongest seen 33
+  stated  (0.3, 16, 0, 4)
+          greatest 1.58 at x 50, y 69; rms 0.27; strongest seen 33
+  line    alpha above 0.850, below 0.853, left 0.849
+macos26-dark-tooltip
+  fitted  (0.252, 8.209, -0.00903, 1.996)
+          greatest 0.72 at x 44, y 143; rms 0.14; strongest seen 35
+  stated  (0.25, 8, 0, 2)
+          greatest 0.85 at x 50, y 38; rms 0.21; strongest seen 35
+  line    alpha above 0.450, below 0.448, left 0.452
+macos15-light-push
+  fitted  (0.955, 2.955, -2.44, -0.5567)  (1, 2.154, -3.16, 2.802)
+          greatest 7.38 at x 12, y 28; rms 1.43; strongest seen 62
+          along the straight sides 4.35
+  stated  (0.96, 2.95, -2.44, -0.56)  (1, 2.15, -3.16, 2.8)
+          greatest 7.38 at x 12, y 28; rms 1.42; strongest seen 62
+          along the straight sides 4.29
+macos15-dark-push
+  fitted  (0.999, 2.543, -2.48, -0.8646)  (1, 2.081, -2.56, 1.941)
+          greatest 5.19 at x 9, y 27; rms 1.03; strongest seen 41
+          along the straight sides 3.39
+  stated  (1, 2.54, -2.48, -0.86)  (1, 2.08, -2.56, 1.94)
+          greatest 5.20 at x 9, y 27; rms 1.03; strongest seen 41
+          along the straight sides 3.39
+macos15-dark-checkbox-off
+  fitted  (0.263, 0.8787, 0.157, 0.04986)  (0.0994, 0.7687, 0.0431, 1.042)
+          greatest 1.00 at x 7, y 19; rms 0.19; strongest seen 41
+          along the straight sides 0.73
+  stated  (0.26, 0.88, 0.16, 0.05)  (0.1, 0.77, 0.04, 1.04)
+          greatest 1.03 at x 7, y 19; rms 0.20; strongest seen 41
+          along the straight sides 0.72
+macos15-light-segment
+  fitted  (0.148, 0.0853, 1.02, -0.03364)  (1, 2.044, -1.46, 1.037)
+          greatest 1.38 at x 7, y 10; rms 0.31; strongest seen 80
+          along the straight sides 1.03
+  stated  (0.15, 0, 1, 0)  (1, 2.05, -1.46, 1.04)
+          greatest 3.13 at x 10, y 7; rms 0.47; strongest seen 80
+          along the straight sides 1.96
