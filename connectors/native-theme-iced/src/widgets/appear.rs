@@ -556,10 +556,10 @@ const STILL_PARTS: [((&str, &str), Part); 46] = [
     ),
     (
         (
-            "combo_box.edit_arrow_area(NONE).transition",
-            "combo_box.edit_arrow_area(NONE).fades",
+            "combo_box.edit_arrow_button(NONE).transition",
+            "combo_box.edit_arrow_button(NONE).fades",
         ),
-        |r, s| r.combo_box.edit_arrow_area(s),
+        |r, s| r.combo_box.edit_arrow_button(s),
     ),
     (
         (
@@ -1099,7 +1099,7 @@ mod tests {
     /// named under full motion alone.
     #[test]
     fn adwaitas_editable_arrow_names_its_transition() {
-        let arrow = Unmapped("combo_box.edit_arrow_area(NONE).transition");
+        let arrow = Unmapped("combo_box.edit_arrow_button(NONE).transition");
         for (motion, named) in [
             (MotionPreference::Full, true),
             (MotionPreference::Reduced, false),

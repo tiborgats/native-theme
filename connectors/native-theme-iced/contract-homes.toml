@@ -2738,7 +2738,7 @@ moves = [
   { row = "styles::progress_bar_status(Secondary).bar" },
 ]
 
-[homes."combo_box.arrow_area(NONE).fill"]
+[homes."combo_box.arrow_button(NONE).fill"]
 moves = [
   { row = "crate::widgets::ComboBox (arrow's box)" },
   { row = "crate::widgets::DropDown (field, closed, rest)" },
@@ -9504,7 +9504,7 @@ homes = ["checkbox.indicator(NONE).focus.stroke.color", "focus_ring.stroke.color
 homes = ["checkbox.container(NONE).focus.stroke.color"]
 
 [rows."crate::widgets::ComboBox (arrow's box)"]
-homes = ["combo_box.arrow_area(NONE).fill"]
+homes = ["combo_box.arrow_button(NONE).fill"]
 
 [rows."crate::widgets::ComboBox (arrow)"]
 homes = ["combo_box.edit_chevron(DISABLED).color", "combo_box.edit_chevron(HOVER).color", "combo_box.edit_chevron(NONE).color"]
@@ -9534,7 +9534,7 @@ homes = ["combo_box.chevron(FOCUSED).color", "combo_box.chevron(PRESSED|FOCUS_VI
 homes = ["combo_box.chevron(FOCUSED).color", "combo_box.field(NONE).shadows.color", "combo_box.field(PRESSED).fill", "combo_box.field(PRESSED).stroke.color", "combo_box.label(PRESSED).color"]
 
 [rows."crate::widgets::DropDown (field, closed, rest)"]
-homes = ["combo_box.arrow_area(NONE).fill", "combo_box.chevron(NONE).color", "combo_box.field(NONE).fill", "combo_box.field(NONE).shadows.color", "combo_box.field(NONE).stroke.color", "combo_box.label(NONE).color"]
+homes = ["combo_box.arrow_button(NONE).fill", "combo_box.chevron(NONE).color", "combo_box.field(NONE).fill", "combo_box.field(NONE).shadows.color", "combo_box.field(NONE).stroke.color", "combo_box.label(NONE).color"]
 
 [rows."crate::widgets::DropDown (field, closed, rest, focused by key)"]
 homes = ["combo_box.chevron(FOCUSED).color", "combo_box.field(NONE).shadows.color"]

@@ -788,7 +788,7 @@ fn adwaita_fills_the_arrows_part() -> TestResult {
 
 /// windows-11 fills a box of its own behind the arrow under the pointer and
 /// pressed, 30 wide and 4 from the field's edges, both ways (W-129); without
-/// `combo_box.edit_arrow_area` read nothing of it would change.
+/// `combo_box.edit_arrow_button` read nothing of it would change.
 #[test]
 fn windowss_arrow_has_its_box_under_the_pointer() -> TestResult {
     for rtl in [false, true] {

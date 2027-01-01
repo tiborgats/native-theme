@@ -59,10 +59,10 @@ mod tests;
 /// gnome-rows.md GN-92.28) the arrow is a part of its own at the field's end
 /// and that ring goes round it alone while it has the focus, the other round
 /// the rest while the text has it, and there is none while the list is open.
-/// Behind the arrow stands `combo_box.edit_arrow_area` where the theme states
+/// Behind the arrow stands `combo_box.edit_arrow_button` where the theme states
 /// it (windows-11, under the pointer and pressed, windows-rows.md W-129;
 /// adwaita, these and while the list is open, GN-92.28), its look of each
-/// state at once, else `combo_box.arrow_area`.
+/// state at once, else `combo_box.arrow_button`.
 ///
 /// It shows the rows the application passes and filters nothing: an
 /// application that filters passes the rows that match the text
@@ -1326,18 +1326,18 @@ where
         } else {
             &self.look.edit_end_off
         };
-        let [rest, hover, disabled] = &self.look.edit_area;
-        let area = match (self.enabled, state.on_column) {
+        let [rest, hover, disabled] = &self.look.edit_button;
+        let button = match (self.enabled, state.on_column) {
             (false, _) => disabled,
             (true, true) => hover,
             (true, false) => rest,
         };
-        let column = match (end, area) {
+        let column = match (end, button) {
             (Some(end), _) => {
                 end.paint(renderer, bounds, arrow, self.look.rtl);
                 arrow
             }
-            (None, Some(area)) => area.paint(renderer, arrow),
+            (None, Some(button)) => button.paint(renderer, arrow),
             (None, None) => arrow,
         };
         draw_arrow(renderer, &self.look, column, paint, ink(color), size);

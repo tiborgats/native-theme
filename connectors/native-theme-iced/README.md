@@ -611,10 +611,10 @@ let controls: Column<'_, Message> = column![
   is passed over or focused as iced's operations meet it; an application's
   own Alt shortcut never joins a tie, iced keeping no list of them.
 - The box behind the arrow of `widgets::DropDown` and `widgets::ComboBox`
-  (`combo_box.arrow_area`), where the theme states one, stands in the middle
+  (`combo_box.arrow_button`), where the theme states one, stands in the middle
   of the arrow's column, the arrow in its middle; a drop-down's arrow is of
   `combo_box.chevron_shape` where stated, an editable combo box's always of
-  `marks.arrow`. Where the theme states `combo_box.edit_arrow_area`
+  `marks.arrow`. Where the theme states `combo_box.edit_arrow_button`
   (windows-11, W-129; adwaita, GN-92.28) an editable box has that one instead:
   as wide as it states, its margin from the field's edges, filled as stated for
   the pointer on the arrow, a press there and the open list, each at once, the

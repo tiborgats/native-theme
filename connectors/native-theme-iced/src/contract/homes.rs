@@ -1845,7 +1845,7 @@ impl Reading {
         );
         x.accessor(
             "crate::widgets::ComboBox (arrow's box)",
-            drop_down.as_ref().map(|look| look.edit_area.clone()),
+            drop_down.as_ref().map(|look| look.edit_button.clone()),
         );
         x.accessor(
             "crate::widgets::DropDown, ComboBox (list panel)",

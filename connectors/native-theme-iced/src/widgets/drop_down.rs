@@ -51,7 +51,7 @@ pub(crate) mod rule;
 pub(crate) mod tests;
 pub(crate) mod winui;
 
-use area::{ArrowArea, EndArea};
+use area::{ArrowButton, EndButton};
 use edit::Edit;
 use rule::{Act, Open, Rule};
 use winui::OnClosed;
@@ -70,8 +70,8 @@ pub(crate) struct FieldLook {
     pub(crate) placeholder: Option<Color>,
     /// `combo_box.chevron(q)`'s colour and opacity, where stated.
     pub(crate) arrow: MarkPaint,
-    /// `combo_box.arrow_area(q)`, the box behind the arrow, where stated.
-    area: Option<ArrowArea>,
+    /// `combo_box.arrow_button(q)`, the box behind the arrow, where stated.
+    arrow_button: Option<ArrowButton>,
 }
 
 impl FieldLook {
@@ -102,8 +102,8 @@ impl FieldLook {
             } else {
                 self.arrow
             },
-            area: (self.area.clone())
-                .map(|area| area.dimmed(rest.area.as_ref(), backdrop, opacity)),
+            arrow_button: (self.arrow_button.clone())
+                .map(|button| button.dimmed(rest.arrow_button.as_ref(), backdrop, opacity)),
         }
     }
 }
@@ -264,15 +264,15 @@ pub(crate) struct DropDownLook {
     pub(crate) edit_fades: Option<FlagRuns<IconStated>>,
     /// The box behind the editable box's arrow, in the states of
     /// `edit_arrow`.
-    pub(crate) edit_area: [Option<ArrowArea>; 3],
+    pub(crate) edit_button: [Option<ArrowButton>; 3],
     /// The box of its own the editable box's arrow has in place of that
-    /// where the theme states one (`combo_box.edit_arrow_area`): the list
+    /// where the theme states one (`combo_box.edit_arrow_button`): the list
     /// closed and open, in each the field without the focus and with it, and
     /// in each of these at rest, with the pointer on the arrow and pressed
     /// there.
-    pub(crate) edit_end: [[[Option<EndArea>; 3]; 2]; 2],
+    pub(crate) edit_end: [[[Option<EndButton>; 3]; 2]; 2],
     /// That box of a disabled combo box.
-    pub(crate) edit_end_off: Option<EndArea>,
+    pub(crate) edit_end_off: Option<EndButton>,
     /// Whether the editable box's arrow is a part of its own, with a focus
     /// ring of its own (`combo_box.edit_arrow_focus` stated): its column is
     /// then the field's whole end, the arrow in its middle
@@ -523,7 +523,7 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
             placeholder: text_color_of(&c.placeholder(flags))
                 .or_else(|| text_color_of(&r.input.placeholder(off))),
             arrow: MarkPaint::of(&c.chevron(flags)),
-            area: ArrowArea::of(&c.arrow_area(flags))?,
+            arrow_button: ArrowButton::of(&c.arrow_button(flags))?,
         })
     };
     let [no_focus, focused, by_key] = FOCUS;
@@ -554,24 +554,24 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
         .filter(|opacity| opacity.is_finite() && *opacity < 1.0)
         .map(|opacity| (opacity, r.colors.window.background.map(to_color)));
     let edit = |flags: WidgetState| MarkPaint::of(&c.edit_chevron(flags));
-    let edit_area = |flags: WidgetState| ArrowArea::of(&c.arrow_area(flags));
-    let edit_rest = edit_area(WidgetState::NONE)?;
-    let edit_off = edit_area(WidgetState::DISABLED)?.map(|area| match fade {
-        Some((opacity, Some(window))) => area.dimmed(edit_rest.as_ref(), window, opacity),
-        _ => area,
+    let edit_button = |flags: WidgetState| ArrowButton::of(&c.arrow_button(flags));
+    let edit_rest = edit_button(WidgetState::NONE)?;
+    let edit_off = edit_button(WidgetState::DISABLED)?.map(|button| match fade {
+        Some((opacity, Some(window))) => button.dimmed(edit_rest.as_ref(), window, opacity),
+        _ => button,
     });
-    let edit_end = |part: WidgetState| -> Mapped<[Option<EndArea>; 3]> {
-        let end = |flags: WidgetState| EndArea::of(&c.edit_arrow_area(part | flags));
+    let edit_end = |part: WidgetState| -> Mapped<[Option<EndButton>; 3]> {
+        let end = |flags: WidgetState| EndButton::of(&c.edit_arrow_button(part | flags));
         Ok([end(rest)?, end(hover)?, end(hover | pressed)?])
     };
     let open = WidgetState::OPEN;
     Ok(DropDownLook {
-        edit_area: [edit_rest, edit_area(WidgetState::HOVER)?, edit_off],
+        edit_button: [edit_rest, edit_button(WidgetState::HOVER)?, edit_off],
         edit_end: [
             [edit_end(no_focus)?, edit_end(focused)?],
             [edit_end(open | no_focus)?, edit_end(open | focused)?],
         ],
-        edit_end_off: EndArea::of(&c.edit_arrow_area(WidgetState::DISABLED))?,
+        edit_end_off: EndButton::of(&c.edit_arrow_button(WidgetState::DISABLED))?,
         edit_apart: c.edit_arrow_focus.is_some(),
         swatch: SwatchLook::of(r)?,
         enter_passes: c.list_enter_reaches_parent == Some(true),
@@ -3440,8 +3440,8 @@ where
             Some(color) => ink(color),
             None => style.text_color,
         };
-        let column = match &look.area {
-            Some(area) => area.paint(renderer, column),
+        let column = match &look.arrow_button {
+            Some(button) => button.paint(renderer, column),
             None => column,
         };
         draw_arrow(renderer, &self.look, column, look.arrow, label, size);
