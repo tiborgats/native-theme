@@ -359,6 +359,11 @@ impl Led {
             };
             return self.typed.push(typed, find).map_or(Act::PassOn, Act::To);
         }
+        // Every key but a letter ends the word, one the view does not use
+        // too; Shift and Caps Lock are part of a capital.
+        if !matches!(key, keyboard::Key::Named(Named::Shift | Named::CapsLock)) {
+            self.typed.clear();
+        }
         let keyboard::Key::Named(named) = *key else {
             return Act::PassOn;
         };
@@ -385,7 +390,7 @@ impl Led {
             from.filter(|row| !is_disabled(disabled, *row))
                 .map_or(Act::PassOn, Act::Select)
         };
-        let act = match named {
+        match named {
             Named::ArrowDown | Named::ArrowUp if plain => moved(false),
             Named::ArrowDown | Named::ArrowUp if gtk && *modifiers == Modifiers::SHIFT => {
                 moved(false)
@@ -399,11 +404,7 @@ impl Led {
             Named::Space if rule == Rule::GtkSideBar && control => select(),
             Named::Enter if rule == Rule::GtkSideBar && plain => select(),
             _ => Act::PassOn,
-        };
-        if act != Act::PassOn {
-            self.typed.clear();
         }
-        act
     }
 }
 

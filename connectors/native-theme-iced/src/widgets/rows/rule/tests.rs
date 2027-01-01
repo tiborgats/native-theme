@@ -223,6 +223,45 @@ fn each_key_does_what_its_platform_has() -> TestResult {
     Ok(())
 }
 
+/// Under AppKit's rules every key but a letter ends the word typed: "b",
+/// the key and "e" find echo, where the view does nothing with the key too.
+/// Shift, pressed for a capital, does not: beta is found, as with no key
+/// between. With the word ended by the view's own keys alone each would
+/// find beta.
+#[test]
+fn another_key_ends_appkits_word() -> TestResult {
+    let (beta, echo) = (2, 4);
+    let none = mouse::Cursor::Unavailable;
+    let command = || {
+        let key = keyboard::Key::Character("k".into());
+        held_key(key, Some("k"), false, Modifiers::LOGO)
+    };
+    for view in [NS_LIST, NS_BAR] {
+        let r = view.theme();
+        for (between, want) in [
+            (None, beta),
+            (Some(key(Named::Shift, Modifiers::SHIFT)), beta),
+            (Some(key(Named::Space, Modifiers::empty())), echo),
+            (Some(key(Named::Enter, Modifiers::empty())), echo),
+            (Some(key(Named::Home, Modifiers::empty())), echo),
+            (Some(key(Named::PageDown, Modifiers::empty())), echo),
+            (Some(key(Named::ArrowLeft, Modifiers::empty())), echo),
+            (Some(command()), echo),
+        ] {
+            let what = format!("{view:?}: {between:?}");
+            let (mut window, log) = view.window(&r, SIZE)?;
+            window.focus(ID);
+            let events = [Some(typed("b")), between, Some(typed("e"))];
+            for event in events.into_iter().flatten() {
+                let _ = send_told(&mut window, event, none);
+            }
+            assert_eq!(log.borrow().last(), Some(&want), "{what}");
+            assert_eq!(current(&window), Some(want), "{what}");
+        }
+    }
+    Ok(())
+}
+
 /// F2I-3.2: End scrolls AppKit's view to its end, row 1 chosen and current
 /// still; a key that moved would leave the last row current.
 #[test]
