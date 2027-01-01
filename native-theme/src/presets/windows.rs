@@ -22,7 +22,8 @@
 //! `defaults.surface_color`); `sidebar_bg` is the sidebar's; `foreground` is
 //! the window's text, in which the preset letters its widgets, and the text
 //! of the eight surfaces (§7: one text colour); `foreground_muted` is the
-//! window's and the view's, and the text below a field; `border` is the
+//! window's and the view's, the text below a field and the fainter text of a
+//! pressed tab or breadcrumb (`TextFillColorTertiary`); `border` is the
 //! window's, so every outline drawn in the default border,
 //! the popups' and the neutral elevation borders' colour (the push
 //! button's, the combo box's and the text field's outline at rest, hovered
@@ -41,13 +42,12 @@
 //! popover's, so their panels. Outside high contrast no grey of WinUI stays a
 //! ground under the palette's text, nor its black or white a layer over the
 //! palette's ground: the menu, the drop-down list, the scroll bar's groove
-//! and the selected and the pressed tab take `surface_bg`, the focused text field and the
-//! calendar `view_bg`; the layer of a hovered, pressed or selected row, button
-//! or tab (`SubtleFillColor*`) and the third text (`TextFillColorTertiary`, a
-//! pressed tab's, a pressed breadcrumb's) are `foreground`, the text on a
-//! pressed accent fill (`TextOnAccentFillColorSecondary`) `accent_fg`, each at
-//! WinUI's alpha ([`lay_palette_layers_over`]). Every other colour keeps the value of the
-//! layers below: the control fills and strokes (the accent
+//! and the selected and the pressed tab take `surface_bg`, the focused text
+//! field and the calendar `view_bg`; the layer of a hovered, pressed or
+//! selected row, button or tab (`SubtleFillColor*`) is `foreground`, the text
+//! on a pressed accent fill (`TextOnAccentFillColorSecondary`) `accent_fg`,
+//! each at WinUI's alpha ([`lay_palette_layers_over`]). Every other colour
+//! keeps the value of the layers below: the control fills and strokes (the accent
 //! elevation border of the primary and the checked buttons among them,
 //! WinUI's `ControlStrokeColorOnAccentDefault` and its edge), every disabled
 //! colour, the focus ring, and the status colours' text where it is readable
@@ -342,6 +342,8 @@ struct SchemeColors {
     accent_text_secondary: Color,
     accent_text_disabled: Color,
     text_tertiary: Color,
+    /// A combo box's arrow, pressed with the keyboard's focus.
+    arrow_focused_pressed: Color,
     /// The text below a field.
     description_text: Color,
     list_disabled_text: Color,
@@ -717,6 +719,9 @@ const LIGHT: SchemeColors = SchemeColors {
     // a pressed tab's and a pressed breadcrumb item's label: TabViewItemHeaderForegroundPressed,
     // BreadcrumbBarPressedForegroundBrush = TextFillColorTertiary #72000000 (windows.md W-3, W-21)
     text_tertiary: srgb8(0x0000_0072),
+    // ComboBoxDropDownGlyphForegroundFocusedPressed: SystemControlHighlightAltBaseMediumHighBrush =
+    // SystemBaseMediumHighColor #CC000000 (windows.md E137)
+    arrow_focused_pressed: srgb8(0x0000_00cc),
     // `input.helper_text`, `text_area.helper_text`: SystemControlDescriptionTextForegroundBrush =
     // SystemBaseMediumColor #99000000 (windows.md E136)
     description_text: srgb8(0x0000_0099),
@@ -1143,6 +1148,9 @@ const DARK: SchemeColors = SchemeColors {
     // a pressed tab's and a pressed breadcrumb item's label: TabViewItemHeaderForegroundPressed,
     // BreadcrumbBarPressedForegroundBrush = TextFillColorTertiary #87FFFFFF (windows.md W-3, W-21)
     text_tertiary: srgb8(0xffff_ff87),
+    // ComboBoxDropDownGlyphForegroundFocusedPressed: SystemControlHighlightAltBaseMediumHighBrush =
+    // SystemBaseMediumHighColor #CCFFFFFF (windows.md E137)
+    arrow_focused_pressed: srgb8(0xffff_ffcc),
     // `input.helper_text`, `text_area.helper_text`: SystemControlDescriptionTextForegroundBrush =
     // SystemBaseMediumColor #99FFFFFF (windows.md E136)
     description_text: srgb8(0xffff_ff99),
@@ -1359,6 +1367,15 @@ const SLIDER_FOCUS_RING_OFFSET: f32 = -2.0;
 // slider (windows-rows.md W-119)
 const CHECK_FOCUS_RING_CORNER_RADIUS: f32 = 8.0;
 const SLIDER_FOCUS_RING_CORNER_RADIUS: f32 = 6.5;
+// the switch's ring, FocusVisualMargin -7,-3,-7,-3 round SwitchAreaGrid, which reaches 5 above and
+// below the track: 8 out there at its outer edge; the corners as the check box's (windows.md E134)
+const SWITCH_FOCUS_RING_OFFSET: f32 = 6.0;
+// the ring of a sidebar's item, FocusVisualMargin 0 round the item with its margin of 4,2: its
+// outer edge 2 above and below the item's box and 4 at its sides, its corners 4 in the middle of
+// the line, 3 at its inner edge (windows.md E139)
+const SIDEBAR_ITEM_FOCUS_RING_OFFSET: f32 = 0.0;
+const SIDEBAR_ITEM_FOCUS_RING_OFFSET_SIDES: f32 = 2.0;
+const SIDEBAR_ITEM_FOCUS_RING_CORNER_RADIUS: f32 = 3.0;
 // `defaults.focus_ring_keyboard_only`: platform-facts.md (§2.1.5): focus_ring_keyboard_only: the
 // focus visual is drawn only in the Keyboard focus state (focusmgr.cpp:2731-2733,
 // microsoft-ui-xaml 2.5.1)
@@ -1812,6 +1829,9 @@ const TAB_PADDING_HORIZONTAL: f32 = 8.0;
 // NavigationViewItemOnLeftMinHeight 36 high, no space between the items (windows.md E14, W-23,
 // W-66)
 const SIDEBAR_ITEM_MARGIN: Edges = Edges::symmetric(2.0, 4.0);
+// the pane's room round its content: NavigationViewBorderThickness 1, which shows no line, with
+// NavigationViewPaneContentGridMargin -1,3: 4 above and below, none at the sides (windows.md E139)
+const SIDEBAR_PADDING: Edges = Edges::symmetric(4.0, 0.0);
 // NavigationView's OpenPaneLength (windows-rows.md W-23)
 const SIDEBAR_WIDTH: SidebarWidth = SidebarWidth::Fixed(320.0);
 const SIDEBAR_ITEM_HEIGHT: f32 = 36.0;
@@ -2366,7 +2386,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         tab: tab(c, &hc, &colors, &typography, units, direction),
         menu: menu(c, &hc, &typography, units, &layout, motion, fonts.menu),
         menu_bar: menu_bar(c, &hc, &colors, &typography, &layout),
-        sidebar: sidebar(c, &hc, &typography, &layout, direction),
+        sidebar: sidebar(c, &hc, &colors, &typography, &layout, direction),
         toolbar: toolbar(
             c,
             &hc,
@@ -2442,7 +2462,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         separator: separator(c, &layout),
         spinner: spinner(c),
         popover: popover(c, &hc, &colors, &typography, &layout),
-        switch: switch(c, &hc, &typography, motion),
+        switch: switch(c, &hc, &colors, &typography, motion),
         dialog: dialog(c, &hc, &colors, &typography, units, &layout, motion),
         combo_box: combo_box(
             c,
@@ -2733,6 +2753,8 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, explicit_accent: bool) {
     c.window_foreground = p.foreground;
     c.window_foreground_muted = p.foreground_muted;
     c.description_text = p.foreground_muted;
+    c.text_tertiary = p.foreground_muted;
+    c.arrow_focused_pressed = p.foreground_muted;
     c.window_border = p.border;
     c.elevation_stroke = p.border;
     c.elevation_edge = p.border;
@@ -2755,19 +2777,18 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, explicit_accent: bool) {
     c.selection_foreground = p.selection_fg;
 }
 
-/// Lay the palette `p` over `c`'s grounds, layers and fainter texts that no
-/// slot names: the flyouts' and the selected and the pressed tab's ground on
-/// `surface_bg`, the focused text field's and the calendar's on `view_bg`, the third text
-/// and the subtle fills in `foreground`, the text on a pressed accent fill in
-/// `accent_fg` unless an explicit accent (`explicit_accent`) replaces it,
-/// each at WinUI's alpha. Under high contrast they stay the system's.
+/// Lay the palette `p` over `c`'s grounds and layers that no slot names: the
+/// flyouts' and the selected and the pressed tab's ground on `surface_bg`,
+/// the focused text field's and the calendar's on `view_bg`, the subtle fills
+/// in `foreground`, the text on a pressed accent fill in `accent_fg` unless
+/// an explicit accent (`explicit_accent`) replaces it, each at WinUI's alpha.
+/// Under high contrast they stay the system's.
 fn lay_palette_layers_over(c: &mut SchemeColors, p: &Palette, explicit_accent: bool) {
     c.acrylic_fill = p.surface_bg;
     c.menu_background = p.surface_bg;
     c.tab_selected = p.surface_bg;
     c.tab_pressed = p.surface_bg.mul_alpha(c.tab_pressed.a);
     c.input_active_fill = p.view_bg.mul_alpha(c.input_active_fill.a);
-    c.text_tertiary = p.foreground.mul_alpha(c.text_tertiary.a);
     for layer in [
         &mut c.subtle_fill,
         &mut c.subtle_fill_pressed,
@@ -5712,6 +5733,8 @@ fn tab(
                 },
                 curve: CornerCurve::Circular,
             }),
+            // TabContainer has a margin in the selected states alone (windows.md E140).
+            PartProp::Margin(Edges::ZERO),
             // each state's look at once (windows.md E132)
             PartProp::Transition(Some(AT_ONCE)),
         ])
@@ -6135,6 +6158,7 @@ fn status_bar(
 fn sidebar(
     c: &SchemeColors,
     hc: &HighContrast,
+    roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
     direction: Direction,
@@ -6143,12 +6167,14 @@ fn sidebar(
         .base([
             fill(c.sidebar_background),
             PartProp::Stroke(Stroke::None),
-            // The items fill the pane's whole width, each in its own margin, and take the focus
-            // themselves (windows-rows.md W-66; windows.md E139).
-            PartProp::Padding(Edges::ZERO),
+            PartProp::Padding(SIDEBAR_PADDING),
+            // The ring is the focused item's (windows.md E139).
             PartProp::Focus(None),
         ])
         .build();
+    let mut item_ring = focus_ring(c, roles, SIDEBAR_ITEM_FOCUS_RING_OFFSET);
+    item_ring.offset_sides = Some(SIDEBAR_ITEM_FOCUS_RING_OFFSET_SIDES);
+    item_ring.corners = Some(Corners::uniform(SIDEBAR_ITEM_FOCUS_RING_CORNER_RADIUS));
     // NavigationViewItemBackground…: PointerOver, Pressed, Selected, SelectedPointerOver and
     // SelectedPressed are an item's (NavigationView_themeresources.xaml at microsoft-ui-xaml
     // 2.7.2).
@@ -6160,6 +6186,7 @@ fn sidebar(
             // reads the corners of an item's box
             corners(layout.corner_radius),
             PartProp::Padding(physical_edges(SIDEBAR_ITEM_PADDING, direction)),
+            PartProp::Focus(Some(Arc::new(item_ring))),
             // LayoutRoot binds no border, and each state's look comes at once (windows.md E132,
             // E139).
             PartProp::Stroke(Stroke::None),
@@ -6276,6 +6303,7 @@ fn popover(
 fn switch(
     c: &SchemeColors,
     hc: &HighContrast,
+    roles: &ColorRoles,
     typography: &Typography,
     motion: Motion,
 ) -> SwitchWidget {
@@ -6291,9 +6319,17 @@ fn switch(
             corners(SWITCH_TRACK_RADIUS),
             PartProp::MinSize(size),
             PartProp::MaxSize(size),
-            // The system's focus ring goes round the whole control, not the track (windows.md
-            // E134); each state's fill and outline fade over the other's.
-            PartProp::Focus(None),
+            // The system's focus ring goes round the track and the content alike: the track, the
+            // switch's one part, has it, at the ring's distances from the track (windows.md E134).
+            control_focus(
+                c,
+                roles,
+                SWITCH_FOCUS_RING_OFFSET,
+                CHECK_FOCUS_RING_CORNER_RADIUS,
+            ),
+            // Each state's fill and outline fade over the other's. WinUI goes back to rest at once;
+            // a part has one transition, which is at rest the fade from on to off (windows.md
+            // E132).
             PartProp::Transition(Some(transition(BRUSH_TRANSITION, motion))),
         ])
         .rule(
@@ -6611,7 +6647,9 @@ fn combo_box(
             PartProp::MinSize([Some(COMBO_BOX_MIN_WIDTH), Some(COMBO_BOX_MIN_HEIGHT)]),
             PartProp::Margin(Edges::ZERO),
             // HighlightBackground, 2 wide and 2 off the field, its own fill in between: the
-            // system's ring is off. Each state's look comes at once (windows.md E132, E137).
+            // system's ring is off. Its CornerRadius 7 is that of the middle of its line: 6 at the
+            // inner edge and 8 at the outer, the field's 4 kept concentric, so no corners are
+            // stated. Each state's look comes at once (windows.md E132, E137).
             PartProp::Focus(Some(Arc::new(FocusIndicator::new(
                 FocusKind::Ring,
                 Stroke::uniform(
@@ -6686,10 +6724,15 @@ fn combo_box(
         .build();
     // Hovered, the label as at rest: ComboBoxForegroundPointerOver = TextFillColorPrimary
     // (ComboBox_themeresources.xaml:251, :250); pressed, ComboBoxForegroundPressed =
-    // TextFillColorSecondary (:252, Pressed state :439); under high contrast the button text in each
-    // (the same file at 2.7.2).
+    // TextFillColorSecondary (:252, Pressed state :439), with the keyboard's focus
+    // ComboBoxForegroundFocusedPressed = TextFillColorPrimary (windows.md E137); under high contrast
+    // the button text in each (the same file at 2.7.2).
     let text = hc.button_text.unwrap_or(c.window_foreground);
     let muted = hc.button_text.unwrap_or(c.window_foreground_muted);
+    let focused_pressed = || {
+        RuleSelector::on(WidgetState::FOCUS_VISIBLE | WidgetState::PRESSED)
+            .except(WidgetState::DISABLED)
+    };
     let label = RuleBuilder::new(label(&typography.body, Some(text)))
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
@@ -6699,14 +6742,15 @@ fn combo_box(
             RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [TextProp::Color(muted)],
         )
+        .rule(focused_pressed(), [TextProp::Color(text)])
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
             [TextProp::Color(c.disabled_text)],
         )
         .build();
-    // ComboBoxPlaceHolderForeground and …PointerOver = TextFillColorSecondary, …Pressed =
-    // TextFillColorTertiary, …Disabled = TextFillColorDisabled, in the field's own font (windows.md
-    // E137); so on the label's baseline.
+    // ComboBoxPlaceHolderForeground, …PointerOver and …FocusedPressed = TextFillColorSecondary,
+    // …Pressed = TextFillColorTertiary, …Disabled = TextFillColorDisabled, in the field's own font
+    // (windows.md E137); so on the label's baseline.
     let placeholder = RuleBuilder::new(TextStyle::default())
         .base([TextProp::Color(c.window_foreground_muted)])
         .base(
@@ -6720,17 +6764,28 @@ fn combo_box(
             [TextProp::Color(c.text_tertiary)],
         )
         .rule(
+            focused_pressed(),
+            [TextProp::Color(c.window_foreground_muted)],
+        )
+        .rule(
             RuleSelector::on(WidgetState::DISABLED),
             [TextProp::Color(c.disabled_text)],
         )
         .build();
-    // ComboBoxDropDownGlyphForeground = TextFillColorSecondary (windows.md W-11).
+    // ComboBoxDropDownGlyphForeground = TextFillColorSecondary (windows.md W-11), …FocusedPressed a
+    // colour of its own (windows.md E137).
     let chevron = RuleBuilder::new(IconStyle::default())
         .base([
             IconProp::Size(COMBO_BOX_ARROW_SIZE),
             IconProp::StrokeWidth(Some(ARROW_MARK_STROKE_WIDTH)),
             IconProp::Color(muted),
         ])
+        .rule(
+            focused_pressed(),
+            [IconProp::Color(
+                hc.button_text.unwrap_or(c.arrow_focused_pressed),
+            )],
+        )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
             [IconProp::Color(c.disabled_text)],
@@ -6882,6 +6937,8 @@ fn segmented_control(
             PartProp::Fill(Paint::None),
             PartProp::Stroke(Stroke::None),
             PartProp::Shadows(None),
+            // An item has no margin; the 1 between two is SEGMENT_GAP (windows.md E133).
+            PartProp::Margin(Edges::ZERO),
             PartProp::Transition(Some(transition(BRUSH_TRANSITION, motion))),
         ])
         // PART_Hover, which the pointer fills, inside an item that is not selected (windows.md

@@ -2922,17 +2922,21 @@ fn the_focus_visual_is_two_rings_and_a_list_row_s_lies_inside_it() -> TestResult
         );
         // Round the whole control, 7 px out at the sides: a check box's and a radio button's 3 px
         // out above and below, a slider's on its edge (windows.md E6, W-8); with the corners of the
-        // captures (windows-rows.md W-119), which the parts, without corners, do not give.
-        for (part, offset, radius) in [
-            (theme.checkbox.container(WidgetState::NONE), 1.0, 8.0),
-            (theme.radio.container(WidgetState::NONE), 1.0, 8.0),
-            (theme.slider.container(WidgetState::NONE), -2.0, 6.5),
+        // captures (windows-rows.md W-119), which the parts, without corners, do not give. Round a
+        // switch the same 7 and 3 from an area 5 higher and lower than the track (windows.md E134);
+        // round a sidebar's item on the item with its margin of 4,2 (windows.md E139).
+        for (part, offset, sides, radius) in [
+            (theme.checkbox.container(WidgetState::NONE), 1.0, 5.0, 8.0),
+            (theme.radio.container(WidgetState::NONE), 1.0, 5.0, 8.0),
+            (theme.slider.container(WidgetState::NONE), -2.0, 5.0, 6.5),
+            (theme.switch.track(WidgetState::NONE), 6.0, 5.0, 8.0),
+            (theme.sidebar.item(WidgetState::NONE), 0.0, 2.0, 3.0),
         ] {
             let Some(control_ring) = part.focus.as_deref() else {
                 return Err("the control states no focus ring".into());
             };
             let mut want = ring.clone();
-            (want.offset, want.offset_sides) = (offset, Some(5.0));
+            (want.offset, want.offset_sides) = (offset, Some(sides));
             want.corners = Some(Corners::uniform(radius));
             assert_eq!(control_ring, &want);
         }
@@ -3321,6 +3325,25 @@ fn a_palette_states_its_roles() {
             theme.input.helper_text(WidgetState::NONE).color,
             p.foreground_muted
         );
+        // Windows' fainter text, which no slot of a palette names, would else show in its own colour
+        // on the palette's ground.
+        for (name, faint) in [
+            (
+                "placeholder",
+                theme.combo_box.placeholder(WidgetState::PRESSED).color,
+            ),
+            ("tab", theme.tab.label(WidgetState::PRESSED).color),
+            (
+                "breadcrumb",
+                theme.breadcrumb.item_label(WidgetState::PRESSED).color,
+            ),
+        ] {
+            assert_eq!(faint, p.foreground_muted, "{scheme:?} {name}");
+        }
+        let arrow = theme
+            .combo_box
+            .chevron(WidgetState::FOCUS_VISIBLE | WidgetState::PRESSED);
+        assert_eq!(arrow.color, p.foreground_muted, "{scheme:?}");
         assert_eq!(colors.link, p.link);
         assert_eq!(colors.caret, p.caret);
         let c = expected(scheme);
@@ -3356,8 +3379,8 @@ fn a_palette_states_its_roles() {
 }
 
 /// The widgets the preset draws in a colour a slot replaces take the slot's
-/// colour, and the third text, the text on a pressed accent fill and the
-/// subtle layers are the palette's at WinUI's alphas. No grey of WinUI stays
+/// colour, and the text on a pressed accent fill and the subtle layers are
+/// the palette's at WinUI's alphas. No grey of WinUI stays
 /// a ground under the palette's text, whose contrast its author did not
 /// choose: the menu and the selected tab stand on `surface_bg` and the hover
 /// layers are `foreground`'s. The control fills, the strokes of their own and
@@ -3433,7 +3456,6 @@ fn a_palette_recolours_what_it_states_and_nothing_else() {
         assert_eq!(theme.input.placeholder(none).color, p.foreground_muted);
         let pressed = |t: &ResolvedTheme| {
             [
-                t.breadcrumb.item_label(WidgetState::PRESSED).color,
                 t.button
                     .label(ButtonQuery::primary().state(WidgetState::PRESSED))
                     .color,
@@ -3444,11 +3466,10 @@ fn a_palette_recolours_what_it_states_and_nothing_else() {
                     .color,
             ]
         };
-        let [third, primary, checked] = pressed(&preset).map(|text| text.a);
+        let [primary, checked] = pressed(&preset).map(|text| text.a);
         assert_eq!(
             pressed(&theme),
             [
-                p.foreground.mul_alpha(third),
                 p.accent_fg.mul_alpha(primary),
                 p.accent_fg.mul_alpha(checked),
             ],
@@ -3854,13 +3875,41 @@ fn a_part_that_draws_nothing_says_so() {
         for (name, part) in [
             ("check box", theme.checkbox.indicator(REST)),
             ("radio button", theme.radio.indicator(REST)),
-            ("switch", theme.switch.track(REST)),
             ("slider's handle", theme.slider.thumb(REST)),
             ("list", theme.list.container(ListQuery::new(REST))),
             ("sidebar", theme.sidebar.container(REST)),
             ("card", theme.card.container(REST)),
         ] {
             nothing(name, &part, PartStated::FOCUS);
+        }
+    }
+}
+
+/// Where a part states no ring, another part of the control has it: else the keyboard's focus
+/// would show nowhere (windows.md E6, E134, E139).
+#[test]
+fn every_control_the_keys_reach_has_its_ring() {
+    for theme in both_schemes() {
+        for (name, part) in [
+            ("check box", theme.checkbox.container(REST)),
+            ("radio button", theme.radio.container(REST)),
+            ("switch", theme.switch.track(REST)),
+            ("slider", theme.slider.container(REST)),
+            ("list", theme.list.row(ListQuery::new(REST))),
+            ("sidebar", theme.sidebar.item(REST)),
+            ("combo box", theme.combo_box.field(REST)),
+        ] {
+            assert!(part.focus.is_some(), "{name}");
+        }
+        // A part that states none of its own takes the theme's.
+        for (name, part) in [
+            ("button", theme.button.body(ButtonQuery::new(REST))),
+            ("breadcrumb", theme.breadcrumb.item(REST)),
+            ("segment", theme.segmented_control.segment(REST)),
+            ("tab", theme.tab.tab(REST)),
+            ("expander", theme.expander.header(REST)),
+        ] {
+            assert!(!part.stated.contains(PartStated::FOCUS), "{name}");
         }
     }
 }
@@ -3874,6 +3923,13 @@ fn rooms_and_corners_are_winui_s() {
             ("button", theme.button.body(ButtonQuery::new(REST))),
             ("combo box", theme.combo_box.field(REST)),
             ("open list", theme.combo_box.list(REST)),
+            ("segment", theme.segmented_control.segment(REST)),
+            (
+                "selected segment",
+                theme.segmented_control.segment(SELECTED),
+            ),
+            ("tab", theme.tab.tab(REST)),
+            ("hovered tab", theme.tab.tab(HOVER)),
         ] {
             assert!(part.stated.contains(PartStated::MARGIN_TOP), "{name}");
             assert_eq!(part.margin, Edges::ZERO, "{name}");
@@ -3889,7 +3945,11 @@ fn rooms_and_corners_are_winui_s() {
                 theme.list.container(ListQuery::new(REST)),
                 Edges::ZERO,
             ),
-            ("sidebar", theme.sidebar.container(REST), Edges::ZERO),
+            (
+                "sidebar",
+                theme.sidebar.container(REST),
+                Edges::new(4.0, 0.0, 4.0, 0.0),
+            ),
             (
                 "sidebar item",
                 theme.sidebar.item(REST),
@@ -4011,11 +4071,13 @@ fn an_icon_has_the_colour_of_its_text() {
 
 /// A combo box with the keyboard's focus: a ring of 2 in FocusStrokeColorOuter, 2 off the field,
 /// the field's fill in between, not the button's ring of 2 and 1 (windows.md E137); and the text
-/// of a box with nothing chosen.
+/// of a box with nothing chosen. Pressed with that focus, its texts and its arrow have the colours
+/// of FocusedPressed, not of Pressed.
 #[test]
 fn a_combo_box_has_its_own_ring_and_placeholder() -> TestResult {
     let [light, dark] = both_schemes();
-    for (theme, outer, inner, text, pressed, disabled) in [
+    let focused_pressed = WidgetState::FOCUS_VISIBLE | PRESSED;
+    for (theme, outer, inner, text, pressed, disabled, label, arrow) in [
         (
             light,
             0x0000_00e4,
@@ -4023,6 +4085,8 @@ fn a_combo_box_has_its_own_ring_and_placeholder() -> TestResult {
             0x0000_009e,
             0x0000_0072,
             0x0000_005c,
+            0x0000_00e4,
+            0x0000_00cc,
         ),
         (
             dark,
@@ -4031,6 +4095,8 @@ fn a_combo_box_has_its_own_ring_and_placeholder() -> TestResult {
             0xffff_ffc5,
             0xffff_ff87,
             0xffff_ff5d,
+            0xffff_ffff,
+            0xffff_ffcc,
         ),
     ] {
         let combo = &theme.combo_box;
@@ -4044,7 +4110,9 @@ fn a_combo_box_has_its_own_ring_and_placeholder() -> TestResult {
             (REST, text),
             (HOVER, text),
             (PRESSED, pressed),
+            (focused_pressed, text),
             (DISABLED, disabled),
+            (focused_pressed | DISABLED, disabled),
         ] {
             let placeholder = combo.placeholder(state);
             assert_eq!(placeholder.color, srgb8(want), "{state:?}");
@@ -4053,6 +4121,8 @@ fn a_combo_box_has_its_own_ring_and_placeholder() -> TestResult {
                 theme.typography.body.centre_baseline
             );
         }
+        assert_eq!(combo.label(focused_pressed).color, srgb8(label));
+        assert_eq!(combo.chevron(focused_pressed).color, srgb8(arrow));
         assert_eq!(combo.edit_chevron(REST), combo.chevron(REST));
     }
     Ok(())

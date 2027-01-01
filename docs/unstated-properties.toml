@@ -342,18 +342,6 @@ reason = "the keys and presses stay the toolkit's"
 
 [[reason]]
 presets = ["windows-11"]
-properties = ["tooltip.exit_transition", "tooltip.panel.transition"]
-row = "windows.md E76"
-reason = "it fades by the system's theme, whose times are in no public source"
-
-[[reason]]
-presets = ["windows-11"]
-properties = ["popover.exit_transition", "popover.panel.transition"]
-row = "windows.md E77"
-reason = "it moves by the system's theme, whose times are in no public source"
-
-[[reason]]
-presets = ["windows-11"]
 properties = ["dialog.entrance", "dialog.entrance_transition", "dialog.entrance_distance"]
 row = 'todo_v0.8.4_desktops-spec.md "`windows-11` states no entrance"'
 reason = "a dialog made for one showing appears at once"
@@ -679,7 +667,7 @@ reason = "WinUI gives no icon to a plain button, a list row or a combo box row: 
 presets = ["windows-11"]
 properties = ["list.item_focus", "sidebar.item_focus"]
 row = "windows.md E139"
-reason = "the system rings the row itself, which the item's focus and focus_ring state; there is no second frame"
+reason = "the system rings the row itself, which list.row and sidebar.item state; there is no second frame"
 
 [[reason]]
 presets = ["windows-11"]
@@ -707,21 +695,9 @@ reason = "the handle is drawn 2 past its box on each side, a negative margin, wh
 
 [[reason]]
 presets = ["windows-11"]
-properties = ["progress_bar.fill.transition"]
-row = "windows.md E135"
-reason = "a RepositionThemeAnimation, whose time the system's theme holds and no source gives: not at once, and no number to state"
-
-[[reason]]
-presets = ["windows-11"]
-properties = ["calendar.popup.transition"]
-row = "windows.md E77"
-reason = "the popup is a flyout, whose entrance the system's theme holds and no source gives"
-
-[[reason]]
-presets = ["windows-11"]
 properties = ["checkbox.check_reveal", "radio.dot_reveal"]
 row = "windows.md E132"
-reason = "the field names the ways of Breeze alone; the radio button's dot grows by radio.dot's own transitions"
+reason = "the field names the ways of Breeze alone: the check mark is an AnimatedIcon, which moves from state to state, and the radio button's dot grows by radio.dot's own transitions"
 
 [[reason]]
 presets = ["windows-11"]
@@ -1306,6 +1282,21 @@ question = "macos-tahoe states both: a sheet of 15 only fades, which its entranc
 presets = ["windows-11"]
 properties = ["window.title_bar_maximized.{min_size,stroke}"]
 question = "a maximized window's title bar was never captured: how high is it, and is there a line under it? To measure: the table of the report A4-windows (winui-host, a maximized window, active and not, light and dark)"
+
+[[open]]
+presets = ["windows-11"]
+properties = ["progress_bar.fill.transition"]
+question = "the filled part moves to a new value by a RepositionThemeAnimation (windows.md E135), whose time and curve the system's theme holds: how long, on what curve? To measure: the table of the report A4-windows (winui-host, a bar set from 20 to 80, frame by frame)"
+
+[[open]]
+presets = ["windows-11"]
+properties = ["calendar.popup.transition", "popover.{panel.transition,exit_transition}"]
+question = "a flyout comes in from 50 px away and goes by the system's theme (windows.md E77): how long, what fades, on what curve? To measure: the table of the report A4-windows (winui-host, a Flyout and a CalendarDatePicker's calendar, opened and closed, frame by frame)"
+
+[[open]]
+presets = ["windows-11"]
+properties = ["tooltip.{panel.transition,exit_transition}"]
+question = "a tooltip fades in and out by the system's theme (windows.md E76): how long, on what curve? To measure: the table of the report A4-windows (winui-host, a tooltip shown and hidden, frame by frame)"
 
 # ---------------------------------------------------------------------------
 # What a preset states in part: under a state alone, on one side, in one
