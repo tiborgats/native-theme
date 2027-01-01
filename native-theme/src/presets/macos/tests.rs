@@ -1350,6 +1350,26 @@ fn the_busy_bar_moves_as_its_generation_s() {
     }
 }
 
+/// The split view's divider, clear itself, shows a dot in its middle
+/// (macos.md 77, E27); without it nothing says where to take hold.
+#[test]
+fn the_divider_holds_a_dot() {
+    for (preset, scheme) in every_scheme() {
+        let theme = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
+        for state in [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED] {
+            let grip = theme.splitter.grip(state);
+            let color = srgb8(if scheme == Scheme::Light {
+                0x0000_001a
+            } else {
+                0xffff_ff1a
+            });
+            assert_eq!(solid(&grip.fill), Some(color), "{preset:?} {scheme:?}");
+            assert_eq!(grip.min_size, [Some(6.0); 2], "{preset:?}");
+            assert_eq!(grip.corners, Corners::pill(), "{preset:?}");
+        }
+    }
+}
+
 /// The keys and presses are AppKit's (macos-rows.md F2I-1 to F2I-11, F2F-2,
 /// MAC-30.1), the title stands where its generation puts it (macos.md E14)
 /// and the sidebar follows the window (MAC-RDS-5.3); unstated, each is the

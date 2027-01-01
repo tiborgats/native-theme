@@ -39343,6 +39343,114 @@ at = "typography.mnemonic_underline"
 value = "off"
 source = "docs/todo_v0.8.4_desktops-spec.md §2.1: macOS has neither the line nor the key"
 
+[[entry]]
+row = "macOS 77"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "splitter.grip(NONE).fill"
+value = "#0000001a"
+source = "macos.md 77, E27"
+
+[[entry]]
+row = "macOS 77"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "splitter.grip(NONE).fill"
+value = "#ffffff1a"
+source = "macos.md 77, E27"
+
+[[entry]]
+row = "macOS 77"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "splitter.grip(NONE).min_size[0]"
+value = 6.0
+source = "macos.md 77, E27"
+
+[[entry]]
+row = "macOS 77"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "splitter.grip(NONE).min_size[0]"
+value = 6.0
+source = "macos.md 77, E27"
+
+[[entry]]
+row = "macOS 77"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "splitter.grip(NONE).min_size[1]"
+value = 6.0
+source = "macos.md 77, E27"
+
+[[entry]]
+row = "macOS 77"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "splitter.grip(NONE).min_size[1]"
+value = 6.0
+source = "macos.md 77, E27"
+
+[[entry]]
+row = "macOS 77"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "splitter.grip(NONE).fill"
+value = "#0000001a"
+source = "macos.md 77, E27"
+
+[[entry]]
+row = "macOS 77"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "splitter.grip(NONE).fill"
+value = "#ffffff1a"
+source = "macos.md 77, E27"
+
+[[entry]]
+row = "macOS 77"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "splitter.grip(NONE).min_size[0]"
+value = 6.0
+source = "macos.md 77, E27"
+
+[[entry]]
+row = "macOS 77"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "splitter.grip(NONE).min_size[0]"
+value = 6.0
+source = "macos.md 77, E27"
+
+[[entry]]
+row = "macOS 77"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "splitter.grip(NONE).min_size[1]"
+value = 6.0
+source = "macos.md 77, E27"
+
+[[entry]]
+row = "macOS 77"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "splitter.grip(NONE).min_size[1]"
+value = 6.0
+source = "macos.md 77, E27"
+
 # native-theme 0.8.4, unit A1: the icon of a row of a combo box's open list (K1282, K993)
 
 [[entry]]

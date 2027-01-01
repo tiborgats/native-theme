@@ -465,6 +465,8 @@ struct SchemeColors {
     expander_arrow: Color,
     /// The chevron pressed; `None` where it is the rest one.
     expander_arrow_pressed: Option<Color>,
+    /// The dot in the middle of a split view's divider.
+    splitter_grip: Color,
     /// A toolbar button's label at rest.
     toolbar_label: Color,
     /// A toolbar button's label hovered; `None` where it is the rest one.
@@ -866,6 +868,8 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     expander_arrow: srgb8(0x0000_0042),
     // `expander.arrow(PRESSED).color`: secondaryLabelColor (measured, macos.md 17)
     expander_arrow_pressed: Some(srgb8(0x0000_007f)),
+    // `splitter.grip.fill`: black at alpha 26/255 (measured, macos.md 77, E27)
+    splitter_grip: srgb8(0x0000_001a),
     // `toolbar.button_label.color`: #606060, hovered alike; pressed #343434; opaque over the
     // opaque title bar (measured, os-probe run 45252258079, macOS 15, Reduce Transparency off,
     // `*.normal.toolbar_button`, `*.hovered.toolbar_button`, `*.pressed.toolbar_button` `label`)
@@ -1296,6 +1300,8 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // macos.md 15, 17)
     expander_arrow: srgb8(0xffff_ffff),
     expander_arrow_pressed: None,
+    // `splitter.grip.fill`: white at alpha 26/255 (measured, macos.md 77, E27)
+    splitter_grip: srgb8(0xffff_ff1a),
     // `toolbar.button_label.color`: #b4b4b4, hovered alike; pressed #eeeeee; opaque over the
     // opaque title bar (measured, os-probe run 45252258079, macOS 15, Reduce Transparency off,
     // `*.normal.toolbar_button`, `*.hovered.toolbar_button`, `*.pressed.toolbar_button` `label`)
@@ -1734,6 +1740,8 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // `expander.arrow(PRESSED).color`: #7f7f7f over #ffffff, black at alpha 128/255 (measured,
     // macos.md 17)
     expander_arrow_pressed: Some(srgb8(0x0000_0080)),
+    // `splitter.grip.fill`: black at alpha 26/255 (measured, macos.md 77, E27)
+    splitter_grip: srgb8(0x0000_001a),
     // `toolbar.button_label.color`: #4d4d4d, hovered #494949, pressed #454545, opaque over the
     // opaque title bar of the real toolbar (measured, os-probe run 45252258079, macOS 26, Reduce
     // Transparency off, `*.normal.toolbar_button`, `*.hovered.toolbar_button`,
@@ -2157,6 +2165,8 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // macos.md 16, 17)
     expander_arrow: srgb8(0xffff_ffff),
     expander_arrow_pressed: None,
+    // `splitter.grip.fill`: white at alpha 26/255 (measured, macos.md 77, E27)
+    splitter_grip: srgb8(0xffff_ff1a),
     // `toolbar.button_label.color`: #e9e9e9, hovered #ebebeb, pressed #ececec, opaque over the
     // opaque title bar of the real toolbar (measured, os-probe run 45252258079, macOS 26, Reduce
     // Transparency off, `*.normal.toolbar_button`, `*.hovered.toolbar_button`,
@@ -3392,9 +3402,12 @@ const CHECK_ROW_HEIGHT: f32 = 16.0;
 /// The thickness of a slider's tick mark (macos.md 73, E26).
 const SLIDER_TICK_WIDTH: f32 = 2.0;
 
+/// The dot in the middle of a split view's divider (macos.md 77, E27).
+const SPLITTER_GRIP_SIZE: f32 = 6.0;
+
 /// One turn of the spinner's spokes, 800 ms, on macOS 15 and 26
 /// (measured/macos.md A6; MAC-33.4).
-const SPINNER_PERIOD_MS: u32 = 800;
+const SPINNER_PERIOD_MS: f32 = 800.0;
 
 /// The spinner's eight spokes, alike on macOS 14, 15 and 26 and in both
 /// schemes: each one's length and width, in parts of the diameter (fits.md
@@ -3694,7 +3707,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         link: link(g, &colors, &typography),
         slider: slider(c, g, &colors),
         progress_bar: progress_bar(c, g, &colors),
-        splitter: splitter(g),
+        splitter: splitter(c, g),
         separator: separator(c, &layout),
         spinner: spinner(c, g),
         combo_box: combo_box(c, g, &colors, &typography, &layout, &menu, ctx.direction),
@@ -5455,8 +5468,8 @@ fn progress_bar(c: &SchemeColors, g: &Generation, roles: &ColorRoles) -> Progres
 }
 
 /// The split view's divider: its handle in its colour, hovered and pressed as
-/// at rest.
-fn splitter(g: &Generation) -> SplitterWidget {
+/// at rest, and the dot in its middle.
+fn splitter(c: &SchemeColors, g: &Generation) -> SplitterWidget {
     // Hovered (os-probe run 45198750893, macOS 15 and 26, `*.hovered.split_divider` differs from
     // the normal capture in 0 pixels; macos.md 76) and pressed (run 45231684209, macOS 15 and 26,
     // `*.pressed.split_divider` differs in 0 pixels), the divider is drawn as at rest.
@@ -5468,7 +5481,18 @@ fn splitter(g: &Generation) -> SplitterWidget {
             [fill(g.splitter_divider)],
         )
         .build();
-    SplitterWidget::new(WidgetOrigin::Native, handle, g.splitter_divider_width)
+    let mut splitter = SplitterWidget::new(WidgetOrigin::Native, handle, g.splitter_divider_width);
+    // `splitter.grip`: a dot 6 across (measured, macos.md 77, E27), hovered and pressed as at rest
+    // (the readings of the divider, above)
+    splitter.grip = RuleBuilder::new(PartStyle::default())
+        .base([
+            fill(c.splitter_grip),
+            PartProp::MinSize([Some(SPLITTER_GRIP_SIZE); 2]),
+            PartProp::MaxSize([Some(SPLITTER_GRIP_SIZE); 2]),
+            PartProp::Corners(Corners::pill()),
+        ])
+        .build();
+    splitter
 }
 
 /// The separator: the default border colour at the default border width
