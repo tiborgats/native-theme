@@ -3098,6 +3098,47 @@ mod t18_accessors {
         Ok(())
     }
 
+    /// T18 (b), the multi-line field's fill: `text_area.field`'s in the scope's state, not the
+    /// text field's the scope holds (adwaita's text view is a view in white, its entry a grey
+    /// over the window); a fill the application gave the scope stays.
+    #[test]
+    fn t18_b_text_area_frame_is_filled_as_the_text_area() -> TestResult {
+        let disabled = "[[widgets.text_area.rules]]\nstates = [\"disabled\"]\n\
+                        field.fill = \"#102030\"\n";
+        let theme = with_patches(Preset::Adwaita, &[disabled.into()])?;
+        let [t, ..] = schemes(&theme);
+        let field = |state| crate::fill_of(&t.text_area.field(state), "text_area.field.fill");
+        let (rest, off) = (field(WidgetState::NONE)?, field(WidgetState::DISABLED)?);
+        let input = crate::fill_of(&t.input.field(WidgetState::NONE), "input.field.fill")?;
+        assert!(rest != input && rest != off, "the premise");
+        let given = egui::Color32::from_rgb(1, 2, 3);
+        let ctx = egui::Context::default();
+        theme_atlas(&theme)?.install(&ctx);
+        ctx.set_theme(egui::Theme::Light);
+        for (variant, app, want) in [
+            (RoleVariant::Normal, None, rest),
+            (RoleVariant::Disabled, None, off),
+            (RoleVariant::Normal, Some(given), Some(given)),
+        ] {
+            let mut frame = None;
+            let _ = pass(&ctx, egui::RawInput::default(), |ui| {
+                ui.native_scope(Role::Input, variant, |ui| {
+                    if app.is_some() {
+                        ui.visuals_mut().text_edit_bg_color = app;
+                    }
+                    if variant == RoleVariant::Disabled {
+                        ui.disable();
+                    }
+                    let id = egui::Id::unique("t18b-fill");
+                    frame = Some(crate::text_area_frame(ui, id, &t).map(|(f, _)| f));
+                });
+            });
+            let frame = frame.ok_or("the pass ran")??;
+            assert_eq!(Some(frame.fill), want, "{variant:?}, {app:?}");
+        }
+        Ok(())
+    }
+
     /// T18 (b), the multi-line field's line: in a `Role::Input` scope, which lays text at the
     /// single-line field's line, `text_area_line` sets `extra_text_line_spacing` to
     /// `text_area.text(NONE).line_height` less epaint's row of the scope's Body font, floored at

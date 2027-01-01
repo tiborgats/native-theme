@@ -5256,9 +5256,8 @@ upstream = "egui: one TextEdit style for the single- and the multi-line field; t
 
 ["text_area.field(DISABLED).fill"]
 leaf    = "input.disabled_background"
-verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "egui: one TextEdit style for the single- and the multi-line field; the 0.8.0 build draws egui's multi-line TextEdit from the input's homes and reads no text_area home (mapping::build)"
+verdict   = "derived"
+tested_by = "T18(b)"
 
 ["text_area.field(FOCUSED).stroke.color"]
 leaf    = "input.focus_border_color"
@@ -5278,9 +5277,8 @@ tested_by = "T18(b)"
 
 ["text_area.field(NONE).fill"]
 leaf    = "input.background_color"
-verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "egui: one TextEdit style for the single- and the multi-line field; the 0.8.0 build draws egui's multi-line TextEdit from the input's homes and reads no text_area home (mapping::build)"
+verdict   = "derived"
+tested_by = "T18(b)"
 
 ["text_area.field(NONE).padding.bottom"]
 leaf    = "text_area.border.padding.bottom"

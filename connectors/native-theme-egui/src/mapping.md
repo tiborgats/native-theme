@@ -811,11 +811,11 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 2
 | `list.row(NONE; alternate=true).fill` | `list.alternate_row_background` | DIRECT | `visuals.faint_bg_color`; «list» `visuals.table.stripe_fill` |  |
 | `list.rows_end_at_last_column` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: table::Table lays them across the view where it is Some(false); egui_extras ends them at the last column, its own where unstated; a home of the 0.8.0 model alone: 0.7.2's \[list\] says nothing of where the rows end; whether a table's rows, their fills and the lines between them end at the last column's far edge or run across the view (kde-more.md K256) |
 | `text_area.disabled_opacity` | `input.disabled_opacity` | UNMAPPABLE |  | `egui-limited`: egui: one TextEdit style for the single- and the multi-line field; the 0.8.0 build draws egui's multi-line TextEdit from the input's homes and reads no text_area home (mapping::build) |
-| `text_area.field(DISABLED).fill` | `input.disabled_background` | UNMAPPABLE |  | `egui-limited`: egui: one TextEdit style for the single- and the multi-line field; the 0.8.0 build draws egui's multi-line TextEdit from the input's homes and reads no text_area home (mapping::build) |
+| `text_area.field(DISABLED).fill` | `input.disabled_background` | DERIVED | no style field |  |
 | `text_area.field(FOCUSED).stroke.color` | `input.focus_border_color` | DERIVED | no style field |  |
 | `text_area.field(HOVER).stroke.color` | `input.hover_border_color` | UNMAPPABLE |  | `egui-limited`: egui: one TextEdit style for the single- and the multi-line field; the 0.8.0 build draws egui's multi-line TextEdit from the input's homes and reads no text_area home (mapping::build) |
 | `text_area.field(NONE).corners` | `text_area.border.corner_radius` | DERIVED | no style field |  |
-| `text_area.field(NONE).fill` | `input.background_color` | UNMAPPABLE |  | `egui-limited`: egui: one TextEdit style for the single- and the multi-line field; the 0.8.0 build draws egui's multi-line TextEdit from the input's homes and reads no text_area home (mapping::build) |
+| `text_area.field(NONE).fill` | `input.background_color` | DERIVED | no style field |  |
 | `text_area.field(NONE).padding.bottom` | `text_area.border.padding.bottom` | DERIVED | no style field |  |
 | `text_area.field(NONE).padding.left` | `text_area.border.padding.left` | DERIVED | no style field |  |
 | `text_area.field(NONE).padding.right` | `text_area.border.padding.right` | DERIVED | no style field |  |

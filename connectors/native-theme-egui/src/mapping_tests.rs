@@ -538,7 +538,7 @@ fn verdict_totals_match_the_specification() {
         [29, 3, 52, 18],
         [8, 76, 53, 61],
         [15, 148, 46, 84],
-        [3, 81, 47, 60],
+        [3, 81, 49, 58],
         [5, 21, 27, 64],
         [0, 87, 39, 40],
     ];
@@ -553,7 +553,7 @@ fn verdict_totals_match_the_specification() {
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
     assert_eq!(tags.get("widgets-crate").copied(), Some(227));
-    assert_eq!(tags.get("egui-limited").copied(), Some(98));
+    assert_eq!(tags.get("egui-limited").copied(), Some(96));
     assert_eq!(
         tags.get("source-void").copied(),
         Some(2),

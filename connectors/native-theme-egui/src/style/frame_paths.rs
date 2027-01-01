@@ -19,7 +19,7 @@ use std::sync::Arc;
 use native_theme::{PartStated, PartStyle, RasterRule, ResolvedTheme, WidgetState};
 
 use super::push_note;
-use crate::accessors::{OwnBorder, field_corners, field_line};
+use crate::accessors::{OwnBorder, field_corners, field_fill, field_line};
 use crate::atlas::Note;
 use crate::pixels::{FramePath, FramePaths, Signature, signature};
 use crate::{Role, RoleVariant};
@@ -210,6 +210,8 @@ impl FieldFrame {
                 width,
                 color,
                 radius: crate::radius_of(&field),
+                // `text_area_frame` notes a fill egui cannot take
+                fill: crate::mapping::text_area_fill(r, &mut Vec::new()),
             }),
             states: FIELD_STATES.map(|s| (s, asked(&at, s))).to_vec(),
         })
@@ -466,8 +468,11 @@ pub(crate) fn named(
                     #[cfg(test)]
                     state: asked.0,
                     signature: signature(stroke, radius),
-                    // `accessors::field_frame` fills it as egui's own `TextEdit` frame
-                    fill: style.visuals.text_edit_bg_color(),
+                    fill: field_fill(
+                        style.visuals.text_edit_bg_color(),
+                        frame.own.as_ref(),
+                        disabled(variant),
+                    ),
                     path: path_of(&asked.1, stroke, radius),
                 });
             }
