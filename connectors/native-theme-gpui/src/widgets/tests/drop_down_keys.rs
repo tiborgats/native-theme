@@ -677,6 +677,38 @@ fn gnomes_enter_chooses_the_row_last_under_the_pointer(cx: &mut TestAppContext) 
     assert_eq!(now(cx, &opened), (None, Some(2)));
 }
 
+/// The Enter that chose a row of GNOME's list, still held, does not open it
+/// again, and a key held since the closed one opens it once, at its release.
+/// Without hearing the repeats apart gpui's click would begin at one and open
+/// the list at the release.
+#[gpui::test]
+fn gnomes_held_enter_opens_the_list_no_more(base: &mut TestAppContext) {
+    use super::super::button::{key_down, key_up};
+    let mut first = base.clone();
+    let (cx, opened) = focused(&mut first, GTK);
+    press(cx, "space");
+    press(cx, "down");
+    assert_eq!(now(cx, &opened), (Some(0), Some(4)), "precondition");
+    for is_held in [false, true, true] {
+        key_down(cx, "enter", is_held);
+        settle(cx);
+        assert_eq!(now(cx, &opened), (None, Some(0)), "a repeat: {is_held}");
+    }
+    key_up(cx, "enter");
+    settle(cx);
+    assert_eq!(now(cx, &opened), (None, Some(0)), "its release");
+
+    for key in ["enter", "space"] {
+        let mut base = base.clone();
+        let (cx, opened) = focused(&mut base, GTK);
+        key_down(cx, key, false);
+        key_down(cx, key, true);
+        key_up(cx, key);
+        settle(cx);
+        assert_eq!(now(cx, &opened), (Some(0), Some(4)), "{key} held on it");
+    }
+}
+
 /// WinUI 3's editable one with the focus in its text.
 fn windowss_editable(cx: &mut TestAppContext) -> (&mut VisualTestContext, Edited) {
     let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
