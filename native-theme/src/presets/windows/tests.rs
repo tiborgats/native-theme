@@ -1536,6 +1536,40 @@ fn only_a_selected_item_has_the_bar() {
     }
 }
 
+/// The bars at a selected item, the line under a selected segment and the dot
+/// in the slider's handle have WinUI's sizes (windows.md E13 to E15, X10;
+/// limits.md L204): swapped or left to a default they would still be drawn.
+#[test]
+fn the_marks_of_a_selection_have_winui_s_sizes() {
+    for theme in both_schemes() {
+        let size = |part: &PartStyle| (part.min_size, part.corners.radius);
+        let bar = |radius| ([Some(3.0), Some(16.0)], CornerRadius::Uniform(radius));
+        let selected = ListQuery::new(SELECTED);
+        assert_eq!(size(&theme.list.selection_indicator(selected)), bar(1.5));
+        assert_eq!(size(&theme.sidebar.selection_indicator(SELECTED)), bar(2.0));
+        assert_eq!(
+            size(&theme.combo_box.selection_indicator(SELECTED)),
+            bar(1.5)
+        );
+        let line = theme.segmented_control.indicator(SELECTED);
+        let radius = CornerRadius::Uniform(1.0);
+        assert_eq!(size(&line), ([Some(16.0), Some(3.0)], radius));
+        assert_eq!(line.margin, Edges::new(0.0, 0.0, 1.0, 0.0));
+        let line = theme.segmented_control.indicator(SELECTED | PRESSED);
+        assert_eq!(line.min_size, [Some(8.0), Some(3.0)]);
+        for (state, diameter) in [
+            (REST, 10.3),
+            (HOVER, 14.0),
+            (PRESSED, 8.5),
+            (DISABLED, 14.0),
+        ] {
+            let dot = theme.slider.thumb_dot(state);
+            assert_eq!(dot.min_size, [Some(diameter); 2], "{state:?}");
+            assert_eq!(dot.max_size, [Some(diameter); 2], "{state:?}");
+        }
+    }
+}
+
 /// The list, the side bar, the menu, the combo box and both fields answer the
 /// keys and the pointer as WinUI's controls (windows.md E35 to E65, E67);
 /// unstated, a connector would leave them to its toolkit.
@@ -1997,8 +2031,8 @@ const NOT_A_SYSTEM_COLOR: [&str; 3] = [
     ".colors.shadow",
     // `ContentDialogSmokeFill`: the window colour at 0.8 (ContentDialog_themeresources.xaml).
     ".colors.scrim",
-    // The disabled sizer: the button text at 0.45 (windows.md E84).
-    ".splitter.grip",
+    // The disabled sizer, the grip's one rule: the button text at 0.45 (windows.md E84).
+    ".splitter.grip.rules[0]",
 ];
 
 /// The colours in `value`, at `path`, that are drawn and not in `system`.
@@ -2182,6 +2216,11 @@ fn contrast_themes_colour_switch_slider_and_scroll_bar() {
                 ("on outline", track(CHECKED | state).1, t.button_text),
                 ("on thumb", thumb(CHECKED | state), t.button_text),
             ]);
+        }
+        // Pressed, the dot is the hotlight (windows-rows.md W-114), not read of Windows' own two.
+        if let Some(hotlight) = t.hotlight {
+            let dot = theme.slider.thumb_dot(PRESSED);
+            t.check(&[("dot, pressed", look(&dot).0, hotlight)]);
         }
         let width = theme.layout.border_width;
         assert_eq!(

@@ -39520,7 +39520,7 @@ reason = "partly: the line of the selected tab stands 1 px outside the tab's box
 
 [[not_taken]]
 row = "Windows E16"
-reason = "partly: the hover layer of a segment, 55 x 24 at 2, 4 inside the item of 59 x 32, has no part in the model: a hovered segment's fill covers the whole segment; its outline and corners are the entry Windows E16"
+reason = "partly: the hover layer of a segment, 55 x 24 at 2, 4 inside the item of 59 x 32, has no part in the model: a hovered segment's fill covers the whole segment; the corners of the chosen segment are the entry Windows E16"
 
 [[not_taken]]
 row = "Windows E93"
