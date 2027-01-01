@@ -5389,7 +5389,8 @@ fn a_disabled_slider_is_inert(cx: &mut TestAppContext) {
 /// one alone; a hover or focus colour unset (a rule for no state restating
 /// the stroke at rest clears the preset's state rules) is the rest one; a
 /// width of 0, or a stroke stated as none, draws no band in any state;
-/// adwaita states no stroke at rest, so the thumb keeps gpui-component's
+/// adwaita states none (GN-43: its edge is a shadow), so no band is drawn
+/// there; material-3 states no stroke, so its thumb keeps gpui-component's
 /// ring.
 #[test]
 fn a_thumb_outline_follows_the_theme() -> crate::Mapped<()> {
@@ -5452,8 +5453,13 @@ fn a_thumb_outline_follows_the_theme() -> crate::Mapped<()> {
             "{stroke:?} draws no band"
         );
     }
-    let adw = preset_resolved(Preset::Adwaita, &ThemeContext::light());
-    assert_eq!(ThumbOutline::of(&adw, false), Ok(None));
+    let adwaita = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert_eq!(
+        band(ThumbOutline::of(&adwaita, false)?),
+        Some((px(0.), None, None, None))
+    );
+    let material = preset_resolved(Preset::Material3, &ThemeContext::light());
+    assert_eq!(ThumbOutline::of(&material, false), Ok(None));
     Ok(())
 }
 
@@ -8964,12 +8970,14 @@ fn a_tab_ring_is_drawn_in_its_stated_corners(cx: &mut TestAppContext) {
 /// measured mark), not in the label's disabled colour, and a radio button's
 /// dot likewise; a theme that states none (macos-monterey dark, patched) gets
 /// gpui-component's own disabled mark, the checked mark at half its opacity
-/// (0.8.0 spec §10, rule 0).
+/// (0.8.0 spec §10, rule 0). macOS 27 draws mark and label alike in dark
+/// (measured/macos-rows.md MAC-57.38), so which home the mark follows is told
+/// by a colour laid over its own.
 #[test]
 fn a_disabled_mark_is_read_at_its_own_home() -> crate::Mapped<()> {
     use native_theme::{
-        CheckboxRule, IconPatch, IconStated, Preset, Theme as NtTheme, ThemeContext, ThemePatch,
-        WidgetState,
+        CheckboxRule, Color, IconPatch, IconStated, Preset, Theme as NtTheme, ThemeContext,
+        ThemePatch, WidgetState,
     };
     let disabled = WidgetState::DISABLED | WidgetState::CHECKED;
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
@@ -8983,7 +8991,18 @@ fn a_disabled_mark_is_read_at_its_own_home() -> crate::Mapped<()> {
             let stated = crate::hsla(r.checkbox.checkmark(disabled).color);
             let look = CheckboxLook::of(&r, true, true)?;
             assert_eq!(look.mark, stated, "{preset:?} {ctx:?}");
-            assert_ne!(look.mark, look.label, "{preset:?} {ctx:?}");
+            let apart = Color::rgb(1.0, 0.0, 0.0);
+            let mut other = r.clone();
+            other.apply_patch(
+                &ThemePatch::new().checkbox(
+                    CheckboxRule::new()
+                        .states(WidgetState::DISABLED)
+                        .checkmark(IconPatch::new().color(apart)),
+                ),
+            );
+            let moved = CheckboxLook::of(&other, true, true)?;
+            assert_eq!(moved.mark, crate::hsla(apart), "{preset:?} {ctx:?}");
+            assert_eq!(moved.label, look.label, "{preset:?} {ctx:?}");
         }
         let kde = NtTheme::preset(Preset::KdeBreeze).resolve(&ctx);
         let dot = crate::fill(&kde.radio.dot(disabled), "radio.dot(DISABLED|CHECKED).fill")?;

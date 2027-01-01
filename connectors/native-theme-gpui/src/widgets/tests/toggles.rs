@@ -1534,15 +1534,19 @@ fn space_held_presses_the_box_and_toggles_at_the_release(cx: &mut TestAppContext
 
 /// kde-more.md K205: under kde-breeze (`button.interaction`
 /// `QAbstractButton`) a press on a check box gives it the focus, before the
-/// release; a press past its text, on a disabled one, and under adwaita,
-/// gpui-component's own, leaves the window's focus where it was.
+/// release, and so under adwaita (`GtkButton`, GN-89.25: the focus comes at
+/// the press); a press past its text and on a disabled one, and under
+/// material-3, which states no interaction, gpui-component's own, leaves the
+/// window's focus where it was.
 #[gpui::test]
 fn a_press_on_a_check_box_focuses_it_only_where_the_theme_says(cx: &mut TestAppContext) {
     for (preset, off, past, takes) in [
         (Preset::KdeBreeze, false, false, true),
         (Preset::KdeBreeze, false, true, false),
         (Preset::KdeBreeze, true, false, false),
-        (Preset::Adwaita, false, false, false),
+        (Preset::Adwaita, false, false, true),
+        (Preset::Adwaita, true, false, false),
+        (Preset::Material3, false, false, false),
     ] {
         let mut app = cx.clone();
         let cx = window_with(

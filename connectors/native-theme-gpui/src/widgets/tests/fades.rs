@@ -443,15 +443,15 @@ fn a_sliders_thumb_answers_the_pointer_over_its_whole_box(cx: &mut TestAppContex
     assert!(lined(cx, b, rest), "at rest again");
 }
 
-/// Kde-breeze states no corners for a slider's thumb, which is then the
-/// circle gpui-component draws, at rest, in a fade, held and disabled: the
-/// fill and the line of both thumbs of a range. Its shade takes the radii
-/// of the same look (`Look::paint`).
+/// Kde-breeze states a slider's thumb round, 9 of its 18 (K1015), at rest,
+/// in a fade, held and disabled: the fill and the line of both thumbs of a
+/// range. Its shade takes the radii of the same look (`Look::paint`).
 #[gpui::test]
 fn a_fading_thumb_is_round(cx: &mut TestAppContext) {
     let r = told_apart();
-    let stated = r.slider.thumb(WidgetState::NONE).stated;
-    assert!(!stated.contains(native_theme::PartStated::CORNERS));
+    let stated = r.slider.thumb(WidgetState::NONE);
+    assert!(stated.stated.contains(native_theme::PartStated::CORNERS));
+    assert_eq!(stated.corners, native_theme::Corners::uniform(9.0));
     let state = cx.new(|_| SliderState::new().default_value(20.0..80.0));
     let disabled = Rc::new(Cell::new(false));
     let (shown, told) = (state.clone(), disabled.clone());
