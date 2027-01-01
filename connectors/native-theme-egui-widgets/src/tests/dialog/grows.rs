@@ -192,6 +192,38 @@ fn the_scrim_comes_by_its_own_transition() -> TestResult {
     Ok(())
 }
 
+/// Closed half-way in, a panel whose way out is its way in turned round is gone after half of it,
+/// its scrim, which came in another time, after the whole: the dialog waits for it. Without the
+/// code the scrim vanishes with the panel.
+#[test]
+fn the_dialog_waits_for_its_scrim_as_it_leaves() -> TestResult {
+    let linear = |duration_ms| Transition {
+        duration_ms,
+        delay_ms: 0,
+        timing: Timing::Linear,
+    };
+    let theme = grows(Some(0.8)).with_transform(move |r| {
+        r.dialog.entrance_transition = Some(linear(100));
+        r.dialog.scrim_transition = Some(linear(60));
+    });
+    let whole = light(&theme).colors.scrim.ok_or("no scrim stated")?;
+    let whole = f32::from(crate::reads::to_color32(whole).a());
+    let stage = Stage::of(&theme);
+    let _ = stage.pass(0.0, vec![]);
+    let _ = stage.pass(50.0, vec![]);
+    stage.open.set(false);
+    let _ = stage.pass(50.0, vec![]);
+    let _ = stage.pass(100.0, vec![]);
+    let (scrim, _) = stage.pass(125.0, vec![]).scrim().ok_or("no scrim left")?;
+    // 50 of its 60 ms in, then 75 of the 100 out
+    let stated = whole * (50.0 / 60.0) * 0.25;
+    let off = (f32::from(scrim.a()) - stated).abs();
+    assert!(off <= 1.0, "{scrim:?}, not {stated}");
+    let _ = stage.pass(150.0, vec![]);
+    assert!(stage.pass(160.0, vec![]).panel.is_none(), "gone");
+    Ok(())
+}
+
 /// A fade of its own of which no curve can be drawn is noted at its home. Without the note nothing
 /// says why the dialog is opaque at once.
 #[test]
