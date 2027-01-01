@@ -29,7 +29,7 @@ use gpui::{
 use gpui_base::{Interpolate, Presence, TransitionState};
 use native_theme::{
     Paint, PartClip, PartStated, PartStyle, RasterRule, ShadowLayer, Stroke, StrokeAlign,
-    WidgetState,
+    StrokeSide, WidgetState,
 };
 
 pub(crate) use fades::{Clocks, Crossing, Fading, Group, MIXED, Runs, Tint};
@@ -799,6 +799,36 @@ pub(super) fn or_filled(mut part: PartStyle, colour: Hsla) -> PartStyle {
         part.fill = Paint::solid(native_theme::Color::new(r, g, b, a));
         part.stated |= PartStated::FILL;
     }
+    part
+}
+
+/// `part` with its line in `colour` on every side it draws one on, as wide
+/// as it is; where it draws none, a line 1 px wide all round, as
+/// gpui-component's fields have (`input/input.rs`, `Input::render`).
+pub(super) fn lined_in(mut part: PartStyle, colour: Hsla) -> PartStyle {
+    let gpui::Rgba { r, g, b, a } = colour.into();
+    let colour = native_theme::Color::new(r, g, b, a);
+    let side = |own: &StrokeSide| StrokeSide {
+        width: own.width,
+        paint: match own.paint {
+            Paint::None => Paint::None,
+            _ => Paint::solid(colour),
+        },
+    };
+    part.stroke = match &part.stroke {
+        Stroke::Uniform { width, align, .. } if *width > 0.0 => {
+            Stroke::uniform_aligned(*width, colour, *align)
+        }
+        Stroke::Complex(own) => Stroke::sides(
+            side(&own.top),
+            side(&own.right),
+            side(&own.bottom),
+            side(&own.left),
+            own.align,
+        ),
+        _ => Stroke::uniform(1.0, colour),
+    };
+    part.stated |= PartStated::STROKE;
     part
 }
 

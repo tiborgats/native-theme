@@ -29,14 +29,26 @@ const LABELS: [(&str, LabelKind, &str); 3] = [
     ),
 ];
 
-/// The Links, as `(id, text, target)`.
-const LINKS: [(&str, &str, &str); 2] = [
+/// The Links, as `(id, text, target, disabled)`.
+const LINKS: [(&str, &str, &str, bool); 3] = [
     (
         "typography-link-docs",
         "Visit Documentation",
         "https://github.com",
+        false,
     ),
-    ("typography-link-other", "Another Link", "https://gpui.rs"),
+    (
+        "typography-link-other",
+        "Another Link",
+        "https://gpui.rs",
+        false,
+    ),
+    (
+        "typography-link-disabled",
+        "Disabled Link",
+        "https://gpui.rs",
+        true,
+    ),
 ];
 
 /// The heading ladder, as `(id, level, text)`.
@@ -162,7 +174,11 @@ impl Showcase {
                     ),
             )
             .child(demo::heading(ui, cx, "typography-heading-link", "Link"))
-            .child(row().children(LINKS.map(|(id, text, href)| demo::link(ui, cx, id, text, href))))
+            .child(
+                row().children(LINKS.map(|(id, text, href, disabled)| {
+                    demo::link(ui, cx, id, text, href, disabled)
+                })),
+            )
             .child(demo::heading(
                 ui,
                 cx,

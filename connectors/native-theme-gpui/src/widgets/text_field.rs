@@ -124,6 +124,8 @@ struct Own {
     /// Whether the field is an editable combo box's, ringed by
     /// `combo_box.edit_focus` where the theme states it ([`EDIT_RINGS`]).
     edit_focus: bool,
+    /// Whether the text is invalid ([`TextField::invalid`]).
+    invalid: bool,
 }
 
 /// The homes of an editable combo box's ring, `combo_box.edit_focus`, in
@@ -265,6 +267,15 @@ impl TextField {
         self
     }
 
+    /// Whether the text is invalid: the frame's line is then drawn in
+    /// gpui-component's `danger`, as its search panel draws the field of an
+    /// invalid regular expression (`input/search.rs`, `Render for
+    /// SearchPanel`).
+    pub(super) fn invalid(mut self, invalid: bool) -> Self {
+        self.own.invalid = invalid;
+        self
+    }
+
     /// The application's own decorations of the text, kept beside the
     /// selected text's.
     #[must_use]
@@ -295,7 +306,7 @@ impl TextField {
 
 /// What the layer reads and sets of a field's state: gpui-component's
 /// single-line and multi-line states, which share gpui-base's engine.
-trait FieldState: 'static + Sized {
+trait FieldState: gpui::Focusable + Sized {
     fn is_off(&self) -> bool;
     fn is_read_only(&self) -> bool;
     /// Starts the caret's blink again, shown, where the field has the
@@ -591,16 +602,26 @@ impl Kind {
     /// The frame's looks at `state` and the fades between them; a disabled
     /// field's stays at rest but where the theme states how fields behave
     /// (`input.interaction`), as gpui-component's `Input` has no hovered
-    /// look.
-    fn looks(self, r: &ResolvedTheme, state: WidgetState) -> (FrameParts, Option<Fading>) {
-        let part = |s| self.drawn(r, s);
+    /// look. In each the line is in `line`, where given, in place of its
+    /// own.
+    fn looks(
+        self,
+        r: &ResolvedTheme,
+        state: WidgetState,
+        line: Option<Hsla>,
+    ) -> (FrameParts, Option<Fading>) {
+        let drawn = move |r: &ResolvedTheme, s: WidgetState| {
+            let part = self.drawn(r, s);
+            match line {
+                Some(colour) => super::frame::lined_in(part, colour),
+                None => part,
+            }
+        };
+        let part = |s| drawn(r, s);
         if state.contains(WidgetState::DISABLED) && r.input.interaction.is_none() {
             return (FrameParts::inert(state, false, part), None);
         }
-        (
-            FrameParts::of(state, part),
-            Fading::of(r, state, move |r, s| self.drawn(r, s)),
-        )
+        (FrameParts::of(state, part), Fading::of(r, state, drawn))
     }
 
     /// `dim` for what stands on the field's fill at `state`, over the window's
@@ -1198,7 +1219,7 @@ fn own_side(state: &Entity<InputState>, apart: bool, cx: &App) -> Option<gpui::T
 
 /// Whether the theme states a single-line field as Qt's line edit
 /// (`input.interaction` `QLineEdit`, kde-breeze's; K246, K264).
-fn line_edit(cx: &App) -> bool {
+pub(super) fn line_edit(cx: &App) -> bool {
     ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
         r.input.interaction == Some(native_theme::InputInteraction::QLineEdit)
     })
@@ -1365,7 +1386,7 @@ fn number_field(
                 let count = NumberFieldState::steps_with(&window.modifiers(), cx);
                 spin.update(cx, |spin, cx| {
                     let up = action == gpui_base::StepAction::Increment;
-                    spin.step_by(up, count, window, cx);
+                    spin.step_asked(up, count, window, cx);
                 });
             }
         });
@@ -1887,6 +1908,8 @@ fn layered<S: FieldState>(
     let masked_all = focused && !read.selected().is_empty() && read.masked_all_selected();
     let empty = read.shows_placeholder();
     let seen = focus_seen((id.clone(), "focus-visible"), focused, window, cx);
+    let focus = state.focus_handle(cx);
+    super::mnemonic::offer_in_box((id.clone(), "mnemonic"), !off, &focus, window, cx);
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let (menu_handler, menu) = {
         let open = window.use_keyed_state((id.clone(), "context-menu"), cx, |_, _| {
@@ -1927,7 +1950,8 @@ fn layered<S: FieldState>(
     if !kind.frames(r) {
         return build(None);
     }
-    let (parts, fading) = kind.looks(r, at);
+    let wrong = own.invalid.then(|| cx.theme().danger);
+    let (parts, fading) = kind.looks(r, at, wrong);
     let Ok(frame) = PartFrame::answering((id.clone(), "field"), &parts, kind.home()) else {
         return build(None);
     };
@@ -2115,7 +2139,7 @@ fn time_field(
     } else {
         seen.map_or(WidgetState::NONE, focus_state)
     };
-    let (parts, fading) = kind.looks(r, at);
+    let (parts, fading) = kind.looks(r, at, None);
     let frame = PartFrame::answering((id.clone(), "field"), &parts, kind.home())
         .ok()
         .map(|frame| frame.fading(fading));

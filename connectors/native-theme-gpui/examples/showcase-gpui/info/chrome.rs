@@ -1924,14 +1924,17 @@ pub fn preset_combobox(t: &Theme, native: Option<&native_theme::ResolvedTheme>) 
         "own icons",
         super::own_icons("the caret's ChevronDown (select.rs, Caret), and in its open list Check beside the chosen row (searchable_list/item.rs, SearchableListItemElement) and Inbox while the search matches nothing (gpui-component/combobox.rs, ComboboxState::new)"),
     );
-    super::inputs::combo_fill(info, t, native, true)
-        .color(claim(
+    let info = super::inputs::combo_fill(info, t, native, true);
+    let info = match native.filter(|r| native_theme_gpui::geometry::combobox(r).is_ok()) {
+        Some(_) => info.instance("trigger text", "combo_box.label(NONE).color, which geometry::combobox letters the trigger in over upstream's foreground: the trigger sets its text colour and then refines its style (gpui-component/combobox.rs, render_trigger_container)"),
+        None => info.color(claim(
             "text",
             "foreground",
             t.foreground,
             "gpui-component/input/input.rs:214",
-        ))
-        .color(claim(
+        )),
+    };
+    info.color(claim(
             "popup bg",
             "popover",
             t.popover,
@@ -1967,10 +1970,6 @@ pub fn preset_combobox(t: &Theme, native: Option<&native_theme::ResolvedTheme>) 
             t.ring,
             "gpui-component/combobox.rs:1103",
         ))
-        .not_themeable(
-            "font colour",
-            "Tier U, not an absence: combo_box.label(NONE).color is modelled, and the iOS preset states one of its own (systemBlue, an iOS select's text); it is carried as size and weight only, so the trigger keeps the foreground upstream's input_style gives it (input/input.rs, input_style), at half opacity with the rest of a disabled trigger (combobox.rs, render_trigger_container). Select takes the colour (native-theme-gpui/mapping/geometry.rs, combobox)",
-        )
         .not_themeable(
             "rows",
             "SearchableList's own, not ListItems: a hovered row is accent at 70% and a selected one accent in full, each lettered accent_foreground after the caller's style, and the check beside the chosen row takes the row's text colour (searchable_list/item.rs, SearchableListItemElement)",

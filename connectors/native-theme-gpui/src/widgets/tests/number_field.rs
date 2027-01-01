@@ -524,23 +524,67 @@ fn the_page_keys_and_the_step_modifier_step_by_ten(cx: &mut TestAppContext) {
     assert_eq!(f.value(cx), 10.0, "no further than the range's end");
 }
 
-/// K264's gate: where the theme leaves `input.interaction` unstated, Page
-/// Up and Page Down and Up and Down with the step modifier step by none;
-/// gpui-base's Up and Down still step by one.
+/// K264's gate: where the theme leaves `input.interaction` unstated, the
+/// keys are gpui-base's: Up and Down a step, Page Up and Page Down ten, none
+/// with the step modifier; a press on an arrow and a notch of the wheel with
+/// it are one step (GN-83.21, the wheel). Without the gate each of those is
+/// ten.
 #[gpui::test]
-fn without_qt_the_page_keys_step_by_none(cx: &mut TestAppContext) {
+fn without_qt_the_keys_are_gpui_bases_and_the_step_modifier_adds_none(cx: &mut TestAppContext) {
     let (cx, f) = draw_edited(cx, fifty_from_ten, false, |r| r.input.interaction = None);
     f.caret(cx, 0);
-    for key in ["pageup", "pagedown", "secondary-up", "secondary-down"] {
+    for (key, want) in [
+        ("secondary-up", 50.0),
+        ("secondary-down", 50.0),
+        ("up", 51.0),
+        ("down", 50.0),
+        ("pageup", 60.0),
+        ("pagedown", 50.0),
+    ] {
         activate_key(cx, key);
         cx.run_until_parked();
         redraw(cx);
-        assert_eq!(f.value(cx), 50.0, "{key}");
+        assert_eq!(f.value(cx), want, "{key}");
     }
-    activate_key(cx, "up");
+    let long = cx.update(|_, cx| Modifiers::secondary_key(cx));
+    let up = centre(bounds(cx, "native-step-up"));
+    cx.simulate_click(up, long);
     cx.run_until_parked();
     redraw(cx);
-    assert_eq!(f.value(cx), 51.0, "Up");
+    assert_eq!(f.value(cx), 51.0, "the up arrow pressed with the modifier");
+    f.wheel_with(cx, gpui::ScrollDelta::Lines(gpui::point(0., 3.)), long);
+    assert_eq!(f.value(cx), 52.0, "a notch with the modifier");
+}
+
+/// A page key is one move, with and without `input.interaction`: one change
+/// is told for its ten steps, and after unfinished text the number comes
+/// back and nothing steps. Taken one by one, gpui-base's ten steps tell ten
+/// changes and go nine on from the number that came back.
+#[gpui::test]
+fn a_page_key_is_one_move(cx: &mut TestAppContext) {
+    for qt in [true, false] {
+        let (cx, f) = draw_edited(cx, fifty_from_ten, false, move |r| {
+            if !qt {
+                r.input.interaction = None;
+            }
+        });
+        let pressed = |cx: &mut VisualTestContext, key: &str| {
+            activate_key(cx, key);
+            cx.run_until_parked();
+            redraw(cx);
+        };
+        f.retyped(cx, "5");
+        pressed(cx, "pageup");
+        assert_eq!(
+            (f.text(cx), f.value(cx)),
+            ("50".into(), 50.0),
+            "unfinished text gives way, Qt's {qt}"
+        );
+        assert!(f.told.borrow().is_empty(), "no change, Qt's {qt}");
+        pressed(cx, "pageup");
+        pressed(cx, "pagedown");
+        assert_eq!(*f.told.borrow(), [60.0, 50.0], "Qt's {qt}");
+    }
 }
 
 /// The arrows are judged by the number the field holds, not by its text:

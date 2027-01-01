@@ -26,10 +26,10 @@ pub(super) const NOTCH_LINES: f32 = 3.0;
 /// (kde-more.md K827, K1082: from max(|min|, |max|) 1000 on).
 const GROUPED_FROM: f64 = 1000.0;
 
-/// The steps of Page Up and Page Down, and of a step of an arrow, of Up or
-/// Down or of a notch of the wheel while the platform's step modifier is
-/// held (Control, Command on macOS), as Qt's spin boxes count them
-/// (kde-more.md K243).
+/// Where the theme states `input.interaction`, the steps of Page Up and Page
+/// Down, and of a step of an arrow, of Up or Down or of a notch of the wheel
+/// while the platform's step modifier is held (Control, Command on macOS),
+/// as Qt's spin boxes count them (kde-more.md K243).
 const LONG: u32 = 10;
 
 /// What a [`NumberFieldState`] tells: its number, changed by typing, a step
@@ -91,8 +91,9 @@ pub enum NumberFieldFault {
 /// A step, of an arrow, of Up or Down or of a notch of the wheel where the
 /// theme states `input.wheel_steps` true, moves the number by
 /// [`step`](Self::step), no further than the range's end, gives the field
-/// the focus and selects the number; with Control (Command on macOS) held it
-/// is ten steps, and Page Up and Page Down are ten. An arrow steps at the
+/// the focus and selects the number; Page Up and Page Down are ten steps,
+/// and where the theme states `input.interaction` so is a step with Control
+/// (Command on macOS) held, which adds none elsewhere. An arrow steps at the
 /// press and, held, again after `timings.spin_repeat_delay_ms` and then every
 /// `timings.spin_repeat_interval_ms`, once where the theme leaves either
 /// unstated; the hold ends where the pointer moves off both arrows, the
@@ -125,6 +126,9 @@ pub struct NumberFieldState {
     asked: f64,
     /// The part of a notch the wheel turned since its last whole notch.
     wheel: f32,
+    /// The steps gpui-base asked for in the event being handled, up above
+    /// zero ([`step_asked`](Self::step_asked)).
+    asked_steps: i64,
     /// Whether the text and the input's range are written again from the
     /// number at the next frame: a setting changed.
     stale: bool,
@@ -242,6 +246,7 @@ impl NumberFieldState {
             value,
             asked,
             wheel: 0.0,
+            asked_steps: 0,
             stale: true,
             held: None,
             repeat: None,
@@ -608,6 +613,31 @@ impl NumberFieldState {
         self.set(value, true, window, cx);
     }
 
+    /// Takes `count` steps up or down that gpui-base's `NumberInput` asks
+    /// for, once the event it handles is over and as one move: it asks for
+    /// each of a page key's ten steps apart (gpui-base `number_input.rs`,
+    /// `Stepper::step`), which would tell ten changes and, after unfinished
+    /// text, step nine times from the number that came back.
+    pub(crate) fn step_asked(
+        &mut self,
+        up: bool,
+        count: u32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let first = self.asked_steps == 0;
+        let count = i64::from(count);
+        let count = if up { count } else { -count };
+        self.asked_steps = self.asked_steps.saturating_add(count);
+        if first {
+            cx.defer_in(window, |this, window, cx| {
+                let steps = std::mem::take(&mut this.asked_steps);
+                let count = u32::try_from(steps.unsigned_abs()).unwrap_or(u32::MAX);
+                this.step_by(steps > 0, count, window, cx);
+            });
+        }
+    }
+
     /// A press on the up arrow, or the down one where not `up`: a step at
     /// once, and the held arrow's repeat ([`repeat_from`](Self::repeat_from)).
     pub(crate) fn press(&mut self, up: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -714,14 +744,21 @@ impl NumberFieldState {
     }
 
     /// The steps of one step while `modifiers` are held: [`LONG`] with the
-    /// platform's step modifier, else one.
+    /// platform's step modifier where the theme states a field as Qt's, else
+    /// one (GTK's spin button steps by one with Control held, GN-83.21).
     pub(crate) fn steps_with(modifiers: &Modifiers, cx: &App) -> u32 {
-        if modifiers.secondary(cx) { LONG } else { 1 }
+        if modifiers.secondary(cx) && super::text_field::line_edit(cx) {
+            LONG
+        } else {
+            1
+        }
     }
 
-    /// Takes a key the field steps by beyond gpui-base's Up and Down: Page
-    /// Up and Page Down [`LONG`] steps, Up and Down [`LONG`] with the step
-    /// modifier; whether it was one of them.
+    /// Takes a key the field steps by where the theme states it as Qt's:
+    /// Page Up and Page Down [`LONG`] steps, Up and Down [`LONG`] with the
+    /// step modifier; whether it was one of them. What gpui-base's
+    /// `NumberInput` binds, the page keys alone and the arrows alone, goes
+    /// to it first ([`step_asked`](Self::step_asked)).
     pub(crate) fn key(
         &mut self,
         event: &KeyDownEvent,

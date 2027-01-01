@@ -11,7 +11,7 @@ use gpui_base::LayoutDirection;
 use gpui_base::LogicalStyledExt as _;
 use gpui_component::input::{
     Editor, EditorState, Enter, Escape, IndentInline, Input, InputEvent, InputState, OutdentInline,
-    Replace, ReplaceAll, ReplaceNext, Search,
+    Replace, ReplaceAll, ReplaceNext, Search, ToggleSearchRegex,
 };
 use gpui_component::{ActiveTheme as _, IconName, StyledExt as _};
 use native_theme::{ButtonQuery, ButtonVariant, ResolvedTheme};
@@ -23,8 +23,9 @@ use super::{Button, ButtonLook, TextField, ThemeSource};
 const GAP: gpui::Rems = gpui::rems(0.5);
 
 /// The words of a [`CodeEditor`]'s search panel: its two push buttons'
-/// labels, and what a screen reader and a tooltip call the rest. English by
-/// default; an application gives its own language's.
+/// labels, what it says of an invalid regular expression, and what a screen
+/// reader and a tooltip call the rest. English by default; an application
+/// gives its own language's.
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct SearchWords {
@@ -36,6 +37,11 @@ pub struct SearchWords {
     pub match_case: SharedString,
     /// The toggle that finds whole words alone.
     pub whole_word: SharedString,
+    /// The toggle that takes the text searched for as a regular expression.
+    pub regex: SharedString,
+    /// What stands in place of the count where the regular expression is
+    /// invalid.
+    pub invalid: SharedString,
     /// The toggle that shows the replacing row.
     pub replace_mode: SharedString,
     /// The button to the match before.
@@ -57,6 +63,8 @@ impl Default for SearchWords {
             replace_with: "Replace with".into(),
             match_case: "Match Case".into(),
             whole_word: "Whole Word".into(),
+            regex: "Regular Expression".into(),
+            invalid: "Invalid".into(),
             replace_mode: "Show Replace".into(),
             previous: "Previous Match".into(),
             next: "Next Match".into(),
@@ -73,9 +81,13 @@ impl Default for SearchWords {
 /// It opens by the editor's own keys (Ctrl+F and Ctrl+H, on macOS Cmd+F and
 /// Cmd+Shift+F) and by `EditorState::open_search`, and does what
 /// gpui-component's panel does: it searches while one types, with or without
-/// regard to case and to whole words, counts the matches, goes to the next by
-/// Enter and to the one before by Shift+Enter, replaces one or all where the
-/// editor may be edited, and closes by Escape. It searches through
+/// regard to case and to whole words, for the text or, by a toggle and its
+/// key (Alt+R, on macOS Cmd+Option+R), for a regular expression; counts the
+/// matches, goes to the next by Enter and to the one before by Shift+Enter,
+/// replaces one or all where the editor may be edited (`$1` is an
+/// expression's first group), and closes by Escape. An invalid expression
+/// finds nothing, and the panel says so in place of the count and draws its
+/// field's line in gpui-component's `danger`. It searches through
 /// gpui-base's session, so the editor marks the matches as it does for its
 /// own panel; while ours is open `EditorState::search_session` says `open:
 /// false` and `is_active()`.
@@ -288,6 +300,13 @@ impl SearchPanel {
         });
     }
 
+    fn toggle_regex(&mut self, cx: &mut Context<Self>) {
+        self.editor.update(cx, |editor, cx| {
+            let regex = editor.search_session().is_regex();
+            editor.set_search_regex(!regex, cx);
+        });
+    }
+
     /// Replaces the current match, or every one where `all`; false where the
     /// replacing row does not show.
     fn replace(&mut self, all: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
@@ -339,8 +358,14 @@ fn drawn(panel: &Entity<SearchPanel>, words: &SearchWords, cx: &App) -> impl Int
     let (replaceable, replacing) = (shown.replaceable(cx), shown.replaces(cx));
     let (find, replace_with) = (shown.find.clone(), shown.replace_with.clone());
     let session = shown.editor.read(cx).search_session();
-    let (found, count) = (!session.matcher.is_empty(), session.matcher.label());
+    let found = !session.matcher.is_empty();
     let (case, whole) = (!session.case_insensitive, session.is_whole_word());
+    let (regex, invalid) = (session.is_regex(), session.matcher.is_invalid());
+    let count = if invalid {
+        words.invalid.clone()
+    } else {
+        session.matcher.label().into()
+    };
     let (before, after) = if rtl {
         (IconName::ChevronRight, IconName::ChevronLeft)
     } else {
@@ -354,11 +379,12 @@ fn drawn(panel: &Entity<SearchPanel>, words: &SearchWords, cx: &App) -> impl Int
             .items_center()
             .gap(gap)
     };
-    let field = |state: &Entity<InputState>, word: &SharedString| {
-        div().flex_1().min_w_0().child(TextField::input(
-            state,
-            Input::new(state).aria_label(word.clone()),
-        ))
+    let field = |state: &Entity<InputState>, word: &SharedString, invalid: bool| {
+        let input = Input::new(state).aria_label(word.clone());
+        div()
+            .flex_1()
+            .min_w_0()
+            .child(TextField::input(state, input).invalid(invalid))
     };
     let push = |name: &'static str, word: &SharedString, all: bool| {
         let panel = panel.clone();
@@ -388,6 +414,7 @@ fn drawn(panel: &Entity<SearchPanel>, words: &SearchWords, cx: &App) -> impl Int
         on(|panel, window, cx| panel.other_field(window, cx)),
         on(|panel, window, cx| panel.other_field(window, cx)),
     );
+    let pattern = on(|panel, _, cx| panel.toggle_regex(cx));
     div()
         .id("native-search-panel")
         .debug_selector(|| "native-search-panel".into())
@@ -416,6 +443,7 @@ fn drawn(panel: &Entity<SearchPanel>, words: &SearchWords, cx: &App) -> impl Int
         .on_action(move |_: &Escape, window, cx| close(window, cx))
         .on_action(move |_: &IndentInline, window, cx| tab(window, cx))
         .on_action(move |_: &OutdentInline, window, cx| back_tab(window, cx))
+        .on_action(move |_: &ToggleSearchRegex, window, cx| pattern(window, cx))
         // A button has no binding for Escape.
         .on_key_down(move |event: &KeyDownEvent, window, cx| {
             if event.keystroke.key == "escape" {
@@ -425,7 +453,7 @@ fn drawn(panel: &Entity<SearchPanel>, words: &SearchWords, cx: &App) -> impl Int
         })
         .child(
             row()
-                .child(field(&find, &words.find))
+                .child(field(&find, &words.find, invalid).debug_selector(|| "search-find".into()))
                 .child(
                     flat(
                         panel,
@@ -445,6 +473,16 @@ fn drawn(panel: &Entity<SearchPanel>, words: &SearchWords, cx: &App) -> impl Int
                         |panel, _, cx| panel.toggle_whole_word(cx),
                     )
                     .toggled(whole),
+                )
+                .child(
+                    flat(
+                        panel,
+                        "search-regex",
+                        IconName::Regex,
+                        &words.regex,
+                        |panel, _, cx| panel.toggle_regex(cx),
+                    )
+                    .toggled(regex),
                 )
                 .when(replaceable, |row| {
                     row.child(
@@ -497,7 +535,7 @@ fn drawn(panel: &Entity<SearchPanel>, words: &SearchWords, cx: &App) -> impl Int
         .when(replacing, |this| {
             this.child(
                 row()
-                    .child(field(&replace_with, &words.replace_with))
+                    .child(field(&replace_with, &words.replace_with, false))
                     .child(push("search-replace", &words.replace, false))
                     .child(push("search-replace-all", &words.replace_all, true)),
             )

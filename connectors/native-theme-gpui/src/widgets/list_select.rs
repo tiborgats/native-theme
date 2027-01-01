@@ -378,7 +378,10 @@ impl RowSelection {
 
     /// The rows were replaced: nothing is current nor selected, and no row
     /// is made current until a key or the focus coming back (kde-more.md
-    /// K273 (5)).
+    /// K273 (5)). The application calls it where it replaces a
+    /// [`SelectingList`]'s rows by as many others while the query's text
+    /// stays, as by a search's results that come after it was asked: the
+    /// List does not see that.
     pub fn replaced(&mut self) {
         self.count = None;
         self.current.replaced();
@@ -1043,8 +1046,10 @@ impl RenderOnce for SelectRow {
 /// Shift+F10 none (K1221). While a searchable List's query has the focus,
 /// which a press on a row gives it, only Up, Down, Page Up and Page Down are
 /// the rows'; after a press beside the rows, which gives the List itself the
-/// focus, every key is. Under another theme, `list` as it is, the List
-/// selecting as it does.
+/// focus, every key is. A changed text of the query, or count of rows, starts
+/// the selection over; as many other rows under the same text, a search's
+/// late results, the application tells ([`RowSelection::replaced`]). Under
+/// another theme, `list` as it is, the List selecting as it does.
 pub struct SelectingList<D: ListSelection> {
     state: Entity<ListState<D>>,
     list: AnyElement,
