@@ -64,7 +64,8 @@ impl Nearer {
     }
 
     /// `area` over `state`, as wide as the box it is put in, its text at the
-    /// stated sides from that box.
+    /// stated sides from that box. As high as that box where the box has a
+    /// height, for an area whose own height is a share of it.
     pub(super) fn lay(self, state: &Entity<TextareaState>, area: Textarea) -> AnyElement {
         let state = state.clone();
         let own = SIZE.input_px();
@@ -76,7 +77,7 @@ impl Nearer {
         };
         div()
             .relative()
-            .w_full()
+            .size_full()
             .overflow_hidden()
             // Before the editor in order: placed after the editor's padding
             // was read for its layout, before it is read for the rest.
@@ -92,6 +93,7 @@ impl Nearer {
             )
             .child(
                 div()
+                    .h_full()
                     .when_some(self.left, |area, left| area.ml(left - own))
                     .when_some(self.right, |area, right| area.mr(right - own))
                     .child(area),
