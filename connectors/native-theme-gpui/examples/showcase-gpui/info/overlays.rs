@@ -1290,6 +1290,8 @@ pub fn drawn_dialog(
         .config(
             "area line",
             match look.area_line {
+                Some((_, width)) if look.area_line_placement == Some(native_theme::DialogAreaLinePlacement::FooterOverMore) => format!("{}px above the buttons' row while more of the body lies below: dialog.area_line, dialog.area_line_placement", px_text(width)),
+                Some((_, width)) if look.area_line_placement == Some(native_theme::DialogAreaLinePlacement::FooterAlways) => format!("{}px above the buttons' row, always: dialog.area_line, dialog.area_line_placement", px_text(width)),
                 Some((_, width)) => format!("{}px under the title's row and above the buttons' while the body scrolls: dialog.area_line", px_text(width)),
                 None => "none: the theme states no dialog.area_line".to_string(),
             },

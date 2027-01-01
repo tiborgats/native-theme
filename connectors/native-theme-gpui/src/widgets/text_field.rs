@@ -867,9 +867,9 @@ struct Steps {
 }
 
 /// What component's step button is filled with (`input/number_input.rs`,
-/// `RenderOnce for NumberInput`): its `input`, which the field's line is, at
-/// [`STEP_HOVER`] under the pointer and [`STEP_ACTIVE`] pressed, its outer
-/// corner inside the field's.
+/// `RenderOnce for NumberInput`): its `input`, which the field's line of one
+/// colour is ([`crate::input_color`]), at [`STEP_HOVER`] under the pointer
+/// and [`STEP_ACTIVE`] pressed, its outer corner inside the field's.
 struct StepGround {
     line: Hsla,
     radius: Pixels,
@@ -886,12 +886,26 @@ impl StepGround {
         }
         let field = r.input.field(WidgetState::NONE);
         let radius = crate::radius_of(&field).filter(|radius| radius.is_finite());
-        let line = crate::stroke_width_of(&field).filter(|width| width.is_finite());
+        let line = line_width(&field).filter(|width| width.is_finite());
         Some(Self {
-            line: crate::stroke_color_of(&field)?,
+            line: crate::input_color(r)?,
             radius: px((radius? - line?).max(0.0)),
         })
     }
+}
+
+/// The width of the line of `field`, the widest side's where they differ
+/// (macos-monterey's in the dark, a colour a side); `None` where the theme
+/// states no line.
+fn line_width(field: &PartStyle) -> Option<f32> {
+    crate::stroke_width_of(field).or_else(|| {
+        let sides = crate::stroke_sides(field, "input.field").ok()??;
+        sides
+            .into_iter()
+            .flatten()
+            .map(|(_, width)| width)
+            .reduce(f32::max)
+    })
 }
 
 /// The colours of a step's arrow under `r` at rest, hovered and pressed. The
@@ -923,7 +937,7 @@ fn chevron_side(r: &ResolvedTheme) -> Option<f32> {
         Some([_, width, height]) if row => Some(height.min(width)),
         Some([_, _, height]) => Some(height / 2.0),
         None => field.min_size[1]
-            .zip(crate::stroke_width_of(&field))
+            .zip(line_width(&field))
             .map(|(height, line)| {
                 let inside = (height - line - line).max(0.0);
                 if row { inside } else { inside / 2.0 }

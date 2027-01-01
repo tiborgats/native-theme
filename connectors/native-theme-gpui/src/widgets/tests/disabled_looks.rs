@@ -81,8 +81,10 @@ fn gpui_components_disabled_controls_are_as_kit_disabled_has_them(cx: &mut TestA
                 (t.box_fill, kit.part(t.box_line))
             };
             let boxed: fn(bool, bool) -> AnyElement = |checked, off| {
+                // Its label's box sets lines of 1.25 em of its own and cuts
+                // what leaves it, the test font's glyph on a single line.
                 checkbox::Checkbox::new("c")
-                    .label("Label")
+                    .label("Label\nLabel")
                     .checked(checked)
                     .disabled(off)
                     .into_any_element()

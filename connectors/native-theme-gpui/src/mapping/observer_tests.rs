@@ -954,8 +954,9 @@ fn apply_accessibility_keeps_the_stored_next_variant(cx: &mut TestAppContext) {
 }
 
 /// kde-breeze, adwaita and macos-monterey, light, the last two without their
-/// tool tip's way from control to control and the last without its delay: a
-/// theme that states `timings.tooltip_show_ms`, a second that states another
+/// tool tip's way from control to control, adwaita without the time it stays
+/// after the pointer has left and the last without its delay: a theme that
+/// states `timings.tooltip_show_ms`, a second that states another
 /// and nothing beside it, and one that states none.
 fn tooltip_delay_themes() -> [ResolvedTheme; 3] {
     let light = ThemeContext::light();
@@ -967,6 +968,7 @@ fn tooltip_delay_themes() -> [ResolvedTheme; 3] {
     assert_eq!(breeze.timings.tooltip_show_ms, Some(700), "precondition");
     assert_eq!(adwaita.timings.tooltip_show_ms, Some(500), "precondition");
     adwaita.tooltip.glides = None;
+    adwaita.timings.tooltip_linger_ms = None;
     monterey.timings.tooltip_show_ms = None;
     monterey.tooltip.glides = None;
     [breeze, adwaita, monterey]

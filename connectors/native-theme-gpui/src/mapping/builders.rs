@@ -522,11 +522,12 @@ pub(crate) fn popover(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
-/// [`super::geometry::dialog`]: `dialog.panel` where stated, its edge on every side.
+/// [`super::geometry::dialog`]: `dialog.panel` where stated, its edge on every side, and one
+/// padding round the whole, that of content with neither header nor footer.
 pub(crate) fn dialog(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let panel = &r.dialog.panel;
     let frame = geometry::DialogFrame {
-        padding: padding_of(panel),
+        padding: r.dialog.content_padding(false, false),
         min_width: panel.min_size[0],
         min_height: panel.min_size[1],
         max_height: panel.max_size[1],
@@ -2281,19 +2282,22 @@ mod tests {
     }
 
     /// `geometry::button` lays `button.body(NONE).margin` round the frame,
-    /// 1 a side under kde-breeze (K180, K262), and sets no side where a
-    /// preset states none, so a margin the caller gave stands; the same for
+    /// 1 a side under kde-breeze (K180, K262) and 0 under adwaita (GN-38,
+    /// GN-91.17), and sets no side where a preset states none, as
+    /// material-3, so a margin the caller gave stands; the same for
     /// `geometry::select`'s and `geometry::combobox`'s
-    /// `combo_box.field(NONE).margin` (K250, K254).
+    /// `combo_box.field(NONE).margin` (K250, K254; GN-91.11).
     #[test]
     fn the_button_keeps_its_stated_margin_round_its_frame() -> Mapped<()> {
         type Builder = fn(&ResolvedTheme) -> Mapped<StyleRefinement>;
-        let one = StyleRefinement::default()
-            .mt(px(1.))
-            .mr(px(1.))
-            .mb(px(1.))
-            .ml(px(1.))
-            .margin;
+        let sides = |v: f32| {
+            StyleRefinement::default()
+                .mt(px(v))
+                .mr(px(v))
+                .mb(px(v))
+                .ml(px(v))
+                .margin
+        };
         let builders: [(&str, Builder); 3] = [
             ("button", button),
             ("select", select),
@@ -2304,9 +2308,10 @@ mod tests {
                 let r = Theme::preset(preset).resolve(&ThemeContext::light());
                 Ok(builder(&r)?.margin)
             };
-            assert_eq!(margin(Preset::KdeBreeze)?, one, "{name}");
+            assert_eq!(margin(Preset::KdeBreeze)?, sides(1.), "{name}");
+            assert_eq!(margin(Preset::Adwaita)?, sides(0.), "{name}");
             assert_eq!(
-                margin(Preset::Adwaita)?,
+                margin(Preset::Material3)?,
                 StyleRefinement::default().margin,
                 "{name}"
             );

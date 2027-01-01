@@ -1944,36 +1944,38 @@ mod tests {
     /// states for it, in an active window and in an inactive one, in either
     /// order of the builders. kde-breeze states none (kde-more.md K914), so
     /// there the line is transparent, where the connector drew the window's
-    /// frame line before; a preset that states no stroke of its title bar
-    /// keeps its frame's line of the same state, as before. Both kinds are
-    /// among the presets.
+    /// frame line before; the macOS presets state one below the bar alone
+    /// (measured/macos-rows.md MAC-60.12, MAC-58.27); a preset that states
+    /// no stroke of its title bar keeps its frame's line of the same state,
+    /// as before. Each kind is among the presets.
     #[test]
     fn a_title_bars_foot_is_its_own_line_else_the_frames() -> Mapped<()> {
-        use native_theme::PartStated;
+        use native_theme::{Paint, PartStated, Stroke};
+        const HOME: &str = "window.title_bar(normal).stroke";
         let normal = WindowState::default();
-        let (mut own, mut frames) = (0usize, 0usize);
+        let (mut none, mut own, mut frames) = (0usize, 0usize, 0usize);
         for (at, r, inactive) in with_inactive() {
             let want = |t: &NtResolved| -> Mapped<Hsla> {
                 let bar = t.window.title_bar(normal);
-                if bar.stated.contains(PartStated::STROKE) {
-                    assert_eq!(
-                        bar.stroke,
-                        native_theme::Stroke::None,
-                        "{at}: precondition, the only line a preset states is none"
-                    );
-                    Ok(crate::hsla(native_theme::Color::TRANSPARENT))
-                } else {
-                    Ok(crate::theme_color(t)?.window_border)
+                if !bar.stated.contains(PartStated::STROKE) {
+                    return Ok(crate::theme_color(t)?.window_border);
+                }
+                match &bar.stroke {
+                    Stroke::None => Ok(crate::hsla(native_theme::Color::TRANSPARENT)),
+                    Stroke::Complex(sides) => match &sides.bottom.paint {
+                        Paint::Solid(color) if sides.bottom.width > 0.0 => Ok(crate::hsla(*color)),
+                        _ => Err(crate::Unmapped(HOME)),
+                    },
+                    Stroke::Uniform { .. } => Err(crate::Unmapped(HOME)),
                 }
             };
-            if r.window
-                .title_bar(normal)
-                .stated
-                .contains(PartStated::STROKE)
-            {
-                own += 1;
-            } else {
+            let bar = r.window.title_bar(normal);
+            if !bar.stated.contains(PartStated::STROKE) {
                 frames += 1;
+            } else if bar.stroke == Stroke::None {
+                none += 1;
+            } else {
+                own += 1;
             }
             assert_eq!(crate::theme_color(&r)?.title_bar_border, want(&r)?, "{at}");
             let foot = Some(want(&inactive)?);
@@ -1984,7 +1986,7 @@ mod tests {
                 "{at}, inactive, 0.8.2's order"
             );
         }
-        assert!(own > 0 && frames > 0, "{own} {frames}");
+        assert!(none > 0 && own > 0 && frames > 0, "{none} {own} {frames}");
         Ok(())
     }
 
@@ -2323,7 +2325,9 @@ mod tests {
     /// `TITLE_BAR_HEIGHT`, and none where it states none: kde-breeze's 28
     /// (kde-more.md K914, K1036), the same for a maximized window (K988,
     /// K1050), which the refinement does not tell apart; no 36, the harness
-    /// error K914 corrected.
+    /// error K914 corrected. windows-11 alone states the normal window's and
+    /// none of a maximized one's, which was never read
+    /// (docs/unstated-properties.toml).
     #[test]
     fn the_title_bar_is_as_high_as_the_theme_states() -> Mapped<()> {
         let normal = WindowState::default();
@@ -2338,9 +2342,10 @@ mod tests {
                 height.and_then(len),
                 "{at}"
             );
+            let read = !at.starts_with("Windows11");
             assert_eq!(
                 r.window.title_bar_height(maximized),
-                height,
+                height.filter(|_| read),
                 "{at}: a maximized window's bar"
             );
             stated += usize::from(height.is_some());
@@ -2556,13 +2561,11 @@ mod tests {
             "kde-breeze's stated button padding"
         );
         let padding = 5.999;
-        assert_eq!(
-            crate::fill_of(
-                &r.toolbar.button(WidgetState::NONE),
-                "toolbar.button(NONE).fill"
-            )?,
-            None,
-            "kde-breeze states no toolbar button fill at rest"
+        let tool = r.toolbar.button(WidgetState::NONE);
+        assert!(
+            tool.stated.contains(native_theme::PartStated::FILL)
+                && tool.fill == native_theme::Paint::None,
+            "kde-breeze's toolbar button has no fill at rest (K268, K821)"
         );
         let w = crate::stroke_width(&body, "button.body(NONE).stroke.width")?;
         assert!(w > 0.0, "a border width of 0 would prove nothing");
@@ -3425,7 +3428,7 @@ mod tests {
             let d = &r.dialog;
             let panel = &d.panel;
             let out = crate::geometry::dialog(&r)?;
-            stated.padding(&out, crate::padding_of(panel), "dialog");
+            stated.padding(&out, d.content_padding(false, false), "dialog");
             assert_eq!(out.min_size.width, panel.min_size[0].and_then(len), "{at}");
             assert_eq!(out.min_size.height, panel.min_size[1].and_then(len), "{at}");
             assert_eq!(out.max_size.height, panel.max_size[1].and_then(len), "{at}");
@@ -4014,6 +4017,8 @@ mod tests {
         partly(&mut r.popover.panel);
         partly(&mut r.status_bar.bar);
         partly(&mut r.dialog.panel);
+        // one padding round the whole dialog
+        r.dialog.header_padding = None;
         assert_partly(&crate::geometry::tooltip(&r)?, "tooltip");
         assert_partly(&crate::geometry::popover(&r)?, "popover");
         assert_partly(&crate::geometry::status_bar(&r)?, "status_bar");

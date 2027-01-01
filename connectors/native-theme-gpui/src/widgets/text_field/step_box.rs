@@ -11,6 +11,7 @@ use native_theme::{
     WidgetState,
 };
 
+use super::super::interaction::Toolkit;
 use super::super::sidebar::mirrored;
 use super::{FrameParts, PartFrame};
 use crate::Mapped;
@@ -79,7 +80,7 @@ impl StepBox {
         state: WidgetState,
         part: impl Fn(WidgetState) -> PartStyle + Copy,
     ) -> Option<Self> {
-        let answers = r.input.interaction.is_some();
+        let answers = Toolkit::input(r) == Some(Toolkit::Qt);
         let inert = |state| FrameParts::inert(state, answers, part);
         let open = if state.contains(WidgetState::DISABLED) {
             inert(state)

@@ -1307,14 +1307,17 @@ struct Drawn {
     /// How the mark appears from unchecked, where the theme states
     /// `checkbox.check_reveal` `DrawnAlong` (kde-breeze, K178): drawn along
     /// its line and faded in over the indicator's `transition` (K52), at
-    /// once when it goes and between partly checked and checked; `None`
-    /// where the reveal or the indicator's transition is unstated, and
-    /// gpui-component's opacity spring stays.
+    /// once when it goes and between partly checked and checked; whole and
+    /// gone at once where the reveal is unstated beside a stated transition
+    /// (adwaita, gnome-rows.md GN-92.9); `None` where the transition is
+    /// unstated, and gpui-component's opacity spring stays.
     mark_motion: Option<Option<Motion>>,
     /// How a radio's dot grows and shrinks, where the theme states
     /// `radio.dot_reveal` `BreezeGrow` (K53, K179): over `radio.dot`'s
-    /// `transition` at the state it goes to; `None` where either is
-    /// unstated, and gpui-component's opacity spring stays.
+    /// `transition` at the state it goes to; whole and gone at once where
+    /// that transition takes no time (adwaita, gnome-rows.md GN-92.8);
+    /// `None` where neither holds, and gpui-component's opacity spring
+    /// stays.
     dot_motion: Option<Option<Motion>>,
     /// How a check box's or radio's check comes and goes: the indicator's
     /// `transition` checked, then unchecked; for a disabled one at once but
@@ -1397,12 +1400,12 @@ impl Drawn {
             .then(|| still_box(&indicator(at | state), home, look, round))
             .flatten();
         let mark = theme_mark(r, round, mixed, at | on_state, look);
-        let mark_motion = r
-            .checkbox
-            .check_reveal
-            .and(indicator(at | on_state).transition)
+        let reveals = r.checkbox.check_reveal.is_some();
+        let mark_motion = indicator(at | on_state)
+            .transition
+            .filter(|_| reveals || !round)
             .map(|stated| {
-                if on {
+                if on && reveals {
                     Motion::of(Some(stated)).flatten()
                 } else {
                     None
@@ -1417,7 +1420,7 @@ impl Drawn {
         let grows = r.radio.dot_reveal == Some(native_theme::DotReveal::BreezeGrow);
         let dot_motion = dot
             .transition
-            .filter(|_| grows)
+            .filter(|t| grows || (t.duration_ms == 0 && t.delay_ms == 0))
             .map(|_| Motion::of_part(&dot).flatten());
         let check_motion = [at | on_state, at].map(|s| {
             Motion::drawn(indicator(s).transition).filter(|_| !parts.disabled || faded_off)
@@ -1834,8 +1837,10 @@ fn indicator_and_label(
     // goes at once. Between partly checked and checked the share stays
     // whole, so the other mark stands at once, as Breeze starts no
     // animation between two states that are not off. Where the theme
-    // states no transition, gpui-component's fade in and out on a spring
-    // (checkbox.rs:233-239). gpui holds both still under reduced motion.
+    // states a transition and no reveal, the mark is whole and gone at
+    // once; where it states no transition, gpui-component's fade in and out
+    // on a spring (checkbox.rs:233-239). gpui holds both still under
+    // reduced motion.
     let (opacity, share) = match drawn.mark_motion {
         Some(motion) => {
             let (share, _) = crossed((id.clone(), "mark-drawn"), on, motion, window, cx);
@@ -1877,7 +1882,8 @@ fn indicator_and_label(
     };
     let themed_mark = drawn.mark.is_some();
     // A radio's dot is grown from nothing and shrunk to it over
-    // `radio.dot`'s transition where the theme states one (K53), else faded
+    // `radio.dot`'s transition where the theme states that it grows (K53),
+    // whole and gone at once where that transition takes no time, else faded
     // on gpui-component's spring. The dot shrinks and fades together, its
     // opacity the share of its size, as Breeze draws it at
     // `radius * animation` under the animation's opacity

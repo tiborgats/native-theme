@@ -266,7 +266,9 @@ pub(super) fn roomless() -> Vec<(Preset, ResolvedTheme)> {
 /// A toolbar's button with an icon is its icon in the push button's
 /// padding, rounded by its corners, where the theme states none of
 /// `toolbar.button`, and at least as high as the theme states one: 72 x 44
-/// round material-3's 24 px icon, 36 high under macos-tahoe.
+/// round material-3's 24 px icon, 36 high under macos-tahoe. The padding lies
+/// inside the tool button's own line, which macos-golden-gate alone states
+/// (measured/macos-rows.md MAC-57.17).
 #[gpui::test]
 fn a_tool_button_is_padded_and_rounded_as_a_push_button(cx: &mut TestAppContext) {
     for (at, r) in themes(SILENT) {
@@ -298,7 +300,17 @@ fn a_tool_button_is_padded_and_rounded_as_a_push_button(cx: &mut TestAppContext)
         let icon = look
             .icon_size
             .unwrap_or_else(|| cx.update(|window, _| window.rem_size()));
-        let [top, right, bottom, left] = sides(&push);
+        let line = crate::stroke_sides(&tool, "toolbar.button")
+            .expect("the line maps")
+            .map(|sides| sides.map(|side| side.map_or(0.0, |(_, width)| width)));
+        assert_eq!(
+            line.is_some(),
+            at.starts_with("MacosGoldenGate"),
+            "precondition: {at}"
+        );
+        let line = line.unwrap_or_default();
+        let [top, right, bottom, left]: [f32; 4] =
+            std::array::from_fn(|side| sides(&push)[side] + line[side]);
         let size = bounds(cx, "tool").size;
         let least = px(tool.min_size[1].unwrap_or_default());
         let want = gpui::size(

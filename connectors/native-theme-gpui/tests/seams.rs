@@ -438,13 +438,14 @@ macro_rules! seam {
         }
     };
 }
-// kde-breeze states no button height (its buttons size to their content).
+// kde-breeze states no button height (its buttons size to their content). The
+// stated height is the least one, which a one-line label stays within.
 seam!(
     button_takes_the_native_height,
     "windows-11",
     button,
     geometry::button,
-    size.height
+    min_size.height
 );
 seam!(
     input_takes_the_native_height,

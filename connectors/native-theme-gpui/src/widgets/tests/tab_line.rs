@@ -584,18 +584,27 @@ fn runs_on(cx: &mut VisualTestContext, colour: Hsla, row: Bounds<Pixels>) -> Vec
 /// Under every preset that states no `tab.layout` and no foot, a bar's line
 /// lies over its resting tabs, whatever their fill, at rest, under the
 /// pointer and disabled, whole from the bar's start to its end but under
-/// the selected tab, as gpui-component's clear resting tabs show it.
+/// the selected tab, as gpui-component's clear resting tabs show it; under
+/// one whose bar states it has no line, the macOS presets' (macos.md 109:
+/// the tabs alone are drawn), there is none.
 #[gpui::test]
 fn gpui_components_line_is_whole_under_the_resting_tabs(cx: &mut TestAppContext) {
-    let mut seen_filled = 0;
+    let (mut seen_filled, mut seen_bare) = (0, 0);
     for &preset in Preset::ALL {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let r = preset_resolved(preset, &ctx);
             if r.tab.layout.is_some() || r.tab.active_outward_corner_radius.is_some() {
                 continue;
             }
-            let resting = crate::fill_color(&r.tab.tab(WidgetState::NONE));
-            seen_filled += usize::from(resting.is_some_and(|fill| fill.a >= 1.0));
+            let bar = r.tab.bar(WidgetState::NONE);
+            let bare = bar.stated.contains(native_theme::PartStated::STROKE);
+            if bare {
+                assert_eq!(bar.stroke, native_theme::Stroke::None, "{preset:?}");
+                seen_bare += 1;
+            } else {
+                let resting = crate::fill_color(&r.tab.tab(WidgetState::NONE));
+                seen_filled += usize::from(resting.is_some_and(|fill| fill.a >= 1.0));
+            }
             for disabled in [false, true] {
                 let mut app = cx.clone();
                 let cx = window_with_preset_resolved(
@@ -640,6 +649,10 @@ fn gpui_components_line_is_whole_under_the_resting_tabs(cx: &mut TestAppContext)
                         "{preset:?} {:?}, off {disabled}, hover {hovered}",
                         ctx.scheme
                     );
+                    if bare {
+                        assert!(runs.is_empty(), "{what}: {runs:?}");
+                        continue;
+                    }
                     let (Some(first), Some(end)) = (runs.first(), runs.last()) else {
                         panic!("{what}: no line");
                     };
@@ -671,6 +684,7 @@ fn gpui_components_line_is_whole_under_the_resting_tabs(cx: &mut TestAppContext)
         }
     }
     assert!(seen_filled > 0, "precondition: a resting tab has a fill");
+    assert!(seen_bare > 0, "precondition: a bar states it has no line");
 }
 
 /// Where the theme states no line under the tabs and its selected tab curves

@@ -488,8 +488,9 @@ in its place. `ci.yml` is read by a reader of the shapes it uses: a line of anot
 shape is an error (exit 2), never skipped. It reads no shell: a `run:` line must
 be a plain command, a `for` over literal words or one of three known
 preparations, so an `if`, an `exit`, a function, a heredoc, `set` or a pipe is
-such an error, and so are a `shell:` key, an unknown variable in an `env:`, an
-unknown action, and a workflow that no longer runs on every push to `main` and
+such an error, and so are a `shell:` other than `bash` (which a step of a
+Windows runner needs: it goes through PowerShell else), an unknown variable in
+an `env:`, an unknown action, and a workflow that no longer runs on every push to `main` and
 every pull request. A command on another toolchain than the stable one is not a
 step's.
 
@@ -1276,7 +1277,7 @@ nothing fails, 1 when something does, 2 on an input it cannot read.
 corrected yet too. `--palettes DIR` reads the bundled palettes over the
 corrected presets in place of the presets, each in an active and in an
 inactive window; the test `palette_themes` writes them, and `ci.yml`'s parity
-job alone runs the two. Under a palette a text below 4.5 needs no entry where
+job alone runs the two, through `check_palette_contrast.sh`. Under a palette a text below 4.5 needs no entry where
 it is the palette's own pair, the platform's layer in the palette's colours,
 or keeps no less of such a pair's contrast than the preset's text keeps
 without a palette (from 3 up). In each of the three the text has the palette's
@@ -1295,6 +1296,28 @@ python3 -I scripts/check_contrast.py --report adwaita
 NATIVE_THEME_PALETTE_THEMES=/tmp/palettes cargo test -p native-theme --features serde --test palette_themes
 python3 -I scripts/check_contrast.py --palettes /tmp/palettes
 python3 -I scripts/check_contrast.py --self-test
+```
+
+## check_palette_contrast.sh
+
+Writes the theme of each bundled palette over each preset (the test
+`palette_themes`) to a temporary folder and runs `check_contrast.py --palettes`
+on it with `--form`. `ci.yml`'s parity job runs it; no other check does.
+
+```sh
+bash scripts/check_palette_contrast.sh
+```
+
+## check_windows_settings.sh
+
+Runs, on Windows, the ignored tests that change a setting of the user and put it
+back, one at a time (the test target `windows_settings` of `native-theme`), and
+the probe that prints what one read of the unwatched settings costs, and fails
+where either run passes another number of tests than it holds. Its arguments are
+cargo's for `native-theme`. `ci.yml`'s Windows leg with `watch` runs it.
+
+```sh
+bash scripts/check_windows_settings.sh --features windows,watch,system-icons,toml
 ```
 
 ## fact_rows.py
