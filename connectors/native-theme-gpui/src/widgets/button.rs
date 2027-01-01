@@ -828,6 +828,7 @@ pub struct Button {
     icon_last: bool,
     takes_focus: bool,
     bare: bool,
+    off_bar: bool,
     narrows: bool,
     dialog: bool,
     square: Option<Pixels>,
@@ -867,6 +868,7 @@ impl Button {
             icon_last: false,
             takes_focus: false,
             bare: false,
+            off_bar: false,
             narrows: false,
             dialog: false,
             square: None,
@@ -882,6 +884,14 @@ impl Button {
     /// button.
     pub(super) fn bare(mut self) -> Self {
         self.bare = true;
+        self
+    }
+
+    /// A button in a tool button's look that stands in no toolbar, a close
+    /// button or a calendar's arrow: `toolbar.image_button_width`, read in a
+    /// window's toolbar (macos-rows.md MAC-60.59), says nothing of its width.
+    pub(super) fn off_bar(mut self) -> Self {
+        self.off_bar = true;
         self
     }
 
@@ -1347,6 +1357,7 @@ impl Button {
         // `toolbar.image_button_width`, a width of 0 or more, of a toolbar's
         // button showing its icon, or its spinner, alone.
         let image_alone = toolbar
+            && !self.off_bar
             && self.label.is_none()
             && self.square.is_none()
             && (self.icon.is_some() || self.loading);

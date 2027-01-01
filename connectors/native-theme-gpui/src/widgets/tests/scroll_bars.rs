@@ -739,14 +739,28 @@ fn the_handle_answers_hover_within_pressed_and_focus(cx: &mut TestAppContext) {
 }
 
 /// A press on the track moves the handle's middle to the press and holds
-/// it: a move then drags it, and it is drawn pressed until the release.
+/// it, whether the theme states how the bar answers or not: a move then
+/// drags it, and it is drawn pressed until the release.
 #[gpui::test]
-fn a_press_on_the_track_then_a_move_drags_the_handle(cx: &mut TestAppContext) {
+fn a_press_on_the_track_then_a_move_drags_the_handle(base: &mut TestAppContext) {
+    for stated in [true, false] {
+        track_pressed(&mut base.clone(), stated);
+    }
+}
+
+/// [`a_press_on_the_track_then_a_move_drags_the_handle`], with kde-breeze's
+/// `scrollbar.interaction` where `stated`, else with none.
+fn track_pressed(cx: &mut TestAppContext, stated: bool) {
     let (cx, handle) = area_window(
         cx,
         Preset::KdeBreeze,
         ThemeContext::light(),
-        five_fills,
+        |r| {
+            five_fills(r);
+            if !stated {
+                r.scrollbar.interaction = None;
+            }
+        },
         CONTENT,
         false,
     );

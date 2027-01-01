@@ -150,6 +150,24 @@ fn arrows_of_no_stated_room_are_gpui_components(base: &mut TestAppContext) {
     }
 }
 
+/// macOS' width of a toolbar's button of an image alone (MAC-60.59) is not
+/// the calendar's arrows': they are as wide as where the theme states none.
+#[gpui::test]
+fn the_arrows_are_not_as_wide_as_macos_tool_button(base: &mut TestAppContext) {
+    for preset in [Preset::MacosGoldenGate, Preset::MacosMonterey] {
+        let stated = preset_resolved(preset, &ThemeContext::light());
+        assert!(stated.toolbar.image_button_width.is_some(), "{preset:?}");
+        let mut unstated = stated.clone();
+        unstated.toolbar.image_button_width = None;
+        let [with, without] = [&stated, &unstated].map(|r| {
+            let mut app = base.clone();
+            let (cx, _) = opened(&mut app, Some(r), DateLocale::default());
+            ["native-month-back", "native-month-on"].map(|name| bounds(cx, name).size)
+        });
+        assert_eq!(with, without, "{preset:?}");
+    }
+}
+
 /// The highlight `list.highlight` states at `state`.
 fn highlight(r: &ResolvedTheme, state: WidgetState) -> Option<gpui::Hsla> {
     crate::fill_color(&r.list.highlight(ListQuery::new(state)))

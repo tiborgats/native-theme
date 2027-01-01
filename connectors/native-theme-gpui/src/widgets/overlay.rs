@@ -1485,7 +1485,7 @@ fn close_button(
         Some(icon) => ButtonIcon::from(icon),
         None => ButtonIcon::from(gpui_component::IconName::Close),
     };
-    let button = Button::new(id).toolbar();
+    let button = Button::new(id).toolbar().off_bar();
     let button = if dialog { button } else { button.bare() };
     let button = match kit {
         Some([side, icon]) => button.square(side).icon_sized(icon),

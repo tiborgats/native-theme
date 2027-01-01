@@ -533,13 +533,16 @@ impl TablePlace {
             row_header: strip.map(|strip| strip.pad),
             unstripped: Box::new(move |cx| {
                 let _ = unstripped.update(cx, |table, cx| {
-                    table.row_header = false;
+                    TableMirror::hide_strip(table);
                     TableMirror::owned_flags(table, cx);
                 });
             }),
             heard: {
                 let state = state.clone();
-                Box::new(move |window, cx| hear_menus(&state, window, cx))
+                Box::new(move |window, cx| {
+                    hear_menus(&state, window, cx);
+                    stand(&state, window, cx);
+                })
             },
             of: state.entity_id(),
             header: px(f32::from(row) * groups.saturating_add(1) as f32),
@@ -855,6 +858,31 @@ fn hear_menus<S: TableSource>(
             });
         })
     });
+}
+
+/// What the window keeps of a [`TablePlace`] as long as it is drawn.
+struct Standing;
+
+/// Marks the table `state` as standing in the [`TablePlace`] being drawn, and
+/// as standing in none once the window draws that place no more
+/// ([`TableMirror::place_left`]): the window then lets go of what it keeps
+/// of it, whether or not the table itself is still drawn.
+fn stand<S: TableSource>(
+    state: &Entity<TableState<TableMirror<S>>>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let of = state.entity_id();
+    let standing = window.use_keyed_state(("native-table-standing", of), cx, |_, cx| {
+        let (place, left) = (cx.entity_id(), state.downgrade());
+        cx.on_release(move |_: &mut Standing, cx| {
+            // An error is a table gone with its place.
+            let _ = left.update(cx, |table, cx| TableMirror::place_left(table, place, cx));
+        })
+        .detach();
+        Standing
+    });
+    state.read(cx).delegate().stands_in(standing.entity_id());
 }
 
 impl RenderOnce for TablePlace {

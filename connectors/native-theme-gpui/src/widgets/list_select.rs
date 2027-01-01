@@ -276,6 +276,13 @@ impl RowSelection {
         self.focused = focused;
     }
 
+    /// The view is about to draw its rows at `now`, its current row showing
+    /// its focus where it has it ([`RowFocus::stands`]).
+    fn focus_stands(&mut self, now: Instant) {
+        let row = self.current().filter(|_| self.focused);
+        self.focus.stands(row, now);
+    }
+
     /// `key` pressed in a view of `rows` rows, `page` of them in view
     /// whole, of which `disabled` says which are disabled, with Shift where
     /// `shift`: the current row moves as [`CurrentItem::key_skipping`]
@@ -1482,10 +1489,12 @@ fn list_drawn<D: SelectingListDelegate>(
             }
         });
     }
+    let drawn_at = cx.background_executor().now();
     let rows = list.delegate_mut().row_selection_mut();
     rows.count = Some(count);
     let before = (rows.current(), rows.rows());
     rows.seen_under(toolkit, focused, count, &off(&disabled));
+    rows.focus_stands(drawn_at);
     let now = (rows.current(), rows.rows());
     follow_current(list, window, cx);
     // The focus coming to GNOME's list by Tab, which may select its row.
@@ -1883,7 +1892,7 @@ impl SelectRow {
                 leads && picked(at.checked_add(1)),
             )
             .current(focused && rows.is_current(at))
-            .by_key(rows.focus.by_key())
+            .view_focus(rows.focus)
             .view_focused(focused)
             .disabled(disabled);
         let (pressed, released) = (cx.entity().downgrade(), cx.entity().downgrade());
@@ -2807,6 +2816,7 @@ impl RenderOnce for SelectingTree {
         let current = selection.update(cx, |selection, cx| {
             let before = selection.rows.clone();
             selection.drawn(ids, gone, own, (toolkit, focused), &off(&disabled));
+            selection.rows.focus_stands(cx.background_executor().now());
             if selection.rows != before {
                 cx.notify();
             }
@@ -2833,17 +2843,17 @@ impl RenderOnce for SelectingTree {
                 (
                     !disabled && rows.is_selected(ix),
                     (picked(ix.checked_sub(1)), picked(ix.checked_add(1))),
-                    (rows.view_focused(), rows.focus.by_key()),
+                    (rows.view_focused(), rows.focus),
                     rows.is_current(ix),
                 )
             });
-            let (selected, neighbours, (focused, by_key), current) =
-                marks.unwrap_or((false, (false, false), (false, false), false));
+            let (selected, neighbours, (focused, focus), current) =
+                marks.unwrap_or((false, (false, false), (false, RowFocus::default()), false));
             let drawn = row(ix, entry, window, cx)
                 .selected(selected)
                 .selected_neighbors(neighbours.0, neighbours.1)
                 .current(focused && current)
-                .by_key(by_key)
+                .view_focus(focus)
                 .view_focused(focused)
                 .disabled(disabled);
             let any_press = rows_selection.clone();

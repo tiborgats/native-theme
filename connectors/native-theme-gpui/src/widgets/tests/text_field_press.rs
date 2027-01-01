@@ -103,6 +103,78 @@ fn a_right_click_beside_the_text_opens_the_fields_menu(base: &mut TestAppContext
     }
 }
 
+/// A middle press in the padding and on a prefix gives the text the focus and
+/// leaves its selection, as one in the text does, and a right click on a
+/// prefix or a suffix opens the field's menu at the press. Without the
+/// field's own area gpui-component's frame takes the focus from the text, and
+/// no menu opens.
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[gpui::test]
+fn the_other_buttons_reach_the_field_round_its_text(base: &mut TestAppContext) {
+    use MouseButton::{Middle, Right};
+    const ADDONS: [&str; 2] = ["pressed-prefix", "pressed-suffix"];
+    let addon = |name: &'static str| {
+        div()
+            .w(px(20.))
+            .h(px(10.))
+            .debug_selector(move || name.into())
+    };
+    for (button, on) in [
+        (Middle, None),
+        (Middle, Some(ADDONS[0])),
+        (Right, Some(ADDONS[0])),
+        (Right, Some(ADDONS[1])),
+    ] {
+        let mut app = base.clone();
+        let held: Rc<RefCell<Option<Entity<InputState>>>> = Rc::default();
+        let kept = held.clone();
+        let cx = window_with(
+            &mut app,
+            Some((Preset::KdeBreeze, ThemeContext::light())),
+            Box::new(move |window, cx| {
+                let state = window.use_keyed_state("state", cx, |window, cx| {
+                    InputState::new(window, cx).default_value("ab")
+                });
+                *kept.borrow_mut() = Some(state.clone());
+                let input = Input::new(&state)
+                    .prefix(addon(ADDONS[0]))
+                    .suffix(addon(ADDONS[1]));
+                div()
+                    .w(px(200.))
+                    .debug_selector(|| FIELD.into())
+                    .child(TextField::input(&state, input))
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        let state = held.borrow().clone().expect("the field was built");
+        cx.update(|_, cx| state.update(cx, |s, cx| s.set_selected_range(0..2, cx)));
+        redraw(cx);
+        let field = bounds(cx, FIELD);
+        let at = match on {
+            Some(addon) => bounds(cx, addon).center(),
+            None => point(field.left() + px(2.), centre(field).y),
+        };
+        cx.simulate_mouse_down(at, button, Modifiers::default());
+        redraw(cx);
+        let focused = cx.update(|window, cx| {
+            gpui::Focusable::focus_handle(state.read(cx), cx).is_focused(window)
+        });
+        assert!(focused, "{button:?} on {on:?}: the text has the focus");
+        cx.simulate_mouse_up(at, button, Modifiers::default());
+        super::overlay::settle(cx);
+        let menu = cx.debug_bounds("native-menu-panel-0").is_some();
+        assert_eq!(menu, button == Right, "{button:?} on {on:?}: the menu");
+        let selected = cx.update(|_, cx| state.read(cx).selected_range());
+        let left = match (button, on) {
+            // At the text's end, past the selection.
+            (Right, Some("pressed-suffix")) => 2..2,
+            _ => 0..2,
+        };
+        assert_eq!(selected, left, "{button:?} on {on:?}");
+    }
+}
+
 /// A text longer than the field scrolls with a drag past its end, and back
 /// with one past its start. Without the offset set after the selection the
 /// field scrolls to where the drag began.

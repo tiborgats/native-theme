@@ -2333,9 +2333,9 @@ fn layered<S: press::Pressed>(
         let rest = kind.part(r, WidgetState::NONE);
         let [_, right, _, left] = super::frame::padding_inside(&rest, [0.0; 4], kind.home());
         match (controls, LayoutDirection::global(cx).is_rtl()) {
-            (false, _) => [left, right],
-            (true, false) => [left, 0.0],
-            (true, true) => [0.0, right],
+            (false, _) => [Some(left), Some(right)],
+            (true, false) => [Some(left), None],
+            (true, true) => [None, Some(right)],
         }
     });
     let decorations = own.decorations;

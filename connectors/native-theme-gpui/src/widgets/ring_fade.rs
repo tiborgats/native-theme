@@ -38,6 +38,28 @@ impl RingFade {
             .clone()
     }
 
+    /// [`RingFade::of`], where none is kept yet one that shows its ring and
+    /// is on its way since `came`, where given: the control was not drawn
+    /// while it was out of its view, and its ring came then.
+    pub(super) fn of_since(
+        id: impl Into<ElementId>,
+        came: Option<Instant>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self {
+        window
+            .use_keyed_state(id, cx, |_, _| {
+                let going = came.map(|came| Going {
+                    shown: true,
+                    since: Some(came),
+                    ..Going::default()
+                });
+                Self(Rc::new(Cell::new(going.unwrap_or_default())))
+            })
+            .read(cx)
+            .clone()
+    }
+
     /// Ends its way, whole where the control now under its id is `shown` with
     /// a ring, else gone: that control is another than the one it was kept
     /// for.

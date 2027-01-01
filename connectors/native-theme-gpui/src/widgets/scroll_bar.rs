@@ -97,14 +97,14 @@ const CORNER: &str = "native-scroll-bar-corner";
 /// any place across the bar and, where the handle stands at an end of the
 /// track, in the track's margin there, but for a track with a `padding` at
 /// that end, whose room parts the two; a press on the track moves the handle's
-/// middle to the press, as gpui-base's bar does, and a handle as long as its
-/// track, which has nowhere to go, scrolls nothing. Where the theme states
-/// `scrollbar.interaction` `QScrollBar`, that press then holds it, as Qt's
-/// does (kde-more.md K345, K923: the handle jumps under the pointer), a
-/// press on the bar gives its view the focus (K212), and a press of any
-/// button reaches nothing under the bar; elsewhere gpui-base's bar holds
-/// nothing at a press on the track, focuses nothing and takes the left
-/// button alone. The wheel over the bar
+/// middle to the press, as gpui-base's bar does, and then holds it, as Qt's
+/// does (kde-more.md K345, K923: the handle jumps under the pointer), where
+/// gpui-base's lets it stand; a handle as long as its track, which has
+/// nowhere to go, scrolls nothing. Where the theme states
+/// `scrollbar.interaction` `QScrollBar`, a press on the bar gives its view
+/// the focus (K212), and a press of any button reaches nothing under the
+/// bar; elsewhere, as gpui-base's, it focuses nothing and the bar takes the
+/// left button alone. The wheel over the bar
 /// scrolls its content. The bar shows as its [`ScrollbarMode`] says,
 /// gpui-base's theme's where the caller gives none, and fades in and out
 /// over gpui-base's scroll bar motion. Where the caller gives none and the
@@ -1220,15 +1220,13 @@ fn listen(bar: &Bar, laid: &Laid, window: &mut Window) {
                 }
                 px(grab)
             };
-            // A press on the track holds the handle that jumped under it
-            // under `QScrollBar` (K345, K923); gpui-base's moves the handle's
-            // middle there and holds nothing (`scrollbar.rs`).
-            if on_thumb || qt {
-                handle.start_drag();
-                let mut m = memory.get();
-                m.grab = Some(grab);
-                memory.set(m);
-            }
+            // A press on the track holds the handle that jumped under it, as
+            // `QScrollBar`'s (K345, K923); gpui-base's own bar moves the
+            // handle's middle there and holds nothing (`scrollbar.rs`).
+            handle.start_drag();
+            let mut m = memory.get();
+            m.grab = Some(grab);
+            memory.set(m);
             cx.notify(view);
         });
     }

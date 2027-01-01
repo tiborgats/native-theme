@@ -22,6 +22,7 @@ use native_theme::{
 use super::dim::Dim;
 use super::frame::{FramePointer, Place, RoundClip, Spot, pointer_area, under_pointer};
 use super::interaction::Toolkit;
+use super::part_rings::RowFocus;
 use super::{
     BUTTON_ICON_SIZE, ButtonIcon, FrameLook, FrameParts, LabelFont, PartFrame, ThemeSource,
     at_opacity, item_icon_opacity, item_opacity, item_own_colours,
@@ -391,8 +392,8 @@ pub struct ListRow {
     neighbours: (bool, bool),
     alternate: bool,
     current: bool,
-    /// Whether the view's focus shows as a key's, where its view tells.
-    by_key: Option<bool>,
+    /// How the view's focus shows, where its view tells.
+    view_focus: Option<RowFocus>,
     unfocused: bool,
     disabled: bool,
     view_disabled: bool,
@@ -418,7 +419,7 @@ impl ListRow {
             neighbours: (false, false),
             alternate: false,
             current: false,
-            by_key: None,
+            view_focus: None,
             unfocused: false,
             disabled: false,
             view_disabled: false,
@@ -497,10 +498,10 @@ impl ListRow {
         self
     }
 
-    /// Whether the focus of the row's view shows as a key's, which the view
-    /// keeps ([`super::part_rings::RowFocus`]).
-    pub(super) fn by_key(mut self, by_key: bool) -> Self {
-        self.by_key = Some(by_key);
+    /// How the focus of the row's view shows, a key's or not, which the view
+    /// keeps.
+    pub(super) fn view_focus(mut self, focus: RowFocus) -> Self {
+        self.view_focus = Some(focus);
         self
     }
 
@@ -681,14 +682,17 @@ impl RenderOnce for ListRow {
         // Its own answer, where its view keeps none: a press on it clears it,
         // and a window in the background, whose view is drawn without the
         // focus, leaves it.
-        let (kept, seen) = match self.by_key {
-            Some(by_key) => (None, current.then_some(by_key)),
+        let (kept, seen) = match self.view_focus {
+            Some(focus) => (None, current.then(|| focus.shows())),
             None if super::part_rings::row_has_ring(query, cx) => {
                 let key = (self.id.clone(), "row-focus-visible");
                 let away = self.current && !self.view_disabled && !window.is_window_active();
                 let (kept, seen) = super::focus_kept(key, current || away, false, window, cx);
                 let seen = seen.filter(|_| current);
-                (Some(kept).filter(|_| seen == Some(true)), seen)
+                (
+                    Some(kept).filter(|_| seen == Some(true)),
+                    seen.map(|by_key| (by_key, None)),
+                )
             }
             None => (None, None),
         };

@@ -2002,6 +2002,7 @@ pub(super) fn turn(
     Some(
         Button::new(id)
             .toolbar()
+            .off_bar()
             .when_some(kit, Button::square)
             .icon(icon)
             .icon_sized(size)

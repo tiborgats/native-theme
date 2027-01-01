@@ -545,6 +545,13 @@ pub struct TableMirror<S: TableSource> {
     /// Whether a [`super::TablePlace`], which moves the current cell, holds
     /// the table: without one no cell is current.
     held: Cell<bool>,
+    /// The [`super::TablePlace`] that holds the table, while it is drawn
+    /// ([`TableMirror::stands_in`]).
+    standing: Cell<Option<EntityId>>,
+    /// Whether component's own strip of row headers was shown
+    /// (`TableState::row_header`) before a [`super::TablePlace`] hid it
+    /// ([`TableMirror::hide_strip`]).
+    row_header: Cell<Option<bool>>,
     /// The table's focus ([`TableMirror::state`]).
     focus: Option<FocusHandle>,
     /// The table's body's scroll ([`TableMirror::state`]), from which a
@@ -701,6 +708,8 @@ impl<S: TableSource> TableMirror<S> {
             followed: Cell::default(),
             told: Cell::default(),
             held: Cell::new(false),
+            standing: Cell::new(None),
+            row_header: Cell::new(None),
             focus: None,
             body: None,
             focused: false,
@@ -2394,6 +2403,55 @@ impl<S: TableSource> TableMirror<S> {
         mirror.followed.set(mirror.told.get());
     }
 
+    /// Marks the table as held by the [`super::TablePlace`] that `place`
+    /// tells by, which is gone once that place is no longer drawn
+    /// ([`TableMirror::place_left`]).
+    pub(super) fn stands_in(&self, place: EntityId) {
+        self.standing.set(Some(place));
+    }
+
+    /// component's own strip of row headers hidden, the mirror drawing its
+    /// own in a [`super::TablePlace`] ([`TableMirror::show_strip`]).
+    pub(super) fn hide_strip(table: &mut TableState<Self>) {
+        let kept = &table.delegate().row_header;
+        // One the application shows again while the place stands counts too.
+        if table.row_header || kept.get().is_none() {
+            kept.set(Some(table.row_header));
+        }
+        table.row_header = false;
+    }
+
+    /// The [`super::TablePlace`] `place` is no longer drawn: where no other
+    /// holds `table` since, no cell is current, and the table is component's
+    /// own again, with the strip and the flags the application gave it, as
+    /// one no place ever held.
+    pub(super) fn place_left(
+        table: &mut TableState<Self>,
+        place: EntityId,
+        cx: &mut TableCx<'_, S>,
+    ) {
+        let mirror = table.delegate_mut();
+        if mirror.standing.get() != Some(place) {
+            return;
+        }
+        mirror.standing.set(None);
+        mirror.wait.end();
+        mirror.own(None);
+        mirror.hold_gnome(false);
+        mirror.place(false);
+        mirror.show_strip(None);
+        mirror.select_cells(false);
+        mirror.headers.set(false);
+        mirror.corner.set(None);
+        mirror.view.set(None);
+        if let Some(shown) = mirror.row_header.take() {
+            table.row_header = shown;
+        }
+        Self::owned_flags(table, cx);
+        Self::let_go(table);
+        cx.notify();
+    }
+
     /// Marks the table as held by a [`super::TablePlace`] whose box ends at
     /// the last column, `placed`: the table then lays no box after it.
     pub(super) fn place(&self, placed: bool) {
@@ -2548,19 +2606,18 @@ impl<S: TableSource> TableMirror<S> {
         }
     }
 
-    /// Whether the keys of the focused table are at row `row_ix`, `disabled`
-    /// or not: the current cell's row where the mirror moves one, else the
-    /// row component's table selected, or the selected cell's; with none
+    /// The row the keys of the focused table are at, disabled or not: the
+    /// current cell's row where the mirror moves one, else the row
+    /// component's table selected, or the selected cell's; with none
     /// selected the first enabled one, which its keys choose first.
-    fn has_focus_at(&self, row_ix: usize, disabled: bool, cx: &App) -> bool {
+    fn focus_row(&self, cx: &App) -> Option<usize> {
         if self.held.get() {
-            let current = self.current.get().get();
-            return current.is_some_and(|(row, _)| row == row_ix);
+            return self.current.get().get().map(|(row, _)| row);
         }
         match self.drawn_selection() {
-            TableSelection::Row(row) | TableSelection::Cell(row, _) => row == row_ix,
+            TableSelection::Row(row) | TableSelection::Cell(row, _) => Some(row),
             TableSelection::Column(_) | TableSelection::None => {
-                !disabled && (0..row_ix).all(|row| self.source.row_disabled(row, cx))
+                (0..self.source.rows_count(cx)).find(|&row| !self.source.row_disabled(row, cx))
             }
         }
     }
@@ -2568,7 +2625,7 @@ impl<S: TableSource> TableMirror<S> {
     /// `row`, the element the source handed for row `row_ix`, `disabled` and
     /// `chosen` as given, with the focus ring the theme states for
     /// `list.row` while the focused table's keys are at the row
-    /// ([`TableMirror::has_focus_at`]): round the element as high as the
+    /// ([`TableMirror::focus_row`]): round the element as high as the
     /// row, its lower line too, over its cells in a [`super::TableLayer`];
     /// outside one it lies over the row's own fills and under what a cell
     /// fills, as component adds the cells after it. A press on the row, its
@@ -2591,7 +2648,7 @@ impl<S: TableSource> TableMirror<S> {
                 state |= flag;
             }
         }
-        let current = self.focused && self.has_focus_at(row_ix, disabled, cx);
+        let current = self.focused && self.focus_row(cx) == Some(row_ix);
         let id = ElementId::from((
             ElementId::from(("native-table", cx.entity_id())),
             format!("row-{row_ix}"),
@@ -2607,7 +2664,7 @@ impl<S: TableSource> TableMirror<S> {
                 }
             },
         ));
-        let seen = current.then_some(self.row_focus.by_key());
+        let seen = current.then(|| self.row_focus.shows());
         let Some(ring) = super::part_rings::row_ring(&id, query, seen, window, cx) else {
             return row;
         };
@@ -3142,6 +3199,12 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
                 source.row_disabled(row, cx)
             })
         });
+        let row = if self.focused {
+            self.focus_row(cx)
+        } else {
+            None
+        };
+        self.row_focus.stands(row, cx.background_executor().now());
         let header = super::table_parts::with_header_corner(self.corner.get(), || {
             self.source.render_header(window, cx)
         });

@@ -1198,10 +1198,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   a touchpad's scroll none, only under `tab.interaction` `QTabBar` (K231,
   K936, K937), gpui-base's `Tabs` elsewhere; the Alt+letter keys answer only where
   `typography.mnemonic_underline` is stated; a scroll bar's track press
-  holds the handle that jumped there, focuses the view and takes every
-  button, and its held handle keeps its hover, only under
-  `scrollbar.interaction` `QScrollBar` (K345, K212, K206), gpui-base's bar
-  elsewhere, but that a press in line with a floating handle holds it on all of
+  focuses the view and takes every button, and its held handle keeps its
+  hover, only under `scrollbar.interaction` `QScrollBar` (K212, K206),
+  gpui-base's bar elsewhere, but that a press on the track holds the handle
+  that jumped there under every theme, as Qt's does (K345), and a press in line with a floating handle holds it on all of
   the bar's width and, at an end of its track, in the track's margin there,
   where the track states no `padding` at that end;
   a scroll bar that hides is shown by a pointer that moves

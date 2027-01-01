@@ -246,6 +246,25 @@ fn two_open_dialogs_stack_their_own_rows(cx: &mut TestAppContext) {
     }
 }
 
+/// macOS' width of a toolbar's button of an image alone (MAC-60.59) is not
+/// the dialog's close button's: it is as wide as where the theme states none.
+#[gpui::test]
+fn a_dialogs_close_button_is_not_as_wide_as_macos_tool_button(cx: &mut TestAppContext) {
+    for preset in [Preset::MacosGoldenGate, Preset::MacosMonterey] {
+        let stated = preset_resolved(preset, &ThemeContext::light());
+        assert!(stated.toolbar.image_button_width.is_some(), "{preset:?}");
+        let mut unstated = stated.clone();
+        unstated.toolbar.image_button_width = None;
+        let [with, without] = [&stated, &unstated].map(|r| {
+            let (mut cx, _) = themed(cx, r);
+            open(&mut cx, |dialog| sample(dialog, 40.));
+            settle(&mut cx);
+            bounds(&mut cx, "native-dialog-close").size
+        });
+        assert_eq!(with, without, "{preset:?}");
+    }
+}
+
 /// The title ends `dialog.title_close_gap` before the close button's box
 /// (kde-breeze, K833: 4), in either reading direction; where the theme
 /// states none the two boxes touch, as before.

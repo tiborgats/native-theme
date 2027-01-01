@@ -4,6 +4,8 @@
 //! has that one, none too; where no part of a control states any, the
 //! theme's `focus_ring` is drawn where it always was.
 
+use std::time::Instant;
+
 use gpui::{App, ElementId, Window};
 use native_theme::{ListKind, ListQuery, ListVariant, ResolvedTheme, StyleQuery, WidgetState};
 use native_theme::{PartStated, PartStyle};
@@ -115,17 +117,14 @@ pub(super) struct RowFocus {
     /// the background too.
     holds: bool,
     by_key: bool,
+    /// The row that shows the focus and whether as a key's, since when.
+    came: Option<((usize, bool), Instant)>,
 }
 
 impl RowFocus {
     /// Whether the view had the focus when it was last drawn.
     pub(super) fn holds(self) -> bool {
         self.holds
-    }
-
-    /// Whether the focus shows as a key's.
-    pub(super) fn by_key(self) -> bool {
-        self.by_key
     }
 
     /// The view drawn, `holds` whether it has the focus, `keyboard` whether
@@ -138,6 +137,21 @@ impl RowFocus {
             self.by_key = keyboard;
         }
         self.holds = holds;
+    }
+
+    /// The view is about to draw its rows at `now`, `row` the one that shows
+    /// its focus, `None` without one.
+    pub(super) fn stands(&mut self, row: Option<usize>, now: Instant) {
+        let at = row.map(|row| (row, self.by_key));
+        if self.came.map(|(at, _)| at) != at {
+            self.came = at.map(|at| (at, now));
+        }
+    }
+
+    /// What the row that shows the focus is drawn by: whether as a key's,
+    /// and since when.
+    pub(super) fn shows(self) -> (bool, Option<Instant>) {
+        (self.by_key, self.came.map(|(_, since)| since))
     }
 
     /// The current row moved, `by_key` or not.
@@ -182,20 +196,23 @@ pub(super) fn row_has_ring(query: ListQuery, cx: &App) -> bool {
 
 /// The ring round the row under `id`, which `query` asks for, `seen` whether
 /// a key moved or brought the focus of a view whose current row it is, and
-/// `None` on every other row and without the focus: `list.row`'s own, for a
-/// key's focus where the ring's trigger is the keyboard, not for a press's;
-/// none where the theme states none for it.
+/// since when it shows it, where the view keeps that
+/// ([`RowFocus::shows`]), and `None` on every other row and without the
+/// focus: `list.row`'s own, for a key's focus where the ring's trigger is
+/// the keyboard, not for a press's; none where the theme states none for it.
+/// A row that scrolled out and in again is drawn anew, its ring as far on
+/// its way as if it had stayed.
 pub(super) fn row_ring(
     id: &ElementId,
     query: ListQuery,
-    seen: Option<bool>,
+    seen: Option<(bool, Option<Instant>)>,
     window: &mut Window,
     cx: &mut App,
 ) -> Option<FocusRing> {
     if !row_has_ring(query, cx) {
         return None;
     }
-    let ring = seen.and_then(|by_key| {
+    let ring = seen.and_then(|(by_key, _)| {
         let theme = ThemeSource::of(cx)?;
         let ThemeSource::Next(r) = theme;
         if !row_states_focus(r, query, by_key) {
@@ -209,7 +226,8 @@ pub(super) fn row_ring(
         let ring = theme.ring_at(by_key, OwnTrigger::KeyboardOnly, at, row, homes)?;
         Some(ring.round(&row(r, focus_state(by_key) | query.state), &homes))
     });
-    RingFade::of((id.clone(), "row-focus-ring"), window, cx).drawn(ring, window, cx)
+    let came = seen.filter(|_| ring.is_some()).and_then(|(_, since)| since);
+    RingFade::of_since((id.clone(), "row-focus-ring"), came, window, cx).drawn(ring, window, cx)
 }
 
 /// Whether a list's, a table's or a tree's rows show the focus of their view

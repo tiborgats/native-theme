@@ -196,7 +196,30 @@ fn rows_window_in(
     RowsState,
     Rc<RefCell<Vec<Vec<usize>>>>,
 ) {
-    let held: Rc<RefCell<Option<RowsState>>> = Rc::default();
+    let (build, held, told) = rows_build(disabled, searchable, sections);
+    let cx = if searchable {
+        rooted(cx, build)
+    } else {
+        window_with(cx, Some((Preset::KdeBreeze, ThemeContext::light())), build)
+    };
+    let state = held.borrow().clone().expect("the list was drawn");
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    redraw(cx);
+    (cx, state, told)
+}
+
+/// The state of a list, held for the test once it is drawn.
+type HeldRows = Rc<RefCell<Option<RowsState>>>;
+
+/// What a [`rows_window_in`] draws: the list's state, held once it is drawn,
+/// and the selections its delegate heard.
+fn rows_build(
+    disabled: Option<usize>,
+    searchable: bool,
+    sections: &'static [usize],
+) -> (Build, HeldRows, Rc<RefCell<Vec<Vec<usize>>>>) {
+    let held = HeldRows::default();
     let told: Rc<RefCell<Vec<Vec<usize>>>> = Rc::default();
     let (kept, heard) = (held.clone(), told.clone());
     let build: Build = Box::new(move |window, cx| {
@@ -221,16 +244,56 @@ fn rows_window_in(
             .child(SelectingList::new(&state, List::new(&state)))
             .into_any_element()
     });
-    let cx = if searchable {
-        rooted(cx, build)
-    } else {
-        window_with(cx, Some((Preset::KdeBreeze, ThemeContext::light())), build)
-    };
-    let state = held.borrow().clone().expect("the list was drawn");
+    (build, held, told)
+}
+
+/// A focus ring that comes over 200 ms, round the row a key made current
+/// under adwaita, is drawn whole at once where its row scrolls out of the
+/// view and in again, and not anew from nothing: the row is another element
+/// then, its ring the one that came long ago.
+#[gpui::test]
+fn a_rows_ring_does_not_come_again_as_it_scrolls_back(cx: &mut TestAppContext) {
+    use super::part_rings::{ring_out, rings, wheel};
+    use native_theme::{ListRule, PartPatch, ThemePatch, Timing, Transition};
+    const LASTS: u32 = 200;
+    let mut ring = ring_out(0.0, None).as_ref().clone();
+    ring.transition = Some(Transition {
+        duration_ms: LASTS,
+        delay_ms: 0,
+        timing: Timing::Linear,
+    });
+    let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    r.apply_patch(
+        &ThemePatch::new()
+            .list(ListRule::new().row(PartPatch::new().focus(Some(std::sync::Arc::new(ring))))),
+    );
+    let (build, held, _) = rows_build(None, false, &[]);
+    let cx = window_with_preset_resolved(cx, &r, build);
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
     redraw(cx);
-    (cx, state, told)
+    let state = held.borrow().clone().expect("the list was drawn");
+    click_row(cx, 0, Modifiers::none());
+    cx.simulate_keystrokes("down");
+    redraw(cx);
+    assert_eq!(current(cx, &state), Some(1), "precondition");
+    assert!(rings(cx).is_empty(), "as it comes");
+    super::fades::pass(cx, u64::from(LASTS));
+    assert_eq!(rings(cx).len(), 1, "come");
+    let at = bounds(cx, VIEW).center();
+    wheel(cx, at, 2000.);
+    assert!(
+        !shown(cx, ROW_NAMES[1]),
+        "precondition: the row is out of view"
+    );
+    wheel(cx, at, -2000.);
+    assert!(shown(cx, ROW_NAMES[1]), "the row in view again");
+    assert_eq!(rings(cx).len(), 1, "its ring whole at once");
+}
+
+/// Whether an element tagged `selector` was laid out.
+fn shown(cx: &mut VisualTestContext, selector: &'static str) -> bool {
+    cx.debug_bounds(selector).is_some()
 }
 
 /// The list's selected rows.

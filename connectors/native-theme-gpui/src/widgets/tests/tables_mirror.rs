@@ -3425,6 +3425,17 @@ fn cells_window_under(
     rtl: bool,
     edit: impl FnOnce(&mut native_theme::ResolvedTheme),
 ) -> (&mut VisualTestContext, PartedState) {
+    cells_window_placed(cx, rtl, edit, Rc::new(std::cell::Cell::new(true)))
+}
+
+/// [`cells_window_under`], the table in its [`TablePlace`] while `placed`
+/// says so, else with no place round it.
+fn cells_window_placed(
+    cx: &mut TestAppContext,
+    rtl: bool,
+    edit: impl FnOnce(&mut native_theme::ResolvedTheme),
+    placed: Rc<std::cell::Cell<bool>>,
+) -> (&mut VisualTestContext, PartedState) {
     let direction = if rtl {
         gpui_base::LayoutDirection::Rtl
     } else {
@@ -3454,10 +3465,15 @@ fn cells_window_under(
             });
             *kept.borrow_mut() = Some(state.clone());
             let table = TableMirror::data_table(&state, cx);
+            let table = if placed.get() {
+                TablePlace::new(&state, &parts, table, cx).into_any_element()
+            } else {
+                table.into_any_element()
+            };
             div()
                 .w(px(400.))
                 .h(px(200.))
-                .child(TablePlace::new(&state, &parts, table, cx))
+                .child(table)
                 .into_any_element()
         }),
     );
@@ -3466,6 +3482,40 @@ fn cells_window_under(
     cx.run_until_parked();
     redraw(cx);
     (cx, state)
+}
+
+/// A table taken out of its [`TablePlace`] while it is drawn is component's
+/// own again: no cell is ringed as the current one, and its strip of row
+/// headers is the application's. Put back into one, its current cell is
+/// ringed again.
+#[gpui::test]
+fn a_table_taken_out_of_its_place_has_no_current_cell(cx: &mut TestAppContext) {
+    const RING: &str = "native-table-current";
+    let placed = Rc::new(std::cell::Cell::new(true));
+    let (cx, state) = cells_window_placed(cx, false, |_| {}, placed.clone());
+    cx.update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).focus(window, cx));
+    redraw(cx);
+    assert!(shown_selector(cx, RING), "in its place");
+    assert!(
+        !cx.update(|_, cx| state.read(cx).row_header),
+        "in its place"
+    );
+    placed.set(false);
+    // The window lets go of the place at the end of the first frame without
+    // it.
+    repaint(cx);
+    cx.run_until_parked();
+    repaint(cx);
+    assert!(!shown_selector(cx, RING), "out of it");
+    assert!(
+        cx.update(|_, cx| state.read(cx).row_header),
+        "component's strip as the application left it"
+    );
+    placed.set(true);
+    repaint(cx);
+    cx.run_until_parked();
+    repaint(cx);
+    assert!(shown_selector(cx, RING), "in a place again");
 }
 
 /// Whether an element tagged `selector` was laid out.
