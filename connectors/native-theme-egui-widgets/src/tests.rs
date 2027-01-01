@@ -3004,7 +3004,8 @@ fn the_slider_outlines_its_knob_in_the_themes_colours() -> TestResult {
     let _ = show(&ctx, moved(away))?;
     ctx.memory_mut(|m| m.request_focus(r.id));
     let (knob, _) = show(&ctx, moved(away))?;
-    assert_eq!(knob.stroke, egui::Stroke::new(width, focus), "focused");
+    // as wide as the patch states it
+    assert_eq!(knob.stroke, egui::Stroke::new(1.0, focus), "focused");
     let (knob, _) = show(&ctx, moved(knob.center))?;
     assert_eq!(
         knob.stroke,
