@@ -247,6 +247,30 @@ fn the_segmented_control_has_its_line_and_separators_in_both_schemes() {
     }
 }
 
+/// Hovering a segment draws no line round it, at either contrast level: the
+/// capture is the one at rest (MAC-CTC-5.1), where the line is the track's.
+/// Before, macOS 26's hovered segment got #000000d2 round it under Increase
+/// Contrast and macOS 15's #00000018 without.
+#[test]
+fn a_hovered_segment_has_no_line_of_its_own() {
+    for (preset, scheme) in every_scheme() {
+        for contrast in [Contrast::Normal, Contrast::Increased] {
+            let ctx = ThemeContext::default()
+                .with_scheme(scheme)
+                .with_contrast(contrast);
+            let theme = Theme::preset(preset).resolve(&ctx);
+            for state in [WidgetState::NONE, WidgetState::HOVER] {
+                let segment = theme.segmented_control.segment(state);
+                assert_eq!(
+                    line_colours(&segment.stroke),
+                    [None; 3],
+                    "{preset:?} {scheme:?} {contrast:?} {state:?}"
+                );
+            }
+        }
+    }
+}
+
 /// The pop-up button casts what the push button casts (macos.md 25): stated
 /// as no shadow on `macos-monterey`, it would lie flat beside the button.
 #[test]

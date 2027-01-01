@@ -7627,17 +7627,17 @@ fn segmented_control(
     typography: &Typography,
     layout: &LayoutMetrics,
 ) -> SegmentedControlWidget {
-    // A hovered segment's stroke: the track's, as at rest (os-probe run 45198750893, macOS 15 and
-    // 26, `*.hovered.segment` differs from the normal capture in 0 pixels). A pressed one's: none
-    // where the track has none (macOS 26: the edge pixels are the fill, `*.pressed.segment`
+    // A hovered segment's stroke: none, as at rest, the line being the track's (os-probe run
+    // 45198750893, macOS 15 and 26, `*.hovered.segment` differs from the normal capture in 0
+    // pixels; under Increase Contrast too, measured/macos-rows.md MAC-CTC-5.1). A pressed one's:
+    // none where the track has none (macOS 26: the edge pixels are the fill, `*.pressed.segment`
     // `edge_*`); where it has one, not stated, as macOS 15 draws it as a raised bezel whose top and
     // bottom rows change apart, its sides the separators' (`*.pressed.segment` `edge_top`,
     // `edge_bottom`; measured/macos-rows.md MAC-51.2).
-    let segment_edge = c
+    let no_stroke = PartProp::Stroke(Stroke::None);
+    let track_edge = c
         .segmented_rim
-        .map_or(PartProp::Stroke(Stroke::None), |rim| {
-            rim.stroke(layout.border_width)
-        });
+        .map_or(no_stroke.clone(), |rim| rim.stroke(layout.border_width));
     let separator = RuleBuilder::new(PartStyle::default())
         .base([
             PartProp::MinSize([None, Some(g.segment_separator_height)]),
@@ -7645,11 +7645,7 @@ fn segmented_control(
         ])
         .build();
     let track = RuleBuilder::new(PartStyle::default())
-        .base([
-            fill(c.segmented_track),
-            segment_edge.clone(),
-            corners(layout),
-        ])
+        .base([fill(c.segmented_track), track_edge, corners(layout)])
         .base(no_shadow(g.segmented_shadow_enabled));
     let track = g
         .segment_sizes
@@ -7703,6 +7699,7 @@ fn segmented_control(
         .rules(
             std::iter::once(
                 RuleSelector::on(WidgetState::HOVER)
+                    .except(WidgetState::PRESSED)
                     .except(WidgetState::DISABLED)
                     .except(WidgetState::SELECTED),
             )
@@ -7711,7 +7708,7 @@ fn segmented_control(
                     .except(WidgetState::DISABLED)
                     .except(WidgetState::SELECTED)
             })),
-            [segment_edge],
+            [no_stroke],
         )
         .rule(
             RuleSelector::on(WidgetState::SELECTED),
