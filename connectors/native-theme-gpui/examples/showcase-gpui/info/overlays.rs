@@ -1306,6 +1306,13 @@ pub fn drawn_dialog(
                 None => "none: the theme states no dialog.area_line".to_string(),
             },
         )
+        .config(
+            "area line's shade",
+            match look.area_line_shade.filter(|_| look.area_line.is_some()) {
+                Some(high) => format!("{}px above the line over the buttons, from nothing to its colour: dialog.area_line_shade (native-theme-gpui/widgets/overlay.rs, DialogLook)", px_text(high)),
+                None => "none: the theme states no dialog.area_line_shade".to_string(),
+            },
+        )
         .config("motion", "dialog.entrance over dialog.entrance_distance by dialog.entrance_transition, the opacity by dialog.entrance_fade_transition where the theme states one, the scrim by dialog.scrim_transition where it states one, and backwards by dialog.exit_transition; gpui-component's slide where no entrance is stated; its box grown from dialog.entrance_scale where dialog.entrance is a ScaleFade, its content at its full size and cut off at the box, as gpui scales no text (gpui/window.rs, paint_glyph; native-theme-gpui/widgets/overlay.rs, DialogLook)")
         .instance("icon", icon.note("the body is the text alone"))
         .instance(

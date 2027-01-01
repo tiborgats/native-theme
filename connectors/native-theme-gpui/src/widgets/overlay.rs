@@ -423,6 +423,9 @@ pub struct DialogLook {
     /// title's row and above the buttons' while the body scrolls. That of
     /// `FooterAlways` has a row of its own above the buttons' padding.
     pub area_line_placement: Option<DialogAreaLinePlacement>,
+    /// `dialog.area_line_shade`: how far above the line over the buttons its
+    /// colour runs out.
+    pub area_line_shade: Option<f32>,
     /// `dialog.button_gap`.
     pub button_gap: f32,
     /// How the buttons stand without room beside one another
@@ -665,6 +668,10 @@ impl DialogLook {
                 | None => d.area_line_placement,
                 Some(_) => return Err(Unmapped("dialog.area_line_placement")),
             },
+            area_line_shade: d
+                .area_line_shade
+                .map(|high| length(high, "dialog.area_line_shade"))
+                .transpose()?,
             button_gap: length(d.button_gap, "dialog.button_gap")?,
             narrow: Narrow::of(d, false),
             narrow_with_action: Narrow::of(d, true),
@@ -764,6 +771,27 @@ impl DialogLook {
             ],
         };
         rows.map(|e| e.map(|v| px(*v)))
+    }
+
+    /// What lies on the line over the buttons, on the content's side: the
+    /// line's colour running out into nothing `area_line_shade` above it.
+    fn shade(&self) -> Option<gpui::Div> {
+        let (colour, _) = self.area_line?;
+        let high = self.area_line_shade?;
+        Some(
+            div()
+                .debug_selector(|| "native-dialog-footer-shade".into())
+                .absolute()
+                .bottom(gpui::relative(1.0))
+                .left_0()
+                .w_full()
+                .h(px(high))
+                .bg(gpui::linear_gradient(
+                    180.,
+                    gpui::linear_color_stop(colour.opacity(0.), 0.),
+                    gpui::linear_color_stop(colour, 1.),
+                )),
+        )
     }
 
     /// The transition of the dialog's visibility, opening or leaving.
@@ -2277,6 +2305,7 @@ impl Panel<'_> {
                 // In the row's first pixels; with `FooterOverMore` on the
                 // last ones above the row (gnome-rows.md GN-92.11).
                 .children(line("native-dialog-footer-line").map(|line| {
+                    let line = line.children(look.shade());
                     if over_more {
                         line.bottom(gpui::relative(1.0))
                     } else {

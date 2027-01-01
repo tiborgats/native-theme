@@ -1470,6 +1470,46 @@ fn the_line_above_the_buttons_goes_at_the_bodys_end(cx: &mut TestAppContext) {
     }
 }
 
+/// GNOME's line over an alert's buttons has a shade on it, 4 high, from
+/// nothing down to the line's colour (gnome-rows.md GN-92.11); it goes with
+/// the line, and a theme that states none has the line alone.
+#[gpui::test]
+fn the_line_above_the_buttons_has_its_shade(cx: &mut TestAppContext) {
+    const SHADE: &str = "native-dialog-footer-shade";
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let high = r.dialog.area_line_shade.expect("adwaita states it");
+    let Some(native_theme::Stroke::Uniform { color, .. }) = r.dialog.area_line else {
+        panic!("a stated line");
+    };
+    let colour = crate::hsla(color);
+    let mut bare = r.clone();
+    bare.dialog.area_line_shade = None;
+    for (r, height, shade) in [(&r, 2000., true), (&r, 40., false), (&bare, 2000., false)] {
+        let (mut cx, _) = themed(cx, r);
+        open(&mut cx, move |dialog| sample(dialog, height));
+        settle(&mut cx);
+        settle(&mut cx);
+        assert_eq!(shown(&mut cx, SHADE), shade, "{height}");
+        if !shade {
+            continue;
+        }
+        let line = bounds(&mut cx, "native-dialog-footer-line");
+        let over = bounds(&mut cx, SHADE);
+        assert_eq!(over.bottom(), line.top());
+        assert_eq!(over.size, size(line.size.width, px(high)));
+        let fade = gpui::linear_gradient(
+            180.,
+            gpui::linear_color_stop(colour.opacity(0.), 0.),
+            gpui::linear_color_stop(colour, 1.),
+        );
+        let drawn = cx.update(|window, _| {
+            let quads = scene_read::scene_quads(window);
+            quads.iter().filter(|q| q.background == fade).count()
+        });
+        assert_eq!(drawn, 1);
+    }
+}
+
 /// Under windows-11 the line stands above the command area alone, in a
 /// dialog whose body scrolls and in one whose body does not
 /// (windows-rows.md W-16, W-39), in a row of its own over the area's fill,
