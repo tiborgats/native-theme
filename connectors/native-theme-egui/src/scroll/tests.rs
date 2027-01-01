@@ -19,6 +19,7 @@ use super::{ScrollBars, bar_pressed, scroll_bar_focuses_view};
 use crate::{NativeThemeUiExt as _, Role, RoleVariant};
 
 mod painted;
+mod reveal;
 
 /// Where the view is shown, and how large.
 const VIEW: Rect = Rect::from_min_max(pos2(20.0, 20.0), pos2(220.0, 220.0));

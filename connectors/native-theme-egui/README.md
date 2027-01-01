@@ -375,6 +375,12 @@ still moves the inner one is used up there. A widget that shows its
 `ScrollArea` itself, as `egui_extras`' table does, takes `ScrollBars::begin(ui)`
 before it and `.paint(ui, focused)` after it, in the same `Ui`.
 
+A bar laid over the content (`scrollbar.overlay_mode`) is hidden until the view
+scrolls, or also until the pointer moves in it, as `scrollbar.reveal` says, and
+hides `timings.scrollbar_auto_hide_ms` after the last such event, but not under
+the pointer; where the theme does not state both, egui shows it while the
+pointer is over the view. Hidden, it still takes a press, as egui's does.
+
 A `ScrollArea` shown without either keeps egui's bar in the theme's sizes and
 fills: the groove painted over its whole width, and the handle of a view without
 the focus, without its line, fading in over the theme's time and out at once.

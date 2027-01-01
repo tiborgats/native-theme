@@ -388,11 +388,19 @@ impl Bar {
                 .translate(self.beside_lines(groove, &track_part));
         }
         let state = self.state(ui, handle.rect, groove, focused);
+        let revealed = if scroll.floating {
+            reveal::share(ui, r, self, handle.rect, state)
+        } else {
+            None
+        };
         let opacity = if scroll.floating {
-            match shown_at(ui, state, handle.fill) {
-                Some(opacity) => opacity,
-                None => return,
-            }
+            let Some(egui_s) = shown_at(ui, state, handle.fill) else {
+                return;
+            };
+            // a bar the theme shows has at least egui's opacity of one shown, away from the
+            // pointer too
+            let least = scroll.active_handle_opacity * ui.painter().opacity();
+            revealed.map_or(egui_s, |share| share * egui_s.max(least))
         } else {
             ui.painter().opacity()
         };
@@ -411,10 +419,19 @@ impl Bar {
         );
         let width = r.scrollbar.track_painted_width.filter(|w| w.is_finite());
         let new_track = if scroll.floating {
-            // egui's own groove, as wide as the bar is now
-            width.map(|width| {
-                let rect = self.narrowed(track.rect, width);
-                RectShape { rect, ..track }.into()
+            // egui's own groove, as wide as the bar is now, hidden with it
+            (width.is_some() || revealed.is_some()).then(|| {
+                let rect = width.map_or(track.rect, |width| self.narrowed(track.rect, width));
+                let fill = match revealed {
+                    Some(share) => track.fill.gamma_multiply(share),
+                    None => track.fill,
+                };
+                RectShape {
+                    rect,
+                    fill,
+                    ..track
+                }
+                .into()
             })
         } else {
             let painted = width.map_or(groove, |width| self.narrowed(groove, width * share));
@@ -694,6 +711,8 @@ fn mirrored(stroke: &native_theme::Stroke) -> native_theme::Stroke {
         other => other.clone(),
     }
 }
+
+mod reveal;
 
 #[cfg(test)]
 mod tests;
