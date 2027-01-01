@@ -30,8 +30,8 @@ use crate::{Mapped, Unmapped, fill_of};
 /// next's each by the fades its part states, else by its transition. On its
 /// way the line is drawn over iced's own, which is in
 /// `splitter.handle(HOVER).fill` at once where the grid takes
-/// [`crate::styles::pane_grid`]; one of which the theme leaves a state's fill
-/// unstated changes at once.
+/// [`crate::styles::pane_grid`]; one of which a state's fill is translucent or
+/// not stated changes at once.
 ///
 /// iced's `PaneGrid` has no place for a mark on a split and keeps its state
 /// to itself, which is why both are asked for again.
@@ -111,8 +111,9 @@ struct Motions {
 }
 
 impl Motions {
-    /// Those of `r`: of the line only where the theme states its fill in each
-    /// state, as iced's own colour stands in for one it leaves unstated.
+    /// Those of `r`: of the line only where the theme states an opaque fill
+    /// in each state, as iced's own colour stands in for one it leaves
+    /// unstated, and iced's own line shows through a translucent one.
     fn of(r: &ResolvedTheme) -> Self {
         let homes = (
             "splitter.handle(NONE).transition",
@@ -121,7 +122,8 @@ impl Motions {
         let line = PartMoves::of(r, homes, STATES, |state| r.splitter.handle(state));
         let line = line.and_then(|moves| {
             let fill = |state| fill_of(&r.splitter.handle(state), "splitter.handle(..).fill");
-            let [rest, hover, pressed] = STATES.map(|state| fill(state).ok().flatten());
+            let opaque = |state| fill(state).ok().flatten().filter(|fill| fill.a >= 1.0);
+            let [rest, hover, pressed] = STATES.map(opaque);
             let looks = [rest?, hover?, pressed?].map(|color| super::lines_look(Some(color)));
             Some((moves, looks))
         });

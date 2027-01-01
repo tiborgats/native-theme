@@ -168,6 +168,27 @@ fn a_line_and_its_mark_go_along_their_transitions() -> TestResult {
     Ok(())
 }
 
+/// A line translucent under the pointer changes at once, as iced's own line
+/// lies under the one on its way: laid twice it is denser than either state.
+#[test]
+fn a_translucent_line_changes_at_once() {
+    use crate::widgets::text_field::tests::reddened;
+
+    let of = |alpha: f32| {
+        reddened(
+            native_theme::Preset::KdeBreeze,
+            WidgetState::HOVER,
+            |patch, states, part| {
+                let fill = Paint::solid(Color::rgb(1.0, 0.0, 0.0).with_alpha(alpha));
+                let part = part.fill(fill);
+                patch.splitter(SplitterRule::new().states(states).handle(part))
+            },
+        )
+    };
+    assert!(Motions::of(&of(1.0)).line.is_some());
+    assert!(Motions::of(&of(0.5)).line.is_none());
+}
+
 /// A theme that states no mark draws the lines alone, as
 /// [`crate::widgets::pane_grid_lines`]; a mark without a size is told.
 #[test]

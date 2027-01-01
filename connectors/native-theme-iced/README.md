@@ -2492,7 +2492,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `Dialog::open(false)`, is gone at once.
 - **Menus come and go at once:** `iced_aw` 0.14.1 draws a menu's panel whole
   in the first frame and no more in the one that closes it, so
-  `menu.panel`'s transition and `menu.exit_transition` are not drawn.
+  `menu.panel`'s transition and `menu.exit_transition` are not drawn. A new
+  view while a menu is closed makes its title anew, and one while a submenu is
+  closed the row that opens it: the fade of either then ends at once.
 - **The theme's motion tokens:** `motion_tokens` reach nothing: iced 0.14's
   theme carries colours alone, and iced's own widgets change their looks at
   once. This crate's widgets take each part's own transition.
@@ -2521,7 +2523,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   connector animates nothing, and neither names them. In a part that does move,
   the label, the icons and the corners change at once. The splitter's line
   under `widgets::pane_grid_lines` is at once as well, as iced's `PaneGrid`
-  draws it by a style and keeps no state for it.
+  draws it by a style and keeps no state for it, and so is one under
+  `widgets::pane_grid_splits` whose `splitter.handle` states a translucent
+  fill, as iced's own line would show through the one on its way.
 - **A fading part with an inner shadow:** iced 0.14 has no opacity for a
   group of primitives, so a part fading with an inner shadow is laid as one
   picture of its fill, shadow and line at full strength, faded once, only
