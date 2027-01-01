@@ -189,6 +189,13 @@ fn macos_menus_linger() {
     stated_by_macos([118, 116, 125], |theme| theme.timings.menu_linger_ms);
 }
 
+/// In a table of macOS with stripes and grid lines the chosen row is square and as wide as the
+/// table (macos-rows.md MAC-60.58), where its highlight is else drawn 10 in and round.
+#[test]
+fn macos_squares_a_chosen_row_among_stripes() {
+    stated_by_macos([true; 3], |theme| theme.list.striped_highlight_fills_row);
+}
+
 /// The title of a box stands on top of its frame on macOS 15 and 26, 13 and 11 from the frame's
 /// leading side, its line, 14 high, down to the frame and on 26 over its first 2
 /// (macos-rows.md MAC-CTL-13.1, 13.2); macOS 27's was not read, and the others' stand inside.

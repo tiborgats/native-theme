@@ -1521,6 +1521,7 @@ widget_patch! {
             grid_color_disabled: Color => color,
             grid_line_after_last_column: bool => none,
             rows_end_at_last_column: bool => none,
+            striped_highlight_fills_row: bool => none,
             selected_edge_fills: Arc<[SelectedEdgeFill]> => edge_fills,
             header_line_placement: HeaderLinePlacement => none,
             header_min_section_size: f32 => size,

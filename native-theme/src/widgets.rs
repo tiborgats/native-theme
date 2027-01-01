@@ -1455,6 +1455,13 @@ pub struct ListWidget {
     ///
     /// [`grid_line_after_last_column`]: Self::grid_line_after_last_column
     pub rows_end_at_last_column: Option<bool>,
+    /// Whether in a list or a table that shows alternate rows or grid lines
+    /// the highlight is the row's whole box with square corners, in place of
+    /// [`highlight`](Self::highlight)'s margin and corners (`true`), or as in
+    /// any other (`false`). AppKit's was read with both shown
+    /// (macos-rows.md MAC-60.58); which of the two does it is not known.
+    /// `None` where no source states it: as in any other.
+    pub striped_highlight_fills_row: Option<bool>,
     /// The colour of the device row that holds the edge between a selected
     /// alternate row of a table and its neighbour, where an edge cuts a
     /// device row, that device row goes to the selected row and no grid line
@@ -1597,6 +1604,7 @@ impl ListWidget {
             grid_color_disabled: None,
             grid_line_after_last_column: None,
             rows_end_at_last_column: None,
+            striped_highlight_fills_row: None,
             selected_edge_fills: None,
             header_line_placement: None,
             header_min_section_size: None,

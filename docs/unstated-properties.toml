@@ -1989,3 +1989,9 @@ presets = ["kde-breeze"]
 properties = ["group_box.title_placement"]
 row = "kde-more.md K113"
 reason = "the title stands inside the frame, as unstated says"
+
+[[reason]]
+presets = ["kde-breeze", "adwaita", "windows-11"]
+properties = ["list.striped_highlight_fills_row"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "no row of this platform names it: the highlight is as in a list without stripes"

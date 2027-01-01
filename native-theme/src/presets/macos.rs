@@ -6909,6 +6909,9 @@ fn list(
     // until it is asked (measured, measured/macos.md A12, measured/macos-rows.md MAC-34.2)
     list.grid_shown = Some(false);
     list.alternate_rows = Some(false);
+    // `list.striped_highlight_fills_row`: with stripes and the grid's lines the selected row is
+    // square from the table's own edge (measured, measured/macos-rows.md MAC-60.58)
+    list.striped_highlight_fills_row = Some(true);
     // `list.interaction`, `list.takes_focus_at_press`: NSTableView's keys and presses; a click
     // makes the table the first responder and selects the row (measured,
     // measured/macos-rows.md F2I-3.1, F2F-2.3)

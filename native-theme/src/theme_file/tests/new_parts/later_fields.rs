@@ -251,6 +251,17 @@ a_field_is_read_back! {
 }
 
 a_field_is_read_back! {
+    /// `list.striped_highlight_fills_row`; the stripes alone state none.
+    a_highlight_among_stripes_is_read_back:
+    list.striped_highlight_fills_row = true;
+    ThemePatch::new().widget_rules(
+        WidgetPatchMap::new().list(ListPatch::new().striped_highlight_fills_row(true)),
+    );
+    "[widgets.list]\nstriped_highlight_fills_row = true\n";
+    "[widgets.list]\nalternate_rows = true\n"
+}
+
+a_field_is_read_back! {
     /// `group_box.title_placement`; where the title stands along the edge states none.
     a_group_box_title_s_placement_is_read_back:
     group_box.title_placement = TitlePlacement::Above;
