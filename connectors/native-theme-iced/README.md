@@ -1790,6 +1790,108 @@ desktop, or without a reader feature, the subscription yields
 where the watcher cannot start and `Error::PlatformUnsupported` on a platform
 other than Linux, macOS and Windows.
 
+### Windows: the title bar's scheme, and settings no event reports
+
+On Windows iced gives a window's title bar the theme's scheme when the window
+opens and when the theme's mode changes, but winit gives it the system's again
+each time Windows reports a changed setting. An application that shows a scheme
+of its own sets the title bar with `native_theme::set_title_bar_scheme`, which
+takes the window's handle: with each theme it shows, its own choices and the
+events of `theme_changes()` alike, when the system's scheme changes
+(`iced::system::theme_changes()`) and at each activation of a window. Only an
+activation names its window: the example sets the window opened last at the
+others, and an application with more windows sets each of them.
+
+Windows also reports some settings to no watcher: the animation switch, the
+caret's blink time, the double-click time and a few more. A user changes them in
+the Settings window and comes back, so read `UnwatchedSettings` before the first
+theme and again at each activation, and read the theme again where the two
+differ. The read is a task here, which iced runs on its executor, so that a slow
+one does not hold the window. On the other platforms `UnwatchedSettings` holds
+nothing, and no window has a handle the title bar could be set by.
+
+```rust,no_run
+use iced::window::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use iced::{Subscription, Task, window};
+use native_theme_iced::native_theme::watch::UnwatchedSettings;
+use native_theme_iced::native_theme::{ResolvedTheme, Scheme, Theme, detect, set_title_bar_scheme};
+use native_theme_iced::theme_changes;
+
+struct State {
+    unwatched: UnwatchedSettings, // read before the theme
+    reading: Option<iced::task::Handle>,
+    resolved: ResolvedTheme,
+    theme: iced::Theme,
+}
+
+#[derive(Debug, Clone)]
+enum Message {
+    ThemeChanged,
+    SystemSchemeChanged,
+    Activated(window::Id),
+    UnwatchedRead(UnwatchedSettings),
+}
+
+fn subscription(_state: &State) -> Subscription<Message> {
+    Subscription::batch([
+        theme_changes().filter_map(|changed| changed.ok().map(|_| Message::ThemeChanged)),
+        iced::system::theme_changes().map(|_| Message::SystemSchemeChanged),
+        window::events().filter_map(|(id, event)| {
+            matches!(event, window::Event::Focused).then_some(Message::Activated(id))
+        }),
+    ])
+}
+
+fn update(state: &mut State, message: Message) -> Task<Message> {
+    match message {
+        Message::ThemeChanged => read_theme(state),
+        Message::SystemSchemeChanged => show_title_bar(state),
+        Message::Activated(id) => {
+            let (read, handle) =
+                Task::perform(async { UnwatchedSettings::read() }, Message::UnwatchedRead)
+                    .abortable();
+            // Kept, so that a newer read ends an older one still under way.
+            state.reading = Some(handle.abort_on_drop());
+            Task::batch([show_title_bar_of(id, state.resolved.context.scheme), read])
+        }
+        Message::UnwatchedRead(now) if now != state.unwatched => {
+            state.unwatched = now;
+            read_theme(state)
+        }
+        Message::UnwatchedRead(_) => Task::none(),
+    }
+}
+
+fn read_theme(state: &mut State) -> Task<Message> {
+    detect::invalidate_caches();
+    if let Ok(theme) = Theme::from_system() {
+        let resolved = theme.resolve_current();
+        if let Ok(iced_theme) = native_theme_iced::to_theme(&resolved) {
+            state.theme = iced_theme;
+            state.resolved = resolved;
+        }
+    }
+    show_title_bar(state)
+}
+
+fn show_title_bar(state: &State) -> Task<Message> {
+    let scheme = state.resolved.context.scheme;
+    window::latest().and_then(move |id| show_title_bar_of(id, scheme))
+}
+
+fn show_title_bar_of(id: window::Id, scheme: Scheme) -> Task<Message> {
+    window::run(id, move |window| {
+        if let Ok(handle) = window.window_handle()
+            && let RawWindowHandle::Win32(handle) = handle.as_raw()
+            && let Err(error) = set_title_bar_scheme(handle.hwnd, scheme)
+        {
+            eprintln!("{error}");
+        }
+    })
+    .discard()
+}
+```
+
 ### Role icons & custom icons
 
 `IconRole` implements `IconProvider`, so both built-in roles and

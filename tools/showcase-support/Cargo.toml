@@ -6,7 +6,7 @@ license.workspace = true
 rust-version.workspace = true
 repository.workspace = true
 publish = false
-description = "Dev-only code the gpui, iced and egui showcases share: the command line, the window capture and its check, the layout dump, the element list, the Widget Info values and rows, the side panel's picker rows, the status bar's text and the macOS menu bar's titles"
+description = "Dev-only code the gpui, iced and egui showcases share: the command line, the window capture and its check, the layout dump, the element list, the Widget Info values and rows, the side panel's picker rows, the status bar's text, the macOS menu bar's titles and the Windows title bar's scheme"
 
 [dependencies]
 # `toml`: the Widget Info values walk the resolved theme's JSON (`serde`) and
@@ -19,6 +19,10 @@ serde_json = "1.0.151"
 # docs/showcase-elements.toml. Already in Cargo.lock as native-theme's
 # dependency.
 toml = { workspace = true }
+# The handle of a toolkit's window, by which the title bar's scheme is set
+# (`title_bar`): the version the three toolkits give their windows' handles
+# in, already in Cargo.lock.
+raw-window-handle = "0.6.2"
 
 # The Retina nudge's AppKit calls (`capture::nudge_content_size`) and the
 # menu bar's read-back (`menu::main_menu_titles`), at the versions
