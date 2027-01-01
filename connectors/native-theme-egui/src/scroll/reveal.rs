@@ -20,7 +20,8 @@ struct Seen {
 }
 
 /// How much of itself `bar` shows in this pass, 0 hidden and 1 whole, `view` the rectangle of the
-/// view it scrolls, `handle` its handle's and `state` its state; `None` where the theme does not state both what shows it and the time after
+/// view it scrolls, `whole` the bar's own, `handle` its handle's and `state` its state; `None`
+/// where the theme does not state both what shows it and the time after
 /// which it hides, where egui's own opacity stands.
 ///
 /// It comes at a scroll of the view or a press on the bar and, under
@@ -32,7 +33,7 @@ pub(super) fn share(
     ui: &Ui,
     r: &ResolvedTheme,
     bar: &Bar,
-    (view, handle): (Rect, Rect),
+    (view, whole, handle): (Rect, Rect, Rect),
     state: WidgetState,
 ) -> Option<f32> {
     let reveal = r.scrollbar.reveal?;
@@ -53,8 +54,8 @@ pub(super) fn share(
     });
     // where a move of the pointer shows the bar
     let reach = match reveal {
-        ScrollbarReveal::ScrollOrPointer => Some(view.union(bar.groove(ui, 1.0))),
-        ScrollbarReveal::ScrollOrBar => Some(bar.groove(ui, 1.0)),
+        ScrollbarReveal::ScrollOrPointer => Some(view.union(whole)),
+        ScrollbarReveal::ScrollOrBar => Some(whole),
         _ => None,
     };
     let within = reach.is_some_and(|reach| ui.rect_contains_pointer(reach));

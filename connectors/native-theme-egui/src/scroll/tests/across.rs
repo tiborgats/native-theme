@@ -185,3 +185,153 @@ fn a_floating_bar_widens_over_the_stated_time() {
     let end = bar_at(shown(&mut view, false, 2220.0, vec![]));
     assert!((end - 24.0).abs() < 0.01, "{end}");
 }
+
+/// A press 1 from the view's edge, which the pointer came straight to, takes the handle where it
+/// is, and it goes with the pointer: 40 down from there moves the content by as much of its way.
+/// So under every preset whose bars lie over the content, in both directions. Without
+/// `ScrollBars::begin`'s widths the press moves nothing under adwaita, and where egui gives it to
+/// the handle 3 away (windows-11) the handle's middle jumps to it.
+#[test]
+fn a_press_at_the_very_edge_drags_a_floating_handle_from_where_it_was_taken() {
+    let mut seen = Vec::new();
+    for &preset in Preset::ALL {
+        for horizontal in [false, true] {
+            let (r, mut view) = view_of(preset, horizontal);
+            if !r.scrollbar.overlay_mode {
+                continue;
+            }
+            let at = format!("{preset:?}, horizontal {horizontal}");
+            let along = |offset: egui::Vec2| if horizontal { offset.x } else { offset.y };
+            settled(&mut view, horizontal, 0.0, VIEW.center());
+            let edge = on_bar(horizontal, 1.0);
+            view.pass(2000.0, to(edge));
+            view.pass(2010.0, button(edge, true));
+            assert!(view.pressed, "{at}: a press on the bar is told");
+            view.pass(2020.0, vec![]);
+            assert!(along(view.offset).abs() < 0.01, "{at}: {:?}", view.offset);
+            let step = if horizontal {
+                vec2(40.0, 0.0)
+            } else {
+                vec2(0.0, 40.0)
+            };
+            view.pass(2030.0, to(edge + step));
+            view.pass(2040.0, vec![]);
+            // the view's 200 of 600, or the theme's least length
+            let handle = (200.0_f32 * 200.0 / 600.0).max(r.scrollbar.min_thumb_length);
+            let want = 40.0 * 400.0 / (200.0 - handle);
+            assert!(
+                (along(view.offset) - want).abs() < 0.5,
+                "{at}: {:?}, {want}",
+                view.offset
+            );
+            seen.push(preset);
+        }
+    }
+    assert!(seen.contains(&Preset::Adwaita) && seen.contains(&Preset::Windows11));
+}
+
+/// A press on the groove 1 from the view's edge moves the handle's middle there, egui's own
+/// answer to such a press. Without the code it moves nothing under adwaita.
+#[test]
+fn a_press_on_the_groove_at_the_very_edge_moves_a_floating_handle() {
+    let (_, mut view) = view_of(Preset::Adwaita, false);
+    settled(&mut view, false, 0.0, VIEW.center());
+    let groove = pos2(VIEW.right() - 1.0, VIEW.top() + 120.0);
+    view.pass(2000.0, to(groove));
+    view.pass(2010.0, button(groove, true));
+    view.pass(2020.0, vec![]);
+    let handle = 200.0_f32 * 200.0 / 600.0;
+    let want = (120.0 - 0.5 * handle) * 400.0 / (200.0 - handle);
+    assert!((view.offset.y - want).abs() < 0.5, "{:?}", view.offset);
+}
+
+/// adwaita's bar covers the 11 it is drawn in at rest: a press 19 from the view's edge, which the
+/// widened bar has, stays the content's, and is the bar's once it has widened under the pointer.
+/// Without [`super::Bar::sensed_in`] egui takes the first one too and scrolls.
+#[test]
+fn a_floating_bar_covers_what_it_is_drawn_in_alone() {
+    let (_, mut view) = view_of(Preset::Adwaita, false);
+    settled(&mut view, false, 0.0, VIEW.center());
+    let inside = pos2(VIEW.right() - 19.0, VIEW.bottom() - 20.0);
+    view.pass(2000.0, to(inside));
+    view.pass(2010.0, button(inside, true));
+    assert!(!view.pressed, "the content's");
+    view.pass(2020.0, button(inside, false));
+    assert_eq!(view.offset, egui::Vec2::ZERO);
+
+    settled(&mut view, false, 3000.0, on_bar(false, 5.0));
+    view.pass(5000.0, to(inside));
+    view.pass(5010.0, button(inside, true));
+    assert!(view.pressed, "the widened bar's");
+    view.pass(5020.0, vec![]);
+    assert!(view.offset.y > 300.0, "{:?}", view.offset);
+}
+
+/// The fill of the groove `ms` milliseconds in, after `events`.
+fn groove_fill(view: &mut View, ms: f64, events: Vec<Event>) -> Color32 {
+    view.pass(ms, events);
+    view.pass(ms, vec![])
+        .windows(2)
+        .find_map(|pair| match (&pair[0].shape, &pair[1].shape) {
+            (Shape::Rect(groove), Shape::Vec(_)) => Some(groove.fill),
+            _ => None,
+        })
+        .expect("a bar over the content")
+}
+
+/// The groove under the pointer is filled as the theme states it there, adwaita's trough and
+/// windows-11's bar, and not at rest, where both state none; adwaita's comes and goes over the
+/// 200 ms its groove states. Without the code it is never drawn.
+#[test]
+fn a_floating_bars_groove_is_filled_as_the_theme_states_under_the_pointer() {
+    for preset in [Preset::Adwaita, Preset::Windows11] {
+        let (r, mut view) = view_of(preset, false);
+        let fill = |state: S| {
+            let query = StyleQuery::new(state).orientation(Orientation::Vertical);
+            crate::fill_color(&r.scrollbar.track(query)).expect("a groove's fill")
+        };
+        let pointed = fill(S::HOVER_WITHIN);
+        assert!(fill(S::NONE).a() == 0 && pointed.a() > 0, "the premise");
+        settled(&mut view, false, 0.0, VIEW.center());
+        let rest = groove_fill(&mut view, 2000.0, vec![]);
+        assert_eq!(rest.a(), 0, "{preset:?}, at rest");
+        // beside the handle, near the bar's far end
+        let on = pos2(VIEW.right() - 5.0, VIEW.bottom() - 5.0);
+        groove_fill(&mut view, 2010.0, to(on));
+        if preset == Preset::Adwaita {
+            let half = groove_fill(&mut view, 2110.0, vec![]);
+            assert!(half.a() > 0 && half.a() < pointed.a(), "{half:?}");
+        }
+        for n in 0..10 {
+            view.pass(2200.0 + 100.0 * f64::from(n), vec![]);
+        }
+        let over = groove_fill(&mut view, 4000.0, vec![]);
+        assert_eq!(over, pointed, "{preset:?}, under the pointer");
+        settled(&mut view, false, 5000.0, VIEW.center());
+        let left = groove_fill(&mut view, 7000.0, vec![]);
+        assert_eq!(left.a(), 0, "{preset:?}, left");
+    }
+}
+
+/// After the view its `Ui` has the scroll style it had before: a `ScrollArea` shown next without
+/// the theme's bars keeps the handle's width in it. Without the code its handle is as wide as
+/// the whole bar.
+#[test]
+fn the_ui_has_its_own_scroll_style_again_after_the_bars() {
+    let (_, view) = view_of(Preset::Adwaita, false);
+    let input = egui::RawInput {
+        screen_rect: Some(VIEW),
+        ..Default::default()
+    };
+    let mut out = view.ctx.run_ui(input, |ui| {
+        let before = ui.spacing().scroll;
+        let own = ScrollBars::begin(ui);
+        let held = ui.spacing().scroll;
+        assert_eq!((held.bar_width, held.floating_width), (24.0, 24.0));
+        assert_eq!((held.bar_inner_margin, held.bar_outer_margin), (0.0, 0.0));
+        let out = ScrollArea::vertical().show(ui, |ui| ui.allocate_space(vec2(50.0, 900.0)));
+        let _ = own.paint(ui, out.inner_rect, true);
+        assert_eq!(ui.spacing().scroll, before);
+    });
+    out.textures_delta.clear();
+}

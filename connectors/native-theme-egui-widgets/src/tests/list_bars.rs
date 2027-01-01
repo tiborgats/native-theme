@@ -209,6 +209,63 @@ fn a_move_over_an_open_lists_rows_shows_its_bar() -> TestResult {
     Ok(())
 }
 
+/// The bar laid over an open list's rows is taken on all of its width: a press 5.5 beside its
+/// handle, 1 from the bar's far edge, near the handle's bottom, holds it where it is, and it goes
+/// with the pointer. Without `ScrollBars::popup_style` egui senses the handle's own strip alone:
+/// it gives the press to nothing, or to the strip near it and the handle's middle jumps there.
+#[test]
+fn an_open_lists_bar_is_taken_at_its_edge() -> TestResult {
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[widgets.scrollbar]\noverlay_mode = true\n\
+         [[widgets.scrollbar.rules]]\nthumb.fill = \"#ff0000\"\n",
+    );
+    let ctx = installed_still(&theme);
+    let mut chosen = 1;
+    let mut frame = |time: f64, input: egui::RawInput| {
+        let input = egui::RawInput {
+            time: Some(time),
+            ..input
+        };
+        response(&ctx, input, |ui| {
+            let combo = ComboBox::from_id_salt("list").width(150.0);
+            combo.show_index(ui, &mut chosen, 40, |n| format!("Row {n}"))
+        })
+    };
+    let red = |out: &egui::FullOutput| {
+        let mut boxes = rects(out).into_iter();
+        boxes
+            .find(|s| s.fill.r() > 0 && s.fill.g() == 0 && s.fill.b() == 0)
+            .map(|s| s.rect)
+    };
+    let (_, field) = frame(0.0, idle());
+    ctx.memory_mut(|m| m.request_focus(field.id));
+    let _ = frame(0.1, idle());
+    let _ = frame(0.2, pressed(egui::Key::F4));
+    for time in [0.3, 0.4, 0.5] {
+        let _ = frame(time, idle());
+    }
+    // the pointer in the list shows the bar
+    let inside = field.rect.center_bottom() + egui::vec2(0.0, 40.0);
+    let _ = frame(1.0, moved_to(inside));
+    let _ = frame(1.5, idle());
+    let (out, _) = frame(2.0, idle());
+    let before = red(&out).ok_or("no bar")?;
+    let at = egui::pos2(before.right() + 5.5, before.bottom() - 3.0);
+    let down = at + egui::vec2(0.0, 20.0);
+    let _ = frame(3.0, moved_to(at));
+    let _ = frame(3.1, pointer(at, true));
+    let _ = frame(3.2, moved_to(down));
+    let _ = frame(3.3, pointer(down, false));
+    let _ = frame(4.0, moved_to(inside));
+    let _ = frame(4.5, idle());
+    let (out, _) = frame(5.0, idle());
+    let after = red(&out).ok_or("no bar after the drag")?;
+    let gone = after.top() - before.top();
+    assert!((gone - 20.0).abs() <= 1.0, "{before:?}, {after:?}");
+    Ok(())
+}
+
 fn moved_to(at: egui::Pos2) -> egui::RawInput {
     egui::RawInput {
         events: vec![egui::Event::PointerMoved(at)],
