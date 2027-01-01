@@ -442,3 +442,11 @@ at `78ee0efd`, which cites libadwaita 1.10.0 and GTK 4.24.1 for each of its rows
 | # | home | today | read or measured | source | verdict | unit |
 |---|---|---|---|---|---|---|
 | E147 | `tooltip.dismissal` | unstated; `TooltipDismissal` has `QToolTip` alone | a press of either button, any key and the wheel close the tooltip at once; the window's loss of the focus does not. None of them ends the time in which the next one comes sooner (500 ms from the closing), and the control's own comes back at the pointer's next move on it | GN-92.19, GN-92.20, GN-92.21 | UNSTATED | N4 |
+
+### The editable combo box (written 2027-01-01 by `date`)
+
+`GtkDropDown` has no entry; the facts are the deprecated `GtkComboBox`'s.
+
+| # | home | today | read or measured | source | verdict | unit |
+|---|---|---|---|---|---|---|
+| E148 | `combo_box.{edit_focus,edit_arrow_focus}`, `combo_box.interaction` of an editable box | one ring round the whole box; a list opened at the arrow's press or by a `GtkDropDown`'s keys | a ring 2 wide inside the entry's own edge whenever it has the focus, and one inside the arrow's where the keyboard shows it, none while the list is open; the arrow takes the focus at the press and opens at the release on it; Alt+Down opens, Down and Up take the next and the previous word; a row is taken at the press, and a press outside closes the list and reaches nothing else | GN-92.22 to GN-92.29 | UNSTATED | N5 |
