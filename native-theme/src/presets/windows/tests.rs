@@ -695,6 +695,7 @@ fn right_to_left_mirrors_the_unequal_sides() {
                 t.text_area.field(REST).padding,
                 t.toolbar.bar(REST).padding,
                 t.combo_box.field(REST).padding,
+                t.combo_box.selection_indicator(REST).margin,
                 t.expander.header(REST).padding,
                 t.expander.arrow_button(REST).margin,
                 t.tab.close_button(REST).margin,
@@ -709,6 +710,7 @@ fn right_to_left_mirrors_the_unequal_sides() {
                 Edges::new(5.0, 6.0, 6.0, 10.0),
                 Edges::new(0.0, 0.0, 0.0, 4.0),
                 Edges::new(5.0, 0.0, 7.0, 12.0),
+                Edges::new(0.0, 0.0, 0.0, 1.0),
                 Edges::new(0.0, 18.0, 0.0, 16.0),
                 Edges::new(0.0, 8.0, 0.0, 0.0),
                 Edges::new(0.0, 0.0, 0.0, 4.0),
@@ -723,6 +725,7 @@ fn right_to_left_mirrors_the_unequal_sides() {
                 Edges::new(5.0, 10.0, 6.0, 6.0),
                 Edges::new(0.0, 4.0, 0.0, 0.0),
                 Edges::new(5.0, 12.0, 7.0, 0.0),
+                Edges::new(0.0, 1.0, 0.0, 0.0),
                 Edges::new(0.0, 16.0, 0.0, 18.0),
                 Edges::new(0.0, 0.0, 0.0, 8.0),
                 Edges::new(0.0, 4.0, 0.0, 0.0),
@@ -1542,6 +1545,40 @@ fn only_a_selected_item_has_the_bar() {
     }
 }
 
+/// The bars at a selected item, the line under a selected segment and the dot
+/// in the slider's handle have WinUI's sizes (windows.md E13 to E15, X10;
+/// limits.md L204): swapped or left to a default they would still be drawn.
+#[test]
+fn the_marks_of_a_selection_have_winui_s_sizes() {
+    for theme in both_schemes() {
+        let size = |part: &PartStyle| (part.min_size, part.corners.radius);
+        let bar = |radius| ([Some(3.0), Some(16.0)], CornerRadius::Uniform(radius));
+        let selected = ListQuery::new(SELECTED);
+        assert_eq!(size(&theme.list.selection_indicator(selected)), bar(1.5));
+        assert_eq!(size(&theme.sidebar.selection_indicator(SELECTED)), bar(2.0));
+        assert_eq!(
+            size(&theme.combo_box.selection_indicator(SELECTED)),
+            bar(1.5)
+        );
+        let line = theme.segmented_control.indicator(SELECTED);
+        let radius = CornerRadius::Uniform(1.0);
+        assert_eq!(size(&line), ([Some(16.0), Some(3.0)], radius));
+        assert_eq!(line.margin, Edges::new(0.0, 0.0, 1.0, 0.0));
+        let line = theme.segmented_control.indicator(SELECTED | PRESSED);
+        assert_eq!(line.min_size, [Some(8.0), Some(3.0)]);
+        for (state, diameter) in [
+            (REST, 10.3),
+            (HOVER, 14.0),
+            (PRESSED, 8.5),
+            (DISABLED, 14.0),
+        ] {
+            let dot = theme.slider.thumb_dot(state);
+            assert_eq!(dot.min_size, [Some(diameter); 2], "{state:?}");
+            assert_eq!(dot.max_size, [Some(diameter); 2], "{state:?}");
+        }
+    }
+}
+
 /// The list, the side bar, the menu, the combo box and both fields answer the
 /// keys and the pointer as WinUI's controls (windows.md E35 to E65, E67);
 /// unstated, a connector would leave them to its toolkit.
@@ -1602,6 +1639,76 @@ fn busy_bars_and_spinners_move_as_winui_s() {
     for t in ContrastTheme::all() {
         let busy = t.resolve().progress_bar.track(WidgetState::INDETERMINATE);
         assert_eq!(busy.stroke, Stroke::uniform(1.0, t.window_text));
+    }
+}
+
+/// A row of a combo box's open list is 37 high with its margin, as the
+/// captured list of three rows, 121 high, has it (windows-rows.md W-118): with
+/// the template's padding alone it would be 35 and the list 115.
+#[test]
+fn a_combo_box_s_row_is_as_high_as_captured() {
+    for theme in both_schemes() {
+        let combo = &theme.combo_box;
+        let item = combo.item(REST);
+        assert_eq!(item.padding, Edges::new(6.0, 12.0, 8.0, 12.0));
+        assert_eq!(item.margin, Edges::new(2.0, 5.0, 2.0, 5.0));
+        let bar = combo.selection_indicator(WidgetState::SELECTED);
+        assert_eq!(bar.margin, Edges::new(0.0, 0.0, 0.0, 1.0));
+        assert_eq!(bar.min_size, [Some(3.0), Some(16.0)]);
+    }
+}
+
+/// Each popup's shadow as fitted to its capture (fits.md S5 to S8), and the
+/// calendar's popup, a flyout's presenter, a flyout's and not the menu's
+/// (windows.md E88).
+#[test]
+fn popups_cast_their_fitted_shadows() {
+    let [light, dark] = both_schemes();
+    for (theme, tooltip, menu, flyout, dialog) in [
+        (
+            light,
+            0x21,
+            0x24,
+            0x24,
+            [(3.0, 12.0, 1.8, 0x18), (37.0, 39.0, -1.4, 0x21)],
+        ),
+        (
+            dark,
+            0x3d,
+            0x45,
+            0x42,
+            [(2.3, 12.0, 2.0, 0x38), (36.0, 38.0, -1.4, 0x45)],
+        ),
+    ] {
+        let check = |part: &str, panel: &PartStyle, layers: &[(f32, f32, f32, u32)]| {
+            let want: Vec<ShadowLayer> = layers
+                .iter()
+                .map(|&(down, blur, spread, alpha)| shadow(down, blur, spread, srgb8(alpha)))
+                .collect();
+            assert_eq!(panel.shadows.as_deref(), Some(want.as_slice()), "{part}");
+        };
+        check(
+            "tooltip",
+            &theme.tooltip.panel,
+            &[(3.8, 6.0, -0.6, tooltip)],
+        );
+        check("menu", &theme.menu.panel(REST), &[(8.7, 12.0, -1.8, menu)]);
+        check(
+            "combo list",
+            &theme.combo_box.list(REST),
+            &[(8.7, 12.0, -1.8, menu)],
+        );
+        check(
+            "popover",
+            &theme.popover.panel,
+            &[(7.8, 11.4, -1.1, flyout)],
+        );
+        check(
+            "calendar",
+            &theme.calendar.popup,
+            &[(7.8, 11.4, -1.1, flyout)],
+        );
+        check("dialog", &theme.dialog.panel, &dialog);
     }
 }
 
@@ -1933,8 +2040,8 @@ const NOT_A_SYSTEM_COLOR: [&str; 3] = [
     ".colors.shadow",
     // `ContentDialogSmokeFill`: the window colour at 0.8 (ContentDialog_themeresources.xaml).
     ".colors.scrim",
-    // The disabled sizer: the button text at 0.45 (windows.md E84).
-    ".splitter.grip",
+    // The disabled sizer, the grip's one rule: the button text at 0.45 (windows.md E84).
+    ".splitter.grip.rules[0]",
 ];
 
 /// The colours in `value`, at `path`, that are drawn and not in `system`.
@@ -2118,6 +2225,11 @@ fn contrast_themes_colour_switch_slider_and_scroll_bar() {
                 ("on outline", track(CHECKED | state).1, t.button_text),
                 ("on thumb", thumb(CHECKED | state), t.button_text),
             ]);
+        }
+        // Pressed, the dot is the hotlight (windows-rows.md W-114), not read of Windows' own two.
+        if let Some(hotlight) = t.hotlight {
+            let dot = theme.slider.thumb_dot(PRESSED);
+            t.check(&[("dot, pressed", look(&dot).0, hotlight)]);
         }
         let width = theme.layout.border_width;
         assert_eq!(
@@ -2467,17 +2579,19 @@ fn the_focus_visual_is_two_rings_and_a_list_row_s_lies_inside_it() -> TestResult
             (&ring.stroke, &ring.inner_stroke, ring.trigger)
         );
         // Round the whole control, 7 px out at the sides: a check box's and a radio button's 3 px
-        // out above and below, a slider's on its edge (windows.md E6, W-8).
-        for (part, offset) in [
-            (theme.checkbox.container(WidgetState::NONE), 1.0),
-            (theme.radio.container(WidgetState::NONE), 1.0),
-            (theme.slider.container(WidgetState::NONE), -2.0),
+        // out above and below, a slider's on its edge (windows.md E6, W-8); with the corners of the
+        // captures (windows-rows.md W-119), which the parts, without corners, do not give.
+        for (part, offset, radius) in [
+            (theme.checkbox.container(WidgetState::NONE), 1.0, 8.0),
+            (theme.radio.container(WidgetState::NONE), 1.0, 8.0),
+            (theme.slider.container(WidgetState::NONE), -2.0, 6.5),
         ] {
             let Some(control_ring) = part.focus.as_deref() else {
                 return Err("the control states no focus ring".into());
             };
             let mut want = ring.clone();
             (want.offset, want.offset_sides) = (offset, Some(5.0));
+            want.corners = Some(Corners::uniform(radius));
             assert_eq!(control_ring, &want);
         }
     }

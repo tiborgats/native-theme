@@ -357,7 +357,8 @@ struct SchemeColors {
     tooltip_shadow: [ShadowLayer; 1],
     /// The menu's and the combo box's open list's.
     menu_shadow: [ShadowLayer; 1],
-    /// The popover's and the calendar's popup's.
+    /// The popover's and the calendar's popup's, both a flyout's presenter
+    /// (windows.md E88).
     flyout_shadow: [ShadowLayer; 1],
     dialog_shadow: [ShadowLayer; 2],
 }
@@ -1314,6 +1315,10 @@ const FOCUS_RING_OFFSET: f32 = 1.0;
 // slider, -7,0,-7,0: its outer edge 7 px out at the sides (windows.md E6, W-8)
 const CONTROL_FOCUS_RING_OFFSET_SIDES: f32 = 5.0;
 const SLIDER_FOCUS_RING_OFFSET: f32 = -2.0;
+// its corners where its two lines meet, round the check box and the radio button and round the
+// slider (windows-rows.md W-119)
+const CHECK_FOCUS_RING_CORNER_RADIUS: f32 = 8.0;
+const SLIDER_FOCUS_RING_CORNER_RADIUS: f32 = 6.5;
 // `defaults.focus_ring_keyboard_only`: platform-facts.md (§2.1.5): focus_ring_keyboard_only: the
 // focus visual is drawn only in the Keyboard focus state (focusmgr.cpp:2731-2733,
 // microsoft-ui-xaml 2.5.1)
@@ -1789,11 +1794,14 @@ const COMBO_BOX_MIN_WIDTH: f32 = 64.0;
 // the open list: ComboBoxPopupThemeMinWidth 80, ComboBoxDropdownContentMargin 0,4 (windows.md W-11)
 const COMBO_BOX_LIST_MIN_WIDTH: f32 = 80.0;
 const COMBO_BOX_LIST_PADDING: Edges = Edges::symmetric(4.0, 0.0);
-// its rows: ComboBoxItemThemePadding 11,5,11,7, ComboBoxItemCornerRadius 3 (windows.md W-11)
-const COMBO_BOX_ITEM_PADDING: Edges = Edges::new(5.0, 11.0, 7.0, 11.0);
+// its rows: ComboBoxItemThemePadding 11,5,11,7 inside a line of 1 in the fill's own colour
+// (windows-rows.md W-118), ComboBoxItemCornerRadius 3 (windows.md W-11)
+const COMBO_BOX_ITEM_PADDING: Edges = Edges::new(6.0, 12.0, 8.0, 12.0);
 const COMBO_BOX_ITEM_CORNER_RADIUS: f32 = 3.0;
 // ComboBoxItem's LayoutRoot margin 5,2,5,2 (windows-rows.md W-116)
 const COMBO_BOX_ITEM_MARGIN: Edges = Edges::symmetric(2.0, 5.0);
+// the chosen row's bar, inside the row's line (windows-rows.md W-118)
+const COMBO_BOX_SELECTION_BAR_MARGIN: Edges = Edges::new(0.0, 0.0, 0.0, 1.0);
 // the list leaves: its opacity in the last 83 ms of 167 (windows.md E75); its clip, which closes
 // with it, has no field
 const COMBO_BOX_LIST_EXIT: Transition = Transition {
@@ -2643,8 +2651,9 @@ fn laid_over(base: TextStyle, os: Option<&OsFont>, units: FontUnits) -> TextStyl
 
 /// The marks: the check box's check, its mixed bar and the arrow of a
 /// drop-down field and an expander. A menu's check is another glyph, thinner
-/// and smaller (fits.md M6), and a submenu's arrow another too; the model has
-/// no shape of their own for either.
+/// and smaller (fits.md M6), and a submenu's arrow another too; neither is
+/// read well enough to state, so a menu draws these, known to be wrong there
+/// (docs/value-findings.toml, Windows X5).
 fn marks() -> Marks {
     let line = |points: [[f32; 2]; 3]| {
         let points: Arc<[[f32; 2]]> = Arc::from(points);
@@ -3650,7 +3659,7 @@ fn check_row(c: &SchemeColors, roles: &ColorRoles) -> RuleSet<PartStyle, PartPro
     RuleBuilder::new(PartStyle::default())
         .base([
             PartProp::MinSize(CHECKBOX_MIN_SIZE),
-            control_focus(c, roles, FOCUS_RING_OFFSET),
+            control_focus(c, roles, FOCUS_RING_OFFSET, CHECK_FOCUS_RING_CORNER_RADIUS),
         ])
         .build()
 }
@@ -4022,10 +4031,11 @@ fn focus_ring(c: &SchemeColors, roles: &ColorRoles, offset: f32) -> FocusIndicat
 }
 
 /// The focus visual round a whole control, `offset` above and below it and
-/// [`CONTROL_FOCUS_RING_OFFSET_SIDES`] at its sides.
-fn control_focus(c: &SchemeColors, roles: &ColorRoles, offset: f32) -> PartProp {
+/// [`CONTROL_FOCUS_RING_OFFSET_SIDES`] at its sides, its corners of `radius`.
+fn control_focus(c: &SchemeColors, roles: &ColorRoles, offset: f32, radius: f32) -> PartProp {
     let mut ring = focus_ring(c, roles, offset);
     ring.offset_sides = Some(CONTROL_FOCUS_RING_OFFSET_SIDES);
+    ring.corners = Some(Corners::uniform(radius));
     PartProp::Focus(Some(Arc::new(ring)))
 }
 
@@ -4677,7 +4687,12 @@ fn slider(c: &SchemeColors, hc: &HighContrast, roles: &ColorRoles) -> SliderWidg
         )
         .build();
     let container = RuleBuilder::new(PartStyle::default())
-        .base([control_focus(c, roles, SLIDER_FOCUS_RING_OFFSET)])
+        .base([control_focus(
+            c,
+            roles,
+            SLIDER_FOCUS_RING_OFFSET,
+            SLIDER_FOCUS_RING_CORNER_RADIUS,
+        )])
         .rule(
             RuleSelector::on(WidgetState::NONE).orientation(Orientation::Vertical),
             [PartProp::MinSize([Some(SLIDER_MIN_THICKNESS), None])],
@@ -6074,6 +6089,10 @@ fn combo_box(
         SELECTION_BAR_CORNER_RADIUS,
         hc.highlight.unwrap_or(c.accent_fill),
     )
+    .base([PartProp::Margin(physical_edges(
+        COMBO_BOX_SELECTION_BAR_MARGIN,
+        direction,
+    ))])
     .rule(
         RuleSelector::on(WidgetState::SELECTED | WidgetState::PRESSED)
             .except(WidgetState::DISABLED),

@@ -47811,7 +47811,7 @@ preset = "windows-11"
 scheme = "light"
 at = "calendar.popup.shadows"
 value = [{ offset_x = 0.0, offset_y = 7.8, blur = 11.4, spread = -1.1, color = "#00000024", inset = false }]
-source = "fits.md S7"
+source = "fits.md S7, windows.md E88: the popup is a flyout"
 
 [[entry]]
 row = "Windows D17"
@@ -47820,7 +47820,7 @@ preset = "windows-11"
 scheme = "dark"
 at = "calendar.popup.shadows"
 value = [{ offset_x = 0.0, offset_y = 7.8, blur = 11.4, spread = -1.1, color = "#00000042", inset = false }]
-source = "fits.md S7"
+source = "fits.md S7, windows.md E88: the popup is a flyout"
 
 [[entry]]
 row = "Windows D17"
@@ -53270,3 +53270,191 @@ scheme = "dark"
 at = "scrollbar.track_painted_width"
 value = 8.0
 source = "gnome.md E38: measured/gnome-rows.md GN-84.19: the trough of a widened bar 8 wide in the bar's 24"
+
+# a row of the combo box's open list, read from its capture
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item(NONE).padding.top"
+value = 6.0
+source = "W-118: the padding 11,5,11,7 inside a line of 1, a row 37 high in the capture"
+test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item(NONE).padding.top"
+value = 6.0
+source = "W-118: the padding 11,5,11,7 inside a line of 1, a row 37 high in the capture"
+test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item(NONE).padding.right"
+value = 12.0
+source = "W-118: the padding 11,5,11,7 inside a line of 1, a row 37 high in the capture"
+test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item(NONE).padding.right"
+value = 12.0
+source = "W-118: the padding 11,5,11,7 inside a line of 1, a row 37 high in the capture"
+test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item(NONE).padding.bottom"
+value = 8.0
+source = "W-118: the padding 11,5,11,7 inside a line of 1, a row 37 high in the capture"
+test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item(NONE).padding.bottom"
+value = 8.0
+source = "W-118: the padding 11,5,11,7 inside a line of 1, a row 37 high in the capture"
+test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item(NONE).padding.left"
+value = 12.0
+source = "W-118: the padding 11,5,11,7 inside a line of 1, a row 37 high in the capture"
+test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item(NONE).padding.left"
+value = 12.0
+source = "W-118: the padding 11,5,11,7 inside a line of 1, a row 37 high in the capture"
+test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.selection_indicator(SELECTED).margin.left"
+value = 1.0
+source = "W-118: inside the line of the row"
+test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.selection_indicator(SELECTED).margin.left"
+value = 1.0
+source = "W-118: inside the line of the row"
+test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
+
+# known wrong: the two glyphs of a menu
+
+[[not_taken]]
+row = "Windows X5"
+reason = "known wrong, the check of a menu item: a menu draws marks.check, the mark of the check box (fits.md M5); WinUI draws a thinner and smaller one (the glyph E73E at 12, W-4; fits.md M6), whose stroke the kept capture does not settle, 0.57 or 0.84. menu.check_shape stays unstated until the next Windows run has read the glyph"
+
+[[not_taken]]
+row = "Windows X5"
+reason = "known wrong, the arrow of a submenu: a menu draws marks.arrow turned, the arrow of a drop-down field (the glyph E70D, fits.md M8); WinUI draws the glyph E974 at 12 (W-3), which was not fitted. menu.submenu_arrow_shape stays unstated until the next Windows run has read the glyph"
+
+# the corners of the focus ring round a whole control
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "checkbox.container(NONE).focus.corners"
+value = 8.0
+source = "W-119: fitted to the captures, 10 at the outer edge"
+test = "src/presets/windows/tests.rs::the_focus_visual_is_two_rings_and_a_list_row_s_lies_inside_it"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.container(NONE).focus.corners"
+value = 8.0
+source = "W-119: fitted to the captures, 10 at the outer edge"
+test = "src/presets/windows/tests.rs::the_focus_visual_is_two_rings_and_a_list_row_s_lies_inside_it"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "radio.container(NONE).focus.corners"
+value = 8.0
+source = "W-119: fitted to the captures, 10 at the outer edge"
+test = "src/presets/windows/tests.rs::the_focus_visual_is_two_rings_and_a_list_row_s_lies_inside_it"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "radio.container(NONE).focus.corners"
+value = 8.0
+source = "W-119: fitted to the captures, 10 at the outer edge"
+test = "src/presets/windows/tests.rs::the_focus_visual_is_two_rings_and_a_list_row_s_lies_inside_it"
+
+[[entry]]
+row = "Windows E6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.container(NONE).focus.corners"
+value = 6.5
+source = "W-119: fitted to the captures, 8.5 at the outer edge"
+test = "src/presets/windows/tests.rs::the_focus_visual_is_two_rings_and_a_list_row_s_lies_inside_it"
+
+[[entry]]
+row = "Windows E6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.container(NONE).focus.corners"
+value = 6.5
+source = "W-119: fitted to the captures, 8.5 at the outer edge"
+test = "src/presets/windows/tests.rs::the_focus_visual_is_two_rings_and_a_list_row_s_lies_inside_it"
+
+# what the model has no field for
+
+[[not_taken]]
+row = "Windows E5"
+reason = "partly: the line of the selected tab stands 1 px outside the tab's box, and the model has no field for it: a part's line lies within its box in every StrokeAlign; the line itself, open at the bottom, and the corners are the entries Windows E5"
+
+[[not_taken]]
+row = "Windows E16"
+reason = "partly: the hover layer of a segment, 55 x 24 at 2, 4 inside the item of 59 x 32, has no part in the model: a hovered segment's fill covers the whole segment; the corners of the chosen segment are the entry Windows E16"
+
+[[not_taken]]
+row = "Windows E93"
+reason = "no field: what shows a hidden scroll bar (a move of the pointer in the view, a scroll) and how long a scroll by the program shows it, 0.52 s; the model has overlay_mode and timings.scrollbar_auto_hide_ms alone, the 2.0 s of the indicator"
