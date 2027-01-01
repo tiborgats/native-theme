@@ -896,8 +896,8 @@ fn ruled(
         ("combo_box", "chevron") => style(theme.combo_box.chevron(q.style()?)),
         ("combo_box", "edit_chevron") => style(theme.combo_box.edit_chevron(q.style()?)),
         ("combo_box", "placeholder") => style(theme.combo_box.placeholder(q.style()?)),
-        ("combo_box", "arrow_area") => style(theme.combo_box.arrow_area(q.style()?)),
-        ("combo_box", "edit_arrow_area") => style(theme.combo_box.edit_arrow_area(q.style()?)),
+        ("combo_box", "arrow_button") => style(theme.combo_box.arrow_button(q.style()?)),
+        ("combo_box", "edit_arrow_button") => style(theme.combo_box.edit_arrow_button(q.style()?)),
         ("combo_box", "item_icon") => style(theme.combo_box.item_icon(q.style()?)),
         ("combo_box", "item_check") => style(theme.combo_box.item_check(q.style()?)),
         ("combo_box", "selection_indicator") => {

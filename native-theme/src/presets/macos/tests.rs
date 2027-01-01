@@ -2289,7 +2289,7 @@ fn right_to_left_mirrors_the_pop_up_button_s_the_title_bar_s_and_the_scroll_bar_
             assert_ne!(r.stated, l.stated, "{preset:?}");
             // Up to macOS 15 the accent square stands 2 from the field's trailing edge; macOS 26
             // has none.
-            let square = |t: &ResolvedTheme| t.combo_box.arrow_area(WidgetState::NONE).margin;
+            let square = |t: &ResolvedTheme| t.combo_box.arrow_button(WidgetState::NONE).margin;
             let (l, r) = (square(&ltr), square(&rtl));
             let inset = if preset == Preset::MacosMonterey {
                 2.0
@@ -2850,12 +2850,12 @@ fn the_pop_up_button_s_chevron_lies_on_the_accent_square_up_to_macos_15() {
         {
             let field = combo.field(sized(size));
             assert_eq!(field.min_size[1], Some(height), "{preset:?} {size:?}");
-            let square = combo.arrow_area(sized(size));
+            let square = combo.arrow_button(sized(size));
             let side = (!tahoe).then_some(side);
             assert_eq!(square.min_size, [side; 2], "{preset:?} {size:?}");
         }
         // The square is the default button's gradient (MAC-50.3).
-        let square = |state| combo.arrow_area(state).fill;
+        let square = |state| combo.arrow_button(state).fill;
         let accent = if tahoe {
             Paint::None
         } else {
@@ -2878,7 +2878,7 @@ fn the_pop_up_button_s_chevron_lies_on_the_accent_square_up_to_macos_15() {
             assert!(within(drawn, read, 1), "{scheme:?} {drawn:?}");
         } else {
             assert_eq!(rest.color, white_on_accent(preset, scheme, false));
-            assert_eq!(combo.arrow_area(WidgetState::NONE).margin.right, 2.0);
+            assert_eq!(combo.arrow_button(WidgetState::NONE).margin.right, 2.0);
         }
         assert_eq!(
             combo.item_icon(WidgetState::NONE).size,
@@ -3143,7 +3143,7 @@ fn accent_fills(
         ));
     }
     if let Some(want) = paints.arrow_square {
-        let square = theme.combo_box.arrow_area(rest).fill;
+        let square = theme.combo_box.arrow_button(rest).fill;
         fills.push(("pop-up button's square", square, want));
     }
     fills
@@ -5029,7 +5029,7 @@ fn the_eight_accents_have_their_own_flat_colours() {
             }
             if graphite && dark {
                 let field = theme.combo_box.field(none);
-                let square = on(&theme.combo_box.arrow_area(none).fill, &field.fill);
+                let square = on(&theme.combo_box.arrow_button(none).fill, &field.fill);
                 assert!(within(square, 0xffff_ffa0, 1), "{square:?}");
             }
         }

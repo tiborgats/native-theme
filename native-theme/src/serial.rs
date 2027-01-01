@@ -1471,8 +1471,8 @@ ruled_widget! {
         list_enter_reaches_parent,
         edit_list_as_plain, edit_focus, edit_arrow_focus, interaction, chevron_shape,
         item_check_place;
-        field, label, list, item, item_label, chevron, edit_chevron, placeholder, arrow_area,
-        edit_arrow_area, item_icon, item_check, selection_indicator
+        field, label, list, item, item_label, chevron, edit_chevron, placeholder, arrow_button,
+        edit_arrow_button, item_icon, item_check, selection_indicator
     }
     SegmentedControlWidget {
         origin, separator_width, disabled_opacity, segment_gap, segment_at_least_square, wraps;

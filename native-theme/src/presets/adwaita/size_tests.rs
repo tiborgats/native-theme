@@ -450,7 +450,7 @@ fn an_editable_drop_down_s_arrow_has_a_button_s_fills() -> TestResult {
         .into_iter()
         .zip([[0xdddd_ddff, 0xbebe_c0ff], [0x4343_46ff, 0x6464_67ff]])
     {
-        let area = |state: WidgetState| theme.combo_box.edit_arrow_area(state);
+        let area = |state: WidgetState| theme.combo_box.edit_arrow_button(state);
         let window = theme.colors.window.background.ok_or("no window")?;
         let Paint::Solid(entry) = theme.input.field(WidgetState::NONE).fill else {
             return Err("the entry has no fill".into());

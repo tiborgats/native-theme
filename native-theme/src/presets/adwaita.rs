@@ -2222,7 +2222,7 @@ const COMBO_BOX_MIN_HEIGHT: f32 = 34.0;
 const COMBO_BOX_ARROW_SIZE: f32 = 16.0;
 
 /// The width of an editable combo box's arrow, a button beside its entry.
-// `combo_box.edit_arrow_area` size: gnome-rows.md GN-92.28 (measured): 36 of the box's 203
+// `combo_box.edit_arrow_button` size: gnome-rows.md GN-92.28 (measured): 36 of the box's 203
 const COMBO_BOX_EDIT_ARROW_WIDTH: f32 = 36.0;
 
 /// The combo box's outline width.
@@ -6436,7 +6436,7 @@ fn combo_box(
     // keyboard shows it
     combo_box.edit_focus = Some(entry_ring(roles, motion));
     combo_box.edit_arrow_focus = Some(keyboard_ring(roles, FOCUS_RING_OFFSET, motion));
-    // `combo_box.edit_arrow_area`: gnome-rows.md GN-92.28 (measured): the arrow is a button beside
+    // `combo_box.edit_arrow_button`: gnome-rows.md GN-92.28 (measured): the arrow is a button beside
     // the entry, square where the two meet, with a button's corners at its end. At rest both have
     // one fill; hovered, pressed, and with the list open as pressed, the arrow's is a button's
     // (GN-38: the text at 15 and 30 %) where the entry's would be. The field's own fill lies under
@@ -6449,13 +6449,13 @@ fn combo_box(
             (button - field) / (1.0 - field),
         ))
     };
-    // `combo_box.edit_arrow_area` corners: gnome-rows.md GN-92.28 (measured): a button's 9
+    // `combo_box.edit_arrow_button` corners: gnome-rows.md GN-92.28 (measured): a button's 9
     let round = layout.corner_radius;
     let (left, right) = match direction {
         Direction::Ltr => (0.0, round),
         Direction::Rtl => (round, 0.0),
     };
-    combo_box.edit_arrow_area = RuleBuilder::new(PartStyle::default())
+    combo_box.edit_arrow_button = RuleBuilder::new(PartStyle::default())
         .base([
             PartProp::Fill(Paint::None),
             PartProp::Stroke(Stroke::None),
@@ -6471,7 +6471,7 @@ fn combo_box(
             PartProp::Margin(Edges::ZERO),
             PartProp::MinSize([Some(COMBO_BOX_EDIT_ARROW_WIDTH), None]),
             PartProp::MaxSize([Some(COMBO_BOX_EDIT_ARROW_WIDTH), None]),
-            // `combo_box.edit_arrow_area` transition: gnome-rows.md GN-30, GN-73, GN-92.16
+            // `combo_box.edit_arrow_button` transition: gnome-rows.md GN-30, GN-73, GN-92.16
             // (measured on a push button): a raised button
             PartProp::Transition(Some(transition(STATE_TRANSITION, motion))),
         ])

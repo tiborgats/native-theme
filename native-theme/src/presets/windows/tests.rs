@@ -4387,7 +4387,7 @@ fn an_editable_combo_box_has_a_box_behind_its_arrow() {
             (DISABLED, None),
             (DISABLED | HOVER | PRESSED, None),
         ] {
-            let area = combo.edit_arrow_area(state);
+            let area = combo.edit_arrow_button(state);
             assert_eq!(
                 area.fill,
                 fill.map_or(Paint::None, |fill| Paint::Solid(srgb8(fill))),
@@ -4398,7 +4398,7 @@ fn an_editable_combo_box_has_a_box_behind_its_arrow() {
             assert_eq!(area.margin, Edges::all(4.0), "{state:?}");
             assert_eq!(area.min_size, [Some(30.0), None], "{state:?}");
             assert_eq!(area.max_size, [Some(30.0), None], "{state:?}");
-            assert_eq!(combo.arrow_area(state), PartStyle::default(), "{state:?}");
+            assert_eq!(combo.arrow_button(state), PartStyle::default(), "{state:?}");
         }
     }
 }

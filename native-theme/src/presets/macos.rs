@@ -205,7 +205,7 @@
 //! direction mirrors the five per-side values the presets state on one side
 //! alone: the pop-up button's padding on the side away from its arrow (the
 //! left from left to right, the right from right to left), the margin from
-//! its accent square to its trailing edge ([`arrow_area`]), the margin of
+//! its accent square to its trailing edge ([`arrow_button`]), the margin of
 //! the title bar's buttons towards the end that holds them, the scroll
 //! handle's distance from its view's edge and the lines at the sides of its
 //! groove ([`scrollbar`]); every other
@@ -3770,7 +3770,7 @@ const MONTEREY: Generation = Generation {
     ],
     combo_chevron_round: false,
     combo_chevron_stroke: 1.48,
-    // `combo_box.arrow_area`: the accent square, 16 with corners of 4, in the other control sizes
+    // `combo_box.arrow_button`: the accent square, 16 with corners of 4, in the other control sizes
     // 9, 12 and 24 with corners of 2, 3 and 5; the chevron's stroke there 1 and 1.1, the large
     // one's chevron not the regular one's shape (measured, macos.md 112,
     // measured/macos-rows.md MAC-RDS-1.3)
@@ -4884,7 +4884,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
     let mut menu = menu(c, g, &paints, &colors, &typography, fonts.menu, units);
     menu.exit_transition = Some(transition(MENU_CLOSES, motion));
     let mut combo_box = combo_box(c, g, &colors, &typography, &layout, &menu, ctx.direction);
-    combo_box.arrow_area = arrow_area(g, &paints, ctx.direction);
+    combo_box.arrow_button = arrow_button(g, &paints, ctx.direction);
     // Under Reduce Motion a sheet comes and goes in one frame (measured, macos.md E49,
     // measured/macos-rows.md MAC-28.1, RUNA-2.3) and a popover no longer zooms from its arrow
     // (MAC-60.34). The menu's closing and the switch run on (MAC-60.32, MAC-60.39, MAC-60.40).
@@ -8710,7 +8710,7 @@ fn combo_box(
             [TextProp::Color(roles.disabled_text)],
         )
         .build();
-    // On the accent square ([`arrow_area`]) as the check mark ([`on_accent`]); without one in
+    // On the accent square ([`arrow_button`]) as the check mark ([`on_accent`]); without one in
     // the label's colour: over the button's fill it gives the #000000db and #ffffffdb read under
     // every accent (fits-accents.md, 2.2; macos-run-e-accents.toml, `popup_arrow_cell`). Disabled,
     // in the disabled text (measured, macos.md 112, measured/macos-rows.md MAC-CTL-3.1; macOS 26:
@@ -8781,7 +8781,7 @@ fn combo_box(
 /// ([`AccentPaints::arrow_square`]), where the generation draws one, at the
 /// trailing end, in each control size; disabled, none (measured, macos.md
 /// 112, measured/macos-rows.md MAC-CTL-3.1).
-fn arrow_area(
+fn arrow_button(
     g: &Generation,
     paints: &AccentPaints,
     direction: Direction,

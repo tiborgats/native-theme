@@ -20,7 +20,7 @@ properties = [
   "{slider.container,slider.thumb_dot,dialog.button_row,splitter.grip,tab.separator}",
   "segmented_control.indicator",
   "{list,sidebar,combo_box}.selection_indicator",
-  "{combo_box.arrow_area,combo_box.chevron_shape,expander.arrow_button}",
+  "{combo_box.arrow_button,combo_box.chevron_shape,expander.arrow_button}",
   "{spinner.ring_color,spinner.spokes,spinner.arc_motion,spinner.ignores_motion,progress_bar.busy_motion}",
   "{focus_ring.timeout_ms,caret.fade_ms,dialog.entrance_scale,typography.mnemonic_delay_ms}",
   "{list.takes_focus_at_press,splitter.grab_width}",
@@ -34,7 +34,7 @@ properties = [
   "{slider.container,slider.thumb_dot,dialog.button_row,splitter.grip,tab.separator}",
   "segmented_control.indicator",
   "{list,sidebar,combo_box}.selection_indicator",
-  "{combo_box.arrow_area,expander.arrow_button,spinner.spokes,list.takes_focus_at_press}",
+  "{combo_box.arrow_button,expander.arrow_button,spinner.spokes,list.takes_focus_at_press}",
 ]
 row = 'todo_v0.8.4_desktops-spec.md "| addition | type | filled by | for |"'
 reason = "a part or a rule of Windows or macOS: the table names who fills each, and GNOME is not among them"
@@ -62,25 +62,25 @@ reason = "a part or a rule of GNOME or Windows: the table names who fills each, 
 
 [[reason]]
 presets = ["windows-11"]
-properties = ["combo_box.arrow_area"]
+properties = ["combo_box.arrow_button"]
 row = "measured/windows-rows.md W-129"
-reason = "a plain box has nothing behind its arrow; an editable one's box is combo_box.edit_arrow_area"
+reason = "a plain box has nothing behind its arrow; an editable one's box is combo_box.edit_arrow_button"
 
 [[reason]]
 presets = ["kde-breeze"]
-properties = ["combo_box.edit_arrow_area"]
+properties = ["combo_box.edit_arrow_button"]
 row = "kde-more.md K160"
 reason = "what a state changes at the editable box's arrow is the arrow's own ink"
 
 [[reason]]
 presets = ["macos-*"]
-properties = ["combo_box.edit_arrow_area"]
+properties = ["combo_box.edit_arrow_button"]
 row = "measured/macos-rows.md MAC-RTL-2.4"
-reason = "the editable box's accent button up to macOS 15 is combo_box.arrow_area, which an editable box has too where this part states nothing; on 26 the row has the arrow's ink alone"
+reason = "the editable box's accent button up to macOS 15 is combo_box.arrow_button, which an editable box has too where this part states nothing; on 26 the row has the arrow's ink alone"
 
 [[reason]]
 presets = ["macos-*"]
-properties = ["combo_box.arrow_area"]
+properties = ["combo_box.arrow_button"]
 row = 'todo_v0.8.4_desktops-spec.md "| macOS 12 to 15 | macOS 112 |"'
 reason = "the box round the pop-up button's arrows is macOS 12 to 15's"
 
