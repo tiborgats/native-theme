@@ -34,11 +34,14 @@ use crate::paint::{Look, paint_part, rounded_or};
 use crate::toolkit::styles::{composite_over, faded_as_one};
 use crate::{Mapped, RingHomes, text_color_of, to_color};
 
+mod area;
 pub(crate) mod bounding;
 #[cfg(test)]
 mod panel_tests;
 #[cfg(test)]
 pub(crate) mod tests;
+
+use area::ArrowArea;
 
 /// What the field draws in one state.
 #[derive(Clone, Debug, PartialEq)]
@@ -54,6 +57,8 @@ pub(crate) struct FieldLook {
     pub(crate) placeholder: Option<Color>,
     /// `combo_box.chevron(q)`'s colour and opacity, where stated.
     pub(crate) arrow: MarkPaint,
+    /// `combo_box.arrow_area(q)`, the box behind the arrow, where stated.
+    area: Option<ArrowArea>,
 }
 
 impl FieldLook {
@@ -84,6 +89,8 @@ impl FieldLook {
             } else {
                 self.arrow
             },
+            area: (self.area.clone())
+                .map(|area| area.dimmed(rest.area.as_ref(), backdrop, opacity)),
         }
     }
 }
@@ -194,7 +201,8 @@ pub(crate) struct DropDownLook {
     /// where stated, which the label's room then ends before the column.
     pub(crate) arrow_inset: Option<(f32, Option<f32>)>,
     /// `marks.arrow` written at `combo_box.chevron(NONE)`'s size and
-    /// stroke, pointing down; `None` where either is unstated or cannot be
+    /// stroke, pointing down, a drop-down's own shape
+    /// (`combo_box.chevron_shape`) where stated; `None` where either is unstated or cannot be
     /// written.
     pub(crate) arrow: Option<Written>,
     /// `combo_box.chevron(NONE).size`, where stated: the glyph's size where
@@ -226,6 +234,9 @@ pub(crate) struct DropDownLook {
     pub(crate) edit_arrow: [MarkPaint; 3],
     /// That arrow's fades, where the theme states them.
     pub(crate) edit_fades: Option<FlagRuns<IconStated>>,
+    /// The box behind the editable box's arrow, in the states of
+    /// `edit_arrow`.
+    pub(crate) edit_area: [Option<ArrowArea>; 3],
     /// A colour's box in the field and in a row (`combo_box.swatch`) and
     /// the rows of a colour combo box's list, where the theme states it.
     pub(crate) swatch: Option<SwatchLook>,
@@ -465,6 +476,7 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
             placeholder: text_color_of(&c.placeholder(off))
                 .or_else(|| text_color_of(&r.input.placeholder(off))),
             arrow: MarkPaint::of(&c.chevron(flags)),
+            area: ArrowArea::of(&c.arrow_area(flags))?,
         })
     };
     let [no_focus, focused, by_key] = FOCUS;
@@ -495,7 +507,14 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
         .filter(|opacity| opacity.is_finite() && *opacity < 1.0)
         .map(|opacity| (opacity, r.colors.window.background.map(to_color)));
     let edit = |flags: WidgetState| MarkPaint::of(&c.edit_chevron(flags));
+    let edit_area = |flags: WidgetState| ArrowArea::of(&c.arrow_area(flags));
+    let edit_rest = edit_area(WidgetState::NONE)?;
+    let edit_off = edit_area(WidgetState::DISABLED)?.map(|area| match fade {
+        Some((opacity, Some(window))) => area.dimmed(edit_rest.as_ref(), window, opacity),
+        _ => area,
+    });
     Ok(DropDownLook {
+        edit_area: [edit_rest, edit_area(WidgetState::HOVER)?, edit_off],
         swatch: SwatchLook::of(r)?,
         enter_passes: c.list_enter_reaches_parent == Some(true),
         qt_keys: matches!(
@@ -2216,6 +2235,11 @@ where
     ) -> Mapped<Self> {
         let mut look = Box::new(drop_down_look(r)?);
         look.margin = field_margin(r)?;
+        // Its arrow alone: an editable combo box's is the theme's.
+        if let Some(shape) = &r.combo_box.chevron_shape {
+            let chevron = r.combo_box.chevron(WidgetState::NONE);
+            look.arrow = Written::of(shape, &chevron, Turn::Down).ok();
+        }
         if look.fade.is_some_and(|(_, window)| window.is_none()) {
             return Err(crate::Unmapped("colors.window.background"));
         }
@@ -2740,6 +2764,10 @@ where
         let label = match look.label {
             Some(color) => ink(color),
             None => style.text_color,
+        };
+        let column = match &look.area {
+            Some(area) => area.paint(renderer, column, self.look.rtl),
+            None => column,
         };
         draw_arrow(renderer, &self.look, column, look.arrow, label, size);
         let focus = Focus {

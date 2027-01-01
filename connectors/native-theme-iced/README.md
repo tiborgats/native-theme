@@ -506,6 +506,12 @@ let controls: Column<'_, Message> = column![
   after the controls under it. Another toolkit's disabled widget
   is passed over or focused as iced's operations meet it; an application's
   own Alt shortcut never joins a tie, iced keeping no list of them.
+- The box behind the arrow of `widgets::DropDown` and `widgets::ComboBox`
+  (`combo_box.arrow_area`), where the theme states one, stands in the middle
+  of the arrow's column, the arrow in its middle; a drop-down's arrow is of
+  `combo_box.chevron_shape` where stated, an editable combo box's always of
+  `marks.arrow`. iced's own `PickList` draws neither: `pick_list_handle` is a
+  glyph.
 - `widgets::DropDown::swatches` — a colour combo box: each option with a
   colour is a box of it, in the field and in its row, where and as round as
   `combo_box.swatch` states. Its rows then take a list's highlight at rest,

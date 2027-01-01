@@ -580,6 +580,16 @@ where
             None => renderer.default_size().0,
         };
         let column = self.look.edit_column_in(layout.bounds(), size);
+        let [rest, hover, disabled] = &self.look.edit_area;
+        let area = match (self.enabled, state.on_column) {
+            (false, _) => disabled,
+            (true, true) => hover,
+            (true, false) => rest,
+        };
+        let column = match area {
+            Some(area) => area.paint(renderer, column, self.look.rtl),
+            None => column,
+        };
         draw_arrow(renderer, &self.look, column, paint, ink(color), size);
     }
 
