@@ -246,6 +246,78 @@ fn a_popover_grows_out_of_its_arrows_tip() -> TestResult {
     Ok(())
 }
 
+/// The bounds of the red mesh among `drawn`'s shapes, in its own space, and the clip it is seen
+/// through, in the window's.
+fn red_mesh(drawn: &Pass) -> Option<(Rect, Rect)> {
+    fn bounds(shape: &egui::Shape) -> Option<Rect> {
+        match shape {
+            egui::Shape::Vec(inner) => inner.iter().find_map(bounds),
+            egui::Shape::Mesh(mesh) => mesh
+                .vertices
+                .iter()
+                .any(|v| v.color.r() > 0 && v.color.g() == 0 && v.color.b() == 0)
+                .then(|| mesh.calc_bounds()),
+            _ => None,
+        }
+    }
+    drawn
+        .shapes
+        .iter()
+        .find_map(|clipped| Some((bounds(&clipped.shape)?, clipped.clip_rect)))
+}
+
+/// A popover that grows and goes back has the whole of its shadow, here a line of 1 round its
+/// frame, also where that reaches farther in its own space than the window, drawn as small, does.
+/// Without the code the line ends where the window's clip does, its foot and the lower part of its
+/// sides missing.
+#[test]
+fn a_growing_popovers_shadow_is_whole() -> TestResult {
+    let mut r = growing(MotionPreference::Full, Some(0.5));
+    r.popover.panel.shadows = Some(std::sync::Arc::from([native_theme::ShadowLayer {
+        spread: 1.0,
+        color: native_theme::Color::new(1.0, 0.0, 0.0, 1.0),
+        ..Default::default()
+    }]));
+    let ctx = Context::default();
+    crate::to_theme(&r, &r, &r, &r)?.install(&ctx);
+    ctx.set_theme(egui::Theme::Light);
+    for n in 0..4 {
+        pass(&ctx, f64::from(n) * STEP_MS, |_| {});
+    }
+    let popover = |ui: &mut egui::Ui| {
+        Popup::new(
+            Id::unique("tall"),
+            ui.ctx().clone(),
+            pos2(50.0, 50.0),
+            ui.layer_id(),
+        )
+        .kind(PopupKind::Popup)
+        .show(|ui| {
+            ui.native_set_style(Role::Popover, RoleVariant::Normal);
+            ui.native_frame(crate::Surface::Popover)
+                .show(ui, |ui| ui.allocate_space(vec2(60.0, 195.0)));
+            crate::grow_popup_from(ui.ctx(), ui.layer_id(), TIP);
+        });
+    };
+    pass(&ctx, 1000.0, popover);
+    let on_its_way = pass(&ctx, 1045.0, popover);
+    let (rest, window) = red_mesh(&pass(&ctx, 2000.0, popover)).expect("a line");
+    assert!(window.contains_rect(rest), "the premise: {rest:?}");
+    let leaves = pass(&ctx, 2010.0, |_| {});
+    let left = pass(&ctx, 2060.0, |_| {});
+    assert!(red_mesh(&leaves).is_some(), "the premise: it vanishes");
+    for (drawn, what) in [(&on_its_way, "on its way in"), (&left, "on its way out")] {
+        let (line, clip) = red_mesh(drawn).expect("a line");
+        assert!(
+            rest.bottom() > clip.bottom(),
+            "{what}, the premise: {clip:?}"
+        );
+        let off = (line.min - rest.min).abs() + (line.max - rest.max).abs();
+        assert!(off.max_elem() < 1e-3, "{what}: {line:?}, not {rest:?}");
+    }
+    Ok(())
+}
+
 /// A size a popover cannot grow from is noted at its home; nothing, a part and the whole are not,
 /// nor is none. Without the note nothing says why the popover only fades.
 #[test]

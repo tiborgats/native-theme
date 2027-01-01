@@ -124,9 +124,10 @@ pub struct Under {
     /// draws nothing there.
     pub cover: f32,
     /// Where, in points, the shadows can be seen: the painter's clip rectangle in a widget
-    /// (`Ui::clip_rect`), the shape's own (`ClippedShape::clip_rect`) in the plugin;
-    /// `Rect::EVERYTHING` for all of them. The pixels a layer drawn in cells has outside it are
-    /// left out, so that a box larger than the clip costs no more than the clip holds.
+    /// (`Ui::clip_rect`), the shape's own (`ClippedShape::clip_rect`) in the plugin, taken back
+    /// by the shape's transform into the part's space; `Rect::EVERYTHING` for all of them. The
+    /// pixels a layer drawn in cells has outside it are left out, so that a box larger than the
+    /// clip costs no more than the clip holds.
     pub clip: egui::Rect,
 }
 
