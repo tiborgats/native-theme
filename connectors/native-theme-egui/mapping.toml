@@ -5298,6 +5298,7 @@ note      = "a home of the 0.8.0 model alone: 0.7.2's [list] has no drop line; t
 verdict   = "scoped"
 tested_by = "T18(a)"
 note      = "a home of the 0.8.0 model alone: 0.7.2's [list] has no row under a drag; the fill of a drop zone under what may be dropped there, which drop_zone lays over the visuals of the scope Ui::dnd_drop_zone is called in, visuals.widgets.active.bg_fill, where a rule states it for DROP_TARGET, else the list's surface (mapping::build::drop_zone); no atlas cell holds it"
+probe     = "#ff000080"
 
 ["list.grid_color"]
 leaf    = "list.grid_color"
@@ -6187,6 +6188,7 @@ sinks   = [
 verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: the line between the bar and the content, drawn by `native_scroll` and `ScrollBars`; egui's track has no line"
 tested_by = "T18(i)"
+probe     = { width = 2.0, color = "#ff000080" }
 
 ["scrollbar.track(NONE; orientation=Horizontal).stroke.width"]
 verdict   = "derived"
@@ -6198,6 +6200,7 @@ probe     = { width = 2.0, color = "#ff000080" }
 verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: the line between the bar and the content, drawn by `native_scroll` and `ScrollBars`; egui's track has no line. From right to left egui's bar stays at the right, and its line is drawn on the bar's left"
 tested_by = "T18(i)"
+probe     = { width = 2.0, color = "#ff000080" }
 
 ["scrollbar.track(NONE; orientation=Vertical).stroke.width"]
 verdict   = "derived"
@@ -6308,6 +6311,7 @@ leaf      = "slider.thumb_focus_border_color"
 verdict   = "scoped"
 tested_by = "T18(a)"
 note      = "the focused handle's outline, which native_scope(Role::Slider, ..) lays over egui's handle once its contents are added (own_slider), egui's Slider filling the resting handle from inactive.bg_fill, the rail's, and stroking it in fg_stroke, which letters its value; unstated, egui's own; no atlas cell holds it (install_tests::own_widgets::a_sliders_handle_is_the_themes)"
+probe     = "#ff000080"
 
 ["slider.thumb(HOVER).fill"]
 leaf    = "slider.thumb_hover_color"
@@ -6321,12 +6325,14 @@ leaf      = "slider.thumb_hover_border_color"
 verdict   = "scoped"
 tested_by = "T18(a)"
 note      = "the handle's outline in the state, which native_scope(Role::Slider, ..) lays over egui's handle once its contents are added (own_slider), egui's Slider filling the resting handle from inactive.bg_fill, the rail's, and stroking it in fg_stroke, which letters its value; unstated, egui's own; no atlas cell holds it (install_tests::own_widgets::a_sliders_handle_is_the_themes)"
+probe     = "#ff000080"
 
 ["slider.thumb(HOVER|FOCUSED).stroke.color"]
 leaf      = "slider.thumb_hover_border_color"
 verdict   = "scoped"
 tested_by = "T18(a)"
 note      = "the handle's outline in the state, which native_scope(Role::Slider, ..) lays over egui's handle once its contents are added (own_slider), egui's Slider filling the resting handle from inactive.bg_fill, the rail's, and stroking it in fg_stroke, which letters its value; unstated, egui's own; no atlas cell holds it (install_tests::own_widgets::a_sliders_handle_is_the_themes)"
+probe     = "#ff000080"
 
 ["slider.thumb(NONE).fill"]
 leaf      = "slider.thumb_color"
@@ -6413,6 +6419,7 @@ leaf      = "slider.thumb_hover_border_color"
 verdict   = "scoped"
 tested_by = "T18(a)"
 note      = "the handle's outline in the state, which native_scope(Role::Slider, ..) lays over egui's handle once its contents are added (own_slider), egui's Slider filling the resting handle from inactive.bg_fill, the rail's, and stroking it in fg_stroke, which letters its value; unstated, egui's own; no atlas cell holds it (install_tests::own_widgets::a_sliders_handle_is_the_themes)"
+probe     = "#ff000080"
 
 ["slider.thumb_dot(NONE).fill"]
 verdict  = "unmappable"
@@ -7280,6 +7287,7 @@ sinks   = [{ path = "visuals.panel_fill", scope = "tab" }]
 verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [tab] has no disabled bar; the strip's fill a rule states for DISABLED (mapping::build::disabled_tabs); with none, the resting one stays"
 sinks   = [{ path = "visuals.panel_fill", scope = "tab", variant = "disabled", when = "stated; else the resting fill stays" }]
+probe   = "#ff000080"
 
 ["tab.bar(NONE).stroke.color"]
 verdict  = "unmappable"
@@ -7443,25 +7451,25 @@ probe   = { width = 2.0, color = "#ff000080" }
 verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's model has no outline of the selected tab by state; the scope's one outline is the selected tab's in every state (mapping::build::selected_tab_line, drawn_tab): its color where the theme states a tab's outline for HOVER by the two queries, alone or with SELECTED; else the base's or egui's own (style::roles::role_state_borders, 0.8.0 spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.hovered.bg_stroke.color", scope = "tab", when = "a rule states the stroke for HOVER; else the base's or egui's own" }]
-probe   = "#ff000080"
+probe   = { width = 2.0, color = "#ff000080" }
 
 ["tab.tab(HOVER|SELECTED).stroke.width"]
 verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's model has no outline of the selected tab by state; the scope's one outline is the selected tab's in every state (mapping::build::selected_tab_line, drawn_tab): its width where the theme states a tab's outline for HOVER by the two queries, alone or with SELECTED; else the base's or egui's own (style::roles::role_state_borders, 0.8.0 spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.hovered.bg_stroke.width", scope = "tab", when = "a rule states the stroke for HOVER; else the base's or egui's own" }]
-probe   = 2.0
+probe   = { width = 2.0, color = "#ff000080" }
 
 ["tab.tab(PRESSED|SELECTED).stroke.color"]
 verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's model has no outline of the selected tab by state; the scope's one outline is the selected tab's in every state (mapping::build::selected_tab_line, drawn_tab): its color where the theme states a tab's outline for PRESSED by the two queries, alone or with SELECTED; else the base's or egui's own (style::roles::role_state_borders, 0.8.0 spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.active.bg_stroke.color", scope = "tab", when = "a rule states the stroke for PRESSED; else the base's or egui's own" }]
-probe   = "#ff000080"
+probe   = { width = 2.0, color = "#ff000080" }
 
 ["tab.tab(PRESSED|SELECTED).stroke.width"]
 verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's model has no outline of the selected tab by state; the scope's one outline is the selected tab's in every state (mapping::build::selected_tab_line, drawn_tab): its width where the theme states a tab's outline for PRESSED by the two queries, alone or with SELECTED; else the base's or egui's own (style::roles::role_state_borders, 0.8.0 spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.active.bg_stroke.width", scope = "tab", when = "a rule states the stroke for PRESSED; else the base's or egui's own" }]
-probe   = 2.0
+probe   = { width = 2.0, color = "#ff000080" }
 
 ["tab.tab(DISABLED).fill"]
 verdict = "scoped"
@@ -7480,13 +7488,13 @@ sinks   = [{ path = "visuals.selection.bg_fill", scope = "tab", variant = "disab
 verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's model has no outline of a disabled tab; the scope's one outline is the selected tab's in every state (mapping::build::selected_tab_line, drawn_tab): its color where the theme states a tab's outline for DISABLED by the two queries; with none, the resting one stays, which egui dims by disabled_alpha"
 sinks   = [{ path = "visuals.widgets.inactive.bg_stroke.color", scope = "tab", variant = "disabled", when = "a rule states the stroke for DISABLED; else the resting outline stays" }]
-probe   = "#ff000080"
+probe   = { width = 2.0, color = "#ff000080" }
 
 ["tab.tab(DISABLED|SELECTED).stroke.width"]
 verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's model has no outline of a disabled tab; the scope's one outline is the selected tab's in every state (mapping::build::selected_tab_line, drawn_tab): its width where the theme states a tab's outline for DISABLED by the two queries; with none, the resting one stays, which egui dims by disabled_alpha"
 sinks   = [{ path = "visuals.widgets.inactive.bg_stroke.width", scope = "tab", variant = "disabled", when = "a rule states the stroke for DISABLED; else the resting outline stays" }]
-probe   = 2.0
+probe   = { width = 2.0, color = "#ff000080" }
 
 ["tab.tab(NONE).fill"]
 leaf    = "tab.background_color"

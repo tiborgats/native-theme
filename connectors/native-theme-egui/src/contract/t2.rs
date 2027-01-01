@@ -67,7 +67,7 @@ const GLOBALS: [&str; 7] = [
 
 /// Every property a part, a text style or an icon has a home for, as `at_home` reads them: the
 /// siblings a splice of one of them must leave as they were.
-const PROPERTIES: [&str; 22] = [
+const PROPERTIES: [&str; 26] = [
     "fill",
     "stroke.color",
     "stroke.width",
@@ -76,6 +76,10 @@ const PROPERTIES: [&str; 22] = [
     "padding.right",
     "padding.bottom",
     "padding.left",
+    "margin.top",
+    "margin.right",
+    "margin.bottom",
+    "margin.left",
     "min_size[0]",
     "min_size[1]",
     "max_size[0]",
@@ -193,6 +197,7 @@ fn set_global(r: &mut ResolvedTheme, field: &str, v: &serde_json::Value) -> Resu
     match field {
         "caret.blink_on_ms" => put!(r.caret.blink_on_ms, v),
         "caret.blink_off_ms" => put!(r.caret.blink_off_ms, v),
+        "caret.blink_timeout_ms" => put!(r.caret.blink_timeout_ms, v),
         "caret.width" => put!(r.caret.width, v),
         "typography.composition_underline" => put!(r.typography.composition_underline, v),
         "typography.rendering.hinting" => {
