@@ -374,7 +374,10 @@ fn the_side_bars_frame_and_rows_are_rounded_as_stated() -> TestResult {
 #[test]
 fn the_side_bar_is_the_stated_width() -> TestResult {
     let mut r = kde();
-    assert_eq!(r.sidebar.width, Some(300.0));
+    assert_eq!(
+        r.sidebar.width,
+        Some(native_theme::SidebarWidth::Fixed(300.0))
+    );
     let (window, _) = three(&r, 0)?;
     assert_eq!(nodes(&window).0.width, 300.0);
     let (window, _) = bar_of(

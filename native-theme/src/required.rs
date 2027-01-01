@@ -29,6 +29,10 @@ pub enum RequiredValue {
     /// [`DEFAULT_SUCCESS_FOREGROUND`](Self::DEFAULT_SUCCESS_FOREGROUND) or
     /// [`DEFAULT_INFORMATION_FOREGROUND`](Self::DEFAULT_INFORMATION_FOREGROUND).
     StatusForeground(StatusKind),
+    /// `colors.shadow`: one colour for every shadow, where a platform states
+    /// each part's own (gnome.md 1.9). Its default is
+    /// [`DEFAULT_SHADOW`](Self::DEFAULT_SHADOW).
+    ShadowColor,
 }
 
 /// A required value as the theme holds it.
@@ -70,6 +74,10 @@ impl RequiredValue {
     /// (libadwaita 1.10.0 `adw-style-manager.c:161`).
     pub const DEFAULT_INFORMATION_FOREGROUND: Color = Color::WHITE;
 
+    /// The default shadow colour: #00000017, the strongest of the three
+    /// shadows round libadwaita's menu (gnome-rows.md GN-47).
+    pub const DEFAULT_SHADOW: Color = Color::new(0.0, 0.0, 0.0, 23.0 / 255.0);
+
     /// The crate's named default of this value.
     fn default_value(self) -> Held {
         match self {
@@ -87,6 +95,7 @@ impl RequiredValue {
             Self::StatusForeground(StatusKind::Information) => {
                 Held::Colour(Self::DEFAULT_INFORMATION_FOREGROUND)
             }
+            Self::ShadowColor => Held::Colour(Self::DEFAULT_SHADOW),
         }
     }
 
@@ -96,6 +105,7 @@ impl RequiredValue {
             Self::SpinnerStrokeWidth => Held::Number(theme.spinner.stroke_width),
             Self::SpinnerMinDiameter => Held::Number(theme.spinner.min_diameter),
             Self::StatusForeground(kind) => Held::Colour(theme.colors.status(kind).foreground),
+            Self::ShadowColor => Held::Colour(theme.colors.shadow),
         }
     }
 
@@ -108,6 +118,7 @@ impl RequiredValue {
             Self::StatusForeground(StatusKind::Warning) => 1 << 3,
             Self::StatusForeground(StatusKind::Success) => 1 << 4,
             Self::StatusForeground(StatusKind::Information) => 1 << 5,
+            Self::ShadowColor => 1 << 6,
         }
     }
 }
@@ -152,13 +163,14 @@ mod tests {
     use super::*;
     use crate::{Preset, Theme, ThemeContext, ThemePatch};
 
-    const ALL: [RequiredValue; 6] = [
+    const ALL: [RequiredValue; 7] = [
         RequiredValue::SpinnerStrokeWidth,
         RequiredValue::SpinnerMinDiameter,
         RequiredValue::StatusForeground(StatusKind::Error),
         RequiredValue::StatusForeground(StatusKind::Warning),
         RequiredValue::StatusForeground(StatusKind::Success),
         RequiredValue::StatusForeground(StatusKind::Information),
+        RequiredValue::ShadowColor,
     ];
 
     /// kde-breeze light with every required value in the set and holding its
@@ -174,6 +186,7 @@ mod tests {
         theme.colors.warning.foreground = RequiredValue::DEFAULT_WARNING_FOREGROUND;
         theme.colors.success.foreground = RequiredValue::DEFAULT_SUCCESS_FOREGROUND;
         theme.colors.info.foreground = RequiredValue::DEFAULT_INFORMATION_FOREGROUND;
+        theme.colors.shadow = RequiredValue::DEFAULT_SHADOW;
         theme
     }
 
@@ -190,6 +203,14 @@ mod tests {
     }
 
     #[test]
+    fn the_shadow_s_default_is_the_strongest_of_the_menu_s_three() {
+        assert_eq!(
+            RequiredValue::DEFAULT_SHADOW,
+            Color::from_srgb8(0, 0, 0, 0x17)
+        );
+    }
+
+    #[test]
     fn the_bits_are_distinct() {
         let mut seen = 0_u8;
         for value in ALL {
@@ -198,8 +219,8 @@ mod tests {
         }
     }
 
-    /// Every preset but kde-breeze states every value; kde-breeze states none of them (KDE spec
-    /// §2.1).
+    /// Every preset but kde-breeze states every value; kde-breeze states the shadow's colour alone
+    /// (KDE spec §2.1; kde-more.md K5).
     #[test]
     fn every_preset_but_kde_breeze_states_every_value() {
         for preset in Preset::ALL {
@@ -208,7 +229,7 @@ mod tests {
                 for value in ALL {
                     assert_eq!(
                         theme.states(value),
-                        *preset != Preset::KdeBreeze,
+                        *preset != Preset::KdeBreeze || value == RequiredValue::ShadowColor,
                         "{preset:?} {value:?}"
                     );
                 }
@@ -252,6 +273,24 @@ mod tests {
         assert!(theme.states(RequiredValue::StatusForeground(StatusKind::Information)));
         assert!(!theme.states(RequiredValue::SpinnerMinDiameter));
         assert!(!theme.states(RequiredValue::StatusForeground(StatusKind::Error)));
+    }
+
+    #[test]
+    fn a_patch_that_sets_the_shadow_s_default_states_it() {
+        let shadow = |color| {
+            let mut theme = all_unstated();
+            theme.apply_patch(
+                &ThemePatch::new().color_overrides(crate::ColorPatch::new().shadow(color)),
+            );
+            (
+                theme.states(RequiredValue::ShadowColor),
+                theme.colors.shadow,
+            )
+        };
+        let default = RequiredValue::DEFAULT_SHADOW;
+        assert_eq!(shadow(default), (true, default));
+        let not_finite = Color::new(f32::NAN, 0.0, 0.0, 1.0);
+        assert_eq!(shadow(not_finite), (false, default));
     }
 
     #[test]

@@ -1776,14 +1776,17 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             follows_scheme: None,
         },
         timings: UiTimings {
-            tooltip_show_ms: Some(TOOLTIP_SHOW_MS),
+            tooltip_show_ms: system
+                .and_then(|s| s.tooltip_show_ms)
+                .or(Some(TOOLTIP_SHOW_MS)),
             tooltip_hide_ms: None,
             tooltip_hide_per_char: None,
             tooltip_reshow_ms: None,
-            tooltip_reshow_delay_ms: None,
+            tooltip_reshow_delay_ms: system.and_then(|s| s.tooltip_reshow_delay_ms),
             tooltip_linger_ms: None,
             double_click_ms: None,
             drag_threshold_px: None,
+            drag_rule: None,
             double_click_distance_px: None,
             scrollbar_auto_hide_ms: None,
             menu_hover_open_ms: None,
@@ -2513,6 +2516,7 @@ fn typography(text: Color, system: Option<&SystemOverrides>, text_scale: f32) ->
         font_whole_pixels: None,
         text_metrics: None,
         mnemonic_line: None,
+        mnemonic_delay_ms: None,
     }
 }
 

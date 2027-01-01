@@ -23,8 +23,8 @@ use iced_core::{
 use iced_widget::button::{Status, Style};
 use native_theme::fonts::{MnemonicControl, MnemonicControlKind, MnemonicEffect};
 use native_theme::{
-    ButtonQuery, IconStated, IconStyle, PartStated, PartStyle, ResolvedTheme, ShadowLayer,
-    StyleQuery, WidgetState,
+    ButtonFocus, ButtonQuery, IconStated, IconStyle, PartStated, PartStyle, ResolvedTheme,
+    ShadowLayer, StyleQuery, WidgetState,
 };
 
 use self::even::EvenBox;
@@ -555,7 +555,7 @@ pub(crate) fn margin_of(part: &PartStyle, homes: [&'static str; 4]) -> Mapped<Pa
 /// icon's size at rest where stated; the focus ring of the body at
 /// `FOCUSED` and at `FOCUS_VISIBLE` ([`part_ring_look`]); and whether it
 /// takes the focus, which a toolbar's button does not where
-/// `toolbar.button_takes_focus` is `Some(false)`.
+/// `toolbar.button_focus` is `Some(ButtonFocus::Never)`.
 ///
 /// # Errors
 ///
@@ -630,7 +630,8 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
             ring(WidgetState::FOCUSED)?,
             ring(WidgetState::FOCUS_VISIBLE)?,
         ),
-        takes_focus: !(kind == ButtonKind::Toolbar && r.toolbar.button_takes_focus == Some(false)),
+        takes_focus: !(kind == ButtonKind::Toolbar
+            && r.toolbar.button_focus == Some(ButtonFocus::Never)),
         space_at_release: true,
         acts_at_press: false,
         underline: None,
@@ -873,7 +874,7 @@ where
 /// lets it go unclicked. Enter presses it once for each press of the key.
 /// A button without a
 /// message is disabled: no Tab stop, no focus. A toolbar's button is no Tab
-/// stop where `toolbar.button_takes_focus` is `Some(false)`.
+/// stop where `toolbar.button_focus` is `Some(ButtonFocus::Never)`.
 ///
 /// Its icon, before the label `button.icon_text_gap` from it, is drawn in
 /// the state's colour and opacity ([`Icon`]), as large as `button.icon`

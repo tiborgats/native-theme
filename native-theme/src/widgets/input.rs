@@ -50,6 +50,32 @@ pub enum CaretTyping {
     /// apart in 8 of 8 captures, and while a key is held 450 ms in 7 of 8).
     /// Not measured: `QPlainTextEdit` and Qt Quick's text areas.
     ShownAtPress,
+    /// A key moves the caret and nothing else: the blink goes on through the
+    /// keys, its phase and its fades
+    /// ([`CaretSpec::fade_ms`](crate::CaretSpec::fade_ms)) as they were, so
+    /// a hidden caret stays hidden. GTK's entry (gnome-rows.md GN-34: a key
+    /// every 330 ms, the 1200 ms cycle going on; GN-74: the fade's frames
+    /// between keys every 300 ms).
+    Unaffected,
+}
+
+/// How a number field's two step buttons stand at its trailing end
+/// ([`InputWidget::step_buttons`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum StepButtons {
+    /// One above the other, the increment at the top (KDE, kde-more.md
+    /// K161).
+    Column,
+    /// Beside each other, the decrement before the increment in the reading
+    /// direction (GNOME, gnome.md E22).
+    Row,
 }
 
 /// How a text field, a text area and a number field answer the keyboard,
@@ -147,6 +173,40 @@ pub enum InputInteraction {
     /// than 1; the selection at other ways into the field (a click, the
     /// dialog's first focus, a mnemonic), in a text area or a spin box.
     QLineEdit,
+    /// GTK 4's `GtkEntry` and its `GtkSpinButton`, as libadwaita 1.10 runs
+    /// them (gnome-rows.md):
+    ///
+    /// * **The spin button's keys** (GN-23, GN-83.21): Up and Down one step,
+    ///   Page Up and Page Down ten; with Ctrl or Shift they change nothing,
+    ///   nor do Home and End. Escape keeps the focus in the text.
+    /// * **Its wheel** (GN-83.21): one step a notch
+    ///   ([`InputWidget::wheel_steps`]), with Ctrl or Shift held too.
+    /// * **A press on a step button** (GN-23) steps once at the press and
+    ///   gives the text the focus; a held one goes on after
+    ///   [`UiTimings::spin_repeat_delay_ms`](crate::UiTimings::spin_repeat_delay_ms),
+    ///   its steps growing with the time it is held.
+    /// * **A read-only entry** with the focus shows its caret (GN-34).
+    ///
+    /// Not measured: Escape in an entry, a text view's keys.
+    GtkEntry,
+    /// AppKit's `NSTextField` and its `NSTextView`, on macOS 15 and 26
+    /// (macos-rows.md):
+    ///
+    /// * **Home and End** do not move the caret; with Shift they extend the
+    ///   selection to the start and the end, a text view's to the document's
+    ///   (F2I-1.1, F2I-1.3, F2I-2.1, F2I-2.3).
+    /// * **Command and Option** with Left and Right move to the line's ends
+    ///   and to the word's, with Shift extending the selection (F2I-1.2,
+    ///   F2I-1.4, F2I-2.2, F2I-2.3).
+    /// * **Up and Down** move a field's caret to the start and the end
+    ///   (F2I-1.5); in a text view they move a line, Up on the first line to
+    ///   its start (F2I-2.4).
+    /// * **Escape** changes nothing: the typed text, the caret and the focus
+    ///   stay (F2I-1.7, F2I-2.5).
+    ///
+    /// Not settled: Command+A, which selected nothing in a program without a
+    /// main menu (F2I-1.6, F2I-2.5).
+    NsTextField,
 }
 
 /// A single-line text field (`input`) or a multi-line one (`text_area`).
@@ -165,8 +225,13 @@ pub struct InputWidget {
     /// button half the column's height: the column's distance from the
     /// field's trailing edge, its width and its height, in logical pixels,
     /// each button's arrow centred in it; `None` where no source states it
-    /// (the toolkit's own layout).
+    /// (the toolkit's own layout). Under [`StepButtons::Row`] the three are
+    /// the row's distance, one button's width and one button's height.
     pub step_column: Option<[f32; 3]>,
+    /// How a number field's step buttons stand; `None` where no source
+    /// states it: a connector then draws [`step_column`](Self::step_column),
+    /// where that is stated, as the column it describes.
+    pub step_buttons: Option<StepButtons>,
     /// The height of the box a single-line field's text stands in, in
     /// logical pixels. The box is centred in the field, its top rounded up to
     /// a whole logical pixel: in a field `H` high it is at
@@ -265,6 +330,7 @@ impl InputWidget {
             origin,
             disabled_opacity,
             step_column: None,
+            step_buttons: None,
             text_box_height: None,
             wheel_steps: None,
             interaction: None,

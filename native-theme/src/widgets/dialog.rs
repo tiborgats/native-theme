@@ -221,6 +221,11 @@ pub struct DialogWidget {
     /// How far the entrance moves the dialog, in logical pixels; `None` where
     /// no source states it.
     pub entrance_distance: Option<f32>,
+    /// The size a [`ScaleFade`](DialogEntranceStyle::ScaleFade) entrance
+    /// starts from, as a part of the dialog's full size, above zero; it grows
+    /// from there to 1 about the dialog's middle. `None` where no source
+    /// states it: the entrance fades alone.
+    pub entrance_scale: Option<f32>,
     /// The entrance's duration and curve; `None` where no source states it.
     pub entrance_transition: Option<Transition>,
     /// How the dialog leaves: its entrance run backwards over this
@@ -304,6 +309,12 @@ pub struct DialogWidget {
     pub body: TextStyle,
     /// The icon beside the message.
     pub icon: IconStyle,
+    /// The row that holds the buttons, the whole footer: its `fill`, drawn
+    /// over the [`panel`](Self::panel)'s within the panel's line and
+    /// corners. Its padding is [`footer_padding`](Self::footer_padding) and
+    /// the line above it [`area_line`](Self::area_line), not this part's.
+    /// Where it states no fill, the panel's shows.
+    pub button_row: PartStyle,
 }
 
 impl DialogWidget {
@@ -331,6 +342,7 @@ impl DialogWidget {
             button_align: None,
             entrance,
             entrance_distance: None,
+            entrance_scale: None,
             entrance_transition: None,
             exit_transition: None,
             window_margin: None,
@@ -351,6 +363,7 @@ impl DialogWidget {
             title,
             body,
             icon,
+            button_row: PartStyle::default(),
         }
     }
 

@@ -1783,6 +1783,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             tooltip_linger_ms: None,
             double_click_ms: None,
             drag_threshold_px: None,
+            drag_rule: None,
             double_click_distance_px: None,
             scrollbar_auto_hide_ms: None,
             menu_hover_open_ms: None,
@@ -1884,7 +1885,12 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         separator: separator(c, &layout),
         spinner: spinner(&colors),
         popover: popover(c, &typography, &layout),
-        switch: switch(c, &colors, &typography),
+        switch: switch(
+            c,
+            &colors,
+            &typography,
+            system.and_then(|s| s.switch_state_glyphs),
+        ),
         dialog: dialog(
             &colors,
             &typography,
@@ -2188,6 +2194,7 @@ fn typography(c: &SchemeColors, system: Option<&SystemOverrides>, text_scale: f3
         font_whole_pixels: None,
         text_metrics: None,
         mnemonic_line: None,
+        mnemonic_delay_ms: None,
     }
 }
 
@@ -3606,8 +3613,14 @@ fn popover(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) ->
 /// `unchecked_thumb_background`). 0.7.2 states no outline for either ("`None`
 /// draws no outline"). Its label [`switch_label`], `AdwSwitchRow`'s title,
 /// before the track, at least [`SWITCH_LABEL_GAP`] from it, the title taking
-/// the row's free width.
-fn switch(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> SwitchWidget {
+/// the row's free width. `state_glyphs` is the system's
+/// [`switch_state_glyphs`](SystemOverrides::switch_state_glyphs).
+fn switch(
+    c: &SchemeColors,
+    roles: &ColorRoles,
+    typography: &Typography,
+    state_glyphs: Option<bool>,
+) -> SwitchWidget {
     let size = [Some(SWITCH_TRACK_WIDTH), Some(SWITCH_TRACK_HEIGHT)];
     let [checked_hover, checked_pressed] = checked_layers(roles);
     let trough = c.row_foreground.mul_alpha(TROUGH_ALPHA);
@@ -3686,7 +3699,7 @@ fn switch(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Swit
         Some(LabelSide::Leading),
         Some(SWITCH_LABEL_GAP),
         Some(true),
-        None,
+        state_glyphs,
         // 0.7.2: `switch.disabled_opacity` is `defaults.disabled_opacity` where unstated.
         Some(roles.disabled_opacity),
     )

@@ -1482,7 +1482,9 @@ fn the_ring_of_a_control_disabled_with_the_focus_is_dimmed_once(cx: &mut TestApp
         let ring = FocusRing::of(&theme).ok().flatten();
         let ring = ring.expect("every preset here states a ring");
         for (widget, draw, dim) in cases {
-            if widget == "tool button" && theme.toolbar.button_takes_focus == Some(false) {
+            if widget == "tool button"
+                && theme.toolbar.button_focus == Some(native_theme::ButtonFocus::Never)
+            {
                 continue;
             }
             let dim = dim(&theme).unwrap_or(1.0);
