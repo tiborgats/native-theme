@@ -441,7 +441,9 @@ field's line on some sides only is such a stroke: `input_frame` and
 side's line, and the
 application paints the lines of the field's state over it. Where only the
 focused field's line is such (windows-11's), the frame has no stroke while the
-field has the focus. A `Role::Input`
+field has the focus. Each of the two also fills the field as the theme does in
+its state (windows-11's focused field is white), where egui's own `TextEdit`
+has one fill for every state. A `Role::Input`
 scope lays text at the single-line field's line (`input.text(NONE).line_height`,
 kde-breeze's font height, as Qt lays a line edit's text); call
 `text_area_line(ui, theme)` in a text area's scope, before its

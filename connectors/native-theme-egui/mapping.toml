@@ -5048,8 +5048,18 @@ note    = "a home of the 0.8.0 model alone: 0.7.2's [input] has no disabled outl
 sinks   = [{ path = "visuals.widgets.inactive.bg_stroke.width", scope = "input", variant = "disabled", when = "a rule states the stroke for DISABLED; else the resting width stays" }]
 probe   = 2.0
 
+["input.field(FOCUSED).fill"]
+note      = "a home of the 0.8.0 model alone: 0.7.2's [input] has one fill for every enabled state; input_frame paints the focused field with it, by the fades or the transition the field states, at once where it states neither; egui's own TextEdit has one fill for every state of a scope, the resting one"
+verdict   = "derived"
+tested_by = "T18(h)"
+
 ["input.field(FOCUSED).stroke.color"]
 leaf    = "input.focus_border_color"
+verdict   = "derived"
+tested_by = "T18(h)"
+
+["input.field(HOVER).fill"]
+note      = "a home of the 0.8.0 model alone: 0.7.2's [input] has one fill for every enabled state; input_frame paints the hovered field with it, by the fades or the transition the field states, at once where it states neither; egui's own TextEdit has one fill for every state of a scope, the resting one"
 verdict   = "derived"
 tested_by = "T18(h)"
 
@@ -5066,6 +5076,11 @@ note    = "a home of the 0.8.0 model alone: 0.7.2's model has no hover outline w
 sinks   = [
   { path = "visuals.widgets.hovered.bg_stroke.width", scope = "input", when = "a rule states the stroke for HOVER; else egui's own (0.8.0 spec §10, rule 0)" },
 ]
+
+["input.field(PRESSED).fill"]
+note      = "a home of the 0.8.0 model alone: 0.7.2's [input] has one fill for every enabled state; input_frame paints the pressed field with it, by the fades or the transition the field states, at once where it states neither; egui's own TextEdit has one fill for every state of a scope, the resting one"
+verdict   = "derived"
+tested_by = "T18(h)"
 
 ["input.field(PRESSED).stroke.width"]
 verdict = "scoped"
@@ -5734,8 +5749,18 @@ leaf    = "input.disabled_background"
 verdict   = "derived"
 tested_by = "T18(b)"
 
+["text_area.field(FOCUSED).fill"]
+note      = "a home of the 0.8.0 model alone: 0.7.2's [input] has one fill for every enabled state; text_area_frame paints the focused field with it, by the fades or the transition the field states, at once where it states neither; egui's own TextEdit has one fill for every state of a scope, the resting one"
+verdict   = "derived"
+tested_by = "T18(h)"
+
 ["text_area.field(FOCUSED).stroke.color"]
 leaf    = "input.focus_border_color"
+verdict   = "derived"
+tested_by = "T18(h)"
+
+["text_area.field(HOVER).fill"]
+note      = "a home of the 0.8.0 model alone: 0.7.2's [input] has one fill for every enabled state; text_area_frame paints the hovered field with it, by the fades or the transition the field states, at once where it states neither; egui's own TextEdit has one fill for every state of a scope, the resting one"
 verdict   = "derived"
 tested_by = "T18(h)"
 
@@ -5744,6 +5769,11 @@ leaf    = "input.hover_border_color"
 verdict  = "unmappable"
 sub_tag  = "egui-limited"
 upstream = "egui: one TextEdit style for the single- and the multi-line field; the 0.8.0 build draws egui's multi-line TextEdit from the input's homes and reads no text_area home (mapping::build)"
+
+["text_area.field(PRESSED).fill"]
+note      = "a home of the 0.8.0 model alone: 0.7.2's [input] has one fill for every enabled state; text_area_frame paints the pressed field with it, by the fades or the transition the field states, at once where it states neither; egui's own TextEdit has one fill for every state of a scope, the resting one"
+verdict   = "derived"
+tested_by = "T18(h)"
 
 ["text_area.field(NONE).corners"]
 leaf    = "text_area.border.corner_radius"

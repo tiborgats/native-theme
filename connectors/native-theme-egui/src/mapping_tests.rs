@@ -213,10 +213,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 534, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 540, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1186,
+        1192,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -538,7 +538,7 @@ fn verdict_totals_match_the_specification() {
         [29, 3, 53, 20],
         [8, 76, 53, 92],
         [15, 150, 46, 90],
-        [3, 86, 57, 80],
+        [3, 86, 63, 80],
         [5, 36, 29, 68],
         [0, 98, 39, 50],
     ];
@@ -1598,9 +1598,16 @@ const HOMES: &[&str] = &[
 /// thirty-four of 0.8.4's unit B2: what shows a scroll bar, derived, and unmappable (widgets-crate)
 /// a dialog's own buttons, their row and its texts' place, a menu's and a drop-down row's mark, a
 /// drop-down's greatest height, a spinner's greatest size and its line's, and the margins a tab's
-/// and a segment's box is drawn by; and the six of a slider's handle's outline by state, scoped.
+/// and a segment's box is drawn by; and the six of a slider's handle's outline by state, scoped;
+/// and the six fills of a hovered, pressed and focused text field and text area, derived.
 /// Each row has no `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
+    "input.field(FOCUSED).fill",
+    "input.field(HOVER).fill",
+    "input.field(PRESSED).fill",
+    "text_area.field(FOCUSED).fill",
+    "text_area.field(HOVER).fill",
+    "text_area.field(PRESSED).fill",
     "button.body(DISABLED).stroke.color",
     "button.body(DISABLED).stroke.width",
     "button.body(FOCUS_VISIBLE).stroke.width",

@@ -1898,7 +1898,10 @@ pub fn text_area_margin(r: &ResolvedTheme) -> Mapped<egui::Margin> {
 /// `:537-538`); a focus moved with no input event shows in the next pass
 /// that runs, which the application can request at once with
 /// `Context::request_repaint` (`egui/src/context.rs:1821`). Fill
-/// `ui.visuals().text_edit_bg_color()`; corner radius the state's; stroke
+/// `input.field`'s in the field's state, hovered, pressed and focused
+/// included; `ui.visuals().text_edit_bg_color()`, which egui's own frame has
+/// in every state, where it holds a fill the application gave the scope or
+/// [`fill_of`] gives none; corner radius the state's; stroke
 /// the state's `bg_stroke`, or, focused, the focused field's stroke colour
 /// at the state's own `bg_stroke.width` (not egui's `selection.stroke.width`:
 /// a width that changed with the state could change the frame's
@@ -1922,9 +1925,11 @@ pub fn text_area_margin(r: &ResolvedTheme) -> Mapped<egui::Margin> {
 /// with a half-point stroke (spec §5.4) it is half a point less on every
 /// side, in egui's own frame and this one alike.
 ///
-/// The stroke changes from state to state, from the colours above, in one of
+/// The stroke and the fill change from state to state, from the colours
+/// above, in one of
 /// three ways ([`PartStyle::stated_fades`]): by the fades `input.field(NONE)`
-/// states ([`crate::FlagFades`], kept under `id`); where it says nothing of
+/// states ([`crate::FlagFades`], kept under `id`), a fade being of one of the
+/// two or of both; where it says nothing of
 /// fades, by the `transition` `input.field` states in the state it goes to,
 /// at once where that states none; and at once where its fades are `"none"`
 /// or `[]`, its transition not read. The next frame is asked for while a
@@ -1964,6 +1969,7 @@ pub fn input_frame(ui: &egui::Ui, id: egui::Id, r: &ResolvedTheme) -> Mapped<egu
             ),
             focus,
             own: None,
+            fill: &|state| field_fills(r, state, |state| r.input.field(state)),
             strokeless,
             theme: r,
             fades: field.stated_fades(),
@@ -1976,12 +1982,13 @@ pub fn input_frame(ui: &egui::Ui, id: egui::Id, r: &ResolvedTheme) -> Mapped<egu
 /// `Role::Input` scope with the id handed to `TextEdit::id`:
 /// `TextEdit::multiline(&mut s).id(id).frame(text_area_frame(ui, id, &r)?.0)`.
 /// The frame is the single-line field's, state for state, but for `text_area.field`'s
-/// margin ([`text_area_margin`]), its fill (`text_area.field(DISABLED)`'s in the
+/// margin ([`text_area_margin`]), its fill in the field's state
+/// (`text_area.field(DISABLED)`'s in the
 /// scope's disabled variant; a fill the application gave the scope stays), its
 /// stroke width in every state, its
 /// resting stroke colour, its corner radius, its focused stroke colour
 /// (`text_area.field(FOCUSED)`), each the scope's where the theme states none,
-/// and the way its stroke changes, as [`input_frame`]'s three, from
+/// and the way its stroke and fill change, as [`input_frame`]'s three, from
 /// `text_area.field`: its fades (`NONE`'s), else the transition of the state
 /// it goes to, and at once where its fades are `"none"` or `[]` or neither is
 /// stated. Returns with the frame the notes on values it draws otherwise
@@ -2042,6 +2049,22 @@ pub fn text_area_frame(
     };
     let mut notes = Vec::new();
     build::meet_corners(&field, "text_area.field(NONE).corners", &mut notes);
+    for (state, home) in [
+        (WidgetState::NONE, "text_area.field(NONE).fill"),
+        (WidgetState::HOVER, "text_area.field(HOVER).fill"),
+        (WidgetState::PRESSED, "text_area.field(PRESSED).fill"),
+        (WidgetState::FOCUSED, "text_area.field(FOCUSED).fill"),
+        (WidgetState::DISABLED, "text_area.field(DISABLED).fill"),
+    ] {
+        let part = r.text_area.field(state);
+        // the resting fill is noted once, at rest
+        if state != WidgetState::NONE && part.fill == field.fill {
+            continue;
+        }
+        if let Err(e) = fill_of(&part, home) {
+            notes.push(crate::Note::unmapped(e.home()));
+        }
+    }
     let frame = crate::accessors::field_frame(
         ui,
         id,
@@ -2052,8 +2075,8 @@ pub fn text_area_frame(
                 width,
                 color,
                 radius: radius_of(&field),
-                fill: text_area_fill(r, &mut notes),
             }),
+            fill: &|state| field_fills(r, state, |state| r.text_area.field(state)),
             strokeless,
             theme: r,
             fades: field.stated_fades(),
@@ -2063,26 +2086,18 @@ pub fn text_area_frame(
     Ok((frame, notes))
 }
 
-/// `text_area.field`'s fill at rest and disabled, beside `input.field`'s, which the
-/// `Role::Input` scope holds; a fill egui has no colour for is noted at its home.
-pub(crate) fn text_area_fill(
+/// The fill of the field `at` gives, in `state` and disabled, beside `input.field`'s at rest and
+/// disabled, which the `Role::Input` scope holds; `None` for a fill egui has no colour for.
+pub(crate) fn field_fills(
     r: &ResolvedTheme,
-    notes: &mut Vec<crate::Note>,
+    state: WidgetState,
+    at: impl Fn(WidgetState) -> PartStyle,
 ) -> crate::accessors::OwnFill {
     let (rest, off) = (WidgetState::NONE, WidgetState::DISABLED);
-    let scope = |state: WidgetState| fill_of(&r.input.field(state), "input.field(state).fill").ok();
-    let mut own = |state: WidgetState, home: &'static str| {
-        fill_of(&r.text_area.field(state), home).unwrap_or_else(|e| {
-            notes.push(crate::Note::unmapped(e.home()));
-            None
-        })
-    };
+    let color = |part: &PartStyle| fill_of(part, "field.fill").ok().flatten();
     crate::accessors::OwnFill {
-        scope: [scope(rest).flatten(), scope(off).flatten()],
-        own: [
-            own(rest, "text_area.field(NONE).fill"),
-            own(off, "text_area.field(DISABLED).fill"),
-        ],
+        scope: [rest, off].map(|state| color(&r.input.field(state))),
+        own: [state, off].map(|state| color(&at(state))),
     }
 }
 
