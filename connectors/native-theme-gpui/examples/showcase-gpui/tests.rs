@@ -23846,7 +23846,7 @@ fn the_fallback_stack_copy_is_gpuis() {
         .expect("cargo metadata lists packages");
     for (core, version, first, last, copy) in [
         ("gpui", "0.3.0", 264, 275, OFFICIAL_GPUI_FALLBACK_STACK),
-        ("gpui-fast", "0.1.24", 330, 341, GPUI_FAST_FALLBACK_STACK),
+        ("gpui-fast", "0.1.25", 330, 341, GPUI_FAST_FALLBACK_STACK),
     ] {
         let held: Vec<(&str, &str)> = packages
             .iter()

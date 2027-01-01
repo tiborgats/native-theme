@@ -86,7 +86,7 @@ pub(super) fn paint_over(
 /// column's edge, and its title and sort arrow in layers after that, above
 /// the fill.
 ///
-/// On GPUI Fast 0.1.24 the cell's layer and component's line come out at
+/// On GPUI Fast 0.1.25 the cell's layer and component's line come out at
 /// one order, the line after it, so there component's line at a column's
 /// edge lies above the separator in every table (limits.md, gpui's table
 /// header on GPUI Fast).
