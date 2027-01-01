@@ -738,6 +738,42 @@ fn a_dialog_without_buttons_has_no_footer() -> TestResult {
     Ok(())
 }
 
+/// The body keeps its own padding over the footer, as far from the buttons as each platform has it
+/// (gnome-rows.md GN-92.18, macos-rows.md F2D-2.3, windows-rows.md W-39 with its line, kde-more.md
+/// K136, whose button's box is 1 round its frame), and without a title or a footer it stands as
+/// far in there as the panel's ends are. Without the body's own over a footer, adwaita's were 12
+/// and windows-11's 25.
+#[test]
+fn the_body_keeps_its_own_padding_over_the_footer() -> TestResult {
+    for (preset, apart, [top, bottom]) in [
+        (Preset::KdeBreeze, 9.0, [8.0, 8.0]),
+        (Preset::Adwaita, 21.0, [32.0, 24.0]),
+        (Preset::MacosTahoe, 16.0, [20.0, 16.0]),
+        (Preset::Windows11, 49.0, [24.0, 24.0]),
+    ] {
+        let theme = NtTheme::preset(preset);
+        let mut stage = Stage::of(&theme);
+        let yes = stage.settled().button("Yes")?;
+        let gap = yes.top() - stage.body_at.get().bottom();
+        assert!(close_to(gap, apart), "{preset:?}: {gap}, not {apart}");
+
+        stage.title = None;
+        stage.closes = false;
+        stage.footer = false;
+        // high enough to be over every theme's least height
+        stage.body.y = 300.0;
+        let panel = stage.settled().place()?;
+        let body = stage.body_at.get();
+        let line = native_theme_egui::stroke_width_of(&light(&theme).dialog.panel)
+            .ok_or(format!("{preset:?} states no line"))?;
+        let ends = [body.top() - panel.top(), panel.bottom() - body.bottom()];
+        for (got, own) in ends.into_iter().zip([top, bottom]) {
+            assert!(close_to(got, own + line), "{preset:?}: {got}, not {own}");
+        }
+    }
+    Ok(())
+}
+
 /// Where the theme states no padding of the header and the footer, `dialog.panel`'s goes round
 /// the whole dialog once: windows-11's without the two.
 #[test]
@@ -751,14 +787,15 @@ fn without_area_paddings_one_goes_round_the_whole() -> TestResult {
     let stage = Stage::of(&theme);
     let shown = stage.settled();
     let (panel, body) = (shown.place()?, stage.body_at.get());
-    let mut frame = egui::Margin::ZERO;
+    let mut frame = egui::Frame::NONE;
     let _ = stage.ctx.run_ui(at(9.0), |ui| {
-        frame = ui
-            .native_frame(native_theme_egui::Surface::Dialog)
-            .inner_margin;
+        frame = ui.native_frame(native_theme_egui::Surface::Dialog);
     });
-    let line = native_theme_egui::stroke_width_of(&r.dialog.panel).ok_or("no line")?;
-    let left = f32::from(frame.left) + line;
+    assert_eq!(
+        Some(f32::from(frame.inner_margin.left)),
+        r.dialog.content_padding(true, true)[3]
+    );
+    let left = f32::from(frame.inner_margin.left) + frame.stroke.width;
     assert!(
         close_to(body.left(), panel.left() + left),
         "{body:?} {panel:?}"
@@ -807,6 +844,137 @@ fn a_tall_body_scrolls_between_two_lines() -> TestResult {
             assert!((close.center().y - title.center().y).abs() <= 0.5);
             assert_eq!(panel.height(), 600.0 - 16.0, "8 to each edge");
         }
+    }
+    Ok(())
+}
+
+/// GN-92.11: where `dialog.area_line_placement` is `FooterOverMore` the line stands on the last
+/// row above the footer while the body has more below, at its top and in its middle, and is gone
+/// at its end; none under the header.
+#[test]
+fn the_line_above_the_footer_goes_at_the_bodys_end() -> TestResult {
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[widgets.dialog]\narea_line_placement = \"footer_over_more\"\n",
+    );
+    let color = egui::Color32::from_rgb(0xc2, 0xc5, 0xc9);
+    let mut stage = Stage::of(&theme);
+    stage.body.y = 900.0;
+    let first = stage.settled();
+    let over = first.place()?.center();
+    for (ms, by, more) in [
+        (0.0, 0.0, true),
+        (2000.0, -100.0, true),
+        (4000.0, -5000.0, false),
+    ] {
+        let wheel = egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, by),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let _ = stage.pass(ms, enter(over));
+        let _ = stage.pass(ms + 20.0, vec![wheel]);
+        // the wheel's way runs out over some passes
+        for i in 2..60 {
+            let _ = stage.pass(ms + 20.0 * f64::from(i), vec![]);
+        }
+        let shown = stage.pass(ms + 1500.0, vec![]);
+        let drawn: Vec<egui::Rect> = rects(&shown.out)
+            .into_iter()
+            .filter(|r| r.fill == color)
+            .map(|r| r.rect)
+            .collect();
+        assert_eq!(drawn.len(), usize::from(more), "{by}: {drawn:?}");
+        for line in &drawn {
+            let yes = shown.button("Yes")?;
+            // the footer's padding to the button's box, its frame 1 inside (K261)
+            assert!(close_to(line.bottom(), yes.top() - 9.0), "{line:?} {yes:?}");
+            assert!(close_to(line.height(), 1.0), "{line:?}");
+        }
+    }
+    Ok(())
+}
+
+/// The line goes in the pass that paints the body at its end, not in the one before it, which has
+/// the wheel's way and paints the body where it was: in each pass it stands while the body's end
+/// is painted below the edge it scrolls under.
+#[test]
+fn the_line_above_the_footer_goes_with_the_painted_body() -> TestResult {
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[widgets.dialog]\narea_line_placement = \"footer_over_more\"\n",
+    );
+    let color = egui::Color32::from_rgb(0xc2, 0xc5, 0xc9);
+    let mut stage = Stage::of(&theme);
+    stage.body.y = 900.0;
+    let over = stage.settled().place()?.center();
+    let _ = stage.pass(0.0, enter(over));
+    let wheel = egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -5000.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let mut wheel = vec![wheel];
+    let mut stood = Vec::new();
+    for i in 1..60 {
+        let shown = stage.pass(20.0 * f64::from(i), std::mem::take(&mut wheel));
+        // the footer's padding to the button's box, its frame 1 inside (K261)
+        let edge = shown.button("Yes")?.top() - 9.0;
+        let below = stage.body_at.get().bottom() - edge >= 0.5;
+        let drawn = rects(&shown.out).iter().any(|r| r.fill == color);
+        assert_eq!(drawn, below, "pass {i}: {:?}, {edge}", stage.body_at.get());
+        stood.push(drawn);
+    }
+    assert!(stood.contains(&true) && stood.contains(&false), "{stood:?}");
+    Ok(())
+}
+
+/// windows-rows.md W-16, W-39: windows-11's line stands above the command area alone, in a dialog
+/// whose body scrolls and in one whose body does not, in a row of its own over the area's fill,
+/// 24 above the buttons; drawn while the body scrolls alone, the second had none.
+#[test]
+fn windows_line_stands_over_the_command_area_always() -> TestResult {
+    let theme = NtTheme::preset(Preset::Windows11);
+    let r = light(&theme);
+    let color = match r.dialog.area_line {
+        Some(native_theme_egui::native_theme::Stroke::Uniform { color, .. }) => {
+            crate::reads::to_color32(color)
+        }
+        other => return Err(format!("{other:?}").into()),
+    };
+    let row = match r.dialog.button_row.fill {
+        native_theme_egui::native_theme::Paint::Solid(fill) => crate::reads::to_color32(fill),
+        ref other => return Err(format!("{other:?}").into()),
+    };
+    let pad = r.dialog.footer_padding.ok_or("no footer padding")?.top;
+    for tall in [60.0, 900.0] {
+        let mut stage = Stage::of(&theme);
+        stage.body.y = tall;
+        let shown = stage.settled();
+        let panel = shown.place()?;
+        let lines: Vec<egui::Rect> = rects(&shown.out)
+            .into_iter()
+            .filter(|r| r.fill == color && close_to(r.rect.height(), 1.0))
+            .map(|r| r.rect)
+            .collect();
+        let [line] = lines.as_slice() else {
+            return Err(format!("{tall}: {lines:?}").into());
+        };
+        assert!(close_to(line.left(), panel.left() + 1.0), "{line:?}");
+        assert!(close_to(line.right(), panel.right() - 1.0), "{line:?}");
+        // the panel's whole shape, cut at the footer's top (`Panel::fill_row`)
+        let over_fill = shown.out.shapes.iter().any(|s| {
+            let mut shapes = flat_shape(s.shape.clone()).into_iter();
+            close_to(s.clip_rect.top(), line.top())
+                && shapes.any(|s| as_rect(&s).is_some_and(|r| r.fill == row))
+        });
+        assert!(over_fill, "{tall}: {line:?}");
+        let gap = shown.button("Yes")?.top() - line.bottom();
+        assert!(close_to(gap, pad), "{tall}: {gap}, not {pad}");
     }
     Ok(())
 }

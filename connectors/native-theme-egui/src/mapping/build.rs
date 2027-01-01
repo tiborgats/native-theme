@@ -2749,7 +2749,12 @@ pub(crate) fn frame_source(
             let (edge, align) = edge(&part);
             (edge.color, edge.width.map(|w| (w, WIDTH)), align)
         },
-        dialog: surface(&r.dialog.panel, homes!("dialog.panel"), notes),
+        dialog: {
+            let mut dialog = surface(&r.dialog.panel, homes!("dialog.panel"), notes);
+            // egui's modal has one area: the padding of content with neither header nor footer
+            dialog.padding.values = r.dialog.content_padding(false, false);
+            dialog
+        },
         popover: surface(&r.popover.panel, homes!("popover.panel"), notes),
         tooltip: surface(&r.tooltip.panel, homes!("tooltip.panel"), notes),
         card: surface(

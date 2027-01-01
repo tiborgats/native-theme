@@ -440,7 +440,7 @@ upstream = "native-theme-egui: native_tooltip and on_native_hover_text (the 0.8.
 
 ["timings.tooltip_reshow_ms"]
 verdict = "derived"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [tooltip] has no reshow window; egui's grace time in seconds, counted from the last pass a tooltip showed, so that egui's window holds native_tooltip's, counted from the moment one was first shown (the 0.8.3 spec's E3)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [tooltip] has no reshow window; egui's grace time in seconds, counted from the last pass a tooltip showed, so that egui's window holds native_tooltip's where that counts from the moment one was first shown; where tooltip_reshow_from is closed it counts from the closing and may outlast egui's (the 0.8.3 spec's E3)"
 sinks   = [{ path = "interaction.tooltip_grace_time" }]
 
 ["menu.panel(NONE).transition"]
@@ -544,6 +544,12 @@ verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [tooltip] has no reshow delay; the next tooltip's wait within tooltip_reshow_ms"
 sub_tag  = "egui-limited"
 upstream = "native-theme-egui: native_tooltip and on_native_hover_text (the 0.8.3 spec's E3); egui's Tooltip has none: the next one shows at once within its grace time"
+
+["timings.tooltip_reshow_from"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [tooltip] has no reshow window; whether tooltip_reshow_ms counts from the last tooltip's showing or its closing (gnome-rows.md GN-92.12)"
+sub_tag  = "egui-limited"
+upstream = "native-theme-egui: native_tooltip and on_native_hover_text; egui's Tooltip counts its grace time from the last pass a tooltip showed in, whatever the theme says"
 
 ["typography.body.color"]
 leaf    = "defaults.font.color"
@@ -863,9 +869,15 @@ probe   = 2.0
 
 ["dialog.area_line"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no line between its areas; the line under the header and above the footer while the body scrolls"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no line between its areas; the line between them, where and while area_line_placement says"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: dialog::Dialog (the 0.8.3 spec's E16); egui's Modal has one area"
+
+["dialog.area_line_placement"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no line between its areas; under the header and above the footer while the body scrolls, or above the footer alone while more of it lies below (gnome-rows.md GN-92.11), or there always (windows-rows.md W-39)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: dialog::Dialog; egui's Modal has one area"
 
 ["dialog.body.color"]
 leaf   = "dialog.body_font.color"
@@ -1045,7 +1057,7 @@ upstream = "native-theme-egui-widgets: dialog::Dialog::open (the 0.8.3 spec's E1
 
 ["dialog.footer_padding"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has one padding round the whole; the footer's own, where dialog.header_padding is stated too"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has one padding round the whole; the footer's own, where dialog.header_padding is stated too; its lower side is at least that of the dialog's frame, whose content has no footer (DialogWidget::content_padding)"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: dialog::Dialog (the 0.8.3 spec's E16); egui's Modal has one area"
 
@@ -1057,7 +1069,7 @@ upstream = "native-theme-egui-widgets: dialog::Dialog (the 0.8.3 spec's E16; K25
 
 ["dialog.header_padding"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has one padding round the whole; the header's own, where dialog.footer_padding is stated too"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has one padding round the whole; the header's own, where dialog.footer_padding is stated too; its upper side is at least that of the dialog's frame, whose content has no header (DialogWidget::content_padding)"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: dialog::Dialog (the 0.8.3 spec's E16); egui's Modal has one area"
 
@@ -1105,7 +1117,7 @@ tested_by = "T18(a)"
 ["dialog.panel.padding.bottom"]
 leaf    = "dialog.border.padding.bottom"
 verdict = "scoped"
-sinks   = [{ path = "inner_margin.bottom", surface = "dialog" }]
+sinks   = [{ path = "inner_margin.bottom", surface = "dialog", when = "the theme states not both dialog.header_padding and dialog.footer_padding, or the footer's lower side is no larger than this one: the frame is that of content with neither area (DialogWidget::content_padding)" }]
 
 ["dialog.panel.padding.left"]
 leaf    = "dialog.border.padding.left"
@@ -1120,7 +1132,7 @@ sinks   = [{ path = "inner_margin.right", surface = "dialog" }]
 ["dialog.panel.padding.top"]
 leaf    = "dialog.border.padding.top"
 verdict = "scoped"
-sinks   = [{ path = "inner_margin.top", surface = "dialog" }]
+sinks   = [{ path = "inner_margin.top", surface = "dialog", when = "the theme states not both dialog.header_padding and dialog.footer_padding, or the header's upper side is no larger than this one: the frame is that of content with neither area (DialogWidget::content_padding)" }]
 
 ["dialog.panel.shadows"]
 leaf    = "dialog.border.shadow_enabled"

@@ -12,10 +12,10 @@ use native_theme_egui::icons::{
     IconContext, IconKey, custom_icon_to_image, custom_icon_to_image_in,
 };
 use native_theme_egui::native_theme::{
-    DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogButtonShares,
-    DialogDefaultButton, DialogEntranceStyle, DialogInteraction, DialogTextAlign,
-    DialogTitlePlacement, Direction, Edges, IconStated, IconStyle, OverlayDialogPlacement,
-    PartStated, ResolvedTheme, Stroke, TextStated, WidgetState,
+    DialogAreaLinePlacement, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
+    DialogButtonShares, DialogDefaultButton, DialogEntranceStyle, DialogInteraction,
+    DialogTextAlign, DialogTitlePlacement, Direction, Edges, IconStated, IconStyle,
+    OverlayDialogPlacement, PartStated, ResolvedTheme, Stroke, TextStated, WidgetState,
 };
 use native_theme_egui::{
     IconProvider, IconRole, IconSet, Motion, NativeThemeUiExt as _, Note, Role, RoleVariant,
@@ -48,7 +48,8 @@ use width::{Needs, Width};
 /// panel's outer edge, the panel's line inside them on their end and sides, where
 /// `dialog.header_footer_from_outer_edge` is `Some(true)`, as Kirigami lays them (kde-more.md
 /// K255), else from the line's inner edge,
-/// the body `dialog.panel`'s, whose lower side is not applied above a footer; else one
+/// the body `dialog.panel`'s, its lower side above the footer's upper one, and without a title
+/// or a footer at least that area's outer side there (`DialogWidget::content_padding`); else one
 /// `dialog.panel` padding goes round the whole. The title is in `dialog.title`, cut off with an
 /// ellipsis `dialog.title_close_gap` before the close button where the theme states it (K833),
 /// else egui's item spacing before it; after it stands the close button, a tool button in
@@ -57,7 +58,9 @@ use width::{Needs, Width};
 /// beside it is centred in the button's box, where the theme states `dialog.title_placement`
 /// `RoundedHalfUp` on whole points with the odd point above, as Kirigami's (K269), elsewhere by
 /// egui's own centring. While the body scrolls, `dialog.area_line` is drawn under the header
-/// and above the footer.
+/// and above the footer; where `dialog.area_line_placement` is `FooterOverMore`, above the footer
+/// alone, while more of the body lies below; where it is `FooterAlways`, above the footer alone,
+/// always, in a row of its own over the footer's fill.
 ///
 /// **Size.** `dialog.panel`'s least and greatest size, and at most the window less
 /// `dialog.window_margin` on each side. With `dialog.width_from_content` `Some(true)` it is as
@@ -661,11 +664,16 @@ enum Footer {
 #[derive(Clone, Copy, Debug, Default)]
 struct Areas {
     header: egui::Margin,
+    /// The body's between a header and a footer.
     body: egui::Margin,
+    /// The body's in a dialog with neither; each end of it stands where that end's area is missing.
+    alone: egui::Margin,
     footer: egui::Margin,
     /// Whether each area has a padding of its own.
     split: bool,
     line: Option<egui::Stroke>,
+    /// Which lines that is and when they are drawn, `dialog.area_line_placement`.
+    lines: Option<DialogAreaLinePlacement>,
     close: bool,
     rtl: bool,
     /// Where the title and the body's text stand, `dialog.text_align`.
@@ -682,8 +690,19 @@ impl Areas {
             }
             _ => None,
         };
+        let always = d.area_line_placement == Some(DialogAreaLinePlacement::FooterAlways);
+        // the row of a line that always stands
+        let under_line = |footer: egui::Margin| match area_line.filter(|_| always) {
+            Some(line) => {
+                let top = clamp_length(footer.topf() + line.width);
+                to_margin(footer, [Some(top), None, None, None])
+            }
+            None => footer,
+        };
         let one = Self {
+            footer: under_line(egui::Margin::ZERO),
             line: area_line,
+            lines: d.area_line_placement,
             close: d.close_button == Some(true),
             rtl: r.context.direction == Direction::Rtl,
             text: d.text_align,
@@ -696,7 +715,8 @@ impl Areas {
             let sides = [p.top, p.right, p.bottom, p.left];
             to_margin(egui::Margin::ZERO, sides.map(Some))
         };
-        let panel = native_theme_egui::padding_of(&d.panel);
+        let body =
+            |header, footer| to_margin(egui::Margin::ZERO, d.content_padding(header, footer));
         let (mut header, mut footer) = (margin(header), margin(footer));
         if d.header_footer_from_outer_edge == Some(true) {
             header = from_outer_edge(header, line, End::Top);
@@ -704,8 +724,9 @@ impl Areas {
         }
         Self {
             header,
-            body: to_margin(egui::Margin::ZERO, panel),
-            footer,
+            body: body(true, true),
+            alone: body(false, false),
+            footer: under_line(footer),
             split: true,
             ..one
         }
@@ -1372,10 +1393,13 @@ impl Panel<'_> {
         }
 
         let mut body_margin = areas.body;
-        // a footer that adds nothing has no padding, and the body then keeps its own below it
+        if header.is_none() {
+            body_margin.top = areas.alone.top;
+        }
+        // a footer that adds nothing has no padding, and the body then ends the dialog
         let has_footer = self.kept.footer != Footer::None;
-        if has_footer {
-            body_margin.bottom = 0;
+        if !has_footer {
+            body_margin.bottom = areas.alone.bottom;
         }
         let below = match self.kept.footer {
             Footer::High(height) => Some(height + gap),
@@ -1415,11 +1439,13 @@ impl Panel<'_> {
                 (room, body.inner, body.response.rect.height() <= 0.0)
             });
             let (room, answer, alone) = shown.inner;
-            let needs = shown.response.rect.width();
-            (answer, needs, needs - body_margin.sum().x - room, alone)
+            let drawn = shown.response.rect;
+            let needs = drawn.width();
+            let beyond = needs - body_margin.sum().x - room;
+            (answer, needs, beyond, alone, drawn.bottom())
         });
         ui.spacing_mut().scroll.fade = fade;
-        let (answer, mut needs, beyond, alone) = scrolled.inner;
+        let (answer, mut needs, beyond, alone, body_end) = scrolled.inner;
         if std::mem::replace(&mut self.kept.alone, alone) != alone
             && areas.text == Some(DialogTextAlign::StartWithBody)
         {
@@ -1485,10 +1511,24 @@ impl Panel<'_> {
         }
         let needs = title_wide.map_or(needs, |title| needs.max(title));
         let wide = needs.max(foot_wide);
-        let scrolls = self.scroll_body && scrolled.content_size.y > scrolled.inner_rect.height();
-        if let Some(line) = areas.line.filter(|_| scrolls) {
-            let under = header.map(|header| header.bottom() - line.width);
-            let above = has_footer.then_some(foot_rect.top());
+        let drawn = match areas.lines {
+            Some(DialogAreaLinePlacement::FooterAlways) => true,
+            // as the body is painted in this pass, before what the wheel or the bar moved it by;
+            // under half a device pixel below the edge is none
+            Some(DialogAreaLinePlacement::FooterOverMore) => {
+                self.scroll_body
+                    && body_end - scrolled.inner_rect.bottom() >= 0.5 / ui.pixels_per_point()
+            }
+            _ => self.scroll_body && scrolled.content_size.y > scrolled.inner_rect.height(),
+        };
+        if let Some(line) = areas.line.filter(|_| drawn) {
+            // over the footer's first rows, or on the last ones above it (gnome-rows.md GN-92.11)
+            let (under, rise) = match areas.lines {
+                Some(DialogAreaLinePlacement::FooterAlways) => (None, 0.0),
+                Some(DialogAreaLinePlacement::FooterOverMore) => (None, line.width),
+                _ => (header.map(|header| header.bottom() - line.width), 0.0),
+            };
+            let above = has_footer.then_some(foot_rect.top() - rise);
             for top in under.into_iter().chain(above) {
                 let rows = top..=top + line.width;
                 let rect = egui::Rect::from_x_y_ranges(ui.min_rect().x_range(), rows);

@@ -599,10 +599,10 @@ fn checking_draws_the_mark_along_and_fades_it_in() {
 }
 
 /// The drawing along is the theme's `checkbox.check_reveal`, not its mark's and fade's shape:
-/// kde-breeze with the datum taken away fades the whole mark in, as long at every frame, at
-/// opacity `c`.
+/// kde-breeze with the datum taken away has the whole mark in its own colour from the first
+/// frame on, while the box's fill is on its way (gnome-rows.md GN-92.9).
 #[test]
-fn without_the_reveal_stated_the_whole_mark_fades_in() {
+fn without_the_reveal_stated_the_mark_is_whole_at_once() {
     let theme =
         NtTheme::preset(Preset::KdeBreeze).with_transform(|r| r.checkbox.check_reveal = None);
     let r = light(&theme);
@@ -610,19 +610,17 @@ fn without_the_reveal_stated_the_whole_mark_fades_in() {
     let mut scene = Scene::new(&theme, check_box(&shown));
     let _ = shot(&mut scene, &r, 0.0, vec![]);
     shown.set(Check::On);
-    let _ = shot(&mut scene, &r, 10.0, vec![]);
-    let reach: Vec<f32> = [20.0, 40.0, 90.0]
-        .into_iter()
-        .map(|ms| {
-            let c = ((ms - 10.0) / 100.0) as f32;
-            let drawn = shot(&mut scene, &r, ms, vec![]);
-            let (right, alpha) = drawn.mark().expect("the mark on its way");
-            assert!((f32::from(alpha) - 255.0 * c).abs() <= 1.0, "{ms}: {alpha}");
-            right
-        })
+    let first = shot(&mut scene, &r, 10.0, vec![]);
+    let off = fill(&r.checkbox.indicator(S::NONE));
+    assert_eq!(first.fill(), off, "the first frame");
+    let reach: Vec<(f32, u8)> = std::iter::once(first)
+        .chain([20.0, 40.0, 90.0, 200.0].map(|ms| shot(&mut scene, &r, ms, vec![])))
+        .map(|drawn| drawn.mark().expect("the mark, whole"))
         .collect();
     assert!(
-        reach.iter().all(|right| (right - reach[2]).abs() < 0.01),
+        reach
+            .iter()
+            .all(|(right, alpha)| (right - reach[4].0).abs() < 0.01 && *alpha == 255),
         "{reach:?}"
     );
 }

@@ -17,9 +17,6 @@ const KDE_BREEZE: &[(&str, &str)] = &[
     ("Unmapped", "scrollbar.thumb(NONE).transition"),
 ];
 
-/// adwaita's: its scroll bar handle's transition, as kde-breeze's.
-const ADWAITA: &[(&str, &str)] = &[("Unmapped", "scrollbar.thumb(NONE).transition")];
-
 /// windows-11's: a scroll area at its end keeps the wheel (`layout.scroll_chaining`), where egui
 /// hands it to the one round it; and its scroll bar handle's transition, as kde-breeze's.
 const WINDOWS_11: &[(&str, &str)] = &[
@@ -84,7 +81,8 @@ const MACOS_GOLDEN_GATE: &[(&str, &str)] = &[
 pub(crate) fn of(preset: Preset) -> &'static [(&'static str, &'static str)] {
     match preset {
         Preset::KdeBreeze => KDE_BREEZE,
-        Preset::Adwaita => ADWAITA,
+        // its scroll bar handle's transition is linear, which egui's `Easing` has (GN-92.16)
+        Preset::Adwaita => &[],
         Preset::Windows11 => WINDOWS_11,
         Preset::MacosMonterey => MACOS_MONTEREY,
         Preset::MacosTahoe => MACOS_TAHOE,

@@ -313,7 +313,8 @@ reaches is then shown a frame later where the passes run out.
 - **Tooltips** — `native_tooltip(&response)` is egui's `Tooltip` in the
   theme's `Surface::Tooltip` frame and `Role::Tooltip` style, shown and hidden
   at the theme's `timings.tooltip_*` times: the next tooltip within
-  `tooltip_reshow_ms` after its short delay, closing after `tooltip_hide_ms`,
+  `tooltip_reshow_ms` of the last one's showing, or of its closing where
+  `tooltip_reshow_from` is `closed`, after its short delay, closing after `tooltip_hide_ms`,
   lingering `tooltip_linger_ms` after the pointer leaves, and closing at once
   on a click or the wheel; where `tooltip.dismissal` is `q_tool_tip`
   (kde-breeze, K98) at a change of focus or of the active window too.

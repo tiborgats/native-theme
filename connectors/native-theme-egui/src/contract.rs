@@ -1562,23 +1562,32 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
             None
         }
         // ---- a surface whose sides the install plugin draws (`style::frames::side_lines`): no
-        // stroke of egui's, and each side's line in the margin beside its padding ----
+        // stroke of egui's, and each side's line in the margin beside its padding; the dialog's
+        // padding is that of content with neither header nor footer, sided or not
+        // (`DialogWidget::content_padding`) ----
         (None, _, Some(_), "stroke.width") if sided.is_some() => {
             Some(Val::F32(egui::Stroke::NONE.width))
         }
         (None, _, Some(_), "stroke.color") if sided.is_some() => {
             Some(c32(egui::Stroke::NONE.color))
         }
-        (None, _, Some(_), p) if sided.is_some() && p.starts_with("inner_margin.") => {
-            let (home, [top, right, bottom, left]) = sided.ok_or("a sided surface")?;
+        (None, _, Some(owner), p)
+            if (sided.is_some() || owner == "dialog") && p.starts_with("inner_margin.") =>
+        {
+            let (home, [top, right, bottom, left]) = sided.unwrap_or(("dialog.panel", [None; 4]));
             let side = p.trim_start_matches("inner_margin.");
-            let line = match side {
-                "top" => top,
-                "right" => right,
-                "bottom" => bottom,
-                _ => left,
+            let whole = r.dialog.content_padding(false, false);
+            let (line, dialog) = match side {
+                "top" => (top, whole[0]),
+                "right" => (right, whole[1]),
+                "bottom" => (bottom, whole[2]),
+                _ => (left, whole[3]),
             };
-            let padding = at_home(c, &format!("{home}.padding.{side}"))?;
+            let padding = if owner == "dialog" {
+                number_or_null(dialog)
+            } else {
+                at_home(c, &format!("{home}.padding.{side}"))?
+            };
             let margin = converted(padding, sink, inherited)?;
             match (margin.unwrap_or(inherited), line) {
                 (Val::F32(margin), Some(line)) => Some(Val::F32(f32::from(
