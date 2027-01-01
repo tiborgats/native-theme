@@ -5662,8 +5662,7 @@ fn switch(c: &SchemeColors, hc: &HighContrast, typography: &Typography) -> Switc
     let on = |states: WidgetState| RuleSelector::on(states).except(WidgetState::DISABLED);
     let outline = |color: Color| stroke(SWITCH_TRACK_BORDER_WIDTH, color);
     // The on track's outline, ToggleSwitchOnStrokeThickness 0, under high contrast 1.
-    let on_outline =
-        |color: Option<Color>| color.map_or(PartProp::Stroke(Stroke::None), |color| outline(color));
+    let on_outline = |color: Option<Color>| color.map_or(PartProp::Stroke(Stroke::None), outline);
     let size = [Some(SWITCH_TRACK_WIDTH), Some(SWITCH_TRACK_HEIGHT)];
     let track = RuleBuilder::new(PartStyle::default())
         .base([

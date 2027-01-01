@@ -594,7 +594,8 @@ fn the_widgets_answer_as_gtk_s() {
 /// and the palette's surface, stated before, had no source.
 #[test]
 fn a_message_under_a_palette_states_no_fill() {
-    use crate::query::{StatusKind, StatusQuery};
+    use crate::query::StatusQuery;
+    use crate::roles::StatusKind;
     use crate::style::PartStated;
     let query = StatusQuery::from(StatusKind::Error);
     let own = light().message.container(query);

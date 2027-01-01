@@ -161,7 +161,7 @@ fn spring([mass, stiffness, damping]: [f64; 3], seconds: f64) -> f64 {
 /// it stands in; `None` for a round of no length, or whose length is not
 /// finite.
 pub(crate) fn within_cycle(elapsed: std::time::Duration, cycle_ms: f64) -> Option<f64> {
-    (cycle_ms.is_finite() && cycle_ms > 0.0).then(|| elapsed.as_secs_f64() * 1000.0 % cycle_ms)
+    (cycle_ms.is_finite() && cycle_ms > 0.0).then_some(elapsed.as_secs_f64() * 1000.0 % cycle_ms)
 }
 
 /// The text caret; its colour is [`ColorRoles::caret`].
