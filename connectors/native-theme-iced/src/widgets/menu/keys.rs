@@ -273,11 +273,8 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
                 }
             }
             Act::CloseAll => {
-                let title = self.title.filter(|_| winui::is_rule(&self.look));
+                self.wait.returns |= winui::is_rule(&self.look);
                 self.close_all(layout, cursor, renderer, clipboard, shell);
-                if let Some(title) = title {
-                    self.wait.focus_title(title);
-                }
                 return true;
             }
         }

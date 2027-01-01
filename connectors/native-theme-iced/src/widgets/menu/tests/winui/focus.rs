@@ -169,6 +169,50 @@ fn left_on_a_submenus_row_stays_in_the_menu() -> TestResult {
     Ok(())
 }
 
+/// A menu opened from the focused title gives it the focus back however it
+/// closes, by a row a key or a click runs, a press outside it or Escape, and
+/// Right then goes on to the next title; the title a click opened while none
+/// had the focus has none after but by Escape (E55). Were Escape the only
+/// way back, Right would do nothing after the others.
+#[test]
+fn a_closed_menu_gives_its_title_the_focus_back() -> TestResult {
+    let r = ruled();
+    for focused in [true, false] {
+        for way in ["a key's row", "a clicked row", "a press outside", "Escape"] {
+            let what = format!("{way}, the title focused before: {focused}");
+            let (mut window, _) = opened(&r, true)?;
+            if focused {
+                let _ = key_at(&mut window, Named::Escape, AWAY);
+                assert_eq!(bar_kept(&window)?.1, Some(0), "{what}: precondition");
+                let _ = key_at(&mut window, Named::ArrowDown, AWAY);
+            }
+            let _ = shot(&mut window, at(AWAY));
+            let menus = open(&mut window);
+            let close = menus.first().and_then(|menu| menu.rows.last());
+            let close = close.ok_or("no Close")?.center();
+            match way {
+                "a key's row" => {
+                    let _ = key_at(&mut window, Named::Enter, AWAY);
+                    let told = typed_at(&mut window, release(Named::Enter), AWAY);
+                    assert_eq!(told, 1, "{what}");
+                }
+                "a clicked row" => assert_eq!(click(&mut window, close), 1, "{what}"),
+                "a press outside" => press_at(&mut window, AWAY),
+                _ => {
+                    let _ = key_at(&mut window, Named::Escape, AWAY);
+                }
+            }
+            let _ = shot(&mut window, at(AWAY));
+            assert_eq!(open(&mut window).len(), 0, "{what}: closed");
+            let back = focused || way == "Escape";
+            assert_eq!(bar_kept(&window)?.1, back.then_some(0), "{what}");
+            let _ = key_at(&mut window, Named::ArrowRight, AWAY);
+            assert_eq!(bar_kept(&window)?.1, back.then_some(1), "{what}: Right");
+        }
+    }
+    Ok(())
+}
+
 /// E116 while a text field holds the focus, the menu opened by Alt and its
 /// letter: Right comes to a title with no entries, which opens nothing, and
 /// goes on from it; a key the title does not take gives the keys back to the

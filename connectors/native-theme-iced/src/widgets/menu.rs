@@ -3080,6 +3080,10 @@ struct Wait {
     /// an open menu while another widget holds the focus: the title has the
     /// keys until one it does not take gives them back.
     lent: bool,
+    /// A title had the focus as the first menu opened, or the key that
+    /// closes the menus gives it: the open title has it once they are
+    /// closed ([`Self::focus_title`]).
+    returns: bool,
 }
 
 impl Wait {
@@ -3361,6 +3365,7 @@ where
                     current: Some(current),
                 }),
                 focused: winui::Focused::by_key(),
+                returns: wait.returns || wait.at.is_some(),
                 ..wait.kept()
             };
         }
@@ -3780,6 +3785,7 @@ where
                 .and_then(|title| self.keys.get(title))
                 .and_then(|entries| keys::current_at_opening(rule, entries));
             if let Some(wait) = state_mut::<Wait>(tree) {
+                let back = was.filter(|_| open.is_none() && wait.returns);
                 *wait = Wait {
                     title: open,
                     keyed: current.map(|current| Keyed {
@@ -3793,8 +3799,12 @@ where
                     } else {
                         winui::Focused::default()
                     },
+                    returns: open.is_some() && (wait.returns || wait.at.is_some()),
                     ..wait.kept()
                 };
+                if let Some(title) = back {
+                    wait.focus_title(title);
+                }
             }
             shell.request_redraw();
         }
@@ -3922,7 +3932,8 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
     /// on a resize (iced_aw 0.14.1 `src/widget/menu/menu_bar_overlay.rs`,
     /// `update`), the one way to close them from outside. The bar keeps the
     /// keyboard focus where it held it (K634), and its last mnemonic's
-    /// place among the titles sharing a letter (K654).
+    /// place among the titles sharing a letter (K654); the open title has it
+    /// where [`Wait::returns`] says.
     fn close_all(
         &mut self,
         layout: Layout<'_>,
@@ -3935,7 +3946,11 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         self.inner
             .as_overlay_mut()
             .update(&resized, layout, cursor, renderer, clipboard, shell);
+        let title = self.title.filter(|_| self.wait.returns);
         *self.wait = self.wait.kept();
+        if let Some(title) = title {
+            self.wait.focus_title(title);
+        }
         self.open.set(None);
         shell.request_redraw();
         shell.capture_event();
@@ -4871,7 +4886,9 @@ where
             }
             std::mem::take(&mut record.acted)
         };
-        if acted || release == Release::Close {
+        if acted && self.wait.returns {
+            self.close_all(layout, cursor, renderer, clipboard, shell);
+        } else if acted || release == Release::Close {
             // `iced_aw` closes its menus on a resize, once the button is up
             // (iced_aw 0.14.1 `src/widget/menu/menu_bar_overlay.rs`,
             // `update`; `menu_bar.rs`, `close`), the one way to close them
