@@ -1583,11 +1583,13 @@ struct ContrastTheme {
     highlight: Color,
     highlight_text: Color,
     gray: Color,
+    /// Not read for the two themes of Windows.
+    hotlight: Option<Color>,
 }
 
 impl ContrastTheme {
     /// The themes of the rows below: *High Contrast Black* and *High Contrast
-    /// White* as read on Windows 11 (windows-rows.md W-50, W-80), and seven
+    /// White* as read on Windows 11 (windows-rows.md W-50, W-80), and eight
     /// colours of their own in either scheme, which tell apart what the two
     /// have alike.
     fn all() -> [Self; 4] {
@@ -1600,6 +1602,7 @@ impl ContrastTheme {
             highlight: hex(0x05),
             highlight_text: hex(0x06),
             gray: hex(0x07),
+            hotlight: Some(hex(0x08)),
         };
         [
             Self {
@@ -1611,6 +1614,7 @@ impl ContrastTheme {
                 highlight: hex(0x8ee3f0),
                 highlight_text: hex(0x263b50),
                 gray: hex(0xa6a6a6),
+                hotlight: None,
             },
             Self {
                 scheme: Scheme::Light,
@@ -1621,6 +1625,7 @@ impl ContrastTheme {
                 highlight: hex(0x903909),
                 highlight_text: hex(0xfff5e3),
                 gray: hex(0x676767),
+                hotlight: None,
             },
             apart(Scheme::Light),
             apart(Scheme::Dark),
@@ -1650,6 +1655,7 @@ impl ContrastTheme {
                 None,
             )),
             disabled_text: Some(self.gray),
+            link: self.hotlight,
             ..OsColors::default()
         };
         let system = SystemOverrides {
@@ -1845,6 +1851,87 @@ fn contrast_themes_colour_lists_and_menus() {
             assert_eq!(panel.shadows, None);
         }
     }
+}
+
+/// What a contrast theme's own colours do not give, by the path in the
+/// serialized theme, each with its source.
+#[cfg(feature = "serde")]
+const NOT_A_SYSTEM_COLOR: [&str; 3] = [
+    // A role every theme has; no popup states a shadow under high contrast (windows.md E9).
+    ".colors.shadow",
+    // `ContentDialogSmokeFill`: the window colour at 0.8 (ContentDialog_themeresources.xaml).
+    ".colors.scrim",
+    // The disabled sizer: the button text at 0.45 (windows.md E84).
+    ".splitter.grip",
+];
+
+/// The colours in `value`, at `path`, that are drawn and not in `system`.
+#[cfg(feature = "serde")]
+fn other_colors(
+    value: &serde_json::Value,
+    path: &str,
+    system: &[serde_json::Value],
+    found: &mut Vec<String>,
+) {
+    use serde_json::Value;
+    match value {
+        Value::Object(map) => {
+            for (key, value) in map {
+                other_colors(value, &format!("{path}.{key}"), system, found);
+            }
+        }
+        Value::Array(values) => {
+            for (i, value) in values.iter().enumerate() {
+                other_colors(value, &format!("{path}[{i}]"), system, found);
+            }
+        }
+        Value::String(text) => {
+            let color = text.starts_with('#') || text.starts_with("srgb(");
+            // `#rrggbb00` draws nothing.
+            let clear = text.len() == 9 && text.ends_with("00");
+            if color && !clear && !system.contains(value) {
+                found.push(format!("{path}: {text}"));
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Under a contrast theme every colour stated is one of the theme's own, but
+/// those of [`NOT_A_SYSTEM_COLOR`]: a part that forgets it keeps a colour of
+/// the light or the dark scheme and is named here. The two themes of Windows
+/// are left out, their hotlight not read.
+#[cfg(feature = "serde")]
+#[test]
+fn contrast_themes_state_no_colour_of_a_scheme() -> TestResult {
+    for t in ContrastTheme::all() {
+        let Some(hotlight) = t.hotlight else {
+            continue;
+        };
+        let system = [
+            t.window,
+            t.window_text,
+            t.face,
+            t.button_text,
+            t.highlight,
+            t.highlight_text,
+            t.gray,
+            hotlight,
+        ]
+        .map(serde_json::to_value)
+        .into_iter()
+        .collect::<Result<Vec<_>, _>>()?;
+        let mut found = Vec::new();
+        other_colors(&serde_json::to_value(t.resolve())?, "", &system, &mut found);
+        let (known, others): (Vec<_>, Vec<_>) = found
+            .into_iter()
+            .partition(|at| NOT_A_SYSTEM_COLOR.iter().any(|known| at.starts_with(known)));
+        assert!(others.is_empty(), "{:?}: {others:#?}", t.scheme);
+        for path in NOT_A_SYSTEM_COLOR {
+            assert!(known.iter().any(|at| at.starts_with(path)), "{path}");
+        }
+    }
+    Ok(())
 }
 
 /// The surfaces and the muted text: the card, a table's header and the
