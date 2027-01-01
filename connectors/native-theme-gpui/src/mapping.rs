@@ -978,9 +978,9 @@ pub(crate) fn widget_colors(r: &ResolvedTheme) -> Mapped<WidgetColors> {
     })
 }
 
-/// The `ThemeColor` fields, written by [`theme_color_of`],
-/// but for the push button's hovered and pressed slots ([`button_states`])
-/// and the flat button's ([`flat_button_states`]).
+/// The `ThemeColor` fields, written by [`theme_color_of`], but for the push
+/// button's hovered and pressed slots ([`button_states`]), the flat button's
+/// ([`flat_button_states`]) and the title bar's foot ([`with_title_bar_foot`]).
 pub(crate) fn theme_color(r: &ResolvedTheme) -> Mapped<ThemeColor> {
     let mut tc = theme_color_of(
         &slice_colors(r)?,
@@ -992,7 +992,7 @@ pub(crate) fn theme_color(r: &ResolvedTheme) -> Mapped<ThemeColor> {
     let (hover, pressed) = flat_button_states(r)?;
     tc.secondary_hover = hover;
     tc.secondary_active = pressed;
-    Ok(tc)
+    Ok(with_title_bar_foot(tc, r))
 }
 
 /// The flat button's hovered and pressed fills, `secondary_hover` and
@@ -1081,6 +1081,38 @@ fn title_bar_fill(r: &ResolvedTheme) -> Mapped<Option<Hsla>> {
         &r.window.title_bar(normal_window()),
         "window.title_bar(normal).fill",
     )
+}
+
+/// The colour of the line along the foot of a window's title bar `bar`: the
+/// bar's own bottom line, transparent where the theme states it draws none
+/// (kde-breeze, kde-more.md K914), else, where the bar states no stroke,
+/// the line of the window's `frame`. `None` where neither is stated in one
+/// colour.
+///
+/// # Errors
+///
+/// [`Unmapped`] where the bar's bottom line is painted in gradients alone.
+pub(crate) fn title_bar_foot(bar: &PartStyle, frame: &PartStyle) -> Mapped<Option<Hsla>> {
+    Ok(
+        match stroke_sides(bar, "window.title_bar(normal).stroke.color")? {
+            Some([_, _, foot, _]) => {
+                Some(foot.map_or_else(|| hsla(Color::TRANSPARENT), |(color, _)| color))
+            }
+            None => drawn_line(frame).map(|(_, color)| color),
+        },
+    )
+}
+
+/// `tc` with the line gpui-component draws along the foot of its `TitleBar`,
+/// `title_bar_border`, as [`title_bar_foot`] gives it, gpui-component's own
+/// `window_border` where the theme states none it can draw.
+fn with_title_bar_foot(mut tc: ThemeColor, r: &ResolvedTheme) -> ThemeColor {
+    let normal = normal_window();
+    tc.title_bar_border = title_bar_foot(&r.window.title_bar(normal), &r.window.frame(normal))
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| upstream_colors(r).window_border);
+    tc
 }
 
 /// The global theme's values beside its colours. The sizes are the model's,

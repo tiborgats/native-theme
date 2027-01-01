@@ -1906,47 +1906,61 @@ mod tests {
         Ok(())
     }
 
-    /// Review gpui 37g M1: under kde-breeze as bundled an inactive window's
-    /// title bar draws the line along its foot in the inactive window's
-    /// frame line the preset states (#c6c8c9 light, #4c4e51 dark,
-    /// `presets/kde.rs`, `title_bar_inactive_frame`), not the active one's
-    /// (#b9bbbd, #535659), in either order, and reports nothing.
+    /// gpui sweep F9: a title bar draws along its foot the line its theme
+    /// states for it, in an active window and in an inactive one, in either
+    /// order of the builders. kde-breeze states none (kde-more.md K914), so
+    /// there the line is transparent, where the connector drew the window's
+    /// frame line before; a preset that states no stroke of its title bar
+    /// keeps its frame's line of the same state, as before. Both kinds are
+    /// among the presets.
     #[test]
-    fn an_inactive_bars_foot_is_the_inactive_frame_line() -> Mapped<()> {
-        for (ctx, inactive_line, active_line) in [
-            (ThemeContext::light(), 0x00c6_c8c9, 0x00b9_bbbd),
-            (ThemeContext::dark(), 0x004c_4e51, 0x0053_5659),
-        ] {
-            let at = format!("{:?}", ctx.scheme);
-            let r = NtTheme::preset(Preset::KdeBreeze).resolve(&ctx);
-            let inactive =
-                NtTheme::preset(Preset::KdeBreeze).resolve(&ctx.with_window_active(false));
-            assert_eq!(
-                crate::theme_color(&r)?.title_bar_border,
-                Hsla::from(gpui::rgb(active_line)),
-                "{at}: precondition, the active line"
-            );
-            let want = Some(Hsla::from(gpui::rgb(inactive_line)));
-            assert_eq!(inactive_bar(&r, &inactive)?.2, want, "{at}");
+    fn a_title_bars_foot_is_its_own_line_else_the_frames() -> Mapped<()> {
+        use native_theme::PartStated;
+        let normal = WindowState::default();
+        let (mut own, mut frames) = (0usize, 0usize);
+        for (at, r, inactive) in with_inactive() {
+            let want = |t: &NtResolved| -> Mapped<Hsla> {
+                let bar = t.window.title_bar(normal);
+                if bar.stated.contains(PartStated::STROKE) {
+                    assert_eq!(
+                        bar.stroke,
+                        native_theme::Stroke::None,
+                        "{at}: precondition, the only line a preset states is none"
+                    );
+                    Ok(crate::hsla(native_theme::Color::TRANSPARENT))
+                } else {
+                    Ok(crate::theme_color(t)?.window_border)
+                }
+            };
+            if r.window
+                .title_bar(normal)
+                .stated
+                .contains(PartStated::STROKE)
+            {
+                own += 1;
+            } else {
+                frames += 1;
+            }
+            assert_eq!(crate::theme_color(&r)?.title_bar_border, want(&r)?, "{at}");
+            let foot = Some(want(&inactive)?);
+            assert_eq!(inactive_bar(&r, &inactive)?.2, foot, "{at}, inactive");
             assert_eq!(
                 inactive_bar_082(&r, &inactive)?.2,
-                want,
-                "{at}: 0.8.2's order"
+                foot,
+                "{at}, inactive, 0.8.2's order"
             );
-            let unmapped = crate::geometry::title_bar_inactive_unmapped(&inactive);
-            assert!(unmapped.is_empty(), "{at}: {unmapped:?}");
         }
+        assert!(own > 0 && frames > 0, "{own} {frames}");
         Ok(())
     }
 
-    /// Review gpui 37g M1: where core leaves the inactive frame line
-    /// unstated, under kde-breeze read with the inactive title bar's colour
-    /// unread (`OsColors::kde_title_bar_unread` `[false, true]`), an
-    /// inactive window's bar draws its foot in gpui-component's own
-    /// `window_border`, not the active line kde-breeze states, and
-    /// `title_bar_inactive_unmapped` names the inactive line.
+    /// Where core leaves the inactive frame line unstated, under kde-breeze
+    /// read with the inactive title bar's colour unread
+    /// (`OsColors::kde_title_bar_unread` `[false, true]`), an inactive
+    /// window's bar still draws no line along its foot, as the preset states
+    /// for the bar itself, and the report names no line.
     #[test]
-    fn an_unread_inactive_frame_line_is_components_and_reported() -> Mapped<()> {
+    fn an_unread_inactive_frame_line_draws_no_foot() -> Mapped<()> {
         use native_theme::PartStated;
         let (r, inactive) = kde_unread(|c| c.kde_title_bar_unread = [false, true]);
         let normal = WindowState::default();
@@ -1959,23 +1973,14 @@ mod tests {
                 && r.window.frame(normal).stated.contains(PartStated::STROKE),
             "precondition: no inactive frame line stated, the active one stated"
         );
-        let own = gpui_component::theme::ThemeColor::light().window_border;
-        assert_ne!(
-            crate::theme_color(&r)?.title_bar_border,
-            own,
-            "precondition: the active line is not gpui-component's"
-        );
-        assert_eq!(inactive_bar(&r, &inactive)?.2, Some(own));
-        assert_eq!(
-            inactive_bar_082(&r, &inactive)?.2,
-            Some(own),
-            "0.8.2's order"
-        );
+        let none = Some(crate::hsla(native_theme::Color::TRANSPARENT));
+        assert_eq!(inactive_bar(&r, &inactive)?.2, none);
+        assert_eq!(inactive_bar_082(&r, &inactive)?.2, none, "0.8.2's order");
         assert!(
             crate::geometry::title_bar_inactive_unmapped(&inactive)
                 .iter()
-                .any(|u| u.home() == "window.frame(normal).stroke.color, inactive"),
-            "the inactive line reported"
+                .all(|u| !u.home().contains("stroke")),
+            "no line reported"
         );
         Ok(())
     }
@@ -2026,8 +2031,8 @@ mod tests {
     /// upstream's gradient over the window's fill under no rule, else
     /// upstream's gradient from the installed `title_bar` and `background`
     /// tokens; the title in the inactive colour, else the installed
-    /// `foreground`; the bar's foot in the inactive frame line, else
-    /// gpui-component's own `window_border`. `title_bar_inactive_unmapped`
+    /// `foreground`; no line along the bar's foot, as kde-breeze states for
+    /// the bar whatever was read. `title_bar_inactive_unmapped`
     /// names each unstated inactive half, and `title_bar_unmapped` of the
     /// active theme the homes `active_report` lists.
     fn matrix_row(
@@ -2039,7 +2044,6 @@ mod tests {
         let (r, inactive) = kde_unread(unread);
         let bar_fill = |t: &NtResolved| crate::fill_color(&t.window.title_bar(normal));
         let title = |t: &NtResolved| crate::text_color_of(&t.window.title(normal));
-        let line = |t: &NtResolved| crate::stroke_color_of(&t.window.frame(normal));
         assert_eq!(
             [
                 bar_fill(&inactive).is_some(),
@@ -2063,9 +2067,6 @@ mod tests {
             title(&inactive)
                 .is_none()
                 .then_some("window.title(normal).color, inactive"),
-            line(&inactive)
-                .is_none()
-                .then_some("window.frame(normal).stroke.color, inactive"),
         ]
         .into_iter()
         .flatten()
@@ -2096,12 +2097,10 @@ mod tests {
                 Some(fill) => upstream_bar(fill, window),
                 None => upstream_bar(installed.title_bar, installed.background),
             };
-            let foot =
-                line(inactive).unwrap_or(gpui_component::theme::ThemeColor::light().window_border);
             let want = (
                 Some(gpui::Fill::from(ground)),
                 Some(title(inactive).unwrap_or(installed.foreground)),
-                Some(foot),
+                Some(crate::hsla(native_theme::Color::TRANSPARENT)),
             );
             assert_eq!(
                 inactive_bar(r, inactive)?,
@@ -2218,9 +2217,9 @@ mod tests {
     /// Core rounds 89 (S3) and 90 (S1): where the View text is a colour the
     /// reader does not know (`OsColors::kde_view_foreground_unread`), core
     /// states no window outline. `title_bar_unmapped` names the frame line
-    /// alone, the installed `title_bar_border` and `window_border` are
-    /// gpui-component's own `window_border`, no colour standing in, and the
-    /// title bar's fill stays the theme's.
+    /// alone, the installed `window_border` is gpui-component's own, no
+    /// colour standing in, and the title bar keeps what the theme states for
+    /// it: its fill, and no line along its foot.
     #[test]
     fn an_unread_view_text_leaves_the_frame_line_components_and_reported() -> Mapped<()> {
         use native_theme::PartStated;
@@ -2240,8 +2239,11 @@ mod tests {
         let own = gpui_component::theme::ThemeColor::light();
         assert_eq!(
             (t.title_bar_border, t.window_border),
-            (own.window_border, own.window_border),
-            "gpui-component's own window_border"
+            (
+                crate::hsla(native_theme::Color::TRANSPARENT),
+                own.window_border
+            ),
+            "the bar's own line, none, and gpui-component's own window_border"
         );
         assert_eq!(
             Some(t.title_bar),

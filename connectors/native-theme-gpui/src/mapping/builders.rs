@@ -1641,8 +1641,10 @@ fn window_fill(r: &ResolvedTheme) -> Mapped<Hsla> {
 /// the theme leaves unstated (core's `OsColors::kde_title_bar_unread`,
 /// `kde_title_text_unread`), each of which gpui-component's own stands in
 /// for: the bar's fill (`ThemeColor::title_bar`, under KWin's decoration
-/// too, [`kwin_flat`]), the title's colour ([`title_text`]) and the
-/// window's frame line (`title_bar_border` and `window_border`, which a
+/// too, [`kwin_flat`]), the title's colour ([`title_text`]), the bar's own
+/// bottom line where it is stated in gradients alone
+/// ([`super::title_bar_foot`]), and the window's frame line
+/// (`window_border`, and `title_bar_border` where the bar states no line; a
 /// line [`super::drawn_line`] cannot read leaves gpui-component's too).
 pub(crate) fn title_bar_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
     let normal = normal_window();
@@ -1652,18 +1654,21 @@ pub(crate) fn title_bar_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
     let title = text_color_of(&r.window.title(normal))
         .is_none()
         .then_some(Unmapped("window.title(normal).color"));
-    let frame = super::drawn_line(&r.window.frame(normal))
+    let outline = r.window.frame(normal);
+    let foot = super::title_bar_foot(&bar, &outline).err();
+    let frame = super::drawn_line(&outline)
         .is_none()
         .then_some(Unmapped("window.frame(normal).stroke.color"));
-    [fill, title, frame].into_iter().flatten().collect()
+    [fill, title, foot, frame].into_iter().flatten().collect()
 }
 
 /// [`super::geometry::title_bar_inactive_unmapped`]: the homes of the title
 /// bar of `inactive`, the theme resolved for an inactive window, that it
 /// leaves unstated, each of which gpui-component's own stands in for on an
 /// inactive window's bar, never the active window's value: the bar's fill,
-/// the title's colour and the frame line along the bar's foot
-/// ([`inactive_halves`]), at the inactive keys.
+/// the title's colour and the line along the bar's foot
+/// ([`inactive_halves`]), the bar's own where it states one and the frame's
+/// else, at the inactive keys.
 pub(crate) fn title_bar_inactive_unmapped(inactive: &ResolvedTheme) -> Vec<Unmapped> {
     let normal = normal_window();
     let bar = inactive.window.title_bar(normal);
@@ -1672,10 +1677,12 @@ pub(crate) fn title_bar_inactive_unmapped(inactive: &ResolvedTheme) -> Vec<Unmap
     let title = text_color_of(&inactive.window.title(normal))
         .is_none()
         .then_some(Unmapped("window.title(normal).color, inactive"));
-    let frame = super::drawn_line(&inactive.window.frame(normal))
-        .is_none()
-        .then_some(Unmapped("window.frame(normal).stroke.color, inactive"));
-    [fill, title, frame].into_iter().flatten().collect()
+    let foot = match super::title_bar_foot(&bar, &inactive.window.frame(normal)) {
+        Ok(Some(_)) => None,
+        Ok(None) => Some(Unmapped("window.frame(normal).stroke.color, inactive")),
+        Err(_) => Some(Unmapped("window.title_bar(normal).stroke.color, inactive")),
+    };
+    [fill, title, foot].into_iter().flatten().collect()
 }
 
 /// gpui-component's own fill of a title bar under `r`, the theme the
@@ -1701,8 +1708,8 @@ fn components_title_bar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// [`title_bar_inactive`] draws: the title's colour, `window.title(normal)`'s,
 /// as [`title_text`] gives it; and the line along the bar's foot, which
 /// gpui-component draws in `title_bar_border` (`title_bar.rs`, `border_b_1`),
-/// in `inactive`'s frame line as [`super::drawn_line`] reads it, else in
-/// gpui-component's own `window_border`, as [`super::widget_colors`] leaves
+/// as [`super::title_bar_foot`] reads it from `inactive`, else in
+/// gpui-component's own `window_border`, as [`super::theme_color`] leaves
 /// the installed token, no colour standing in. For an unstated title colour,
 /// gpui-component's own, the `foreground` the connector installs from `r`'s
 /// `colors.window.foreground` (`title_bar.rs`, `text_color`), so that a
@@ -1718,8 +1725,13 @@ fn inactive_halves(
     inactive: &ResolvedTheme,
 ) -> Mapped<StyleRefinement> {
     let normal = normal_window();
-    let line = super::drawn_line(&inactive.window.frame(normal))
-        .map_or(super::upstream_colors(inactive).window_border, |(_, c)| c);
+    let line = super::title_bar_foot(
+        &inactive.window.title_bar(normal),
+        &inactive.window.frame(normal),
+    )
+    .ok()
+    .flatten()
+    .unwrap_or_else(|| super::upstream_colors(inactive).window_border);
     let bar = bar.border_color(line);
     let text = match text_color_of(&inactive.window.title(normal)) {
         Some(color) => color,
@@ -1797,6 +1809,57 @@ mod tests {
             default_hover_frame(&stroked(red, PartStated::STROKE), &default),
             Some(hsla(red))
         );
+        Ok(())
+    }
+
+    /// The line along a title bar's foot is the bar's own bottom line where
+    /// it states a stroke, none where that side draws none, and the window's
+    /// frame line where it states no stroke. No preset states a line there,
+    /// so the parts are made here; without the bar's stroke read, each row
+    /// gives the frame's colour.
+    #[test]
+    fn a_title_bars_foot_line_is_its_bottom_side() -> Mapped<()> {
+        use native_theme::{Paint, StrokeAlign, StrokeSide};
+        let red = Color::rgb(1.0, 0.0, 0.0);
+        let blue = Color::rgb(0.0, 0.0, 1.0);
+        let none = || StrokeSide {
+            width: 0.0,
+            paint: Paint::None,
+        };
+        let line = || StrokeSide {
+            width: 1.0,
+            paint: Paint::Solid(red),
+        };
+        let bar = |stroke: Stroke| {
+            let mut part = stroked(red, PartStated::default());
+            part.stroke = stroke;
+            part
+        };
+        let frame = stroked(blue, PartStated::default());
+        let foot = Stroke::sides(none(), none(), line(), none(), StrokeAlign::Inside);
+        let top = Stroke::sides(line(), none(), none(), none(), StrokeAlign::Inside);
+        let clear = Some(hsla(Color::TRANSPARENT));
+        for (stroke, want) in [
+            (Stroke::uniform(1.0, red), Some(hsla(red))),
+            (foot, Some(hsla(red))),
+            (top, clear),
+            (Stroke::None, clear),
+        ] {
+            let bar = bar(stroke);
+            assert_eq!(
+                crate::mapping::title_bar_foot(&bar, &frame)?,
+                want,
+                "{:?}",
+                bar.stroke
+            );
+        }
+        let silent = PartStyle::default();
+        assert_eq!(
+            crate::mapping::title_bar_foot(&silent, &frame)?,
+            Some(hsla(blue)),
+            "a bar that states no stroke"
+        );
+        assert_eq!(crate::mapping::title_bar_foot(&silent, &silent)?, None);
         Ok(())
     }
 

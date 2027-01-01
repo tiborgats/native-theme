@@ -1483,7 +1483,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
             |i| {
                 i.config(
                     "model",
-                    "window.frame(normal).stroke.color, else gpui-component's own",
+                    "window.title_bar(normal)'s bottom line, none where it states none (native-theme-gpui/mapping.rs, title_bar_foot), else window.frame(normal).stroke.color, else gpui-component's own",
                 )
             },
         ),
@@ -1613,7 +1613,14 @@ pub fn branch_note(token: ThemeToken, pressed: bool, hover: bool) -> Option<&'st
 /// (`native_theme_gpui::geometry::title_bar_unmapped` names those homes:
 /// core's `OsColors::kde_title_bar_unread`); `None` for another token.
 pub fn title_bar_note(token: ThemeToken, r: &NtTheme) -> Option<&'static str> {
+    let bar = r.window.title_bar(native_theme::WindowState::default());
+    let own_foot = bar.stated.contains(native_theme::PartStated::STROKE);
     let (home, stated, unstated) = match token {
+        ThemeToken::TitleBarBorder if own_foot => (
+            "window.title_bar(normal).stroke.color",
+            "the theme states window.title_bar(normal).stroke, so the field is its bottom line's colour, transparent where it draws none, as it is",
+            "the theme states window.title_bar(normal).stroke in gradients alone at the foot, which gpui does not draw there, so the field is gpui-component's own window_border, which no colour stands in for (native-theme-gpui/mapping.rs, title_bar_foot)",
+        ),
         ThemeToken::TitleBar => (
             "window.title_bar(normal).fill",
             "the theme states window.title_bar(normal).fill, so title_bar is that colour as it is",

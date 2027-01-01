@@ -22942,13 +22942,14 @@ fn an_unread_tools_area_is_said_to_be_undrawn() {
 /// Review gpui 37e S2: under kde-breeze read with the title bar's colour
 /// unread in both window states (`OsColors::kde_title_bar_unread`
 /// `[true; 2]`), which leaves the title bar's fill and the window's frame
-/// line unstated (core rounds 87 and 88), the installed `title_bar`,
-/// `title_bar_border` and `window_border` are gpui-component's own,
-/// `geometry::title_bar_unmapped` and `title_bar_inactive_unmapped` name the
-/// homes, and the showcase says so where it named the model's keys: the
-/// three Theme Map swatches' branch notes, which say the stated value under
-/// kde-breeze as bundled, the Theme tab's frame colour, and the title bar's
-/// Widget Info in an active and an inactive window.
+/// line unstated (core rounds 87 and 88), the installed `title_bar` and
+/// `window_border` are gpui-component's own, `geometry::title_bar_unmapped`
+/// and `title_bar_inactive_unmapped` name the homes, and the showcase says
+/// so where it named the model's keys: the two Theme Map swatches' branch
+/// notes, which say the stated value under kde-breeze as bundled, the Theme
+/// tab's frame colour, and the title bar's Widget Info in an active and an
+/// inactive window. The bar's foot stays the theme's own line, none, and its
+/// swatch says so.
 #[test]
 fn an_unread_title_bar_colour_is_components_and_said_so() {
     use crate::demo::ThemeToken;
@@ -22988,10 +22989,7 @@ fn an_unread_title_bar_colour_is_components_and_said_so() {
         homes(native_theme_gpui::geometry::title_bar_inactive_unmapped(
             &inactive
         )),
-        [
-            "window.title_bar(normal).fill, inactive",
-            "window.frame(normal).stroke.color, inactive"
-        ],
+        ["window.title_bar(normal).fill, inactive"],
         "the inactive bar's report"
     );
     let mapped = native_theme_gpui::to_theme(&r);
@@ -23003,18 +23001,24 @@ fn an_unread_title_bar_colour_is_components_and_said_so() {
     let Ok(t) = mapped else {
         return;
     };
-    // The connector writes one frame line to both borders
-    // (native-theme-gpui/colors.rs, `assign_tab_sidebar`), so where the theme
-    // states none both are gpui-component's own window_border.
     let own = gpui_component::theme::ThemeColor::light();
     assert_eq!(
-        (t.title_bar, t.title_bar_border, t.window_border),
-        (own.title_bar, own.window_border, own.window_border),
+        (t.title_bar, t.window_border),
+        (own.title_bar, own.window_border),
         "gpui-component's own title_bar and window_border"
     );
+    // kde-breeze states that the title bar draws no line, whatever was read
+    // (native-theme-gpui/mapping.rs, `title_bar_foot`).
+    assert!(t.title_bar_border.is_transparent(), "the bar's foot");
+    for theme in [&r, &bundled] {
+        assert!(
+            crate::info::theme_map::title_bar_note(ThemeToken::TitleBarBorder, theme)
+                .is_some_and(|note| note.starts_with("the theme states window.title_bar(normal)")),
+            "the foot's swatch"
+        );
+    }
     for (name, token) in [
         ("title_bar", ThemeToken::TitleBar),
-        ("title_bar_border", ThemeToken::TitleBarBorder),
         ("window_border", ThemeToken::WindowBorder),
     ] {
         let swatch = crate::info::theme_map::swatch(&t, token, Some(&r)).to_text();

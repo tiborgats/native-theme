@@ -216,6 +216,13 @@ fn title_bar_colours(
                 .any(|u| u.home() == "window.frame(normal).stroke.color, inactive")
             {
                 "the line along the bar's foot in gpui-component's own window_border, which native_theme_gpui::geometry::title_bar_inactive gives it while the window is not the active one: the theme resolved for an inactive window states no window.frame(normal) line gpui draws in one colour, and no colour stands in, the active window's neither (title_bar.rs, border_b_1)"
+            } else if r
+                .window
+                .title_bar(normal)
+                .stated
+                .contains(native_theme::PartStated::STROKE)
+            {
+                "the line along the bar's foot is the bottom line window.title_bar(normal).stroke states, none where it states none, of the theme resolved for an inactive window, which native_theme_gpui::geometry::title_bar_inactive gives it while the window is not the active one (title_bar.rs, border_b_1)"
             } else {
                 "the line along the bar's foot in window.frame(normal).stroke.color of the theme resolved for an inactive window, which native_theme_gpui::geometry::title_bar_inactive gives it while the window is not the active one (title_bar.rs, border_b_1)"
             },

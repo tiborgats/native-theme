@@ -1078,7 +1078,9 @@ pub fn status_tag(r: &ResolvedTheme, kind: StatusKind) -> Mapped<StyleRefinement
 /// gpui-component's own where `inactive` leaves one unstated.
 ///
 /// The bar's foot is the line gpui-component draws in `title_bar_border`
-/// (`src/title_bar.rs:525-526`): this gives it `inactive`'s
+/// (`src/title_bar.rs:525-526`): this gives it the bottom line of
+/// `inactive`'s `window.title_bar(normal)`, transparent where it states
+/// none is drawn (kde-breeze, kde-more.md K914), else its
 /// `window.frame(normal)` line, gpui-component's own `window_border` where
 /// `inactive` states none gpui draws in one colour. The client frame
 /// gpui-component's `Root` draws round a client-decorated window
@@ -1116,11 +1118,13 @@ pub fn title_bar_inactive(r: &ResolvedTheme, inactive: &ResolvedTheme) -> Mapped
 /// `window.title_bar(normal).fill`, the bar's fill, which [`title_bar`]
 /// and the installed `ThemeColor::title_bar` then leave gpui-component's;
 /// `window.title(normal).color`, the title's colour, which [`title_bar`]
-/// leaves gpui-component's; and `window.frame(normal).stroke.color`, the
-/// window's frame line, which the installed `title_bar_border` and
-/// `window_border` then leave gpui-component's (a per-side line gpui cannot
+/// leaves gpui-component's; `window.title_bar(normal).stroke.color`, the
+/// bar's own bottom line, where it is stated in gradients alone; and
+/// `window.frame(normal).stroke.color`, the window's frame line, which the
+/// installed `window_border`, and `title_bar_border` where the bar states no
+/// line of its own, then leave gpui-component's (a per-side line gpui cannot
 /// draw in one colour too). No colour stands in for any of them. Empty
-/// where the theme states all three.
+/// where the theme states all of them.
 #[must_use]
 pub fn title_bar_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
     builders::title_bar_unmapped(r)
@@ -1129,9 +1133,11 @@ pub fn title_bar_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
 /// The homes of the title bar of `inactive`, the theme resolved for an
 /// inactive window, that it leaves unstated, at the inactive keys:
 /// `window.title_bar(normal).fill, inactive`,
-/// `window.title(normal).color, inactive` and
-/// `window.frame(normal).stroke.color, inactive`, the line along the bar's
-/// foot (a line gpui cannot draw in one colour too). An inactive window's
+/// `window.title(normal).color, inactive` and, for the line along the bar's
+/// foot, `window.frame(normal).stroke.color, inactive`, where the bar states
+/// no line of its own (a line gpui cannot draw in one colour too), or
+/// `window.title_bar(normal).stroke.color, inactive`, where its own is
+/// stated in gradients alone. An inactive window's
 /// bar, built by [`title_bar`] of `inactive` and [`title_bar_inactive`],
 /// keeps gpui-component's own there, never the active window's value, and
 /// draws the others as `inactive` states them. Empty where `inactive`
