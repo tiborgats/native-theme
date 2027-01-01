@@ -1040,7 +1040,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `timings.scrollbar_auto_hide_ms`, only where the connector draws it: a bar
   gpui-component places itself has gpui-base's modes, none of which is that
   (gpui-base 1.2.0 `src/scrollbar.rs`, `ScrollbarMode`), and its wait of 2
-  seconds; a held slider thumb is drawn pressed only under
+  seconds; a bar the pointer leaves for the outside of the window hides as
+  one it leaves for the page, where Windows' stays shown until the pointer is
+  back (windows-rows.md W-79, W-99), which no field of the model states; a
+  held slider thumb is drawn pressed only under
   `slider.interaction` `QSlider`, hovered as gpui-component's elsewhere,
   and only under it a slider of one value takes the wheel over it, three
   single steps a notch, a page step with Control or Shift, sideways too, and

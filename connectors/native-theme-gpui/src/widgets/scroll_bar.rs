@@ -14,10 +14,10 @@ use std::time::{Duration, Instant};
 use gpui::{
     AnyElement, App, AvailableSpace, Axis, Bounds, CursorStyle, DispatchPhase, Element, ElementId,
     Fill, FocusHandle, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId,
-    InteractiveElement as _, IntoElement, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement as _, Pixels, Point, Position, RenderOnce, ScrollEvent,
-    ScrollHandle, Size, StatefulInteractiveElement as _, Style, StyleRefinement, Styled, Window,
-    div, point, px, relative, size,
+    InteractiveElement as _, IntoElement, LayoutId, MouseButton, MouseDownEvent, MouseExitEvent,
+    MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point, Position, RenderOnce,
+    ScrollEvent, ScrollHandle, Size, StatefulInteractiveElement as _, Style, StyleRefinement,
+    Styled, Window, div, point, px, relative, size,
 };
 use gpui_base::{
     LayoutDirection, ScrollBounce, Scrollbar as BaseScrollbar, ScrollbarAxis, ScrollbarHandle,
@@ -89,7 +89,7 @@ const CORNER: &str = "native-scroll-bar-corner";
 /// the pointer as it moves over the bar's own strip (`ScrollOrBar`) or
 /// anywhere in the view (`ScrollOrPointer`); each starts the wait again after
 /// which it hides, `timings.scrollbar_auto_hide_ms`, and a bar held or under
-/// the pointer stays.
+/// the pointer stays; once its wait is over, it hides as the pointer leaves it.
 ///
 /// It lies over its handle's viewport, at its right edge (the left right
 /// to left) or its bottom, or fills the box its parent lays out for it
@@ -898,7 +898,7 @@ fn listen(bar: &Bar, laid: &Laid, window: &mut Window) {
             let on_thumb = on_bar && thumb_bounds.contains(&event.position);
             let mut changed = on_bar != m.on_bar || on_thumb != m.on_thumb;
             if let Some(watched) = &watched {
-                changed |= watched.moved(&mut m, on_bar, window);
+                changed |= watched.moved(&mut m, window);
             }
             m.on_bar = on_bar;
             m.on_thumb = on_thumb;
@@ -917,6 +917,18 @@ fn listen(bar: &Bar, laid: &Laid, window: &mut Window) {
             if changed {
                 cx.notify(view);
             }
+        });
+        // No move tells that the pointer went from the bar out of the
+        // window. A held handle stays held.
+        let memory = laid.memory.clone();
+        window.on_mouse_event(move |_: &MouseExitEvent, phase, _, cx| {
+            let mut m = memory.get();
+            if phase != DispatchPhase::Capture || !(m.on_bar || m.on_thumb) {
+                return;
+            }
+            (m.on_bar, m.on_thumb) = (false, false);
+            memory.set(m);
+            cx.notify(view);
         });
     }
     if laid.visible && !bar.disabled {

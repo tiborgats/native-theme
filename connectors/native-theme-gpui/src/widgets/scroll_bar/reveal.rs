@@ -59,12 +59,10 @@ pub(super) struct Watched {
 }
 
 impl Watched {
-    /// The pointer moved, on the bar now where `on_bar`: in the place, or
-    /// off the bar, which it held until now, it starts the wait again.
-    /// Whether the bar, its wait over, is to be drawn again.
-    pub(super) fn moved(&self, memory: &mut Memory, on_bar: bool, window: &Window) -> bool {
-        let left = memory.on_bar && !on_bar;
-        if !left && !self.place.is_hovered(window) {
+    /// The pointer moved: in the place it starts the wait again, and leaving
+    /// it does not. Whether the bar, its wait over, is to be drawn again.
+    pub(super) fn moved(&self, memory: &mut Memory, window: &Window) -> bool {
+        if !self.place.is_hovered(window) {
             return false;
         }
         let now = Instant::now();
