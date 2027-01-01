@@ -33,8 +33,13 @@ struct Window {
 
 impl Window {
     fn new(mode: Option<Selection>) -> Self {
+        Self::under(Preset::KdeBreeze, mode)
+    }
+
+    /// [`Window::new`] under `preset`.
+    fn under(preset: Preset, mode: Option<Selection>) -> Self {
         use native_theme_egui::native_theme::MotionPreference;
-        let ctx = installed_atlas(&atlas_of(&NtTheme::preset(Preset::KdeBreeze), |ctx| {
+        let ctx = installed_atlas(&atlas_of(&NtTheme::preset(preset), |ctx| {
             ctx.with_motion(MotionPreference::Reduced)
         }));
         ctx.set_theme(egui::Theme::Dark);
@@ -414,6 +419,30 @@ fn the_press_and_the_click_each_tell_their_row() -> TestResult {
             let by = (out.chosen_by_press, out.clicked.map(|(row, _)| row));
             let want = if down { (told, None) } else { (None, told) };
             assert_eq!(by, want, "row {row}, down {down}");
+        }
+    }
+    Ok(())
+}
+
+/// Under the models that select at the release, GTK's (GN-89.8), WinUI's (E40) and macOS 27's
+/// (MAC-57.22), a press tells no chosen row and the click its row; under macOS 26's the press
+/// tells it, as Qt's.
+#[test]
+fn a_press_tells_its_row_where_the_model_selects_at_it() -> TestResult {
+    for (preset, at_press) in [
+        (Preset::Adwaita, false),
+        (Preset::Windows11, false),
+        (Preset::MacosGoldenGate, false),
+        (Preset::MacosTahoe, true),
+    ] {
+        let mut window = Window::under(preset, None);
+        let at = window.row(2)?.center();
+        for down in [true, false] {
+            window.pass(pointer(at, down));
+            let out = window.out.borrow();
+            let by = (out.chosen_by_press, out.clicked.map(|(row, _)| row));
+            let want = ((down && at_press).then_some(2), (!down).then_some(2));
+            assert_eq!(by, want, "{preset:?}, down {down}");
         }
     }
     Ok(())

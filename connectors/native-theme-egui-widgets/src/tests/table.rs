@@ -693,6 +693,46 @@ fn a_header_without_a_height_is_a_row() -> TestResult {
     Ok(())
 }
 
+/// A header without a stated height is as high as its own font's line, smaller or larger than the
+/// body's (ios-13 with the titles at 9 and at 40), with its padding.
+#[test]
+fn a_header_without_a_height_is_its_own_fonts_line() -> TestResult {
+    use egui::emath::GuiRounding as _;
+    use native_theme_egui::native_theme::{ListRule, TextPatch, ThemePatch};
+    for size in [9.0, 40.0] {
+        let theme = NtTheme::preset(Preset::Ios13).with_patch(
+            ThemePatch::new().list(
+                ListRule::new()
+                    .variant(ListVariant::Table)
+                    .header_label(TextPatch::new().size_px(size)),
+            ),
+        );
+        let r = light(&theme);
+        let header = r.list.header(q(S::NONE, false));
+        assert_eq!(header.min_size[1], None, "ios-13 states no header height");
+        let [top, _, bottom, _] = native_theme_egui::padding_of(&header);
+        let ctx = installed(&theme);
+        let (_, d) = drawn_at(&ctx, idle(), true, None);
+        let title = d.titles.first().ok_or("a title")?.rect.height();
+        let atlas = ThemeAtlas::from_ctx(&ctx).ok_or("no atlas")?;
+        let font = atlas
+            .list_header_font(egui::Theme::Light)
+            .map_err(|e| e.to_string())?;
+        assert_eq!(font.size, size);
+        let row = ctx.fonts_mut(|f| f.row_height(&font));
+        let line = (size * r.typography.line_height_multiplier)
+            .max(row)
+            .round_to_pixels(ctx.pixels_per_point())
+            .round_ui();
+        let want = top.ok_or("its padding")? + line + bottom.ok_or("its padding")?;
+        assert!(
+            (title - want).abs() < 0.01,
+            "titles at {size}: {title} high, not {want}"
+        );
+    }
+    Ok(())
+}
+
 /// The header starts at the frame's inside, its line and its padding below where the table is
 /// added, and nothing lies between them.
 #[test]

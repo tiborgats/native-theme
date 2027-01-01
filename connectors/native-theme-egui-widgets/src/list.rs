@@ -397,7 +397,9 @@ pub struct ListOutput {
     /// The row a press of this pass chose
     /// ([`Look::chosen_by_press`](crate::table::Look::chosen_by_press)), for an application that
     /// selects at the press, before the row's click: where the theme states no item view, the
-    /// row a left press went down on. `None` without an atlas.
+    /// row a left press went down on. `None` where the theme's list selects at the release
+    /// (GNOME's, Windows', macOS 27's), which [`ListOutput::clicked`] tells, and without an
+    /// atlas.
     pub chosen_by_press: Option<usize>,
     /// The rows selected where the list keeps its selection ([`List::selection`]), in order;
     /// else the rows [`List::selected`] gave.

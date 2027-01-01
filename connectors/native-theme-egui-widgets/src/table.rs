@@ -3539,26 +3539,25 @@ fn grown(r: &ResolvedTheme, stated: f32, line: f32, padding: f32, rule: f32) -> 
     stated.max(line.ceil() + padding + rule)
 }
 
-/// The height a line of text lettered `label` takes in the table's scope `ui`: the theme's
-/// `line_height` where stated, else its line box as egui lays a galley, in whole pixels, and no
-/// lower than its font's own row. egui_extras lays a row lower than its contents as high as its
-/// rectangle, and the next one below the contents, with the ground between the two (adwaita's
-/// 17.73, its galley 18).
-fn laid_line(ui: &egui::Ui, r: &ResolvedTheme, label: &TextStyle) -> f32 {
+/// The height a line of text lettered `label` and drawn in `font` takes in the table's scope
+/// `ui`: the theme's `line_height` where stated, else its line box as egui lays a galley, in
+/// whole pixels, and no lower than `font`'s own row. egui_extras lays a row lower than its
+/// contents as high as its rectangle, and the next one below the contents, with the ground
+/// between the two (adwaita's 17.73, its galley 18).
+fn laid_line(ui: &egui::Ui, r: &ResolvedTheme, label: &TextStyle, font: &egui::FontId) -> f32 {
     use egui::emath::GuiRounding as _;
     let line = line_box(r, label);
     if label.stated.contains(TextStated::LINE_HEIGHT) || !line.is_finite() {
         return line;
     }
-    let font = egui::FontSelection::Default.resolve(ui.style());
-    let row = ui.fonts_mut(|f| f.row_height(&font));
+    let row = ui.fonts_mut(|f| f.row_height(font));
     line.max(row)
         .round_to_pixels(ui.pixels_per_point())
         .round_ui()
 }
 
-/// The inner height of a row of `part` lettered `label`, under it a line `rule` wide, in the
-/// table's scope `ui`: the part's stated least height grown to hold its line ([`grown`]), less
+/// The inner height of a row of `part` lettered `label` in `font`, under it a line `rule` wide, in
+/// the table's scope `ui`: the part's stated least height grown to hold its line ([`grown`]), less
 /// the cell margin above and below and the line; else the label's line as egui lays it
 /// ([`laid_line`]) with the part's padding (the margin's where unstated), less the margin, the
 /// line below it (kde-breeze's header: 6 + 18 + 5, its line 1, kde.md B22); egui's own row,
@@ -3569,6 +3568,7 @@ fn inner_height(
     r: &ResolvedTheme,
     part: &PartStyle,
     label: &TextStyle,
+    font: &egui::FontId,
     rule: f32,
 ) -> (f32, f32) {
     let m = ui.visuals().table.cell_margin;
@@ -3578,7 +3578,7 @@ fn inner_height(
     let padding = pt.unwrap_or(top) + pb.unwrap_or(bottom);
     let height = match part.min_size[1] {
         Some(stated) => grown(r, stated, line, padding, rule) - top - bottom - rule,
-        None => laid_line(ui, r, label) + padding - top - bottom,
+        None => laid_line(ui, r, label, font) + padding - top - bottom,
     };
     match scope::length(height) {
         Some(inner) => (inner, (inner - height).max(0.0)),
@@ -3623,7 +3623,8 @@ impl MenuAnchor {
 fn row_height(ui: &egui::Ui, r: &ResolvedTheme, variant: ListVariant) -> f32 {
     let q = query_of(variant, WidgetState::NONE, false);
     let rule = ui.visuals().table.row_stroke.width;
-    inner_height(ui, r, &r.list.row(q), &r.list.item_label(q), rule).0
+    let font = egui::FontSelection::Default.resolve(ui.style());
+    inner_height(ui, r, &r.list.row(q), &r.list.item_label(q), &font, rule).0
 }
 
 /// [`Look::header_height`] and [`Look::header_overrun`] in the table's scope `ui`: a stated
@@ -3637,7 +3638,10 @@ fn header_height(ui: &egui::Ui, r: &ResolvedTheme) -> (f32, f32) {
     {
         header.min_size[1] = r.list.row(q).min_size[1];
     }
-    inner_height(ui, r, &header, &r.list.header_label(q), rule)
+    let font = ThemeAtlas::from_ctx(ui.ctx())
+        .and_then(|atlas| atlas.list_header_font(ui.ctx().theme()).ok())
+        .unwrap_or_else(|| egui::FontSelection::Default.resolve(ui.style()));
+    inner_height(ui, r, &header, &r.list.header_label(q), &font, rule)
 }
 
 /// What a themed table reads once.
