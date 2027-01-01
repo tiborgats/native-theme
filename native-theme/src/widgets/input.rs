@@ -217,8 +217,10 @@ pub enum InputInteraction {
 pub struct InputWidget {
     /// Native or synthesized.
     pub origin: WidgetOrigin,
-    /// The opacity of the whole disabled field drawn as one group; `None`
-    /// where no source states it.
+    /// The opacity of the disabled field; `None` where no source states it. A
+    /// part for which the theme states a disabled colour of its own, other
+    /// than the enabled one, is drawn in that colour as stated and not faded
+    /// again; the opacity fades every other part, those drawn as one group.
     pub disabled_opacity: Option<f32>,
     /// A number field's step buttons in one column at the field's trailing
     /// end, centred vertically, the increment above the decrement, each

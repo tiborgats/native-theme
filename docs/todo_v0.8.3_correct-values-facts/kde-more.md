@@ -5806,3 +5806,11 @@ Measured 2027-01-01, for 0.8.4's unit F4 (harness `kde-measure/q79/`: probe `q79
 | KQ-79.1 | K1280 |
 | KQ-79.2 | K1281 |
 | KQ-79.3 | K1282 |
+
+## 103. The corners of an end tab that is not selected, read from K249's captures (beside K249, K440)
+
+Read 2027-01-01, for 0.8.4's unit C1, from the pictures K249 kept (`kde-measure/rtl/img/k249_<face>_<selected tab>_<scheme>_<scale>.png`, the boxes of the tabs from `kde-measure/rtl/out_k249_*.txt`); no new probe. Three tabs, left to right.
+
+| # | element | property | the value the source gives | source | the crate today | verdict | visible effect |
+|---|---|---|---|---|---|---|---|
+| K1283 | Breeze tabs, the first and the last one of three while another is selected: a `QTabWidget` framed, in document mode, and in document mode with close buttons; a `QTabBar` framed, and in document mode with close buttons, not expanding; light at 1, 1.25 and 2, dark at 1 | the corners of an unselected end tab | **The corner at the bar's end is round at the top, radius 5: the first tab's upper left, the last one's upper right; the three others are square.** In all five faces alike. Coverage of the corner's first row at 1: 0, 0, 0.24, 0.70, 0.91 (dark 0, 0, 0.24, 0.76, 0.94), at 2: 0, 0, 0, 0, 0, 0.03, 0.34, 0.65, 0.85, 0.95; a circle of radius 5 gives 0, 0, 0.32, 0.76, 0.97 and 0, 0, 0, 0, 0, 0.03, 0.36, 0.68, 0.88, 0.98, one of 4.5 or 5.5 is further off. The area missing at the corner is 5.83 px² at 1 and 5.46 at 2, against 5.37 for a radius of 5. Not read: right to left; a tab alone in its bar; a middle tab's corners, which its neighbours' fill meets. A sixth face, a `QTabBar` in document mode, expanding and not closable, is drawn as another look (#fafafa / #141618, its first row another colour) and was not read for corners | measured (K249's pictures, read by a script) | an unselected tab square at all four corners | **new** (unit C1) | the first and the last tab lose a sharp corner at the bar's end |
