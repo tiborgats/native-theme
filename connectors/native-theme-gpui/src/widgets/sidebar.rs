@@ -20,7 +20,7 @@ use native_theme::{
 use super::button::bands_inside;
 use super::dim::Dim;
 use super::frame::{
-    FramePointer, or_filled, or_rounded, padding_inside, pointer_area, under_pointer,
+    FramePointer, Place, Spot, or_filled, or_rounded, padding_inside, pointer_area, under_pointer,
 };
 use super::inert::keep_focus_out;
 use super::list_row::margin_of;
@@ -136,7 +136,9 @@ struct Section {
 /// Each item is a row of `sidebar.item` at its state, inset by its margin:
 /// at rest, hovered, pressed, at SELECTED for the chosen one, and with
 /// UNFOCUSED_VIEW while the sidebar does not have the focus, as Qt draws a
-/// view's rows. Its text is `sidebar.item_label`'s; its icon stands
+/// view's rows; over its fill, where the theme states
+/// `sidebar.selection_indicator`'s at that state, a bar at its start. Its
+/// text is `sidebar.item_label`'s; its icon stands
 /// `sidebar.icon_inset` from the item's side, at `sidebar.item_icon`'s
 /// size. Every size is the resting item's, so no state moves anything;
 /// where the theme states nothing of an item at rest, as every preset but
@@ -618,6 +620,8 @@ impl Look {
 /// What an item paints at a state.
 struct ItemLook {
     parts: FrameParts,
+    /// The bar at the item's start, `sidebar.selection_indicator`.
+    bar: Option<Spot>,
     /// The item at rest, whose sizes hold in every state.
     rest: PartStyle,
     colour: Hsla,
@@ -661,6 +665,13 @@ impl ItemLook {
             FrameParts::pointed(state, item)
         };
         PartFrame::answering("look", &parts, "sidebar.item")?;
+        let bar = |at: WidgetState| s.selection_indicator(at);
+        let bar = if state.contains(WidgetState::DISABLED) {
+            FrameParts::inert(state, answers, |at| Dim::of(r).part(at, bar))
+        } else {
+            FrameParts::pointed(state, bar)
+        };
+        let bar = Spot::of(&bar, "sidebar.selection_indicator", Place::Start)?;
         let panel = super::dim::ground_of(r, [panel.clone()]);
         let dim_at = |at| Dim::of(r).on(at, panel, |at| s.item(at));
         let colour = |at| {
@@ -693,6 +704,7 @@ impl ItemLook {
         let [rest, over, down] = dims;
         Ok(Self {
             parts,
+            bar,
             opacity,
             icon_opacity,
             rest: s.item(WidgetState::NONE),
@@ -1423,6 +1435,15 @@ impl RowContext<'_> {
                 None => frame,
             }
         });
+        let bar = look.bar.map(|bar| {
+            div()
+                .absolute()
+                .top(margin_top)
+                .right(margin_right)
+                .bottom(margin_bottom)
+                .left(margin_left)
+                .child(bar.sharing(&pointer).over())
+        });
         // In an item with an icon the box begins the item's leading margin
         // and padding before the text, the icon outside it; without one it
         // is the item's whole box.
@@ -1575,6 +1596,7 @@ impl RowContext<'_> {
             .child(place)
             .child(pointer_area(&pointer))
             .children(frame)
+            .children(bar)
             .children(current)
             .children(icon.map(|(size, icon)| {
                 at_opacity(div(), look.icon_opacity)
