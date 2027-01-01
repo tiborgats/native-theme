@@ -148,7 +148,12 @@ fn the_popover_grows_about_its_arrows_tip() -> TestResult {
         let of_arrow = out.shapes.iter().find_map(|clipped| {
             let mut shapes = flat_shape(clipped.shape.clone()).into_iter();
             shapes
-                .any(|shape| matches!(shape, egui::Shape::Path(path) if path.points.contains(&tip)))
+                .any(|shape| match shape {
+                    egui::Shape::Path(path) => {
+                        path.points.iter().any(|at| (*at - tip).length() < 0.01)
+                    }
+                    _ => false,
+                })
                 .then_some(clipped.transform_after_tessellation)
         });
         let want = if time < 2.0 { 0.75 } else { 1.0 };
