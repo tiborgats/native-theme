@@ -88,23 +88,72 @@ pub(super) fn chain(ctx: &egui::Context, menu: Id) -> Vec<Id> {
     menus
 }
 
-/// The menu whose first row takes the focus as it shows, and the pass that asked for it.
-fn first_key() -> Id {
-    Id::unique("native_theme_egui_widgets::menu::first")
+/// A menu a key opened, whose first row takes the focus as it shows.
+#[derive(Clone, Copy, Debug)]
+enum Opened {
+    /// A title's menu, by its popup's id.
+    Title(Id),
+    /// The submenu `sub` of the menu `of`.
+    Submenu { sub: Id, of: Id },
+}
+
+impl Opened {
+    fn menu(self) -> Id {
+        match self {
+            Self::Title(menu) | Self::Submenu { sub: menu, .. } => menu,
+        }
+    }
+
+    /// Whether egui holds the menu open: a title's by the window's popup, which egui drops at the
+    /// end of a pass that did not show it, a submenu by the open item of the menu it is in.
+    fn is_open(self, ctx: &egui::Context) -> bool {
+        match self {
+            Self::Title(menu) => egui::Popup::is_id_open(ctx, menu),
+            Self::Submenu { sub, of } => {
+                MenuState::from_id(ctx, of, |state| state.open_item) == Some(sub)
+            }
+        }
+    }
+
+    /// Where the menu the window of `ctx` waits for is kept.
+    fn key(ctx: &egui::Context) -> Id {
+        Id::unique(("native_theme_egui_widgets::menu::first", ctx.viewport_id()))
+    }
+
+    /// Waits for the menu to show ([`first`]), as long as it is open ([`OpenMenus`]).
+    fn wait(self, ctx: &egui::Context) {
+        let _ = ctx.plugin_or_default::<OpenMenus>();
+        let key = Self::key(ctx);
+        ctx.data_mut(|d| d.insert_temp(key, self));
+    }
+}
+
+/// The plugin that ends the wait for a menu a key opened ([`Opened`]) at the end of the first
+/// pass the menu is no longer open in, so that the same menu opened by the pointer later takes no
+/// focus. A menu may draw nothing in the passes between its opening and its first drawing, which
+/// the menu's own code does not see. Registered by the first menu a key opens.
+#[derive(Debug, Default)]
+struct OpenMenus;
+
+impl egui::Plugin for OpenMenus {
+    fn debug_name(&self) -> &'static str {
+        "native-theme-egui-widgets::open menus"
+    }
+
+    fn on_end_pass(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx();
+        let key = Opened::key(ctx);
+        let waited = ctx.data(|d| d.get_temp::<Opened>(key));
+        if waited.is_some_and(|opened| !opened.is_open(ctx)) {
+            ctx.data_mut(|d| d.remove::<Opened>(key));
+        }
+    }
 }
 
 /// The pass whose Left and Right were given to egui the other way round.
 fn swapped_key() -> Id {
     Id::unique("native_theme_egui_widgets::menu::swapped")
 }
-
-/// How many passes a menu a key opened is waited for to show: an upper bound on the passes
-/// between a menu's opening and its first drawing, not a theme value. egui leaves one or two:
-/// in `tests::menu_keys::right_and_left_go_from_menu_to_menu` the menu Right opened drew in the
-/// next pass, and the menu Left opened after it two passes on, neither menu drawn in the pass
-/// between. A rule with no count, an open check every pass (`egui::Popup::is_id_open` for a
-/// bar's menus, the parent's `MenuState::open_item` for a submenu), is filed for 0.8.4.
-const PATIENCE: u64 = 8;
 
 /// The state the row `id` of the menu of `ui`, of a `submenu` or not, is drawn in this pass,
 /// where its own is `state`, from right to left where `rtl`. A menu has one highlighted row
@@ -142,7 +191,7 @@ pub(super) fn state(
             ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Space));
         }
     }
-    if !ui.is_sizing_pass() && first(ctx, menu, now) {
+    if !ui.is_sizing_pass() && first(ctx, menu) {
         ctx.memory_mut(|m| m.request_focus(id));
     }
     let hovered = state.contains(WidgetState::HOVER);
@@ -250,7 +299,7 @@ fn menu_keys(ui: &egui::Ui, menu: Id, now: u64) {
         .filter(|_| deepest)
         .and_then(|r| mnemonic::menu_key(ui, r, menu, active));
     if let Some(moved) = moved {
-        mnemonic_moves(ui, moved, now);
+        mnemonic_moves(ui, moved, menu);
         return;
     }
     let parent = drawn
@@ -268,11 +317,11 @@ fn menu_keys(ui: &egui::Ui, menu: Id, now: u64) {
     }
 }
 
-/// Carries out in the pass `now` what a mnemonic does in an open menu: the row it triggers takes
+/// Carries out what a mnemonic does in the open menu `menu`: the row it triggers takes
 /// the focus and Return, which egui clicks it on, and every menu closes as a row's key click
 /// closes them ([`super::Item`]); the submenu row it opens takes the focus and Return, which opens
 /// its submenu, its first row to take the focus (K642); the row it makes active takes the focus.
-fn mnemonic_moves(ui: &egui::Ui, moved: MenuMove, now: u64) {
+fn mnemonic_moves(ui: &egui::Ui, moved: MenuMove, menu: Id) {
     let ctx = ui.ctx();
     let (row, enter) = match moved {
         MenuMove::Nothing => return,
@@ -280,7 +329,7 @@ fn mnemonic_moves(ui: &egui::Ui, moved: MenuMove, now: u64) {
         MenuMove::Trigger(row) => (row, true),
         MenuMove::OpenSubmenu(row) => {
             let sub = EguiSubMenu::id_from_widget_id(row);
-            ctx.data_mut(|d| d.insert_temp(first_key(), (sub, now)));
+            Opened::Submenu { sub, of: menu }.wait(ctx);
             (row, true)
         }
     };
@@ -395,15 +444,17 @@ fn pressed(ui: &egui::Ui, key: Key) -> bool {
     })
 }
 
-/// Whether the first row of `menu` is to take the focus in the pass `now`; asked once.
-fn first(ctx: &egui::Context, menu: Id, now: u64) -> bool {
+/// Whether the first row of `menu`, which shows in this pass, is to take the focus, as a key
+/// opened the menu ([`Opened`]); asked once.
+fn first(ctx: &egui::Context, menu: Id) -> bool {
+    let key = Opened::key(ctx);
     ctx.data_mut(|d| {
-        let wanted = d.get_temp::<(Id, u64)>(first_key());
-        let wanted = wanted.filter(|(id, _)| *id == menu);
-        if wanted.is_some() {
-            d.remove::<(Id, u64)>(first_key());
+        let waited = d.get_temp::<Opened>(key);
+        let shows = waited.is_some_and(|opened| opened.menu() == menu);
+        if shows {
+            d.remove::<Opened>(key);
         }
-        wanted.is_some_and(|(_, pass)| now <= pass.saturating_add(PATIENCE))
+        shows
     })
 }
 
@@ -733,11 +784,8 @@ impl Bar {
     pub(super) fn open(self, ui: &egui::Ui, popup: Id) {
         let ctx = ui.ctx();
         egui::Popup::open_id(ctx, popup);
-        let pass = ctx.cumulative_pass_nr();
-        ui.data_mut(|d| {
-            d.insert_temp(self.by_key(), true);
-            d.insert_temp(first_key(), (popup, pass));
-        });
+        ui.data_mut(|d| d.insert_temp(self.by_key(), true));
+        Opened::Title(popup).wait(ctx);
         ctx.request_repaint();
     }
 
