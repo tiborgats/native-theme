@@ -788,13 +788,13 @@ pub fn detect_reduced_motion() -> bool {
 ///
 /// For a preset switch, where the OS preferences apply under the preset and
 /// the reader has usually just run. The theme watcher
-/// (`watch::on_theme_change`) reports a change of every accessibility setting
-/// the reader reads but one, Windows' high contrast, which Windows announces
-/// only to top-level windows, as it does the non-client fonts; nothing clears
-/// the cache when it changes. That holds from Windows 10 2004: before it the
-/// watcher has no `AnimationsEnabledChanged`, so a reduced-motion change is
-/// not reported either (and before 1703, with no
-/// `AdvancedEffectsEnabledChanged`, a transparency change). Where the current
+/// (`watch::on_theme_change`) clears it at a change of every accessibility
+/// setting the reader reads but one, Windows' animation switch, whose change
+/// no event reports to an unpackaged process: an application compares
+/// `watch::UnwatchedSettings` when a window of its own is activated, and calls
+/// [`invalidate_caches()`] where it differs. Before Windows 10 1703, which has
+/// no `AdvancedEffectsEnabledChanged`, a transparency change is not reported
+/// either. Where the current
 /// setting matters more than the cost, read [`AccessibilityPreferences::from_system`](crate::AccessibilityPreferences::from_system),
 /// which runs the reader every time.
 #[must_use]

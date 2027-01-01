@@ -6,7 +6,7 @@ use super::WidgetOrigin;
 use crate::geometry::{Edges, Stroke};
 use crate::layout::{
     DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogButtonShares,
-    DialogDefaultButton, DialogPlacement, DialogTitlePlacement,
+    DialogDefaultButton, DialogPlacement, DialogTextAlign, DialogTitlePlacement,
 };
 use crate::motion::{DialogEntranceStyle, Transition};
 use crate::style::{IconStyle, PartStyle, TextStyle};
@@ -284,11 +284,22 @@ pub struct DialogWidget {
     /// (`false`); `None` where no source states it (the toolkit's own
     /// layout).
     pub button_row_stacks: Option<bool>,
-    /// How a button row kept in one row
-    /// ([`button_row_stacks`](Self::button_row_stacks) `false`) shares a
-    /// footer too narrow for its buttons; `None` where no source states it
-    /// (the toolkit's own sharing).
+    /// How the buttons that stand in one row share its width; `None` where no
+    /// source states it (the toolkit's own sharing).
     pub button_row_shares: Option<DialogButtonShares>,
+    /// The most buttons that stand side by side, at least one: more stand in
+    /// a column, each as wide as the row, the accepting button uppermost, the
+    /// rejecting one lowest and the others between them in the application's
+    /// order; `None` where no source states it (no count makes a column,
+    /// [`button_row_stacks`](Self::button_row_stacks) alone says).
+    pub button_row_most: Option<u32>,
+    /// The space between two buttons of such a column, in logical pixels,
+    /// one the row's width made too; `None` where no source states it
+    /// ([`button_gap`](Self::button_gap)).
+    pub button_stack_gap: Option<f32>,
+    /// Where the title, the body text and the icon stand along the dialog;
+    /// `None` where no source states it (the toolkit's own).
+    pub text_align: Option<DialogTextAlign>,
     /// How the dialog answers the keyboard and the pointer: the keys that
     /// press its buttons, its first focus and Tab order, its scrim and the
     /// focus it gives back; `None` where no source states it (the toolkit's
@@ -315,6 +326,11 @@ pub struct DialogWidget {
     /// the line above it [`area_line`](Self::area_line), not this part's.
     /// Where it states no fill, the panel's shows.
     pub button_row: PartStyle,
+    /// A button of the button row where it differs from a button elsewhere:
+    /// each property it states replaces
+    /// [`ButtonWidget::body`](crate::ButtonWidget::body)'s in every state,
+    /// every other one stays the button's.
+    pub button: PartStyle,
 }
 
 impl DialogWidget {
@@ -358,12 +374,16 @@ impl DialogWidget {
             title_close_gap: None,
             button_row_stacks: None,
             button_row_shares: None,
+            button_row_most: None,
+            button_stack_gap: None,
+            text_align: None,
             interaction: None,
             panel,
             title,
             body,
             icon,
             button_row: PartStyle::default(),
+            button: PartStyle::default(),
         }
     }
 

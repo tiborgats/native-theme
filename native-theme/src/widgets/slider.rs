@@ -101,8 +101,10 @@ pub struct SliderWidget {
     /// logical pixels; the slider is as large as with the same marks below
     /// (right of) it. `None` where no source states it: `tick_length`.
     pub tick_length_above_only: Option<f32>,
-    /// The opacity of the whole disabled slider drawn as one group; `None`
-    /// where no source states it.
+    /// The opacity of the disabled slider; `None` where no source states it.
+    /// A part for which the theme states a disabled colour of its own, other
+    /// than the enabled one, is drawn in that colour as stated and not faded
+    /// again; the opacity fades every other part, those drawn as one group.
     pub disabled_opacity: Option<f32>,
     /// How the slider answers the keyboard and the pointer: its keys, its
     /// wheel, the focus a press gives and a held thumb's look; `None` where

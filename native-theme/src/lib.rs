@@ -297,9 +297,10 @@ pub use geometry::{
 pub use icons::{IconSizes, IconThemeSpec};
 pub use layout::{
     ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
-    DialogButtonShares, DialogDefaultButton, DialogPlacement, DialogTitlePlacement,
-    HeaderLinePlacement, LabelSide, LayoutMetrics, MenuCheckStyle, OverlayDialogPlacement,
-    PopupPlacement, RasterRule, TabIndicatorSide, TitleAlign, WholePixelCentring,
+    DialogButtonShares, DialogDefaultButton, DialogPlacement, DialogTextAlign,
+    DialogTitlePlacement, HeaderLinePlacement, LabelSide, LayoutMetrics, MenuCheckStyle,
+    OverlayDialogPlacement, PopupPlacement, RasterRule, TabIndicatorSide, TitleAlign,
+    WholePixelCentring,
 };
 pub use marks::{MarkShape, Marks};
 pub use motion::{
@@ -316,8 +317,8 @@ pub use patch::{
     WindowPatch,
 };
 pub use patch::{
-    BadgePatch, BadgeRule, BreadcrumbPatch, BreadcrumbRule, CalendarPatch, GroupBoxPatch,
-    GroupBoxRule, MessagePatch, MessageRule, RichTextPatch, TagPatch, TagRule,
+    BadgePatch, BadgeRule, BreadcrumbPatch, BreadcrumbRule, CalendarPatch, CalendarRule,
+    GroupBoxPatch, GroupBoxRule, MessagePatch, MessageRule, RichTextPatch, TagPatch, TagRule,
 };
 pub use patch::{
     ButtonPatch, ButtonRule, CardPatch, CardRule, CheckboxPatch, CheckboxRule, ComboBoxPatch,
@@ -343,10 +344,10 @@ pub use qt_rect::{
     qt_wide_line,
 };
 pub use query::{
-    ButtonKind, ButtonQuery, ButtonShape, ButtonVariant, Contrast, ControlSize, Direction,
-    DisplayBackend, GroupPosition, InputQuery, InputVariant, ListKind, ListQuery, ListVariant,
-    MotionPreference, Orientation, Scheme, StatusQuery, StyleQuery, Surface, TabQuery, TabVariant,
-    ThemeContext, WidgetState,
+    ButtonKind, ButtonQuery, ButtonShape, ButtonVariant, CalendarDay, CalendarQuery, Contrast,
+    ControlSize, Direction, DisplayBackend, GroupPosition, InputQuery, InputVariant, ListKind,
+    ListQuery, ListVariant, MotionPreference, Orientation, Scheme, StatusQuery, StyleQuery,
+    Surface, TabQuery, TabVariant, ThemeContext, WidgetState,
 };
 #[cfg(feature = "__reader-cases")]
 #[doc(hidden)]
@@ -374,13 +375,13 @@ pub use typography::{
     TextMetrics, TextRendering, Typography,
 };
 pub use widgets::{
-    ArcMotion, ArcTurns, BusyMotion, BusySegment, ButtonFocus, SidebarWidth, SpinnerSpokes,
-    StepButtons,
+    ArcMotion, ArcTurns, BusyMotion, BusySegment, ButtonFocus, RowCheckPlace, ScrollbarReveal,
+    SidebarWidth, SpinnerSpokes, StepButtons,
 };
 pub use widgets::{
-    BadgeParts, BadgeWidget, BevelFrame, BreadcrumbParts, BreadcrumbWidget, CalendarWidget,
-    DateTablePlacement, GroupBoxParts, GroupBoxWidget, MessageParts, MessageWidget, RichTextLayout,
-    RichTextWidget, TagParts, TagWidget,
+    BadgeParts, BadgeWidget, BevelFrame, BreadcrumbParts, BreadcrumbWidget, CalendarParts,
+    CalendarWidget, DateTablePlacement, GroupBoxParts, GroupBoxWidget, MessageParts, MessageWidget,
+    RichTextLayout, RichTextWidget, TagParts, TagWidget,
 };
 pub use widgets::{
     ButtonInteraction, CalendarInteraction, DialogInteraction, DotReveal, ScrollbarInteraction,
@@ -413,6 +414,7 @@ pub use window::{
     CaptionButtonKind, CaptionLayout, EdgeFlags, TiledFrame, ToolsAreaPlacement, WindowChrome,
     WindowIconRule, WindowState,
 };
+pub use windows::set_title_bar_scheme;
 
 /// OS-detected accessibility preferences.
 ///

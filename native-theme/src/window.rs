@@ -2,11 +2,11 @@
 
 use std::sync::Arc;
 
-use super::geometry::{CornerRadius, Corners, Edges, ShadowLayer};
+use super::geometry::{CornerRadius, Corners, Edges, ShadowLayer, Stroke};
 use super::layout::TitleAlign;
 use super::query::{ControlSize, GroupPosition, Orientation, StyleQuery, Surface, WidgetState};
 use super::rules::{IconProp, PartProp, RuleBuilder, RuleSet};
-use super::style::{IconStyle, PartStyle, TextStyle};
+use super::style::{IconStyle, PartStated, PartStyle, TextStyle};
 use super::widgets::WidgetOrigin;
 
 /// A set of a rectangle's edges, as bits of a `u8`.
@@ -96,7 +96,7 @@ pub struct WindowState {
 }
 
 /// What a window's frame does where the window is tiled at any edge.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct TiledFrame {
@@ -106,15 +106,27 @@ pub struct TiledFrame {
     /// Whether all four corners square, the title bar's too; `false`: only
     /// the frame's corners that touch a tiled edge.
     pub squares_every_corner: bool,
+    /// The frame's line in place of the normal frame's,
+    /// [`Stroke::None`] where it has none there; `None` where no source
+    /// states it: the normal frame's line.
+    pub line: Option<Stroke>,
+    /// How far inside the frame's edge that line's centre lies, in logical
+    /// pixels, as [`PartStyle::stroke_inset`] counts, and below zero for a
+    /// line outside the edge: less half its width where it lies round the
+    /// frame, touching it. `None`: half its width, the line just inside the
+    /// edge. Read only where [`line`](Self::line) is stated.
+    pub line_inset: Option<f32>,
 }
 
 impl TiledFrame {
-    /// A tiled frame of these fields.
+    /// A tiled frame of these fields, its line the normal frame's.
     #[must_use]
     pub fn new(keeps_shadows: bool, squares_every_corner: bool) -> Self {
         Self {
             keeps_shadows,
             squares_every_corner,
+            line: None,
+            line_inset: None,
         }
     }
 }
@@ -537,6 +549,15 @@ pub struct WindowChrome {
     /// (the toolkit's own place). A title too long for its place is the
     /// toolkit's to move or to shorten.
     pub title_place: Option<TitleAlign>,
+    /// The opacity, while the window is inactive, of what the application
+    /// itself puts in the title bar (its buttons, its fields, its search),
+    /// drawn with the rest of it as one group; `None` where no source states
+    /// it: it looks as in an active window. It holds for that content alone:
+    /// the bar's fill, the title and the caption buttons are stated as an
+    /// inactive window shows them
+    /// ([`ThemeContext::window_active`](crate::ThemeContext::window_active))
+    /// and are not faded again.
+    pub inactive_content_opacity: Option<f32>,
     frame: FrameStyle,
     frame_maximized: FrameStyle,
     title_bar: PartStyle,
@@ -576,6 +597,7 @@ impl WindowChrome {
             window_icon_rule: None,
             frame_borders: None,
             title_place: None,
+            inactive_content_opacity: None,
             frame: FrameStyle::new(frame),
             frame_maximized: FrameStyle::new(frame_maximized),
             title_bar,
@@ -612,8 +634,9 @@ impl WindowChrome {
 
     /// The window frame's style in `state`. Where any edge is tiled, the
     /// corners touching a tiled edge square, or all four where
-    /// [`tiled`](Self::tiled) squares every corner, and only the inset
-    /// shadows stay unless it keeps the shadows.
+    /// [`tiled`](Self::tiled) squares every corner, only the inset shadows
+    /// stay unless it keeps the shadows, and the line is its own where it
+    /// states one.
     #[must_use]
     pub fn frame(&self, state: WindowState) -> PartStyle {
         let frame = if state.maximized || state.fullscreen {
@@ -623,7 +646,8 @@ impl WindowChrome {
         };
         let mut style = frame.style.clone();
         if !state.tiled.is_empty() {
-            style.corners = if self.tiled.is_some_and(|t| t.squares_every_corner) {
+            let tiled = self.tiled.as_ref();
+            style.corners = if tiled.is_some_and(|t| t.squares_every_corner) {
                 Corners {
                     radius: CornerRadius::None,
                     ..style.corners
@@ -631,8 +655,18 @@ impl WindowChrome {
             } else {
                 square_tiled_corners(style.corners, state.tiled)
             };
-            if !self.tiled.is_some_and(|t| t.keeps_shadows) {
+            if !tiled.is_some_and(|t| t.keeps_shadows) {
                 style.shadows = frame.inset_shadows.clone();
+            }
+            if let Some((line, inset)) =
+                tiled.and_then(|t| t.line.as_ref().map(|line| (line, t.line_inset)))
+            {
+                style.stroke = line.clone();
+                style.stroke_inset = inset;
+                style.stated |= PartStated::STROKE;
+                if inset.is_some() {
+                    style.stated |= PartStated::STROKE_INSET;
+                }
             }
         }
         style
@@ -645,7 +679,8 @@ impl WindowChrome {
     #[must_use]
     pub fn title_bar(&self, state: WindowState) -> PartStyle {
         let mut style = self.title_bar_of(state).clone();
-        if !state.tiled.is_empty() && self.tiled.is_some_and(|t| t.squares_every_corner) {
+        let squares = self.tiled.as_ref().is_some_and(|t| t.squares_every_corner);
+        if squares && !state.tiled.is_empty() {
             style.corners = Corners {
                 radius: CornerRadius::None,
                 ..style.corners
@@ -787,6 +822,7 @@ impl serde::Serialize for WindowChrome {
         map.serialize_entry("window_icon_rule", &self.window_icon_rule)?;
         map.serialize_entry("frame_borders", &self.frame_borders)?;
         map.serialize_entry("title_place", &self.title_place)?;
+        map.serialize_entry("inactive_content_opacity", &self.inactive_content_opacity)?;
         map.serialize_entry("frame", &self.frame.style)?;
         map.serialize_entry("frame_maximized", &self.frame_maximized.style)?;
         map.serialize_entry("title_bar", &self.title_bar)?;
@@ -904,7 +940,7 @@ mod tests {
         let mut chrome = chrome();
         assert_eq!(chrome.tiled, None);
         for stated in [None, Some(TiledFrame::new(false, false))] {
-            chrome.tiled = stated;
+            chrome.tiled = stated.clone();
             assert_eq!(
                 chrome.frame(tiled).shadows.as_deref(),
                 Some(&[shadow(2.0, true)][..]),
@@ -923,6 +959,47 @@ mod tests {
                 bottom_left: 0.0,
             }
         );
+    }
+
+    /// The line a tiled frame states, its place with it; without it the tiled frame would keep the
+    /// normal frame's line, as it does where the chrome states none.
+    #[test]
+    fn a_tiled_frame_has_a_line_of_its_own_where_the_chrome_says_so() {
+        let tiled = WindowState {
+            tiled: EdgeFlags::LEFT,
+            ..WindowState::default()
+        };
+        let normal = Stroke::uniform(1.0, Color::BLACK);
+        let mut chrome = chrome();
+        chrome.edit_parts(
+            |part| {
+                part.stroke = normal.clone();
+                part.stated |= PartStated::STROKE;
+            },
+            |_| {},
+        );
+        chrome.tiled = Some(TiledFrame::new(false, true));
+        let frame = chrome.frame(tiled);
+        assert_eq!((frame.stroke, frame.stroke_inset), (normal.clone(), None));
+        let round = Stroke::uniform(2.0, Color::WHITE);
+        for (line, inset) in [
+            (round, Some(-1.0)),
+            (Stroke::uniform(3.0, Color::WHITE), None),
+            (Stroke::None, None),
+        ] {
+            let mut stated = TiledFrame::new(false, true);
+            stated.line = Some(line.clone());
+            stated.line_inset = inset;
+            chrome.tiled = Some(stated);
+            let frame = chrome.frame(tiled);
+            assert_eq!((&frame.stroke, frame.stroke_inset), (&line, inset));
+            assert!(frame.stated.contains(PartStated::STROKE));
+            assert_eq!(
+                frame.stated.contains(PartStated::STROKE_INSET),
+                inset.is_some()
+            );
+            assert_eq!(chrome.frame(WindowState::default()).stroke, normal);
+        }
     }
 
     #[test]
@@ -956,7 +1033,7 @@ mod tests {
             ..WindowState::default()
         };
         for stated in [None, Some(TiledFrame::new(true, false))] {
-            chrome.tiled = stated;
+            chrome.tiled = stated.clone();
             assert_eq!(
                 chrome.title_bar(tiled).corners,
                 Corners::uniform(6.0),
