@@ -23,6 +23,7 @@ use super::text_field::{state_mut, state_of};
 use crate::fade::{FadedPart, Fades, MIXED};
 use crate::focus_ring::{Focus, RingLook, rings_stay};
 use crate::opacity::ink;
+use crate::paint::bar::Bar;
 use crate::paint::{Look, paint_part, rounded_or, thin_pen};
 use crate::scale::{device_scale, span};
 use crate::toolkit::styles::{faded_as_one, rail_radius};
@@ -89,6 +90,8 @@ pub(crate) struct PartsLook {
     pub(crate) active_track: Look,
     /// The handle.
     pub(crate) thumb: Look,
+    /// The dot in the middle of the handle, where the theme states one.
+    dot: Option<Bar>,
     /// A mark's colour past the value and up to it (`CHECKED`); `None`
     /// where the theme states no fill, and no mark is drawn.
     pub(crate) ticks: [Option<Color>; 2],
@@ -113,6 +116,7 @@ impl PartsLook {
             track: dimmed(&self.track, &rest.track),
             active_track: dimmed(&self.active_track, &rest.active_track),
             thumb: dimmed(&self.thumb, &rest.thumb),
+            dot: (self.dot.clone()).map(|dot| dot.dimmed(rest.dot.as_ref(), backdrop, opacity)),
             ticks: [tick(past, rest_past), tick(reached, rest_reached)],
         }
     }
@@ -242,11 +246,23 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
     let rail_radius = rail_radius(groove, &iced.rail);
     let rail =
         |part: PartStyle, home: &'static str| Look::of(&rounded_or(part, rail_radius), home, None);
+    // Round where the theme states no corners, as the handle is.
+    let dot = |flags: WidgetState| -> Mapped<Option<Bar>> {
+        let dot = s.thumb_dot(q(flags));
+        let [Some(width), Some(height)] = dot.min_size else {
+            return Ok(None);
+        };
+        Bar::of(
+            &rounded_or(dot, width.min(height) / 2.0),
+            "slider.thumb_dot",
+        )
+    };
     let parts = |flags: WidgetState| -> Mapped<PartsLook> {
         Ok(PartsLook {
             track: rail(s.track(q(flags)), "slider.track")?,
             active_track: rail(s.active_track(q(flags)), "slider.active_track")?,
             thumb: Look::of(&thumb(flags), "slider.thumb", None)?,
+            dot: dot(flags)?,
             ticks: [
                 fill_of(&s.tick(q(flags)), "slider.tick.fill")?,
                 fill_of(&s.tick(q(flags | WidgetState::CHECKED)), "slider.tick.fill")?,
@@ -1284,7 +1300,7 @@ where
                 .get(pointer)
                 .and_then(|row| row.get(focused(focus)))
         };
-        let (parts, thumb) = if self.enabled {
+        let (parts, thumb, dot) = if self.enabled {
             let (Some(parts), Some(held)) = (at(slider), at(handle)) else {
                 return;
             };
@@ -1294,7 +1310,7 @@ where
                 }
                 None => held.thumb.clone(),
             };
-            (parts.clone(), thumb)
+            (parts.clone(), thumb, held.dot.clone())
         } else {
             let [[rest, ..], ..] = &look.states;
             let disabled = match look.fade {
@@ -1304,8 +1320,8 @@ where
                 },
                 None => look.disabled.clone(),
             };
-            let thumb = disabled.thumb.clone();
-            (disabled, thumb)
+            let (thumb, dot) = (disabled.thumb.clone(), disabled.dot.clone());
+            (disabled, thumb, dot)
         };
         let value: f64 = self.value.into();
         let Some(centre) = self.position(&geometry, value) else {
@@ -1473,6 +1489,9 @@ where
             return;
         };
         paint_part(renderer, handle_bounds, &thumb);
+        if let Some(dot) = dot {
+            dot.paint(renderer, dot.centred(handle_bounds));
+        }
         if let Some(ring) = focus.shown(look.rings.0, look.rings.1) {
             let around = if look.ring_on_handle {
                 handle_bounds

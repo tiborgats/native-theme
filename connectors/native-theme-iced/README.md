@@ -1130,7 +1130,8 @@ let controls: Column<'_, Message> = column![
 - `widgets::Slider` (`TickSide`) — a horizontal or vertical slider whose
   groove, filled part, handle and tick marks are drawn as `slider.*` states
   them at rest, hovered (the handle while the pointer is over the handle),
-  pressed, focused and disabled, with the handle's shadow and focus ring.
+  pressed, focused and disabled, with the handle's shadow and focus ring and
+  the dot in its middle where the theme states one (`slider.thumb_dot`).
   Where the theme states `slider.interaction` `QSlider`
   (kde-breeze, K918 to K921) Tab focuses it and a press of any button too,
   the arrows move it by the single step (from right to left Left raises it,
