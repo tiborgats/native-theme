@@ -6,6 +6,8 @@ use native_theme::{Preset, ThemeContext};
 use super::*;
 use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, assert_between, kde};
 
+mod ring_tests;
+
 const SIZE: Size = Size::new(240.0, 60.0);
 const ID: &str = "check";
 const PAD: f32 = 10.0;

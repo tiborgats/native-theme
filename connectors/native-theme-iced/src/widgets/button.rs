@@ -33,7 +33,7 @@ use super::mnemonic::{Disabled, MnemonicLine, Spot, owner, publishes};
 use super::row::{Dim, part_opacity};
 use super::text_field::{state_mut, state_of};
 use crate::fade::{Fades, FlagRuns, MIXED, faded_look};
-use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box};
+use crate::focus_ring::{Focus, RingLook, UnderlineLook, lines_stay, rings_stay, text_box};
 use crate::mapping::borders::{line_or_none, stroke_width};
 use crate::opacity::ink;
 use crate::paint::{Look, paint_part, shadows_of};
@@ -1588,12 +1588,7 @@ where
             key_held: false,
             clicked: false,
             mnemonic: None,
-            focus: Focus {
-                field: false,
-                window: true,
-                key_last: false,
-                by_key: false,
-            },
+            focus: Focus::default(),
             status: None,
             fades: Fades::default(),
         })
@@ -1706,9 +1701,11 @@ where
         let before = match state_mut::<State>(tree) {
             Some(state) => {
                 let before = state.focus;
-                if let Some(key) = key_or_pointer(event) {
-                    state.focus.key_last = key;
-                }
+                let stays = [
+                    rings_stay(self.look.rings),
+                    lines_stay([self.look.underline; 2]),
+                ];
+                state.focus.see(event, &stays, shell);
                 // Alt and the label's letter, as the window marked it:
                 // clicked, the focus kept, or focused on its turn (K616,
                 // K621).

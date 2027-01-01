@@ -21,7 +21,7 @@ use num_traits::FromPrimitive;
 
 use super::text_field::{state_mut, state_of};
 use crate::fade::{FadedPart, Fades, MIXED};
-use crate::focus_ring::{Focus, RingLook, key_or_pointer};
+use crate::focus_ring::{Focus, RingLook, rings_stay};
 use crate::opacity::ink;
 use crate::paint::{Look, paint_part, rounded_or, thin_pen};
 use crate::scale::{device_scale, span};
@@ -1118,12 +1118,7 @@ where
             modifiers: keyboard::Modifiers::empty(),
             wheel: (0.0, false),
             held: None,
-            focus: Focus {
-                field: false,
-                window: true,
-                key_last: false,
-                by_key: false,
-            },
+            focus: Focus::default(),
             pointer: None,
             fades: Fades::default(),
         })
@@ -1189,9 +1184,8 @@ where
             return;
         };
         let before = state.focus;
-        if let Some(key) = key_or_pointer(event) {
-            state.focus.key_last = key;
-        }
+        let rings = self.look().map_or((None, None), |look| look.rings);
+        state.focus.see(event, &[rings_stay(rings)], shell);
         match event {
             Event::Window(window::Event::Focused) => state.focus.window = true,
             Event::Window(window::Event::Unfocused) => state.focus.window = false,

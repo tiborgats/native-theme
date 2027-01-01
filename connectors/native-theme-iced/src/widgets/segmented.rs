@@ -17,7 +17,7 @@ use native_theme::{Direction, GroupPosition, ResolvedTheme, StyleQuery, WidgetSt
 
 use super::checkbox::is_click_key;
 use super::text_field::{state_mut, state_of};
-use crate::focus_ring::{Focus, RingLook, key_or_pointer};
+use crate::focus_ring::{Focus, RingLook, rings_stay};
 use crate::opacity::ink;
 use crate::paint::{Look, PenAt, paint_part, pen_drawn};
 use crate::toolkit::styles::SegmentPosition;
@@ -745,10 +745,9 @@ where
             return;
         };
         let before = state.focus.clone();
+        let stays = self.look.rings.map(rings_stay);
         for focus in &mut state.focus {
-            if let Some(key) = key_or_pointer(event) {
-                focus.key_last = key;
-            }
+            focus.see(event, &stays, shell);
             // A segment's focus back with the window's is no keyboard
             // focus: no ring until the next (K949, K1009: the
             // `QFocusFrame` of a `QToolButton` in a `QButtonGroup` gone

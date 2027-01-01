@@ -473,12 +473,7 @@ where
 
     fn state(&self) -> iced_core::widget::tree::State {
         iced_core::widget::tree::State::new(SwitchState {
-            focus: focus_ring::Focus {
-                field: false,
-                window: true,
-                key_last: false,
-                by_key: false,
-            },
+            focus: focus_ring::Focus::default(),
             key_held: false,
             last_status: None,
             thumb: None,
@@ -542,9 +537,9 @@ where
         };
         let before = state.focus;
         let held_before = state.key_held;
-        if let Some(key) = focus_ring::key_or_pointer(event) {
-            state.focus.key_last = key;
-        }
+        state
+            .focus
+            .see(event, &[focus_ring::rings_stay(self.rings)], shell);
         // Its focus back with the window's is no keyboard focus: no ring
         // until the next (K949, K1010: Kirigami's `Switch` takes it by
         // `ActiveWindowFocusReason`, `visualFocus` false).
