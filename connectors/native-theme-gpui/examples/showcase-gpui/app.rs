@@ -674,6 +674,8 @@ pub(crate) struct Showcase {
     /// `demo::SampleInlayHints` and the popovers and highlights of
     /// `demo::editor::SampleLanguage`.
     pub(crate) editor_state: Entity<EditorState>,
+    /// The Typography page's editor of tagged diagnostics.
+    pub(crate) diagnosed_state: Entity<EditorState>,
     /// The Typography page's `Diff`, over `DIFF_SAMPLE`.
     pub(crate) diff_state: Entity<DiffState>,
     /// The Typography page's second `Diff`, over
@@ -2203,6 +2205,7 @@ impl Showcase {
             state.set_scrollbar_renderer(demo::editor_scroll_bar(focus));
             state
         });
+        let diagnosed_state = cx.new(|cx| demo::editor::diagnosed_state(window, cx));
         let diff_state =
             cx.new(|cx| DiffState::new(DiffFile::parse(DIFF_SAMPLE).unwrap_or_default(), cx));
         let split_diff_state = cx.new(demo::diff::split_diff_state);
@@ -2382,6 +2385,7 @@ impl Showcase {
             grid_layout_state,
             settings_state,
             editor_state,
+            diagnosed_state,
             diff_state,
             split_diff_state,
             table_state,

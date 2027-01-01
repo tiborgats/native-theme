@@ -9584,6 +9584,59 @@ pub(crate) fn avatar(
     Avatar::new().name(name).info(ui, id.into(), avatar_info)
 }
 
+/// What an Avatar of the Data page shows beside its name.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AvatarKind {
+    /// A picture half as high again as it is wide.
+    Picture,
+    /// A picture that is not there.
+    FailedPicture,
+    /// The initials alone, [`AVATAR_OWN_SIZE`] on a side.
+    OwnSize,
+}
+
+/// The side of the Avatar of a size of its own (`Size::Size`): the
+/// showcase's own, between upstream's Small and Medium.
+pub(crate) const AVATAR_OWN_SIZE: Pixels = px(36.);
+
+/// The picture of [`AvatarKind::Picture`]: a head over shoulders in the
+/// theme's primary colours, its top and bottom sixths striped off in the
+/// muted one, which the crop to the middle square leaves out.
+fn avatar_picture(t: &Theme) -> std::sync::Arc<gpui::Image> {
+    let css = |colour: Hsla| {
+        let c = gpui::Rgba::from(colour);
+        let [r, g, b] = [c.r, c.g, c.b].map(|channel| (channel * 255.).round());
+        format!("rgb({r},{g},{b})")
+    };
+    let [ground, figure, band] = [t.primary, t.primary_foreground, t.muted].map(css);
+    let svg = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="180" viewBox="0 0 120 180"><rect width="120" height="180" fill="{band}"/><rect y="30" width="120" height="120" fill="{ground}"/><circle cx="60" cy="78" r="22" fill="{figure}"/><ellipse cx="60" cy="150" rx="42" ry="38" fill="{figure}"/></svg>"#
+    );
+    std::sync::Arc::new(gpui::Image::from_bytes(
+        gpui::ImageFormat::Svg,
+        svg.into_bytes(),
+    ))
+}
+
+/// An `Avatar` named `name`, as `kind` says.
+pub(crate) fn avatar_of(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    name: &'static str,
+    kind: AvatarKind,
+) -> Stateful<Div> {
+    let t = cx.theme();
+    let avatar = Avatar::new().name(name);
+    match kind {
+        AvatarKind::Picture => avatar.src(avatar_picture(t)),
+        AvatarKind::FailedPicture => avatar.src("no-such-picture.png"),
+        AvatarKind::OwnSize => avatar.with_size(AVATAR_OWN_SIZE),
+    }
+    .info(ui, id, info::data::avatar_of(t, name, kind))
+    .debug_selector(move || id.into())
+}
+
 /// An `AvatarGroup` of Avatars named `names`, showing `limit` of them.
 pub(crate) fn avatar_group(
     ui: &Entity<InfoRegistry>,
@@ -11481,10 +11534,33 @@ pub(crate) fn editor(
     state: &Entity<EditorState>,
     height: Pixels,
 ) -> Stateful<Div> {
+    let editor_info = info::code::editor_language(info::typography::editor(cx.theme()), cx.theme());
+    editor_with(ui, cx, id, state, height, editor_info)
+}
+
+/// The `Editor` over the state of `editor::diagnosed_state`, `height` tall.
+pub(crate) fn diagnosed_editor(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    state: &Entity<EditorState>,
+    height: Pixels,
+) -> Stateful<Div> {
+    let editor_info = info::code::diagnosed(info::typography::editor(cx.theme()));
+    editor_with(ui, cx, id, state, height, editor_info)
+}
+
+/// [`editor`] reporting `editor_info`.
+fn editor_with(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    state: &Entity<EditorState>,
+    height: Pixels,
+    mut editor_info: WidgetInfo,
+) -> Stateful<Div> {
     // Refined by `native_theme_gpui::geometry::editor`, the platform's line height, where
     // a 0.8.0 theme is installed, the info then given the builder's line.
-    let mut editor_info =
-        info::code::editor_language(info::typography::editor(cx.theme()), cx.theme());
     let editor = native_info(
         Editor::new(state),
         cx,
@@ -11537,7 +11613,8 @@ pub(crate) fn markdown(
             .as_ref()
             .is_some_and(|quote| quote.text.color.is_some()),
     };
-    let mut info = info::typography::markdown(cx.theme(), resolved(cx), refined);
+    let html = source == crate::support::MARKDOWN_HTML_SAMPLE;
+    let mut info = info::typography::markdown(cx.theme(), resolved(cx), refined, html);
     for (name, built) in [
         ("inline_code", code.is_some()),
         ("blockquote", quote.is_some()),

@@ -4,7 +4,9 @@ use gpui::{Context, IntoElement, ParentElement, SharedString, Styled, Window, pr
 use gpui_component::{IconName, attachment::AttachmentStatus, h_flex, v_flex};
 
 use crate::app::Showcase;
-use crate::demo::{self, BubbleKind, DemoAttachment, DemoPagination, chat_kit, data_kit, list_kit};
+use crate::demo::{
+    self, AvatarKind, BubbleKind, DemoAttachment, DemoPagination, chat_kit, data_kit, list_kit,
+};
 use crate::pages::page_root;
 use crate::support::{ChatMessage, PAGE_COUNT, metric, next_attachment_status, with_gap};
 use crate::{
@@ -274,7 +276,7 @@ impl Showcase {
                 ui,
                 cx,
                 "data-heading-rows-table",
-                "DataTable, several rows (Ctrl+click, Cmd+click on macOS; Shift+click)",
+                "DataTable, several rows (Ctrl+click, Cmd+click on macOS; Shift+click), the first one frozen",
             ))
             .child(data_kit::rows_table(ui, cx, &self.data_kit))
             .child(demo::heading(
@@ -317,7 +319,28 @@ impl Showcase {
                         with_gap(h_flex(), widget_gap)
                             .child(demo::avatar(ui, "data-avatar-alice", "Alice"))
                             .child(demo::avatar(ui, "data-avatar-bob", "Bob"))
-                            .child(demo::avatar(ui, "data-avatar-carol", "Carol")),
+                            .child(demo::avatar(ui, "data-avatar-carol", "Carol"))
+                            .child(demo::avatar_of(
+                                ui,
+                                cx,
+                                "data-avatar-picture",
+                                "Dana",
+                                AvatarKind::Picture,
+                            ))
+                            .child(demo::avatar_of(
+                                ui,
+                                cx,
+                                "data-avatar-failed",
+                                "Erik",
+                                AvatarKind::FailedPicture,
+                            ))
+                            .child(demo::avatar_of(
+                                ui,
+                                cx,
+                                "data-avatar-own-size",
+                                "Fay",
+                                AvatarKind::OwnSize,
+                            )),
                     )
                     .child(demo::avatar_group(
                         ui,

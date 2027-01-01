@@ -6,7 +6,7 @@ use gpui_component::{h_flex, v_flex};
 use crate::app::Showcase;
 use crate::demo::{self, DecorationKind, LabelKind, TextSize, TypeRole, WeightKind};
 use crate::pages::page_root;
-use crate::support::{MARKDOWN_SAMPLE, metric, with_gap};
+use crate::support::{MARKDOWN_HTML_SAMPLE, MARKDOWN_SAMPLE, metric, with_gap};
 use crate::{
     TYPOGRAPHY_KBD_LABEL, TYPOGRAPHY_LABEL_PLAIN, TYPOGRAPHY_LABEL_SECONDARY,
     TYPOGRAPHY_LABEL_SELECTABLE, TYPOGRAPHY_ROLE_SECTION, TYPOGRAPHY_ROLE_TITLE,
@@ -276,6 +276,19 @@ impl Showcase {
             .child(demo::heading(
                 ui,
                 cx,
+                "typography-heading-diagnosed",
+                "Code editor, an unnecessary and a deprecated part (DiagnosticTag)",
+            ))
+            .child(demo::diagnosed_editor(
+                ui,
+                cx,
+                "typography-diagnosed",
+                &self.diagnosed_state,
+                px(120.0),
+            ))
+            .child(demo::heading(
+                ui,
+                cx,
                 "typography-heading-markdown",
                 "Markdown",
             ))
@@ -284,6 +297,19 @@ impl Showcase {
                 cx,
                 "typography-markdown",
                 MARKDOWN_SAMPLE,
+                window.rem_size(),
+            ))
+            .child(demo::heading(
+                ui,
+                cx,
+                "typography-heading-markdown-html",
+                "Markdown with HTML tags",
+            ))
+            .child(demo::markdown(
+                ui,
+                cx,
+                "typography-markdown-html",
+                MARKDOWN_HTML_SAMPLE,
                 window.rem_size(),
             ))
             .child(demo::heading(ui, cx, "typography-heading-diff", "Diff"))

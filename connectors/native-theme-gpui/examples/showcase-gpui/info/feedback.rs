@@ -860,6 +860,7 @@ pub fn tag(t: &Theme, kind: TagKind, outline: bool, label: &str) -> WidgetInfo {
         .fold(info, WidgetInfo::color)
         .config("border-radius", format!("radius: {}px", t.radius.as_f32()))
         .not_themeable("padding", "px_2p5 / py_1 at the default Size -- rems, so the platform's font -- and settable: Tag applies the caller's refinement last (gpui-component/tag.rs, Tag::render): the model's tag and badge, where a theme states them, come through geometry::tag and geometry::status_tag, as on the Tags by those builders below, and this one shows the variant as upstream draws it")
+        .not_themeable("palette tags", "TagVariant::Color takes a colour of upstream's palette the caller names, white and black among them, and TagVariant::Custom any colour: neither reads the theme, so the showcase, which draws in the theme's colours alone, shows none (gpui-component/tag.rs, TagVariant)")
         .instance("label", label.to_string())
 }
 

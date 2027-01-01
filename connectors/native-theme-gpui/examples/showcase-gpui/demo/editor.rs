@@ -6,6 +6,7 @@
 use std::{ops::Range, rc::Rc};
 
 use gpui::{App, ClickEvent, Context, Div, Entity, SharedString, Stateful, Task, Window};
+use gpui_component::highlighter::{Diagnostic, DiagnosticSeverity, DiagnosticTag};
 use gpui_component::input::{
     CodeActionProvider, CompletionProvider, DocumentHighlightProvider, EditorState, HoverProvider,
     RenameProvider, Rope, RopeExt as _, SignatureHelpProvider, ToggleCodeActions,
@@ -102,6 +103,49 @@ pub(crate) fn install_providers(state: &mut EditorState) {
     lsp.hover_provider = Some(Rc::new(SampleLanguage));
     lsp.completion_provider = Some(Rc::new(SampleLanguage));
     lsp.code_action_providers = vec![Rc::new(SampleLanguage)];
+}
+
+/// The text of the Typography page's editor of tagged diagnostics.
+const DIAGNOSED_SAMPLE: &str =
+    "fn rename(new_name: &str) {\n    let unused = 1;\n    old_name(new_name);\n}\n";
+
+/// The parts of [`DIAGNOSED_SAMPLE`] a diagnostic tags, as `(part, tag,
+/// message)`.
+const DIAGNOSED: [(&str, DiagnosticTag, &str); 2] = [
+    (
+        "unused",
+        DiagnosticTag::UNNECESSARY,
+        "The name is never read",
+    ),
+    (
+        "old_name",
+        DiagnosticTag::DEPRECATED,
+        "The function is deprecated",
+    ),
+];
+
+/// The state of an editor whose text has a diagnostic of each tag
+/// ([`DIAGNOSED`]).
+pub(crate) fn diagnosed_state(window: &mut Window, cx: &mut Context<EditorState>) -> EditorState {
+    let mut state = EditorState::new(window, cx)
+        .language("rust")
+        .default_value(DIAGNOSED_SAMPLE);
+    let text = state.text().clone();
+    if let Some(diagnostics) = state.diagnostics_mut() {
+        for (part, tag, message) in DIAGNOSED {
+            let Some(start) = DIAGNOSED_SAMPLE.find(part) else {
+                continue;
+            };
+            let place = range_in(&text, &(start..start + part.len()));
+            let mut diagnostic = Diagnostic::new(place.start..place.end, message)
+                .with_severity(DiagnosticSeverity::Hint);
+            diagnostic.tags = Some(vec![tag]);
+            diagnostics.push(diagnostic);
+        }
+    }
+    let focus = gpui::Focusable::focus_handle(&state, cx);
+    state.set_scrollbar_renderer(demo::editor_scroll_bar(focus));
+    state
 }
 
 /// A name declared by a `let` that has a line of its own.

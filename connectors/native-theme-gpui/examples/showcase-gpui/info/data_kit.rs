@@ -139,6 +139,9 @@ pub fn rows_table(
             t.selection,
             "gpui-component/table/state.rs:4403",
         ))
+        .not_themeable("frozen row", "drawn as any other row: the theme states no row that stays in place (gpui-component/table/state.rs, TableState::frozen_rows)")
+        .not_themeable("a column's own header fill", "TableDelegate::th_bg gives one header cell a fill of the caller's, which no theme states, so this table gives none (gpui-component/table/delegate.rs, TableDelegate::th_bg)")
+        .instance("frozen row", "the first, which stays under the header while the others scroll; where the table is not tall enough for it and another row, it scrolls too (gpui-component/table/state.rs, frozen_row_count_for)")
         .instance("selection", "a click selects one row, Ctrl+click (Cmd+click on macOS) adds or removes one, Shift+click and Shift with Up and Down select a range, Ctrl+A (Cmd+A on macOS) every row, Escape none (gpui-component/table/state.rs, TableState::multiple)")
 }
 

@@ -50,8 +50,10 @@ const PART_COLUMNS: [(&str, &str, Option<Pixels>); 4] = [
 pub(crate) const FILL_MIN_WIDTH: Pixels = px(160.);
 
 /// The rows of the two tables: parts of the theme model, a widget, its part
-/// and the state each is read in.
-const PART_ROWS: [[&str; PART_COLUMNS.len()]; 5] = [
+/// and the state each is read in. [`rows_table`] shows them all, more than
+/// it is tall, under its first row, which stays in place
+/// (`TableState::frozen_rows`); [`cell_table`] the first [`CELL_ROWS`].
+const PART_ROWS: [[&str; PART_COLUMNS.len()]; 10] = [
     [
         "combo_box",
         "field",
@@ -77,7 +79,15 @@ const PART_ROWS: [[&str; PART_COLUMNS.len()]; 5] = [
         "PRESSED",
         "a scroll bar's handle, held",
     ],
+    ["slider", "thumb", "HOVER", "a slider's handle"],
+    ["switch", "track", "CHECKED", "a switch's groove, on"],
+    ["tab", "label", "SELECTED", "the chosen tab's text"],
+    ["progress_bar", "fill", "NONE", "the part done"],
+    ["menu", "item", "HOVER", "a menu's highlighted row"],
 ];
+
+/// The rows of [`cell_table`].
+const CELL_ROWS: usize = 5;
 
 /// The height of each table: the showcase's own, room for its rows.
 const TABLE_HEIGHT: Pixels = px(220.);
@@ -101,6 +111,8 @@ const PICK_ROWS: [(&str, Option<&str>); 4] = [
 pub(crate) struct PartTable {
     /// The prefix of the cells' debug selectors.
     cells: &'static str,
+    /// How many of the rows the table has.
+    rows: usize,
 }
 
 impl PartTable {
@@ -119,7 +131,7 @@ impl TableDelegate for PartTable {
     }
 
     fn rows_count(&self, _: &App) -> usize {
-        PART_ROWS.len()
+        self.rows
     }
 
     fn column(&self, col_ix: usize, _: &App) -> Column {
@@ -297,6 +309,7 @@ impl DataKit {
         let cell_table = cx.new(|cx| {
             let cells = PartTable {
                 cells: CELL_TABLE_CELL,
+                rows: CELL_ROWS,
             };
             let mut table = TableState::new(cells, window, cx)
                 .multiple(true)
@@ -307,8 +320,11 @@ impl DataKit {
         let rows_table = cx.new(|cx| {
             let cells = PartTable {
                 cells: ROWS_TABLE_CELL,
+                rows: PART_ROWS.len(),
             };
-            let mut table = TableState::new(cells, window, cx).multiple(true);
+            let mut table = TableState::new(cells, window, cx)
+                .multiple(true)
+                .frozen_rows(1);
             table.set_selected_rows([1, 3], cx);
             table
         });
@@ -405,7 +421,7 @@ pub(super) fn kit_table<D: TableDelegate>(
 pub(crate) fn cell_table(ui: &Entity<InfoRegistry>, cx: &App, kit: &DataKit) -> Stateful<Div> {
     let table_info = info::data_kit::cell_table(
         cx.theme(),
-        [PART_COLUMNS.len(), PART_ROWS.len()],
+        [PART_COLUMNS.len(), CELL_ROWS],
         data_table_stripes(cx),
         resolved(cx),
     );
@@ -413,7 +429,9 @@ pub(crate) fn cell_table(ui: &Entity<InfoRegistry>, cx: &App, kit: &DataKit) -> 
     kit_table(ui, cx, (CELL_TABLE, label), &kit.cell_table, table_info)
 }
 
-/// The same table, several of its rows selected (`TableState::multiple`).
+/// The same table of more rows, several of them selected
+/// (`TableState::multiple`), the first staying in place as the others scroll
+/// (`TableState::frozen_rows`).
 pub(crate) fn rows_table(ui: &Entity<InfoRegistry>, cx: &App, kit: &DataKit) -> Stateful<Div> {
     let table_info = info::data_kit::rows_table(
         cx.theme(),

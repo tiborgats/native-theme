@@ -13815,6 +13815,132 @@ fn the_tables_last_column_fills_what_the_others_leave(cx: &mut TestAppContext) {
     );
 }
 
+/// The first row of the Data page's table of several rows stays where it is
+/// as the others scroll under it. Without `TableState::frozen_rows` it
+/// scrolls away with them.
+#[gpui::test]
+fn the_rows_tables_first_row_stays_in_place(cx: &mut TestAppContext) {
+    use crate::demo::data_kit::ROWS_TABLE;
+    const FIRST: &str = "data-rows-table-cell-0-0";
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Data);
+    draw(&mut cx);
+    let frozen = read(&mut cx, &showcase, |this, cx| {
+        this.data_kit.rows().read(cx).frozen_row_count(cx)
+    });
+    assert_eq!(frozen, 1, "the rows that stay in place");
+    let before = bounds_of(&mut cx, FIRST);
+    let other = bounds_of(&mut cx, "data-rows-table-cell-2-0");
+    let table = bounds_of(&mut cx, ROWS_TABLE);
+    scroll_at(&mut cx, table.center(), -before.size.height);
+    draw(&mut cx);
+    draw(&mut cx);
+    let scrolled = cx
+        .debug_bounds("data-rows-table-cell-2-0")
+        .is_none_or(|now| now.top() < other.top());
+    assert!(scrolled, "the table did not scroll");
+    assert_eq!(bounds_of(&mut cx, FIRST), before, "the first row moved");
+}
+
+/// The Data page's Avatar of a size of its own is as large as the showcase
+/// asks, and those with a picture are upstream's Medium whatever the
+/// picture's shape; each says which it is.
+#[gpui::test]
+fn the_avatars_of_pictures_and_of_an_own_size_are_shown(cx: &mut TestAppContext) {
+    use crate::demo::AVATAR_OWN_SIZE;
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Data);
+    cx.run_until_parked();
+    draw(&mut cx);
+    let side = |cx: &mut VisualTestContext, id| bounds_of(cx, id).size;
+    assert_eq!(
+        side(&mut cx, "data-avatar-own-size"),
+        size(AVATAR_OWN_SIZE, AVATAR_OWN_SIZE)
+    );
+    let medium = size(px(48.), px(48.));
+    assert_eq!(side(&mut cx, "data-avatar-picture"), medium);
+    assert_eq!(side(&mut cx, "data-avatar-failed"), medium);
+    let texts = settle_on_each(
+        &mut cx,
+        &showcase,
+        &[
+            ("data-avatar-picture", "Avatar · picture"),
+            ("data-avatar-failed", "Avatar · picture that is not there"),
+            ("data-avatar-own-size", "Avatar · a size of its own"),
+        ],
+    );
+    assert_eq!(texts.len(), 3);
+}
+
+/// The Typography page's editor of tagged diagnostics holds a hint of each
+/// tag on the part of its text it names, still there once it has been drawn.
+#[gpui::test]
+fn the_diagnosed_editor_holds_both_tags(cx: &mut TestAppContext) {
+    use gpui_component::highlighter::DiagnosticTag;
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Typography);
+    draw(&mut cx);
+    let tagged: Vec<(String, Option<Vec<DiagnosticTag>>)> = read(&mut cx, &showcase, |this, cx| {
+        let state = this.diagnosed_state.read(cx);
+        let text = state.value().to_string();
+        state
+            .diagnostics()
+            .map(|set| {
+                set.iter()
+                    .map(|entry| {
+                        let part = text.get(entry.range.clone()).unwrap_or_default();
+                        (part.to_string(), entry.tags.clone())
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    });
+    assert_eq!(
+        tagged,
+        [
+            ("unused".to_string(), Some(vec![DiagnosticTag::UNNECESSARY])),
+            (
+                "old_name".to_string(),
+                Some(vec![DiagnosticTag::DEPRECATED])
+            ),
+        ]
+    );
+}
+
+/// The Typography page's Markdown with HTML tags letters its `<a href>` in
+/// `link`, and shows the alt text of the picture that is not there. Read in
+/// the GPUI Fast form, which paints glyphs under [`PaintedGlyphs`].
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn the_markdown_reads_html_tags(base: &mut TestAppContext) {
+    const MARKDOWN: &str = "typography-markdown-html";
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(PaintedGlyphs),
+    );
+    let (showcase, _root, mut cx) = open(&mut app, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Typography);
+    cx.run_until_parked();
+    draw(&mut cx);
+    let link = read(&mut cx, &showcase, |_, cx| Theme::global(cx).link);
+    let linked = glyph_colours_in(&mut cx, MARKDOWN)
+        .into_iter()
+        .filter(|colour| *colour == link)
+        .count();
+    // "a link", its space painting nothing or a glyph of its own.
+    assert!(
+        (5..=6).contains(&linked),
+        "{linked} glyphs in link {link:?}"
+    );
+    drop(cx);
+    app.run_until_parked();
+    app.update(|cx| cx.quit());
+    app.run_until_parked();
+}
+
 /// The Data page's table of several rows, its List and its Tree each start
 /// with two rows selected, and a click with Ctrl (Cmd on macOS) on a third
 /// adds it. Without `multiple(true)` one row alone is selected, and the
@@ -20821,8 +20947,8 @@ fn the_context_menus_danger_row_follows_the_menus_origin(cx: &mut TestAppContext
 }
 
 /// The Overlays page's context menu has a row that opens a submenu: Up from
-/// none twice reaches it, over Delete and the separator, and Right opens the menu of its one item beside it. Without the row no second panel
-/// opens.
+/// none twice reaches it, over Delete and the separator, and Right opens the
+/// menu of its one item beside it. Without the row no second panel opens.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_context_menus_submenu_opens(cx: &mut TestAppContext) {

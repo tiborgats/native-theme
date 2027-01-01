@@ -245,6 +245,22 @@ The model's lengths are logical pixels (px<sub>logical</sub>), its areas px<sup>
 - [ ] Apply it with `native_theme_gpui::apply`
 "#;
 
+/// The Markdown source of the HTML tags gpui-base reads in Markdown, under
+/// [`MARKDOWN_SAMPLE`]; its picture is not there, so its alt text shows.
+pub(crate) const MARKDOWN_HTML_SAMPLE: &str = r#"HTML in Markdown: <code>code</code>, <kbd>Ctrl+C</kbd>, <samp>sample output</samp>, <ins>inserted</ins>, a <var>variable</var> and <a href="https://github.com/tiborgats/native-theme">a link</a>.
+
+<p align="center">A centred paragraph</p>
+
+<dl>
+<dt>Preset</dt>
+<dd>The theme of one platform</dd>
+<dt>Connector</dt>
+<dd>The crate that applies a theme to a toolkit</dd>
+</dl>
+
+![A picture that is not there](no-such-picture.png)
+"#;
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------

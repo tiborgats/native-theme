@@ -12,7 +12,7 @@ use super::{
     stroke_color_of, stroke_width_of,
 };
 use crate::demo::{
-    BodyRow, BubbleKind, GRID_HIDDEN, HeadState, ListRowState, TableLineWidths,
+    AvatarKind, BodyRow, BubbleKind, GRID_HIDDEN, HeadState, ListRowState, TableLineWidths,
     inactive_selection_differs,
 };
 use crate::support::SampleIcon;
@@ -2171,6 +2171,41 @@ fn avatar_notes(info: WidgetInfo) -> WidgetInfo {
 pub fn avatar(name: &str) -> WidgetInfo {
     avatar_notes(WidgetInfo::new("Avatar").variant(name.to_string()))
         .instance("name", name.to_string())
+}
+
+/// The `Avatar` named `name` of a picture, of one that is not there, or of a
+/// size of its own, as `kind` says.
+pub fn avatar_of(t: &Theme, name: &str, kind: AvatarKind) -> WidgetInfo {
+    let variant = match kind {
+        AvatarKind::Picture => "picture",
+        AvatarKind::FailedPicture => "picture that is not there",
+        AvatarKind::OwnSize => "a size of its own",
+    };
+    let info =
+        avatar_notes(WidgetInfo::new("Avatar").variant(variant)).instance("name", name.to_string());
+    let edge = claim(
+        "border",
+        "border",
+        t.border,
+        "gpui-component/avatar/avatar.rs:101",
+    );
+    match kind {
+        AvatarKind::Picture => info.color(edge).instance(
+            "picture",
+            "half as high again as it is wide, drawn by the showcase in primary, primary_foreground and muted: it covers the circle and is cropped to its middle, the muted bands above and below left out (avatar/avatar.rs, Avatar::render, ObjectFit::Cover)",
+        ),
+        AvatarKind::FailedPicture => info.color(edge).instance(
+            "picture",
+            "an asset the showcase does not have: the initials show in its place, as with no picture, while the edge stays the theme's border, a picture's (avatar/avatar.rs, Avatar::render, with_fallback)",
+        ),
+        AvatarKind::OwnSize => info.instance(
+            "size",
+            format!(
+                "{}px on a side, given as Size::Size, the showcase's own; the initials are 0.4 of it, a literal (avatar/mod.rs, avatar_text_size)",
+                px_text(crate::demo::AVATAR_OWN_SIZE.as_f32())
+            ),
+        ),
+    }
 }
 
 /// An `AvatarGroup` of Avatars named `names`, showing `limit` of them, which
