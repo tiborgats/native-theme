@@ -49,7 +49,8 @@ const ACCENT: Color = Color::rgb(0.2, 0.4, 0.8);
 
 /// Path segments of the numbers that may be negative: offsets and spreads,
 /// the gap between segments and a colour swatch's field inset (KDE spec §2,
-/// "Negative ones").
+/// "Negative ones"), and a tiled window's line, outside its edge
+/// (`TiledFrame::line_inset`).
 const SIGNED: &[&str] = &[
     "offset",
     "spread",
@@ -57,11 +58,12 @@ const SIGNED: &[&str] = &[
     "angle",
     "segment_gap",
     "field_inset",
+    "line_inset",
 ];
 
 /// The parts whose padding and margin may be negative (KDE spec §2,
-/// "Negative ones").
-const SIGNED_PADDING: &[&str] = &["combo_box.list."];
+/// "Negative ones"; a tab whose box reaches over its neighbours).
+const SIGNED_PADDING: &[&str] = &["combo_box.list.", "tab.tab."];
 
 /// The segments whose places, `from` and `to`, may be negative: outside the
 /// bar, before its start (`BusySegment`).

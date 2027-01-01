@@ -681,10 +681,19 @@ fn windows_11_states_what_it_has_read_of_the_new_widgets() {
             "{at}"
         );
         assert_eq!(calendar.popup.corners, Corners::uniform(8.0), "{at}");
-        // Everything but what is checked above and the three metrics is as unstated.
+        assert_eq!(
+            calendar.container.stated,
+            PartStated::FILL | PartStated::STROKE | PartStated::CORNERS,
+            "{at}"
+        );
+        // Everything but what is checked above, the days (the preset's own test checks them) and
+        // the metrics is as unstated.
         let mut want = CalendarWidget::unstated(WidgetOrigin::Native);
         want.title = calendar.title.clone();
         want.popup = calendar.popup.clone();
+        want.container = calendar.container.clone();
+        want.day = calendar.day.clone();
+        want.day_label = calendar.day_label.clone();
         want.cell_min_height = Some(42.0);
         want.highlight_margin = Some(Edges::all(1.0));
         assert_eq!(*calendar, want, "{at}");

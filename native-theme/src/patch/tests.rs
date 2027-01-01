@@ -1586,6 +1586,9 @@ a_patch_states! {
         Windows11 => crate::ListInteraction::WinUiListView,
         // gnome.md E35
         Adwaita => crate::ListInteraction::GtkListBox,
+        // macos-rows.md F2I-3.1
+        MacosMonterey => crate::ListInteraction::NsTableView,
+        MacosTahoe => crate::ListInteraction::NsTableView,
     ]
 }
 
@@ -1602,6 +1605,9 @@ a_patch_states! {
         Windows11 => crate::SidebarInteraction::WinUiNavigationView,
         // gnome.md E35
         Adwaita => crate::SidebarInteraction::GtkListBox,
+        // macos-rows.md F2I-3.1
+        MacosMonterey => crate::SidebarInteraction::NsOutlineView,
+        MacosTahoe => crate::SidebarInteraction::NsOutlineView,
     ]
 }
 
@@ -1616,6 +1622,9 @@ a_patch_states! {
         Windows11 => crate::MenuInteraction::WinUiMenuFlyout,
         // gnome.md E35
         Adwaita => crate::MenuInteraction::GtkPopoverMenu,
+        // macos-rows.md F2I-11.1
+        MacosMonterey => crate::MenuInteraction::NsMenu,
+        MacosTahoe => crate::MenuInteraction::NsMenu,
     ]
 }
 
@@ -1632,6 +1641,9 @@ a_patch_states! {
         Windows11 => crate::ComboBoxInteraction::WinUiComboBox,
         // gnome.md E35
         Adwaita => crate::ComboBoxInteraction::GtkDropDown,
+        // macos-rows.md F2I-5.1
+        MacosMonterey => crate::ComboBoxInteraction::NsPopUpButton,
+        MacosTahoe => crate::ComboBoxInteraction::NsPopUpButton,
     ]
 }
 
@@ -1648,6 +1660,9 @@ a_patch_states! {
         Windows11 => crate::InputInteraction::WinUiTextBox,
         // gnome.md E35
         Adwaita => crate::InputInteraction::GtkEntry,
+        // macos-rows.md F2I-1.1
+        MacosMonterey => crate::InputInteraction::NsTextField,
+        MacosTahoe => crate::InputInteraction::NsTextField,
     ]
 }
 
@@ -2114,7 +2129,16 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().dialog(DialogPatch::new().button_row_stacks(false)));
     widgets(WidgetPatchMap::new().dialog(
         DialogPatch::new().button_row_shares(crate::DialogButtonShares::EqualUpToNatural),
-    ))
+    ));
+    also: [
+        // windows-rows.md W-16, W-39
+        Windows11 => crate::DialogButtonShares::Equal { least: 2 },
+        // gnome-rows.md GN-56
+        Adwaita => crate::DialogButtonShares::Equal { least: 1 },
+        // macos-rows.md F2D-2.1, F2D-2.2
+        MacosMonterey => crate::DialogButtonShares::Equal { least: 1 },
+        MacosTahoe => crate::DialogButtonShares::Equal { least: 1 },
+    ]
 }
 
 a_patch_states! {
@@ -2231,8 +2255,8 @@ a_patch_states! {
     timings.long_press_clicks = true;
     ThemePatch::new().timings(TimingsPatch::new().row_reveal_extra_ms(100));
     ThemePatch::new().timings(TimingsPatch::new().long_press_clicks(true));
-    // macos.md E16
-    also: [MacosMonterey => true, MacosTahoe => true]
+    // gnome.md E25; macos.md E16
+    also: [Adwaita => true, MacosMonterey => true, MacosTahoe => true]
 }
 
 a_patch_states! {

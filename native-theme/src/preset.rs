@@ -577,7 +577,7 @@ impl Theme {
 
     /// The GNOME reader's snapshot (`reader::portal::read`): on Linux with
     /// the `portal` feature; on Linux without it the `adwaita` preset in the
-    /// context read without a reader ([`readerless_context`]), with a
+    /// context read without a reader (`reader::readerless::read`), with a
     /// diagnostic that says so; `PlatformUnsupported` elsewhere.
     fn read_gnome() -> Result<SystemSnapshot, Error> {
         #[cfg(all(target_os = "linux", feature = "portal"))]
@@ -586,20 +586,19 @@ impl Theme {
         }
         #[cfg(all(target_os = "linux", not(feature = "portal")))]
         {
+            let (context, not_taken) =
+                super::reader::readerless::read(crate::detect::LinuxDesktop::Gnome);
+            let disabled = DiagnosticEntry::new(
+                "portal",
+                "the `portal` feature is disabled: GNOME's settings are not read, and the \
+                 theme is the adwaita preset's own"
+                    .to_owned(),
+            );
             let overrides = SystemOverrides {
-                diagnostics: vec![DiagnosticEntry::new(
-                    "portal",
-                    "the `portal` feature is disabled: GNOME's settings are not read, and the \
-                     theme is the adwaita preset's own"
-                        .to_owned(),
-                )],
+                diagnostics: std::iter::once(disabled).chain(not_taken).collect(),
                 ..SystemOverrides::default()
             };
-            Ok(SystemSnapshot::new(
-                Preset::Adwaita,
-                readerless_context(),
-                overrides,
-            ))
+            Ok(SystemSnapshot::new(Preset::Adwaita, context, overrides))
         }
         #[cfg(not(target_os = "linux"))]
         {

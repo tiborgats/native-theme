@@ -5761,8 +5761,8 @@ fn a_submenu_opens_where_the_session_places_it() {
 }
 
 /// Probe M (K593 to K595): a mnemonic's line shows while Alt is held where the reader reads
-/// no `MnemonicsMode` (breezerc absent) and as the reader reads it where it does; no other
-/// preset states it.
+/// no `MnemonicsMode` (breezerc absent) and as the reader reads it where it does; the other
+/// presets state their own platform's.
 #[test]
 fn a_mnemonic_s_line_follows_breeze_s_mode() {
     for (read, shown) in [
@@ -5794,6 +5794,8 @@ fn a_mnemonic_s_line_follows_breeze_s_mode() {
             Preset::KdeBreeze | Preset::Adwaita => Some(MnemonicUnderline::WhileAltHeld),
             // windows.md E24
             Preset::Windows11 => Some(MnemonicUnderline::Never),
+            // docs/todo_v0.8.4_desktops-spec.md §2.1: no mnemonics
+            Preset::MacosMonterey | Preset::MacosTahoe => Some(MnemonicUnderline::Off),
             _ => None,
         };
         assert_eq!(stated, want, "{preset:?}");

@@ -1255,9 +1255,13 @@ fn a_selected_item_wins_over_the_pointer() {
             theme.tab.tab(selected),
             "{preset:?}"
         );
-        assert_ne!(
-            theme.segmented_control.segment(pressed).fill,
-            theme.segmented_control.segment(WidgetState::PRESSED).fill,
+        // On macOS 15 in light both are #f0f0f0 (measured/macos-rows.md MAC-51.2 and the accents'
+        // `segment_selected_pressed`).
+        let alike = preset == Preset::MacosMonterey && theme.context.scheme == Scheme::Light;
+        assert_eq!(
+            theme.segmented_control.segment(pressed).fill
+                == theme.segmented_control.segment(WidgetState::PRESSED).fill,
+            alike,
             "{preset:?}"
         );
         assert_ne!(
