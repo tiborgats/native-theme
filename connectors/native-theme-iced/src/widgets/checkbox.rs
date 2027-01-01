@@ -727,7 +727,7 @@ fn minus(style: &native_theme::IconStyle, side: f32) -> Option<Written> {
         .unwrap_or(size * MINUS_STROKE);
     let shape = native_theme::MarkShape::Lines {
         lines: Arc::from([Arc::from(MINUS)]),
-        round_ends: true,
+        round: true,
     };
     Written::at(&shape, size, Some(stroke), Turn::Down).ok()
 }
