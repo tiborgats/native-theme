@@ -1032,7 +1032,7 @@ leaf    = "dialog.button_order"
 verdict   = "derived"
 tested_by = "T18(e)"
 
-["dialog.button_row_most"]
+["dialog.button_row_max"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no such count; more buttons than this stand in a column, the accepting one on top, the rejecting one last"
 sub_tag  = "widgets-crate"

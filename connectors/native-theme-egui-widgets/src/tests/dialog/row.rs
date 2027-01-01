@@ -43,7 +43,7 @@ const CANCEL: (DialogButtonRole, &str) = (DialogButtonRole::Reject, "Cancel");
 #[test]
 fn equal_shares_fill_the_row() -> TestResult {
     let patch = "[widgets.dialog]\nbutton_gap = 10.0\n\
-        button_row_shares = { equal = { least = 2 } }\n";
+        button_row_shares = { equal = { min_shares = 2 } }\n";
     let reset = (DialogButtonRole::Reset, "Restore");
     for body in [600.0, 300.0] {
         for (roles, shares) in [
@@ -73,7 +73,7 @@ fn equal_shares_fill_the_row() -> TestResult {
 #[test]
 fn a_label_longer_than_its_share_takes_from_those_after_it() -> TestResult {
     let patch = "[widgets.dialog]\nbutton_gap = 10.0\n\
-        button_row_shares = { equal = { least = 2 } }\n";
+        button_row_shares = { equal = { min_shares = 2 } }\n";
     let long = (DialogButtonRole::Accept, "Restore All Defaults");
     let reset = (DialogButtonRole::Reset, "Reset");
     let body = egui::vec2(400.0, 40.0);
@@ -99,7 +99,7 @@ fn a_label_longer_than_its_share_takes_from_those_after_it() -> TestResult {
 #[test]
 fn a_button_that_joins_a_row_has_its_share_at_once() -> TestResult {
     let patch = "[widgets.dialog]\nbutton_gap = 10.0\n\
-        button_row_shares = { equal = { least = 2 } }\n";
+        button_row_shares = { equal = { min_shares = 2 } }\n";
     let button = |(role, text): (DialogButtonRole, &str)| DialogButton::new(role, text);
     let mut stage = Stage::of(&patched_theme(Preset::KdeBreeze, patch));
     stage.body = egui::vec2(600.0, 40.0);
@@ -126,7 +126,7 @@ fn a_button_that_joins_a_row_has_its_share_at_once() -> TestResult {
 /// its reader the four stand in one row.
 #[test]
 fn more_buttons_than_stated_stand_in_a_column() -> TestResult {
-    let patch = "[widgets.dialog]\nbutton_row_most = 2\nbutton_stack_gap = 3.0\n";
+    let patch = "[widgets.dialog]\nbutton_row_max = 2\nbutton_stack_gap = 3.0\n";
     let act = |name| (DialogButtonRole::Action, name);
     let body = egui::vec2(500.0, 40.0);
     let (room, boxes) = row(patch, body, &[CANCEL, act("Act"), OK, act("More")])?;
@@ -163,7 +163,7 @@ fn a_row_without_room_stacks_at_its_own_gap() -> TestResult {
     for (stated, gap) in [("button_stack_gap = 3.0\n", 3.0), ("", 9.0)] {
         let patch = format!(
             "[widgets.dialog]\nbutton_gap = 9.0\nbutton_row_stacks = true\n\
-             button_row_shares = {{ equal = {{ least = 2 }} }}\n{stated}"
+             button_row_shares = {{ equal = {{ min_shares = 2 }} }}\n{stated}"
         );
         let (_, boxes) = row(&patch, egui::vec2(300.0, 40.0), &long)?;
         let [accept, cancel] = boxes[..] else {
