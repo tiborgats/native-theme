@@ -8,7 +8,7 @@ use native_theme::{ButtonQuery, ButtonVariant};
 
 use super::overlay::{fill_on, settle, shown};
 use super::*;
-use crate::widgets::CodeEditor;
+use crate::widgets::{CodeEditor, SearchWords};
 
 const PANEL: &str = "native-search-panel";
 const TEXT: &str = "foo Foo food\nbar foo";
@@ -19,12 +19,28 @@ const KEYS: [&str; 2] = ["cmd-f", "cmd-shift-f"];
 #[cfg(not(target_os = "macos"))]
 const KEYS: [&str; 2] = ["ctrl-f", "ctrl-h"];
 
+/// gpui-component's key of the regular expression in its own panel.
+#[cfg(target_os = "macos")]
+const REGEX: &str = "cmd-alt-r";
+#[cfg(not(target_os = "macos"))]
+const REGEX: &str = "alt-r";
+
 /// A window 800 wide with a focused editor of [`TEXT`], 300 high with its
 /// panel.
 fn window(
     cx: &mut TestAppContext,
     theme: Option<(Preset, ThemeContext)>,
     searchable: bool,
+) -> (&mut VisualTestContext, Entity<EditorState>) {
+    worded(cx, theme, searchable, SearchWords::default())
+}
+
+/// [`window`], the panel's words `words`.
+fn worded(
+    cx: &mut TestAppContext,
+    theme: Option<(Preset, ThemeContext)>,
+    searchable: bool,
+    words: SearchWords,
 ) -> (&mut VisualTestContext, Entity<EditorState>) {
     let held: Rc<RefCell<Option<Entity<EditorState>>>> = Rc::default();
     let kept = held.clone();
@@ -44,7 +60,11 @@ fn window(
                 // Escape is bound round it, as in a dialog.
                 .key_context("Dialog")
                 .on_action(|_: &gpui_base::actions::Cancel, _, _| {})
-                .child(CodeEditor::new(&state, Editor::new(&state)).height(px(300.)))
+                .child(
+                    CodeEditor::new(&state, Editor::new(&state))
+                        .height(px(300.))
+                        .words(words.clone()),
+                )
                 .into_any_element()
         }),
     );
@@ -169,6 +189,128 @@ fn the_options_are_checked_flat_buttons(cx: &mut TestAppContext) {
     click(cx, "search-case");
     click(cx, "search-whole-word");
     assert_eq!(count(cx, &state), "1/4");
+}
+
+/// The toggle and its key take the query as a regular expression and back,
+/// the toggle a checked flat button while it is one. Without the toggle the
+/// query stays a text, which finds nothing; without the binding of ours the
+/// key does nothing, gpui-component's being its own panel's.
+#[gpui::test]
+fn the_query_is_a_regular_expression_by_the_toggle_and_its_key(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let flat = || ButtonQuery::from(ButtonVariant::Flat);
+    let checked = crate::fill_color(&r.button.body(flat().state(WidgetState::CHECKED)));
+    assert!(checked.is_some(), "kde-breeze fills a checked flat button");
+    let (cx, state) = window(cx, breeze(), true);
+    keys(cx, KEYS[0]);
+    cx.simulate_input("f.o");
+    settle(cx);
+    assert_eq!(count(cx, &state), "0/0", "as a text");
+    keys(cx, REGEX);
+    assert_eq!(count(cx, &state), "1/4", "by the key");
+    let toggle = bounds(cx, "search-regex");
+    let frame = super::button::inside_margin(toggle, &r.button.body(flat()));
+    assert_eq!(fill_on(cx, frame), checked, "the toggle is on");
+    keys(cx, REGEX);
+    assert_eq!(count(cx, &state), "0/0", "by the key again");
+    assert_ne!(fill_on(cx, frame), checked, "the toggle is off");
+    click(cx, "search-regex");
+    assert_eq!(count(cx, &state), "1/4", "by the toggle");
+}
+
+/// The replacing text takes what a group of the expression found.
+#[gpui::test]
+fn a_regular_expressions_group_is_put_in_the_replacing_text(cx: &mut TestAppContext) {
+    let (cx, state) = window(cx, breeze(), true);
+    keys(cx, KEYS[1]);
+    cx.simulate_input("b(a)r");
+    keys(cx, REGEX);
+    keys(cx, "tab");
+    cx.simulate_input("$1$1");
+    settle(cx);
+    click(cx, "search-replace-all");
+    state.read_with(cx, |state, _| {
+        assert_eq!(state.value(), "foo Foo food\naa foo");
+    });
+}
+
+/// An expression not yet whole finds nothing: the panel says so in place of
+/// the count, and the field's line is `danger` until the expression is whole
+/// or is taken as a text. Without it the panel counts 0/0 in a field lined
+/// as ever, as for a query that is found nowhere. The word is read by its
+/// width, more than the count's least (64 px).
+#[gpui::test]
+fn an_invalid_regular_expression_is_told_from_one_found_nowhere(cx: &mut TestAppContext) {
+    use gpui_component::ActiveTheme as _;
+    let words = SearchWords {
+        invalid: "An invalid regular expression".into(),
+        ..SearchWords::default()
+    };
+    let (cx, state) = worded(cx, breeze(), true, words);
+    let danger = cx.update(|_, cx| cx.theme().danger);
+    let told = |cx: &mut VisualTestContext| {
+        let field = bounds(cx, "search-find");
+        let worded = bounds(cx, "search-count").size.width > px(64.);
+        (super::fades::lined(cx, field, danger), worded)
+    };
+    keys(cx, KEYS[0]);
+    cx.simulate_input("nowhere");
+    settle(cx);
+    assert_eq!(told(cx), (false, false), "found nowhere");
+    cx.dispatch_action(gpui_base::input::SelectAll);
+    cx.simulate_input("(fo");
+    settle(cx);
+    assert_eq!(told(cx), (false, false), "as a text");
+    keys(cx, REGEX);
+    assert_eq!(told(cx), (true, true), "an expression not yet whole");
+    assert_eq!(count(cx, &state), "0/0");
+    cx.simulate_input(")");
+    settle(cx);
+    assert_eq!(told(cx), (false, false), "whole");
+    assert_eq!(count(cx, &state), "1/4");
+    keys(cx, "backspace");
+    assert_eq!(told(cx), (true, true), "not whole again");
+    keys(cx, REGEX);
+    assert_eq!(told(cx), (false, false), "as a text again");
+}
+
+/// The line of an invalid field keeps the width of each side the theme's
+/// part draws, and a part without a line has gpui-component's 1 px all
+/// round; recoloured alone, that field would show nothing.
+#[test]
+fn an_invalid_fields_line_keeps_the_parts_widths() {
+    use native_theme::{Color, Paint, PartStated, PartStyle, Stroke, StrokeAlign, StrokeSide};
+    let danger = gpui::hsla(0., 1., 0.5, 1.);
+    let drawn = |stroke: Stroke| {
+        let mut part = PartStyle::default();
+        part.stroke = stroke;
+        part.stated |= PartStated::STROKE;
+        crate::widgets::stroke_sides_of(&crate::widgets::frame::lined_in(part, danger), "field")
+    };
+    let black = Color::new(0., 0., 0., 1.);
+    let line = |width: f32| Some((danger, width));
+    assert_eq!(
+        drawn(Stroke::uniform(2., black)),
+        Ok([line(2.); 4]),
+        "one line"
+    );
+    let bottom = StrokeSide {
+        width: 2.,
+        paint: Paint::solid(black),
+    };
+    let none = StrokeSide::default;
+    assert_eq!(
+        drawn(Stroke::sides(
+            none(),
+            none(),
+            bottom,
+            none(),
+            StrokeAlign::Inside
+        )),
+        Ok([None, None, line(2.), None]),
+        "a line below"
+    );
+    assert_eq!(drawn(Stroke::None), Ok([line(1.); 4]), "no line");
 }
 
 /// The replacing row: Tab goes between the fields, one match and then all

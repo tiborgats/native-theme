@@ -508,7 +508,8 @@ pub fn drawn_search(info: WidgetInfo) -> WidgetInfo {
         .config("search panel", "gpui-component's own panel's ground, no theme having a part for it: popover filled, a 1px line in border under it, 0.5rem of padding above and below and 0.75rem at the sides, rounded by half the theme's radius (native-theme-gpui/widgets/code_editor.rs, CodeEditor)")
         .config("search panel drawn by","native_theme_gpui::widgets::CodeEditor: widgets::TextField for the two fields, widgets::Button in the Flat variant for the options, checked while on, the arrows and the close button, and in the Normal variant for Replace and Replace All, on gpui-base's SearchSession (native-theme-gpui/widgets/code_editor.rs, CodeEditor)")
         .config("between the search panel's parts", "layout.widget_gap (native-theme-gpui/widgets/code_editor.rs, drawn)")
-        .not_themeable("search panel's icons", "gpui-component's CaseSensitive, WholeWord, Replace, ChevronLeft, ChevronRight and Close from the installed icon set, in each button's text colour (native-theme-gpui/widgets/code_editor.rs, drawn)")
+        .config("regular expression", "a toggle and its key, Alt+R (Cmd+Option+R on macOS); while the expression is invalid the field's line is drawn in danger, as wide as input.field's own, and Invalid stands in place of the count (native-theme-gpui/widgets/code_editor.rs, drawn; native-theme-gpui/widgets/text_field.rs, TextField::invalid)")
+        .not_themeable("search panel's icons", "gpui-component's CaseSensitive, WholeWord, Regex, Replace,ChevronLeft, ChevronRight and Close from the installed icon set, in each button's text colour (native-theme-gpui/widgets/code_editor.rs, drawn)")
 }
 
 /// The search panel gpui-component opens over the editor.
@@ -539,6 +540,7 @@ pub fn own_search(info: WidgetInfo, t: &Theme) -> WidgetInfo {
             "gpui-component/button/button.rs:1430",
         ))
         .not_themeable("whole-word toggle", "in the search panel, a text-variant Button, extra small and compact, named Whole Word by its tooltip, showing WholeWord from the installed icon set, with no fill in any state: the text variant's fill is transparent at rest, hovered, pressed and while on (gpui-component/input/search.rs, SearchPanel; button/button.rs, ButtonVariant::bg_color, hovered, active and selected)")
+        .not_themeable("regular-expression toggle", "beside the whole-word toggle and drawn as it, showing Regex, its key, Alt+R (Cmd+Option+R on macOS), in its tooltip; while the expression is invalid the field's line is drawn in danger and Invalid stands in place of the count (gpui-component/input/search.rs, SearchPanel)")
         .not_themeable("search panel's icons", super::own_icons("the icons of the search panel it opens (input/search.rs, SearchPanel)"))
 }
 

@@ -109,6 +109,8 @@ struct Own {
     /// Whether the field is an editable combo box's, ringed by
     /// `combo_box.edit_focus` where the theme states it ([`EDIT_RINGS`]).
     edit_focus: bool,
+    /// Whether the text is invalid ([`TextField::invalid`]).
+    invalid: bool,
 }
 
 /// The homes of an editable combo box's ring, `combo_box.edit_focus`, in
@@ -247,6 +249,15 @@ impl TextField {
     /// where the theme states it, else by `input.field`'s focus.
     pub(crate) fn edit_focus(mut self) -> Self {
         self.own.edit_focus = true;
+        self
+    }
+
+    /// Whether the text is invalid: the frame's line is then drawn in
+    /// gpui-component's `danger`, as its search panel draws the field of an
+    /// invalid regular expression (`input/search.rs`, `Render for
+    /// SearchPanel`).
+    pub(super) fn invalid(mut self, invalid: bool) -> Self {
+        self.own.invalid = invalid;
         self
     }
 
@@ -547,16 +558,26 @@ impl Kind {
     /// The frame's looks at `state` and the fades between them; a disabled
     /// field's stays at rest but where the theme states how fields behave
     /// (`input.interaction`), as gpui-component's `Input` has no hovered
-    /// look.
-    fn looks(self, r: &ResolvedTheme, state: WidgetState) -> (FrameParts, Option<Fading>) {
-        let part = |s| self.drawn(r, s);
+    /// look. In each the line is in `line`, where given, in place of its
+    /// own.
+    fn looks(
+        self,
+        r: &ResolvedTheme,
+        state: WidgetState,
+        line: Option<Hsla>,
+    ) -> (FrameParts, Option<Fading>) {
+        let drawn = move |r: &ResolvedTheme, s: WidgetState| {
+            let part = self.drawn(r, s);
+            match line {
+                Some(colour) => super::frame::lined_in(part, colour),
+                None => part,
+            }
+        };
+        let part = |s| drawn(r, s);
         if state.contains(WidgetState::DISABLED) && r.input.interaction.is_none() {
             return (FrameParts::inert(state, false, part), None);
         }
-        (
-            FrameParts::of(state, part),
-            Fading::of(r, state, move |r, s| self.drawn(r, s)),
-        )
+        (FrameParts::of(state, part), Fading::of(r, state, drawn))
     }
 
     /// `dim` for what stands on the field's fill at `state`, over the window's
@@ -1876,7 +1897,8 @@ fn layered<S: FieldState>(
     if !kind.frames(r) {
         return build(None);
     }
-    let (parts, fading) = kind.looks(r, at);
+    let wrong = own.invalid.then(|| cx.theme().danger);
+    let (parts, fading) = kind.looks(r, at, wrong);
     let Ok(frame) = PartFrame::answering((id.clone(), "field"), &parts, kind.home()) else {
         return build(None);
     };
@@ -2038,7 +2060,7 @@ fn time_field(
     } else {
         seen.map_or(WidgetState::NONE, focus_state)
     };
-    let (parts, fading) = kind.looks(r, at);
+    let (parts, fading) = kind.looks(r, at, None);
     let frame = PartFrame::answering((id.clone(), "field"), &parts, kind.home())
         .ok()
         .map(|frame| frame.fading(fading));

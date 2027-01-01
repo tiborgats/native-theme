@@ -16,6 +16,7 @@ use gpui::{
     NoAction, Unbind, Window,
 };
 use gpui_base::actions::{Confirm, SelectFirst, SelectLast};
+use gpui_component::input::ToggleSearchRegex;
 use gpui_component::menu::ShowContextMenu;
 
 /// A closed drop-down's trigger.
@@ -37,7 +38,8 @@ pub(super) const DROP_LIST: &str = "NativePopup NativePopupList NativeDropList";
 pub(super) const INLINE_MENU: &str = "NativeInlineMenu";
 /// The same while a submenu of it is open, which Escape closes.
 pub(super) const INLINE_MENU_OPEN: &str = "NativeInlineMenu NativeSubmenu";
-/// An editor's search panel.
+/// An editor's search panel, in which Alt+R (Command+Option+R on macOS)
+/// takes the query as a regular expression, as in gpui-component's.
 pub(super) const SEARCH: &str = "NativeSearchPanel";
 /// A menu bar holding a title lit with no menu, which Escape clears and
 /// Left and Right leave for a neighbour's menu.
@@ -230,8 +232,8 @@ fn bindings(cx: &App) -> Result<Vec<KeyBinding>, InvalidKeystrokeError> {
         });
     // A context that did not parse binds no key, where no context would
     // bind the keys in the whole window; `tests::every_claimed_key_is_bound`
-    // counts the steps, the table's ends and row, the views' and the
-    // dialog's key.
+    // counts the steps, the table's ends and row, the views', the dialog's
+    // and the search panel's key.
     let steps = KeyBindingContextPredicate::parse(SPIN_INPUT)
         .ok()
         .map(Rc::new)
@@ -292,12 +294,25 @@ fn bindings(cx: &App) -> Result<Vec<KeyBinding>, InvalidKeystrokeError> {
             let action = Box::new(Confirm { secondary: true });
             KeyBinding::load("secondary-enter", action, Some(dialog), false, None, cx)
         });
+    // gpui-component binds it in its own panel's context alone
+    // (`input/search.rs`, `init`).
+    let regex = {
+        let key = if cx.platform_info().is_mac() {
+            "cmd-alt-r"
+        } else {
+            "alt-r"
+        };
+        let panel = Rc::new(KeyBindingContextPredicate::Identifier(SEARCH.into()));
+        let action = Box::new(ToggleSearchRegex);
+        KeyBinding::load(key, action, Some(panel), false, None, cx)
+    };
     claimed
         .chain(steps)
         .chain(ends)
         .chain(row)
         .chain(views)
         .chain(dialog)
+        .chain([regex])
         .collect()
 }
 
@@ -358,6 +373,6 @@ mod tests {
     fn every_claimed_key_is_bound(cx: &mut gpui::TestAppContext) {
         let keys: usize = CLAIMED.iter().map(|(_, keys)| keys.len()).sum();
         let bound = cx.update(|cx| bindings(cx).map(|bound| bound.len()));
-        assert!(matches!(bound, Ok(n) if n == keys + 12));
+        assert!(matches!(bound, Ok(n) if n == keys + 13));
     }
 }
