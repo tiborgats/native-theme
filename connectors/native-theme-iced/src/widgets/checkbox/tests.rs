@@ -2261,7 +2261,7 @@ fn a_mixed_box_without_a_stated_mark_draws_a_minus() -> TestResult {
     let bare = native_theme::IconStyle::default();
     let shape = native_theme::MarkShape::Lines {
         lines: Arc::from([Arc::from([[5.0 / 24.0, 0.5], [19.0 / 24.0, 0.5]])]),
-        round_ends: true,
+        round: true,
     };
     let own = Written::at(&shape, 14.0, Some(14.0 * (2.0 / 24.0)), Turn::Down);
     assert_eq!(minus(&bare, 20.0), own.ok(), "Lucide's own of a box of 20");

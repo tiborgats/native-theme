@@ -250,7 +250,7 @@ use crate::layout::{
 };
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
-    CaretDirectionMark, CaretShape, CaretSpec, DialogEntranceStyle, MotionTokens, Timing,
+    CaretDirectionMark, CaretShape, CaretSpec, DialogEntranceStyle, DragRule, MotionTokens, Timing,
     TooltipCharTime, Transition, UiTimings,
 };
 use crate::paint::Paint;
@@ -304,6 +304,7 @@ use crate::widgets::{
     BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, DateTablePlacement, GroupBoxWidget,
     MessageWidget, RichTextLayout, RichTextWidget, TagWidget,
 };
+use crate::widgets::{ButtonFocus, SidebarWidth, StepButtons};
 use crate::widgets::{
     ButtonInteraction, CalendarInteraction, DialogInteraction, DotReveal, ScrollbarInteraction,
     SlideFill, SliderInteraction, TabInteraction, TabLayout, ToolbarLayout, TooltipDismissal,
@@ -4966,6 +4967,21 @@ const COMBO_FIRST_ROW_PADDING: Edges = Edges::new(
     COMBO_ROW_PADDING.left,
 );
 
+/// The space between the leading icon of a row of a combo box's open list and
+/// its text.
+// `combo_box.item_icon_text_gap`: kde-more.md K1282 (measured, probe Q79, plain and editable, light
+// and dark, 1 and 2): the icon's box 16 wide from 3 of the row's left, the text's pen at 25, 22
+// further right than in a row without an icon; a list's is [`LIST_ICON_TEXT_GAP`]
+const COMBO_ROW_ICON_TEXT_GAP: f32 = 6.0;
+
+/// The room a leading icon adds to the height of a row of a combo box's open
+/// list.
+// `combo_box.item_icon_room`: kde-more.md K1282 (measured, probe Q79): a row with a 16 px icon 32
+// high, the first 33, where rows without one are 30 and 31: the larger of the line, 18, and the
+// icon, plus 2, as a list's row (kde-more.md K154, [`LIST_ICON_ROOM`]); another icon size or font
+// size was not measured
+const COMBO_ROW_ICON_ROOM: f32 = 2.0;
+
 /// The corner radius of a combo box list's highlighted row.
 // `combo_box.item` corners: kde-more.md K132, K143: corners 5, `Frame_FrameRadius` (breezestyle.cpp
 // `ComboBoxItemDelegate::paint`, breezemetrics.h at breeze v6.8.4); probe FP
@@ -7903,6 +7919,9 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             drag_threshold_px: system
                 .and_then(|s| s.drag_threshold_px)
                 .or(Some(DRAG_THRESHOLD_PX)),
+            // `timings.drag_rule`: kde-more.md K544, K565, K566 (measured): |dx| + |dy| greater
+            // than the distance
+            drag_rule: Some(DragRule::Manhattan),
             double_click_distance_px: system
                 .and_then(|s| s.double_click_distance_px)
                 .or(Some(DOUBLE_CLICK_DISTANCE_PX)),
@@ -7962,6 +7981,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 .and_then(|s| s.caret_blink_off_ms)
                 .or(Some(CARET_BLINK_OFF_MS)),
             blink_timeout_ms: system.and_then(|s| s.caret_blink_timeout_ms),
+            fade_ms: None,
             shape: Some(CaretShape::Bar),
             shown_in_read_only: Some(CARET_SHOWN_IN_READ_ONLY),
             // `caret.direction_mark`: kde-more.md K808 (measured, probe Q36): one cursor at every
@@ -8130,6 +8150,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         dialog: dialog(c, &colors, &typography, motion),
         combo_box: combo_box(
             c,
+            &as_read,
             &colors,
             &typography,
             &layout,
@@ -8176,7 +8197,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
 fn marks() -> Marks {
     let line = |points: &[[f32; 2]]| MarkShape::Lines {
         lines: Arc::from([Arc::from(points)]),
-        round_ends: false,
+        round: false,
     };
     Marks {
         check: Some(line(&CHECK_MARK_LINE)),
@@ -8922,6 +8943,7 @@ fn typography(
         // 1.25, 1.5 and 2), K708 to K710 (probe Q26: the cut at a label's and a push button's
         // rect): Qt's mnemonic line
         mnemonic_line: Some(MnemonicLinePlacement::QtBand),
+        mnemonic_delay_ms: None,
     }
 }
 
@@ -10664,11 +10686,7 @@ fn list(
         .build();
     let item_icon = RuleBuilder::new(IconStyle::default())
         // `list.item_icon` in a disabled view: kde-more.md K224 (measured): as `button.icon`,
-        // selected or not. A combo box's open list's row icon is this part
-        // (`ComboBoxWidget::item`'s doc): K993 (measured, probe Q44, light and dark, 1 and 2) reads
-        // it unchanged at rest, current and hovered, a disabled row's theme icon its grey at alpha
-        // 0x7f (#7f242424 for #232629, #8c8d8d over the row's #f4f5f5, within 1 of K224's grey 37),
-        // its box 3 dev from the row's left at 1 (6 at 2), the row's padding
+        // selected or not
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
             disabled_icon(as_read.window_foreground),
@@ -11324,13 +11342,13 @@ enum BottomBorder {
 const BOTTOM_BORDER_MEASURED_SPACINGS: std::ops::RangeInclusive<u32> = 2..=6;
 
 /// The small spacings probe Q55 read `Normal`, `Large` and `Oversized` at
-/// (kde-more.md K1134, KQ-55.11: the default font's s 2 and Noto Sans 14's
+/// (kde-more.md K1134: the default font's s 2 and Noto Sans 14's
 /// s 3).
 const TWO_FONT_MEASURED_SPACINGS: std::ops::RangeInclusive<u32> = 2..=3;
 
 /// The small spacing probe Q55 read `None`, `VeryLarge`, `Huge`,
 /// `VeryHuge` and `BorderSizeAuto` false with no size at (kde-more.md
-/// K1134, KQ-55.11: the default font's s 2 alone).
+/// K1134: the default font's s 2 alone).
 const DEFAULT_FONT_MEASURED_SPACINGS: std::ops::RangeInclusive<u32> = 2..=2;
 
 /// kwinrc's window border size: the side border's width in small spacings
@@ -12326,6 +12344,7 @@ fn step_buttons(mut input: InputWidget, c: &SchemeColors, motion: KdeMotion) -> 
         )
         .build();
     input.step_column = Some(SPIN_BOX_STEP_COLUMN);
+    input.step_buttons = Some(StepButtons::Column);
     // `input.wheel_steps`: kde-more.md K243 (measured): a notch is a step, without the focus too,
     // which the wheel gives the box, and the wheel stays taken at the range's end
     // (qabstractspinbox.cpp `wheelEvent` at qtbase v6.12.1)
@@ -13895,7 +13914,7 @@ fn toolbar(
     // (qtoolbarlayout.cpp `QToolBarLayout::createItem` at qtbase v6.12.1; ktoolbar.cpp at kxmlgui
     // v6.33.0). Kirigami's tool buttons do take the focus (qquickabstractbutton.cpp at qtdeclarative
     // v6.12.1): the toolkits differ, the preset follows Qt Widgets (S §3.1).
-    toolbar.button_takes_focus = Some(false);
+    toolbar.button_focus = Some(ButtonFocus::Never);
     toolbar.button_label_spaces = Some(TOOLBAR_BUTTON_LABEL_SPACES);
     // `toolbar.item_centring`: kde-more.md K266 (measured, scales 1 and 2): a lower item centred
     // in its row, the odd spare pixel below it (29 at y 8 in the row of 34 from y 6; 33 at y 6;
@@ -14227,7 +14246,7 @@ fn sidebar(
         RuleBuilder::new(TextStyle::default()).build(),
         Some(SIDEBAR_ITEM_GAP),
     );
-    sidebar.width = Some(SIDEBAR_WIDTH);
+    sidebar.width = Some(SidebarWidth::Fixed(SIDEBAR_WIDTH));
     sidebar.icon_inset = Some(SIDEBAR_ICON_INSET);
     // `sidebar.icon_text_gap`, `sidebar.icon_room`: kde-more.md K167 (measured 2026-12-15): the text
     // from x 28 after the icon's 5 to 20, rows of 26 with the 16 px icon, the list's (K154)
@@ -14628,9 +14647,16 @@ fn dialog(
 /// box's list is at most 13 of the list view's rows, their highlight at
 /// Breeze's margins of a view without a frame, a text over a colour black or
 /// white (kde-more.md K133, K213, K214). The field's
-/// padding is on the physical sides of `direction`.
+/// padding is on the physical sides of `direction`. A disabled row's icon is
+/// greyed from `as_read`, the scheme before a background window's effects.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a disabled icon's colour comes from the scheme as read, before a background window's \
+              effects"
+)]
 fn combo_box(
     c: &SchemeColors,
+    as_read: &SchemeColors,
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
@@ -14856,6 +14882,16 @@ fn combo_box(
             ],
         )
         .build();
+    let item_icon = RuleBuilder::new(IconStyle::default())
+        // `combo_box.item_icon` DISABLED: kde-more.md K993, K1282 (measured, probes Q44 and Q79,
+        // light and dark, 1 and 2): a disabled row draws a theme icon's Disabled pixmap, the
+        // pointer on it or not, K224's look: #7f242424 for #232629, #8c8d8d over the row's #f4f5f5,
+        // within 1 of K224's grey 37; every other row its Normal one, unchanged
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            disabled_icon(as_read.window_foreground),
+        )
+        .build();
     let mut combo_box = ComboBoxWidget::new(
         WidgetOrigin::Native,
         field,
@@ -14870,6 +14906,9 @@ fn combo_box(
     combo_box.list = list;
     combo_box.item = item;
     combo_box.item_label = item_label;
+    combo_box.item_icon = item_icon;
+    combo_box.item_icon_text_gap = Some(COMBO_ROW_ICON_TEXT_GAP);
+    combo_box.item_icon_room = Some(COMBO_ROW_ICON_ROOM);
     combo_box.edit_chevron = edit_chevron;
     combo_box.text_end_room = Some(COMBO_BOX_TEXT_END_ROOM);
     combo_box.edit_arrow_inset = Some(COMBO_BOX_EDIT_ARROW_INSET);

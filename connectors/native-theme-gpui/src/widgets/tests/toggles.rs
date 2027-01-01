@@ -140,7 +140,7 @@ const PATH_MARGIN: f32 = 0.5 + 1.0 / 256.0;
 /// The painted paths in `colour`, their outlines' device boxes as left,
 /// top, right, bottom.
 #[cfg(feature = "gpui-fast")]
-fn paths_in(cx: &mut VisualTestContext, colour: Hsla) -> Vec<[f32; 4]> {
+pub(super) fn paths_in(cx: &mut VisualTestContext, colour: Hsla) -> Vec<[f32; 4]> {
     paths_near(cx, colour, 0.0)
 }
 

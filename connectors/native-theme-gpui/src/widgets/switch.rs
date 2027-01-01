@@ -26,8 +26,8 @@ pub(super) const LABEL_GAP: gpui::Rems = rems(0.5);
 
 type ChangeHandler = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
 
-/// What a switch paints, per state, from `SwitchWidget`
-/// (`docs/archive/todo_gpui-widgets-spec.md` §2.3).
+/// What a switch paints, per state, from `SwitchWidget`: gpui-component's own has
+/// its track's and thumb's sizes in pixels and halves a disabled track's alpha.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct SwitchLook {
@@ -654,8 +654,8 @@ fn outline(part: &native_theme::PartStyle, home: &'static str) -> Mapped<Option<
     crate::control_line(part, home).map(Some)
 }
 
-/// A switch whose track, thumb and states are `SwitchWidget`'s
-/// (`docs/archive/todo_gpui-widgets-spec.md` §2.3),
+/// A switch whose track, thumb and states are `SwitchWidget`'s,
+/// where gpui-component's are its own ([`SwitchLook`]),
 /// on gpui-base's headless `Switch`: a click and Space, on its release,
 /// toggle it, Enter goes on to the dialog as on the platform, a disabled one
 /// is inert, and it reports itself as a switch with its toggled state. The

@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use super::geometry::{CornerRadius, Corners, Edges, ShadowLayer};
+use super::layout::TitleAlign;
 use super::query::{ControlSize, GroupPosition, Orientation, StyleQuery, Surface, WidgetState};
 use super::rules::{IconProp, PartProp, RuleBuilder, RuleSet};
 use super::style::{IconStyle, PartStyle, TextStyle};
@@ -531,6 +532,11 @@ pub struct WindowChrome {
     /// outline, their outer corners rounded as the frame's; `None` where no
     /// source states them. A maximized window's are not stated here.
     pub frame_borders: Option<Edges>,
+    /// Where the title stands along the title bar, `Start` after the buttons
+    /// and the icon at the leading end; `None` where no source states it
+    /// (the toolkit's own place). A title too long for its place is the
+    /// toolkit's to move or to shorten.
+    pub title_place: Option<TitleAlign>,
     frame: FrameStyle,
     frame_maximized: FrameStyle,
     title_bar: PartStyle,
@@ -569,6 +575,7 @@ impl WindowChrome {
             tools_area_placement: None,
             window_icon_rule: None,
             frame_borders: None,
+            title_place: None,
             frame: FrameStyle::new(frame),
             frame_maximized: FrameStyle::new(frame_maximized),
             title_bar,
@@ -779,6 +786,7 @@ impl serde::Serialize for WindowChrome {
         map.serialize_entry("tools_area_placement", &self.tools_area_placement)?;
         map.serialize_entry("window_icon_rule", &self.window_icon_rule)?;
         map.serialize_entry("frame_borders", &self.frame_borders)?;
+        map.serialize_entry("title_place", &self.title_place)?;
         map.serialize_entry("frame", &self.frame.style)?;
         map.serialize_entry("frame_maximized", &self.frame_maximized.style)?;
         map.serialize_entry("title_bar", &self.title_bar)?;

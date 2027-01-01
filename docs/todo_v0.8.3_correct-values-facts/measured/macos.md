@@ -5,7 +5,8 @@ row A answers a question of the [specification](../../todo_v0.8.4_desktops-spec.
 The section numbers (§) in these tables are that specification's as it stood then. What was left to
 decide is decided in today's specification. The measured rows themselves: [macos-rows.md](macos-rows.md).
 
-Written 2026-12-31 against release 0.8.3 (tag v0.8.3, 10dde1d9a). Nothing was built or run.
+Written 2026-12-31 against release 0.8.3 (tag v0.8.3, 10dde1d9a). Nothing was built or run. Run E came after it: section 9,
+and the states of O1, O2, O4, O9, O10 and of section 7.
 
 Short names. M = `macos-monterey` (12 to 15, measured on 15.8), T = `macos-tahoe` (26, measured on 26.7). L / D = light / dark.
 RT = Reduce Transparency, RM = Reduce Motion, IC = Increase Contrast, FKA = Full Keyboard Access. "FM n" = row n of the fact
@@ -50,16 +51,16 @@ The rows E1 to E22 of [macos.md](../macos.md), section *Measured in December 202
 
 | item | state | evidence | what the spec has to say instead |
 |---|---|---|---|
-| O1. RM7, the accents: §5's fit within 2 of 255 (FM 35, 40; b5821, b5863, L189 to L191, L201) | OPEN, visible | Only blue and red were ever read (October run; runs 45345116763, 45456990497, 45663039135). No December row has another accent or a highlight colour. The menu highlight under another accent is not read either (MENUS-3.1) | The criterion stands and cannot be met or refuted with two accents. RM7 is still the run M2 waits for; add an open menu and the default button to its specimens |
-| O2. RM8, differentiate without colour; toolbar button shapes; bold text (b5923, L105, L194) | OPEN, visible only with the setting on | No pass turns any of them on | RM8 keeps these three alone |
+| O1. RM7, the accents: §5's fit within 2 of 255 (FM 35, 40; b5821, b5863, L189 to L191, L201) | ANSWERED by run E: E1 to E7 | Until run E: only blue and red were ever read (October run; runs 45345116763, 45456990497, 45663039135). No December row has another accent or a highlight colour. The menu highlight under another accent is not read either (MENUS-3.1) | The fits: [fits-accents.md](../fits-accents.md) |
+| O2. RM8, differentiate without colour; toolbar button shapes; bold text (b5923, L105, L194) | ANSWERED by run E: E12 to E14; on 27 the button shapes are `[unknown]` (E18) | MAC-53 to MAC-55, 56.3 to 56.5 | Section 9 |
 | O3. RM9 (b322, b331, b1041, b4847, b5947) | OPEN | Not run. No runner shows the system's windows at scale 2 (MAC-35.1), so the 2x parts need a Mac | Split it: what a runner can do (live changes, the version without the feature), and what needs a Mac (2x) |
-| O4. RM10, macOS 27 (b858, M4) | OPEN, visible | No December pass used `xcode-27`. See section 6 | RM10 repeats the December passes on 27: window, menus, dialogs, events, focus-rings, motion, controls-more, their contrast and RT variants |
+| O4. RM10, macOS 27 (b858, M4) | OPEN but for accents, settings and the tooltip with RT on: E15 to E18 | No December pass but run E's used `xcode-27`. See section 6 | RM10 repeats the December passes on 27: window, menus, dialogs, events, focus-rings, motion, controls-more, their contrast and RT variants |
 | O5. §6, the continuous corner's formula (FM 2, 49) | OPEN, visible | Captures of 26 exist (F2W-6, MAC-18, MENUS-1, MAC-RDS-2.1 at 2x). Circle fits leave rms 0.3 to 1.0. No formula was fitted | It is a fit on existing captures, no run. It comes before P1, E1, I1 |
 | O6. The shadows' layers: menu, window, popover, sheet, tooltip (K4; b5936; FM 25 to 27; L196; §1 row macOS 27) | OPEN, visible | The profiles are measured: menu MENUS-1.4; window MAC-43.1 (alpha at 2, 16, 32 px; reach 30 to 33 above, 66 to 72 below, 46 to 54 at the sides); tooltip MAC-31.1; popover and sheet MAC-18. No blur, offset or spread was fitted. The controls' shadows have only older captures | K4's fit can start now; it waits for no run. The valid layers are run A's (51930202540, 51934081229, 51936668253), run C's (52053201519) and 51695951352, 51709888734, 51712932105. The menu and dialog layers of run 51667813609 (contrast, RM off) lack the white backdrop: do not use them |
 | O7. §2.2 `marks.check`, `marks.arrow` points; `SpinnerSpokes` opacities; `segmented_control.segment_gap` | OPEN, visible | Sizes known: menu check 9 wide (MENUS-4.2), submenu chevron 6 x 9, sort chevron 7 x 4, fin 3.8 x 9.5 of 32 (FM 19). Points and opacities not read. No row names a gap between segments | Read them from the 2x renders in the October run, the gap from the K captures; no new run |
 | O8. Curves: 26's sheet spring, 26's switch, check mark, menu fade, focus ring | OPEN, visible in motion only | MAC-37.2, 38.2, 38.3, RUNA-3.3: durations bounded, curves not settled | K5 states the durations; a curve without a fit stays unstated |
-| O9. RM1's rest: a pressed segment's sides (L199), a pressed slider's fill on 15 (L193), the toolbar button over two backgrounds (L195) | OPEN, visible | No row found for L193 and L199. For L195 only one background: 26's rim is 2 px #ffffff (L), 1 px #2f2f2f (D) at rest (MAC-17.5) | These three stay in RM1; the rest of RM1 is done |
-| O10. The tooltip with RT on: opaque fill | OPEN, visible with RT on | MAC-31.1 is RT off alone | Add to RM4 |
+| O9. RM1's rest: a pressed segment's sides (L199), a pressed slider's fill on 15 (L193), the toolbar button over two backgrounds (L195) | ANSWERED by run E: E8 to E10 | MAC-51.1 to 51.3 | Section 9 |
+| O10. The tooltip with RT on: opaque fill | ANSWERED by run E: E11, E16; 27 in dark is `[unknown]` (E17) | MAC-52.1, 52.2, 56.6; MAC-31.1 is RT off | Section 9 |
 | O11. The menu section heading's colour and font | OPEN, visible | The heading exists; label not read (MAC-23.1) | Read from the capture of run 52053201519 |
 | O12. The blur of 26's and 15's translucent panels (`MaterialSpec`) | OPEN | MAC-29.1, 39.1: the stripes are blurred nearly away; no radius | The materials' blur stays unstated or `[unknown]` |
 | O13. §2.2 `dialog.button_icons`, `message`, `badge` for AppKit | OPEN | No row. A menu item's badge is a capsule, not measured (MENUS-4.10) | F1 answers from Apple's pages |
@@ -73,7 +74,7 @@ The rows E1 to E22 of [macos.md](../macos.md), section *Measured in December 202
 |---|---|---|---|
 | A1. §1 row macOS 34 (RM1; b1571) | ANSWERED | Pressed, not checked, 15: fill #d2d2d2 / #4e4e4e, icon #3c3c3c / #e5e5e5; 26: fill #e6e6e6 / #484848 (MAC-34.1, which gives no icon value for 26) | The row gets the verdict UNSTATED with these values. The fills are what the presets state |
 | A2. §1 row macOS 48, on 15 | ANSWERED | Alert 9.25, sheet 9.75, popover 9.25, window 9.75 to 10 (F2D-4, MAC-18.3, 18.4, 43.2) | M keeps 10 for all three. Its menu is 5.0 to 5.5. T: see R1 |
-| A3. §2.2 `marks.mixed` | ANSWERED | 15: 8.5 x 2; 26: 6 x 2, round ends; centred; white, #dce8fa in 15 D (MAC-10, MAC-RDS-3.1, 3.2) | Value named; `Lines` with `round_ends` says it |
+| A3. §2.2 `marks.mixed` | ANSWERED | 15: 8.5 x 2; 26: 6 x 2, round ends; centred; white, #dce8fa in 15 D (MAC-10, MAC-RDS-3.1, 3.2) | Value named; `Lines` with `round` says it |
 | A4. §2.2 `menu.submenu_arrow`, `check_column`, `submenu_offset`, `section_label` | ANSWERED | Chevron 6 x 9 in the label's colour (MENUS-4.4). A check column adds 8 (15) / 6 (26) (4.2). The submenu overlaps by 5, first items level (4.5). A heading exists (MAC-23.1) | Values named; L71 and b2600 get the overlap 5 |
 | A5. FM 29 and b877: the window's fill, another wallpaper | ANSWERED | A yellow desktop picture tints 15 by up to 16 (L) and 26 (D) levels, 26 D by 25 to 26, 26 L not at all; RT off (MAC-41.1). RT on: content #f6f6f6 / #282828 on 15 (MAC-25.1) | The tint is the desktop's and is not stated. C2 still chooses between the reported #ececec and the drawn #f6f6f6 |
 | A6. §2.2 `spinner.room`, period | ANSWERED | No room beyond the 32 px frame (MAC-33.5); period 800 ms (MAC-33.4) | `room` unstated; `period_ms` 800 |
@@ -122,7 +123,8 @@ differentiate without colour, its conversion beyond sRGB. `RequiredValue` still 
 
 ## 6. What is known of macOS 27
 
-- **December (the rows used here): nothing.** The 20 run folders hold `macos-15` and `macos-26` artifacts only.
+- **Run E (53059862067, 53068466399): accents, settings, the tooltip with RT on:** section 9, E15 to E18.
+- **December before run E: nothing.** The 20 run folders hold `macos-15` and `macos-26` artifacts only.
 - **October: five runs on `xcode-27` read 27.0.1 (26A434):** 38129819806, 38478334574, 40320895749, 40324458365, 40348854007.
   The last has the passes main, red accent, IC on, RT off, not key, tinting off, app bundle, and renders.
 - **26.6.2 against 27.0.1 in that run, main pass:** 320 of 2994 readings differ, nearly all geometry.
@@ -135,7 +137,7 @@ differentiate without colour, its conversion beyond sRGB. `RequiredValue` still 
   - Offscreen 2x renders: text, combo and search field fill #fffffff9 / #171717f9 (26: #ffffff / #1e1e1e). The push button's fill is the same.
 - **IC on 27:** 81 `NSColor`s change (26: 82). The accent, selection, ring and separator are 26's.
 - **Red accent on 27:** drawn accents within one level of 26's.
-- **Not known on 27:** menus, alerts, sheets, popovers, tooltips, window corners and title bar heights, toolbar buttons, focus rings, scroll knobs,
+- **Not known on 27 from these runs:** menus but for the highlighted row, alerts, sheets, popovers, tooltips with RT off, window corners and title bar heights, toolbar buttons, focus rings, scroll knobs,
   every motion, every timing, keys and pointer.
 - **So `macos-golden-gate` differs from Tahoe in at least** the disabled on switch, the disabled slider fill, the field's fill and the RT-off dark title bar.
 - **Preview or not: two sources disagree.** `todo.md` (b858), `os-probe.yml`'s comment and its `continue-on-error` say preview; the 0.8.3 rationale and the 0.8.4 plan's
@@ -146,16 +148,16 @@ differentiate without colour, its conversion beyond sRGB. `RequiredValue` still 
 
 | run | state | left |
 |---|---|---|
-| RM1 controls | ANSWERED but for O9 | L193, L195, L199 |
+| RM1 controls | ANSWERED | - |
 | RM2 menus | ANSWERED | O11 |
 | RM3 alert | ANSWERED | - |
-| RM4 tooltip | ANSWERED | O10 |
+| RM4 tooltip | ANSWERED | - |
 | RM5 reads and scrolling | ANSWERED | trackpad (O14) |
 | RM6 motion | ANSWERED in durations | O8 |
-| RM7 accents and focus | focus ANSWERED, accents OPEN | O1 |
-| RM8 settings | RT ANSWERED, the rest OPEN | O2 |
+| RM7 accents and focus | ANSWERED | not under the accents: a window that is not key, a pressed source-list row, macOS 12 to 14 |
+| RM8 settings | ANSWERED | 27: E18 |
 | RM9 live and scaled | OPEN | O3 |
-| RM10 macOS 27 | OPEN | O4 |
+| RM10 macOS 27 | accents, settings and the tooltip with RT on ANSWERED | O4, E17, E18 |
 
 ## 8. Lines left out because nothing changes: 63
 
@@ -164,3 +166,30 @@ differentiate without colour, its conversion beyond sRGB. `RequiredValue` still 
   18 (MAC-CTL-2.2), 100 and 101 (MAC-CTL-9.1, 9.2) and 106 (MAC-RDS-2.3).
 - 6 backlog and limits entries of M1 to M4: b1025, b1243 (its two open cells are R13 and A26), b5892, L155, L180, L192.
 - 4 statements of §5: palettes; the error below macOS 11; colours beyond sRGB; the two places that must learn the new preset.
+
+## 9. Run E: accents, settings, controls left over, macOS 27
+
+Added on 2027-01-01. Raw rows: MAC-50 to MAC-56 in [macos-rows.md](macos-rows.md); the colours as data:
+[macos-run-e-accents.toml](macos-run-e-accents.toml) (painted) and [macos-run-e-nscolors.toml](macos-run-e-nscolors.toml)
+(reported). The constants made from them: [fits-accents.md](../fits-accents.md). "27" is macOS 27.0.1. All at scale 1.
+
+| item | unit | state | evidence | what is to be built |
+|---|---|---|---|---|
+| E1. The reported accent (O1) | M2 | ANSWERED | Eight different values per scheme, the same on 15, 26 and 27; multicolour paints as blue (MAC-50.1, 50.2, 56.1) | Nothing new to read |
+| E2. What is painted from it, 26 (O1; FM 40; b877) | M2 | ANSWERED | MAC-50.3 | Formulas within 2 for every part but the highlighted menu row, which is a table: fits-accents.md 2.2, 3.1 |
+| E3. What is painted from it, 15 (O1; FM 29, 40; b877, L190) | M2 | ANSWERED | MAC-50.3, 50.5; graphite in dark is white layers | No formula holds: tables, the gradients as stops per accent: fits-accents.md 3 |
+| E4. Parts that take no accent | M2 | ANSWERED | 15: selected segment, toolbar button switched on, disabled check box and radio button. 26: a pop-up's arrows. 27: the arrows, disabled check box and radio button. The disabled slider's filled part on all (MAC-50.4, 56.2) | They keep the preset's colour under every accent |
+| E5. Selection, selection of text, focus ring, caret (b5821) | M2 | ANSWERED; the ring in light is a question | MAC-50.8, 50.6 | fits-accents.md 2.1; the ring's graphite: its section 6 |
+| E6. A highlight colour of the user's own (b5821) | M2 | ANSWERED | It changes the selection of text and the caret, no control and not the menu's row; the colour used was the red accent's, not the one written (MAC-50.7) | The reported colours are taken as read |
+| E7. The checked toggle of 15 (FM 35, b5863) | M2 | ANSWERED | The default button's gradient (MAC-50.9) | `button.body(CHECKED)` takes the default button's stops |
+| E8. A pressed slider's filled part, 15 (O9, L193) | M3 | ANSWERED | Unchanged by the press, under every accent (MAC-51.1) | `slider.active_track(PRESSED)` is the rest fill |
+| E9. A pressed segment's edges, 15 (O9, L199) | M3 | ANSWERED | MAC-51.2 | The sides and edges as read |
+| E10. The rim of 26's toolbar button (O9, L195) | M3 | ANSWERED: no fixed layer | It follows what lies under the glass (MAC-51.3) | Only the value over the window can be stated |
+| E11. The tooltip with RT on, 15 and 26 (O10) | M3 | ANSWERED | Opaque: L #f6f6f6, text #4a4a4a; D #383838, text #ebebeb, lines #565656 and #3e3e3e inside the edge; sizes as without (MAC-52.1, 52.2) | The opaque look |
+| E12. Differentiate without colour (O2, b5923) | M3 | ANSWERED | Only the switches change. On: a bar, 1 x 6 (15), 2 x 8 (26). Off: a ring, 6 x 6. 15 leaves the bar out when disabled, 26 draws it (MAC-53.1 to 53.3). 27 as 26 (MAC-56.3) | The marks, places and colours of the rows |
+| E13. The shapes of toolbar buttons, 15 and 26 (O2, L194) | M3 | ANSWERED | User default `com.apple.universalaccess`, `showToolbarButtonShapes`, 1 is on, absent before; not tried whether an application can read it (MAC-54.1). 15: a button with only an icon gets the 1 pt outline of a titled one (MAC-54.2). 26: no visible effect (MAC-54.3) | The outline on 15 alone |
+| E14. Bold text (O2) | M3 | ANSWERED: none found | No switch in Accessibility, Display, no name in AppKit's headers, 15, 26 and 27 (MAC-55.1, 56.5); the other panes were not listed | The flag's documentation |
+| E15. 27: what is painted from the accent (O4) | M4 | ANSWERED | As 26 within 1, the switch 2, but: the menu's row is the accent, opaque; the disabled check box and radio button take no accent; the disabled switch has alpha b4 (26: 72 in the fit, 71 in the row); a pressed toolbar button changes less (MAC-56.2) | fits-accents.md 2.2, the rows for 27 |
+| E16. 27: the tooltip with RT on, light | M4 | ANSWERED | #f6f6f6, text #4a4a4a, corners 4.75, 2 higher than on 26: 28 x 20 (MAC-56.6) | The preset's own corner and height |
+| E17. 27: the tooltip with RT on, dark | M4 | `[unknown]` | No tooltip window showed within 8000 ms in runs 53059862067 and 53068466399; cause not known (MAC-56.6) | Named as `[unknown]` |
+| E18. 27: the shapes of toolbar buttons (L194) | M4 | `[unknown]` | "Show toolbar button shapes" is gone; a switch "Show borders" (`AX_SHOW_BORDERS`) exists, which was not pressed: what it writes and draws, and whether it replaces the other, is not verified (run 53059862067, MAC-56.4) | Named as `[unknown]` |

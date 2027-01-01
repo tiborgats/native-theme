@@ -55,8 +55,8 @@ fn loading_span(delta: f32) -> (f32, f32) {
     (start, ease_in_out(1. - delta))
 }
 
-/// What a progress bar paints, from `ProgressBarWidget`
-/// (`docs/archive/todo_gpui-widgets-spec.md` §2.5).
+/// What a progress bar paints, from `ProgressBarWidget`: gpui-component's own
+/// draws its track as the fill at a fifth of its alpha, and no frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct ProgressBarLook {
@@ -230,8 +230,8 @@ struct ProgressBarReads {
     fill: Hsla,
 }
 
-/// A progress bar whose track, fill and frame are `ProgressBarWidget`'s
-/// (`docs/archive/todo_gpui-widgets-spec.md` §2.5), on gpui-base's headless
+/// A progress bar whose track, fill and frame are `ProgressBarWidget`'s, where
+/// gpui-component's are its own ([`ProgressBarLook`]), on gpui-base's headless
 /// `Progress`: it reports itself as a progress indicator with its value out
 /// of 100. The fill follows a new value over `progress_bar.fill(NONE)`'s
 /// `transition` where the theme states one (on KDE none: it jumps, K55),

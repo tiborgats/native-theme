@@ -1574,7 +1574,7 @@ a_patch_states! {
     /// `sidebar.interaction` (K278, K301, K360): a sidebar's width alone states no model.
     a_patch_states_the_sidebar_interaction:
     sidebar.interaction = crate::SidebarInteraction::KPageView;
-    widgets(WidgetPatchMap::new().sidebar(SidebarPatch::new().width(200.0)));
+    widgets(WidgetPatchMap::new().sidebar(SidebarPatch::new().width(SidebarWidth::Fixed(200.0))));
     widgets(WidgetPatchMap::new().sidebar(
         SidebarPatch::new().interaction(crate::SidebarInteraction::KPageView),
     ))
@@ -2676,6 +2676,17 @@ fn spacing_scale_scales_the_list_s_icon_inset_and_gap() {
     assert_eq!(base.list.icon_room, Some(2.0));
     assert_eq!(theme.list.icon_room, Some(2.0 * SCALE));
     assert_eq!(theme.list.icon_size, base.list.icon_size);
+}
+
+/// `spacing_scale` scales the gap and the room of a combo box's row icon, as the list's.
+#[test]
+fn spacing_scale_scales_a_combo_box_s_row_icon_lengths() {
+    let base = breeze();
+    let theme = patched([ThemePatch::new().spacing_scale(SCALE)]);
+    assert_eq!(base.combo_box.item_icon_text_gap, Some(6.0));
+    assert_eq!(theme.combo_box.item_icon_text_gap, Some(6.0 * SCALE));
+    assert_eq!(base.combo_box.item_icon_room, Some(2.0));
+    assert_eq!(theme.combo_box.item_icon_room, Some(2.0 * SCALE));
 }
 
 /// `spacing_scale` scales a side bar item's icon inset, icon-to-text gap and icon room, as the

@@ -193,9 +193,9 @@ pub(crate) struct TabBarLook {
     pub(crate) qt_metrics: bool,
     /// Whether the theme states `tab.interaction` `QTabBar`: with the focus
     /// Left and Right choose the next tab, stopping at the ends, swapped
-    /// right to left (K231), and the wheel's lines choose a tab (not
-    /// measured: the `[measure 0.8.3] (KDE K243)` entry, item 6); else, as
-    /// `iced_aw`'s `TabBar`, no key and no wheel chooses one.
+    /// right to left (K231), and the wheel's lines choose a tab
+    /// (kde-more.md K937); else, as `iced_aw`'s `TabBar`, no key and no
+    /// wheel chooses one.
     pub(crate) qt_keys: bool,
     /// Whether the theme states `tab.interaction` `GtkNotebook` (adwaita,
     /// gnome-black-box.md GN-81): a scroll button's press steps one tab and
@@ -776,22 +776,22 @@ fn reveal_start(
 /// measured, and so as without the interaction: a press on a tab and a
 /// touchpad's scrolling.
 ///
-/// The wheel over the strip chooses tabs (as read of KDE's tab bar, not
-/// measured: the `[measure 0.8.3] (KDE K243)` entry, item 6, holds the
-/// probe): each whole line, either way, chooses the tab before the
+/// The wheel over the strip chooses tabs (kde-more.md K937): each whole
+/// line, either way, chooses the tab before the
 /// selected one where it turns up or left and the one after it where it
 /// turns down or right, stopping at the ends, not swapped from right to
 /// left; a wheel turned up or down is kept by the bar even at an end, one
-/// turned sideways passes on where it chose nothing. A touchpad's pixels
+/// turned sideways passes on where it chose nothing (these two as read of
+/// KDE's tab bar, not measured: the `(KDE K243)` entry). A touchpad's pixels
 /// scroll the strip where they run sideways and it can move that way
 /// (swapped from right to left), and pass on otherwise.
 ///
-/// A press on a tab chooses it at the press (not measured: the same entry,
-/// item 6). The bar is one Tab stop, which a press does not give
+/// A press on a tab chooses it at the press (kde-more.md K976). The bar is
+/// one Tab stop, which a press does not give
 /// (`QTabBar` takes the focus by Tab alone, K168); while it holds the focus
 /// Left and Right choose the neighbour of the selected tab, on every press,
-/// repeats too, stopping at the ends, swapped from right to left, and no
-/// other key is taken (K231). The
+/// repeats too (kde-more.md K975), stopping at the ends, swapped from right
+/// to left, and no other key is taken (K231). The
 /// focus shows on the selected tab as `tab.tab(SELECTED | FOCUSED)`'s
 /// indicator says, else the theme's `focus_ring`: an `Underline` as a line
 /// under the label (its box the label's bounds, each edge moved outward to
@@ -1815,8 +1815,7 @@ where
                     shell.capture_event();
                 }
                 // A wheel's lines choose a tab, a touchpad's pixels scroll
-                // the strip (not measured: the `[measure 0.8.3] (KDE K243)`
-                // entry, item 6).
+                // the strip (kde-more.md K937).
                 Event::Mouse(mouse::Event::WheelScrolled {
                     delta: mouse::ScrollDelta::Lines { x, y },
                 }) if self.look().qt_keys && over_view => {

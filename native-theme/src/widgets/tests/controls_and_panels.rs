@@ -89,6 +89,9 @@ fn combo_box_getters_evaluate_their_rule_sets() {
                 chevron: combo_box.chevron(query),
                 edit_chevron: combo_box.edit_chevron(query),
                 placeholder: combo_box.placeholder(query),
+                arrow_area: combo_box.arrow_area(query),
+                item_icon: combo_box.item_icon(query),
+                selection_indicator: combo_box.selection_indicator(query),
             }
         );
     }
@@ -126,6 +129,7 @@ fn segmented_control_getters_evaluate_their_rule_sets() {
                 segment: control.segment(query),
                 label: control.label(query),
                 separator: control.separator(query),
+                indicator: control.indicator(query),
             }
         );
     }
@@ -183,6 +187,7 @@ fn expander_getters_evaluate_their_rule_sets() {
                 header: expander.header(query),
                 header_label: expander.header_label(query),
                 arrow: expander.arrow(query),
+                arrow_button: expander.arrow_button(query),
             }
         );
     }

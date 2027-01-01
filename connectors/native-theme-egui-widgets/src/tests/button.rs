@@ -180,12 +180,13 @@ fn drawn_in(style: &egui::Style, state: S, answer: Answer, body: &PartStyle) -> 
 /// the state ([`drawn_in`]). A tool button that is off shows no frame at rest or disabled,
 /// egui's `Inactive` look of a frame hidden while inactive. Both a stated and an unstated value
 /// are compared on each kind, so neither branch is untested. The tool button is let take the
-/// focus (`toolbar.button_takes_focus = true`; kde-breeze's takes none), so a key reaches it.
+/// focus (`toolbar.button_focus = "tab_and_click"`; kde-breeze's takes none), so a key reaches
+/// it.
 #[test]
 fn a_button_that_is_on_takes_each_states_look() -> TestResult {
     let theme = patched_theme(
         Preset::KdeBreeze,
-        "[widgets.toolbar]\nbutton_takes_focus = true\n",
+        "[widgets.toolbar]\nbutton_focus = \"tab_and_click\"\n",
     );
     let r = light(&theme);
     assert_ne!(
@@ -1592,15 +1593,16 @@ fn a_label_box_is_made_even_only_where_stated_and_in_its_room() -> TestResult {
 }
 
 /// Tab skips a tool button where the theme says it takes no focus
-/// (`toolbar.button_takes_focus = false`, kde-breeze's own), and stops on it where it says it
+/// (`toolbar.button_focus = "never"`, kde-breeze's own), and stops on it where it says it
 /// takes one.
 #[test]
 fn tab_skips_a_tool_button_where_the_theme_says_so() {
+    use native_theme_egui::native_theme::ButtonFocus;
     let kde = NtTheme::preset(Preset::KdeBreeze);
-    let kde_skips = light(&kde).toolbar.button_takes_focus == Some(false);
+    let kde_skips = light(&kde).toolbar.button_focus == Some(ButtonFocus::Never);
     let taking = patched_theme(
         Preset::KdeBreeze,
-        "[widgets.toolbar]\nbutton_takes_focus = true\n",
+        "[widgets.toolbar]\nbutton_focus = \"tab_and_click\"\n",
     );
     assert!(kde_skips, "kde-breeze's tool button takes no focus (N4)");
     for (theme, skips) in [(kde, kde_skips), (taking, false)] {
