@@ -53,7 +53,7 @@ pub fn description_list(t: &Theme, items: usize, columns: usize) -> WidgetInfo {
         .instance("items", format!("{items}, in {columns} columns"))
 }
 
-/// The striped, bordered `DataTable`: its frame and fill. Its rows report
+/// The Data page's `DataTable`: its frame and fill. Its rows report
 /// themselves (`data_table_row`). `styled` where a native theme is installed,
 /// so the table takes `native_theme_gpui::geometry::data_table_size` and its container
 /// `native_theme_gpui::geometry::table`; `header` where the theme states
@@ -70,12 +70,13 @@ pub fn data_table(
 ) -> WidgetInfo {
     let parted = table_parts_theme(native);
     let striped = parted.is_none_or(|r| r.list.alternate_rows == Some(true));
-    let info = WidgetInfo::new("DataTable").variant(if striped {
-        "striped, bordered"
-    } else {
-        "bordered"
-    });
-    let (info, framed) = table_frame(info, t, native);
+    let (info, framed) = table_frame(WidgetInfo::new("DataTable"), t, native);
+    let info = match (striped, framed || kit_lined(native)) {
+        (true, true) => info.variant("striped, bordered"),
+        (true, false) => info.variant("striped"),
+        (false, true) => info.variant("bordered"),
+        (false, false) => info,
+    };
     // Below the last row a striped table fills its height with a decoration
     // of its body, which takes no pointer and so reports nothing itself.
     let info = if striped {
@@ -130,7 +131,6 @@ pub fn data_table(
             t.secondary_active,
             "gpui-component/table/state.rs:3470",
         ))
-        .config("border-radius", format!("radius: {}px", t.radius.as_f32()))
         .config(
             "sort button radius",
             format!("radius / 2: {}px", t.radius.as_f32() / 2.0),
@@ -142,9 +142,25 @@ pub fn data_table(
     data_table_rest(info, [rows, columns], styled, header, framed)
 }
 
+/// Whether gpui-component draws its own line round a `DataTable` that no
+/// `ViewFrame` holds, and rounds its corners: with no native theme, and
+/// without the `widgets` feature where
+/// `native_theme_gpui::geometry::data_table_bordered` says so.
+fn kit_lined(native: Option<&NtTheme>) -> bool {
+    #[cfg(feature = "widgets")]
+    {
+        framed_view(native).is_none()
+    }
+    #[cfg(not(feature = "widgets"))]
+    {
+        native.is_none_or(|r| native_theme_gpui::geometry::data_table_bordered(r).unwrap_or(true))
+    }
+}
+
 /// `info` with the frame round a `DataTable` and the table's fill, and
 /// whether the frame is `native_theme_gpui::widgets::ViewFrame`'s under
-/// `native` (`demo::framed_table`) and not gpui-component's own line.
+/// `native` (`demo::framed_table`) and not gpui-component's own line, if any
+/// ([`kit_lined`]).
 pub(super) fn table_frame(
     info: WidgetInfo,
     t: &Theme,
@@ -160,12 +176,15 @@ pub(super) fn table_frame(
     let info = match framed {
         #[cfg(feature = "widgets")]
         Some(r) => view_frame(info, r, false),
-        _ => info.color(claim(
-            "frame",
-            "border",
-            t.border,
-            "gpui-component/table/data_table.rs:315",
-        )),
+        _ if kit_lined(native) => info
+            .color(claim(
+                "frame",
+                "border",
+                t.border,
+                "gpui-component/table/data_table.rs:315",
+            ))
+            .config("border-radius", format!("radius: {}px", t.radius.as_f32())),
+        _ => info,
     }
     .color(claim(
         "bg",
@@ -390,7 +409,7 @@ pub fn data_table_header(t: &Theme, columns: &str, native: Option<&NtTheme>) -> 
             "gpui-component/table/state.rs:3762",
         ))
         .instance("columns", columns.to_string())
-        .instance("corners", "a bordered DataTable rounds the header's parts at its top corners at the theme's radius less 1px, so the head's fill meets the inside of the border (gpui-component/table/state.rs:3383-3387, header_corner_radius); the Data page's table is bordered where no frame of the connector's holds it (native_theme_gpui::widgets::TablePlace::bordered)")
+        .instance("corners", "a bordered DataTable rounds the header's parts at its top corners at the theme's radius less 1px, so the head's fill meets the inside of the border (gpui-component/table/state.rs:3383-3387, header_corner_radius); the Data page's table is bordered where no frame of the connector's holds it (native_theme_gpui::widgets::TablePlace::bordered), without the widgets feature where the theme states a line round a list (native_theme_gpui::geometry::data_table_bordered)")
 }
 
 /// Whether `r` states Qt's item views, whose cell alone the pointer lights

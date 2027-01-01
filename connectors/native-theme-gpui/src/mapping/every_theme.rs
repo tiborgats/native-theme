@@ -249,6 +249,7 @@ fn failures(
             spinner_size,
             data_table_size,
             list_header_height,
+            data_table_bordered,
             icon_size_toolbar,
             icon_size_small,
             icon_size_large,

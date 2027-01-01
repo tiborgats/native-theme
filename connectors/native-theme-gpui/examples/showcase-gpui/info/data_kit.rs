@@ -24,11 +24,6 @@ pub(super) fn kit_table(
 ) -> WidgetInfo {
     let styled = native.is_some();
     let (info, framed) = table_frame(WidgetInfo::new("DataTable").variant(variant), t, native);
-    let info = if framed {
-        info
-    } else {
-        info.config("border-radius", format!("radius: {}px", t.radius.as_f32()))
-    };
     let info = table_bars(info, styled, framed)
         .color(claim(
             "header bg",

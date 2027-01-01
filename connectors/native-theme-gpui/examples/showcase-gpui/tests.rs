@@ -1190,8 +1190,11 @@ fn a_nested_scroller_keeps_the_wheel_to_itself(cx: &mut TestAppContext) {
 /// refinement the showcase puts on both boxes. Two presets, because a
 /// radius that came from nowhere would still match one of them: material-3
 /// and ios-13, whose lists state a line and corners. Where a list states
-/// neither (adwaita, macOS, windows-11), only the connector's own frame
-/// (`widgets::ViewFrame`) draws none round the `DataTable`.
+/// neither (adwaita, macOS, windows-11), the `DataTable` has no line either:
+/// the connector's own frame (`widgets::ViewFrame`) draws none, and without
+/// the `widgets` feature `geometry::data_table_bordered` takes
+/// gpui-component's away
+/// ([`without_widgets_a_data_table_has_a_line_where_the_list_states_one`]).
 #[gpui::test]
 fn the_list_frames_agree_with_the_list_theme(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
@@ -1244,6 +1247,46 @@ fn the_list_frames_agree_with_the_list_theme(cx: &mut TestAppContext) {
             frame.border_color,
             Some(theme.border),
             "{preset}: the frame's colour is not the one the DataTable's frame takes"
+        );
+    }
+}
+
+/// Without the `widgets` feature the Data page's `DataTable` draws
+/// gpui-component's line on its box where the theme states one round a list
+/// (kde-breeze), and none where it states that there is none (adwaita,
+/// gnome.md 1.24; windows-11, windows.md D10) or states no stroke (macOS),
+/// and its Widget Info claims the line and the corners only there.
+#[cfg(not(feature = "widgets"))]
+#[gpui::test]
+fn without_widgets_a_data_table_has_a_line_where_the_list_states_one(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Data);
+    for (preset, lined) in [
+        ("kde-breeze", true),
+        ("adwaita", false),
+        ("windows-11", false),
+        ("macos-tahoe", false),
+    ] {
+        use_light_preset(&mut cx, &showcase, preset);
+        let t = cx.update(|_, cx| Theme::global(cx).clone());
+        let place = bounds_of(&mut cx, "data-table");
+        let scale = cx.update(|window, _| window.scale_factor());
+        let line = quads_inside(&mut cx, "data-table").into_iter().any(|q| {
+            let (width, height) = (q.bounds.size.width.0, q.bounds.size.height.0);
+            q.border_color == t.border
+                && q.border_widths.top.0 > 0.0
+                && (width - f32::from(place.size.width) * scale).abs() < 1.0
+                && (height - f32::from(place.size.height) * scale).abs() < 1.0
+        });
+        assert_eq!(line, lined, "{preset}: the line round the table");
+        let r = theme(&mut cx, &showcase);
+        assert!(r.is_some(), "{preset}: no native theme is installed");
+        let info = crate::info::data::data_table(&t, 5, 3, true, false, r.as_ref());
+        assert_eq!(claim_as(&info, "frame").is_some(), lined, "{preset}");
+        assert_eq!(
+            note_of(&info.config, "border-radius").is_some(),
+            lined,
+            "{preset}"
         );
     }
 }

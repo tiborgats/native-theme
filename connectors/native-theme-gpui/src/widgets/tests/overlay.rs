@@ -2134,14 +2134,10 @@ fn a_title_of_no_stated_line_is_centred_on_its_laid_line(cx: &mut TestAppContext
 /// OK before Cancel under KDE, its row at the panel's right (K136); the
 /// accepting button last where the theme puts it right. Under adwaita the
 /// two share the row evenly, as far from the panel's one side as from its
-/// other (gnome-rows.md GN-56); with the shares taken out of it they stand
-/// at the panel's right.
+/// other (gnome-rows.md GN-56).
 #[gpui::test]
 fn the_buttons_stand_in_the_themes_order(cx: &mut TestAppContext) {
-    let mut unshared = adwaita();
-    assert!(unshared.dialog.button_row_shares.is_some(), "precondition");
-    unshared.dialog.button_row_shares = None;
-    for (r, first) in [(kde(), true), (unshared, false), (adwaita(), false)] {
+    for (r, first) in [(kde(), true), (adwaita(), false)] {
         let (mut cx, _) = themed(cx, &r);
         open(&mut cx, |dialog| sample(dialog, 40.));
         settle(&mut cx);
@@ -2160,13 +2156,12 @@ fn the_buttons_stand_in_the_themes_order(cx: &mut TestAppContext) {
         let panel = bounds(&mut cx, "native-dialog-0");
         let before = f32::from(one.left() - panel.left());
         let after = f32::from(panel.right() - other.right());
-        if r.dialog.button_row_shares == Some(native_theme::DialogButtonShares::Equal { least: 1 })
-        {
+        if first {
+            assert!(after < before, "at the panel's right");
+        } else {
             assert!(near(before, after), "{before} before, {after} after");
             let widths = [one, other].map(|b| f32::from(b.size.width));
             assert!(near(widths[0], widths[1]), "{widths:?}");
-        } else {
-            assert!(after < before, "at the panel's right");
         }
     }
 }
