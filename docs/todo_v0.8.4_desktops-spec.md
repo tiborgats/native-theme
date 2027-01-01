@@ -85,12 +85,20 @@ Each comes with its patch, its key in theme files and the snapshots.
 | `FocusIndicator::timeout_ms` | `Option<u32>`: how long the ring stays after the last key | GNOME (3000) | backlog 2122 |
 | `FocusIndicator::transition`, `exit_transition` | `Option<Transition>`: how the ring comes and how it goes | GNOME (200 ms both ways), macOS (230 ms, gone at once), KDE (at once) | GNOME E28, macOS E1, KDE K51 |
 | `FocusIndicator::offset_sides` | `Option<f32>`: `offset` at the left and right edges where it differs there | Windows (5) | Windows E6 |
+| `FocusIndicator::travel` | `Option<FocusTravel>`: `outer` and `inner`, how far outside its place each edge of the ring's stroke begins as the ring comes | GNOME (4, 6); macOS (10.7, 0) | GN-84.13; MAC-16.2, MAC-60.41 |
 | `CaretSpec::fade_ms` | `Option<u32>`: how long each edge of a blink fades | GNOME (300), macOS (120) | backlog 1689 |
 | `MarkShape::Lines { round }` | takes `round_ends`' place: a line's ends **and** its corners are round; false is square ends and mitred corners | GNOME, Windows, macOS: round; KDE: false | fits M1 to M17 |
 | `CaretTyping::Unaffected` | typing leaves the blink alone, the caret only moves. The caret's width needs no field: the preset computes int(line x 0.04 + 1) from the field's line height | GNOME (GN-34, GN-74) | backlog 1649 |
 | `dialog.entrance_scale` | `Option<f32>`: where `ScaleFade` starts | GNOME (0.8), macOS (0.9 on 15, 26 and 27) | limits, design run 6 |
 | `dialog.entrance_fade_transition` | `Option<Transition>`: the entrance's fade where it runs apart from the growth | macOS | MAC-60.37 |
 | `popover.entrance_scale` | `Option<f32>`: the size a popover with an arrow grows from, about the arrow's tip, and goes back to; 1 is a fade alone | macOS (0), GNOME and KDE (1) | MAC-60.35 |
+| `dialog.scrim_transition` | `Option<Transition>`: the dimming behind a dialog where it has a time of its own; else it comes with the dialog's opacity | macOS (linear: 241 ms on 15, 271 on 26, 251 on 27) | MAC-60.37 |
+| `menu.unroll`, `menu.submenu_unroll`, `combo_box.list_unroll`, `combo_box.list_exit_unroll` | `Option<PanelUnroll>`: `hidden`, the part of the height cut off at the closed end; `content_moves`, whether the rows slide with the cut; `transition` | Windows (menu 0.5 and submenu 0.67, the rows sliding, 250 ms; list 0.5 in 250 ms, closing to 0.85 in 167 ms, the rows still) | Windows E73, E75 |
+| `timings.menu_linger_ms` | `Option<u32>`: how long a menu or a list stands after a click on one of its items | macOS (118 on 15, 116 on 26, 125 on 27) | MAC-60.32 |
+| `checkbox.check_reveal_transition` | `Option<Transition>`: the time in which the mark is drawn along, at its full strength | Windows (317 ms) | Windows E146 |
+| `scrollbar.reveal_transition`, `scrollbar.hide_transition` | `Option<Transition>`: how a hidden bar's opacity comes and goes | GNOME (1000 ms both ways, cubic ease-out, fitted to the frames of GN-84.19); Windows (hides in 123 ms, with the animations off too) | GN-84.19; W-99 |
+| `progress_bar.indeterminate_rest_ms` | `Option<u32>`: how long the busy bar's fill rests at each end, at its least length | macOS (175 on 15, 122 on 26 and 27) | MAC-49.1 |
+| `menu.scroll_step_ms`, `menu.page_scroll` | `Option<u32>`, the time between two rows while the pointer rests on a scroller; `Option<f32>`, the part of its view a page key takes the menu by | KDE (50); GNOME (0.9) | K1005; GN-89.15 |
 | `sidebar.width` | becomes `Option<SidebarWidth>`: `Fixed(px)` or `Fraction { of_window, min, max }` | GNOME (0.25, 180, 280, the two growing with the text scale: R10), macOS (0.15, 140, none), Windows (320), KDE as today | backlog 4220 |
 | `toolbar.button_focus` | replaces `button_takes_focus`: an `Option` of `Never`, `Tab`, `TabAndClick` | all | backlog 2214, W-67 |
 | `typography.mnemonic_delay_ms` | `Option<u32>`: how long Alt is held before the lines show | GNOME (300) | KDE K667 |
@@ -102,6 +110,8 @@ Each comes with its patch, its key in theme files and the snapshots.
 | `ProgressLabelLayout::GtkProgressBar` | the value above the bar | GNOME | KDE K237 |
 | variants of the `interaction` enums of list, side bar, menu, combo box and input | GNOME's and macOS's keys and presses, one variant each; Windows' where F1 reads them, added by W1 | K7, K8 | KDE K185, K264, K267, K278, K503, K555 |
 | `list.takes_focus_at_press` | `Option<bool>` | macOS | the macOS list datum |
+| `list.striped_highlight_fills_row` | `Option<bool>`: among stripes a chosen row is filled to the list's edges, with square corners | macOS (`true`) | MAC-60.58 |
+| `theme.tree`: `indent`, `arrow_gap`, `arrow_icon_gap`, `arrow_shape`, `toggles_at_press`, `highlight_after_arrow`, `branch_line`, `branch_line_disabled`, `branch_line_arrow_room`, `rows_transition`; `row`, `highlight`, `selection_indicator`, `item_label`, `arrow`, `arrow_button` (each asked by a query) | `TreeWidget`: what a tree adds to `list`, whose rows its rows are. Lengths in `Option<f32>`, the shape an `Option<MarkShape>`, the two answers `Option<bool>`, the lines `Option<Stroke>`, the slide an `Option<Transition>`; part, text and icon rules, of which the first four state only what is not the list's | KDE (20 a level, lines, 250 ms); GNOME (20); Windows (16, at once); macOS (13; when the arrow's press counts, whether the highlight leaves it out and the slide wait for the Mac run) | K1304 to K1310; GN-95.1 to GN-95.7; Windows E150 to E155; MAC-60.70 to MAC-60.72 |
 | `window.title_align` | `Option<TitleAlign>`, the type `layout` has | KDE, GNOME and macOS 15 `Center`; macOS 26 and 27, Windows `Start` | macOS E14 |
 | `SystemOverrides::tooltip_show_ms`, `tooltip_reshow_delay_ms`, `menu_hover_open_ms`; `switch_state_glyphs`; `full_keyboard_access` | `Option<u32>`; `Option<bool>` | Windows' reader; GNOME's and macOS'; macOS' | backlog 5467; GNOME E30; Windows E22; macOS E19 |
 | `ThemeContext::with_display_backend(DisplayBackend)` | `X11` or `Wayland`, §3 | the application | backlog 5500 |
@@ -109,13 +119,23 @@ Each comes with its patch, its key in theme files and the snapshots.
 | `UiTimings::drag_rule` | `Option<DragRule>`: `Manhattan` (KDE's, today bound to the distance) or `PerAxis` | each platform's as F1 reads or measures it; KDE's rule where unread, with a limits row | macOS E16, GNOME E25 |
 | `UiTimings::tooltip_reshow_from` | `Option<TooltipReshowFrom>`: the time in which the next tooltip comes sooner counts from when the last one was `Shown` or `Closed` | KDE `Shown`; GNOME, Windows `Closed` | KDE K98, GNOME E138, Windows E94 |
 | `TooltipDismissal::GtkTooltip`, `WinUiToolTip` | what closes a tooltip there | GNOME, Windows | GN-92.19 to 92.21; W-125, W-126 |
-| `ButtonInteraction::GtkButton` | the keys and presses of GTK's buttons | GNOME | GN-89.26 |
+| `ButtonInteraction::GtkButton`, `WinUiButton`, `NsButton` | the keys and presses of GTK's, WinUI's and AppKit's buttons, check boxes, radio buttons and switches | GNOME; Windows; macOS | GN-89.26; Windows E144; F2F-1.1, F2F-1.2, F2F-2.1 |
+| `button.takes_tab` | `Option<bool>`: whether Tab gives these, a drop-down and a slider the focus | KDE, GNOME, Windows `true`; macOS as Full Keyboard Access is set | K205, K918; GN-84.13, GN-92.6; W-51, W-92; F2F-1.1 |
+| `SliderInteraction::GtkScale`, `WinUiSlider`, `NsSlider` | the keys, the wheel and the presses of GTK's, WinUI's and AppKit's slider | GNOME; Windows; macOS | GN-92.6, GN-93.1 to GN-93.3; Windows E145; F2I-9.1, MAC-48.2 |
+| `switch.container(query)` | part rules, as `checkbox.container`: its `focus` is the ring round the track and the label | Windows | Windows E134 |
+| `switch.on_mark(query)`, `switch.off_mark(query)` | part rules: the marks that tell on from off without colour, drawn where `switch.show_state_glyphs` is `true`; the margin is the distance from the track's end | GNOME (both); macOS (`on_mark`) | GN-83.24, GN-84.22; MAC-53.2, MAC-56.3 |
+| `expander.content(query)` | part rules: the fill and the padding of what an expander holds | Windows | Windows E26, E141 |
+| `message.symbol(query)`, `icons::message_symbol_name` | icon rules, and the symbol's name in an icon set: the second picture that lies on `message.icon` | Windows | Windows E140 |
+| `win_ui_search_key`, feature `text-search` | a function: the form in which the letters typed on a combo box are compared with its items | the core; Windows' rules ask for it | Windows E149 |
 | `CaretTyping::RestartsAtKey` | each key's press starts the blink again | GNOME's text area | GN-86.7 |
 | `list.selects_at_press`, `sidebar.selects_at_press` | `Option<bool>`: a row is chosen at the press or at the release | macOS 15 and 26 `true`, 27 `false` | macOS 110, 116 |
 | `dialog.button` | `PartStyle`: what a button of a dialog states instead of `button.body` | GNOME, macOS: corners and least height | macOS 90 |
-| `dialog.button_row_max`, `button_stack_gap` | `Option<u32>`, more buttons stand in a column; `Option<f32>`, the gap in it | macOS (2, 6) | macOS 90 |
-| `dialog.text_align` | `Option<DialogTextAlign>`: `Start`, `Center`, or `StartWithBody`, centred only without a body text | KDE, Windows `Start`; GNOME, macOS 15 `Center`; 26 `StartWithBody`; 27 centred for a short alert, at the leading edge with a control of the application's, the suppression box or a body text of 12 lines or more (decided 2027-01-01; what lies between one line and twelve, a Mac run) | KDE K1296, GNOME E17, macOS E13, MAC-58.8 |
+| `dialog.button_row_max`, `button_stack_gap`, `button_stack_cancel_gap` | `Option<u32>`, more buttons stand in a column; `Option<f32>`, the gap in it; `Option<f32>`, the one before Cancel where it is another | macOS (2, 6; before Cancel 16 on 15) | macOS 90; F2D-2.4 |
+| `group_box.title_placement` | `Option<TitlePlacement>`: `Inside` the frame, as where unstated, or `Above` it; `title_padding`'s bottom may be negative | macOS 15, 26 `Above`; on 27 the title was not read | MAC-CTL-13.1, MAC-CTL-13.2 |
+| `toolbar.text_button_stroke` | `Option<Stroke>`: the line of a tool button that shows a text, in each state `toolbar.button` states none for | macOS 15 | MAC-17.2, MAC-54.2 |
+| `dialog.text_align` | `Option<DialogTextAlign>`: `Start`, `Center`, `StartWithBody`, centred only without a body text, or `StartWithContent { body_lines }`, centred without a control of the application's and with a body text of fewer lines | KDE, Windows `Start`; GNOME, macOS 15 `Center`; 26 `StartWithBody`; 27 `StartWithContent` of 12 lines, the suppression box being a control too (decided 2027-01-01; what lies between one line and twelve, a Mac run) | KDE K1296, GNOME E17, macOS E13, MAC-58.8 |
 | `dialog.area_line_placement` | `Option<DialogAreaLinePlacement>`: `HeaderAndFooter` while the content scrolls, `FooterOverMore`, `FooterAlways` | KDE; GNOME; Windows | KDE K136, GNOME E137, Windows X2 |
+| `dialog.area_line_shade` | `Option<f32>`: how far above the footer's line its shade runs out | GNOME (4) | GN-92.11 |
 | `scrollbar.reveal` | `Option<ScrollbarReveal>`: what shows a hidden bar: `Scroll`, `ScrollOrBar`, `ScrollOrPointer` | macOS `ScrollOrBar`; GNOME, Windows `ScrollOrPointer` | macOS E16, GNOME E24, Windows E93 |
 | `scrollbar.track_painted_width` | `Option<f32>`: the painted part of a groove wider than it | GNOME (8), macOS 26 and 27 (11) | GNOME E38, macOS 23 |
 | `expander.arrow_shape`, `menu.check_shape`, `menu.submenu_arrow_shape` | `Option<MarkShape>`, each beats `marks` for that part | macOS; Windows; Windows | macOS 98, Windows X5 |
@@ -123,7 +143,9 @@ Each comes with its patch, its key in theme files and the snapshots.
 | `combo_box.item_check_placement` | `Option<RowCheckPlacement>`: `Leading { inset, room }` or `Trailing`; unstated, a row has no mark | macOS; GNOME | macOS 81, GNOME E35 |
 | `combo_box.item_icon_text_gap`, `item_icon_room` | `Option<f32>`: between a row's icon and its text; what an icon adds to the row's height | KDE, macOS; KDE | KDE K1282, macOS E22 |
 | `combo_box.edit_arrow_button(query)`, `edit_arrow_focus` | part rules: the box behind an editable combo box's arrow; a focus indicator of its own | GNOME, Windows; GNOME | GNOME E148, Windows E137 |
+| `combo_box.edit_field(query)` | part rules, asked as `field` is; only `corners` is read, and where unstated `field`'s hold | macOS (by control size from mini to large: 3, 4, 5, 5 on 15; 6, 6, 6, 7 on 26; 4, 5, 6, 7 on 27) | MAC-RDS-2.6, fits C8 |
 | `calendar.container`, `day(query)`, `day_label(query)` | part rules and text rules, the days asked with a `CalendarDay`: `InMonth`, `Today`, `OtherMonth` | GNOME, Windows | GNOME E31, E127, Windows E12, E130 |
+| `calendar.weekday_label`, `calendar.refused_day_strike` | `TextStyle`, the weekdays' names; `Option<DayStrike>`: `color`, `width` and `side_em`, the line over a day that cannot be chosen, `DayStrike::line` its ends in a cell | Windows | W-27, Windows E130, E147 |
 | `spinner.max_diameter`, `stroke_scales` | `Option<f32>`, `Option<bool>`: the greatest size drawn; whether the arc's stroke grows with the size | GNOME (64); GNOME, Windows | GNOME E36, Windows E72 |
 | `spinner.period_ms` | `Option<f32>`, as a turn of Windows' ring is no whole number of milliseconds | all | Windows E71 |
 | `toolbar.image_button_width` | `Option<f32>`: the width of a button that holds an image alone | macOS 15 (40), 27 (36) | MAC-57.16, MAC-60.59 |
@@ -159,8 +181,7 @@ outside the box is a shadow layer with a spread and no blur, on all three platfo
 
 **Written down as limits, no field:** GNOME's submenu that slides into the same panel and its glow at a scrolled edge; the
 icon a sheet of macOS 26 hides; the fill behind text being composed (macOS); the clear button in a text box and the key tips
-(Windows); the focus ring's short movement as it appears (GNOME, macOS), and metrics that are not hinted (GNOME; `TextRendering`
-has no field for them).
+(Windows), and metrics that are not hinted (GNOME; `TextRendering` has no field for them).
 Each is one row in `limits.md` with its measured value.
 
 ### 2.2 The fields 0.8.3 added
@@ -428,8 +449,11 @@ Where a toolkit cannot come near by any of these, the trial is written down (C13
 `CornerCurve::Continuous`, its radius and the box. It is fitted to the captures of macOS 26 we have (macOS 2, 49; F2W-6,
 MAC-RDS-2.1): within 1/255 at every pixel, or as near as the best of the tried formulas, with the difference stated. All
 three connectors draw it, so `macos-tahoe` and `macos-golden-gate` state the continuous radius on every corner fitted as
-one (fits C1, C2, C4 to C7): the push and the pop-up button, the check box, the window, the menu, the alert and its
-buttons, the popover. A corner that was not compared with the curve stays a circle.
+one (fits C1, C2, C4 to C11, C14, C16, C20 to C22): the push and the pop-up button, the check box, the text, text area and
+search field, the editable combo box, the segments and their track, the tool button, a list's highlight, the card and the
+group box, the slider's groove and its filled part, the window, the menu, the alert and its buttons, the popover, and on 26
+the tab. A corner fitted as a circle, and one the curve could not be told from, stays a circle. 27's tool button with an
+image alone is 36 each way and a circle (MAC-57.16): each connector draws a square tool button so.
 
 **GPUI Kit 1.2.0** (T1 to T11): [the survey](todo_v0.8.4_gpui-kit-1.2.0-survey.md) is the specification of the move, its
 three questions decided there.
