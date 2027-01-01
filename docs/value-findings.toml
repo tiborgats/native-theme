@@ -48847,6 +48847,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "menu.item(HOVER).fill"
+context = { backdrop_blur = true }
 value = "#0b82ffbf"
 source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.1"
 
@@ -48856,6 +48857,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "menu.item(HOVER).fill"
+context = { backdrop_blur = true }
 value = "#177be4bf"
 source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.1"
 
@@ -62971,6 +62973,26 @@ source = "measured/macos-rows.md MAC-58.4: Reduce Transparency off; the right si
 [[entry]]
 row = "macOS 40"
 release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "menu.item(HOVER).fill"
+context = { reduced_transparency = true }
+value = "#0064e1"
+source = "measured/macos-rows.md MAC-60.5: Reduce Transparency on, the default accent; the other accents were not read there and keep their translucent fill"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "menu.item(HOVER).fill"
+context = { reduced_transparency = true }
+value = "#0059d1"
+source = "measured/macos-rows.md MAC-60.5: Reduce Transparency on, the default accent; the other accents were not read there and keep their translucent fill"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "menu.item(HOVER).fill"
@@ -65041,8 +65063,8 @@ preset = "macos-tahoe"
 scheme = "light"
 at = "slider.active_track(DISABLED).fill"
 context = { contrast = "increased" }
-value = "#00000068"
-source = "measured/macos-rows.md MAC-58.51, #979797 over #ffffff and #6c6c6c over #1b1b1b: Increase Contrast on"
+value = "#00000058"
+source = "measured/macos-rows.md MAC-58.51, #979797 over #ffffff and #6c6c6c over #1b1b1b: Increase Contrast on; derived: with the groove's #00000019 (platform-facts.md §2.9) under it, it gives the #00000068 read"
 
 [[entry]]
 row = "limits L216"
@@ -65051,8 +65073,8 @@ preset = "macos-tahoe"
 scheme = "dark"
 at = "slider.active_track(DISABLED).fill"
 context = { contrast = "increased" }
-value = "#ffffff5b"
-source = "measured/macos-rows.md MAC-58.51, #979797 over #ffffff and #6c6c6c over #1b1b1b: Increase Contrast on"
+value = "#ffffff49"
+source = "measured/macos-rows.md MAC-58.51, #979797 over #ffffff and #6c6c6c over #1b1b1b: Increase Contrast on; derived: with the groove's #ffffff19 (platform-facts.md §2.9) under it, it gives the #ffffff5b read"
 
 [[entry]]
 row = "limits L216"
@@ -65061,8 +65083,8 @@ preset = "macos-golden-gate"
 scheme = "light"
 at = "slider.active_track(DISABLED).fill"
 context = { contrast = "increased" }
-value = "#00000078"
-source = "measured/macos-rows.md MAC-58.51, #878787 over #ffffff and #767676 over #1b1b1b: Increase Contrast on"
+value = "#00000069"
+source = "measured/macos-rows.md MAC-58.51, #878787 over #ffffff and #767676 over #1b1b1b: Increase Contrast on; derived: with the groove's #00000019 (platform-facts.md §2.9) under it, it gives the #00000078 read"
 
 [[entry]]
 row = "limits L216"
@@ -65071,8 +65093,8 @@ preset = "macos-golden-gate"
 scheme = "dark"
 at = "slider.active_track(DISABLED).fill"
 context = { contrast = "increased" }
-value = "#ffffff66"
-source = "measured/macos-rows.md MAC-58.51, #878787 over #ffffff and #767676 over #1b1b1b: Increase Contrast on"
+value = "#ffffff55"
+source = "measured/macos-rows.md MAC-58.51, #878787 over #ffffff and #767676 over #1b1b1b: Increase Contrast on; derived: with the groove's #ffffff19 (platform-facts.md §2.9) under it, it gives the #ffffff66 read"
 
 [[entry]]
 row = "limits L216"
@@ -65461,8 +65483,8 @@ preset = "macos-tahoe"
 scheme = "light"
 at = "segmented_control.separator(NONE).fill"
 context = { contrast = "increased" }
-value = "#000000b5"
-source = "measured/macos-rows.md MAC-57.30: Increase Contrast on"
+value = "#000000a6"
+source = "measured/macos-rows.md MAC-57.30: Increase Contrast on; derived: with the track's #0000002c (MAC-CTC-3.1) under it, it gives the #000000b5 read"
 
 [[entry]]
 row = "limits L216"
@@ -65471,8 +65493,8 @@ preset = "macos-tahoe"
 scheme = "dark"
 at = "segmented_control.separator(NONE).fill"
 context = { contrast = "increased" }
-value = "#ffffffb6"
-source = "measured/macos-rows.md MAC-57.30: Increase Contrast on"
+value = "#ffffffa6"
+source = "measured/macos-rows.md MAC-57.30: Increase Contrast on; derived: with the track's #ffffff2d (MAC-CTC-3.1) under it, it gives the #ffffffb6 read"
 
 [[entry]]
 row = "limits L216"
@@ -65501,8 +65523,8 @@ preset = "macos-golden-gate"
 scheme = "light"
 at = "segmented_control.segment(PRESSED).fill"
 context = { contrast = "increased" }
-value = "#0000008d"
-source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+value = "#00000075"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on; derived: with the track's #0000002c (MAC-57.28) under it, it gives the #0000008d read"
 
 [[entry]]
 row = "limits L216"
@@ -65511,8 +65533,8 @@ preset = "macos-golden-gate"
 scheme = "dark"
 at = "segmented_control.segment(PRESSED).fill"
 context = { contrast = "increased" }
-value = "#ffffff85"
-source = "measured/macos-rows.md MAC-57.28: Increase Contrast on"
+value = "#ffffff6b"
+source = "measured/macos-rows.md MAC-57.28: Increase Contrast on; derived: with the track's #ffffff2d (MAC-57.28) under it, it gives the #ffffff85 read"
 
 [[entry]]
 row = "limits L216"

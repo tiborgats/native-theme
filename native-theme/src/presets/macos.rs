@@ -983,7 +983,9 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // `menu.hover_text_color`: platform-facts.md: selectedMenuItemTextColor, probe
     menu_hover_foreground: srgb8(0xffff_ffff),
     menu_hover: None,
-    menu_row: None,
+    // `menu.item(HOVER).fill`: #0064e1, Reduce Transparency on, on the default accent (measured,
+    // measured/macos-rows.md MAC-60.5)
+    menu_row: Some(srgb8(0x0064_e1ff)),
     // `tab.tab.fill`: an unselected tab at rest, black at alpha 13/255 (measured, os-probe run
     // 45252258079, macOS 15, Reduce Transparency off, `*.normal.tab` `fill`)
     tab_fill: srgb8(0x0000_000d),
@@ -1456,7 +1458,9 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `menu.hover_text_color`: platform-facts.md: selectedMenuItemTextColor, probe
     menu_hover_foreground: srgb8(0xffff_ffff),
     menu_hover: None,
-    menu_row: None,
+    // `menu.item(HOVER).fill`: #0059d1, Reduce Transparency on, on the default accent (measured,
+    // measured/macos-rows.md MAC-60.5)
+    menu_row: Some(srgb8(0x0059_d1ff)),
     // `tab.tab.fill`: an unselected tab at rest, white at alpha 13/255 (measured, os-probe run
     // 45252258079, macOS 15, Reduce Transparency off, `*.normal.tab` `fill`)
     tab_fill: srgb8(0xffff_ff0d),

@@ -173,6 +173,66 @@ fn a_part_on_a_translucent_track_gives_what_was_read_of_the_two() {
     }
 }
 
+/// The same under Increase Contrast, for what was read there: the separators,
+/// macOS 27's held segment and the disabled slider's filled part
+/// (macos-rows.md MAC-57.28, MAC-57.30, MAC-58.51).
+#[test]
+fn a_part_on_a_translucent_track_gives_what_increase_contrast_was_read_to_give() {
+    for (preset, scheme, separator, held, slider) in [
+        (
+            Preset::MacosTahoe,
+            Scheme::Light,
+            0x0000_00b5,
+            None,
+            0x0000_0068,
+        ),
+        (
+            Preset::MacosTahoe,
+            Scheme::Dark,
+            0xffff_ffb6,
+            None,
+            0xffff_ff5b,
+        ),
+        (
+            Preset::MacosGoldenGate,
+            Scheme::Light,
+            0x0000_00ff,
+            Some(0x0000_008d),
+            0x0000_0078,
+        ),
+        (
+            Preset::MacosGoldenGate,
+            Scheme::Dark,
+            0xffff_ffff,
+            Some(0xffff_ff85),
+            0xffff_ff66,
+        ),
+    ] {
+        let ctx = ThemeContext::default()
+            .with_scheme(scheme)
+            .with_contrast(Contrast::Increased);
+        let theme = Theme::preset(preset).resolve(&ctx);
+        let control = &theme.segmented_control;
+        let track = control.track(WidgetState::NONE).fill;
+        let on = |layer: &Paint, under: &Paint| {
+            solid(layer)
+                .zip(solid(under))
+                .map(|(layer, under)| layer.composite_over(under))
+        };
+        let line = control.separator(WidgetState::NONE).fill;
+        let got = on(&line, &track);
+        assert!(within(got, separator, 1), "{preset:?} {scheme:?}: {got:?}");
+        if let Some(want) = held {
+            let got = on(&control.segment(WidgetState::PRESSED).fill, &track);
+            assert!(within(got, want, 1), "{preset:?} {scheme:?}: {got:?}");
+        }
+        let off = WidgetState::DISABLED;
+        let groove = theme.slider.track(off).fill;
+        let got = on(&theme.slider.active_track(off).fill, &groove);
+        assert!(within(got, slider, 1), "{preset:?} {scheme:?}: {got:?}");
+    }
+}
+
 /// The destructive button is lettered in its red until it is disabled, on
 /// `macos-tahoe` and `macos-golden-gate` on its tint; where no fill of its
 /// own is stated, it has the push button's (macos-rows.md MAC-27.1,
@@ -3944,9 +4004,9 @@ fn an_accent_no_table_holds_is_painted_flat() {
 /// The highlighted row of a menu is not the selection's fill: it is the
 /// accent's own shade, translucent over the menu's material up to macOS 26
 /// (MAC-50.3, `menu_row_highlighted`), and on macOS 27 the accent itself
-/// (MAC-56.2). In the opaque look, which the default context gives, macOS
-/// 26's is an opaque one (MAC-58.16), read on the default accent alone:
-/// another keeps its shade.
+/// (MAC-56.2). In the opaque look, which the default context gives, it is an
+/// opaque one on macOS 15 and 26 (MAC-58.16, MAC-60.5), read on the default
+/// accent alone: another keeps its shade.
 #[test]
 fn the_highlighted_menu_item_has_its_own_fill() {
     for (preset, scheme) in every_scheme() {
@@ -3959,8 +4019,8 @@ fn the_highlighted_menu_item_has_its_own_fill() {
             (Preset::MacosGoldenGate, _) => [0x007a_ffff; 2],
             (Preset::MacosTahoe, Scheme::Light) => [0x0b82_ffbf, 0x0064_e1ff],
             (Preset::MacosTahoe, Scheme::Dark) => [0x1769_e6bf, 0x0052_d2ff],
-            (_, Scheme::Light) => [0x0b82_ffbf; 2],
-            (_, Scheme::Dark) => [0x177b_e4bf; 2],
+            (_, Scheme::Light) => [0x0b82_ffbf, 0x0064_e1ff],
+            (_, Scheme::Dark) => [0x177b_e4bf, 0x0059_d1ff],
         };
         for (ctx, want) in [&translucent, &opaque].into_iter().zip(want) {
             let got = row(Theme::preset(preset), ctx);
@@ -5560,17 +5620,22 @@ fn golden_gate_s_fills_are_the_ones_read() {
             ),
             (
                 "MAC-58.51, slider disabled",
-                solid(&theme.slider.active_track(disabled).fill).map(|fill| {
-                    fill.composite_over(hex(match scheme {
-                        Scheme::Light => 0xffffff,
-                        Scheme::Dark => 0x1e1e1e,
-                    }))
-                }),
+                solid(&theme.slider.active_track(disabled).fill)
+                    .zip(solid(&theme.slider.track(disabled).fill))
+                    .map(|(fill, groove)| {
+                        fill.composite_over(groove)
+                            .composite_over(hex(match scheme {
+                                Scheme::Light => 0xffffff,
+                                Scheme::Dark => 0x1e1e1e,
+                            }))
+                    }),
                 [0xd8d8_d8ff, 0x3c3c_3cff],
             ),
             (
-                "MAC-57.7, segment held",
-                solid(&theme.segmented_control.segment(pressed).fill),
+                "MAC-57.7, segment held, the track under it",
+                solid(&theme.segmented_control.segment(pressed).fill)
+                    .zip(solid(&theme.segmented_control.track(none).fill))
+                    .map(|(held, track)| held.composite_over(track)),
                 [0x0000_003a, 0xffff_ff3a],
             ),
             (
