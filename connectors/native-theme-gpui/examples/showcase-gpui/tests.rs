@@ -9274,17 +9274,19 @@ fn a_menu_titles_text_is_the_bars_in_the_windows_state(cx: &mut TestAppContext) 
 
 /// The speech stop button is as wide as an icon-only button, its glyph
 /// between the side padding, and not as wide as the theme's least height:
-/// with that height grown, the width stays.
+/// with that height grown, the width stays. Under adwaita, which states a
+/// least height for its buttons.
 #[test]
 fn the_stop_button_is_not_as_wide_as_the_least_height() {
     use crate::info::inputs::StopSquare;
     use native_theme::{ButtonRule, PartPatch, ThemePatch};
-    let kde = every_next_variant()
+    let adwaita = every_next_variant()
         .into_iter()
-        .find(|(name, ..)| name.starts_with("kde-breeze"));
-    assert!(kde.is_some(), "no kde-breeze variant");
-    let Some((_, mut r, _)) = kde else { return };
+        .find(|(name, ..)| name.starts_with("adwaita"));
+    assert!(adwaita.is_some(), "no adwaita variant");
+    let Some((_, mut r, _)) = adwaita else { return };
     let before = StopSquare::of(&r);
+    assert!(before.is_some(), "adwaita states no least button height");
     r.apply_patch(
         &ThemePatch::new()
             .button(ButtonRule::new().body(PartPatch::new().min_size([None, Some(90.0)]))),
@@ -33057,13 +33059,14 @@ fn the_synthetic_input_feeds_levels_and_stops_with_the_session(cx: &mut TestAppC
 /// The Inputs page's SpeechIndicator fills a stop button while the synthetic
 /// input captures, as its doc asks a caller to show it
 /// (speech/indicator.rs:45, :52-54), under kde-breeze and adwaita, each with
-/// its 0.8.0 theme installed: none at rest; while capturing, a square whose
-/// side is the installed theme's `button.body(NONE).min_size[1]` and whose
-/// painted fill is rounded by `button.body(NONE).corners` where the theme
-/// states both (adwaita must: it states a 34 px minimum height), and
-/// upstream's `size_8` where not; its info is the indicator's, and its
-/// "square" line names that side and radius, or `size_8`; a click on it stops
-/// the session and takes it away.
+/// its 0.8.0 theme installed: none at rest; while capturing, one as high as
+/// the installed theme's `button.body(NONE).min_size[1]`, as wide as an
+/// icon-only button (`StopSquare::width`) and with a painted fill rounded by
+/// `button.body(NONE).corners` where the theme states both (adwaita must: it
+/// states a 34 px minimum height), and upstream's square `size_8` where not;
+/// its info is the indicator's, and its "square" line names that height,
+/// width and radius, or `size_8`; a click on it stops the session and takes
+/// it away.
 #[gpui::test]
 fn the_speech_indicator_fills_a_stop_button_while_capturing(cx: &mut TestAppContext) {
     use gpui_component::speech::SpeechStatus;
@@ -33085,12 +33088,15 @@ fn the_speech_indicator_fills_a_stop_button_while_capturing(cx: &mut TestAppCont
         cx.run_until_parked();
         draw(&mut cx);
         let stop = bounds_of(&mut cx, STOP);
-        let (body, rem, scale) = cx.update(|window, cx| {
+        let (body, width, rem, scale) = cx.update(|window, cx| {
             (
                 crate::support::resolved(cx).map(|r| {
                     let body = r.button.body(WidgetState::NONE);
                     (body.min_size[1], native_theme_gpui::radius_of(&body))
                 }),
+                crate::support::resolved(cx)
+                    .and_then(crate::info::inputs::StopSquare::of)
+                    .map(|square| square.width),
                 window.rem_size(),
                 window.scale_factor(),
             )
@@ -33120,8 +33126,15 @@ fn the_speech_indicator_fills_a_stop_button_while_capturing(cx: &mut TestAppCont
              where the theme states it, {stated:?}, and size_8 where not, {upstream:?}"
         );
         assert_eq!(
-            stop.size.width, stop.size.height,
-            "{preset}: the stop button is not square"
+            stated.is_some(),
+            width.is_some(),
+            "{preset}: the square the info names is not stated as the button's is"
+        );
+        let wide = width.map_or(stop.size.height, px);
+        assert!(
+            (stop.size.width - wide).abs() <= px(0.5),
+            "{preset}: the stop button at {stop:?} is not {wide:?} wide, an icon-only button's width \
+             where the theme states one, and square where not"
         );
         if let Some((_, radius)) = stated {
             let painted = quads_inside(&mut cx, STOP)
@@ -33148,17 +33161,22 @@ fn the_speech_indicator_fills_a_stop_button_while_capturing(cx: &mut TestAppCont
             Some(_) => info.config.iter().find(|n| n.what == "square"),
             None => info.not_themeable.iter().find(|n| n.what == "square"),
         };
-        let names = |text: &str| match stated {
-            Some((side, radius)) => text.starts_with(&format!(
-                "{}px, button.body(NONE).min_size[1], rounded by button.body(NONE).corners, {}px,",
-                crate::info::px_text(side),
-                crate::info::px_text(radius.max(0.))
-            )),
+        let names = |text: &str| match stated.zip(width) {
+            Some(((side, radius), width)) => {
+                text.starts_with(&format!(
+                    "{}px high, button.body(NONE).min_size[1], and {}px wide,",
+                    crate::info::px_text(side),
+                    crate::info::px_text(width)
+                )) && text.contains(&format!(
+                    "rounded by button.body(NONE).corners, {}px,",
+                    crate::info::px_text(radius.max(0.))
+                ))
+            }
             None => text.starts_with("size_8,"),
         };
         assert!(
             square.is_some_and(|n| names(&n.text)),
-            "{preset}: the indicator's square line does not name the side and radius it draws, {stated:?}: {square:?}"
+            "{preset}: the indicator's square line does not name the height, width and radius it draws, {stated:?}, {width:?}: {square:?}"
         );
 
         click(&mut cx, STOP);
