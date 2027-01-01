@@ -3715,11 +3715,21 @@ pub(crate) const FOLDER_SEPARATOR_HEIGHT: Rems = rems(1.);
 /// private (tab/tab.rs).
 pub(crate) const FOLDER_TAB_GAP: Rems = rems(0.25);
 
+/// The fill given to a Folder bar whose own, `tab_bar`, is the selected tab's
+/// `tab_active` (kde-breeze's, both the window's): upstream's Folder draws
+/// nothing behind an unselected tab, so the bar takes those tabs' fill,
+/// `tab`, and the selected one shows on it. `None` keeps the bar's own: where
+/// the two differ, and where `tab` is no opaque fill of another colour.
+pub(crate) fn folder_bar_fill(t: &gpui_component::theme::Theme) -> Option<Hsla> {
+    (t.tab_bar == t.tab_active && t.tab != t.tab_active && t.tab.a >= 1.0).then_some(t.tab)
+}
+
 /// A `TabBar` of upstream's `TabVariant::Folder` over `labels`, `selected`
 /// the one shown and `disabled` the one that takes no click, above a panel
 /// filled with `tab_active`, the colour the selected tab's shape is painted
 /// in (tab/tab.rs, `folder_tab_shape`), so the tab joins it as the variant
-/// is meant to sit; a click hands `on_click` the index of the tab clicked.
+/// is meant to sit, the bar filled so that the tab shows on it
+/// ([`folder_bar_fill`]); a click hands `on_click` the index of the tab clicked.
 /// Each tab is tagged `{id}-tab-{ix}` for the tests.
 ///
 /// What the installed 0.8.0 theme states reaches it per call: each label a
@@ -3755,6 +3765,7 @@ pub(crate) fn folder_tab_row(
             div().debug_selector(move || format!("{id}-bar")).child(
                 TabBar::new(id)
                     .folder()
+                    .when_some(folder_bar_fill(cx.theme()), |bar, fill| bar.bg(fill))
                     .children(tabs)
                     .selected_index(selected)
                     .on_click(on_click),
