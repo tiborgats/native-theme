@@ -694,15 +694,25 @@ where
             state.pointer_held = false;
         }
         // Let go wherever the pointer is, whoever captured the release.
-        if matches!(
+        let let_go = matches!(
             event,
             Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
                 | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. })
-        ) {
+        );
+        if let_go {
             state.pointer_held = false;
         }
         if self.on_toggle.is_none() || !self.slide.gtk {
             state.press = None;
+        }
+        // GTK's press whose release never came here, as an overlay opened
+        // meanwhile had it, ends at the next one elsewhere.
+        if state.press.is_some()
+            && ((pressed && !cursor.is_over(bounds))
+                || matches!(event, Event::Window(window::Event::Unfocused)))
+        {
+            state.press = None;
+            state.pointer_held = false;
         }
         if let (Some(press), Some(at)) = (&mut state.press, cursor.position()) {
             *press = press.moved(bounds, at);
@@ -731,7 +741,6 @@ where
                     }
                     shell.capture_event();
                 }
-                Event::Touch(touch::Event::FingerLost { .. }) => state.press = None,
                 Event::Keyboard(keyboard::Event::KeyPressed {
                     key: keyboard::Key::Named(named),
                     repeat,
@@ -788,6 +797,9 @@ where
                 }
                 _ => {}
             }
+        }
+        if let_go {
+            state.press = None;
         }
         // A switch a key holds pressed that loses the focus, or whose window
         // loses it, is let go untoggled.

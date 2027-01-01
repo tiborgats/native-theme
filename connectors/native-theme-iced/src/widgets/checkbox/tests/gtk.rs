@@ -194,6 +194,33 @@ fn a_switch_is_clicked_and_dragged() -> TestResult {
     Ok(())
 }
 
+/// A press on the switch whose release never came to it, as an overlay had
+/// it, is over at the next press elsewhere and as the window loses the focus:
+/// let go past the switch's right edge, that later press changes nothing.
+/// Did it live on, it would be a drag to the on half.
+#[test]
+fn a_switch_forgets_a_press_whose_release_went_elsewhere() -> TestResult {
+    use iced_core::window;
+    for window_left in [false, true] {
+        let mut window = Window::new(switch(&gtk(), false)?, SIZE)?;
+        let b = bounds(&window).ok_or("no switch")?;
+        let on = Point::new(b.x + b.width / 4.0, b.center_y());
+        let past = Point::new(b.x + b.width + 10.0, b.center_y());
+        let _ = window.event(press(LEFT), mouse::Cursor::Available(on));
+        let ends = if window_left {
+            Event::Window(window::Event::Unfocused)
+        } else {
+            press(LEFT)
+        };
+        move_to(&mut window, past);
+        let _ = window.event(ends, mouse::Cursor::Available(past));
+        let released = window.event(release(LEFT), mouse::Cursor::Available(past));
+        assert_eq!(released.published, 0, "the window left: {window_left}");
+        assert!(!released.captured, "the window left: {window_left}");
+    }
+    Ok(())
+}
+
 /// A switch of GTK's held by the pointer is drawn as `switch.track(PRESSED)`
 /// states it. Without the press kept it would be drawn hovered.
 #[test]
