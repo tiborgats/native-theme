@@ -65,8 +65,8 @@ fn a_press_gives_a_tool_button_the_focus_where_the_theme_says(cx: &mut TestAppCo
     }
 }
 
-/// The Tab key reaches a tool button but under `Never`, and Space then
-/// presses it.
+/// The Tab key reaches a tool button but under `Never`, and Space and Enter
+/// then press it.
 #[gpui::test]
 fn the_tab_key_reaches_a_tool_button_where_the_theme_says(cx: &mut TestAppContext) {
     for (by, takes) in [
@@ -79,9 +79,12 @@ fn the_tab_key_reaches_a_tool_button_where_the_theme_says(cx: &mut TestAppContex
         cx.update(|window, cx| window.focus_next(cx));
         redraw(cx);
         assert_eq!(focused(cx), takes, "{by:?}");
-        key_down(cx, "space", false);
-        key_up(cx, "space");
-        redraw(cx);
-        assert_eq!(clicks.get(), usize::from(takes), "{by:?}");
+        for (key, presses) in [("space", 1), ("enter", 2)] {
+            key_down(cx, key, false);
+            key_up(cx, key);
+            redraw(cx);
+            let want = if takes { presses } else { 0 };
+            assert_eq!(clicks.get(), want, "{by:?}: {key}");
+        }
     }
 }
