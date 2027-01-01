@@ -5159,15 +5159,15 @@ fn a_dark_themes_title_bar_stays_dark_under_a_light_system() {
 /// reading yet, stands for other settings, as every reading differs from it: on a platform whose
 /// events report everything two readings are always equal. The kept read of the desktop is marked,
 /// and a new one replaces the mark. Without the comparison each activation would read the theme,
-/// without the thread none would; a run that does not follow the OS, a capture, starts none.
+/// without the thread, or the pass that takes what it read, none would; a run that does not follow
+/// the OS, a capture, starts none.
 #[cfg(feature = "watch")]
 #[test]
-fn an_activation_reads_the_os_theme_where_an_unreported_setting_changed() {
+fn an_activation_reads_the_os_theme_where_an_unreported_setting_changed() -> Result<(), String> {
     use native_theme::watch::UnwatchedSettings;
     let mark = "the read before the activation";
     let marked = |app: &App| matches!(&app.system, Some(Err(error)) if error.as_str() == mark);
     let mut harness = open_default();
-    let ctx = harness.ctx.clone();
     harness.run_steps(SETTLE);
 
     harness.event(egui::Event::WindowFocused(true));
@@ -5176,22 +5176,33 @@ fn an_activation_reads_the_os_theme_where_an_unreported_setting_changed() {
     harness.state_mut().follows_os = true;
     harness.event(egui::Event::WindowFocused(true));
     harness.step();
-    let app = harness.state_mut();
-    let reading = app.unwatched_rx.take().expect("the activation's reading");
-    let now = reading.recv().expect("the settings read");
+    let reading = harness.state_mut().unwatched_rx.take();
+    let reading = reading.ok_or("the activation started no reading")?;
+    let now = reading.recv().map_err(|error| error.to_string())?;
     assert_eq!(now, UnwatchedSettings::read());
 
-    app.unwatched = Some(now.clone());
-    app.system = Some(Err(mark.to_owned()));
-    app.on_unwatched_settings(now.clone(), &ctx);
-    assert!(marked(app), "unchanged settings read the theme again");
-    app.unwatched = None;
-    app.on_unwatched_settings(now.clone(), &ctx);
-    assert!(
-        !marked(app),
-        "changed settings did not read the theme again"
-    );
-    assert_eq!(app.unwatched, Some(now));
+    // The reading is put back once it has come, so that the next pass finds it however long the
+    // thread took.
+    for (last, kept, what) in [
+        (Some(now.clone()), true, "unchanged settings"),
+        (None, false, "changed settings"),
+    ] {
+        let (tx, rx) = std::sync::mpsc::channel();
+        tx.send(now.clone()).map_err(|error| error.to_string())?;
+        let app = harness.state_mut();
+        app.unwatched_rx = Some(rx);
+        app.unwatched = last;
+        app.system = Some(Err(mark.to_owned()));
+        harness.step();
+        let app = harness.state();
+        assert!(
+            app.unwatched_rx.is_none(),
+            "{what}: the pass took no reading"
+        );
+        assert_eq!(marked(app), kept, "{what}: the read of the desktop kept");
+        assert_eq!(app.unwatched, Some(now.clone()), "{what}");
+    }
+    Ok(())
 }
 
 /// An activation counts once: eframe calls `App::logic` of a hidden window without a pass
