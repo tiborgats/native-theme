@@ -172,11 +172,26 @@ pub(crate) fn consume(ctx: &Context, popup: Id, rect: Rect, role: Role) -> bool 
     rects.extend(above.into_iter().map(|(layer, rect)| global(layer, rect)));
     let key = open_key(ctx.viewport_id());
     ctx.data_mut(|d| {
-        let open: &mut Vec<(Id, Vec<Rect>)> = d.get_temp_mut_or_default(key);
-        open.retain(|(id, _)| *id != popup);
-        open.push((popup, rects));
+        let open: &mut Vec<Open> = d.get_temp_mut_or_default(key);
+        open.retain(|open| open.popup != popup);
+        open.push(Open {
+            popup,
+            rects,
+            list: role == Role::ComboBoxList,
+        });
     });
     true
+}
+
+/// A popup [`consume`] recorded.
+#[derive(Clone)]
+struct Open {
+    popup: Id,
+    /// Where a press keeps it open.
+    rects: Vec<Rect>,
+    /// It is a combo box's list, beside which the primary button's press alone, a finger's as
+    /// such a one, is used up.
+    list: bool,
 }
 
 /// Before a pass of `input`'s window: a press outside each context menu recorded in the
@@ -184,17 +199,19 @@ pub(crate) fn consume(ctx: &Context, popup: Id, rect: Rect, role: Role) -> bool 
 /// input, its release too, so no widget gets it, and the menus are closed at the start of the
 /// window's pass ([`close_closed`]): egui's memory still belongs to the last pass's window here.
 /// A second press of a button whose release was used up means that release was lost, so the
-/// next release is the second press's own.
-pub(crate) fn take_outside_press(ctx: &Context, input: &mut egui::RawInput) {
+/// next release is the second press's own. Beside a combo box's list alone another button than
+/// the primary one closes it and stays in the input. Returns whether a press was taken out.
+pub(crate) fn take_outside_press(ctx: &Context, input: &mut egui::RawInput) -> bool {
     let viewport = input.viewport_id;
-    let open: Vec<(Id, Vec<Rect>)> = ctx
+    let open: Vec<Open> = ctx
         .data_mut(|d| d.remove_temp(open_key(viewport)))
         .unwrap_or_default();
     let held_key = held_key(viewport);
     let mut held: Vec<PointerButton> = ctx
         .data_mut(|d| d.remove_temp(held_key))
         .unwrap_or_default();
-    let mut closed = false;
+    let lists = open.iter().all(|open| open.list);
+    let (mut closed, mut used_up) = (false, false);
     input.events.retain(|event| {
         let egui::Event::PointerButton {
             pos,
@@ -215,20 +232,23 @@ pub(crate) fn take_outside_press(ctx: &Context, input: &mut egui::RawInput) {
             && !open.is_empty()
             && open
                 .iter()
-                .all(|(_, rects)| rects.iter().all(|rect| !rect.contains(*pos)));
-        if outside {
-            closed = true;
+                .all(|open| open.rects.iter().all(|rect| !rect.contains(*pos)));
+        closed |= outside;
+        let used = outside && (!lists || *button == PointerButton::Primary);
+        if used {
+            used_up = true;
             held.push(*button);
         }
-        !outside
+        !used
     });
     if closed {
-        let menus: Vec<Id> = open.iter().map(|(popup, _)| *popup).collect();
+        let menus: Vec<Id> = open.iter().map(|open| open.popup).collect();
         ctx.data_mut(|d| d.insert_temp(closed_key(viewport), menus));
     }
     if !held.is_empty() {
         ctx.data_mut(|d| d.insert_temp(held_key, held));
     }
+    used_up
 }
 
 /// At the start of a pass of `ctx`'s window, inside it: close the context menus a press outside

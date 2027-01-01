@@ -77,7 +77,8 @@ pub fn context_menu_place_by_key(
 ///
 /// `role` is the popup's: for the open list of an editable combo box, `Role::ComboBoxList`, the
 /// theme states it with `combo_box.interaction` `GtkDropDown` (gnome-rows.md GN-92.24,
-/// GN-92.25).
+/// GN-92.25): the press of the primary button or of a finger is used up so, another button's
+/// closes the list and goes on.
 pub fn consume_outside_press(
     ctx: &Context,
     popup: egui::Id,

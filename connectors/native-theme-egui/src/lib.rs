@@ -130,7 +130,10 @@ pub use ext::{NativeThemeUiExt, menu_bar_modifier, role_modifier};
 pub use fades::{Blend, FlagFades, Motion, fade, fade_from};
 pub use mapping::*;
 pub use part_box::{Pixels, part_box, shadow_corners, states_more};
-pub use plugin::{focus_by_key, focus_in_time, register_focus_shape, ring_as_editable_combo_box};
+pub use plugin::{
+    focus_as_before_press, focus_by_key, focus_in_time, register_focus_shape,
+    ring_as_editable_combo_box,
+};
 pub use popups::{
     consume_outside_press, context_menu_place, context_menu_place_by_key, dialog_scale,
     draw_layer_at, draw_layer_scaled_at, place_popup, register_popup,

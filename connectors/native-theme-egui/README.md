@@ -1145,7 +1145,10 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   has the focus, however the focus came, and is back at the next one; after a
   click with no key since, it stays. A
   focus line (`FocusKind::Underline`) goes and comes back by the same rule; a
-  widget of your own asks `focus_in_time` for it. Where a ring states a
+  widget of your own asks `focus_in_time` for it. A press gives a focus that
+  follows no key; a widget of your own that is ringed after a press too, where
+  a key was pressed last before it, as the arrow of GTK's editable combo box,
+  calls `focus_as_before_press` with its `request_focus`. Where a ring states a
   `transition`, its opacity comes and goes along it, the ring of the widget the
   focus leaves as the next one's comes; a ring whose widget is no longer drawn
   is gone at once, as every ring is under reduced motion. The parts:
