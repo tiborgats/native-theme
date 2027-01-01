@@ -576,6 +576,99 @@ fn the_frame_under_the_pointer_takes_its_hovered_line() -> TestResult {
     Ok(())
 }
 
+/// A list's rows go along their highlight's transition: the one the pointer
+/// comes to in, the one it leaves out at the same time, with no further
+/// frame once both stand. Without the code both change in the frame of the
+/// pointer's move.
+#[test]
+fn the_rows_go_along_their_transition() -> TestResult {
+    use crate::widgets::text_field::tests::{Timed, assert_between, reddened};
+
+    let hover = WidgetState::HOVER;
+    let r = reddened(Preset::KdeBreeze, hover, |patch, states, part| {
+        patch.list(ListRule::new().states(states).highlight(part))
+    });
+    let rows = (0..3).map(|_| ListRow::new(label("Row"))).collect();
+    let list = List::new(&r, rows, None, |_| ())?;
+    let mut t = Timed::new(list.into(), SIZE)?;
+    let rows: Vec<Rectangle> = nodes(&t.window).1.iter().map(|row| row.bounds()).collect();
+    let (Some(first), Some(second)) = (rows.first(), rows.get(1)) else {
+        return Err("no rows".into());
+    };
+    // Near the rows' end, off their labels.
+    let inside = |row: &Rectangle| ((row.x + row.width) as u32 - 8, row.center_y() as u32);
+    let (over, next) = (at(first.center()), at(second.center()));
+    let (first, second) = (inside(first), inside(second));
+    let (white, red) = ([255; 3], [255, 0, 0]);
+    let is = |got, part, what: &str| assert_between(got, white, red, part, what);
+    is(
+        t.at(0, mouse::Cursor::Unavailable).px(first),
+        0.0,
+        "at rest",
+    );
+    is(t.at(100, over).px(first), 0.0, "as the pointer comes");
+    assert!(t.redraw, "on its way");
+    is(t.at(150, over).px(first), 0.5, "half-way");
+    is(t.at(200, over).px(first), 1.0, "there");
+    let _ = t.at(300, next);
+    let passing = t.at(325, next);
+    is(passing.px(first), 0.75, "the first as it goes");
+    is(passing.px(second), 0.25, "the second as it comes");
+    let _ = t.at(1000, next);
+    is(t.at(2000, next).px(second), 1.0, "at last");
+    assert!(!t.redraw, "once they stand");
+    Ok(())
+}
+
+/// The frame of the current row goes along its own transition, in its own
+/// corners and box as it goes out too. Without the code it is there and gone
+/// at once.
+#[test]
+fn the_current_rows_frame_goes_along_its_transition() -> TestResult {
+    use crate::widgets::row::RowLook;
+    use crate::widgets::rows::layers::{LayerFades, ShownRow, focus_place_of, frame_state};
+    use crate::widgets::text_field::tests::reddened;
+
+    let none = WidgetState::NONE;
+    let r = reddened(
+        Preset::KdeBreeze,
+        WidgetState::FOCUSED,
+        |patch, states, part| patch.list(ListRule::new().states(states).item_focus(part)),
+    );
+    let look = list_look(&r, true)?;
+    let start = Instant::now();
+    let held = frame_state(none, none, Some(true));
+    let way = |fades: &mut LayerFades, ms: u64, focus: WidgetState| {
+        let row = ShownRow {
+            index: 1,
+            state: none,
+            focus,
+            moves: &look.moves,
+        };
+        let now = start + Duration::from_millis(ms);
+        let runs = fades.frame(none, &[row], now);
+        let frame = |state| look.focus.get(focus_place_of(state)?)?.as_ref();
+        (runs, fades.way(row, |_| None, frame).focus)
+    };
+    let alpha = |row: &Option<RowLook>| row.as_ref()?.highlight().fill().map(|fill| fill.a);
+    let near = |a: Option<f32>, b: f32| a.is_some_and(|a| (a - b).abs() < 1e-3);
+    let mut fades = LayerFades::default();
+    assert_eq!(way(&mut fades, 0, none), (false, None), "not current");
+    assert!(way(&mut fades, 100, held).0, "it comes");
+    let (_, coming) = way(&mut fades, 150, held);
+    assert!(near(alpha(&coming), 0.5), "{coming:?}");
+    assert_eq!(way(&mut fades, 200, held), (false, None), "whole");
+    assert!(way(&mut fades, 300, none).0, "it goes");
+    let (_, going) = way(&mut fades, 325, none);
+    assert!(near(alpha(&going), 0.75), "{going:?}");
+    assert_eq!(
+        going.map(|row| (row.highlight().radii(), row.corners)),
+        coming.map(|row| (row.highlight().radii(), row.corners))
+    );
+    assert_eq!(way(&mut fades, 400, none), (false, None), "gone");
+    Ok(())
+}
+
 /// K194 on the frame round a list: its line fades as a field's.
 #[test]
 fn the_frames_focus_fade_starts_from_the_hovered_line() -> TestResult {

@@ -281,8 +281,8 @@ pub fn transitions_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
 /// `MotionPreference::Full` any fade of it that names a property is named:
 /// a drop-down's arrow and the box behind it, a menu's panel, items, separators
 /// and icons, a menu bar's bar and items, a segmented control's track, an
-/// expander's frame, header and arrow, a list's and a table's rows,
-/// highlight and focus frame, a radio button's dot, a splitter's handle, a
+/// expander's frame, header and arrow, a radio button's dot, a splitter's
+/// handle, a
 /// slider's and a scroll bar's groove, a tool bar, a status bar, a
 /// dialog's panel, a link's box, the window's frame, with the `iced_aw`
 /// feature the date picker's panel and a badge, and every other part a
@@ -484,7 +484,7 @@ const POINTERS: [WidgetState; 3] = [WidgetState::NONE, WidgetState::HOVER, Widge
 /// a radio button's dot ([`RADIO_DOT`]), a message's box
 /// ([`MESSAGE_KINDS`]) and the parts only `iced_aw`'s widgets draw, read
 /// beside them.
-const STILL_PARTS: [((&str, &str), Part); 44] = [
+const STILL_PARTS: [((&str, &str), Part); 36] = [
     (
         (
             "input.step_button(NONE).transition",
@@ -568,50 +568,11 @@ const STILL_PARTS: [((&str, &str), Part); 44] = [
         |r, s| r.group_box.container(s),
     ),
     (
-        ("list.row(NONE).transition", "list.row(NONE).fades"),
-        |r, s| r.list.row(s),
-    ),
-    (
-        (
-            "list.highlight(NONE).transition",
-            "list.highlight(NONE).fades",
-        ),
-        |r, s| r.list.highlight(s),
-    ),
-    (
-        (
-            "list.item_focus(NONE).transition",
-            "list.item_focus(NONE).fades",
-        ),
-        |r, s| r.list.item_focus(s),
-    ),
-    (
         (
             "list.item_check(NONE).transition",
             "list.item_check(NONE).fades",
         ),
         |r, s| r.list.item_check(s),
-    ),
-    (
-        (
-            "list.row(NONE; table).transition",
-            "list.row(NONE; table).fades",
-        ),
-        |r, s| r.list.row(table_query(s, false)),
-    ),
-    (
-        (
-            "list.highlight(NONE; table).transition",
-            "list.highlight(NONE; table).fades",
-        ),
-        |r, s| r.list.highlight(table_query(s, false)),
-    ),
-    (
-        (
-            "list.item_focus(NONE; table).transition",
-            "list.item_focus(NONE; table).fades",
-        ),
-        |r, s| r.list.item_focus(table_query(s, false)),
     ),
     (
         (
@@ -687,17 +648,6 @@ const STILL_PARTS: [((&str, &str), Part); 44] = [
             "segmented_control.separator(NONE).fades",
         ),
         |r, s| r.segmented_control.separator(s),
-    ),
-    (
-        ("sidebar.item(NONE).transition", "sidebar.item(NONE).fades"),
-        |r, s| r.sidebar.item(s),
-    ),
-    (
-        (
-            "sidebar.item_focus(NONE).transition",
-            "sidebar.item_focus(NONE).fades",
-        ),
-        |r, s| r.sidebar.item_focus(s),
     ),
     (
         ("slider.track(NONE).transition", "slider.track(NONE).fades"),
@@ -1171,15 +1121,19 @@ mod tests {
 
     /// A part whose look goes along its transition names none, nor a fade of
     /// its fill: a segment of a segmented control, a drop-down's field and
-    /// its rows. Without the code each is named.
+    /// its rows, a list's, a table's and a side bar's rows. Without the code
+    /// each is named.
     #[test]
     fn a_part_that_moves_names_neither() {
-        use native_theme::SegmentedControlRule;
+        use native_theme::{ListRule, SegmentedControlRule, SidebarRule};
         let moving = |p: &dyn Fn() -> PartPatch| {
+            let rows = ListRule::new().row(p()).highlight(p()).item_focus(p());
             patched(
                 ThemePatch::new()
                     .segmented_control(SegmentedControlRule::new().segment(p()))
-                    .combo_box(ComboBoxRule::new().field(p()).item(p())),
+                    .combo_box(ComboBoxRule::new().field(p()).item(p()))
+                    .list(rows)
+                    .sidebar(SidebarRule::new().item(p()).item_focus(p())),
             )
         };
         let still: Vec<Unmapped> = breeze_still().into_iter().map(Unmapped).collect();

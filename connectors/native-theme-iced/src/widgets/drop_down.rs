@@ -392,7 +392,7 @@ impl SwatchLook {
             ),
             &row_states(),
             |state| r.list.highlight(state),
-            |state| Some(Self::row_of(&rows, state)),
+            |state| Some(Self::row_of(&rows, state).clone()),
         );
         Ok(Some(Self {
             swatch,
@@ -957,7 +957,7 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
                 r.menu.item(state)
             }
         },
-        |state| Some(row_in(list_rows(&rows, chosen.as_ref(), state), state)),
+        |state| Some(row_in(list_rows(&rows, chosen.as_ref(), state), state).clone()),
     );
     Ok(ListLook {
         moves,
@@ -1882,8 +1882,8 @@ where
             let asked = self.state(index, under == Some(index));
             let look = self.look(asked);
             let way = self.moves().and_then(|moves| {
-                moves.between(self.fades, (index, asked), look, |state| {
-                    Some(self.look(state))
+                moves.between(self.fades, (index, asked), |state| {
+                    Some(self.look(state).clone())
                 })
             });
             let state = self.row_state(index, under == Some(index));

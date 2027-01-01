@@ -417,6 +417,19 @@ impl Look {
         }
     }
 
+    /// This look with nothing drawn: its corners alone.
+    pub(crate) fn cleared(self) -> Self {
+        Self {
+            fill: None,
+            ramp: None,
+            line: None,
+            sides: None,
+            as_one: None,
+            shadows: Arc::from([]),
+            ..self
+        }
+    }
+
     /// This look with the corners and their curve, the way its line lies and
     /// the cut at its box of `shape`.
     pub(crate) fn in_shape_of(self, shape: &Self) -> Self {

@@ -42,11 +42,11 @@ fn a_highlight_goes_in_its_own_shape() -> Mapped<()> {
     let row = |state: WidgetState| {
         let [rest, lit, chosen] = &rows;
         Some(if state == hover {
-            lit
+            lit.clone()
         } else if state == selected {
-            chosen
+            chosen.clone()
         } else {
-            rest
+            rest.clone()
         })
     };
     let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
@@ -67,8 +67,7 @@ fn a_highlight_goes_in_its_own_shape() -> Mapped<()> {
             let now = start + Duration::from_millis(ms);
             let _ = fades.frame(WidgetState::NONE, [shown], now);
         }
-        let own = row(to).unwrap_or(&rows[0]);
-        let Some(way) = moves.between(&fades, (0, to), own, row) else {
+        let Some(way) = moves.between(&fades, (0, to), row) else {
             panic!("{to:?}: not on its way");
         };
         assert_eq!(way.highlight().radius(), 6.0, "{to:?}");

@@ -453,6 +453,31 @@ pub(crate) fn lined(
         .resolve(&ThemeContext::light())
 }
 
+/// `preset` with the part `of` patches filled white, and red in `state`, its
+/// transition 100 ms, evenly.
+pub(crate) fn reddened(
+    preset: Preset,
+    state: WidgetState,
+    of: impl Fn(ThemePatch, WidgetState, PartPatch) -> ThemePatch,
+) -> ResolvedTheme {
+    let part = |g, b| {
+        PartPatch::new()
+            .fill(native_theme::Paint::Solid(native_theme::Color::rgb(
+                1.0, g, b,
+            )))
+            .transition(Some(native_theme::Transition {
+                duration_ms: 100,
+                delay_ms: 0,
+                timing: native_theme::Timing::Linear,
+            }))
+    };
+    let patch = of(ThemePatch::new(), WidgetState::NONE, part(1.0, 1.0));
+    let patch = of(patch, state, part(0.0, 0.0));
+    native_theme::Theme::preset(preset)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light())
+}
+
 /// K194: a field's line fades both ways under the pointer, and gaining or
 /// losing the focus it mixes the line of that moment without the focus, the
 /// hovered or the resting one, with the focused: `field`, its line red

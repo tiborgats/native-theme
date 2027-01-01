@@ -584,6 +584,55 @@ fn a_hovered_cell_is_drawn_as_probe_q2_reads_it() -> TestResult {
     Ok(())
 }
 
+/// A table's cells go along their highlight's transition: under adwaita the
+/// whole row the pointer comes to, the part beside its last column too, and
+/// under kde-breeze its cell alone. Without the code they change in the
+/// frame of the pointer's move.
+#[test]
+fn the_cells_go_along_their_transition() -> TestResult {
+    use crate::widgets::text_field::tests::reddened;
+
+    let hover = WidgetState::HOVER;
+    for preset in [Preset::Adwaita, Preset::KdeBreeze] {
+        let r = reddened(preset, hover, |patch, states, part| {
+            patch.list(ListRule::new().states(states).highlight(part))
+        });
+        let swatch = || Element::new(Swatch(16.0));
+        let columns = (0..2)
+            .map(|_| Column::new(swatch()).width(Length::Fixed(80.0)))
+            .collect();
+        let rows = (0..3).map(|_| vec![swatch(), swatch()]).collect();
+        let table: Table<'_, (), iced::Renderer> =
+            Table::new(&r, columns, rows, None, |_| ())?.stripes(false);
+        let mut t = Timed::new(table.into(), SIZE)?;
+        let (_, _, rows) = nodes(&t.window);
+        let [first, second] = [0, 1].map(|c| rows.get(1).and_then(|row| row.get(c)).copied());
+        let (first, second) = (first.ok_or("no cell")?, second.ok_or("no cell")?);
+        let inside = |cell: Rectangle| ((cell.x + 60.0) as u32, cell.center_y() as u32);
+        let beside = (
+            (second.x + second.width + 40.0) as u32,
+            second.center_y() as u32,
+        );
+        let over = at(Point::new(first.x + 60.0, first.center_y()));
+        let (white, red) = ([255; 3], [255, 0, 0]);
+        for (ms, part) in [(100, 0.0), (150, 0.5), (200, 1.0), (1000, 1.0)] {
+            let shown = t.at(ms, over);
+            let what = format!("{preset:?} at {ms}");
+            assert_between(shown.px(inside(first)), white, red, part, &what);
+            let row = if r.list.interaction == Some(native_theme::ListInteraction::QtItemView) {
+                0.0
+            } else {
+                part
+            };
+            assert_between(shown.px(inside(second)), white, red, row, &what);
+            if r.list.rows_end_at_last_column != Some(true) {
+                assert_between(shown.px(beside), white, red, row, &what);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Over all presets the pointer lights what a press there selects, the row,
 /// the column or, where it selects nothing, nothing, but where the theme
 /// states how the view behaves (kde-breeze, K217) the cell alone; over a
