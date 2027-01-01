@@ -25,7 +25,6 @@ use native_theme::{
 
 use super::dim::Dim;
 use super::frame::Fading;
-use super::interaction::Toolkit;
 use super::own_icon::OwnIcon;
 use super::{
     FrameParts, LabelFont, OwnTrigger, Part, PartBounds, PartFrame, RingHomes, ThemeSource,
@@ -1762,6 +1761,7 @@ pub(super) struct SpaceHold {
 /// `elements/div.rs`), gpui-base's `Checkbox`, `Radio`, `Switch` and
 /// `Toggle` acting on both keys, and a dialog's Enter its focused control's.
 pub(super) fn qbutton(cx: &App) -> bool {
+    use super::interaction::Toolkit;
     Toolkit::installed(cx, Toolkit::button) == Some(Toolkit::Qt)
 }
 
@@ -1770,6 +1770,7 @@ pub(super) fn qbutton(cx: &App) -> bool {
 /// a press of the pointer gives a check box and a radio the focus too, a
 /// switch none (gnome-rows.md GN-89.25, GN-89.26).
 pub(super) fn gtk_button(cx: &App) -> bool {
+    use super::interaction::Toolkit;
     Toolkit::installed(cx, Toolkit::button) == Some(Toolkit::Gtk)
 }
 

@@ -19,7 +19,6 @@ use native_theme::{
 
 use super::dim::Dim;
 use super::frame::under_pointer;
-use super::interaction::Toolkit;
 use super::{FrameParts, Mark, Part, PartBounds, PartFrame, ThemeSource, part_bounds};
 use crate::Mapped;
 
@@ -202,7 +201,7 @@ fn header_parts(r: &native_theme::ResolvedTheme, state: WidgetState) -> FramePar
 /// row is pressed as a button is, so where the theme states
 /// `button.interaction` `QAbstractButton` (kde-breeze).
 fn disabled_answers(r: &native_theme::ResolvedTheme) -> bool {
-    Toolkit::button(r) == Some(Toolkit::Qt)
+    super::interaction::Toolkit::button(r) == Some(super::interaction::Toolkit::Qt)
 }
 
 /// `value`, read at the theme's `home`: the expander draws upstream's own
