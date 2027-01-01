@@ -54,7 +54,7 @@
 #![deny(clippy::disallowed_methods)]
 
 // GPUI through gpui-kit, which re-exports the core it is built on: official
-// GPUI, or GPUI Fast under `gpui-kit/gpui-fast` (gpui-kit `src/lib.rs:94, 101-103`).
+// GPUI, or GPUI Fast under `gpui-kit/gpui-fast` (gpui-kit `src/lib.rs:103-106`).
 extern crate gpui_kit as gpui;
 
 mod app;
@@ -361,7 +361,7 @@ pub(crate) const PAGE_ROOT: &str = "page-root";
 
 /// The debug selector the content pane's scrolled element carries. Its right
 /// edge is the scroll area's, which is where a vertical scrollbar's track ends
-/// (gpui-base `src/scrollbar.rs:1500-1530`), so
+/// (gpui-base `src/scrollbar.rs:1591-1621`), so
 /// `a_non_overlay_scrollbar_keeps_off_the_content` can see whether the page
 /// reaches under the bar.
 pub(crate) const CONTENT_SCROLL: &str = "content-scroll";

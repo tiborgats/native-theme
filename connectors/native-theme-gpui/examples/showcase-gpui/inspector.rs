@@ -323,7 +323,7 @@ pub(crate) const OFFICIAL_GPUI_FALLBACK_STACK: [&str; 10] = [
     "Arial",
 ];
 
-/// GPUI Fast's fallback stack (gpui-fast 0.1.24 `src/text_system.rs:330-341`, private), which
+/// GPUI Fast's fallback stack (gpui-fast 0.1.25 `src/text_system.rs:330-341`, private), which
 /// names Lilex and IBM Plex Sans themselves: its `gpui::font_name_with_fallbacks` maps
 /// `.SystemUIFont` alone (`:1453-1458`). Held against the engine's lines by
 /// `tests::the_fallback_stack_copy_is_gpuis`.
@@ -554,9 +554,9 @@ pub(crate) fn window_rows(
     // gpui-component's `WindowState` root plugin wraps everything the window
     // holds in `window_border()` (gpui-component 0.9.1 root.rs:734-742,
     // `WindowState::decorate`). Its client-side arm alone sets the client
-    // inset (window_border.rs:195), lays hit zones and draws a frame; under
+    // inset (window_border.rs:236), lays hit zones and draws a frame; under
     // server-side decorations it hands back the content in a plain backdrop
-    // that draws nothing (window_border.rs:169-179).
+    // that draws nothing (window_border.rs:210-220).
     let inset = match inset {
         Some(inset) => format!("{}px, set by the WindowBorder", inset.as_f32()),
         None => "none: nothing has called set_client_inset".to_string(),
