@@ -1612,12 +1612,17 @@ let controls: Column<'_, Message> = column![
   Qt's tool bar gives its items one rect and places a tool button in it; its own height `Shrink`, so the rows round it need
   none; outside a `tool_bar`, the item as it is. The room above and below
   the item presses nothing. An item of the bar not wrapped in one does
-  not count to the row's height. A vertical rule between tool items
-  (`rule::vertical`) stands as high as the bar's row in any row of it,
+  not count to the row's height. A line between tool items
+  (`tool_separator`, or a `rule::vertical`) stands as high as the bar's row in any row of it,
   but in a row whose height the application sets to `Length::Shrink`:
   iced lays a rule there, or a row holding one, as high as the row's
   other items, none where it holds nothing else, so give a row holding
   the rule that height too.
+- `tool_separator(r, enabled)` — the line between two groups of items in a
+  tool bar's row, `toolbar.separator`'s in its fill, width and margin
+  (kde-breeze: 1 wide, 4 before it and 3 after, K239), asked with `DISABLED`
+  in a bar that is not enabled; `separator.color` and `separator.thickness`
+  where the theme states no fill or no width.
 - `close_button(r, on_press)` — a flat button showing the icon set's
   `WindowClose` icon, for a card's or a dialog's head; in a freedesktop theme
   that has both, `window-close-symbolic` at rest and `window-close` while it

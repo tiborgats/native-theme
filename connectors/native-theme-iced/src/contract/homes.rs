@@ -139,12 +139,6 @@ const UNREAD_HOMES: &[UnreadHomes] = &[
         why: "`widgets::TabBar` draws no close button (README, `widgets::TabBar`)",
     },
     UnreadHomes {
-        homes: &["toolbar.separator*"],
-        kind: "not read",
-        why: "`widgets::tool_bar` is the bar's box round the application's buttons, and the \
-             connector has no line to stand between two of them",
-    },
-    UnreadHomes {
         homes: &[
             "toolbar.handle*",
             "toolbar.extension_button*",
@@ -1651,6 +1645,12 @@ impl Reading {
             x.accessor(
                 &format!("crate::widgets::{name}"),
                 crate::paint::Look::of(&part, home, text),
+            );
+        }
+        for (enabled, name) in [(true, "rest"), (false, "disabled")] {
+            x.accessor(
+                &format!("crate::widgets::tool_separator ({name})"),
+                crate::widgets::ToolLine::of(r, enabled),
             );
         }
         x.accessor(

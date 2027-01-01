@@ -1,18 +1,24 @@
 //! What [`super::tool_bar`] lays its items with: [`ToolItem`], an item at
-//! its own height in the bar's one row, Qt's way, and [`Exact`], which
-//! finds that row's height, its highest item's, and lays the items in it.
+//! its own height in the bar's one row, Qt's way, [`ToolLine`], the line
+//! between two groups of them, and [`Exact`], which finds that row's
+//! height, its highest item's, and lays the items in it.
 
 use std::cell::Cell;
 
 use iced_core::layout::{self, Layout};
 use iced_core::widget::{Operation, Tree, tree};
 use iced_core::{
-    Clipboard, Element, Event, Length, Rectangle, Shell, Size, Theme, Vector, Widget, mouse,
-    overlay, renderer,
+    Clipboard, Color, Element, Event, Length, Padding, Rectangle, Shell, Size, Theme, Vector,
+    Widget, mouse, overlay, renderer,
 };
+use native_theme::{ResolvedTheme, WidgetState};
 
+use crate::Mapped;
+use crate::opacity::ink;
+use crate::paint::{PenAt, pen_drawn, snapped_as_iced};
 use crate::scale::with;
 use crate::widgets::baseline::NOISE;
+use crate::widgets::button::margin_of;
 
 /// What the [`Exact`] laying out the [`ToolItem`]s now asks of them.
 #[derive(Clone, Copy, Debug)]
@@ -191,6 +197,96 @@ where
     ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
         let child = layout.children().next()?;
         (self.0.as_widget_mut()).overlay(tree, child, renderer, viewport, translation)
+    }
+}
+
+/// The line of a [`super::tool_separator`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct ToolLine {
+    color: Color,
+    width: f32,
+    /// The room round the line.
+    margin: Padding,
+}
+
+impl ToolLine {
+    /// `toolbar.separator`'s in a bar `enabled` or not; `separator.color`
+    /// and `separator.thickness` where it states no fill or no width.
+    ///
+    /// # Errors
+    ///
+    /// As [`super::tool_separator`].
+    pub(crate) fn of(r: &ResolvedTheme, enabled: bool) -> Mapped<Self> {
+        let state = if enabled {
+            WidgetState::NONE
+        } else {
+            WidgetState::DISABLED
+        };
+        let part = r.toolbar.separator(state);
+        Ok(Self {
+            color: crate::fill_of(&part, "toolbar.separator(..).fill")?
+                .unwrap_or(crate::to_color(r.separator.color)),
+            width: part.min_size[0]
+                .filter(|width| width.is_finite() && *width >= 0.0)
+                .unwrap_or(r.separator.thickness),
+            margin: margin_of(
+                &part,
+                [
+                    "toolbar.separator(..).margin.top",
+                    "toolbar.separator(..).margin.right",
+                    "toolbar.separator(..).margin.bottom",
+                    "toolbar.separator(..).margin.left",
+                ],
+            )?,
+        })
+    }
+}
+
+impl<Message, Renderer> Widget<Message, Theme, Renderer> for ToolLine
+where
+    Renderer: iced_core::Renderer,
+{
+    fn size(&self) -> Size<Length> {
+        let room = self.width + self.margin.left + self.margin.right;
+        Size::new(Length::Fixed(room), Length::Fill)
+    }
+
+    fn layout(
+        &mut self,
+        _tree: &mut Tree,
+        _renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let size = Widget::<Message, Theme, Renderer>::size(self);
+        layout::atomic(limits, size.width, size.height)
+    }
+
+    fn draw(
+        &self,
+        _tree: &Tree,
+        renderer: &mut Renderer,
+        _theme: &Theme,
+        _style: &renderer::Style,
+        layout: Layout<'_>,
+        _cursor: mouse::Cursor,
+        _viewport: &Rectangle,
+    ) {
+        let room = layout.bounds();
+        let line = Rectangle {
+            x: room.x + self.margin.left,
+            y: room.y + self.margin.top,
+            width: self.width,
+            height: (room.height - self.margin.top - self.margin.bottom).max(0.0),
+        };
+        let (bounds, color) = pen_drawn(line, true, PenAt::Drawn, self.color);
+        if bounds.width > 0.0 && bounds.height > 0.0 {
+            let quad = renderer::Quad {
+                bounds,
+                snap: snapped_as_iced(),
+                ..renderer::Quad::default()
+            };
+            renderer.fill_quad(quad, ink(color));
+        }
     }
 }
 
