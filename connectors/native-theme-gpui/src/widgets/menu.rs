@@ -2132,19 +2132,24 @@ impl Menu {
     }
 
     /// Home, End, Page Up or Page Down, `key`, in GNOME's menu: a long one
-    /// scrolls to its start or its end, or by nine tenths of the height in
-    /// view, the current row staying (gnome-rows.md GN-89.15: a menu of 60
-    /// rows went on by 715 and ended at 1138, which leaves 794 of its rows,
-    /// 32 high each, and its padding of 6 in view).
+    /// scrolls to its start or its end, or by the part of the height in view
+    /// that `menu.page_scroll` states, the current row staying
+    /// (gnome-rows.md GN-89.15). Where the theme states none the page keys
+    /// do nothing, as in gpui-component's menu, which has neither
+    /// (`menu/popup_menu.rs`).
     fn scrolled_by(&self, key: &str, cx: &mut Context<Self>) {
         let offset = self.scroll.offset();
         let lowest = (-f32::from(self.scroll.max_offset().y)).min(0.0);
-        let page = f32::from(self.scroll.bounds().size.height) * 0.9;
-        let y = match key {
-            "home" => 0.0,
-            "end" => lowest,
-            "pageup" => f32::from(offset.y) + page,
-            _ => f32::from(offset.y) - page,
+        let page = ThemeSource::of(cx)
+            .and_then(|ThemeSource::Next(r)| r.menu.page_scroll)
+            .filter(|share| share.is_finite())
+            .map(|share| f32::from(self.scroll.bounds().size.height) * share);
+        let y = match (key, page) {
+            ("home", _) => 0.0,
+            ("end", _) => lowest,
+            ("pageup", Some(page)) => f32::from(offset.y) + page,
+            ("pagedown", Some(page)) => f32::from(offset.y) - page,
+            _ => return,
         };
         let y = y.clamp(lowest, 0.0);
         self.scroll.set_offset(Point::new(offset.x, px(y)));
@@ -5926,7 +5931,7 @@ impl Menu {
     /// fit (kde-more.md K823, K1005): the top one once the rows have
     /// scrolled, the bottom one until they reach their end, each covering
     /// the rows under it with the menu's ground. The pointer resting on one
-    /// scrolls a step every [`scrollers::STEP_EVERY`], and a wheel notch a
+    /// scrolls a step every [`scrollers::step_every`], and a wheel notch a
     /// step ([`Menu::scroller_step`]); a press on one goes to no row. A
     /// wheel that turns by pixels, a touchpad's, scrolls as gpui's view does
     /// (not measured).
@@ -6056,7 +6061,7 @@ impl Menu {
 
     /// The pointer came onto a scroller, the bottom one (`Some(true)`) or
     /// the top one, or left it (`None`): while it rests there the rows
-    /// scroll a step every [`scrollers::STEP_EVERY`], until they reach
+    /// scroll a step every [`scrollers::step_every`], until they reach
     /// their end.
     fn scroller_hovered(
         &mut self,
@@ -6064,10 +6069,11 @@ impl Menu {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.scroller_task = down.map(|down| {
+        let every = ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| scrollers::step_every(r));
+        self.scroller_task = down.zip(every).map(|(down, every)| {
             cx.spawn_in(window, async move |this, cx| {
                 loop {
-                    cx.background_executor().timer(scrollers::STEP_EVERY).await;
+                    cx.background_executor().timer(every).await;
                     let moved = this.update_in(cx, |this, _, cx| {
                         let moved = this.scroller_step(down);
                         cx.notify();

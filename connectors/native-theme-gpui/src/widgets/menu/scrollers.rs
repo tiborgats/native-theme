@@ -13,9 +13,12 @@ use native_theme::{IconStated, MarkShape, PartStyle, ResolvedTheme, WidgetState}
 
 use crate::widgets::Mark;
 
-/// How often the pointer resting on a scroller scrolls the rows a step:
-/// about every 50 ms (kde-more.md K1005, read under load).
-pub(super) const STEP_EVERY: Duration = Duration::from_millis(50);
+/// How often the pointer resting on a scroller scrolls the rows a step
+/// (`menu.scroll_step_ms`).
+pub(super) fn step_every(r: &ResolvedTheme) -> Option<Duration> {
+    let every = r.menu.scroll_step_ms.filter(|ms| *ms > 0)?;
+    Some(Duration::from_millis(u64::from(every)))
+}
 
 /// The debug selector of the scroller at the top of the menu of `depth`.
 pub(crate) fn up_selector(depth: usize) -> String {
@@ -51,10 +54,12 @@ pub(super) struct ScrollersLook {
 
 impl ScrollersLook {
     /// The scrollers of a menu whose panel is `panel` under `r`, where
-    /// `menu.scroller` states its height and the ground it shows, its own
+    /// `menu.scroller` states its height, the theme how often one scrolls
+    /// ([`step_every`]), and the ground it shows, its own
     /// fill or the panel's, is opaque; else `None`, and the menu scrolls
     /// in an area with scroll bars.
     pub(super) fn of(r: &ResolvedTheme, panel: &PartStyle) -> Option<Self> {
+        step_every(r)?;
         let part = r.menu.scroller(WidgetState::NONE);
         let height = part.min_size[1].filter(|height| height.is_finite() && *height > 0.0)?;
         let ground = crate::fill_color(&part)

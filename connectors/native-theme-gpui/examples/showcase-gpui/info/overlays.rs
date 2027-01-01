@@ -775,13 +775,20 @@ pub fn long_menu(t: &Theme, native: Option<&NtTheme>, rows: usize) -> WidgetInfo
             )
             .config(
                 "scrolling",
-                "a menu higher than the window is cut to it, standing from its top and one pixel less high, where Qt's is cut to the screen; the pointer resting on a scroller scrolls a step about every 50 ms, a step bringing the next hidden row's edge to the scroller's height from the menu's outer edge; a wheel notch scrolls a step; Down past the last row shown scrolls it into view, Up on the first row goes round to the last; Home and End go to the first and the last row; Page Down makes the row under the bottom scroller current and brings its top just under the top scroller, or to the menu's top edge where the rows were not scrolled yet, Page Up mirrors it, both clamped at the rows' ends, and with no current row neither does anything (kde-more.md K1005, K1090 to K1092; native-theme-gpui/widgets/menu.rs, ScrollersLook)",
+                "a menu higher than the window is cut to it, standing from its top and one pixel less high, where Qt's is cut to the screen; the pointer resting on a scroller scrolls a step each menu.scroll_step_ms (where the theme states none the menu has no scrollers), a step bringing the next hidden row's edge to the scroller's height from the menu's outer edge; a wheel notch scrolls a step; Down past the last row shown scrolls it into view, Up on the first row goes round to the last; Home and End go to the first and the last row; Page Down makes the row under the bottom scroller current and brings its top just under the top scroller, or to the menu's top edge where the rows were not scrolled yet, Page Up mirrors it, both clamped at the rows' ends, and with no current row neither does anything (kde-more.md K1005, K1090 to K1092; native-theme-gpui/widgets/menu.rs, ScrollersLook)",
             )
         }
         None => info.config(
             "scrolling",
             "the theme states no menu.interaction QMenu, so the menu has no scrollers: a menu higher than the window keeps gpui-component's margin from the window's edges, and its rows scroll within what is left, in an area with scroll bars (native-theme-gpui/widgets/menu.rs, VIEWPORT_MARGIN)",
         ),
+    };
+    let info = match native.map(|r| (r.menu.interaction, r.menu.page_scroll)) {
+        Some((Some(native_theme::MenuInteraction::GtkPopoverMenu), Some(share))) => info.config(
+            "page keys",
+            format!("Page Up and Page Down scroll the menu by {} of its view, menu.page_scroll, its current row staying (native-theme-gpui/widgets/menu.rs, Menu::scrolled_by)", px_text(share)),
+        ),
+        _ => info,
     };
     info.instance(
         "trigger",
