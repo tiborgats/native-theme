@@ -36162,15 +36162,6 @@ source = "macos.md E18; measured/macos-rows.md MAC-CTL-11.1; K721"
 [[entry]]
 row = "macOS E18"
 release = "0.8.4"
-preset = "macos-tahoe"
-scheme = "dark"
-at = "list.header(NONE).stroke.bottom.paint"
-value = "#353535"
-source = "macos.md E18; measured/macos-rows.md MAC-CTL-11.1; K721"
-
-[[entry]]
-row = "macOS E18"
-release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "list.header_separator(NONE).fill"
@@ -42566,14 +42557,6 @@ source = "fits.md S9: the one line lies outside the panel. With Reduce Transpare
 row = "macOS 50"
 reason = "the second line inside the dark tooltip's edge, #3e3e3e on 26 (MAC-52.1; on 15 the capture of run 53052267363 shows none): a part has one stroke"
 
-[[not_taken]]
-row = "macOS E9"
-reason = "the alert's line inside its edge, in dark and in 26's light: no row gives it. The captures of os-probe run 52053201519 (dialogs-rt-on, alert-buttons_3) read, outermost first: 15 dark top #686868, sides and bottom #565656; 26 dark #595959; 26 light #fdfdfd then #f6f6f6"
-
-[[not_taken]]
-row = "macOS E25"
-reason = "the popover's line inside its edge, in dark and in 26's light: no row gives it. The captures of os-probe run 52053201519 (dialogs-rt-on, popover-min_y) read, outermost first: 15 dark #5f5f5f; 26 dark #545454 then #1d1d1d; 26 light #fcfcfc then #f6f6f6"
-
 [[entry]]
 row = "macOS 112"
 release = "0.8.4"
@@ -42698,6 +42681,99 @@ reason = "switch on macos-tahoe: the tracks of the other sizes are read, their k
 [[not_taken]]
 row = "macOS 40"
 reason = "checkbox.indicator(DISABLED|CHECKED).fill and radio.indicator(DISABLED|CHECKED).fill, macos-monterey, light: fits-accents.md 2.3's #f2f2f280 and #f3f3f380 are the window image's colours beside the layer's alpha; the layer's own, #ffffff80 (MAC-CTL-2.1, macos-run-e-accents.toml's `column`), is stated, as before"
+
+[[entry]]
+row = "macOS E8"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "menu.panel(NONE).stroke.color"
+value = "#fcfcfc"
+source = "measured/macos-rows.md MAC-58.14; the outer of its two lines inside the edge, every side alike, Reduce Transparency on, as the fill is stated (the lower edge in the same captures, os-probe run 52053201519)"
+
+[[entry]]
+row = "macOS E8"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "menu.panel(NONE).stroke.color"
+value = "#545454"
+source = "measured/macos-rows.md MAC-58.14; the outer of its two lines inside the edge, every side alike, Reduce Transparency on, as the fill is stated (the lower edge in the same captures, os-probe run 52053201519)"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.panel.stroke.color"
+value = "#fcfcfc"
+source = "measured/macos-rows.md MAC-58.5; the outer of its two lines inside the edge, every side alike, Reduce Transparency on, as the fill is stated (the lower edge in the same captures, os-probe run 52053201519)"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.panel.stroke.color"
+value = "#555555"
+source = "measured/macos-rows.md MAC-58.5; the outer of its two lines inside the edge, every side alike, Reduce Transparency on, as the fill is stated (the lower edge in the same captures, os-probe run 52053201519)"
+
+[[entry]]
+row = "macOS E25"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "popover.panel.stroke.color"
+value = "#fcfcfc"
+source = "measured/macos-rows.md MAC-58.5; the outer of its two lines inside the edge, every side alike, Reduce Transparency on, as the fill is stated (the lower edge in the same captures, os-probe run 52053201519)"
+
+[[entry]]
+row = "macOS E25"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "popover.panel.stroke.color"
+value = "#545454"
+source = "measured/macos-rows.md MAC-58.5; the outer of its two lines inside the edge, every side alike, Reduce Transparency on, as the fill is stated (the lower edge in the same captures, os-probe run 52053201519)"
+
+[[not_taken]]
+row = "macOS E9"
+reason = "the line inside the edge of macos-monterey's dark alert: no row gives it. The capture of os-probe run 52053201519 (dialogs-rt-on, alert-buttons_3) reads top #686868, sides and bottom #565656"
+
+[[not_taken]]
+row = "macOS E25"
+reason = "the line inside the edge of macos-monterey's dark popover: no row gives it. The capture of os-probe run 52053201519 (dialogs-rt-on, popover-min_y) reads #5f5f5f"
+
+[[not_taken]]
+row = "macOS E9"
+reason = "the second line inside the edge of macos-tahoe's alert, popover and menu, #f6f6f6 in light and, in the popover, #1d1d1d in dark (MAC-58.5, MAC-58.14): a part has one stroke"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "list.header(NONE).stroke.bottom.paint"
+value = "#383838"
+source = "measured/macos-rows.md MAC-58.52: Reduce Transparency on, as the header's fill is stated; #353535 (MAC-CTL-11.1) is the line with it off"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "toolbar.item_gap"
+value = 16.0
+source = "measured/macos-rows.md MAC-57.16"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "toolbar.item_gap"
+value = 16.0
+source = "measured/macos-rows.md MAC-57.16"
 
 # native-theme 0.8.4, unit A1: the icon of a row of a combo box's open list (K1282, K993)
 

@@ -517,15 +517,15 @@ struct SchemeColors {
     window_shadow: Shadow,
     /// The shadow of a window that is not active.
     window_inactive_shadow: Shadow,
-    /// The line just inside the window's edge, active and not; `None` where
-    /// there is none.
-    window_rim: Option<FieldEdge>,
-    window_inactive_rim: Option<FieldEdge>,
-    /// The line just inside the tooltip's edge; `None` where there is none.
-    tooltip_rim: Option<FieldEdge>,
-    /// Whether the alert and the popover have no line inside their edge;
-    /// where they have one, no row gives it and it is not stated.
-    panels_without_rim: bool,
+    /// The line just inside the edge of the window, active and not, and of the
+    /// other panels.
+    window_rim: PanelRim,
+    window_inactive_rim: PanelRim,
+    tooltip_rim: PanelRim,
+    menu_rim: PanelRim,
+    popover_rim: PanelRim,
+    /// The alert's.
+    dialog_rim: PanelRim,
     menu_shadow: Shadow,
     popover_shadow: Shadow,
     tooltip_shadow: Shadow,
@@ -605,11 +605,34 @@ impl FieldEdge {
     }
 }
 
-/// The line `rim` just inside a panel's edge, 1 wide, or none.
-fn panel_rim(rim: Option<FieldEdge>) -> PartProp {
-    rim.map_or(PartProp::Stroke(Stroke::None), |rim| {
-        rim.stroke(1.0, StrokeAlign::Inside)
-    })
+/// The line just inside a panel's edge, 1 wide.
+#[derive(Clone, Copy)]
+enum PanelRim {
+    /// There is none.
+    Absent,
+    /// No row gives it: it is not stated.
+    Unread,
+    Line(FieldEdge),
+}
+
+impl PanelRim {
+    /// A line whose top and bottom differ from its sides.
+    const fn lit(ends: u32, side: u32) -> Self {
+        Self::Line(FieldEdge {
+            top: srgb8(ends),
+            side: srgb8(side),
+            bottom: srgb8(ends),
+        })
+    }
+
+    /// The panel's stroke; `None` where it is not stated.
+    fn stroke(self) -> Option<PartProp> {
+        match self {
+            Self::Absent => Some(PartProp::Stroke(Stroke::None)),
+            Self::Unread => None,
+            Self::Line(edge) => Some(edge.stroke(1.0, StrokeAlign::Inside)),
+        }
+    }
 }
 
 /// `macos-monterey`'s light scheme.
@@ -1063,10 +1086,12 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // 7 above it (os-probe run 52053201519, `window-plain`, `alert-buttons_3`, `popover-min_y`; run
     // 53052267363, `tip-long`); with it off a window has a rim of #ededed (measured,
     // measured/macos-rows.md F2W-6.3)
-    window_rim: None,
-    window_inactive_rim: None,
-    tooltip_rim: None,
-    panels_without_rim: true,
+    window_rim: PanelRim::Absent,
+    window_inactive_rim: PanelRim::Absent,
+    tooltip_rim: PanelRim::Absent,
+    menu_rim: PanelRim::Unread,
+    popover_rim: PanelRim::Absent,
+    dialog_rim: PanelRim::Absent,
     menu_shadow: panel_shadow(0.12, 0.25, 16.0, 4.0),
     popover_shadow: panel_shadow(0.12, 0.25, 16.0, 4.0),
     tooltip_shadow: panel_shadow(0.08, 0.2, 8.0, 2.0),
@@ -1528,20 +1553,22 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `window.frame.stroke`: the light rim, its top lighter than its sides and its bottom
     // (measured, measured/macos-rows.md F2W-6.3; the values with Reduce Transparency on, as the
     // fills are stated: os-probe run 52053201519, `window-plain`, key and not key)
-    window_rim: Some(FieldEdge {
+    window_rim: PanelRim::Line(FieldEdge {
         top: srgb8(0x6363_63ff),
         side: srgb8(0x5353_53ff),
         bottom: srgb8(0x5353_53ff),
     }),
-    window_inactive_rim: Some(FieldEdge {
+    window_inactive_rim: PanelRim::Line(FieldEdge {
         top: srgb8(0x5252_52ff),
         side: srgb8(0x4f4f_4fff),
         bottom: srgb8(0x4f4f_4fff),
     }),
     // `tooltip.panel.stroke`: the outer of the two lines inside its edge (measured,
     // measured/macos-rows.md MAC-52.1)
-    tooltip_rim: Some(FieldEdge::all(srgb8(0x5656_56ff))),
-    panels_without_rim: false,
+    tooltip_rim: PanelRim::Line(FieldEdge::all(srgb8(0x5656_56ff))),
+    menu_rim: PanelRim::Unread,
+    popover_rim: PanelRim::Unread,
+    dialog_rim: PanelRim::Unread,
     menu_shadow: panel_shadow(0.84, 0.31, 16.0, 4.0),
     popover_shadow: panel_shadow(0.85, 0.3, 16.0, 4.0),
     tooltip_shadow: panel_shadow(0.45, 0.25, 8.0, 2.0),
@@ -1966,10 +1993,16 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // `window.frame.stroke`, `tooltip.panel.stroke`: none that shows: the window's edge rows are
     // its fill, the tooltip's 1 of 255 above it (os-probe runs 52053201519, `window-plain`, and
     // 53052267363, `tip-long`, Reduce Transparency on)
-    window_rim: None,
-    window_inactive_rim: None,
-    tooltip_rim: None,
-    panels_without_rim: false,
+    window_rim: PanelRim::Absent,
+    window_inactive_rim: PanelRim::Absent,
+    tooltip_rim: PanelRim::Absent,
+    // `menu.panel.stroke`, `popover.panel.stroke`, `dialog.panel.stroke`: #fcfcfc on every side,
+    // the outer of two lines inside the edge (measured, measured/macos-rows.md MAC-58.5, MAC-58.14;
+    // the lower edge in the same captures, os-probe run 52053201519, `menus-rt-on`,
+    // `dialogs-rt-on`)
+    menu_rim: PanelRim::Line(FieldEdge::all(srgb8(0xfcfc_fcff))),
+    popover_rim: PanelRim::Line(FieldEdge::all(srgb8(0xfcfc_fcff))),
+    dialog_rim: PanelRim::Line(FieldEdge::all(srgb8(0xfcfc_fcff))),
     menu_shadow: panel_shadow(0.14, 0.25, 16.0, 4.0),
     popover_shadow: panel_shadow(0.27, 0.25, 16.0, 4.0),
     tooltip_shadow: panel_shadow(0.18, 0.2, 8.0, 2.0),
@@ -2346,9 +2379,10 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     find_highlight: srgb8(0xffff_00ff),
     // `colors.spelling_error`: the dots' #d37676 (measured, macos.md E40)
     spelling_error: srgb8(0xd376_76ff),
-    // `list.header` stroke, `list.header_separator.fill`: #353535 and #3f3f3f (measured, macos.md
-    // E18, measured/macos-rows.md MAC-CTL-11.1)
-    list_header_line: srgb8(0x3535_35ff),
+    // `list.header` stroke: #383838, Reduce Transparency on, as the header's fill is stated, #353535
+    // with it off (measured, measured/macos-rows.md MAC-58.52); `list.header_separator.fill`:
+    // #3f3f3f, read with it off alone (measured, macos.md E18, measured/macos-rows.md MAC-CTL-11.1)
+    list_header_line: srgb8(0x3838_38ff),
     list_header_separator: srgb8(0x3f3f_3fff),
     // `window.title.color` in a window that is not key: #808080, derived from the title's ink by
     // the coverage the key title shows (macos.md E14, measured/macos-rows.md F2W-3.4)
@@ -2392,20 +2426,25 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // `window.frame.stroke`: the light rim, its top lighter than its sides and its bottom
     // (measured, measured/macos-rows.md F2W-6.3; the values with Reduce Transparency on, as the
     // fills are stated: os-probe run 52053201519, `window-plain`, key and not key)
-    window_rim: Some(FieldEdge {
+    window_rim: PanelRim::Line(FieldEdge {
         top: srgb8(0x5d5d_5dff),
         side: srgb8(0x4b4b_4bff),
         bottom: srgb8(0x4b4b_4bff),
     }),
-    window_inactive_rim: Some(FieldEdge {
+    window_inactive_rim: PanelRim::Line(FieldEdge {
         top: srgb8(0x5959_59ff),
         side: srgb8(0x4747_47ff),
         bottom: srgb8(0x4747_47ff),
     }),
     // `tooltip.panel.stroke`: the outer of the two lines inside its edge (measured,
     // measured/macos-rows.md MAC-52.1)
-    tooltip_rim: Some(FieldEdge::all(srgb8(0x5656_56ff))),
-    panels_without_rim: false,
+    tooltip_rim: PanelRim::Line(FieldEdge::all(srgb8(0x5656_56ff))),
+    // `menu.panel.stroke`, `popover.panel.stroke`, `dialog.panel.stroke`: #545454, the alert's
+    // #555555, on every side (measured, measured/macos-rows.md MAC-58.5, MAC-58.14; the lower edge
+    // in the same captures, os-probe run 52053201519, `menus-rt-on`, `dialogs-rt-on`)
+    menu_rim: PanelRim::Line(FieldEdge::all(srgb8(0x5454_54ff))),
+    popover_rim: PanelRim::Line(FieldEdge::all(srgb8(0x5454_54ff))),
+    dialog_rim: PanelRim::Line(FieldEdge::all(srgb8(0x5555_55ff))),
     menu_shadow: panel_shadow(0.83, 0.31, 16.0, 4.0),
     popover_shadow: panel_shadow(0.85, 0.3, 16.0, 4.0),
     tooltip_shadow: panel_shadow(0.45, 0.25, 8.0, 2.0),
@@ -3433,7 +3472,9 @@ const TAHOE: Generation = Generation {
     toolbar_button_corners: Corners::pill(),
     // `toolbar.button.min_size`: 36 (measured, macos.md E21, measured/macos-rows.md MAC-17.1)
     toolbar_button_min_height: 36.0,
-    toolbar_item_gap: None,
+    // `toolbar.item_gap`: 16 from one button to the next (measured, measured/macos-rows.md
+    // MAC-57.16)
+    toolbar_item_gap: Some(16.0),
     toolbar_padding_vertical: None,
     toolbar_padding_horizontal: None,
     // `switch.track_width`: platform-facts.md (§2.21): NSSwitch intrinsicContentSize 54 x 24 (probe)
@@ -4140,8 +4181,8 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
 /// over the accent's, which the text selection and the hovered menu item's
 /// text take, unless an explicit accent (`explicit_accent`) replaces them.
 /// The menu's panel takes the window's background, a text field's line and
-/// the window's and the tooltip's rims the border on every side, and the
-/// title keeps its text in a window that is not key. The controls take the palette's surfaces and its text, in looks
+/// the window's and the panels' rims the border on every side, and the title
+/// keeps its text in a window that is not key. The controls take the palette's surfaces and its text, in looks
 /// the preset's measured ones give: a pressed or alternate fill moves as far
 /// towards the text as the preset's ([`share_to_text`]), a disabled one
 /// keeps its part of the alpha ([`dimmed`]), and the placeholder and the
@@ -4197,8 +4238,13 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, scheme: Scheme, explicit_
         &mut c.window_rim,
         &mut c.window_inactive_rim,
         &mut c.tooltip_rim,
+        &mut c.menu_rim,
+        &mut c.popover_rim,
+        &mut c.dialog_rim,
     ] {
-        *rim = rim.map(|_| FieldEdge::all(p.border));
+        if let PanelRim::Line(edge) = rim {
+            *edge = FieldEdge::all(p.border);
+        }
     }
     c.surface = p.view_bg;
     c.list_background = p.view_bg;
@@ -5414,7 +5460,6 @@ fn tooltip(
     let mut panel = PartStyle::default();
     for prop in [
         fill(c.tooltip_background),
-        panel_rim(c.tooltip_rim),
         shadows(Some(c.tooltip_shadow)),
         // `tooltip.panel.corners`: square (measured, measured/macos.md A29,
         // measured/macos-rows.md MAC-31.1)
@@ -5427,7 +5472,10 @@ fn tooltip(
             ),
             |h| PartProp::Padding(Edges::symmetric(TOOLTIP_PADDING_VERTICAL, h)),
         ),
-    ] {
+    ]
+    .into_iter()
+    .chain(c.tooltip_rim.stroke())
+    {
         panel.apply(&prop);
     }
     let body = &typography.body;
@@ -5490,10 +5538,12 @@ fn window(
     };
     for prop in [
         fill(c.background),
-        panel_rim(rim),
         shadows(Some(shadow)),
         PartProp::Corners(Corners::uniform(layout.corner_radius_lg)),
-    ] {
+    ]
+    .into_iter()
+    .chain(rim.stroke())
+    {
         frame.apply(&prop);
     }
     let title_bar_fill = if ctx.window_active {
@@ -5953,7 +6003,8 @@ fn spinner(c: &SchemeColors, g: &Generation) -> SpinnerWidget {
 /// take too; icons at their size; marks, and no boxes, for checked items;
 /// separators in the default border colour (`menu.separator_color`:
 /// `defaults.border.color` where unstated); a submenu beside its item, with
-/// its arrow. The panel's outline is the first layer of its shadow.
+/// its arrow. The line outside the panel's edge is the first layer of its
+/// shadow, the one inside it its rim where that was read.
 fn menu(
     c: &SchemeColors,
     g: &Generation,
@@ -5970,6 +6021,7 @@ fn menu(
             PartProp::Corners(Corners::uniform(g.menu_corner_radius)),
             PartProp::Padding(Edges::symmetric(MENU_PANEL_PADDING, 0.0)),
         ])
+        .base(c.menu_rim.stroke())
         .build();
     let item = RuleBuilder::new(PartStyle::default())
         .base([
@@ -6444,11 +6496,11 @@ fn popover(
         fill(roles.popover.background.unwrap_or(c.popover_background)),
         shadows(Some(c.popover_shadow)),
         PartProp::Corners(Corners::uniform(g.popover_corner_radius)),
-    ] {
+    ]
+    .into_iter()
+    .chain(c.popover_rim.stroke())
+    {
         panel.apply(&prop);
-    }
-    if c.panels_without_rim {
-        panel.apply(&PartProp::Stroke(Stroke::None));
     }
     let mut arrow = PartStyle::default();
     arrow.apply(&PartProp::MinSize(g.popover_arrow.map(Some)));
@@ -6630,11 +6682,11 @@ fn dialog(
             DIALOG_PADDING,
             DIALOG_PADDING,
         )),
-    ] {
+    ]
+    .into_iter()
+    .chain(c.dialog_rim.stroke())
+    {
         panel.apply(&prop);
-    }
-    if c.panels_without_rim {
-        panel.apply(&PartProp::Stroke(Stroke::None));
     }
     let mut icon = IconStyle::default();
     icon.apply(&IconProp::Size(g.dialog_icon_size));

@@ -545,9 +545,10 @@ fn the_one_pixel_line_is_the_controls_alone() {
 
 /// In dark the window and the tooltip have a light line just inside their
 /// edge, the window's lighter at the top and weaker in a window that is not
-/// key (macos-rows.md F2W-6.3, MAC-52.1); in light none shows. The alert and
-/// the popover have one in dark, and on macOS 26 in light too, that no row
-/// gives: there it is not stated. Before, every theme claimed there was none.
+/// key (macos-rows.md F2W-6.3, MAC-52.1); in light none shows. macOS 26's
+/// menu, popover and alert have one in both schemes (MAC-58.5, MAC-58.14); up
+/// to macOS 15 no row gives the dark ones, nor the menu's in light: there it
+/// is not stated. Before, every theme claimed there was none.
 #[test]
 fn the_dark_panels_have_a_light_line_inside_their_edge() {
     let rim = |[top, side]: [u32; 2]| {
@@ -587,11 +588,26 @@ fn the_dark_panels_have_a_light_line_inside_their_edge() {
             active.tooltip.panel.stroke, tooltip,
             "{preset:?} {scheme:?}"
         );
-        for panel in [&active.popover.panel, &active.dialog.panel] {
-            let stated = panel.stated.contains(PartStated::STROKE);
-            let none = preset == Preset::MacosMonterey && scheme == Scheme::Light;
-            assert_eq!(stated, none, "{preset:?} {scheme:?}");
-            assert_eq!(panel.stroke, Stroke::None, "{preset:?} {scheme:?}");
+        // The menu's, the popover's and the alert's; `None` where it is not stated.
+        let want = match (preset, scheme) {
+            (Preset::MacosTahoe, Scheme::Light) => [0xfcfcfc; 3].map(Some),
+            (Preset::MacosTahoe, Scheme::Dark) => [0x545454, 0x545454, 0x555555].map(Some),
+            _ => [None; 3],
+        };
+        let panels = [
+            active.menu.panel(WidgetState::NONE),
+            active.popover.panel.clone(),
+            active.dialog.panel.clone(),
+        ];
+        let absent = preset == Preset::MacosMonterey && scheme == Scheme::Light;
+        for (part, (panel, want)) in panels.iter().zip(want).enumerate() {
+            let line = want.map_or(Stroke::None, |line| Stroke::uniform(1.0, hex(line)));
+            assert_eq!(panel.stroke, line, "{preset:?} {scheme:?}, part {part}");
+            assert_eq!(
+                panel.stated.contains(PartStated::STROKE),
+                want.is_some() || (absent && part > 0),
+                "{preset:?} {scheme:?}, part {part}"
+            );
         }
     }
 }
