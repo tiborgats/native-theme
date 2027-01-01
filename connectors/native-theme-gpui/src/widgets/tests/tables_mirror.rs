@@ -5869,12 +5869,13 @@ fn a_press_beside_the_columns_gives_the_table_the_focus(base: &mut TestAppContex
     assert!(beside > Preset::ALL.len(), "precondition: rooms beside");
 }
 
-/// Where `list.interaction` is unstated the pointer lights what a click
+/// Where the theme states no Qt item view the pointer lights what a click
 /// selects: over a cell and past the last column the whole row, to the
 /// table's end, or the last column's where the theme ends the rows there
 /// (adwaita), at rest and selected, in both directions, and in a table
-/// that selects cells the cell; a disabled row never. Where it is stated,
-/// the cell in either table, and nothing past the last.
+/// that selects cells the cell; a disabled row never. Under Qt's item view
+/// (`list.interaction`, kde-more.md K217) the cell in either table, and
+/// nothing past the last.
 #[gpui::test]
 fn the_pointer_lights_what_a_click_selects_or_the_qt_views_cell(cx: &mut TestAppContext) {
     use native_theme::{ListKind, ListQuery, ListVariant, WidgetState};
@@ -5888,7 +5889,7 @@ fn the_pointer_lights_what_a_click_selects_or_the_qt_views_cell(cx: &mut TestApp
         ] {
             let r = preset_resolved(preset, &context);
             let what = format!("{preset:?} {:?}, right to left {rtl}", context.scheme);
-            let qt = r.list.interaction.is_some();
+            let qt = r.list.interaction == Some(native_theme::ListInteraction::QtItemView);
             let fill = |state| {
                 let query = ListQuery::new(state).variant(ListKind {
                     variant: ListVariant::Table,
