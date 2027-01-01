@@ -1349,7 +1349,10 @@ let controls: Column<'_, Message> = column![
   `ButtonKind::Plain` one, `button.body`'s and `button.label`'s look,
   padding and least size in every state. A tool button is at least
   `toolbar.button(NONE).min_size` each way, one showing its icon alone too
-  (adwaita's 34 x 34 round a 16 px icon, GN-51), pads its
+  (adwaita's 34 x 34 round a 16 px icon, GN-51), and one showing its icon
+  alone is `toolbar.image_button_width` wide where the theme states it, the
+  icon in its middle, no padding beside it and wider only for a wider icon
+  (MAC-60.59: 40 on macOS 15, 36 on 27); a tool button pads its
   content by `toolbar.button(NONE).padding` inside its line and draws its
   box inside `toolbar.button(NONE).margin`, which takes the pointer, as
   Breeze's 34 x 34 tool button draws a 32 x 32 frame (K149), so a
@@ -1362,7 +1365,8 @@ let controls: Column<'_, Message> = column![
   `OddPixelBelow` (K266: at 9 pt 29 high, 2 below, not 2.5), else at the
   exact half;
   `widgets::tool_button_padding` and `widgets::tool_button_margin` lay an
-  application's own iced `button` in `styles::toolbar_button` alike.
+  application's own iced `button` in `styles::toolbar_button` alike, one
+  that shows its icon alone `widgets::tool_button_icon_box`.
   `Button::expander_header` is an expander's header in
   `styles::expander` that a pointer's press toggles at once without giving
   it the focus; where the theme states `button.interaction`

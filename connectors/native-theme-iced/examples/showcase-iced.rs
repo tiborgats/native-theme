@@ -7066,10 +7066,25 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
         Some(tint) => tinted_icon(icon, spec.size, tint),
         None => chrome_icon(icon, spec.size, state.chrome_icons.system, color),
     });
+    // A tool button's icon alone as the connector's tool button lays it
+    // (`widgets::tool_button_icon_box`: `toolbar.image_button_width` where
+    // the theme states it).
+    let icon_box = if spec.toolbar && icon.is_some() {
+        match native_theme_iced::widgets::tool_button_icon_box(r) {
+            Ok(icon_box) => Some(icon_box),
+            Err(unmapped) => {
+                return text(format!("{}: {unmapped}", spec.label)).body(r).into();
+            }
+        }
+    } else {
+        None
+    };
     // A tool button's content, an icon or a text, in the tool button's own
     // padding (K149: a QToolButton is its content and 6 a side, whatever
     // the content).
-    let padding = if spec.toolbar {
+    let padding = if let Some((padding, _)) = icon_box {
+        padding
+    } else if spec.toolbar {
         native_theme_iced::widgets::tool_button_padding(r)
     } else {
         spec.padding
@@ -7083,7 +7098,9 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
     // (`widgets::button_kind_content_min_size`); as it is where none is
     // stated.
     let floor = |icon: bool| -> [Option<f32>; 2] {
-        if spec.toolbar {
+        if let Some((_, floor)) = icon_box {
+            floor
+        } else if spec.toolbar {
             native_theme_iced::widgets::button_kind_content_min_size(
                 r,
                 native_theme_iced::widgets::ButtonKind::Toolbar,
@@ -11314,8 +11331,16 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
         ]
         .into_iter()
         .any(|(name, stated)| name == side && rest_tool.stated.contains(stated));
+        let beside_icon = own_icon.is_some()
+            && r.toolbar.image_button_width.is_some()
+            && matches!(side, "right" | "left");
         return tool.then(|| {
-            if own {
+            if beside_icon {
+                "not drawn: a tool button showing its icon alone is toolbar.image_button_width \
+                 wide, the icon in its middle, no padding beside it (widgets::Button::icon_only, \
+                 widgets::tool_button_icon_box)"
+                    .to_owned()
+            } else if own {
                 format!(
                     "not drawn: widgets::tool_button_padding pads a tool button by \
                      toolbar.button(NONE).padding.{side}, not the push button's"

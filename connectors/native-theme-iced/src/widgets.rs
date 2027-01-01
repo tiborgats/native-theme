@@ -97,7 +97,8 @@ pub(crate) use button::button_look;
 pub(crate) use button::own_colors_at;
 pub use button::{
     Button, ButtonKind, Icon, button_kind_body, button_kind_content_min_size, button_kind_padding,
-    button_margin, own_colors_icon, text_icon, tool_button_margin, tool_button_padding,
+    button_margin, own_colors_icon, text_icon, tool_button_icon_box, tool_button_margin,
+    tool_button_padding,
 };
 pub(crate) use button::{is_gtk_key, states_gtk_buttons, states_qt_buttons};
 #[cfg(feature = "iced_aw")]

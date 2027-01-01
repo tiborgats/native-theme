@@ -803,6 +803,120 @@ fn an_icon_only_tool_button_takes_the_stated_least_size() -> TestResult {
     Ok(())
 }
 
+/// The box a tool button of `r` showing its icon alone draws, its margin
+/// left out, and its icon's.
+fn pictured(r: &ResolvedTheme) -> Result<(Rectangle, Rectangle), Box<dyn std::error::Error>> {
+    let handle = svg::Handle::from_memory(SQUARE.as_bytes());
+    let tool: Ours = Button::icon_only(r, ButtonKind::Toolbar, Icon::in_text_color(handle))?;
+    let margin = tool.margin;
+    let window = Window::new(framed(tool), SIZE)?;
+    let mut leaf = Layout::new(&window.node)
+        .children()
+        .next()
+        .ok_or("no button")?;
+    while let Some(child) = leaf.children().next() {
+        leaf = child;
+    }
+    let drawn = bounds(&window).ok_or("no button")?.shrink(margin);
+    Ok((drawn, leaf.bounds()))
+}
+
+/// MAC-60.59: a tool button showing its icon alone is as wide as the theme
+/// states (`toolbar.image_button_width`), its icon in its middle:
+/// macos-monterey's 40, macos-golden-gate's 36, not the icon in the padding
+/// beside a title, 34 and 46. Under macos-tahoe and kde-breeze, which state
+/// none, it is the icon in its padding, 36 and 32.
+#[test]
+fn an_icon_only_tool_button_has_its_stated_width() -> TestResult {
+    for (preset, stated, width) in [
+        (Preset::MacosMonterey, Some(40.0), 40.0),
+        (Preset::MacosGoldenGate, Some(36.0), 36.0),
+        (Preset::MacosTahoe, None, 36.0),
+        (Preset::KdeBreeze, None, 32.0),
+    ] {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(preset).resolve(&context);
+            let what = format!("{preset:?} {:?}", r.context.scheme);
+            assert_eq!(r.toolbar.image_button_width, stated, "{what}");
+            let (drawn, icon) = pictured(&r)?;
+            // kde-breeze's pen is 1.001 wide.
+            assert!((drawn.width - width).abs() < 0.01, "{what}: {drawn:?}");
+            assert!(
+                (icon.center_x() - drawn.center_x()).abs() < 0.01,
+                "{what}: {icon:?} in {drawn:?}"
+            );
+            // An application's own iced button, laid by the same box.
+            let (padding, [floor, _]) = tool_button_icon_box(&r)?;
+            let own = floor.map_or(icon.width, |floor| floor.max(icon.width)) + padding.x();
+            assert!((own - width).abs() < 0.01, "{what}: {own}");
+        }
+    }
+    Ok(())
+}
+
+/// An icon that asks for more than `toolbar.image_button_width` widens its
+/// tool button to itself inside the button's line, no padding beside it: 60
+/// under macos-golden-gate, whose line of two colours iced's one border does
+/// not draw, and under kde-breeze's rules with that width, 60 in its 1.001
+/// px line. A width that is no length maps to no button.
+#[test]
+fn a_tool_button_is_as_wide_as_a_wide_icon_asks() -> TestResult {
+    let wide = |preset| {
+        native_theme::Theme::preset(preset)
+            .with_patch(
+                ThemePatch::new()
+                    .toolbar(ToolbarRule::new().button_icon(IconPatch::new().size(60.0))),
+            )
+            .resolve(&ThemeContext::light())
+    };
+    let mut r = wide(Preset::MacosGoldenGate);
+    let mut lined = wide(Preset::KdeBreeze);
+    lined.toolbar.image_button_width = Some(36.0);
+    for (r, line) in [(&r, 0.0), (&lined, 1.001)] {
+        let drawn_line = crate::mapping::line_width(&r.toolbar.button(WidgetState::NONE));
+        assert_eq!(drawn_line, line);
+        let (drawn, icon) = pictured(r)?;
+        assert_eq!(icon.width, 60.0);
+        let want = 60.0 + 2.0 * line;
+        assert!((drawn.width - want).abs() < 1e-3, "{drawn:?}, not {want}");
+    }
+    for width in [-1.0, f32::NAN, f32::INFINITY] {
+        r.toolbar.image_button_width = Some(width);
+        let home = tool_button_icon_box(&r).err().map(|unmapped| unmapped.0);
+        assert_eq!(home, Some("toolbar.image_button_width"), "{width}");
+        assert!(pictured(&r).is_err(), "{width}");
+    }
+    Ok(())
+}
+
+/// The width of an icon alone is no labelled tool button's: one of
+/// macos-golden-gate with a text, or a text and an icon, is as wide as
+/// under the same theme stating none, its 12 beside the content.
+#[test]
+fn a_labelled_tool_button_keeps_its_padding() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::MacosGoldenGate).resolve(&ThemeContext::light());
+    let mut none = r.clone();
+    none.toolbar.image_button_width = None;
+    for icon in [false, true] {
+        let size = |r: &ResolvedTheme| -> Result<(Padding, Size), Box<dyn std::error::Error>> {
+            let button = labelled(r, ButtonKind::Toolbar, true)?;
+            let button = if icon {
+                let handle = svg::Handle::from_memory(SQUARE.as_bytes());
+                button.icon(Icon::in_text_color(handle))
+            } else {
+                button
+            };
+            let padding = button.padding;
+            let window = Window::new(framed(button), SIZE)?;
+            Ok((padding, bounds(&window).ok_or("no button")?.size()))
+        };
+        let (padding, stated) = size(&r)?;
+        assert_eq!([padding.left, padding.right], [12.0; 2], "icon: {icon}");
+        assert_eq!((padding, stated), size(&none)?, "icon: {icon}");
+    }
+    Ok(())
+}
+
 /// A tool button takes the push button's padding and corners,
 /// `button.body(NONE)`'s, on each side `toolbar.button(NONE)` states none
 /// (material-3 among the presets): material-3's 24 px icon in
