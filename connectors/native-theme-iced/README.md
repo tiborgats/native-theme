@@ -2607,7 +2607,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   preset, a line whose sides differ, a box too small for its pen's path,
   a large rounded part at a high scale) its fill, shadow and line each fade
   on their own, and the fill shows under the line and through the shadow.
-  No preset states an inner shadow.
+  Of the presets macos-golden-gate alone states an inner shadow, the upper
+  row of the line under a table's header, whose fill is opaque.
 - **Strokes, corners, fills, shadows:** what the crate's own widgets and
   `part_box` paint keeps, where the window's scale is stated
   (`window_scale`), each side of a stroke in its own width and colour round

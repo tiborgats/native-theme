@@ -3772,6 +3772,68 @@ fn part_with_a_sharp_inner_shadow() -> Mapped<Look> {
     Look::of(&part, "test", None)
 }
 
+/// An inner shadow lies in the part's line and counts from its inner edge:
+/// one 1 up and not blurred colours the row above a line 1 wide at the foot
+/// (MAC-57.31, MAC-58.52: the two rows under macOS 27's table header), one 2
+/// down the two rows under a line all round. Counted from the outline the
+/// line would hide the first, and the second would show one row.
+#[test]
+fn an_inner_shadow_counts_from_inside_the_line() -> Mapped<()> {
+    let bounds = Rectangle::new(Point::new(10.0, 10.0), Size::new(40.0, 20.0));
+    let canvas = Rectangle::with_size(Size::new(60.0, 40.0));
+    let rows = |look: &Look, ruled: bool, rows: std::ops::Range<usize>| -> Vec<Vec<u8>> {
+        let mut renderer = renderer();
+        renderer.reset(canvas);
+        let mut draw = || paint_part(&mut renderer, bounds, look);
+        if ruled {
+            crate::scale::with_qt_scale(Some(1.0), &mut draw);
+        } else {
+            crate::scale::with_scale(Some(1.0), &mut draw);
+        }
+        let rgba = renderer.screenshot(Size::new(60, 40), 1.0, Color::WHITE);
+        rows.filter_map(|y| rgba.get((y * 60 + 30) * 4..(y * 60 + 30) * 4 + 3))
+            .map(<[u8]>::to_vec)
+            .collect()
+    };
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(rgb(0xf0f0f0));
+    let none = StrokeSide::default();
+    part.stroke = Stroke::sides(
+        none.clone(),
+        none.clone(),
+        StrokeSide {
+            width: 1.0,
+            paint: Paint::Solid(rgb(0xff0000)),
+        },
+        none,
+        StrokeAlign::Inside,
+    );
+    part.shadows = Some(Arc::from([ShadowLayer {
+        offset_y: -1.0,
+        color: rgb(0x0000ff),
+        inset: true,
+        ..ShadowLayer::default()
+    }]));
+    part.stated = PartStated::FILL | PartStated::STROKE | PartStated::SHADOWS;
+    let foot = Look::of(&part, "test", None)?;
+    for ruled in [false, true] {
+        assert_eq!(
+            rows(&foot, ruled, 27..30),
+            [[0xf0, 0xf0, 0xf0], [0, 0, 0xff], [0xff, 0, 0]],
+            "{ruled}"
+        );
+    }
+    let round = rows(&part_with_a_sharp_inner_shadow()?, true, 10..14);
+    let [line, first, second, fill] = round.as_slice() else {
+        panic!("four rows: {round:?}")
+    };
+    assert_eq!(line, &[0xda, 0x44, 0x53], "the line");
+    assert_eq!(first, second, "the shadow's two rows");
+    assert_eq!(fill, &[0x1b, 0x41, 0x55], "the fill alone");
+    assert_ne!(first, fill, "the shadow");
+    Ok(())
+}
+
 /// A part with an inner shadow over the ground its painter states
 /// ([`crate::scale::with_ground`]), as a list row's highlight is: the
 /// ground lies under the fill and the shadow, never over them with the

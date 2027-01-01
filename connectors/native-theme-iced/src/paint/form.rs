@@ -13,8 +13,8 @@ use native_theme::{CornerCurve, PartStated, PartStyle, ShadowLayer, Stroke};
 
 use super::pixels::{whole_box, whole_length};
 use super::{
-    Lines, Look, band, cut_cells, grown, laid_over, lines, mix_lines, on_device, on_item, physical,
-    quad, rgba, shadows_on, sides_of, under_line,
+    Lines, Look, band, cut_cells, grown, inside_line, laid_over, lines, mix_lines, on_device,
+    on_item, physical, quad, rgba, shadows_on, sides_of, under_line,
 };
 use crate::mapping::fill_color;
 use crate::mapping::ramp::Ramp;
@@ -460,10 +460,11 @@ pub(super) fn paint_formed<Renderer: iced_core::Renderer>(
         };
         (on_item(filled, shape, scale), shade)
     });
+    // How far in from each edge the line as it is drawn reaches.
+    let mut insets = [0.0; 4];
     let line = look.whole_line().map(|line| {
         let (widths, colors, _) = sides_of(line);
         let mut sides = [[0.0; 4]; 4];
-        let mut insets = [0.0; 4];
         let each = sides.iter_mut().zip(&mut insets).zip(widths).zip(colors);
         for (((side, inset), width), color) in each {
             if let Some(color) = color.filter(|_| width > 0.0) {
@@ -538,8 +539,9 @@ pub(super) fn paint_formed<Renderer: iced_core::Renderer>(
         }
         if k == 0 {
             // Between the fill and the line, where the part has any.
+            let (within, corners) = inside_line(bounds, radii, insets);
             let over = Over::default();
-            shadows_on(renderer, bounds, (radii, continuous), inner, over);
+            shadows_on(renderer, within, (corners, continuous), inner, over);
         }
     }
     true
