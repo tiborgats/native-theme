@@ -3708,16 +3708,20 @@ fn scrollbar(c: &SchemeColors, overlay: bool, motion: Motion) -> ScrollbarWidget
     // `scrollbar.track_color`: gnome.md 3.11: no fill (_scrolling.scss:47-63 at libadwaita
     // 1.10.0); gnome-rows.md GN-45 (measured): a classic bar has none under the pointer either,
     // GN-84.19 (measured): an overlay bar's appears there.
-    // An overlay bar is narrow until the pointer is on it, a classic one wide in every state.
+    // An overlay bar is narrow until the pointer is on it, its handle too where the pointer is on
+    // the groove alone (`HOVER_WITHIN`; GN-84.19), a classic one wide in every state.
     let widened = |builder, narrow: f32, wide: f32| {
         if overlay {
-            [WidgetState::HOVER, WidgetState::PRESSED].into_iter().fold(
-                across(builder, narrow),
-                |builder, state| {
-                    let enabled = RuleSelector::on(state).except(WidgetState::DISABLED);
-                    across_on(builder, enabled, wide)
-                },
-            )
+            [
+                WidgetState::HOVER_WITHIN,
+                WidgetState::HOVER,
+                WidgetState::PRESSED,
+            ]
+            .into_iter()
+            .fold(across(builder, narrow), |builder, state| {
+                let enabled = RuleSelector::on(state).except(WidgetState::DISABLED);
+                across_on(builder, enabled, wide)
+            })
         } else {
             across(builder, wide)
         }
@@ -3730,7 +3734,15 @@ fn scrollbar(c: &SchemeColors, overlay: bool, motion: Motion) -> ScrollbarWidget
         SCROLLBAR_REST_GROOVE_WIDTH,
         SCROLLBAR_GROOVE_WIDTH,
     )
-    .rules(overlay.then(hovered), [layer(SCROLLBAR_TRACK_HOVER_ALPHA)])
+    .rules(
+        [
+            hovered(),
+            RuleSelector::on(WidgetState::HOVER_WITHIN).except(WidgetState::DISABLED),
+        ]
+        .into_iter()
+        .filter(|_| overlay),
+        [layer(SCROLLBAR_TRACK_HOVER_ALPHA)],
+    )
     .build();
     // The overlay handle's 1 px edge lies outside its fill, which alone is the thickness
     // gnome-rows.md GN-26 and GN-84.19 measured: a layer with a spread and no blur.

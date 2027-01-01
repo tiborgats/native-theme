@@ -53271,6 +53271,42 @@ at = "scrollbar.track_painted_width"
 value = 8.0
 source = "gnome.md E38: measured/gnome-rows.md GN-84.19: the trough of a widened bar 8 wide in the bar's 24"
 
+[[entry]]
+row = "GNOME E38"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.thumb(HOVER_WITHIN; orientation=Vertical).min_size[0]"
+value = 8.0
+source = "gnome.md E38: measured/gnome-rows.md GN-84.19: the pointer in the bar beside the handle, the handle 8 wide"
+
+[[entry]]
+row = "GNOME E38"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.thumb(HOVER_WITHIN; orientation=Horizontal).min_size[1]"
+value = 8.0
+source = "gnome.md E38: measured/gnome-rows.md GN-84.19: the pointer in the bar beside the handle, the handle 8 wide"
+
+[[entry]]
+row = "GNOME E38"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.thumb(HOVER_WITHIN; orientation=Vertical).min_size[0]"
+value = 8.0
+source = "gnome.md E38: measured/gnome-rows.md GN-84.19: the pointer in the bar beside the handle, the handle 8 wide"
+
+[[entry]]
+row = "GNOME E38"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.thumb(HOVER_WITHIN; orientation=Horizontal).min_size[1]"
+value = 8.0
+source = "gnome.md E38: measured/gnome-rows.md GN-84.19: the pointer in the bar beside the handle, the handle 8 wide"
+
 # a row of the combo box's open list, read from its capture
 
 [[entry]]

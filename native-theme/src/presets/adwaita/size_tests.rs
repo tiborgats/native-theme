@@ -185,7 +185,9 @@ fn a_number_field_s_buttons_are_gn_39_s() {
 
 /// The scroll bar over the content is 11 wide with a handle of 3 until the pointer is on it, then
 /// 24 and 8 with a groove painted 8 wide; a classic bar is 24 and 8 always (gnome.md 2.19, 2.20,
-/// E38; GN-45, GN-84.19). Disabled it stays narrow.
+/// E38; GN-45, GN-84.19), and the handle widens with the pointer on the groove beside it, its fill
+/// as at rest: asked with `HOVER` alone it stayed 3 wide in a groove of 24. Disabled it stays
+/// narrow.
 #[test]
 fn a_scroll_bar_widens_under_the_pointer() {
     let with = |overlay: bool| {
@@ -211,8 +213,16 @@ fn a_scroll_bar_widens_under_the_pointer() {
         [[Some(Some(11.0)), Some(Some(3.0))]; 2],
     );
     let (overlay, classic) = (with(true), with(false));
+    let bar = overlay.scrollbar.thumb(WidgetState::HOVER_WITHIN);
+    assert_eq!(bar.fill, overlay.scrollbar.thumb(WidgetState::NONE).fill);
+    assert_eq!(
+        overlay.scrollbar.track(WidgetState::HOVER_WITHIN).fill,
+        Paint::Solid(srgb8(0x0000_0614))
+    );
     for state in [
+        WidgetState::HOVER_WITHIN,
         WidgetState::HOVER,
+        WidgetState::HOVER | WidgetState::HOVER_WITHIN,
         WidgetState::PRESSED,
         WidgetState::HOVER | WidgetState::PRESSED,
     ] {
