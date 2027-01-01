@@ -557,6 +557,49 @@ pub(super) fn laid_as_qt(look: &TabLook, scale: f32) -> bool {
         })
 }
 
+/// The selected tab's fill where it ends under its line: at the line's
+/// centre line where the stroke is `Center` (kde-breeze's pen, K440), at its
+/// inner edge where it is `Outside` (`super::frame::paint_fill_under`), on
+/// the sides that draw one, none at the bottom of a tab that `curves_out`.
+/// A translucent line shows it, and the rim of a round corner
+/// (native-theme `StrokeAlign`). `None` under a line `Inside` and under an
+/// opaque one of the fill's colour, as in a [`PartFrame`](super::PartFrame):
+/// the outline's own box fills the whole tab.
+fn fill_under_line(
+    r: &native_theme::ResolvedTheme,
+    chosen: native_theme::WidgetState,
+    look: &TabLook,
+    curves_out: bool,
+) -> Option<gpui::AnyElement> {
+    use native_theme::StrokeAlign;
+    let align = super::frame::align_of(&Dim::of(r).part(chosen, |s| r.tab.tab(s)).stroke);
+    let ends = matches!(align, StrokeAlign::Center | StrokeAlign::Outside);
+    if !ends || (look.border == look.active && look.border.a >= 1.0) {
+        return None;
+    }
+    let [top, right, bottom, left] = look
+        .border_sides
+        .unwrap_or([look.border_width; 4])
+        .map(f32::from);
+    let bottom = if curves_out { 0.0 } else { bottom };
+    let radius = f32::from(look.radius);
+    let fill = look.active;
+    let painted = canvas(
+        |_, _, _| {},
+        move |bounds, (), window, _| {
+            super::frame::paint_fill_under(
+                bounds,
+                fill,
+                [radius, radius, 0.0, 0.0],
+                [top, right, bottom, left],
+                align,
+                window,
+            )
+        },
+    );
+    Some(painted.size_full().into_any_element())
+}
+
 /// The 8-bit colour `c` is drawn in, as the theme stated it.
 fn qt_colour(c: Hsla) -> native_theme::Color {
     let rgba: gpui::Rgba = c.into();
@@ -2065,22 +2108,27 @@ impl RenderOnce for TabBar {
                                 // own border over its children, here the
                                 // indicator (kde-more.md K249).
                                 None => {
+                                    let laid = |part: gpui::Div| {
+                                        part.absolute()
+                                            .top(edge(top))
+                                            .left(edge(left))
+                                            .right(edge(right))
+                                            .bottom(edge(bottom))
+                                    };
+                                    let fill = fill_under_line(r, chosen, &look, curves_out);
                                     let outline = super::edged(
-                                        div().absolute(),
+                                        laid(div()),
                                         look.border_width,
                                         look.border_sides,
                                     )
-                                    .top(edge(top))
-                                    .left(edge(left))
-                                    .right(edge(right))
-                                    .bottom(edge(bottom))
-                                    .bg(look.active)
+                                    .when(fill.is_none(), |outline| outline.bg(look.active))
                                     .border_color(look.border)
                                     .rounded_tl(look.radius)
                                     .rounded_tr(look.radius)
                                     .when(curves_out, |outline| outline.border_b(px(0.)));
                                     tab.border_color(transparent_black())
                                         .when(curves_out, |tab| tab.border_b(px(0.)))
+                                        .children(fill.map(|fill| laid(div()).child(fill)))
                                         .child(outline)
                                 }
                             };
