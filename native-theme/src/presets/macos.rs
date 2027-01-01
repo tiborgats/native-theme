@@ -5585,15 +5585,25 @@ fn window(
         Direction::Ltr => EdgeFlags::LEFT,
         Direction::Rtl => EdgeFlags::RIGHT,
     };
-    let caption_button = RuleBuilder::new(PartStyle::default()).base([
-        PartProp::MinSize([Some(g.caption_button_diameter); 2]),
-        PartProp::MaxSize([Some(g.caption_button_diameter); 2]),
-        PartProp::Corners(Corners::pill()),
-        PartProp::MarginSides(
-            physical_edges(Edges::new(gap, 0.0, 0.0, gap), direction),
-            EdgeFlags::TOP | leading,
-        ),
-    ]);
+    // The window's icon, which the title bar's layout has none of, states nothing.
+    let caption_button = RuleBuilder::new(PartStyle::default()).rules(
+        [
+            CaptionButtonKind::Close,
+            CaptionButtonKind::Minimize,
+            CaptionButtonKind::Maximize,
+            CaptionButtonKind::Restore,
+        ]
+        .map(|kind| RuleSelector::on(WidgetState::NONE).matcher(Some(kind))),
+        [
+            PartProp::MinSize([Some(g.caption_button_diameter); 2]),
+            PartProp::MaxSize([Some(g.caption_button_diameter); 2]),
+            PartProp::Corners(Corners::pill()),
+            PartProp::MarginSides(
+                physical_edges(Edges::new(gap, 0.0, 0.0, gap), direction),
+                EdgeFlags::TOP | leading,
+            ),
+        ],
+    );
     let [close, minimize, zoom] = if ctx.window_active {
         c.caption_buttons
     } else {

@@ -2508,7 +2508,7 @@ fn a_palette_s_surfaces_are_the_controls() {
             );
         }
         let flat = |state| {
-            let query = ButtonQuery::new(state).variant(ButtonVariant::Flat);
+            let query = ButtonQuery::flat().state(state);
             theme.button.label(query).color
         };
         let (placeholder, flat_alpha) = match (preset, scheme) {

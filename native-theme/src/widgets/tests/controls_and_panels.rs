@@ -91,6 +91,7 @@ fn combo_box_getters_evaluate_their_rule_sets() {
                 placeholder: combo_box.placeholder(query),
                 arrow_area: combo_box.arrow_area(query),
                 item_icon: combo_box.item_icon(query),
+                item_check: combo_box.item_check(query),
                 selection_indicator: combo_box.selection_indicator(query),
             }
         );

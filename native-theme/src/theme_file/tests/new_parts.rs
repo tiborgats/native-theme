@@ -14,7 +14,7 @@ use crate::patch::{
     SplitterRule, TabRule, TimingsPatch, ToolbarPatch, WindowPatch,
 };
 use crate::query::CalendarDay;
-use crate::style::PartStyle;
+use crate::style::{PartStyle, TextStated};
 use crate::typography::MnemonicUnderline;
 use crate::widgets::{
     ArcMotion, ArcTurns, BusyMotion, BusySegment, ButtonFocus, CaretTyping, ProgressLabelLayout,

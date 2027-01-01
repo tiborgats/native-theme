@@ -46,6 +46,7 @@ fn menu_getters_evaluate_their_rule_sets() {
                 item_label: menu.item_label(query),
                 shortcut: menu.shortcut(query),
                 icon: menu.icon(query),
+                check: menu.check(query),
                 submenu_arrow: menu.submenu_arrow(query),
                 separator: menu.separator(query),
                 scroller: menu.scroller(query),
