@@ -7810,22 +7810,26 @@ fn the_questionnaire_asks_its_questions_in_turn(cx: &mut TestAppContext) {
     let current = |cx: &mut VisualTestContext| {
         cx.update(|_, cx| state.read(cx).current_item().map(|name| name.to_string()))
     };
-    let alerts = |cx: &mut VisualTestContext| {
+    let sample = crate::demo::questionnaire::QUESTIONNAIRE;
+    // Whether the first question has an error, and how high the sample is:
+    // the error is a plain element of upstream's, found by no selector, and
+    // its line makes the sample higher.
+    let shown = |cx: &mut VisualTestContext| {
         cx.run_until_parked();
         draw(cx);
-        let sample = bounds_of(cx, crate::demo::questionnaire::QUESTIONNAIRE);
-        cx.update(|window, _| {
-            gpui_kit::test::TestQueryExt::find_all_by_role(window, gpui_kit::Role::Alert)
-                .into_iter()
-                .filter(|alert| sample.contains(&alert.bounds().center()))
-                .count()
-        })
+        let wrong = cx.update(|_, cx| state.read(cx).error("scheme").is_some());
+        (wrong, bounds_of(cx, sample).size.height)
     };
-    assert_eq!(alerts(&mut cx), 0, "an error before any answer");
+    let (wrong, asked) = shown(&mut cx);
+    assert!(!wrong, "an error before any answer");
     cx.update(|window, cx| state.update(cx, |state, cx| state.go_next(window, cx)));
     assert_eq!(current(&mut cx).as_deref(), Some("scheme"));
-    assert_eq!(alerts(&mut cx), 1, "no error for the missing answer");
-    let sample = crate::demo::questionnaire::QUESTIONNAIRE;
+    let (wrong, refused) = shown(&mut cx);
+    assert!(wrong, "no error for the missing answer");
+    assert!(
+        refused > asked,
+        "the sample shows no error: it is {refused:?} high, {asked:?} before"
+    );
     let claimed = settle_on(&mut cx, &showcase, sample).and_then(|info| {
         info.colors
             .iter()
