@@ -1,7 +1,8 @@
-//! The corners of a control's focus ring where the theme states none of the
-//! ring's own (`FocusIndicator::corners`): those of the part it lies round,
-//! grown by the ring's offset, its far edge concentric; a click's focus and
-//! a key's. Read from the painted quads on both cores.
+//! The corners of a control's focus ring: the ring's own where the theme
+//! states them (`FocusIndicator::corners`, windows-11's switch, windows.md
+//! E134), else those of the part it lies round, grown by the ring's offset;
+//! its far edge concentric; a click's focus and a key's. Read from the
+//! painted quads on both cores.
 
 use gpui_base::TimeFieldState;
 use gpui_component::IndexPath;
@@ -207,19 +208,21 @@ fn a_ring_has_its_parts_corners(cx: &mut TestAppContext) {
                 let Some((focus, _)) = crate::widgets::part_focus(&r, &part, homes) else {
                     panic!("{what}: a ring the theme states none of");
                 };
-                assert_eq!(focus.corners, None, "precondition: {what}");
                 let native_theme::Stroke::Uniform { width, .. } = focus.stroke else {
                     panic!("precondition: {what}: {:?}", focus.stroke);
                 };
-                let stated = if part.stated.contains(native_theme::PartStated::CORNERS) {
-                    crate::widgets::ring_corners(&part.corners, name)
-                } else {
-                    Ok([0.0; 4])
+                // The corners of the ring's base line.
+                let base = match &focus.corners {
+                    Some(own) => crate::widgets::ring_corners(own, name),
+                    None if part.stated.contains(native_theme::PartStated::CORNERS) => {
+                        crate::widgets::ring_corners(&part.corners, name)
+                            .map(|c| c.map(|radius| radius + focus.offset))
+                    }
+                    None => Ok([focus.offset; 4]),
                 };
                 // gpui rounds by no more than half the shorter side.
                 let half = size.into_iter().fold(f32::MAX, f32::min) / 2.0;
-                let want = stated
-                    .map(|c| c.map(|radius| ((radius + focus.offset).max(0.0) + width).min(half)));
+                let want = base.map(|c| c.map(|radius| (radius.max(0.0) + width).min(half)));
                 assert_eq!(Ok(radii), want, "{what}");
             }
         }

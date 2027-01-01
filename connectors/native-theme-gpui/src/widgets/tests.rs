@@ -1370,6 +1370,56 @@ fn a_faded_switch_fades_its_outline_over_its_track() -> crate::Mapped<()> {
     Ok(())
 }
 
+/// A line whose sides have colours of their own is held side by side, with
+/// the left and the right one's for the round corners: the progress bar of
+/// macOS 15 with more contrast (measured/macos-rows.md MAC-CTC-4.3), the
+/// knob of its switch (MAC-60.28) and macOS 27's chosen tab (MAC-60.24).
+/// Without the mend each of the three looks is refused and gpui-component's
+/// own control is drawn; the last has one line of its own along every side.
+#[test]
+fn a_line_of_four_sides_keeps_each_ones_colour() -> crate::Mapped<()> {
+    use native_theme::Contrast;
+    let black = |alpha| crate::hsla(native_theme::Color::from_srgb8(0, 0, 0, alpha));
+    let more = ThemeContext::light().with_contrast(Contrast::Increased);
+    let monterey = preset_resolved(Preset::MacosMonterey, &more);
+    let bar = ProgressBarLook::of(&monterey)?;
+    assert_eq!(
+        bar.border_colors,
+        Some([0x46, 0x26, 0x46, 0x26].map(black)),
+        "the progress bar"
+    );
+    assert_eq!(bar.border, black(0x26), "the progress bar's ends");
+
+    for checked in [false, true] {
+        let knob = SwitchLook::of(&monterey, checked, false)?;
+        let sides = knob.thumb_border_colors;
+        assert!(
+            sides.is_some_and(|[top, right, bottom, left]| {
+                right == left
+                    && top != left
+                    && bottom != left
+                    && top != bottom
+                    && knob.thumb_border == Some(left)
+            }),
+            "the knob, checked {checked}: {sides:?}, {:?}",
+            knob.thumb_border
+        );
+    }
+
+    let golden_gate = preset_resolved(Preset::MacosGoldenGate, &ThemeContext::light());
+    let tab = TabLook::of(&golden_gate)?;
+    assert_eq!(
+        tab.border_colors,
+        Some([0x0b, 0x57, 0x0e, 0x57].map(black)),
+        "the chosen tab"
+    );
+    assert_eq!(tab.border, black(0x57), "the chosen tab's corners");
+
+    let breeze = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(ProgressBarLook::of(&breeze)?.border_colors, None);
+    Ok(())
+}
+
 /// The same rule for a checkbox: its mark on its fill, the pair faded over
 /// the window.
 #[test]
@@ -6871,6 +6921,18 @@ fn apply_light(cx: &mut TestAppContext, preset: Preset) {
     });
 }
 
+/// macos-tahoe light installed without its `focus_ring.trigger`, which says
+/// keyboard only as every preset's but ios-13's (macos-rows.md F2F-2.1): a
+/// theme with a ring that does not say when it shows.
+fn apply_triggerless(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        gpui_component::init(cx);
+        let mut r = preset_resolved(Preset::MacosTahoe, &ThemeContext::light());
+        r.focus_ring.trigger = None;
+        assert_eq!(crate::apply(&r, cx), Ok(()));
+    });
+}
+
 /// The 0.8.0 theme `crate::apply` installed for the styled theme's mode, if
 /// any.
 fn installed_next(cx: &gpui::App) -> Option<native_theme::ResolvedTheme> {
@@ -7014,9 +7076,9 @@ fn click_on(cx: &mut VisualTestContext, selector: &'static str) {
 /// and Shift+Tab (gpui-base 0.10.0 `src/root.rs:44-45`). The plugin still
 /// decides for the text field, which gpui-component bands on any focus; since
 /// 0.13.0 its button and switch show their band only while the last input was
-/// the keyboard, so a pointer move takes it off them, not off the field. Under macos-tahoe,
-/// which leaves the field unset, the plugin writes nothing: the band stays
-/// as `apply` set it, or as the application wrote it after.
+/// the keyboard, so a pointer move takes it off them, not off the field. Under a theme
+/// that states no trigger ([`apply_triggerless`]) the plugin writes nothing: the band
+/// stays as `apply` set it, or as the application wrote it after.
 #[gpui::test]
 fn upstreams_band_shows_after_a_key_only_where_the_theme_says_so(cx: &mut TestAppContext) {
     apply_light(cx, Preset::KdeBreeze);
@@ -7077,7 +7139,7 @@ fn upstreams_band_shows_after_a_key_only_where_the_theme_says_so(cx: &mut TestAp
         "a mouse move with the field focused",
     );
 
-    apply_light(cx, Preset::MacosTahoe);
+    apply_triggerless(cx);
     let opened = band_window(cx);
     assert!(opened.is_some(), "the field has a focus handle");
     let Some(w) = opened else {
@@ -7085,18 +7147,18 @@ fn upstreams_band_shows_after_a_key_only_where_the_theme_says_so(cx: &mut TestAp
     };
     let cx = &mut VisualTestContext::from_window(w.window, cx);
     activate(cx);
-    assert_band(cx, true, None, "macos-tahoe: start");
+    assert_band(cx, true, None, "no trigger: start");
     click_on(cx, "band-field");
     assert_band(
         cx,
         true,
         Some("band-field"),
-        "macos-tahoe: a click into the field",
+        "no trigger: a click into the field",
     );
     cx.simulate_keystrokes("tab");
-    assert_band(cx, true, Some("band-button"), "macos-tahoe: Tab");
+    assert_band(cx, true, Some("band-button"), "no trigger: Tab");
 
-    apply_light(cx, Preset::MacosTahoe);
+    apply_triggerless(cx);
     cx.update(|_, cx| gpui_component::Theme::global_mut(cx).focus_ring = false);
     let opened = band_window(cx);
     assert!(opened.is_some(), "the field has a focus handle");
@@ -7110,7 +7172,7 @@ fn upstreams_band_shows_after_a_key_only_where_the_theme_says_so(cx: &mut TestAp
         cx,
         false,
         None,
-        "macos-tahoe, the band written off after apply: Tab",
+        "no trigger, the band written off after apply: Tab",
     );
 }
 
@@ -7118,8 +7180,8 @@ fn upstreams_band_shows_after_a_key_only_where_the_theme_says_so(cx: &mut TestAp
 /// window made inactive keeps the band a Tab put round the button; made
 /// active again, it gives the focus back as no key's, so the plugin turns
 /// gpui-component's band off while the button keeps the focus, until a key
-/// moves the focus. Under macos-tahoe, which states no trigger, the plugin writes
-/// nothing and the band stays as `apply` set it.
+/// moves the focus. Under a theme that states no trigger ([`apply_triggerless`])
+/// the plugin writes nothing and the band stays as `apply` set it.
 #[gpui::test]
 fn a_window_made_active_again_takes_upstreams_band_off(cx: &mut TestAppContext) {
     apply_light(cx, Preset::KdeBreeze);
@@ -7145,7 +7207,7 @@ fn a_window_made_active_again_takes_upstreams_band_off(cx: &mut TestAppContext) 
     assert!(focused_is(cx, &w.field), "Shift+Tab focused the field");
     assert_band(cx, true, Some("band-field"), "Shift+Tab after it");
 
-    apply_light(cx, Preset::MacosTahoe);
+    apply_triggerless(cx);
     let opened = band_window(cx);
     assert!(opened.is_some(), "the field has a focus handle");
     let Some(w) = opened else {
@@ -7154,11 +7216,11 @@ fn a_window_made_active_again_takes_upstreams_band_off(cx: &mut TestAppContext) 
     let cx = &mut VisualTestContext::from_window(w.window, cx);
     activate(cx);
     cx.simulate_keystrokes("tab");
-    assert!(band_flag(cx), "macos-tahoe: Tab");
+    assert!(band_flag(cx), "no trigger: Tab");
     cx.deactivate_window();
     activate(cx);
     redraw(cx);
-    assert!(band_flag(cx), "macos-tahoe: the window made active again");
+    assert!(band_flag(cx), "no trigger: the window made active again");
 }
 
 /// Decision 18: each window's `Root` sets `Theme::focus_ring` for its own
@@ -7462,8 +7524,8 @@ fn bordered_button_matches_the_default_button_but_its_hover_border(cx: &mut Test
     let mut vanished: Vec<String> = Vec::new();
     let mut border_fills_checked = 0usize;
     // The third field: whether gpui-component's band is on for any focus
-    // (`Theme::focus_ring`); kde-breeze and windows-11 say keyboard only, so
-    // outside a `Root` the band stays off there.
+    // (`Theme::focus_ring`); the presets say keyboard only, so outside a `Root`
+    // the band stays off; where it is on the theme's trigger is taken away.
     // The fourth field: a stroke stated at rest. macos-tahoe states none, so a
     // hover border of its rest width would not show; it is given a 1 px one.
     let blue = Color::rgb(0.0, 0.0, 1.0);
@@ -7489,6 +7551,9 @@ fn bordered_button_matches_the_default_button_but_its_hover_border(cx: &mut Test
                 // `set`, at the width the body is stroked at rest.
                 let rest = rest.clone();
                 let edit = move |r: &mut native_theme::ResolvedTheme| {
+                    if band_on {
+                        r.focus_ring.trigger = None;
+                    }
                     if let Some(stroke) = rest {
                         r.apply_patch(
                             &ThemePatch::new()

@@ -2461,12 +2461,17 @@ pub fn native_switch(
         "switch.thumb(NONE).min_size[0]"
     };
     // An outline is drawn where the theme states its colour and its width.
-    let outline = |edge: Option<Hsla>, width: Pixels, home: &str| match edge
-        .filter(|_| width > gpui::px(0.))
-    {
-        Some(_) => format!("{home}, {}", length_text(width)),
-        None => "none".to_owned(),
-    };
+    let outline =
+        |edge: Option<Hsla>, sides: Option<[Hsla; 4]>, width: Pixels, home: &str| match edge
+            .filter(|_| width > gpui::px(0.))
+        {
+            Some(_) => format!(
+                "{home}, {}{}",
+                length_text(width),
+                super::side_colours_text(sides)
+            ),
+            None => "none".to_owned(),
+        };
     let info = info
         .config(
             "track",
@@ -2488,8 +2493,8 @@ pub fn native_switch(
             "outlines",
             format!(
                 "track: {}; thumb: {}; each inside its part, drawn where the theme states its colour and its width, its fill ending under it as the stroke's alignment says; with the pointer on the row and with the keyboard's focus the lines stated for HOVER and FOCUS_VISIBLE (native-theme-gpui/widgets/switch.rs, SwitchLook::of, Frames::of)",
-                outline(look.track_border, look.track_border_width, "switch.track(NONE).stroke.width"),
-                outline(look.thumb_border, look.thumb_border_width, "switch.thumb(NONE).stroke.width"),
+                outline(look.track_border, look.track_border_colors, look.track_border_width, "switch.track(NONE).stroke.width"),
+                outline(look.thumb_border, look.thumb_border_colors, look.thumb_border_width, "switch.thumb(NONE).stroke.width"),
             ),
         )
         .config("label font", switch_label_font_text(font.ok().as_ref()))

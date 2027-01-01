@@ -32,8 +32,26 @@ impl Curved {
         }
     }
 
-    /// The share of each pixel of `columns` by `rows` it covers, row by row.
-    fn cover(self, columns: (i32, i32), rows: (i32, i32)) -> Vec<Vec<f64>> {
+    /// How long its outline is.
+    fn length(self) -> f64 {
+        let [l, t, r, b] = self.sides;
+        let edge = self.corner_edge();
+        let curved: f64 = edge
+            .iter()
+            .zip(edge.iter().skip(1))
+            .map(|([x0, y0], [x1, y1])| (x1 - x0).hypot(y1 - y0))
+            .sum();
+        let (along, down) = match (edge.first(), edge.last()) {
+            (Some([along, _]), Some([_, down])) => (*along, *down),
+            _ => (0.0, 0.0),
+        };
+        4.0 * curved + 2.0 * (r - l - 2.0 * along) + 2.0 * (b - t - 2.0 * down)
+    }
+
+    /// The points of a corner's curve, from its end on the top or bottom edge
+    /// to its end on the left or right one, as their distances from the box's
+    /// corner across and down.
+    fn corner_edge(self) -> Vec<[f64; 2]> {
         let [l, t, r, b] = self.sides;
         let size = [(r - l) as f32, (b - t) as f32];
         let corner = curve::corner(self.radius as f32, size).map(|at| at.map(f64::from));
@@ -52,6 +70,13 @@ impl Curved {
                 }));
             }
         }
+        edge
+    }
+
+    /// The share of each pixel of `columns` by `rows` it covers, row by row.
+    fn cover(self, columns: (i32, i32), rows: (i32, i32)) -> Vec<Vec<f64>> {
+        let [l, t, r, b] = self.sides;
+        let edge = self.corner_edge();
         let inset = |depth: f64| {
             let after = edge.partition_point(|[_, down]| *down < depth);
             match (edge.get(after.wrapping_sub(1)), edge.get(after)) {
@@ -333,10 +358,14 @@ fn drawn(part: PartStyle, width: f32, height: f32, scale: f32) -> Vec<Vec<f64>> 
 /// pixel within a quarter of what the curve covers: gpui estimates a path's
 /// share of a pixel from the rays through its centre (`shaders.wgsl`,
 /// `fs_path_tile`), which computed for these three is up to 31 steps of 255
-/// off in one pixel and 0.3 % in all. Its line of 1 has the ink of the ring
-/// between the part's edge and the box 1 in, within a hundredth. With the
-/// curve run on past the middle of the side a connector's outline met itself
-/// there and lost the fill.
+/// off in one pixel and 0.3 % in all. Its line of 1 is its centre line
+/// stroked ([`Look::stroked`]), so its area is that line's length by 1,
+/// whatever the curve: it has that ink, within a hundredth. Computed for the
+/// round button at 1, gpui's estimate alone is 0.4 % over it, and the area
+/// itself is 0.5 % over the ring between the part's edge and the box 1 in,
+/// whose inner curve is no parallel of its outer one; their edges lie within
+/// 0.02 pixels of each other. With the curve run on past the middle of the
+/// side a connector's outline met itself there and lost the fill.
 #[test]
 fn a_pill_with_continuous_corners_is_drawn() {
     if std::env::var_os("NT_NO_GPU").is_some_and(|v| v == "1") {
@@ -373,11 +402,11 @@ fn a_pill_with_continuous_corners_is_drawn() {
 
             let line = rounded(part_of(None, Some((1.0, black, StrokeAlign::Inside))));
             let line = drawn(line, width, height, scale);
-            let ring = ink(&want) - ink(&own.grown(-s, 0.0).cover(columns, rows));
+            let stroked = own.grown(-s / 2.0, 0.0).length() * s;
             let inked = ink(&line);
             assert!(
-                (inked / ring - 1.0).abs() < 0.01,
-                "{what}: the line has {inked} of {ring} pixels' ink"
+                (inked / stroked - 1.0).abs() < 0.01,
+                "{what}: the line has {inked} of {stroked} pixels' ink"
             );
         }
     }

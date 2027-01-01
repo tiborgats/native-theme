@@ -1705,10 +1705,15 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   with at least three solid sides of one colour is drawn as that uniform
   stroke (`Stroke::prevailing`), the fourth side's colour not drawn. Another
   per-side stroke leaves gpui-component's own line on its widgets (the
-  sidebar's takes the stated side's colour); `geometry::status_bar` and
+  sidebar's takes the stated side's colour), and `lines_unmapped` names each
+  such line of a theme by its home; `geometry::status_bar` and
   `geometry::toolbar` draw every side the theme states, each its own width,
   and the theme-drawn controls draw one whose sides share one colour on
-  those sides; both report one of several colours `Unmapped`.
+  those sides; both report one of several colours `Unmapped`, but for the
+  controls whose frame draws each side in its own (the switch's track and
+  knob, the progress bar, a chosen tab without flares; `border_colors` of
+  their looks), which report only sides no two opposite ones of which are
+  one line.
   `widgets::PartFrame` draws a part's box itself: its line lies inside the box
   and its fill ends where the line's alignment says (under the whole line, at
   its centre line or at its inner edge), and a per-side stroke is a quad per

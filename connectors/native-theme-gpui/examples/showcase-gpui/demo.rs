@@ -16157,7 +16157,8 @@ impl HeadState {
 /// theme whose `list.grid_shown` is `Some(false)` shows no grid
 /// ([`GRID_HIDDEN`]): 0 for a body row's lines, and for the header's where
 /// it states neither their width nor `list.header_separator(NONE).fill`,
-/// so that they would be the grid's own.
+/// so that they would be the grid's own. A theme that states that fill as
+/// none has no line between the sections ([`SEPARATOR_UNFILLED`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct TableLineWidths {
     /// Each body row's lines: `list.grid_width` (kde-more.md K818).
@@ -16174,6 +16175,11 @@ pub(crate) struct TableLineWidths {
 /// `list.grid_shown`, `Some(false)`, leaves out.
 pub(crate) const GRID_HIDDEN: &str = "list.grid_shown";
 
+/// The home [`TableLineWidths`] names for a header's line the theme states
+/// as none: GNOME's border between two titles is transparent
+/// (measured/gnome-rows.md GN-91.3).
+pub(crate) const SEPARATOR_UNFILLED: &str = "list.header_separator(NONE).fill";
+
 impl TableLineWidths {
     /// `r`'s widths, its header at `head`.
     pub(crate) fn of(r: &native_theme::ResolvedTheme, head: HeadState) -> Self {
@@ -16185,14 +16191,15 @@ impl TableLineWidths {
         };
         let header = bottom_line_width(&l.header(table_query(head.state())))
             .map(|width| (width, header_home));
-        let section = l.header_separator(WidgetState::NONE).min_size[0]
-            .map(|width| (width, "list.header_separator(NONE).min_size[0]"));
+        let separator = l.header_separator(WidgetState::NONE);
+        let separated = separator.stated.contains(native_theme::PartStated::FILL);
+        let unfilled = (separated && matches!(separator.fill, native_theme::Paint::None))
+            .then_some((0.0, SEPARATOR_UNFILLED));
+        let section = unfilled
+            .or(separator.min_size[0]
+                .map(|width| (width, "list.header_separator(NONE).min_size[0]")));
         let hidden = (l.grid_shown == Some(false)).then_some((0.0, GRID_HIDDEN));
-        let separated = l
-            .header_separator(WidgetState::NONE)
-            .stated
-            .contains(native_theme::PartStated::FILL);
-        let head_own = hidden.filter(|_| !separated).unwrap_or(own);
+        let head_own = unfilled.or(hidden.filter(|_| !separated)).unwrap_or(own);
         Self {
             grid: hidden
                 .unwrap_or_else(|| l.grid_width.map_or(own, |width| (width, "list.grid_width"))),

@@ -578,6 +578,9 @@ pub struct TableMirror<S: TableSource> {
     /// The table's box as its [`super::TablePlace`] last painted it, the
     /// view whose middle the Menu key opens at with no current cell.
     view: Rc<Cell<Option<gpui::Bounds<Pixels>>>>,
+    /// Whether the source gave a menu with rows when a row's was last asked
+    /// for since [`TableMirror::menu_awaited`].
+    menu_given: bool,
     /// What GNOME's rules keep, where the table answers by them.
     rows: gtk::GnomeRows,
 }
@@ -715,6 +718,7 @@ impl<S: TableSource> TableMirror<S> {
             selection: Cell::default(),
             flags: Cell::new(None),
             view: Rc::default(),
+            menu_given: false,
             rows: gtk::GnomeRows::default(),
         }
     }
@@ -946,6 +950,18 @@ impl<S: TableSource> TableMirror<S> {
     /// box as it paints it.
     pub(super) fn view(&self) -> Rc<Cell<Option<gpui::Bounds<Pixels>>>> {
         self.view.clone()
+    }
+
+    /// A right press is about to ask for a row's menu
+    /// ([`TableMirror::menu_given`]).
+    pub(super) fn menu_awaited(&mut self) {
+        self.menu_given = false;
+    }
+
+    /// Whether the source gave a menu with rows since
+    /// [`TableMirror::menu_awaited`].
+    pub(super) fn menu_given(&self) -> bool {
+        self.menu_given
     }
 
     /// Row `row`'s being disabled, for [`ItemSelection`]'s methods.
@@ -3316,7 +3332,9 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         window: &mut Window,
         cx: &mut TableCx<'_, S>,
     ) -> PopupMenu {
-        self.source.context_menu(row_ix, menu, window, cx)
+        let menu = self.source.context_menu(row_ix, menu, window, cx);
+        self.menu_given = !menu.is_empty();
+        menu
     }
 
     fn render_td(

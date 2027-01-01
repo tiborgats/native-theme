@@ -366,11 +366,14 @@ fn a_lists_keys_are_its_toolkits(base: &mut TestAppContext) {
             r.list.interaction = Some(toolkit);
         });
         if from > 2 {
-            // Out of the view at first.
+            // Out of the view at first. The List's setter tells gpui of no
+            // change, as gpui-component leaves that to who calls it: GPUI
+            // Fast, which draws changed views alone, keeps the list as it was.
             click(cx, 0, Modifiers::none(), true);
             cx.update(|window, cx| {
                 list.state.update(cx, |list, cx| {
                     list.set_selected_index(Some(IndexPath::default().row(from)), window, cx);
+                    cx.notify();
                 });
             });
         } else {
@@ -603,6 +606,7 @@ fn windowss_right_button_under_a_menu(base: &mut TestAppContext) {
         cx.simulate_mouse_move(at, None, Modifiers::none());
         cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::none());
         redraw(cx);
+        let pressed = cx.debug_bounds("native-menu-row-0-0");
         cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::none());
         cx.run_until_parked();
         assert_eq!(
@@ -612,7 +616,7 @@ fn windowss_right_button_under_a_menu(base: &mut TestAppContext) {
         );
         assert!(
             cx.debug_bounds("native-menu-row-0-0").is_some(),
-            "{direction:?}: the menu"
+            "{direction:?}: the menu, before the release at {pressed:?}"
         );
         press(cx, "down");
         assert_eq!(

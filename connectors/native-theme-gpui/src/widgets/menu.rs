@@ -10,12 +10,12 @@ use std::time::Duration;
 
 use gpui::{
     Action, AnyElement, App, AppContext as _, Bounds, BoxShadow, ClickEvent, Context, DismissEvent,
-    Element, ElementId, Entity, EventEmitter, FocusHandle, Focusable, GlobalElementId, Hsla,
-    InspectorElementId, InteractiveElement as _, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke,
-    LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _,
-    Pixels, Point, Position, Render, RenderOnce, Role, ScrollEvent, ScrollHandle, SharedString,
-    StatefulInteractiveElement as _, Style, Styled, Subscription, Task, WeakEntity, Window, canvas,
-    deferred, div, prelude::FluentBuilder as _, px, rems, svg,
+    Element, ElementId, Entity, EntityId, EventEmitter, FocusHandle, Focusable, Global,
+    GlobalElementId, Hsla, InspectorElementId, InteractiveElement as _, IntoElement, KeyDownEvent,
+    KeyUpEvent, Keystroke, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    ParentElement as _, Pixels, Point, Position, Render, RenderOnce, Role, ScrollEvent,
+    ScrollHandle, SharedString, StatefulInteractiveElement as _, Style, Styled, Subscription, Task,
+    WeakEntity, Window, canvas, deferred, div, prelude::FluentBuilder as _, px, rems, svg,
 };
 use gpui_base::{
     Align, DeferredPopover, GlobalState, LayoutDirection, LogicalStyledExt as _, Placement,
@@ -5221,6 +5221,87 @@ impl KeyMenuSlot {
     }
 }
 
+/// A right press on a [`NativeContextMenu`], for a table or a tree inside
+/// it that stops the press: gpui-component's `DataTable` and each row of its
+/// `Tree` open a menu of their own on a right press and stop it with none to
+/// open too, and hand it on to component's own triggers alone
+/// (`menu/context_menu.rs`, `open_menu`).
+pub(super) struct PassedPress {
+    state: WeakEntity<ContextState>,
+    build: Build,
+    at: Point<Pixels>,
+    /// The table the press lies in ([`PassedPress::in_table`]).
+    table: Option<EntityId>,
+}
+
+/// The right press gpui is telling, of the innermost [`NativeContextMenu`]
+/// under it, until one opens its menu by it or it has been told.
+#[derive(Default)]
+struct Passing(Option<PassedPress>);
+
+impl Global for Passing {}
+
+impl PassedPress {
+    /// Keeps the press at `at` on the element of `state` and `build` until
+    /// it has been told, and what a table inside the element told of it.
+    fn keep(
+        state: &Entity<ContextState>,
+        build: &Build,
+        at: Point<Pixels>,
+        window: &Window,
+        cx: &mut App,
+    ) {
+        cx.default_global::<Passing>().0 = Some(Self {
+            state: state.downgrade(),
+            build: build.clone(),
+            at,
+            table: None,
+        });
+        // The events the press makes stand before the second of the two.
+        window.defer(cx, |window, cx| {
+            window.defer(cx, |_, cx| Self::forget(cx));
+        });
+    }
+
+    /// Forgets the press: its menu opened, or it has been told.
+    fn forget(cx: &mut App) {
+        cx.default_global::<Passing>().0 = None;
+    }
+
+    /// The press told now lies in the table `table`.
+    pub(super) fn in_table(table: EntityId, cx: &mut App) {
+        if let Some(press) = &mut cx.default_global::<Passing>().0 {
+            press.table = Some(table);
+        }
+    }
+
+    /// The press told now, which a tree's row answers.
+    pub(super) fn take(cx: &mut App) -> Option<Self> {
+        cx.default_global::<Passing>().0.take()
+    }
+
+    /// The press told now, which the table `table` answers, where it lies
+    /// in that one.
+    pub(super) fn take_of(table: EntityId, cx: &mut App) -> Option<Self> {
+        let passing = cx.default_global::<Passing>();
+        let of = passing.0.as_ref().and_then(|press| press.table);
+        if of == Some(table) {
+            passing.0.take()
+        } else {
+            None
+        }
+    }
+
+    /// Opens the menu of the element the press lies on, where it was
+    /// pressed.
+    pub(super) fn open(self, window: &mut Window, cx: &mut App) {
+        if let Some(state) = self.state.upgrade() {
+            let opened = (Opened::Pointer, false);
+            open_context(&state, &self.build, self.at, opened, window, cx);
+        }
+    }
+}
+
 /// What the element that draws a frame's context menu holds: gpui drops it
 /// with the frame's elements, so the next frame's first one takes it anew.
 type Drawn = Rc<RefCell<std::rc::Weak<()>>>;
@@ -5305,6 +5386,12 @@ impl Element for OpenMenu {
 /// above it, its bottom there, where it does not fit below (K703), slid to
 /// the window's edge on its end side (K702); elsewhere its top start corner
 /// lies there, the menu slid into the window.
+///
+/// gpui-component's `DataTable` and `Tree` stop a right press, with no menu
+/// of their own too, so the element's menu opens over them by a right click
+/// only where they are a table in a [`super::TablePlace`], on a row without
+/// a menu of its own ([`super::TableSource::context_menu`]), and a
+/// [`super::SelectingTree`].
 pub struct NativeContextMenu<E> {
     id: ElementId,
     element: E,
@@ -5454,15 +5541,23 @@ impl<E: IntoElement + 'static> RenderOnce for NativeContextMenu<E> {
         }
         let (by_pointer, by_key) = (self.build.clone(), self.build);
         let (pointer_state, key_state) = (state.clone(), state);
+        let (kept_state, kept_build) = (pointer_state.clone(), by_pointer.clone());
         div()
             .id(self.id)
             .relative()
             .child(self.element)
             .child(record)
+            // An outer element's before an inner one's, whose press it is.
+            .capture_any_mouse_down(move |event: &MouseDownEvent, window, cx| {
+                if event.button == MouseButton::Right {
+                    PassedPress::keep(&kept_state, &kept_build, event.position, window, cx);
+                }
+            })
             .on_mouse_down(
                 MouseButton::Right,
                 move |event: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
+                    PassedPress::forget(cx);
                     open_context(
                         &pointer_state,
                         &by_pointer,

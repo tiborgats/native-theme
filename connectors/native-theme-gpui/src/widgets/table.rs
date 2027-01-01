@@ -6,15 +6,18 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, Edges, Element, ElementId, Entity, FocusHandle, Focusable as _,
-    Global, GlobalElementId, InspectorElementId, InteractiveElement as _, IntoElement,
-    KeyDownEvent, LayoutId, MouseButton, MouseDownEvent, ParentElement as _, Pixels, RenderOnce,
-    Styled as _, Window, canvas, div, prelude::FluentBuilder as _, px,
+    AnyElement, App, Bounds, Edges, Element, ElementId, Entity, EntityId, FocusHandle,
+    Focusable as _, Global, GlobalElementId, InspectorElementId, InteractiveElement as _,
+    IntoElement, KeyDownEvent, LayoutId, MouseButton, MouseDownEvent, ParentElement as _, Pixels,
+    RenderOnce, Styled as _, Window, canvas, div, prelude::FluentBuilder as _, px,
 };
-use gpui_component::table::{DataTable, TableDelegate as _, TableSelection, TableState};
+use gpui_component::table::{
+    DataTable, TableDelegate as _, TableEvent, TableSelection, TableState,
+};
 use gpui_component::{ActiveTheme as _, h_flex};
 
 use super::frame::round_half_toward_zero;
+use super::menu::PassedPress;
 use super::table_mirror::{GnomeRoom, Strip, TableMirror, TableSource, strip_width};
 use super::table_parts::{EmptyArea, TableParts};
 use super::{CurrentAct, CurrentKey, PartFrame, SelectMove};
@@ -338,6 +341,10 @@ pub struct TablePlace {
     row_header: Option<Edges<Pixels>>,
     /// Turns component's strip of row headers off, before the table renders.
     unstripped: Box<dyn FnOnce(&mut App)>,
+    /// Hears the right presses the table answers ([`hear_menus`]).
+    heard: Box<dyn FnOnce(&mut Window, &mut App)>,
+    /// The table's state.
+    of: EntityId,
     header: Pixels,
     area: Option<EmptyArea>,
     /// The table, given its border.
@@ -528,6 +535,11 @@ impl TablePlace {
                     TableMirror::owned_flags(table, cx);
                 });
             }),
+            heard: {
+                let state = state.clone();
+                Box::new(move |window, cx| hear_menus(&state, window, cx))
+            },
+            of: state.entity_id(),
             header: px(f32::from(row) * groups.saturating_add(1) as f32),
             area,
             table: Box::new(move |bordered| table.bordered(bordered).into_any_element()),
@@ -831,6 +843,42 @@ fn control_key(event: &KeyDownEvent, owned: bool, cx: &App) -> Option<(CurrentKe
     Some((key, SelectMove::Plain))
 }
 
+/// Opens, by a right press the table `state` answers on a row without a menu
+/// of its own or on none, the menu of the [`super::NativeContextMenu`] round
+/// the table: component's table stops the press whether or not it has a menu
+/// to open (`table/state.rs`, its root's `context_menu`), and tells each one
+/// it answers. It builds its own menu before the last step here.
+fn hear_menus<S: TableSource>(
+    state: &Entity<TableState<TableMirror<S>>>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let of = state.entity_id();
+    window.use_keyed_state(("native-table-menus", of), cx, |window, cx| {
+        window.subscribe(state, cx, move |state, event: &TableEvent, window, cx| {
+            if !matches!(
+                event,
+                TableEvent::RightClickedRow(_) | TableEvent::RightClickedCell(..)
+            ) {
+                return;
+            }
+            let Some(press) = PassedPress::take_of(of, cx) else {
+                return;
+            };
+            state.update(cx, |table, _| table.delegate_mut().menu_awaited());
+            let asked = state.downgrade();
+            window.defer(cx, move |window, cx| {
+                let given = asked
+                    .read_with(cx, |table, _| table.delegate().menu_given())
+                    .is_ok_and(|given| given);
+                if !given {
+                    press.open(window, cx);
+                }
+            });
+        })
+    });
+}
+
 impl RenderOnce for TablePlace {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let Self {
@@ -839,6 +887,8 @@ impl RenderOnce for TablePlace {
             columns,
             row_header,
             unstripped,
+            heard,
+            of,
             header,
             area,
             table,
@@ -851,6 +901,7 @@ impl RenderOnce for TablePlace {
         } = self;
         super::keys::claim(cx);
         unstripped(cx);
+        heard(window, cx);
         let scale = window.scale_factor();
         let strip = match row_header {
             Some(pad) => strip_width(pad, window),
@@ -998,6 +1049,11 @@ impl RenderOnce for TablePlace {
             }));
         h_flex()
             .debug_selector(|| "native-table-place".into())
+            .capture_any_mouse_down(move |event: &MouseDownEvent, _, cx| {
+                if event.button == MouseButton::Right {
+                    PassedPress::in_table(of, cx);
+                }
+            })
             .when_some(current, current_keys)
             .when_some(stepped, stepping_keys)
             .when_some(gnome, |room, rows| rows.answering(room, window, cx))

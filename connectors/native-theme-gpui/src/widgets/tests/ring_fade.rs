@@ -43,7 +43,8 @@ fn ringed(transition: Option<Transition>, timeout_ms: Option<u32>) -> ResolvedTh
             .expander(ExpanderRule::new().header(ring.clone()))
             .input(InputRule::new().field(ring.clone()))
             .link(LinkRule::new().container(ring.clone()))
-            .sidebar(SidebarRule::new().container(ring.clone()))
+            // adwaita's side bar states none, its row one (GN-91.8, GN-92.15).
+            .sidebar(SidebarRule::new().item(ring.clone()))
             .slider(SliderRule::new().thumb(ring.clone()))
             .tab(TabRule::new().tab(ring)),
     );

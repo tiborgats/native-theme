@@ -2332,10 +2332,11 @@ fn an_all_gradient_fill_is_named_in_widget_info() {
 /// at the bottom side of `list.header`'s stroke and the line between its
 /// sections at `list.header_separator(NONE).min_size[0]`, each 1
 /// (kde-more.md K818); material-3, which states none of them, each at the
-/// separator's own `separator.thickness`; adwaita, which states none either
-/// and `list.grid_shown` false, none (gnome-black-box.md GN-49). A header
-/// separator stated where the grid is hidden keeps the header's lines. The
-/// header's info names them.
+/// separator's own `separator.thickness`, and with `list.grid_shown` false
+/// none; a header separator stated where the grid is hidden keeps the
+/// header's lines. adwaita draws none (gnome-black-box.md GN-49): it states
+/// no grid, no line under its header and a transparent border between two
+/// titles (measured/gnome-rows.md GN-91.3). The header's info names them.
 #[test]
 fn the_tables_lines_take_the_widths_the_theme_states() {
     use crate::demo::{HeadState, TableLineWidths};
@@ -2360,30 +2361,53 @@ fn the_tables_lines_take_the_widths_the_theme_states() {
         ),
         "{header}"
     );
-    let material = NtTheme::preset(Preset::Material3).resolve(&ThemeContext::light());
+    let mut material = NtTheme::preset(Preset::Material3).resolve(&ThemeContext::light());
     assert_eq!(material.list.grid_shown, None, "the premise");
     let own = (material.separator.thickness, "separator.thickness");
     let widths = TableLineWidths::of(&material, HeadState::Rest);
     assert_eq!([widths.grid, widths.header, widths.section], [own; 3]);
-    let mut adwaita = NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert_eq!(adwaita.list.grid_shown, Some(false), "the premise");
+
+    let lines = |r: &native_theme::ResolvedTheme| {
+        [
+            crate::info::data::native_table_header(r, "Name, Size", HeadState::Rest).to_text(),
+            crate::info::data::native_table_row(r, &Theme::default(), false, "a, b").to_text(),
+        ]
+    };
     let hidden = (0.0, crate::demo::GRID_HIDDEN);
-    let widths = TableLineWidths::of(&adwaita, HeadState::Rest);
+    material.list.grid_shown = Some(false);
+    let widths = TableLineWidths::of(&material, HeadState::Rest);
     assert_eq!([widths.grid, widths.header, widths.section], [hidden; 3]);
-    for text in [
-        crate::info::data::native_table_header(&adwaita, "Name, Size", HeadState::Rest).to_text(),
-        crate::info::data::native_table_row(&adwaita, &Theme::default(), false, "a, b").to_text(),
-    ] {
+    for text in lines(&material) {
         assert!(text.contains("none: list.grid_shown is false"), "{text}");
     }
-    let separator = PartPatch::new().fill(native_theme::Paint::Solid(adwaita.separator.color));
-    adwaita.apply_patch(&ThemePatch::new().list(ListRule::new().header_separator(separator)));
-    let own = (adwaita.separator.thickness, "separator.thickness");
-    let widths = TableLineWidths::of(&adwaita, HeadState::Rest);
+    let separator = PartPatch::new().fill(native_theme::Paint::Solid(material.separator.color));
+    material.apply_patch(&ThemePatch::new().list(ListRule::new().header_separator(separator)));
+    let widths = TableLineWidths::of(&material, HeadState::Rest);
     assert_eq!(
         [widths.grid, widths.header, widths.section],
         [hidden, own, own]
     );
+
+    let adwaita = NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(adwaita.list.grid_shown, Some(false), "the premise");
+    let widths = TableLineWidths::of(&adwaita, HeadState::Rest);
+    assert_eq!(
+        [widths.grid, widths.header, widths.section],
+        [
+            hidden,
+            (0.0, "list.header(NONE).stroke, its bottom side"),
+            (0.0, crate::demo::SEPARATOR_UNFILLED),
+        ]
+    );
+    let [header, row] = lines(&adwaita);
+    assert!(
+        header.contains(
+            "none: list.header(NONE).stroke, its bottom side is 0; none: \
+             list.header_separator(NONE).fill is none"
+        ),
+        "{header}"
+    );
+    assert!(row.contains("none: list.grid_shown is false"), "{row}");
 }
 
 /// The fill sites no builder of the connector reads, which an installed
@@ -27978,14 +28002,26 @@ fn an_unstroked_edge_is_claimed_by_no_native_info(cx: &mut TestAppContext) {
                 == Some("none: list.container(NONE).stroke.width is 0"),
         "the table frame claims an edge at a 0 width: {frame:?}"
     );
-    for info in [
-        native_table_header(&next, "Name, Size", crate::demo::HeadState::Selected),
-        native_table_row(&next, &t, true, "b.png, 20 KB"),
-        native_table_row(&next, &t, false, "a.txt, 1 KB"),
+    // The header's lines adwaita states itself, as none
+    // (measured/gnome-rows.md GN-91.3).
+    for (info, none) in [
+        (
+            native_table_header(&next, "Name, Size", crate::demo::HeadState::Selected),
+            "none: list.header(SELECTED).stroke, its bottom side is 0; none: list.header_separator(NONE).fill is none",
+        ),
+        (
+            native_table_row(&next, &t, true, "b.png, 20 KB"),
+            "none: separator.thickness is 0",
+        ),
+        (
+            native_table_row(&next, &t, false, "a.txt, 1 KB"),
+            "none: separator.thickness is 0",
+        ),
     ] {
         assert!(
             claim_of(&info, "list.grid_color").is_none()
-                && config(&info, "grid").as_deref() == Some("none: separator.thickness is 0"),
+                && claim_of(&info, "list.header_separator(NONE).fill").is_none()
+                && config(&info, "grid").as_deref() == Some(none),
             "a table row claims a grid line at a 0 width: {info:?}"
         );
     }
@@ -40400,10 +40436,11 @@ fn every_native_tab_rows_selection_mark_is_the_looks() -> Result<(), String> {
         seen.0 && seen.1,
         "the presets did not cover both an indicator and none: {seen:?}"
     );
-    // A selected tab's stroke per side that `Stroke::prevailing` does not
-    // reduce (two colours on two sides each), which gpui cannot draw:
-    // TabLook builds no look, the bar is gpui-component's, and the info
-    // gives that reason, not a theme that states no indicator.
+    // A selected tab's stroke whose sides no frame draws round a corner (two
+    // colours, each on two sides that meet): TabLook builds no look, the bar
+    // is gpui-component's, and the info gives that reason, not a theme that
+    // states no indicator. Two colours on two opposite sides each are drawn,
+    // side by side (macOS 27's tab, measured/macos-rows.md MAC-60.24).
     let Some((name, mut r, t)) = variants.first().cloned() else {
         return Ok(());
     };
@@ -40427,8 +40464,8 @@ fn every_native_tab_rows_selection_mark_is_the_looks() -> Result<(), String> {
                 .tab(
                     native_theme::PartPatch::new().stroke(native_theme::Stroke::sides(
                         side(colour),
-                        side(other),
                         side(colour),
+                        side(other),
                         side(other),
                         native_theme::StrokeAlign::Inside,
                     )),
@@ -41743,15 +41780,17 @@ fn the_page_rule_opens_under_the_selected_tabs_seen_part_alone(cx: &mut TestAppC
 fn the_hairlines_are_filled_quads_at_scale_one(cx: &mut TestAppContext) {
     let (showcase, root, mut cx) = open(cx, WINDOW_SIZE);
     use_preset(&mut cx, &showcase, "macos-tahoe");
+    // The showcase resolves its theme again at a new display scale
+    // (`Showcase::context`), so the scale comes before the change.
+    cx.simulate_window_scale_factor_change(root, 1.0);
+    cx.run_until_parked();
+    draw(&mut cx);
     // A table view of macOS shows no grid: the theme is asked for one.
     let r = theme(&mut cx, &showcase);
     assert!(r.is_some(), "no 0.8.0 theme is installed");
     let Some(mut r) = r else { return };
     r.list.grid_shown = Some(true);
     install_next(&mut cx, &r);
-    cx.simulate_window_scale_factor_change(root, 1.0);
-    cx.run_until_parked();
-    draw(&mut cx);
     let (grid, line) = read(&mut cx, &showcase, |_this, cx| {
         (
             crate::support::value(cx, |r| crate::info::stated(r.list.grid_color)),
@@ -43265,14 +43304,19 @@ fn a_menu_row_stroke_gpui_cannot_draw_for_a_state_is_reported_unmapped() -> Resu
                 .is_some_and(|n| n.starts_with("not mapped")),
         "kde-breeze light's stated strokes are reported unmapped: {hovered:?}, {pressed:?}"
     );
-    let side = StrokeSide::default();
+    let side = |color| StrokeSide {
+        width: 1.0,
+        paint: native_theme::Paint::Solid(color),
+    };
+    let one = native_theme::Color::rgb(1.0, 0.0, 0.0);
+    let other = native_theme::Color::rgb(0.0, 0.0, 1.0);
     let mut parts = stated.clone();
     for part in [&mut parts.hovered, &mut parts.pressed] {
         part.stroke = Stroke::sides(
-            side.clone(),
-            side.clone(),
-            side.clone(),
-            side.clone(),
+            side(one),
+            side(other),
+            side(one),
+            side(other),
             StrokeAlign::Inside,
         );
         part.stated = part.stated.union(PartStated::STROKE);
@@ -43317,7 +43361,7 @@ fn a_menu_row_stroke_gpui_cannot_draw_for_a_state_is_reported_unmapped() -> Resu
 fn a_hover_stroke_gpui_cannot_draw_is_reported_unmapped_at_its_home() -> Result<(), String> {
     use crate::info::{data, inputs};
     use native_theme::{
-        ComboBoxRule, ListRule, PartPatch, Preset, Stroke, StrokeAlign, StrokeSide,
+        Color, ComboBoxRule, ListRule, Paint, PartPatch, Preset, Stroke, StrokeAlign, StrokeSide,
         Theme as NtTheme, ThemeContext, ThemePatch, WidgetState,
     };
     let mut r = NtTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
@@ -43344,12 +43388,16 @@ fn a_hover_stroke_gpui_cannot_draw_is_reported_unmapped_at_its_home() -> Result<
         !stated.iter().any(unmapped),
         "kde-breeze light's stated hover strokes are reported unmapped: {stated:?}"
     );
-    let side = StrokeSide::default();
+    let side = |color| StrokeSide {
+        width: 1.0,
+        paint: Paint::Solid(color),
+    };
+    let (one, other) = (Color::rgb(1.0, 0.0, 0.0), Color::rgb(0.0, 0.0, 1.0));
     let sides = Stroke::sides(
-        side.clone(),
-        side.clone(),
-        side.clone(),
-        side,
+        side(one),
+        side(other),
+        side(one),
+        side(other),
         StrokeAlign::Inside,
     );
     let per_side = PartPatch::new().stroke(sides);
@@ -43774,15 +43822,23 @@ fn a_rating_star_shows_its_ring_after_tab_not_after_a_click(cx: &mut TestAppCont
 /// theme's `Theme::focus_ring` names, read after the key, since the
 /// connector's `Root` plugin sets it as the focus moves -- the band where it
 /// is on, the line where it is off ([`focus_marks`]); after a pointer move
-/// none. The two presets give both: the focus arrived by a click, so
+/// none. The two themes give both: the focus arrived by a click, so
 /// kde-breeze, which shows its ring for keyboard focus only, has the band
-/// off, and macos-tahoe, which states no such rule, has it on.
+/// off, and macos-tahoe without its `focus_ring.trigger`, which says the same
+/// (macos-rows.md F2F-2.1), has it on.
 #[gpui::test]
 fn a_toggle_marks_its_focus_after_a_key_only(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     let mut marked = [false; 2];
-    for preset in ["kde-breeze", "macos-tahoe"] {
+    for (preset, triggerless) in [("kde-breeze", false), ("macos-tahoe", true)] {
         use_preset(&mut cx, &showcase, preset);
+        if triggerless {
+            let r = theme(&mut cx, &showcase);
+            assert!(r.is_some(), "no 0.8.0 theme is installed");
+            let Some(mut r) = r else { return };
+            r.focus_ring.trigger = None;
+            install_next(&mut cx, &r);
+        }
         show(&mut cx, &showcase, Page::Buttons);
         click(&mut cx, BUTTONS_TOGGLE_STAR);
         let toggle = bounds_of(&mut cx, BUTTONS_TOGGLE_STAR);

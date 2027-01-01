@@ -21,7 +21,7 @@ use super::{
     A11yDisabled, LabelFont, Part, PartBounds, PartFrame, ThemeSource, finite, length, line_widths,
     part_bounds,
 };
-use crate::{Mapped, control_line, radius};
+use crate::{FrameLine, Mapped, frame_line, radius};
 
 mod busy;
 
@@ -78,8 +78,13 @@ pub struct ProgressBarLook {
     /// theme states it per side and the sides differ; `None` where
     /// `border_width` is every side's.
     pub border_sides: Option<[Pixels; 4]>,
-    /// `progress_bar.track(NONE).stroke.color`.
+    /// `progress_bar.track(NONE).stroke.color`; where the theme states the
+    /// sides in colours of their own, that of the round ends
+    /// (`border_colors`).
     pub border: Hsla,
+    /// The line's colour on each side, top, right, bottom, left, where the
+    /// sides differ in it; `None` where `border` is every side's.
+    pub border_colors: Option<[Hsla; 4]>,
     /// `progress_bar.track(NONE).fill`; of a fill with linear gradients what
     /// lies under them, transparent for gradients alone, which the widget
     /// paints over it. So is `fill`.
@@ -118,14 +123,13 @@ impl ProgressBarLook {
         let track = dim.part(state, |s| p.track(s));
         let filled = dim.part_over(state, ground, |s| p.fill(s));
         let line = dim.part_over(state, ground, |s| p.track(s));
-        let (border, border_widths) = control_line(&line, "progress_bar.track(NONE).stroke.color")?;
+        let line = frame_line(&line, "progress_bar.track(NONE).stroke.color")?;
         finite(
             Self::from_reads(&ProgressBarReads {
                 height: track.min_size[1],
                 min_width: track.min_size[0],
                 radius: radius(&track, "progress_bar.track(NONE).corners")?,
-                border_widths,
-                border,
+                line,
                 track: painted_fill(&track, "progress_bar.track(NONE).fill")?,
                 fill: painted_fill(&filled, "progress_bar.fill(NONE).fill")?,
             }),
@@ -134,14 +138,15 @@ impl ProgressBarLook {
     }
 
     fn from_reads(p: &ProgressBarReads) -> Option<Self> {
-        let (border_width, border_sides) = line_widths(p.border_widths)?;
+        let (border_width, border_sides) = line_widths(p.line.widths)?;
         Some(Self {
             height: length(p.height.unwrap_or(UPSTREAM_HEIGHT))?,
             min_width: length(p.min_width.unwrap_or(UPSTREAM_MIN_WIDTH))?,
             radius: length(p.radius)?,
             border_width,
             border_sides,
-            border: p.border,
+            border: p.line.color,
+            border_colors: p.line.colors,
             track: p.track,
             fill: p.fill,
         })
@@ -244,8 +249,7 @@ struct ProgressBarReads {
     height: Option<f32>,
     min_width: Option<f32>,
     radius: f32,
-    border_widths: [f32; 4],
-    border: Hsla,
+    line: FrameLine,
     track: Hsla,
     fill: Hsla,
 }

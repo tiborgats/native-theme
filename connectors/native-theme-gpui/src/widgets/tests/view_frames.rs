@@ -56,14 +56,16 @@ impl TableDelegate for Rows {
 }
 
 /// Adwaita with a line of 1 and corners of 9 round its list, of which its
-/// own states neither (gnome.md 1.24).
+/// own states neither (gnome.md 1.24), and its focus ring round the list,
+/// which its own has on a row alone (gnome-rows.md GN-91.7).
 fn lined() -> native_theme::ResolvedTheme {
     use native_theme::{Corners, ListRule, PartPatch, Stroke, ThemePatch};
     let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
-    let line = Stroke::uniform(1.0, r.list.grid_color);
-    r.apply_patch(&ThemePatch::new().list(
-        ListRule::new().container(PartPatch::new().stroke(line).corners(Corners::uniform(9.0))),
-    ));
+    let frame = PartPatch::new()
+        .stroke(Stroke::uniform(1.0, r.list.grid_color))
+        .corners(Corners::uniform(9.0))
+        .focus(Some(std::sync::Arc::new(r.focus_ring.clone())));
+    r.apply_patch(&ThemePatch::new().list(ListRule::new().container(frame)));
     r
 }
 

@@ -12,8 +12,8 @@ use super::{
     stroke_color_of, stroke_width_of,
 };
 use crate::demo::{
-    AvatarKind, BodyRow, BubbleKind, GRID_HIDDEN, HeadState, ListRowState, TableLineWidths,
-    inactive_selection_differs,
+    AvatarKind, BodyRow, BubbleKind, GRID_HIDDEN, HeadState, ListRowState, SEPARATOR_UNFILLED,
+    TableLineWidths, inactive_selection_differs,
 };
 use crate::support::SampleIcon;
 
@@ -1103,10 +1103,10 @@ fn header_lines_text(
 
 /// Why a line [`TableLineWidths`] gives a width of 0 at `home` is not drawn.
 fn no_line(home: &str) -> String {
-    if home == GRID_HIDDEN {
-        format!("none: {home} is false")
-    } else {
-        format!("none: {home} is 0")
+    match home {
+        GRID_HIDDEN => format!("none: {home} is false"),
+        SEPARATOR_UNFILLED => format!("none: {home} is none"),
+        _ => format!("none: {home} is 0"),
     }
 }
 
