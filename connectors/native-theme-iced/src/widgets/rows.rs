@@ -182,6 +182,25 @@ pub(crate) fn distinct(keys: Vec<u64>) -> Option<Vec<u64>> {
     (sorted.len() == keys.len()).then_some(keys)
 }
 
+/// Where the row pressed as row `row`, its key `key`, stands among `count`
+/// rows of `keys` built since: at its key, nowhere where that is gone;
+/// where the rows have no keys at its number.
+pub(crate) fn pressed_among(
+    (row, key): (usize, Option<u64>),
+    keys: Option<&[u64]>,
+    count: usize,
+) -> Option<usize> {
+    match (key, keys) {
+        (Some(key), Some(keys)) => keys.iter().position(|k| *k == key),
+        _ => Some(row).filter(|row| *row < count),
+    }
+}
+
+/// The key of row `row` among rows of `keys`.
+pub(crate) fn key_at(keys: Option<&[u64]>, row: usize) -> Option<u64> {
+    keys?.get(row).copied()
+}
+
 /// Where the row last current stands among the rows a view now has.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Found {
@@ -1566,9 +1585,10 @@ struct State {
     deselected: Option<usize>,
     modifiers: keyboard::Modifiers,
     anchor: Anchor,
-    /// The selected row a plain press fell on, among several selected,
-    /// which its release on it selects alone ([`leaves_to_release`]).
-    deferred: Option<usize>,
+    /// Whether the last press was a plain one on one of several selected
+    /// rows, which its release on that row selects alone
+    /// ([`leaves_to_release`]).
+    deferred: bool,
 }
 
 /// The rows' layout inside the panel's `layout`: the scroll area's
@@ -1883,7 +1903,7 @@ where
             deselected: None,
             modifiers: keyboard::Modifiers::default(),
             anchor: Anchor::default(),
-            deferred: None,
+            deferred: false,
         })
     }
 
@@ -2147,10 +2167,10 @@ where
                     | Event::Touch(touch::Event::FingerLost { .. })
             )
         {
-            state.deferred = None;
+            state.deferred = false;
         } else if is_release(event)
-            && let Some(row) = state.deferred.take()
-            && self.view.released.get() == Some(row)
+            && std::mem::take(&mut state.deferred)
+            && let Some(row) = self.view.released.get()
             && let Some(message) = self.select(&mut state.anchor, Change::Alone, (Some(row), row))
         {
             // The release on the selected row a plain press fell on selects
@@ -2176,7 +2196,7 @@ where
                 // A plain press on a selected row keeps the selection until
                 // its release (K446, K474, K1261).
                 let defer = self.look.qt && leaves_to_release(event, modifiers, selected, false);
-                state.deferred = defer.then_some(row);
+                state.deferred = defer;
                 let change = match rule {
                     _ if defer => Change::Move,
                     Some(rule) => rule.press_change(event, modifiers, selected),
@@ -2577,10 +2597,11 @@ struct Rows<'a, Message, Renderer> {
     enabled: bool,
 }
 
-/// The rows' own state: the row the pointer holds pressed, and what was
-/// shown at the last redraw.
+/// The rows' own state: the row the pointer holds pressed, with its key
+/// where the rows have keys, and what was shown at the last redraw.
 struct RowsState {
     pressed: Option<usize>,
+    pressed_key: Option<u64>,
     /// The chosen row a Control press fell on while it was selected, whose
     /// selection its release on that row turns off.
     toggles: Option<usize>,
@@ -2702,6 +2723,7 @@ where
     fn state(&self) -> tree::State {
         tree::State::new(RowsState {
             pressed: None,
+            pressed_key: None,
             toggles: None,
             shown: None,
         })
@@ -2726,7 +2748,10 @@ where
         tree.diff_children(&children);
         let count = self.rows.len();
         if let Some(state) = state_mut::<RowsState>(tree) {
-            state.pressed = state.pressed.filter(|i| *i < count);
+            let keys = self.view.keys.as_deref();
+            let key = state.pressed_key;
+            state.pressed = (state.pressed).and_then(|i| pressed_among((i, key), keys, count));
+            state.toggles = state.toggles.and(state.pressed);
             state.shown = None;
         }
     }
@@ -2933,14 +2958,18 @@ where
         let Some(state) = state_mut::<RowsState>(tree) else {
             return;
         };
-        if !self.enabled {
+        let presses = chooses(event, self.look.qt);
+        if !self.enabled || presses {
+            // A press anywhere ends the one before, whose release a menu
+            // opened meanwhile may have had.
             state.pressed = None;
             state.toggles = None;
-        } else if !shell.is_event_captured() {
-            if chooses(event, self.look.qt) {
+        }
+        if self.enabled && !shell.is_event_captured() {
+            if presses {
+                state.pressed_key = hit.and_then(|i| key_at(self.view.keys.as_deref(), i));
                 let double =
                     (hit.zip(self.view.double.get())).is_some_and(|(i, first)| first.takes((i, 0)));
-                state.toggles = None;
                 if let Some(i) = hit.filter(|_| double) {
                     // A double click: the current row and the choice stay
                     // where they are (probe Q6, K501, K504).

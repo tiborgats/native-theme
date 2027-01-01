@@ -99,6 +99,54 @@ fn with_none_chosen_the_first_row_is_reached() -> TestResult {
     Ok(())
 }
 
+/// Where the rows change between a click's press and its release, GTK's and
+/// WinUI's list chooses at the release the row pressed, found by its key:
+/// not the one come under the pointer, and none where the row pressed is
+/// gone. By its number the row come first would be chosen.
+#[test]
+fn a_press_keeps_its_row_where_the_rows_change() -> TestResult {
+    let names = named(&[]);
+    let mut added = vec![("zulu", true)];
+    added.extend(names.iter().copied());
+    let fewer = names[1..].to_vec();
+    for view in [GTK_LIST, WIN_LIST] {
+        let r = view.theme();
+        for (rows, chosen, release, sent) in [
+            (&added, 6, 0, None),
+            (&added, 6, 1, Some(1)),
+            (&fewer, 4, 0, None),
+        ] {
+            let what = format!("{view:?}, {} rows, over {release}", rows.len());
+            let log = Log::default();
+            let mut window = Window::new(list_of(&r, &names, Some(5), &log)?, SIZE)?;
+            let (_, boxes) = boxes(&window).ok_or("no rows")?;
+            let _ = press_at(&mut window, boxes[0].center(), LEFT);
+            window.rebuild(list_of(&r, rows, Some(chosen), &log)?);
+            let _ = window.redraw_at(Instant::now());
+            let _ = release_at(&mut window, boxes[release].center(), LEFT);
+            let want: Vec<usize> = sent.into_iter().collect();
+            assert_eq!(*log.borrow(), want, "{what}");
+        }
+    }
+    Ok(())
+}
+
+/// A press whose release the view never heard, as where a menu opened
+/// during it, is ended by the next press, one beside the view too: that
+/// one's release over the row chooses nothing.
+#[test]
+fn another_press_ends_the_one_before() -> TestResult {
+    for view in [GTK_LIST, WIN_LIST] {
+        let (mut window, log) = view.window(&view.theme(), SIZE)?;
+        let (_, rows) = boxes(&window).ok_or("no rows")?;
+        let _ = press_at(&mut window, rows[2].center(), LEFT);
+        let _ = press_at(&mut window, Point::new(-5.0, -5.0), LEFT);
+        let _ = release_at(&mut window, rows[2].center(), LEFT);
+        assert!(log.borrow().is_empty(), "{view:?}");
+    }
+    Ok(())
+}
+
 /// The row Ctrl and Down made current without choosing it stays current
 /// where the rows are turned round, found by its key, and where it is gone
 /// with those after it the nearest row left takes its place, nothing chosen

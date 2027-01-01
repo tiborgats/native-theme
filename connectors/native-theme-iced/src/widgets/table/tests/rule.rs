@@ -132,6 +132,49 @@ fn a_tables_keys_are_the_lists() -> TestResult {
     Ok(())
 }
 
+/// A keyed table whose rows change between a click's press on row 0 and its
+/// release chooses the row pressed, found by its key, and none where that
+/// is gone; by its number the row come first would be chosen.
+#[test]
+fn a_press_keeps_its_row_where_the_rows_change() -> TestResult {
+    let (start, added, gone) = ([0_u32, 1, 2], [9_u32, 0, 1, 2], [1_u32, 2, 3]);
+    for interaction in [ListInteraction::GtkListBox, ListInteraction::WinUiListView] {
+        let mut r = kde();
+        r.list.interaction = Some(interaction);
+        let log: Log = Rc::default();
+        let table = |keys: &[u32]| -> Result<El<'static>, crate::Unmapped> {
+            let push = Rc::clone(&log);
+            let columns = vec![Column::new(label("Name")).width(Length::Fixed(80.0))];
+            let rows = keys.iter().map(|_| vec![label("x")]).collect();
+            let chosen = Some(keys.len() - 1);
+            let table = Table::new(&r, columns, rows, chosen, move |i| {
+                push.borrow_mut().push(Sent::Row(i));
+            })?;
+            Ok(table.row_keys(keys.to_vec()).into())
+        };
+        for (keys, row, sent) in [
+            (added.as_slice(), 0, vec![]),
+            (added.as_slice(), 1, vec![Sent::Row(1)]),
+            (gone.as_slice(), 0, vec![]),
+        ] {
+            log.borrow_mut().clear();
+            let mut window = Window::new(table(&start)?, SIZE)?;
+            let center = |window: &Window<'_>, row: usize| {
+                let (_, _, rows) = nodes(window);
+                (rows.get(row).and_then(|row| row.first())).map(Rectangle::center)
+            };
+            let first = center(&window, 0).ok_or("no cell")?;
+            let _ = send(&mut window, press(), at(first));
+            window.rebuild(table(keys)?);
+            let _ = window.redraw_at(iced_core::time::Instant::now());
+            let over = center(&window, row).ok_or("no cell")?;
+            let _ = send(&mut window, release(), at(over));
+            assert_eq!(*log.borrow(), sent, "{interaction:?}: {keys:?}, over {row}");
+        }
+    }
+    Ok(())
+}
+
 /// `list.takes_focus_at_press` `false`: a press on a cell chooses its row
 /// and leaves the table without the focus.
 #[test]

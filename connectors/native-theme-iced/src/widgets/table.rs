@@ -33,8 +33,8 @@ use super::rows::{
     Candidate, Current, FOCUS_STATES, FrameLook, Keys, Move, POINTER, RowPaint, RowSet, STATES,
     VIEW, Waited, chooses, distinct, double_ends_the_wait, ends_a_wait, focus_frame, focus_homes,
     focus_index, index_of, is_control_space, is_disabled, is_press, is_release, is_right_press,
-    is_space, keeps_press, keeps_release, key_move, key_of, moved_to, paint_ring, pairing_button,
-    reveal_wait, scrolls, span_of, toggled, view_key,
+    is_space, keeps_press, keeps_release, key_at, key_move, key_of, moved_to, paint_ring,
+    pairing_button, pressed_among, reveal_wait, scrolls, span_of, toggled, view_key,
 };
 use super::scroll::{
     DISABLED_VIEW, Scroll, ScrollLook, asked, offset_of, operate_disabled, reaches_disabled,
@@ -1682,7 +1682,8 @@ struct Shared {
     /// The row and the column of the cell the last press fell on, which the
     /// panel takes as the current cell.
     pressed_cell: Cell<Option<(usize, usize)>>,
-    /// The enabled cell the last release of a press on a cell fell on.
+    /// The enabled cell the last release of a press on a cell fell on, where
+    /// it is of the row or the column that press selects ([`Mode::joins`]).
     released_cell: Cell<Option<(usize, usize)>>,
     /// The cell a right press now gives the focus, choosing nothing
     /// ([`Rule::right_press_focuses`]).
@@ -1967,10 +1968,10 @@ struct State {
     column: usize,
     modifiers: keyboard::Modifiers,
     anchor: Anchor,
-    /// The cell of a selected row or column a plain press fell on, among
-    /// several selected, whose release on its row or column selects that
-    /// alone ([`leaves_to_release`]).
-    deferred: Option<(usize, usize)>,
+    /// Whether the last press was a plain one on one of several selected
+    /// rows or columns, which its release on that one selects alone
+    /// ([`leaves_to_release`]).
+    deferred: bool,
 }
 
 impl State {
@@ -2299,15 +2300,6 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
         }
     }
 
-    /// Whether the cells `a` and `b` stand in one item, a row or a column as
-    /// the table selects.
-    fn same_item(&self, a: (usize, usize), b: (usize, usize)) -> bool {
-        match &self.mode {
-            Mode::Columns(..) => a.1 == b.1,
-            Mode::One | Mode::Rows(_) | Mode::Nothing => a.0 == b.0,
-        }
-    }
-
     /// The message handing over no row selected, where the table selects
     /// several rows and holds some selected.
     fn unselected(&self) -> Option<Message> {
@@ -2494,7 +2486,7 @@ where
             column: 0,
             modifiers: keyboard::Modifiers::default(),
             anchor: Anchor::default(),
-            deferred: None,
+            deferred: false,
         })
     }
 
@@ -2984,11 +2976,10 @@ where
                     | Event::Touch(touch::Event::FingerLost { .. })
             )
         {
-            state.deferred = None;
+            state.deferred = false;
         } else if is_release(event)
-            && let Some(cell) = state.deferred.take()
-            && let Some(released) = self.shared.released_cell.take()
-            && self.same_item(cell, released)
+            && std::mem::take(&mut state.deferred)
+            && let Some(cell) = self.shared.released_cell.take()
             && let Some(message) =
                 self.select(&mut state.anchor, |_| Change::Alone, (Some(cell), cell))
         {
@@ -3058,7 +3049,7 @@ where
                 None => press_change(event, modifiers, selected, single),
             };
             let selected = self.item_selected(&state.anchor, (row, column));
-            state.deferred = defers(selected).then_some((row, column));
+            state.deferred = defers(selected);
             let message = if rows_from_corner && from.is_none() && change(false) == Change::Extend {
                 let _ = state.anchor.take_handed();
                 self.unselected()
@@ -3681,11 +3672,13 @@ struct Body<'a, Message, Renderer> {
 /// A cell's row and column.
 type CellAt = (usize, usize);
 
-/// The body's own state: the cell the pointer holds pressed, the chosen row
-/// a Control press fell on, whose choice its release on that row clears,
-/// and what was shown at the last redraw.
+/// The body's own state: the cell the pointer holds pressed, with its row's
+/// key where the rows have keys, the chosen row a Control press fell on,
+/// whose choice its release on that row clears, and what was shown at the
+/// last redraw.
 struct BodyState {
     pressed: Option<(usize, usize)>,
+    pressed_key: Option<u64>,
     toggles: Option<usize>,
     shown: Option<(Option<CellAt>, Option<CellAt>)>,
 }
@@ -3848,6 +3841,7 @@ where
     fn state(&self) -> tree::State {
         tree::State::new(BodyState {
             pressed: None,
+            pressed_key: None,
             toggles: None,
             shown: None,
         })
@@ -3863,7 +3857,11 @@ where
         tree.diff_children(&children);
         let count = self.rows.len();
         if let Some(state) = state_mut::<BodyState>(tree) {
-            state.pressed = state.pressed.filter(|(r, _)| *r < count);
+            let keys = self.shared.keys.as_deref();
+            let key = state.pressed_key;
+            state.pressed = (state.pressed)
+                .and_then(|(r, c)| pressed_among((r, key), keys, count).map(|r| (r, c)));
+            state.toggles = state.toggles.and(state.pressed.map(|(r, _)| r));
             state.shown = None;
         }
     }
@@ -4048,14 +4046,18 @@ where
         let Some(state) = state_mut::<BodyState>(tree) else {
             return;
         };
-        if !self.shared.enabled {
+        let presses = chooses(event, self.look.qt);
+        if !self.shared.enabled || presses {
+            // A press anywhere ends the one before, whose release a menu
+            // opened meanwhile may have had.
             state.pressed = None;
             state.toggles = None;
-        } else if !shell.is_event_captured() {
-            if chooses(event, self.look.qt) {
+        }
+        if self.shared.enabled && !shell.is_event_captured() {
+            if presses {
+                state.pressed_key = hit.and_then(|(r, _)| key_at(self.shared.keys.as_deref(), r));
                 let double = (hit.zip(self.shared.double.get()))
                     .is_some_and(|(cell, first)| first.takes(cell));
-                state.toggles = None;
                 if let Some(cell) = hit.filter(|_| double) {
                     // A double click: the current cell and the choice stay
                     // where they are (probe Q6, K501, K504).
@@ -4096,7 +4098,10 @@ where
                 self.shared.right_cell.set(hit);
             } else if is_release(event) && state.pressed.is_some() {
                 let pressed = state.pressed.take();
-                self.shared.released_cell.set(hit);
+                let joined = (hit.zip(pressed))
+                    .filter(|(cell, pressed)| self.mode.joins(*pressed, *cell))
+                    .map(|(cell, _)| cell);
+                self.shared.released_cell.set(joined);
                 let released = hit.map(|(r, _)| r);
                 // A cancelled touch is no release: it clears no choice (not
                 // measured).
