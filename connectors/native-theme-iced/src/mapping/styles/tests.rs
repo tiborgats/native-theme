@@ -2170,6 +2170,7 @@ fn a_stated_disabled_segments_label_is_not_faded() -> TestResult {
     let position = crate::toolkit::styles::SegmentPosition::Only;
     for off in [DISTINCT, LABEL] {
         let patch = ThemePatch::new()
+            .segmented_control(SegmentedControlRule::new().track(every_state()))
             .segmented_control(rule(WidgetState::NONE, LABEL))
             .segmented_control(rule(WidgetState::DISABLED, off));
         for (preset, mut r) in every_preset_with(&patch) {
@@ -2203,7 +2204,11 @@ fn a_stated_disabled_part_of_a_check_box_or_switch_is_not_faded() -> TestResult 
     use crate::toolkit::styles::{composite_over, faded_as_one};
     use iced_widget::{checkbox, toggler};
     let off = WidgetState::DISABLED;
-    let fill = |color| PartPatch::new().fill(Paint::Solid(color));
+    let fill = |color| {
+        PartPatch::new()
+            .fill(Paint::Solid(color))
+            .stroke(Stroke::None)
+    };
     let text = |color| TextPatch::new().color(color);
     // Every state's look, then the disabled one's.
     let patch = ThemePatch::new()

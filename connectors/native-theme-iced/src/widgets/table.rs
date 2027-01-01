@@ -569,12 +569,16 @@ pub(crate) struct TableLook {
     /// The headers' row beyond the last section: `list.header_rest`, the
     /// header's fill and stroke at rest where it states none.
     pub(crate) rest: Fitted,
-    /// The sort arrows, where `list.ascending_arrow_up` states their way;
-    /// else the renderer's chevron, up for an ascending sort.
+    /// The sort arrows, where `list.ascending_arrow_up` states their way and
+    /// `marks.arrow` their shape; else the renderer's chevron.
     pub(crate) arrows: Option<SortArrows>,
-    /// That chevron's size, the title's text's: `list.header_label(NONE)`'s,
-    /// none where unstated, the renderer's default text size.
+    /// That chevron's size, `list.sort_arrow(NONE)`'s, else the title's
+    /// text's, `list.header_label(NONE)`'s; none where neither is stated,
+    /// the renderer's default text size.
     pub(crate) own_arrow: Option<f32>,
+    /// Whether that chevron points up for an ascending sort:
+    /// `list.ascending_arrow_up`, up where unstated.
+    pub(crate) own_arrow_up: bool,
     /// `list.sort_arrow_gap`, else `layout.widget_gap`, none where neither
     /// is stated.
     pub(crate) arrow_gap: f32,
@@ -624,9 +628,9 @@ pub(crate) struct TableLook {
 /// # Errors
 ///
 /// [`crate::Unmapped`] where the theme states the frame, a cell, a header
-/// or the frame's focus in a form iced cannot draw; at `marks.arrow` or
-/// `combo_box.chevron(NONE).size` where the theme states which way the
-/// sort arrow points and leaves its shape or its size unstated; at
+/// or the frame's focus in a form iced cannot draw; at
+/// `combo_box.chevron(NONE).size` where the theme states the sort arrow's
+/// shape and way and leaves its size unstated; at
 /// `list.grid_width` or `list.header_separator(NONE).min_size` where the
 /// width is not a length of 0 or more.
 pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> {
@@ -779,14 +783,14 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         None => line_bottom,
     };
     let stated = crate::padding_with(&header, 0.0, ICED_CELL_PADDING);
-    let arrows = match l.ascending_arrow_up {
+    let own = l.sort_arrow(q(WidgetState::NONE));
+    let own_size = own.stated.contains(IconStated::SIZE).then_some(own.size);
+    let arrows = match l.ascending_arrow_up.zip(r.marks.arrow.as_ref()) {
         None => None,
-        Some(up) => {
-            let shape = r.marks.arrow.as_ref().ok_or(Unmapped("marks.arrow"))?;
+        Some((up, shape)) => {
             // The sort arrow's own size and pen where stated (kde-breeze:
             // 10 and 1.0, K817), else the drop-down arrow's.
-            let own = l.sort_arrow(q(WidgetState::NONE));
-            let (style, home) = if own.stated.contains(IconStated::SIZE) {
+            let (style, home) = if own_size.is_some() {
                 (own, "list.sort_arrow(NONE).size")
             } else {
                 (
@@ -888,7 +892,10 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         header_foot,
         rest: Fitted::of(&beside_the_header(always), rest_home)?.at_opacity(beside_dim),
         arrows,
-        own_arrow: text_size(&l.header_label(q(WidgetState::NONE))),
+        own_arrow: own_size
+            .filter(|size| size.is_finite() && *size > 0.0)
+            .or_else(|| text_size(&l.header_label(q(WidgetState::NONE)))),
+        own_arrow_up: l.ascending_arrow_up.unwrap_or(true),
         arrow_gap: l.sort_arrow_gap.or(r.layout.widget_gap).unwrap_or_default(),
         align: l.header_align,
         ring: (
@@ -1187,10 +1194,12 @@ where
 /// `list.sort_arrow`'s colour where stated, else the title's, flush with
 /// the header's trailing padding and centred down it above its bottom line;
 /// up for an ascending sort where `list.ascending_arrow_up` is `Some(true)`,
-/// down where `Some(false)`; where unstated it is this widget's own, the
-/// renderer's chevron as a [`super::DropDown`] without a stated arrow draws
-/// it, as large as the title's text (`list.header_label(NONE)`'s size, else
-/// the renderer's default) and in its colour, up for an ascending sort. A
+/// down where `Some(false)`; where that or the arrow's shape is unstated it
+/// is this widget's own, the renderer's chevron as a [`super::DropDown`]
+/// without a stated arrow draws it, in `list.sort_arrow`'s size and colour
+/// where stated, else as large as the title's text
+/// (`list.header_label(NONE)`'s size, else the renderer's default) and in
+/// its colour, up for an ascending sort unless the theme says otherwise. A
 /// line in
 /// `list.header_separator`'s fill in the header's own state, over its fill,
 /// `list.header_separator(NONE).min_size[0]` wide where stated, else
@@ -3351,8 +3360,13 @@ where
                         let arrow = sort.map(|sort| match (sort, &look.arrows) {
                             (Sort::Ascending, Some(arrows)) => Ok(&arrows.ascending),
                             (Sort::Descending, Some(arrows)) => Ok(&arrows.descending),
-                            (Sort::Ascending, None) => Err(Turn::Up),
-                            (Sort::Descending, None) => Err(Turn::Down),
+                            (sort, None) => {
+                                Err(if (sort == Sort::Ascending) == look.own_arrow_up {
+                                    Turn::Up
+                                } else {
+                                    Turn::Down
+                                })
+                            }
                         });
                         // What stands over the section's fill in a layer of
                         // its own: a section lower than its rounded corner
@@ -3433,7 +3447,11 @@ where
                                             Point::new(x - half, y - half),
                                             Size::new(size, size),
                                         ),
-                                        text,
+                                        arrow_paint.color.map_or(text, |_| {
+                                            let color = arrow_paint.over(undimmed);
+                                            (arrow_paint.opacity)
+                                                .map_or(color, |own| color.scale_alpha(own))
+                                        }),
                                         clip,
                                     ),
                                 }

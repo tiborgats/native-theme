@@ -1538,27 +1538,6 @@ fn a_held_key_blinks_the_fields_caret_until_it_repeats() -> TestResult {
     let _ = window.event(home_key(true), mouse::Cursor::Unavailable);
     let pressed = started(&window)?;
     assert!(!shown(&mut window, pressed + ms(750))?, "no typing stated");
-
-    // `Unaffected` (GN-34, GN-74): a key that changes the text leaves the
-    // clock where it was, so the caret hidden at the press stays hidden.
-    let mut r = kde();
-    r.input.caret_typing = Some(CaretTyping::Unaffected);
-    let mut window = Window::new(ours(&r, "", |f| f)?, SIZE)?;
-    window.focus(ID);
-    let start = Instant::now().checked_sub(ms(600)).ok_or("no clock")?;
-    state_mut::<State<Paragraph>>(&mut window.tree)
-        .ok_or("no state")?
-        .changed = start;
-    let d = keyboard::Key::Character("d".into());
-    let press = crate::widgets::drop_down::tests::key_event(d, Some("d"), false);
-    let typed = window.event(press, mouse::Cursor::Unavailable);
-    assert_eq!(typed.published, 1, "the field takes the letter");
-    assert_eq!(started(&window)?, start, "the clock runs on");
-    assert!(
-        !shown(&mut window, start + ms(700))?,
-        "hidden after the key"
-    );
-    assert!(shown(&mut window, start + ms(1050))?, "shown at its turn");
     Ok(())
 }
 

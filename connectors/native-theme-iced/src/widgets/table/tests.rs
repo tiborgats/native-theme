@@ -784,7 +784,8 @@ fn a_selected_row_is_square_and_covers_its_cells() -> TestResult {
 
 /// The sort arrow is `marks.arrow` at `list.sort_arrow`'s size and stroke
 /// (K817), up for an ascending sort under kde-breeze (K47), down for a
-/// descending one; the widget's own where the theme does not state its way.
+/// descending one; the widget's own where the theme does not state its way,
+/// and where it states no shape, in the size and the way it does state.
 #[test]
 fn the_sort_arrow_points_up_for_ascending() -> TestResult {
     let r = kde();
@@ -800,7 +801,12 @@ fn the_sort_arrow_points_up_for_ascending() -> TestResult {
     assert!(table_look(&r, true)?.arrows.is_none());
     let mut r = kde();
     r.marks.arrow = None;
-    assert_eq!(table_look(&r, true).err(), Some(Unmapped("marks.arrow")));
+    for up in [true, false] {
+        r.list.ascending_arrow_up = Some(up);
+        let look = table_look(&r, true)?;
+        assert!(look.arrows.is_none());
+        assert_eq!((look.own_arrow, look.own_arrow_up), (Some(10.0), up));
+    }
     Ok(())
 }
 

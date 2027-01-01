@@ -141,7 +141,11 @@ fn each_widgets_ring_goes_without_a_key_and_comes_back() -> TestResult {
         assert!(window.holds_focus(), "{name}: the focus stays");
 
         assert!(window.event(tab(), away).redraw, "{name}: the next key");
-        let _ = window.redraw_at(Instant::now());
+        // A tab's ring fades in again, as its tab's focus does.
+        let again = Instant::now();
+        for ms in [0, 1000] {
+            let _ = window.redraw_at(again + Duration::from_millis(ms));
+        }
         assert!(shows_red(&mut window), "{name}: after the next key");
     }
     Ok(())
