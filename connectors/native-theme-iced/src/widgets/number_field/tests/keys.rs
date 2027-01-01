@@ -19,6 +19,54 @@ struct Steps {
     selects: bool,
 }
 
+/// GTK's spin button held, its button stepping at the press, after 500 ms
+/// and then every 50, and its Up key with the keyboard's repeats: each
+/// step's size, and the numbers 91 steps of the button and 85 of the key
+/// leave from 0, 622 and 580 (GN-84.11, GN-84.12). Without the growth each
+/// step would be one; a key let go of begins anew.
+#[test]
+fn gtks_held_steps_grow() -> TestResult {
+    let mut r = adwaita();
+    r.input.interaction = Some(InputInteraction::GtkEntry);
+    r.timings.spin_repeat_delay_ms = Some(500);
+    r.timings.spin_repeat_interval_ms = Some(50);
+    let sizes = |sent: Vec<i32>| -> Vec<i32> {
+        let from = [0].into_iter().chain(sent.clone());
+        sent.iter().zip(from).map(|(to, from)| to - from).collect()
+    };
+    let grown = |ones: usize, steps: usize| -> Vec<i32> {
+        let middle = (2..=9).flat_map(|size| [size; 6]);
+        ([1].into_iter().cycle().take(ones))
+            .chain(middle)
+            .chain([10].into_iter().cycle())
+            .take(steps)
+            .collect()
+    };
+
+    let mut app = App::new(&r, 0, 0..=1_000_000, |field| field.width(100.0))?;
+    let right = 100.0 - crate::input_padding(&r)?.right;
+    let up = mouse::Cursor::Available(Point::new(right - 2.0, 8.0));
+    let _ = app.event(press(), up)?;
+    let _ = app.at(0, up)?;
+    for step in 0..90 {
+        let _ = app.at(500 + 50 * step, up)?;
+    }
+    assert_eq!(app.value, 622, "the button");
+    assert_eq!(sizes(app.sent()), grown(8, 91), "the button's steps");
+
+    let mut app = App::new(&r, 0, 0..=1_000_000, |field| field.width(100.0))?;
+    app.window.focus(ID);
+    let pressed = |repeat| key_event(Key::Named(Named::ArrowUp), None, repeat);
+    for step in 0..85 {
+        let _ = app.event(pressed(step > 0), NONE)?;
+    }
+    assert_eq!(app.value, 580, "the key");
+    assert_eq!(sizes(app.sent()), grown(6, 85), "the key's steps");
+    let _ = app.event(pressed(false), NONE)?;
+    assert_eq!(app.value, 581, "pressed again");
+    Ok(())
+}
+
 /// Escape in a focused field leaves the number and the focus and goes
 /// on, under GTK's model and AppKit's as under Qt's (GN-23, F2I-1.7);
 /// iced's own field would give up the focus and keep the key.

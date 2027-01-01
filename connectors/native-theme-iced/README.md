@@ -317,7 +317,9 @@ let controls: Column<'_, Message> = column![
   taking it from another widget; without `window_scale` it gives none.
   Under `GtkEntry` Up and Down step by one and Page Up and Page Down by ten,
   each without a modifier alone, and an arrow that steps gives the field the
-  focus; the rest is as where none is stated.
+  focus; the steps of an arrow or of Up or Down held grow from one to ten as
+  GTK's spin button's do (GN-84.11, GN-84.12); the rest is as where none is
+  stated.
   Where the theme states no `input.interaction`, and under `NsTextField`, whose
   stepper's keys are not read, the field binds no key
   and selects nothing, a step is one whatever the modifiers, and a press on

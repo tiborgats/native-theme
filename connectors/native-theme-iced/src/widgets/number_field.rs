@@ -32,6 +32,23 @@ mod tests;
 /// Down 10 steps, Ctrl with Up, Down or the wheel 10).
 const LONG: u32 = 10;
 
+/// How many of GTK's first steps are one, of a held button (gnome-rows.md
+/// GN-84.11).
+const GTK_BUTTON_ONES: u32 = 8;
+
+/// The same of a held Up or Down key (GN-84.12).
+const GTK_KEY_ONES: u32 = 6;
+
+/// The size of GTK's step after `made` others without letting go: one for
+/// the first `ones`, then six each of two to nine, then ten (GN-84.11,
+/// GN-84.12).
+fn gtk_grown(made: u32, ones: u32) -> u32 {
+    match made.checked_sub(ones) {
+        None => 1,
+        Some(past) => (past / 6).saturating_add(2).min(10),
+    }
+}
+
 /// How many parts a wheel's notch has: what a wheel sends is summed in
 /// them until it makes a notch (K243: eight events of 15 give one step).
 const NOTCH: f32 = 120.0;
@@ -85,7 +102,10 @@ const ICED_AW_WIDTH: f32 = 127.0;
 /// from another widget selects the number, as each event of the wheel does.
 /// Under `GtkEntry` the keys step without a modifier alone, a step is one
 /// whatever is held, and an arrow that steps gives the field the focus
-/// (gnome-rows.md GN-23, GN-83.21). Elsewhere no key steps, `NsTextField`'s
+/// (gnome-rows.md GN-23, GN-83.21); the steps of an arrow or of Up or Down
+/// held grow, one for the first eight of an arrow's (the first six of a
+/// key's), then six each of two to nine, then ten (GN-84.11, GN-84.12).
+/// Elsewhere no key steps, `NsTextField`'s
 /// not being read, a step is one and an arrow gives no focus. Each event of
 /// the wheel, a part of a notch too, takes what was typed.
 ///
@@ -419,6 +439,8 @@ struct Hold {
     up: bool,
     /// When it steps again; `None` until the first frame after its step.
     due: Option<Instant>,
+    /// How many steps it has made.
+    made: u32,
 }
 
 /// The number field's own state; the text field's is its child's.
@@ -429,6 +451,8 @@ struct State<P: text::Paragraph> {
     /// What was typed since, until it is taken.
     draft: Option<String>,
     held: Option<Hold>,
+    /// How many times the keyboard has repeated the key held down.
+    repeats: u32,
     /// The parts of a notch ([`NOTCH`]) the wheel has sent since its last
     /// step.
     wheel: f32,
@@ -691,7 +715,11 @@ where
                     if self.look.gtk {
                         give_focus::<Renderer::Paragraph>(field);
                     }
-                    state.held = Some(Hold { up, due: None });
+                    state.held = Some(Hold {
+                        up,
+                        due: None,
+                        made: 1,
+                    });
                     shell.capture_event();
                 } else if !self.look.qt {
                     shell.capture_event();
@@ -723,12 +751,24 @@ where
                 true
             }
             _ => {
+                if let Event::Keyboard(keyboard::Event::KeyPressed { repeat, .. }) = event {
+                    state.repeats = if *repeat {
+                        state.repeats.saturating_add(1)
+                    } else {
+                        0
+                    };
+                }
                 let Some((up, count)) = self.key_step(event) else {
                     return false;
                 };
                 if !is_focused::<Renderer::Paragraph>(field) {
                     return false;
                 }
+                let count = if self.look.gtk && count == 1 {
+                    gtk_grown(state.repeats, GTK_KEY_ONES)
+                } else {
+                    count
+                };
                 self.step(up, count, state, field, shell);
                 shell.capture_event();
                 true
@@ -760,26 +800,41 @@ where
             _ if over != Some(held.up) => {
                 let up = !held.up;
                 let stepped = self.step(up, count, state, field, shell);
-                state.held = stepped.then_some(Hold { up, due: None });
+                state.held = stepped.then_some(Hold {
+                    up,
+                    due: None,
+                    made: 1,
+                });
             }
             Event::Window(window::Event::RedrawRequested(now)) => {
                 let Some([delay, interval]) = self.look.repeat else {
                     return;
                 };
+                let mut made = held.made;
                 let next = match held.due {
                     None => now.checked_add(delay),
                     Some(due) if *now < due => Some(due),
                     Some(due) => {
+                        let count = if self.look.gtk {
+                            gtk_grown(made, GTK_BUTTON_ONES)
+                        } else {
+                            count
+                        };
                         if !self.step(held.up, count, state, field, shell) {
                             state.held = None;
                             return;
                         }
+                        made = made.saturating_add(1);
                         due.checked_add(interval)
                             .filter(|next| next > now)
                             .or_else(|| now.checked_add(interval))
                     }
                 };
-                state.held = Some(Hold { due: next, ..held });
+                state.held = Some(Hold {
+                    due: next,
+                    made,
+                    ..held
+                });
                 if let Some(next) = next {
                     shell.request_redraw_at(next);
                 }
@@ -845,6 +900,7 @@ where
             last: self.numbers.text(self.value),
             draft: None,
             held: None,
+            repeats: 0,
             wheel: 0.0,
             modifiers: keyboard::Modifiers::default(),
             focused: false,
