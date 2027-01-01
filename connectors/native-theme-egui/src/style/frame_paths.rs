@@ -539,12 +539,38 @@ pub(crate) fn named(
         .collect()
 }
 
+/// Whether `frame` is painted with the fill or the line its part states, or the part states a
+/// line for each side, which no field of a style holds.
+fn holds_its_part(frame: &Drawing<'_>) -> bool {
+    let part = &frame.asked.1;
+    let fill = crate::mapping::fill_of(part, frame.part).ok().flatten();
+    let line = crate::stroke_color_of(part)
+        .map(|color| crate::stroke_color_over(part, color, Some(frame.fill)));
+    fill == Some(frame.fill)
+        || (line == Some(frame.stroke.color)
+            && crate::stroke_width_of(part) == Some(frame.stroke.width))
+        || crate::part_box::uneven(part)
+}
+
+/// The part whose box `frame` is: its own, but the push button's for a tool button's frame the
+/// toolbar's cell left the button's (`style::roles`, `toolbar`).
+fn box_of<'a>(frame: &Drawing<'a>, drawings: &[Drawing<'a>]) -> &'a PartStyle {
+    let button = || {
+        drawings.iter().find(|other| {
+            other.part == "button.body" && (other.stroke, other.fill) == (frame.stroke, frame.fill)
+        })
+    };
+    let left = frame.part == "toolbar.button" && !holds_its_part(frame);
+    let button = left.then(button).flatten();
+    &button.unwrap_or(frame).asked.1
+}
+
 /// The table of one scheme's frames whose parts state of their boxes what egui's rectangle
 /// cannot hold ([`crate::states_more`]), which the install plugin draws in their place
 /// ([`FrameLooks::redraw`]): each by the line, the corners and the fill egui draws it with, and
 /// by whether it is a text field's and the focused one's, which the plugin tells by its place
-/// ([`super::frame_looks::field_rects`]). Two frames alike in those whose parts state other boxes
-/// name neither, egui's own stays, and a [`Note::FramePathShared`] says so.
+/// ([`super::frame_looks::field_rects`]). Two frames alike in those whose boxes differ
+/// ([`box_of`]) name neither, egui's own stays, and a [`Note::FramePathShared`] says so.
 pub(crate) fn frame_looks(
     cells: &[[Arc<egui::Style>; 4]; 27],
     base: &egui::Style,
@@ -554,8 +580,9 @@ pub(crate) fn frame_looks(
     let drawings = drawings(cells, base, src);
     let mut table = FrameLooks::default();
     for one in &drawings {
+        let own = box_of(one, &drawings);
         // egui's own line where the part's is not the one it drew
-        let part = crate::part_box::without(&one.asked.1, (false, one.stroke.is_empty()));
+        let part = crate::part_box::without(own, (false, one.stroke.is_empty()));
         let seen = !one.stroke.is_empty() || one.fill != egui::Color32::TRANSPARENT;
         if !seen || !crate::states_more(&part) {
             continue;
@@ -563,7 +590,7 @@ pub(crate) fn frame_looks(
         let other = drawings.iter().find(|other| {
             (other.stroke, other.radius, other.fill) == (one.stroke, one.radius, one.fill)
                 && other.round == one.round
-                && !crate::part_box::same_box(&other.asked.1, &one.asked.1)
+                && !crate::part_box::same_box(box_of(other, &drawings), own)
         });
         if let Some(other) = other {
             push_note(
