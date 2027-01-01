@@ -5558,9 +5558,10 @@ where
             }
         }
         // A key the open menu leaves to the application, a shortcut, is not
-        // the underlay's: it goes on untaken.
+        // the underlay's: it goes on untaken. What KDE's does with one was
+        // not measured: there it reaches the underlay.
         let pressed_key = matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. }));
-        if open && pressed_key && self.look.rule.is_some() {
+        if open && pressed_key && !self.look.qt_keys && self.look.rule.is_some() {
             return;
         }
         if let Some(child) = tree.children.first_mut() {
