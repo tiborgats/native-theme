@@ -249,7 +249,7 @@ pub fn editor_language(info: WidgetInfo, t: &Theme) -> WidgetInfo {
     )
     .instance(
         "completion menu",
-        "the same names, opened as the letters of one are typed, or by the button under the editor. The selected name's description stands in a popover beside the menu (gpui-component/input/popovers/completion_menu.rs, CompletionMenu)",
+        "the same names, opened as the letters of one are typed, or by the button under the editor. While one of the four names of native-theme's crates is selected, its description stands in a popover beside the menu; a name the sample declares has none (gpui-component/input/popovers/completion_menu.rs, CompletionMenu)",
     )
     .instance(
         "code action menu",

@@ -256,14 +256,14 @@ impl Showcase {
                 ui,
                 cx,
                 "data-heading-cell-table",
-                "DataTable, a range of cells (drag over them; Ctrl+C copies), the last column fills",
+                "DataTable, a range of cells (drag over them; Ctrl+C, Cmd+C on macOS, copies), the last column fills",
             ))
             .child(data_kit::cell_table(ui, cx, &self.data_kit))
             .child(demo::heading(
                 ui,
                 cx,
                 "data-heading-rows-table",
-                "DataTable, several rows (Ctrl+click, Shift+click)",
+                "DataTable, several rows (Ctrl+click, Cmd+click on macOS; Shift+click)",
             ))
             .child(data_kit::rows_table(ui, cx, &self.data_kit))
             .child(demo::heading(

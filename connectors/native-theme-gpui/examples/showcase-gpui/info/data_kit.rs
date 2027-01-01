@@ -108,8 +108,8 @@ pub fn cell_table(
         ))
         .config("selected cells' text", "the rows' own: the fill lies over the cell, translucent, and letters nothing (gpui-component/table/state.rs, render_cell_selection)")
         .not_themeable("row header width", "w_3, a literal (gpui-component/table/state.rs, render_row_header_cell); TableState::row_header(false) leaves the column out")
-        .instance("selection", "a drag over cells, a Shift+click and Shift with the arrow keys select a range, Ctrl+A every cell, Escape none; a click on a row's header, the narrow column at its start, selects the row (gpui-component/table/state.rs, TableState::multiple)")
-        .instance("copy", "Ctrl+C puts the selected cells' text on the clipboard, a tab between the cells and a line for each row, as TableDelegate::cell_text gives it (gpui-component/table/state.rs, action_copy)")
+        .instance("selection", "a drag over cells, a Shift+click and Shift with the arrow keys select a range, Ctrl+A (Cmd+A on macOS) every cell, Escape none; a click on a row's header, the narrow column at its start, selects the row (gpui-component/table/state.rs, TableState::multiple)")
+        .instance("copy", "Ctrl+C (Cmd+C on macOS) puts the selected cells' text on the clipboard, a tab between the cells and a line for each row, as TableDelegate::cell_text gives it (gpui-component/table/state.rs, action_copy)")
 }
 
 /// gpui-component's own `DataTable` with several rows selected
@@ -139,7 +139,7 @@ pub fn rows_table(
             t.selection,
             "gpui-component/table/state.rs:4403",
         ))
-        .instance("selection", "a click selects one row, Ctrl+click adds or removes one, Shift+click and Shift with Up and Down select a range, Ctrl+A every row, Escape none (gpui-component/table/state.rs, TableState::multiple)")
+        .instance("selection", "a click selects one row, Ctrl+click (Cmd+click on macOS) adds or removes one, Shift+click and Shift with Up and Down select a range, Ctrl+A (Cmd+A on macOS) every row, Escape none (gpui-component/table/state.rs, TableState::multiple)")
 }
 
 /// The List of several selected rows, each as tall as its text, with the
@@ -148,7 +148,7 @@ pub fn rows_table(
 pub fn pick_list(native: Option<&NtTheme>, rows: usize) -> WidgetInfo {
     list_fill(WidgetInfo::new("List").variant("several rows selectable"), native, false)
         .config("row height", "each row's own: ListDelegate::variable_item_height is true, so the List measures every row (gpui-component/list/delegate.rs, ListDelegate)")
-        .instance("selection", "a click selects one row, Ctrl+click adds or removes one, Shift+click and Shift with Up and Down select a range, Ctrl+A every row, Escape none (gpui-component/list/list.rs, ListState::multiple)")
+        .instance("selection", "a click selects one row, Ctrl+click (Cmd+click on macOS) adds or removes one, Shift+click and Shift with Up and Down select a range, Ctrl+A (Cmd+A on macOS) every row, Escape none (gpui-component/list/list.rs, ListState::multiple)")
         .instance("rows", format!("{rows}; each reports itself"))
 }
 
@@ -170,7 +170,8 @@ pub fn pick_row(
     } else {
         info
     };
-    info.instance("selected neighbours", if shaped {
+    info.instance("second line", "where a row has one, text_xs, a literal the showcase sets, in the row's colour (demo::data_kit::PickRow)")
+        .instance("selected neighbours", if shaped {
         "each selected row stands apart, with the corners and the margin of list.highlight(SELECTED) the theme states: the showcase leaves out ListItem::selected_neighbors, which would square the corners that face each other (gpui-component/list/list_item.rs, ListItem::render)"
     } else {
         "a run of selected rows is drawn as one block: a row squares its corners where the row before or after it is selected too (gpui-component/list/list_item.rs, ListItem::render)"
@@ -188,5 +189,5 @@ pub fn pick_tree(native: Option<&NtTheme>) -> WidgetInfo {
     };
     info
         .variant("several rows selectable")
-        .instance("selection", "a click selects one row and opens or closes a folder, Ctrl+click adds or removes one and opens nothing, Shift+click and Shift with Up and Down select a range, Ctrl+A every row, those in closed folders too (gpui-base/tree.rs, TreeState::multiple)")
+        .instance("selection", "a click selects one row and opens or closes a folder, Ctrl+click (Cmd+click on macOS) adds or removes one and opens nothing, Shift+click and Shift with Up and Down select a range, Ctrl+A (Cmd+A on macOS) every row, those in closed folders too (gpui-base/tree.rs, TreeState::multiple)")
 }
