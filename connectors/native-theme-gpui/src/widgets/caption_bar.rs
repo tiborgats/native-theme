@@ -326,6 +326,20 @@ pub fn caption_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
     .collect()
 }
 
+/// The line `r` states round a window tiled at an edge (`window.tiled.line`,
+/// `window.tiled.line_inset`), which nothing draws in a window that draws its
+/// own frame: gpui-component's `Root` draws that frame, and its line is one
+/// of 1 px just inside the edge at each side that is not tiled, in
+/// `Theme::window_border`, one colour for every window and every state of it
+/// (`window_border.rs`, `WindowBorder`), where the connector's `to_theme`
+/// puts the normal frame's. `None` where the theme states none: the tiled
+/// frame's line is then the normal one's.
+#[must_use]
+pub fn tiled_line_unmapped(r: &native_theme::ResolvedTheme) -> Option<Unmapped> {
+    let tiled = r.window.tiled.as_ref()?;
+    tiled.line.as_ref().map(|_| Unmapped("window.tiled.line"))
+}
+
 /// The caption buttons a theme lays out: each end's in its list's order
 /// with its look, the title bar's direction, and whether the window is
 /// maximised (its maximise button then the restore one).

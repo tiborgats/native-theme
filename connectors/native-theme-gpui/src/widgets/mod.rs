@@ -1771,7 +1771,7 @@ impl LabelFont {
 // declared at the end: Widget Info's claims cite the lines above by number.
 mod caption_bar;
 
-pub use caption_bar::{CaptionLabels, TitleBar, caption_unmapped};
+pub use caption_bar::{CaptionLabels, TitleBar, caption_unmapped, tiled_line_unmapped};
 
 into_element!(TitleBar);
 

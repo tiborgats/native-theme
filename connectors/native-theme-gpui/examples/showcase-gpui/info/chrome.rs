@@ -68,6 +68,14 @@ pub fn title_bar(
         ),
         _ => info,
     };
+    let tiled_line = native
+        .and_then(|r| r.window.tiled.as_ref())
+        .is_some_and(|tiled| tiled.line.is_some());
+    let info = if tiled_line {
+        info.not_themeable("frame's line, tiled window", "Root draws its own, window_border inside the frame at the sides that are not tiled, one colour for every state of a window; window.tiled.line states another (gpui-component/window_border.rs, WindowBorder)")
+    } else {
+        info
+    };
     info.instance("window", window)
     .instance(
         "label",

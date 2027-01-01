@@ -9,6 +9,31 @@ const BEFORE: &str = "inactive-before";
 const TITLE: &str = "inactive-title";
 const AFTER: &str = "inactive-after";
 
+/// The line of a tiled window's frame is named where the theme states one,
+/// one of no stroke too, as gpui-component's frame draws its own there, and
+/// not where the frame keeps the normal one's.
+#[test]
+fn a_tiled_windows_own_line_is_named() {
+    use native_theme::{Color, Stroke, TiledFrame};
+    let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let homes = |r: &native_theme::ResolvedTheme| {
+        crate::widgets::tiled_line_unmapped(r).map(|unmapped| unmapped.home())
+    };
+    r.window.tiled = None;
+    assert_eq!(homes(&r), None);
+    let mut tiled = TiledFrame::new(false, true);
+    r.window.tiled = Some(tiled.clone());
+    assert_eq!(homes(&r), None);
+    for line in [
+        Stroke::uniform(1.0, Color::rgb(0.0, 0.0, 0.0)),
+        Stroke::None,
+    ] {
+        tiled.line = Some(line);
+        r.window.tiled = Some(tiled.clone());
+        assert_eq!(homes(&r), Some("window.tiled.line"));
+    }
+}
+
 /// The opacity of the red fill of `name`'s box.
 fn ink(cx: &mut VisualTestContext, name: &'static str) -> Option<f32> {
     let b = bounds(cx, name);

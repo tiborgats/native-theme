@@ -318,7 +318,8 @@ and then `geometry::title_bar_inactive`, draws the same colours, gpui-component'
 inactive theme leaves a value unstated. The
 client frame gpui-component draws round a client-decorated window keeps the installed theme's
 line in an inactive window, as it reads the one installed `window_border`, which knows no
-window's activation (`[toolkit]`). Where the theme leaves the title bar's fill, the title's
+window's activation (`[toolkit]`), and in a tiled one, whose own line (`window.tiled.line`)
+`widgets::tiled_line_unmapped` then names. Where the theme leaves the title bar's fill, the title's
 colour or the window's frame line unstated (a scheme colour the reader could not read), the
 bar keeps gpui-component's own there, the other values drawn as stated, and
 `geometry::title_bar_unmapped` and `geometry::title_bar_inactive_unmapped` name what is left
