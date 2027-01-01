@@ -16,7 +16,7 @@ const HOME: &str = "expander.arrow_button";
 #[derive(Clone)]
 pub(super) struct ArrowBox {
     /// Its fill and its line, at rest, hovered and pressed as the title row
-    /// is; `None` where the theme states neither.
+    /// is.
     drawn: Option<Spot>,
     size: [f32; 2],
     /// Its distance from the title row's edges, top, right, bottom, left,

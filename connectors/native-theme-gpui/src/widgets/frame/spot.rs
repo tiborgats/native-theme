@@ -35,7 +35,7 @@ struct Shown {
 
 impl Shown {
     /// `None` where `part` states no fill, or one of no alpha, and, `boxed`,
-    /// no line either: nothing is drawn.
+    /// neither a line nor a size: nothing is drawn, nor stands in it.
     fn of(part: &PartStyle, home: &'static str, boxed: bool) -> Mapped<Option<Self>> {
         let look = Look::of(part, home)?;
         let seen = |colour: Hsla| colour.a > 0.0;
@@ -47,7 +47,8 @@ impl Shown {
                 .iter()
                 .flatten()
                 .any(|(c, w)| seen(*c) && *w > 0.0);
-        if !filled && !lined {
+        let sized = boxed && part.min_size.iter().any(Option::is_some);
+        if !filled && !lined && !sized {
             return Ok(None);
         }
         for side in part.min_size.into_iter().flatten() {
@@ -142,7 +143,8 @@ impl Spot {
         Self::read(parts, home, place, false)
     }
 
-    /// [`Spot::of`] for a box that states a line alone too.
+    /// [`Spot::of`] for a box that states a line alone too, or a size alone:
+    /// what stands on it keeps its place.
     pub(crate) fn boxed(
         parts: &FrameParts,
         home: &'static str,

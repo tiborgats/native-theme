@@ -173,8 +173,8 @@ impl DropDownLook {
 }
 
 /// `combo_box.arrow_area`, the box behind the chevron of a combo box at
-/// `state`, dimmed by `dim`; `None` where the theme states neither a fill
-/// nor a line for it.
+/// `state`, dimmed by `dim`; `None` where the theme states neither a size, a
+/// fill nor a line for it.
 fn arrow_area(r: &ResolvedTheme, state: WidgetState, dim: Dim) -> Mapped<Option<Spot>> {
     let part = |s| dim.part(s, |s| r.combo_box.arrow_area(s));
     let parts = if state.contains(WidgetState::DISABLED) {
