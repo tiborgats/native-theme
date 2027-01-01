@@ -3,7 +3,10 @@
 
 use super::*;
 
-use crate::patch::{ButtonPatch, CheckboxPatch, MessageRule, SliderPatch, SwitchRule};
+use crate::layout::TitlePlacement;
+use crate::patch::{
+    ButtonPatch, CheckboxPatch, GroupBoxPatch, MessageRule, SliderPatch, SwitchRule,
+};
 use crate::style::IconStyle;
 use crate::{ButtonInteraction, DayStrike, PanelUnroll, SliderInteraction};
 
@@ -245,6 +248,17 @@ a_field_is_read_back! {
     );
     "[widgets.scrollbar]\nhide_transition = { duration_ms = 1000, delay_ms = 0, timing = \"linear\" }\n";
     "[widgets.scrollbar]\nreveal_transition = { duration_ms = 1000, delay_ms = 0, timing = \"linear\" }\n"
+}
+
+a_field_is_read_back! {
+    /// `group_box.title_placement`; where the title stands along the edge states none.
+    a_group_box_title_s_placement_is_read_back:
+    group_box.title_placement = TitlePlacement::Above;
+    ThemePatch::new().widget_rules(
+        WidgetPatchMap::new().group_box(GroupBoxPatch::new().title_placement(TitlePlacement::Above)),
+    );
+    "[widgets.group_box]\ntitle_placement = \"above\"\n";
+    "[widgets.group_box]\ntitle_align = \"center\"\n"
 }
 
 a_field_is_read_back! {

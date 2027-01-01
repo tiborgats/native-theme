@@ -3,6 +3,7 @@
 
 use crate::color::Color;
 use crate::geometry::{Corners, Edges, Stroke};
+use crate::layout::{TitleAlign, TitlePlacement};
 use crate::motion::{PanelUnroll, Timing, Transition};
 use crate::paint::Paint;
 use crate::preset::{Preset, Theme};
@@ -186,6 +187,31 @@ fn stated_by_macos<T: Copy + PartialEq + std::fmt::Debug>(
 #[test]
 fn macos_menus_linger() {
     stated_by_macos([118, 116, 125], |theme| theme.timings.menu_linger_ms);
+}
+
+/// The title of a box stands on top of its frame on macOS 15 and 26, 13 and 11 from the frame's
+/// leading side, its line, 14 high, down to the frame and on 26 over its first 2
+/// (macos-rows.md MAC-CTL-13.1, 13.2); macOS 27's was not read, and the others' stand inside.
+#[test]
+fn macos_titles_stand_over_the_frame() {
+    for (preset, theme) in every_theme() {
+        let want = match preset {
+            Preset::MacosMonterey => Some(Edges::new(0.0, 13.0, 0.0, 13.0)),
+            Preset::MacosTahoe => Some(Edges::new(0.0, 11.0, -2.0, 11.0)),
+            _ => None,
+        };
+        let group_box = &theme.group_box;
+        let above = want.map(|_| TitlePlacement::Above);
+        assert_eq!(group_box.title_placement, above, "{preset:?}");
+        if want.is_some() {
+            assert_eq!(group_box.title_padding, want, "{preset:?}");
+            assert_eq!(group_box.title_align, Some(TitleAlign::Start));
+            assert_eq!(group_box.title(WidgetState::NONE).size_px, 11.0);
+        } else if MACOS.contains(&preset) {
+            assert_eq!(group_box.title_padding, None);
+            assert_eq!(group_box.title_align, None);
+        }
+    }
 }
 
 /// An overlay scroll bar of GNOME comes and goes on a cubic ease-out of 1000 ms, whole to 8 bits

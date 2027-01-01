@@ -829,7 +829,7 @@ presets = ["macos-*"]
 properties = [
   "calendar.holiday",
   "dialog.close_button",
-  "group_box.{title,title_align,title_padding}",
+  "group_box.title",
   "input.wheel_steps",
   "menu.shortcut_gap",
   "sidebar.icon_inset",
@@ -1971,3 +1971,21 @@ presets = ["macos-monterey", "macos-tahoe", "macos-golden-gate"]
 properties = ["scrollbar.{reveal_transition,hide_transition}"]
 row = "measured/macos-rows.md MAC-CTL-10.2"
 reason = "the knob's going was read with Reduce Motion on and in frames 10 to 140 ms apart: its start and its curve are unknown"
+
+[[reason]]
+presets = ["macos-golden-gate"]
+properties = ["group_box.{title_align,title_padding,title_placement}"]
+row = "measured/macos-rows.md MAC-CTL-13.1, MAC-CTL-13.2"
+reason = "the title of macOS 27's box was not read"
+
+[[reason]]
+presets = ["adwaita", "windows-11"]
+properties = ["group_box.title_placement"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "no row of this platform names it"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["group_box.title_placement"]
+row = "kde-more.md K113"
+reason = "the title stands inside the frame, as unstated says"

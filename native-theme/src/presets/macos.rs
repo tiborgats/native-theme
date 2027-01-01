@@ -260,7 +260,7 @@ use crate::geometry::{
 use crate::icons::{IconSizes, IconThemeSpec};
 use crate::layout::{
     ArrowSide, ContextMenuDismissal, DialogButtonOrder, DialogButtonShares, DialogPlacement,
-    DialogTextAlign, LabelSide, LayoutMetrics, MenuCheckStyle, TitleAlign,
+    DialogTextAlign, LabelSide, LayoutMetrics, MenuCheckStyle, TitleAlign, TitlePlacement,
 };
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
@@ -3291,6 +3291,9 @@ struct Generation {
     /// The space before an alert's Cancel in a column of buttons; `None`: the
     /// others' gap.
     dialog_button_stack_cancel_gap: Option<f32>,
+    /// A box's title on top of its frame: its distance from the frame's side
+    /// and from the title's line down to the frame; `None` where not read.
+    group_box_title: Option<[f32; 2]>,
     /// How long the dimming behind a sheet takes to come, linear and without
     /// a delay.
     dialog_scrim_ms: u32,
@@ -3796,6 +3799,10 @@ const MONTEREY: Generation = Generation {
     dialog_text_align: DialogTextAlign::Center,
     // `dialog.button_stack_cancel_gap`: 16 (measured, measured/macos-rows.md F2D-2.4)
     dialog_button_stack_cancel_gap: Some(16.0),
+    // `group_box.title_padding`: derived from the ink's place (measured/macos-rows.md MAC-CTL-13.1):
+    // 13 from the body's left edge, and the title's line, 14 high, from the box's top, 278, to the
+    // body, 292, so 0 between the two
+    group_box_title: Some([13.0, 0.0]),
     // `dialog.scrim_transition`: linear in 241 (measured, measured/macos-rows.md MAC-60.37)
     dialog_scrim_ms: 241,
     // `dialog.title_font.size`: platform-facts.md (§2.22): the emphasized system font, 13pt Bold
@@ -4351,6 +4358,10 @@ const TAHOE: Generation = Generation {
     // `dialog.button_stack_cancel_gap`: Cancel 6 after the others, as they are among themselves
     // (measured, measured/macos-rows.md F2D-2.4)
     dialog_button_stack_cancel_gap: None,
+    // `group_box.title_padding`: derived from the ink's place (measured/macos-rows.md MAC-CTL-13.2):
+    // 11 from the body's left edge; the ink 4 lower than macOS 15's (MAC-CTL-13.1) and the body 2,
+    // so the title's line reaches 2 over the body, -2
+    group_box_title: Some([11.0, -2.0]),
     // `dialog.scrim_transition`: linear in 271 (measured, measured/macos-rows.md MAC-60.37)
     dialog_scrim_ms: 271,
     // `dialog.title_font` size and weight: 13 at 700 (measured, macos.md 93, measured/macos-rows.md
@@ -4458,6 +4469,8 @@ const GOLDEN_GATE: Generation = Generation {
     // line, leading with one of 12 and with an accessory field or the suppression box (measured,
     // measured/macos-rows.md MAC-58.8); what lies between 1 and 12 was not read
     dialog_text_align: DialogTextAlign::StartWithContent { body_lines: 12 },
+    // `group_box.title_padding`: no platform source: the title of macOS 27's box was not read
+    group_box_title: None,
     // `dialog.scrim_transition`: linear in 251 (measured, measured/macos-rows.md MAC-60.37)
     dialog_scrim_ms: 251,
     // `timings.menu_linger_ms`: 125 after the button goes up (measured, measured/macos-rows.md
@@ -4817,6 +4830,11 @@ const TAG_RADIUS: f32 = 4.0;
 const BREADCRUMB_ARROW_ROOM: f32 = 16.0;
 const BREADCRUMB_HEIGHT: f32 = 22.0;
 
+/// The size of a box's title, where it stands on top of the frame.
+// `group_box.title.size`: derived: the line of 14 that an 11 pt font has (measured/macos-rows.md
+// MAC-60.6) is what lies between the box's top and its body (MAC-CTL-13.1)
+const GROUP_BOX_TITLE_SIZE_PT: f32 = 11.0;
+
 /// The room a titled box leaves round its content.
 const GROUP_BOX_PADDING: f32 = 5.0;
 
@@ -5113,7 +5131,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         segmented_control: segmented_control(c, g, &paints, &colors, &typography, &layout, motion),
         card: card(c, g, &colors),
         expander: expander(c, g, &typography),
-        group_box: group_box(c, g, &colors),
+        group_box: group_box(c, g, &colors, &typography, units),
         // AppKit has no message bar and no badge of its own (macos.md E32, E33).
         message: MessageWidget::unstated(WidgetOrigin::Native),
         tag: tag(c, &typography),
@@ -9200,11 +9218,31 @@ fn box_frame(
 }
 
 /// The titled box: the box's frame (measured, macos.md 109;
-/// measured/macos-rows.md MAC-CTL-13.1). Its title stands above the frame, 13
-/// in from its leading side, which the model's distances, inside the frame's
-/// line, do not say: none is stated, nor the title's font, read as ink alone.
-fn group_box(c: &SchemeColors, g: &Generation, roles: &ColorRoles) -> GroupBoxWidget {
-    GroupBoxWidget::new(
+/// measured/macos-rows.md MAC-CTL-13.1). Its title stands on top of the frame
+/// at its leading side ([`Generation::group_box_title`]). Of the title's font
+/// the size alone is stated, by its line's height: it was read as ink alone.
+fn group_box(
+    c: &SchemeColors,
+    g: &Generation,
+    roles: &ColorRoles,
+    typography: &Typography,
+    units: FontUnits,
+) -> GroupBoxWidget {
+    let mut title = TextStyle::default();
+    if g.group_box_title.is_some() {
+        let sized = resized(
+            label(&typography.body, None),
+            Some(FontSize::Pt(GROUP_BOX_TITLE_SIZE_PT)),
+            typography.body.weight,
+            units,
+        );
+        title.size_px = sized.size_px;
+        title.defined_size = sized.defined_size;
+        title.centre_baseline = sized.centre_baseline;
+        title.line_gap = sized.line_gap;
+        title.stated = TextStated::SIZE_PX;
+    }
+    let mut group_box = GroupBoxWidget::new(
         WidgetOrigin::Native,
         // `group_box.container.padding`: 5, `NSBox.contentViewMargins` "By default, these are both
         // 5.0" (documented, macos.md 96)
@@ -9212,12 +9250,20 @@ fn group_box(c: &SchemeColors, g: &Generation, roles: &ColorRoles) -> GroupBoxWi
             .base([PartProp::Padding(Edges::all(GROUP_BOX_PADDING))])
             .build(),
         // `group_box.title.color`: labelColor (measured, measured/macos-rows.md MAC-60.23)
-        RuleBuilder::new(TextStyle::default())
+        RuleBuilder::new(title)
             .base(roles.window.foreground.map(TextProp::Color))
             .build(),
-        None,
-        None,
-    )
+        // `group_box.title_align`: on the left (measured, measured/macos-rows.md MAC-CTL-13.1,
+        // MAC-CTL-13.2)
+        g.group_box_title.map(|_| TitleAlign::Start),
+        // the same distance at the other side, where the title begins from right to left
+        g.group_box_title
+            .map(|[side, below]| Edges::new(0.0, side, below, side)),
+    );
+    // `group_box.title_placement`: the body begins under the title (measured,
+    // measured/macos-rows.md MAC-CTL-13.1, MAC-CTL-13.2)
+    group_box.title_placement = g.group_box_title.map(|_| TitlePlacement::Above);
+    group_box
 }
 
 /// The token of a token field (measured, measured/macos.md A17;

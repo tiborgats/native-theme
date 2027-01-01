@@ -21,7 +21,7 @@ use super::layout::{
     ArrowSide, ContextMenuDismissal, DialogAreaLinePlacement, DialogButtonAlign, DialogButtonOrder,
     DialogButtonRole, DialogButtonShares, DialogDefaultButton, DialogPlacement, DialogTextAlign,
     DialogTitlePlacement, HeaderLinePlacement, LabelSide, MenuCheckStyle, OverlayDialogPlacement,
-    PopupPlacement, RasterRule, TabIndicatorSide, TitleAlign, WholePixelCentring,
+    PopupPlacement, RasterRule, TabIndicatorSide, TitleAlign, TitlePlacement, WholePixelCentring,
 };
 use super::marks::{MarkShape, Marks};
 use super::motion::{
@@ -1694,7 +1694,11 @@ widget_patch! {
     ruled group_box: GroupBoxWidget, GroupBoxPatch, GroupBoxRule<()> {
         parts { container: PartPatch, title: TextPatch }
         set {}
-        opt { title_align: TitleAlign => none, title_padding: Edges => padding }
+        opt {
+            title_align: TitleAlign => none,
+            title_padding: Edges => title_padding,
+            title_placement: TitlePlacement => none,
+        }
     }
 }
 
@@ -2148,6 +2152,7 @@ finite_without_numbers!(
     DialogAreaLinePlacement,
     DialogPlacement,
     DialogTitlePlacement,
+    TitlePlacement,
     HeaderLinePlacement,
     DateTablePlacement,
     RichTextLayout,
@@ -3739,10 +3744,11 @@ impl ThemePatch {
 pub(crate) mod check {
     use super::{
         ArcMotion, BevelFrame, Color, ColorSwatch, CornerRadius, Corners, DayStrike,
-        DialogButtonRole, DialogButtonShares, Edges, Error, FlagFade, FocusIndicator, GradientStop,
-        IndeterminateMotion, MarkShape, MenuSection, Paint, PaintLayer, PanelUnroll,
-        ProgressStripes, RowCheckPlacement, SelectedEdgeFill, ShadowLayer, SidebarWidth,
-        SpinnerSpokes, StepButtons, Stroke, TextDecoration, Timing, Transform, Transition,
+        DialogButtonRole, DialogButtonShares, DialogTextAlign, Edges, Error, FlagFade,
+        FocusIndicator, GradientStop, IndeterminateMotion, MarkShape, MenuSection, Paint,
+        PaintLayer, PanelUnroll, ProgressStripes, RowCheckPlacement, SelectedEdgeFill, ShadowLayer,
+        SidebarWidth, SpinnerSpokes, StepButtons, Stroke, TextDecoration, Timing, Transform,
+        Transition,
     };
     use crate::style::{IconStated, PartStated};
     use std::sync::Arc;
@@ -3961,6 +3967,14 @@ pub(crate) mod check {
     /// A padding: four sizes.
     pub(super) fn padding(path: &str, value: &Edges) -> Result<(), Error> {
         edges(path, value, size)
+    }
+
+    /// A group box's title's distances: sizes, but the one below it, which a
+    /// title that reaches over its frame has negative.
+    pub(super) fn title_padding(path: &str, value: &Edges) -> Result<(), Error> {
+        finite(&format!("{path}.bottom"), &value.bottom)?;
+        let bottom = value.bottom.max(0.0);
+        padding(path, &Edges { bottom, ..*value })
     }
 
     /// Each number of `value` checked by `check`, its path `path[index]`.

@@ -2568,11 +2568,16 @@ fn a_negative_title_padding_is_refused() -> Result<(), String> {
     assert_rejected(
         &ThemePatch::new().widget_rules(
             WidgetPatchMap::new()
-                .group_box(GroupBoxPatch::new().title_padding(Edges::new(0.0, 0.0, -1.0, 0.0))),
+                .group_box(GroupBoxPatch::new().title_padding(Edges::new(0.0, 0.0, -2.0, -1.0))),
         ),
-        "widgets.group_box.title_padding.bottom",
+        "widgets.group_box.title_padding.left",
         "negative",
     )?;
+    // Below the title it may be: a title above the frame that reaches over it.
+    let over = Edges::new(0.0, 11.0, -2.0, 11.0);
+    let theme = patched([ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().group_box(GroupBoxPatch::new().title_padding(over)))]);
+    assert_eq!(theme.group_box.title_padding, Some(over));
     assert_rejected(
         &ThemePatch::new()
             .widget_rules(WidgetPatchMap::new().message(MessagePatch::new().icon_text_gap(-1.0))),

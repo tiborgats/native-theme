@@ -1489,7 +1489,7 @@ ruled_widget! {
     CardWidget { origin; container }
     SplitterWidget { origin, divider_width, grab_width; handle, grip }
     LinkWidget { origin; container, label }
-    GroupBoxWidget { origin, title_align, title_padding; container, title }
+    GroupBoxWidget { origin, title_align, title_padding, title_placement; container, title }
     MessageWidget {
         origin, icon_text_gap, fill_corners, icon_centred_up_to, label_align;
         container, label, icon, symbol

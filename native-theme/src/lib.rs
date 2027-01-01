@@ -300,7 +300,7 @@ pub use layout::{
     DialogButtonRole, DialogButtonShares, DialogDefaultButton, DialogPlacement, DialogTextAlign,
     DialogTitlePlacement, HeaderLinePlacement, LabelSide, LayoutMetrics, MenuCheckStyle,
     OverlayDialogPlacement, PopupPlacement, RasterRule, TabIndicatorSide, TitleAlign,
-    WholePixelCentring,
+    TitlePlacement, WholePixelCentring,
 };
 pub use marks::{MarkShape, Marks};
 pub use motion::{

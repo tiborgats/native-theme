@@ -753,6 +753,23 @@ pub enum TitleAlign {
     End,
 }
 
+/// Where a group box's title stands to its frame
+/// ([`GroupBoxWidget::title_placement`](crate::GroupBoxWidget::title_placement)).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum TitlePlacement {
+    /// Inside the frame, at its top, above the content.
+    Inside,
+    /// On top of the frame, outside it: the frame begins where the title
+    /// ends.
+    Above,
+}
+
 /// How a piece lower than the room it is centred in is put on whole logical
 /// pixels where the spare room is odd: a tool bar's item in its row
 /// ([`ToolbarWidget::item_centring`](crate::ToolbarWidget::item_centring)), a

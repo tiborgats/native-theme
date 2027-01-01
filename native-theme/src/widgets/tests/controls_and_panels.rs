@@ -9,6 +9,7 @@ use crate::motion::DialogEntranceStyle;
 use crate::query::StatusQuery;
 use crate::roles::StatusKind;
 use crate::rules::Patched;
+use crate::style::FontSize;
 use std::sync::Arc;
 
 #[test]
@@ -876,11 +877,20 @@ fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
                 });
                 assert_eq!(container.stroke, line, "{at}");
                 assert_eq!(container.corners, Corners::uniform(box_radius), "{at}");
-                let title = TextStyle {
+                let mut title = TextStyle {
                     color: srgb8(text),
                     stated: TextStated::COLOR,
                     ..TextStyle::default()
                 };
+                // macOS 27's title was not read; the others' has the line of 11 pt, its baseline
+                // 11 below the top of its 14 (MAC-60.6)
+                if preset != Preset::MacosGoldenGate {
+                    title.size_px = 11.0;
+                    title.defined_size = Some(FontSize::Pt(11.0));
+                    title.stated |= TextStated::SIZE_PX;
+                    title.centre_baseline = Some(4.0);
+                    title.line_gap = Some(0.0);
+                }
                 assert_eq!(group_box.title, title, "{at}");
 
                 let font = TextStated::FAMILY
@@ -914,8 +924,6 @@ fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
                 assert_eq!(breadcrumb.item_label.centre_baseline, Some(5.0), "{at}");
             }
             let at = format!("{preset:?} {:?}", ctx.scheme);
-            assert_eq!(theme.group_box.title_align, None, "{at}");
-            assert_eq!(theme.group_box.title_padding, None, "{at}");
             assert_eq!(theme.breadcrumb.arrow_room, Some(16.0), "{at}");
             assert!(theme.group_box.is_native() && theme.tag.is_native(), "{at}");
             assert!(theme.breadcrumb.is_native(), "{at}");
