@@ -7027,9 +7027,17 @@ fn menu(
     let heading = standing(rest_label.clone(), g.menu_heading_baseline);
     // `menu.shortcut`, font: the menu's, 13 pt (measured, measured/macos-rows.md MENUS-2.3); its
     // baseline is the label's (MAC-60.7)
-    let mut shortcut_font = rest_label.clone();
-    shortcut_font.color = TextStyle::default().color;
-    shortcut_font.stated = shortcut_font.stated.difference(TextStated::COLOR);
+    let shortcut = RuleBuilder::new(rest_label.clone())
+        // `menu.shortcut.color`: disabledControlTextColor at rest (measured, measured/macos.md A5,
+        // measured/macos-rows.md MENUS-4.1)
+        .base([TextProp::Color(roles.disabled_text)])
+        .rule(
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            // `menu.shortcut(HOVER).color`: the highlighted label's (measured,
+            // measured/macos-rows.md MAC-60.22)
+            [TextProp::Color(c.menu_hover_foreground)],
+        )
+        .build();
     let item_label = RuleBuilder::new(rest_label)
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
@@ -7065,18 +7073,6 @@ fn menu(
         IconProp::Opacity(1.0),
         IconProp::RenderingMode(IconRenderingMode::Monochrome),
     ]));
-    // `menu.shortcut.color`: disabledControlTextColor at rest (measured, measured/macos.md A5,
-    // measured/macos-rows.md MENUS-4.1); on the hovered item it was not read
-    let shortcut = RuleBuilder::new(shortcut_font)
-        .rules(
-            [
-                RuleSelector::on(WidgetState::NONE).except(WidgetState::HOVER),
-                RuleSelector::on(WidgetState::DISABLED),
-            ],
-            // `menu.disabled_text_color`: platform-facts.md (§2.6, §2.1.3)
-            [TextProp::Color(roles.disabled_text)],
-        )
-        .build();
     // `menu.submenu_arrow`: in the item's label, hovered too (measured, measured/macos-rows.md
     // MENUS-4.4)
     let submenu_arrow = RuleBuilder::new(IconStyle::default())
@@ -8336,7 +8332,10 @@ fn group_box(c: &SchemeColors, g: &Generation, roles: &ColorRoles) -> GroupBoxWi
         box_frame(c, g, roles)
             .base([PartProp::Padding(Edges::all(GROUP_BOX_PADDING))])
             .build(),
-        RuleBuilder::new(TextStyle::default()).build(),
+        // `group_box.title.color`: labelColor (measured, measured/macos-rows.md MAC-60.23)
+        RuleBuilder::new(TextStyle::default())
+            .base(roles.window.foreground.map(TextProp::Color))
+            .build(),
         None,
         None,
     )

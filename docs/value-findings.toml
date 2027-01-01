@@ -76979,3 +76979,111 @@ scheme = "light"
 at = "colors.tooltip.foreground"
 value = "#000000d8"
 source = "measured/macos-rows.md MAC-52.1"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "menu.shortcut(HOVER).color"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-60.22"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "menu.shortcut(HOVER).color"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-60.22"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "menu.shortcut(HOVER).color"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-60.22"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "menu.shortcut(HOVER).color"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-60.22"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "menu.shortcut(HOVER).color"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-60.22"
+
+[[entry]]
+row = "macOS E7"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "menu.shortcut(HOVER).color"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-60.22"
+
+[[entry]]
+row = "macOS 109"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "group_box.title(NONE).color"
+value = "#000000d8"
+source = "measured/macos-rows.md MAC-60.23"
+
+[[entry]]
+row = "macOS 109"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "group_box.title(NONE).color"
+value = "#000000d8"
+source = "measured/macos-rows.md MAC-60.23"
+
+[[entry]]
+row = "macOS 109"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "group_box.title(NONE).color"
+value = "#000000d8"
+source = "measured/macos-rows.md MAC-60.23"
+
+[[entry]]
+row = "macOS 109"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "group_box.title(NONE).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-60.23"
+
+[[entry]]
+row = "macOS 109"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "group_box.title(NONE).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-60.23"
+
+[[entry]]
+row = "macOS 109"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "group_box.title(NONE).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-60.23"

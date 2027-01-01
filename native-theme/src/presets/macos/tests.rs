@@ -5701,7 +5701,29 @@ fn a_menu_item_s_image_is_in_its_label_s_colour() {
         }
         let shortcut = theme.menu.shortcut(WidgetState::HOVER);
         assert_eq!(shortcut.size_px, 13.0, "{preset:?}");
-        assert!(!shortcut.stated.contains(TextStated::COLOR), "{preset:?}");
+    }
+}
+
+/// A shortcut is white on the highlighted item (MAC-60.22) and a box's title
+/// labelColor (MAC-60.23): left out, the shortcut would keep a toolkit's own
+/// colour on the accent, and the title its own on the window.
+#[test]
+fn a_highlighted_shortcut_is_white_and_a_box_s_title_the_label_s_colour() {
+    for (preset, scheme, title) in [
+        (Preset::MacosMonterey, Scheme::Light, 0x0000_00d8),
+        (Preset::MacosMonterey, Scheme::Dark, 0xffff_ffd8),
+        (Preset::MacosTahoe, Scheme::Light, 0x0000_00d8),
+        (Preset::MacosTahoe, Scheme::Dark, 0xffff_ffd8),
+        (Preset::MacosGoldenGate, Scheme::Light, 0x0000_00d8),
+        (Preset::MacosGoldenGate, Scheme::Dark, 0xffff_ffd8),
+    ] {
+        let theme = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
+        let shortcut = theme.menu.shortcut(WidgetState::HOVER);
+        assert!(shortcut.stated.contains(TextStated::COLOR), "{preset:?}");
+        assert_eq!(shortcut.color, srgb8(0xffff_ffff), "{preset:?} {scheme:?}");
+        let text = theme.group_box.title(WidgetState::NONE);
+        assert!(text.stated.contains(TextStated::COLOR), "{preset:?}");
+        assert_eq!(text.color, srgb8(title), "{preset:?} {scheme:?}");
     }
 }
 

@@ -413,11 +413,11 @@ reason = "a pressed row: white on the accent's own fill for it"
 
 [[reason]]
 presets = ["macos-golden-gate"]
-pairs = ["{menu,combo_box}.item_label"]
+pairs = ["{menu,combo_box}.item_label", "menu.shortcut"]
 colours = ["#ffffff on #007aff"]
 at = ["hover"]
-row = 'macos-rows.md MAC-58.16; macos-rows.md MAC-56.2'
-reason = "the highlighted item: white on the accent, opaque"
+row = 'macos-rows.md MAC-58.16; macos-rows.md MAC-56.2; macos-rows.md MAC-60.22'
+reason = "the highlighted item and its shortcut: white on the accent, opaque"
 
 [[open]]
 presets = ["macos-*"]
@@ -475,6 +475,13 @@ row = 'macos.md E32'
 reason = "AppKit has no message bar"
 
 [[reason]]
+presets = ["macos-*"]
+pairs = ["progress_bar.label"]
+colours = ["unstated"]
+row = 'todo_v0.8.4_open-entries.md "WinUI and AppKit write none"'
+reason = "AppKit's bar writes no value"
+
+[[reason]]
 presets = ["macos-golden-gate"]
 pairs = ["tooltip.text"]
 colours = ["unstated"]
@@ -487,11 +494,8 @@ presets = ["macos-*"]
 pairs = [
   "calendar.day_label",
   "combo_box.placeholder",
-  "group_box.title",
   "{input,text_area}.helper_text",
-  "menu.shortcut",
   "menu_bar.item_label",
-  "progress_bar.label",
   "sidebar.section_header",
 ]
 colours = ["unstated"]
