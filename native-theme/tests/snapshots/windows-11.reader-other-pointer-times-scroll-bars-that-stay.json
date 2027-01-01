@@ -197,10 +197,16 @@
     "fallbacks": [],
     "emoji_family": null,
     "rendering": {
-      "antialiasing": null,
+      "antialiasing": "grayscale",
       "hinting": null,
       "subpixel_order": null,
-      "smoothing": null
+      "smoothing": null,
+      "coverage": {
+        "direct_write": {
+          "gamma_level": 1800,
+          "contrast_level": 100
+        }
+      }
     },
     "composition_underline": null,
     "mnemonic_underline": "never",

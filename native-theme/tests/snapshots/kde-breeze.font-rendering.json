@@ -203,7 +203,8 @@
       "antialiasing": "subpixel",
       "hinting": "slight",
       "subpixel_order": "rgb",
-      "smoothing": null
+      "smoothing": null,
+      "coverage": "linear"
     },
     "composition_underline": {
       "kind": "underline",

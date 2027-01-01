@@ -200,7 +200,8 @@
       "antialiasing": "grayscale",
       "hinting": "slight",
       "subpixel_order": null,
-      "smoothing": null
+      "smoothing": null,
+      "coverage": "linear"
     },
     "composition_underline": {
       "kind": "none",
@@ -2304,6 +2305,7 @@
     "thumb": {
       "base": {
         "fill": "#d2d2d2",
+        "stroke": "none",
         "corners": 10.0,
         "shadows": [
           {
@@ -2378,6 +2380,23 @@
           ],
           "thumb": {
             "fill": "#ffffff"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "thumb": {
+            "shadows": [
+              {
+                "offset_x": 0.0,
+                "offset_y": 0.0,
+                "blur": 0.0,
+                "spread": 1.0,
+                "color": "#0000061a",
+                "inset": false
+              }
+            ]
           }
         }
       ]

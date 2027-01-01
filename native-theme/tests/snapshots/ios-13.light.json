@@ -200,7 +200,8 @@
       "antialiasing": null,
       "hinting": null,
       "subpixel_order": null,
-      "smoothing": null
+      "smoothing": null,
+      "coverage": null
     },
     "composition_underline": null,
     "mnemonic_underline": null,
