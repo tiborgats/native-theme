@@ -15,6 +15,7 @@ use native_theme::{MotionPreference, Preset, Theme, ThemeContext};
 use crate::{NativeThemeUiExt as _, Role, RoleVariant};
 
 mod grows;
+mod unrolls;
 
 type TestResult = Result<(), crate::Unmapped>;
 

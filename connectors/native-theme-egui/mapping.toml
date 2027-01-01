@@ -480,6 +480,18 @@ note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no way out; how 
 sub_tag  = "egui-limited"
 upstream = "native-theme-egui: the plugin's popup fades, and register_popup for a popup of the application's own (the 0.8.3 spec's E16); egui's popup is gone in the pass it is not shown"
 
+["menu.unroll"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: how a menu's panel unrolls from the edge it opened at: the part of its height cut off, whether the panel moves, how long and by what curve"
+sub_tag  = "egui-limited"
+upstream = "native-theme-egui: the plugin cuts the shapes of the popup's layer at the end of the pass, and register_popup for a popup of the application's own; egui's Area shows a popup whole from its first frame"
+
+["menu.submenu_unroll"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the same of a submenu's panel; unstated: as menu.unroll"
+sub_tag  = "egui-limited"
+upstream = "native-theme-egui: the plugin cuts the shapes of the popup's layer at the end of the pass, and register_popup for a popup of the application's own; egui's Area shows a popup whole from its first frame"
+
 ["popover.arrow.fill"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [popover] has no arrow; its fill, popover.panel's where unstated; one of gradients alone is noted (fills_unmapped) and no arrow drawn"
@@ -563,6 +575,18 @@ verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no way out; how long and by what curve a drop-down's list vanishes, its last picture fading"
 sub_tag  = "egui-limited"
 upstream = "native-theme-egui: the plugin's popup fades, and register_popup for a popup of the application's own (the 0.8.3 spec's E16); egui's popup is gone in the pass it is not shown"
+
+["combo_box.list_unroll"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: how a drop-down's list unrolls from the edge it opened at"
+sub_tag  = "egui-limited"
+upstream = "native-theme-egui: the plugin cuts the shapes of the popup's layer at the end of the pass, and register_popup for a popup of the application's own; egui's Area shows a popup whole from its first frame"
+
+["combo_box.list_exit_unroll"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: how a drop-down's list rolls up as it closes, its last picture cut ever more"
+sub_tag  = "egui-limited"
+upstream = "native-theme-egui: the plugin cuts the shapes of the popup's layer at the end of the pass, and register_popup for a popup of the application's own; egui's Area shows a popup whole from its first frame"
 
 ["combo_box.list_enter_reaches_parent"]
 verdict  = "unmappable"
