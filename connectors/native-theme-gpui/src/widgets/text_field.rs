@@ -666,6 +666,9 @@ fn dimming_fades(
 #[derive(Clone, Copy)]
 enum Kind {
     Line,
+    /// An editable combo box's: the line's, with the corners
+    /// `combo_box.edit_field` states.
+    Edit,
     Area,
 }
 
@@ -673,13 +676,23 @@ impl Kind {
     fn part(self, r: &ResolvedTheme, state: WidgetState) -> PartStyle {
         match self {
             Self::Line => r.input.field(state),
+            Self::Edit => {
+                let mut part = r.input.field(state);
+                let own = r.combo_box.edit_field(state);
+                let corners = native_theme::PartStated::CORNERS;
+                if own.stated.contains(corners) {
+                    part.corners = own.corners;
+                    part.stated |= corners;
+                }
+                part
+            }
             Self::Area => r.text_area.field(state),
         }
     }
 
     fn home(self) -> &'static str {
         match self {
-            Self::Line => "input.field",
+            Self::Line | Self::Edit => "input.field",
             Self::Area => "text_area.field",
         }
     }
@@ -706,7 +719,7 @@ impl Kind {
     /// What dims a disabled field's parts.
     fn dim(self, r: &ResolvedTheme) -> Dim {
         let opacity = match self {
-            Self::Line => r.input.disabled_opacity,
+            Self::Line | Self::Edit => r.input.disabled_opacity,
             Self::Area => r.text_area.disabled_opacity,
         };
         Dim::by(r, opacity)
@@ -766,21 +779,21 @@ impl Kind {
 
     fn rings(self) -> RingHomes {
         match self {
-            Self::Line => RingHomes::INPUT,
+            Self::Line | Self::Edit => RingHomes::INPUT,
             Self::Area => RingHomes::TEXT_AREA,
         }
     }
 
     fn text(self, r: &ResolvedTheme, state: WidgetState) -> native_theme::TextStyle {
         match self {
-            Self::Line => r.input.text(state),
+            Self::Line | Self::Edit => r.input.text(state),
             Self::Area => r.text_area.text(state),
         }
     }
 
     fn placeholder(self, r: &ResolvedTheme, state: WidgetState) -> native_theme::TextStyle {
         match self {
-            Self::Line => r.input.placeholder(state),
+            Self::Line | Self::Edit => r.input.placeholder(state),
             Self::Area => r.text_area.placeholder(state),
         }
     }
@@ -814,8 +827,8 @@ impl Letters {
         let off = state.contains(WidgetState::DISABLED);
         let shown = |colour: Hsla| if off { doubled(colour) } else { colour };
         let row = match kind {
-            Kind::Line if empty => TextRow::of(&r.input, &kind.placeholder(r, state)),
-            Kind::Line => TextRow::of(&r.input, &kind.text(r, state)),
+            Kind::Line | Kind::Edit if empty => TextRow::of(&r.input, &kind.placeholder(r, state)),
+            Kind::Line | Kind::Edit => TextRow::of(&r.input, &kind.text(r, state)),
             Kind::Area => None,
         };
         let dim = kind.on_field(kind.dim(r), r, state);
@@ -1351,7 +1364,11 @@ impl RenderOnce for TextField {
                 if appkit {
                     super::keys::claim(cx);
                 }
-                layered(&state, Kind::Line, own, apart, window, cx, |letters| {
+                let kind = match own.edit {
+                    Some(_) => Kind::Edit,
+                    None => Kind::Line,
+                };
+                layered(&state, kind, own, apart, window, cx, |letters| {
                     let mut input = input
                         .bg(gpui::transparent_black())
                         .border_color(gpui::transparent_black())
@@ -2258,14 +2275,14 @@ fn layered<S: press::Pressed>(
         .and_then(|t| {
             t.look(|r| {
                 Ok(match kind {
-                    Kind::Line => r.input.caret_typing,
+                    Kind::Line | Kind::Edit => r.input.caret_typing,
                     Kind::Area => r.text_area.caret_typing,
                 })
             })
         })
         .flatten();
     let solid = caret_typing == Some(native_theme::CaretTyping::SolidUntilRelease);
-    let typing = matches!(kind, Kind::Line) && solid;
+    let typing = matches!(kind, Kind::Line | Kind::Edit) && solid;
     if typing {
         typing_keeps_the_caret(state, &id, window, cx);
     }
