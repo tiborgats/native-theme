@@ -2405,7 +2405,11 @@ fn layered<S: press::Pressed>(
     let rings = [(ring, true), (arrows, false)];
     rings
         .into_iter()
-        .filter_map(|(ring, rest)| Some((ring?, RingPart { right, wide, rest })))
+        // The arrow's part lies at the end, the text's at the start.
+        .filter_map(|(ring, rest)| {
+            let right = right != rest;
+            Some((ring?, RingPart { right, wide, rest }))
+        })
         .fold(framed, |framed, (ring, part)| {
             ring.draw_part(framed, part, window)
         })
