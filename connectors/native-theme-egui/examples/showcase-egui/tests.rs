@@ -9227,7 +9227,8 @@ fn the_tables_keep_their_columns_under(preset: native_theme::Preset) -> Result<(
                 })
                 .collect()
         };
-        for _ in 0..80 {
+        // a turn for each row, each of more than a row's height
+        for _ in &manifest.rows {
             if !painted(&map, &longest.home).is_empty() {
                 break;
             }
@@ -10982,13 +10983,72 @@ fn wheel(harness: &mut Harness<'_, App>, delta: egui::Vec2) {
     });
 }
 
-/// Review AH, S1: under adwaita, which states no `list.interaction`, the Basic list is
+/// Under adwaita, whose `list.interaction` is a `GtkListBox`'s, the Basic list's left button
+/// chooses its row and gives it the focus at the release, not at the press (GN-89.8), the right
+/// and the middle one choose nothing (GN-89.9), and Down chooses the next row that can be
+/// chosen (GN-89.1), passing over the disabled one.
+#[test]
+fn under_adwaita_the_basic_list_chooses_at_the_release() -> Result<(), String> {
+    use egui::PointerButton::{Middle, Primary, Secondary};
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "adwaita");
+    assert_eq!(
+        harness
+            .state()
+            .atlas
+            .resolved(egui::Theme::Light)
+            .and_then(|r| r.list.interaction),
+        Some(native_theme::ListInteraction::GtkListBox),
+        "the premise: adwaita states GTK's list box"
+    );
+    let first = place_of(&harness, "basic.list.row_1").center();
+    let chosen = |harness: &Harness<'_, App>| harness.state().demo_state.basic_list;
+    let focused = |harness: &Harness<'_, App>| harness.ctx.memory(|m| m.focused());
+    assert_eq!(
+        chosen(&harness),
+        Some(1),
+        "the premise: the second row chosen"
+    );
+    for button in [Secondary, Middle] {
+        press_down(&mut harness, first, button);
+        release(&mut harness, first, button);
+        assert_eq!(chosen(&harness), Some(1), "{button:?}");
+        assert_eq!(focused(&harness), None, "{button:?} moves no focus");
+        // past the double-click time
+        harness.run_steps(30);
+    }
+    press_down(&mut harness, first, Primary);
+    assert_eq!(chosen(&harness), Some(1), "held: the row before stays");
+    assert_eq!(focused(&harness), None, "held: no focus");
+    release(&mut harness, first, Primary);
+    assert_eq!(chosen(&harness), Some(0), "the release chooses the row");
+    assert!(
+        focused(&harness).is_some(),
+        "the release gives the row the focus"
+    );
+    for want in [1, 3] {
+        harness.key_press(egui::Key::ArrowDown);
+        harness.run_steps(3);
+        assert_eq!(chosen(&harness), Some(want), "Down");
+    }
+    Ok(())
+}
+
+/// Review AH, S1: under material-3, which states no `list.interaction`, the Basic list is
 /// press-only: a left press chooses its row, before its release, a right and a middle press
 /// choose nothing, a Ctrl+click on the chosen row leaves it chosen, no key moves the choice, and
 /// a press gives no row the focus.
 #[test]
-fn under_adwaita_the_basic_list_is_press_only() -> Result<(), String> {
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "adwaita");
+fn a_basic_list_of_no_stated_interaction_is_press_only() -> Result<(), String> {
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "material-3");
+    assert_eq!(
+        harness
+            .state()
+            .atlas
+            .resolved(egui::Theme::Light)
+            .and_then(|r| r.list.interaction),
+        None,
+        "the premise: material-3 states no interaction"
+    );
     let place = |harness: &Harness<'static, App>, n: usize| {
         harness.state().registry.places()[format!("basic.list.row_{n}").as_str()]
     };
@@ -11038,11 +11098,10 @@ fn under_adwaita_the_basic_list_is_press_only() -> Result<(), String> {
     if let Some(id) = harness.ctx.memory(|m| m.focused()) {
         fails.push(format!("the press's focus: {id:?}"));
     }
-    let third = place(&harness, 3).center();
     for button in [egui::PointerButton::Secondary, egui::PointerButton::Middle] {
-        harness.hover_at(third);
+        harness.hover_at(first);
         harness.step();
-        press(&mut harness, third, button, none);
+        press(&mut harness, first, button, none);
         let chosen = harness.state().demo_state.basic_list;
         if chosen != Some(1) {
             fails.push(format!("{button:?}: {chosen:?}"));
@@ -21685,7 +21744,7 @@ fn notebooks_scroll_buttons_take_each_states_look() -> Result<(), String> {
         (opacity(S::DISABLED) - opacity(S::NONE)).abs() > 0.1,
         "the premise: the insensitive arrow fades"
     );
-    let tint = |state| egui::Color32::WHITE.gamma_multiply(opacity(state));
+    let tint = |state| scroll_arrow_tint(&r, state);
     let icon = |harness: &Harness<'_, App>, place: egui::Rect| {
         let icons = icons_in(harness, place);
         match icons.as_slice() {
@@ -21811,15 +21870,13 @@ fn newly_selected_tab_brought_into_view() -> Result<(), String> {
         laid.left() >= back.right() - 1.0 - 0.25 && laid.right() <= forward.left() + 1.0 + 0.25,
         "between the buttons: {laid:?}"
     );
-    let opacity =
-        native_theme_egui::convert::unit_interval(r.tab.scroll_arrow(S::DISABLED).opacity);
     let (_, tint) = icons_in(&harness, forward)
         .first()
         .copied()
         .ok_or("no forward arrow")?;
     assert_eq!(
         tint,
-        egui::Color32::WHITE.gamma_multiply(opacity),
+        scroll_arrow_tint(&r, S::DISABLED),
         "the forward button at the strip's end: insensitive"
     );
     Ok(())
@@ -21884,8 +21941,22 @@ fn release(harness: &mut Harness<'_, App>, at: egui::Pos2, button: egui::Pointer
     harness.run_steps(SETTLE);
 }
 
-/// Whether the notebook's scroll button at `place` draws its arrow disabled: the tint of
-/// `tab.scroll_arrow(DISABLED)`'s opacity, which differs from `NONE`'s (GN-77).
+/// The tint of a notebook's scroll arrow at `state`: the alpha of `tab.scroll_arrow(<state>)`'s
+/// colour, in which the icon is loaded made opaque, at the part's opacity (adwaita 0.8, and
+/// 0.3 of it disabled, GN-77).
+#[cfg(feature = "system-icons")]
+fn scroll_arrow_tint(
+    r: &native_theme::ResolvedTheme,
+    state: native_theme::WidgetState,
+) -> egui::Color32 {
+    let arrow = r.tab.scroll_arrow(state);
+    let alpha = native_theme_egui::to_color32(arrow.color).a();
+    egui::Color32::from_white_alpha(alpha)
+        .gamma_multiply(native_theme_egui::convert::unit_interval(arrow.opacity))
+}
+
+/// Whether the notebook's scroll button at `place` draws its arrow disabled: in the tint of
+/// `tab.scroll_arrow(DISABLED)`, which differs from `NONE`'s (GN-77).
 #[cfg(feature = "system-icons")]
 fn scroll_arrow_disabled(
     harness: &Harness<'_, App>,
@@ -21893,11 +21964,7 @@ fn scroll_arrow_disabled(
     place: egui::Rect,
 ) -> Result<bool, String> {
     use native_theme::WidgetState as S;
-    let tint = |state| {
-        egui::Color32::WHITE.gamma_multiply(native_theme_egui::convert::unit_interval(
-            r.tab.scroll_arrow(state).opacity,
-        ))
-    };
+    let tint = |state| scroll_arrow_tint(r, state);
     assert_ne!(
         tint(S::DISABLED),
         tint(S::NONE),
