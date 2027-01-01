@@ -87425,3 +87425,23 @@ scheme = "dark"
 at = "tooltip.dismissal"
 value = "win_ui_tool_tip"
 source = "measured/windows-rows.md W-125, W-126: the left button's press, Ctrl alone at its release, the control moved by a scroll, and the focus leaving the control close it; not again before the pointer has left the control; a behaviour of the toolkit, the same datum in both schemes"
+
+# 0.8.4, unit N4: the arrow of an editable combo box, pressed
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.edit_chevron(FOCUS_VISIBLE|PRESSED).color"
+value = "#0000009e"
+source = "measured/windows-rows.md W-128: TextBoxFocusedOverlayPressed sets ComboBoxEditableDropDownGlyphForeground = TextFillColorSecondary; the plain box's FocusedPressed is asked by the ComboBox's own focus, which its text box has"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.edit_chevron(FOCUS_VISIBLE|PRESSED).color"
+value = "#ffffffc5"
+source = "measured/windows-rows.md W-128: TextBoxFocusedOverlayPressed sets ComboBoxEditableDropDownGlyphForeground = TextFillColorSecondary; the plain box's FocusedPressed is asked by the ComboBox's own focus, which its text box has"

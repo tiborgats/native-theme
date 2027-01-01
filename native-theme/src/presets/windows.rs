@@ -6866,22 +6866,28 @@ fn combo_box(
         )
         .build();
     // ComboBoxDropDownGlyphForeground = TextFillColorSecondary (windows.md W-11), …FocusedPressed a
-    // colour of its own (windows.md E137).
-    let chevron = RuleBuilder::new(IconStyle::default())
-        .base([
-            IconProp::Size(COMBO_BOX_ARROW_SIZE),
-            IconProp::StrokeWidth(Some(ARROW_MARK_STROKE_WIDTH)),
-            IconProp::Color(muted),
-        ])
+    // colour of its own (windows.md E137). An editable box's glyph is the same one in the same
+    // brush, ComboBoxEditableDropDownGlyphForeground, pressed with the focus in its text too: it
+    // has no FocusedPressed (windows-rows.md W-128).
+    let glyph = || {
+        RuleBuilder::new(IconStyle::default())
+            .base([
+                IconProp::Size(COMBO_BOX_ARROW_SIZE),
+                IconProp::StrokeWidth(Some(ARROW_MARK_STROKE_WIDTH)),
+                IconProp::Color(muted),
+            ])
+            .rule(
+                RuleSelector::on(WidgetState::DISABLED),
+                [IconProp::Color(c.disabled_text)],
+            )
+    };
+    let edit_chevron = glyph().build();
+    let chevron = glyph()
         .rule(
             focused_pressed(),
             [IconProp::Color(
                 hc.button_text.unwrap_or(c.arrow_focused_pressed),
             )],
-        )
-        .rule(
-            RuleSelector::on(WidgetState::DISABLED),
-            [IconProp::Color(c.disabled_text)],
         )
         .build();
     let list = RuleBuilder::new(PartStyle::default())
@@ -6931,9 +6937,6 @@ fn combo_box(
         c.disabled_text,
     )
     .build();
-    // ComboBoxEditableDropDownGlyphForeground is the plain box's brush, on the same glyph
-    // (windows.md E137).
-    let edit_chevron = chevron.clone();
     let mut combo_box = ComboBoxWidget::new(
         WidgetOrigin::Native,
         field,
