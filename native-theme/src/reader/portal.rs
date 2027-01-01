@@ -1,5 +1,7 @@
 //! The GNOME reader (spec §8, "The GNOME part"): [`read`] reads what the
-//! 0.7.2 reader reads, through its own reading function
+//! 0.7.2 reader reads, but the title bar's font, and since 0.8.4 the text's
+//! hinting, the pointer's theme and size, the title bar's buttons, the
+//! mouse's settings and the switch's marks, through its own reading function
 //! (`gnome::read_gnome_data`: the XDG portal and gsettings); the rest of this
 //! module takes the settings of such a read ([`GnomePortalData`], as 0.7.2's
 //! `build_gnome_spec_pure` takes them), each as read and parsed by the 0.7.2
@@ -17,6 +19,8 @@ use crate::gnome::{GnomePortalData, caret_blink, effective_high_contrast};
 use crate::preset::Preset;
 use crate::query::{Contrast, MotionPreference, Scheme, ThemeContext};
 use crate::style::{FontSize, FontStyle};
+use crate::typography::{Antialiasing, TextRendering};
+use crate::window::{CaptionButtonKind, CaptionLayout};
 
 /// The theme's name, as the 0.7.2 reader names it (`gnome::build_gnome_spec_pure`).
 const THEME_NAME: &str = "GNOME";
@@ -106,7 +110,9 @@ pub(crate) fn context_from_gnome_data(
 /// The settings `data` states (spec §8, "The GNOME part", *Settings*), each
 /// `Some` only where read and parsed, except the three the 0.7.2 reader
 /// always sets: `scheme`, `theme_name` ([`THEME_NAME`]) and `font_dpi` (96).
-/// The reader makes no entry of `color_schemes`; `icon_sizes` stays `None`.
+/// The reader makes no entry of `color_schemes`; `icon_sizes` stays `None`,
+/// and so does `title_bar_font`: libadwaita's header bar sets its title in
+/// the UI font, bold (gnome.md 4.1), as the preset does.
 pub(crate) fn overrides_from_gnome_data(data: &GnomePortalData) -> SystemOverrides {
     SystemOverrides {
         scheme: Some(scheme(data)),
@@ -114,12 +120,41 @@ pub(crate) fn overrides_from_gnome_data(data: &GnomePortalData) -> SystemOverrid
         accent: data.accent(),
         ui_font: font(data.font_name.as_deref()),
         monospace_font: font(data.monospace_font_name.as_deref()),
-        title_bar_font: font(data.titlebar_font.as_deref()),
         font_dpi: Some(crate::detect::LINUX_FONT_DPI),
+        // grey whatever the hinting (measured/gnome.md R1)
+        text_rendering: data.font_hinting.map(|hinting| {
+            TextRendering::new(Some(Antialiasing::Grayscale), Some(hinting), None, None)
+        }),
         icon_theme: data.icon_theme.as_deref().map(Arc::from),
+        cursor_theme: data.cursor_theme.as_deref().map(Arc::from),
+        cursor_size_px: data.cursor_size.map(|size| size as f32),
+        double_click_ms: data.double_click,
+        drag_threshold_px: data.drag_threshold.map(|distance| distance as f32),
+        switch_state_glyphs: data.show_status_shapes,
+        caption_layout: data.button_layout.as_deref().map(caption_layout),
         overlay_scrollbars: data.overlay_scrolling,
         ..caret_blink(data)
     }
+}
+
+/// The title bar's buttons of a `button-layout` `value`: the names before
+/// the colon at the leading end and those after it at the trailing one, each
+/// list parted by commas; a name that is no caption button of the model, as
+/// `appmenu` or `spacer`, is passed over.
+fn caption_layout(value: &str) -> CaptionLayout {
+    let kinds = |names: &str| -> Arc<[CaptionButtonKind]> {
+        names
+            .split(',')
+            .filter_map(|name| match name.trim() {
+                "close" => Some(CaptionButtonKind::Close),
+                "minimize" => Some(CaptionButtonKind::Minimize),
+                "maximize" => Some(CaptionButtonKind::Maximize),
+                _ => None,
+            })
+            .collect()
+    };
+    let (leading, trailing) = value.split_once(':').unwrap_or((value, ""));
+    CaptionLayout::new(kinds(leading), kinds(trailing))
 }
 
 /// The scheme of `data`: dark where the portal's, else gsettings',

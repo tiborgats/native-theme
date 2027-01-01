@@ -13,25 +13,32 @@ fn rgb(r: u8, g: u8, b: u8) -> Color {
 }
 
 /// The portal's data of 0.7.2's GNOME reader tests (`gnome/mod.rs`, `default_gnome_data`): light, no
-/// accent, the fonts `Cantarell 11`, `Source Code Pro 10` and `Cantarell Bold 11`, a text-scaling factor
-/// of 1.0, overlay scroll bars, the icon theme `Adwaita`.
+/// accent, the fonts `Cantarell 11` and `Source Code Pro 10`, a text-scaling factor of 1.0, overlay
+/// scroll bars, the icon theme `Adwaita`; none of the settings 0.7.2 did not read.
 #[cfg(all(target_os = "linux", feature = "portal", feature = "serde"))]
 fn default_gnome_data() -> crate::gnome::GnomePortalData {
     crate::gnome::GnomePortalData {
         is_dark: false,
         accent_rgb: None,
+        gsettings_accent: None,
         high_contrast: false,
         reduce_motion: None,
         font_name: Some("Cantarell 11".to_owned()),
         monospace_font_name: Some("Source Code Pro 10".to_owned()),
-        titlebar_font: Some("Cantarell Bold 11".to_owned()),
+        font_hinting: None,
         text_scaling_factor: Some(1.0),
         overlay_scrolling: Some(true),
         cursor_blink: None,
         cursor_blink_time: None,
         cursor_blink_timeout: None,
         icon_theme: Some("Adwaita".to_owned()),
+        cursor_theme: None,
+        cursor_size: None,
+        button_layout: None,
+        double_click: None,
+        drag_threshold: None,
         gsettings_high_contrast: None,
+        show_status_shapes: None,
     }
 }
 
@@ -141,7 +148,6 @@ pub(crate) fn gnome_cases() -> Vec<(&'static str, crate::gnome::GnomePortalData)
             with(|d| {
                 d.font_name = None;
                 d.monospace_font_name = None;
-                d.titlebar_font = None;
             }),
         ),
         (

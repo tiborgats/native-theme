@@ -81,9 +81,13 @@ mod toolbar;
 
 pub use badge::{BadgeParts, BadgeWidget};
 pub use breadcrumb::{BreadcrumbParts, BreadcrumbWidget};
-pub use calendar::{BevelFrame, CalendarInteraction, CalendarWidget, DateTablePlacement};
+pub use calendar::{
+    BevelFrame, CalendarInteraction, CalendarParts, CalendarWidget, DateTablePlacement,
+};
 pub use card::{CardParts, CardWidget};
-pub use combo_box::{ColorSwatch, ComboBoxInteraction, ComboBoxParts, ComboBoxWidget};
+pub use combo_box::{
+    ColorSwatch, ComboBoxInteraction, ComboBoxParts, ComboBoxWidget, RowCheckPlace,
+};
 pub use dialog::{DialogButtonPlaces, DialogInteraction, DialogWidget};
 pub use expander::{ExpanderParts, ExpanderWidget};
 pub use group_box::{GroupBoxParts, GroupBoxWidget};
@@ -663,6 +667,31 @@ pub enum ScrollbarInteraction {
     QScrollBar,
 }
 
+/// What shows a hidden scroll bar ([`ScrollbarWidget::reveal`]).
+///
+/// Under every variant a bar that is shown does not hide while the pointer is
+/// on it, moving or not (WinUI, windows-rows.md W-99; GTK, whose bar fades as
+/// soon as the pointer leaves it where its wait is over, gnome-rows.md
+/// GN-84.19).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum ScrollbarReveal {
+    /// The view scrolls.
+    Scroll,
+    /// The view scrolls, or the pointer comes onto the bar's own strip, the
+    /// groove of the hidden bar; a move elsewhere in the view shows nothing.
+    ScrollOrBar,
+    /// The view scrolls, or the pointer moves within it, the bar's strip
+    /// included.
+    ScrollOrPointer,
+}
+
 /// A scroll bar. The groove's thickness is exact: `track.min_size` equals
 /// `max_size` across the bar's axis; the thumb's likewise on `thumb`.
 #[derive(Clone, Debug, PartialEq)]
@@ -697,6 +726,12 @@ pub struct ScrollbarWidget {
     /// a press on the groove with no hold and focuses nothing, and iced's
     /// `Scrollable` takes no focus; egui's was not recorded).
     pub interaction: Option<ScrollbarInteraction>,
+    /// What shows a bar that hides while its view rests; each such event
+    /// starts again the wait after which it hides
+    /// ([`UiTimings::scrollbar_auto_hide_ms`](crate::UiTimings::scrollbar_auto_hide_ms)).
+    /// `None` where no source states it (the toolkit's own). A bar that does
+    /// not hide reads nothing of it.
+    pub reveal: Option<ScrollbarReveal>,
     pub(crate) track: PartRules,
     pub(crate) thumb: PartRules,
 }
@@ -728,6 +763,7 @@ impl ScrollbarWidget {
             idle_line_weight: None,
             track_painted_width: None,
             interaction: None,
+            reveal: None,
             track,
             thumb,
         }
@@ -1991,6 +2027,7 @@ impl ResolvedTheme {
         all.extend(self.tag.dead_rules());
         all.extend(self.badge.dead_rules());
         all.extend(self.breadcrumb.dead_rules());
+        all.extend(self.calendar.dead_rules());
         all
     }
 

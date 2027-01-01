@@ -12,7 +12,9 @@ use super::ThemeChangeEvent;
 /// with them (xdg-desktop-portal-gnome 51.0 `src/settings.c:389-438`,
 /// `:444-455`; xdg-desktop-portal-gtk 1.15.3 `src/settings.c:266-297`,
 /// `:303-314`), and the portal passes each on (xdg-desktop-portal 1.22.1
-/// `src/settings.c:240-250`).
+/// `src/settings.c:240-250`). Whether they forward
+/// `org.gnome.desktop.peripherals.mouse` was not read or measured: where they
+/// do not, a change of its two keys shows at the next read.
 const WATCHED: &[(&str, &str)] = &[
     ("org.freedesktop.appearance", "color-scheme"),
     ("org.freedesktop.appearance", "accent-color"),
@@ -28,8 +30,16 @@ const WATCHED: &[(&str, &str)] = &[
     ("org.gnome.desktop.interface", "cursor-blink-time"),
     ("org.gnome.desktop.interface", "cursor-blink-timeout"),
     ("org.gnome.desktop.interface", "icon-theme"),
-    ("org.gnome.desktop.wm.preferences", "titlebar-font"),
+    ("org.gnome.desktop.interface", "accent-color"),
+    ("org.gnome.desktop.interface", "font-rendering"),
+    ("org.gnome.desktop.interface", "font-hinting"),
+    ("org.gnome.desktop.interface", "cursor-theme"),
+    ("org.gnome.desktop.interface", "cursor-size"),
+    ("org.gnome.desktop.wm.preferences", "button-layout"),
+    ("org.gnome.desktop.peripherals.mouse", "double-click"),
+    ("org.gnome.desktop.peripherals.mouse", "drag-threshold"),
     ("org.gnome.desktop.a11y.interface", "high-contrast"),
+    ("org.gnome.desktop.a11y.interface", "show-status-shapes"),
 ];
 
 /// Whether the watcher fires on the `SettingChanged` of `namespace` `key`.
@@ -116,7 +126,7 @@ pub(super) fn watch_portal<S>(
             }
         };
 
-        // Subscribe to every SettingChanged: the watched settings span four
+        // Subscribe to every SettingChanged: the watched settings span five
         // namespaces, and `is_watched` picks them.
         let signals = match proxy.receive_signal("SettingChanged") {
             Ok(s) => s,

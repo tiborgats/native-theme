@@ -431,7 +431,11 @@ impl TabWidget {
         self.bar.eval(&query.into())
     }
 
-    /// A tab's style for `query`.
+    /// A tab's style for `query`. Its margin is paint alone: the distance of
+    /// its drawn box, fill, line and corners, from the sides of the place the
+    /// tab takes in the bar, below zero where the box reaches over its
+    /// neighbours; the place, the label and the close button do not move with
+    /// it.
     #[must_use]
     pub fn tab(&self, query: impl Into<TabQuery>) -> PartStyle {
         self.tab.eval(&query.into())

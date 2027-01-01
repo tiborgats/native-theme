@@ -5,6 +5,7 @@ use super::*;
 
 use crate::preset::Theme;
 use crate::query::{ButtonQuery, ListQuery, MotionPreference, StyleQuery};
+use crate::style::{IconStated, PartStated};
 use crate::window::{CaptionButtonKind, WindowState};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -137,6 +138,11 @@ fn the_caret_is_1_wide_on_a_line_of_18_and_2_on_one_of_27() {
         (Some(600), Some(600), Some(300))
     );
     assert_eq!(theme.input.caret_typing, Some(CaretTyping::Unaffected));
+    // A letter starts a text view's blink anew, an entry's not (GN-86.7).
+    assert_eq!(
+        theme.text_area.caret_typing,
+        Some(CaretTyping::RestartsAtPress)
+    );
 }
 
 /// An entry's ring is shown after a click too and has no time of its own (GN-32), a button's only
@@ -353,6 +359,19 @@ fn a_dialog_comes_and_goes_on_a_spring() {
     assert_eq!(dialog.exit_transition, Some(spring(133)));
     assert_eq!(dialog.placement, Some(DialogPlacement::Centered));
     assert_eq!(dialog.button_icons, Some(false));
+    // Its responses are higher and rounder than a button, and its texts centred (E17, GN-56).
+    assert_eq!(dialog.button.min_size, [None, Some(44.0)]);
+    assert_eq!(dialog.button.corners, Corners::uniform(12.0));
+    assert_eq!(
+        dialog.button.stated,
+        PartStated::MIN_SIZE | PartStated::CORNERS
+    );
+    assert_eq!(
+        dialog.button_row_shares,
+        Some(DialogButtonShares::Equal { least: 1 })
+    );
+    assert_eq!(dialog.button_row_most, None);
+    assert_eq!(dialog.text_align, Some(DialogTextAlign::Center));
     let still = at(&ThemeContext::light().with_motion(MotionPreference::None)).dialog;
     assert_eq!(still.entrance_transition, Some(spring(0)));
     assert_eq!(still.exit_transition, Some(spring(0)));
@@ -401,6 +420,90 @@ fn a_drop_down_s_chosen_row_has_no_fill() {
             Some(Edges::symmetric(9.0, 12.0))
         );
     }
+}
+
+/// The chosen row's check is the check box's path in the text's colour at the row's end, and the
+/// list is at most 400 high (GN-83.6); a menu's check is that path too and states no colour
+/// (fits.md M1). Without the mark's place no row of the list would show which one is chosen.
+#[test]
+fn a_drop_down_s_chosen_row_and_a_menu_s_checked_item_have_a_check() {
+    for theme in both_schemes() {
+        let text = theme.combo_box.item_label(WidgetState::NONE).color;
+        let mark = theme.combo_box.item_check(WidgetState::SELECTED);
+        assert_eq!(mark.color, text);
+        let menu = theme.menu.check(WidgetState::CHECKED);
+        for icon in [&mark, &menu] {
+            assert_eq!((icon.size, icon.stroke_width), (20.0, Some(2.0)));
+        }
+        assert!(!menu.stated.contains(IconStated::COLOR));
+        // the mark's path at 12.9, labels at 34 (GN-47)
+        assert_eq!(theme.menu.check_column, Some([9.0, 22.0]));
+        assert_eq!(
+            theme.combo_box.item_check_place,
+            Some(RowCheckPlace::Trailing)
+        );
+        let list = theme.combo_box.list(WidgetState::NONE);
+        assert_eq!(list.max_size, [None, Some(400.0)]);
+    }
+}
+
+/// A calendar stands in a frame on the view's background, in a popover in neither; the chosen day
+/// is the accent in a box 37 x 24, today a line under a number in the text's colour, a day of
+/// another month at 30 % (gnome.md E31, E60; GN-61, GN-83.15). Before, the preset stated no day
+/// and a connector drew a list's selection.
+#[test]
+fn a_calendar_s_days_are_marked() {
+    for (theme, line, faint) in [
+        (light(), 0x0000_061f, 0x0000_063d),
+        (at(&ThemeContext::dark()), 0xffff_ff26, 0xffff_ff4d),
+    ] {
+        let calendar = &theme.calendar;
+        assert_eq!(
+            calendar.container.fill,
+            theme.list.container(WidgetState::NONE).fill
+        );
+        assert_eq!(calendar.container.stroke, Stroke::uniform(1.0, srgb8(line)));
+        assert_eq!(calendar.popup.stroke, Stroke::None);
+
+        let chosen = calendar.parts(WidgetState::SELECTED);
+        assert_eq!(chosen.day.fill, Paint::Solid(theme.colors.accent.fill));
+        // a least size: at a larger text a greatest one would cut the accent under the number
+        assert_eq!(chosen.day.min_size, [Some(37.0), Some(24.0)]);
+        assert_eq!(chosen.day.max_size, [None; 2]);
+        assert_eq!(chosen.day.corners, Corners::uniform(9.0));
+        assert_eq!(chosen.day_label.color, theme.colors.accent.foreground);
+
+        let today = calendar.parts(CalendarDay::Today);
+        assert!(!today.day.stated.contains(PartStated::FILL));
+        assert_eq!(
+            PartProp::Stroke(today.day.stroke),
+            bottom_line(2.0, srgb8(line))
+        );
+        assert_eq!(today.day.corners, Corners::NONE);
+        let plain = calendar.parts(WidgetState::NONE);
+        assert_eq!(today.day_label.color, plain.day_label.color);
+        assert!(!plain.day.stated.contains(PartStated::STROKE));
+        assert_eq!(
+            calendar.day_label(CalendarDay::OtherMonth).color,
+            srgb8(faint)
+        );
+    }
+}
+
+/// A spinner's stroke is an eighth of its diameter up to 64 (gnome.md E36; GN-57, GN-83.8), and a
+/// hidden scroll bar comes with a move of the pointer as with a scroll (GN-84.19).
+#[test]
+fn a_spinner_grows_to_64_and_a_motion_shows_the_scroll_bar() {
+    let theme = light();
+    assert_eq!(
+        [16.0, 32.0, 64.0].map(|diameter| theme.spinner.stroke_at(diameter)),
+        [2.0, 4.0, 8.0]
+    );
+    assert_eq!(theme.spinner.max_diameter, Some(64.0));
+    assert_eq!(
+        theme.scrollbar.reveal,
+        Some(ScrollbarReveal::ScrollOrPointer)
+    );
 }
 
 /// A selected toggle has its two shadows, a disabled one none; the toggles stand 3 apart round a
@@ -469,6 +572,13 @@ fn a_window_s_frame_follows_its_state() {
             );
         }
         assert_eq!(active.frame(maximized).stroke, Stroke::None);
+        // The tiled window's one line lies round the frame; the inner line goes (GN-67).
+        let frame = active.frame(tiled);
+        assert_eq!(frame.stroke, Stroke::uniform(1.0, srgb8(0x0000_061f)));
+        assert_eq!(frame.stroke_inset, Some(-0.5));
+        for window in [active, inactive] {
+            assert_eq!(window.inactive_content_opacity, Some(0.5));
+        }
     }
 }
 
@@ -622,6 +732,7 @@ fn the_group_box_the_message_and_the_badge_are_gnome_s() {
         assert_eq!(frame.stroke, Stroke::uniform(1.0, theme.separator.color));
         assert_eq!(frame.corners, Corners::uniform(12.0));
         assert_eq!(theme.group_box.title_align, Some(TitleAlign::Start));
+        assert_eq!(theme.message.label_align, Some(TitleAlign::Center));
         for kind in [
             StatusKind::Error,
             StatusKind::Warning,
