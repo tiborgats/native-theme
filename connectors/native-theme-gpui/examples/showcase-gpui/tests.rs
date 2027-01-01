@@ -13887,7 +13887,9 @@ fn the_rows_tables_first_row_stays_in_place(cx: &mut TestAppContext) {
 
 /// The Data page's Avatar of a size of its own is as large as the showcase
 /// asks, and those with a picture are upstream's Medium whatever the
-/// picture's shape; each says which it is.
+/// picture's shape; each says which it is, and that its colours are none of
+/// the theme's only where it claims none, which the two with a picture do:
+/// their edge is `border`.
 #[gpui::test]
 fn the_avatars_of_pictures_and_of_an_own_size_are_shown(cx: &mut TestAppContext) {
     use crate::demo::AVATAR_OWN_SIZE;
@@ -13903,16 +13905,37 @@ fn the_avatars_of_pictures_and_of_an_own_size_are_shown(cx: &mut TestAppContext)
     let medium = size(px(48.), px(48.));
     assert_eq!(side(&mut cx, "data-avatar-picture"), medium);
     assert_eq!(side(&mut cx, "data-avatar-failed"), medium);
-    let texts = settle_on_each(
-        &mut cx,
-        &showcase,
-        &[
-            ("data-avatar-picture", "Avatar · picture"),
-            ("data-avatar-failed", "Avatar · picture that is not there"),
-            ("data-avatar-own-size", "Avatar · a size of its own"),
-        ],
-    );
-    assert_eq!(texts.len(), 3);
+    let edge = read(&mut cx, &showcase, |_, cx| Theme::global(cx).border);
+    for (avatar, title, claimed) in [
+        ("data-avatar-picture", "Avatar · picture", Some(edge)),
+        (
+            "data-avatar-failed",
+            "Avatar · picture that is not there",
+            Some(edge),
+        ),
+        ("data-avatar-own-size", "Avatar · a size of its own", None),
+    ] {
+        let info = settle_on(&mut cx, &showcase, avatar);
+        assert_eq!(
+            info.as_ref().map(|info| info.title()).as_deref(),
+            Some(title)
+        );
+        assert_eq!(
+            info.as_ref().and_then(|info| claim_of(info, "border")),
+            claimed,
+            "{avatar}: the edge its info claims"
+        );
+        let none = info.as_ref().is_some_and(|info| {
+            info.not_themeable
+                .iter()
+                .any(|n| n.what == "colours" && n.text.starts_with("none from the theme"))
+        });
+        assert_eq!(
+            none,
+            claimed.is_none(),
+            "{avatar}: its info contradicts its claims: {info:?}"
+        );
+    }
 }
 
 /// The Typography page's editor of tagged diagnostics holds a hint of each

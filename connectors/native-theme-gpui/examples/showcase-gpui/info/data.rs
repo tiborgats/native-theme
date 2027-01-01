@@ -2160,29 +2160,42 @@ pub fn native_tree_row(
         .instance("click", "a full click, the press released on the row, selects it and opens or closes a folder; a press dragged off the row does neither (gpui-base/tree.rs, TreeState::on_entry_click)")
 }
 
-/// The notes every Avatar of the page shares: each has a name and no image.
-fn avatar_notes(info: WidgetInfo) -> WidgetInfo {
-    info.not_themeable("colours", "none from the theme: a named Avatar takes its fill, initials and edge from three OKLCH literals picked by a hash of its initials -- twelve hues, a light and a dark set -- and only the mode is the theme's (avatar/avatar.rs, IdentityColor::from_hue). secondary, background and border paint an avatar with no name and no image, which this demo does not show")
+/// The colours of an Avatar with a name and no picture.
+const INITIALS_COLOURS: &str = "none from the theme: a named Avatar with no picture takes its fill, initials and edge from three OKLCH literals picked by a hash of its initials -- twelve hues, a light and a dark set -- and only the mode is the theme's (avatar/avatar.rs, IdentityColor::from_hue)";
+
+/// The notes every Avatar of the page shares, `colours` saying where its
+/// colours come from.
+fn avatar_notes(info: WidgetInfo, colours: &'static str) -> WidgetInfo {
+    info.not_themeable("colours", colours)
         .not_themeable("corner radius", "a circle, through radius_full() -- and square where the theme's radius is 0, since radius_full() follows it (theme/mod.rs, Theme::radius_full)")
         .not_themeable("size", "configurable via Size enum")
 }
 
 /// An `Avatar` named `name`.
 pub fn avatar(name: &str) -> WidgetInfo {
-    avatar_notes(WidgetInfo::new("Avatar").variant(name.to_string()))
-        .instance("name", name.to_string())
+    avatar_notes(
+        WidgetInfo::new("Avatar").variant(name.to_string()),
+        INITIALS_COLOURS,
+    )
+    .instance("name", name.to_string())
 }
 
 /// The `Avatar` named `name` of a picture, of one that is not there, or of a
 /// size of its own, as `kind` says.
 pub fn avatar_of(t: &Theme, name: &str, kind: AvatarKind) -> WidgetInfo {
-    let variant = match kind {
-        AvatarKind::Picture => "picture",
-        AvatarKind::FailedPicture => "picture that is not there",
-        AvatarKind::OwnSize => "a size of its own",
+    let (variant, colours) = match kind {
+        AvatarKind::Picture => (
+            "picture",
+            "the picture's own, over all of the circle but its edge, which is the theme's (avatar/avatar.rs, Avatar::render)",
+        ),
+        AvatarKind::FailedPicture => (
+            "picture that is not there",
+            "the fill and the initials are not the theme's but two OKLCH literals picked by a hash of the initials, as with no picture (avatar/avatar.rs, IdentityColor::from_hue); the edge is the theme's",
+        ),
+        AvatarKind::OwnSize => ("a size of its own", INITIALS_COLOURS),
     };
-    let info =
-        avatar_notes(WidgetInfo::new("Avatar").variant(variant)).instance("name", name.to_string());
+    let info = avatar_notes(WidgetInfo::new("Avatar").variant(variant), colours)
+        .instance("name", name.to_string());
     let edge = claim(
         "border",
         "border",
@@ -2211,7 +2224,7 @@ pub fn avatar_of(t: &Theme, name: &str, kind: AvatarKind) -> WidgetInfo {
 /// An `AvatarGroup` of Avatars named `names`, showing `limit` of them, which
 /// report through the group.
 pub fn avatar_group(names: &[&str], limit: usize) -> WidgetInfo {
-    avatar_notes(WidgetInfo::new("AvatarGroup"))
+    avatar_notes(WidgetInfo::new("AvatarGroup"), INITIALS_COLOURS)
         .not_themeable("limit", match names.len().checked_sub(limit) {
             Some(dropped) if dropped > 0 => format!("{limit} shown and {dropped} dropped with no marker: the overflow marker is an Avatar named ⋯, not a +N count, and only AvatarGroup::ellipsis adds it, which this demo does not call (avatar/avatar_group.rs, AvatarGroup::ellipsis)"),
             _ => format!("all {} shown: the limit, {limit}, drops none (avatar/avatar_group.rs, AvatarGroup::limit)", names.len()),
