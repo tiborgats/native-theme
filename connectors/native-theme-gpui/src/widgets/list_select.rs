@@ -1766,17 +1766,16 @@ impl<D: ListSelection> RenderOnce for SelectingList<D> {
             })
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 let focused = list_has_focus(&focus, window, cx);
-                if toolkit == Toolkit::WinUi
-                    && focused
-                    && shifted(event, "enter", cx).is_some()
-                    && !super::keys::within("Input", window)
-                {
+                let enter = shifted(event, "enter", cx).filter(|_| {
+                    toolkit == Toolkit::WinUi && focused && !super::keys::within("Input", window)
+                });
+                if let Some(keep) = enter {
                     let single = typed.update(cx, |list, cx| {
                         let rows = list.delegate().row_selection();
                         let single = rows.mode() == SelectionMode::Single;
                         // windows.md E118: of several rows the range.
                         if !single {
-                            let ask = RowAsk::ChooseShifted { keep: false };
+                            let ask = RowAsk::ChooseShifted { keep };
                             list_key(list, ask, window, cx);
                         }
                         single

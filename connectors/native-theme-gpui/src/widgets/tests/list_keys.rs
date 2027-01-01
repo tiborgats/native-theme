@@ -481,18 +481,23 @@ fn windowss_multiple_ranges(base: &mut TestAppContext) {
 }
 
 /// E118: Shift with Space or Enter in a list of several rows selects the
-/// range as Shift and a click does.
+/// range as Shift and a click does, and with Control held too keeps what is
+/// selected beside it.
 #[gpui::test]
 fn windowss_shifted_choice_is_the_range(base: &mut TestAppContext) {
     for (keys, rows) in [
         ("shift-space", vec![1, 2, 3]),
         ("shift-enter", vec![1, 2, 3]),
+        ("secondary-shift-space", vec![1, 2, 3, 5]),
+        ("secondary-shift-enter", vec![1, 2, 3, 5]),
     ] {
         let mut base = base.clone();
         let (cx, list) = list_window(&mut base, SelectionMode::Extended, |r| {
             r.list.interaction = Some(WINUI);
         });
-        click(cx, 1, Modifiers::none(), true);
+        let control = cx.update(|_, cx| Modifiers::secondary_key(cx));
+        click(cx, 5, Modifiers::none(), true);
+        click(cx, 1, control, true);
         press(cx, "secondary-down secondary-down");
         press(cx, keys);
         assert_eq!(rows_of(cx, &list), (Some(3), rows), "{keys}");
