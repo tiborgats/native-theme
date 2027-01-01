@@ -212,11 +212,12 @@ impl NativeThemeUiExt for egui::Ui {
             register_popup(child, role);
             let r = atlas.resolved(child.ctx());
             let field = r.filter(|_| role == Role::Input);
-            // Qt's rule for a field of one line and for a text area, each where the theme
-            // states it (K264)
-            let qt = Some(native_theme::InputInteraction::QLineEdit);
+            // Qt's and AppKit's rule for a field of one line and for a text area, each where the
+            // theme states it (K264; F2I-1.7, F2I-2.5)
             let keeps = field.map_or([false; 2], |r| {
-                [r.input.interaction == qt, r.text_area.interaction == qt]
+                use native_theme::InputInteraction::{NsTextField, QLineEdit};
+                [r.input.interaction, r.text_area.interaction]
+                    .map(|stated| matches!(stated, Some(QLineEdit | NsTextField)))
             });
             let caret = field.and_then(|r| TypedCaret::begin(child, r));
             let slider = r

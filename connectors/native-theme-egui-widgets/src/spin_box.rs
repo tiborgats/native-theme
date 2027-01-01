@@ -4,7 +4,7 @@
 use std::ops::RangeInclusive;
 
 use native_theme_egui::egui;
-use native_theme_egui::native_theme::{Direction, InputInteraction, ResolvedTheme, WidgetState};
+use native_theme_egui::native_theme::{Direction, ResolvedTheme, WidgetState};
 use native_theme_egui::{Note, ThemeAtlas};
 
 use crate::combo_box::{arrow_box, field_end};
@@ -14,12 +14,10 @@ use crate::parts::Parts;
 use crate::scope;
 
 mod numbers;
+mod steps;
 
 use numbers::{Numbers, Reading};
-
-/// The steps Page Up and Page Down go, and one step with Ctrl (kde-more.md K243: Page Up and
-/// Page Down 10 steps, Ctrl with Up or Down 10).
-const PAGE: f64 = 10.0;
+use steps::Steps;
 
 type Words<'a> = Box<dyn Fn(f64) -> String + 'a>;
 type Parse<'a> = Box<dyn Fn(&str) -> Option<f64> + 'a>;
@@ -42,7 +40,12 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<f64> + 'a>;
 /// field Up and Down step it. Where the theme states `input.interaction` `QLineEdit` (K243),
 /// Page Up and Page Down go ten steps, with Ctrl a step of a key, an arrow or a notch is ten, a
 /// press on an arrow gives the field the focus, and every step selects the number, the wheel's
-/// at each turn, a part of a notch too; where it states none, Up and Down alone step it, with no
+/// at each turn, a part of a notch too. Where it states `GtkEntry` (GN-23, GN-83.21), Page Up and
+/// Page Down go ten steps too, no key steps it with Ctrl or Shift held, a notch is one step with
+/// them as without, a press on an arrow gives the field the focus, Escape passes on and leaves
+/// the focus, and no step selects anything; `NsTextField` leaves the focus at Escape (F2I-1.7)
+/// and has no key of its own for a number field, none being measured. Where it states none, and
+/// under `NsTextField`, Up and Down alone step it, with no
 /// modifier, as egui's `DragValue` (egui 0.38.0 `src/widgets/drag_value.rs`,
 /// `count_and_consume_key(Modifiers::NONE, Key::ArrowUp)`), an arrow takes no focus, as egui
 /// gives none at a click outside a text field, and no step selects anything.
@@ -97,8 +100,8 @@ pub struct SpinBox<'a> {
     separator: char,
     group: char,
     refused: Option<Fault>,
-    /// Whether the theme states `input.interaction` `QLineEdit`, set where it is shown.
-    qt: bool,
+    /// What its keys and arrows do by the theme, set where it is shown.
+    steps: Steps,
 }
 
 /// What a [`SpinBox`] was given that it cannot take, which [`SpinBox::fault`] reports.
@@ -145,7 +148,7 @@ impl<'a> SpinBox<'a> {
             separator: '.',
             group: ',',
             refused: None,
-            qt: false,
+            steps: Steps::default(),
         }
     }
 
@@ -267,7 +270,7 @@ impl<'a> SpinBox<'a> {
         };
         let read = match &self.parse {
             Some(parse) => of_range(parse(text)),
-            None if self.qt => self.numbers().read(text),
+            None if self.steps == Steps::Qt => self.numbers().read(text),
             // only the application's decimal separator is the point: a `.` it is not, or its
             // group separator, leaves the text unfinished
             None if (self.separator != '.' && text.contains('.'))
@@ -367,7 +370,8 @@ impl SpinBox<'_> {
         let Some(r) = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx())) else {
             return self.stock(ui);
         };
-        self.qt = r.input.interaction == Some(InputInteraction::QLineEdit);
+        self.steps = Steps::of(r);
+        let qt = self.steps == Steps::Qt;
         let id = match self.id_salt {
             Some(salt) => ui.make_persistent_id(salt),
             None => ui.next_auto_id().with("SpinBox"),
@@ -376,9 +380,9 @@ impl SpinBox<'_> {
         let mut typed: Option<String> = ui.ctx().data(|d| d.get_temp(key));
         let before = *self.value;
         if self.enabled && ui.is_enabled() {
-            let keys = keys_asked(ui.ctx(), id, self.qt);
+            let keys = keys_asked(ui.ctx(), id, self.steps);
             let wheel = (r.input.wheel_steps == Some(true))
-                .then(|| wheel_asked(ui, id, self.qt))
+                .then(|| wheel_asked(ui, id, self.steps))
                 .flatten();
             let steps = [keys, wheel, actions_asked(ui.ctx(), id)]
                 .into_iter()
@@ -394,7 +398,7 @@ impl SpinBox<'_> {
             if keys.is_some() || wheel.is_some() {
                 typed = None;
             }
-            if (keys.is_some() || wheel.is_some()) && self.qt {
+            if (keys.is_some() || wheel.is_some()) && self.steps.selects() {
                 field::select_all(ui.ctx(), id, &self.words(*self.value));
             }
         }
@@ -420,7 +424,7 @@ impl SpinBox<'_> {
             trailing: column.distance + column.width + column.gap,
             bare: None,
             least: None,
-            escape: true,
+            escape: self.steps.keeps_escape(r),
         };
         let mut asked = Asked::default();
         let (kept, edited) = (
@@ -429,7 +433,7 @@ impl SpinBox<'_> {
         );
         let (mut response, _) = field.show(ui, &mut text, &ends, |ui, response, words| {
             let column = column.place(response.rect, r);
-            asked = arrows(ui, r, id, column, at, self.qt);
+            asked = arrows(ui, r, id, column, at, self.steps);
             let mut parts = Parts::default();
             parts.push("text", words);
             parts.push("arrows", column);
@@ -439,7 +443,7 @@ impl SpinBox<'_> {
             self.judge(ui.ctx(), id, &mut text, (kept, edited));
         }
         let mut typed = (text != shown).then_some(text);
-        if asked.touched && self.qt {
+        if asked.touched && self.steps.arrow_focuses() {
             ui.memory_mut(|m| m.request_focus(id));
         }
         if asked.steps != 0.0 {
@@ -448,7 +452,7 @@ impl SpinBox<'_> {
             }
             typed = None;
         }
-        if (asked.steps != 0.0 || asked.stepped) && self.qt {
+        if (asked.steps != 0.0 || asked.stepped) && self.steps.selects() {
             field::select_all(ui.ctx(), id, &self.words(*self.value));
         }
         if typed.is_some() && !response.has_focus() {
@@ -456,7 +460,7 @@ impl SpinBox<'_> {
             typed = None;
             ui.ctx().request_repaint();
         }
-        if self.qt && response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+        if qt && response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
             field::select_all(ui.ctx(), id, &self.words(*self.value));
         }
         ui.ctx().data_mut(|d| match typed {
@@ -490,7 +494,7 @@ impl SpinBox<'_> {
         text: &mut String,
         (kept, edited): (String, Option<egui::text_edit::TextEditState>),
     ) {
-        if self.parse.is_some() || !self.qt {
+        if self.parse.is_some() || self.steps != Steps::Qt {
             if let Reading::Number(value) = self.reading(text) {
                 *self.value = value;
             }
@@ -558,9 +562,8 @@ impl SpinBox<'_> {
 }
 
 /// The steps the keys of this pass ask of the focused field `id`, which are used; `None` where
-/// none of them was pressed. `qt`: K243's keys; else Up and Down with no modifier alone, as
-/// egui's `DragValue` takes them.
-fn keys_asked(ctx: &egui::Context, id: egui::Id, qt: bool) -> Option<f64> {
+/// none of them was pressed ([`Steps::of_key`]).
+fn keys_asked(ctx: &egui::Context, id: egui::Id, rule: Steps) -> Option<f64> {
     let mut steps = None;
     if ctx.memory(|m| m.has_focus(id)) {
         ctx.input_mut(|i| {
@@ -574,16 +577,8 @@ fn keys_asked(ctx: &egui::Context, id: egui::Id, qt: bool) -> Option<f64> {
                 else {
                     return true;
                 };
-                if !qt && !modifiers.matches_logically(egui::Modifiers::NONE) {
+                let Some(step) = rule.of_key(*key, *modifiers) else {
                     return true;
-                }
-                let one = if qt && modifiers.ctrl { PAGE } else { 1.0 };
-                let step = match key {
-                    egui::Key::ArrowUp => one,
-                    egui::Key::ArrowDown => -one,
-                    egui::Key::PageUp if qt => PAGE,
-                    egui::Key::PageDown if qt => -PAGE,
-                    _ => return true,
                 };
                 *steps.get_or_insert(0.0) += step;
                 false
@@ -684,11 +679,10 @@ struct Wheel {
 }
 
 /// The steps the wheel asks of the enabled field `id` in this pass, one a whole notch, the parts
-/// of one added up, a notch with Ctrl ten steps where `qt` (K243); `None` where it was not turned
-/// over the field. The page round the field does not scroll by it. It is asked only while the
+/// of one added up, a notch [`Steps::one`]; `None` where it was not turned over the field. The page round the field does not scroll by it. It is asked only while the
 /// field is enabled: a pass in which the field is disabled, as one without the field, drops the
 /// part of a notch turned before it.
-fn wheel_asked(ui: &egui::Ui, id: egui::Id, qt: bool) -> Option<f64> {
+fn wheel_asked(ui: &egui::Ui, id: egui::Id, rule: Steps) -> Option<f64> {
     let ctx = ui.ctx();
     let key = id.with("native_theme_egui_widgets::spin_box::wheel");
     let kept: Option<Wheel> = ctx.data(|d| d.get_temp(key));
@@ -730,8 +724,7 @@ fn wheel_asked(ui: &egui::Ui, id: egui::Id, qt: bool) -> Option<f64> {
             // thirds of a notch make a whole one
             let whole = f64::from((wheel.part as f32).trunc());
             wheel.part -= whole;
-            let one = if qt && modifiers.ctrl { PAGE } else { 1.0 };
-            *steps.get_or_insert(0.0) += whole * one;
+            *steps.get_or_insert(0.0) += whole * rule.one(modifiers.ctrl);
         }
     });
     if wheel.taken {
@@ -808,15 +801,15 @@ fn times(r: &ResolvedTheme) -> Option<(f64, f64)> {
 }
 
 /// The two arrows of the field `id` in `column`, the one up first, each with whether the number
-/// stands at its end of the range, and what a press in this pass or the held one asks for; with
-/// Ctrl ten steps where `qt` (K243).
+/// stands at its end of the range, and what a press in this pass or the held one asks for, each
+/// [`Steps::one`].
 fn arrows(
     ui: &egui::Ui,
     r: &ResolvedTheme,
     field: egui::Id,
     column: egui::Rect,
     (highest, lowest): (bool, bool),
-    qt: bool,
+    rule: Steps,
 ) -> Asked {
     let middle = column.center().y;
     let halves = [
@@ -929,9 +922,7 @@ fn arrows(
         let stroke = egui::Stroke::new(own.width, color);
         ui.painter().add(arrow.shape(ui.ctx(), half, turn, stroke));
     }
-    if ctrl && qt {
-        asked.steps *= PAGE;
-    }
+    asked.steps *= rule.one(ctrl);
     asked
 }
 

@@ -27,7 +27,8 @@ const HELD_PASSES: u64 = 2;
 /// keeps egui's caret. Where it states `input.caret_typing` `SolidUntilRelease`, the caret stays
 /// shown while keys come and its blink starts again, shown, at each key's release, a modifier's
 /// press leaving it alone (K806, K954, K955), as an egui `TextEdit`'s does in a
-/// [`Role::Input`](native_theme_egui::Role::Input) scope of the connector.
+/// [`Role::Input`](native_theme_egui::Role::Input) scope of the connector. Where the theme states
+/// `input.interaction` `NsTextField`, Escape alone is answered so (F2I-1.7).
 /// Where it states none, egui's `TextEdit` keeps its own: the caret at the end of the
 /// text, and Escape lets go of the focus. An egui `TextEdit` the application adds itself keeps
 /// egui's own, as no plugin can tell a field of one line from a text area.
@@ -137,7 +138,7 @@ impl egui::Widget for LineField<'_> {
             trailing: 0.0,
             bare: None,
             least: None,
-            escape: true,
+            escape: field::keeps_escape(r),
         };
         let (response, _) = field.show_hinted(ui, self.text, &[], self.hint, |_, _, _| {});
         // egui gives a field the focus by Tab or Shift+Tab while it lays it, the wrap round

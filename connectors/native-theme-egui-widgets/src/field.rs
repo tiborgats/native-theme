@@ -27,8 +27,8 @@ pub(crate) struct Field {
     /// Its least height with the frame where it is not the text field's
     /// (`input.field(NONE).min_size[1]`): an editable combo box's `combo_box.edit_height`.
     pub(crate) least: Option<f32>,
-    /// Escape passes on and leaves the focus in the field, where egui lets go of it, where the
-    /// theme states `input.interaction` `QLineEdit` (K264, K270).
+    /// Escape passes on and leaves the focus in the field, where egui lets go of it
+    /// ([`keeps_escape`]).
     pub(crate) escape: bool,
 }
 
@@ -146,9 +146,7 @@ impl Field {
             if let Some(hint) = hint {
                 edit = edit.hint_text(hint);
             }
-            if self.escape
-                && r.is_some_and(|r| r.input.interaction == Some(InputInteraction::QLineEdit))
-            {
+            if self.escape {
                 let filter = edit.get_event_filter();
                 edit = edit.event_filter(egui::EventFilter {
                     escape: true,
@@ -368,6 +366,15 @@ fn edges(ui: &egui::Ui, field: &egui::Response, r: &ResolvedTheme) {
         WidgetState::NONE
     };
     paint_edges(ui.painter(), field.rect, &r.input.field(state));
+}
+
+/// Whether a field of one line keeps the focus at Escape under `r`, the key passed on: where it
+/// states `input.interaction` `QLineEdit` (K264, K270) or `NsTextField` (F2I-1.7).
+pub(crate) fn keeps_escape(r: &ResolvedTheme) -> bool {
+    matches!(
+        r.input.interaction,
+        Some(InputInteraction::QLineEdit | InputInteraction::NsTextField)
+    )
 }
 
 /// Puts the keyboard focus in the field `id` with all of `text` selected.

@@ -83,6 +83,7 @@ mod menu_width;
 mod mnemonic_delay;
 mod mnemonics;
 mod motion;
+mod number_keys;
 mod pens;
 mod pixels;
 mod progress_text;
