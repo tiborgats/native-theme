@@ -29366,23 +29366,23 @@ source = "gnome-black-box.md GN-46, its high-contrast dumps read again (core rou
 
 [[entry]]
 row = "GNOME GN-46"
-release = "0.8.3"
+release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
-at = "list.container(NONE).stroke.color"
+at = "list.container(NONE).stroke"
 context = { contrast = "high" }
-value = "#00000666"
-source = "gnome-black-box.md GN-46, its high-contrast dumps read again (core round 77, section I; out/sheet/run{1,2}/light_hc_t1/, both runs): the boxed list's 1 px outline (listbox_boxed__rest) rgba(0,0,6,0.4), the window text rgba(0,0,6,0.8) at 50 %, drawn translucent"
+value = "none"
+source = "gnome-black-box.md GN-46, its high-contrast dumps (out/sheet/run{1,2}/light_hc_t1/, both runs): listbox_plain__rest draws no border, outline or shadow, as gnome.md 1.24 has it; the line read before is listbox_boxed__rest's, the card's look"
 
 [[entry]]
 row = "GNOME GN-46"
-release = "0.8.3"
+release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
-at = "list.container(NONE).stroke.color"
+at = "list.container(NONE).stroke"
 context = { contrast = "high" }
-value = "#ffffff80"
-source = "gnome-black-box.md GN-46, its high-contrast dumps read again (core round 77, section I; out/sheet/run{1,2}/dark_hc_t1/, both runs): the boxed list's 1 px outline (listbox_boxed__rest) rgba(255,255,255,0.5), the window text #ffffff at 50 %, drawn translucent"
+value = "none"
+source = "gnome-black-box.md GN-46, its high-contrast dumps (out/sheet/run{1,2}/dark_hc_t1/, both runs): listbox_plain__rest draws no border, outline or shadow, as gnome.md 1.24 has it; the line read before is listbox_boxed__rest's, the card's look"
 
 [[entry]]
 row = "GNOME GN-46"
