@@ -2834,10 +2834,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   emptied under `NumberField::on_clear` knows that it is empty by its own
   state alone: one that a view makes anew shows the number the application
   gives it.
-- **Accents in the letters typed on Windows:** under `WinUiComboBox` a letter
-  finds the rows that begin with it in either case and width, but not those
-  that begin with it under an accent, which WinUI finds too (E57): the crate
-  has no table of them.
+- **A language's own letters typed on Windows:** under `WinUiComboBox` a typed
+  letter finds the rows that begin with it under any accent
+  (`native_theme::win_ui_search_key`), in every language. Windows keeps a
+  letter apart where the user's language has it as one of its own (E149), so
+  in Hungarian "o" finds "ó" there but not "ö", which it finds here too.
 - **Keys and timers under a theme that states no interaction model:**
   the widgets iced has no counterpart of, `widgets::List`,
   `widgets::Table`, the side bar and `widgets::NumberField`, run a

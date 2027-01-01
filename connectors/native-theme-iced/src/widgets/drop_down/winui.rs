@@ -63,7 +63,7 @@ impl Word {
         }
         self.letters.push_str(typed);
         self.last = Some(now);
-        let word = folded(&self.letters);
+        let begins = begins(&self.letters);
         let from = match selected {
             None => 0,
             Some(row) if goes_on => row,
@@ -71,31 +71,29 @@ impl Word {
         };
         (0..texts.len())
             .filter_map(|step| from.checked_add(step)?.checked_rem(texts.len()))
-            .find(|row| (texts.get(*row)).is_some_and(|text| folded(text).starts_with(&word)))
+            .find(|row| (texts.get(*row)).is_some_and(|text| begins(text)))
     }
 }
 
-/// `text` as the search compares it: without the case and the width of its
-/// letters. Their accents, which WinUI ignores too (E57), count here.
-pub(super) fn folded(text: &str) -> String {
-    text.chars()
-        .map(|letter| match u32::from(letter) {
-            0x3000 => ' ',
-            code @ 0xff01..=0xff5e => code
-                .checked_sub(0xfee0)
-                .and_then(char::from_u32)
-                .unwrap_or(letter),
-            _ => letter,
-        })
-        .flat_map(char::to_lowercase)
-        .collect()
+/// Whether a row's text begins with `typed` as WinUI's search compares them
+/// (E149, [`native_theme::win_ui_search_key`]): case, accents, width and
+/// kana type not counted, and no row of fewer characters than were typed. An
+/// empty key, a space's alone, would begin every row and begins none.
+fn begins(typed: &str) -> impl Fn(&str) -> bool {
+    let key = native_theme::win_ui_search_key(typed);
+    let length = typed.chars().count();
+    move |text| {
+        !key.is_empty()
+            && length <= text.chars().count()
+            && native_theme::win_ui_search_key(text).starts_with(&key)
+    }
 }
 
 /// The first row of `texts` that begins with `typed`, which completes an
 /// editable box's text (E58); none where nothing is typed.
 pub(crate) fn completing(texts: &[String], typed: &str) -> Option<usize> {
-    let typed = folded(typed);
-    (texts.iter()).position(|text| !typed.is_empty() && folded(text).starts_with(&typed))
+    let begins = begins(typed);
+    texts.iter().position(|text| begins(text))
 }
 
 /// What a key does to a closed box that has the focus.
@@ -381,5 +379,30 @@ mod tests {
         assert_eq!(completing(&texts, "BE"), Some(2));
         assert_eq!(completing(&texts, "x"), None);
         assert_eq!(completing(&texts, ""), None);
+    }
+
+    /// E149: a plain letter finds the accented one, typed on a closed or an
+    /// open plain box and in an editable one, the word's letters together;
+    /// another letter finds nothing, no row is found by more letters than it
+    /// has, though "ae" and "Æ" have one key, and a space alone finds none.
+    /// With the accents counted, o would find nothing.
+    #[test]
+    fn a_plain_letter_finds_an_accented_one() {
+        let texts = ["Ábel", "Ódon", "Æ"].map(str::to_owned);
+        let now = Instant::now();
+        let mut word = Word::default();
+        assert_eq!(word.push("o", &texts, None, now), Some(1));
+        assert_eq!(word.push("d", &texts, Some(1), now), Some(1));
+        assert_eq!(word.push("x", &texts, Some(1), now), None);
+        for (typed, row) in [
+            ("o", Some(1)),
+            ("OD", Some(1)),
+            ("á", Some(0)),
+            ("x", None),
+            ("ae", None),
+            (" ", None),
+        ] {
+            assert_eq!(completing(&texts, typed), row, "{typed:?}");
+        }
     }
 }
