@@ -175,6 +175,63 @@ fn a_still_arc_is_where_it_is_longest() -> TestResult {
     Ok(())
 }
 
+/// A ring of `RING`'s theme and `more` in a place of `size`: the place's side, and, from its
+/// left edge to its middle, where the ring's red begins and ends.
+fn ring_in(size: Option<f32>, more: &str) -> Result<(f32, [f32; 2]), Box<dyn std::error::Error>> {
+    const RING: &str = "[widgets.spinner]\nkind = \"arc\"\ncolor = \"#ff0000\"\n\
+        ring_color = \"#ff0000\"\ndiameter = 16.0\nstroke_width = 2.0\nmin_diameter = 10.0\n";
+    let ctx = installed(&patched_theme(Preset::Adwaita, &format!("{RING}{more}")));
+    let add = |ui: &mut egui::Ui| match size {
+        Some(size) => ui.add(Spinner::new().size(size)),
+        None => ui.add(Spinner::new()),
+    };
+    // whole once its fade has passed
+    let _ = pass(&ctx, at(0.0), |ui| {
+        add(ui);
+    });
+    let _ = pass(&ctx, at(1.0), |ui| {
+        add(ui);
+    });
+    let (out, r) = response(&ctx, at(3.0), add);
+    let picture = Picture::of(&ctx, out.shapes);
+    let middle = r.rect.center();
+    let red: Vec<f32> = (0_u8..)
+        .map(|step| r.rect.left() + 0.25 * f32::from(step))
+        .take_while(|x| *x < middle.x)
+        .filter(|x| picture.at(WHITE, egui::pos2(*x, middle.y)) == RED)
+        .collect();
+    let [first, last] = [red.first(), red.last()].map(|x| x.copied());
+    let first = first.ok_or("no ring")?;
+    let last = last.ok_or("no ring")?;
+    Ok((r.rect.width(), [first, last].map(|x| x - r.rect.left())))
+}
+
+/// In a place of 80 a spinner of at most 64 stands in the middle at 64, its stroke of 2 at 16
+/// grown to 8; with no greatest diameter it fills the place, and with no scaled stroke its ring
+/// is 2 wide. Without the code the ring is 16 across in every place, or 80, and 2 wide.
+#[test]
+fn a_spinner_grows_with_its_place_as_the_theme_says() -> TestResult {
+    let scaled = "max_diameter = 64.0\nstroke_scales = true\n";
+    for (size, more, side, [from, to]) in [
+        (Some(80.0), scaled, 80.0, [8.0, 16.0]),
+        (Some(32.0), scaled, 32.0, [0.0, 4.0]),
+        (Some(80.0), "max_diameter = 64.0\n", 80.0, [8.0, 10.0]),
+        (Some(80.0), "", 80.0, [0.0, 2.0]),
+        // under the least diameter the place is that large
+        (Some(4.0), "", 10.0, [0.0, 2.0]),
+        // in the theme's own place nothing differs
+        (None, "", 16.0, [0.0, 2.0]),
+        (None, scaled, 16.0, [0.0, 2.0]),
+    ] {
+        let (width, [first, last]) = ring_in(size, more)?;
+        assert_eq!(width, side, "{size:?} {more}");
+        // a pixel at the ring's edge is partly covered
+        assert!((first - from).abs() <= 1.0, "{size:?} {more}: {first}");
+        assert!((last - to).abs() <= 1.0, "{size:?} {more}: {last}");
+    }
+    Ok(())
+}
+
 /// A wheel that is not stated, and an arc's motion with no period to turn in, are noted, and the
 /// spinner drawn is one without them; what is stated whole is not noted.
 #[test]
