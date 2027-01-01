@@ -223,6 +223,33 @@ fn windowss_focus_goes_to_the_chosen_item(base: &mut TestAppContext) {
     assert_eq!(choice.at.get(), Some(0));
 }
 
+/// windows.md E108: with no item chosen Tab goes to the first item, Shift+Tab
+/// to the last, and the one that had the focus before is not remembered;
+/// neither chooses.
+#[gpui::test]
+fn windowss_focus_with_nothing_chosen(base: &mut TestAppContext) {
+    let (cx, choice) = side_window(base, 2, |r| r.sidebar.interaction = Some(WINUI));
+    for (shift, chosen) in [(false, 0), (true, ITEMS.len() - 1)] {
+        choice.at.set(None);
+        cx.update(|window, _| window.refresh());
+        redraw(cx);
+        press(cx, "down");
+        cx.update(|window, cx| window.blur(cx));
+        redraw(cx);
+        cx.simulate_modifiers_change(if shift {
+            Modifiers::shift()
+        } else {
+            Modifiers::none()
+        });
+        focus_next(cx);
+        redraw(cx);
+        cx.simulate_modifiers_change(Modifiers::none());
+        assert_eq!(choice.at.get(), None, "Shift {shift}: nothing chosen");
+        press(cx, "enter");
+        assert_eq!(choice.at.get(), Some(chosen), "Shift {shift}");
+    }
+}
+
 /// An item shown in part and clicked is chosen at the release, in macOS's
 /// side bar at the press (MAC-57.22), and scrolled whole at once in GNOME's
 /// (GN-83.22), in macOS's after the theme's wait, counted from the press

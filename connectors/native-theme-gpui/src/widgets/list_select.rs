@@ -199,8 +199,9 @@ impl RowSelection {
     /// [`RowSelection::seen`] under `toolkit`'s rules: Qt's focus makes a row
     /// current, another's, which is not measured, makes none until a key
     /// does, as in gpui-component's `List`. The focus coming to WinUI 3's
-    /// goes to the selected row, else makes the first enabled one current and
-    /// selects nothing (windows.md E41); `holds` is whether the view has the
+    /// goes to the selected row, else to the one that had it last, else to the
+    /// first enabled one, with Shift+Tab too, and selects nothing (windows.md
+    /// E41, E107); `holds` is whether the view has the
     /// focus, in a window in the background too, which brings none back. The
     /// letters typed are over where the focus leaves.
     fn seen_under(
@@ -319,7 +320,7 @@ impl RowSelection {
             }
             RowAsk::ScrollToEnd => RowKeyAct::Stayed,
             RowAsk::Go(key, how) => self.go(key, how, view, page_row, disabled),
-            RowAsk::Choose | RowAsk::TurnOver => {
+            RowAsk::Choose | RowAsk::ChooseShifted | RowAsk::TurnOver => {
                 let at = self
                     .current()
                     .filter(|&row| row < view.0 && !disabled(row))
@@ -337,11 +338,11 @@ impl RowSelection {
         }
     }
 
-    /// Whether the view takes `ask`: Shift with a key where one row is
-    /// selected, which no row measured under WinUI 3, goes on, as from
+    /// Whether the view takes `ask`: Shift with Space where several rows are
+    /// selected, which no row reads under WinUI 3, goes on, as from
     /// gpui-component's `List`.
     fn takes(&self, ask: RowAsk) -> bool {
-        !(self.mode() == SelectionMode::Single && matches!(ask, RowAsk::Go(_, GoHow::Range { .. })))
+        self.mode() == SelectionMode::Single || ask != RowAsk::ChooseShifted
     }
 
     /// [`RowAsk::Go`]: `key` without Control moves the current row, a page
@@ -376,6 +377,11 @@ impl RowSelection {
             return RowKeyAct::Stayed;
         };
         self.current.chosen(to, 0);
+        let how = match how {
+            GoHow::Range { keep: false } if self.mode() == SelectionMode::Single => GoHow::Select,
+            GoHow::Range { keep: true } if self.mode() == SelectionMode::Single => GoHow::Alone,
+            how => how,
+        };
         match how {
             GoHow::Select => self
                 .selection
@@ -910,6 +916,9 @@ fn row_stroke(
         let how = GoHow::Range { keep: true };
         return Some(RowStroke::Ask(RowAsk::Go(key, how)));
     }
+    if toolkit == Toolkit::WinUi && !typed && is_shifted(event, "space") {
+        return Some(RowStroke::Ask(RowAsk::ChooseShifted));
+    }
     let Some((key, shift)) = stroke_key(event, list, cx) else {
         return letter_of(event)
             .filter(|_| !typed && toolkit.letters_choose())
@@ -978,6 +987,13 @@ fn keeping_key(event: &KeyDownEvent, cx: &App) -> Option<CurrentKey> {
         "pagedown" => Some(CurrentKey::PageDown),
         _ => None,
     }
+}
+
+/// Whether `event` is `key` with Shift alone.
+fn is_shifted(event: &KeyDownEvent, key: &str) -> bool {
+    let m = event.keystroke.modifiers;
+    let alone = m.shift && !(m.control || m.alt || m.platform || m.function);
+    alone && event.keystroke.key == key
 }
 
 /// Whether `event` is Ctrl+A (the platform's secondary modifier and A).
@@ -1584,11 +1600,12 @@ impl RenderOnce for SelectRow {
 /// `WinUiListView` (windows.md E36 to E44): Up, Down, Home, End and the page
 /// keys move and select, with Control move alone, with Shift where several
 /// rows are selected range from the anchor, with both beside what was
-/// selected; at an end the view alone scrolls and the key goes on; Space and
+/// selected, where one is as without Shift (E109); at an end the view alone scrolls and the key goes on; Space and
 /// Enter select the current row, Control with Space turns it over; Ctrl+A
 /// selects every row, and none where all are; a click chooses at its release
 /// and gives the focus then, the right button's the focus alone; the focus
-/// coming by another way goes to the selected row.
+/// coming by another way goes to the selected row, where none is to the row
+/// that had it last, else the first (E107).
 ///
 /// Under another theme, `list` as it is, the List selecting as it does.
 pub struct SelectingList<D: ListSelection> {
@@ -1675,6 +1692,19 @@ impl<D: ListSelection> RenderOnce for SelectingList<D> {
             })
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 let focused = list_has_focus(&focus, window, cx);
+                // windows.md E109: with one row selected Shift+Enter is Enter.
+                if toolkit == Toolkit::WinUi
+                    && focused
+                    && is_shifted(event, "enter")
+                    && !super::keys::within("Input", window)
+                    && typed
+                        .update(cx, |list, _| list.delegate().row_selection().mode())
+                        .is_ok_and(|mode| mode == SelectionMode::Single)
+                {
+                    window.dispatch_action(Box::new(Confirm { secondary: false }), cx);
+                    cx.stop_propagation();
+                    return;
+                }
                 let Some(stroke) = row_stroke(event, focused, true, toolkit, window, cx) else {
                     return;
                 };

@@ -278,7 +278,11 @@ const KEYS: &[Case] = &[
     (WINUI, 2, CTRL_DOWN_SPACE, 3, &[3], "E38: turned over"),
     (WINUI, 2, "b", 2, &[2], "E39"),
     (WINUI, 2, "secondary-a", 2, &[2], "E43: one row, nothing"),
-    (WINUI, 2, "shift-down", 2, &[2], "Shift not read"),
+    (WINUI, 2, "shift-down", 3, &[3], "E109"),
+    (WINUI, 2, "shift-end", 11, &[11], "E109"),
+    (WINUI, 2, "secondary-shift-down", 3, &[2], "E109"),
+    (WINUI, 2, "secondary-down shift-space", 3, &[3], "E109"),
+    (WINUI, 2, "secondary-down shift-enter", 3, &[3], "E109"),
 ];
 
 #[gpui::test]
@@ -492,6 +496,26 @@ fn windowss_menu_keys(base: &mut TestAppContext) {
     assert_eq!(list.menus.get(), 1, "the Menu key pressed");
     activate_key(cx, "menu");
     assert_eq!(list.menus.get(), 2, "and released");
+}
+
+/// windows.md E107: with no row selected the focus goes to the row that had
+/// it last, where none had to the first, and selects nothing.
+#[gpui::test]
+fn windowss_focus_with_nothing_selected(base: &mut TestAppContext) {
+    let (cx, list) = list_window(base, SelectionMode::Single, |r| {
+        r.list.interaction = Some(WINUI);
+    });
+    let come = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| list.other.focus(window, cx));
+        redraw(cx);
+        cx.update(|window, cx| list.state.update(cx, |list, cx| list.focus(window, cx)));
+        redraw(cx);
+    };
+    come(cx);
+    assert_eq!(rows_of(cx, &list), (Some(0), vec![]), "the first");
+    press(cx, "secondary-down secondary-down");
+    come(cx);
+    assert_eq!(rows_of(cx, &list), (Some(2), vec![]), "the last focused");
 }
 
 /// MAC-57.22: macOS's row is chosen at the press.

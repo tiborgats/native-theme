@@ -167,8 +167,9 @@ struct Section {
 /// Every other key is gpui-component's in both, and GNOME's click chooses at
 /// its release. Where it states WinUI 3's navigation view the keys are
 /// gpui-component's, a click gives the focus as it chooses, and the focus
-/// coming by another way goes to the chosen item. What follows is KDE's page list, where the theme states it
-/// (kde-breeze).
+/// coming by another way goes to the chosen item, where none is to the
+/// first, by Shift+Tab to the last. What follows is KDE's page list, where
+/// the theme states it (kde-breeze).
 ///
 /// Its current item is the chosen one, as
 /// KDE's page list always has its current item selected (kde-more.md
@@ -748,6 +749,8 @@ struct Walk {
     /// Whether Control left the chosen current item unselected
     /// ([`turn_over`]).
     unselected: bool,
+    /// Whether the sidebar had the focus.
+    focused: bool,
     /// The chosen item and the number of items it was kept for.
     among: (Option<usize>, usize),
 }
@@ -1048,7 +1051,7 @@ fn walked_by(
             moves: false,
             chooses: false,
         },
-        RowAsk::Go(..) | RowAsk::Choose | RowAsk::TurnOver => return None,
+        RowAsk::Go(..) | RowAsk::Choose | RowAsk::ChooseShifted | RowAsk::TurnOver => return None,
     })
 }
 
@@ -1162,11 +1165,20 @@ impl RenderOnce for Sidebar {
         }
         if !focused {
             at.shown = None;
-            // The focus comes back to WinUI 3's chosen item (windows.md E49).
-            if look.toolkit == Some(Toolkit::WinUi) && chosen.is_some() {
+            // The focus comes back to WinUI 3's chosen item (windows.md E49),
+            // and where none is chosen no item is remembered (E108).
+            if look.toolkit == Some(Toolkit::WinUi) {
                 at.current = None;
             }
+        } else if look.toolkit == Some(Toolkit::WinUi)
+            && !last.focused
+            && at.current.or(chosen).is_none()
+            && by_key
+            && window.modifiers().shift
+        {
+            at.current = count.checked_sub(1);
         }
+        at.focused = focused;
         if at != last {
             walk.update(cx, |walk, _| *walk = at);
         }

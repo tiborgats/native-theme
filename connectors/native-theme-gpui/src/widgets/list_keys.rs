@@ -27,6 +27,9 @@ pub(super) enum RowAsk {
     Go(CurrentKey, GoHow),
     /// The current row is selected as a click selects it.
     Choose,
+    /// The same by Shift with Space, where one row is selected alone (WinUI
+    /// 3's `ListView`, windows.md E109; of several no row says).
+    ChooseShifted,
     /// The current row's selection is turned over.
     TurnOver,
 }
@@ -39,7 +42,8 @@ pub(super) enum GoHow {
     /// It stays.
     Alone,
     /// It is the range from the anchor, beside what was selected where
-    /// `keep`.
+    /// `keep`; where one row is selected alone, as without Shift, and where
+    /// `keep`, which is Control, it stays (windows.md E109).
     Range { keep: bool },
 }
 
