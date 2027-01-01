@@ -869,7 +869,7 @@ fn framed_thumb(
         let home = "slider.thumb(DISABLED)";
         let frame = PartFrame::new(&part, home).ok()?.lined(&fade);
         return match crate::fill_of(&part, home) {
-            Ok(Some(fill)) => Some(frame.filled([fade(fill); 3])),
+            Ok(Some(fill)) => Some(frame.filled([fade(fill); 3], fade)),
             _ => Some(frame),
         };
     }
@@ -910,7 +910,8 @@ fn thumb_dot(
 }
 
 /// The rail, or its filled part, as `part` draws it: `colour`, the look's,
-/// and the line the part states, in what `line` makes of its colour; `pill`
+/// under the gradients the part states and its line, in what `line` makes of
+/// their colours; `pill`
 /// round where the theme states no corners, as gpui-component's rail is
 /// unless the theme squares its corners (slider.rs:246).
 fn groove(
@@ -925,7 +926,9 @@ fn groove(
         part.corners = Corners::uniform(f32::from(pill));
         part.stated |= PartStated::CORNERS;
     }
-    Ok(PartFrame::new(&part, home)?.filled([colour; 3]).lined(line))
+    Ok(PartFrame::new(&part, home)?
+        .filled([colour; 3], &line)
+        .lined(line))
 }
 
 /// A thumb of `state` at `position` of the travel along `axis`, from its

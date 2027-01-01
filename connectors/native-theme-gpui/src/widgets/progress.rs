@@ -626,7 +626,7 @@ impl Frames {
         let track = rounded(dim.part_over(state, ground, |s| p.track(s)));
         let track = || {
             PartFrame::new(&track, "progress_bar.track(NONE).stroke.color")
-                .map(|frame| frame.filled([look.track; 3]))
+                .map(|frame| frame.filled([look.track; 3], |faded_already| faded_already))
         };
         let fill_state = if loading {
             state | WidgetState::INDETERMINATE
@@ -643,11 +643,11 @@ impl Frames {
             } else {
                 track()?.lined(|_| clear)
             },
-            fill: filled.filled([look.fill; 3]),
+            fill: filled.filled([look.fill; 3], |faded_already| faded_already),
             edge: if own {
                 None
             } else {
-                Some(track()?.filled([clear; 3]))
+                Some(track()?.line_only())
             },
         })
     }

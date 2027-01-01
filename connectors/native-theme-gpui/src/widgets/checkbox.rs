@@ -81,6 +81,8 @@ pub struct CheckboxLook {
     /// The whole control's opacity: `checkbox.disabled_opacity` when
     /// disabled, on top of the disabled colours, else 1.
     pub opacity: f32,
+    /// What the look made of `fill`, for the gradients over it.
+    layers: LayerFade,
 }
 
 impl CheckboxLook {
@@ -351,10 +353,13 @@ impl CheckboxLook {
         // gpui-component's own disabled fill (0.8.0 spec §10, rule 0): a checked
         // box's and a radio's, checked or not, the enabled one at
         // `DISABLED_INDICATOR_ALPHA`; an unchecked box keeps its fill.
-        let fill = match (disabled, c.disabled_fill) {
-            (true, Some(fill)) => fill,
-            (true, None) if checked || c.radio => enabled_fill.opacity(DISABLED_INDICATOR_ALPHA),
-            _ => enabled_fill,
+        let (fill, layers) = match (disabled, c.disabled_fill) {
+            (true, Some(fill)) => (fill, LayerFade::NONE),
+            (true, None) if checked || c.radio => (
+                enabled_fill.opacity(DISABLED_INDICATOR_ALPHA),
+                LayerFade::dimmed(DISABLED_INDICATOR_ALPHA),
+            ),
+            _ => (enabled_fill, LayerFade::NONE),
         };
         let hover_fill = c.hover.or((!checked && !disabled).then_some(c.unchecked));
         let enabled_border = if checked {
@@ -405,6 +410,7 @@ impl CheckboxLook {
             label,
             label_gap: length(c.label_gap)?,
             opacity,
+            layers,
         })
     }
 
@@ -429,6 +435,7 @@ impl CheckboxLook {
             mark: faded(ground, fill, self.mark, a),
             label: faded(ground, ground, self.label, a),
             opacity: 1.,
+            layers: self.layers.over(ground, a),
             ..self
         }
     }
@@ -1237,7 +1244,7 @@ fn space_pressed<E: InteractiveElement>(
     super::button::space_held_row(space_only(row, true), &hold, &focus)
 }
 
-use super::frame::{Crossing, FramePointer, Motion, Outside, Passes, pointer_area};
+use super::frame::{Crossing, FramePointer, LayerFade, Motion, Outside, Passes, pointer_area};
 use super::{FrameParts, Mark, PartFrame};
 use native_theme::MarkShape;
 
@@ -1571,7 +1578,9 @@ fn still_box(
     };
     part.stated |= PartStated::CORNERS;
     let frame = PartFrame::new(&part, home).ok()?;
-    Some(frame.filled([look.fill; 3]).lined(|_| look.border))
+    let layers = look.layers;
+    let frame = frame.filled([look.fill; 3], |own| layers.of(own));
+    Some(frame.lined(|_| look.border))
 }
 
 /// The box of a check box or radio in `look`: `still`'s, a disabled one's
@@ -2493,19 +2502,26 @@ impl CheckboxLook {
         // Disabled, the one a rule states for `DISABLED`; else the enabled one
         // dimmed, as gpui-component dims a disabled checked box's.
         if ruled(MIXED, shown, PartStated::FILL) {
-            look.fill = match (
-                disabled,
-                ruled(WidgetState::DISABLED, off, PartStated::FILL),
-            ) {
-                (false, _) => fill(&indicator(MIXED), "checkbox.indicator(INDETERMINATE).fill")?,
-                (true, true) => fill(
-                    &indicator(off),
-                    "checkbox.indicator(DISABLED|INDETERMINATE).fill",
-                )?,
-                (true, false) => dim(fill(
-                    &indicator(MIXED),
-                    "checkbox.indicator(INDETERMINATE).fill",
-                )?),
+            let ruled_off = ruled(WidgetState::DISABLED, off, PartStated::FILL);
+            (look.fill, look.layers) = match (disabled, ruled_off) {
+                (false, _) => (
+                    fill(&indicator(MIXED), "checkbox.indicator(INDETERMINATE).fill")?,
+                    LayerFade::NONE,
+                ),
+                (true, true) => (
+                    fill(
+                        &indicator(off),
+                        "checkbox.indicator(DISABLED|INDETERMINATE).fill",
+                    )?,
+                    LayerFade::NONE,
+                ),
+                (true, false) => (
+                    dim(fill(
+                        &indicator(MIXED),
+                        "checkbox.indicator(INDETERMINATE).fill",
+                    )?),
+                    LayerFade::dimmed(DISABLED_INDICATOR_ALPHA),
+                ),
             };
         }
         if ruled(MIXED, hover, PartStated::FILL) {

@@ -18,6 +18,47 @@ pub(super) struct Gradient {
     stops: Vec<(f32, Hsla)>,
 }
 
+/// What a widget's look made of the fill it holds, for the gradients its
+/// frame paints over that fill ([`PartFrame::filled`]).
+///
+/// [`PartFrame::filled`]: super::PartFrame::filled
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct LayerFade {
+    alpha: f32,
+    over: Option<(Hsla, f32)>,
+}
+
+impl LayerFade {
+    /// The colours as the theme states them.
+    pub(crate) const NONE: Self = Self {
+        alpha: 1.0,
+        over: None,
+    };
+
+    /// The fill at `alpha` of its own, the enabled one of a part the theme
+    /// states no disabled fill for.
+    pub(crate) fn dimmed(alpha: f32) -> Self {
+        Self { alpha, over: None }
+    }
+
+    /// The widget then faded as one by `opacity` over `ground`.
+    pub(crate) fn over(self, ground: Hsla, opacity: f32) -> Self {
+        Self {
+            over: Some((ground, opacity)),
+            ..self
+        }
+    }
+
+    /// What it makes of an opaque `colour`.
+    pub(crate) fn of(self, colour: Hsla) -> Hsla {
+        let colour = match self.over {
+            Some((ground, opacity)) => crate::widgets::faded(ground, ground, colour, opacity),
+            None => colour,
+        };
+        colour.opacity(self.alpha)
+    }
+}
+
 /// `part`'s fill as it is painted: its one colour, and the gradients over
 /// it, the lowest first. Of a layered fill with a linear gradient the colour
 /// is that of the layers under the lowest one, composited, and each layer
@@ -116,6 +157,20 @@ impl Gradient {
             angle: self.angle,
             stops: self.stops.iter().map(|&(at, c)| (at, colour(c))).collect(),
         }
+    }
+
+    /// The gradient over a fill its widget's look draws in what `fade` makes
+    /// of an opaque colour: the fade of an opaque colour with the ground under
+    /// it, and each stop's own alpha times that of the fade. Over the fill in
+    /// the same fade it is the two faded as one.
+    pub(super) fn toned(&self, fade: impl Fn(Hsla) -> Hsla) -> Self {
+        self.coloured(|own| {
+            let faded = fade(Hsla { a: 1.0, ..own });
+            Hsla {
+                a: own.a * faded.a,
+                ..faded
+            }
+        })
     }
 
     /// The gradient at `share` of its alpha.
@@ -284,6 +339,50 @@ mod tests {
             .filter_map(|(band, _)| band.map(|band| [sides_of(band)[1], sides_of(band)[3]]))
             .collect();
         assert_eq!(rows, vec![[30.0, 41.0], [-1.0, 30.0]]);
+    }
+
+    /// A frame in the fill of a look faded over its ground takes the
+    /// gradient over it along: a stop at half alpha, mixed 2 in 5 with the
+    /// white ground, still at half. Painted as the part states it, it would
+    /// hide the faded fill. A line alone keeps neither.
+    #[test]
+    fn a_fade_of_the_fill_fades_the_gradients_over_it() {
+        use super::super::PartFrame;
+        let solid = PaintLayer::Solid {
+            color: RED,
+            blend: BlendMode::Normal,
+        };
+        let stop = |offset| GradientStop {
+            offset,
+            color: Color { a: 0.5, ..BLUE },
+        };
+        let over = PaintLayer::LinearGradient {
+            angle_deg: 180.0,
+            stops: vec![stop(0.0), stop(1.0)].into(),
+            blend: BlendMode::Normal,
+        };
+        let part = part(vec![solid, over]);
+        let frame = || PartFrame::new(&part, "part").expect("drawn");
+        let white = crate::hsla(Color::WHITE);
+        let fade = LayerFade::NONE.over(white, 0.4);
+        let fill = crate::hsla(RED);
+        for (layers, alpha) in [(fade, 0.5), (LayerFade { alpha: 0.5, ..fade }, 0.25)] {
+            let faded = frame().filled([fill; 3], |own| layers.of(own));
+            let look = faded.rest();
+            assert_eq!(look.fill, Some(fill));
+            let [gradient] = look.gradients.as_slice() else {
+                panic!("one gradient: {:?}", look.gradients);
+            };
+            for (_, colour) in &gradient.stops {
+                let c = colour.to_rgb();
+                let off = [(c.r, 0.6), (c.g, 0.6), (c.b, 1.0), (c.a, alpha)];
+                let near = off.iter().all(|(a, b)| (a - b).abs() < 1e-3);
+                assert!(near, "{layers:?}: {c:?}");
+            }
+        }
+        let line = frame().line_only();
+        assert_eq!(line.rest().fill, None);
+        assert_eq!(line.rest().gradients, Vec::new());
     }
 
     /// A solid layer under a gradient is the fill, one over it a gradient of

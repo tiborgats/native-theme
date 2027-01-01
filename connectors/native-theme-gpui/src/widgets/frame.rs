@@ -36,6 +36,7 @@ use native_theme::{
 };
 
 pub(crate) use fades::{Clocks, Crossing, Fading, Group, MIXED, Runs, Tint};
+pub(crate) use gradient::LayerFade;
 use gradient::{Gradient, fill_layers};
 use mesh::{DeviceBox, MeshLayer};
 use motion::mix;
@@ -525,22 +526,53 @@ impl PartFrame {
     /// Fills its looks with `fills`, at rest, hovered and pressed, in place
     /// of the part's own: the colours its widget's look holds, which are not
     /// the part's where the widget is faded over its ground or takes the
-    /// toolkit's for one the theme does not state.
+    /// toolkit's for one the theme does not state. The gradients over them
+    /// are the part's own in what `fade`, the widget's own fade of its fill,
+    /// makes of them ([`Gradient::toned`]).
     #[must_use]
-    pub(super) fn filled(mut self, fills: [Hsla; 3]) -> Self {
-        let [at_rest, under_pointer, while_pressed] = fills.map(Some);
+    pub(super) fn filled(mut self, fills: [Hsla; 3], fade: impl Fn(Hsla) -> Hsla) -> Self {
+        let paint = |look: &mut Look, fill: Hsla| {
+            look.fill = Some(fill);
+            for gradient in &mut look.gradients {
+                *gradient = gradient.toned(&fade);
+            }
+        };
+        let [at_rest, under_pointer, while_pressed] = fills;
         match &mut self.looks {
-            Looks::One(look) => look.fill = at_rest,
+            Looks::One(look) => paint(look, at_rest),
             Looks::Three {
                 rest,
                 hovered,
                 pressed,
                 ..
             } => {
-                rest.fill = at_rest;
-                hovered.fill = under_pointer;
-                pressed.fill = while_pressed;
+                paint(rest, at_rest);
+                paint(hovered, under_pointer);
+                paint(pressed, while_pressed);
             }
+        }
+        self
+    }
+
+    /// Its line alone, with no fill, no gradient and no shadow: laid over
+    /// what another frame of the same part draws.
+    #[must_use]
+    pub(super) fn line_only(mut self) -> Self {
+        let line = |look: &mut Look| {
+            look.fill = None;
+            look.gradients.clear();
+            look.shadows.clear();
+        };
+        match &mut self.looks {
+            Looks::One(look) => line(look),
+            Looks::Three {
+                rest,
+                hovered,
+                pressed,
+                ..
+            } => [rest, hovered, pressed]
+                .into_iter()
+                .for_each(|look| line(look)),
         }
         self
     }

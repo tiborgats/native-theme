@@ -465,7 +465,8 @@ impl Render for GroovePage {
                     track.corners = Corners::uniform(f32::from(look.radius));
                     track.stated |= PartStated::CORNERS;
                     let frame = PartFrame::new(&track, "progress_bar.track(NONE)").ok()?;
-                    let frame = frame.filled([look.track; 3]).absolute().size_full();
+                    let frame = frame.filled([look.track; 3], |own| own);
+                    let frame = frame.absolute().size_full();
                     Some(div().relative().h(look.height).child(frame))
                 });
                 page.child(bar.children(frame))

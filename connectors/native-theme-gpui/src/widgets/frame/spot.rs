@@ -214,10 +214,14 @@ impl Spot {
         self
     }
 
-    /// Filled with what `colour` makes of its fills.
+    /// Filled with what `colour` makes of its fills and of the gradients over
+    /// them ([`Gradient::toned`](super::gradient::Gradient::toned)).
     pub(crate) fn filled(mut self, colour: impl Fn(Hsla) -> Hsla) -> Self {
         for shown in self.looks.iter_mut().flatten() {
             shown.look.fill = shown.look.fill.map(&colour);
+            for gradient in &mut shown.look.gradients {
+                *gradient = gradient.toned(&colour);
+            }
         }
         self
     }
