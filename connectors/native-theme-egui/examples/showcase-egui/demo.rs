@@ -11,7 +11,7 @@ use native_theme_egui::{
     NativeThemeUiExt as _, Note, Role, RoleVariant, Surface, ThemeAtlas, icons, menu_bar_modifier,
     role_modifier,
 };
-use native_theme_egui_widgets::tab::label_on_row;
+use native_theme_egui_widgets::tab::{drawn_box, label_on_row};
 use native_theme_showcase_support::DIALOG_PADDING_PX;
 use native_theme_showcase_support::status::DrawnFamily;
 use native_theme_showcase_support::values::StatedFont;
@@ -4437,11 +4437,12 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                                     ui.visuals_mut().widgets = kept;
                                     ui.visuals_mut().selection.bg_fill = fill;
                                     let stroke = ui.style().interact_selectable(&response, true);
+                                    let rect = drawn_box(ui, true, &response);
                                     match slot {
                                         Some(slot) => {
                                             open_tab = Some(OpenTab {
                                                 slot,
-                                                rect: response.rect,
+                                                rect,
                                                 clip: ui.clip_rect(),
                                                 stroke: stroke.bg_stroke,
                                                 corners: top,
@@ -4450,7 +4451,7 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                                             });
                                         }
                                         None => {
-                                            open_outline(ui, response.rect, stroke.bg_stroke, top);
+                                            open_outline(ui, rect, stroke.bg_stroke, top);
                                         }
                                     }
                                     return response;
@@ -4482,6 +4483,8 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                         if let Some(rest) = rest {
                             *ui.visuals_mut() = rest;
                         }
+                        // its box, `tab.tab`'s margin from its place
+                        let drawn = drawn_box(ui, selected, &r);
                         if let Some(fades) = &fades {
                             tab_focus_line(ui, look, label, selected, (&r, fades));
                         }
@@ -4499,12 +4502,12 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                             }
                             let own =
                                 self::value(ui, |theme| indicator_line_at(theme, state)).flatten();
-                            tab_indicator(ui, r.rect, top, own);
+                            tab_indicator(ui, drawn, top, own);
                         }
                         if selected {
-                            tab_indicator(ui, r.rect, top, line);
-                            selected_tab = Some(r.rect);
-                            let shown = r.rect.intersect(ui.clip_rect());
+                            tab_indicator(ui, drawn, top, line);
+                            selected_tab = Some(drawn);
+                            let shown = drawn.intersect(ui.clip_rect());
                             ui.ctx().data_mut(|d| {
                                 d.insert_temp(selected_tab_id(bar.element), shown);
                             });

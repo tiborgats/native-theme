@@ -12,7 +12,7 @@ use native_theme_egui::{
 
 use crate::expander::Padding;
 use crate::parts::Parts;
-use crate::{keys, look, motion, reads, text};
+use crate::{drawn_box, keys, look, motion, reads, text};
 
 pub(crate) mod boxes;
 
@@ -60,6 +60,9 @@ pub(crate) mod boxes;
 ///
 /// **Either way**
 ///
+/// * a segment's fill, line and corners are drawn `segmented_control.segment`'s margin from the
+///   place it takes, outside it where the margin is below zero, the chosen one's then over its
+///   neighbours'; the place and the label stay;
 /// * where the theme's `context.direction` is `Rtl` the first segment lies on the right, and Tab
 ///   still goes from the first to the last;
 /// * the row is a `RadioGroup` for AccessKit and each segment a `RadioButton` and a focus stop,
@@ -971,6 +974,8 @@ fn row(
         } else {
             segments.into_iter().map(|label| (label, None)).collect()
         };
+    // the chosen segment just laid whose box reaches over the next one, and the place under it
+    let mut reaching = None;
     for (i, (label, place)) in segments.into_iter().enumerate() {
         let mut cell = place.map(|place| {
             let layout = egui::Layout::centered_and_justified(egui::Direction::TopDown);
@@ -1010,6 +1015,7 @@ fn row(
                     state |= WidgetState::SELECTED;
                 }
                 let atlas = ThemeAtlas::from_ctx(ui.ctx());
+                let mut look = None;
                 if let Some(r) = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx())) {
                     let part = |state: WidgetState| r.segmented_control.segment(state);
                     let fill = |state: WidgetState| {
@@ -1025,13 +1031,24 @@ fn row(
                     let parts = (&part(WidgetState::NONE), &part(state));
                     let ((fill, _), _) = motion::shown(ui.ctx(), (id, None), r, parts, state, fill);
                     button = button.fill(fill);
+                    look = Some(part(state));
                 }
+                let chosen = look.as_ref().filter(|_| i == *selected);
+                let own = chosen.and_then(|look| drawn_box::under(ui, look));
+                let first = text::next_shape(ui);
                 let words = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
                 let words = words.map(|r| r.segmented_control.label(state));
                 let response = text::settled(ui, words.as_ref(), |ui| {
                     text::pens_centred(ui, |ui| ui.add(button))
                 });
                 ui.visuals_mut().widgets = kept;
+                if let Some(look) = &look {
+                    let place = response.rect;
+                    let below = reaching.take().filter(|(_, rect)| rect.intersects(place));
+                    let below = below.map(|(below, _)| below);
+                    drawn_box::lay(ui, (first, below), place, look);
+                    reaching = own.map(|own| (own, drawn_box::of(look, place)));
+                }
                 response
             })
         } else {

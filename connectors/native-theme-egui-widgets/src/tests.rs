@@ -56,6 +56,7 @@ mod disabled_rows;
 #[cfg(feature = "tables")]
 mod disabled_widgets;
 mod drawn;
+mod drawn_box;
 mod edges;
 mod expander_fill;
 #[cfg(feature = "tables")]

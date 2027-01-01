@@ -16,7 +16,7 @@ use native_theme_egui::{Note, disabled_label, focus_by_key, padding_of, register
 
 use crate::indicator::{Outline, under_line};
 use crate::parts::Parts;
-use crate::{keys, layers, motion, reads, scope, text};
+use crate::{drawn_box, keys, layers, motion, reads, scope, text};
 
 use super::{Look, margin_of};
 
@@ -222,6 +222,9 @@ impl Laying {
 
 /// One segment of a pass, as it is painted.
 struct Segment {
+    /// Where it lies, its label in the middle.
+    place: egui::Rect,
+    /// Its box, the part's margin from the place.
     rect: egui::Rect,
     corners: egui::CornerRadius,
     /// The part at its state.
@@ -406,7 +409,8 @@ pub(super) fn show(
                 None => colour,
             };
             drawn.push(Segment {
-                rect: response.rect,
+                place: response.rect,
+                rect: drawn_box::of(&part, response.rect),
                 corners,
                 fill: over(egui::Color32::TRANSPARENT, fill),
                 line: egui::Stroke::new(line.width, over(fill, line.color)),
@@ -519,10 +523,10 @@ fn paint(ui: &egui::Ui, segment: &Segment, alpha: Option<f32>) {
         under,
     );
     layers::paint_inner(ui, &segment.part, drawn);
-    let middle = segment.rect.center();
+    let middle = segment.place.center();
     let top = text::centred(ui.ctx(), &segment.galley, middle.y, Some(&segment.text));
     // started at Qt's pen across the segment where the theme states Qt's metrics (K325, K350)
-    let left = text::centred_x(ui.ctx(), &segment.galley, segment.rect);
+    let left = text::centred_x(ui.ctx(), &segment.galley, segment.place);
     ui.painter().galley(
         egui::pos2(left, top),
         Arc::clone(&segment.galley),
