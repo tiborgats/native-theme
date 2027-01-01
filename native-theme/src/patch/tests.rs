@@ -1573,53 +1573,61 @@ fn widgets(map: WidgetPatchMap) -> ThemePatch {
 }
 
 a_patch_states! {
-    /// `list.interaction` (K267 to K569): a view's stripes alone state no model.
+    /// `list.interaction` (K267 to K569; Windows 11's E35 to E44): a view's stripes alone state no
+    /// model.
     a_patch_states_the_list_interaction:
     list.interaction = crate::ListInteraction::QtItemView;
     widgets(WidgetPatchMap::new().list(ListPatch::new().alternate_rows(true)));
     widgets(WidgetPatchMap::new().list(
         ListPatch::new().interaction(crate::ListInteraction::QtItemView),
-    ))
+    ));
+    windows: Some(crate::ListInteraction::WinUiListView)
 }
 
 a_patch_states! {
-    /// `sidebar.interaction` (K278, K301, K360): a sidebar's width alone states no model.
+    /// `sidebar.interaction` (K278, K301, K360; Windows 11's E45 to E49): a sidebar's width alone
+    /// states no model.
     a_patch_states_the_sidebar_interaction:
     sidebar.interaction = crate::SidebarInteraction::KPageView;
     widgets(WidgetPatchMap::new().sidebar(SidebarPatch::new().width(SidebarWidth::Fixed(200.0))));
     widgets(WidgetPatchMap::new().sidebar(
         SidebarPatch::new().interaction(crate::SidebarInteraction::KPageView),
-    ))
+    ));
+    windows: Some(crate::SidebarInteraction::WinUiNavigationView)
 }
 
 a_patch_states! {
-    /// `menu.interaction` (K555 to K578, K629 to K636, K642): a label inset alone states no
-    /// model.
+    /// `menu.interaction` (K555 to K578, K629 to K636, K642; Windows 11's E50 to E55): a label
+    /// inset alone states no model.
     a_patch_states_the_menu_interaction:
     menu.interaction = crate::MenuInteraction::QMenu;
     widgets(WidgetPatchMap::new().menu(MenuPatch::new().label_inset(4.0)));
-    widgets(WidgetPatchMap::new().menu(MenuPatch::new().interaction(crate::MenuInteraction::QMenu)))
+    widgets(WidgetPatchMap::new().menu(MenuPatch::new().interaction(crate::MenuInteraction::QMenu)));
+    windows: Some(crate::MenuInteraction::WinUiMenuFlyout)
 }
 
 a_patch_states! {
-    /// `combo_box.interaction` (K185, K132): a row limit alone states no model.
+    /// `combo_box.interaction` (K185, K132; Windows 11's E56 to E61): a row limit alone states no
+    /// model.
     a_patch_states_the_combo_box_interaction:
     combo_box.interaction = crate::ComboBoxInteraction::QComboBox;
     widgets(WidgetPatchMap::new().combo_box(ComboBoxPatch::new().max_rows(5)));
     widgets(WidgetPatchMap::new().combo_box(
         ComboBoxPatch::new().interaction(crate::ComboBoxInteraction::QComboBox),
-    ))
+    ));
+    windows: Some(crate::ComboBoxInteraction::WinUiComboBox)
 }
 
 a_patch_states! {
-    /// `input.interaction` (K264, K270, K243, K246): a number field's wheel alone states no
-    /// model.
+    /// `input.interaction` (K264, K270, K243, K246; Windows 11's E62 to E65, E67): a number
+    /// field's wheel alone states no model.
     a_patch_states_the_input_interaction:
     input.interaction = crate::InputInteraction::QLineEdit;
     widgets(WidgetPatchMap::new().input(InputPatch::new().wheel_steps(true)));
     widgets(WidgetPatchMap::new().input(
         InputPatch::new().interaction(crate::InputInteraction::QLineEdit),
-    ))
+    ));
+    windows: Some(crate::InputInteraction::WinUiTextBox)
 }
 
 a_patch_states! {

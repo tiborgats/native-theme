@@ -1533,6 +1533,31 @@ fn only_a_selected_item_has_the_bar() {
     }
 }
 
+/// The list, the side bar, the menu, the combo box and both fields answer the
+/// keys and the pointer as WinUI's controls (windows.md E35 to E65, E67);
+/// unstated, a connector would leave them to its toolkit.
+#[test]
+fn lists_menus_and_fields_act_as_winui_s() {
+    for theme in both_schemes() {
+        assert_eq!(theme.list.interaction, Some(ListInteraction::WinUiListView));
+        assert_eq!(
+            theme.sidebar.interaction,
+            Some(SidebarInteraction::WinUiNavigationView)
+        );
+        assert_eq!(
+            theme.menu.interaction,
+            Some(MenuInteraction::WinUiMenuFlyout)
+        );
+        assert_eq!(
+            theme.combo_box.interaction,
+            Some(ComboBoxInteraction::WinUiComboBox)
+        );
+        for field in [&theme.input, &theme.text_area] {
+            assert_eq!(field.interaction, Some(InputInteraction::WinUiTextBox));
+        }
+    }
+}
+
 /// A busy bar draws WinUI's two segments and no groove (windows.md E69); with
 /// the groove's fill left as at rest they would run on a grey line. Its
 /// outline, 1 wide under a contrast theme, stays. The spinner's middle turns

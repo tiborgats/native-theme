@@ -255,6 +255,9 @@ use crate::widgets::{
     SeparatorWidget, SidebarWidget, SidebarWidth, SliderWidget, SpinnerWidget, SplitterWidget,
     StatusBarWidget, SwitchWidget, TabWidget, ToolbarWidget, TooltipWidget, WidgetOrigin,
 };
+use crate::widgets::{
+    ComboBoxInteraction, InputInteraction, ListInteraction, MenuInteraction, SidebarInteraction,
+};
 use crate::window::WindowChrome;
 
 // ---------------------------------------------------------------------------
@@ -4183,6 +4186,8 @@ fn list(
         [fill(hc.gray_text.unwrap_or(c.accent_fill_disabled))],
     )
     .build();
+    // windows.md E35 to E44
+    list.interaction = Some(ListInteraction::WinUiListView);
     list
 }
 
@@ -4497,7 +4502,7 @@ fn input(
             hc.window_text.unwrap_or(c.window_foreground_muted),
         )])
         .build();
-    InputWidget::new(
+    let mut input = InputWidget::new(
         WidgetOrigin::Native,
         field,
         text,
@@ -4505,7 +4510,10 @@ fn input(
         RuleBuilder::new(TextStyle::default()).build(),
         // 0.7.2: `input.disabled_opacity` is `defaults.disabled_opacity` where unstated.
         Some(roles.disabled_opacity),
-    )
+    );
+    // `input.interaction`, `text_area.interaction`: windows.md E62 to E65, E67
+    input.interaction = Some(InputInteraction::WinUiTextBox);
+    input
 }
 
 /// The link: a transparent background, at rest and under the pointer; the
@@ -4943,6 +4951,8 @@ fn menu(
     menu.arrow_column = Some(MENU_ARROW_COLUMN);
     menu.shortcut_gap = Some(MENU_SHORTCUT_GAP);
     menu.exit_transition = Some(transition(MENU_EXIT, motion));
+    // windows.md E50 to E55, the menu bar's too
+    menu.interaction = Some(MenuInteraction::WinUiMenuFlyout);
     menu
 }
 
@@ -5553,6 +5563,8 @@ fn sidebar(
         hc.highlight_text.unwrap_or(c.accent_fill),
     )
     .build();
+    // windows.md E45 to E49
+    sidebar.interaction = Some(SidebarInteraction::WinUiNavigationView);
     sidebar
 }
 
@@ -6050,6 +6062,8 @@ fn combo_box(
     )
     .build();
     combo_box.list_exit_transition = Some(transition(COMBO_BOX_LIST_EXIT, motion));
+    // windows.md E56 to E61
+    combo_box.interaction = Some(ComboBoxInteraction::WinUiComboBox);
     combo_box
 }
 

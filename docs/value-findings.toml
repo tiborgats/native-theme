@@ -38675,3 +38675,665 @@ at = "spinner.arc_motion"
 value = { least = 0.0, greatest = 180.0, grow_ms = 1000, shrink_ms = 1000, rest_ms = 0, turns = "middle" }
 source = "ProgressRingIndeterminate.cpp"
 test = "src/presets/windows/tests.rs::busy_bars_and_spinners_move_as_winui_s"
+
+# how list, side bar, menu, combo box and fields answer keys and pointer
+
+[[entry]]
+row = "Windows E35"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E35, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E35"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E35, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E36"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E36, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E36"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E36, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E37"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E37, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E37"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E37, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E38"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E38, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E38"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E38, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E39"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E39, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E39"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E39, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E40"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E40, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E40"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E40, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E41"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E41, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E41"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E41, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E42"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E42, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E42"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E42, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E43"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E43, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E43"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E43, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E44"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E44, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E44"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E44, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E45"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.interaction"
+value = "win_ui_navigation_view"
+source = "windows.md E45, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E45"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.interaction"
+value = "win_ui_navigation_view"
+source = "windows.md E45, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E46"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.interaction"
+value = "win_ui_navigation_view"
+source = "windows.md E46, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E46"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.interaction"
+value = "win_ui_navigation_view"
+source = "windows.md E46, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E47"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.interaction"
+value = "win_ui_navigation_view"
+source = "windows.md E47, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E47"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.interaction"
+value = "win_ui_navigation_view"
+source = "windows.md E47, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E48"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.interaction"
+value = "win_ui_navigation_view"
+source = "windows.md E48, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E48"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.interaction"
+value = "win_ui_navigation_view"
+source = "windows.md E48, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E49"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.interaction"
+value = "win_ui_navigation_view"
+source = "windows.md E49, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E49"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.interaction"
+value = "win_ui_navigation_view"
+source = "windows.md E49, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E50"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.interaction"
+value = "win_ui_menu_flyout"
+source = "windows.md E50, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E50"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.interaction"
+value = "win_ui_menu_flyout"
+source = "windows.md E50, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E51"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.interaction"
+value = "win_ui_menu_flyout"
+source = "windows.md E51, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E51"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.interaction"
+value = "win_ui_menu_flyout"
+source = "windows.md E51, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E52"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.interaction"
+value = "win_ui_menu_flyout"
+source = "windows.md E52, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E52"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.interaction"
+value = "win_ui_menu_flyout"
+source = "windows.md E52, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E53"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.interaction"
+value = "win_ui_menu_flyout"
+source = "windows.md E53, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E53"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.interaction"
+value = "win_ui_menu_flyout"
+source = "windows.md E53, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E54"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.interaction"
+value = "win_ui_menu_flyout"
+source = "windows.md E54, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E54"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.interaction"
+value = "win_ui_menu_flyout"
+source = "windows.md E54, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E55"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.interaction"
+value = "win_ui_menu_flyout"
+source = "windows.md E55, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E55"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.interaction"
+value = "win_ui_menu_flyout"
+source = "windows.md E55, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E56"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.interaction"
+value = "win_ui_combo_box"
+source = "windows.md E56, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E56"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.interaction"
+value = "win_ui_combo_box"
+source = "windows.md E56, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E57"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.interaction"
+value = "win_ui_combo_box"
+source = "windows.md E57, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E57"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.interaction"
+value = "win_ui_combo_box"
+source = "windows.md E57, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E58"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.interaction"
+value = "win_ui_combo_box"
+source = "windows.md E58, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E58"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.interaction"
+value = "win_ui_combo_box"
+source = "windows.md E58, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E59"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.interaction"
+value = "win_ui_combo_box"
+source = "windows.md E59, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E59"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.interaction"
+value = "win_ui_combo_box"
+source = "windows.md E59, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E60"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.interaction"
+value = "win_ui_combo_box"
+source = "windows.md E60, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E60"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.interaction"
+value = "win_ui_combo_box"
+source = "windows.md E60, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E61"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.interaction"
+value = "win_ui_combo_box"
+source = "windows.md E61, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E61"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.interaction"
+value = "win_ui_combo_box"
+source = "windows.md E61, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E62"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "input.interaction"
+value = "win_ui_text_box"
+source = "windows.md E62, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E62"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "input.interaction"
+value = "win_ui_text_box"
+source = "windows.md E62, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E63"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "input.interaction"
+value = "win_ui_text_box"
+source = "windows.md E63, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E63"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "input.interaction"
+value = "win_ui_text_box"
+source = "windows.md E63, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E64"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "input.interaction"
+value = "win_ui_text_box"
+source = "windows.md E64, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E64"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "input.interaction"
+value = "win_ui_text_box"
+source = "windows.md E64, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E65"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "input.interaction"
+value = "win_ui_text_box"
+source = "windows.md E65, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E65"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "input.interaction"
+value = "win_ui_text_box"
+source = "windows.md E65, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E67"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "input.interaction"
+value = "win_ui_text_box"
+source = "windows.md E67, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E67"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "input.interaction"
+value = "win_ui_text_box"
+source = "windows.md E67, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E67"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "text_area.interaction"
+value = "win_ui_text_box"
+source = "windows.md E67, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E67"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "text_area.interaction"
+value = "win_ui_text_box"
+source = "windows.md E67, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
