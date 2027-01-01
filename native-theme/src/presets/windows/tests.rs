@@ -2,6 +2,7 @@ use super::*;
 
 use crate::preset::Theme;
 use crate::query::{ButtonQuery, ListQuery, MotionPreference};
+use crate::style::PartStated;
 use crate::window::WindowState;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -1454,6 +1455,21 @@ fn a_high_contrast_combo_box_takes_the_button_text_and_the_grey_text() {
     }
 }
 
+/// A submenu's arrow is drawn pressed as at rest (windows-rows.md W-76);
+/// pressed it was `TextFillColorTertiary`.
+#[test]
+fn a_pressed_submenu_arrow_keeps_its_colour() {
+    for (theme, color) in both_schemes().into_iter().zip([0x0000_009e, 0xffff_ffc5]) {
+        for state in [REST, HOVER, PRESSED] {
+            assert_eq!(
+                theme.menu.submenu_arrow(state).color,
+                srgb8(color),
+                "{state:?}"
+            );
+        }
+    }
+}
+
 /// Only a selected item has the accent's bar (windows.md E13 to E15, E116);
 /// without the `SELECTED` rule each item would have one.
 #[test]
@@ -1715,6 +1731,11 @@ fn contrast_themes_colour_lists_and_menus() {
                     Some(bar.item_label(state).color),
                     t.highlight,
                 ),
+                (
+                    "submenu arrow",
+                    Some(menu.submenu_arrow(state).color),
+                    t.highlight_text,
+                ),
             ]);
         }
         for state in [HOVER, PRESSED, SELECTED] {
@@ -1743,6 +1764,8 @@ fn contrast_themes_colour_lists_and_menus() {
             &theme.tooltip.panel,
             &theme.dialog.panel,
         ] {
+            // None stated, not left unstated, which would be the toolkit's own shadow.
+            assert!(panel.stated.contains(PartStated::SHADOWS));
             assert_eq!(panel.shadows, None);
         }
     }
@@ -1810,6 +1833,11 @@ fn contrast_themes_colour_switch_slider_and_scroll_bar() {
         ]);
         for state in [HOVER, PRESSED] {
             t.check(&[
+                (
+                    "scroll thumb",
+                    look(&theme.scrollbar.thumb(state)).0,
+                    t.button_text,
+                ),
                 ("off track", track(state).0, t.highlight_text),
                 ("off outline", track(state).1, t.highlight),
                 ("off thumb", thumb(state), t.highlight),
