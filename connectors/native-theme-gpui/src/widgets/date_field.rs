@@ -23,7 +23,9 @@ use gpui_component::{
 };
 use jiff::civil::{Date, Weekday};
 use jiff::{Span, ZonedDateTime};
-use native_theme::{ButtonQuery, ListQuery, ResolvedTheme, WidgetState};
+use native_theme::{
+    ButtonQuery, ListQuery, Paint, PartStated, PartStyle, ResolvedTheme, WidgetState,
+};
 
 use super::button::{BUTTON_HEIGHT, roomless};
 use super::drop_down::{Trigger, dressed};
@@ -1158,11 +1160,41 @@ enum Highlight {
     Parts {
         day: Box<FrameParts>,
         chosen: Box<FrameParts>,
+        /// Of a day the user may not choose, where the theme states its
+        /// fill ([`refused_day`]).
+        refused: Option<Box<FrameParts>>,
         margin: [f32; 4],
         whole: bool,
     },
     /// gpui-component's calendar's (`time/calendar.rs`).
     Kit,
+}
+
+impl Highlight {
+    /// The highlight of a day that may not be chosen, where the theme states
+    /// one.
+    fn refused(&self) -> Option<&FrameParts> {
+        match self {
+            Self::Parts { refused, .. } => refused.as_deref(),
+            Self::Kit => None,
+        }
+    }
+}
+
+/// The highlight of a day that may not be chosen: `calendar.refused_day_fill`
+/// in the corners of `chosen`, the chosen day's highlight, with no line, and
+/// under the pointer `calendar.refused_day_hover_fill` (kde-more.md K236);
+/// `None` where the theme states no such fill.
+fn refused_day(r: &ResolvedTheme, chosen: &PartStyle) -> Option<FrameParts> {
+    let rest = r.calendar.refused_day_fill?;
+    let over = r.calendar.refused_day_hover_fill.unwrap_or(rest);
+    Some(FrameParts::of(WidgetState::NONE, |s| {
+        let mut part = PartStyle::default();
+        part.fill = Paint::solid(if s == WidgetState::NONE { rest } else { over });
+        part.corners = chosen.corners;
+        part.stated = PartStated::FILL | PartStated::CORNERS;
+        part
+    }))
 }
 
 /// What the calendar is drawn with.
@@ -1491,6 +1523,7 @@ impl CalendarLook {
             chosen: colour(&label(WidgetState::SELECTED)),
             holiday: r.calendar.holiday.map(crate::hsla),
             highlight: Highlight::Parts {
+                refused: refused_day(r, &chosen.rest).map(Box::new),
                 day: Box::new(day),
                 chosen: Box::new(chosen),
                 margin,
@@ -1579,6 +1612,9 @@ impl CalendarLook {
 ///   disabled colour and today in bold and in a visited link's; else these
 ///   are gpui-component's calendar's: the names in its muted colour on no
 ///   ground and no line, the other months' days muted, today on `accent`.
+///   A day the application does not let choose keeps its text on
+///   `calendar.refused_day_fill` where the theme states it (K236), else it is
+///   lettered as another month's.
 /// * **Bottom row:** today by the icon `go-jump-today` (no button where the
 ///   icon theme has none; the N key goes there too), the date to type, as
 ///   high as `geometry::input` makes a field, and the year's ISO weeks.
@@ -2335,14 +2371,17 @@ impl Day {
 
     /// Its colour: today's, the chosen day's over it and a Sunday's over
     /// both, in the shown month alone (kde-more.md K187, K326; the chosen
-    /// day under a Sunday's colour not measured).
+    /// day under a Sunday's colour not measured). A day that may not be
+    /// chosen keeps it where the theme states its highlight (K236), else it
+    /// has the other months'.
     fn colour(self, look: &CalendarLook) -> Hsla {
         // gpui-component letters today on its ground in any month, chosen
         // days apart (`time/calendar.rs`, `is_today() && !is_active()`).
         if self.today && !self.chosen && look.today_ground.is_some() {
             return look.today;
         }
-        if !self.of_month || !self.live {
+        let refused = !self.live && look.highlight.refused().is_none();
+        if !self.of_month || refused {
             return look.other;
         }
         let sunday = self.date.weekday() == Weekday::Sunday;
@@ -2365,16 +2404,27 @@ impl Day {
         let date = self.date;
         let pointer = FramePointer::default();
         let t = cx.theme();
+        let refused = look
+            .highlight
+            .refused()
+            .filter(|_| !self.live && !self.chosen);
+        // Its highlight answers the pointer.
+        let answers = self.live || refused.is_some();
         let highlight = match &look.highlight {
             Highlight::Parts {
                 day,
                 chosen,
+                refused: _,
                 margin,
                 whole,
             } => {
-                let parts = if self.chosen { chosen } else { day };
+                let parts = match refused {
+                    Some(refused) => refused,
+                    None if self.chosen => chosen,
+                    None => day,
+                };
                 let id = ElementId::from(("highlight", self.number()));
-                let frame = if self.live {
+                let frame = if answers {
                     PartFrame::answering(id, parts, "list.highlight")
                 } else {
                     PartFrame::new(&parts.rest, "list.highlight")
@@ -2383,7 +2433,7 @@ impl Day {
                 let [top, right, bottom, left] = margin.map(px);
                 let whole = *whole;
                 frame.ok().map(|frame| {
-                    let frame = if self.live {
+                    let frame = if answers {
                         frame.sharing(&pointer)
                     } else {
                         frame
@@ -2450,11 +2500,11 @@ impl Day {
             .role(Role::GridCell)
             .aria_label(name)
             .aria_selected(self.chosen)
+            .when(answers, |cell| cell.child(pointer_area(&pointer)))
             .when(self.live, |cell| {
-                cell.child(pointer_area(&pointer))
-                    .on_click(move |_, window, cx| {
-                        state.update(cx, |s, cx| s.accept(date, window, cx));
-                    })
+                cell.on_click(move |_, window, cx| {
+                    state.update(cx, |s, cx| s.accept(date, window, cx));
+                })
             })
             .children(today_ground)
             .children(highlight)
