@@ -47,6 +47,27 @@ can be computed, so it has to be named as a pair below 4.5 has, in the colours
 `unstated`. An entry of docs/value-findings.toml whose value is "unstated" at
 rest (`tooltip.text.color`) names it too.
 
+Under a palette
+---------------
+A palette's author chose its pairs, and a preset's recipe was chosen for other
+colours. So of the palettes' enabled texts below 4.5 those are right, and in
+no record, that stand in one of three ways (`WAYS`). Each is computed from the
+palette's definition (`DEFINITIONS`) and the preset's theme without a palette,
+and the count and the lowest contrast of each are printed:
+
+- the palette's own pair: a text colour on a ground, or a text on its fill, as
+  the palette defines them (`TEXT_SLOTS`, `GROUND_SLOTS`, `ON_FILLS`);
+- the platform's layer in the palette's colours: such a pair, its text at no
+  less than the alpha the preset's text has in the same place, and each fill
+  over the ground a colour of the palette at the preset's alpha. A fill that
+  still holds the preset's own colour is none;
+- no greater share than without the palette: such a pair of which the text
+  keeps at least the part of the contrast, or of the distance of the two
+  colours, that the preset's text keeps in the same place and state. Below 3
+  no text is right in this way.
+
+Any other has its entry, by its cause.
+
 The record
 ----------
 An enabled pair below 4.5 of a corrected preset (`CORRECTED` in
@@ -596,7 +617,7 @@ class Judge:
 
     def is_layer(self, theme: Theme, row: Row, slot: str, states: frozenset[str], level: int) -> bool:
         """The text is the slot's, or its colour at no less than the alpha the
-        preset's text has there, and each fill that is not one of the own pair's ground is a
+        preset's text has there, and each fill over the own pair's ground is a
         colour of the palette at the alpha of the preset's fill there, or at
         its share of the text's."""
         text, fills = theme.place(row.pair, row.below or (), row.states, dict(row.axes))
@@ -1029,6 +1050,51 @@ def self_test() -> int:
         refused("a palette not over every preset", lambda: read_palettes(root, ["one", "four"]))
         refused("no palette", lambda: read_palettes(root / "none", ["one"]))
 
+    slots = dict.fromkeys(("window_bg", "view_bg", "header_bg", "sidebar_bg", "tooltip_bg"), "#ffffff")
+    slots |= dict.fromkeys(("surface_bg", "selection_bg"), "#eeeeee") | {"accent": "#2266cc", "error": "#aa2222"}
+    slots |= dict.fromkeys(("foreground", "selection_fg", "caret"), "#555555") | {"foreground_muted": "#999999"}
+    slots |= {"accent_fg": "#ffffff", "link": "#2266cc", "warning": "#775500", "success": "#227722", "info": "#2266cc"}
+
+    def way(pair: str, text: tuple[str, str], fills: tuple[str, str], state: str = "pressed") -> str | None:
+        """How a text of a widget is right in a state: the preset's and the
+        palette's colour of it, and of the fill below it, which at rest is
+        white."""
+        read_as = []
+        for name, color, pressed, fore in zip(("one", "one+own"), text, fills, ("#000000", "#555555")):
+            widget, part = pair.split(".")
+            below = STACKS[pair][0].split(".")[1]
+            snap = snapshot(
+                **{
+                    widget: {
+                        part: {"base": {"color": color}},
+                        below: {"base": {"fill": "#ffffff"}, "rules": [{"states": ["pressed"], below: {"fill": pressed}}]},
+                    }
+                }
+            )
+            snap["colors"]["window"] = {**snap["colors"]["window"], "foreground": fore}
+            read_as.append(Theme(name, "light", snap).read())
+        plain, over_it = read_as
+        row = next(row for row in over_it.rows if row.pair == pair and row.at == state)
+        return Judge(plain, slots).way(over_it, row)
+
+    same = ("#ffffff", "#ffffff")
+    check("the palette's own pair", way("input.placeholder", ("#666666", "#999999"), same), "pair")
+    check("its text on a grey of the preset", way("input.placeholder", ("#666666", "#999999"), ("#dddddd", "#dddddd")), None)
+    faint = ("#00000066", "#55555566")
+    check("the preset's layer of the palette's text", way("input.placeholder", faint, same), "layer")
+    check("a fainter one", way("input.placeholder", (faint[0], "#55555533"), same), None)
+    black, grey = "#00000066", "#55555566"
+    check("the preset's layer below it", way("input.text", ("#000000", "#555555"), (black, grey)), "layer")
+    check("a layer that keeps the preset's black", way("input.text", ("#000000", "#555555"), (black, black)), None)
+    texts = ("#000000", "#555555")
+    check("no greater share", way("input.text", texts, ("#808080", "#c0c0c0")), "share")
+    check("no greater share, below 3", way("input.text", texts, ("#808080", "#a0a0a0")), None)
+    check("a greater share", way("input.text", texts, ("#eeeeee", "#c0c0c0")), None)
+    lines = "\n".join(f"{slot}: srgb8(0x{value[1:5]}_{value[5:]}ff)," for slot, value in slots.items())
+    definition = f'name: Arc::from("nord"),\n{lines}\n'
+    check("a definition", read_definitions(definition), {"nord": slots})
+    refused("a definition without a colour", lambda: read_definitions(definition.replace("link:", "line:")))
+
     def ran(form_only: bool, record: str, version: str = "0.8.3", palette: str | None = None) -> int:
         """The exit code over a preset whose button label is below 4.5, one
         that is not corrected, and a palette over the first."""
@@ -1036,7 +1102,7 @@ def self_test() -> int:
         def theme_of(label: str) -> dict:
             return snapshot(button={"label": {"base": {"family": "A", "color": label}}})
 
-        files = {"Cargo.toml": "", str(FINDINGS): "", str(RECORD): record}
+        files = {"Cargo.toml": "", str(FINDINGS): "", str(RECORD): record, str(DEFINITIONS): definition}
         files["docs/todo_v0.8.3_correct-values-facts/gnome.md"] = "| row | what |\n| E67 | tag |\n"
         for name, scheme in itertools.product(("one", "two"), SCHEMES):
             files[str(SNAPSHOTS / f"{name}.{scheme}.json")] = json.dumps(theme_of("#777777"))
