@@ -1029,20 +1029,21 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `EditableDropDown`, a number field (not macOS's) and a text field (macOS's
   alone) answer the keys and the buttons as measured or read there
   (gnome-rows.md GN-23, GN-27 to GN-29, GN-83, GN-84, GN-86; macos-rows.md
-  F2I, MENUS, MAC-57; windows.md E35 to E67, E103 to E109). A key of a
-  closed control that was not measured does what it does where the theme
-  states nothing; an open menu or list keeps it, an application's shortcut
-  alone going on. Only the keys of Windows' menus and GNOME's Tab in an open
-  list go round at an end. A list's row is chosen at the button's release
-  under GNOME's and Windows', at the press under macOS's, as on macOS 15 and
-  26; whether a press gives the list the focus is
-  `list.takes_focus_at_press`, under Windows' the release gives it. A letter
-  goes to the first row that begins with what was typed under macOS's, the
-  typed beginning given up when no row has it, since the time after which
-  the platform gives it up was not measured; under Windows' it chooses in a
-  drop-down alone, a new word after a second, and accents and width are told
-  apart there, which Windows does not do. Tables keep gpui-component's keys
-  under all three.
+  F2I, MENUS, MAC-57; windows.md E35 to E67, E103 to E109, E116 to E126). A
+  key of a closed control that was not measured does what it does where the
+  theme states nothing; an open menu or list keeps it, an application's
+  shortcut alone going on. Only the keys of Windows' menus, the letters of
+  its drop-down and GNOME's Tab in an open list go round at an end. A list's
+  row is chosen at the button's release under GNOME's and Windows', at the
+  press under macOS's, as on macOS 15 and 26; whether a press gives the list
+  the focus is `list.takes_focus_at_press`, under Windows' the release gives
+  it. A letter goes to the first row that begins with what was typed under
+  macOS's, the typed beginning given up when no row has it and at any other
+  key, a press or the focus leaving, since the time after which the platform
+  gives it up was not measured; under Windows' it chooses in a drop-down
+  alone, a new word after a second, and accents and width are told apart
+  there, which Windows does not do. Tables keep gpui-component's keys under
+  all three.
 - **A selected row's edge tints:** a selected alternate row of a striped
   `TableMirror` table tints the device row its edge cuts by
   `list.selected_edge_fill` (kde-breeze, K747 to K752) only where Qt and gpui

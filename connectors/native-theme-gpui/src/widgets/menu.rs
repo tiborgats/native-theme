@@ -3892,6 +3892,14 @@ impl BarMenu {
 /// Down and Enter go on to the window (K635), and Left or Right to a title
 /// whose menu has no rows does nothing, which no probe measured.
 ///
+/// Where `menu.interaction` states WinUI 3's `MenuFlyout` the bar is one Tab
+/// stop instead, its first title the one that takes the focus, drawn at rest
+/// with the theme's ring where the keyboard gave it: Left and Right go to the
+/// title beside it, Down, Enter and Space open its menu, and Escape closes the
+/// menu and leaves the focus on the title. Of a title whose menu has no rows
+/// they open nothing; Left or Right from an open menu leaves the focus on it,
+/// and goes on from it (windows.md W-76, E55, E116).
+///
 /// [`MenuBar::mnemonics`] reads the labels with mnemonics, `&File`, as
 /// KDE's Qt does.
 ///
