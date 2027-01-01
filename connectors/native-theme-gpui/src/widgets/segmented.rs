@@ -114,7 +114,9 @@ type OnChange = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// `DISABLED`, `FOCUS_VISIBLE` for a focus that followed a key press, and
 /// the pointer's `HOVER` and `PRESSED`) and its position in the row
 /// (`First`, `Middle`, `Last`, `Single`): its fill, line, corners, shadows and
-/// fade; no line in a track the theme outlines. Where the theme states
+/// fade; no line in a track the theme outlines. Its `margin` is paint alone:
+/// the box is drawn that far inside the segment's place, outside where
+/// negative, and the label and the ring stay. Where the theme states
 /// `segmented_control.indicator`'s fill at that state, a line of its size
 /// lies over the fill along the segment's foot. Where the theme states no
 /// corners there, an end segment's outer corners are concentric with the
@@ -468,6 +470,7 @@ impl RenderOnce for SegmentedControl {
                     Some((_, true)) => PartFrame::answering(id, &d.held, home),
                     _ => PartFrame::answering(id, &d.parts, home),
                 }
+                .and_then(PartFrame::off_its_place)
             })
             .collect();
         let track = with_corners(

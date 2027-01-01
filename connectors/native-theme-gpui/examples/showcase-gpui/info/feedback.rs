@@ -246,7 +246,7 @@ pub fn native_progress(
             "progress_bar.fill(NONE).stroke.color",
             stroke_color_of(&r.progress_bar.fill(WidgetState::NONE)),
             value.and(stroke_width_of(&r.progress_bar.fill(WidgetState::NONE))),
-            "native-theme-gpui/widgets/progress.rs:668",
+            "native-theme-gpui/widgets/progress.rs:694",
         ))
         .config(
             "short fill",
@@ -397,7 +397,14 @@ fn spinner_look(
     let info = WidgetInfo::new("Spinner")
         .variant(kind.name())
         .config("size", size);
-    let info = match look.room {
+    let info = match s.max_diameter {
+        Some(max) => info.config(
+            "greatest size",
+            format!("spinner.max_diameter: {max}px; in a larger place it stands centred"),
+        ),
+        None => info,
+    };
+    let info = match look.room.filter(|_| s.room.is_some()) {
         Some(room) => info.config(
             "room",
             format!(
@@ -424,7 +431,7 @@ fn spinner_look(
     if let Some((drawn_by, stroke)) = own {
         return info
             .config("drawn by", format!("native_theme_gpui::widgets::Spinner: {drawn_by} (widgets/spinner/own.rs), on gpui-base's headless Progress"))
-            .color(claim("mark", "spinner.color", look.color, "native-theme-gpui/widgets/spinner.rs:895"))
+            .color(claim("mark", "spinner.color", look.color, "native-theme-gpui/widgets/spinner.rs:899"))
             .config("stroke", stroke)
             .config("turn", match look.period {
                 Some(period) => format!("spinner.period_ms: a turn every {} ms at an even speed", px_text(period.as_secs_f32() * 1000.)),
@@ -509,8 +516,8 @@ fn spinner_look(
             });
     }
     info.config("drawn by", "native_theme_gpui::widgets::Spinner: an arc, as the icon set has no loading indicator, on gpui-base's headless Progress")
-        .color(claim("arc", "spinner.color", look.color, "native-theme-gpui/widgets/spinner.rs:895"))
-        .config("stroke", format!("spinner.stroke_width: {}px", px_text(f32::from(look.stroke))))
+        .color(claim("arc", "spinner.color", look.color, "native-theme-gpui/widgets/spinner.rs:899"))
+        .config("stroke", format!("spinner.stroke_at({}px): {}px, spinner.stroke_width{}", f32::from(look.diameter), px_text(f32::from(look.stroke)), if s.stroke_scales == Some(true) { " grown with the diameter (spinner.stroke_scales)" } else { " at every size" }))
         .not_themeable("motion", "a 240° arc, the widest egui's Spinner draws (egui/widgets/spinner.rs:49), turning a turn a second; native-theme models no motion")
         .instance("animation", if reduce_motion {
             "none: reduced motion is on, so the arc stands still"
@@ -1358,6 +1365,12 @@ pub fn native_message(r: &NtTheme, severity: Severity, closable: bool) -> Option
             .config("drawn by", "native_theme_gpui::widgets::Message: message.container of the kind in a part frame, message.icon and message.label in it (native-theme-gpui/widgets/message.rs, Message)")
             .config("font", format!("message.label(kind): {}, and the title semibold", super::drawn_font(&label, &super::typography::line_box_text(&r.typography, &label))))
             .config("icon", format!("IconRole::for_message of the kind, {}px, from the theme's own icon set in its own colours, message.icon(kind).size, message.icon_text_gap, {}px, before the text (native-theme-gpui/widgets/message.rs, Message)", px_text(icon.size), px_text(gap)))
+            .config("text's place", match r.message.label_align {
+                Some(native_theme::TitleAlign::Center) => "message.label_align: centred between the icon and the close button (native-theme-gpui/widgets/message.rs, Message)",
+                Some(native_theme::TitleAlign::End) => "message.label_align: at the end of the room between the icon and the close button (native-theme-gpui/widgets/message.rs, Message)",
+                Some(_) => "message.label_align: after the icon",
+                None => "after the icon: message.label_align is not stated",
+            })
             .not_themeable("padding", "message.container(kind)'s inside its line, and gpui-component's Alert's on a side the theme leaves unstated (native-theme-gpui/widgets/message.rs, PADDING)"),
     )
 }

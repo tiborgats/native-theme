@@ -1128,6 +1128,12 @@ type TabReorder = Rc<dyn Fn(usize, usize, &mut Window, &mut App)>;
 /// marker drawn, the tabs sliding into their slots over
 /// `timings.tab_slide` (kde-more.md K1175, K1178 to K1180, K1228, K1229).
 ///
+/// A tab's `margin` is paint alone: its box, fill, line and corners, and the
+/// curves at its feet are drawn that far inside the sides of its place, over
+/// its neighbours where negative: the selected tab then over both, another
+/// one over the one before it; the place, the label, the indicator and the
+/// focus ring stay.
+///
 /// A disabled bar ([`disabled`](Self::disabled)) draws every part at its
 /// state with `DISABLED`, a tab under the pointer with `HOVER` too where the
 /// theme states `tab.interaction` `QTabBar` (kde-breeze; elsewhere a
@@ -1451,8 +1457,8 @@ impl Styled for TabBar {
 }
 
 /// What `tab.tab` states of an unselected tab's fill at its `position` in
-/// the bar and of how it changes: the fill, its corners and the fades alone,
-/// and no fill on a selected tab.
+/// the bar and of how it changes: the fill, its corners, its margin and the
+/// fades alone, and no fill on a selected tab.
 fn idle_fill(
     r: &native_theme::ResolvedTheme,
     state: native_theme::WidgetState,
@@ -1466,6 +1472,7 @@ fn idle_fill(
         kept |= PartStated::FILL | PartStated::CORNERS;
         part.fill = tab.fill;
         part.corners = tab.corners;
+        part.margin = tab.margin;
     }
     part.transition = tab.transition;
     part.fades = tab.fades;
@@ -2003,6 +2010,7 @@ impl RenderOnce for TabBar {
         // The selected tab's outer bounds, recorded while the frame is laid
         // out, for the flares painted after the tabs.
         let selected_bounds = Rc::new(Cell::new(None));
+        let raise = raised::Raise::default();
         let line_mode = super::mnemonic::line_mode(cx);
         // A notebook's strip lays the tabs from the one it is held to, last
         // first where it is held at its trailing end (`scroll::Anchor`).
@@ -2128,6 +2136,15 @@ impl RenderOnce for TabBar {
                     let at = if is_selected { chosen } else { state };
                     (parts(at, position), fading(at, position))
                 };
+                // The selected tab's drawn box: this far inside its place's
+                // sides, outside where negative (`tab.tab(SELECTED).margin`).
+                let margin = super::frame::off_place::margin_of(
+                    &r.tab.tab(
+                        native_theme::TabQuery::new(chosen)
+                            .position(crate::segment_position(ix, total)),
+                    ),
+                )
+                .unwrap_or_default();
                 BaseTab::new(number)
                     .relative()
                     .selected(is_selected)
@@ -2144,8 +2161,9 @@ impl RenderOnce for TabBar {
                     .map(|tab| {
                         let edge = |width: Pixels| px(-f32::from(width));
                         let fill = |parts, fading: &Option<super::frame::Fading>| {
-                            super::PartFrame::answering(("tab-fill", number), parts, "tab.tab").map(
-                                |frame| {
+                            super::PartFrame::answering(("tab-fill", number), parts, "tab.tab")
+                                .and_then(super::PartFrame::off_its_place)
+                                .map(|frame| {
                                     frame
                                         .fading(fading.clone())
                                         .absolute()
@@ -2153,10 +2171,17 @@ impl RenderOnce for TabBar {
                                         .left(edge(left))
                                         .right(edge(right))
                                         .bottom(edge(bottom))
-                                },
-                            )
+                                })
                         };
                         if is_selected {
+                            let [off_top, off_right, off_bottom, off_left] = margin;
+                            let [top, right, bottom, left] = [
+                                (top, off_top),
+                                (right, off_right),
+                                (bottom, off_bottom),
+                                (left, off_left),
+                            ]
+                            .map(|(line, off)| px(f32::from(line) - off));
                             let frame = (!curves_out)
                                 .then(|| selected_frame(r, chosen, look.radius))
                                 .flatten();
@@ -2343,7 +2368,7 @@ impl RenderOnce for TabBar {
                     }))
                     .when(curves_out, |tab| {
                         tab.child(outer_edge(look.border_width, px(0.), move |b, _, _| {
-                            recorded.set(Some(b));
+                            recorded.set(Some(super::frame::off_place::drawn_box(b, margin)));
                         }))
                     })
                     .children(
@@ -2360,6 +2385,7 @@ impl RenderOnce for TabBar {
                             look.border_width,
                             bottom,
                             move |b, window, _| {
+                                let b = super::frame::off_place::drawn_box(b, margin);
                                 let seen = b.intersect(&window.content_mask().bounds);
                                 at.set(Some((b, seen)));
                             },
@@ -2509,6 +2535,14 @@ impl RenderOnce for TabBar {
                             tab.into_any_element()
                         }
                     })
+                    // Over its neighbours, the one after it too.
+                    .map(|tab| {
+                        if is_selected && margin.iter().any(|side| *side < 0.0) {
+                            raise.tab(tab).into_any_element()
+                        } else {
+                            tab
+                        }
+                    })
             })
             .collect();
         if from_end {
@@ -2566,6 +2600,7 @@ impl RenderOnce for TabBar {
             .track_scroll(&laid)
             .children(tabs)
             .children(separators.map(|lines| lines.painter(selected, look.gap)))
+            .child(raise.layer())
             .children(outward.map(|_| {
                 let look = TabLook {
                     border: flare_line,
@@ -2761,6 +2796,9 @@ mod separator;
 
 // The page under the bar and its keys.
 mod page;
+
+// The selected tab painted over its neighbours.
+mod raised;
 
 pub use line::TabPages;
 pub use page::TabPage;

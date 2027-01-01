@@ -46,7 +46,7 @@ use super::mnemonic::{mnemonic_key, mnemonic_keys_on};
 use super::popup::QtPlaced;
 use super::{
     A11yDisabled, CheckboxLook, LabelFont, Mark, PartFrame, ThemeSource, at_opacity,
-    item_icon_opacity, item_opacity, item_own_colours, keys,
+    item_icon_opacity, item_opacity, item_own_colours, keys, length,
 };
 use crate::Mapped;
 use crate::icons::OwnColours;
@@ -858,11 +858,12 @@ struct RowState {
     shortcut: Option<Hsla>,
     arrow: Option<Hsla>,
     icon: IconStyle,
+    /// `menu.check`, the bare mark's.
+    check: IconStyle,
     /// How an icon in its own colours is drawn ([`item_own_colours`]).
     own: OwnColours,
-    /// The opacity of the label and of a check mark in its colour, of the
-    /// shortcut, of the arrow and of the icon ([`item_opacity`],
-    /// [`item_icon_opacity`]).
+    /// The opacity of the label, of the shortcut, of the arrow, of the icon
+    /// and of a bare check mark ([`item_opacity`], [`item_icon_opacity`]).
     opacity: RowOpacity,
 }
 
@@ -874,6 +875,7 @@ struct RowOpacity {
     shortcut: Option<f32>,
     arrow: Option<f32>,
     icon: Option<f32>,
+    check: Option<f32>,
 }
 
 impl RowOpacity {
@@ -889,6 +891,7 @@ impl RowOpacity {
             },
             arrow: item_icon_opacity(text, |s| m.submenu_arrow(s)),
             icon: item_icon_opacity(text, |s| m.icon(s)),
+            check: item_icon_opacity(text, |s| m.check(s)),
         }
     }
 }
@@ -1103,6 +1106,7 @@ impl MenuLook {
                 shortcut: crate::text_color_of(&dim.label(s, |s| m.shortcut(s))),
                 arrow: icon_colour(&dim.mark(s, |s| m.submenu_arrow(s), |s| m.item_label(s))),
                 icon: dim.mark(s, |s| m.icon(s), |s| m.item_label(s)),
+                check: dim.mark(s, |s| m.check(s), |s| m.item_label(s)),
                 own: item_own_colours(r, opacity.text, s, |s| m.icon(s)),
                 opacity,
             }
@@ -1378,9 +1382,11 @@ pub enum MenuEvent {
 /// its margins. A checkable row shows its check box or radio button at
 /// `check_column` in a menu whose check style is `Indicator` (empty where
 /// off; the hover look in a highlighted row, K40), or the bare mark where it
-/// is `Mark`, the check `menu.check_shape`, else `marks.check`. Without an
-/// installed theme, or where it states what gpui cannot draw, the menu is
-/// drawn in gpui-component's tokens.
+/// is `Mark`, the check `menu.check_shape`, else `marks.check`, sized and
+/// coloured as `menu.check` states it at the row's state, in the label's
+/// colour where it states none. Without an installed theme, or where it
+/// states what gpui cannot draw, the menu is drawn in gpui-component's
+/// tokens.
 ///
 /// Where the theme leaves `menu.interaction` unstated, a menu and a menu
 /// bar answer no key but Escape, which closes them, a click choosing a row.
@@ -2860,15 +2866,18 @@ fn at_leading<E: Styled>(el: E, at: f32, rtl: bool) -> E {
 /// `checkbox.*` or `radio.*` at the row's state (checked or empty, its hover
 /// look in a `highlighted` row, K40, disabled where the row is) where the
 /// theme's check style is `Indicator`; the bare check mark where it is
-/// `Mark`, only where checked, in `colour`; `None` where the theme states
-/// no look gpui can draw. Its width is [`check_width`].
+/// `Mark`, only where checked, as `bare`, `menu.check` at the row's state,
+/// states it, its size and its stroke width else the check box's mark's, in
+/// the row's text colour `text` (else gpui-component's menu's) where it
+/// states none; `None` where the theme states no look gpui can draw. Its
+/// width is [`check_width`].
 fn indicator(
     r: &ResolvedTheme,
     look: &MenuLook,
     check: Check,
     highlighted: bool,
     disabled: bool,
-    colour: Option<Hsla>,
+    (bare, text): (Option<&IconStyle>, Option<Hsla>),
     cx: &App,
 ) -> Option<AnyElement> {
     let on = check.checked();
@@ -2878,21 +2887,30 @@ fn indicator(
         CheckboxLook::of(r, on, disabled)
     }
     .ok()?;
-    let mark = |colour: Hsla| match (&look.check_mark, box_look.mark_stroke) {
-        (Some(shape), Some(stroke)) => {
-            Mark::new(shape, box_look.mark_size, stroke, colour).into_any_element()
-        }
-        _ => svg()
-            .size(box_look.mark_size)
-            .text_color(colour)
-            .path(gpui_component::resolve_icon_path(
-                IconName::Check.path(),
-                cx,
-            ))
-            .into_any_element(),
-    };
     if look.check_style != Some(MenuCheckStyle::Indicator) {
-        return on.then(|| mark(colour.unwrap_or(box_look.mark)));
+        let text = text.unwrap_or(cx.theme().popover_foreground);
+        let size = bare.and_then(stated_size).unwrap_or(box_look.mark_size);
+        let stroke = bare
+            .filter(|bare| bare.stated.contains(IconStated::STROKE_WIDTH))
+            .and_then(|bare| length(bare.stroke_width?))
+            .or(box_look.mark_stroke);
+        let colour = match bare {
+            Some(bare) => icon_colour(bare).unwrap_or_else(|| crate::at_icon_opacity(bare, text)),
+            None => text,
+        };
+        return on.then(|| match (&look.check_mark, stroke) {
+            (Some(shape), Some(stroke)) => {
+                Mark::new(shape, size, stroke, colour).into_any_element()
+            }
+            _ => svg()
+                .size(size)
+                .text_color(colour)
+                .path(gpui_component::resolve_icon_path(
+                    IconName::Check.path(),
+                    cx,
+                ))
+                .into_any_element(),
+        });
     }
     let mut state = WidgetState::NONE;
     if highlighted {
@@ -2905,15 +2923,21 @@ fn indicator(
     super::checkbox::indicator_alone(r, check.round(), on, shape, state, cx)
 }
 
+/// A mark's stated size.
+fn stated_size(mark: &IconStyle) -> Option<Pixels> {
+    length(mark.size).filter(|_| mark.stated.contains(IconStated::SIZE))
+}
+
 /// The width a menu's checks take under `r` where the theme states no
-/// column: the check box's side for `Indicator`, the mark's otherwise.
+/// column: the check box's side for `Indicator`, the mark's otherwise,
+/// `menu.check`'s where stated.
 fn check_width(r: &ResolvedTheme, look: &MenuLook) -> Option<f32> {
     let box_look = CheckboxLook::of(r, true, false).ok()?;
     Some(f32::from(
         if look.check_style == Some(MenuCheckStyle::Indicator) {
             box_look.indicator
         } else {
-            box_look.mark_size
+            stated_size(&r.menu.check(WidgetState::NONE)).unwrap_or(box_look.mark_size)
         },
     ))
 }
@@ -3663,7 +3687,7 @@ impl RowParts<'_> {
                     check,
                     self.highlighted(),
                     self.item.disabled,
-                    text,
+                    (state.map(|s| &s.check), text),
                     cx,
                 )
             })
@@ -3671,7 +3695,7 @@ impl RowParts<'_> {
             .map(|(check, x)| {
                 // A check box or a radio button dims as its own control does.
                 let own = look.check_style == Some(MenuCheckStyle::Indicator);
-                let opacity = opacity.text.filter(|_| !own);
+                let opacity = opacity.check.filter(|_| !own);
                 at_leading(at_opacity(div(), opacity), x, self.rtl)
                     .debug_selector(self.selector("check"))
                     .child(check)
