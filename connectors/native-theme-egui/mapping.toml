@@ -5080,8 +5080,8 @@ sinks   = [
 
 ["list.row(NONE).padding.bottom"]
 leaf    = "list.border.padding.bottom"
-not_on  = ["kde-breeze"]
 verdict = "scoped"
+note    = "a table's cells take the padding of the table's own rows, `list.row(NONE; variant=Table)`, which a theme may state apart from the plain list's, as kde-breeze does"
 sinks   = [
   { path = "visuals.table.cell_margin.bottom", scope = "list" },
   { path = "spacing.button_padding.y", scope = "combo_box.list", when = "combo_box.row_padding is unstated (mapping::build::combo_box_list), by the pair rule" },
@@ -5091,8 +5091,8 @@ sinks   = [
 
 ["list.row(NONE).padding.left"]
 leaf    = "list.border.padding.left"
-not_on  = ["kde-breeze"]
 verdict = "scoped"
+note    = "a table's cells take the padding of the table's own rows, `list.row(NONE; variant=Table)`, which a theme may state apart from the plain list's, as kde-breeze does"
 sinks   = [
   { path = "visuals.table.cell_margin.left", scope = "list" },
   { path = "spacing.button_padding.x", scope = "combo_box.list", when = "combo_box.row_padding is unstated (mapping::build::combo_box_list), by the pair rule" },
@@ -5100,8 +5100,8 @@ sinks   = [
 
 ["list.row(NONE).padding.right"]
 leaf    = "list.border.padding.right"
-not_on  = ["kde-breeze"]
 verdict = "scoped"
+note    = "a table's cells take the padding of the table's own rows, `list.row(NONE; variant=Table)`, which a theme may state apart from the plain list's, as kde-breeze does"
 sinks   = [
   { path = "visuals.table.cell_margin.right", scope = "list" },
   { path = "spacing.button_padding.x", scope = "combo_box.list", when = "combo_box.row_padding is unstated (mapping::build::combo_box_list), by the pair rule" },
@@ -5109,8 +5109,8 @@ sinks   = [
 
 ["list.row(NONE).padding.top"]
 leaf    = "list.border.padding.top"
-not_on  = ["kde-breeze"]
 verdict = "scoped"
+note    = "a table's cells take the padding of the table's own rows, `list.row(NONE; variant=Table)`, which a theme may state apart from the plain list's, as kde-breeze does"
 sinks   = [
   { path = "visuals.table.cell_margin.top", scope = "list" },
   { path = "spacing.button_padding.y", scope = "combo_box.list", when = "combo_box.row_padding is unstated (mapping::build::combo_box_list), by the pair rule" },
