@@ -4179,11 +4179,13 @@ pub(crate) fn no_unstated_edge_fade(ui: &mut egui::Ui, r: Option<&native_theme::
 /// shows nothing, under the status bar. The page's area takes the inner area's rect as its own
 /// target here, after the inner one has ended, unanimated as the request's own target is
 /// (`ScrollAnimation::none()`). The inner area centres the widget in its view as clipped by the
-/// page's (`Prepared::end`'s `visible_range`, the size of `content_ui.clip_rect()`), so where the
-/// request came while the inner area lay outside the page's view, wholly or in part, it scrolled
-/// by the hidden part, and a widget at its top was left above its view: the request is handed to
-/// the inner area once more [`REPLAY_PASSES`] passes on, where the page's scroll has landed, and
-/// the inner area centres the widget in what the page shows of it.
+/// page's (`Prepared::end`'s `visible_range`, the size of `content_ui.clip_rect()`, below zero
+/// where the area lies wholly outside), so an area the page's view cuts would scroll by the hidden
+/// part, and a virtual row at its top would no longer be laid: in a pass with a request such an
+/// area is laid with the page's clip let out over its height, and the pass is laid again in the
+/// page's own. The request is handed to the inner area once more [`REPLAY_PASSES`] passes on,
+/// where the page's scroll has landed, and the inner area centres the widget in what the page
+/// shows of it.
 pub(crate) fn nested_scroll<R>(
     ui: &mut egui::Ui,
     show: impl FnOnce(&mut egui::Ui) -> egui::scroll_area::ScrollAreaOutput<R>,
@@ -4238,11 +4240,25 @@ pub(crate) fn nested_scroll_in<T>(
     }
     let view = ui.clip_rect();
     let before = requests(ui);
+    // where the area lay the last pass
+    let area_id = ui.scope_id().with("nested scroll area");
+    let cut = ui
+        .data(|d| d.get_temp::<egui::Rect>(area_id))
+        .filter(|area| !before.is_empty() && !replaying && !view.contains_rect(*area));
+    if let Some(area) = cut {
+        let high = view.y_range();
+        let high = egui::Rangef::new(high.min.min(area.top()), high.max.max(area.bottom()));
+        ui.set_clip_rect(egui::Rect::from_x_y_ranges(view.x_range(), high));
+        ui.ctx()
+            .request_discard("a nested scroll area laid past the page's view");
+    }
     let out = show(ui);
+    ui.set_clip_rect(view);
+    let area = rect(&out);
+    ui.data_mut(|d| d.insert_temp(area_id, area));
     let after = requests(ui);
     let taken: Vec<_> = before.into_iter().filter(|r| !after.contains(r)).collect();
     if !taken.is_empty() {
-        let area = rect(&out);
         ui.scroll_to_rect_animation(area, None, egui::style::ScrollAnimation::none());
         if !replaying && !view.contains_rect(area) {
             ui.data_mut(|d| d.insert_temp::<Pending>(replay_id, (pass, taken)));
