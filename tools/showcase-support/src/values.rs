@@ -853,9 +853,11 @@ fn continuous_radius<'a>(
 /// The properties and fields measured in logical pixels (docs/archive/v0.8.0-spec.md
 /// §§2, 4-5; `PartStyle`, `TextStyle`, `IconStyle` and the widgets' metrics
 /// document each "in logical pixels"), by their last segment.
-const LENGTHS: [&str; 90] = [
+const LENGTHS: [&str; 92] = [
     "track_painted_width",
     "button_stack_gap",
+    "button_stack_cancel_gap",
+    "area_line_shade",
     "max_diameter",
     "line_inset",
     "offset_sides",
@@ -967,8 +969,15 @@ const MARK_SHAPES: [&str; 4] = [
 /// colour's alpha or of its brightest channel, a width in advances of the
 /// body font's "x" (`calendar.year_field_chars`) or of a label font's space
 /// (`toolbar.button_label_spaces`), a display scale and a share of a device
-/// row (`list.selected_edge_fills`' `scale` and `cover`).
-const UNITLESS: [&str; 28] = [
+/// row (`list.selected_edge_fills`' `scale` and `cover`), a part of a menu's
+/// view (`menu.page_scroll`) or of a panel's height (`PanelUnroll::hidden`),
+/// a count of text lines (`dialog.text_align`'s `body_lines`) or a length in
+/// font sizes (`DayStrike::side_em`).
+const UNITLESS: [&str; 32] = [
+    "page_scroll",
+    "hidden",
+    "body_lines",
+    "side_em",
     "mass",
     "stiffness",
     "damping",
@@ -1004,7 +1013,8 @@ const UNITLESS: [&str; 28] = [
 /// in the unit it names (`defined_size.pt`); `px` for an icon size
 /// (`icons.sizes.*`), a padding's, a margin's or a window frame border's
 /// side (`frame_borders`, in logical pixels), a stroke's width, a
-/// caret's width, the radius of corners in the serialised form's `{ radius,
+/// caret's width, the width of a refused day's line (`DayStrike`), the edges
+/// of a focus ring's way in (`FocusTravel`), the radius of corners in the serialised form's `{ radius,
 /// curve }` (`CornerRadius`, in logical pixels), a shadow layer's offsets,
 /// blur and spread (`ShadowLayer`, in logical pixels) and every name in
 /// `LENGTHS`; `ms` for a tooltip's time per character
@@ -1048,7 +1058,8 @@ pub fn unit_of(segments: &[&str]) -> Result<Option<&'static str>, String> {
         ) => Some("px"),
         (Some("swatch"), "radius") => Some("px"),
         (Some("shadows"), "offset_x" | "offset_y" | "blur" | "spread") => Some("px"),
-        (Some("stroke" | "line" | "caret"), "width") => Some("px"),
+        (Some("stroke" | "line" | "caret" | "refused_day_strike"), "width") => Some("px"),
+        (Some("travel"), "outer" | "inner") => Some("px"),
         (Some("column"), "width" | "height") => Some("px"),
         (Some("equal"), "min_shares") => None,
         (Some("corners"), "radius") => Some("px"),
@@ -2054,6 +2065,17 @@ mod tests {
         for (path, unit) in [
             ("focus_ring.offset_sides", Some("px")),
             ("focus_ring.timeout_ms", Some("ms")),
+            ("focus_ring.travel.outer", Some("px")),
+            ("focus_ring.travel.inner", Some("px")),
+            ("menu.scroll_step_ms", Some("ms")),
+            ("menu.page_scroll", None),
+            ("menu.unroll.hidden", None),
+            ("menu.unroll.transition.duration_ms", Some("ms")),
+            ("calendar.refused_day_strike.width", Some("px")),
+            ("calendar.refused_day_strike.side_em", None),
+            ("dialog.button_stack_cancel_gap", Some("px")),
+            ("dialog.area_line_shade", Some("px")),
+            ("dialog.text_align.start_with_content.body_lines", None),
             ("splitter.grab_width", Some("px")),
             ("combo_box.item_icon_room", Some("px")),
             ("combo_box.chevron_shape.polyline.points.0.0", None),
