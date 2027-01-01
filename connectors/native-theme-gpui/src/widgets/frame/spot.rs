@@ -277,6 +277,34 @@ impl Spot {
     }
 }
 
+/// A part over the whole of a box that answers no pointer.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Ground(Look);
+
+impl Ground {
+    /// `part`'s; `None` where it states no fill, or one of no alpha.
+    ///
+    /// # Errors
+    ///
+    /// As [`Spot::of`].
+    pub(crate) fn of(part: &PartStyle, home: &'static str) -> Mapped<Option<Self>> {
+        Ok(Shown::of(part, home, false)?.map(|shown| Self(shown.look)))
+    }
+
+    /// An absolute box over the whole of its parent that paints it there.
+    pub(crate) fn over(&self) -> impl IntoElement + use<> {
+        let look = self.0.clone();
+        canvas(
+            |_, _, _| {},
+            move |bounds, (), window, _| look.paint(bounds, None, None, window),
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::expect_used)]

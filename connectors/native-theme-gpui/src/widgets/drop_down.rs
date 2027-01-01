@@ -116,11 +116,12 @@ impl DropDownLook {
     /// [`PartFrame`] cannot draw. [`DropDown`] draws
     /// gpui-component's look in its place then.
     pub fn of(r: &ResolvedTheme, state: WidgetState) -> Mapped<Self> {
-        Self::dimmed(r, state, Dim::default())
+        Self::dimmed(r, state, Dim::default()).map(|(look, _)| look)
     }
 
-    /// [`Self::of`], a disabled trigger's parts dimmed by `dim`.
-    fn dimmed(r: &ResolvedTheme, state: WidgetState, dim: Dim) -> Mapped<Self> {
+    /// [`Self::of`], a disabled trigger's parts dimmed by `dim`, and the box
+    /// behind its chevron ([`arrow_area`]).
+    fn dimmed(r: &ResolvedTheme, state: WidgetState, dim: Dim) -> Mapped<(Self, Option<Spot>)> {
         let field = FrameParts::of(state, |s| dim.part(s, |s| r.combo_box.field(s)));
         PartFrame::answering("look", &field, "combo_box.field")?;
         let on = |s| on_field(r, s, dim);
@@ -141,8 +142,8 @@ impl DropDownLook {
             .flatten()
             .filter(|w| w.is_finite() && *w > 0.0);
         let drawn = |shape: &Option<MarkShape>| Some((shape.clone()?, size?, stroke?));
-        arrow_area(r, state, dim)?;
-        Ok(Self {
+        let area = arrow_area(r, state, dim)?;
+        let look = Self {
             field,
             label,
             hover_label,
@@ -168,7 +169,8 @@ impl DropDownLook {
                 r.typography.line_height_multiplier,
                 "combo_box.label",
             )?,
-        })
+        };
+        Ok((look, area))
     }
 }
 
@@ -3018,7 +3020,7 @@ fn themed(
     });
     let disabled = at.contains(WidgetState::DISABLED);
     let dim = Dim::by(r, r.combo_box.disabled_opacity);
-    let Ok(mut look) = DropDownLook::dimmed(r, at | shown, dim) else {
+    let Ok((mut look, area)) = DropDownLook::dimmed(r, at | shown, dim) else {
         return Err((trigger, label));
     };
     // The arrow turns on any focus, as Breeze's on `State_HasFocus` (K44),
@@ -3070,10 +3072,7 @@ fn themed(
         }
     });
     let pointer = FramePointer::default();
-    let area = arrow_area(r, at | shown, dim)
-        .ok()
-        .flatten()
-        .map(|area| area.sharing(&pointer));
+    let area = area.map(|area| area.sharing(&pointer));
     let frame = match area {
         Some(_) if !disabled => frame.sharing(&pointer),
         _ => frame,

@@ -1,12 +1,10 @@
 //! The fill under a dialog's buttons, `dialog.button_row`
 //! (docs/platform-facts.md §2.9: WinUI's `ContentDialog`'s command space).
 
-use gpui::IntoElement;
-use native_theme::{CornerRadius, PartStated, PartStyle, WidgetState};
+use native_theme::{CornerRadius, PartStated, PartStyle};
 
 use crate::Mapped;
-use crate::widgets::FrameParts;
-use crate::widgets::frame::{Place, Spot};
+use crate::widgets::frame::Ground;
 
 /// What `row` draws over `panel`'s fill: its own, its lower corners the
 /// panel's inside a line `bands` wide (top, right, bottom, left); `None`
@@ -16,7 +14,7 @@ use crate::widgets::frame::{Place, Spot};
 ///
 /// [`Unmapped`](crate::Unmapped) where the theme states a fill or the panel
 /// corners gpui cannot draw.
-pub(super) fn of(row: &PartStyle, panel: &PartStyle, bands: [f32; 4]) -> Mapped<Option<PartStyle>> {
+pub(super) fn of(row: &PartStyle, panel: &PartStyle, bands: [f32; 4]) -> Mapped<Option<Ground>> {
     if !row.stated.contains(PartStated::FILL) {
         return Ok(None);
     }
@@ -37,16 +35,5 @@ pub(super) fn of(row: &PartStyle, panel: &PartStyle, bands: [f32; 4]) -> Mapped<
         };
         part.stated |= PartStated::CORNERS;
     }
-    Ok(spot(&part)?.map(|_| part))
-}
-
-/// `part` over the whole of the row it is a child of.
-fn spot(part: &PartStyle) -> Mapped<Option<Spot>> {
-    let parts = FrameParts::of(WidgetState::NONE, |_| part.clone());
-    Spot::of(&parts, "dialog.button_row", Place::Middle)
-}
-
-/// [`of`]'s part, drawn.
-pub(super) fn drawn(part: &PartStyle) -> Option<impl IntoElement + use<>> {
-    spot(part).ok().flatten().map(Spot::over)
+    Ground::of(&part, "dialog.button_row")
 }

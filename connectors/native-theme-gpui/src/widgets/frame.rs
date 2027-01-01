@@ -47,7 +47,7 @@ use motion::mix;
 pub(crate) use motion::{Fade, Motion};
 pub(crate) use passes::Passes;
 use ring::{Ring, device_mask};
-pub(crate) use spot::{Place, Spot};
+pub(crate) use spot::{Ground, Place, Spot};
 
 use crate::{Mapped, StrokeSides, Unmapped};
 

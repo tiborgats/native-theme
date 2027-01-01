@@ -35,7 +35,7 @@ use native_theme::{
 use centred::{Centred, Centring};
 
 use super::button::{BUTTON_ICON_SIZE, GROUP, bands_inside, icon_button_height, roomless};
-use super::frame::{Fade, Motion, round_half_toward_zero};
+use super::frame::{Fade, Ground, Motion, round_half_toward_zero};
 use super::named_icon::{ByName, Named, icon_size, named_icon, on_a_button};
 use super::{
     Button, ButtonIcon, ButtonLook, LabelFont, PartFrame, ThemeSource, keys, scroll_area, shadows,
@@ -411,7 +411,7 @@ pub struct DialogLook {
     panel: PartStyle,
     /// `dialog.button_row`'s fill under the whole buttons' row, rounded as
     /// the panel's lower corners inside its line, where stated.
-    button_row: Option<PartStyle>,
+    button_row: Option<Ground>,
     /// The panel's own sides, unstated ones gpui-component's 16 px.
     padding: Edges<f32>,
     /// How deep the panel's line lies inside its edge, on each side.
@@ -2001,7 +2001,7 @@ impl Panel<'_> {
             };
             row.items_center()
                 .gap(px(look.button_gap))
-                .children(look.button_row.as_ref().and_then(button_row::drawn))
+                .children(look.button_row.as_ref().map(Ground::over))
                 .children(buttons)
                 .children(line("native-dialog-footer-line").map(|line| line.top_0()))
         });
