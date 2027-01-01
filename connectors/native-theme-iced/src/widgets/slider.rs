@@ -374,9 +374,10 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
 /// up, Left and Down down (Left and Right the other way round from right to
 /// left), and Home and End to the range's ends; the page keys and the wheel
 /// do nothing. Under `NsSlider` it is iced's own slider that Tab focuses, a
-/// press giving it no focus, and Right raises the focused value by 5 % of the
-/// range, Page Up goes to the greatest value and Page Down to the least; Left,
-/// which was not measured, does nothing, as in iced's own.
+/// press giving it no focus, and Right, alone or with Option, raises the
+/// focused value by 5 % of the range, Page Up goes to the greatest value and
+/// Page Down to the least; Left, Right from right to left and another
+/// modifier, which were not measured, do nothing, as in iced's own.
 ///
 /// Under `GtkScale` (GN-93.1 to GN-93.3) a press of any button focuses it,
 /// its ring shown for the press only where the last input before it was a key.
@@ -840,8 +841,13 @@ where
     /// for a key that is not the focused slider's own there, and under
     /// `GtkScale`, whose keys are [`Self::gtk_keyed`]'s. From right to
     /// left Right lowers and Left raises, along either orientation (K246,
-    /// K918), but under `NsSlider`, which was measured from left to right.
-    fn keyed(&self, key: &keyboard::Key, value: f64) -> Option<f64> {
+    /// K918). Under `NsSlider` only what was measured is its own: Right from
+    /// left to right, alone or with Option, and the page keys alone.
+    fn keyed(
+        &self,
+        (key, modifiers): (&keyboard::Key, keyboard::Modifiers),
+        value: f64,
+    ) -> Option<f64> {
         use SliderAnswers::{Gtk, Ns, Qt, Toolkit, WinUi};
         use keyboard::key::Named;
         let look = self.look()?;
@@ -849,10 +855,16 @@ where
         let keyboard::Key::Named(named) = key else {
             return None;
         };
-        let mirrored = look.keys_rtl && look.rule != Ns;
+        if look.rule == Ns {
+            let right = *named == Named::ArrowRight;
+            let option = right && modifiers == keyboard::Modifiers::ALT;
+            if (right && look.keys_rtl) || !(modifiers.is_empty() || option) {
+                return None;
+            }
+        }
         let named = match named {
-            Named::ArrowRight if mirrored => Named::ArrowLeft,
-            Named::ArrowLeft if mirrored => Named::ArrowRight,
+            Named::ArrowRight if look.keys_rtl => Named::ArrowLeft,
+            Named::ArrowLeft if look.keys_rtl && look.rule != Ns => Named::ArrowRight,
             named => *named,
         };
         let step = match look.rule {
@@ -882,7 +894,7 @@ where
     fn takes_key(
         &mut self,
         focus: Focus,
-        key: &keyboard::Key,
+        key: (&keyboard::Key, keyboard::Modifiers),
         shell: &mut Shell<'_, Message>,
     ) -> bool {
         if !focus.field {
@@ -1131,8 +1143,8 @@ where
                 }
                 shell.capture_event();
             }
-            Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) => {
-                self.takes_key(state.focus, key, shell);
+            Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) => {
+                self.takes_key(state.focus, (key, *modifiers), shell);
             }
             _ => {}
         }
@@ -1166,8 +1178,8 @@ where
             self.iced_step(state.modifiers)
         };
         match event {
-            Event::Keyboard(keyboard::Event::KeyPressed { key, .. })
-                if self.takes_key(state.focus, key, shell) => {}
+            Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. })
+                if self.takes_key(state.focus, (key, *modifiers), shell) => {}
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
             | Event::Touch(touch::Event::FingerPressed { .. }) => {
                 if let Some(point) = cursor.position_over(geometry.bounds) {

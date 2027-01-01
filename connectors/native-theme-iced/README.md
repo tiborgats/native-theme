@@ -322,7 +322,9 @@ let controls: Column<'_, Message> = column![
   Right go from the focused button to the next one and choose it, Up and Left
   to the one before, Right and Left the other way round from right to left; a
   disabled one is passed over, and at the group's end the key goes on
-  (GN-89.26). Under `WinUiButton` the arrows do so too, with Ctrl moving the
+  (GN-89.26). Under `WinUiButton` Down and Up do so too, Right and Left go to
+  the button that lies beside the focused one there, the nearest that shares
+  a part of its height, with Ctrl each moves the
   focus alone, and the group is one Tab stop, at its chosen button. Under any
   other theme it is its content as it is.
 - `widgets::Segmented` — the segmented control: one segment chosen, each
@@ -1502,8 +1504,8 @@ let controls: Column<'_, Message> = column![
   Under `WinUiSlider` Tab and a left press focus it, the press putting the
   value at the pointer and holding it, the arrows move it by `single_step`
   (`step` where unset), Home and End to its ends, and the page keys and the
-  wheel nothing. Under `NsSlider` Tab alone focuses it, Right then raises it
-  by 5 % of the range and Page Up and Page Down go to its ends; the
+  wheel nothing. Under `NsSlider` Tab alone focuses it, Right, alone or with
+  Option, then raises it by 5 % of the range and Page Up and Page Down go to its ends; the
   rest is iced's own. Under `GtkScale` (adwaita, GN-93.1 to GN-93.3) Tab and a
   press of any of the three buttons focus it, the press's focus showing its
   ring only where a key was pressed last before it. The arrows, `+` and `-` move it
@@ -2989,7 +2991,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   a left press and binds no key and no wheel line. A dialog binds keys only
   under `dialog.interaction`, and `widgets::Slider` is iced's own slider
   without `slider.interaction`, and under `NsSlider` in what was not measured
-  of it: the wheel, a press and a drag, Left, Up and Down. Under `GtkScale` a
+  of it: the wheel, a press and a drag, Left, Up and Down, Right from right
+  to left, and a key with a modifier but Option with Right. Under `GtkScale` a
   touchpad's smooth scrolling, not measured, goes on to the view round it.
 - **A view's current row after its rows change:** without row keys a
   `widgets::List` or `widgets::Table` is told only its rows as they are

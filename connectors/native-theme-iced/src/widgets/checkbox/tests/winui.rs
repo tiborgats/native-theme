@@ -159,6 +159,15 @@ fn tab_passes_the_toggles_by_where_the_theme_says_so() -> TestResult {
     Ok(())
 }
 
+/// The radio button named `id` of `r`, chosen or not, disabled where not
+/// `enabled`.
+fn radio(r: &ResolvedTheme, id: &'static str, chosen: bool, enabled: bool) -> Mapped<El<'static>> {
+    let radio = Radio::new(r, iced_widget::text(id).size(14.0), chosen)?
+        .on_press_maybe(enabled.then_some(()))
+        .id(id);
+    Ok(Element::from(radio))
+}
+
 /// Three radio buttons of a [`radio_group`] of `r`, the one at `chosen`
 /// chosen and the first disabled where `gap`.
 fn group(
@@ -168,16 +177,63 @@ fn group(
 ) -> Result<Window<'static>, Box<dyn std::error::Error>> {
     let mut column = iced_widget::Column::new();
     for (i, id) in ["first", "second", "third"].into_iter().enumerate() {
-        let message = (!gap || i != 0).then_some(());
-        let radio = Radio::new(r, iced_widget::text(id).size(14.0), Some(i) == chosen)?
-            .on_press_maybe(message)
-            .id(id);
-        column = column.push(Element::from(radio));
+        column = column.push(radio(r, id, Some(i) == chosen, !gap || i != 0)?);
     }
     Ok(Window::new(
         radio_group(r, column),
         Size::new(240.0, 160.0),
     )?)
+}
+
+/// The press of `key` with `modifiers`.
+fn arrow(key: key::Named, modifiers: keyboard::Modifiers) -> Event {
+    crate::widgets::drop_down::tests::held_key(keyboard::Key::Named(key), None, false, modifiers)
+}
+
+/// In a group of WinUI's Right and Left go to the button that lies beside
+/// the focused one, from right to left too, and nowhere in one column; Down
+/// and Up go by the order they stand in. As GTK's, Right would go to the
+/// next one, "south" below "first", and the other way round from right to
+/// left.
+#[test]
+fn winuis_right_and_left_go_to_the_button_that_lies_there() -> TestResult {
+    use key::Named::{ArrowDown, ArrowLeft, ArrowRight};
+    let none = keyboard::Modifiers::empty();
+    for rtl in [false, true] {
+        let mut r = winui();
+        if rtl {
+            r.context.direction = native_theme::Direction::Rtl;
+        }
+        for (key, to) in [
+            (ArrowRight, "east"),
+            (ArrowDown, "south"),
+            (ArrowLeft, "first"),
+        ] {
+            let columns = [
+                iced_widget::Column::new()
+                    .push(radio(&r, "first", true, true)?)
+                    .push(radio(&r, "south", false, true)?),
+                iced_widget::Column::new().push(radio(&r, "east", false, true)?),
+            ];
+            let row = iced_widget::Row::new().extend(columns.map(Element::from));
+            let mut window = Window::new(radio_group(&r, row), Size::new(240.0, 160.0))?;
+            window.operate_chained(focusable::focus_next());
+            let _ = window.event(arrow(key, none), mouse::Cursor::Unavailable);
+            assert_eq!(
+                window.focused(),
+                Some(widget::Id::new(to)),
+                "{key:?}, rtl {rtl}"
+            );
+        }
+    }
+    for key in [ArrowRight, ArrowLeft] {
+        let mut window = group(&winui(), Some(1), false)?;
+        window.operate_chained(focusable::focus_next());
+        let pressed = window.event(arrow(key, none), mouse::Cursor::Unavailable);
+        assert_eq!(pressed.published, 0, "{key:?} in a column");
+        assert_eq!(window.focused(), Some(widget::Id::new("second")), "{key:?}");
+    }
+    Ok(())
 }
 
 /// A group of WinUI's is one Tab stop, at the chosen button, else at the
@@ -220,13 +276,7 @@ fn winuis_arrows_choose_and_with_ctrl_move_alone() -> TestResult {
         let what = format!("{key:?} {modifiers:?}, {chosen} chosen");
         let mut window = group(&winui(), Some(chosen), false)?;
         window.operate_chained(focusable::focus_next());
-        let event = crate::widgets::drop_down::tests::held_key(
-            keyboard::Key::Named(key),
-            None,
-            false,
-            modifiers,
-        );
-        let pressed = window.event(event, mouse::Cursor::Unavailable);
+        let pressed = window.event(arrow(key, modifiers), mouse::Cursor::Unavailable);
         assert_eq!(window.focused(), Some(widget::Id::new(to)), "{what}");
         assert_eq!(pressed.published, sent, "{what}");
     }

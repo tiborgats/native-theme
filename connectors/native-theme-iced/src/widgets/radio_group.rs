@@ -21,7 +21,9 @@ use super::checkbox::{Arrival, RadioSpot};
 /// and Left the other way round from right to left (gnome-rows.md GN-89.26;
 /// from right to left not measured). A disabled button is passed over. At
 /// the group's end, with Ctrl, Alt, Shift or Super held, and while no button
-/// of the group holds the focus, the key goes on. Under `WinUiButton` an
+/// of the group holds the focus, the key goes on. Under `WinUiButton` Right
+/// and Left go to the button that lies there, beside the focused one, from
+/// right to left too, and go on where none does, as in one column; an
 /// arrow with Ctrl alone moves the focus and chooses nothing, and the group
 /// is one Tab stop: the button that holds the focus, else the chosen one,
 /// else, which no source says, its first; iced's focus operations, one that
@@ -63,11 +65,23 @@ struct RadioGroup<'a, Message, Renderer> {
     rtl: bool,
 }
 
-/// Whether the key press `event` goes to the next radio button, or to the one
-/// before, and what it does there; `None` where it is no arrow alone, nor,
-/// under WinUI's `rule`, one with Ctrl, and under every rule but GTK's and
-/// WinUI's.
-fn moves_on(event: &Event, rule: AnswerRule, rtl: bool) -> Option<(bool, Arrival)> {
+/// Which radio button an arrow goes to from the focused one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Way {
+    /// The next in the order they stand in.
+    Next,
+    /// The one before.
+    Before,
+    /// The one that lies at its right.
+    Right,
+    /// The one that lies at its left.
+    Left,
+}
+
+/// Which radio button the key press `event` goes to, and what it does there;
+/// `None` where it is no arrow alone, nor, under WinUI's `rule`, one with
+/// Ctrl, and under every rule but GTK's and WinUI's.
+fn moves_on(event: &Event, rule: AnswerRule, rtl: bool) -> Option<(Way, Arrival)> {
     let Event::Keyboard(keyboard::Event::KeyPressed {
         key: keyboard::Key::Named(named),
         modifiers,
@@ -81,23 +95,52 @@ fn moves_on(event: &Event, rule: AnswerRule, rtl: bool) -> Option<(bool, Arrival
         AnswerRule::WinUi if *modifiers == keyboard::Modifiers::CTRL => Arrival::Alone,
         _ => return None,
     };
-    let next = match named {
-        keyboard::key::Named::ArrowDown => true,
-        keyboard::key::Named::ArrowUp => false,
-        keyboard::key::Named::ArrowRight => !rtl,
-        keyboard::key::Named::ArrowLeft => rtl,
+    let way = match named {
+        keyboard::key::Named::ArrowDown => Way::Next,
+        keyboard::key::Named::ArrowUp => Way::Before,
+        keyboard::key::Named::ArrowRight if rule == AnswerRule::WinUi => Way::Right,
+        keyboard::key::Named::ArrowLeft if rule == AnswerRule::WinUi => Way::Left,
+        keyboard::key::Named::ArrowRight if !rtl => Way::Next,
+        keyboard::key::Named::ArrowLeft if rtl => Way::Next,
+        keyboard::key::Named::ArrowRight | keyboard::key::Named::ArrowLeft => Way::Before,
         _ => return None,
     };
-    Some((next, arrival))
+    Some((way, arrival))
 }
 
-/// The operation that counts the group's enabled radio buttons and finds the
-/// focused one and the chosen one.
+/// The operation that finds where the group's enabled radio buttons lie, in
+/// the order they stand in, the focused one and the chosen one.
 #[derive(Default)]
 struct Find {
     focused: Option<usize>,
     chosen: Option<usize>,
-    count: usize,
+    places: Vec<Rectangle>,
+}
+
+impl Find {
+    /// The button `way` of the focused one; at the right or the left the
+    /// nearest of those that share a part of its height.
+    fn to(&self, way: Way) -> Option<usize> {
+        let at = self.focused?;
+        let beside = |right: bool| {
+            let from = self.places.get(at)?;
+            (self.places.iter().enumerate())
+                .filter(|(_, b)| b.y < from.y + from.height && from.y < b.y + b.height)
+                .map(|(i, b)| {
+                    let off = b.center_x() - from.center_x();
+                    (i, if right { off } else { -off })
+                })
+                .filter(|(_, off)| *off > 0.0)
+                .min_by(|(_, a), (_, b)| a.total_cmp(b))
+                .map(|(i, _)| i)
+        };
+        match way {
+            Way::Next => at.checked_add(1).filter(|to| *to < self.places.len()),
+            Way::Before => at.checked_sub(1),
+            Way::Right => beside(true),
+            Way::Left => beside(false),
+        }
+    }
 }
 
 impl Operation for Find {
@@ -105,15 +148,15 @@ impl Operation for Find {
         operate(self);
     }
 
-    fn custom(&mut self, _id: Option<&Id>, _bounds: Rectangle, state: &mut dyn Any) {
+    fn custom(&mut self, _id: Option<&Id>, bounds: Rectangle, state: &mut dyn Any) {
         if let Some(spot) = state.downcast_mut::<RadioSpot>() {
             if spot.focused {
-                self.focused = Some(self.count);
+                self.focused = Some(self.places.len());
             }
             if spot.chosen {
-                self.chosen = Some(self.count);
+                self.chosen = Some(self.places.len());
             }
-            self.count = self.count.saturating_add(1);
+            self.places.push(bounds);
         }
     }
 }
@@ -236,19 +279,12 @@ where
             return;
         };
         if !shell.is_event_captured()
-            && let Some((next, arrival)) = moves_on(event, self.rule, self.rtl)
+            && let Some((way, arrival)) = moves_on(event, self.rule, self.rtl)
         {
             let content = self.content.as_widget_mut();
             let mut find = Find::default();
             crate::scale::operate_on(&mut *content, child, layout, renderer, &mut find);
-            let to = find.focused.and_then(|at| {
-                if next {
-                    at.checked_add(1)
-                } else {
-                    at.checked_sub(1)
-                }
-            });
-            if let Some(to) = to.filter(|to| *to < find.count) {
+            if let Some(to) = find.to(way) {
                 let mut go = Go {
                     to,
                     arrival,

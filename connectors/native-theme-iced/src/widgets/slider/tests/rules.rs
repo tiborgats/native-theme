@@ -67,6 +67,44 @@ fn each_rule_has_its_keys() -> TestResult {
     Ok(())
 }
 
+/// AppKit's Right raises the value alone and with Option; with another
+/// modifier, and from right to left, where nothing was measured, no arrow
+/// is the slider's.
+#[test]
+fn appkits_right_is_its_own_as_measured() -> TestResult {
+    use keyboard::Modifiers;
+    let right = key::Named::ArrowRight;
+    for (direction, key, modifiers, want) in [
+        (native_theme::Direction::Ltr, right, Modifiers::empty(), 5.5),
+        (native_theme::Direction::Ltr, right, Modifiers::ALT, 5.5),
+        (native_theme::Direction::Ltr, right, Modifiers::SHIFT, 5.0),
+        (native_theme::Direction::Ltr, right, Modifiers::LOGO, 5.0),
+        (native_theme::Direction::Rtl, right, Modifiers::empty(), 5.0),
+        (
+            native_theme::Direction::Rtl,
+            key::Named::ArrowLeft,
+            Modifiers::empty(),
+            5.0,
+        ),
+    ] {
+        let context = ThemeContext::light().with_direction(direction);
+        let mut r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context);
+        r.slider.interaction = Some(SliderInteraction::NsSlider);
+        let seen = Rc::new(Cell::new(5.0));
+        let mut window = Window::new(framed(slider(&r, 5.0, &seen)?), WIDE)?;
+        window.operate_chained(focusable::focus_next());
+        let event = crate::widgets::drop_down::tests::held_key(
+            keyboard::Key::Named(key),
+            None,
+            false,
+            modifiers,
+        );
+        let _ = window.event(event, mouse::Cursor::Unavailable);
+        assert_eq!(seen.get(), want, "{direction:?}, {key:?}, {modifiers:?}");
+    }
+    Ok(())
+}
+
 /// From right to left Right lowers the value and Left raises it under
 /// WinUI's and GTK's. Unmirrored it would be the other way round.
 #[test]
