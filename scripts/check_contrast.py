@@ -175,7 +175,7 @@ STACKS: dict[str, tuple[str, ...]] = {
     "menu_bar.item_label": ("menu_bar.bar", "menu_bar.item"),
     "list.item_label": ("list.container", "list.row", "list.highlight"),
     "list.header_label": ("list.container", "list.header"),
-    "tree.item_label": ("list.container", "list.row", "tree.row", "list.highlight", "tree.highlight"),
+    "tree.item_label": ("list.container", "tree.row", "tree.highlight"),
     "sidebar.item_label": ("sidebar.container", "sidebar.item"),
     "sidebar.section_header": ("sidebar.container",),
     "toolbar.button_label": ("toolbar.bar", "toolbar.button"),
@@ -239,6 +239,9 @@ NO_TEXT = {
     "calendar.{year_popup,popup}",
     "rich_text.{bullet,rule}",
 }
+# The parts that state only what they have otherwise than another, each with
+# that other.
+INSTEAD = {f"tree.{part}": f"list.{part}" for part in ("row", "highlight", "item_label")}
 # What only a text part has.
 TEXT_ALONE = {"family", "size_px", "weight", "line_height", "centre_baseline", "decoration"}
 # The states a reason can speak of, as its words say them.
@@ -541,13 +544,16 @@ class Theme:
         part = field(self.snapshot, pair)
         if not isinstance(part, dict) or not part:
             return
-        widget, name = pair.split(".")
-        stack = [(path, field(self.snapshot, path)) for path in below]
-        parts = [(part, name, "color")]
-        parts += [(body, path.split(".")[1], "fill") for path, body in stack if isinstance(body, dict)]
-        for states, axes in queries(parts):
+        widget = pair.split(".")[0]
+        keys = {pair: "color", **dict.fromkeys(below, "fill")}
+        keys |= {INSTEAD[path]: key for path, key in keys.items() if path in INSTEAD}
+        bodies = [(field(self.snapshot, path), path.split(".")[1], key) for path, key in keys.items()]
+        for states, axes in queries([one for one in bodies if isinstance(one[0], dict)]):
             if widget in ALWAYS_VARIANT and "variant" not in axes:
                 continue
+            own = [(path, key) for path, key in keys.items() if path in INSTEAD]
+            if own and all(self.asked(path, key, states, axes) is None for path, key in own):
+                continue  # all of it is the other's, whose own text it is read as
             asked = [f"{value if axis == 'variant' else f'{axis}={value}'}" for axis, value in axes.items()]
             at = " ".join([*([place] if place else []), *asked, *sorted(states)])
             self.add(pair, at, *self.place(pair, below, states, axes), states, tuple(axes.items()), below)
@@ -556,10 +562,14 @@ class Theme:
         """A text's colour and the fills below it for a query."""
 
         def asked(path: str, key: str):
-            part = field(self.snapshot, path)
-            return evaluated(part, path.split(".")[1], key, states, axes) if isinstance(part, dict) else part
+            value = self.asked(path, key, states, axes)
+            return asked(INSTEAD[path], key) if value is None and path in INSTEAD else value
 
         return asked(pair, "color"), [asked(path, "fill") for path in below]
+
+    def asked(self, path: str, key: str, states: frozenset[str], axes: dict[str, object]):
+        part = field(self.snapshot, path)
+        return evaluated(part, path.split(".")[1], key, states, axes) if isinstance(part, dict) else part
 
     def holiday(self) -> None:
         holiday = field(self.snapshot, "calendar.holiday")
@@ -1169,6 +1179,17 @@ def self_test() -> int:
     check("two states one part excludes", read_rows(snapshot(list=apart), "list.item_label")["hover selected"][0], "#ffffff on #000080")
     alone = {**apart, "item_label": {**row_part["item_label"], "exclusive": [["selected", "hover"]]}}
     check("two that every part excludes", sorted(read_rows(snapshot(list=alone), "list.item_label")), ["", "hover", "selected"])
+    tree = {
+        "row": {"base": {}},
+        "highlight": {"base": {}, "rules": [{"states": ["selected"], "highlight": {"fill": "none"}}]},
+        "item_label": {"base": {}, "rules": [{"states": ["hover"], "item_label": {"color": "#777777"}}]},
+    }
+    lit = snapshot(list={**row_part, "highlight": {"fill": "#123456"}}, tree=tree)
+    check(
+        "a part that states only what it has otherwise",
+        {at: colours for at, (colours, _) in read_rows(lit, "tree.item_label").items()},
+        {"hover": "#777777 on #123456", "selected": "#ffffff on #000080", "hover selected": "#777777 on #eeeeee"},
+    )
     bars = {"toolbar": {"button_label": {"base": {"color": "#767676"}}}, "window": {"tools_area": {"fill": "#eeeeee"}}}
     check(
         "the tools area",

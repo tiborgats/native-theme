@@ -4270,7 +4270,9 @@
           "row": {
             "padding": {
               "top": 8.0,
-              "bottom": 8.0
+              "right": 6.0,
+              "bottom": 8.0,
+              "left": 6.0
             }
           }
         }
@@ -4521,6 +4523,86 @@
     },
     "selection_indicator": {
       "base": {}
+    }
+  },
+  "tree": {
+    "origin": "native",
+    "indent": 20.0,
+    "arrow_gap": 4.0,
+    "arrow_icon_gap": null,
+    "arrow_shape": {
+      "lines": [
+        [
+          [
+            0.251,
+            0.4385
+          ],
+          [
+            0.5,
+            0.6875
+          ],
+          [
+            0.749,
+            0.4385
+          ]
+        ]
+      ],
+      "round": true
+    },
+    "toggles_at_press": false,
+    "highlight_after_arrow": false,
+    "branch_line": null,
+    "branch_line_disabled": null,
+    "branch_line_arrow_room": null,
+    "rows_transition": {
+      "duration_ms": 0,
+      "delay_ms": 0,
+      "timing": "linear"
+    },
+    "row": {
+      "base": {}
+    },
+    "highlight": {
+      "base": {}
+    },
+    "selection_indicator": {
+      "base": {}
+    },
+    "item_label": {
+      "base": {}
+    },
+    "arrow": {
+      "base": {
+        "size": 16.0,
+        "color": "#ffffff",
+        "stroke_width": 2.0
+      },
+      "rules": [
+        {
+          "states": [
+            "selected"
+          ],
+          "arrow": {
+            "color": "#ffffff"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "arrow": {
+            "color": "#ffffff66"
+          }
+        }
+      ]
+    },
+    "arrow_button": {
+      "base": {
+        "min_size": [
+          16.0,
+          17.746666
+        ]
+      }
     }
   },
   "sidebar": {

@@ -914,10 +914,12 @@ fn right_to_left_mirrors_the_unequal_sides() {
             ]
         );
         // And nothing else differs, but the scroll handle's side, which
-        // `the_scroll_bar_s_parts_stand_and_end_as_winui_s` reads.
+        // `the_scroll_bar_s_parts_stand_and_end_as_winui_s` reads, and the
+        // tree's arrow's, which `a_tree_s_first_arrow_is_mirrored` reads.
         let mut same = rtl.clone();
         same.context = ltr.context.clone();
         same.scrollbar.thumb = ltr.scrollbar.thumb.clone();
+        same.tree.arrow_button = ltr.tree.arrow_button.clone();
         same.list = ltr.list.clone();
         same.input = ltr.input.clone();
         same.text_area = ltr.text_area.clone();
@@ -2435,9 +2437,10 @@ fn a_disabled_tree_s_selected_row_has_no_fill() {
         assert_eq!(off.fill, Paint::None);
         assert!(off.stated.contains(PartStated::FILL));
         let bar = |state| theme.tree.selection_indicator(state);
-        let accent = Some(theme.colors.accent.fill);
         for state in [SELECTED, SELECTED | HOVER, SELECTED | PRESSED] {
-            assert_eq!(solid(&bar(state).fill), accent, "{state:?}");
+            let list = theme.list.selection_indicator(ListQuery::new(state)).fill;
+            assert!(solid(&list).is_some(), "{state:?}");
+            assert_eq!(bar(state).fill, list, "{state:?}");
         }
         let text = theme.tree.item_label(DISABLED).color;
         assert_eq!(solid(&bar(SELECTED | DISABLED).fill), Some(text));

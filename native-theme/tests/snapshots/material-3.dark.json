@@ -2106,6 +2106,37 @@
       "base": {}
     }
   },
+  "tree": {
+    "origin": "native",
+    "indent": null,
+    "arrow_gap": null,
+    "arrow_icon_gap": null,
+    "arrow_shape": null,
+    "toggles_at_press": null,
+    "highlight_after_arrow": null,
+    "branch_line": null,
+    "branch_line_disabled": null,
+    "branch_line_arrow_room": null,
+    "rows_transition": null,
+    "row": {
+      "base": {}
+    },
+    "highlight": {
+      "base": {}
+    },
+    "selection_indicator": {
+      "base": {}
+    },
+    "item_label": {
+      "base": {}
+    },
+    "arrow": {
+      "base": {}
+    },
+    "arrow_button": {
+      "base": {}
+    }
+  },
   "sidebar": {
     "origin": "native",
     "item_gap": null,
