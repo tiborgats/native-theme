@@ -29,11 +29,12 @@ const ROW_NAMES: [&str; ROWS] = [
     "select-row-11",
 ];
 
-/// A list of [`ROWS`] rows, `disabled` disabled, telling each change of the
+/// A list of `count` rows, `disabled` disabled, telling each change of the
 /// selection in `told`, each Menu key in `menus` and how often a row was
 /// confirmed.
 struct Rows {
     rows: RowSelection,
+    count: usize,
     disabled: Option<usize>,
     told: Rc<RefCell<Vec<Vec<usize>>>>,
     menus: Vec<KeyMenu>,
@@ -44,7 +45,7 @@ impl ListDelegate for Rows {
     type Item = SelectRow;
 
     fn items_count(&self, _: usize, _: &App) -> usize {
-        ROWS
+        self.count
     }
 
     fn render_item(
@@ -128,7 +129,26 @@ fn rows_window(
     rows_window_with(cx, disabled, false)
 }
 
-/// [`rows_window`], the List with its query field where `searchable`.
+/// A window under kde-breeze light drawing `build` inside gpui-component's
+/// `Root`, which tells the focused text field.
+fn rooted(cx: &mut TestAppContext, build: Build) -> &mut VisualTestContext {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let applied = cx.update(|cx| {
+        gpui_component::init(cx);
+        crate::apply(&r, cx)
+    });
+    assert_eq!(applied, Ok(()), "the theme maps");
+    let handle = cx.add_window(|window, cx| {
+        let view = cx.new(|_| Harness { build });
+        gpui_component::Root::new(view, window, cx)
+    });
+    let cx = VisualTestContext::from_window(handle.into(), cx).into_mut();
+    redraw(cx);
+    cx
+}
+
+/// [`rows_window`], the List with its query field, in a window with a
+/// `Root`, where `searchable`.
 fn rows_window_with(
     cx: &mut TestAppContext,
     disabled: Option<usize>,
@@ -141,30 +161,32 @@ fn rows_window_with(
     let held: Rc<RefCell<Option<RowsState>>> = Rc::default();
     let told: Rc<RefCell<Vec<Vec<usize>>>> = Rc::default();
     let (kept, heard) = (held.clone(), told.clone());
-    let cx = window_with(
-        cx,
-        Some((Preset::KdeBreeze, ThemeContext::light())),
-        Box::new(move |window, cx| {
-            let heard = heard.clone();
-            let state = window.use_keyed_state("select-rows", cx, |window, cx| {
-                let rows = Rows {
-                    rows: RowSelection::new(SelectionMode::Extended),
-                    disabled,
-                    told: heard,
-                    menus: Vec::new(),
-                    confirmed: 0,
-                };
-                ListState::new(rows, window, cx).searchable(searchable)
-            });
-            *kept.borrow_mut() = Some(state.clone());
-            div()
-                .debug_selector(|| VIEW.into())
-                .w(px(300.))
-                .h(px(200.))
-                .child(SelectingList::new(&state, List::new(&state)))
-                .into_any_element()
-        }),
-    );
+    let build: Build = Box::new(move |window, cx| {
+        let heard = heard.clone();
+        let state = window.use_keyed_state("select-rows", cx, |window, cx| {
+            let rows = Rows {
+                rows: RowSelection::new(SelectionMode::Extended),
+                count: ROWS,
+                disabled,
+                told: heard,
+                menus: Vec::new(),
+                confirmed: 0,
+            };
+            ListState::new(rows, window, cx).searchable(searchable)
+        });
+        *kept.borrow_mut() = Some(state.clone());
+        div()
+            .debug_selector(|| VIEW.into())
+            .w(px(300.))
+            .h(px(200.))
+            .child(SelectingList::new(&state, List::new(&state)))
+            .into_any_element()
+    });
+    let cx = if searchable {
+        rooted(cx, build)
+    } else {
+        window_with(cx, Some((Preset::KdeBreeze, ThemeContext::light())), build)
+    };
     let state = held.borrow().clone().expect("the list was drawn");
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
@@ -324,13 +346,18 @@ fn a_single_click_confirms_no_row_of_several(base: &mut TestAppContext) {
 
 /// While a searchable List's query has the focus, Down moves the current
 /// row, and Space, Home and Ctrl+A are the text's. Without the rule for a
-/// text field Space would select the current row and never be typed.
+/// text field Space would select the current row and never be typed. A
+/// letter is typed first: the List searches at its first change of text,
+/// a lone space's empty query too, and selects its first row then.
 #[gpui::test]
 fn a_querys_text_keys_stay_its_own(base: &mut TestAppContext) {
     let (cx, state, _) = rows_window_with(base, None, true);
     cx.update(|window, cx| state.update(cx, |list, cx| list.focus(window, cx)));
     redraw(cx);
     redraw(cx);
+    press(cx, "x");
+    redraw(cx);
+    assert_eq!(current(cx, &state), Some(0), "the search's first row");
     press(cx, "down");
     press(cx, "down");
     let at = current(cx, &state).expect("Down makes a row current");
@@ -341,6 +368,143 @@ fn a_querys_text_keys_stay_its_own(base: &mut TestAppContext) {
         assert_eq!(current(cx, &state), Some(at), "{stroke}");
         assert_eq!(selected(cx, &state), [at], "{stroke}");
     }
+}
+
+/// K446, K554 in a `List`: a double click with Control on a selected row of
+/// two unselects it at its first press alone; under `MultiSelection` a plain
+/// one selects its row. Without the double click told apart its second
+/// press would turn the row over again: [2, 4], then none.
+#[gpui::test]
+fn a_lists_double_click_turns_a_row_over_once(base: &mut TestAppContext) {
+    let (cx, state, _) = rows_window(base, None);
+    click_row(cx, 4, Modifiers::none());
+    click_row(cx, 2, Modifiers::control());
+    assert_eq!(selected(cx, &state), [2, 4]);
+    click_row(cx, 4, Modifiers::control());
+    assert_eq!(selected(cx, &state), [2], "the first press");
+    click_row(cx, 4, Modifiers::control());
+    assert_eq!(selected(cx, &state), [2], "the second");
+    assert_eq!(current(cx, &state), Some(4));
+    // The press after a double click is a first one again.
+    click_row(cx, 4, Modifiers::control());
+    assert_eq!(selected(cx, &state), [2, 4], "the third");
+
+    cx.update(|_, cx| {
+        state.update(cx, |list, cx| {
+            *list.delegate_mut().row_selection_mut() = RowSelection::new(SelectionMode::Multi);
+            cx.notify();
+        });
+    });
+    redraw(cx);
+    assert!(selected(cx, &state).is_empty(), "nothing selected in Multi");
+    click_row(cx, 1, Modifiers::none());
+    click_row(cx, 1, Modifiers::none());
+    assert_eq!(selected(cx, &state), [1], "a plain double click");
+}
+
+/// Whether the list was drawn with the focus.
+fn drawn_focused(cx: &mut VisualTestContext, state: &RowsState) -> bool {
+    cx.update(|_, cx| state.read(cx).delegate().row_selection().view_focused())
+}
+
+/// A press on a row of a searchable List leaves the focus in the query, so
+/// Down moves the row; one beside the query, which the List takes the focus
+/// at, leaves the keys the rows', Shift+Down too. Without the press's
+/// default prevented, and the List's own focus counted, the press on the row
+/// would move the focus to the List itself and Down do nothing, the rows
+/// drawn as in a list without the focus.
+#[gpui::test]
+fn a_searchable_lists_rows_take_the_keys_after_a_press(base: &mut TestAppContext) {
+    let (cx, state, _) = rows_window_with(base, None, true);
+    click_row(cx, 2, Modifiers::none());
+    redraw(cx);
+    let in_query = cx
+        .update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).is_focused(window));
+    assert!(in_query, "the query keeps the focus");
+    assert!(drawn_focused(cx, &state), "after the press on a row");
+    press(cx, "down");
+    assert_eq!(selected(cx, &state), [3], "Down");
+    // The room left of the query field, 8 px wide, is the List's own.
+    let view = bounds(cx, VIEW);
+    let at = gpui::point(view.left() + px(3.), view.top() + px(10.));
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    redraw(cx);
+    redraw(cx);
+    let in_query = cx
+        .update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).is_focused(window));
+    assert!(!in_query, "the List's own focus");
+    assert!(
+        drawn_focused(cx, &state),
+        "after the press beside the query"
+    );
+    press(cx, "shift-down");
+    assert_eq!(selected(cx, &state), [3, 4], "Shift+Down");
+}
+
+/// A search puts other items under the rows: the selection starts over at
+/// its first row. Without it the query typed with row 0 current, the row the
+/// List's own search selects, would leave rows 3 and 5 selected, and under
+/// `MultiSelection`, where no move changes the selection, every search would
+/// leave them.
+#[gpui::test]
+fn a_search_starts_the_selection_over(base: &mut TestAppContext) {
+    let (cx, state, _) = rows_window_with(base, None, true);
+    let pick = |cx: &mut VisualTestContext| {
+        click_row(cx, 3, Modifiers::none());
+        click_row(cx, 4, Modifiers::control());
+        click_row(cx, 0, Modifiers::control());
+    };
+    pick(cx);
+    assert_eq!(selected(cx, &state), [0, 3, 4]);
+    press(cx, "x");
+    redraw(cx);
+    assert_eq!(selected(cx, &state), [0], "the search's first row alone");
+    assert_eq!(current(cx, &state), Some(0));
+
+    cx.update(|_, cx| {
+        state.update(cx, |list, cx| {
+            *list.delegate_mut().row_selection_mut() = RowSelection::new(SelectionMode::Multi);
+            cx.notify();
+        });
+    });
+    redraw(cx);
+    redraw(cx);
+    pick(cx);
+    assert_eq!(selected(cx, &state), [0, 3, 4], "MultiSelection");
+    press(cx, "y");
+    redraw(cx);
+    assert!(selected(cx, &state).is_empty(), "MultiSelection's search");
+    assert_eq!(current(cx, &state), Some(0));
+}
+
+/// A List whose count of rows changed without its [`RowSelection`] being told
+/// holds other rows: nothing is current nor selected; told, the rows move
+/// with their items. Without it row 4 would stay selected, another item.
+#[gpui::test]
+fn rows_changed_untold_start_the_selection_over(base: &mut TestAppContext) {
+    let (cx, state, _) = rows_window(base, None);
+    click_row(cx, 2, Modifiers::none());
+    click_row(cx, 4, Modifiers::control());
+    let change = |cx: &mut VisualTestContext, count: usize, told: bool| {
+        cx.update(|_, cx| {
+            state.update(cx, |list, cx| {
+                let rows = list.delegate_mut();
+                rows.count = count;
+                if told {
+                    rows.rows.removed(0, 1, count, &|_| false);
+                }
+                cx.notify();
+            });
+        });
+        redraw(cx);
+    };
+    change(cx, ROWS - 1, true);
+    assert_eq!(selected(cx, &state), [1, 3], "told");
+    assert_eq!(current(cx, &state), Some(3), "told");
+    change(cx, ROWS - 2, false);
+    assert!(selected(cx, &state).is_empty(), "untold");
+    assert_eq!(current(cx, &state), None, "untold");
 }
 
 /// A row the application selects through the List itself
@@ -608,6 +772,32 @@ fn a_modified_click_keeps_a_folder_open(base: &mut TestAppContext) {
     assert_eq!(entries(cx, &state), 3, "a plain click closes it");
 }
 
+/// K446, K554 in a `Tree`: as
+/// [`a_lists_double_click_turns_a_row_over_once`].
+#[gpui::test]
+fn a_trees_double_click_turns_a_row_over_once(base: &mut TestAppContext) {
+    let (cx, _, selection) = tree_window(base);
+    click_entry(cx, 3, Modifiers::none());
+    click_entry(cx, 1, Modifiers::control());
+    assert_eq!(tree_ids(cx, &selection), ["a1", "a3"]);
+    click_entry(cx, 3, Modifiers::control());
+    assert_eq!(tree_ids(cx, &selection), ["a1"], "the first press");
+    click_entry(cx, 3, Modifiers::control());
+    assert_eq!(tree_ids(cx, &selection), ["a1"], "the second");
+
+    cx.update(|_, cx| {
+        selection.update(cx, |selection, cx| {
+            *selection.rows_mut() = RowSelection::new(SelectionMode::Multi);
+            cx.notify();
+        });
+    });
+    redraw(cx);
+    assert!(tree_ids(cx, &selection).is_empty(), "nothing in Multi");
+    click_entry(cx, 5, Modifiers::none());
+    click_entry(cx, 5, Modifiers::none());
+    assert_eq!(tree_ids(cx, &selection), ["c"], "a plain double click");
+}
+
 /// Left on an entry of a folder goes to the folder (gpui-base's own key,
 /// kept), which is then current and selected. Without it taken over the next
 /// frame would set the tree back to the entry, and Left would do nothing.
@@ -621,6 +811,123 @@ fn a_trees_left_goes_to_the_folder(base: &mut TestAppContext) {
     let current = cx.update(|_, cx| selection.read(cx).rows().current());
     assert_eq!(current, Some(0));
     assert_eq!(entries(cx, &state), 6, "the folder still open");
+}
+
+/// K256 in a `Tree`, both directions: the key that opens a folder (Right,
+/// right to left Left) goes from the open one to its first child, which is
+/// then current and selected alone, and does nothing on the child; the other
+/// goes back and then closes the folder, which the first opens again without
+/// moving. Without the code the key on the open folder would do nothing.
+#[gpui::test]
+fn the_opening_key_goes_to_an_open_folders_first_child(base: &mut TestAppContext) {
+    for (direction, [open, close]) in [
+        (gpui_base::LayoutDirection::Ltr, ["right", "left"]),
+        (gpui_base::LayoutDirection::Rtl, ["left", "right"]),
+    ] {
+        let mut app = base.clone();
+        app.update(|cx| direction.set_global(cx));
+        let (cx, state, selection) = tree_window(&mut app);
+        click_entry(cx, 2, Modifiers::none());
+        press(cx, close);
+        assert_eq!(tree_ids(cx, &selection), ["a"], "{close} to the folder");
+        for what in ["to the child", "nothing on the child"] {
+            press(cx, open);
+            assert_eq!(tree_ids(cx, &selection), ["a1"], "{open} {what}");
+            assert_eq!(tree_current(cx, &selection), Some(1), "{open} {what}");
+        }
+        press(cx, close);
+        press(cx, close);
+        assert_eq!(entries(cx, &state), 3, "{close} closes the folder");
+        press(cx, open);
+        assert_eq!(entries(cx, &state), 6, "{open} opens it");
+        assert_eq!(tree_current(cx, &selection), Some(0), "{open} opens it");
+    }
+}
+
+/// K256 in a `Tree`, both directions: Control changes nothing of Left and
+/// Right: they go to the folder, close it, open it and go to its first
+/// child, each row reached selected alone. Without the code they would do
+/// nothing, gpui-base binding the keys alone.
+#[gpui::test]
+fn control_changes_nothing_of_a_trees_left_and_right(base: &mut TestAppContext) {
+    for (direction, [open, close]) in [
+        (gpui_base::LayoutDirection::Ltr, ["ctrl-right", "ctrl-left"]),
+        (gpui_base::LayoutDirection::Rtl, ["ctrl-left", "ctrl-right"]),
+    ] {
+        let mut app = base.clone();
+        app.update(|cx| direction.set_global(cx));
+        let (cx, state, selection) = tree_window(&mut app);
+        click_entry(cx, 2, Modifiers::none());
+        for (stroke, id, count) in [
+            (close, "a", 6),
+            (close, "a", 3),
+            (open, "a", 6),
+            (open, "a1", 6),
+        ] {
+            press(cx, stroke);
+            assert_eq!(tree_ids(cx, &selection), [id], "{stroke}");
+            assert_eq!(entries(cx, &state), count, "{stroke}");
+        }
+        assert_eq!(tree_current(cx, &selection), Some(1), "{open}");
+    }
+}
+
+/// The tree's current row.
+fn tree_current(cx: &mut VisualTestContext, selection: &Entity<TreeSelection>) -> Option<usize> {
+    redraw(cx);
+    cx.update(|_, cx| selection.read(cx).rows().current())
+}
+
+/// The tree's items replaced by roots "b" and "c" under a folder "a" of
+/// `children`, open where `open`.
+fn tree_items(
+    cx: &mut VisualTestContext,
+    state: &Entity<TreeState>,
+    children: &[&'static str],
+    open: bool,
+) {
+    let children = children.iter().map(|&id| TreeItem::new(id, id));
+    let items = vec![
+        TreeItem::new("a", "a").expanded(open).children(children),
+        TreeItem::new("b", "b"),
+        TreeItem::new("c", "c"),
+    ];
+    cx.update(|_, cx| state.update(cx, |tree, cx| tree.set_items(items, cx)));
+    redraw(cx);
+}
+
+/// K1262, K1278 in a `Tree`: the current entry a2 removed from it, the one
+/// above it is current, unselected, c still selected, and Shift+Down ranges
+/// from there; the first row below its folder removed, the folder is; an
+/// entry hidden by its folder closing leaves none current, and so do other
+/// items altogether. Without the code a removed entry would leave none
+/// either.
+#[gpui::test]
+fn a_trees_removed_entry_makes_the_one_above_current(base: &mut TestAppContext) {
+    let (cx, state, selection) = tree_window(base);
+    click_entry(cx, 5, Modifiers::none());
+    click_entry(cx, 2, Modifiers::control());
+    assert_eq!(tree_ids(cx, &selection), ["a2", "c"]);
+    tree_items(cx, &state, &["a1", "a3"], true);
+    assert_eq!(tree_current(cx, &selection), Some(1), "a1 current");
+    assert_eq!(tree_ids(cx, &selection), ["c"], "c kept");
+    tree_items(cx, &state, &["a3"], true);
+    assert_eq!(tree_current(cx, &selection), Some(0), "the folder current");
+    press(cx, "shift-down");
+    assert_eq!(
+        tree_ids(cx, &selection),
+        ["a", "a3", "c"],
+        "ranged from the folder, c beside it"
+    );
+    tree_items(cx, &state, &["a3"], false);
+    assert_eq!(tree_current(cx, &selection), None, "a3 hidden");
+
+    click_entry(cx, 1, Modifiers::none());
+    assert_eq!(tree_current(cx, &selection), Some(1), "b");
+    let others = vec![TreeItem::new("x", "x"), TreeItem::new("y", "y")];
+    cx.update(|_, cx| state.update(cx, |tree, cx| tree.set_items(others, cx)));
+    assert_eq!(tree_current(cx, &selection), None, "other items");
+    assert!(tree_ids(cx, &selection).is_empty(), "nothing selected");
 }
 
 /// K1218 and K1220 in a `Tree`: the Menu key opens at the centre of the

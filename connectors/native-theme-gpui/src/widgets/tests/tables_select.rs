@@ -59,8 +59,12 @@ struct Picks {
     parts: TableParts,
     mode: Option<(SelectionMode, SelectionUnit)>,
     rows: usize,
+    /// The disabled rows.
+    off: Vec<usize>,
     told: Rc<RefCell<Vec<Vec<(usize, usize)>>>>,
     menus: Rc<RefCell<Vec<KeyMenu>>>,
+    /// Whether each column's header cell was last drawn selected.
+    heads: Rc<RefCell<[bool; 3]>>,
     /// Where the Menu key opens a context menu round the place, if any.
     slot: Option<KeyMenuSlot>,
 }
@@ -77,6 +81,10 @@ impl TableSource for Picks {
     fn column(&self, col_ix: usize, _: &App) -> Column {
         let width = WIDTHS.get(col_ix).copied().unwrap_or_default();
         Column::new(format!("c{col_ix}"), format!("Column {col_ix}")).width(px(width))
+    }
+
+    fn row_disabled(&self, row_ix: usize, _: &App) -> bool {
+        self.off.contains(&row_ix)
     }
 
     fn selection_mode(&self, _: &App) -> Option<(SelectionMode, SelectionUnit)> {
@@ -113,9 +121,14 @@ impl TableSource for Picks {
                 title.debug_selector(move || name.into())
             })
             .child(format!("Column {col_ix}"));
-        self.parts
+        let head = self
+            .parts
             .head_cell(col_ix, title)
-            .last(col_ix + 1 == WIDTHS.len())
+            .last(col_ix + 1 == WIDTHS.len());
+        if let Some(told) = self.heads.borrow_mut().get_mut(col_ix) {
+            *told = head.is_selected();
+        }
+        head
     }
 
     fn render_tr(
@@ -157,12 +170,13 @@ impl TableSource for Picks {
 type PicksState = Entity<TableState<TableMirror<Picks>>>;
 
 /// What a [`picks_window`]'s table told: the mirror's selections, the
-/// Menu key's menus, and the Menu and F10 keys that reached what holds the
-/// place.
+/// Menu key's menus, the header cells drawn selected, and the Menu and F10
+/// keys that reached what holds the place.
 #[derive(Default)]
 struct Seen {
     told: Rc<RefCell<Vec<Vec<(usize, usize)>>>>,
     menus: Rc<RefCell<Vec<KeyMenu>>>,
+    heads: Rc<RefCell<[bool; 3]>>,
     passed: Rc<RefCell<Vec<String>>>,
 }
 
@@ -196,6 +210,7 @@ fn picks_window_with(
     let seen = Seen::default();
     let kept = held.clone();
     let (told, menus, passed) = (seen.told.clone(), seen.menus.clone(), seen.passed.clone());
+    let heads = seen.heads.clone();
     let cx = window_with(
         cx,
         Some((Preset::KdeBreeze, ThemeContext::light())),
@@ -203,13 +218,16 @@ fn picks_window_with(
             let parts = TableParts::of(cx, gpui_component::Size::default());
             let source_parts = parts.clone();
             let (told, menus, source_slot) = (told.clone(), menus.clone(), slot.clone());
+            let heads = heads.clone();
             let state = window.use_keyed_state("picks", cx, |window, cx| {
                 let source = Picks {
                     parts: source_parts,
                     mode,
                     rows: ROWS,
+                    off: Vec::new(),
                     told,
                     menus,
+                    heads,
                     slot: source_slot,
                 };
                 TableMirror::state(source, window, cx)
@@ -412,6 +430,28 @@ fn a_press_inside_the_selection_drops_the_rest_at_its_release(base: &mut TestApp
     assert_eq!(picked_rows(cx, &state), [3], "at the release");
 }
 
+/// A press on a selected row whose release lay outside the table is over at
+/// the next press, here on a disabled row, which changes nothing: that
+/// press's release over the selected row drops nothing. Without the code the
+/// first press, still waiting for its release, would drop row 5.
+#[gpui::test]
+fn a_release_outside_ends_the_press_before_it(base: &mut TestAppContext) {
+    let mode = Some((SelectionMode::Extended, SelectionUnit::Rows));
+    let (cx, state, _) = picks_window(base, mode, false);
+    disable(cx, &state, &[7]);
+    click(cx, (3, 0), Modifiers::none());
+    click(cx, (5, 0), Modifiers::control());
+    let [inside, off] = [(3, 1), (7, 1)].map(|(row, col)| centre(bounds(cx, CELL_NAMES[row][col])));
+    let left = MouseButton::Left;
+    cx.simulate_mouse_down(inside, left, Modifiers::none());
+    cx.simulate_mouse_up(gpui::point(px(900.), px(700.)), left, Modifiers::none());
+    redraw(cx);
+    assert_eq!(picked_rows(cx, &state), [3, 5], "released outside");
+    cx.simulate_mouse_down(off, left, Modifiers::none());
+    cx.simulate_mouse_up(inside, left, Modifiers::none());
+    assert_eq!(picked_rows(cx, &state), [3, 5], "released over row 3");
+}
+
 /// KQ-78.1 (K1273), `MultiSelection`: each click turns its row over, the
 /// keys move the current row alone, Shift with them too, and Space and
 /// Ctrl+Space turn the current row over.
@@ -485,6 +525,233 @@ fn a_column_table_selects_columns(base: &mut TestAppContext) {
     assert_eq!(current_of(cx, &state), Some((1, 1)));
     assert_eq!(picked_columns(cx, &state), [1], "Down");
     assert_eq!(own_selection(cx, &state), TableSelection::None);
+}
+
+/// `rows` disabled in the table from now on.
+fn disable(cx: &mut VisualTestContext, state: &PicksState, rows: &[usize]) {
+    let rows = rows.to_vec();
+    cx.update(|_, cx| {
+        state.update(cx, |table, cx| {
+            table.delegate_mut().source_mut().off = rows;
+            cx.notify();
+        });
+    });
+    redraw(cx);
+}
+
+/// A left click on a row's vertical header, by its debug selector.
+fn click_row_head(cx: &mut VisualTestContext, name: &'static str) {
+    let at = centre(bounds(cx, name));
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    redraw(cx);
+}
+
+/// KQ-77.8 (K1265) in a table selecting cells: a press on a row's vertical
+/// header makes its first cell current and selects its cells; one on a
+/// disabled row's makes its first cell current and leaves nothing
+/// selected, and Down goes to the next row. Without the disabled row's
+/// press let through to its header, (5, 1) would stay current and
+/// selected.
+#[gpui::test]
+fn a_vertical_header_press_makes_its_first_cell_current(base: &mut TestAppContext) {
+    let mode = Some((SelectionMode::Extended, SelectionUnit::Items));
+    let (cx, state, _) = picks_window(base, mode, false);
+    disable(cx, &state, &[0]);
+    click_row_head(cx, "native-row-header-3");
+    assert_eq!(current_of(cx, &state), Some((3, 0)));
+    assert_eq!(picked(cx, &state), [(3, 0), (3, 1), (3, 2)], "row 3's");
+    click(cx, (5, 1), Modifiers::none());
+    assert_eq!(picked(cx, &state), [(5, 1)]);
+    click_row_head(cx, "native-row-header-0");
+    assert_eq!(current_of(cx, &state), Some((0, 0)), "the disabled row");
+    assert!(picked(cx, &state).is_empty(), "nothing selected");
+    key(cx, "down");
+    assert_eq!(current_of(cx, &state), Some((1, 0)), "Down");
+    assert_eq!(picked(cx, &state), [(1, 0)], "Down");
+}
+
+/// K1173, K1258 and K1266 in a table selecting cells, `ExtendedSelection`:
+/// Shift+click and Shift with the arrows select the rectangle from the
+/// anchor, Control+click adds a cell and anchors there, a plain Down selects
+/// the cell reached alone. By rows the rectangle would be whole rows.
+#[gpui::test]
+fn a_table_of_cells_selects_rectangles(base: &mut TestAppContext) {
+    let mode = Some((SelectionMode::Extended, SelectionUnit::Items));
+    let (cx, state, _) = picks_window(base, mode, false);
+    click(cx, (2, 0), Modifiers::none());
+    assert_eq!(picked(cx, &state), [(2, 0)]);
+    click(cx, (3, 1), Modifiers::shift());
+    assert_eq!(
+        picked(cx, &state),
+        [(2, 0), (2, 1), (3, 0), (3, 1)],
+        "Shift+click"
+    );
+    key(cx, "shift-up");
+    assert_eq!(picked(cx, &state), [(2, 0), (2, 1)], "Shift+Up");
+    key(cx, "shift-right");
+    assert_eq!(picked(cx, &state), [(2, 0), (2, 1), (2, 2)], "Shift+Right");
+    click(cx, (6, 1), Modifiers::control());
+    assert_eq!(
+        picked(cx, &state),
+        [(2, 0), (2, 1), (2, 2), (6, 1)],
+        "Ctrl+click"
+    );
+    key(cx, "down");
+    assert_eq!(picked(cx, &state), [(7, 1)], "Down");
+    assert_eq!(own_selection(cx, &state), TableSelection::None);
+}
+
+/// K281 and K1265 in a table of several selected rows with row 4 disabled:
+/// a press on it changes nothing, Shift+Down steps over it and the range
+/// leaves it out, and so do Ctrl+A and a Shift+click past it. Without the
+/// source's word row 4 would be selected with them.
+#[gpui::test]
+fn several_selected_rows_leave_a_disabled_one_out(base: &mut TestAppContext) {
+    let mode = Some((SelectionMode::Extended, SelectionUnit::Rows));
+    let (cx, state, _) = picks_window(base, mode, false);
+    disable(cx, &state, &[4]);
+    click(cx, (3, 0), Modifiers::none());
+    click(cx, (4, 1), Modifiers::none());
+    assert_eq!(current_of(cx, &state), Some((3, 0)), "a press on row 4");
+    assert_eq!(picked_rows(cx, &state), [3], "a press on row 4");
+    key(cx, "shift-down");
+    assert_eq!(current_of(cx, &state), Some((5, 0)), "Shift+Down");
+    assert_eq!(picked_rows(cx, &state), [3, 5], "Shift+Down");
+    key(cx, "ctrl-a");
+    let enabled: Vec<usize> = (0..ROWS).filter(|&row| row != 4).collect();
+    assert_eq!(picked_rows(cx, &state), enabled, "Ctrl+A");
+    click(cx, (2, 0), Modifiers::none());
+    click(cx, (6, 0), Modifiers::shift());
+    assert_eq!(picked_rows(cx, &state), [2, 3, 5, 6], "Shift+click");
+}
+
+/// KQ-77.2 (K1259) and KQ-78.2 (K1274), `ExtendedSelection` by rows: Tab
+/// and Shift+Tab move through the cells, past a row's end to the next row,
+/// selecting the row reached; with Control they move the current cell alone,
+/// round from the table's last cell to its first. Without the place's keys
+/// Tab would take the focus out.
+#[gpui::test]
+fn tab_selects_the_row_reached_and_control_tab_none(base: &mut TestAppContext) {
+    let mode = Some((SelectionMode::Extended, SelectionUnit::Rows));
+    let (cx, state, _) = picks_window(base, mode, false);
+    click(cx, (5, 1), Modifiers::none());
+    for (stroke, at, rows) in [
+        ("tab", (5, 2), [5]),
+        ("tab", (6, 0), [6]),
+        ("ctrl-tab", (6, 1), [6]),
+        ("ctrl-shift-tab", (6, 0), [6]),
+        ("ctrl-shift-tab", (5, 2), [6]),
+        ("shift-tab", (5, 1), [5]),
+        ("ctrl-end", (11, 2), [5]),
+        ("ctrl-tab", (0, 0), [5]),
+        ("ctrl-shift-tab", (11, 2), [5]),
+    ] {
+        key(cx, stroke);
+        assert_eq!(current_of(cx, &state), Some(at), "{stroke}");
+        assert_eq!(picked_rows(cx, &state), rows, "{stroke}");
+        assert!(table_focused(cx, &state), "{stroke}: the focus");
+    }
+}
+
+/// K256, K1258 right to left in a table selecting cells: the screen's left
+/// is the next column, for Shift with Left and Right too, which extend, and
+/// for Control, which moves the current cell alone. Left to right the
+/// columns reached would be the other ones.
+#[gpui::test]
+fn right_to_left_shift_and_control_arrows_are_swapped(base: &mut TestAppContext) {
+    let mode = Some((SelectionMode::Extended, SelectionUnit::Items));
+    let (cx, state, _) = picks_window(base, mode, true);
+    click(cx, (2, 1), Modifiers::none());
+    key(cx, "shift-left");
+    assert_eq!(current_of(cx, &state), Some((2, 2)), "Shift+Left");
+    assert_eq!(picked(cx, &state), [(2, 1), (2, 2)], "Shift+Left");
+    key(cx, "shift-right");
+    key(cx, "shift-right");
+    assert_eq!(current_of(cx, &state), Some((2, 0)), "Shift+Right");
+    assert_eq!(picked(cx, &state), [(2, 0), (2, 1)], "Shift+Right");
+    key(cx, "ctrl-left");
+    assert_eq!(current_of(cx, &state), Some((2, 1)), "Ctrl+Left");
+    assert_eq!(picked(cx, &state), [(2, 0), (2, 1)], "Ctrl+Left");
+    key(cx, "ctrl-right");
+    assert_eq!(current_of(cx, &state), Some((2, 0)), "Ctrl+Right");
+    assert_eq!(picked(cx, &state), [(2, 0), (2, 1)], "Ctrl+Right");
+}
+
+/// The cells of the first 8 rows with the theme's fill of a selected one in
+/// a focused table over their content's centre.
+fn filled_cells(cx: &mut VisualTestContext) -> Vec<(usize, usize)> {
+    use native_theme::{ListKind, ListQuery, ListVariant, WidgetState};
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let query = ListQuery::new(WidgetState::SELECTED).variant(ListKind {
+        variant: ListVariant::Table,
+        alternate: false,
+    });
+    let fill = crate::fill_of(&r.list.highlight(query), "list.highlight")
+        .ok()
+        .flatten()
+        .expect("kde-breeze states a selected row's fill");
+    // The pointer away from the table, whose cell under it is lit.
+    cx.simulate_mouse_move(gpui::point(px(900.), px(700.)), None, Modifiers::none());
+    redraw(cx);
+    repaint(cx);
+    let mut filled = Vec::new();
+    for (row, names) in CELL_NAMES.iter().enumerate().take(8) {
+        for (col, name) in names.iter().enumerate() {
+            let middle = centre(bounds(cx, name));
+            let over = cx.update(|window, _| {
+                let middle = middle.scale(window.scale_factor());
+                scene_quads(window).iter().any(|q| {
+                    q.bounds.contains(&middle)
+                        && q.background
+                            .as_solid()
+                            .is_some_and(|c| super::button::same(c, fill))
+                })
+            });
+            if over {
+                filled.push((row, col));
+            }
+        }
+    }
+    filled
+}
+
+/// K1172 and K1182: every cell of each selected row, of each selected
+/// column, and each selected cell holds the selected fill, and no other
+/// cell; the header cells of the columns that hold a selected item are drawn
+/// selected. Without the mirror's word to the rows, the cells and the header
+/// cells, which the source here tells nothing selected, none would be.
+#[gpui::test]
+fn what_is_selected_is_drawn_selected(base: &mut TestAppContext) {
+    for unit in [
+        SelectionUnit::Rows,
+        SelectionUnit::Items,
+        SelectionUnit::Columns,
+    ] {
+        let mut app = base.clone();
+        let mode = Some((SelectionMode::Extended, unit));
+        let (cx, _, seen) = picks_window(&mut app, mode, false);
+        assert!(filled_cells(cx).is_empty(), "{unit:?}: nothing selected");
+        assert_eq!(*seen.heads.borrow(), [false; 3], "{unit:?}: no section");
+        click(cx, (2, 0), Modifiers::none());
+        click(cx, (3, 2), Modifiers::control());
+        click(cx, (5, 2), Modifiers::control());
+        let all = (0..8).flat_map(|row| (0..3).map(move |col| (row, col)));
+        let (want, heads): (Vec<(usize, usize)>, _) = match unit {
+            SelectionUnit::Rows => (
+                all.filter(|(row, _)| [2, 3, 5].contains(row)).collect(),
+                [true; 3],
+            ),
+            SelectionUnit::Items => (vec![(2, 0), (3, 2), (5, 2)], [true, false, true]),
+            // The second Control press on column 2 turns it off again.
+            SelectionUnit::Columns => (
+                all.filter(|&(_, col)| col == 0).collect(),
+                [true, false, false],
+            ),
+        };
+        assert_eq!(filled_cells(cx), want, "{unit:?}");
+        assert_eq!(*seen.heads.borrow(), heads, "{unit:?}: the sections");
+    }
 }
 
 /// KQ-65.3 (K1184), `NoSelection`: the keys, a click, Space, Ctrl+A and a
@@ -600,10 +867,11 @@ fn own_column(cx: &mut VisualTestContext, state: &PicksState) -> Option<usize> {
 }
 
 /// KQ-65.4 and KQ-72.1 (K1185, K1218): the Menu key tells the source the
-/// current cell and the centre of its box, `QRect::center` in the body's
-/// viewport (x + (w − 1) / 2 truncated), the selection and the current
-/// cell kept; Shift+F10 opens no menu and goes on to what holds the place
-/// (K1221).
+/// current cell and the centre of its box, which holds no grid line (K1185:
+/// 99 x 29 for a cell of 100 x 30), `QRect::center` in the body's viewport
+/// (x + (w − 1) / 2 truncated), the selection and the current cell kept;
+/// Shift+F10 opens no menu and goes on to what holds the place (K1221).
+/// Scrolled out above, the cell's centre is still the point (K1185).
 #[gpui::test]
 fn the_menu_key_opens_at_the_current_cells_centre(base: &mut TestAppContext) {
     let mode = Some((SelectionMode::Extended, SelectionUnit::Rows));
@@ -616,14 +884,14 @@ fn the_menu_key_opens_at_the_current_cells_centre(base: &mut TestAppContext) {
     assert_eq!(menu.item, Some((2, 1)));
     assert!(!menu.ends_at, "left to right");
     // The body's top left corner is row 0's, nothing scrolled; column 1
-    // starts 120 in, 90 wide.
+    // starts 120 in, 90 wide, its line 1 wide at its right and below.
     let first = bounds(cx, ROW_NAMES[0]);
     let high = f32::from(first.size.height);
-    let x = qt_centre(f32::from(first.left()), f32::from(first.left()) + 120., 90.);
+    let x = qt_centre(f32::from(first.left()), f32::from(first.left()) + 120., 89.);
     let y = qt_centre(
         f32::from(first.top()),
         f32::from(first.top()) + 2. * high,
-        high,
+        high - 1.,
     );
     assert_eq!(menu.at, gpui::point(px(x), px(y)));
     assert_eq!(current_of(cx, &state), Some((2, 1)), "kept current");
@@ -636,6 +904,28 @@ fn the_menu_key_opens_at_the_current_cells_centre(base: &mut TestAppContext) {
     key(cx, "shift-f10");
     assert_eq!(seen.menus.borrow().len(), 1, "Shift+F10 tells no menu");
     assert_eq!(*seen.passed.borrow(), ["menu", "f10"]);
+
+    cx.update(|_, cx| {
+        state.update(cx, |table, cx| {
+            table.delegate_mut().source_mut().rows = 4 * ROWS;
+            cx.notify();
+        });
+    });
+    redraw(cx);
+    cx.update(|_, cx| state.update(cx, |table, cx| table.scroll_to_row(2 * ROWS, cx)));
+    redraw(cx);
+    redraw(cx);
+    let scrolled = cx.update(|_, cx| {
+        let scroll = state.read(cx).vertical_scroll_handle.0.borrow();
+        scroll.base_handle.offset().y
+    });
+    assert!(scrolled < px(-3. * high), "row 2 above the view");
+    key(cx, "menu");
+    let above = seen.menus.borrow().last().copied().expect("a menu");
+    assert_eq!(above.item, Some((2, 1)));
+    assert_eq!(above.at.x, px(x));
+    let off = f32::from(above.at.y - scrolled) - y;
+    assert!(off.abs() <= 1., "{above:?} not at row 2, out of view");
 }
 
 /// KQ-72.3 (K1220): with no current cell the Menu key opens at the middle
@@ -788,6 +1078,44 @@ fn the_menu_key_opens_the_places_context_menu(base: &mut TestAppContext) {
         ["f10"],
         "the Menu key is the table's, Shift+F10 goes on"
     );
+}
+
+/// A [`KeyMenuSlot`] whose element is no longer drawn opens nothing and
+/// leaves the focus. Held strongly, the menu would be built and take the
+/// focus, with no element to draw it.
+#[gpui::test]
+fn a_slot_whose_element_is_gone_opens_no_menu(base: &mut TestAppContext) {
+    let slot = KeyMenuSlot::new();
+    let shown = Rc::new(Cell::new(true));
+    let (filled, drawn) = (slot.clone(), shown.clone());
+    let cx = window_with(
+        base,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |_, _| {
+            if drawn.get() {
+                div()
+                    .size(px(50.))
+                    .native_context_menu(|b| b.item(MenuItem::new("Cut")))
+                    .key_menu(&filled)
+                    .into_any_element()
+            } else {
+                div().into_any_element()
+            }
+        }),
+    );
+    let menu = KeyMenu {
+        at: gpui::point(px(10.), px(10.)),
+        item: None,
+        ends_at: false,
+    };
+    shown.set(false);
+    repaint(cx);
+    repaint(cx);
+    cx.run_until_parked();
+    let (opened, focused) =
+        cx.update(|window, cx| (slot.open(menu, window, cx), window.focused(cx).is_some()));
+    assert!(!opened, "the menu of an element gone");
+    assert!(!focused, "the focus went to it");
 }
 
 /// KQ-72.3 (K1220): with no current cell the Menu key opens the menu at

@@ -4441,9 +4441,10 @@ struct OpenContext {
 /// the view ([`NativeContextMenu::key_menu`]): the element hands it its
 /// menu each time it is drawn, and the view's Menu key opens that menu at
 /// the [`KeyMenu`](super::KeyMenu) it computes
-/// ([`super::TableSource::menu_key`]).
+/// ([`super::TableSource::menu_key`]). The slot holds the element weakly:
+/// one no longer drawn has no menu to open.
 #[derive(Clone, Default)]
-pub struct KeyMenuSlot(Rc<RefCell<Option<(Entity<ContextState>, Build)>>>);
+pub struct KeyMenuSlot(Rc<RefCell<Option<(WeakEntity<ContextState>, Build)>>>);
 
 impl KeyMenuSlot {
     /// A slot no element has filled yet.
@@ -4459,10 +4460,12 @@ impl KeyMenuSlot {
     /// seen near `menu.at`), as a menu the pointer opens at the pointer's x
     /// on `menu.at`'s line, its top right corner there (K701). The menu
     /// takes the focus and hands it back to the view when it closes.
-    /// Whether an element had filled the slot, and so the menu opened.
+    /// Whether an element still drawn had filled the slot, and so the menu
+    /// opened.
     pub fn open(&self, menu: super::KeyMenu, window: &mut Window, cx: &mut App) -> bool {
         let held = self.0.borrow().clone();
-        let Some((state, build)) = held else {
+        let Some((state, build)) = held.and_then(|(state, build)| Some((state.upgrade()?, build)))
+        else {
             return false;
         };
         if menu.ends_at {
@@ -4692,7 +4695,7 @@ impl<E: IntoElement + 'static> RenderOnce for NativeContextMenu<E> {
         let recorded = bounds.clone();
         let record = recorder(move |own| recorded.set(Some(own)));
         if let Some(slot) = &self.slot {
-            *slot.0.borrow_mut() = Some((state.clone(), self.build.clone()));
+            *slot.0.borrow_mut() = Some((state.downgrade(), self.build.clone()));
         }
         let (by_pointer, by_key) = (self.build.clone(), self.build);
         let (pointer_state, key_state) = (state.clone(), state);

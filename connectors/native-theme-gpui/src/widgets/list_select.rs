@@ -10,20 +10,23 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, Context, Entity, FocusHandle, Focusable as _, InteractiveElement as _,
-    IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseUpEvent, ParentElement as _,
-    Pixels, Point, RenderOnce, ScrollStrategy, SharedString, StatefulInteractiveElement as _,
-    Styled as _, WeakEntity, Window, canvas, div, prelude::FluentBuilder as _, px,
+    Action, AnyElement, App, Bounds, Context, Entity, FocusHandle, Focusable as _,
+    InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseUpEvent,
+    ParentElement as _, Pixels, Point, RenderOnce, ScrollStrategy, SharedString,
+    StatefulInteractiveElement as _, Styled as _, WeakEntity, Window, canvas, div,
+    prelude::FluentBuilder as _, px,
 };
+use gpui_base::actions::{SelectLeft, SelectRight};
 use gpui_base::{LayoutDirection, ScrollbarHandle};
+use gpui_component::input::{AnyInputState, InputState};
 use gpui_component::list::{ListDelegate, ListItem, ListState};
 use gpui_component::tree::{Tree, TreeEntry, TreeState};
-use gpui_component::{IndexPath, Selectable};
+use gpui_component::{IndexPath, Selectable, WindowExt as _};
 use native_theme::ListInteraction;
 
 use super::{
-    CurrentAct, CurrentItem, CurrentKey, CurrentView, ItemSelection, KeyMenu, ListRow, SelectMove,
-    SelectPress, SelectionMode, SelectionUnit, ThemeSource,
+    CurrentAct, CurrentItem, CurrentKey, CurrentView, ItemSelection, KeyMenu, ListRow, PressSeen,
+    SelectMove, SelectPress, SelectionMode, SelectionUnit, ThemeSource,
 };
 
 /// What a key did to a [`RowSelection`] ([`RowSelection::key`]).
@@ -41,15 +44,20 @@ pub enum RowKeyAct {
 /// kde-more.md K1172, K1173, K1258 to K1279, probes Q63, Q77 and Q78, a
 /// `QListWidget` and a `QTreeWidget` beside the table, scale 1): the current
 /// row as [`CurrentItem`] keeps it, the selection, its anchor and the rows
-/// kept beside a Shift range as [`ItemSelection`] keeps them, all by item,
-/// so rows inserted, removed, reordered or, in a tree, shown and hidden move
-/// them with their items.
+/// kept beside a Shift range as [`ItemSelection`] keeps them, by the rows'
+/// indexes. They move with their items where the application tells it how
+/// the rows changed ([`RowSelection::inserted`], [`RowSelection::removed`],
+/// [`RowSelection::reordered`]) and, in a [`SelectingTree`], where entries
+/// show and hide. Rows replaced under the same count it cannot see: the
+/// application tells it ([`RowSelection::replaced`]). A [`SelectingList`]
+/// does so itself where its query's text changed since it was last drawn or
+/// its count of rows did, untold.
 ///
 /// Its view tells it the keys ([`RowSelection::key`], Ctrl+A
 /// [`RowSelection::all`]), the presses ([`RowSelection::pressed`],
 /// [`RowSelection::released`]) and how the rows changed; [`SelectingList`]
 /// and [`SelectingTree`] do so for gpui-component's `List` and `Tree`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct RowSelection {
     current: CurrentItem,
     selection: ItemSelection,
@@ -62,6 +70,16 @@ pub struct RowSelection {
     /// A list's first row's box as its rows were last drawn, from the view's
     /// top left corner with the view scrolled to its top ([`key_menu`]).
     first: Option<Bounds<Pixels>>,
+    /// The last press in the view, on the row that took it, by which the
+    /// next one makes a double click or not ([`RowSelection::press_on`]).
+    press: Option<PressSeen>,
+    /// How many rows a List held when it was last drawn, as the rows
+    /// inserted and removed since leave it ([`list_drawn`]).
+    count: Option<usize>,
+    /// A searchable List's query field, once it was seen with the focus
+    /// ([`query_field`]), and its text when the List was last drawn.
+    field: Option<WeakEntity<InputState>>,
+    query: Option<SharedString>,
 }
 
 impl Default for RowSelection {
@@ -82,6 +100,10 @@ impl RowSelection {
             focused: false,
             own: None,
             first: None,
+            press: None,
+            count: None,
+            field: None,
+            query: None,
         }
     }
 
@@ -225,9 +247,37 @@ impl RowSelection {
 
     /// A press anywhere in the view, of any button, before a row takes it
     /// ([`CurrentItem::pressed`]): with no current row, none is made current
-    /// until the focus leaves, unless the press lands on an enabled row.
+    /// until the focus leaves, unless the press lands on an enabled row. A
+    /// press before it whose release lay over no row is over.
     pub fn pressed_anywhere(&mut self) {
         self.current.pressed();
+        self.selection.press_starts();
+    }
+
+    /// The press `event` anywhere in the view, before a row takes it
+    /// ([`RowSelection::pressed_anywhere`]), kept to pair with the next.
+    fn press_seen(&mut self, event: &MouseDownEvent, cx: &App) {
+        self.pressed_anywhere();
+        self.press = Some(PressSeen::new(
+            cx.background_executor().now(),
+            event.position,
+            event.button,
+            self.press,
+            &timings(cx),
+        ));
+    }
+
+    /// Whether the press `event`, now on `row`, makes a double click
+    /// ([`PressSeen::doubled`]; where the theme states no rule, by gpui's own
+    /// count), which changes neither the current row nor the selection
+    /// (kde-more.md K446, K501, K554).
+    fn press_on(&mut self, row: usize, event: &MouseDownEvent, cx: &App) -> bool {
+        self.press = self.press.map(|seen| seen.on((row, 0)));
+        if PressSeen::stated(&timings(cx)) {
+            self.press.is_some_and(PressSeen::doubled)
+        } else {
+            event.click_count == 2
+        }
     }
 
     /// A press `press` on the enabled row `row`: it is current, and the
@@ -260,6 +310,7 @@ impl RowSelection {
     /// `count` rows were inserted at `row`: the current row and the
     /// selection move down with their items.
     pub fn inserted(&mut self, row: usize, count: usize) {
+        self.count = self.count.map(|rows| rows.saturating_add(count));
         self.current.inserted(row, count);
         self.selection.inserted(row, count);
     }
@@ -282,8 +333,21 @@ impl RowSelection {
         rows: usize,
         disabled: &dyn Fn(usize) -> bool,
     ) -> Option<usize> {
-        let act = self.current.removed_skipping(row, count, rows, disabled);
+        self.count = self.count.map(|_| rows);
         self.selection.removed(row, count);
+        self.current_removed(row, count, rows, disabled)
+    }
+
+    /// [`RowSelection::removed`]'s current row, the rows having left the
+    /// selection.
+    fn current_removed(
+        &mut self,
+        row: usize,
+        count: usize,
+        rows: usize,
+        disabled: &dyn Fn(usize) -> bool,
+    ) -> Option<usize> {
+        let act = self.current.removed_skipping(row, count, rows, disabled);
         let CurrentAct::Select(next, _) = act else {
             return None;
         };
@@ -316,8 +380,27 @@ impl RowSelection {
     /// is made current until a key or the focus coming back (kde-more.md
     /// K273 (5)).
     pub fn replaced(&mut self) {
+        self.count = None;
         self.current.replaced();
         self.selection.replaced();
+    }
+
+    /// Whether the text of the List's query, whose field is `field` where it
+    /// was found with the focus ([`query_field`]), changed since the List
+    /// was last drawn, as the List compares it, trimmed; the text then is
+    /// the one the next is compared with. A field seen for the first time
+    /// changed nothing.
+    fn searched(&mut self, field: Option<WeakEntity<InputState>>, cx: &App) -> bool {
+        if field.is_some() && field != self.field {
+            self.field = field;
+            self.query = None;
+        }
+        let Some(field) = self.field.as_ref().and_then(|field| field.upgrade()) else {
+            return false;
+        };
+        let text = SharedString::from(field.read(cx).value().trim().to_string());
+        let before = self.query.replace(text.clone());
+        before.is_some_and(|before| before != text)
     }
 
     /// The rows moved as `moved` maps them, by item: the current row and
@@ -343,6 +426,13 @@ impl RowSelection {
 fn qt_view(cx: &App) -> bool {
     ThemeSource::of(cx)
         .is_some_and(|ThemeSource::Next(r)| r.list.interaction == Some(ListInteraction::QtItemView))
+}
+
+/// The theme's timings, none stated where no theme is set.
+fn timings(cx: &App) -> native_theme::UiTimings {
+    ThemeSource::of(cx)
+        .map(|ThemeSource::Next(r)| r.timings)
+        .unwrap_or_default()
 }
 
 /// How many of a view's `rows` rows, as high as each other, its scroll
@@ -421,18 +511,35 @@ enum RowStroke {
     Menu,
 }
 
-/// What `event` asks of a view whose `focus` handle is focused: in a `list`
-/// Left and Right too. While the focus is a text field's, as a searchable
-/// List's is its query's, only Up, Down and the page keys alone are the
-/// rows', the others the text's.
+/// Whether the List whose `Focusable` handle is `focus` has the focus
+/// itself, not a control in one of its rows: that handle, a searchable List's
+/// query's and another List's own, or the searchable List's own, which a
+/// press beside its rows focuses and which the List does not tell. That one
+/// is the focused element the query lies in, with the List's context the
+/// innermost round it (gpui-component `list/list.rs`, `render`).
+fn list_has_focus(focus: &FocusHandle, window: &Window, cx: &App) -> bool {
+    focus.is_focused(window)
+        || (window
+            .focused(cx)
+            .is_some_and(|own| own.contains(focus, window))
+            && window
+                .context_stack()
+                .last()
+                .is_some_and(|own| own.contains("List")))
+}
+
+/// What `event` asks of a view that has the focus itself where `focused`:
+/// in a `list` Left and Right too. While the focus is a text field's, as a
+/// searchable List's is its query's, only Up, Down and the page keys alone
+/// are the rows', the others the text's.
 fn row_stroke(
     event: &KeyDownEvent,
-    focus: &FocusHandle,
+    focused: bool,
     list: bool,
     window: &Window,
     cx: &App,
 ) -> Option<RowStroke> {
-    if !focus.is_focused(window) {
+    if !focused {
         return None;
     }
     let stroke = if is_select_all(event, cx) {
@@ -608,31 +715,70 @@ fn follow_current<D: ListSelection>(
     }
 }
 
+/// The field of the query of a searchable List whose `Focusable` handle is
+/// `focus`, while it has the focus: the List does not tell it, the window's
+/// `Root` does (`WindowExt::focused_input`, which panics without one).
+/// `None` for another List, without the focus and in a window without a
+/// `Root`.
+fn query_field(
+    focus: &FocusHandle,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<WeakEntity<InputState>> {
+    window.root::<gpui_base::Root>().flatten()?;
+    match window.focused_input(cx)? {
+        AnyInputState::Input(field) if field.focus_handle(cx) == *focus => Some(field.downgrade()),
+        _ => None,
+    }
+}
+
 /// `list` about to be drawn, `focused` whether it has the focus in the
-/// active window: a row the List selected since without its
-/// [`RowSelection`], by the application (`ListState::set_selected_index`),
-/// is chosen there ([`RowSelection::chosen`]); with the focus and no current
-/// row the first enabled one is current ([`RowSelection::seen`]).
+/// active window, `field` its query's field where it was found
+/// ([`query_field`]). Where the query's text changed since the List was last
+/// drawn, or its count of rows did without its [`RowSelection`] being told,
+/// the rows are others: none is current nor selected
+/// ([`RowSelection::replaced`]), and in a List whose query is known the
+/// first enabled one is chosen ([`RowSelection::chosen`]), as the List's own
+/// search selects it. A row the List selected since without its
+/// [`RowSelection`], by the application (`ListState::set_selected_index`) or
+/// by a search, is chosen there; with the focus and no current row the first
+/// enabled one is current ([`RowSelection::seen`]).
 fn list_drawn<D: ListSelection>(
     list: &mut ListState<D>,
     focused: bool,
+    field: Option<WeakEntity<InputState>>,
     window: &mut Window,
     cx: &mut Context<ListState<D>>,
 ) {
     let disabled = list_disabled(list, cx);
+    let count = disabled.len();
     let own = list
         .selected_index()
         .filter(|ix| ix.section == 0)
         .map(|ix| ix.row);
-    let moved = own != list.delegate().row_selection().own;
-    if let Some(row) = own.filter(|&row| moved && row < disabled.len()) {
+    let rows = list.delegate_mut().row_selection_mut();
+    let searched = rows.searched(field, cx);
+    let changed = searched || rows.count.is_some_and(|before| before != count);
+    let first = if changed && rows.query.is_some() {
+        disabled.iter().position(|disabled| !disabled)
+    } else {
+        None
+    };
+    let moved = own != rows.own;
+    let chosen = first.or(own.filter(|&row| moved && row < count));
+    if changed || chosen.is_some() {
         change_list(list, window, cx, |rows, disabled, _| {
-            rows.chosen(row, &off(disabled));
+            if changed {
+                rows.replaced();
+            }
+            if let Some(row) = chosen {
+                rows.chosen(row, &off(disabled));
+            }
         });
     }
-    list.delegate_mut()
-        .row_selection_mut()
-        .seen(focused, disabled.len(), &off(&disabled));
+    let rows = list.delegate_mut().row_selection_mut();
+    rows.count = Some(count);
+    rows.seen(focused, count, &off(&disabled));
     follow_current(list, window, cx);
 }
 
@@ -687,8 +833,10 @@ fn list_row_drawn<D: ListSelection>(list: &mut ListState<D>, row: usize, at: Bou
     list.delegate_mut().row_selection_mut().first = Some(first);
 }
 
-/// A press `event` on `list`'s row `row`: the list takes the focus, and
-/// an enabled row the press ([`RowSelection::pressed`]).
+/// A press `event` on `list`'s row `row`: the list takes the focus, a
+/// searchable one its query, and an enabled row the press
+/// ([`RowSelection::pressed`]), which a double click's second is not
+/// ([`RowSelection::press_on`]).
 fn list_pressed<D: ListSelection>(
     list: &mut ListState<D>,
     row: usize,
@@ -698,6 +846,13 @@ fn list_pressed<D: ListSelection>(
 ) {
     let press = press_of(event, cx);
     list.focus(window, cx);
+    // Else the List's own element, round its query and its rows, would take
+    // the focus from the query as the press goes on to it.
+    window.prevent_default();
+    let rows = list.delegate_mut().row_selection_mut();
+    if rows.press_on(row, event, cx) {
+        return;
+    }
     change_list(list, window, cx, |rows, disabled, (_, first)| {
         rows.pressed(row, press, first, &off(disabled));
     });
@@ -885,9 +1040,11 @@ impl RenderOnce for SelectRow {
 /// that shows it; a press scrolls nothing, and KDE's wait after a press
 /// before the current row is shown (kde-more.md K348) is not kept. The
 /// Menu key opens the delegate's menu ([`ListSelection::menu_key`]),
-/// Shift+F10 none (K1221). While a searchable List's query has the focus
-/// only Up, Down, Page Up and Page Down are the rows'. Under another theme,
-/// `list` as it is, the List selecting as it does.
+/// Shift+F10 none (K1221). While a searchable List's query has the focus,
+/// which a press on a row gives it, only Up, Down, Page Up and Page Down are
+/// the rows'; after a press beside the rows, which gives the List itself the
+/// focus, every key is. Under another theme, `list` as it is, the List
+/// selecting as it does.
 pub struct SelectingList<D: ListSelection> {
     state: Entity<ListState<D>>,
     list: AnyElement,
@@ -912,19 +1069,26 @@ impl<D: ListSelection> RenderOnce for SelectingList<D> {
         }
         super::keys::claim(cx);
         let focus = state.read(cx).focus_handle(cx);
-        let focused = window.is_window_active() && focus.contains_focused(window, cx);
-        state.update(cx, |list, cx| list_drawn(list, focused, window, cx));
+        let focused = window.is_window_active()
+            && (focus.contains_focused(window, cx) || list_has_focus(&focus, window, cx));
+        let field = query_field(&focus, window, cx);
+        state.update(cx, |list, cx| {
+            list_drawn(list, focused, field, window, cx);
+        });
         let (typed, pressed) = (state.downgrade(), state.downgrade());
         div()
             .key_context(super::keys::ITEM_ROWS)
             .size_full()
-            .capture_any_mouse_down(move |_: &MouseDownEvent, _, cx| {
-                let _ = pressed.update(cx, |list, _| {
-                    list.delegate_mut().row_selection_mut().pressed_anywhere();
+            .capture_any_mouse_down(move |event: &MouseDownEvent, _, cx| {
+                let _ = pressed.update(cx, |list, cx| {
+                    list.delegate_mut()
+                        .row_selection_mut()
+                        .press_seen(event, cx);
                 });
             })
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
-                let Some(stroke) = row_stroke(event, &focus, true, window, cx) else {
+                let focused = list_has_focus(&focus, window, cx);
+                let Some(stroke) = row_stroke(event, focused, true, window, cx) else {
                     return;
                 };
                 let taken = typed.update(cx, |list, cx| match stroke {
@@ -960,8 +1124,9 @@ impl<D: ListSelection> IntoElement for SelectingList<D> {
 /// The current row and the selection of a gpui-component `Tree` that a
 /// [`SelectingTree`] draws, kept by the entries' ids: a folder opened or
 /// closed moves them with their items, and an entry a closed folder hides
-/// leaves them ([`RowSelection::remapped`]). It is notified at each change
-/// of either.
+/// leaves them ([`RowSelection::remapped`]); the current one's item removed
+/// from the tree, another is current as [`RowSelection::removed`] says. It
+/// is notified at each change of either.
 pub struct TreeSelection {
     rows: RowSelection,
     /// The tree's entries' ids, in their order, when it was last drawn.
@@ -999,9 +1164,23 @@ impl TreeSelection {
             .collect()
     }
 
+    /// Whether the current row's item is no more in `tree`, whose entries
+    /// are now `ids`: neither among them nor in a closed folder.
+    fn current_gone(&self, ids: &[SharedString], tree: &TreeState) -> bool {
+        let Some(id) = self.rows.current().and_then(|row| self.ids.get(row)) else {
+            return false;
+        };
+        !ids.contains(id)
+            && !(0..)
+                .map_while(|row| tree.entry(row))
+                .filter(|entry| entry.is_root())
+                .any(|root| root.item().ancestors(id).is_some())
+    }
+
     /// The tree about to be drawn with the entries `ids`, its own selected
     /// entry `own`, `focused` whether it has the focus in the active window:
-    /// the current row and the selection follow their items; an entry the
+    /// the current row and the selection follow their items
+    /// ([`TreeSelection::follow`], `gone`); an entry the
     /// tree selected since without them, by its own Left and Right among the
     /// same entries or by the application before the first frame, is chosen
     /// ([`RowSelection::chosen`]); with the focus and no current row the
@@ -1009,13 +1188,14 @@ impl TreeSelection {
     fn drawn(
         &mut self,
         ids: Vec<SharedString>,
+        gone: bool,
         own: Option<usize>,
         focused: bool,
         disabled: &dyn Fn(usize) -> bool,
     ) {
         let stands = self.ids.is_empty() || ids == self.ids;
         let rows = ids.len();
-        self.follow(ids);
+        self.follow(ids, gone, disabled);
         let moved = stands && own != self.rows.own;
         if let Some(row) = own.filter(|_| moved) {
             self.rows.chosen(row, disabled);
@@ -1025,8 +1205,13 @@ impl TreeSelection {
     }
 
     /// The tree's entries are now `ids`: the current row and the selection
-    /// follow their items by id.
-    fn follow(&mut self, ids: Vec<SharedString>) {
+    /// follow their items by id. Where the current one's is `gone` from the
+    /// tree ([`TreeSelection::current_gone`]) and others still stand, the
+    /// current row is the one [`RowSelection::removed`] chooses among the
+    /// visible rows (measured in a table and a list, kde-more.md K1262,
+    /// K1278, under `Single` in a tree of one level, K280); where none
+    /// stands, the tree's items are others, and none is.
+    fn follow(&mut self, ids: Vec<SharedString>, gone: bool, disabled: &dyn Fn(usize) -> bool) {
         if ids == self.ids {
             return;
         }
@@ -1035,8 +1220,20 @@ impl TreeSelection {
                 ids.iter().enumerate().map(|(row, id)| (id, row)).collect();
             self.ids.iter().map(|id| at.get(id).copied()).collect()
         };
+        let current = self.rows.current();
+        let rows = ids.len();
         self.rows.remapped(|row| map.get(row).copied().flatten());
         self.ids = ids;
+        let stand = map.iter().any(Option::is_some);
+        if let Some(row) = current.filter(|_| gone && stand) {
+            // After the nearest row above that stands, else the first.
+            let above = map.iter().take(row).rev().flatten().next();
+            let place = above
+                .map(|above| above.saturating_add(1))
+                .unwrap_or_default();
+            self.rows.current.chosen(place, 0);
+            self.rows.current_removed(place, 1, rows, disabled);
+        }
     }
 }
 
@@ -1060,9 +1257,10 @@ fn change_tree<T>(
 ) -> T {
     let (ids, disabled) = tree_rows(tree.read(cx));
     let view = in_view(tree.read(cx).scroll_handle(), disabled.len());
+    let gone = selection.read(cx).current_gone(&ids, tree.read(cx));
     let (out, current) = selection.update(cx, |selection, cx| {
         let before = selection.rows.clone();
-        selection.follow(ids);
+        selection.follow(ids, gone, &off(&disabled));
         let out = change(&mut selection.rows, &disabled, view);
         selection.rows.own = selection.rows.current();
         if selection.rows != before {
@@ -1085,7 +1283,10 @@ fn change_tree<T>(
 /// the visible rows, following their items by id as folders open and
 /// close; the tree's own selected entry follows the current row, which its
 /// Enter, Left and Right open, close and leave (gpui-base's, kept, the row
-/// Left or Right goes to chosen as by a plain key). Up, Down,
+/// Left or Right goes to chosen as by a plain key), and the one of Left and
+/// Right that opens a folder goes from an open one to its first child
+/// (kde-more.md K256; to a disabled one not measured: nowhere), each with
+/// Control as without it (K256). Up, Down,
 /// Home, End, Page Up and Page Down, Space, Ctrl+A and the presses as a
 /// [`SelectingList`]'s; a plain click on a folder still opens or closes it,
 /// as gpui-base's tree does (KDE's not measured), one with Shift or Control
@@ -1214,6 +1415,56 @@ fn tree_all(
     })
 }
 
+/// The action of Left or of Right where `event` is that key with Control,
+/// which changes nothing in a tree: the current row and the selection move
+/// as without it (kde-more.md K256, which names no selection mode of its
+/// tree). `None` for another key, and with Alt or Shift.
+fn tree_side(event: &KeyDownEvent, cx: &App) -> Option<Box<dyn Action>> {
+    let stroke = &event.keystroke;
+    let m = stroke.modifiers;
+    if m.alt || m.shift || !m.secondary(cx) {
+        return None;
+    }
+    match stroke.key.as_str() {
+        "left" => Some(Box::new(SelectLeft)),
+        "right" => Some(Box::new(SelectRight)),
+        _ => None,
+    }
+}
+
+/// The key that opens a folder, pressed on an open one: its first child is
+/// current, chosen as by a plain key, and scrolled into view (kde-more.md
+/// K256). Whether there was one to go to.
+fn tree_enter(
+    selection: &WeakEntity<TreeSelection>,
+    tree: &WeakEntity<TreeState>,
+    cx: &mut App,
+) -> bool {
+    let (Some(selection), Some(tree)) = (selection.upgrade(), tree.upgrade()) else {
+        return false;
+    };
+    let state = tree.read(cx);
+    let child = state.selected_index().and_then(|row| {
+        let folder = state
+            .entry(row)
+            .filter(|entry| entry.is_expanded() && !entry.is_disabled())?;
+        let child = row.checked_add(1)?;
+        let entry = state.entry(child)?;
+        (entry.depth() > folder.depth() && !entry.is_disabled()).then_some(child)
+    });
+    let Some(child) = child else {
+        return false;
+    };
+    change_tree(&selection, &tree, cx, |rows, disabled, _| {
+        rows.chosen(child, &off(disabled));
+    });
+    tree.update(cx, |tree, cx| {
+        tree.scroll_to_item(child, ScrollStrategy::Nearest);
+        cx.notify();
+    });
+    true
+}
+
 impl RenderOnce for SelectingTree {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let Self {
@@ -1233,9 +1484,10 @@ impl RenderOnce for SelectingTree {
         let focused = window.is_window_active() && focus.contains_focused(window, cx);
         let (ids, disabled) = tree_rows(state.read(cx));
         let own = state.read(cx).selected_index();
+        let gone = selection.read(cx).current_gone(&ids, state.read(cx));
         let current = selection.update(cx, |selection, cx| {
             let before = selection.rows.clone();
-            selection.drawn(ids, own, focused, &off(&disabled));
+            selection.drawn(ids, gone, own, focused, &off(&disabled));
             if selection.rows != before {
                 cx.notify();
             }
@@ -1244,6 +1496,9 @@ impl RenderOnce for SelectingTree {
         state.update(cx, |tree, cx| {
             if tree.selected_index() != current {
                 tree.set_selected_index(current, cx);
+            }
+            if let Some(row) = current.filter(|_| gone) {
+                tree.scroll_to_item(row, ScrollStrategy::Nearest);
             }
         });
         let (rows_selection, rows_tree) = (selection.downgrade(), state.downgrade());
@@ -1284,6 +1539,11 @@ impl RenderOnce for SelectingTree {
                     };
                     let press = press_of(event, cx);
                     tree.update(cx, |tree, cx| tree.focus(window, cx));
+                    let double = selection
+                        .update(cx, |selection, cx| selection.rows.press_on(ix, event, cx));
+                    if double {
+                        return;
+                    }
                     change_tree(&selection, &tree, cx, |rows, disabled, (_, first)| {
                         rows.pressed(ix, press, first, &off(disabled));
                     });
@@ -1301,14 +1561,36 @@ impl RenderOnce for SelectingTree {
         });
         let (typed_selection, typed_tree) = (selection.downgrade(), state.downgrade());
         let pressed = selection.downgrade();
+        // Before gpui-base's own Left and Right, which do nothing there.
+        let enter = {
+            let (selection, tree) = (selection.downgrade(), state.downgrade());
+            let focus = focus.clone();
+            move |right: bool, window: &mut Window, cx: &mut App| {
+                if focus.is_focused(window)
+                    && right != LayoutDirection::global(cx).is_rtl()
+                    && tree_enter(&selection, &tree, cx)
+                {
+                    cx.stop_propagation();
+                }
+            }
+        };
+        let enter_left = enter.clone();
         div()
             .key_context(super::keys::ITEM_ROWS)
             .size_full()
-            .capture_any_mouse_down(move |_: &MouseDownEvent, _, cx| {
-                let _ = pressed.update(cx, |selection, _| selection.rows.pressed_anywhere());
+            .capture_action(move |_: &SelectRight, window, cx| enter(true, window, cx))
+            .capture_action(move |_: &SelectLeft, window, cx| enter_left(false, window, cx))
+            .capture_any_mouse_down(move |event: &MouseDownEvent, _, cx| {
+                let _ = pressed.update(cx, |selection, cx| selection.rows.press_seen(event, cx));
             })
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
-                let taken = match row_stroke(event, &focus, false, window, cx) {
+                let focused = focus.is_focused(window);
+                if let Some(action) = tree_side(event, cx).filter(|_| focused) {
+                    window.dispatch_action(action, cx);
+                    cx.stop_propagation();
+                    return;
+                }
+                let taken = match row_stroke(event, focused, false, window, cx) {
                     Some(RowStroke::Key(key, shift)) => {
                         tree_key(&typed_selection, &typed_tree, key, shift, cx);
                         true
@@ -1422,6 +1704,19 @@ mod tests {
         s.released(1, MouseButton::Left);
         assert_eq!(s.rows(), [1]);
         assert_eq!(s.current(), Some(1));
+    }
+
+    /// A press on a selected row whose release lay over no row is over at
+    /// the next press, here on no row: the release over the selected row
+    /// then drops nothing.
+    #[test]
+    fn a_release_off_the_rows_ends_the_press_before_it() {
+        let mut s = clicked(SelectionMode::Extended, 1);
+        s.pressed(3, press(MouseButton::Left, false, true), Some(0), &none);
+        s.pressed(1, left(), Some(0), &none);
+        s.pressed_anywhere();
+        s.released(1, MouseButton::Left);
+        assert_eq!(s.rows(), [1, 3]);
     }
 
     /// K274 (6): a press on a disabled row changes neither the current row

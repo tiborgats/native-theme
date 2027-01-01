@@ -32,10 +32,11 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, AppContext as _, Background, Context, Div, DragMoveEvent, Edges, Entity,
-    EntityId, FocusHandle, Focusable as _, InteractiveElement as _, IntoElement, MouseButton,
-    MouseDownEvent, ParentElement as _, Pixels, Render, RenderOnce, SharedString, Stateful,
-    StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px,
+    AnyElement, App, AppContext as _, Background, Bounds, Context, Div, DragMoveEvent, Edges,
+    Entity, EntityId, FocusHandle, Focusable as _, InteractiveElement as _, IntoElement,
+    MouseButton, MouseDownEvent, ParentElement as _, Pixels, Render, RenderOnce, SharedString,
+    Stateful, StatefulInteractiveElement as _, Styled as _, Window, canvas, div,
+    prelude::FluentBuilder as _, px,
 };
 use gpui_base::LayoutDirection;
 use gpui_component::menu::PopupMenu;
@@ -97,7 +98,10 @@ pub trait TableSource: Sized + 'static {
     /// selected by the mirror, and a press anywhere on it gives the table
     /// the focus and changes neither the current cell nor the selection
     /// (kde-more.md K274 (6), K275, K277), under every theme, as
-    /// gpui-component's `List` never selects a disabled item. A range or
+    /// gpui-component's `List` never selects a disabled item; but where the
+    /// mirror keeps the selection itself ([`TableSource::selection_mode`]) a
+    /// left press on its header makes its first cell current and leaves
+    /// nothing selected (K1265). A range or
     /// Select All in a table of several selected rows
     /// (`TableState::multiple`) spans it. Where the application draws its
     /// rows and cells with [`super::TableParts::row`] and
@@ -590,6 +594,10 @@ pub(super) fn strip_width(pad: Edges<Pixels>, window: &Window) -> Pixels {
         .max(px(f32::from(pad.left) + f32::from(pad.right) + 1.))
 }
 
+/// Where a row's cell of the strip of row headers lies in the window, once
+/// it was laid out.
+type StripPlace = Rc<Cell<Option<Bounds<Pixels>>>>;
+
 /// Which row a [`TableMirror`]'s strip of row headers is drawn in.
 #[derive(Clone, Copy)]
 enum StripRow {
@@ -878,8 +886,10 @@ impl<S: TableSource> TableMirror<S> {
     /// with the press before it anywhere in the table or not
     /// ([`super::current_item::PressSeen::new`]), which then tells whether
     /// a press on a cell makes a double click ([`TableMirror::cell_pressed`]).
+    /// A press before it whose release lay over no cell is over.
     pub(super) fn pressed(&self, event: &gpui::MouseDownEvent, cx: &App) {
         self.with_current(super::CurrentItem::pressed);
+        self.change_selection(ItemSelection::press_starts);
         let last = self.presses.get().last;
         self.presses.set(Presses {
             last: Some(super::current_item::PressSeen::new(
@@ -1427,7 +1437,9 @@ impl<S: TableSource> TableMirror<S> {
     /// in a cell-selecting table ([`TableSource::row_headers`]) selects the
     /// row and scrolls it into view at once, with no wait, as component's
     /// strip does, the row's first cell current, Down then the cell below
-    /// (K273 (1)). A press on a cell's content chooses the cell as well;
+    /// (K273 (1)); where the mirror keeps the selection itself the press is
+    /// [`TableMirror::header_pressed`]'s, on a disabled row's header too. A
+    /// press on a cell's content chooses the cell as well;
     /// where the content took the focus, or declined it, the focus is left
     /// as it put it, and where the content kept the press, the cell is
     /// chosen after it, with no wait and no double click
@@ -2086,7 +2098,7 @@ impl<S: TableSource> TableMirror<S> {
 
     /// Where the Menu key opens `table`'s context menu, in the window
     /// (kde-more.md K1185, K1218 to K1220, K1223): at the centre of the
-    /// current cell's box by [`super::qt_centre`], in the body's viewport,
+    /// current cell's box by [`super::cell_centre`], in the body's viewport,
     /// below the header and past the strip of row headers, wherever the
     /// cell lies, in view or not, the body not scrolled; with no current
     /// cell at the middle of the table's box ([`super::view_middle`]); right
@@ -2106,9 +2118,8 @@ impl<S: TableSource> TableMirror<S> {
                     let scroll = table.vertical_scroll_handle.0.try_borrow().ok()?;
                     (scroll.base_handle.bounds(), scroll.base_handle.offset().y)
                 };
-                let high = f32::from(mirror.source.size(cx).table_row_height());
-                let top = f32::from(body.top());
-                let y = super::qt_centre(top, top + row as f32 * high + f32::from(down), high);
+                let high = mirror.source.size(cx).table_row_height();
+                let top = f32::from(body.top() + down) + row as f32 * f32::from(high);
                 let widths = Self::laid_widths(table, cx);
                 let laid = mirror.column_at(col, cx);
                 let before: f32 = widths.iter().take(laid).sum();
@@ -2120,8 +2131,12 @@ impl<S: TableSource> TableMirror<S> {
                 };
                 let origin = f32::from(body.left()) + lead;
                 let left = origin + before + f32::from(table.horizontal_scroll_handle.offset().x);
-                let x = super::qt_centre(origin, left, width);
-                gpui::point(px(x), px(y))
+                super::cell_centre(
+                    gpui::point(px(origin), body.top()),
+                    Bounds::new(gpui::point(px(left), px(top)), gpui::size(px(width), high)),
+                    super::table_parts::grid_line_width(cx),
+                    mirror.rtl,
+                )
             }
             None => {
                 let view = mirror.view.get()?;
@@ -2222,12 +2237,16 @@ impl<S: TableSource> TableMirror<S> {
     /// enabled row's cell gives the table the focus and, in a table that
     /// selects rows, selects the row and scrolls it into view, as a press
     /// on component's strip and on KDE's (K273 (1): the row's first cell
-    /// current, Down then the one below); a disabled row's press is the
-    /// row's ([`TableMirror::render_tr`]).
+    /// current, Down then the one below); where the mirror keeps the
+    /// selection itself the press is the section's, a disabled row's too
+    /// ([`TableMirror::header_pressed`]); elsewhere a disabled row's press
+    /// is the row's ([`TableMirror::render_tr`]). `place`, where given, is
+    /// told where the strip's cell lies in the window.
     fn with_strip(
         &self,
         row: Stateful<Div>,
         at: StripRow,
+        place: Option<StripPlace>,
         window: &Window,
         cx: &mut TableCx<'_, S>,
     ) -> Stateful<Div> {
@@ -2327,6 +2346,15 @@ impl<S: TableSource> TableMirror<S> {
                             }
                         });
                         cx.stop_propagation();
+                    })
+                    .when_some(place, |cell, place| {
+                        cell.child(
+                            canvas(move |own, _, _| place.set(Some(own)), |_, (), _, _| {})
+                                .absolute()
+                                .top_0()
+                                .left_0()
+                                .size_full(),
+                        )
                     });
                 row.child(cell)
             }
@@ -2850,7 +2878,7 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         let header = super::table_parts::with_header_corner(self.corner.get(), || {
             self.source.render_header(window, cx)
         });
-        self.with_strip(header, StripRow::Header, window, cx)
+        self.with_strip(header, StripRow::Header, None, window, cx)
     }
 
     fn group_headers(&self, cx: &App) -> Option<Vec<Vec<ColumnGroup>>> {
@@ -3016,7 +3044,9 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         } else {
             StripRow::Filler
         };
-        let row = self.with_strip(row, at, window, cx);
+        let strip: Option<StripPlace> =
+            (disabled && self.owned.get().is_some()).then(StripPlace::default);
+        let row = self.with_strip(row, at, strip.clone(), window, cx);
         if !disabled {
             return row;
         }
@@ -3024,11 +3054,20 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         // the room past its last cell too, is the mirror's, taken before
         // component's row and row header take it: all but one on a scroll
         // bar laid over the row, at its far end or along the table's
-        // bottom, which is the bar's. Where no place moves the current cell
-        // it gives the table the focus alone.
+        // bottom, which is the bar's, and a left one on its header where the
+        // mirror keeps the selection itself, which is the section's
+        // (kde-more.md K1265). Where no place moves the current cell it
+        // gives the table the focus alone.
         let held = self.held.get();
         let table = cx.entity().downgrade();
         row.capture_any_mouse_down(move |event, window, cx| {
+            let header = strip
+                .as_ref()
+                .and_then(|strip| strip.get())
+                .is_some_and(|strip| strip.contains(&event.position));
+            if header && event.button == MouseButton::Left {
+                return;
+            }
             let taken = table.update(cx, |table, cx| {
                 if Self::on_the_bar(table, event.position) {
                     return false;
