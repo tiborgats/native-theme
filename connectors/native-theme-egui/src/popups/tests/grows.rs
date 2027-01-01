@@ -76,6 +76,58 @@ fn a_window_grows_in_as_the_dialog_does() -> TestResult {
     Ok(())
 }
 
+/// Where the theme states a fade of its own, the window's opacity follows it while its size
+/// follows the entrance, and the next frame is asked for until both are over; a fade of which no
+/// curve can be drawn is noted at its home. Without the code it is opaque long before.
+#[test]
+fn a_window_fades_in_by_its_own_transition() -> TestResult {
+    let light = |timing| {
+        let theme = Theme::preset(Preset::KdeBreeze).with_transform(move |r| {
+            let over = |duration_ms, timing| {
+                Some(Transition {
+                    duration_ms,
+                    delay_ms: 0,
+                    timing,
+                })
+            };
+            r.dialog.entrance = Some(DialogEntranceStyle::ScaleFade);
+            r.dialog.entrance_scale = Some(0.8);
+            r.dialog.entrance_transition = over(200, Timing::Linear);
+            r.dialog.entrance_fade_transition = over(1000, timing);
+        });
+        theme.resolve(&ThemeContext::light())
+    };
+    let r = light(Timing::Linear);
+    let ctx = Context::default();
+    crate::to_theme(&r, &r, &r, &r)?.install(&ctx);
+    ctx.set_theme(egui::Theme::Light);
+    for n in 0..4 {
+        pass(&ctx, f64::from(n) * STEP_MS, |_| {});
+    }
+    let mut middle = None;
+    pass(&ctx, 1000.0, |ui| window(ui, &mut middle));
+    // half a frame of 10 ms on, as egui counts an area's age; at 95 and after, egui's own fade
+    // is over
+    for (ms, size, opacity) in [(95.0, 0.9, 0.1), (495.0, 1.0, 0.5), (895.0, 1.0, 0.9)] {
+        let drawn = pass(&ctx, 1000.0 + ms, |ui| window(ui, &mut middle));
+        let (seen, at) = drawn.rects(MARK)[0];
+        assert!((at.width() / 20.0 - size).abs() < 1e-3, "{ms}: {at:?}");
+        assert!((seen - opacity).abs() <= 2.0 / 255.0, "{ms}: {seen}");
+        assert!(drawn.repaint, "{ms}: on its way");
+    }
+    let home = "dialog.entrance_fade_transition";
+    for (timing, noted) in [
+        (Timing::CubicBezier(1.5, 0.0, 0.5, 1.0), true),
+        (Timing::Linear, false),
+    ] {
+        let r = light(timing);
+        let atlas = crate::to_theme(&r, &r, &r, &r)?;
+        let has = atlas.notes().contains(&crate::Note::unmapped(home));
+        assert_eq!(has, noted, "{timing:?}");
+    }
+    Ok(())
+}
+
 /// A layer drawn larger about a point has that point where it was and every other as much
 /// farther from it, and is moved after; with no size given it is as `draw_layer_at` draws it.
 /// Without the code the shapes keep their size.

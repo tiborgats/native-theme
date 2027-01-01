@@ -213,10 +213,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 557, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 558, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1209,
+        1210,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -536,7 +536,7 @@ fn verdict_totals_match_the_specification() {
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
         [29, 3, 55, 20],
-        [8, 76, 53, 92],
+        [8, 76, 53, 93],
         [15, 150, 46, 90],
         [3, 87, 63, 80],
         [5, 38, 41, 68],
@@ -552,7 +552,7 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(295));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(296));
     assert_eq!(tags.get("egui-limited").copied(), Some(103));
     assert_eq!(
         tags.get("source-void").copied(),
@@ -2001,6 +2001,7 @@ const MODEL_ONLY: &[&str] = &[
     "dialog.button_icons",
     "dialog.close_button",
     "dialog.entrance_distance",
+    "dialog.entrance_fade_transition",
     "dialog.entrance_transition",
     "dialog.exit_transition",
     "dialog.footer_padding",

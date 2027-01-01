@@ -163,13 +163,14 @@ pub trait NativeThemeUiExt: sealed::Sealed {
     /// (`dialog.entrance` over `dialog.entrance_transition`): it fades in, and from
     /// `dialog.entrance_distance` below its place where the theme states a rise (`FadeRise`), or
     /// grows from `dialog.entrance_scale` of its size about its middle where it states that
-    /// (`ScaleFade`), past its size where the curve overshoots.
+    /// (`ScaleFade`), past its size where the curve overshoots; its opacity goes by
+    /// `dialog.entrance_fade_transition` where the theme states that.
     /// Call it every pass, as the first statement in the window's closure; the install plugin
     /// moves and fades the window's shapes at the end of the pass, its input in place.
     ///
     /// A `ScaleFade` with no such scale is drawn as `Fade`. egui's own fade
-    /// of the window stays where the theme states no entrance or no transition, or one whose
-    /// timing draws no curve, under less motion than full, and with no atlas installed. A
+    /// of the window stays where the theme states no entrance or no transition of the opacity, or
+    /// one whose timing draws no curve, under less motion than full, and with no atlas installed. A
     /// window leaves as egui closes it, at once or by its own fade; a dialog that also leaves by
     /// the theme is the widgets crate's `Dialog`.
     fn native_entrance(&mut self);

@@ -1047,6 +1047,12 @@ note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no time of its
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: dialog::Dialog, and for a Window NativeThemeUiExt::native_entrance (the 0.8.3 spec's E16); egui's Area fades in over animation_time"
 
+["dialog.entrance_fade_transition"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no time of its entrance; how long and by what curve a dialog's opacity, its scrim's with it, comes in beside its growth or its rise; unstated, along dialog.entrance_transition, held at 1"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: dialog::Dialog, and for a Window NativeThemeUiExt::native_entrance; egui's Area fades in over animation_time"
+
 ["dialog.exit_transition"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no way out; how long and by what curve a dialog leaves, its entrance backwards"

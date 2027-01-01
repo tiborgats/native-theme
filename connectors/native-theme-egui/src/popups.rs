@@ -270,7 +270,7 @@ impl Popup {
 }
 
 /// A [`Note::Unmapped`] in `notes` at each popup's transition in `r` whose timing draws no
-/// curve, and at the dialog's entrance ([`enter`]) where its does not.
+/// curve, and at the dialog's entrance and its fade ([`enter`]) where theirs does not.
 pub(crate) fn note_transitions(r: &ResolvedTheme, notes: &mut Vec<Note>) {
     for popup in [
         Popup::Role(Role::Menu),
@@ -284,11 +284,19 @@ pub(crate) fn note_transitions(r: &ResolvedTheme, notes: &mut Vec<Note>) {
             }
         }
     }
-    let entrance = "dialog.entrance_transition";
-    if Motion::of(r, r.dialog.entrance_transition, entrance).is_err() {
-        push_note(notes, Note::unmapped(entrance));
+    for (transition, home) in [
+        (r.dialog.entrance_transition, ENTRANCE),
+        (r.dialog.entrance_fade_transition, ENTRANCE_FADE),
+    ] {
+        if Motion::of(r, transition, home).is_err() {
+            push_note(notes, Note::unmapped(home));
+        }
     }
 }
+
+/// The homes of a dialog's entrance and of its fade.
+const ENTRANCE: &str = "dialog.entrance_transition";
+const ENTRANCE_FADE: &str = "dialog.entrance_fade_transition";
 
 /// What a popup painted, kept to fade it out once it has closed.
 #[derive(Clone, Debug)]
@@ -410,8 +418,8 @@ impl Popups {
                 continue;
             }
             let [entrance, exit] = popup.motions(r);
-            if let Some(entrance) = entrance {
-                let _: Option<f32> = appear(ctx, layer, entrance, now);
+            if let Some((entrance, age)) = entrance.zip(age_of(ctx, layer, now)) {
+                let _: Option<f32> = appear(ctx, layer, entrance, age);
             }
             self.leaving.retain(|(picture, _)| picture.layer != layer);
             if let Some(exit) = exit {
@@ -470,7 +478,8 @@ pub(crate) fn register_entrance(ctx: &Context, layer: LayerId) {
 }
 
 /// The end of a pass for the windows in `layers` ([`register_entrance`]): each at the opacity
-/// the theme's dialog has so long after it appeared, and as far below its place or as large.
+/// the theme's dialog has so long after it appeared, by its entrance's fade where the theme states
+/// one of its own, and as far below its place or as large by the entrance.
 pub(crate) fn enter(ctx: &Context, layers: Vec<LayerId>) {
     if layers.is_empty() {
         return;
@@ -485,14 +494,22 @@ pub(crate) fn enter(ctx: &Context, layers: Vec<LayerId>) {
         Some(DialogEntranceStyle::Fade | DialogEntranceStyle::ScaleFade) => 0.0,
         _ => return,
     };
-    let motion = Motion::of(r, d.entrance_transition, "dialog.entrance_transition");
-    let Ok(Some(motion)) = motion else {
-        return;
+    let fade = match d.entrance_fade_transition {
+        Some(fade) => (Some(fade), ENTRANCE_FADE),
+        None => (d.entrance_transition, ENTRANCE),
     };
+    let [moves, fades] = [(d.entrance_transition, ENTRANCE), fade]
+        .map(|(transition, home)| Motion::of(r, transition, home).ok().flatten());
     let rise = clamp_length(rise);
     let now = ctx.input(|i| i.time);
     for layer in layers {
-        if let Some(gone) = appear(ctx, layer, motion, now) {
+        let Some(age) = age_of(ctx, layer, now) else {
+            continue;
+        };
+        if let Some(fades) = fades {
+            let _: Option<f32> = appear(ctx, layer, fades, age);
+        }
+        if let Some(gone) = moves.and_then(|moves| gone_by(ctx, moves, age)) {
             let offset = Vec2::new(0.0, (1.0 - gone.clamp(0.0, 1.0)) * rise);
             let middle = egui::AreaState::load(ctx, layer.id).map(|area| area.rect().center());
             let size = middle.zip(dialog_scale(r, gone));
@@ -501,27 +518,39 @@ pub(crate) fn enter(ctx: &Context, layers: Vec<LayerId>) {
     }
 }
 
-/// `layer`, an area's, at the opacity `entrance` gives it where that is below egui's own, which
-/// its shapes already have: egui's `Area` fades it in by `quadratic_out` over
-/// `Style::animation_time`, counted from the pass it appeared in and half a frame on
-/// (`egui-0.38.0/src/containers/area.rs`, `Prepared::content_ui`). How far `entrance` has gone,
-/// past 1 where its curve overshoots; `None` once it is over.
-fn appear(ctx: &Context, layer: LayerId, entrance: Motion, now: f64) -> Option<f32> {
+/// The milliseconds from the pass `layer`, an area's, appeared in to half a frame after `now`, as
+/// egui counts an area's age for its own fade (`egui-0.38.0/src/containers/area.rs`,
+/// `Prepared::content_ui`).
+fn age_of(ctx: &Context, layer: LayerId, now: f64) -> Option<f64> {
     let since =
         egui::AreaState::load(ctx, layer.id).and_then(|area| area.last_became_visible_at)?;
     let half_a_frame = f64::from(ctx.input(|i| i.predicted_dt)) / 2.0;
-    let age = ms_between(since, now + half_a_frame);
-    if entrance.is_over(age) {
+    Some(ms_between(since, now + half_a_frame))
+}
+
+/// How far `motion` has gone `age` milliseconds after it began, past 1 where its curve
+/// overshoots, the next frame asked for; `None` once it is over.
+fn gone_by(ctx: &Context, motion: Motion, age: f64) -> Option<f32> {
+    if motion.is_over(age) {
         return None;
     }
     ctx.request_repaint();
+    Some(motion.gone(age))
+}
+
+/// `layer`, an area's that appeared `age` milliseconds ago ([`age_of`]), at the opacity
+/// `entrance` gives it where that is below egui's own, which its shapes already have: egui's
+/// `Area` fades it in by `quadratic_out` over `Style::animation_time`
+/// (`egui-0.38.0/src/containers/area.rs`, `Prepared::content_ui`). How far `entrance` has gone,
+/// as [`gone_by`] says.
+fn appear(ctx: &Context, layer: LayerId, entrance: Motion, age: f64) -> Option<f32> {
+    let gone = gone_by(ctx, entrance, age)?;
     let animation_time = f64::from(Arc::clone(&ctx.global_style()).animation_time) * 1000.0;
     let egui_s = if animation_time > 0.0 {
         egui::emath::easing::quadratic_out((age / animation_time).min(1.0) as f32)
     } else {
         1.0
     };
-    let gone = entrance.gone(age);
     let wanted = gone.clamp(0.0, 1.0);
     if egui_s > 0.0 && wanted < egui_s {
         dim_layer(ctx, layer, ShapeIdx(0), wanted / egui_s);
