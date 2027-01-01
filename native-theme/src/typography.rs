@@ -762,6 +762,29 @@ mod tests {
         }
     }
 
+    /// WinUI draws its text greyscale though ClearType is on (windows-rows.md W-42, W-31), so
+    /// windows-11 states it and nothing else of the rendering but the coverage. Without the
+    /// statement a toolkit keeps its own mode, which is LCD colours where the system asks for them.
+    #[test]
+    fn windows_text_is_greyscale() {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let rendering = Theme::preset(Preset::Windows11)
+                .resolve(&ctx)
+                .typography
+                .rendering;
+            assert_eq!(
+                rendering,
+                TextRendering::new(
+                    Some(Antialiasing::Grayscale),
+                    None,
+                    None,
+                    None,
+                    rendering.coverage
+                )
+            );
+        }
+    }
+
     #[cfg(feature = "serde")]
     #[test]
     fn a_coverage_serialises_by_its_name_and_levels() -> Result<(), serde_json::Error> {

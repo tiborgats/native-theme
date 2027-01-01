@@ -1774,6 +1774,22 @@ fn apply_installs_the_themes_text_rendering(cx: &mut TestAppContext) {
     passes(ran);
 }
 
+/// windows-11 states greyscale text (windows-rows.md W-42), so `apply` takes
+/// LCD colours away even where the application's own mode asks for them, in
+/// either scheme.
+#[gpui::test]
+fn windows_11s_text_is_greyscale(cx: &mut TestAppContext) {
+    let ran = cx.update(|cx| -> TestResult {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            cx.set_text_rendering_mode(TextRenderingMode::Subpixel);
+            apply(&resolved(Preset::Windows11, &ctx), cx)?;
+            assert_eq!(cx.text_rendering_mode(), TextRenderingMode::Grayscale);
+        }
+        Ok(())
+    });
+    passes(ran);
+}
+
 /// G16: a theme that states no rendering keeps the application's own mode,
 /// set before the first `apply` or between two, and replaces only what an
 /// earlier `apply` wrote.

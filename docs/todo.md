@@ -74,6 +74,10 @@ not look for one.
       `typography.rendering` (bcd2ac0b0; test `apply_installs_the_themes_text_rendering`), which the KDE reader
       fills from the Xft keys (`native-theme/src/reader/kde.rs`). Left: the other platforms' facts and readers,
       and egui's and iced's part.
+      *Windows, 2027-01-01 (unit core-t):* settled: windows-11 states greyscale and DirectWrite's correction
+      (`typography.rendering`), and its reader reads no ClearType setting, as WinUI's text stays greyscale with
+      ClearType on (measured/windows-rows.md W-42: ClearType level 1, RGB, no coloured pixel; W-31: smoothing
+      type 2). Not measured: WinUI's text with ClearType switched off.
 
 ### Checkbox: a checked checkbox's hover appearance
 

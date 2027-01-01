@@ -1647,7 +1647,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `rasterize_glyph`, `layout_line_no_separators`), and the subpixel order is the
   platform's, read from the output (gpui_platform_linux 0.3.0 `window.rs`):
   the theme only switches LCD on or off. A theme that states neither
-  antialiasing nor a subpixel order leaves the application's mode. How a
+  antialiasing nor a subpixel order leaves the application's mode. windows-11
+  states greyscale, as WinUI draws its text greyscale with ClearType on too:
+  gpui's text then has no LCD colours on Windows or elsewhere, and a mode the
+  application set itself is replaced while the theme is installed. How a
   glyph's coverage becomes its alpha (`typography.rendering.coverage`) has no
   public setting: gpui's wgpu renderer corrects it by a gamma and a contrast
   only its environment variables change (`GPUI_FONTS_GAMMA`,

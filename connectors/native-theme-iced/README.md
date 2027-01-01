@@ -2472,8 +2472,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   progress bar's text by their style's `centre_baseline`. They do so in
   `widgets::scroll` too at every place they are scrolled to; in iced's own
   `Scrollable`, which tells them of no offset, up to a device pixel off at a
-  scale of 1.25 or 1.5. iced's texts are always hinted,
-  whatever `typography.rendering.hinting` states, and a glyph's coverage is
+  scale of 1.25 or 1.5. iced's texts are always greyscale and hinted,
+  whatever `typography.rendering` states of either, and a glyph's coverage is
   always its alpha, so DirectWrite's correction
   (`typography.rendering.coverage` under windows-11) is not drawn.
 - **A text's width where KDE sizes a widget by it:** a `widgets::DropDown`

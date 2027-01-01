@@ -56094,6 +56094,24 @@ row = "backlog 31"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
+at = "typography.rendering.antialiasing"
+value = "grayscale"
+source = "measured/windows-rows.md W-42: 19 740 grey pixels of text and no coloured one, with ClearType on (W-31: smoothing type 2)"
+
+[[entry]]
+row = "backlog 31"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "typography.rendering.antialiasing"
+value = "grayscale"
+source = "measured/windows-rows.md W-42: the dark picture's text agrees with the light one's at the greyscale contrast"
+
+[[entry]]
+row = "backlog 31"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
 at = "typography.rendering.coverage"
 value = { direct_write = { gamma_level = 1800, contrast_level = 100 } }
 source = "measured/windows.md O13; measured/windows-rows.md W-42: gamma 1.8, the greyscale enhanced contrast 1"
