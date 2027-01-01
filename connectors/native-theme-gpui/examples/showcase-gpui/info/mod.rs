@@ -817,7 +817,7 @@ pub fn own_ring_not_drawn(
         part,
         home,
         &format!(
-            "which gpui cannot hand to gpui-component: the widget draws its own ring, ThemeColor ring 3px wide at alpha 0.5, the global ring's colour (gpui-component/styled.rs:313-318, focus_ring_style; :388-448, focus_style){when}"
+            "which gpui cannot hand to gpui-component: the widget draws its own ring, ThemeColor ring 3px wide at alpha 0.5, the global ring's colour (gpui-component/styled.rs:313-318, focus_ring_style; :395-455, focus_style){when}"
         ),
     )
 }

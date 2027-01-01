@@ -139,7 +139,7 @@ pub fn dialog(
         )
         .instance(
             "closes",
-            "from its Close Button or the close button in its corner, on Escape, or on a click on the backdrop 34px or more below the window's top -- TITLE_BAR_HEIGHT, whether or not a title bar is drawn there (title_bar.rs:21; dialog/dialog.rs:803; gpui-base/dialog.rs:722). Under client-side decorations upstream anchors the dialog's host and backdrop inside window_paddings, the inset of the client decoration's shadow (gpui-component/dialog/dialog.rs:791-797)",
+            "from its Close Button or the close button in its corner, on Escape, or on a click on the backdrop 34px or more below the window's top -- TITLE_BAR_HEIGHT, whether or not a title bar is drawn there (title_bar.rs:21; dialog/dialog.rs:850; gpui-base/dialog.rs:778). Under client-side decorations upstream anchors the dialog's host and backdrop inside window_paddings, the inset of the client decoration's shadow (gpui-component/dialog/dialog.rs:838-844)",
         )
         .instance(
             "focus",
@@ -209,7 +209,7 @@ pub fn alert_dialog(
         "confirm button",
         "button_danger",
         t.button_danger,
-        "gpui-component/button/button.rs:1109",
+        "gpui-component/button/button.rs:1134",
     ))
     .not_themeable(
         "surface",
@@ -233,7 +233,7 @@ pub fn alert_dialog(
     )
     .instance(
         "buttons",
-        "Keep, of the Default variant, and Discard, of the Danger variant: upstream builds both from the button props (dialog/dialog.rs, DialogButtonProps::render_ok), so they show no info of their own and report here. Enter presses the focused button, Keep as the alert opens (dialog/dialog.rs, enter_on_the_focused_cancel_button_of_an_alert_cancels), and Escape cancels",
+        "Keep, of the Default variant, and Discard, of the Danger variant: upstream builds both from the button props (dialog/dialog.rs, DialogButtonProps::render_ok), so they show no info of their own and report here. Enter presses the focused button, Keep as the alert opens (dialog/dialog.rs, enter_cancels_an_alert_with_a_danger_ok_button), and Escape cancels",
     )
     .instance(
         "icon",
@@ -286,20 +286,20 @@ fn popover_surface(info: WidgetInfo, t: &Theme, native: Option<&NtTheme>) -> Wid
             "bg",
             "popover",
             t.popover,
-            "gpui-component/styled.rs:199",
+            "gpui-component/styled.rs:324",
         ))
         .color(claim(
             "text",
             "popover_foreground",
             t.popover_foreground,
-            "gpui-component/styled.rs:200",
+            "gpui-component/styled.rs:325",
         ))
-        // POPOVER_RING_INK, a literal 0.1 (styled.rs:30).
+        // POPOVER_RING_INK, a literal 0.1 (gpui-component/styled.rs:39).
         .color(claim(
             "edge ring, at 10%",
             "foreground",
             t.foreground.alpha(0.1),
-            "gpui-component/styled.rs:46",
+            "gpui-component/styled.rs:155",
         ))
         .color(claim(
             "secondary text",
@@ -428,13 +428,13 @@ fn danger_item(info: WidgetInfo, t: &Theme) -> WidgetInfo {
         "danger item text",
         "danger",
         t.danger,
-        "gpui-component/menu/menu_item.rs:173",
+        "gpui-component/menu/menu_item.rs:175",
     ))
     .color(claim(
         "danger item, hovered",
         "danger",
         t.danger.opacity(0.12),
-        "gpui-component/menu/menu_item.rs:163",
+        "gpui-component/menu/menu_item.rs:165",
     ))
     .not_themeable(
         "alphas",

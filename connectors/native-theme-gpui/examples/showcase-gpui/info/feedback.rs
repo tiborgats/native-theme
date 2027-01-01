@@ -25,7 +25,7 @@ pub fn alert(t: &Theme, severity: Severity, banner: bool) -> WidgetInfo {
     // (text and icon, fill, edge), each read in its variant's arm of
     // AlertVariant. The fill and the edge are the variant's colour mixed
     // toward transparent white in Oklab -- `mix_oklab`'s factor is the first
-    // colour's share (theme/color.rs:44-49) -- so the swatches are the mixes.
+    // colour's share (theme/color.rs:45-50) -- so the swatches are the mixes.
     let (text, fill, edge) = match severity {
         Severity::Info => (
             claim(
@@ -147,7 +147,7 @@ pub fn severity_alert(t: &Theme, severity: Severity, closable: bool) -> WidgetIn
         "close button at rest",
         "transparent",
         t.transparent,
-        "gpui-component/button/button.rs:1113",
+        "gpui-component/button/button.rs:1138",
     ))
     .colors(
         super::chrome::ghost_colours(t, super::chrome::GhostContent::Icon)
@@ -880,14 +880,14 @@ pub fn badge(
     let info = match count {
         Some(count) => info
             .variant("count")
-            .color(claim("fill", "red", t.red, "gpui-component/badge.rs:90"))
+            .color(claim("fill", "red", t.red, "gpui-component/badge.rs:91"))
             .not_themeable("text", "white() on the default fill, not a theme field: the fill is red, which the connector writes from its danger colour, so the count reads only where that colour is dark enough for white; a fill Badge::color sets gets black or white, whichever contrasts more with it (gpui-component/badge.rs, content_color)")
             .not_themeable("size", "none: a count badge is as wide as its digits, at least 0.875rem, with its text at a 10px literal at every Size. px(10) / px(16) / px(24) per Size is an icon badge's, which this demo does not show (gpui-component/badge.rs, Badge::render)")
             .not_themeable("padding", "0.125rem on a count badge at every Size, on a pill no caller can reach: Badge applies its refinement to the wrapper around the badged element, and the pill is an absolute child built after it (gpui-component/badge.rs, Badge::render). Where a theme states a badge, widgets::Badge draws it (native-theme-gpui/widgets/badge.rs, Badge)")
             .instance("count", count.to_string()),
         None => info
             .variant("dot")
-            .color(claim("dot fill", "red", t.red, "gpui-component/badge.rs:90"))
+            .color(claim("dot fill", "red", t.red, "gpui-component/badge.rs:91"))
             .not_themeable("size", "a 6px literal at every Size, on a pill no caller can reach: Badge applies its refinement to the wrapper around the badged element, and the pill is an absolute child built after it (gpui-component/badge.rs, Badge::render). Where a theme states a badge, widgets::Badge draws it (native-theme-gpui/widgets/badge.rs, Badge)"),
     };
     info.not_themeable("fill, overridden", "Badge::color replaces it; red is only the default")
@@ -900,7 +900,7 @@ pub fn badge(
                 next,
                 if overhang > px(0.) {
                     format!(
-                        "the {}px its count stands past the Button's right edge, BADGE_COUNT_OVERHANG a character (gpui-component/badge.rs:157-161, Size::Medium)",
+                        "the {}px its count stands past the Button's right edge, BADGE_COUNT_OVERHANG a character (gpui-component/badge.rs:158-162, Size::Medium)",
                         px_text(overhang.as_f32())
                     )
                 } else {
@@ -1059,8 +1059,8 @@ pub fn tooltip(
             defaults.grace_period().as_millis(),
         );
         let info = match delay {
-            Some(_) => info.config("delay", format!("timings.tooltip_show_ms, {show}ms to show, and {grace}ms of grace: Button::tooltip goes through the tooltip overlay of gpui-component's WindowState root plugin (root.rs, WindowState::tooltip_overlay), which waits the application-wide TooltipDefaults (gpui-base/tooltip.rs, TooltipDefaults, lines 58-125), where apply installed the theme's delay, and its timings.tooltip_linger_ms as the grace period where stated (native-theme-gpui/lib.rs, install_tooltip_timing); it waits that long also after a tooltip of widgets::hosted_tooltip, whose timings.tooltip_reshow_delay_ms is for its own kind alone; the trigger sets no delay of its own (button/button.rs, Button::tooltip_show_delay, line 445)")),
-            None => info.not_themeable("delay", format!("{show}ms to show and {grace}ms of grace: Button::tooltip goes through the tooltip overlay of gpui-component's WindowState root plugin (root.rs, WindowState::tooltip_overlay), which waits the application-wide TooltipDefaults (gpui-base/tooltip.rs, TooltipDefaults, lines 58-125) unless the trigger sets its own (button/button.rs, Button::tooltip_show_delay, line 445). The theme states no timings.tooltip_show_ms, or no native theme is installed, so the delay is the application's -- gpui-base's 500ms where it installed none (native-theme-gpui/lib.rs, install_tooltip_timing), and the showcase installs none")),
+            Some(_) => info.config("delay", format!("timings.tooltip_show_ms, {show}ms to show, and {grace}ms of grace: Button::tooltip goes through the tooltip overlay of gpui-component's WindowState root plugin (root.rs, WindowState::tooltip_overlay), which waits the application-wide TooltipDefaults (gpui-base/tooltip.rs, TooltipDefaults, lines 58-125), where apply installed the theme's delay, and its timings.tooltip_linger_ms as the grace period where stated (native-theme-gpui/lib.rs, install_tooltip_timing); it waits that long also after a tooltip of widgets::hosted_tooltip, whose timings.tooltip_reshow_delay_ms is for its own kind alone; the trigger sets no delay of its own (button/button.rs, Button::tooltip_show_delay, line 447)")),
+            None => info.not_themeable("delay", format!("{show}ms to show and {grace}ms of grace: Button::tooltip goes through the tooltip overlay of gpui-component's WindowState root plugin (root.rs, WindowState::tooltip_overlay), which waits the application-wide TooltipDefaults (gpui-base/tooltip.rs, TooltipDefaults, lines 58-125) unless the trigger sets its own (button/button.rs, Button::tooltip_show_delay, line 447). The theme states no timings.tooltip_show_ms, or no native theme is installed, so the delay is the application's -- gpui-base's 500ms where it installed none (native-theme-gpui/lib.rs, install_tooltip_timing), and the showcase installs none")),
         };
         info
             .not_themeable("position", "beside its trigger, unless Button::tooltip_placement pins a side (gpui-base/tooltip.rs, TooltipPositioner): on the default engine flipping to stay in the window; with GPUI Fast shown on a surface of its own, beyond the window where the platform can (gpui-base/beyond_window.rs, ExtendBeyondWindow)")
@@ -1117,24 +1117,24 @@ pub(super) fn tooltip_colours(t: &Theme, text: bool) -> Vec<ColorClaim> {
 /// `demo::notification_button` applies it.
 pub fn notification(t: &Theme, severity: Severity, label: &str, message: &str) -> WidgetInfo {
     let icon = match severity {
-        Severity::Info => claim("icon", "info", t.info, "gpui-component/notification.rs:49"),
+        Severity::Info => claim("icon", "info", t.info, "gpui-component/notification.rs:50"),
         Severity::Success => claim(
             "icon",
             "success",
             t.success,
-            "gpui-component/notification.rs:50",
+            "gpui-component/notification.rs:51",
         ),
         Severity::Warning => claim(
             "icon",
             "warning",
             t.warning,
-            "gpui-component/notification.rs:51",
+            "gpui-component/notification.rs:52",
         ),
         Severity::Error => claim(
             "icon",
             "danger",
             t.danger,
-            "gpui-component/notification.rs:52",
+            "gpui-component/notification.rs:53",
         ),
     };
     let own = super::own_icons(&format!(
@@ -1148,13 +1148,13 @@ pub fn notification(t: &Theme, severity: Severity, label: &str, message: &str) -
             "bg",
             "popover",
             t.popover,
-            "gpui-component/notification.rs:451",
+            "gpui-component/notification.rs:475",
         ))
         .color(claim(
             "border",
             "border",
             t.border,
-            "gpui-component/notification.rs:450",
+            "gpui-component/notification.rs:474",
         ))
         .color(icon)
         .not_themeable("icon place", format!("in the text's flow before the title, in a box one first line tall, {}, the title's line height, so centred on the first line (gpui-component/notification.rs, first_line_height and Render for Notification)", super::rems_text(crate::demo::NOTIFICATION_FIRST_LINE, t)))

@@ -25,15 +25,15 @@ pub fn description_list(t: &Theme, items: usize, columns: usize) -> WidgetInfo {
             "label bg",
             "description_list_label",
             t.description_list_label,
-            "gpui-component/description_list.rs:346",
+            "gpui-component/description_list.rs:348",
         ))
         .color(claim(
             "label text",
             "description_list_label_foreground",
             t.description_list_label_foreground,
-            "gpui-component/description_list.rs:330",
+            "gpui-component/description_list.rs:332",
         ))
-        // A value is a plain div of text (description_list.rs:357-362), so it
+        // A value is a plain div of text (description_list.rs:359-364), so it
         // takes the colour the showcase sets on its window.
         .color(claim(
             "value text, inherited",
@@ -45,7 +45,7 @@ pub fn description_list(t: &Theme, items: usize, columns: usize) -> WidgetInfo {
             "border",
             "border",
             t.border,
-            "gpui-component/description_list.rs:300",
+            "gpui-component/description_list.rs:302",
         ))
         .config("border-radius", format!("radius: {}px", t.radius.as_f32()))
         .not_themeable("layout spacing", "per Size, in literal px (description_list.rs, DescriptionList), and the label column defaults to 120px -- a width DescriptionList::label_width does take")
@@ -86,14 +86,14 @@ pub fn data_table(
             "frame",
             "border",
             t.border,
-            "gpui-component/table/data_table.rs:309",
+            "gpui-component/table/data_table.rs:315",
         )),
     }
     .color(claim(
         "bg",
         "table",
         t.table,
-        "gpui-component/table/data_table.rs:305",
+        "gpui-component/table/data_table.rs:311",
     ));
     // Below the last row a striped table fills its height with a decoration
     // of its body, which takes no pointer and so reports nothing itself.
@@ -102,13 +102,13 @@ pub fn data_table(
             "stripe below the rows",
             "table_even",
             t.table_even,
-            "gpui-component/table/state.rs:3897",
+            "gpui-component/table/state.rs:4623",
         ))
         .color(claim(
             "line below the rows",
             "table_row_border",
             t.table_row_border,
-            "gpui-component/table/state.rs:3898",
+            "gpui-component/table/state.rs:4624",
         ))
         .not_themeable("rows below the data", "a striped table fills the room below its last row a row's height at a time, the last cut off at the body's bottom: every other row in the stripe, each with the line along its lower edge, and the line along the last row's lower edge where that row draws none (table/stripe_fill.rs, StripeFill); no cells, no hover, no press")
     } else {
@@ -129,25 +129,25 @@ pub fn data_table(
             "sort button icon",
             "secondary_foreground",
             t.secondary_foreground,
-            "gpui-component/table/state.rs:2891",
+            "gpui-component/table/state.rs:3498",
         ))
         .color(claim(
             "sort button hover",
             "secondary",
             t.secondary,
-            "gpui-component/table/state.rs:2883",
+            "gpui-component/table/state.rs:3490",
         ))
         .color(claim(
             "sort button pressed",
             "secondary_active",
             t.secondary_active,
-            "gpui-component/table/state.rs:2884",
+            "gpui-component/table/state.rs:3491",
         ))
         .color(claim(
             "sort button keyboard focus",
             "secondary_active",
             t.secondary_active,
-            "gpui-component/table/state.rs:2863",
+            "gpui-component/table/state.rs:3470",
         ))
         .config("border-radius", format!("radius: {}px", t.radius.as_f32()))
         .config(
@@ -195,11 +195,11 @@ fn data_table_rest(
     let info = if framed {
         info.config("keyboard focus", "its frame's: list.container(FOCUSED)'s line where the theme states one for it, and its focus indicator; where it states neither, focus_ring round the frame while the focus followed a key (native-theme-gpui/widgets/view_frame.rs, ViewFrame); gpui-component's own, `ring` round the table, is turned off (table/data_table.rs, DataTable::focus_ring)")
     } else {
-        info.config("keyboard focus", "a focused DataTable takes `ring` while the last input was a key press, so a click alone shows none of it, an arrow key after the click does, and a mouse move takes it away: its edge in `ring`, with the focus ring outside it where the theme's focus_ring is on (gpui-component/styled.rs:270-303, focus_style); DataTable::new turns it on (table/data_table.rs:135, 312-319)")
+        info.config("keyboard focus", "a focused DataTable takes `ring` while the last input was a key press, so a click alone shows none of it, an arrow key after the click does, and a mouse move takes it away: its edge in `ring`, with the focus ring outside it where the theme's focus_ring is on (gpui-component/styled.rs:395-455, focus_style); DataTable::new turns it on (table/data_table.rs:138, 318-325)")
     };
     info.instance("rows", format!("{rows} rows of {columns} columns from the delegate, each reporting itself; a click selects a row"))
         .instance("columns", "a click on a header selects its column, whose cells then take table_active (table/state.rs, TableState::render_col_wrap)")
-        .instance("right-clicked cell", "none: the outline, table_active_border at 50% (table/state.rs, render_scrollable_cell: line 3029), is drawn only round a right-clicked cell of a cell_selectable table, and this one keeps cell_selectable off (table/state.rs, TableState::new: line 539) because selecting cells instead of rows would change the row panels")
+        .instance("right-clicked cell", "none: the outline, table_active_border at 50% (table/state.rs, render_scrollable_cell: line 4237), is drawn only round a right-clicked cell of a cell_selectable table, and this one keeps cell_selectable off (table/state.rs, TableState::new: line 620) because selecting cells instead of rows would change the row panels")
 }
 
 /// The theme `native` where the Data page's `DataTable` draws its parts
@@ -357,16 +357,16 @@ pub fn data_table_header(t: &Theme, columns: &str, native: Option<&NtTheme>) -> 
             "bg",
             "table_head",
             t.table_head,
-            "gpui-component/table/state.rs:3124",
+            "gpui-component/table/state.rs:3761",
         ))
         .color(claim(
             "text",
             "table_head_foreground",
             t.table_head_foreground,
-            "gpui-component/table/state.rs:3125",
+            "gpui-component/table/state.rs:3762",
         ))
         .instance("columns", columns.to_string())
-        .instance("corners", "a bordered DataTable rounds the header's parts at its top corners at the theme's radius less 1px, so the head's fill meets the inside of the border (gpui-component/table/state.rs:2776-2780, header_corner_radius); the Data page's table is bordered where no frame of the connector's holds it (native_theme_gpui::widgets::TablePlace::bordered)")
+        .instance("corners", "a bordered DataTable rounds the header's parts at its top corners at the theme's radius less 1px, so the head's fill meets the inside of the border (gpui-component/table/state.rs:3383-3387, header_corner_radius); the Data page's table is bordered where no frame of the connector's holds it (native_theme_gpui::widgets::TablePlace::bordered)")
 }
 
 /// What the pointer lights in a table that selects rows, under `r`.
@@ -422,21 +422,21 @@ pub fn data_table_row(
             "selected bg",
             "table_active",
             t.table_active,
-            "gpui-component/table/state.rs:3644",
+            "gpui-component/table/state.rs:4365",
         ))
     } else if body.striped {
         info.color(claim(
             "stripe",
             "table_even",
             t.table_even,
-            "gpui-component/table/state.rs:3598",
+            "gpui-component/table/state.rs:4317",
         ))
     } else {
         info.color(claim(
             "bg, the table's",
             "table",
             t.table,
-            "gpui-component/table/data_table.rs:305",
+            "gpui-component/table/data_table.rs:311",
         ))
     };
     let info = match (off, parted) {
@@ -485,7 +485,7 @@ pub fn data_table_row(
             "hover",
             "table_hover",
             t.table_hover,
-            "gpui-component/table/state.rs:3604",
+            "gpui-component/table/state.rs:4323",
         ))
     };
     let info = if body.right_clicked {
@@ -493,7 +493,7 @@ pub fn data_table_row(
             "right-click frame",
             "selection",
             t.selection,
-            "gpui-component/table/state.rs:3682",
+            "gpui-component/table/state.rs:4403",
         ))
         .not_themeable("bottom border", "transparent while the row is right-clicked, under the frame drawn around it (table/state.rs, TableState::render_table_row)")
     } else if grid_off {
@@ -503,7 +503,7 @@ pub fn data_table_row(
             "bottom border",
             "table_row_border",
             t.table_row_border,
-            "gpui-component/table/state.rs:3596",
+            "gpui-component/table/state.rs:4315",
         ));
         if body.last && !body.selected {
             info.not_themeable("last border", "the last row's bottom border is drawn only while the rows leave room below them or the row is selected (table/state.rs, TableState::render_table_row)")
@@ -1091,7 +1091,7 @@ fn grid_lines(info: WidgetInfo, r: &NtTheme, where_drawn: &str) -> WidgetInfo {
 }
 
 /// The fill of the page Button showing the current page: an outlined
-/// Default Button's `input_background()` (button/button.rs:1030), the shared
+/// Default Button's `input_background()` (button/button.rs:1055), the shared
 /// claim with a role that says whose fill it is.
 fn current_page_fill(t: &Theme) -> ColorClaim {
     ColorClaim {
@@ -1167,25 +1167,25 @@ pub fn pagination(t: &Theme, compact: bool, page: usize, pages: usize, gap: bool
                 "current page text",
                 "button_foreground",
                 t.button_foreground,
-                "gpui-component/button/button.rs:1120",
+                "gpui-component/button/button.rs:1145",
             ))
             .color(claim(
                 "current page edge",
                 "input",
                 t.input,
-                "gpui-component/button/button.rs:1172",
+                "gpui-component/button/button.rs:1197",
             ))
             .color(claim(
                 "current page hover, 50% input mixed with 50% transparent",
                 "input",
                 t.input.mix_oklab(t.transparent, 0.5),
-                "gpui-component/button/button.rs:1031-1035",
+                "gpui-component/button/button.rs:1056-1060",
             ))
             .color(claim(
                 "current page pressed, 70% input mixed with 30% transparent",
                 "input",
                 t.input.mix_oklab(t.transparent, 0.7),
-                "gpui-component/button/button.rs:1036-1040",
+                "gpui-component/button/button.rs:1061-1065",
             ))
             .not_themeable("buttons", "built by the widget as ghost/outline Button (gpui-component/pagination.rs, Pagination::render page items); no refinement reaches them")
             .not_themeable("other pages", "no fill until hovered: a ghost Button is transparent, and it then hovers with accent -- the menu highlight, halved in dark mode (button/button.rs, ButtonVariant::hovered Ghost arm)")
@@ -1202,9 +1202,9 @@ pub fn pagination(t: &Theme, compact: bool, page: usize, pages: usize, gap: bool
         Some(which) => info
             .color(claim(
                 "disabled text, at 50%",
-                "muted_foreground",
-                t.muted_foreground.opacity(0.5),
-                "gpui-component/button/button.rs:1456",
+                "secondary_foreground",
+                t.secondary_foreground.opacity(0.5),
+                "gpui-component/button/button.rs:1160",
             ))
             .instance("disabled", format!("{which}: there is no page beyond it (pagination.rs, Pagination::render_nav_button)")),
         None => info,
@@ -2168,7 +2168,7 @@ fn bubble_colours(t: &Theme, kind: BubbleKind) -> Vec<ColorClaim> {
                 "gpui-component/bubble.rs:247",
             ),
         ],
-        // The semantic tokens name danger destructive (theme/mod.rs:563); the
+        // The semantic tokens name danger destructive (theme/mod.rs:596); the
         // Destructive arm reads it at a share picked by the mode
         // (bubble.rs:250-255).
         BubbleKind::Destructive => vec![
@@ -2177,21 +2177,21 @@ fn bubble_colours(t: &Theme, kind: BubbleKind) -> Vec<ColorClaim> {
                     "bg, destructive at 20% (bubble.rs:250)",
                     "danger",
                     t.danger.opacity(0.2),
-                    "gpui-component/theme/mod.rs:563",
+                    "gpui-component/theme/mod.rs:596",
                 )
             } else {
                 claim(
                     "bg, destructive at 10% (bubble.rs:250)",
                     "danger",
                     t.danger.opacity(0.1),
-                    "gpui-component/theme/mod.rs:563",
+                    "gpui-component/theme/mod.rs:596",
                 )
             },
             claim(
                 "text, destructive (bubble.rs:255)",
                 "danger",
                 t.danger,
-                "gpui-component/theme/mod.rs:563",
+                "gpui-component/theme/mod.rs:596",
             ),
         ],
     }
@@ -2254,7 +2254,7 @@ pub fn message_scroller(t: &Theme, messages: usize) -> WidgetInfo {
             "scrollbar",
             "scrollbar_thumb",
             t.scrollbar_thumb,
-            "gpui-component/theme/mod.rs:451",
+            "gpui-component/theme/mod.rs:484",
         ))
         .color(claim(
             "jump button",
@@ -2298,40 +2298,40 @@ pub fn attachment(
             "bg",
             "background",
             t.background,
-            "gpui-component/attachment.rs:433",
+            "gpui-component/attachment.rs:451",
         ))
         .color(claim(
             "title",
             "foreground",
             t.foreground,
-            "gpui-component/attachment.rs:434",
+            "gpui-component/attachment.rs:452",
         ));
-    // The semantic tokens name danger destructive (theme/mod.rs:563); a
+    // The semantic tokens name danger destructive (theme/mod.rs:596); a
     // failed card reads it at full strength and at 10%.
     let info = if status == AttachmentStatus::Failed {
         info.color(claim(
-            "border, destructive (attachment.rs:427-428)",
+            "border, destructive (attachment.rs:445-446)",
             "danger",
             t.danger,
-            "gpui-component/theme/mod.rs:563",
+            "gpui-component/theme/mod.rs:596",
         ))
         .color(claim(
-            "media bg, destructive at 10% (attachment.rs:846-847)",
+            "media bg, destructive at 10% (attachment.rs:867-868)",
             "danger",
             t.danger.opacity(0.1),
-            "gpui-component/theme/mod.rs:563",
+            "gpui-component/theme/mod.rs:596",
         ))
         .color(claim(
-            "status glyph, upstream's Ban, destructive (attachment.rs:806, 851-852)",
+            "status glyph, upstream's Ban, destructive (attachment.rs:827, 872-873)",
             "danger",
             t.danger,
-            "gpui-component/theme/mod.rs:563",
+            "gpui-component/theme/mod.rs:596",
         ))
         .color(claim(
-            "description, destructive (attachment.rs:1150-1151)",
+            "description, destructive (attachment.rs:1171-1172)",
             "danger",
             t.danger,
-            "gpui-component/theme/mod.rs:563",
+            "gpui-component/theme/mod.rs:596",
         ))
         .not_themeable("failed tint", "the semantic layer renames danger to destructive, and a failed card draws its border, status glyph and description in it (theme/mod.rs, color_tokens; attachment.rs, Attachment::render)")
     } else {
@@ -2339,13 +2339,13 @@ pub fn attachment(
             "border",
             "border",
             t.border,
-            "gpui-component/attachment.rs:430",
+            "gpui-component/attachment.rs:448",
         ))
         .color(claim(
             "media bg",
             "muted",
             t.muted,
-            "gpui-component/attachment.rs:849",
+            "gpui-component/attachment.rs:870",
         ))
         .colors(
             if matches!(
@@ -2356,7 +2356,7 @@ pub fn attachment(
                     "status spinner, in place of the media icon",
                     "primary",
                     t.primary,
-                    "gpui-component/attachment.rs:802",
+                    "gpui-component/attachment.rs:823",
                 ))
             } else {
                 // A raster icon keeps its own colours (`icon.note`).
@@ -2365,7 +2365,7 @@ pub fn attachment(
                         "media icon",
                         "foreground",
                         t.foreground,
-                        "gpui-component/attachment.rs:854",
+                        "gpui-component/attachment.rs:875",
                     )
                 })
             },
@@ -2374,7 +2374,7 @@ pub fn attachment(
             "description",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/attachment.rs:1152",
+            "gpui-component/attachment.rs:1173",
         ))
     };
     let info = match status {
@@ -2390,7 +2390,7 @@ pub fn attachment(
             "hover bg, muted at 50%",
             "muted",
             t.muted.opacity(0.5),
-            "gpui-component/attachment.rs:439",
+            "gpui-component/attachment.rs:457",
         ))
         .instance("click", "steps it to the next status: Pending, Uploading, Processing, Complete, Failed, then Pending again")
     } else {
