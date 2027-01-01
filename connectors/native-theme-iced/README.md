@@ -929,6 +929,9 @@ let controls: Column<'_, Message> = column![
   window's fill, so the line shows in the gaps alone.
   `widgets::pane_grid_leeway` is the leeway for the grid's `on_resize`
   where the theme states `splitter.grab_width`.
+- `widgets::match_highlighted` — a text with every occurrence of a searched
+  word, in either case, on `colors.find_highlight`, the letters in their own
+  colour (K71); plain where the theme states no such colour.
 - `widgets::TextField` / `widgets::TextArea` — iced's `TextInput` and
   `TextEditor` with the theme's caret (`colors.caret`, `caret.width`, and its
   blink: `blink_on_ms`, `blink_off_ms`, `fade_ms`, over which it fades at the

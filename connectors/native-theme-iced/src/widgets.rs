@@ -54,6 +54,7 @@ mod rich_text;
 mod row;
 mod rows;
 mod scroll;
+mod search_match;
 mod segmented;
 mod selection;
 mod side_bar;
@@ -135,6 +136,7 @@ pub use rows::ListRow;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use scroll::scroll_look;
 pub use scroll::{Scroll, ScrollArea, scroll};
+pub use search_match::match_highlighted;
 pub use segmented::Segmented;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use segmented::{
