@@ -464,6 +464,7 @@ fn the_field_hands_over_its_text_and_its_arrow(cx: &mut TestAppContext) {
     );
     settle(cx);
     seen.borrow_mut().clear();
+    cx.update(|window, _| window.refresh());
     redraw(cx);
     let parts = seen.borrow().clone();
     let of = |part: Part| -> Bounds<Pixels> {

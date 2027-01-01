@@ -16511,7 +16511,8 @@ struct TableLook<'a> {
     /// `native_theme_gpui::geometry::list`: `list.container(NONE)`'s fill, edge and
     /// corners on the frame, and its padding on the sides it states.
     frame: StyleRefinement,
-    /// The frame's inner radius ([`list_inner_radius`]).
+    /// The frame's inner radius ([`list_inner_radius`]), none where the
+    /// theme states none, as macOS, whose frame is square then.
     inner: Pixels,
     /// The padding sides a table's cell states (`list.row` of
     /// `ListVariant::Table`, [`table_query`]), which pad each cell over
@@ -16610,7 +16611,7 @@ impl<'a> TableLook<'a> {
         Ok(Self {
             typography: &r.typography,
             frame,
-            inner: list_inner_radius(r).ok_or("list.container(NONE).corners")?,
+            inner: list_inner_radius(r).unwrap_or_default(),
             padding,
             row_height: cell.min_size[1].map(px),
             grid_shown: l.grid_shown == Some(true),

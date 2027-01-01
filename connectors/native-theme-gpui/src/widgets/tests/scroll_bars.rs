@@ -201,6 +201,7 @@ fn the_bars_hand_over_their_vertical_groove_and_handle(cx: &mut TestAppContext) 
         );
         settle(cx);
         seen.borrow_mut().clear();
+        cx.update(|window, _| window.refresh());
         redraw(cx);
         let parts = seen.borrow().clone();
         if !shown {

@@ -32207,13 +32207,23 @@ fn the_basic_list_labels_are_recorded_centred_down_their_rows(cx: &mut TestAppCo
 /// The titles of the Basic table's header are recorded for the layout dump
 /// as their text boxes, where gpui lays them: without it the dump holds the
 /// cells alone, and a title that stands elsewhere in its cell than in the
-/// other showcases is no difference.
+/// other showcases is no difference. Under each platform's preset, so that
+/// each has the showcase's own table, not gpui-component's that stands in
+/// for it where the theme states too little.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_basic_table_titles_are_recorded_where_they_are_laid(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     let mut faults = Vec::new();
-    for preset in ["kde-breeze", "adwaita"] {
+    for preset in [
+        "kde-breeze",
+        "adwaita",
+        "windows-11",
+        "macos-monterey",
+        "macos-tahoe",
+        "macos-golden-gate",
+        "material-3",
+    ] {
         use_light_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Basic);
         draw(&mut cx);
@@ -38554,7 +38564,12 @@ fn no_page_spaces_by_a_bare_rem_multiple() {
     const BARE: [&str; 10] = [
         "gap_x_", "gap_y_", "gap_", "px_", "py_", "pt_", "pr_", "pb_", "pl_", "p_",
     ];
-    const INSIDE_A_SAMPLE: [(&str, &[&str], &str); 2] = [
+    const INSIDE_A_SAMPLE: [(&str, &[&str], &str); 3] = [
+        (
+            "bubble_box",
+            &[".py_0p5()", ".px_2()"],
+            "a Tooltip's padding where tooltip.container states none: upstream's own (gpui-component/tooltip.rs, Tooltip::render), which the record of the sample's bubble reckons with",
+        ),
         (
             "component_toolbar",
             &[".gap_1()"],
