@@ -14,9 +14,10 @@ Thank you for your interest in contributing.
    cargo test --workspace
    ```
 
-## Pre-commit gate — `./scripts/check_release.sh`
+## Quality gate — CI and `./scripts/check_release.sh`
 
-The script has three modes. At a task's end, run the per-task gate, which
+CI checks every pull request and every push to `main`; the script checks a
+working tree on your machine, in four modes. At a task's end, run the per-task gate, which
 runs the per-commit subset's steps but leaves to it the release check and each
 test, documentation and workspace-MSRV step whose crates, what they build against and include,
 the other files outside the crates that a crate may read, the tools, the
@@ -34,14 +35,21 @@ names a task structural, run the per-commit subset:
 ./scripts/check_release.sh --commit
 ```
 
-On the last commit of every fix phase and before the release commit, run the
-full pre-release check:
+On a pushed commit that is to be merged or released, run the steps CI does not
+run, beside CI:
+
+```bash
+./scripts/check_release.sh --beside-ci
+```
+
+CI green on the commit and this together are the canonical quality gate; no
+rule asks for the full run, which repeats on your machine what CI has run:
 
 ```bash
 ./scripts/check_release.sh
 ```
 
-This is the canonical quality gate. In full, it runs, in order: the
+It is for a tree CI cannot run on. In full, it runs, in order: the
 clean-tree check (uncommitted changes are noted, not failed) and the
 release-tag check, a TODO/FIXME scan
 of every `.rs` file outside `target/`, the panic-pattern scan
@@ -69,8 +77,7 @@ missing target or linker skips the check with a warning the summary repeats)
 under `RUSTFLAGS="-D warnings"`, and for x86_64-apple-darwin `native-theme-egui`
 with all targets and features), `cargo fmt --all` (formats in place; CI uses
 `--check`), per-crate `cargo clippy --all-targets -- -D warnings`
-(`native-theme` also with its Linux features,
-`kde,portal,system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts`;
+(`native-theme` also with its Linux features, `NT_FEATURES` in the script;
 `native-theme-gpui` with `native,watch`, and with `gpui-fast,native,watch`), the strict
 panic lints (`scripts/check_strict_panic.sh`: `clippy::unwrap_used`,
 `clippy::indexing_slicing` and the rest of the type-aware set) on library code,
@@ -84,7 +91,7 @@ fails, except the OS probe's while its test list is empty), `native-theme`'s ign
 on Linux, against the installed Breeze and Adwaita themes; on a host with none
 of them it checks nothing and passes), the gpui connector's tests with no
 feature but its engine (`--no-default-features --features gpui-pre`) and on GPUI Fast (`--features gpui-fast,native,watch --all-targets`; the
-`--all-targets` leaves the doctests out; they run in the default core's step), the
+`--all-targets` leaves the doctests out, which have a step of their own), the
 iced, egui and egui-widgets crates' other configurations (tests with no default features and, for iced, with
 `iced_aw,watch,native`, for egui and egui-widgets with all features; clippy with `iced_aw,watch,native`,
 for egui and egui-widgets with all features; for egui also that its graph holds
@@ -105,7 +112,11 @@ README-version check (`scripts/check_readme_versions.py` and its `--self-test`),
 comparator's static modes (`scripts/check_showcase_parity.py --check-list` and
 `--self-test`, which needs Pillow), the data-document checks
 (`scripts/check_todo_citations.py` and `scripts/check_preset_citations.py`,
-each with its `--self-test`), per-crate
+each with its `--self-test`), the release's known errors
+(`scripts/check_known_errors.py` and its `--self-test`), the compatibility
+run's self-test, the check that each of these steps runs in CI or in
+`--beside-ci` (`scripts/check_ci_split.py` and its `--self-test`) and that the
+script makes them (`scripts/check_release_self_test.py`), per-crate
 `cargo doc --no-deps --document-private-items` with `RUSTDOCFLAGS="-D warnings"`,
 so the private items' docs are held too (`native-theme` with its Linux
 features, plus its public API with no features; and `native-theme-iced`,
@@ -113,17 +124,12 @@ features, plus its public API with no features; and `native-theme-iced`,
 emulation, `cargo package` on every
 publishable crate (the gpui connector apart, as crates.io builds it: in a
 worktree of HEAD without the workspace's `gpui_platform_web` patch and the egui
-members, `scripts/publish_gpui_alone.sh --check`), `cargo semver-checks` against each crate's crates.io release
-(`native-theme-gpui` with `--default-features`) and after it
-`scripts/check_api_compat.py`, which compares the parameter and field types
-that tool does not,
+members, `scripts/publish_gpui_alone.sh --check`),
 `cargo audit`, `cargo outdated`, the visual assets'
 PROVENANCE stamp and the connectors' compatibility claims
 (`scripts/update_compatibility.sh check`). The script prints
 a single-line status per check, and a failing check's captured output. These
-report a warning (`⚠`) and let the run go on: the semver checks and the API type checks for a version that is not a patch version, since
-approved breaks are expected before a release (a semver warning is resolved
-by the version number or by undoing the change); the outdated dependencies,
+report a warning (`⚠`) and let the run go on: the outdated dependencies,
 and a `cargo outdated` run that failed; the TODO/FIXME scan; a tag the version
 already has; a cross-target check whose target or linker is missing, which is
 skipped; the showcases in CI's runner environment where its packages can be
@@ -132,15 +138,29 @@ PROVENANCE and compatibility stamps while the CHANGELOG entry for the version
 is undated, and asset sources with uncommitted changes; a tree outside git,
 where the clean-tree and release-tag checks are skipped; and a step-cache
 record that could not be written or removed. Every other check is hard, and a
-hard failure (`❌`) exits non-zero and must be fixed. It needs jq and installs nothing: a missing `cargo-audit`,
-`cargo-outdated` or `cargo-semver-checks` fails the full run with its install
-command.
+hard failure (`❌`) exits non-zero and must be fixed. It needs jq and installs nothing: a missing `cargo-audit`
+or `cargo-outdated` fails the full run with its install
+command. No step compares the API with the released one: before 1.0 any
+release may change it.
+
+`--beside-ci` runs the steps no job of `ci.yml` runs, and no other:
+`python3 -I scripts/check_ci_split.py --local-steps` prints them, and
+`scripts/ci_split.toml` gives the reason for each. They are the
+package and docs.rs checks, the docs of private items, the release checks
+(known errors, both stamps, outdated dependencies), `native-theme`'s tests with
+all its Linux features, the checks in the measured fonts, and, in this mode
+alone, the tests of the connectors' libraries and of the three showcases on your
+machine, since on CI's runner a test that needs a GPU adapter, an icon theme or
+a font skips itself or checks less. The mode refuses a tree with tracked
+changes and a commit no branch of `origin` holds (push it first), fails where
+one of its steps cannot be made on the machine, and records the commit it
+passed on for the release script.
 
 `--commit` runs every one of those checks except the release-tag check, the gpui
 connector's tests on GPUI Fast (the runner-environment leg on GPUI Fast among
 them), `native-theme`'s ignored stem-index test and the release-only sections:
 the docs.rs emulation (`scripts/check_docsrs.py`), packaging,
-`cargo semver-checks`, `cargo outdated`, and the PROVENANCE and
+`cargo outdated`, and the PROVENANCE and
 compatibility stamp checks. Each of
 them prints `skipped (--commit mode)`, and the summary names them as skipped,
 not passed. `cargo audit` runs in every mode, as CI audits every pull request and every push to `main`; where
@@ -181,8 +201,9 @@ step's `--quick` record). The full run uses neither: every step runs, as
 listed above, through `cargo test`; it reads no record and records no pass,
 and a failure still removes the step's `--quick` record.
 
-The script runs the checks of the CI pipeline on the local platform, plus the
-packaging, semver, outdated-dependency and archive-index checks CI does not run.
+The full run runs the checks of the CI pipeline on the local platform, without
+its MSRV checks, and those `--beside-ci` runs (the tests of the connectors and
+the showcases on your machine are among its test steps).
 On Linux it tests `native-theme` with no features and with all its Linux
 features at once. CI also runs the Linux features one leg at a time, which
 builds code no local leg builds (the reader choice's `kde`-without-`portal`
@@ -280,10 +301,12 @@ ensure they appear in `CHANGELOG.md` under the unreleased version's section at t
 
 1. Fork the repository, branch off `main`
 2. Keep commits atomic (one concern per commit)
-3. Ensure `./scripts/check_release.sh` passes on the last commit of your branch
+3. Push the branch and ensure `./scripts/check_release.sh --beside-ci` passes on
+   its last commit: it runs what CI does not
 4. Open a PR with a clear title matching the conventional-commit style
 5. Reference related issues or design docs in the PR description
-6. CI runs automatically; results appear on the PR page
+6. CI runs automatically, and must be green on the same commit; results appear
+   on the PR page
 
 ## Where decisions live
 
@@ -330,8 +353,8 @@ Regeneration cannot be forgotten: `generate_assets_release.sh` ends by writing
 `docs/assets/PROVENANCE.toml`, which records the workspace version, the
 commit, the OS versions of the CI runners that captured the macOS and Windows
 screenshots, and a hash over the git object ids of every path that feeds the
-showcases (crate sources, presets, icon bundles, `Cargo.lock`, the capture
-scripts, the screenshots workflow). `scripts/check_release.sh` recomputes that
+showcases (crate sources, presets, icon bundles, the files the showcases
+embed, `Cargo.lock`, the capture scripts, the screenshots workflow). `scripts/check_release.sh` recomputes that
 hash at HEAD; a mismatch is a warning while the CHANGELOG entry for the
 version still says Unreleased and a hard failure once the entry is dated. The
 publish workflow's release gate runs the same check on the pushed tag, so a tag
@@ -347,18 +370,23 @@ uploaded. Docs-only changes leave the hash untouched and need no recapture.
    `docs/showcase-exceptions.toml`: record the reason there
    (`scripts/check_showcase_parity.py --merge` proposes the groups) and run it
    again. Its last step rewrites `docs/COMPATIBILITY.toml` and the connector
-   READMEs' Verified lines (`scripts/update_compatibility.sh run`). Review the
+   READMEs' Verified lines (`scripts/update_compatibility.sh run --stale`, which
+   it starts beside the CI screenshots and which runs only for a connector
+   whose sources, core or lockfile changed since it was verified). Review the
    images, then commit the assets together with `docs/assets/PROVENANCE.toml`,
    `docs/COMPATIBILITY.toml`, the connector READMEs and, where you changed it,
    `docs/showcase-exceptions.toml`. The script's last line prints the `git add`
    for all but the exceptions file.
 3. Date the CHANGELOG entry and set its compare link; commit as
    `chore(release): vX.Y.Z`.
-4. `./scripts/check_release.sh` on that commit (the asset check is hard now).
-5. Push the release branch and wait for CI on that commit.
+4. Push the release branch, which starts CI on that commit where the branch has
+   its pull request.
+5. Beside it, `./scripts/check_release.sh --beside-ci` on the same commit (the
+   asset and compatibility checks are hard now), and wait for both.
 6. `./scripts/publish_release.sh --title "…" --notes <file> --dry-run`, then
    the same without `--dry-run` ([scripts/README.md](scripts/README.md#publish_releasesh)).
-   It checks the commit, the CHANGELOG entry and link, both stamps and CI,
+   It checks the commit, the CHANGELOG entry and link, both stamps, CI and that
+   `--beside-ci` passed on this very commit in this clone,
    fast-forwards `main`, pushes the one tag, watches the publish workflow,
    checks every crate on crates.io, creates the GitHub release, deletes the
    release branch and waits for docs.rs. The publish workflow runs its

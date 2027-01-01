@@ -3,12 +3,13 @@ set -euo pipefail
 
 # The last part of the visual asset pipeline, after the Linux captures of
 # scripts/generate_assets_release.sh, which calls it with the screenshots.yml run
-# it triggered: waits for that run, downloads its macOS and Windows
-# screenshots into the per-connector docs/assets/ directories, stamps
-# docs/assets/PROVENANCE.toml (scripts/update_provenance.sh) with the sources the
-# assets came from and refreshes docs/COMPATIBILITY.toml
-# (scripts/update_compatibility.sh). scripts/check_release.sh and the crates.io
-# workflow's release gate verify the stamp against HEAD.
+# it triggered: while that run goes on, refreshes docs/COMPATIBILITY.toml where
+# its stamp is stale (scripts/update_compatibility.sh run --stale), then waits
+# for the run, downloads its macOS and Windows screenshots into the
+# per-connector docs/assets/ directories and stamps docs/assets/PROVENANCE.toml
+# (scripts/update_provenance.sh) with the sources the assets came from.
+# scripts/check_release.sh and the crates.io workflow's release gate verify
+# both stamps against HEAD.
 #
 # Run it by hand where the pipeline stopped here: after
 # `gh run rerun <run id> --failed` for a job that failed for no fault of the
@@ -54,6 +55,25 @@ for dir in "$ICED_DIR" "$GPUI_DIR" "$EGUI_DIR"; do
     older=$(find "$dir" -maxdepth 1 \( -name 'linux-*.png' -o -name 'theme-switching.gif' \) ! -newermt "$RUN_CREATED")
     [ -z "$older" ] || fail "Linux captures older than the CI run (run scripts/generate_assets_release.sh): $older"
 done
+
+# ── Refresh the compatibility claim ──────────────────────────────────
+
+# The connector READMEs state the upstream set each has been verified
+# against, and a release should not carry a set that was verified before the
+# sources it names. Where a connector's sources are the ones it was verified
+# from, nothing runs: a release makes the run earlier, beside CI. Otherwise it
+# runs here, beside the screenshots run and after the Linux captures, whose
+# showcases are built in this tree with the Cargo.lock it swaps for the time:
+# it resolves the newest upstream release on a throwaway lockfile, runs the
+# connector's gates on it, and rewrites docs/COMPATIBILITY.toml and the
+# connector README's Verified line from what it resolved; the committed
+# Cargo.lock keeps its floors either way. It fails the script if a connector no
+# longer passes on the newest set, which is the answer the release needs before
+# the tag, not after it.
+info "Verifying the connectors whose compatibility claim is stale..."
+bash "$SCRIPT_DIR/update_compatibility.sh" run --stale \
+    || fail "A connector is not verified against the newest upstream releases (above). After a fix in a commit of its own, run scripts/generate_assets_release.sh again; where the commit is not at fault, bash scripts/generate_assets_finish.sh $RUN_ID"
+ok "docs/COMPATIBILITY.toml and the connector READMEs are of these sources"
 
 # ── Wait for CI to complete ──────────────────────────────────────────
 
@@ -140,20 +160,6 @@ info "Recording provenance..."
 bash "$SCRIPT_DIR/update_provenance.sh" write "$OS_VERSIONS"
 rm -rf "$OS_VERSIONS"
 ok "docs/assets/PROVENANCE.toml written for $EXPECTED_SHA"
-
-# ── Refresh the compatibility claim ──────────────────────────────────────
-
-# The connector READMEs state the upstream set each has been verified
-# against, and a release should not carry a set that was verified before the
-# sources it names. This resolves the newest upstream release on a throwaway
-# lockfile, runs each connector's gates on it, and rewrites
-# docs/COMPATIBILITY.toml and the connector READMEs' Verified lines from what
-# it resolved; the committed Cargo.lock keeps its floors either way. It fails the script if
-# a connector no longer passes on the newest set, which is the answer the
-# release needs before the tag, not after it.
-info "Verifying the connectors against the newest upstream releases..."
-bash "$SCRIPT_DIR/update_compatibility.sh" run
-ok "docs/COMPATIBILITY.toml and the connector READMEs refreshed"
 
 # ── Summary ──────────────────────────────────────────────────────────
 

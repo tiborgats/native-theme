@@ -6,6 +6,7 @@ use crate::rules::RuleSelector;
 
 mod busy_motion;
 mod controls_and_panels;
+mod focus_shown;
 mod menus_tabs_bars;
 
 const RED: Color = Color::rgb(1.0, 0.0, 0.0);

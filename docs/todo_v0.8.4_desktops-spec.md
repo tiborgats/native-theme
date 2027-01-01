@@ -174,8 +174,10 @@ first of these colours whose contrast on the status fill is at least 4.5: the pr
 or black. With 3.0, the code's ratio before (`MIN_TEXT_CONTRAST`), adwaita's stayed below 4.5 on the bundled palettes. A build without
 `portal` gives the preset and a diagnostic instead of an error.
 
-**Motion** (K5). Buttons, a close button, check fills, a switch's track and the focus ring take 200 ms, `CubicBezier` of the ease-out
-quadratic; rows, the expander's arrow, a switch's thumb and the panels of menu, popover and tooltip have none (R2).
+**Motion** (K5). Buttons, a close button, check fills, a switch's track and the focus ring take 200 ms on
+`CubicBezier(0.25, 0.46, 0.45, 0.94)`, and so do a column's title, a slider's groove and every other fade of a control's look
+(GN-92.16); a scroll bar takes 200 ms, linear (GN-84.19, GN-92.16); rows, the expander's arrow, a switch's thumb and the panels of
+menu, popover and tooltip have none (R2).
 *Under reduced motion:* GNOME's own small fades go on (R3). Taken: ours stop, as under every preset, since a user who
 asks for less motion loses nothing by it; a limits row says so. The spinner and the pulsing progress bar go on (`ignores_motion`,
 §2.1). A pulse's full cycle is about 3.1 s at a width of 240 (GN-84.17): GTK's has a speed, ours a time, and the value says so.

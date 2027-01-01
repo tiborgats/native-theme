@@ -243,8 +243,8 @@ use crate::geometry::{
 };
 use crate::icons::{IconSizes, IconThemeSpec, gray, lightened};
 use crate::layout::{
-    ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
-    DialogButtonShares, DialogDefaultButton, DialogPlacement, DialogTextAlign,
+    ArrowSide, ContextMenuDismissal, DialogAreaLinePlacement, DialogButtonAlign, DialogButtonOrder,
+    DialogButtonRole, DialogButtonShares, DialogDefaultButton, DialogPlacement, DialogTextAlign,
     DialogTitlePlacement, HeaderLinePlacement, LabelSide, LayoutMetrics, MenuCheckStyle,
     OverlayDialogPlacement, PopupPlacement, RasterRule, TabIndicatorSide, TitleAlign,
     WholePixelCentring,
@@ -252,7 +252,7 @@ use crate::layout::{
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
     CaretDirectionMark, CaretShape, CaretSpec, DialogEntranceStyle, DragRule, MotionTokens, Timing,
-    TooltipCharTime, Transition, UiTimings,
+    TooltipCharTime, TooltipReshowFrom, Transition, UiTimings,
 };
 use crate::paint::Paint;
 use crate::palette::Palette;
@@ -4917,12 +4917,13 @@ const DIALOG_DEFAULT_BUTTON: DialogDefaultButton = DialogDefaultButton::None;
 // units into place (Dialog.qml:303, :306-311)
 const DIALOG_ENTRANCE: DialogEntranceStyle = DialogEntranceStyle::FadeRise;
 
-/// A dialog content's padding on every side, the header's and the footer's
-/// being their own (S §2.6).
+/// A dialog content's padding, the header's and the footer's being their own
+/// (S §2.6): none below it, where the buttons are.
 // `dialog.panel` padding: kde-more.md K136: the content of a text dialog (`PromptDialog`) 8 beside
-// the 1 px line (Dialog.qml `padding`, PromptDialog.qml at kirigami v6.33.0);
+// the 1 px line, 0 below where there are buttons (Dialog.qml `padding`, PromptDialog.qml at
+// kirigami v6.33.0);
 // `docs/archive/todo_v0.8.3_kde-spec.md` §3.1 takes the dialog from Kirigami, not U78's Qt Widgets 10
-const DIALOG_PADDING: f32 = 8.0;
+const DIALOG_PADDING: Edges = Edges::new(8.0, 8.0, 0.0, 8.0);
 
 /// A dialog header's padding: `largeSpacing` 8, and one row more below for
 /// its line.
@@ -8012,6 +8013,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             tooltip_hide_ms: Some(TOOLTIP_HIDE_MS),
             tooltip_hide_per_char: Some(TOOLTIP_HIDE_PER_CHAR),
             tooltip_reshow_ms: Some(TOOLTIP_RESHOW_MS),
+            // kde-more.md K98, K931 (measured)
+            tooltip_reshow_from: Some(TooltipReshowFrom::Shown),
             tooltip_reshow_delay_ms: Some(TOOLTIP_RESHOW_DELAY_MS),
             tooltip_linger_ms: Some(TOOLTIP_LINGER_MS),
             double_click_ms: system
@@ -13157,8 +13160,9 @@ fn menu(
             // (breezestyle.cpp `menuItemSizeFromContents`, `MenuItem_MarginHeight` at breeze
             // v6.8.4; kde-more.md K41, K89: an item 29 high)
             PartProp::Margin(Edges::ZERO),
-            // `menu.item` stroke at rest: kde-more.md K1290 (measured): every edge and corner pixel of
-            // a resting row is the panel's own colour
+            // `menu.item` fill and stroke at rest: kde-more.md K1290 (measured): every edge and corner
+            // pixel of a resting row, and its ground, is the panel's own colour
+            PartProp::Fill(Paint::None),
             PartProp::Stroke(Stroke::None),
         ])
         .rule(
@@ -13812,6 +13816,8 @@ fn tab(
         )
         .build();
     let indicator = RuleBuilder::new(PartStyle::default())
+        // kde-more.md K57: the new tab at once, no sliding indicator
+        .base([PartProp::Transition(Some(NO_TRANSITION))])
         .rule(
             RuleSelector::on(WidgetState::SELECTED),
             // `tab.active_indicator_color`: platform-facts.md (§2.11), `QPalette::Highlight`
@@ -14842,7 +14848,7 @@ fn dialog(
         .chain([
             quick_line(DIALOG_BORDER_WIDTH, c.card_border),
             PartProp::Corners(Corners::uniform(DIALOG_CORNER_RADIUS)),
-            PartProp::Padding(Edges::all(DIALOG_PADDING)),
+            PartProp::Padding(DIALOG_PADDING),
             shadows(&DIALOG_SHADOW),
         ])
     {
@@ -14895,6 +14901,8 @@ fn dialog(
     // with its close button, the button 8 below the outer top and 8 in from the outer right edge)
     dialog.header_footer_from_outer_edge = Some(true);
     dialog.area_line = Some(Stroke::uniform(DIALOG_AREA_LINE_WIDTH, c.popover_border));
+    // kde-more.md K136: both, the header's and the footer's, while the content scrolls
+    dialog.area_line_placement = Some(DialogAreaLinePlacement::HeaderAndFooter);
     // kde-more.md K136: a flat tool button, `window-close-symbolic`, at the title's right, shown
     // by default (DialogHeaderTopContent.qml at kirigami v6.33.0)
     dialog.close_button = Some(true);
@@ -15158,12 +15166,14 @@ fn combo_box(
     let item = RuleBuilder::new(PartStyle::default())
         // `combo_box.item` at rest: kde-more.md K132: only the pointer's row, the current one, has a
         // look; K1282 (measured): another row's ground is the panel's #f4f5f5 / #1c1f22; the margin
-        // none, K862 (measured): the highlight covers the whole row
+        // none, K862 (measured): the highlight covers the whole row; it changes at once, a list
+        // row's (K51, K143)
         .base([
             PartProp::Fill(Paint::None),
             PartProp::Stroke(Stroke::None),
             PartProp::Shadows(None),
             PartProp::Margin(Edges::ZERO),
+            PartProp::Transition(Some(NO_TRANSITION)),
         ])
         .rules(
             [
