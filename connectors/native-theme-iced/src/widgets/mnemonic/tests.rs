@@ -7,6 +7,8 @@ use crate::Mapped;
 use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
 use crate::widgets::{Button, ButtonKind, Checkbox, Checked, Radio};
 
+mod mode;
+
 const SIZE: Size = Size::new(400.0, 300.0);
 
 /// Alt and `letter` pressed, as iced hands it.
