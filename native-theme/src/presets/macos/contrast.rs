@@ -118,6 +118,13 @@ const fn glass_light(normal: SchemeColors) -> SchemeColors {
         checkbox_unchecked: &[(0.0, 0x0000_0059)],
         checkbox_pressed: srgb8(0x0000_0059),
         checkbox_disabled: srgb8(0x0000_002d),
+        // the groove, enabled and disabled (measured, measured/macos-rows.md MAC-60.26)
+        slider_track: srgb8(0x0000_0059),
+        // the off track (measured, measured/macos-rows.md MAC-60.28); held it was read on macOS 27
+        // alone, whose switch is filled as macOS 26's in every other look
+        switch_unchecked: srgb8(0x0000_0059),
+        switch_pressed_unchecked: srgb8(0x0000_0093),
+        switch_disabled_unchecked: srgb8(0x0000_002d),
         // `scrollbar.handle.fill` (measured, measured/macos-rows.md MAC-CTC-4.4), its one knob
         // colour as on the normal level
         scrollbar_thumb_legacy: srgb8(0x0000_00ca),
@@ -154,6 +161,16 @@ const fn glass_dark(normal: SchemeColors) -> SchemeColors {
         checkbox_unchecked: &[(0.0, 0xffff_ff4c)],
         checkbox_pressed: srgb8(0xffff_ff4c),
         checkbox_disabled: srgb8(0xffff_ff26),
+        slider_track: srgb8(0xffff_ff4c),
+        switch_unchecked: srgb8(0xffff_ff4c),
+        switch_pressed_unchecked: srgb8(0xfdfd_fd81),
+        switch_disabled_unchecked: srgb8(0xffff_ff26),
+        // over the off track, the one that is on and the disabled one it gives the #ffffffe4, the
+        // #dfecfa and the #ffffffdf read there, over the disabled one that is on macOS 27's #dfe8f2
+        // within 1 of 255 and macOS 26's #dce2e8 within 3 (derived, measured/macos-rows.md
+        // MAC-60.28)
+        switch_thumb: srgb8(0xffff_ffd9),
+        switch_disabled_thumb: Some(srgb8(0xffff_ffd9)),
         scrollbar_thumb_legacy: srgb8(0xffff_ffbe),
         scrollbar_thumb_legacy_active: srgb8(0xffff_ffbe),
         // #404040 over the text view's #202020
@@ -191,26 +208,53 @@ pub(super) const MONTEREY_LIGHT: SchemeColors = {
         expander_arrow: srgb8(0x0000_008e),
         expander_arrow_pressed: Some(srgb8(0x0000_00c1)),
         contrast_edges: ContrastEdges {
-            // the pop-up button's, whose bezel is the push button's (measured/macos.md 25); its
-            // lower line, not read, is the sides' (measured, measured/macos-rows.md MAC-CTC-2.1)
-            control: Some(FieldEdge {
-                top: srgb8(0x0000_007e),
-                side: srgb8(0x0000_00a8),
-                bottom: srgb8(0x0000_00a8),
-            }),
-            // no disabled control was read
-            disabled: None,
-            // (measured, measured/macos-rows.md MAC-CTC-2.3), the lower lines as above
-            switch: Some(FieldEdge {
-                top: srgb8(0x0000_00af),
-                side: srgb8(0x0000_00df),
-                bottom: srgb8(0x0000_00df),
-            }),
-            slider_thumb: Some(FieldEdge {
-                top: srgb8(0x0000_009f),
-                side: srgb8(0x0000_0073),
-                bottom: srgb8(0x0000_0073),
-            }),
+            // the push button's and the pop-up button's alike, the disabled pop-up button's the
+            // other (measured, measured/macos-rows.md MAC-60.27)
+            control: Some([
+                FieldEdge {
+                    top: srgb8(0x0000_00a6),
+                    side: srgb8(0x0000_00a8),
+                    bottom: srgb8(0x0000_00af),
+                },
+                FieldEdge {
+                    top: srgb8(0x0000_0053),
+                    side: srgb8(0x0000_0054),
+                    bottom: srgb8(0x0000_0058),
+                },
+            ]),
+            segmented_disabled: None,
+            // the track's end away from the knob, black over the fill; over the accent's the same
+            // black (measured, measured/macos-rows.md MAC-60.28)
+            switch: Some([
+                FieldEdge::all(srgb8(0x0000_00ab)),
+                FieldEdge::all(srgb8(0x0000_0056)),
+            ]),
+            switch_on: Some([
+                layer_above(srgb8(0x0000_00ab), srgb8(0x0000_001a)),
+                layer_above(srgb8(0x0000_0056), srgb8(0x0000_0007)),
+            ]),
+            // the side in the track, above and below the knob's own rows, each with the track's
+            // fill under it; disabled, above and below it is within 3 levels the knob's white
+            // (derived, measured/macos-rows.md MAC-60.28)
+            switch_thumb: Some([
+                FieldEdge {
+                    top: layer_above(srgb8(0xb7b7_b7e7), srgb8(0x0000_001a)),
+                    side: layer_above(srgb8(0x0000_00ae), srgb8(0x0000_001a)),
+                    bottom: layer_above(srgb8(0xbaba_baec), srgb8(0x0000_001a)),
+                },
+                FieldEdge {
+                    top: srgb8(0xffff_ff80),
+                    side: layer_above(srgb8(0x0000_0058), srgb8(0x0000_0007)),
+                    bottom: srgb8(0xffff_ff80),
+                },
+            ]),
+            slider_track: None,
+            // at scale 2, where its two rows hold it whole (measured, measured/macos-rows.md
+            // MAC-60.26)
+            slider_thumb: Some([
+                FieldEdge::all(srgb8(0x0000_00a6)),
+                FieldEdge::all(srgb8(0x0000_0053)),
+            ]),
             // (measured, measured/macos-rows.md MAC-CTC-4.3); at its ends the groove's own fill
             progress_bar: Some(FieldEdge {
                 top: srgb8(0x0000_0046),
@@ -219,11 +263,22 @@ pub(super) const MONTEREY_LIGHT: SchemeColors = {
             }),
         },
         progress_bar_track: srgb8(0x0000_0026),
-        // (measured, measured/macos-rows.md MAC-CTC-2.1), the lower line as above
+        // the groove, and disabled, the filled part, which adds nothing to it (measured,
+        // measured/macos-rows.md MAC-60.26)
+        slider_track: srgb8(0x0000_0080),
+        slider_disabled_track: Some(srgb8(0x0000_0040)),
+        slider_disabled_fill: layer_above(srgb8(0x0000_0040), srgb8(0x0000_0040)),
+        // (measured, measured/macos-rows.md MAC-CTC-2.1), the lower line, not read, the sides'; the
+        // disabled one's (measured, measured/macos-rows.md MAC-60.27)
         input_edge: FieldEdge::all(srgb8(0x0000_00a6)),
+        input_disabled_edge: Some(FieldEdge::all(srgb8(0x0000_0053))),
         // the box's; the circle's was read as #000000a1 (measured, measured/macos-rows.md
-        // MAC-CTC-2.2)
+        // MAC-CTC-2.2), disabled as #00000051 on average (the same file, MAC-60.27)
         checkbox_unchecked_border: FieldEdge::all(srgb8(0x0000_00a6)),
+        checkbox_disabled_border: FieldEdge::all(srgb8(0x0000_0053)),
+        // #555555c0 with the disabled fill's #ffffff80 under it (derived, measured/macos-rows.md
+        // MAC-60.27)
+        checkbox_disabled_mark: Some(layer_above(srgb8(0x5555_55c0), srgb8(0xffff_ff80))),
         checkbox_pressed_border: None,
         radio_pressed_border: None,
         // (measured, measured/macos-rows.md MAC-CTC-2.4); the line of a tab, #414141, is on a side
@@ -281,15 +336,29 @@ pub(super) const MONTEREY_DARK: SchemeColors = {
         button_flat_foreground: Some((srgb8(0xffff_ffb2), srgb8(0xffff_ffff), None)),
         on_accent: Some(srgb8(0xffff_ffff)),
         contrast_edges: ContrastEdges {
-            control: Some(FieldEdge::all(srgb8(0xffff_ffa6))),
-            disabled: None,
-            // read at the top
-            switch: Some(FieldEdge::all(srgb8(0xffff_ff8d))),
-            slider_thumb: Some(FieldEdge {
-                top: srgb8(0xffff_ff9e),
-                side: srgb8(0xffff_ff6f),
-                bottom: srgb8(0xffff_ff6f),
-            }),
+            control: Some([
+                FieldEdge::all(srgb8(0xffff_ffa6)),
+                FieldEdge::all(srgb8(0xffff_ff53)),
+            ]),
+            segmented_disabled: None,
+            switch: Some([
+                FieldEdge::all(srgb8(0xffff_ff8a)),
+                FieldEdge::all(srgb8(0xffff_ff44)),
+            ]),
+            switch_on: Some([
+                layer_above(srgb8(0xffff_ff8a), srgb8(0xffff_ff1a)),
+                layer_above(srgb8(0xffff_ff44), srgb8(0xffff_ff07)),
+            ]),
+            // at rest the knob's own white
+            switch_thumb: Some([
+                FieldEdge::all(srgb8(0xffff_ffff)),
+                FieldEdge::all(layer_above(srgb8(0xffff_ff51), srgb8(0xffff_ff07))),
+            ]),
+            slider_track: None,
+            slider_thumb: Some([
+                FieldEdge::all(srgb8(0xffff_ffa6)),
+                FieldEdge::all(srgb8(0xffff_ff53)),
+            ]),
             progress_bar: Some(FieldEdge {
                 top: srgb8(0xffff_ff46),
                 side: srgb8(0xffff_ff26),
@@ -302,9 +371,26 @@ pub(super) const MONTEREY_DARK: SchemeColors = {
             side: srgb8(0xffff_ffcf),
             bottom: srgb8(0xffff_ffcf),
         },
+        input_disabled_edge: Some(FieldEdge {
+            top: srgb8(0xefef_ef5f),
+            side: srgb8(0xffff_ff5d),
+            bottom: srgb8(0xffff_ff5f),
+        }),
+        slider_track: srgb8(0xffff_ff80),
+        slider_disabled_track: Some(srgb8(0xffff_ff40)),
+        slider_disabled_fill: layer_above(srgb8(0xffff_ff40), srgb8(0xffff_ff40)),
         checkbox_unchecked: &[(0.0, 0xffff_ff40)],
         // the circle's was read as #ffffffb7
         checkbox_unchecked_border: FieldEdge::all(srgb8(0xffff_ffbc)),
+        checkbox_disabled: srgb8(0xffff_ff20),
+        checkbox_disabled_border: FieldEdge::all(srgb8(0xffff_ff53)),
+        checkbox_checked_disabled: Some(srgb8(0xffff_ff20)),
+        // #ffffff90 over it
+        checkbox_disabled_mark: Some(layer_above(srgb8(0xffff_ff90), srgb8(0xffff_ff20))),
+        // the knob, opaque, and disabled #ffffff20 with the track's #ffffff07 under it (derived,
+        // measured/macos-rows.md MAC-60.28)
+        switch_thumb: srgb8(0xffff_ffff),
+        switch_disabled_thumb: Some(layer_above(srgb8(0xffff_ff20), srgb8(0xffff_ff07))),
         slider_thumb: Some(srgb8(0xffff_ff40)),
         // the track's line was not read; the label on the white segment and the white tab neither:
         // black, as an explicit accent's text on white is (`text_on_accent`)
@@ -350,34 +436,50 @@ pub(super) const TAHOE_LIGHT: SchemeColors = {
     SchemeColors {
         contrast_edges: ContrastEdges {
             // (measured, measured/macos-rows.md MAC-57.27)
-            control: Some(FieldEdge::all(srgb8(0x0000_00d2))),
-            disabled: Some(FieldEdge::all(srgb8(0x0000_006a))),
-            // (measured, measured/macos-rows.md MAC-CTC-3.4), the lower line, not read, the sides'
-            switch: Some(FieldEdge {
-                top: srgb8(0x0000_00ff),
-                side: srgb8(0x0000_00ee),
-                bottom: srgb8(0x0000_00ee),
-            }),
-            // (measured, measured/macos-rows.md MAC-58.53)
-            slider_thumb: Some(FieldEdge::all(srgb8(0x0000_00f4))),
+            control: Some([
+                FieldEdge::all(srgb8(0x0000_00d2)),
+                FieldEdge::all(srgb8(0x0000_006a)),
+            ]),
+            segmented_disabled: Some(FieldEdge::all(srgb8(0x0000_006a))),
+            // (measured, measured/macos-rows.md MAC-CTC-3.4), the lower line, not read, the sides';
+            // disabled, at the end away from the knob (the same file, MAC-60.28)
+            switch: Some([
+                FieldEdge {
+                    top: srgb8(0x0000_00ff),
+                    side: srgb8(0x0000_00ee),
+                    bottom: srgb8(0x0000_00ee),
+                },
+                FieldEdge {
+                    top: srgb8(0x0000_0065),
+                    side: srgb8(0x0000_0077),
+                    bottom: srgb8(0x0000_0064),
+                },
+            ]),
+            switch_on: None,
+            // the knob's line, opaque, on and off, enabled and disabled (measured,
+            // measured/macos-rows.md MAC-60.28)
+            switch_thumb: Some([FieldEdge::all(srgb8(0x5959_59ff)); 2]),
+            // the groove's, enabled and disabled, and the knob's (measured, measured/macos-rows.md
+            // MAC-60.26)
+            slider_track: Some(FieldEdge::all(srgb8(0x0000_00ff))),
+            slider_thumb: Some([FieldEdge::all(srgb8(0x5959_59ff)); 2]),
             // the groove is the normal level's (measured, measured/macos-rows.md MAC-CTC-4.3)
             progress_bar: None,
         },
         segmented_rim: Some(FieldEdge::all(srgb8(0x0000_00d2))),
-        // (measured, measured/macos-rows.md MAC-57.27); a disabled one has a line too, whose
-        // colour the row does not give, as it gives none of a disabled switch's and a disabled
-        // knob's: each is the one at rest
+        // (measured, measured/macos-rows.md MAC-57.27)
         checkbox_unchecked_border: FieldEdge::all(srgb8(0x0000_00f9)),
-        checkbox_disabled_border: FieldEdge::all(srgb8(0x0000_00f9)),
+        // the box's; the circle's was read as #00000073, in dark #ffffff6d (measured,
+        // measured/macos-rows.md MAC-60.27)
+        checkbox_disabled_border: FieldEdge::all(srgb8(0x0000_007d)),
         // (measured, measured/macos-rows.md MAC-57.29)
         input_edge: FieldEdge::all(srgb8(0x0000_00a7)),
         // #000000b5 with the track's #0000002c under it (measured, measured/macos-rows.md MAC-57.30,
         // MAC-CTC-3.1)
         segment_separator: layer_above(srgb8(0x0000_00b5), srgb8(0x0000_002c)),
         // `slider.active_track(DISABLED).fill`: #979797 over the window's #ffffff, black at alpha
-        // 104/255 (measured, measured/macos-rows.md MAC-58.51) with the normal level's groove under
-        // it, whose own colour at this one was not read
-        slider_disabled_fill: layer_above(srgb8(0x0000_0068), srgb8(0x0000_0019)),
+        // 104/255 (measured, measured/macos-rows.md MAC-58.51) with the groove under it
+        slider_disabled_fill: layer_above(srgb8(0x0000_0068), srgb8(0x0000_0059)),
         // the selected tab and the token, both on the default accent (measured,
         // measured/macos-rows.md MAC-57.30, MAC-57.29)
         tab_selected: Some(srgb8(0x003b_caff)),
@@ -426,19 +528,32 @@ pub(super) const TAHOE_DARK: SchemeColors = {
     let title_bar_line = srgb8(0x5f5f_5fff);
     SchemeColors {
         contrast_edges: ContrastEdges {
-            control: Some(FieldEdge::all(srgb8(0xffff_ffd3))),
-            disabled: Some(FieldEdge::all(srgb8(0xffff_ff6a))),
-            switch: Some(FieldEdge::all(srgb8(0xf3f3_f3e2))),
-            slider_thumb: Some(FieldEdge::all(srgb8(0xffff_fff2))),
+            control: Some([
+                FieldEdge::all(srgb8(0xffff_ffd3)),
+                FieldEdge::all(srgb8(0xffff_ff6a)),
+            ]),
+            segmented_disabled: Some(FieldEdge::all(srgb8(0xffff_ff6a))),
+            switch: Some([
+                FieldEdge::all(srgb8(0xf3f3_f3e2)),
+                FieldEdge {
+                    top: srgb8(0xffff_ff64),
+                    side: srgb8(0xffff_ff7b),
+                    bottom: srgb8(0xffff_ff64),
+                },
+            ]),
+            switch_on: None,
+            switch_thumb: Some([FieldEdge::all(srgb8(0xffff_ffff)); 2]),
+            slider_track: Some(FieldEdge::all(srgb8(0xffff_fff2))),
+            slider_thumb: Some([FieldEdge::all(srgb8(0xffff_ffff)); 2]),
             progress_bar: None,
         },
         segmented_rim: Some(FieldEdge::all(srgb8(0xffff_ffd3))),
         checkbox_unchecked_border: FieldEdge::all(srgb8(0xffff_ffec)),
-        checkbox_disabled_border: FieldEdge::all(srgb8(0xffff_ffec)),
+        checkbox_disabled_border: FieldEdge::all(srgb8(0xffff_ff77)),
         input_edge: FieldEdge::all(srgb8(0xf2f2_f2af)),
         segment_separator: layer_above(srgb8(0xffff_ffb6), srgb8(0xffff_ff2d)),
         // #6c6c6c over the window's #1b1b1b
-        slider_disabled_fill: layer_above(srgb8(0xffff_ff5b), srgb8(0xffff_ff19)),
+        slider_disabled_fill: layer_above(srgb8(0xffff_ff5b), srgb8(0xffff_ff4c)),
         tab_selected: Some(srgb8(0x297f_ddff)),
         tag_fill: Some(srgb8(0x314c_62ff)),
         sidebar_pressed: None,
@@ -476,6 +591,8 @@ pub(super) const GOLDEN_GATE_LIGHT: SchemeColors = SchemeColors {
     input_edge: FieldEdge::all(srgb8(0x0000_0026)),
     // (measured, measured/macos-rows.md MAC-57.28)
     checkbox_checked_disabled: Some(srgb8(0x0000_003d)),
+    // #000000a9 over it (derived, measured/macos-rows.md MAC-60.27)
+    checkbox_disabled_mark: Some(layer_above(srgb8(0x0000_00a9), srgb8(0x0000_003d))),
     // #0000008d with the track's #0000002c under it
     segment_pressed: layer_above(srgb8(0x0000_008d), srgb8(0x0000_002c)),
     // (measured, measured/macos-rows.md MAC-57.30)
@@ -489,8 +606,8 @@ pub(super) const GOLDEN_GATE_LIGHT: SchemeColors = SchemeColors {
         bottom: srgb8(0x0000_000e),
     }),
     // `slider.active_track(DISABLED).fill`: #878787 over the window's #ffffff, black at alpha
-    // 120/255 (measured, measured/macos-rows.md MAC-58.51) with the normal level's groove under it
-    slider_disabled_fill: layer_above(srgb8(0x0000_0078), srgb8(0x0000_0019)),
+    // 120/255 (measured, measured/macos-rows.md MAC-58.51) with the groove under it
+    slider_disabled_fill: layer_above(srgb8(0x0000_0078), srgb8(0x0000_0059)),
     // the token (measured, measured/macos-rows.md MAC-57.29)
     tag_fill: Some(srgb8(0xb2ce_fbe5)),
     // measured on the normal level's accent
@@ -529,6 +646,7 @@ pub(super) const GOLDEN_GATE_DARK: SchemeColors = SchemeColors {
     input_background: srgb8(0x0d0d_0df9),
     input_edge: FieldEdge::all(srgb8(0xffff_ff19)),
     checkbox_checked_disabled: Some(srgb8(0xffff_ff36)),
+    checkbox_disabled_mark: Some(layer_above(srgb8(0xffff_ff9a), srgb8(0xffff_ff36))),
     segment_pressed: layer_above(srgb8(0xffff_ff85), srgb8(0xffff_ff2d)),
     segment_separator: srgb8(0xffff_ffff),
     tab_selected_off_accent: Some((srgb8(0x4444_44c8), srgb8(0xffff_ffff))),
@@ -538,7 +656,7 @@ pub(super) const GOLDEN_GATE_DARK: SchemeColors = SchemeColors {
         bottom: srgb8(0x0000_0000),
     }),
     // #767676 over the window's #1b1b1b
-    slider_disabled_fill: layer_above(srgb8(0xffff_ff66), srgb8(0xffff_ff19)),
+    slider_disabled_fill: layer_above(srgb8(0xffff_ff66), srgb8(0xffff_ff4c)),
     tag_fill: Some(srgb8(0x2846_5fe5)),
     toolbar_checked_hover: None,
     // the line under the header, of whose two rows a line holds the first (measured,

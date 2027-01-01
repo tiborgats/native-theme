@@ -682,19 +682,25 @@ impl FieldEdge {
 }
 
 /// The lines AppKit draws round its controls under Increase Contrast alone,
-/// 1 wide.
+/// 1 wide; of two, the first is the control's at rest, the second the disabled
+/// one's.
 #[derive(Clone, Copy)]
 struct ContrastEdges {
     /// The push button's and the pop-up button's.
-    control: Option<FieldEdge>,
-    /// The same disabled, and the segmented control's. Where it was read, each
-    /// of the other controls keeps its line too while it is disabled; where
-    /// not, each disabled control has the normal level's look.
-    disabled: Option<FieldEdge>,
+    control: Option<[FieldEdge; 2]>,
+    /// The disabled segmented control's; `None` where it is the one at rest.
+    segmented_disabled: Option<FieldEdge>,
     /// The switch's while it is off.
-    switch: Option<FieldEdge>,
+    switch: Option<[FieldEdge; 2]>,
+    /// The switch's while it is on, laid over the accent's fill; `None` where
+    /// the accent's own line is drawn ([`AccentPaints::edge`]).
+    switch_on: Option<[Color; 2]>,
+    /// The switch's knob's.
+    switch_thumb: Option<[FieldEdge; 2]>,
+    /// The slider's groove's, and its filled part's while it is disabled.
+    slider_track: Option<FieldEdge>,
     /// The slider's knob's.
-    slider_thumb: Option<FieldEdge>,
+    slider_thumb: Option<[FieldEdge; 2]>,
     /// The progress bar's groove's.
     progress_bar: Option<FieldEdge>,
 }
@@ -703,17 +709,24 @@ impl ContrastEdges {
     /// There is none.
     const NONE: Self = Self {
         control: None,
-        disabled: None,
+        segmented_disabled: None,
         switch: None,
+        switch_on: None,
+        switch_thumb: None,
+        slider_track: None,
         slider_thumb: None,
         progress_bar: None,
     };
 
-    /// The stroke of a disabled push or pop-up button: its line, or the normal
-    /// level's none.
-    fn disabled_control(&self) -> PartProp {
-        self.disabled
-            .map_or(PartProp::Stroke(Stroke::None), |edge| edge.stroke(1.0))
+    /// The strokes of `edges`, at rest and disabled, or none.
+    fn strokes(edges: Option<[FieldEdge; 2]>) -> [PartProp; 2] {
+        edges.map_or(
+            [
+                PartProp::Stroke(Stroke::None),
+                PartProp::Stroke(Stroke::None),
+            ],
+            |edges| edges.map(|edge| edge.stroke(1.0)),
+        )
     }
 }
 
@@ -5557,7 +5570,7 @@ fn button(
     // `key.push.<appearance>.normal.regular-plain.stroke` absent). Under Increase Contrast, the
     // line of [`ContrastEdges::control`]; on the accent's fills, the accent's own.
     let edge = c.contrast_edges.control;
-    let stroke = edge.map_or(PartProp::Stroke(Stroke::None), |edge| edge.stroke(1.0));
+    let [stroke, disabled_stroke] = ContrastEdges::strokes(edge);
     let on_accent_stroke = edge.map(|_| paints.contrast_stroke());
     // Hovered, the bezel as at rest: hover draws nothing on a push button, every hovered push
     // button differs from its normal capture in 0 pixels (`docs/facts/macos/state-models.toml` on
@@ -5675,14 +5688,13 @@ fn button(
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
-            std::iter::once(fill(c.button_disabled))
-                .chain(edge.map(|_| c.contrast_edges.disabled_control())),
+            std::iter::once(fill(c.button_disabled)).chain(edge.map(|_| disabled_stroke)),
         )
         .rule(flat(WidgetState::DISABLED), [PartProp::Fill(Paint::None)])
         .rule(
             RuleSelector::on(WidgetState::CHECKED | WidgetState::DISABLED),
             std::iter::once(painted(&paints.toggle_disabled))
-                .chain(c.contrast_edges.disabled.map(|_| paints.contrast_stroke())),
+                .chain(paints.disabled_contrast_stroke()),
         )
         // The borderless button (`bordered` NO) draws no outline, after the push button's rules
         // so that its own win: on macOS 15 at rest, pressed and disabled (measured, os-probe run
@@ -5878,7 +5890,7 @@ fn indicator(
             checked_disabled
                 .map(PartProp::Fill)
                 .into_iter()
-                .chain(paints.edge.map(|_| paints.contrast_stroke())),
+                .chain(paints.disabled_contrast_stroke()),
         );
     g.check_sizes.into_iter().fold(indicator, |rules, check| {
         rules.rule(
@@ -6777,23 +6789,27 @@ fn square(
 /// part in the accent's fill ([`AccentPaints::slider`]), pressed in its own
 /// where the generation has one, a knob of an exact diameter in its colour where the
 /// scheme states one, else the view's background (0.7.2:
-/// `slider.thumb_color` is `defaults.surface_color` where unstated), with
-/// Increase Contrast's line ([`ContrastEdges::slider_thumb`]) and
+/// `slider.thumb_color` is `defaults.surface_color` where unstated), and
 /// `macos-monterey`'s hovered knob; disabled, the value's part in its
-/// colour and `macos-monterey`'s groove and knob; its tick marks of an exact
-/// thickness and length.
+/// colour and `macos-monterey`'s groove and knob; Increase Contrast's lines
+/// round the groove, the value's part and the knob
+/// ([`ContrastEdges::slider_track`], [`AccentPaints::edge`],
+/// [`ContrastEdges::slider_thumb`]); its tick marks of an exact thickness and
+/// length.
 fn slider(
     c: &SchemeColors,
     g: &Generation,
     paints: &AccentPaints,
     roles: &ColorRoles,
 ) -> SliderWidget {
+    let groove_edge = c.contrast_edges.slider_track;
     let track = across(
         RuleBuilder::new(PartStyle::default()).base([
             fill(c.slider_track),
-            // `slider.track`, `slider.active_track`, stroke, corners: no line; the groove's ends
-            // are half circles (measured, measured/macos-rows.md MAC-60.16)
-            PartProp::Stroke(Stroke::None),
+            // `slider.track`, `slider.active_track`, stroke, corners: no line but Increase
+            // Contrast's; the groove's ends are half circles (measured, measured/macos-rows.md
+            // MAC-60.16, MAC-60.26)
+            groove_edge.map_or(PartProp::Stroke(Stroke::None), |edge| edge.stroke(1.0)),
             PartProp::Corners(Corners::uniform(g.slider_track_height / 2.0)),
         ]),
         g.slider_track_height,
@@ -6807,7 +6823,7 @@ fn slider(
     let active_track = RuleBuilder::new(PartStyle::default())
         .base([
             painted(&paints.slider),
-            PartProp::Stroke(Stroke::None),
+            paints.contrast_stroke(),
             PartProp::Corners(Corners::uniform(g.slider_fill_radius)),
         ])
         .rules(
@@ -6819,7 +6835,8 @@ fn slider(
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
-            [fill(c.slider_disabled_fill)],
+            std::iter::once(fill(c.slider_disabled_fill))
+                .chain(groove_edge.map(|edge| edge.stroke(1.0))),
         )
         .build();
     // Hovered, the knob as at rest (macOS 15: os-probe run 45198750893, macOS 26: run 45217592058,
@@ -6830,6 +6847,7 @@ fn slider(
     let rest_thumb = c.slider_thumb.or(roles.view.background);
     let pressed_thumb = c.slider_thumb_pressed.or(rest_thumb);
     let edge = c.contrast_edges.slider_thumb;
+    let [thumb_stroke, thumb_disabled_stroke] = ContrastEdges::strokes(edge);
     let thumb = square(
         RuleBuilder::new(PartStyle::default())
             .base(rest_thumb.map(fill))
@@ -6838,22 +6856,15 @@ fn slider(
             // measured/macos-rows.md MAC-60.16)
             .base([
                 PartProp::Corners(Corners::pill()),
-                PartProp::Stroke(Stroke::None),
+                thumb_stroke,
                 // `slider.thumb.focus` (measured, measured/macos-rows.md F2F-3.1, F2F-3.2)
                 part_ring(g, roles),
             ]),
         g.slider_thumb_diameter,
     )
     .rules(
-        edge.map(|_| {
-            let every = RuleSelector::on(WidgetState::NONE);
-            if c.contrast_edges.disabled.is_some() {
-                every
-            } else {
-                every.except(WidgetState::DISABLED)
-            }
-        }),
-        edge.map(|edge| edge.stroke(1.0)),
+        edge.map(|_| RuleSelector::on(WidgetState::DISABLED)),
+        [thumb_disabled_stroke],
     )
     .rules(
         rest_thumb.map(|_| RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED)),
@@ -7695,13 +7706,13 @@ fn popover(
 /// ([`ContrastEdges::switch`]), off in its fill,
 /// `macos-monterey`'s hovered off fill, on in the accent's fill
 /// ([`AccentPaints::switch`]), whether hovered or not, pressed and disabled
-/// in its own; disabled, off in its fill, its line kept where
-/// [`ContrastEdges::disabled`] says so; a knob of an exact diameter, on and off (0.7.2:
-/// `unchecked_thumb_diameter` and `unchecked_thumb_background` are
+/// in its own; disabled, off in its fill; a knob of an exact diameter, on and
+/// off (0.7.2: `unchecked_thumb_diameter` and `unchecked_thumb_background` are
 /// `thumb_diameter` and `thumb_background` where unset), in its colour with
-/// no outline, disabled in the preset's disabled colour where the scheme
-/// states one; its marks for on and off where `state_glyphs`, the user's
-/// setting to differentiate without colour.
+/// no outline but Increase Contrast's ([`ContrastEdges::switch_thumb`]),
+/// disabled in the preset's disabled colour where the scheme states one; its
+/// marks for on and off where `state_glyphs`, the user's setting to
+/// differentiate without colour.
 fn switch(
     c: &SchemeColors,
     g: &Generation,
@@ -7711,11 +7722,21 @@ fn switch(
     state_glyphs: bool,
 ) -> SwitchWidget {
     let size = [Some(g.switch_track_width), Some(g.switch_track_height)];
-    let no_stroke = PartProp::Stroke(Stroke::None);
     let edge = c.contrast_edges.switch;
+    let [stroke, disabled_stroke] = ContrastEdges::strokes(edge);
+    let (on_stroke, on_disabled_stroke) = match c.contrast_edges.switch_on {
+        Some(lines) => {
+            let [on, disabled] = lines.map(|line| PartProp::Stroke(Stroke::uniform(1.0, line)));
+            (Some(on), Some(disabled))
+        }
+        None => (
+            edge.map(|_| paints.contrast_stroke()),
+            paints.disabled_contrast_stroke(),
+        ),
+    };
     let track = RuleBuilder::new(PartStyle::default()).base([
         fill(c.switch_unchecked),
-        edge.map_or(no_stroke.clone(), |edge| edge.stroke(1.0)),
+        stroke,
         PartProp::Corners(Corners::uniform(g.switch_track_radius)),
         PartProp::MinSize(size),
         PartProp::MaxSize(size),
@@ -7750,7 +7771,7 @@ fn switch(
         )
         .rule(
             RuleSelector::on(WidgetState::CHECKED),
-            std::iter::once(painted(&paints.switch)).chain(edge.map(|_| paints.contrast_stroke())),
+            std::iter::once(painted(&paints.switch)).chain(on_stroke),
         )
         .rule(
             RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED)
@@ -7759,19 +7780,17 @@ fn switch(
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
-            std::iter::once(fill(c.switch_disabled_unchecked)).chain(
-                edge.filter(|_| c.contrast_edges.disabled.is_none())
-                    .map(|_| no_stroke),
-            ),
+            std::iter::once(fill(c.switch_disabled_unchecked)).chain(edge.map(|_| disabled_stroke)),
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED | WidgetState::CHECKED),
-            [painted(&paints.switch_disabled)],
+            std::iter::once(painted(&paints.switch_disabled)).chain(on_disabled_stroke),
         )
         .build();
+    let thumb_edge = c.contrast_edges.switch_thumb;
+    let [thumb_stroke, thumb_disabled_stroke] = ContrastEdges::strokes(thumb_edge);
     let thumb = square(
-        RuleBuilder::new(PartStyle::default())
-            .base([fill(c.switch_thumb), PartProp::Stroke(Stroke::None)]),
+        RuleBuilder::new(PartStyle::default()).base([fill(c.switch_thumb), thumb_stroke]),
         g.switch_thumb_diameter,
     )
     // The on thumb, `switch.thumb_background`: platform-facts.md (§2.21), white, in the dark scheme
@@ -7803,6 +7822,10 @@ fn switch(
             c.switch_disabled_thumb
                 .map(|_| RuleSelector::on(WidgetState::DISABLED)),
             c.switch_disabled_thumb.map(fill),
+        )
+        .rules(
+            thumb_edge.map(|_| RuleSelector::on(WidgetState::DISABLED)),
+            [thumb_disabled_stroke],
         )
         .build();
     // The label: a text label in labelColor (platform-facts.md (§2.1.1) `color`), the system font
@@ -7973,7 +7996,7 @@ fn combo_box(
     // `edge_*`), and on macOS 26 the pop-up's edge pixels are its fill (the same run). Under
     // Increase Contrast, the line of [`ContrastEdges::control`].
     let edge = c.contrast_edges.control;
-    let stroke = edge.map_or(PartProp::Stroke(Stroke::None), |edge| edge.stroke(1.0));
+    let [stroke, disabled_stroke] = ContrastEdges::strokes(edge);
     // Hovered and pressed, the edge as at rest: the hovered pop-up differs from its normal
     // capture in 0 pixels, the highlighted one's edge pixels are the rest ones (macOS 15), the
     // pressed one's uncovered edge is its fill (macOS 26) (os-probe runs 45198750893 and
@@ -8030,7 +8053,7 @@ fn combo_box(
                     c.button_shadow
                         .map(|layers| shadows(Some(disabled_shadow(layers)))),
                 )
-                .chain(edge.map(|_| c.contrast_edges.disabled_control())),
+                .chain(edge.map(|_| disabled_stroke)),
         )
         .build();
     // Hovered, the label as at rest (`*.hovered.popup` differs in 0 pixels, the same runs);
@@ -8236,9 +8259,11 @@ fn segmented_control(
         })
         .rules(
             c.contrast_edges
-                .disabled
+                .segmented_disabled
                 .map(|_| RuleSelector::on(WidgetState::DISABLED)),
-            [c.contrast_edges.disabled_control()],
+            c.contrast_edges
+                .segmented_disabled
+                .map(|edge| edge.stroke(1.0)),
         )
         .build();
     let (selected, selected_pressed) = match c.segmented_active {

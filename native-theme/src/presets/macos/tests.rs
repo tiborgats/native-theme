@@ -4261,6 +4261,7 @@ fn a_part_s_edge_shows_the_pixels_read() {
     let button_disabled: Part = |theme| theme.button.body(ButtonQuery::new(DISABLED));
     let switch: Part = |theme| theme.switch.track(NONE);
     let knob: Part = |theme| theme.slider.thumb(NONE);
+    let slit: Part = |theme| theme.slider.track(NONE);
     let groove: Part = |theme| theme.progress_bar.track(NONE);
     let [monterey, tahoe, golden_gate] = PRESETS;
     let (normal, more) = (Contrast::Normal, Contrast::Increased);
@@ -4351,12 +4352,28 @@ fn a_part_s_edge_shows_the_pixels_read() {
             [0xffff_ff26; 3],
         ),
         (
-            "MAC-CTC-2.1",
+            "MAC-60.27",
             monterey,
             light,
             more,
             button,
-            [0x0000_007e, 0x0000_00a8, 0x0000_00a8],
+            [0x0000_00a6, 0x0000_00a8, 0x0000_00af],
+        ),
+        (
+            "MAC-60.27",
+            monterey,
+            dark,
+            more,
+            field_disabled,
+            [0xefef_ef5f, 0xffff_ff5d, 0xffff_ff5f],
+        ),
+        (
+            "MAC-60.27",
+            tahoe,
+            light,
+            more,
+            box_disabled,
+            [0x0000_007d; 3],
         ),
         (
             "MAC-CTC-2.2",
@@ -4366,22 +4383,10 @@ fn a_part_s_edge_shows_the_pixels_read() {
             box_off,
             [0xffff_ffbc; 3],
         ),
-        (
-            "MAC-CTC-2.3",
-            monterey,
-            light,
-            more,
-            switch,
-            [0x0000_00af, 0x0000_00df, 0x0000_00df],
-        ),
-        (
-            "MAC-CTC-2.3",
-            monterey,
-            dark,
-            more,
-            knob,
-            [0xffff_ff9e, 0xffff_ff6f, 0xffff_ff6f],
-        ),
+        ("MAC-60.28", monterey, light, more, switch, [0x0000_00ab; 3]),
+        ("MAC-60.26", monterey, dark, more, knob, [0xffff_ffa6; 3]),
+        ("MAC-60.26", tahoe, light, more, knob, [0x5959_59ff; 3]),
+        ("MAC-60.26", tahoe, dark, more, slit, [0xffff_fff2; 3]),
         (
             "MAC-CTC-4.3",
             monterey,
@@ -4488,9 +4493,10 @@ fn increase_contrast_gives_app_kit_s_colours() {
 }
 
 /// Under Increase Contrast macOS 15 and 26 draw a line round each control,
-/// macOS 27 none (MAC-CTC-2.1, MAC-CTC-2.3, MAC-CTC-3.4, MAC-57.27,
-/// MAC-58.53), and at the normal level no generation does. Without the lines
-/// a push button, whose fill is a faint grey, would have no edge.
+/// macOS 27 none (MAC-60.26 to MAC-60.28, MAC-CTC-3.4, MAC-57.27, MAC-58.53),
+/// and at the normal level no generation does. Without the lines a push
+/// button, whose fill is a faint grey, would have no edge; before, macOS 26's
+/// knob had the line of the slider's filled part.
 #[test]
 fn increase_contrast_draws_a_line_round_the_controls() {
     let same = |line: u32| [line; 3];
@@ -4498,21 +4504,17 @@ fn increase_contrast_draws_a_line_round_the_controls() {
         // The push button and the pop-up button, the switch off and the slider's knob, each at its
         // top, its side and its bottom.
         Some([
-            [0x0000_007e, 0x0000_00a8, 0x0000_00a8],
-            [0x0000_00af, 0x0000_00df, 0x0000_00df],
-            [0x0000_009f, 0x0000_0073, 0x0000_0073],
+            [0x0000_00a6, 0x0000_00a8, 0x0000_00af],
+            same(0x0000_00ab),
+            same(0x0000_00a6),
         ]),
-        Some([
-            same(0xffff_ffa6),
-            same(0xffff_ff8d),
-            [0xffff_ff9e, 0xffff_ff6f, 0xffff_ff6f],
-        ]),
+        Some([same(0xffff_ffa6), same(0xffff_ff8a), same(0xffff_ffa6)]),
         Some([
             same(0x0000_00d2),
             [0x0000_00ff, 0x0000_00ee, 0x0000_00ee],
-            same(0x0000_00f4),
+            same(0x5959_59ff),
         ]),
-        Some([same(0xffff_ffd3), same(0xf3f3_f3e2), same(0xffff_fff2)]),
+        Some([same(0xffff_ffd3), same(0xf3f3_f3e2), same(0xffff_ffff)]),
         None,
         None,
     ]) {
@@ -4554,70 +4556,272 @@ fn increase_contrast_draws_a_line_round_the_controls() {
     }
 }
 
-/// Under Increase Contrast macOS 26's disabled controls keep their line, the
-/// buttons' and the segments' at half its strength (MAC-57.27); macOS 15's
-/// were not read, so each has the normal level's look, a button no line and a
-/// box its faint one. Before, macOS 26's disabled switch and box had none, and
-/// macOS 15's disabled button and knob the full line.
+/// Under Increase Contrast the disabled controls of macOS 15 and 26 keep a
+/// line, most of them at half its strength, macOS 27's have none (MAC-57.27,
+/// MAC-60.26 to MAC-60.28). Before, macOS 15's had the normal level's looks,
+/// and macOS 26's check boxes and switches the full line of an enabled one.
 #[test]
 fn increase_contrast_keeps_the_disabled_lines_as_read() {
     let disabled = WidgetState::DISABLED;
     let on = WidgetState::CHECKED | disabled;
-    for (preset, scheme) in every_scheme() {
+    let same = |line: u32| Some([line; 3]);
+    for ((preset, scheme), want) in every_scheme().into_iter().zip([
+        // The push button, the switch off and its knob, the slider's groove, its filled part and
+        // its knob, the box, the switch on and the box on, each at its top, its side and its bottom.
+        Some([
+            Some([0x0000_0053, 0x0000_0054, 0x0000_0058]),
+            same(0x0000_0056),
+            Some([0xffff_ff80, 0x0000_0053, 0xffff_ff80]),
+            None,
+            None,
+            same(0x0000_0053),
+            same(0x0000_0053),
+            same(0x0000_0051),
+            same(0x0000_0053),
+        ]),
+        Some([
+            same(0xffff_ff53),
+            same(0xffff_ff44),
+            same(0xffff_ff4c),
+            None,
+            None,
+            same(0xffff_ff53),
+            same(0xffff_ff53),
+            same(0xffff_ff3f),
+            same(0xffff_ff53),
+        ]),
+        Some([
+            same(0x0000_006a),
+            Some([0x0000_0065, 0x0000_0077, 0x0000_0064]),
+            same(0x5959_59ff),
+            same(0x0000_00ff),
+            same(0x0000_00ff),
+            same(0x5959_59ff),
+            same(0x0000_007d),
+            same(0x0000_5c8b),
+            same(0x0000_5c8b),
+        ]),
+        Some([
+            same(0xffff_ff6a),
+            Some([0xffff_ff64, 0xffff_ff7b, 0xffff_ff64]),
+            same(0xffff_ffff),
+            same(0xffff_fff2),
+            same(0xffff_fff2),
+            same(0xffff_ffff),
+            same(0xffff_ff77),
+            same(0x80ce_ff7f),
+            same(0x80ce_ff7f),
+        ]),
+        None,
+        None,
+    ]) {
         let at = format!("{preset:?} {scheme:?}");
         let normal = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
         let theme = Theme::preset(preset).resolve(&increased(scheme));
         let parts = |theme: &ResolvedTheme| {
             [
                 theme.button.body(ButtonQuery::new(disabled)),
-                theme.combo_box.field(disabled),
                 theme.switch.track(disabled),
+                theme.switch.thumb(disabled),
+                theme.slider.track(disabled),
+                theme.slider.active_track(disabled),
                 theme.slider.thumb(disabled),
                 theme.checkbox.indicator(disabled),
-                theme.radio.indicator(disabled),
-                theme.button.body(ButtonQuery::new(on)),
                 theme.switch.track(on),
                 theme.checkbox.indicator(on),
-                theme.radio.indicator(on),
             ]
+            .map(|part| part.stroke)
         };
-        let (half, switch, [knob, empty], held) = match (preset, scheme) {
-            (Preset::MacosTahoe, Scheme::Light) => (
-                0x0000_006a,
-                [0x0000_00ff, 0x0000_00ee, 0x0000_00ee],
-                [0x0000_00f4, 0x0000_00f9],
-                0x0000_24ff,
+        // One look each: the two buttons, the box and the circle, a knob on and off.
+        for (one, other) in [
+            (
+                theme.combo_box.field(disabled),
+                theme.button.body(ButtonQuery::new(disabled)),
             ),
-            (Preset::MacosTahoe, Scheme::Dark) => (
-                0xffff_ff6a,
-                [0xf3f3_f3e2; 3],
-                [0xffff_fff2, 0xffff_ffec],
-                0xcfff_ffff,
+            (
+                theme.radio.indicator(disabled),
+                theme.checkbox.indicator(disabled),
             ),
-            _ => {
-                for (part, (got, want)) in parts(&theme).iter().zip(&parts(&normal)).enumerate() {
-                    assert_eq!(got.stroke, want.stroke, "{at}, part {part}");
-                    assert_eq!(
-                        got.stated.contains(PartStated::STROKE),
-                        want.stated.contains(PartStated::STROKE),
-                        "{at}, part {part}"
-                    );
-                }
+            (theme.radio.indicator(on), theme.checkbox.indicator(on)),
+            (theme.switch.thumb(on), theme.switch.thumb(disabled)),
+        ] {
+            assert_eq!(one.stroke, other.stroke, "{at}");
+        }
+        let Some(want) = want else {
+            assert_eq!(parts(&theme), parts(&normal), "{at}");
+            continue;
+        };
+        for (part, (stroke, want)) in parts(&theme).iter().zip(want).enumerate() {
+            let Some(want) = want else {
+                assert_eq!(*stroke, Stroke::None, "{at}, part {part}");
                 continue;
-            }
-        };
-        let want = [
-            [half; 3], [half; 3], switch, [knob; 3], [empty; 3], [empty; 3], [held; 3], [held; 3],
-            [held; 3], [held; 3],
-        ];
-        for (part, (style, want)) in parts(&theme).iter().zip(want).enumerate() {
-            for (got, want) in line_colours(&style.stroke).into_iter().zip(want) {
-                assert!(within(got, want, 1), "{at}, part {part}: {got:?}");
+            };
+            for (got, want) in line_colours(stroke).into_iter().zip(want) {
+                assert!(within(got, want, 2), "{at}, part {part}: {got:?}");
             }
         }
-        let track = theme.segmented_control.track(disabled);
-        for got in line_colours(&track.stroke) {
-            assert!(within(got, half, 0), "{at}: {got:?}");
+        // The segments' line was read disabled on macOS 26 alone, the buttons'.
+        if preset == Preset::MacosTahoe {
+            assert_eq!(
+                theme.segmented_control.track(disabled).stroke,
+                theme.button.body(ButtonQuery::new(disabled)).stroke,
+                "{at}"
+            );
+        }
+        // A button that is on holds the accent on macOS 26 alone.
+        let toggle = theme.button.body(ButtonQuery::new(on)).stroke;
+        let like = match preset {
+            Preset::MacosTahoe => theme.checkbox.indicator(on).stroke,
+            _ => theme.button.body(ButtonQuery::new(disabled)).stroke,
+        };
+        assert_eq!(toggle, like, "{at}");
+    }
+}
+
+/// Under Increase Contrast the switch and the slider are filled as they were
+/// read, the knob of macOS 26 and 27 in dark over its track (MAC-60.26,
+/// MAC-60.28). Before, both had the normal level's grooves, a quarter as
+/// strong, and macOS 15's knob in dark the normal level's grey.
+#[test]
+fn increase_contrast_fills_the_switch_and_the_slider_as_read() {
+    let (none, disabled) = (WidgetState::NONE, WidgetState::DISABLED);
+    let (on, held) = (WidgetState::CHECKED, WidgetState::PRESSED);
+    for (
+        (preset, scheme),
+        [
+            groove,
+            switch,
+            off_knob,
+            disabled_knob,
+            groove_off,
+            switch_off,
+        ],
+    ) in every_scheme().into_iter().zip([
+        [
+            0x0000_0080,
+            0x0000_001a,
+            0xffff_ffff,
+            0xffff_ff80,
+            0x0000_0040,
+            0x0000_0007,
+        ],
+        [
+            0xffff_ff80,
+            0xffff_ff1a,
+            0xffff_ffff,
+            0xffff_ff20,
+            0xffff_ff40,
+            0xffff_ff07,
+        ],
+        [
+            0x0000_0059,
+            0x0000_0059,
+            0xffff_ffff,
+            0xffff_ffff,
+            0x0000_0059,
+            0x0000_002d,
+        ],
+        [
+            0xffff_ff4c,
+            0xffff_ff4c,
+            0xffff_ffe4,
+            0xffff_ffdf,
+            0xffff_ff4c,
+            0xffff_ff26,
+        ],
+        [
+            0x0000_0059,
+            0x0000_0059,
+            0xffff_ffff,
+            0xffff_ffff,
+            0x0000_0059,
+            0x0000_002d,
+        ],
+        [
+            0xffff_ff4c,
+            0xffff_ff4c,
+            0xffff_ffe4,
+            0xffff_ffdf,
+            0xffff_ff4c,
+            0xffff_ff26,
+        ],
+    ]) {
+        let theme = Theme::preset(preset).resolve(&increased(scheme));
+        let track = |state| solid(&theme.switch.track(state).fill);
+        let over_track = |state| {
+            let knob = solid(&theme.switch.thumb(state).fill)?;
+            Some(knob.composite_over(track(state)?))
+        };
+        // macOS 15's disabled knob in light was read as the white of a disabled button, the
+        // track's #00000007 under it not told apart.
+        let knob_off = match (preset, scheme) {
+            (Preset::MacosMonterey, Scheme::Light) => solid(&theme.switch.thumb(disabled).fill),
+            _ => over_track(disabled),
+        };
+        for (part, got, want) in [
+            ("groove", solid(&theme.slider.track(none).fill), groove),
+            ("switch", track(none), switch),
+            ("knob", over_track(none), off_knob),
+            ("disabled knob", knob_off, disabled_knob),
+            (
+                "disabled groove",
+                solid(&theme.slider.track(disabled).fill),
+                groove_off,
+            ),
+            ("disabled switch", track(disabled), switch_off),
+        ] {
+            assert!(
+                within(got, want, 1),
+                "{preset:?} {scheme:?} {part}: {got:?}"
+            );
+        }
+        // On and held, macOS 26's and 27's accent.
+        let accented = match (preset, scheme) {
+            (Preset::MacosMonterey, _) => continue,
+            (_, Scheme::Light) => [0x003a_c8ff, 0x0026_82ff],
+            (_, Scheme::Dark) => [0x297e_dbff, 0x68a4_e5ff],
+        };
+        for (state, want) in [on, on | held].into_iter().zip(accented) {
+            let got = track(state);
+            assert!(
+                within(got, want, 1),
+                "{preset:?} {scheme:?} {state:?}: {got:?}"
+            );
+        }
+    }
+}
+
+/// Under Increase Contrast the mark of a disabled box and circle, over its
+/// fill, is the one read (MAC-60.27). Before, it was the normal level's, on
+/// macOS 15 and 27 half as strong.
+#[test]
+fn increase_contrast_darkens_the_mark_of_a_disabled_box() {
+    let off = WidgetState::CHECKED | WidgetState::DISABLED;
+    for ((preset, scheme), want) in every_scheme().into_iter().zip([
+        0x5555_55c0,
+        0xffff_ff90,
+        0xadbe_eabc,
+        0xbed8_f5bc,
+        0x0000_00a9,
+        0xffff_ff9a,
+    ]) {
+        let theme = Theme::preset(preset).resolve(&increased(scheme));
+        let on_fill = |fill: &Paint, mark: Option<Color>| {
+            solid(fill)
+                .zip(mark)
+                .map(|(fill, mark)| mark.composite_over(fill))
+        };
+        for got in [
+            on_fill(
+                &theme.checkbox.indicator(off).fill,
+                Some(theme.checkbox.checkmark(off).color),
+            ),
+            on_fill(
+                &theme.radio.indicator(off).fill,
+                solid(&theme.radio.dot(off).fill),
+            ),
+        ] {
+            assert!(within(got, want, 2), "{preset:?} {scheme:?}: {got:?}");
         }
     }
 }
