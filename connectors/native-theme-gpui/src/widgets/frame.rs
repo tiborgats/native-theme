@@ -15,6 +15,7 @@ mod cast;
 mod curve;
 mod fades;
 mod gradient;
+mod line;
 mod mesh;
 mod motion;
 mod passes;
@@ -1343,35 +1344,18 @@ impl Look {
         // A corner that is a quarter ellipse, on the outline or on the
         // line's path, and a continuous one are drawn by paths: gpui's quad
         // takes one radius.
-        let line_path = border.map(|ring| self.line_path(snapped(bounds, scale), ring.width));
-        let round = outline
-            .circular()
-            .filter(|_| line_path.is_none_or(|path| path.circular().is_some()));
+        let round = outline.circular().filter(|_| {
+            border.is_none_or(|ring| self.stroked(&ring, bounds, scale).0.circular().is_some())
+        });
         // The line lies on its own box, the part's moved by its inset
         // ([`Look::line_offsets`]); its fill ends as its centre line lies
         // from the part's edge ([`Look::fill_ends`]).
         let by = self.line_offsets();
         let Some(radii) = round else {
             self.paint_fill(bounds, None, &faded, window);
-            match (border, line_path) {
-                (Some(ring), Some(path)) => {
-                    if ring.width > 0.0 {
-                        ring.each(moved(bounds, by), scale, window, |colour, window| {
-                            let Some(stroke) = path.path(PathBuilder::stroke(px(ring.width)))
-                            else {
-                                return;
-                            };
-                            #[cfg(test)]
-                            record_path(
-                                path.bounds().scale(scale),
-                                Some(ring.width * scale),
-                                faded(colour),
-                            );
-                            window.paint_path(stroke, faded(colour));
-                        });
-                    }
-                }
-                _ => self.paint_bands(moved(bounds, by), &faded, window),
+            match border {
+                Some(ring) => self.stroke_line(&ring, bounds, &faded, window),
+                None => self.paint_bands(moved(bounds, by), &faded, window),
             }
             // gpui's inner shadow takes one radius per corner: a continuous
             // one's circle, and for a quarter ellipse left out, and reported.

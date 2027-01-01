@@ -374,3 +374,72 @@ fn a_pill_with_continuous_corners_is_drawn() {
         }
     }
 }
+
+/// Lines and how many device pixels wide gpui draws each, by scale.
+const WIDE: [(f32, [(f32, f32); 2]); 3] = [
+    (1.25, [(1.0, 1.0), (2.0, 2.0)]),
+    (1.5, [(1.0, 1.0), (2.0, 3.0)]),
+    (1.75, [(1.0, 2.0), (2.0, 3.0)]),
+];
+
+/// Wherever a part with continuous corners stands, its line lies on whole
+/// device pixels, from the part's rounded edge in, as many as gpui draws a
+/// quad's border in. Stroked at its stated width, a line of 1 was 1.25
+/// pixels wide at 1.25, its inner row a grey one.
+#[test]
+fn a_line_beside_a_continuous_corner_lies_on_whole_pixels() {
+    let black = Color::new(0.0, 0.0, 0.0, 1.0);
+    for (scale, lines) in WIDE {
+        for (stated, wide) in lines {
+            let mut part = part_of(None, Some((stated, black, StrokeAlign::Inside)));
+            part.corners = native_theme::Corners::continuous(8.0);
+            part.stated |= PartStated::CORNERS;
+            let look = Look::of(&part, "test").expect("the part maps");
+            let ring = look.ring().expect("one line round the part");
+            for step in 0..20_u8 {
+                let at = f32::from(step) * 0.37;
+                let bounds = Bounds::new(point(px(at), px(at)), size(px(80.0), px(28.0)));
+                let (path, width) = look.stroked(&ring, bounds, scale);
+                let what = format!("{stated} at {at}, x {scale}");
+                assert!((width * scale - wide).abs() < 1e-3, "{what}: {width} wide");
+                let edge = snapped(bounds, scale);
+                let outer = [path.left - width / 2.0, path.top - width / 2.0];
+                let from = [edge.left(), edge.top()].map(f32::from);
+                for (outer, from) in outer.into_iter().zip(from) {
+                    assert!((outer - from).abs() < 1e-3, "{what}: {outer}, not {from}");
+                }
+            }
+        }
+    }
+}
+
+/// The same line drawn: half way along a panel's top edge, as many rows as
+/// gpui draws a quad's border in are black and the next is white.
+#[test]
+fn a_line_beside_a_continuous_corner_is_drawn_sharp() {
+    if std::env::var_os("NT_NO_GPU").is_some_and(|v| v == "1") {
+        eprintln!("skipped: NT_NO_GPU=1, this machine has no GPU adapter");
+        return;
+    }
+    let black = Color::new(0.0, 0.0, 0.0, 1.0);
+    for (scale, lines) in WIDE {
+        for (stated, wide) in lines {
+            let mut part = part_of(None, Some((stated, black, StrokeAlign::Inside)));
+            part.corners = native_theme::Corners::continuous(8.0);
+            part.stated |= PartStated::CORNERS;
+            let image = drawn(part, 80.0, 28.0, scale);
+            let middle = (44.0 * scale) as usize;
+            let column: Vec<f64> = image.iter().map(|row| row[middle]).collect();
+            // The part stands 4 in, a whole pixel at each of the scales.
+            let first = (4.0 * scale) as usize;
+            for (row, ink) in column.iter().enumerate().take(first + 8) {
+                let inked = row >= first && row < first + wide as usize;
+                let want = if inked { 1.0 } else { 0.0 };
+                assert!(
+                    (ink - want).abs() * 255.0 <= 2.0 * BOUND,
+                    "{stated} x {scale}, row {row}: {ink}, not {want}"
+                );
+            }
+        }
+    }
+}
