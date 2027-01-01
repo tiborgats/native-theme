@@ -1,10 +1,11 @@
 //! The remaining cases that are sheets (`--button-pass --remaining`, run F):
 //! the destructive button hovered and really pressed beside the plain and
 //! the default one (`destructive`); what no run drew disabled, beside itself
-//! enabled: a text view, a scroller, fields, a combo box, a segmented control (`disabled`); the controls at
-//! every control size, a sheet a size (`sizes`); the overlay scroller's
-//! handle over every backdrop (`overlay-handle`); and the dividing line of a
-//! split view controller's side bar (`sidebar-divider`).
+//! enabled: a text view, a scroller, fields, a combo box, a segmented
+//! control (`disabled`); the controls at every control size, a sheet a size
+//! (`sizes`); the overlay scroller's handle over every backdrop
+//! (`overlay-handle`); and the dividing line of a split view controller's
+//! side bar (`sidebar-divider`).
 
 use std::time::Duration;
 

@@ -699,6 +699,11 @@ impl Typed {
     }
 }
 
+/// Whether `row`, selected after "b" alone, is bravo, the first row with it.
+fn b_arrived(row: isize) -> bool {
+    usize::try_from(row).ok().and_then(|r| ROWS.get(r)) == Some(&"bravo")
+}
+
 /// The longest measured pause that held the word and the shortest that
 /// started a new one, in milliseconds, of the trials so far.
 #[derive(Default)]
@@ -737,7 +742,7 @@ pub(in crate::macos::buttons) fn type_select_table(pass: &Pass<'_>) -> Table {
         &mut t,
         "method",
         out::text(format!(
-            "a titled window holding the interaction pass's view-based NSTableView (rows {ROWS:?}) in a scroll view at {}; per trial row 0 selected, the table made first responder, the run loop pumped {} ms, \"b\" posted (a key down and up at the HID event tap), the run loop pumped until the pause has passed since, \"e\" posted, {} ms pumped; row_after_b and row_after_e are selectedRow then; sent_after_ms is the time between the two posts as measured; outcome: beta means \"e\" joined \"b\", echo that it started a new word. steps: every pause of {TYPE_PAUSES_MS:?} ms, {TYPE_ROUNDS} times; bisection: up to {TYPE_BISECTIONS} trials, each halfway between the longest pause that held the word and the shortest that started a new one, left out where the two cross (the pause is then not one fixed time); longest_held_ms and shortest_new_word_ms: the two bounds over all trials. Pictures <pause>ms-<n>.png after \"e\"",
+            "a titled window holding the interaction pass's view-based NSTableView (rows {ROWS:?}) in a scroll view at {}; per trial row 0 selected, the table made first responder, the run loop pumped {} ms, \"b\" posted (a key down and up at the HID event tap), the run loop pumped until the pause has passed since, \"e\" posted, {} ms pumped; row_after_b and row_after_e are selectedRow then; a trial whose \"b\" did not choose bravo is an error and counts for no bound; sent_after_ms is the time between the two posts as measured; outcome: beta means \"e\" joined \"b\", echo that it started a new word. steps: every pause of {TYPE_PAUSES_MS:?} ms, {TYPE_ROUNDS} times; bisection: up to {TYPE_BISECTIONS} trials, each halfway between the longest pause that held the word and the shortest that started a new one, left out where the two cross (the pause is then not one fixed time); longest_held_ms and shortest_new_word_ms: the two bounds over all trials. Pictures <pause>ms-<n>.png after \"e\"",
             rect_text(LIST_FRAME),
             TYPE_REST.as_millis(),
             TYPE_READ.as_millis(),
@@ -828,7 +833,18 @@ fn type_trial(
     let start = Instant::now();
     let made_b = shots::post_key(KEY_B, NO_FLAGS);
     pump_for(pass.app, TYPE_READ.min(pause));
-    out::put(&mut row, "row_after_b", out::int_isize(table.selectedRow()));
+    let after_b = table.selectedRow();
+    out::put(&mut row, "row_after_b", out::int_isize(after_b));
+    // A "b" lost or handled late leaves "e" alone, which reads as a new word
+    // at any pause.
+    if !b_arrived(after_b) {
+        out::put(
+            &mut row,
+            "error",
+            out::unavailable("\"b\" did not choose bravo: the pause says nothing, no \"e\" posted"),
+        );
+        return (row, None);
+    }
     while start.elapsed() < pause {
         pump_for(pass.app, POLL);
     }
@@ -905,7 +921,7 @@ pub(in crate::macos::buttons) fn drag_axes_table(pass: &Pass<'_>) -> Table {
         &mut t,
         "method",
         out::text(format!(
-            "a titled window holding an editable NSTextView {} ({DRAG_TEXT:?}, all of it selected before each trial, the first responder); per trial, from a second thread while the main one pumps the run loop: a mouse-down at {DRAG_PRESS:?} pt from its top left, held {} ms, one mouse-dragged at the press point moved by the trial's [right, down] points, the same once more {} ms later, a mouse-up there {} ms after; the run loop pumped {} ms before the next; drag_pasteboard_changes: the change of NSPasteboardNameDrag's changeCount, which a drag session that starts writes (0: none started); text_after and selectedRange_after; the window captured after each (<right>-<down>.png). starts lists the movements that started a drag",
+            "a titled window holding an editable NSTextView {} ({DRAG_TEXT:?}, all of it selected before each trial, the first responder); per trial, from a second thread while the main one pumps the run loop: a mouse-down at {DRAG_PRESS:?} pt from its top left, held {} ms, one mouse-dragged at the press point moved by the trial's [right, down] points, the same once more {} ms later, a mouse-up there {} ms after; the run loop pumped {} ms before the next; drag_pasteboard_changes: the change of NSPasteboardNameDrag's changeCount, which a drag session that starts writes (0: none started); text_after and selectedRange_after; the window captured after each (<right>-<down>.png). starts lists the movements that started a drag, failed those whose trial is in error or whose events were not all made, which say nothing",
             rect_text(DRAG_FRAME),
             DRAG_HOLD.as_millis(),
             DRAG_STEP.as_millis(),
@@ -932,6 +948,7 @@ pub(in crate::macos::buttons) fn drag_axes_table(pass: &Pass<'_>) -> Table {
     out::put(&mut t, "press_quartz_xy", out::floats(&[press.x, press.y]));
     let mut trials = Table::new();
     let mut starts = Vec::new();
+    let mut failed = Vec::new();
     for (right, down) in DRAG_MOVES {
         let name = format!("{right}-{down}");
         let mut row = Table::new();
@@ -950,6 +967,7 @@ pub(in crate::macos::buttons) fn drag_axes_table(pass: &Pass<'_>) -> Table {
         let end = NSPoint::new(press.x + right, press.y + down);
         if let Some(reason) = pass.posts_error(&window, &[press, end], false) {
             out::put(&mut row, "error", out::unavailable(reason));
+            failed.push(out::text(name.clone()));
             out::put_table(&mut trials, &name, row);
             continue;
         }
@@ -968,18 +986,26 @@ pub(in crate::macos::buttons) fn drag_axes_table(pass: &Pass<'_>) -> Table {
         });
         let steps = pump(pass.app, DRAG_PUMP_STEPS, || worker.is_finished());
         out::put(&mut row, "pump_steps", out::int(i64::from(steps)));
-        match worker.join() {
-            Ok(made) => out::put(&mut row, "events_made", out::boolean(made)),
-            Err(_) => out::put(
-                &mut row,
-                "error",
-                out::unavailable("the posting thread panicked"),
-            ),
-        }
+        let made = match worker.join() {
+            Ok(made) => {
+                out::put(&mut row, "events_made", out::boolean(made));
+                made
+            }
+            Err(_) => {
+                out::put(
+                    &mut row,
+                    "error",
+                    out::unavailable("the posting thread panicked"),
+                );
+                false
+            }
+        };
         pump_for(pass.app, DRAG_REST);
         let changes = ffi::drag_pasteboard_change_count().saturating_sub(before);
         out::put(&mut row, "drag_pasteboard_changes", out::int_isize(changes));
-        if changes != 0 {
+        if !made {
+            failed.push(out::text(name.clone()));
+        } else if changes != 0 {
             starts.push(out::text(name.clone()));
         }
         out::put(&mut row, "text_after", out::text(text.string().to_string()));
@@ -992,6 +1018,7 @@ pub(in crate::macos::buttons) fn drag_axes_table(pass: &Pass<'_>) -> Table {
         out::put_table(&mut trials, &name, row);
     }
     out::put(&mut t, "starts", out::array(starts));
+    out::put(&mut t, "failed", out::array(failed));
     out::put_table(&mut t, "trials", trials);
     close(&window);
     t
@@ -1012,6 +1039,8 @@ mod tests {
         assert!(row("echo").is_some_and(|r| Typed::of(r) == Typed::NewWord));
         assert!(row("bravo").is_some_and(|r| Typed::of(r) == Typed::Other));
         assert!(Typed::of(-1) == Typed::Other);
+        assert!(row("bravo").is_some_and(b_arrived));
+        assert!(!b_arrived(0) && !b_arrived(-1));
     }
 
     #[test]
