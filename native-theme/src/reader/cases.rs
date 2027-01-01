@@ -26,7 +26,6 @@ fn default_gnome_data() -> crate::gnome::GnomePortalData {
         monospace_font_name: Some("Source Code Pro 10".to_owned()),
         titlebar_font: Some("Cantarell Bold 11".to_owned()),
         text_scaling_factor: Some(1.0),
-        session_type: None,
         overlay_scrolling: Some(true),
         cursor_blink: None,
         cursor_blink_time: None,
@@ -108,19 +107,10 @@ pub(crate) fn gnome_cases() -> Vec<(&'static str, crate::gnome::GnomePortalData)
         ),
         ("reduced motion", with(|d| d.reduce_motion = Some(true))),
         (
-            "a text scale on Wayland",
-            with(|d| {
-                d.text_scaling_factor = Some(1.5);
-                d.session_type = Some("wayland".to_owned());
-            }),
+            SCALED_ON_WAYLAND,
+            with(|d| d.text_scaling_factor = Some(1.5)),
         ),
-        (
-            "a text scale on X11",
-            with(|d| {
-                d.text_scaling_factor = Some(1.5);
-                d.session_type = Some("x11".to_owned());
-            }),
-        ),
+        (SCALED_ON_X11, with(|d| d.text_scaling_factor = Some(1.5))),
         (
             "Adwaita Sans 14",
             with(|d| d.font_name = Some("Adwaita Sans 14".to_owned())),
@@ -177,6 +167,31 @@ pub(crate) fn gnome_cases() -> Vec<(&'static str, crate::gnome::GnomePortalData)
             with(|d| d.icon_theme = Some("Papirus".to_owned())),
         ),
     ]
+}
+
+/// GNOME's case of a text scale for a window on Wayland.
+#[cfg(all(target_os = "linux", feature = "portal", feature = "serde"))]
+const SCALED_ON_WAYLAND: &str = "a text scale on Wayland";
+
+/// GNOME's case of a text scale for a window on X11.
+#[cfg(all(target_os = "linux", feature = "portal", feature = "serde"))]
+const SCALED_ON_X11: &str = "a text scale on X11";
+
+/// The reader's snapshot of GNOME's case `name` with the settings `data`, its context told the window's
+/// backend in the two cases of a text scale: where none is told, the type of the session the test runs in
+/// decides whether the scale is applied (`ThemeContext::x11_font_text_scale`).
+#[cfg(all(target_os = "linux", feature = "portal", feature = "serde"))]
+pub(crate) fn gnome_snapshot(
+    name: &str,
+    data: &crate::gnome::GnomePortalData,
+) -> super::SystemSnapshot {
+    let mut snapshot = super::portal::snapshot_from_gnome_data(data);
+    snapshot.context.display_backend = match name {
+        SCALED_ON_WAYLAND => Some(crate::DisplayBackend::Wayland),
+        SCALED_ON_X11 => Some(crate::DisplayBackend::X11),
+        _ => None,
+    };
+    snapshot
 }
 
 /// The settings of 0.7.2's Windows reader tests (`windows.rs`, `light_reader`): light (a black
@@ -691,7 +706,7 @@ fn themes() -> Vec<(String, crate::preset::Theme)> {
     let mut themes = Vec::new();
     #[cfg(all(target_os = "linux", feature = "portal"))]
     themes.extend(gnome_cases().into_iter().map(|(name, data)| {
-        let snapshot = super::portal::snapshot_from_gnome_data(&data);
+        let snapshot = gnome_snapshot(name, &data);
         (format!("GNOME: {name}"), theme_of(snapshot, None))
     }));
     themes.extend(windows_cases().into_iter().map(|(name, settings)| {

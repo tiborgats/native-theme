@@ -32,13 +32,6 @@
 //! - `org.gnome.desktop.wm.preferences titlebar-font`: the title bar font.
 //! - `org.gnome.desktop.a11y.interface high-contrast`: high contrast, where
 //!   the portal reports none.
-//!
-//! # Sources not watched
-//!
-//! - `$XDG_SESSION_TYPE`: the session type, which decides whether the
-//!   text-scaling factor is reported
-//!   ([`toolkit_scale_carries_text_scale`](crate::gnome::toolkit_scale_carries_text_scale)),
-//!   fixed for a session.
 
 use ashpd::desktop::Color;
 use ashpd::desktop::settings::{ColorScheme, Contrast, ReducedMotion};
@@ -116,9 +109,6 @@ pub(crate) struct GnomePortalData {
     pub(crate) titlebar_font: Option<String>,
     /// Text scaling factor (e.g. 1.0, 1.25).
     pub(crate) text_scaling_factor: Option<f32>,
-    /// The session type, `$XDG_SESSION_TYPE` (`x11`, `wayland`, …), as
-    /// [`crate::detect::session_type`] reads it. None = not set.
-    pub(crate) session_type: Option<String>,
     /// Whether overlay scrollbars are enabled. None = not provided.
     pub(crate) overlay_scrolling: Option<bool>,
     /// `cursor-blink`: whether the caret blinks. None = not provided.
@@ -188,35 +178,14 @@ pub(crate) fn caret_blink(data: &GnomePortalData) -> crate::SystemOverrides {
     caret
 }
 
-/// Whether on a session of `session_type` the toolkit's own scale factor
-/// carries GNOME's text-scaling factor: an X11 session only.
-/// gnome-settings-daemon 51.0 writes the XSETTINGS `Xft/DPI` and the
-/// `Xft.dpi` resource as 96 × `text-scaling-factor` × the window scale
-/// (`plugins/xsettings/gsd-xsettings-manager.c:666-668`, `:742`,
-/// `:797-798`), and on X11 winit 0.30.13 takes its scale factor from that
-/// DPI over 96, XSETTINGS first (`src/platform_impl/linux/x11/util/randr.rs:41-53`,
-/// `:145-146`), as gpui-pre-linux 0.3.12 does from `Xft.dpi`
-/// (`src/linux/x11/client.rs:2674-2681`). Each does so only while its
-/// override is unset: winit's `WINIT_X11_SCALE_FACTOR` (`randr.rs:112-154`)
-/// and gpui's `GPUI_X11_SCALE_FACTOR` (`client.rs:2623-2669`) set the scale
-/// factor instead, and then the application owns the scale and the
-/// text-scaling factor is applied nowhere. Neither crate's Wayland backend
-/// reads `Xft.dpi` or XSETTINGS (only their `x11` modules do), so a native
-/// Wayland client's scale factor does not carry the text-scaling factor.
-pub(crate) fn toolkit_scale_carries_text_scale(session_type: Option<&str>) -> bool {
-    session_type == Some("x11")
-}
-
 /// The settings of a GNOME read: what the portal answered (`None` for a
-/// setting it did not give), the session type
-/// ([`crate::detect::session_type`]) and the gsettings values `gsetting`
-/// reads, one read per key, each parsed as the reader parses it.
+/// setting it did not give) and the gsettings values `gsetting` reads, one
+/// read per key, each parsed as the reader parses it.
 pub(crate) fn gnome_data(
     scheme: Option<ColorScheme>,
     accent: Option<Color>,
     contrast: Contrast,
     reduced_motion: Option<ReducedMotion>,
-    session_type: Option<String>,
     mut gsetting: impl FnMut(&str, &str) -> Option<String>,
 ) -> GnomePortalData {
     let portal_dark = scheme.map(|scheme| matches!(scheme, ColorScheme::PreferDark));
@@ -241,7 +210,6 @@ pub(crate) fn gnome_data(
         titlebar_font: gsetting("org.gnome.desktop.wm.preferences", "titlebar-font"),
         text_scaling_factor: gsetting("org.gnome.desktop.interface", "text-scaling-factor")
             .and_then(|s| s.parse::<f32>().ok()),
-        session_type,
         overlay_scrolling: flag(gsetting("org.gnome.desktop.interface", "overlay-scrolling")),
         cursor_blink: flag(gsetting("org.gnome.desktop.interface", "cursor-blink")),
         cursor_blink_time: within(
@@ -284,8 +252,7 @@ pub(crate) async fn portal_reduce_motion() -> Option<bool> {
 /// The settings of the live GNOME desktop, as the portal reader reads them:
 /// the portal's four appearance settings, each of which can fail
 /// independently, all within one [`PORTAL_DEADLINE`], then the gsettings
-/// keys within one [`GSETTINGS_DEADLINE`] and the session type
-/// ([`gnome_data`]).
+/// keys within one [`GSETTINGS_DEADLINE`] ([`gnome_data`]).
 pub(crate) async fn read_gnome_data() -> GnomePortalData {
     let (scheme, accent, contrast, reduced_motion) = with_deadline(
         async {
@@ -303,20 +270,13 @@ pub(crate) async fn read_gnome_data() -> GnomePortalData {
     .unwrap_or_default();
 
     let start = std::time::Instant::now();
-    gnome_data(
-        scheme,
-        accent,
-        contrast,
-        reduced_motion,
-        crate::detect::session_type(),
-        |schema, key| {
-            read_gsetting(
-                schema,
-                key,
-                GSETTINGS_DEADLINE.saturating_sub(start.elapsed()),
-            )
-        },
-    )
+    gnome_data(scheme, accent, contrast, reduced_motion, |schema, key| {
+        read_gsetting(
+            schema,
+            key,
+            GSETTINGS_DEADLINE.saturating_sub(start.elapsed()),
+        )
+    })
 }
 
 /// The portal's accent colour (`org.freedesktop.appearance accent-color`),
@@ -473,13 +433,13 @@ mod tests {
     }
 
     /// [`gnome_data`] with the portal's scheme `scheme` and contrast
-    /// `contrast`, no accent, no motion setting, no session type.
+    /// `contrast`, no accent, no motion setting.
     fn data(
         scheme: Option<ColorScheme>,
         contrast: Contrast,
         gsetting: impl FnMut(&str, &str) -> Option<String>,
     ) -> GnomePortalData {
-        gnome_data(scheme, None, contrast, None, None, gsetting)
+        gnome_data(scheme, None, contrast, None, gsetting)
     }
 
     #[test]
@@ -496,7 +456,6 @@ mod tests {
             Some(ColorScheme::NoPreference),
             Some(Color::new(0.2, 0.4, 0.8)),
             Contrast::NoPreference,
-            None,
             None,
             no_gsettings,
         );
@@ -571,57 +530,22 @@ mod tests {
         let animations_off =
             |_: &str, key: &str| (key == "enable-animations").then(|| "false".to_string());
         let read = |portal| {
-            gnome_data(
-                None,
-                None,
-                Contrast::NoPreference,
-                portal,
-                None,
-                animations_off,
-            )
-            .reduce_motion
+            gnome_data(None, None, Contrast::NoPreference, portal, animations_off).reduce_motion
         };
         assert_eq!(read(None), Some(true));
         assert_eq!(read(Some(ReducedMotion::NoPreference)), Some(false));
         assert_eq!(read(Some(ReducedMotion::ReducedMotion)), Some(true));
     }
 
-    /// The settings carry the session type they are given, which decides
-    /// the X11 rule ([`toolkit_scale_carries_text_scale`]).
-    #[test]
-    fn the_session_type_given_is_carried_to_the_x11_rule() {
-        let carried = |session_type: Option<&str>| {
-            let read = gnome_data(
-                None,
-                None,
-                Contrast::NoPreference,
-                None,
-                session_type.map(str::to_string),
-                no_gsettings,
-            );
-            toolkit_scale_carries_text_scale(read.session_type.as_deref())
-        };
-        assert!(carried(Some("x11")));
-        assert!(!carried(Some("wayland")));
-        assert!(!carried(None));
-    }
-
     /// The settings read from gsettings that answer the `cursor-blink*` keys
     /// of `org.gnome.desktop.interface` as `answers` gives, and nothing else.
     fn blink_reader(answers: &[(&str, &str)]) -> GnomePortalData {
-        gnome_data(
-            None,
-            None,
-            Contrast::NoPreference,
-            None,
-            None,
-            |schema, key| {
-                answers
-                    .iter()
-                    .find(|(k, _)| schema == "org.gnome.desktop.interface" && *k == key)
-                    .map(|(_, value)| (*value).to_string())
-            },
-        )
+        gnome_data(None, None, Contrast::NoPreference, None, |schema, key| {
+            answers
+                .iter()
+                .find(|(k, _)| schema == "org.gnome.desktop.interface" && *k == key)
+                .map(|(_, value)| (*value).to_string())
+        })
     }
 
     /// The caret's `(caret_blink_on_ms, caret_blink_off_ms,
