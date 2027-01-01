@@ -264,7 +264,9 @@ let controls: Column<'_, Message> = column![
   application; elsewhere a left press toggles, as iced's `checkbox` and
   `radio`, and no key does nor Tab focuses them (a click on a mixed box asks `true`),
   and draw the focus ring round the indicator where its part
-  states one, else round the whole control. `checkbox.container` and
+  states one, and round the indicator with its label where
+  `checkbox.container` or `radio.container` states a ring; where neither
+  does, the theme's `focus_ring` round the whole control. `checkbox.container` and
   `radio.container` are drawn round both, where the theme states a fill, a
   line or a shadow for them; indicator and label stand in their padding, at
   least their least size, with the line a focus draws under the label
@@ -567,7 +569,8 @@ let controls: Column<'_, Message> = column![
   width.
 - `focus_ring` / `focus_ring_with` / `focus_rings_with` — paints the theme's
   outer + optional inner focus ring around any `Focusable` widget (honouring
-  `focus_ring.trigger` keyboard-only rules).
+  `focus_ring.trigger` keyboard-only rules, `offset_sides` at the left and
+  right edges, and `timeout_ms`, after which it goes until the next key).
 - `tab_indicator` / `tab_indicator_line` & `tab_flares` — draws active tab
   indicators and WinUI 3 outward folder-tab bottom corners.
 - `widgets::TabBar` — a tab bar drawn as `tab.*` states it: the bar's fill,
@@ -904,8 +907,8 @@ let controls: Column<'_, Message> = column![
   window's fill, so the line shows in the gaps alone.
 - `widgets::TextField` / `widgets::TextArea` — iced's `TextInput` and
   `TextEditor` with the theme's caret (`colors.caret`, `caret.width`, and its
-  blink: `blink_on_ms`, `blink_off_ms`, and `blink_timeout_ms`, after which the
-  caret stays shown), the selected text in `colors.text_selection.foreground`,
+  blink: `blink_on_ms`, `blink_off_ms`, `fade_ms`, over which it fades at the
+  end of each, and `blink_timeout_ms`, after which the caret stays shown), the selected text in `colors.text_selection.foreground`,
   a selection kept in the inactive selection colours while the window is in
   the background, and the focus ring of the field's own part (kde-breeze's
   field: the `QFocusFrame`'s band, for a focus by Tab alone, none once the
@@ -1631,8 +1634,10 @@ and no ring. Wrap a field in `focus_ring(&resolved, corner_radius, field)` to
 draw the theme's ring round it while it holds the focus, an inner ring too
 where the theme states one, and none while the window has lost the keyboard
 focus; where the platform shows its ring for keyboard focus only
-(`focus_ring.trigger`: KDE, Windows, Material), only after a key press. iced
-moves the focus by Tab only if the application does: send
+(`focus_ring.trigger`: KDE, Windows, Material), only after a key press; where
+the theme states how long it stays without a key (`focus_ring.timeout_ms`), it
+goes then and comes back with the next key, while a ring a click showed stays.
+iced moves the focus by Tab only if the application does: send
 `iced::widget::operation::focus_next()` on Tab and `focus_previous()` on
 Shift+Tab, as the showcase does.
 
