@@ -2137,6 +2137,21 @@ pub fn tree_row(
         .instance("click", "a full click, the press released on the row, selects it and opens or closes a folder; a press dragged off the row does neither (gpui-base/tree.rs, TreeState::on_entry_click)")
 }
 
+/// `info`, a [`tree_row`]'s, with the size of the icon it shows and the
+/// space after it, as `demo::tree_row` takes them from the installed theme
+/// `native`.
+pub fn tree_row_icon(info: WidgetInfo, native: Option<&NtTheme>) -> WidgetInfo {
+    let size = match native.and_then(|r| r.list.icon_size) {
+        Some(size) => format!("{}px, list.icon_size", px_text(size)),
+        None => "the row's text size, which an Icon given no size takes: nothing states list.icon_size (gpui-component/icon.rs, Icon::into_svg)".to_string(),
+    };
+    let gap = match native.and_then(|r| r.list.icon_text_gap) {
+        Some(gap) => format!("{}px to the label, list.icon_text_gap", px_text(gap)),
+        None => "0.25rem to the label, the gap_x_1 a ListItem lays between its own parts: nothing states list.icon_text_gap (gpui-component/list/list_item.rs, ListItem::render)".to_string(),
+    };
+    info.config("icon size", size).config("icon gap", gap)
+}
+
 /// A row of the Tree reading `label`, `selected` or not, as
 /// `native_theme_gpui::widgets::ListRow` draws it under `r` in a Tree without
 /// the focus where `unfocused`, keeping `gutter` clear for the scrollbar.

@@ -13738,6 +13738,45 @@ fn a_tree_row_follows_the_trees_focus_and_shows_its_icon(cx: &mut TestAppContext
     );
 }
 
+/// Without `widgets` a Tree row's label stands clear of its icon: by
+/// `list.icon_text_gap` where the theme states it (kde-breeze), and by the
+/// gap of gpui-component's `ListItem` where it does not (adwaita), where the
+/// two would touch without that fallback; the row's info names which.
+#[cfg(not(feature = "widgets"))]
+#[gpui::test]
+fn a_tree_rows_label_stands_clear_of_its_icon(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    let mut stated = Vec::new();
+    for preset in ["adwaita", "kde-breeze"] {
+        use_preset(&mut cx, &showcase, preset);
+        choose_icon_theme(&mut cx, &showcase, "gpui-component built-in (Lucide)");
+        show(&mut cx, &showcase, Page::Data);
+        let gap = theme(&mut cx, &showcase).and_then(|r| r.list.icon_text_gap);
+        stated.push(gap.is_some());
+        let rem = cx.update(|window, _| window.rem_size());
+        let want = gap.map_or(rems(0.25).to_pixels(rem), px);
+        let icon = bounds_of(&mut cx, "data-tree-row-1-icon");
+        let label = bounds_of(&mut cx, "data-tree-row-1-label");
+        let drawn = label.left() - icon.right();
+        assert!(
+            icon.size.width > px(0.) && (drawn - want).abs() < px(0.5),
+            "{preset}: the label {label:?} is {drawn:?} after the icon {icon:?}, not {want:?}"
+        );
+        let info = settle_on(&mut cx, &showcase, "data-tree-row-1");
+        let named = info
+            .as_ref()
+            .and_then(|info| info.config.iter().find(|n| n.what == "icon gap"))
+            .map(|n| n.text.clone());
+        assert!(
+            named
+                .as_deref()
+                .is_some_and(|text| text.contains("gap_x_1") == gap.is_none()),
+            "{preset}: the row's info says of the gap {named:?}"
+        );
+    }
+    assert_eq!(stated, [false, true], "the gap each preset states");
+}
+
 /// A drag over the Data page's table of selectable cells selects the range
 /// it covers, each cell of it filled in `table_active`, the colour the
 /// table's info claims, and Ctrl+C puts its text on the clipboard: a tab

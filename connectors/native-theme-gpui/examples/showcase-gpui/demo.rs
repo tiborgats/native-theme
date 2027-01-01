@@ -9424,10 +9424,26 @@ fn tree_row(
     let size = value(cx, |r| r.list.icon_size)
         .flatten()
         .map(|side| Size::Size(px(side)));
+    let drawn = icon.and_then(|icon| icon.glyph_at(size.as_ref()));
+    let row_info = if drawn.is_some() {
+        info::data::tree_row_icon(row_info, resolved(cx))
+    } else {
+        row_info
+    };
+    let [icon_place, label_place] = ["icon", "label"].map(|part| format!("{id}-{part}"));
     let content = h_flex()
-        .when_some(gap, |row, gap| row.gap(gap))
-        .children(icon.and_then(|icon| icon.glyph_at(size.as_ref())))
-        .child(label);
+        // The space a ListItem lays between its own parts
+        // (list/list_item.rs, `ListItem::render`), as the connector's row
+        // keeps where the theme states none.
+        .gap_x_1()
+        .when_some(gap, |row, gap| row.gap_x(gap))
+        .children(drawn.map(|drawn| {
+            div()
+                .flex_none()
+                .debug_selector(move || icon_place)
+                .child(drawn)
+        }))
+        .child(div().debug_selector(move || label_place).child(label));
     kit_row(ui, cx, id, noted(row_info), content, state)
 }
 
