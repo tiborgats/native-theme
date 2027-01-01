@@ -8,7 +8,7 @@ use native_theme::{
     ComboBoxInteraction, FocusTrigger, IconStated, InputInteraction, PartStated, Stroke,
     TextStated, TextStyle,
 };
-use native_theme::{ResolvedTheme as NtTheme, WidgetState};
+use native_theme::{PartStyle, ResolvedTheme as NtTheme, WidgetState};
 #[cfg(feature = "widgets")]
 use native_theme_gpui::widgets::{
     CheckboxLook, SliderLook, SwitchLabelFont, SwitchLabelHome, SwitchLook, ThumbOutline,
