@@ -426,6 +426,18 @@ fn widget_failures(label: &str, r: &ResolvedTheme, run: &mut Run) {
     draws!(
         run,
         label,
+        "CheckboxLook::focus_unmapped",
+        CheckboxLook::focus_unmapped(r)
+    );
+    draws!(
+        run,
+        label,
+        "CheckboxLook::radio_focus_unmapped",
+        CheckboxLook::radio_focus_unmapped(r)
+    );
+    draws!(
+        run,
+        label,
         "SwitchLook::glyphs_unmapped",
         SwitchLook::glyphs_unmapped(r)
     );
