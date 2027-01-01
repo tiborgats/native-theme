@@ -1082,8 +1082,9 @@ mod tests {
     #[cfg(feature = "material-icons")]
     const FULL_COLOUR: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#e01b24" d="M2 2h12v12H2z"/></svg>"##;
 
-    /// `#rrggbb` of a colour, as `native_theme::icons::fill_current_color` writes it (the alpha
-    /// is discarded). Only the `material-icons` tests and the freedesktop fixture tests use it.
+    /// `#rrggbb` of a colour, its alpha left out, as an icon's colour-scheme sheet is written and
+    /// `native_theme::icons::fill_current_color` writes an opaque one. Only the `material-icons`
+    /// tests and the freedesktop fixture tests use it.
     #[cfg(any(
         feature = "material-icons",
         all(target_os = "linux", feature = "system-icons")
@@ -1768,14 +1769,16 @@ mod tests {
                 .text_color(egui::Theme::Light)
                 .ok_or("the atlas states no text colour")?;
             assert!(text.a < u8::MAX, "the case: a translucent text");
-            let text = format!("{}{:02x}", hex_rgb(text), text.a);
+            // a style sheet is written without the alpha, as KDE's icon loader writes one
+            let sheet = hex_rgb(text);
+            let text = format!("{sheet}{:02x}", text.a);
             let tint = egui::Color32::from_rgb(0x12, 0x34, 0x56);
             let loaded = |icon: &'static str, key: &IconKey| {
                 custom_icon_to_image_source(&ctx, &named(icon), key)
                     .map(|source| String::from_utf8_lossy(&bytes_of(&source).1).into_owned())
                     .ok_or_else(|| format!("the fixture theme has no {icon}"))
             };
-            let styled = STYLED.replace("#232629", &text);
+            let styled = STYLED.replace("#232629", &sheet);
             assert_ne!(styled, STYLED, "the premise");
             let key = IconKey::name("styled", IconSet::Freedesktop);
             for key in [key.clone(), key.tint(tint)] {
