@@ -377,7 +377,7 @@ fn enter() -> egui::Event {
 /// its submenu, its first row to take the focus (K642); the row it makes active takes the focus.
 fn mnemonic_moves(ui: &egui::Ui, moved: MenuMove, menu: Id) {
     let ctx = ui.ctx();
-    let (row, enter) = match moved {
+    let (row, entered) = match moved {
         MenuMove::Nothing => return,
         MenuMove::Activate(row) => (row, false),
         MenuMove::Trigger(row) => (row, true),
@@ -388,7 +388,7 @@ fn mnemonic_moves(ui: &egui::Ui, moved: MenuMove, menu: Id) {
         }
     };
     ctx.memory_mut(|m| m.request_focus(row));
-    if enter {
+    if entered {
         mnemonic::set_moved(ctx, row);
         ui.input_mut(|i| i.events.push(enter()));
     }

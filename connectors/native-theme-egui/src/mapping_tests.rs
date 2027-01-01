@@ -213,10 +213,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 527, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 528, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1179,
+        1180,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -535,7 +535,7 @@ fn verdict_totals_match_the_specification() {
     // [direct, scoped, derived, unmappable] per group, in `GROUPS`' order: foundation,
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
-        [29, 3, 52, 20],
+        [29, 3, 53, 20],
         [8, 76, 53, 92],
         [15, 150, 46, 90],
         [3, 86, 57, 80],
@@ -2010,6 +2010,8 @@ const MODEL_ONLY: &[&str] = &[
     "caret.width",
     "typography.composition_underline",
     "typography.rendering.hinting",
+    // how a glyph's coverage becomes its alpha
+    "typography.rendering.coverage",
     // the resting tab's line and its colour (a tab's size counts the selected tab's line, S §2)
     "tab.tab(NONE).stroke.color",
     "tab.tab(NONE).stroke.width",

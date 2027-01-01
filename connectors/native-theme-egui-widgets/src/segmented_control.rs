@@ -1075,7 +1075,7 @@ fn row(
             segments.into_iter().map(|label| (label, None)).collect()
         };
     // the chosen segment just laid whose box reaches over the next one, and the place under it
-    let mut reaching = None;
+    let mut reaching: Option<(egui::layers::ShapeIdx, egui::Rect)> = None;
     for (i, (label, place)) in segments.into_iter().enumerate() {
         let mut cell = place.map(|place| {
             let layout = egui::Layout::centered_and_justified(egui::Direction::TopDown);

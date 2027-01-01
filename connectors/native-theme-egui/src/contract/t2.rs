@@ -20,9 +20,10 @@ use crate::{Role, RoleVariant, Surface};
 
 /// The preset pairs T2 splices between, in both schemes: the five platform presets pairwise,
 /// and the two the 0.8.0 build bundles beside them (`Preset::ALL`), material-3 and ios-13, with
-/// each other and with one platform preset each. The 0.7.2 pairs' community presets
+/// each other and with one platform preset each; and macos-golden-gate with the generation before
+/// it, whose values it has but for what macOS 27 draws otherwise. The 0.7.2 pairs' community presets
 /// (catppuccin-mocha, dracula, solarized) are palettes on the 0.8.0 model, no presets.
-const PAIRS: [(&str, &str); 13] = [
+const PAIRS: [(&str, &str); 14] = [
     ("kde-breeze", "adwaita"),
     ("kde-breeze", "macos-monterey"),
     ("kde-breeze", "macos-tahoe"),
@@ -36,6 +37,7 @@ const PAIRS: [(&str, &str); 13] = [
     ("material-3", "ios-13"),
     ("kde-breeze", "material-3"),
     ("macos-tahoe", "ios-13"),
+    ("macos-tahoe", "macos-golden-gate"),
 ];
 
 const SCHEMES: [Theme; 2] = [Theme::Light, Theme::Dark];
@@ -198,6 +200,23 @@ fn set_global(r: &mut ResolvedTheme, field: &str, v: &serde_json::Value) -> Resu
                 Some("none") => Some(native_theme::FontHinting::None),
                 _ => return Err(format!("`{field}`: T2 states no {v}")),
             };
+        }
+        "typography.rendering.coverage" => {
+            let level = |name: &str| {
+                let n = v.get("direct_write")?.get(name)?.as_u64()?;
+                u16::try_from(n).ok()
+            };
+            r.typography.rendering.coverage =
+                match (v.as_str(), level("gamma_level"), level("contrast_level")) {
+                    (Some("linear"), ..) => Some(native_theme::TextCoverage::Linear),
+                    (_, Some(gamma_level), Some(contrast_level)) => {
+                        Some(native_theme::TextCoverage::DirectWrite {
+                            gamma_level,
+                            contrast_level,
+                        })
+                    }
+                    _ => return Err(format!("`{field}`: T2 states no {v}")),
+                };
         }
         "focus_ring.offset" => put!(r.focus_ring.offset, v),
         "focus_ring.trigger" => put!(r.focus_ring.trigger, v),

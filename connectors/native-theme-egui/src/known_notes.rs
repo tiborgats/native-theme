@@ -60,7 +60,7 @@ pub(crate) fn of(preset: Preset) -> &'static [(&'static str, &'static str)] {
         Preset::Adwaita => ADWAITA,
         Preset::Windows11 => WINDOWS_11,
         Preset::MacosMonterey => MACOS_MONTEREY,
-        Preset::MacosTahoe => MACOS_TAHOE,
+        Preset::MacosTahoe | Preset::MacosGoldenGate => MACOS_TAHOE,
         _ => UNSTATED_TITLES,
     }
 }

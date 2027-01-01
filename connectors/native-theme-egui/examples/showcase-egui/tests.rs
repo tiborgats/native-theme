@@ -3864,6 +3864,7 @@ macro_rules! per_preset {
             native_theme::Preset::KdeBreeze,
             native_theme::Preset::MacosMonterey,
             native_theme::Preset::MacosTahoe,
+            native_theme::Preset::MacosGoldenGate,
             native_theme::Preset::Windows11,
             native_theme::Preset::Material3,
             native_theme::Preset::Ios13,
@@ -3887,6 +3888,10 @@ macro_rules! per_preset {
         #[test]
         fn macos_tahoe() -> Result<(), String> {
             $run(native_theme::Preset::MacosTahoe $(, $arg)*)
+        }
+        #[test]
+        fn macos_golden_gate() -> Result<(), String> {
+            $run(native_theme::Preset::MacosGoldenGate $(, $arg)*)
         }
         #[test]
         fn windows_11() -> Result<(), String> {

@@ -542,6 +542,7 @@ pub(crate) fn base_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> BaseSourc
         caret: Some(rgba(c.caret)),
         caret_width: r.caret.width.map(|w| (w, "caret.width")),
         hinting: t.rendering.hinting,
+        coverage: t.rendering.coverage,
         composition: t.composition_underline.as_ref().map(|d| CompositionLine {
             kind: d.kind,
             color: d.color.map(rgba),

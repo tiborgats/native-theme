@@ -233,10 +233,13 @@ mod tests {
                     let stated = match preset {
                         Preset::KdeBreeze => shadow,
                         Preset::Adwaita => !shadow,
-                        Preset::MacosMonterey | Preset::MacosTahoe => !matches!(
-                            value,
-                            RequiredValue::SpinnerStrokeWidth | RequiredValue::StatusForeground(_)
-                        ),
+                        Preset::MacosMonterey | Preset::MacosTahoe | Preset::MacosGoldenGate => {
+                            !matches!(
+                                value,
+                                RequiredValue::SpinnerStrokeWidth
+                                    | RequiredValue::StatusForeground(_)
+                            )
+                        }
                         _ => true,
                     };
                     assert_eq!(theme.states(value), stated, "{preset:?} {value:?}");

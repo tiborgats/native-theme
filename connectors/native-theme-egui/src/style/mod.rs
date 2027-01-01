@@ -3,6 +3,7 @@
 
 pub(crate) mod base;
 pub(crate) mod cells;
+pub(crate) mod coverage;
 mod derived;
 pub(crate) mod frame_looks;
 pub(crate) mod frame_paths;

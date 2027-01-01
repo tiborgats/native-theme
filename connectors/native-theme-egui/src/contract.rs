@@ -166,6 +166,7 @@ enum Val {
     Offset([i8; 2]),
     Handle(egui::style::HandleShape),
     Easing(egui::emath::easing::Easing),
+    Transfer(egui::epaint::FontColorTransferFunction),
 }
 
 fn widget_entry<'a>(
@@ -252,6 +253,9 @@ fn read_style(style: &Style, path: &str) -> Option<Val> {
         ["visuals", "text_cursor", "stroke", "color"] => Val::Color(v.text_cursor.stroke.color),
         ["visuals", "text_cursor", "stroke", "width"] => Val::F32(v.text_cursor.stroke.width),
         ["visuals", "text_options", "font_hinting"] => Val::Bool(v.text_options.font_hinting),
+        ["visuals", "text_options", "color_transfer_function"] => {
+            Val::Transfer(v.text_options.color_transfer_function)
+        }
         ["visuals", "code", "bg_color"] => Val::Color(v.code.bg_color),
         ["visuals", "code", "stroke", "width"] => Val::F32(v.code.stroke.width),
         ["visuals", "code", "stroke", "color"] => Val::Color(v.code.stroke.color),
@@ -2818,6 +2822,18 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         (None, _, None, "visuals.text_options.font_hinting") => (r.typography.rendering.hinting
             == Some(native_theme::FontHinting::None))
         .then_some(Val::Bool(false)),
+        // ---- the coverage's curve under the theme's own text colour
+        // (`style::coverage::transfer`) ----
+        (None, _, None, "visuals.text_options.color_transfer_function") => r
+            .typography
+            .rendering
+            .coverage
+            .zip(r.colors.window.foreground)
+            .and_then(|(coverage, text)| {
+                let text = convert::Rgba::from(text);
+                crate::style::coverage::transfer(coverage, [text.r, text.g, text.b])
+            })
+            .map(Val::Transfer),
         (None, _, None, p) if p.starts_with("visuals.ime_composition.") => {
             use native_theme::DecorationKind;
             let line = r.typography.composition_underline.as_ref();

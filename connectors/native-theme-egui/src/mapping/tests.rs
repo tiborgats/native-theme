@@ -12,6 +12,7 @@ const PRESETS: &[(&str, Preset)] = &[
     ("windows-11", Preset::Windows11),
     ("macos-monterey", Preset::MacosMonterey),
     ("macos-tahoe", Preset::MacosTahoe),
+    ("macos-golden-gate", Preset::MacosGoldenGate),
     ("material-3", Preset::Material3),
     ("ios-13", Preset::Ios13),
 ];
@@ -747,10 +748,22 @@ fn to_theme_builds_each_scheme_from_its_own_theme() -> Result<(), super::Unmappe
 /// scheme the theme was resolved in (`context.scheme`), so egui draws it as dark
 /// (`Visuals::dark_mode`, and the dark text transfer function, egui-0.37.0 `src/style.rs`,
 /// `Visuals::dark`), not as the light slot's own; a theme of its own scheme keeps the slot's.
+/// Where the theme states a coverage, the function is its curve under the theme's own text colour,
+/// in either slot.
 #[test]
 fn a_slot_is_styled_in_the_scheme_its_theme_was_resolved_in()
 -> Result<(), Box<dyn std::error::Error>> {
-    use native_theme::{Palette, Scheme};
+    use native_theme::{Palette, ResolvedTheme, Scheme};
+    let curve = |r: &ResolvedTheme, own: &egui::Visuals| {
+        let stated = r.typography.rendering.coverage;
+        stated
+            .zip(r.colors.window.foreground)
+            .and_then(|(coverage, text)| {
+                let [red, green, blue, _] = text.to_srgb8();
+                crate::style::coverage::transfer(coverage, [red, green, blue])
+            })
+            .unwrap_or(own.text_options.color_transfer_function)
+    };
     let mocha = Palette::from_name("catppuccin-mocha").ok_or("catppuccin-mocha is bundled")?;
     assert_eq!(mocha.scheme, Scheme::Dark, "catppuccin-mocha is not dark");
     let dark_own = egui::Theme::Dark.default_style().visuals;
@@ -764,12 +777,12 @@ fn a_slot_is_styled_in_the_scheme_its_theme_was_resolved_in()
             "{key}: the palette did not lock dark"
         );
         let atlas = super::to_theme(&light, &light_inactive, &dark, &dark_inactive)?;
-        for slot in [egui::Theme::Light, egui::Theme::Dark] {
+        for (slot, resolved) in [(egui::Theme::Light, &light), (egui::Theme::Dark, &dark)] {
             let visuals = &atlas.scheme(slot).base.visuals;
             assert!(visuals.dark_mode, "{key} {slot:?}: not drawn as dark");
             assert_eq!(
                 visuals.text_options.color_transfer_function,
-                dark_own.text_options.color_transfer_function,
+                curve(resolved, &dark_own),
                 "{key} {slot:?}: not the dark text transfer function"
             );
         }
@@ -782,7 +795,7 @@ fn a_slot_is_styled_in_the_scheme_its_theme_was_resolved_in()
         );
         assert_eq!(
             visuals.text_options.color_transfer_function,
-            light_own.text_options.color_transfer_function,
+            curve(&light, &light_own),
             "{key}: its own light theme not in the light text transfer function"
         );
     }
