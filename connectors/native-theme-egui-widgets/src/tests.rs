@@ -84,6 +84,7 @@ mod menu_bar_disabled;
 mod menu_keys;
 mod menu_place;
 mod menu_scroll;
+mod menu_shapes;
 mod menu_width;
 mod mnemonics;
 mod motion;

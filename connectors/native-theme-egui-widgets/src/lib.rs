@@ -278,7 +278,8 @@ pub use scope::row_room;
 /// `switch.thumb(CHECKED)` is one is egui's own `Checkbox`. The segmented control's
 /// `segmented_control.segment(NONE).corners` is noted too where the theme states them in a form
 /// egui cannot draw as one radius, each segment then rounding only the corners it shares with
-/// the outline. A mark (`marks.check`, `marks.mixed`, `marks.arrow`) is noted where
+/// the outline. A mark (`marks.check`, `marks.mixed`, `marks.arrow`, `menu.check_shape`,
+/// `menu.submenu_arrow_shape`) is noted where
 /// [`marks::shape`] does not draw it as stated: a shape this version does not know, which the
 /// widgets draw egui's own in place of, and a line of fewer than two points or a value that is
 /// not finite, left out ([`marks::shape`]). The busy [`progress_bar::ProgressBar`] notes
