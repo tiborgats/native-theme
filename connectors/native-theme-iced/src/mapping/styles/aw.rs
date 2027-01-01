@@ -36,7 +36,9 @@
 
 use iced_aw::style::Status;
 use iced_core::theme::Theme;
-use native_theme::{PartStated, PartStyle, ResolvedTheme, StatusKind, WidgetState};
+use native_theme::{
+    CalendarDay, CalendarQuery, PartStated, PartStyle, ResolvedTheme, StatusKind, WidgetState,
+};
 
 use super::super::borders::{line_or_none, part_radii, state_line, stroke_width};
 use super::super::{Mapped, fill_of, state_fill_of, state_text_color, text_color_of, to_color};
@@ -641,6 +643,9 @@ pub fn labeled_frame(
 /// of other months in `list.item_label(DISABLED)`'s (K187); the chosen day
 /// on `list.highlight(SELECTED)`'s fill in `list.item_label(SELECTED)`'s
 /// colour, the one under the pointer on `(HOVER)`'s in its label's colour.
+/// Each of these fills and colours is `calendar.day`'s or
+/// `calendar.day_label`'s at the state where the theme states it there;
+/// [`crate::widgets::calendar_days_unmapped`] names what else those state.
 ///
 /// What the picker focuses by its own keys is drawn in `iced_aw`'s own line
 /// (`Status::Focused`), and its arrows, its two buttons and its layout are
@@ -694,26 +699,48 @@ pub fn date_picker(
         }
     };
     let l = &r.list;
+    // A day's own fill and colour, each where the calendar states it.
+    let day = |state: WidgetState, home: &'static str| {
+        let day = (r.calendar).day(CalendarQuery::from(CalendarDay::InMonth).state(state));
+        fill_of(&day, home)
+    };
+    let number = |day: CalendarDay, state: WidgetState| {
+        text_color_of(&r.calendar.day_label(CalendarQuery::from(day).state(state)))
+    };
+    let in_month = |state| number(CalendarDay::InMonth, state);
     Ok(old::date_picker_from(&DatePickerSource {
         panel,
-        label: text_color_of(&l.item_label(WidgetState::NONE)),
-        attenuated: text_color_of(&l.item_label(WidgetState::DISABLED)),
+        day: day(WidgetState::NONE, "calendar.day(NONE).fill")?,
+        label: in_month(WidgetState::NONE)
+            .or_else(|| text_color_of(&l.item_label(WidgetState::NONE))),
+        attenuated: number(CalendarDay::OtherMonth, WidgetState::NONE)
+            .or_else(|| text_color_of(&l.item_label(WidgetState::DISABLED))),
         selected: (
-            fill_of(
-                &l.highlight(WidgetState::SELECTED),
-                "list.highlight(SELECTED).fill",
-            )?,
-            text_color_of(&l.item_label(WidgetState::SELECTED)),
+            match day(WidgetState::SELECTED, "calendar.day(SELECTED).fill")? {
+                Some(fill) => Some(fill),
+                None => fill_of(
+                    &l.highlight(WidgetState::SELECTED),
+                    "list.highlight(SELECTED).fill",
+                )?,
+            },
+            in_month(WidgetState::SELECTED)
+                .or_else(|| text_color_of(&l.item_label(WidgetState::SELECTED))),
         ),
         hovered: (
-            state_fill_of(
-                &l.highlight(WidgetState::HOVER),
-                "list.highlight(HOVER).fill",
-            )?,
-            state_text_color(
-                &l.item_label(WidgetState::HOVER),
-                "list.item_label(HOVER).color",
-            )?,
+            match day(WidgetState::HOVER, "calendar.day(HOVER).fill")? {
+                Some(fill) => Some(fill),
+                None => state_fill_of(
+                    &l.highlight(WidgetState::HOVER),
+                    "list.highlight(HOVER).fill",
+                )?,
+            },
+            match in_month(WidgetState::HOVER) {
+                Some(color) => Some(color),
+                None => state_text_color(
+                    &l.item_label(WidgetState::HOVER),
+                    "list.item_label(HOVER).color",
+                )?,
+            },
         ),
     }))
 }

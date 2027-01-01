@@ -92,7 +92,7 @@ pub use button::{
     button_margin, own_colors_icon, text_icon, tool_button_margin, tool_button_padding,
 };
 #[cfg(feature = "iced_aw")]
-pub use calendar::date_picker;
+pub use calendar::{calendar_days_unmapped, date_picker};
 pub use check_row::CheckRow;
 pub(crate) use checkbox::is_click_key;
 pub use checkbox::{Checkbox, Checked, Radio};

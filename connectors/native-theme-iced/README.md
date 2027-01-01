@@ -2492,6 +2492,16 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
     the arrows keeping their pictures and changing places with their
     meaning, the arrow keys as from left to right;
   - names the months and weekdays in English only;
+  - stands over the window alone, so a calendar's box on a page
+    (`calendar.container`) has nothing to stand round;
+  - draws every day as a pill that fills its cell, in one fill at rest, and
+    tells no day as today: of `calendar.day` and `calendar.day_label` the
+    picker takes the fill and the colour of a day at rest, chosen and under
+    the pointer and the colour of another month's, while the day's size,
+    line and corners, today's look, another month's fill and the number's
+    size and weight are not drawn; `widgets::calendar_days_unmapped` names
+    those the theme states (`iced_aw` 0.14.1
+    `src/widget/overlay/date_picker.rs`, `day_table`);
   - has no days that can't be chosen: every day is a choice, so the theme's
     look of a refused day (`calendar.refused_day_fill`) is not drawn;
   - lays its days itself, so the rule the theme lays them by on device
