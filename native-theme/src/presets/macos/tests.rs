@@ -72,7 +72,7 @@ fn the_constant_colours_are_their_8_bit_channels() {
     );
     assert_eq!(
         MONTEREY_DARK.switch_thumb.to_srgb8(),
-        [0xff, 0xff, 0xff, 0xbf]
+        [0xcc, 0xcc, 0xcc, 0xff]
     );
     assert_eq!(TAHOE_DARK.slider_track.to_srgb8(), [0xff, 0xff, 0xff, 0x19]);
 }
@@ -195,6 +195,59 @@ fn a_dark_knob_gives_what_was_read_over_its_track() {
                 .zip(under)
                 .map(|(knob, under)| knob.composite_over(under));
             assert!(within(both, want, 1), "{preset:?} {state:?}: {both:?}");
+        }
+    }
+}
+
+/// macOS 15 draws no track under the switch's knob (macos-rows.md MAC-60.30):
+/// off and on alike it has the colour its own layer has over the window, at
+/// rest, pressed and disabled. Stated as that layer, it would take the track's
+/// colour, the accent's when it is on.
+#[test]
+fn macos_15_s_knob_shows_the_window_and_not_the_track() {
+    let layers = [
+        (
+            Scheme::Light,
+            Contrast::Normal,
+            [0xffff_ffff, 0xf0f0_f0ff, 0xffff_ff80],
+        ),
+        (
+            Scheme::Dark,
+            Contrast::Normal,
+            [0xffff_ffbf, 0xffff_ffde, 0xffff_ff40],
+        ),
+        (
+            Scheme::Light,
+            Contrast::Increased,
+            [0xffff_ffff, 0xd9d9_d9ff, 0xffff_ff80],
+        ),
+        (
+            Scheme::Dark,
+            Contrast::Increased,
+            [0xffff_ffff, 0xe6e6_e6ff, 0xffff_ff20],
+        ),
+    ];
+    for (scheme, contrast, read) in layers {
+        let ctx = ThemeContext::default()
+            .with_scheme(scheme)
+            .with_contrast(contrast);
+        let theme = Theme::preset(Preset::MacosMonterey).resolve(&ctx);
+        let window = theme.colors.window.background;
+        let states = [
+            WidgetState::NONE,
+            WidgetState::PRESSED,
+            WidgetState::DISABLED,
+        ];
+        for (state, layer) in states.into_iter().zip(read) {
+            let want = srgb8(layer).composite_over(window).to_srgb8();
+            for on in [WidgetState::NONE, WidgetState::CHECKED] {
+                let knob = solid(&theme.switch.thumb(state | on).fill);
+                assert_eq!(
+                    knob.map(|knob| knob.to_srgb8()),
+                    Some(want),
+                    "{scheme:?} {contrast:?} {state:?} {on:?}"
+                );
+            }
         }
     }
 }
@@ -436,6 +489,25 @@ fn the_segmented_control_has_its_line_and_separators_in_both_schemes() {
             .zip(solid(&track.fill))
             .map(|(line, track)| line.composite_over(track));
         assert!(within(read, separator, 1), "{preset:?} {read:?}");
+    }
+}
+
+/// A line stands between two unselected segments alone, at either contrast
+/// level (macos.md E28, E30, macos-rows.md MAC-60.31). Without the rule a line
+/// stood at the selected segment's edge.
+#[test]
+fn no_separator_stands_beside_the_selected_segment() {
+    for (preset, scheme) in every_scheme() {
+        for contrast in [Contrast::Normal, Contrast::Increased] {
+            let ctx = ThemeContext::default()
+                .with_scheme(scheme)
+                .with_contrast(contrast);
+            let theme = Theme::preset(preset).resolve(&ctx);
+            let separator = |state| theme.segmented_control.separator(state).fill;
+            let at = format!("{preset:?} {scheme:?} {contrast:?}");
+            assert_eq!(separator(WidgetState::SELECTED), Paint::None, "{at}");
+            assert_ne!(separator(WidgetState::NONE), Paint::None, "{at}");
+        }
     }
 }
 
@@ -4935,7 +5007,7 @@ fn increase_contrast_fills_the_switch_and_the_slider_as_read() {
             0x0000_0080,
             0x0000_001a,
             0xffff_ffff,
-            0xffff_ff80,
+            0xfbfb_fbff,
             0x0000_0040,
             0x0000_0007,
         ],
@@ -4943,7 +5015,7 @@ fn increase_contrast_fills_the_switch_and_the_slider_as_read() {
             0xffff_ff80,
             0xffff_ff1a,
             0xffff_ffff,
-            0xffff_ff20,
+            0x4c4c_4cff,
             0xffff_ff40,
             0xffff_ff07,
         ],
@@ -4986,17 +5058,11 @@ fn increase_contrast_fills_the_switch_and_the_slider_as_read() {
             let knob = solid(&theme.switch.thumb(state).fill)?;
             Some(knob.composite_over(track(state)?))
         };
-        // macOS 15's disabled knob in light was read as the white of a disabled button, the
-        // track's #00000007 under it not told apart.
-        let knob_off = match (preset, scheme) {
-            (Preset::MacosMonterey, Scheme::Light) => solid(&theme.switch.thumb(disabled).fill),
-            _ => over_track(disabled),
-        };
         for (part, got, want) in [
             ("groove", solid(&theme.slider.track(none).fill), groove),
             ("switch", track(none), switch),
             ("knob", over_track(none), off_knob),
-            ("disabled knob", knob_off, disabled_knob),
+            ("disabled knob", over_track(disabled), disabled_knob),
             (
                 "disabled groove",
                 solid(&theme.slider.track(disabled).fill),

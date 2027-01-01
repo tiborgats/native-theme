@@ -86363,3 +86363,211 @@ scheme = "dark"
 at = "switch.thumb(DISABLED).fill"
 value = "#ffffffd9"
 source = "measured/macos-rows.md MAC-60.29, platform-facts.md §2.21, derived: with the disabled track's #ffffff0d under it, it gives the #ffffffdb read"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.thumb(NONE).fill"
+value = "#cccccc"
+source = "measured/macos-rows.md MAC-60.30, derived: the layer read, over the window's #323232"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.thumb(CHECKED).fill"
+value = "#cccccc"
+source = "measured/macos-rows.md MAC-60.30, derived: the layer read, over the window's #323232"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.thumb(PRESSED).fill"
+value = "#e4e4e4"
+source = "measured/macos-rows.md MAC-60.30, derived: the layer read, over the window's #323232"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.thumb(DISABLED).fill"
+value = "#656565"
+source = "measured/macos-rows.md MAC-60.30, derived: the layer read, over the window's #323232"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.thumb(PRESSED).fill"
+value = "#f0f0f0"
+source = "measured/macos-rows.md MAC-60.30"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.thumb(DISABLED).fill"
+value = "#f6f6f6"
+source = "measured/macos-rows.md MAC-60.30, derived: the layer read, over the window's #ececec"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.thumb(PRESSED).fill"
+context = { contrast = "increased" }
+value = "#d9d9d9"
+source = "measured/macos-rows.md MAC-60.30: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.thumb(PRESSED).fill"
+context = { contrast = "increased" }
+value = "#e6e6e6"
+source = "measured/macos-rows.md MAC-60.30: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.thumb(DISABLED).fill"
+context = { contrast = "increased" }
+value = "#fbfbfb"
+source = "measured/macos-rows.md MAC-60.30, derived: the layer read, over the window's #f6f6f6, #323232: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.thumb(DISABLED).fill"
+context = { contrast = "increased" }
+value = "#4c4c4c"
+source = "measured/macos-rows.md MAC-60.30, derived: the layer read, over the window's #f6f6f6, #323232: Increase Contrast on"
+
+[[entry]]
+row = "macOS E28"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "segmented_control.separator(SELECTED).fill"
+value = "none"
+source = "measured/macos-rows.md MAC-60.31; macos.md E28, E30"
+
+[[entry]]
+row = "macOS E28"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "segmented_control.separator(SELECTED).fill"
+value = "none"
+source = "measured/macos-rows.md MAC-60.31; macos.md E28, E30"
+
+[[entry]]
+row = "macOS E28"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "segmented_control.separator(SELECTED).fill"
+value = "none"
+source = "measured/macos-rows.md MAC-60.31; macos.md E28, E30"
+
+[[entry]]
+row = "macOS E28"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "segmented_control.separator(SELECTED).fill"
+value = "none"
+source = "measured/macos-rows.md MAC-60.31; macos.md E28, E30"
+
+[[entry]]
+row = "macOS E28"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "segmented_control.separator(SELECTED).fill"
+value = "none"
+source = "measured/macos-rows.md MAC-60.31; macos.md E28, E30"
+
+[[entry]]
+row = "macOS E28"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "segmented_control.separator(SELECTED).fill"
+value = "none"
+source = "measured/macos-rows.md MAC-60.31; macos.md E28, E30"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "segmented_control.separator(SELECTED).fill"
+context = { contrast = "increased" }
+value = "none"
+source = "measured/macos-rows.md MAC-60.31: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "segmented_control.separator(SELECTED).fill"
+context = { contrast = "increased" }
+value = "none"
+source = "measured/macos-rows.md MAC-60.31: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "segmented_control.separator(SELECTED).fill"
+context = { contrast = "increased" }
+value = "none"
+source = "measured/macos-rows.md MAC-60.31: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "segmented_control.separator(SELECTED).fill"
+context = { contrast = "increased" }
+value = "none"
+source = "measured/macos-rows.md MAC-60.31: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "segmented_control.separator(SELECTED).fill"
+context = { contrast = "increased" }
+value = "none"
+source = "measured/macos-rows.md MAC-60.31: Increase Contrast on"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "segmented_control.separator(SELECTED).fill"
+context = { contrast = "increased" }
+value = "none"
+source = "measured/macos-rows.md MAC-60.31: Increase Contrast on"

@@ -204,6 +204,10 @@ pub(super) const MONTEREY_LIGHT: SchemeColors = {
         on_accent_pressed: None,
         segmented_active_foreground: Some(srgb8(0x0000_00ff)),
         tab_selected_off_accent: Some((srgb8(0xffff_ffff), srgb8(0x0000_00ff))),
+        // the switch's knob pressed (measured, measured/macos-rows.md MAC-60.30), and disabled
+        // #ffffff80 over the window's #f6f6f6: #fbfbfb (measured, MAC-60.30)
+        switch_pressed_thumb: Some(srgb8(0xd9d9_d9ff)),
+        switch_disabled_thumb: Some(srgb8(0xfbfb_fbff)),
         // `tertiaryLabelColor`, pressed `secondaryLabelColor` (probe-ic, `aqua`)
         expander_arrow: srgb8(0x0000_008e),
         expander_arrow_pressed: Some(srgb8(0x0000_00c1)),
@@ -387,10 +391,12 @@ pub(super) const MONTEREY_DARK: SchemeColors = {
         checkbox_checked_disabled: Some(srgb8(0xffff_ff20)),
         // #ffffff90 over it
         checkbox_disabled_mark: Some(layer_above(srgb8(0xffff_ff90), srgb8(0xffff_ff20))),
-        // the knob, opaque, and disabled #ffffff20 with the track's #ffffff07 under it (derived,
-        // measured/macos-rows.md MAC-60.28)
+        // the knob, opaque, pressed #e6e6e6 (measured, measured/macos-rows.md MAC-60.28, MAC-60.30),
+        // and disabled #ffffff20 with no track under it: over the window's #323232 #4c4c4c (derived,
+        // MAC-60.30)
         switch_thumb: srgb8(0xffff_ffff),
-        switch_disabled_thumb: Some(layer_above(srgb8(0xffff_ff20), srgb8(0xffff_ff07))),
+        switch_pressed_thumb: Some(srgb8(0xe6e6_e6ff)),
+        switch_disabled_thumb: Some(srgb8(0x4c4c_4cff)),
         slider_thumb: Some(srgb8(0xffff_ff40)),
         // the track's line was not read; the label on the white segment and the white tab neither:
         // black, as an explicit accent's text on white is (`text_on_accent`)
