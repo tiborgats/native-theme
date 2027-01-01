@@ -1590,7 +1590,9 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `button.interaction` `QAbstractButton`, which takes neither (K1075).
 - **Text fields:** `widgets::TextField` fades each part of a disabled field
   once, by `disabled_opacity`, but not one the theme states another look for
-  while disabled; the selection and a misspelled word's wave, which no theme
+  while disabled; an opacity stated for a step button's arrow while disabled
+  is that button's own, at its bound too, and a disabled field's comes over
+  it; the selection and a misspelled word's wave, which no theme
   states a disabled look of, are always faded; the text on a faded fill, the
   selected text on the selection's, as one with it where that fill is opaque,
   but the letters an application decorates, which fade alone. gpui-base halves the alpha

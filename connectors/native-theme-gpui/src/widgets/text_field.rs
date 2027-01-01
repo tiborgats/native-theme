@@ -823,6 +823,14 @@ pub(super) fn step_inks(r: &ResolvedTheme) -> [Option<Hsla>; 3] {
     [steps.rest, steps.hovered, steps.pressed]
 }
 
+/// The colours of a step's arrow in a field at `state` under `r`, at rest and
+/// at its bound. The tests' read, as [`step_inks`].
+#[cfg(test)]
+pub(super) fn bound_inks(r: &ResolvedTheme, state: WidgetState) -> [Option<Hsla>; 2] {
+    let steps = Steps::of(r, state);
+    [steps.rest, steps.bound]
+}
+
 /// The most component's chevron is drawn at in a step button under `r`:
 /// the step's height, so no chevron overflows its step; a step half
 /// `input.step_column`'s height where stated, else half the field's stated
@@ -886,8 +894,10 @@ impl Steps {
             true => Kind::Line.on_field(dim, r, at),
             false => dim,
         };
+        // A disabled field's opacity lies over its buttons' own fade.
+        let over = move |dim: Dim| if off { dim.over_fades() } else { dim };
         let arrow = move |r: &ResolvedTheme, state: WidgetState| {
-            let dim = stand(Kind::Line.dim(r), r, state);
+            let dim = over(stand(Kind::Line.dim(r), r, state));
             dim.icon_beside(state, |s| r.input.step_arrow(s), |s| r.input.text(s))
         };
         let colour = |extra: WidgetState| {
@@ -906,7 +916,7 @@ impl Steps {
         };
         let rest = arrow(r, state);
         let own = if state.contains(WidgetState::DISABLED) {
-            kind.dim(r).own_colours(state, |s| r.input.step_arrow(s))
+            over(kind.dim(r)).own_colours(state, |s| r.input.step_arrow(s))
         } else {
             OwnColours::default()
         };

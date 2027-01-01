@@ -641,7 +641,7 @@ pub fn framed_number(r: &NtTheme, bounded: bool) -> WidgetInfo {
     };
     info.config("step arrows", mark)
         .config("step column", column)
-        .config("step arrow colours", "input.step_arrow at the arrow's state: at rest, under the pointer, pressed, and DISABLED where the number stands at that end of its range (native-theme-gpui/widgets/text_field.rs, spin_arrow); where it states none, gpui-component's step button: button.label's colour, dimmed by button.disabled_opacity at a bound, on the field's line at 40% under the pointer and at 60% pressed (native-theme-gpui/widgets/text_field.rs, StepGround)")
+        .config("step arrow colours", "input.step_arrow at the arrow's state: at rest, under the pointer, pressed, and DISABLED where the number stands at that end of its range or the field is disabled, whose input.disabled_opacity then lies over an opacity stated there (native-theme-gpui/widgets/text_field.rs, spin_arrow); where it states none, gpui-component's step button: button.label's colour, dimmed by button.disabled_opacity at a bound, on the field's line at 40% under the pointer and at 60% pressed (native-theme-gpui/widgets/text_field.rs, StepGround)")
         .config("value", "geometry::input's refinement on the value, the field's padding, height and font (native-theme-gpui/widgets/text_field.rs, TextField::number_field)")
         .config("typing", match r.input.interaction {
             Some(InputInteraction::WinUiTextBox) => "NumberBox's: any text stands until Enter, the loss of the focus or a step reads it; then an empty one is no number, and another that is none gives way to the number (windows.md E64; native-theme-gpui/widgets/number_field.rs, NumberFieldState::take_text)",
