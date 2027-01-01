@@ -3199,7 +3199,7 @@ enum Message {
     MenuOpened,
     Quit,
     /// Put the menus into the macOS system menu bar, once the application
-    /// has launched ([`system_menu`]).
+    /// has launched, then open the window ([`system_menu`]).
     #[cfg(all(target_os = "macos", not(test)))]
     InstallSystemMenu,
     ToggleSidePanel,
@@ -3511,6 +3511,15 @@ fn update_at(state: &mut State, message: Message, now: Instant) -> iced::Task<Me
             }
         }
         Message::Quit => return iced::exit(),
+        #[cfg(all(target_os = "macos", not(test)))]
+        Message::InstallSystemMenu => {
+            match system_menu::install() {
+                Ok(menu) => state.system_menu = Some(menu),
+                Err(error) => eprintln!("ERROR: the macOS menu bar did not install: {error}"),
+            }
+            let (_, open) = iced::window::open(capture_window_settings());
+            return open.then(|_| iced::widget::operation::focus(FOCUSED_INPUT_ID));
+        }
         Message::FocusNext => return move_focus(state.overlay.is_some(), true),
         Message::FocusPrevious => return move_focus(state.overlay.is_some(), false),
         // The whole tree surveyed, then the scale factor read, then written.
@@ -3589,11 +3598,6 @@ fn update_inner(state: &mut State, message: Message) {
             }
             state.active_tab = tab;
         }
-        #[cfg(all(target_os = "macos", not(test)))]
-        Message::InstallSystemMenu => match system_menu::install() {
-            Ok(menu) => state.system_menu = Some(menu),
-            Err(error) => eprintln!("ERROR: the macOS menu bar did not install: {error}"),
-        },
         Message::ThemeSelected(choice) => {
             let mode = state.color_mode;
             state.install_in_mode(choice, mode);
@@ -3834,6 +3838,9 @@ fn update_inner(state: &mut State, message: Message) {
         | Message::ScreenshotTick
         | Message::CaptureFrame(..)
         | Message::CapturePolled(..) => {}
+        // `update_at`'s as well.
+        #[cfg(all(target_os = "macos", not(test)))]
+        Message::InstallSystemMenu => {}
     }
     state.rebuild_info();
 }
@@ -4334,22 +4341,14 @@ thread_local! {
 /// the event loop's run (iced_winit `src/lib.rs:451`), which `boot` comes
 /// before (`:105`), so a menu installed in `boot` would be replaced. The
 /// menus go in from `update`, on the main thread, on the message `boot`'s
-/// task sends (`Message::InstallSystemMenu`), which an `iced::application`
-/// runs once its window is open (`src/lib.rs:108-113`), and so possibly
-/// after the window's first frame: winit's default menu can stand for that
-/// frame.
-///
-/// `iced::daemon` would put the menus in before the first frame: a daemon
-/// opens no window of its own (iced 0.14.0 `src/daemon.rs:76-78`), so its
-/// boot task runs at once (iced_winit `src/lib.rs:108-119`), and an
-/// `update` on its message could install the menus, then open the window.
-/// The showcase does not use it: a daemon opens and closes its window
-/// itself, which changes the start, the exit and the window settings on
-/// every platform, for one frame of winit's menu on macOS that no capture
-/// shows (docs/todo.md, *iced showcase: the macOS system menu goes in after
-/// the window opens*). A side effect in `title`, which iced calls on the
-/// main thread before it creates the window (`src/lib.rs:1387-1390`), would
-/// do it too, and is not taken: `title` reads the state.
+/// task sends (`Message::InstallSystemMenu`), and before the window opens,
+/// so no frame shows winit's menu: on macOS the showcase runs as an
+/// `iced::daemon` ([`run`]), which opens no window of its own (iced 0.14.0
+/// `src/daemon.rs:76-78`) where an `iced::application` runs `boot`'s task
+/// only once its window is open (iced_winit `src/lib.rs:108-113`), and its
+/// first `update` comes after winit's menu went in, as winit installs that
+/// before it hands iced its first event (winit `app_state.rs:139-150`). The
+/// same `update` then opens the window.
 #[cfg(any(target_os = "macos", test))]
 mod system_menu {
     use super::{APP_NAME, AppColorMode, Message, Overlay, Tab};
@@ -28127,22 +28126,20 @@ fn main() -> iced::Result {
     RECORDING.set(records_layout(&cli));
     let _ = CLI_ARGS.set(cli);
 
-    // iced_aw draws its glyphs (the pickers' arrows and marks) in a font of
-    // its own, which the application loads (iced_aw 0.14.1 `src/lib.rs:174`).
+    run(capturing)
+}
+
+/// Runs the showcase in its window, a captured run's ([`capture_window_settings`])
+/// where `capturing`. iced_aw draws its glyphs (the pickers' arrows and
+/// marks) in a font of its own, which the application loads (iced_aw 0.14.1
+/// `src/lib.rs:174`).
+#[cfg(any(not(target_os = "macos"), test))]
+fn run(capturing: bool) -> iced::Result {
     let application = iced::application(boot, Running::update, Running::view)
         .font(iced_aw::ICED_AW_FONT_BYTES)
         .title(|_: &Running| WINDOW_TITLE.to_string())
         .theme(|running: &Running| theme(&running.0))
-        .style(
-            // The window's fill on the installed 0.8.0 theme, iced's own
-            // application style where the connector cannot map it.
-            |running: &Running, theme: &Theme| match native_theme_iced::styles::application(
-                running.0.shown(),
-            ) {
-                Ok(style) => style(theme),
-                Err(_) => iced::theme::default(theme),
-            },
-        )
+        .style(Running::style)
         .subscription(|running: &Running| subscription(&running.0))
         .window_size(WINDOW_SIZE)
         .centered();
@@ -28151,6 +28148,26 @@ fn main() -> iced::Result {
     } else {
         application.run()
     }
+}
+
+/// The same as a daemon, which opens its window once the menus are in the
+/// system menu bar ([`system_menu`]), and ends with it, as an
+/// `iced::application` does. A captured run's window settings are any run's
+/// on macOS.
+#[cfg(all(target_os = "macos", not(test)))]
+fn run(_capturing: bool) -> iced::Result {
+    iced::daemon(boot, Running::update, Running::view_in)
+        .font(iced_aw::ICED_AW_FONT_BYTES)
+        .title(|_: &Running, _: iced::window::Id| WINDOW_TITLE.to_string())
+        .theme(|running: &Running, _: iced::window::Id| theme(&running.0))
+        .style(Running::style)
+        .subscription(|running: &Running| {
+            Subscription::batch([
+                subscription(&running.0),
+                iced::window::close_events().map(|_| Message::Quit),
+            ])
+        })
+        .run()
 }
 
 /// Why the command line `cli` is refused before the window opens: a
@@ -28171,15 +28188,16 @@ fn refusal(cli: &CliArgs) -> Option<String> {
 
 /// The showcase as it starts: its state, and the Basic page's focused input
 /// holding the keyboard focus, so its Focused border shows from the first
-/// frame. On macOS the task also puts the menus into the system menu bar,
-/// from `update`, once the window is open (`system_menu`'s doc says why
-/// not here).
+/// frame. On macOS, where no window is open yet ([`run`]), the task has
+/// `update` put the menus into the system menu bar, open the window and give
+/// the input the focus (`system_menu`'s doc says why not here).
 fn boot() -> (Running, iced::Task<Message>) {
-    let focus = iced::widget::operation::focus(FOCUSED_INPUT_ID);
+    #[cfg(any(not(target_os = "macos"), test))]
+    let first = iced::widget::operation::focus(FOCUSED_INPUT_ID);
     #[cfg(all(target_os = "macos", not(test)))]
-    let focus = iced::Task::batch([focus, iced::Task::done(Message::InstallSystemMenu)]);
+    let first = iced::Task::done(Message::InstallSystemMenu);
     let state = State::starting_with(native_theme::Theme::from_system);
-    (Running(state), focus)
+    (Running(state), first)
 }
 
 /// The state iced runs the showcase on: iced moves it by value through the
@@ -28196,10 +28214,25 @@ impl Running {
     fn view(&self) -> Element<'_, Message> {
         view(&self.0)
     }
+
+    /// The view in `_window`, the one the daemon opens ([`run`]).
+    #[cfg(all(target_os = "macos", not(test)))]
+    fn view_in(&self, _window: iced::window::Id) -> Element<'_, Message> {
+        self.view()
+    }
+
+    /// The window's fill on the installed 0.8.0 theme, iced's own application
+    /// style where the connector cannot map it.
+    fn style(&self, theme: &Theme) -> iced::theme::Style {
+        match native_theme_iced::styles::application(self.0.shown()) {
+            Ok(style) => style(theme),
+            Err(_) => iced::theme::default(theme),
+        }
+    }
 }
 
 /// The window settings of a run that is captured (`--screenshot` or
-/// `--capture`): `main`'s own, `WINDOW_SIZE` centred, whatever size a desktop
+/// `--capture`): [`run`]'s own, `WINDOW_SIZE` centred, whatever size a desktop
 /// stored for the showcase's window. iced itself stores none; a desktop can,
 /// by the window's app id (a KWin script that remembers window geometry,
 /// say), so on Linux the window takes an app id of this process's own, which
