@@ -1745,11 +1745,16 @@ pub(super) fn match_ranges(text: &str, query: &str) -> Vec<std::ops::Range<usize
     if wanted.is_empty() {
         return ranges;
     }
+    // Where the last range ends: a character of two lowercase ones may end
+    // one match and begin the next.
+    let mut past: usize = 0;
     let mut i: usize = 0;
     while let Some(window) = lowered.get(i..i.saturating_add(wanted.len())) {
         if window.iter().map(|(c, _, _)| *c).eq(wanted.iter().copied())
             && let (Some(first), Some(last)) = (window.first(), window.last())
+            && first.1 >= past
         {
+            past = last.2;
             ranges.push(first.1..last.2);
             i = i.saturating_add(wanted.len());
         } else {

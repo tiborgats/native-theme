@@ -1228,6 +1228,15 @@ fn matches_are_found_on_character_boundaries() {
     assert!(match_ranges("Breeze", "").is_empty());
 }
 
+/// "İ" is two characters in lowercase, so in "İİİ" the second one ends a
+/// match of the dot above and an "i" and begins the next. Without the check
+/// the ranges are 0..4 and 2..6, and that letter stands twice in the row.
+#[test]
+fn a_letter_of_two_lowercase_ones_is_in_one_match() {
+    use crate::widgets::drop_down::match_ranges;
+    assert_eq!(match_ranges("İİİ", "\u{307}i"), [0..4]);
+}
+
 /// The trigger rings on a focus by key, round the field.
 #[gpui::test]
 fn the_ring_is_the_themes(cx: &mut TestAppContext) {
