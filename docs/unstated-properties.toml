@@ -42,7 +42,7 @@ reason = "a part or a rule of Windows or macOS: the table names who fills each, 
 [[reason]]
 presets = ["windows-11"]
 properties = [
-  "{combo_box.arrow_area,combo_box.chevron_shape,spinner.ring_color,spinner.spokes,spinner.ignores_motion}",
+  "{combo_box.chevron_shape,spinner.ring_color,spinner.spokes,spinner.ignores_motion}",
   "{focus_ring.timeout_ms,caret.fade_ms,dialog.entrance_scale,typography.mnemonic_delay_ms}",
   "{list.takes_focus_at_press,input.step_buttons}",
 ]
@@ -1198,6 +1198,11 @@ reason = "the user's own setting in the fonts page, which fontconfig carries"
 presets = ["windows-11"]
 properties = ["window.title_bar_maximized.{min_size,stroke}"]
 question = "a maximized window's title bar was never captured: how high is it, and is there a line under it? To measure: the table of the report A4-windows (winui-host, a maximized window, active and not, light and dark)"
+
+[[open]]
+presets = ["windows-11"]
+properties = ["combo_box.arrow_area"]
+question = "an editable combo box alone has a box behind its arrow, filled as it is hovered and pressed (measured/windows-rows.md W-128), and this part is behind a plain box's arrow too: a part of the editable one's own?"
 
 [[open]]
 presets = ["windows-11"]
