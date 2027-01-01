@@ -89,6 +89,60 @@ fn a_move_in_the_view_shows_the_bar_too() {
     assert_eq!(shows(&mut view, 21000.0, to(AWAY)), NEVER, "left");
 }
 
+/// The bar of an area a widget shows itself comes at a move in the area, not at one beside it in
+/// the same `Ui`. With the `Ui`'s own rectangle for the view the move beside it shows the bar.
+#[test]
+fn a_move_beside_the_view_shows_nothing() {
+    let ctx = overlaid("reveal = \"scroll_or_pointer\"\n").ctx;
+    let mut frame = |ms: f64, events: Vec<Event>| {
+        let input = egui::RawInput {
+            time: Some(2.0 + ms / 1000.0),
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 400.0))),
+            events,
+            focused: true,
+            ..Default::default()
+        };
+        let mut view = Rect::NOTHING;
+        let mut out = ctx.run_ui(input, |ui| {
+            ui.horizontal(|ui| {
+                let own = ScrollBars::begin(ui);
+                let area = ScrollArea::vertical().auto_shrink(false);
+                let out = area.max_width(100.0).max_height(100.0).show(ui, |ui| {
+                    ui.allocate_space(vec2(50.0, 600.0));
+                });
+                ui.allocate_space(vec2(200.0, 100.0));
+                let _ = own.paint(ui, out.inner_rect, true);
+                view = out.inner_rect;
+            });
+        });
+        out.textures_delta.clear();
+        let handle = out.shapes.windows(2).find_map(|pair| {
+            let (Shape::Rect(_), Shape::Vec(handle)) = (&pair[0].shape, &pair[1].shape) else {
+                return None;
+            };
+            match handle.first() {
+                Some(Shape::Rect(rect)) => Some(rect.fill.a()),
+                Some(Shape::Path(path)) => Some(path_box(path).fill.a()),
+                _ => None,
+            }
+        });
+        (view, handle.expect("a bar over the content") > 0)
+    };
+    // the pointer's move, and the bar 400 ms later, past its fade
+    let mut after = |ms: f64, at: Pos2| {
+        frame(ms - 400.0, to(at));
+        for before in [300.0, 200.0, 100.0] {
+            frame(ms - before, vec![]);
+        }
+        frame(ms, vec![])
+    };
+    let (view, shown) = after(400.0, AWAY);
+    assert!(!shown, "no move yet");
+    let beside = view.right_center() + vec2(60.0, 0.0);
+    assert!(!after(1000.0, beside).1, "beside the view");
+    assert!(after(2000.0, view.center()).1, "in the view");
+}
+
 /// Under `scroll_or_bar` a move in the view shows nothing, one on the bar's own strip shows the
 /// bar, which stays while the pointer rests there, and a notch shows it. Without the arm the strip
 /// shows nothing.

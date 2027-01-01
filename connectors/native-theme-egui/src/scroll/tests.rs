@@ -780,12 +780,12 @@ fn a_widget_s_own_bars_are_found() {
         };
         let mut out = ctx.run_ui(input, |ui| {
             let own = ScrollBars::begin(ui);
-            ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            let out = ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 ui.add(egui::Slider::new(&mut 0.5, 0.0..=1.0));
                 ui.add(egui::ProgressBar::new(0.5));
                 ui.allocate_space(vec2(50.0, 900.0));
             });
-            assert!(!own.paint(ui, false));
+            assert!(!own.paint(ui, out.inner_rect, false));
         });
         out.textures_delta.clear();
         shapes = out.shapes;
@@ -801,10 +801,12 @@ fn a_widget_s_own_bars_are_found() {
 #[test]
 fn a_floating_bar_keeps_egui_s_opacity() {
     for &preset in Preset::ALL {
-        let r = Theme::preset(preset).resolve(&ThemeContext::light());
+        let mut r = Theme::preset(preset).resolve(&ThemeContext::light());
         if !r.scrollbar.overlay_mode {
             continue;
         }
+        // what shows the bar is egui's own rule too (`reveal.rs` has the theme's)
+        r.scrollbar.reveal = None;
         let ctx = installed(&r);
         let mut alphas = Vec::new();
         for (own, start) in [(false, 0.0), (true, 100.0)] {

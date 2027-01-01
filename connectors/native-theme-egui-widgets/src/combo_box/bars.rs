@@ -11,6 +11,8 @@ pub(super) struct ListBars {
     layer: egui::LayerId,
     style: Arc<egui::Style>,
     opacity: f32,
+    /// The rows' view: as high as its `ScrollArea` clips it, which clips nothing across.
+    view: egui::Rect,
 }
 
 impl ListBars {
@@ -21,6 +23,7 @@ impl ListBars {
             layer: ui.layer_id(),
             style: Arc::clone(ui.style()),
             opacity: ui.opacity(),
+            view: egui::Rect::from_x_y_ranges(ui.max_rect().x_range(), ui.clip_rect().y_range()),
         }
     }
 
@@ -32,6 +35,6 @@ impl ListBars {
             .style(self.style);
         let mut ui = egui::Ui::new(ctx.clone(), id.with("list bars"), place);
         ui.set_opacity(self.opacity);
-        let _ = self.bars.paint(&ui, true);
+        let _ = self.bars.paint(&ui, self.view, true);
     }
 }

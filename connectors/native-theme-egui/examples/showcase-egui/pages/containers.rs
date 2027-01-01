@@ -249,7 +249,7 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
                                         });
                                     }
                                 });
-                            let _pressed = bars.paint(ui, false);
+                            let _pressed = bars.paint(ui, out.inner_rect, false);
                             out
                         });
                         ui.response()
