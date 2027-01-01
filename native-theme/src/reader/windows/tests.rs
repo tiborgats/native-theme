@@ -1,8 +1,8 @@
 use super::*;
 use crate::windows::{
-    AccessibilityData, AllFonts, CARET_BLINK_FAILED, CARET_BLINK_NONE, WidgetSizing,
+    AccessibilityData, CARET_BLINK_FAILED, CARET_BLINK_NONE, FALLBACK_LANGUAGE,
+    UnwatchedWindowsSettings,
 };
-use crate::{Color, FontSize};
 
 /// The opaque colour of these 8-bit channels, as the reader reads them.
 fn rgb(r: u8, g: u8, b: u8) -> Color {
@@ -11,29 +11,38 @@ fn rgb(r: u8, g: u8, b: u8) -> Color {
 
 /// A light read as 0.7.2's Windows reader tests make one (`windows.rs`,
 /// `light_reader`): the accent `#0078D7`, a black foreground, no shade, no
-/// font, no icon size, no accessibility setting, no system colour; the
-/// scrollbar and border metrics of the reader's test stub
-/// (`read_widget_sizing`) and no caret blink time.
+/// accessibility setting, no system colour; the family "Segoe UI Variable" and
+/// [`default_unwatched`].
 fn light_read() -> WindowsSettings {
     WindowsSettings {
         accent: rgb(0, 120, 215),
         foreground: rgb(0, 0, 0),
         accent_shades: [None; 6],
-        fonts: AllFonts {
-            msg: OsFont::default(),
-            caption: OsFont::default(),
-            menu: OsFont::default(),
-            status: OsFont::default(),
-        },
-        sizing: WidgetSizing {
-            scrollbar_width: 17.0,
-            min_thumb_length: 17.0,
-            border_width: 1.0,
-        },
-        icon_sizes: None,
+        ui_font_family: Ok("Segoe UI Variable".to_owned()),
         accessibility: None,
         sys_colors: None,
-        caret_blink_time: CARET_BLINK_FAILED,
+        unwatched: default_unwatched(),
+    }
+}
+
+/// The settings of a Windows 11 nobody changed, as its images answer (rows
+/// W-31, W-70, W-85 and W-86 of the 0.8.3 facts' `measured/windows-rows.md`,
+/// V7 of their `windows.md`).
+fn default_unwatched() -> UnwatchedWindowsSettings {
+    UnwatchedWindowsSettings {
+        reduce_motion: Some(false),
+        auto_hide_scroll_bars: Ok(true),
+        caret_blinking: true,
+        caret_blink_time: 530,
+        hover_time: Ok(400),
+        double_click_time: Ok(500),
+        drag_distance: 4.0,
+        double_click_width: 4.0,
+        border_width: 1.0,
+        icon_sizes: (16.0, 32.0),
+        accent_on_title_bars: Ok(Some(0)),
+        menu_show_delay: Ok(Some("400".to_owned())),
+        language: FALLBACK_LANGUAGE.to_owned(),
     }
 }
 
@@ -42,7 +51,6 @@ fn accessibility(high_contrast: Option<bool>) -> AccessibilityData {
     AccessibilityData {
         text_scaling_factor: None,
         high_contrast,
-        reduce_motion: None,
         advanced_effects_enabled: None,
     }
 }
@@ -62,11 +70,13 @@ fn distinct_sys_colors() -> SysColors {
     }
 }
 
-/// A light read states the scheme, the name, the font DPI, the accent, the
-/// ramp of unread shades and the three metrics, in the default context, on
-/// `windows-11`; no font, no caret time and no colour scheme.
+/// A light read of Windows' own settings reaches their slots and no other, in
+/// the default context, on `windows-11`: the scheme, the name, the font DPI,
+/// the accent, the ramp of unread shades, the metrics and the times; of the
+/// font the family alone, no title bar's, menu's or status bar's; no scroll
+/// bar size and no colour scheme.
 #[test]
-fn a_light_read_states_what_it_read() {
+fn windows_own_settings_reach_their_slots() {
     let snapshot = snapshot_from_settings(&light_read());
     assert_eq!(snapshot.preset, Preset::Windows11);
     assert_eq!(snapshot.context, ThemeContext::default());
@@ -78,13 +88,82 @@ fn a_light_read_states_what_it_read() {
             light: [None; 3],
             dark: [None; 3],
         }),
+        ui_font: Some(OsFont::new(
+            Some(Arc::from("Segoe UI Variable")),
+            None,
+            None,
+            None,
+            None,
+        )),
         font_dpi: Some(96.0),
-        scrollbar_width_px: Some(17.0),
-        scrollbar_min_thumb_length_px: Some(17.0),
+        icon_sizes: Some(IconSizes::new(None, Some(16.0), Some(32.0), None, None)),
+        overlay_scrollbars: Some(true),
+        tooltip_show_ms: Some(800),
+        tooltip_reshow_delay_ms: Some(400),
+        double_click_ms: Some(500),
+        menu_hover_open_ms: Some(400),
+        drag_threshold_px: Some(4.0),
+        // half of SM_CXDOUBLECLK 4 (windows.md E131)
+        double_click_distance_px: Some(2.0),
         border_width_px: Some(1.0),
+        caret_blink_on_ms: Some(530),
+        caret_blink_off_ms: Some(530),
+        caret_blink_timeout_ms: Some(4240),
         ..SystemOverrides::default()
     };
     assert_eq!(snapshot.overrides, expected);
+}
+
+/// The settings of a Windows 11 nobody changed resolve to the preset, in both
+/// schemes, but for the family, which the preset leaves to the reader, and the
+/// theme's name, which is the system's ([`THEME_NAME`]), not the preset's: the
+/// two are compared on their own, everything else at once. The accent and its
+/// shades are those of Windows 11 25H2 (the OS probe's `probe.toml` of
+/// `os-probe-windows-2025`).
+#[test]
+fn windows_own_settings_are_the_preset_but_for_the_family() {
+    use crate::preset::Theme;
+    let hex = |color: u32| {
+        let [_, r, g, b] = color.to_be_bytes();
+        rgb(r, g, b)
+    };
+    for (scheme, foreground) in [
+        (Scheme::Light, rgb(0, 0, 0)),
+        (Scheme::Dark, rgb(255, 255, 255)),
+    ] {
+        let mut snapshot = snapshot_from_settings(&WindowsSettings {
+            accent: hex(0x0078d4),
+            foreground,
+            accent_shades: [0x0067c0, 0x003e92, 0x001a68, 0x0091f8, 0x4cc2ff, 0x99ebff]
+                .map(|shade| Some(hex(shade))),
+            accessibility: Some(AccessibilityData {
+                text_scaling_factor: Some(1.0),
+                high_contrast: Some(false),
+                advanced_effects_enabled: Some(true),
+            }),
+            ..light_read()
+        });
+        assert!(snapshot.overrides.diagnostics.is_empty());
+        let preset =
+            Theme::preset(Preset::Windows11).resolve(&ThemeContext::default().with_scheme(scheme));
+        let resolve = |overrides| {
+            Theme::preset(snapshot.preset)
+                .with_system_overrides(overrides)
+                .resolve(&snapshot.context)
+        };
+        let family = resolve(snapshot.overrides.clone()).typography.body.family;
+        assert_eq!(&*family, "Segoe UI Variable");
+        assert_ne!(family, preset.typography.body.family);
+        snapshot.overrides.ui_font = None;
+        let mut theme = resolve(snapshot.overrides);
+        assert_eq!(&*theme.name, THEME_NAME);
+        assert_eq!(&*preset.name, Preset::Windows11.display_name());
+        theme.name = preset.name.clone();
+        assert!(
+            theme == preset,
+            "{scheme:?}: the theme differs from the preset"
+        );
+    }
 }
 
 /// A white foreground is the dark scheme, in the context and the slot.
@@ -117,57 +196,17 @@ fn the_shades_reach_the_ramp() {
     );
 }
 
-/// The four fonts reach their slots with 0.7.2's parse: family, points and
-/// weight, no style; the icon sizes reach `small` and `large`.
+/// The caret's fields are `windows::caret_blink`'s of the time and the
+/// switch.
 #[test]
-fn the_fonts_and_icon_sizes_reach_their_slots() {
-    let spec = |size, weight| {
-        OsFont::new(
-            Some("Segoe UI".into()),
-            Some(FontSize::Pt(size)),
-            weight,
-            None,
-            None,
-        )
-    };
-    let snapshot = snapshot_from_settings(&WindowsSettings {
-        fonts: AllFonts {
-            msg: spec(9.0, Some(400)),
-            caption: spec(9.0, Some(700)),
-            menu: spec(9.0, None),
-            status: spec(8.0, Some(400)),
-        },
-        icon_sizes: Some((16.0, 32.0)),
-        ..light_read()
-    });
-    let font = |size, weight| {
-        Some(OsFont::new(
-            Some(Arc::from("Segoe UI")),
-            Some(FontSize::Pt(size)),
-            weight,
-            None,
-            None,
-        ))
-    };
-    let o = &snapshot.overrides;
-    assert_eq!(o.ui_font, font(9.0, Some(400)));
-    assert_eq!(o.title_bar_font, font(9.0, Some(700)));
-    assert_eq!(o.menu_font, font(9.0, None));
-    assert_eq!(o.status_bar_font, font(8.0, Some(400)));
-    assert_eq!(o.tooltip_font, None);
-    assert_eq!(
-        o.icon_sizes,
-        Some(IconSizes::new(None, Some(16.0), Some(32.0), None, None))
-    );
-}
-
-/// The caret's times are 0.7.2's mapping of the blink time: a time states
-/// both, `INFINITE` an off time of 0 alone, a failed read neither.
-#[test]
-fn the_caret_times_are_the_readers_mapping() {
-    let times = |time| {
+fn the_caret_follows_the_time_and_the_switch() {
+    let caret = |caret_blinking, caret_blink_time| {
         let o = overrides_from_settings(&WindowsSettings {
-            caret_blink_time: time,
+            unwatched: UnwatchedWindowsSettings {
+                caret_blinking,
+                caret_blink_time,
+                ..default_unwatched()
+            },
             ..light_read()
         });
         (
@@ -176,9 +215,109 @@ fn the_caret_times_are_the_readers_mapping() {
             o.caret_blink_timeout_ms,
         )
     };
-    assert_eq!(times(500), (Some(500), Some(500), None));
-    assert_eq!(times(CARET_BLINK_NONE), (None, Some(0), None));
-    assert_eq!(times(CARET_BLINK_FAILED), (None, None, None));
+    assert_eq!(caret(true, 500), (Some(500), Some(500), Some(5000)));
+    assert_eq!(caret(true, CARET_BLINK_NONE), (None, Some(0), None));
+    assert_eq!(caret(true, CARET_BLINK_FAILED), (None, None, None));
+    assert_eq!(caret(false, 500), (None, Some(0), None));
+}
+
+/// The accent on title bars is the accent under white text, in both schemes
+/// and with nothing else stated; without the setting, and under high
+/// contrast, no such entry is made.
+#[test]
+fn the_accent_on_title_bars_is_the_accent_in_both_schemes() -> Result<(), &'static str> {
+    let read = |accent_on_title_bars| WindowsSettings {
+        unwatched: UnwatchedWindowsSettings {
+            accent_on_title_bars,
+            ..default_unwatched()
+        },
+        ..light_read()
+    };
+    let overrides = overrides_from_settings(&read(Ok(Some(1))));
+    assert_eq!(overrides.color_schemes.len(), 2);
+    for scheme in [Scheme::Light, Scheme::Dark] {
+        let colors = overrides
+            .colors_for(scheme, Contrast::Normal)
+            .ok_or("no entry")?;
+        let expected = OsColors {
+            surfaces: Some(OsSurfaceOverrides {
+                title_bar: Some(SurfaceColors::new(
+                    Some(rgb(0, 120, 215)),
+                    Some(rgb(255, 255, 255)),
+                    None,
+                    None,
+                    None,
+                )),
+                ..OsSurfaceOverrides::default()
+            }),
+            ..OsColors::default()
+        };
+        assert_eq!(colors, &expected);
+    }
+    for off in [Ok(Some(0)), Ok(None), Err("access denied".to_owned())] {
+        assert!(overrides_from_settings(&read(off)).color_schemes.is_empty());
+    }
+    let high = overrides_from_settings(&WindowsSettings {
+        accessibility: Some(accessibility(Some(true))),
+        sys_colors: Some(distinct_sys_colors()),
+        ..read(Ok(Some(1)))
+    });
+    let keys: Vec<_> = high.color_schemes.iter().map(|(key, _)| *key).collect();
+    assert_eq!(keys, [(Scheme::Light, Contrast::High)]);
+    Ok(())
+}
+
+/// Settings that cannot be read state nothing, a metric's 0 among them, and
+/// each is named in a diagnostic of its own.
+#[test]
+fn an_unreadable_setting_is_diagnosed() {
+    let error = |text: &str| text.to_owned();
+    let snapshot = snapshot_from_settings(&WindowsSettings {
+        ui_font_family: Err(error("no font group")),
+        unwatched: UnwatchedWindowsSettings {
+            auto_hide_scroll_bars: Err(error("no such interface")),
+            caret_blink_time: CARET_BLINK_FAILED,
+            hover_time: Err(error("no hover time")),
+            double_click_time: Err(error("call failed")),
+            drag_distance: 0.0,
+            double_click_width: 0.0,
+            border_width: 0.0,
+            icon_sizes: (0.0, 0.0),
+            accent_on_title_bars: Err(error("access denied")),
+            menu_show_delay: Ok(Some("soon".to_owned())),
+            ..default_unwatched()
+        },
+        ..light_read()
+    });
+    let messages = [
+        "no font group",
+        "AutoHideScrollBars cannot be read: no such interface",
+        "GetCaretBlinkTime cannot be read",
+        "MouseHoverTime cannot be read: no hover time",
+        "DoubleClickTime cannot be read: call failed",
+        "SM_CXDRAG cannot be read",
+        "SM_CXDOUBLECLK cannot be read",
+        "SM_CXBORDER cannot be read",
+        "SM_CXSMICON cannot be read",
+        "SM_CXICON cannot be read",
+        "ColorPrevalence cannot be read: access denied",
+        "MenuShowDelay \"soon\" is not a number of milliseconds",
+    ];
+    let expected = SystemOverrides {
+        scheme: Some(Scheme::Light),
+        theme_name: Some(Arc::from("Windows")),
+        accent: Some(rgb(0, 120, 215)),
+        windows_accent_ramp: Some(WindowsAccentRamp {
+            light: [None; 3],
+            dark: [None; 3],
+        }),
+        font_dpi: Some(96.0),
+        diagnostics: messages
+            .map(|message| DiagnosticEntry::new(SOURCE, message.to_owned()))
+            .to_vec(),
+        ..SystemOverrides::default()
+    };
+    assert_eq!(snapshot.overrides, expected);
 }
 
 /// Under high contrast the context is `High` and the entry `(scheme, High)`
@@ -232,9 +371,12 @@ fn the_accessibility_settings_reach_the_context() {
         accessibility: Some(AccessibilityData {
             text_scaling_factor: Some(factor),
             high_contrast: Some(false),
-            reduce_motion: Some(true),
             advanced_effects_enabled: Some(false),
         }),
+        unwatched: UnwatchedWindowsSettings {
+            reduce_motion: Some(true),
+            ..default_unwatched()
+        },
         ..light_read()
     };
     let snapshot = snapshot_from_settings(&read(1.5));
@@ -307,27 +449,23 @@ fn the_read_carries_the_os_version_diagnostic() {
     assert_eq!(diagnostics, want);
 }
 
-/// The reader maps the system's blink time: its settings state what the
-/// value just read gives, whatever it is (0.7.2's
-/// `the_windows_reader_maps_the_systems_blink_time` in `windows.rs`).
+/// The system's own settings, read through the whole reader, state the family
+/// and leave no setting unread.
 #[cfg(all(target_os = "windows", feature = "windows"))]
 #[test]
-fn the_windows_reader_maps_the_systems_blink_time() -> Result<(), crate::Error> {
-    let time = crate::windows::read_caret_blink_time();
-    let caret = read()?.overrides;
-    let want = match time {
-        0 => (None, None, None),
-        u32::MAX => (None, Some(0), None),
-        time => (Some(time), Some(time), None),
-    };
-    assert_eq!(
-        (
-            caret.caret_blink_on_ms,
-            caret.caret_blink_off_ms,
-            caret.caret_blink_timeout_ms
-        ),
-        want,
-        "{time}"
-    );
+fn the_reader_states_this_systems_settings() -> Result<(), crate::Error> {
+    let overrides = read()?.overrides;
+    assert!(overrides.ui_font.is_some_and(|font| font.family.is_some()));
+    assert!(overrides.overlay_scrollbars.is_some());
+    assert!(overrides.tooltip_show_ms.is_some());
+    assert!(overrides.double_click_ms.is_some());
+    assert!(overrides.drag_threshold_px.is_some());
+    assert!(overrides.double_click_distance_px.is_some());
+    let unread: Vec<_> = overrides
+        .diagnostics
+        .iter()
+        .filter(|entry| entry.source == SOURCE)
+        .collect();
+    assert!(unread.is_empty(), "{unread:?}");
     Ok(())
 }

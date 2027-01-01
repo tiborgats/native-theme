@@ -1,8 +1,8 @@
 #!/bin/bash
 
 # Releases the workspace version (Cargo.toml's `version`) from its release
-# commit, a commit titled `chore(release): vX.Y.Z` that check_release.sh's full
-# run and CI passed on:
+# commit, a commit titled `chore(release): vX.Y.Z` that CI passed on, and
+# beside it `check_release.sh --beside-ci`, the checks CI does not run:
 #
 #   1. main fast-forwarded to the release commit, locally and on origin (an
 #      open pull request of the release branch shows as merged);
@@ -25,8 +25,11 @@
 # today, with its `[X.Y.Z]:` link ending in `...vX.Y.Z` (until the tag is
 # pushed: the date is the publishing day); the commit on origin; main an ancestor of it; the asset and
 # compatibility stamps (what publish.yml's gate checks); the release check for
-# known errors (scripts/check_known_errors.py, which the gate runs too); a successful CI run on
-# the commit; a tag of the version, where one exists, on that commit; the notes
+# known errors (scripts/check_known_errors.py, which the gate runs too) and for
+# properties left out without a reason (scripts/check_unstated_properties.py,
+# the same) and for texts below WCAG AA's contrast without a judgement
+# (scripts/check_contrast.py, the same); a successful CI run on the commit; until the tag is pushed, a pass of `check_release.sh --beside-ci`
+# in this clone on the commit (target/check-release-beside-ci holds its id); a tag of the version, where one exists, on that commit; the notes
 # file. Then it shows what it will do and waits for the tag to be typed.
 #
 # Usage:
@@ -156,7 +159,7 @@ git show "$commit:CHANGELOG.md" | grep -q -E "^\[${version//./\\.}\]: https://.*
 today=$(date +%F)
 if [ -z "$remote_tag_commit" ]; then
     [ "$changelog_heading" = "## [$version] - $today" ] \
-        || die "the CHANGELOG entry reads '$changelog_heading', not '## [$version] - $today': date it today in the release commit, then run scripts/check_release.sh (the full run) and wait for CI"
+        || die "the CHANGELOG entry reads '$changelog_heading', not '## [$version] - $today': date it today in the release commit, push it, and run scripts/check_release.sh --beside-ci while CI runs on it"
     ok "CHANGELOG: $changelog_heading"
 else
     ok "CHANGELOG: $changelog_heading (published under that date)"
@@ -195,6 +198,16 @@ if [ -z "$remote_tag_commit" ] && [ "$(git rev-parse HEAD)" = "$commit" ]; then
     }
     printf '%s\n' "$known_errors" | grep -E '^(note|known errors)' || true
     ok "no known error of $version open"
+    unstated=$(python3 -I scripts/check_unstated_properties.py --version "$version" 2>&1) || {
+        printf '%s\n' "$unstated" >&2
+        die "properties left out by a corrected preset have no reason (above): docs/unstated-properties.toml; nothing was changed"
+    }
+    ok "every property a corrected preset leaves out has its reason"
+    contrast=$(python3 -I scripts/check_contrast.py --version "$version" 2>&1) || {
+        printf '%s\n' "$contrast" >&2
+        die "texts of a corrected preset below 4.5 are not judged (above): docs/contrast.toml; nothing was changed"
+    }
+    ok "every text of a corrected preset below 4.5 is judged"
 elif [ -n "$remote_tag_commit" ]; then
     skip "known errors: origin has $tag already (resumed run); publish.yml's gate checked them on the tag"
 else
@@ -206,6 +219,19 @@ ci_ok=$(gh api "repos/$repo/actions/runs?head_sha=$commit&per_page=100" \
 [ "$ci_ok" -gt 0 ] \
     || die "no successful CI run on ${commit:0:9}: wait for it, or see 'gh run list --commit $commit'"
 ok "CI passed on it"
+
+# What CI does not run: check_release.sh --beside-ci writes the commit it
+# passed on.
+beside_ci_record="target/check-release-beside-ci"
+if [ -n "$remote_tag_commit" ]; then
+    skip "check_release.sh --beside-ci: origin has $tag already (resumed run)"
+else
+    beside_ci_commit=""
+    [ ! -f "$beside_ci_record" ] || beside_ci_commit=$(cat "$beside_ci_record")
+    [ "$beside_ci_commit" = "$commit" ] \
+        || die "scripts/check_release.sh --beside-ci has not passed on ${commit:0:9} in this clone ($beside_ci_record names ${beside_ci_commit:-no commit}): run it on that commit"
+    ok "check_release.sh --beside-ci passed on it"
+fi
 
 if [ "$dry_run" = 1 ]; then
     printf '\nThe checks passed; --dry-run changes nothing.\n'

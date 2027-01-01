@@ -78,36 +78,47 @@ mod switch;
 mod tab;
 mod tag;
 mod toolbar;
+mod tree;
+#[cfg(feature = "text-search")]
+mod win_ui_search;
 
 pub use badge::{BadgeParts, BadgeWidget};
 pub use breadcrumb::{BreadcrumbParts, BreadcrumbWidget};
-pub use calendar::{BevelFrame, CalendarInteraction, CalendarWidget, DateTablePlacement};
+pub use calendar::{
+    BevelFrame, CalendarInteraction, CalendarParts, CalendarWidget, DateTablePlacement, DayStrike,
+};
 pub use card::{CardParts, CardWidget};
-pub use combo_box::{ColorSwatch, ComboBoxInteraction, ComboBoxParts, ComboBoxWidget};
+pub use combo_box::{
+    ColorSwatch, ComboBoxInteraction, ComboBoxParts, ComboBoxWidget, RowCheckPlacement,
+};
 pub use dialog::{DialogButtonPlaces, DialogInteraction, DialogWidget};
 pub use expander::{ExpanderParts, ExpanderWidget};
 pub use group_box::{GroupBoxParts, GroupBoxWidget};
-pub use input::{CaretTyping, InputInteraction, InputParts, InputWidget};
+pub use input::{CaretTyping, InputInteraction, InputParts, InputWidget, StepButtons};
 pub use link::{LinkParts, LinkWidget};
 pub use menu::{MenuInteraction, MenuParts, MenuSection, MenuWidget};
 pub use menu_bar::{MenuBarParts, MenuBarWidget};
 pub use message::{MessageParts, MessageWidget};
 pub use popover::PopoverWidget;
 pub use progress_bar::{
-    ProgressBarParts, ProgressBarWidget, ProgressLabelLayout, ProgressShortFill, ProgressStripes,
+    IndeterminateMotion, IndeterminateSegment, ProgressBarParts, ProgressBarWidget,
+    ProgressLabelLayout, ProgressShortFill, ProgressStripes,
 };
 pub use rich_text::{RichTextLayout, RichTextWidget};
 pub use segmented_control::{SegmentedControlParts, SegmentedControlWidget};
 pub use separator::SeparatorWidget;
-pub use sidebar::{SidebarInteraction, SidebarParts, SidebarWidget};
+pub use sidebar::{SidebarInteraction, SidebarParts, SidebarWidget, SidebarWidth};
 pub use slider::{SliderInteraction, SliderParts, SliderWidget};
-pub use spinner::{SpinnerKind, SpinnerWidget};
+pub use spinner::{ArcMotion, ArcTurns, SpinnerKind, SpinnerSpokes, SpinnerWidget};
 pub use splitter::{SplitterParts, SplitterWidget};
 pub use status_bar::StatusBarWidget;
 pub use switch::{SlideFill, SwitchParts, SwitchWidget};
 pub use tab::{TabInteraction, TabLayout, TabParts, TabWidget};
 pub use tag::{TagParts, TagWidget};
-pub use toolbar::{ToolbarLayout, ToolbarParts, ToolbarWidget};
+pub use toolbar::{ToolbarButtonFocus, ToolbarLayout, ToolbarParts, ToolbarWidget};
+pub use tree::{TreeParts, TreeWidget};
+#[cfg(feature = "text-search")]
+pub use win_ui_search::win_ui_search_key;
 
 /// A part rule set that states nothing: an empty base style, no rule.
 fn unstated_part<M>() -> PartRules<M> {
@@ -161,7 +172,7 @@ pub enum ButtonInteraction {
     /// * **A press of the pointer** gives a push button and a check box the
     ///   focus (K205, K731); a date picker's tool buttons take none (K272,
     ///   K330), as a tool bar's buttons state by
-    ///   [`ToolbarWidget::button_takes_focus`](crate::ToolbarWidget::button_takes_focus).
+    ///   [`ToolbarWidget::button_focus`](crate::ToolbarWidget::button_focus).
     /// * **An expander's header** (KDE's `KCollapsibleGroupBox`, K928) acts
     ///   at the press, not the release: a press of any button on its title
     ///   row, the row's empty part too, opens or closes it and gives no
@@ -184,6 +195,62 @@ pub enum ButtonInteraction {
     /// Not measured: the interruption under Plasma's own window manager (the
     /// window made inactive by Qt alone, K973).
     QAbstractButton,
+    /// GTK 4's buttons (`GtkButton`, `GtkCheckButton`, `GtkSwitch`,
+    /// `GtkToggleButton`, `AdwToggleGroup`), as libadwaita 1.10 runs them
+    /// (gnome-rows.md):
+    ///
+    /// * **The keys** (GN-89.26): Space and Return act at the key's press on
+    ///   a button, a check box, a switch and a toggle, and the release does
+    ///   nothing; on the chosen radio button or toggle of a group they do
+    ///   nothing. In a group of radio buttons the arrows move the focus and
+    ///   choose; in a group of toggles Right and Left move the focus alone.
+    /// * **The pointer** (GN-89.25): the control changes at the primary
+    ///   button's release over it, however long it was held; let go outside,
+    ///   nothing changes, and dragged off and back it does. The other buttons
+    ///   do nothing. The press gives the focus to a button, a check box, a
+    ///   radio button and a toggle; a switch takes none.
+    /// * **A switch is dragged too** (GN-89.25): let go on its other half it
+    ///   changes, back where it was pressed it stays.
+    ///
+    /// Not measured: a held key's repeats, touch, an expander's header.
+    GtkButton,
+    /// WinUI 3's buttons (`Button`, `ToggleButton`, `CheckBox`,
+    /// `RadioButton`, `ToggleSwitch`, `RadioButtons`), as WinUI 2.7.2 runs
+    /// them (windows.md E144, from its source; the rings
+    /// measured/windows-rows.md W-51):
+    ///
+    /// * **The keys**: Space presses the control at the key's press, drawn
+    ///   pressed, a repeat of the held key no further press, and acts at the
+    ///   key's release; another key pressed between the two drops it, with no
+    ///   action, and so does the loss of the focus. Enter does the same on a
+    ///   push button and a toggle button and
+    ///   nothing on a check box, a radio button or a switch. A switch acts at
+    ///   Space's release too, but the key does not draw it pressed. On a check
+    ///   box of two states the keypad's `+` checks and its `-` unchecks, each
+    ///   at the key's press.
+    /// * **The pointer**: a left press gives the control the focus, whose ring
+    ///   does not show, and acts at the release over the control.
+    /// * **A group of radio buttons** (`RadioButtons`) is one Tab stop, at the
+    ///   chosen one. Down and Up move the focus to the next and the previous
+    ///   button, Right and Left to the one that lies there, none in a single
+    ///   column, and choose it; with Ctrl they move the focus alone. At either
+    ///   end they do not go round.
+    /// * **Radio buttons by themselves** (`RadioButton`s of one `GroupName` or
+    ///   one parent, outside such a group): the four arrows move the focus
+    ///   among them, round the ends, and choose nothing.
+    WinUiButton,
+    /// AppKit's buttons (`NSButton`, its check boxes and radio buttons,
+    /// `NSSwitch`, `NSSegmentedControl`), on macOS 15 and 26
+    /// (measured/macos-rows.md):
+    ///
+    /// * **The pointer** (F2F-2.1): a press gives the control no focus, with
+    ///   Full Keyboard Access on or off.
+    /// * **Tab** (F2F-1.1, F2F-1.2) reaches the control as
+    ///   [`takes_tab`](ButtonWidget::takes_tab) says.
+    ///
+    /// Not measured, and so left to the toolkit's own under this rule: which
+    /// key works a focused button, and whether at its press or its release.
+    NsButton,
 }
 
 /// A push button.
@@ -194,8 +261,10 @@ pub struct ButtonWidget {
     pub origin: WidgetOrigin,
     /// The space between the icon and the label, in logical pixels.
     pub icon_text_gap: f32,
-    /// The opacity of the whole disabled button drawn as one group; `None`
-    /// where no source states it.
+    /// The opacity of the disabled button; `None` where no source states it.
+    /// A part for which the theme states a disabled colour of its own, other
+    /// than the enabled one, is drawn in that colour as stated and not faded
+    /// again; the opacity fades every other part, those drawn as one group.
     pub disabled_opacity: Option<f32>,
     /// Whether the label's box, all its lines together, is rounded up to an
     /// even number of logical pixels in height and in width; beside an icon
@@ -220,6 +289,12 @@ pub struct ButtonWidget {
     /// choosing it, the application's callbacks and the toolkit's focus
     /// traversal, and binds no platform key.
     pub interaction: Option<ButtonInteraction>,
+    /// Whether Tab reaches the controls [`interaction`](Self::interaction)
+    /// speaks of, the slider and the drop-down that is no text field; `None`
+    /// where no source states it: it does. Whether a press gives one of them
+    /// the focus is its interaction's. A tool bar's buttons have a rule of
+    /// their own, [`ToolbarWidget::button_focus`](crate::ToolbarWidget::button_focus).
+    pub takes_tab: Option<bool>,
     pub(crate) body: PartRules<ButtonMatcher>,
     pub(crate) label: TextRules<ButtonMatcher>,
     pub(crate) icon: IconRules<ButtonMatcher>,
@@ -253,6 +328,7 @@ impl ButtonWidget {
             disabled_opacity,
             even_label_box: None,
             interaction: None,
+            takes_tab: None,
             body,
             label,
             icon,
@@ -331,6 +407,12 @@ pub enum MarkReveal {
     /// half tinted as [`indicator_passes`](crate::indicator_passes) lays it
     /// (K208). How the fill's fade runs is the indicator's fade's
     /// ([`FadeDrawn`](crate::FadeDrawn) says which way).
+    ///
+    /// Where
+    /// [`check_reveal_transition`](CheckboxWidget::check_reveal_transition)
+    /// is stated, WinUI's (windows.md E146), the mark is drawn along its
+    /// lines by that, at its whole opacity from the first moment, and the
+    /// partial mark is there at once; the box changes by its own transitions.
     DrawnAlong,
 }
 
@@ -342,8 +424,11 @@ pub struct CheckboxWidget {
     pub origin: WidgetOrigin,
     /// The space between the indicator and the label, in logical pixels.
     pub label_gap: f32,
-    /// The opacity of the whole disabled check box drawn as one group;
-    /// `None` where no source states it.
+    /// The opacity of the disabled check box; `None` where no source states
+    /// it. A part for which the theme states a disabled colour of its own,
+    /// other than the enabled one, is drawn in that colour as stated and not
+    /// faded again; the opacity fades every other part, those drawn as one
+    /// group.
     pub disabled_opacity: Option<f32>,
     /// The alpha at which the platform lays the checked line's colour over
     /// the unchecked fill to make the checked fill, where it paints the
@@ -357,11 +442,18 @@ pub struct CheckboxWidget {
     /// source states it, read as `Some(false)`: the line is recoloured. Read
     /// by [`indicator_passes`](crate::indicator_passes).
     pub hover_line_over: Option<bool>,
-    /// How the check mark comes as the box is checked; `None` where no source
-    /// states it (the toolkit's own). A connector draws the mark by the
-    /// stated rule whatever the mark's shape and the indicator's fade, and
-    /// not where it is `None`.
+    /// How the check mark comes as the box is checked. A connector draws the
+    /// mark by the stated rule whatever the mark's shape and the indicator's
+    /// fade. `None` where nothing is revealed: beside an indicator whose
+    /// [`transition`](PartStyle::transition) is stated the mark is whole in
+    /// its first frame and gone at once, however long the box behind it
+    /// fades; where that is unstated too, the mark comes as the toolkit's own.
     pub check_reveal: Option<MarkReveal>,
+    /// How long [`check_reveal`](Self::check_reveal) draws the mark, from
+    /// unchecked to checked alone, apart from the indicator's fade; the mark
+    /// goes with the fill. Read only where `check_reveal` is stated; `None`
+    /// where no source states it: the mark is drawn by the indicator's fade.
+    pub check_reveal_transition: Option<Transition>,
     pub(crate) indicator: PartRules,
     pub(crate) checkmark: IconRules,
     pub(crate) label: TextRules,
@@ -406,6 +498,7 @@ impl CheckboxWidget {
             checked_fill_alpha: None,
             hover_line_over: None,
             check_reveal: None,
+            check_reveal_transition: None,
             indicator,
             checkmark,
             label,
@@ -492,8 +585,11 @@ pub struct RadioWidget {
     pub origin: WidgetOrigin,
     /// The space between the indicator and the label, in logical pixels.
     pub label_gap: f32,
-    /// The opacity of the whole disabled radio button drawn as one group;
-    /// `None` where no source states it.
+    /// The opacity of the disabled radio button; `None` where no source
+    /// states it. A part for which the theme states a disabled colour of its
+    /// own, other than the enabled one, is drawn in that colour as stated and
+    /// not faded again; the opacity fades every other part, those drawn as
+    /// one group.
     pub disabled_opacity: Option<f32>,
     /// The alpha at which the platform lays the checked line's colour over
     /// the unchecked fill to make the checked fill, where it paints the
@@ -507,10 +603,12 @@ pub struct RadioWidget {
     /// source states it, read as `Some(false)`: the line is recoloured. Read
     /// by [`indicator_passes`](crate::indicator_passes).
     pub hover_line_over: Option<bool>,
-    /// How the dot comes and goes as the button is checked and unchecked;
-    /// `None` where no source states it (the toolkit's own). A connector
-    /// draws the dot by the stated rule whatever the dot's look and the
-    /// indicator's fade, and not where it is `None`.
+    /// How the dot comes and goes as the button is checked and unchecked. A
+    /// connector draws the dot by the stated rule whatever the dot's look and
+    /// the indicator's fade. `None` where nothing is revealed: a dot whose
+    /// [`transition`](PartStyle::transition) takes no time is whole in its
+    /// first frame and gone at once; where that is unstated too, the dot
+    /// comes and goes as the toolkit's own.
     pub dot_reveal: Option<DotReveal>,
     pub(crate) indicator: PartRules,
     pub(crate) dot: PartRules,
@@ -654,14 +752,66 @@ pub enum ScrollbarInteraction {
     QScrollBar,
 }
 
+/// What shows a hidden scroll bar ([`ScrollbarWidget::reveal`]).
+///
+/// Under every variant a bar that is shown does not hide while the pointer is
+/// on it, moving or not (WinUI, windows-rows.md W-99; GTK, whose bar fades as
+/// soon as the pointer leaves it where its wait is over, gnome-rows.md
+/// GN-84.19).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum ScrollbarReveal {
+    /// The view scrolls.
+    Scroll,
+    /// The view scrolls, or the pointer comes onto the bar's own strip, the
+    /// groove of the hidden bar; a move elsewhere in the view shows nothing.
+    ScrollOrBar,
+    /// The view scrolls, or the pointer moves within it, the bar's strip
+    /// included.
+    ScrollOrPointer,
+}
+
 /// A scroll bar. The groove's thickness is exact: `track.min_size` equals
 /// `max_size` across the bar's axis; the thumb's likewise on `thumb`.
+///
+/// The handle stands across the bar where its `margin` says: the distance
+/// between it and the groove's side at the edge of the view, of the two sides
+/// across the bar the one stated ([`PartStated`](crate::PartStated)): the
+/// right one of an upright bar, the left one from right to left, and the
+/// bottom one of a flat bar. Where neither is stated the handle is centred in
+/// the groove.
+///
+/// Along the bar the groove's own `margin` is the space between each end of
+/// the groove and the end of its view: top and bottom of an upright bar, left
+/// and right of a flat one. Where it is unstated the groove has the view's
+/// whole length. The handle runs within the groove, whether the groove is
+/// painted or not:
+///
+/// - The groove's `padding` at those two ends is the room in the groove that
+///   the handle does not enter (WinUI's bar keeps its arrows' there,
+///   windows-rows.md W-133). The groove's length less that padding is the
+///   handle's run, from one end of which to the other it goes.
+/// - The handle's length is the part of its run that the view is of the
+///   content, and at least [`min_thumb_length`](Self::min_thumb_length).
+/// - The handle's `margin` at those two ends is room of the handle's own that
+///   is not drawn, and it counts in that length: what is drawn is the length
+///   less the margin, and a press within the margin is one on the handle.
+///
+/// Where the padding or the margin is unstated there it is 0.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct ScrollbarWidget {
     /// Native or synthesized.
     pub origin: WidgetOrigin,
-    /// The thumb's least length along the bar, in logical pixels.
+    /// The thumb's least length along the bar, in logical pixels, its `margin`
+    /// at the bar's ends counted in: what is drawn of it is that much shorter
+    /// (WinUI's is 30 long and 24 of it drawn, windows-rows.md W-133).
     pub min_thumb_length: f32,
     /// Whether the bar overlays the content instead of taking layout space.
     pub overlay_mode: bool,
@@ -672,6 +822,13 @@ pub struct ScrollbarWidget {
     /// while a fade of the handle's line runs, the share of that line in the
     /// mix ([`scrollbar_thumb_line_states`](crate::scrollbar_thumb_line_states)).
     pub idle_line_weight: Option<f32>,
+    /// The width across the bar in which the groove's fill and line are
+    /// painted, in logical pixels, centred in the groove's own width
+    /// ([`track`](Self::track)'s `min_size`), which the handle and the
+    /// pointer keep; one wider than the groove is cut to it. `None` where no
+    /// source states it: the groove's whole width. GNOME's hovered overlay
+    /// bar paints 8 of a groove 24 wide (gnome-rows.md GN-84.19).
+    pub track_painted_width: Option<f32>,
     /// How the bar answers the pointer: a press on its groove, the focus a
     /// press gives and a held handle's look; `None` where no source states
     /// it (the toolkit's own). A connector runs the stated model whatever
@@ -681,6 +838,22 @@ pub struct ScrollbarWidget {
     /// a press on the groove with no hold and focuses nothing, and iced's
     /// `Scrollable` takes no focus; egui's was not recorded).
     pub interaction: Option<ScrollbarInteraction>,
+    /// What shows a bar that hides while its view rests; each such event
+    /// starts again the wait after which it hides
+    /// ([`UiTimings::scrollbar_auto_hide_ms`](crate::UiTimings::scrollbar_auto_hide_ms)).
+    /// `None` where no source states it (the toolkit's own). A bar that does
+    /// not hide reads nothing of it.
+    pub reveal: Option<ScrollbarReveal>,
+    /// How a bar that hides comes: its opacity, the groove's and the handle's
+    /// as one, from nothing to the whole as it is shown. An event while it
+    /// goes turns it round from where it stands. `None` where no source
+    /// states it: at once. A bar that does not hide reads nothing of it.
+    pub reveal_transition: Option<Transition>,
+    /// How a bar that hides goes, after
+    /// [`UiTimings::scrollbar_auto_hide_ms`](crate::UiTimings::scrollbar_auto_hide_ms):
+    /// the same opacity back to nothing. `None` where no source states it: at
+    /// once. A bar that does not hide reads nothing of it.
+    pub hide_transition: Option<Transition>,
     pub(crate) track: PartRules,
     pub(crate) thumb: PartRules,
 }
@@ -710,7 +883,11 @@ impl ScrollbarWidget {
             min_thumb_length,
             overlay_mode,
             idle_line_weight: None,
+            track_painted_width: None,
             interaction: None,
+            reveal: None,
+            reveal_transition: None,
+            hide_transition: None,
             track,
             thumb,
         }
@@ -1079,8 +1256,22 @@ pub enum ListInteraction {
     ///     left alone, so it is a Qt defect: **a known deviation, not
     ///     copied**; the press acts as left to right, making (row, 0)
     ///     current and selecting the row where the table selects rows.
+    /// * **A tree** that selects rows:
+    ///   * *The keys* (K256): Right opens a closed folder and goes from an
+    ///     open one to its first child, Left closes an open folder and goes
+    ///     from any other child to its folder, both turned round where the
+    ///     text runs right to left.
+    ///   * *The arrow* (K1308): a press of the left or the right button in its
+    ///     box opens or closes the folder at the press, with any key held
+    ///     (K1304), and leaves the selection and the current row as they are
+    ///     ([`TreeWidget::toggles_at_press`]). A double click there turns the
+    ///     folder once, at its first press (K1311).
+    ///   * *The text* (K1304): a click only selects, a double click opens or
+    ///     closes the folder, with any key held.
+    ///   * *A row without children* (K1311): a press where a folder has its
+    ///     arrow is one on the row's text.
     ///
-    /// Not measured: a tree's keys; the look of several selected rows above
+    /// Not measured: the look of several selected rows above
     /// scale 1 and their text colours; Control and Shift with Up, Down and
     /// the page keys under `ContiguousSelection` or `MultiSelection`, or in
     /// a table selecting columns; the
@@ -1101,6 +1292,126 @@ pub enum ListInteraction {
     /// A key of a Russian layout was not set up); a column-selecting or
     /// empty-selecting table in light, unfocused or above scale 1.
     QtItemView,
+    /// GTK 4's `GtkListBox` that selects one row, as libadwaita 1.10 runs it
+    /// (gnome-rows.md GN-29, GN-89):
+    ///
+    /// * **The keys that select** (GN-29, GN-89.1, GN-89.3): Down and Up
+    ///   select the next and the previous row, Home and End the first and the
+    ///   last, Page Down and Page Up a row a page away, with Shift as
+    ///   without; at an end nothing changes. Left, Right, Escape, a typed
+    ///   letter, the Menu key and Shift+F10 do nothing (GN-89.6).
+    /// * **The focus alone** (GN-89.2): each of them with Ctrl moves it and
+    ///   leaves the selection.
+    /// * **Space and Return** (GN-89.4, GN-89.5) select the focused row and
+    ///   activate it; Ctrl+Space turns it over, the selected row too.
+    /// * **Tab** (GN-89.7) goes to the next row and selects it, Shift+Tab to
+    ///   the one before; Ctrl+Tab leaves the list. Into the list it goes to
+    ///   the selected row, with none to the first, which is then selected.
+    /// * **A click** (GN-89.8, GN-89.9) selects its row and takes the focus at
+    ///   the release; while the button is held the row selected before stays
+    ///   so, and a press let go on another row, or dragged off and back,
+    ///   selects nothing. The other buttons select nothing and move no focus.
+    ///
+    /// A list that selects several rows, a table and a tree act as
+    /// `GtkListView` and `GtkColumnView`:
+    ///
+    /// * **A click** (GN-89.8) takes the focus at the press and selects at the
+    ///   release, where several can be selected the row alone, with Ctrl
+    ///   turning it over, with Shift the range from the anchor in place of the
+    ///   rest, with both that range beside it.
+    /// * **The keys** (GN-89.3 to GN-89.7): Shift selects the range from the
+    ///   anchor, Space turns the focused row over, or selects it where one
+    ///   can be selected, Return activates it and leaves the selection, Ctrl+A
+    ///   selects all and Ctrl+Shift+A none, and Tab moves the focus alone.
+    /// * **A tree** (GN-89.11, GN-89.12): plus, asterisk and Shift+Right open
+    ///   the row, minus and Shift+Left close it, Ctrl+Space turns it over;
+    ///   plain Left and Right do nothing, and right to left Shift+Left opens.
+    ///   Its arrow acts at the release and leaves the selection.
+    ///
+    /// Two things a connector does not take over (GN-89.9, GN-89.10): GTK's
+    /// list box selects a disabled row that the keys reach, which a connector
+    /// passes over, and forgets a press held longer than the system's
+    /// double-click time, which the model does not hold.
+    ///
+    /// Not measured: the letters of a list with a search, a tree's keys on a
+    /// `GtkColumnView`'s focused arrow.
+    GtkListBox,
+    /// AppKit's `NSTableView` and `NSOutlineView`, on macOS 15 and 26
+    /// (macos-rows.md):
+    ///
+    /// * **The keys** (F2I-3.1, F2I-3.2): Down and Up select the next and
+    ///   the previous row; End scrolls to the end and leaves the selection.
+    /// * **Typed letters** (F2I-3.3) select the first row that begins with
+    ///   them, letters typed one soon after the other together.
+    /// * **Several selected rows** (F2I-3.4): Shift+click selects the range
+    ///   from the row clicked before, Command+click adds its row.
+    /// * **A row shown in part** that is clicked is selected, and scrolled
+    ///   whole 0.45 to 0.65 s later (MAC-48.1).
+    /// * **A tree** (F2I-4.1): Right expands the selected row; Left goes from
+    ///   a child to its parent and collapses an expanded row.
+    ///
+    /// Not measured: Page Down and Home, the time after which typed letters
+    /// begin anew, Command+A in a program with a main menu (F2I-3.5).
+    NsTableView,
+    /// WinUI 3's `ListView`, as the source of WinUI 2.7.2 has it
+    /// (windows.md); by default it selects one row, the selection following
+    /// the focus (E35):
+    ///
+    /// * **The keys that select** (E36): Down and Up focus and select the
+    ///   next and the previous row, Home and End the first and the last
+    ///   enabled one, disabled rows skipped. At an end nothing is chosen and
+    ///   nothing wraps: the key scrolls what is left of the view and goes on
+    ///   to the parent. Left and Right do nothing in one column and go on.
+    /// * **Page Down and Page Up** (E37) go to the last and the first row
+    ///   wholly shown; where the focus is there or past it, the view scrolls
+    ///   by a page and the last or the first row then wholly shown is taken,
+    ///   at least one row on. They select as Down does.
+    /// * **The focus alone** (E36): with Ctrl these keys move it and leave
+    ///   the selection.
+    /// * **Shift** (E109) changes nothing where one row is selected at a
+    ///   time: with a key that moves, with Ctrl and such a key, with Enter,
+    ///   Space or a click it is as without it.
+    /// * **Enter and Space** (E38) select the focused row at the press and
+    ///   change nothing on a selected one; Ctrl+Space turns its selection
+    ///   over, the one selected row's too. Alt+Space is the window's.
+    /// * **Typed letters** do nothing (E39).
+    /// * **A click** (E40) focuses and selects its row at the release; the
+    ///   press shows the pressed look alone. Ctrl and a click turn the row's
+    ///   selection over. The right button focuses the row and selects
+    ///   nothing. The list makes no double click: a second click is one more
+    ///   click.
+    /// * **Tab** (E41): the list is one stop. Tab into it focuses the
+    ///   selected row, and where none is, selects nothing; the next Tab
+    ///   leaves it. With none selected (E107) Tab and Shift+Tab alike focus
+    ///   the row that had the focus last, or, where none had it, the first
+    ///   row that can take it, a disabled one passed. A header that can take
+    ///   the focus comes before the rows, with Shift a footer. A list that
+    ///   keeps its last row in view starts at that one.
+    /// * **A row shown in part** is scrolled whole at once when the release
+    ///   focuses it, and when a key does (E35, E42).
+    /// * **Several selected rows** (E43), in the two modes WinUI has for
+    ///   them. Extended: a click or a key that moves selects its row alone;
+    ///   with Shift, the range from the anchor, the rest cleared, or kept
+    ///   where Ctrl is held too; Ctrl with a click or Space turns one row
+    ///   over. Multiple: a key that moves moves the focus alone, a click or
+    ///   Space turns the row over, Shift selects the range and clears
+    ///   nothing. In both Ctrl+A selects every row, or none where every row
+    ///   is selected already; where one row is selected at a time it does
+    ///   nothing.
+    /// * **The context menu** (E44): Shift+F10 opens the focused row's at
+    ///   the key's press, the Menu key at its release; a touch held for 500
+    ///   ms opens it too.
+    ///
+    /// * **A tree** (E153): Right opens a closed folder and goes from an open
+    ///   one to its first child, Left closes an open folder and goes from any
+    ///   other row to its folder, both turned round where the text runs right
+    ///   to left. A press of any button on the arrow opens or closes the
+    ///   folder and leaves the selection as it is
+    ///   ([`TreeWidget::toggles_at_press`]).
+    ///
+    /// WinUI has no table with columns (E102), so what a table adds to a list
+    /// is not stated.
+    WinUiListView,
 }
 
 /// A list or table view. A row's and a header's least heights are
@@ -1152,7 +1463,7 @@ pub struct ListWidget {
     /// How a table's column header aligns its title in its section, between
     /// the header's side paddings and, in a sorted column, before the sort
     /// arrow's room; `None` where no source states it (the toolkit's own).
-    /// The model has no tree: a tree's header is not stated by this field.
+    /// A tree's header is not stated by this field.
     pub header_align: Option<TitleAlign>,
     /// The colour of the grid lines of a disabled view; `None` where no
     /// source states it ([`grid_color`](Self::grid_color)).
@@ -1177,6 +1488,13 @@ pub struct ListWidget {
     ///
     /// [`grid_line_after_last_column`]: Self::grid_line_after_last_column
     pub rows_end_at_last_column: Option<bool>,
+    /// Whether in a list or a table that shows alternate rows or grid lines
+    /// the highlight is the row's whole box with square corners, in place of
+    /// [`highlight`](Self::highlight)'s margin and corners (`true`), or as in
+    /// any other (`false`). AppKit's was read with both shown
+    /// (macos-rows.md MAC-60.58); which of the two does it is not known.
+    /// `None` where no source states it: as in any other.
+    pub striped_highlight_fills_row: Option<bool>,
     /// The colour of the device row that holds the edge between a selected
     /// alternate row of a table and its neighbour, where an edge cuts a
     /// device row, that device row goes to the selected row and no grid line
@@ -1228,6 +1546,14 @@ pub struct ListWidget {
     /// own view, or, where the toolkit has none, binds no platform key,
     /// timer or pairing rule.
     pub interaction: Option<ListInteraction>,
+    /// Whether the view takes the keyboard focus at a press on one of its
+    /// rows. `Some(false)`: the focus stays where it was and the press still
+    /// selects. `None` where no source states it (the toolkit's own).
+    pub takes_focus_at_press: Option<bool>,
+    /// Whether a row is chosen when it is pressed. `Some(false)`: the held
+    /// row is drawn as at rest and is chosen at the release over the same
+    /// row. `None` where no source states it (as [`Self::interaction`] says).
+    pub selects_at_press: Option<bool>,
     pub(crate) container: PartRules<ListMatcher>,
     pub(crate) row: PartRules<ListMatcher>,
     pub(crate) highlight: PartRules<ListMatcher>,
@@ -1241,6 +1567,7 @@ pub struct ListWidget {
     pub(crate) item_focus: PartRules<ListMatcher>,
     pub(crate) item_check: PartRules<ListMatcher>,
     pub(crate) drop_indicator: PartRules<ListMatcher>,
+    pub(crate) selection_indicator: PartRules<ListMatcher>,
 }
 
 /// The parts of a list for one query.
@@ -1273,6 +1600,8 @@ pub struct ListParts {
     pub item_check: PartStyle,
     /// The mark of where a dragged item would drop.
     pub drop_indicator: PartStyle,
+    /// The bar at the start of a selected row.
+    pub selection_indicator: PartStyle,
 }
 
 impl ListWidget {
@@ -1308,10 +1637,13 @@ impl ListWidget {
             grid_color_disabled: None,
             grid_line_after_last_column: None,
             rows_end_at_last_column: None,
+            striped_highlight_fills_row: None,
             selected_edge_fills: None,
             header_line_placement: None,
             header_min_section_size: None,
             interaction: None,
+            takes_focus_at_press: None,
+            selects_at_press: None,
             container,
             row,
             highlight,
@@ -1325,6 +1657,7 @@ impl ListWidget {
             item_focus: unstated_part(),
             item_check: unstated_part(),
             drop_indicator: unstated_part(),
+            selection_indicator: unstated_part(),
         }
     }
 
@@ -1526,6 +1859,18 @@ impl ListWidget {
         self.drop_indicator.eval(&query.into())
     }
 
+    /// The style for `query` of the bar at the start of a selected row, asked
+    /// with the flags of the row's [`highlight`](Self::highlight) and drawn
+    /// over it: its colour is the `fill`, its size the `min_size`, its
+    /// `margin` its distance from the highlight's edges, the leading one from
+    /// left to right the left side and mirrored from right to left. It is
+    /// centred in the highlight's height where the margin states none above
+    /// and below. A row whose indicator states no fill has no bar.
+    #[must_use]
+    pub fn selection_indicator(&self, query: impl Into<ListQuery>) -> PartStyle {
+        self.selection_indicator.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<ListQuery>) -> ListParts {
@@ -1544,6 +1889,7 @@ impl ListWidget {
             item_focus: self.item_focus.eval(&query),
             item_check: self.item_check.eval(&query),
             drop_indicator: self.drop_indicator.eval(&query),
+            selection_indicator: self.selection_indicator.eval(&query),
         }
     }
 }
@@ -1576,6 +1922,14 @@ pub enum TooltipDismissal {
     /// click, a key (a modifier alone too), the wheel or a change of the
     /// focus ends it.
     ///
+    /// A key cancels a tooltip that is still to come (K1284): any key
+    /// received before
+    /// [`UiTimings::tooltip_show_ms`](crate::UiTimings::tooltip_show_ms) has
+    /// passed, a letter wherever the focus is, a modifier alone and Escape.
+    /// The tooltip comes neither at its time nor later, until the pointer
+    /// moves inside the control, and then after the whole time again. Qt
+    /// Quick's tooltip comes at its time whatever is pressed.
+    ///
     /// A tooltip hidden by the window going inactive does not come back by
     /// itself when the window is active again with the pointer still on the
     /// control: it waits for a move of the pointer inside the control, and
@@ -1588,8 +1942,58 @@ pub enum TooltipDismissal {
     /// from the last tooltip (K1063: a move 300 ms after the window came
     /// back, its tooltip 684 to 982 ms after the move, 0 of 12 shown at rest).
     ///
-    /// Not measured: a window switch under Plasma's own window manager.
+    /// Not measured: a window switch under Plasma's own window manager, and a
+    /// key at the very end of the wait.
     QToolTip,
+    /// GTK 4's tooltip, as GNOME runs it (gnome-rows.md GN-92.19 to
+    /// GN-92.21):
+    ///
+    /// * **What closes it**, at once: a press of the left or the right button
+    ///   on its control, any key at its press (a modifier alone, Escape and
+    ///   Tab too, whichever control has the focus), and a step of the wheel,
+    ///   whether anything scrolls or not.
+    /// * **The window losing the focus** closes nothing, and the next
+    ///   control's tooltip comes in that window too.
+    /// * **The same control** is, after such a closing, as one the pointer has
+    ///   just come onto: the pointer's next move on it starts the wait for
+    ///   its tooltip, and without a move none comes back.
+    /// * **The time in which the next tooltip comes sooner**
+    ///   ([`UiTimings::tooltip_reshow_ms`](crate::UiTimings::tooltip_reshow_ms))
+    ///   counts from the closing, whatever closed it: a press, a key or the
+    ///   wheel does not end it.
+    ///
+    /// Not measured: a touch, another button, a click or a key off the
+    /// control, what each does to a tooltip that is still waiting to be
+    /// shown, a change of the focus by the application, whether a first
+    /// tooltip comes in a window without the focus, the window getting the
+    /// focus back, and the window's focus under GNOME's own compositor.
+    GtkTooltip,
+    /// WinUI 3's `ToolTip`, as the source of WinUI 2.7.2 has it
+    /// (windows-rows.md W-125, W-126):
+    ///
+    /// * **What closes it**: the press of the left button on its control,
+    ///   where the control captures the pointer as a button does, and not the
+    ///   right button's; of the keys Ctrl alone, at its release, with no Alt,
+    ///   Shift or Windows key, and the keyboard focus leaving its control, as
+    ///   Tab makes it; the wheel only where it moves the control, by more
+    ///   than half a pixel, and not where nothing scrolls.
+    /// * **The window losing the focus** closes it where its control has the
+    ///   keyboard focus, as the focus leaves that too, and not elsewhere.
+    /// * **The same control** has no tooltip after such a closing before the
+    ///   pointer has left it and come back. Where it lies in a container with
+    ///   a tooltip of its own, the pointer's next move starts the wait for
+    ///   the container's, after every such closing but Ctrl's: until the
+    ///   pointer leaves the control, neither comes after Ctrl.
+    /// * **The time in which the next tooltip comes sooner**
+    ///   ([`UiTimings::tooltip_reshow_ms`](crate::UiTimings::tooltip_reshow_ms))
+    ///   counts from the closing, whatever closed it: a press, a key or a
+    ///   scroll does not end it.
+    ///
+    /// Not read: how soon after a step of the wheel the moved control closes
+    /// it, whether the release of a press or a scroll under a pointer at rest
+    /// counts as the pointer coming onto the control anew, and what a key
+    /// does to a tooltip that is still waiting to be shown. Nothing was run.
+    WinUiToolTip,
 }
 
 /// A tooltip. Its greatest width is `panel.max_size[0]`.
@@ -1613,6 +2017,11 @@ pub struct TooltipWidget {
     /// the audited toolkits, egui hides a tooltip only after a click or a
     /// scroll, `containers/tooltip.rs` `should_show_tooltip`; gpui's and
     /// iced's were not recorded).
+    ///
+    /// The macOS presets state none: on macOS the pointer alone was moved,
+    /// and no press, key, wheel or loss of the focus tried on a shown
+    /// tooltip (macos-rows.md EVENTS-1.1 to EVENTS-1.4). ios-13 and
+    /// material-3 state none, as no row was read for them.
     pub dismissal: Option<TooltipDismissal>,
     /// The panel.
     pub panel: PartStyle,
@@ -1715,6 +2124,8 @@ pub struct ResolvedTheme {
     pub menu_bar: MenuBarWidget,
     /// The list or table view.
     pub list: ListWidget,
+    /// The tree view: what it adds to the list.
+    pub tree: TreeWidget,
     /// The sidebar.
     pub sidebar: SidebarWidget,
     /// The toolbar.
@@ -1811,6 +2222,10 @@ impl ResolvedTheme {
             ("list.item_check", self.list.item_check.dead_rules()),
             ("list.drop_indicator", self.list.drop_indicator.dead_rules()),
             (
+                "list.selection_indicator",
+                self.list.selection_indicator.dead_rules(),
+            ),
+            (
                 "window.caption_button",
                 self.window.caption_button.dead_rules(),
             ),
@@ -1820,6 +2235,7 @@ impl ResolvedTheme {
             ("input.placeholder", self.input.placeholder.dead_rules()),
             ("input.helper_text", self.input.helper_text.dead_rules()),
             ("input.step_arrow", self.input.step_arrow.dead_rules()),
+            ("input.step_button", self.input.step_button.dead_rules()),
             ("text_area.field", self.text_area.field.dead_rules()),
             ("text_area.text", self.text_area.text.dead_rules()),
             (
@@ -1834,20 +2250,28 @@ impl ResolvedTheme {
                 "text_area.step_arrow",
                 self.text_area.step_arrow.dead_rules(),
             ),
+            (
+                "text_area.step_button",
+                self.text_area.step_button.dead_rules(),
+            ),
             ("link.container", self.link.container.dead_rules()),
             ("link.label", self.link.label.dead_rules()),
             ("slider.track", self.slider.track.dead_rules()),
             ("slider.active_track", self.slider.active_track.dead_rules()),
             ("slider.thumb", self.slider.thumb.dead_rules()),
+            ("slider.thumb_dot", self.slider.thumb_dot.dead_rules()),
             ("slider.tick", self.slider.tick.dead_rules()),
+            ("slider.container", self.slider.container.dead_rules()),
             ("progress_bar.track", self.progress_bar.track.dead_rules()),
             ("progress_bar.fill", self.progress_bar.fill.dead_rules()),
             ("progress_bar.label", self.progress_bar.label.dead_rules()),
             ("splitter.handle", self.splitter.handle.dead_rules()),
+            ("splitter.grip", self.splitter.grip.dead_rules()),
         ];
         all.extend(self.tab.dead_rules());
         all.extend(self.menu.dead_rules());
         all.extend(self.menu_bar.dead_rules());
+        all.extend(self.tree.dead_rules());
         all.extend(self.sidebar.dead_rules());
         all.extend(self.toolbar.dead_rules());
         all.extend(self.switch.dead_rules());
@@ -1860,6 +2284,7 @@ impl ResolvedTheme {
         all.extend(self.tag.dead_rules());
         all.extend(self.badge.dead_rules());
         all.extend(self.breadcrumb.dead_rules());
+        all.extend(self.calendar.dead_rules());
         all
     }
 

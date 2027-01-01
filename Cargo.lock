@@ -6236,6 +6236,7 @@ dependencies = [
  "dhat",
  "fontdb 0.23.0",
  "freedesktop-icons",
+ "icu_normalizer",
  "native-theme-test-fixtures",
  "notify 8.2.2",
  "objc2 0.6.5",
@@ -6255,6 +6256,7 @@ dependencies = [
  "unicase",
  "unicode-general-category",
  "windows 0.62.2",
+ "windows-registry",
  "windows-version",
  "zbus 5.19.2",
 ]

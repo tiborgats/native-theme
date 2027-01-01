@@ -9,6 +9,11 @@ use super::query::Scheme;
 #[cfg(feature = "palettes")]
 mod bundled;
 
+/// The lowest WCAG contrast ratio of a text the crate chooses on a palette's
+/// colour ([`Palette::text_on`]): WCAG 2.2's minimum for a text of normal
+/// size, SC 1.4.3.
+pub(crate) const MIN_CHOSEN_TEXT_CONTRAST: f32 = 4.5;
+
 /// Twenty colour slots used to recolour a platform preset for one colour
 /// scheme while keeping the preset's geometry, fonts, and materials.
 ///
@@ -212,11 +217,95 @@ impl Palette {
         let _ = name;
         None
     }
+
+    /// The text on `fill`, a colour of the palette for which it has no text
+    /// (a status colour), lying over the window: the first whose contrast
+    /// there is at least [`MIN_CHOSEN_TEXT_CONTRAST`] of `own`, which the
+    /// preset writes on its own colour of that role; the palette's
+    /// `window_bg`, the text most of the bundled palettes give their accent;
+    /// its `foreground`; and white or black, whichever is stronger, one of
+    /// which always has it.
+    pub(crate) fn text_on(&self, fill: Color, own: Color) -> Color {
+        let fill = fill.composite_over(self.window_bg);
+        let contrast = |text: Color| text.composite_over(fill).contrast_ratio(fill);
+        let stronger = if contrast(Color::BLACK) > contrast(Color::WHITE) {
+            Color::BLACK
+        } else {
+            Color::WHITE
+        };
+        [own, self.window_bg, self.foreground]
+            .into_iter()
+            .find(|&text| contrast(text) >= MIN_CHOSEN_TEXT_CONTRAST)
+            .unwrap_or(stronger)
+    }
+
+    /// The colour of a hovered, a pressed or a visited link: `shade`, which a
+    /// preset works out from the palette's `link`, where its contrast on the
+    /// window and on the view is at least [`MIN_CHOSEN_TEXT_CONTRAST`], else
+    /// `link` itself, whose contrast the palette's author chose.
+    pub(crate) fn link_shade(&self, shade: Color) -> Color {
+        let readable = [self.window_bg, self.view_bg].into_iter().all(|ground| {
+            shade.composite_over(ground).contrast_ratio(ground) >= MIN_CHOSEN_TEXT_CONTRAST
+        });
+        if readable { shade } else { self.link }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The lowest WCAG contrast ratio of a palette's `foreground` on each of
+    /// its backgrounds: WCAG 2.2's minimum for large text and user-interface
+    /// components, SC 1.4.3 and 1.4.11 (spec §11, item 5).
+    #[cfg(feature = "palettes")]
+    const MIN_TEXT_CONTRAST: f32 = 3.0;
+
+    /// A text on a palette's colour is the preset's where it is readable
+    /// there, else the palette's window background, else its foreground, else
+    /// the stronger of white and black; a translucent fill is judged over the
+    /// window.
+    #[test]
+    fn a_text_on_a_palette_s_colour_is_the_first_readable_one() {
+        let c = |v: u8| Color::from_srgb8(v, v, v, 255);
+        let palette = |window_bg, foreground| {
+            let any = c(0);
+            Palette::new(
+                "P",
+                Scheme::Dark,
+                window_bg,
+                any,
+                any,
+                any,
+                any,
+                any,
+                foreground,
+                any,
+                any,
+                any,
+                any,
+                any,
+                any,
+                any,
+                any,
+                any,
+                any,
+                any,
+                any,
+                any,
+            )
+        };
+        let p = palette(c(0x20), c(0xe0));
+        let (pale, dark) = (c(0xc0), c(0x40));
+        assert_eq!(p.text_on(dark, Color::WHITE), Color::WHITE);
+        assert_eq!(p.text_on(pale, Color::WHITE), c(0x20));
+        assert_eq!(p.text_on(dark, Color::BLACK), c(0xe0));
+        let veil = Color::from_srgb8(0xff, 0xff, 0xff, 0x1a);
+        assert_eq!(p.text_on(veil, Color::BLACK), c(0xe0));
+        let middling = palette(c(0x60), c(0xa0));
+        assert_eq!(middling.text_on(c(0x80), c(0x80)), Color::BLACK);
+        assert_eq!(middling.text_on(c(0x70), c(0x70)), Color::WHITE);
+    }
 
     #[test]
     fn new_sets_every_field() {
@@ -316,12 +405,6 @@ mod tests {
         ("one-dark", Palette::one_dark, Scheme::Dark),
         ("one-light", Palette::one_light, Scheme::Light),
     ];
-
-    /// The lowest WCAG contrast ratio of `foreground` on a palette's
-    /// backgrounds: WCAG 2.2's minimum for large text and user-interface
-    /// components, SC 1.4.3 and 1.4.11 (spec §11, item 5).
-    #[cfg(feature = "palettes")]
-    const MIN_TEXT_CONTRAST: f32 = 3.0;
 
     /// The bundled palette `name`, or an error naming it.
     #[cfg(feature = "palettes")]

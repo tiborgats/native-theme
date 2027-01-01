@@ -2,7 +2,9 @@
 name = "native-theme-egui"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+# The workspace's licence and the MIT notice of the code src/style/coverage.rs ports from the
+# Windows Terminal (NOTICE).
+license = "(MIT OR Apache-2.0 OR 0BSD) AND MIT"
 # NOT `rust-version.workspace = true` — egui 0.38.0 declares 1.95
 # (`egui-0.38.0/Cargo.toml:14`), above the 1.88.0 workspace floor. See §12.4.
 rust-version = "1.95"
@@ -32,8 +34,8 @@ system-icons  = ["native-theme/system-icons"]
 svg-rasterize = ["native-theme/svg-rasterize"]
 system-fonts  = ["native-theme/system-fonts"]
 # The OS readers, off by default as in native-theme: without one,
-# `Theme::from_system()` returns `Error::FeatureDisabled` on KDE, GNOME,
-# macOS and Windows, and the `adwaita` preset on another Linux desktop.
+# `Theme::from_system()` returns `Error::FeatureDisabled` on KDE, macOS and
+# Windows, and the `adwaita` preset on GNOME, Budgie and another Linux desktop.
 # native-theme's finer `kde`, `portal`, `macos` and `windows` pick one.
 native        = ["native-theme/native"]
 watch         = ["native-theme/watch"]  # enables `ThemeWatcher`

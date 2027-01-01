@@ -959,7 +959,7 @@ fn widget_rules_append_rules_patch_static_parts_and_set_metrics() {
             WidgetPatchMap::new()
                 .button(ButtonPatch::new().icon_text_gap(gap))
                 .tooltip(TooltipPatch::new().panel(PartPatch::new().fill(Paint::Solid(RED))))
-                .spinner(SpinnerPatch::new().period_ms(500)),
+                .spinner(SpinnerPatch::new().period_ms(500.5)),
         )
         .button(
             ButtonRule::new()
@@ -984,7 +984,7 @@ fn widget_rules_append_rules_patch_static_parts_and_set_metrics() {
     assert_eq!(theme.tooltip.panel.fill, Paint::Solid(RED));
     assert!(theme.tooltip.panel.stated.contains(PartStated::FILL));
     assert_eq!(theme.tooltip.text, base.tooltip.text);
-    assert_eq!(theme.spinner.period_ms, Some(500));
+    assert_eq!(theme.spinner.period_ms, Some(500.5));
     assert_eq!(theme.spinner.diameter, base.spinner.diameter);
     assert_eq!(theme.checkbox, base.checkbox);
     assert!(theme.dead_rules().iter().all(|(_, dead)| dead.is_empty()));
@@ -1276,8 +1276,9 @@ fn a_patch_states_the_popup_placement() {
     );
 }
 
-/// `layout.context_menu_dismissal`: kde-breeze states it (K705, K706), every other preset states
-/// none and takes it from a patch, and a patch that states nothing leaves it.
+/// `layout.context_menu_dismissal`: kde-breeze (K705, K706), adwaita (gnome.md E34) and the macOS
+/// presets (F2I-7.1) state it, every other preset states none and takes it from a patch, and a patch
+/// that states nothing leaves it.
 #[test]
 fn a_patch_states_the_context_menu_dismissal() {
     assert_eq!(
@@ -1285,7 +1286,10 @@ fn a_patch_states_the_context_menu_dismissal() {
         Some(ContextMenuDismissal::OutsidePressConsumed)
     );
     for &preset in Preset::ALL {
-        if preset != Preset::KdeBreeze {
+        if matches!(
+            preset,
+            Preset::Windows11 | Preset::Ios13 | Preset::Material3
+        ) {
             let theme = Theme::preset(preset).resolve_current();
             assert_eq!(theme.layout.context_menu_dismissal, None, "{preset:?}");
             let patched = Theme::preset(preset)
@@ -1527,30 +1531,42 @@ fn a_patch_states_the_dialog_title_placement() {
     );
 }
 
-/// A test that a datum kde-breeze alone states is stated by kde-breeze, by no other preset, by a
-/// patch over a preset that states none, and not by an empty patch or by `$other`, a neighbouring
-/// field alone.
+/// A test that a datum is stated by kde-breeze, by no other preset but those `also` names, each
+/// with its value, by a patch over a preset that states none (ios-13), and not by an empty patch or
+/// by `$other`, a neighbouring field alone.
 macro_rules! a_patch_states {
     ($(#[$doc:meta])* $name:ident: $($field:ident).+ = $value:expr; $other:expr; $stating:expr) => {
+        a_patch_states! {
+            $(#[$doc])*
+            $name: $($field).+ = $value; $other; $stating; also: []
+        }
+    };
+    (
+        $(#[$doc:meta])* $name:ident: $($field:ident).+ = $value:expr; $other:expr; $stating:expr;
+        also: [$($preset:ident => $also:expr),* $(,)?]
+    ) => {
         $(#[$doc])*
         #[test]
         fn $name() {
             assert_eq!(patched([]).$($field).+, Some($value));
             for &preset in Preset::ALL {
-                if preset != Preset::KdeBreeze {
-                    let theme = Theme::preset(preset).resolve_current();
-                    assert_eq!(theme.$($field).+, None, "{preset:?}");
-                }
+                let want = match preset {
+                    Preset::KdeBreeze => Some($value),
+                    $(Preset::$preset => Some($also),)*
+                    _ => None,
+                };
+                let theme = Theme::preset(preset).resolve_current();
+                assert_eq!(theme.$($field).+, want, "{preset:?}");
             }
-            let adwaita = |patch: ThemePatch| {
-                Theme::preset(Preset::Adwaita)
+            let ios = |patch: ThemePatch| {
+                Theme::preset(Preset::Ios13)
                     .with_patch(patch)
                     .resolve_current()
                     .$($field).+
             };
-            assert_eq!(adwaita(ThemePatch::new()), None);
-            assert_eq!(adwaita($other), None);
-            assert_eq!(adwaita($stating), Some($value));
+            assert_eq!(ios(ThemePatch::new()), None);
+            assert_eq!(ios($other), None);
+            assert_eq!(ios($stating), Some($value));
         }
     };
 }
@@ -1561,53 +1577,101 @@ fn widgets(map: WidgetPatchMap) -> ThemePatch {
 }
 
 a_patch_states! {
-    /// `list.interaction` (K267 to K569): a view's stripes alone state no model.
+    /// `list.interaction` (K267 to K569; Windows 11's E35 to E44): a view's stripes alone state no
+    /// model.
     a_patch_states_the_list_interaction:
     list.interaction = crate::ListInteraction::QtItemView;
     widgets(WidgetPatchMap::new().list(ListPatch::new().alternate_rows(true)));
     widgets(WidgetPatchMap::new().list(
         ListPatch::new().interaction(crate::ListInteraction::QtItemView),
-    ))
+    ));
+    also: [
+        Windows11 => crate::ListInteraction::WinUiListView,
+        // gnome.md E35
+        Adwaita => crate::ListInteraction::GtkListBox,
+        // macos-rows.md F2I-3.1
+        MacosMonterey => crate::ListInteraction::NsTableView,
+        MacosTahoe => crate::ListInteraction::NsTableView,
+        MacosGoldenGate => crate::ListInteraction::NsTableView,
+    ]
 }
 
 a_patch_states! {
-    /// `sidebar.interaction` (K278, K301, K360): a sidebar's width alone states no model.
+    /// `sidebar.interaction` (K278, K301, K360; Windows 11's E45 to E49): a sidebar's width alone
+    /// states no model.
     a_patch_states_the_sidebar_interaction:
     sidebar.interaction = crate::SidebarInteraction::KPageView;
-    widgets(WidgetPatchMap::new().sidebar(SidebarPatch::new().width(200.0)));
+    widgets(WidgetPatchMap::new().sidebar(SidebarPatch::new().width(SidebarWidth::Fixed(200.0))));
     widgets(WidgetPatchMap::new().sidebar(
         SidebarPatch::new().interaction(crate::SidebarInteraction::KPageView),
-    ))
+    ));
+    also: [
+        Windows11 => crate::SidebarInteraction::WinUiNavigationView,
+        // gnome.md E35
+        Adwaita => crate::SidebarInteraction::GtkListBox,
+        // macos-rows.md F2I-3.1
+        MacosMonterey => crate::SidebarInteraction::NsOutlineView,
+        MacosTahoe => crate::SidebarInteraction::NsOutlineView,
+        MacosGoldenGate => crate::SidebarInteraction::NsOutlineView,
+    ]
 }
 
 a_patch_states! {
-    /// `menu.interaction` (K555 to K578, K629 to K636, K642): a label inset alone states no
-    /// model.
+    /// `menu.interaction` (K555 to K578, K629 to K636, K642; Windows 11's E50 to E55): a label
+    /// inset alone states no model.
     a_patch_states_the_menu_interaction:
     menu.interaction = crate::MenuInteraction::QMenu;
     widgets(WidgetPatchMap::new().menu(MenuPatch::new().label_inset(4.0)));
-    widgets(WidgetPatchMap::new().menu(MenuPatch::new().interaction(crate::MenuInteraction::QMenu)))
+    widgets(WidgetPatchMap::new().menu(MenuPatch::new().interaction(crate::MenuInteraction::QMenu)));
+    also: [
+        Windows11 => crate::MenuInteraction::WinUiMenuFlyout,
+        // gnome.md E35
+        Adwaita => crate::MenuInteraction::GtkPopoverMenu,
+        // macos-rows.md F2I-11.1
+        MacosMonterey => crate::MenuInteraction::NsMenu,
+        MacosTahoe => crate::MenuInteraction::NsMenu,
+        MacosGoldenGate => crate::MenuInteraction::NsMenu,
+    ]
 }
 
 a_patch_states! {
-    /// `combo_box.interaction` (K185, K132): a row limit alone states no model.
+    /// `combo_box.interaction` (K185, K132; Windows 11's E56 to E61): a row limit alone states no
+    /// model.
     a_patch_states_the_combo_box_interaction:
     combo_box.interaction = crate::ComboBoxInteraction::QComboBox;
     widgets(WidgetPatchMap::new().combo_box(ComboBoxPatch::new().max_rows(5)));
     widgets(WidgetPatchMap::new().combo_box(
         ComboBoxPatch::new().interaction(crate::ComboBoxInteraction::QComboBox),
-    ))
+    ));
+    also: [
+        Windows11 => crate::ComboBoxInteraction::WinUiComboBox,
+        // gnome.md E35
+        Adwaita => crate::ComboBoxInteraction::GtkDropDown,
+        // macos-rows.md F2I-5.1
+        MacosMonterey => crate::ComboBoxInteraction::NsPopUpButton,
+        MacosTahoe => crate::ComboBoxInteraction::NsPopUpButton,
+        MacosGoldenGate => crate::ComboBoxInteraction::NsPopUpButton,
+    ]
 }
 
 a_patch_states! {
-    /// `input.interaction` (K264, K270, K243, K246): a number field's wheel alone states no
-    /// model.
+    /// `input.interaction` (K264, K270, K243, K246; Windows 11's E62 to E65, E67): a number
+    /// field's wheel alone states no model.
     a_patch_states_the_input_interaction:
     input.interaction = crate::InputInteraction::QLineEdit;
     widgets(WidgetPatchMap::new().input(InputPatch::new().wheel_steps(true)));
     widgets(WidgetPatchMap::new().input(
         InputPatch::new().interaction(crate::InputInteraction::QLineEdit),
-    ))
+    ));
+    also: [
+        Windows11 => crate::InputInteraction::WinUiTextBox,
+        // gnome.md E35
+        Adwaita => crate::InputInteraction::GtkEntry,
+        // macos-rows.md F2I-1.1
+        MacosMonterey => crate::InputInteraction::NsTextField,
+        MacosTahoe => crate::InputInteraction::NsTextField,
+        MacosGoldenGate => crate::InputInteraction::NsTextField,
+    ]
 }
 
 a_patch_states! {
@@ -1644,7 +1708,17 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().button(ButtonPatch::new().even_label_box(true)));
     widgets(WidgetPatchMap::new().button(
         ButtonPatch::new().interaction(crate::ButtonInteraction::QAbstractButton),
-    ))
+    ));
+    also: [
+        // gnome-rows.md GN-89.25, GN-89.26
+        Adwaita => crate::ButtonInteraction::GtkButton,
+        // windows.md E144
+        Windows11 => crate::ButtonInteraction::WinUiButton,
+        // macos-rows.md F2F-2.1
+        MacosMonterey => crate::ButtonInteraction::NsButton,
+        MacosTahoe => crate::ButtonInteraction::NsButton,
+        MacosGoldenGate => crate::ButtonInteraction::NsButton,
+    ]
 }
 
 a_patch_states! {
@@ -1699,7 +1773,47 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().tooltip(TooltipPatch::new().glides(false)));
     widgets(WidgetPatchMap::new().tooltip(
         TooltipPatch::new().dismissal(crate::TooltipDismissal::QToolTip),
-    ))
+    ));
+    also: [
+        // windows-rows.md W-125, W-126
+        Windows11 => crate::TooltipDismissal::WinUiToolTip,
+        // gnome-rows.md GN-92.19 to GN-92.21
+        Adwaita => crate::TooltipDismissal::GtkTooltip,
+    ]
+}
+
+a_patch_states! {
+    /// `timings.tooltip_reshow_from` (K98, K931): the next tooltip's delay alone states no start.
+    a_patch_states_where_the_reshow_window_starts:
+    timings.tooltip_reshow_from = crate::TooltipReshowFrom::Shown;
+    ThemePatch::new().timings(TimingsPatch::new().tooltip_reshow_delay_ms(20));
+    ThemePatch::new().timings(
+        TimingsPatch::new().tooltip_reshow_from(crate::TooltipReshowFrom::Shown),
+    );
+    also: [
+        // windows.md W-17
+        Windows11 => crate::TooltipReshowFrom::Closed,
+        // gnome-rows.md GN-92.12
+        Adwaita => crate::TooltipReshowFrom::Closed,
+    ]
+}
+
+a_patch_states! {
+    /// `dialog.area_line_placement` (K136): the line alone states no place.
+    a_patch_states_which_lines_a_dialog_draws:
+    dialog.area_line_placement = crate::DialogAreaLinePlacement::HeaderAndFooter;
+    widgets(WidgetPatchMap::new().dialog(
+        DialogPatch::new().area_line(Stroke::uniform(1.0, Color::BLACK)),
+    ));
+    widgets(WidgetPatchMap::new().dialog(
+        DialogPatch::new().area_line_placement(crate::DialogAreaLinePlacement::HeaderAndFooter),
+    ));
+    also: [
+        // windows-rows.md W-16, W-39
+        Windows11 => crate::DialogAreaLinePlacement::FooterAlways,
+        // gnome-rows.md GN-92.11
+        Adwaita => crate::DialogAreaLinePlacement::FooterOverMore,
+    ]
 }
 
 /// `tab.interaction` (K231, K164; GN-81): kde-breeze states `QTabBar` and adwaita `GtkNotebook`,
@@ -1750,14 +1864,17 @@ a_patch_states! {
     ))
 }
 
-/// `combo_box.edit_focus` (K905): kde-breeze alone states it; a patch states it, the field's own
-/// focus alone states none, and a ring of no finite offset is refused, the base's kept.
+/// `combo_box.edit_focus` (K905, GN-92.28): kde-breeze and adwaita alone state it, adwaita alone an
+/// `edit_arrow_focus`; a patch states it, the field's own focus alone states none, and a ring of no
+/// finite offset is refused, the base's kept.
 #[test]
 fn a_patch_states_the_combo_box_edit_focus() {
     for &preset in Preset::ALL {
-        let theme = Theme::preset(preset).resolve_current();
-        let stated = theme.combo_box.edit_focus.is_some();
-        assert_eq!(stated, preset == Preset::KdeBreeze, "{preset:?}");
+        let combo_box = Theme::preset(preset).resolve_current().combo_box;
+        let adwaita = preset == Preset::Adwaita;
+        let stated = combo_box.edit_focus.is_some();
+        assert_eq!(stated, adwaita || preset == Preset::KdeBreeze, "{preset:?}");
+        assert_eq!(combo_box.edit_arrow_focus.is_some(), adwaita, "{preset:?}");
     }
     let ring = |offset| {
         FocusIndicator::new(
@@ -1769,27 +1886,27 @@ fn a_patch_states_the_combo_box_edit_focus() {
             None,
         )
     };
-    let adwaita = |patch: ThemePatch| {
-        Theme::preset(Preset::Adwaita)
+    let windows = |patch: ThemePatch| {
+        Theme::preset(Preset::Windows11)
             .with_patch(patch)
             .resolve_current()
             .combo_box
             .edit_focus
     };
-    assert_eq!(adwaita(ThemePatch::new()), None);
+    assert_eq!(windows(ThemePatch::new()), None);
     let field = PartPatch::new().focus(Some(Arc::new(ring(1.0))));
     assert_eq!(
-        adwaita(ThemePatch::new().combo_box(ComboBoxRule::new().field(field))),
+        windows(ThemePatch::new().combo_box(ComboBoxRule::new().field(field))),
         None
     );
     assert_eq!(
-        adwaita(widgets(
+        windows(widgets(
             WidgetPatchMap::new().combo_box(ComboBoxPatch::new().edit_focus(ring(1.0)))
         )),
         Some(ring(1.0))
     );
     assert_eq!(
-        adwaita(widgets(
+        windows(widgets(
             WidgetPatchMap::new().combo_box(ComboBoxPatch::new().edit_focus(ring(f32::NAN)))
         )),
         None
@@ -1797,7 +1914,7 @@ fn a_patch_states_the_combo_box_edit_focus() {
 }
 
 /// A patch of a combo box's `field` focus and of its list's margin states neither
-/// `combo_box.edit_focus` nor `edit_list_as_plain`: under adwaita, which leaves both `None`, the
+/// `combo_box.edit_focus` nor `edit_list_as_plain`: under windows-11, which leaves both `None`, the
 /// two datums stay unstated and the patched focus and margin stand on `field` and `list`, which
 /// an editable box takes under `None` (the datums' docs).
 #[test]
@@ -1811,7 +1928,7 @@ fn a_patch_of_the_field_s_focus_and_the_list_s_margin_states_neither_edit_datum(
         None,
     );
     let margin = Edges::all(-1.0);
-    let theme = Theme::preset(Preset::Adwaita)
+    let theme = Theme::preset(Preset::Windows11)
         .with_patch(
             ThemePatch::new().combo_box(
                 ComboBoxRule::new()
@@ -1834,7 +1951,17 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().slider(SliderPatch::new().tick_length(4.0)));
     widgets(WidgetPatchMap::new().slider(
         SliderPatch::new().interaction(crate::SliderInteraction::QSlider),
-    ))
+    ));
+    also: [
+        // gnome-rows.md GN-92.6
+        Adwaita => crate::SliderInteraction::GtkScale,
+        // windows.md E145
+        Windows11 => crate::SliderInteraction::WinUiSlider,
+        // macos-rows.md F2I-9.1, MAC-48.2
+        MacosMonterey => crate::SliderInteraction::NsSlider,
+        MacosTahoe => crate::SliderInteraction::NsSlider,
+        MacosGoldenGate => crate::SliderInteraction::NsSlider,
+    ]
 }
 
 a_patch_states! {
@@ -1866,11 +1993,17 @@ a_patch_states! {
 }
 
 a_patch_states! {
-    /// `menu.shortcut_gap` (K816, K902): a label inset alone states no shortcut gap.
+    /// `menu.shortcut_gap` (K816, K902; on Windows 11 24, W-2): a label inset alone states no
+    /// shortcut gap.
     a_patch_states_the_menu_shortcut_gap:
     menu.shortcut_gap = 3.0;
     widgets(WidgetPatchMap::new().menu(MenuPatch::new().label_inset(4.0)));
-    widgets(WidgetPatchMap::new().menu(MenuPatch::new().shortcut_gap(3.0)))
+    widgets(WidgetPatchMap::new().menu(MenuPatch::new().shortcut_gap(3.0)));
+    also: [
+        Windows11 => 24.0,
+        // gnome-rows.md GN-83.2
+        Adwaita => 12.0,
+    ]
 }
 
 a_patch_states! {
@@ -1996,6 +2129,40 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().toolbar(ToolbarPatch::new().menu_arrow_room(20.0)))
 }
 
+/// `toolbar.image_button_width` (MAC-60.59): macOS 15's and 27's presets alone state it; a patch
+/// states it on macos-tahoe, where the arrow's room alone states none; it is a width, which the
+/// spacing scale leaves as it is.
+#[test]
+fn a_patch_states_the_toolbar_image_button_width() {
+    for &preset in Preset::ALL {
+        let theme = Theme::preset(preset).resolve_current();
+        let want = match preset {
+            Preset::MacosMonterey => Some(40.0),
+            Preset::MacosGoldenGate => Some(36.0),
+            _ => None,
+        };
+        assert_eq!(theme.toolbar.image_button_width, want, "{preset:?}");
+    }
+    let tahoe = |patch: ThemePatch| {
+        Theme::preset(Preset::MacosTahoe)
+            .with_patch(patch)
+            .resolve_current()
+            .toolbar
+            .image_button_width
+    };
+    let room = ToolbarPatch::new().menu_arrow_room(20.0);
+    assert_eq!(tahoe(widgets(WidgetPatchMap::new().toolbar(room))), None);
+    let width = ToolbarPatch::new().image_button_width(44.0);
+    assert_eq!(
+        tahoe(widgets(WidgetPatchMap::new().toolbar(width))),
+        Some(44.0)
+    );
+    let scaled = Theme::preset(Preset::MacosGoldenGate)
+        .with_patch(ThemePatch::new().spacing_scale(SCALE))
+        .resolve_current();
+    assert_eq!(scaled.toolbar.image_button_width, Some(36.0));
+}
+
 /// `toolbar.text_button_as_push_button` (gnome-black-box.md GN-51): adwaita alone states it; a
 /// patch states it on kde-breeze, where the arrow's room alone states none.
 #[test]
@@ -2047,7 +2214,9 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().dialog(
         DialogPatch::new().title_placement(DialogTitlePlacement::RoundedHalfUp),
     ));
-    widgets(WidgetPatchMap::new().dialog(DialogPatch::new().title_close_gap(4.0)))
+    widgets(WidgetPatchMap::new().dialog(DialogPatch::new().title_close_gap(4.0)));
+    // gnome-rows.md GN-83.13
+    also: [Adwaita => 6.0]
 }
 
 a_patch_states! {
@@ -2065,7 +2234,17 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().dialog(DialogPatch::new().button_row_stacks(false)));
     widgets(WidgetPatchMap::new().dialog(
         DialogPatch::new().button_row_shares(crate::DialogButtonShares::EqualUpToNatural),
-    ))
+    ));
+    also: [
+        // windows-rows.md W-16, W-39
+        Windows11 => crate::DialogButtonShares::Equal { min_shares:2 },
+        // gnome-rows.md GN-56
+        Adwaita => crate::DialogButtonShares::Equal { min_shares:1 },
+        // macos-rows.md F2D-2.1, F2D-2.2
+        MacosMonterey => crate::DialogButtonShares::Equal { min_shares:1 },
+        MacosTahoe => crate::DialogButtonShares::Equal { min_shares:1 },
+        MacosGoldenGate => crate::DialogButtonShares::Equal { min_shares:1 },
+    ]
 }
 
 a_patch_states! {
@@ -2101,7 +2280,9 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().progress_bar(ProgressBarPatch::new().label_gap(4.0)));
     widgets(WidgetPatchMap::new().progress_bar(
         ProgressBarPatch::new().label_layout(crate::ProgressLabelLayout::QProgressBar),
-    ))
+    ));
+    // gnome-rows.md GN-44
+    also: [Adwaita => crate::ProgressLabelLayout::GtkProgressBar]
 }
 
 a_patch_states! {
@@ -2123,7 +2304,9 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().checkbox(CheckboxPatch::new().hover_line_over(true)));
     widgets(WidgetPatchMap::new().checkbox(
         CheckboxPatch::new().check_reveal(crate::MarkReveal::DrawnAlong),
-    ))
+    ));
+    // windows.md E146
+    also: [Windows11 => crate::MarkReveal::DrawnAlong]
 }
 
 a_patch_states! {
@@ -2149,7 +2332,9 @@ a_patch_states! {
     a_patch_states_the_rich_text_block_spacing:
     rich_text.block_spacing = 6.0;
     widgets(WidgetPatchMap::new().rich_text(RichTextPatch::new().bullet_gap(3.0)));
-    widgets(WidgetPatchMap::new().rich_text(RichTextPatch::new().block_spacing(6.0)))
+    widgets(WidgetPatchMap::new().rich_text(RichTextPatch::new().block_spacing(6.0)));
+    // gnome.md E32
+    also: [Adwaita => 0.0]
 }
 
 a_patch_states! {
@@ -2159,7 +2344,9 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().input(InputPatch::new().wheel_steps(true)));
     widgets(WidgetPatchMap::new().input(
         InputPatch::new().caret_typing(crate::CaretTyping::SolidUntilRelease),
-    ))
+    ));
+    // gnome-rows.md GN-34, GN-74
+    also: [Adwaita => crate::CaretTyping::Unaffected]
 }
 
 a_patch_states! {
@@ -2175,7 +2362,14 @@ a_patch_states! {
     a_patch_states_the_long_press_clicks:
     timings.long_press_clicks = true;
     ThemePatch::new().timings(TimingsPatch::new().row_reveal_extra_ms(100));
-    ThemePatch::new().timings(TimingsPatch::new().long_press_clicks(true))
+    ThemePatch::new().timings(TimingsPatch::new().long_press_clicks(true));
+    // gnome.md E25; macos.md E16
+    also: [
+        Adwaita => true,
+        MacosMonterey => true,
+        MacosTahoe => true,
+        MacosGoldenGate => true,
+    ]
 }
 
 a_patch_states! {
@@ -2307,10 +2501,10 @@ fn a_patch_with_a_nan_cover_leaves_the_edge_fills() {
 }
 
 /// The metrics of KDE spec §2.7's new widgets, set by a patch over a preset that states none of
-/// them (`adwaita` reads none of the five yet).
+/// them (`ios-13`).
 #[test]
 fn a_patch_states_each_new_widget_s_metric() {
-    let theme = Theme::preset(Preset::Adwaita)
+    let theme = Theme::preset(Preset::Ios13)
         .with_patch(
             ThemePatch::new().widget_rules(
                 WidgetPatchMap::new()
@@ -2374,11 +2568,16 @@ fn a_negative_title_padding_is_refused() -> Result<(), String> {
     assert_rejected(
         &ThemePatch::new().widget_rules(
             WidgetPatchMap::new()
-                .group_box(GroupBoxPatch::new().title_padding(Edges::new(0.0, 0.0, -1.0, 0.0))),
+                .group_box(GroupBoxPatch::new().title_padding(Edges::new(0.0, 0.0, -2.0, -1.0))),
         ),
-        "widgets.group_box.title_padding.bottom",
+        "widgets.group_box.title_padding.left",
         "negative",
     )?;
+    // Below the title it may be: a title above the frame that reaches over it.
+    let over = Edges::new(0.0, 11.0, -2.0, 11.0);
+    let theme = patched([ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().group_box(GroupBoxPatch::new().title_padding(over)))]);
+    assert_eq!(theme.group_box.title_padding, Some(over));
     assert_rejected(
         &ThemePatch::new()
             .widget_rules(WidgetPatchMap::new().message(MessagePatch::new().icon_text_gap(-1.0))),
@@ -2423,7 +2622,7 @@ fn spacing_scale_scales_the_title_padding_and_not_the_arrow_room() {
 }
 
 /// Design run 6's metrics (C2, C3, C4, C6), set by a patch over a preset that states none of them
-/// (`adwaita`); a calendar's negative size or margin and a transition's curve that is not finite
+/// (`ios-13`); a calendar's negative size or margin and a transition's curve that is not finite
 /// are refused.
 #[test]
 fn a_patch_states_the_exits_the_dialog_s_size_the_calendar_and_the_spinner_s_fade()
@@ -2433,7 +2632,7 @@ fn a_patch_states_the_exits_the_dialog_s_size_the_calendar_and_the_spinner_s_fad
         delay_ms: 0,
         timing: Timing::QuartOut,
     };
-    let theme = Theme::preset(Preset::Adwaita)
+    let theme = Theme::preset(Preset::Ios13)
         .with_patch(
             ThemePatch::new().widget_rules(
                 WidgetPatchMap::new()
@@ -2678,6 +2877,17 @@ fn spacing_scale_scales_the_list_s_icon_inset_and_gap() {
     assert_eq!(theme.list.icon_size, base.list.icon_size);
 }
 
+/// `spacing_scale` scales the gap and the room of a combo box's row icon, as the list's.
+#[test]
+fn spacing_scale_scales_a_combo_box_s_row_icon_lengths() {
+    let base = breeze();
+    let theme = patched([ThemePatch::new().spacing_scale(SCALE)]);
+    assert_eq!(base.combo_box.item_icon_text_gap, Some(6.0));
+    assert_eq!(theme.combo_box.item_icon_text_gap, Some(6.0 * SCALE));
+    assert_eq!(base.combo_box.item_icon_room, Some(2.0));
+    assert_eq!(theme.combo_box.item_icon_room, Some(2.0 * SCALE));
+}
+
 /// `spacing_scale` scales a side bar item's icon inset, icon-to-text gap and icon room, as the
 /// list's, and leaves a colour combo box's swatch, a control's own sizes (S §2).
 #[test]
@@ -2749,15 +2959,15 @@ fn spacing_scale_leaves_the_list_container_s_padding() -> Result<(), String> {
     Ok(())
 }
 
-/// `spacing_scale` leaves a control's own sizes as they are: the spin box's step column, the
-/// combo box's room after its text and its editable arrow's place, the slider's marks above only
-/// and the spinner's icon sizes (S §2).
+/// `spacing_scale` leaves a control's own sizes as they are: the spin box's step buttons,
+/// the combo box's room after its text and its editable arrow's place, the slider's marks above
+/// only and the spinner's icon sizes (S §2).
 #[test]
 fn spacing_scale_leaves_a_control_s_own_sizes() {
     let base = breeze();
     let theme = patched([ThemePatch::new().spacing_scale(SCALE)]);
-    assert!(base.input.step_column.is_some());
-    assert_eq!(theme.input.step_column, base.input.step_column);
+    assert!(base.input.step_buttons.is_some());
+    assert_eq!(theme.input.step_buttons, base.input.step_buttons);
     assert!(base.input.text_box_height.is_some());
     assert_eq!(theme.input.text_box_height, base.input.text_box_height);
     assert!(base.combo_box.text_end_room.is_some());

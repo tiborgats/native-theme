@@ -14,8 +14,10 @@ pub struct SegmentedControlWidget {
     pub origin: WidgetOrigin,
     /// The width of the line between adjacent segments, in logical pixels.
     pub separator_width: f32,
-    /// The opacity of the whole disabled control drawn as one group; `None`
-    /// where no source states it.
+    /// The opacity of the disabled control; `None` where no source states it.
+    /// A part for which the theme states a disabled colour of its own, other
+    /// than the enabled one, is drawn in that colour as stated and not faded
+    /// again; the opacity fades every other part, those drawn as one group.
     pub disabled_opacity: Option<f32>,
     /// The space between adjacent segments, in logical pixels; negative where
     /// neighbours overlap (-1: they share one line). `None` where no source
@@ -35,6 +37,7 @@ pub struct SegmentedControlWidget {
     pub(crate) segment: PartRules,
     pub(crate) label: TextRules,
     pub(crate) separator: PartRules,
+    pub(crate) indicator: PartRules,
 }
 
 /// The parts of a segmented control for one query.
@@ -49,6 +52,8 @@ pub struct SegmentedControlParts {
     pub label: TextStyle,
     /// The line between segments.
     pub separator: PartStyle,
+    /// The line along the bottom of a segment.
+    pub indicator: PartStyle,
 }
 
 impl SegmentedControlWidget {
@@ -73,6 +78,7 @@ impl SegmentedControlWidget {
             segment,
             label,
             separator,
+            indicator: unstated_part(),
         }
     }
 
@@ -103,7 +109,10 @@ impl SegmentedControlWidget {
         self.track.eval(&query.into())
     }
 
-    /// A segment's style for `query`.
+    /// A segment's style for `query`. Its margin is paint alone: the distance
+    /// of its drawn box, fill, line and corners, from the sides of the place
+    /// the segment takes, which it does not change; nor does it move the
+    /// label.
     #[must_use]
     pub fn segment(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.segment.eval(&query.into())
@@ -121,6 +130,18 @@ impl SegmentedControlWidget {
         self.separator.eval(&query.into())
     }
 
+    /// The style for `query` of the line along the bottom of a segment, over
+    /// the [`segment`](Self::segment)'s fill and asked with its flags, as
+    /// [`TabWidget::indicator`](crate::TabWidget::indicator): its colour is
+    /// the `fill`, its size the `min_size`, centred across the segment, its
+    /// `margin`'s lower side its distance from the segment's bottom edge.
+    /// Where it states no width it runs the segment's whole width less the
+    /// margin. A segment in a state whose indicator states no fill has none.
+    #[must_use]
+    pub fn indicator(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.indicator.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<StyleQuery>) -> SegmentedControlParts {
@@ -130,6 +151,7 @@ impl SegmentedControlWidget {
             segment: self.segment.eval(&query),
             label: self.label.eval(&query),
             separator: self.separator.eval(&query),
+            indicator: self.indicator.eval(&query),
         }
     }
 
@@ -141,6 +163,7 @@ impl SegmentedControlWidget {
             ("segmented_control.segment", self.segment.dead_rules()),
             ("segmented_control.label", self.label.dead_rules()),
             ("segmented_control.separator", self.separator.dead_rules()),
+            ("segmented_control.indicator", self.indicator.dead_rules()),
         ]
     }
 }

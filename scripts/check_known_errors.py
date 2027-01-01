@@ -59,31 +59,38 @@ the rationale's §1.3: "the values' rows follow their file (kde.md 0.8.3;
 gnome.md, windows.md and macos.md 0.8.4; ios.md and material.md 0.8.5)";
 kde-more.md is KDE's (the specification's §1); gnome-black-box.md's rows are
 the measured GNOME rows the adwaita preset cites, whose values shipped in
-0.8.3, so 0.8.3's.
+0.8.3, so 0.8.3's. A section whose `##` heading ends in `(release X.Y.Z)`
+gives its rows that release in place of the file's (rows added for a later
+one: `## J. Rows of a later run (release 0.8.4)`).
 
 `docs/value-findings.toml` holds `[[entry]]` tables, one per final value:
-`row`, `release`, then either `test` (the name of the test that holds it) or
-all of `preset`, `scheme`, `at`, `value` and `source`; `context` where it is
-not the usual one. `[[not_taken]]` tables hold `row` and `reason`. A `row`
+`row`, `release`, `preset`, `scheme` (`light` or `dark`), `at`, `value` and
+`source`, each in every entry, as the comparing test
+(`native-theme/src/value_findings.rs`) reads none of the list where one lacks
+one; `context` where it is not the usual one, and `test` where another test
+holds the entry, `<file under native-theme/>::<fn>` (that the file holds the
+function is the comparing test's to check). `[[not_taken]]` tables hold `row`
+and `reason`. A `row`
 names a row of the fact files (a value row, or `backlog N`, `limits LN`,
 `exceptions N`, or a row of limits.md without an id, below). Every key is
 text that is not empty, except:
 
-- `value`, as the list's header defines it and the comparing test
-  (`native-theme/src/value_findings.rs`) reads it: text that is not empty, a
+- `value`, as the list's header defines it and the comparing test reads it: text that is not empty, a
   number, `true` or `false`, or a table or an array that is not empty (a
   shadow list as tables of ShadowLayer's fields, a transition as `{
   duration_ms, delay_ms, timing }`). Inside a table or an array the same
   kinds, empty ones too; a TOML date or time nowhere.
 - `context`, a table that is not empty, of the `ThemeContext` fields that
   differ from the scheme's default and `reader_fixture` (the test's
-  `resolve`): `contrast`, `motion`, `reduced_transparency`, `bold_text`,
-  `button_shapes`, `differentiate_without_color`, `window_active`,
-  `text_scale`, `direction`, `display_scale`, `decoration_direction`
-  (native-theme/src/query.rs,
-  `ThemeContext`, whose serde form denies other names), each text that is not
-  empty, a number, `true` or `false`; `reader_fixture` the name of a file of
-  `native-theme/tests/fixtures/kde/`, text. Not `scheme`: the entry's own
+  `resolve`): `contrast` (`normal`, `increased`, `high`), `motion` (`full`,
+  `reduced`, `none`), `direction` and `decoration_direction` (`ltr`, `rtl`),
+  `text_scale` and `display_scale` (numbers), `reduced_transparency`,
+  `backdrop_blur`, `bold_text`, `button_shapes`, `differentiate_without_color` and
+  `window_active` (`true`, `false`), as the serde form of
+  native-theme/src/query.rs's `ThemeContext` reads them, which denies other
+  names; `reader_fixture` the name, without `.ini`, of one of the KDE reader's
+  fixtures (native-theme/src/reader/cases.rs, `KDE_FIXTURES`), in an entry of
+  `kde-breeze`, the preset that reader reads. Not `scheme`: the entry's own
   `scheme` states it.
 
 A row of limits.md without an id stands in a table with no id column under a
@@ -165,14 +172,15 @@ FACT_DIR = re.compile(r"^docs/(?:archive/)?todo_v\d+\.\d+\.\d+_correct-values-fa
 
 # The value files: the word that names their rows, the release that corrects
 # their presets, and those presets (rationale §1.3; kde-more.md: spec §1;
-# gnome-black-box.md: the adwaita values its rows give shipped in 0.8.3).
+# gnome-black-box.md: the adwaita values its rows give shipped in 0.8.3). A
+# section's own release beats the file's (section_release).
 FILES: dict[str, tuple[str, str, tuple[str, ...]]] = {
     "kde.md": ("KDE", "0.8.3", ("kde-breeze",)),
     "kde-more.md": ("KDE", "0.8.3", ("kde-breeze",)),
     "gnome.md": ("GNOME", "0.8.4", ("adwaita",)),
     "gnome-black-box.md": ("GNOME", "0.8.3", ("adwaita",)),
     "windows.md": ("Windows", "0.8.4", ("windows-11",)),
-    "macos.md": ("macOS", "0.8.4", ("macos-monterey", "macos-tahoe")),
+    "macos.md": ("macOS", "0.8.4", ("macos-monterey", "macos-tahoe", "macos-golden-gate")),
     "ios.md": ("iOS", "0.8.5", ("ios-13",)),
     "material.md": ("Material", "0.8.5", ("material-3",)),
 }
@@ -184,6 +192,7 @@ BUILDER_OF = {
     "windows-11": "windows.rs",
     "macos-monterey": "macos.rs",
     "macos-tahoe": "macos.rs",
+    "macos-golden-gate": "macos.rs",
     "ios-13": "ios.rs",
     "material-3": "material.rs",
 }
@@ -209,6 +218,7 @@ LIMIT_ID = re.compile(r"^L\d+$")
 DESIGN_RUN = re.compile(r"\(design run (\d+),")
 HEADING_DATE = re.compile(r"\((?:[^()]*, )?(\d{4}-\d{2}-\d{2})\)\s*$")
 BY_TEXT = re.compile(r"^limits, (?:design run \d+|\d{4}-\d{2}-\d{2}): \S")
+SECTION_RELEASE = re.compile(r"\(release ([^()]*)\)\s*$")
 CLOSED_WHEN = re.compile(r"^closed when\b")
 # The classes of the sorted rows that the sorting gave an entry.
 SORTED_CLASSES = ("E", "M", "U", "V")
@@ -237,7 +247,7 @@ class Row:
     cls: str | None = None
     releases: tuple[str, ...] = ()
     needs: bool = False
-    release: str | None = None  # a value row's: the release of its file
+    release: str | None = None  # a value row's: the release of its section or file
     preset: tuple[str, ...] = ()
     section: str = ""
     first_key: str = ""
@@ -284,6 +294,16 @@ def parse_releases(cell: str, where: str) -> tuple[str, ...]:
     return tuple(out)
 
 
+def section_release(section: str, default: str, where: str) -> str:
+    """The release of a value row: its section's, else its file's."""
+    m = SECTION_RELEASE.search(section)
+    if m is None:
+        return default
+    if not VERSION.match(m.group(1)):
+        raise InputError(f"{where}: the release in `## {section}` is not X.Y.Z")
+    return m.group(1)
+
+
 def parse_facts(files: dict[str, str]) -> dict[str, Row]:
     """The rows of the fact files, by name; `files` maps a file name to its
     text."""
@@ -299,7 +319,7 @@ def parse_facts(files: dict[str, str]) -> dict[str, Row]:
             raise InputError(f"fact file {name} missing")
         table: list[str] | None = None
         above = False
-        for header, cells, number, _ in tables(files[name]):
+        for header, cells, number, section in tables(files[name]):
             if header[0] != "#" or "verdict" not in header:
                 continue
             if header is not table:
@@ -320,7 +340,10 @@ def parse_facts(files: dict[str, str]) -> dict[str, Row]:
                 continue
             above = True
             add(
-                Row(f"{word} {key}", name, needs=bool(NEEDS.search(verdict)), release=release, preset=presets),
+                Row(
+                    f"{word} {key}", name, needs=bool(NEEDS.search(verdict)),
+                    release=section_release(section, release, where), preset=presets,
+                ),
                 where,
             )
     for name in SORTED:
@@ -513,13 +536,37 @@ def resolve_markers(entries: list[Entry], rows: dict[str, Row]) -> list[Entry]:
 # ── docs/value-findings.toml ──────────────────────────────────────────────
 
 FINDING_KEYS = {"row", "release", "preset", "scheme", "at", "context", "value", "source", "test"}
-VALUE_KEYS = ("preset", "scheme", "at", "value", "source")
-# A `context`'s keys: ThemeContext's fields (native-theme/src/query.rs; serde
-# denies other names) but `scheme`, and the test's `reader_fixture`.
-CONTEXT_KEYS = {
-    "contrast", "motion", "reduced_transparency", "bold_text", "button_shapes", "differentiate_without_color",
-    "window_active", "text_scale", "direction", "display_scale", "decoration_direction", "reader_fixture",
+# The fields `Entry` of native-theme/src/value_findings.rs reads without a
+# default, whatever holds the entry.
+NEEDED_KEYS = ("row", "release", "preset", "scheme", "at", "value", "source")
+SCHEMES = ("light", "dark")
+# A `test`: a file under native-theme/ and its function (the test's `held_by`).
+TEST_NAME = re.compile(r"^(?!/)(?:(?!\.\.?/)[^/:]+/)*[^/:]+::[A-Za-z0-9_]+$")
+# A `context`'s keys and their values, None for a number: ThemeContext's
+# fields (native-theme/src/query.rs; serde denies other names) but `scheme`,
+# and the test's `reader_fixture` (native-theme/src/reader/cases.rs,
+# KDE_FIXTURES).
+TRUTH = (True, False)
+CONTEXT_VALUES: dict[str, tuple[object, ...] | None] = {
+    "contrast": ("normal", "increased", "high"),
+    "motion": ("full", "reduced", "none"),
+    "reduced_transparency": TRUTH,
+    "backdrop_blur": TRUTH,
+    "bold_text": TRUTH,
+    "button_shapes": TRUTH,
+    "differentiate_without_color": TRUTH,
+    "window_active": TRUTH,
+    "text_scale": None,
+    "direction": ("ltr", "rtl"),
+    "display_scale": None,
+    "decoration_direction": ("ltr", "rtl"),
+    "reader_fixture": (
+        "breeze-dark", "breeze-light", "custom-accent", "font-rendering", "high-dpi", "malformed-values",
+        "minimal", "missing-groups",
+    ),
 }
+# The preset the KDE reader's fixtures read.
+FIXTURE_PRESET = "kde-breeze"
 
 
 def scalar(v: object) -> bool:
@@ -550,12 +597,16 @@ def context_errors(v: object) -> list[str]:
         return ["`context` is not a table that is not empty"]
     out = []
     for k, x in v.items():
-        if k not in CONTEXT_KEYS:
+        if k not in CONTEXT_VALUES:
             out.append(f"`context` has the unknown key `{k}`")
-        elif k == "reader_fixture" and not (isinstance(x, str) and x.strip()):
-            out.append("`context.reader_fixture` is not a file's name")
-        elif not scalar(x):
-            out.append(f"`context.{k}` is not text, a number, true or false")
+            continue
+        known = CONTEXT_VALUES[k]
+        if known is None:
+            if isinstance(x, bool) or not isinstance(x, (int, float)):
+                out.append(f"`context.{k}` is not a number")
+        # By type too: 1 equals true.
+        elif not any(type(x) is type(one) and x == one for one in known):
+            out.append(f"`context.{k}` is none of {', '.join(str(one).lower() for one in known)}")
     return out
 
 
@@ -590,8 +641,7 @@ def parse_findings(text: str | None, rows: dict[str, Row]) -> Findings:
         for k in f:
             if k not in FINDING_KEYS:
                 out.errors.append(f"{where}: unknown key `{k}`")
-        need = ["row", "release"] + ([] if "test" in f else list(VALUE_KEYS))
-        for k in need:
+        for k in NEEDED_KEYS:
             if k not in f:
                 out.errors.append(f"{where}: `{k}` missing")
         for k, v in f.items():
@@ -608,6 +658,13 @@ def parse_findings(text: str | None, rows: dict[str, Row]) -> Findings:
             out.errors.append(f"{where}: release `{f['release']}` is not X.Y.Z")
         if isinstance(f.get("preset"), str) and f["preset"] not in presets:
             out.errors.append(f"{where}: preset `{f['preset']}` is none of {', '.join(sorted(presets))}")
+        if isinstance(f.get("scheme"), str) and f["scheme"] not in SCHEMES:
+            out.errors.append(f"{where}: scheme `{f['scheme']}` is none of {', '.join(SCHEMES)}")
+        if isinstance(f.get("test"), str) and not TEST_NAME.match(f["test"]):
+            out.errors.append(f"{where}: test `{f['test']}` is not <file under native-theme/>::<fn>")
+        context = f.get("context")
+        if isinstance(context, dict) and "reader_fixture" in context and f.get("preset") != FIXTURE_PRESET:
+            out.errors.append(f"{where}: a reader fixture reads {FIXTURE_PRESET}, not `{f.get('preset')}`")
         row = f.get("row")
         if isinstance(row, str):
             found, why = row_named(row, rows)
@@ -1165,10 +1222,19 @@ def self_test() -> int:
         (gn.release, gn.preset, gn.needs) if gn else None,
         ("0.8.3", ("adwaita",), False),
     )
+    later = "\n## J. Later rows (2026-12-31) (release 0.8.4)\n\n" + black_box.replace("GN-49", "GN-85")
+    after = "\n## K. Rows of the file's release\n\n" + black_box.replace("GN-49", "GN-86")
+    sections = parse_facts({**files, "gnome-black-box.md": black_box + later + after})
+    expect(
+        "a row's release by its section",
+        [sections[f"GNOME {key}"].release for key in ("GN-49", "GN-85", "GN-86")],
+        ["0.8.3", "0.8.4", "0.8.3"],
+    )
     for label, bad in (
         ("a missing fact file", {k: v for k, v in files.items() if k != "gnome.md"}),
         ("a release that is no version", {**files, "backlog.md": SELF_BACKLOG.replace("0.8.4 |", "soon |")}),
         ("a row twice", {**files, "kde-more.md": SELF_FACTS_VALUE}),
+        ("a section's release that is no version", {**files, "gnome-black-box.md": later.replace("0.8.4)", "0.8)")}),
         ("a limit without its id", {**files, "limits.md": SELF_LIMITS.replace("| L4 |", "| 4 |")}),
     ):
         try:
@@ -1189,25 +1255,53 @@ def self_test() -> int:
     expect("no findings file", numbers(inputs)[1], f"{FINDINGS}: does not exist: no entries (0 [[entry]], 0 [[not_taken]])")
     bad_todo = SELF_TODO + "- [ ] [1.0] Old tag.\n- [ ] No tag.\n- [ ] [error 0.8] Short.\n- [ ] [wish] (backlog 99) No such row.\n"
     expect("form errors", len(form(self_inputs(bad_todo, SELF_CLOSED, None))), 4)
+    # An entry with every field the comparing test reads.
+    def entry(named: str, *more: str, **other: str | None) -> str:
+        fields = {
+            "row": f'"{named}"', "release": '"0.8.3"', "preset": '"kde-breeze"', "scheme": '"light"',
+            "at": '"button.body.fill"', "value": '"#ffffff"', "source": '"s"', **other,
+        }
+        lines = [f"{key} = {value}" for key, value in fields.items() if value is not None]
+        return "\n".join(["[[entry]]", *lines, *more]) + "\n"
+
     for label, text in (
         ("findings not TOML", "[[entry]\n"),
         ("an unknown table", "[[other]]\nrow = \"KDE D1\"\n"),
-        ("a [[finding]] table", "[[finding]]\nrow = \"KDE D1\"\nrelease = \"0.8.3\"\ntest = \"t\"\n"),
-        ("an entry without its value", "[[entry]]\nrow = \"KDE D1\"\nrelease = \"0.8.3\"\npreset = \"kde-breeze\"\n"),
-        ("an entry of no row", "[[entry]]\nrow = \"KDE D9\"\nrelease = \"0.8.3\"\ntest = \"t\"\n"),
-        ("an entry of no preset", "[[entry]]\nrow = \"KDE D1\"\nrelease = \"0.8.3\"\npreset = \"kde\"\nscheme = \"light\"\nat = \"a\"\nvalue = 1\nsource = \"s\"\n"),
-        ("a bad release", "[[entry]]\nrow = \"KDE D1\"\nrelease = \"0.8\"\ntest = \"t\"\n"),
+        ("a [[finding]] table", entry("KDE D1").replace("[[entry]]", "[[finding]]")),
+        ("an entry of no row", entry("KDE D9")),
+        ("an entry of no preset", entry("KDE D1", preset='"kde"')),
+        ("a bad release", entry("KDE D1", release='"0.8"')),
         ("a not_taken without a reason", "[[not_taken]]\nrow = \"KDE D1\"\n"),
-        ("an unknown key", "[[entry]]\nrow = \"KDE D1\"\nrelease = \"0.8.3\"\ntest = \"t\"\nnote = \"n\"\n"),
+        ("a not_taken without a row", "[[not_taken]]\nreason = \"no field\"\n"),
+        ("an unknown key", entry("KDE D1", 'note = "n"')),
     ):
         if not parse_findings(text, rows).errors:
             failures.append(f"{label}: accepted")
-    good = (
-        "[[entry]]\nrow = \"KDE D1\"\nrelease = \"0.8.3\"\npreset = \"kde-breeze\"\nscheme = \"light\"\n"
-        "at = \"button.body.fill\"\nvalue = \"#ffffff\"\nsource = \"s\"\n"
-        "[[entry]]\nrow = \"KDE D3\"\nrelease = \"0.8.3\"\ntest = \"a_test\"\n"
-        "[[not_taken]]\nrow = \"KDE D4\"\nreason = \"no field\"\n"
-    )
+    # Each kind of entry: whole, without each field the comparing test reads,
+    # and with a value it does not know.
+    held = 'test = "src/color.rs::a_test"'
+    fixture = 'context = { reader_fixture = "breeze-dark" }'
+    for kind, more in (("a preset's", ()), ("a reader fixture's", (fixture,)), ("another test's", (held,))):
+        expect(f"{kind} entry", parse_findings(entry("KDE D1", *more), rows).errors, [])
+        for key in NEEDED_KEYS:
+            expect(
+                f"{kind} entry without its {key}",
+                [e for e in parse_findings(entry("KDE D1", *more, **{key: None}), rows).errors if "missing" in e],
+                [f"{FINDINGS}: [[entry]] 1: `{key}` missing"],
+            )
+        expect(
+            f"{kind} entry of no scheme",
+            parse_findings(entry("KDE D1", *more, scheme='"blue"'), rows).errors,
+            [f"{FINDINGS}: [[entry]] 1: scheme `blue` is none of light, dark"],
+        )
+    for label, text in (
+        ("a test without its file", entry("KDE D1", 'test = "a_test"')),
+        ("a test outside the crate", entry("KDE D1", 'test = "../tools/x.rs::a_test"')),
+        ("a test without its function", entry("KDE D1", 'test = "src/color.rs::"')),
+        ("a fixture of another preset", entry("KDE D1", fixture, preset='"adwaita"')),
+    ):
+        expect(label, len(parse_findings(text, rows).errors), 1)
+    good = entry("KDE D1") + entry("KDE D3", held) + "[[not_taken]]\nrow = \"KDE D4\"\nreason = \"no field\"\n"
     expect("good findings", parse_findings(good, rows).errors, [])
 
     # `value` and `context` as the list's header defines them (see "Rows").
@@ -1222,6 +1316,7 @@ def self_test() -> int:
         ("no motion", "value = \"#ffffff\"\ncontext = { motion = \"none\" }"),
         ("a reader fixture and right to left", "value = 1\ncontext = { reader_fixture = \"breeze-dark\", direction = \"rtl\" }"),
         ("the title bar's own direction", "value = 6.0\ncontext = { direction = \"rtl\", decoration_direction = \"ltr\" }"),
+        ("high contrast at a text scale", "value = 1\ncontext = { contrast = \"high\", text_scale = 2, display_scale = 1.5 }"),
     ):
         expect(f"accepted: {label}", parse_findings(head + text + "\n", rows).errors, [])
     for label, text in (
@@ -1235,7 +1330,11 @@ def self_test() -> int:
         ("a context of an unknown key", "value = 1\ncontext = { window = false }"),
         ("a context stating the scheme", "value = 1\ncontext = { scheme = \"dark\" }"),
         ("a reader fixture that is no name", "value = 1\ncontext = { reader_fixture = true }"),
+        ("a reader fixture of no file", "value = 1\ncontext = { reader_fixture = \"breeze\" }"),
         ("a context field as a table", "value = 1\ncontext = { motion = { full = true } }"),
+        ("a contrast the theme does not know", "value = 1\ncontext = { contrast = \"more\" }"),
+        ("a number for true", "value = 1\ncontext = { window_active = 1 }"),
+        ("a text scale as text", "value = 1\ncontext = { text_scale = \"1.5\" }"),
     ):
         if not parse_findings(head + text + "\n", rows).errors:
             failures.append(f"{label}: accepted")

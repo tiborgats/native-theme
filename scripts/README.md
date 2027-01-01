@@ -231,10 +231,12 @@ colours); a difference `docs/showcase-exceptions.toml` lists no reason for
 fails the script, which keeps the directory for the comparator's `--merge`;
 a screenshot step that fails removes it, naming it.
 
-Its last part (`generate_assets_finish.sh`) runs `update_compatibility.sh run` (below), which needs the network,
-runs every connector's tests, clippy and documentation on the newest upstream
+Its last part (`generate_assets_finish.sh`) runs `update_compatibility.sh run
+--stale` (below): nothing where every connector's claim is fresh, as after a
+run made beside CI on the same sources. For a stale one it needs the network,
+runs the connector's tests, clippy and documentation on the newest upstream
 releases, runs `check_widget_coverage.py` (Python 3.11+), and rewrites
-`docs/COMPATIBILITY.toml` and the Verified line in the connector READMEs. A
+`docs/COMPATIBILITY.toml` and the Verified line in the connector's README. A
 connector that fails on the newest set fails the script.
 
 Requires: gh CLI (authenticated), spectacle, kscreen-doctor, qdbus6,
@@ -246,9 +248,9 @@ dbus-monitor, dbus-send, Python 3.11+, Pillow, ImageMagick 7, network access
 
 ## generate_assets_finish.sh
 
-The last part of `generate_assets_release.sh`, which calls it: waits for the
-CI screenshots run, downloads its captures, writes the provenance stamp and
-runs `update_compatibility.sh run`. By hand it finishes a pipeline that stopped
+The last part of `generate_assets_release.sh`, which calls it: runs
+`update_compatibility.sh run --stale` beside the CI screenshots run, then waits
+for that run, downloads its captures and writes the provenance stamp. By hand it finishes a pipeline that stopped
 there, without capturing again: where a CI job failed for no fault of the commit
 (no macOS runner took it, say), rerun that job and give this script the run's
 id. It refuses a run that built another commit than HEAD, and Linux captures
@@ -266,9 +268,11 @@ gh run rerun <run id> --failed
 Provenance stamp for the visual assets. `write` records the workspace
 version, the commit, and a SHA-256 over the git object ids of every path
 that feeds the showcases (crate manifests and sources, presets, icon
-bundles, the egui connector's `mapping.toml`, the egui widgets crate,
-the showcases' shared crate `tools/showcase-support`, `Cargo.lock`, the
-capture scripts, the screenshots workflow) into
+bundles, the egui connector's `mapping.toml`, the iced connector's
+`contract-homes.toml`, the egui widgets crate, the showcases' shared crate
+`tools/showcase-support` and the element list it embeds,
+`docs/showcase-elements.toml`, `Cargo.lock`, the capture scripts, the
+screenshots workflow) into
 `docs/assets/PROVENANCE.toml`; `write DIR` also records, as `macos_version`
 and `windows_version`, every distinct OS version in DIR's sidecars
 (`<toolkit>-macos.txt`, `<toolkit>-windows.txt`: `sw_vers -productVersion`
@@ -278,7 +282,9 @@ non-zero with a message when the stamp is missing or the sources differ;
 `scripts/check_release.sh` and the crates.io workflow's release gate call it, so a
 release whose assets were captured from other sources is refused. Docs-only
 changes do not alter the hash. `verify-clean` fails when a stamped path has
-uncommitted changes; `hash` prints the current value.
+uncommitted changes; `hash` prints the current value, `paths` the stamped
+paths. The self-test of `update_compatibility.sh` fails where a file that a
+showcase is built from is among that script's sources and not among these.
 
 ```sh
 ./scripts/update_provenance.sh check
@@ -321,21 +327,35 @@ The upstream versions each connector has been verified against, recorded in
   `<!-- compat:begin -->` / `<!-- compat:end -->` markers. `Cargo.lock` is
   restored on exit, pass or fail. Needs the network, and Python 3.11+ for the
   coverage script.
+- `run --stale [gpui|iced|egui]` does the same for those connectors alone whose
+  claim `check` finds stale, and nothing where none is. A release starts it on
+  the pushed commit beside CI, not after it: the two test different lockfiles.
+  Not beside another build in the same tree, as it swaps `Cargo.lock`.
 - `check` exits 0 when the stamp exists and each connector's sources hash at
   HEAD matches the recorded one, and 1 with a message otherwise. It reads git
   and the stamp only, no network. `scripts/check_release.sh` runs it: a warning
   while the CHANGELOG entry says "Unreleased", a failure once it is dated. The
   crates.io workflow's release gate runs it on the pushed tag, so a tag whose
-  connector changed since it was verified is refused before anything is
+  connector, or what it is built with, changed since it was verified is refused
+  before anything is
   uploaded.
 - `hash <gpui|iced|egui>` prints a connector's sources hash at HEAD: a SHA-256
   over the git object ids of its `Cargo.toml`, `src`, `examples` and `tests`
   — for egui also `mapping.toml` and the egui widgets crate's `Cargo.toml` and
-  `src`.
+  `src`, for iced also `contract-homes.toml` and the files of the other two
+  showcases that its showcase embeds — and of what every connector is built
+  with: `native-theme` (its `Cargo.toml`, `build.rs`, `icons`, `src` and
+  `tests`), `tools/showcase-support`, `tools/test-fixtures`,
+  `docs/showcase-elements.toml`, the workspace's `Cargo.toml` and `Cargo.lock`.
+  A change of one of those makes all three claims stale. The self-test fails
+  where the sources compile in a file that the hash leaves out.
 
-There is no verb that writes the stamp without the run.
+There is no verb that writes the stamp without the run. `--self-test` runs all
+of them in a synthetic repository with a stub for cargo; `check_release.sh`
+(every mode but `--beside-ci`) and `ci.yml`'s parity job run it.
 
 ```sh
+./scripts/update_compatibility.sh run --stale
 ./scripts/update_compatibility.sh run iced
 ./scripts/update_compatibility.sh run egui
 ./scripts/update_compatibility.sh check
@@ -357,7 +377,7 @@ showcases with the default features, of `native-theme-gpui` and its showcase
 on GPUI Fast, and of the iced showcase with `iced_aw`; not in `--quick`),
 widget coverage, connector parity, the README versions, the showcase-parity comparator's static modes, the
 data documents' five checks, docs and the archive index, then the docs.rs emulation,
-packaging, `cargo semver-checks` with `check_api_compat.py` after each crate's run (below), `cargo audit`, `cargo outdated`, and the
+packaging, `cargo audit`, `cargo outdated`, and the
 visual-asset and compatibility stamp checks, all release-only but `cargo audit`. Prints one line per check and a summary;
 exits 1 on a hard failure. With `--keep-going` (in any mode) a hard failure does
 not end the run: every step runs, each failure is printed where it happens and
@@ -367,6 +387,22 @@ failures (no `Cargo.toml`, no `jq`, no `cargo metadata`, no Python 3.11, a step
 the gate names wrongly) still end it at once. Without it the first hard failure
 ends the run, as the release needs. A test leg that passes no test fails: a filter or a
 cfg that matches nothing still exits 0. `CONTRIBUTING.md` lists every check.
+
+With `--beside-ci` it runs only the steps CI does not run, so that nothing CI
+passes is run here again. Started on the pushed commit together with CI, it is
+the release's other half: a release needs both green on its commit, and no full
+run. It refuses a tree with tracked changes and a commit no branch of origin
+holds, as CI has seen neither, and where it passes it writes the commit's id to
+`target/check-release-beside-ci`, which `publish_release.sh` compares with the
+commit it releases. `check_ci_split.py` (below) decides which steps those are and ends the run
+before its first step where one is in neither. It adds ten steps only it has,
+on this host: the tests of each connector's library and showcase, the gpui
+ones on both cores, and the egui connector's `every_theme_maps`, since on CI's
+runner a test that needs a GPU adapter, an icon theme or a font skips itself or
+checks less. The summary
+counts CI's steps without running them. The full run, with no argument, has
+every step, for a tree CI cannot run on. `--list-steps` runs nothing and prints
+every step of every mode, its description, a tab and its command.
 
 With `--commit` it runs the per-commit subset: the release-tag check, the gpui
 connector's tests on GPUI Fast, native-theme's ignored stem-index test and the
@@ -379,9 +415,9 @@ per-commit subset audits against the cached database (`cargo audit
 where no cached database loads, warns that the audit did not run.
 `--commit` runs every third code task (unit), counted from the last
 `--commit`, on a release's last code task, after a lock or toolchain change
-and where a plan names a task structural; `--quick` at a task's end; the full
-run on the last commit of every fix phase and before the release commit.
-`--commit` and `--quick` exclude each other. An unknown argument exits 2;
+and where a plan names a task structural; `--quick` at a task's end;
+`--beside-ci` beside CI before a release.
+The modes exclude each other. An unknown argument exits 2;
 `--help` prints the usage.
 
 With `--quick` it runs the per-task gate: every step of `--commit` but the
@@ -427,15 +463,86 @@ removes the step's `--quick` record (without `--commit` or `--quick` it exits
 ./scripts/check_release.sh --quick
 ./scripts/check_release.sh --commit
 ./scripts/check_release.sh --commit --no-cache
+./scripts/check_release.sh --beside-ci
 ./scripts/check_release.sh
 ./scripts/check_release.sh --keep-going
+```
+
+## check_ci_split.py
+
+Checks that every step of `check_release.sh` runs before a release, in CI or in
+`check_release.sh --beside-ci`. It reads the steps from `check_release.sh
+--list-steps` and CI's commands from `.github/workflows/ci.yml` itself (every
+`run:` line, for each matrix entry whose `if:` holds, `for` loops unrolled) and
+compares the two, options and features in any order, a step that denies warnings
+only with a command that does. A step whose command CI does not run as it stands
+needs an entry in `ci_split.toml`, with its reason: `[[covered]]` names the CI
+commands that do its work in another form, and the steps that do what those
+leave out (such an entry may also name a step CI runs as it stands, whose tests
+find less on the runner); `[[local]]` leaves it to `--beside-ci`. It fails on a step in
+neither, on a CI command an entry names and `ci.yml` no longer runs, and on a
+stale entry. So a new step of `check_release.sh` fails here until it has its
+place. It fails too on a step that denies warnings through `RUSTFLAGS` or
+`RUSTDOCFLAGS` without unsetting the `CARGO_ENCODED_` variable that Cargo reads
+in its place. `ci.yml` is read by a reader of the shapes it uses: a line of another
+shape is an error (exit 2), never skipped. It reads no shell: a `run:` line must
+be a plain command, a `for` over literal words or one of three known
+preparations, so an `if`, an `exit`, a function, a heredoc, `set` or a pipe is
+such an error, and so are a `shell:` other than `bash` (which a step of a
+Windows runner needs: it goes through PowerShell else), an unknown variable in
+an `env:`, an unknown action, and a workflow that no longer runs on every push to `main` and
+every pull request. A command on another toolchain than the stable one is not a
+step's.
+
+`--local-steps` prints the steps CI does not run, which `--beside-ci` reads;
+`--self-test` runs the reading and the comparison on synthetic input.
+`check_release.sh` (every mode but `--beside-ci`) and `ci.yml` run the check and
+the self-test.
+
+Requires Python 3.11+, and for the list of steps bash, jq and cargo; it builds
+nothing.
+
+```sh
+python3 -I scripts/check_ci_split.py
+python3 -I scripts/check_ci_split.py --local-steps
+```
+
+## check_tests_listed.sh
+
+Fails where `cargo test <args>` has no test to run, as cargo leaves out a target
+whose required features are off without a word. Prints the number of tests
+listed, and cargo's output where it failed or named none (exit 1).
+`check_release.sh` (every mode but `--beside-ci`) and `ci.yml` hold the iced
+showcase, which requires `iced_aw`, to it.
+
+```sh
+./scripts/check_tests_listed.sh -p native-theme-iced --features iced_aw --example showcase-iced
+```
+
+## check_release_self_test.py
+
+Runs `check_release.sh` whole, the full run and `--beside-ci`, without building
+anything: in a synthetic repository of this tree's scripts, `ci.yml` and
+manifest, whose `cargo`, `rustup`, `python3` and `bash` only record their
+arguments (`cargo metadata` answers as the workspace does, a test command with
+as many passed tests as it names). It fails where a step of `--list-steps` is
+not made in its mode, where a step's command was not run, and where
+`--beside-ci` records a commit it did not pass on: after a failing step, a step
+not made, a tracked change, or on a commit no branch of origin holds. Takes
+some seconds; exits 0, 1 with each difference, or 2 on an input it cannot read.
+`check_release.sh` (every mode but `--beside-ci`) and `ci.yml`'s doc job run it.
+
+Requires Python 3.11+, bash, git, jq and cargo.
+
+```sh
+python3 -I scripts/check_release_self_test.py
 ```
 
 ## publish_release.sh
 
 Releases the workspace version from its release commit (titled
-`chore(release): vX.Y.Z`, after the full `check_release.sh` run and CI passed
-on it). The version comes from `Cargo.toml`; each release passes only the
+`chore(release): vX.Y.Z`, after CI and, started beside it, `check_release.sh
+--beside-ci` passed on it). The version comes from `Cargo.toml`; each release passes only the
 GitHub release's title and notes. In order:
 
 1. Fast-forwards `main` to the commit, locally and on origin.
@@ -456,7 +563,8 @@ and more:
 - the CHANGELOG entry, dated today, and its compare link, ending in `...vX.Y.Z`;
 - the commit on origin, with `main` able to fast-forward to it;
 - both stamps;
-- a successful CI run on the commit.
+- a successful CI run on the commit;
+- a pass of `check_release.sh --beside-ci` on the commit, in the same clone.
 
 It then asks for the tag to be typed. Each step skips itself once it is done,
 so after a failure the same command resumes. `--dry-run` runs the checks only.
@@ -871,70 +979,6 @@ Requires Python 3 and the nightly toolchain with the crates' docs.rs targets
 python3 scripts/check_docsrs.py native-theme
 ```
 
-## check_api_compat.py
-
-Compares a crate's public API with its last release by type, after
-`cargo semver-checks check-release -p <crate>` ran on the same tree:
-`cargo-semver-checks` 0.51 does not compare a parameter's or a public field's
-type (it passed `native_theme_iced::at_least` taking `[Option<f32>; 2]` where
-0.8.2 took `iced::Size`, and `native_theme_gpui::widgets::TabLook`'s
-`padding_left` turning `Option<Pixels>`; this check reports both). It reads the
-two rustdoc JSON files that run left under `target/semver-checks/`: the cached
-release (`cache/<crate>-<version>-…json`, the newest not above the working
-tree's version whose feature request, read from its `.metadata.json`, is the
-working tree's for the features the release has) and the working tree's (the
-newest `local-<crate>-<version>-…/target/doc/<crate>.json`). It builds and
-fetches nothing. Of every item a user can name through public modules and
-public re-exports, under that path (not `#[doc(hidden)]`), it compares a
-function's and a method's parameter types (not their names), return type and
-generics, a public field's type, an enum variant's kind and fields, a
-constant's, a static's and a type alias's type, a trait's generics, bounds and
-items and the traits a type implements, with their arguments. A type counts
-by its canonical path, read by the reference's id through the document's own
-`paths` table: one of the crate by the first of its public paths that the other
-document also has, else the first of its own, another crate's by that table's
-path (`iced::Size` and `iced_core::Size` one, `native_theme::Color` and
-`iced::Color` two), the last segment only where the table has no entry, and,
-where one document alone names a reference so, every reference of that segment
-in both documents by it alone; it prints the segments compared alone, and on a
-line of its own, as a warning, those one document alone names a reference by:
-every type of such a segment counts as one there, so a move between two of
-them (`mix` taking `iced_core::Color` where it took `native_theme::Color`, beside
-a new function taking an unlisted `palette::Color`) is not seen. A `GONE` and a
-`CHANGED` line whose old and new forms differ only in a type named by its last
-segment in one and by its path in the other can be no change at all: that type
-gained (or lost) its `paths` entry while another type of the same segment has
-none in both documents. The check fails safe there; read the two forms. A module already on the way to the one walked (`pub use
-super::*`) is not walked again. It prints `GONE` or `CHANGED` with the old and the
-new form for each item of the release that differs; an addition is never
-reported. What `cargo-semver-checks` checks itself (a struct's private fields,
-`#[non_exhaustive]`, `const`, `unsafe`, the auto traits) it does not.
-
-`check_release.sh`'s full run runs it after each crate's semver step, with
-that step's rule: it fails a patch version and warns otherwise; its
-`--self-test` (a changed parameter type, a changed field type, a removed
-variant and another crate's type of the same name swapped in, in a parameter
-and in a trait implementation, and a type losing one of its two public paths,
-reported; a type's path spelt otherwise, under another id too, a renamed
-parameter, a type moved into a private module and re-exported, a type in a
-public module gaining a root `pub use`, another crate's type with no `paths`
-entry in one document, a `#[doc(hidden)]` item gone, an added variant and a
-module holding `pub use super::*` not; another crate's type of the same name
-swapped in beside a third crate's unlisted type of that name in the working tree
-alone, not reported and warned of; a type gaining its `paths` entry beside an
-unlisted one of its name in both, the false `GONE` and `CHANGED` pair; each
-case's lines and warning matched whole, and its segments compared alone where
-the case names them) runs in
-every mode. Exits 0 when nothing is gone or
-changed, 1 when anything is, 2 when an input is missing or unreadable or the
-two files are of different rustdoc JSON format versions. Requires Python 3.11
-(`tomllib`).
-
-```sh
-python3 -I scripts/check_api_compat.py native-theme 0.8.3
-python3 -I scripts/check_api_compat.py --self-test
-```
-
 ## check_widget_coverage.py
 
 Checks that every widget the toolkits offer is rendered by the matching
@@ -945,7 +989,9 @@ dependency is in the graph; gpui-component's widgets by their `RenderOnce` /
 deriving `IntoPlot`, and the gpui-base widgets gpui-component makes public by
 a `pub use gpui_base::…`, followed through gpui-base's own modules), then
 requires each one to be either shown in the showcase or listed with a reason
-in `docs/showcase-exceptions.toml`. Exits 0 when clean, 1 on a missing widget
+in `docs/showcase-exceptions.toml`. Shown means built: naming or importing a
+widget is no proof, and in the iced showcase neither is code only some builds
+compile (a test's, or a feature's the example does not require). Exits 0 when clean, 1 on a missing widget
 or a stale exception, 2 when a toolkit's package is absent from the metadata,
 the discovery finds no widget in it, a file the rules read has moved upstream,
 or the re-export rule no longer matches gpui-base's layout. `--self-test` runs
@@ -1065,12 +1111,14 @@ elements `docs/showcase-elements.toml` lists. Reads a directory of layout dumps
 (`<kind>-<preset>-<variant>.json`, written by a showcase's `--dump-layout`) and,
 beside them, the captures (`<kind>-<preset>-<variant>.png`, the content alone or
 framed with a `.offset` file or `--content-offset X,Y`), and compares sizes,
-positions relative to each element's parent, and the colours at the list's
-sample points. Three rules, documented with their sources in the script's
-docstring, cover what the renderers alone make differ: edges are compared,
-and samples taken, rounded to the pixel grid (R-snap), a text run's width within max(1 px, 2 %)
-(R-shape), a glyph sample within 8 and a fill or border within 1 per channel
-(R-glyph). Every other difference must be listed with a reason in the
+positions relative to each element's parent, the colours at the list's sample
+points, an icon's colour among them, and the radius of the corners the list
+names, measured in the captures. Four rules, documented with their sources in
+the script's docstring, cover what the renderers alone make differ: edges are
+compared, and samples taken, rounded to the pixel grid (R-snap), a text run's
+width within max(1 px, 2 %) (R-shape), a glyph sample or an icon within 8 and a
+fill or border within 1 per channel (R-glyph), a corner's radius within 1.25 px
+(R-corner). Every other difference must be listed with a reason in the
 `[parity]` section of `docs/showcase-exceptions.toml`, in `[[parity.group]]`
 entries that each state a `reason` once for their `keys`; a key may be scoped
 to a preset (`material-3:<id>.<property>`), a preset in one variant
@@ -1157,20 +1205,139 @@ is a citation, counted as `platform-facts.md` (by its sections, in parentheses
 or bare), `0.7.2 <file> (uncited)` or another source. Every
 `platform-facts.md` in a builder's comments must name existing sections and
 no line (a line number drifts with every edit above it), and a builder
-citation with no source, or a `(uncited)` in another form, fails. The
+citation with no source, or a `(uncited)` in another form, fails. In the
+builder of a corrected preset (`CORRECTED` in `fact_rows.py`) nothing is
+`(uncited)`, a shared default is cited where it is used, every fact row a
+comment names exists, and the values below a citation, or below a comment
+that names a row without a key, stand in the sources it names or are worked
+out from them in its words (`cited_values.py`). The
 script's docstring states the whole rule. Prints the counts of every
-builder, its citations by kind, and exits 0 when it reads every builder, 2
-on an input it cannot read (not UTF-8, a facts file with no Chapter 2 rows,
-or a citation the rule refuses). `--self-test` runs the rule on a synthetic
-facts file and builder. `check_release.sh` (every mode) and `ci.yml`'s
-parity job run it and its self-test.
+builder, its citations by kind and, for a corrected one, how its values
+stand, and exits 0 when every builder meets the rules, 2 on a fault, each on
+a line of its own, or on an input it cannot read (not UTF-8, a facts file
+with no Chapter 2 rows). `--without-row` lists, for a person to look up, the
+values of a corrected builder that its citations hold in their words alone,
+with a row or with an upstream file, and the constants that cite nothing.
+`--self-test` runs the rules on a synthetic facts file and builder.
+`check_release.sh` (every mode) and `ci.yml`'s parity job run it and its
+self-test.
 
-Requires Python 3.
+Requires Python 3.11+ (for `tomllib`).
 
 ```sh
 python3 scripts/check_preset_citations.py
 python3 scripts/check_preset_citations.py --self-test
+python3 scripts/check_preset_citations.py --without-row adwaita.rs
 ```
+
+## check_unstated_properties.py
+
+Checks that a property one corrected preset leaves out and another states has
+a reason; so has a side, a dimension or the value at rest of a property that
+is stated in part. It compares the snapshots of the corrected presets
+(`CORRECTED` in `fact_rows.py`), light and dark, and looks each case up in
+`docs/unstated-properties.toml`, whose groups name it with a fact row
+(`[[reason]]`) or with the question that is still open (`[[open]]`); an entry
+of `docs/value-findings.toml` with the value `"unstated"` is a reason too. A
+property named nowhere, a row that does not exist, a group that names nothing
+any more, and a preset with snapshots that no list of `fact_rows.py` names
+fail; whole, an open question and a preset that the release was to correct
+fail as well. The script's docstring states the record's form. Exits 0 when nothing fails, 1 when
+something does, 2 on an input it cannot read. `ci.yml`'s parity job and
+`check_release.sh --commit` and `--quick` run `--form`; `check_release.sh`'s
+full run, `publish_release.sh` before the tag and `publish.yml`'s gate run it
+whole; every one of the first two runs `--self-test`.
+
+Requires Python 3.11+ (for `tomllib`).
+
+```sh
+python3 -I scripts/check_unstated_properties.py
+python3 -I scripts/check_unstated_properties.py --version 0.8.4
+python3 -I scripts/check_unstated_properties.py --form
+python3 -I scripts/check_unstated_properties.py --cases adwaita
+python3 -I scripts/check_unstated_properties.py --self-test
+```
+
+## check_contrast.py
+
+The contrast of every text on its ground in the corrected presets
+(`CORRECTED` in `fact_rows.py`), from their snapshots, light and dark: the
+colour roles, and each widget's text on the stack of the fills below it, at
+rest and at every state set and variant a rule names and every union of the
+sets, by WCAG 2. An enabled text below 4.5, or one whose colour the preset
+leaves out, has to be named in `docs/contrast.toml` with its colours, and with
+its states where a reason speaks of one: as the platform's own, with the fact
+row (`[[reason]]`), or as a question that is still open (`[[open]]`). A text
+named nowhere, a row that does not exist, a
+group that names nothing any more, and a text or a filled part the script does
+not know the place of fail, and a preset in no list of `fact_rows.py`; whole,
+an open question, one of a palette too, and a preset that the release was to
+correct fail as well. The script's docstring states what is computed and the record's form. Exits 0 when
+nothing fails, 1 when something does, 2 on an input it cannot read.
+
+`--report PRESET` prints every pair of one preset, a preset that is not
+corrected yet too. `--palettes DIR` reads the bundled palettes over the
+corrected presets in place of the presets, each in an active and in an
+inactive window; the test `palette_themes` writes them, and `ci.yml`'s parity
+job alone runs the two, through `check_palette_contrast.sh`. Under a palette a text below 4.5 needs no entry where
+it is the palette's own pair, the platform's layer in the palette's colours,
+or keeps no less of such a pair's contrast than the preset's text keeps
+without a palette (from 3 up). In each of the three the text has the palette's
+colour for its part, and no fill seen below it has the preset's own. The run
+prints how many stand in each way and the lowest of each. That job and
+`check_release.sh --commit` and `--quick` run `--form`; `check_release.sh`'s
+full run, `publish_release.sh` before the tag and `publish.yml`'s gate run it
+whole; CI and `check_release.sh` run `--self-test`.
+
+Requires Python 3.11+ (for `tomllib`).
+
+```sh
+python3 -I scripts/check_contrast.py
+python3 -I scripts/check_contrast.py --form
+python3 -I scripts/check_contrast.py --report adwaita
+NATIVE_THEME_PALETTE_THEMES=/tmp/palettes cargo test -p native-theme --features serde --test palette_themes
+python3 -I scripts/check_contrast.py --palettes /tmp/palettes
+python3 -I scripts/check_contrast.py --self-test
+```
+
+## check_palette_contrast.sh
+
+Writes the theme of each bundled palette over each preset (the test
+`palette_themes`) to a temporary folder and runs `check_contrast.py --palettes`
+on it with `--form`. `ci.yml`'s parity job runs it; no other check does.
+
+```sh
+bash scripts/check_palette_contrast.sh
+```
+
+## check_windows_settings.sh
+
+Runs, on Windows, the ignored tests that change a setting of the user and put it
+back, one at a time (the test target `windows_settings` of `native-theme`), and
+the probe that prints what one read of the unwatched settings costs, and fails
+where either run passes another number of tests than it holds. Its arguments are
+cargo's for `native-theme`. `ci.yml`'s Windows leg with `watch` runs it.
+
+```sh
+bash scripts/check_windows_settings.sh --features windows,watch,system-icons,toml
+```
+
+## fact_rows.py
+
+No program of its own: `check_preset_citations.py`,
+`check_unstated_properties.py` and `check_contrast.py` load it. It names the
+corrected presets with their builders (`CORRECTED`, where a new preset joins
+those checks) and the others with the release that corrects each (`LATER`),
+and reads the rows of the fact files by document and id and the two records'
+groups.
+
+## cited_values.py
+
+No program of its own: `check_preset_citations.py` loads it. It reads the
+literals below a citation and says whether the sources the citation names
+hold them: fact rows, the cells of `docs/platform-facts.md` in the preset's
+column, the OS probe's readings and the citation's own words. `PLATFORM` names
+each corrected builder's column and probe images.
 
 ## update_icons.sh
 

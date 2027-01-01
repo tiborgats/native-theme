@@ -447,7 +447,7 @@ gpui-component's where the theme's cannot be seen:
 
 | Widget | Replaces `gpui-component` hardcoded look with |
 |---|---|
-| `Button`, `ButtonIcon` | `button.body`, `button.label` and `button.icon` (or `toolbar.button*`) at each state of its variant: the body drawn by a `PartFrame`, a primary, flat or link button with its own line or none; a toggled button drawn checked that still answers the pointer; the icon at `button.icon`'s size, `icon_text_gap` before the label; a disabled one's body, label and icon each faded once by `button.disabled_opacity` where the theme states them no disabled look, the label and the icon with an opaque body as one; a loading one with the theme's `Spinner` in the icon's place and colour, inert and faded to 0.8 as gpui-component's; the theme's focus ring, kept until the focus moves, faded with a button disabled meanwhile; the tooltip as its description, or its name with no label; a toolbar button that takes no focus where `toolbar.button_takes_focus` says so, a toolbar's text-only button drawn as a push button where `toolbar.text_button_as_push_button` is true (GN-51), and `toolbar.button(NONE).margin` round its box, part of the button (a dialog's close button keeps its stated place); with a `Menu` opened under it at a press (`Button::menu`), down while that is open |
+| `Button`, `ButtonIcon` | `button.body`, `button.label` and `button.icon` (or `toolbar.button*`) at each state of its variant: the body drawn by a `PartFrame`, a primary, flat or link button with its own line or none; a toggled button drawn checked that still answers the pointer; the icon at `button.icon`'s size, `icon_text_gap` before the label; a disabled one's body, label and icon each faded once by `button.disabled_opacity` where the theme states them no disabled look, the label and the icon with an opaque body as one; a loading one with the theme's `Spinner` in the icon's place and colour, inert and faded to 0.8 as gpui-component's; the theme's focus ring, kept until the focus moves, faded with a button disabled meanwhile; the tooltip as its description, or its name with no label; a toolbar button that takes no focus where `toolbar.button_focus` says so, a toolbar's text-only button drawn as a push button where `toolbar.text_button_as_push_button` is true (GN-51), and `toolbar.button(NONE).margin` round its box, part of the button (a dialog's close button keeps its stated place); with a `Menu` opened under it at a press (`Button::menu`), down while that is open |
 | `ToolbarItem` | gpui-component's `Toolbar`'s centring of an item: the item placed in the bar's row as Qt places a tool button, its own height kept, its top half the spare room rounded down to a whole logical pixel |
 | `Menu`, `MenuBuilder`, `MenuItem`, `MenuBar`, `ContextMenuExt` | `menu.panel` and rows of `menu.item`, `item_label`, `shortcut` and `icon` per state, a label too long for a row of exact height (`menu.item`'s `max_size`), or for a panel as wide as gpui-component's greatest (31.25 rem) where the theme states no `menu.width_columns`, cut with an ellipsis, separators, section headings, check boxes and radio buttons in a column of their own, and submenus opening after `timings.menu_hover_open_ms`; titles in `menu_bar.*` that open such menus; and one at the pointer on a right click (`native_context_menu`). Keys as `QMenu`'s and `QMenuBar`'s; with `mnemonics`, labels read as Qt reads `&File` and their letters as KDE's keys |
 | `Link` | `link.label` at rest, hovered, pressed and disabled: colour, underline (or none) and font, at its stated line; a Tab stop that Enter and a click activate, opening its `href`, ringed by the theme's focus ring after a key |
@@ -611,7 +611,9 @@ What the handle leaves as it is:
 
 Without `native` (or native-theme's `kde`, `portal`, `macos` or `windows`, one
 platform each), `Theme::from_system()` returns `Error::FeatureDisabled` on KDE,
-GNOME, macOS and Windows, and the `adwaita` preset on another Linux desktop;
+macOS and Windows, and the `adwaita` preset on GNOME and Budgie (with a
+diagnostic that the desktop's settings are not read) and on another Linux
+desktop;
 `Theme::from_system_or_default()`, as in the quick start, then gives the
 platform's preset. Without `svg-rasterize`, an SVG icon reaches GPUI as bytes it
 decodes in the background: an element paints nothing the first time it comes
@@ -1646,8 +1648,23 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   (gpui_renderer_wgpu 0.3.0 and gpui-fast-wgpu 0.1.23 `cosmic_text_system.rs`,
   `rasterize_glyph`, `layout_line_no_separators`), and the subpixel order is the
   platform's, read from the output (gpui_platform_linux 0.3.0 `window.rs`):
-  the theme only switches LCD on or off. A theme that states no rendering,
-  as every bundled preset, leaves the application's mode.
+  the theme only switches LCD on or off. A theme that states neither
+  antialiasing nor a subpixel order leaves the application's mode. windows-11
+  states greyscale, as WinUI draws its text greyscale with ClearType on too:
+  gpui's text then has no LCD colours on Windows or elsewhere, and a mode the
+  application set itself is replaced while the theme is installed. How a
+  glyph's coverage becomes its alpha (`typography.rendering.coverage`) has no
+  public setting: gpui's wgpu renderer corrects it by a gamma and a contrast
+  only its environment variables change (`GPUI_FONTS_GAMMA`,
+  `GPUI_FONTS_GRAYSCALE_ENHANCED_CONTRAST`,
+  `GPUI_FONTS_SUBPIXEL_ENHANCED_CONTRAST`; gpui_renderer_wgpu 0.3.0
+  `wgpu_renderer.rs`), so there dark text is lighter than GNOME's and KDE's and
+  light text heavier, as both lay the coverage as it is. Unset, the variables
+  stand at a gamma of 1.8 and a greyscale contrast of 1, what windows-11
+  states for its greyscale text. On Windows gpui takes the gamma and the
+  contrasts of DirectWrite's own settings instead (gpui_platform_windows 0.3.0
+  `direct_write.rs`, `system_font_rendering_params`), whatever the theme
+  states.
 - **A text's width as Qt measures it:** where the theme states
   `typography.text_metrics` `QtFontMetrics` (kde-breeze), a
   `widgets::DropDown` sized to its rows measures each row and its placeholder as KDE's Qt does

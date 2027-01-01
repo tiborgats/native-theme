@@ -21,7 +21,9 @@ use crate::style::{
     DecorationKind, FadeDrawn, FlagFade, FocusIndicator, FocusKind, FontWidth, IconRenderingMode,
     IconStated, PartClip, PartStated, TextDecoration,
 };
-use crate::widgets::{BevelFrame, ColorSwatch, MenuSection, ProgressStripes, SpinnerKind};
+use crate::widgets::{
+    BevelFrame, ColorSwatch, MenuSection, ProgressStripes, SpinnerKind, StepButtons,
+};
 
 mod new_parts;
 
@@ -1260,7 +1262,7 @@ scroll_chaining = false
 overscroll = true
 
 [marks]
-check = { lines = [[[0.25, 0.5], [0.4, 0.65], [0.75, 0.3]]], round_ends = false }
+check = { lines = [[[0.25, 0.5], [0.4, 0.65], [0.75, 0.3]]], round = false }
 mixed = { boxes = [[0.25, 0.45, 0.5, 0.1]], corner_radius = 0.0 }
 
 [timings]
@@ -1278,7 +1280,7 @@ even_label_box = false
 body.stroke_inset = 0.25
 
 [widgets.input]
-step_column = [1.0, 16.0, 18.0]
+step_buttons = { column = { inset = 1.0, width = 16.0, height = 18.0 } }
 text_box_height = 21.0
 wheel_steps = false
 
@@ -1371,7 +1373,7 @@ states = ["disabled"]
 item_icon = { opacity = 0.25, rendering_mode = "grayscale" }
 
 [widgets.sidebar]
-width = 200.0
+width = { fixed = 200.0 }
 icon_inset = 3.0
 icon_text_gap = 8.0
 icon_room = 3.0
@@ -1381,7 +1383,7 @@ states = ["focused"]
 item_focus = { fill = "#00ff00", margin = { top = 2.0, right = 1.0, bottom = 2.0, left = 1.0 } }
 
 [widgets.toolbar]
-button_takes_focus = true
+button_focus = "tab"
 button_label_spaces = 3.0
 
 [[widgets.toolbar.rules]]
@@ -1519,14 +1521,14 @@ fn a_theme_file_states_the_header_line_placement() -> TestResult {
 /// `layout.context_menu_dismissal` read from a theme file over a base that states none.
 #[test]
 fn a_theme_file_states_the_context_menu_dismissal() -> TestResult {
-    let file = "name = \"menus\"\nbase = \"adwaita\"\n\n[layout]\n\
+    let file = "name = \"menus\"\nbase = \"ios-13\"\n\n[layout]\n\
                 context_menu_dismissal = \"outside_press_consumed\"\n";
     let resolved = Theme::from_toml(file)?.resolve_current();
     assert_eq!(
         resolved.layout.context_menu_dismissal,
         Some(ContextMenuDismissal::OutsidePressConsumed)
     );
-    let base = Theme::preset(Preset::Adwaita).resolve_current();
+    let base = Theme::preset(Preset::Ios13).resolve_current();
     assert_eq!(base.layout.context_menu_dismissal, None);
     Ok(())
 }
@@ -1615,19 +1617,19 @@ fn a_theme_file_states_the_raster_rule() -> TestResult {
     Ok(())
 }
 
-/// A test that a datum is read from a theme file's `$section` over a base that states none, and
-/// that a file stating `$other` alone in the same section does not state it.
+/// A test that a datum is read from a theme file's `$section` over a base that states none (ios-13),
+/// and that a file stating `$other` alone in the same section does not state it.
 macro_rules! a_theme_file_states {
     ($(#[$doc:meta])* $name:ident: $($field:ident).+ = $value:expr; $section:literal, $key:literal; $other:literal) => {
         $(#[$doc])*
         #[test]
         fn $name() -> TestResult {
-            let file = format!("name = \"stated\"\nbase = \"adwaita\"\n\n[{}]\n{}\n", $section, $key);
+            let file = format!("name = \"stated\"\nbase = \"ios-13\"\n\n[{}]\n{}\n", $section, $key);
             let resolved = Theme::from_toml(&file)?.resolve_current();
             assert_eq!(resolved.$($field).+, Some($value));
-            let base = Theme::preset(Preset::Adwaita).resolve_current();
+            let base = Theme::preset(Preset::Ios13).resolve_current();
             assert_eq!(base.$($field).+, None);
-            let other = format!("name = \"other\"\nbase = \"adwaita\"\n\n[{}]\n{}\n", $section, $other);
+            let other = format!("name = \"other\"\nbase = \"ios-13\"\n\n[{}]\n{}\n", $section, $other);
             let resolved = Theme::from_toml(&other)?.resolve_current();
             assert_eq!(resolved.$($field).+, None);
             Ok(())
@@ -1657,6 +1659,24 @@ a_theme_file_states! {
     "edit_focus = { kind = \"ring\", stroke = { width = 1.0, color = \"#0000ff\" }, \
      inner_stroke = \"none\", offset = 0.0, corners = 5.5 }";
     "edit_list_as_plain = true"
+}
+
+a_theme_file_states! {
+    /// `combo_box.edit_arrow_focus`; the text's ring alone states none.
+    a_theme_file_states_the_combo_box_edit_arrow_focus:
+    combo_box.edit_arrow_focus = FocusIndicator::new(
+        FocusKind::Ring,
+        Stroke::uniform(1.0, BLUE),
+        Stroke::None,
+        0.0,
+        Some(Corners::uniform(5.5)),
+        None,
+    );
+    "widgets.combo_box",
+    "edit_arrow_focus = { kind = \"ring\", stroke = { width = 1.0, color = \"#0000ff\" }, \
+     inner_stroke = \"none\", offset = 0.0, corners = 5.5 }";
+    "edit_focus = { kind = \"ring\", stroke = { width = 1.0, color = \"#0000ff\" }, \
+     inner_stroke = \"none\", offset = 0.0, corners = 5.5 }"
 }
 
 a_theme_file_states! {
@@ -1763,7 +1783,7 @@ a_theme_file_states! {
     /// `sidebar.interaction`; the width alone states none.
     a_theme_file_states_the_sidebar_interaction:
     sidebar.interaction = crate::SidebarInteraction::KPageView;
-    "widgets.sidebar", "interaction = \"k_page_view\""; "width = 200.0"
+    "widgets.sidebar", "interaction = \"k_page_view\""; "width = { fixed = 200.0 }"
 }
 
 a_theme_file_states! {
@@ -1962,7 +1982,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
         resolved.marks.check,
         Some(MarkShape::Lines {
             lines: Arc::from([Arc::from([[0.25, 0.5], [0.4, 0.65], [0.75, 0.3]])]),
-            round_ends: false,
+            round: false,
         })
     );
     assert_eq!(
@@ -1989,7 +2009,14 @@ fn every_new_key_reads_and_applies() -> TestResult {
         Some(TooltipCharTime::new(50, 80))
     );
 
-    assert_eq!(resolved.input.step_column, Some([1.0, 16.0, 18.0]));
+    assert_eq!(
+        resolved.input.step_buttons,
+        Some(StepButtons::Column {
+            inset: 1.0,
+            width: 16.0,
+            height: 18.0,
+        })
+    );
     assert_eq!(resolved.button.even_label_box, Some(false));
     assert_eq!(resolved.input.text_box_height, Some(21.0));
     assert_eq!(resolved.input.wheel_steps, Some(false));
@@ -2117,7 +2144,10 @@ fn every_new_key_reads_and_applies() -> TestResult {
     );
     assert_eq!(resolved.list.grid_color_disabled, Some(RED));
     assert_eq!(resolved.list.sort_arrow_gap, Some(6.0));
-    assert_eq!(resolved.sidebar.width, Some(200.0));
+    assert_eq!(
+        resolved.sidebar.width,
+        Some(crate::SidebarWidth::Fixed(200.0))
+    );
     assert_eq!(resolved.sidebar.icon_inset, Some(3.0));
     assert_eq!(resolved.sidebar.icon_text_gap, Some(8.0));
     assert_eq!(resolved.sidebar.icon_room, Some(3.0));
@@ -2156,7 +2186,10 @@ fn every_new_key_reads_and_applies() -> TestResult {
             5
         ))
     );
-    assert_eq!(resolved.toolbar.button_takes_focus, Some(true));
+    assert_eq!(
+        resolved.toolbar.button_focus,
+        Some(crate::ToolbarButtonFocus::Tab)
+    );
     assert_eq!(resolved.toolbar.button_label_spaces, Some(3.0));
     assert_eq!(
         resolved
@@ -2301,7 +2334,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(combo_box.arrow_inset);
     differs_from_base!(combo_box.edit_height);
     differs_from_base!(timings.tooltip_hide_per_char);
-    differs_from_base!(input.step_column);
+    differs_from_base!(input.step_buttons);
     differs_from_base!(input.text_box_height);
     differs_from_base!(slider.tick_length_above_only);
     differs_from_base!(dialog.entrance_distance);
@@ -2369,7 +2402,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(list.rows_end_at_last_column);
     differs_from_base!(list.selected_edge_fills);
     differs_from_base!(combo_box.swatch);
-    differs_from_base!(toolbar.button_takes_focus);
+    differs_from_base!(toolbar.button_focus);
     differs_from_base!(toolbar.button_label_spaces);
     differs_from_base!(combo_box.row_padding);
     differs_from_base!(combo_box.first_row_padding);
@@ -2436,9 +2469,9 @@ fn every_new_key_reads_and_applies() -> TestResult {
 #[test]
 fn a_dialog_s_placement_reads_and_applies() -> TestResult {
     const PLACEMENT: &str =
-        "name = \"placement\"\nbase = \"adwaita\"\n\n[widgets.dialog]\nplacement = \"centered\"\n";
+        "name = \"placement\"\nbase = \"ios-13\"\n\n[widgets.dialog]\nplacement = \"centered\"\n";
     assert_eq!(
-        Theme::preset(Preset::Adwaita)
+        Theme::preset(Preset::Ios13)
             .resolve_current()
             .dialog
             .placement,
@@ -2489,7 +2522,27 @@ fn the_new_keys_are_checked() -> TestResult {
             "[colors]\nspelling_error = \"srgb(1.0, 0.0, 0.0, 2.0)\"",
             "line 2, column 18",
         ),
-        ("[widgets.sidebar]\nwidth = -1.0", "widgets.sidebar.width"),
+        (
+            "[widgets.sidebar]\nwidth = { fixed = -1.0 }",
+            "widgets.sidebar.width.fixed",
+        ),
+        (
+            "[widgets.sidebar]\nwidth = { fraction = { of_window = 0.0, min = 1.0 } }",
+            "widgets.sidebar.width.fraction.of_window",
+        ),
+        (
+            "[widgets.sidebar]\nwidth = { fraction = { of_window = 1.5, min = 1.0 } }",
+            "widgets.sidebar.width.fraction.of_window",
+        ),
+        (
+            "[widgets.sidebar]\nwidth = { fraction = { of_window = 0.5, min = -1.0 } }",
+            "widgets.sidebar.width.fraction.min",
+        ),
+        (
+            "[widgets.sidebar]\n\
+             width = { fraction = { of_window = 0.5, min = 9.0, max = 8.0 } }",
+            "widgets.sidebar.width.fraction.max",
+        ),
         (
             "[widgets.sidebar]\nicon_inset = -1.0",
             "widgets.sidebar.icon_inset",
@@ -2499,7 +2552,7 @@ fn the_new_keys_are_checked() -> TestResult {
             "marks.mixed.boxes[0][2]",
         ),
         (
-            "[marks]\ncheck = { lines = [[[0.0, 0.0], [0.5, nan]]], round_ends = true }",
+            "[marks]\ncheck = { lines = [[[0.0, 0.0], [0.5, nan]]], round = true }",
             "marks.check.lines[0][1][1]",
         ),
         (
@@ -2507,8 +2560,8 @@ fn the_new_keys_are_checked() -> TestResult {
             "widgets.dialog.header_padding.top",
         ),
         (
-            "[widgets.group_box]\ntitle_padding = { top = 0.0, right = 0.0, bottom = -1.0, left = 0.0 }",
-            "widgets.group_box.title_padding.bottom",
+            "[widgets.group_box]\ntitle_padding = { top = 0.0, right = 0.0, bottom = -1.0, left = -1.0 }",
+            "widgets.group_box.title_padding.left",
         ),
         (
             "[widgets.breadcrumb]\narrow_room = -16.0",
@@ -2587,12 +2640,16 @@ fn the_new_keys_are_checked() -> TestResult {
             "widgets.menu.check_column[1]",
         ),
         (
-            "[widgets.input]\nstep_column = [-2.0, 20.0, 20.0]",
-            "widgets.input.step_column[0]",
+            "[widgets.input]\nstep_buttons = { column = { inset = -2.0, width = 20.0, height = 20.0 } }",
+            "widgets.input.step_buttons.column.inset",
         ),
         (
-            "[widgets.input]\nstep_column = [2.0, 20.0, -20.0]",
-            "widgets.input.step_column[2]",
+            "[widgets.input]\nstep_buttons = { column = { inset = 2.0, width = 20.0, height = -20.0 } }",
+            "widgets.input.step_buttons.column.height",
+        ),
+        (
+            "[widgets.input]\nstep_buttons = { row = { inset = 0.0, button_width = -33.0, button_height = 34.0 } }",
+            "widgets.input.step_buttons.row.button_width",
         ),
         (
             "[widgets.input]\ntext_box_height = -18.0",
@@ -2661,6 +2718,10 @@ fn the_new_keys_are_checked() -> TestResult {
             "widgets.toolbar.button_label_spaces",
         ),
         (
+            "[widgets.toolbar]\nimage_button_width = -36.0",
+            "widgets.toolbar.image_button_width",
+        ),
+        (
             "[widgets.combo_box]\nedit_arrow_inset = -2.0",
             "widgets.combo_box.edit_arrow_inset",
         ),
@@ -2704,7 +2765,7 @@ fn the_new_sections_refuse_what_they_do_not_hold() -> TestResult {
         "[timings]\nspin_repeat_delay_ms = -500",
         "[widgets.calendar]\nyear_bevel = { light = \"#ff0000\", mid = \"#00ff00\", line_width = 1.0, mid_width = 2.0 }",
         "[timings]\ntooltip_reshow_delay_ms = 20.5",
-        "[marks]\ncheck = { lines = [[[0.0, 0.0], [1.0, 1.0]]], round_ends = true, width = 2.0 }",
+        "[marks]\ncheck = { lines = [[[0.0, 0.0], [1.0, 1.0]]], round = true, width = 2.0 }",
         "[marks]\ncheck = { lines = [[[0.0, 0.0], [1.0, 1.0]]] }",
         "[marks]\nmixed = { boxes = [[0.0, 0.0, 1.0, 1.0]] }",
         "[[widgets.checkbox.rules]]\ncontainer.gap = 4.0",
@@ -2792,6 +2853,13 @@ a_theme_file_states! {
     a_theme_file_states_the_toolbar_menu_arrow_room:
     toolbar.menu_arrow_room = 20.0;
     "widgets.toolbar", "menu_arrow_room = 20.0"; "layout = \"q_tool_bar\""
+}
+
+a_theme_file_states! {
+    /// `toolbar.image_button_width`; the arrow's room alone states none.
+    a_theme_file_states_the_toolbar_image_button_width:
+    toolbar.image_button_width = 36.0;
+    "widgets.toolbar", "image_button_width = 36.0"; "menu_arrow_room = 20.0"
 }
 
 /// `toolbar.text_button_as_push_button` in a theme file on kde-breeze, which states none; the

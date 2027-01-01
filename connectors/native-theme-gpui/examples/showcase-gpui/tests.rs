@@ -13608,6 +13608,10 @@ fn the_native_sidebar_is_as_wide_as_the_theme_states(cx: &mut TestAppContext) {
         use_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Layout);
         let width = cx.update(|_, cx| crate::support::resolved(cx).and_then(|r| r.sidebar.width));
+        let width = match width {
+            Some(native_theme::SidebarWidth::Fixed(width)) => Some(width),
+            _ => None,
+        };
         stated += usize::from(width.is_some());
         assert_eq!(
             bounds_of(&mut cx, crate::LAYOUT_NATIVE_SIDEBAR).size.width,
@@ -16956,6 +16960,99 @@ fn a_tags_painted_fill_is_its_bg_claim(cx: &mut TestAppContext) {
     assert_eq!(
         painted, claimed,
         "the fill painted inside the Primary Tag is not its bg claim"
+    );
+}
+
+/// The claims of the last frame's targets whose colour no quad inside the
+/// target paints: of a claim in the role `bg` a quad's fill, in the role
+/// `border` the colour of a quad's edge, the roles that say what a widget
+/// paints at rest. And how many claims of each of the two were held against
+/// the frame. A claim of a transparent colour is not: gpui paints no quad for
+/// it.
+fn unpainted_claims(
+    cx: &mut VisualTestContext,
+    showcase: &Entity<Showcase>,
+) -> (Vec<String>, [usize; 2]) {
+    let targets = read(cx, showcase, |this, cx| {
+        this.info_ui.read(cx).targets_drawn()
+    });
+    let (quads, scale) = cx.update(|window, _| (scene_quads(window), window.scale_factor()));
+    let mut unpainted = Vec::new();
+    let mut held = [0_usize; 2];
+    for (id, bounds, info) in targets {
+        // A device pixel of room: gpui puts a quad's edges on whole ones.
+        let bounds = bounds.scale(scale).dilate(gpui::ScaledPixels::from(1.));
+        let inside: Vec<&gpui::Quad> = quads
+            .iter()
+            .filter(|q| {
+                q.bounds.left() >= bounds.left()
+                    && q.bounds.top() >= bounds.top()
+                    && q.bounds.right() <= bounds.right()
+                    && q.bounds.bottom() <= bounds.bottom()
+            })
+            .collect();
+        for claim in info.colors.iter().filter(|c| !c.value.is_transparent()) {
+            let painted = match claim.role {
+                "bg" => {
+                    held[0] += 1;
+                    inside
+                        .iter()
+                        .any(|q| q.background.as_solid() == Some(claim.value))
+                }
+                "border" => {
+                    held[1] += 1;
+                    inside.iter().any(|q| {
+                        let edges = &q.border_widths;
+                        q.border_color == claim.value
+                            && [edges.top, edges.right, edges.bottom, edges.left]
+                                .iter()
+                                .any(|width| width.as_f32() > 0.)
+                    })
+                }
+                _ => continue,
+            };
+            if !painted {
+                unpainted.push(format!(
+                    "{id}: {} [{}] claims `{}`, {:?}, at {}",
+                    info.kind, claim.role, claim.field, claim.value, claim.cited_at
+                ));
+            }
+        }
+    }
+    (unpainted, held)
+}
+
+/// Every page's widgets paint at rest the fill and the edge their infos
+/// claim. `every_colour_claim_is_read_at_the_line_it_cites` holds that the
+/// line a claim cites reads the token, not that the line runs for this
+/// widget in this variant: the claim of a `popover` fill for a Calendar, which
+/// paints none, passed there. What this cannot tell: a token from one of the
+/// same colour the widget does paint, a text's colour, which is no quad, and a
+/// state the page does not show at rest.
+#[gpui::test]
+fn every_fill_and_edge_claimed_at_rest_is_painted(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    cx.update(|_window, cx| cx.set_reduce_motion(true));
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    let mut unpainted = Vec::new();
+    let mut held = [0_usize; 2];
+    for page in Page::ALL {
+        show(&mut cx, &showcase, page);
+        let (found, [fills, edges]) = unpainted_claims(&mut cx, &showcase);
+        unpainted.extend(found.into_iter().map(|claim| format!("{page:?}: {claim}")));
+        held[0] += fills;
+        held[1] += edges;
+    }
+    assert!(
+        held.iter().all(|claims| *claims > 0),
+        "no page drew a claim of a fill or of an edge at rest: {held:?}"
+    );
+    assert!(
+        unpainted.is_empty(),
+        "{} claims, of {held:?} fills and edges claimed at rest, are of a colour \
+         their widget does not paint:\n  {}",
+        unpainted.len(),
+        unpainted.join("\n  ")
     );
 }
 

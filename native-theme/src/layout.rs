@@ -615,10 +615,8 @@ pub enum DialogButtonAlign {
     End,
 }
 
-/// How a dialog's button row shares a footer too narrow for its buttons'
-/// natural widths, where it keeps them in one row
-/// ([`DialogWidget::button_row_stacks`](crate::DialogWidget::button_row_stacks)
-/// `false`).
+/// How a dialog's button row shares its width among the buttons it keeps in
+/// one row ([`DialogWidget::button_row_shares`](crate::DialogWidget::button_row_shares)).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 #[cfg_attr(
@@ -627,7 +625,9 @@ pub enum DialogButtonAlign {
     serde(rename_all = "snake_case")
 )]
 pub enum DialogButtonShares {
-    /// Kirigami's `Dialog` (kde-more.md K1070, probe Q47, light, scale 1,
+    /// Each button as wide as its label needs while the row has the room, and
+    /// an equal share at most where it has not. Kirigami's `Dialog`
+    /// (kde-more.md K1070, probe Q47, light, scale 1,
     /// 33 widths from 1200 down to 100): each of the `n` standard buttons is
     /// `min(natural, floor((F − left − right − gap × (n − 1)) / n))`
     /// wide, `F` the footer's width, `left` and `right` its padding
@@ -644,6 +644,82 @@ pub enum DialogButtonShares {
     /// Not measured: whether a cut label is elided; right to left; another
     /// scale.
     EqualUpToNatural,
+    /// The row's width, its padding left out, in equal shares at every
+    /// width, each button as wide as its share and not as its label; one
+    /// whose label and padding need more than the share has what they need,
+    /// and those after it share what is left. Shares lie
+    /// [`button_gap`](crate::DialogWidget::button_gap) apart. Read of
+    /// WinUI's `ContentDialog`: 85, 89 and 80 wide in a row of 270, the
+    /// shares 84.67 and "Secondary" 89 (windows-rows.md W-39).
+    Equal {
+        /// The fewest shares the row is divided into, at least 1. Fewer
+        /// buttons take the shares at the row's trailing end, and the others
+        /// stay empty: with 2 a lone button is half the row, with 1 the
+        /// whole row.
+        min_shares: u32,
+    },
+}
+
+/// Where a dialog's title, its body text and its icon stand along the
+/// dialog ([`DialogWidget::text_align`](crate::DialogWidget::text_align)).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum DialogTextAlign {
+    /// At the leading edge of the content.
+    Start,
+    /// Centred, every line of them.
+    Center,
+    /// At the leading edge where the dialog has a body text under its title,
+    /// or the check box that keeps it from being shown again; else centred.
+    /// Another control of the application's in it changes nothing: with the
+    /// title and that control alone they are centred (macOS 26's `NSAlert`
+    /// with an accessory view, macos-rows.md F2D-3.3, MAC-58.8).
+    StartWithBody,
+    /// At the leading edge where the dialog holds a control of the
+    /// application's or the check box that keeps it from being shown again,
+    /// or a body text of `body_lines` lines or more; else centred. macOS 27's
+    /// `NSAlert` (macos-rows.md MAC-58.8).
+    StartWithContent {
+        /// The fewest lines of the body text, as the dialog breaks it, that
+        /// put it at the leading edge; at least 1. Of macOS 27's alert one
+        /// line was read centred and twelve leading, and nothing between.
+        body_lines: u32,
+    },
+}
+
+/// Which lines a dialog's
+/// [`area_line`](crate::DialogWidget::area_line) stands for, and when they
+/// are drawn ([`DialogWidget::area_line_placement`](crate::DialogWidget::area_line_placement)).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum DialogAreaLinePlacement {
+    /// One under the header and one above the footer, both while the content
+    /// scrolls, wherever it is scrolled to. Kirigami's `Dialog` (kde-more.md
+    /// K136).
+    HeaderAndFooter,
+    /// One above the footer alone, and only while more of the content lies
+    /// below the edge: none where it is scrolled to its end or fits, and
+    /// none under the header. libadwaita's `AdwAlertDialog` (gnome-rows.md
+    /// GN-92.11, measured at the top, in the middle and at the end: it comes
+    /// and goes in one frame).
+    FooterOverMore,
+    /// One above the footer alone, always: whether the content scrolls or
+    /// fits, wherever it is scrolled to, and none under the header. Since it
+    /// never goes, it has room of its own between the two, over the footer's
+    /// fill ([`DialogWidget::button_row`](crate::DialogWidget::button_row)).
+    /// WinUI's `ContentDialog` (windows-rows.md W-16, W-39, measured: the
+    /// content's last row, the line's, the command area's 80 from the next).
+    FooterAlways,
 }
 
 /// Where a dialog is placed on the screen.
@@ -660,7 +736,7 @@ pub enum DialogPlacement {
 }
 
 /// Where a title stands along its edge: a group box's along its top edge, a
-/// table header's in its section.
+/// table header's in its section, a window's along its title bar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 #[cfg_attr(
@@ -675,6 +751,23 @@ pub enum TitleAlign {
     Center,
     /// At the trailing edge.
     End,
+}
+
+/// Where a group box's title stands to its frame
+/// ([`GroupBoxWidget::title_placement`](crate::GroupBoxWidget::title_placement)).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum TitlePlacement {
+    /// Inside the frame, at its top, above the content.
+    Inside,
+    /// On top of the frame, outside it: the frame begins where the title
+    /// ends.
+    Above,
 }
 
 /// How a piece lower than the room it is centred in is put on whole logical

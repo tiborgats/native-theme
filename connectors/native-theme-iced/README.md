@@ -1040,7 +1040,7 @@ let controls: Column<'_, Message> = column![
   tool button in its kind's `styles` function. Where the theme states
   `button.interaction` `QAbstractButton` (kde-breeze, K177) it takes the
   keyboard focus by Tab (a tool button only where
-  `toolbar.button_takes_focus` lets it) and by a press, Space holds it pressed
+  `toolbar.button_focus` lets it) and by a press, Space holds it pressed
   and clicks at the key's release, Escape or the focus leaving cancels, as
   Qt's buttons, and Enter presses it once per key press; elsewhere it
   answers as iced's `button`, a left press and its release over it, no
@@ -1598,7 +1598,7 @@ leaking each distinct family once and reusing it.
 | `svg-rasterize` | yes | In-process SVG rasterizer (`resvg`) |
 | `system-fonts` | yes | `system_font_family`, `font` and `settings`; `font` reaches iced's font database through `iced_widget` |
 | `advanced-shaping` | yes | Kerning and fallback shaping by default via `iced_core/advanced-shaping` |
-| `native` | no | OS theme readers (`Theme::from_system`); without one (or native-theme's per-platform `kde`, `portal`, `macos`, `windows`), `Theme::from_system()` returns `Error::FeatureDisabled` on KDE, GNOME, macOS and Windows, and the `adwaita` preset on another Linux desktop |
+| `native` | no | OS theme readers (`Theme::from_system`); without one (or native-theme's per-platform `kde`, `portal`, `macos`, `windows`), `Theme::from_system()` returns `Error::FeatureDisabled` on KDE, macOS and Windows, and the `adwaita` preset on GNOME and Budgie (with a diagnostic that the desktop's settings are not read) and on another Linux desktop |
 | `watch` | no | `theme_changes()` subscription via `iced_futures`; it watches only with a reader feature |
 | `serde`, `toml` | no | Forwarded to `native-theme` (`Theme::from_toml`, `ThemePatch::from_toml`, etc.) |
 
@@ -2472,8 +2472,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   progress bar's text by their style's `centre_baseline`. They do so in
   `widgets::scroll` too at every place they are scrolled to; in iced's own
   `Scrollable`, which tells them of no offset, up to a device pixel off at a
-  scale of 1.25 or 1.5. iced's texts are always hinted,
-  whatever `typography.rendering.hinting` states.
+  scale of 1.25 or 1.5. iced's texts are always greyscale and hinted,
+  whatever `typography.rendering` states of either, and a glyph's coverage is
+  always its alpha, so DirectWrite's correction
+  (`typography.rendering.coverage` under windows-11) is not drawn.
 - **A text's width where KDE sizes a widget by it:** a `widgets::DropDown`
   whose theme states `combo_box.text_end_room` (kde-breeze) is as wide as
   its widest row or placeholder as KDE's Qt measures a text

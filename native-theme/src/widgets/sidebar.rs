@@ -39,6 +39,110 @@ pub enum SidebarInteraction {
     /// Not measured: other scales than 1, the `Tree` and `Tabbed` faces, and
     /// a `KPageDialog`.
     KPageView,
+    /// libadwaita 1.10's sidebar, an `AdwSidebar`, a list box within
+    /// (gnome-rows.md GN-83.19, GN-89.13, GN-89.14):
+    ///
+    /// * **The keys that select**: Down and Up select the next and the
+    ///   previous item, Home and End the first and the last, Page Down and
+    ///   Page Up move by a page, the focus going with the selection;
+    ///   Shift+Down acts as Down. At an end a moving key gives the focus to
+    ///   the next or the previous control and leaves the selection, where a
+    ///   `GtkListBox` of the class `navigation-sidebar` stays. Left, Right
+    ///   and letters do nothing.
+    /// * **The focus alone**: each of them with Ctrl moves it and leaves the
+    ///   selection; Space, Ctrl+Space and Return then select the focused item
+    ///   and activate it.
+    /// * **Tab** and Shift+Tab leave the sidebar, and into it go to the
+    ///   selected item.
+    /// * **A click** selects, activates and takes the focus at the release, on
+    ///   the selected item too; let go on another item or off, nothing. The
+    ///   secondary button opens the menu of the item pressed, at the press,
+    ///   and selects nothing; the Menu key and Shift+F10 open the selected
+    ///   item's.
+    ///
+    /// A disabled item is passed over, where GTK selects it and keeps the
+    /// focus (as [`ListInteraction::GtkListBox`](crate::ListInteraction::GtkListBox)
+    /// says).
+    ///
+    /// Not measured: right to left.
+    GtkListBox,
+    /// AppKit's source list, an `NSTableView` or an `NSOutlineView`, on macOS
+    /// 15 and 26: it answers as
+    /// [`ListInteraction::NsTableView`](crate::ListInteraction::NsTableView)
+    /// in every case read (macos-rows.md F2I-3.1 to F2I-3.5, MAC-48.1).
+    NsOutlineView,
+    /// WinUI 3's `NavigationView` with its pane at the side, as the source
+    /// of WinUI 2.7.2 has it (windows.md):
+    ///
+    /// * **The focus alone** (E45): Down and Up move it, the page and the
+    ///   selection staying. Down on an open parent goes to its first child,
+    ///   Up on a first child to its parent, Up under an open parent to its
+    ///   last shown child. Home and End focus the first and the last item of
+    ///   the group the focused one is in, the menu or the footer. Nothing
+    ///   wraps.
+    /// * **Enter and Space** (E46) act at the press, and not again while
+    ///   held: the focused item is selected and its page shown, a parent is
+    ///   opened or closed. Alt+Space is the window's.
+    /// * **Left and Right** (E47) are no tree's keys: they only go to the
+    ///   next control on that side, inside the pane. The page keys have no
+    ///   rule, and typed letters search nothing. Alt+Left closes a pane laid
+    ///   over the page.
+    /// * **A click** (E48) acts at the release on the item: it selects the
+    ///   item, shows its page, opens or closes a parent, and then gives the
+    ///   item the focus. The press shows the pressed look; a release outside
+    ///   the item does nothing.
+    /// * **Tab** (E49): the menu is one stop and the footer another; Tab
+    ///   into a group goes to its selected item, Tab from any item leaves
+    ///   the group. Where the group has no selected one (E108), Tab goes to
+    ///   its first item that can take the focus and Shift+Tab to its last,
+    ///   inside an open parent the last child shown; the item that had the
+    ///   focus before is not remembered, and nothing is selected by it.
+    ///
+    /// Not read: a disabled item, Ctrl or Shift with these keys but Tab, the
+    /// right and the middle button, an item shown in part.
+    WinUiNavigationView,
+}
+
+/// How wide a sidebar is ([`SidebarWidget::width`]), in logical pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case", deny_unknown_fields)
+)]
+pub enum SidebarWidth {
+    /// This width at every width of the window.
+    Fixed(f32),
+    /// A part of the window's width within two bounds.
+    Fraction {
+        /// The part, above 0 and at most 1.
+        of_window: f32,
+        /// The least width, at the theme's text scale.
+        min: f32,
+        /// The greatest width, at the theme's text scale; `None` where there
+        /// is none.
+        max: Option<f32>,
+    },
+}
+
+impl SidebarWidth {
+    /// The sidebar's width in a window `window_width` wide.
+    #[must_use]
+    pub fn in_window(self, window_width: f32) -> f32 {
+        match self {
+            Self::Fixed(width) => width,
+            Self::Fraction {
+                of_window,
+                min,
+                max,
+            } => {
+                let width = (of_window * window_width).max(min);
+                max.map_or(width, |max| width.min(max))
+            }
+        }
+    }
 }
 
 /// A sidebar: its panel, its items and the headers of its sections. The
@@ -51,9 +155,8 @@ pub struct SidebarWidget {
     /// The space between adjacent items, in logical pixels; `None` where no
     /// source states it.
     pub item_gap: Option<f32>,
-    /// The sidebar's width, in logical pixels; `None` where no source states
-    /// it.
-    pub width: Option<f32>,
+    /// The sidebar's width; `None` where no source states it.
+    pub width: Option<SidebarWidth>,
     /// An item's leading icon from the item's side, counted as the item's
     /// padding is, in logical pixels; `None` where no source states it (the
     /// icon stands at the item's padding).
@@ -72,12 +175,17 @@ pub struct SidebarWidget {
     /// leaves the keys to its toolkit's own sidebar, or, where the toolkit
     /// has none, binds no platform key, timer or pairing rule.
     pub interaction: Option<SidebarInteraction>,
+    /// Whether a row is chosen when it is pressed. `Some(false)`: the held
+    /// row is drawn as at rest and is chosen at the release over the same
+    /// row. `None` where no source states it (as [`Self::interaction`] says).
+    pub selects_at_press: Option<bool>,
     pub(crate) container: PartRules,
     pub(crate) item: PartRules,
     pub(crate) item_label: TextRules,
     pub(crate) item_icon: IconRules,
     pub(crate) section_header: TextRules,
     pub(crate) item_focus: PartRules,
+    pub(crate) selection_indicator: PartRules,
 }
 
 /// The parts of a sidebar for one query.
@@ -94,6 +202,8 @@ pub struct SidebarParts {
     pub item_icon: IconStyle,
     /// A section's header text.
     pub section_header: TextStyle,
+    /// The bar at the start of the selected item.
+    pub selection_indicator: PartStyle,
 }
 
 impl SidebarWidget {
@@ -115,12 +225,14 @@ impl SidebarWidget {
             icon_text_gap: None,
             icon_room: None,
             interaction: None,
+            selects_at_press: None,
             container,
             item,
             item_label,
             item_icon,
             section_header,
             item_focus: unstated_part(),
+            selection_indicator: unstated_part(),
         }
     }
 
@@ -195,6 +307,14 @@ impl SidebarWidget {
         self.item_focus.eval(&query.into())
     }
 
+    /// The style for `query` of the bar at the start of the selected item,
+    /// asked with the item's flags and drawn over the [`item`](Self::item)'s
+    /// fill, as [`ListWidget::selection_indicator`](crate::ListWidget::selection_indicator).
+    #[must_use]
+    pub fn selection_indicator(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.selection_indicator.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<StyleQuery>) -> SidebarParts {
@@ -205,6 +325,7 @@ impl SidebarWidget {
             item_label: self.item_label.eval(&query),
             item_icon: self.item_icon.eval(&query),
             section_header: self.section_header.eval(&query),
+            selection_indicator: self.selection_indicator.eval(&query),
         }
     }
 
@@ -218,6 +339,10 @@ impl SidebarWidget {
             ("sidebar.item_icon", self.item_icon.dead_rules()),
             ("sidebar.section_header", self.section_header.dead_rules()),
             ("sidebar.item_focus", self.item_focus.dead_rules()),
+            (
+                "sidebar.selection_indicator",
+                self.selection_indicator.dead_rules(),
+            ),
         ]
     }
 }

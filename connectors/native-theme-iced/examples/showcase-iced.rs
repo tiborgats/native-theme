@@ -25260,7 +25260,10 @@ fn side_bar_info(state: &State) -> String {
     .flatten()
     .collect();
     let width = match s.width {
-        Some(width) => format!("{}, sidebar.width", px_text(width)),
+        Some(native_theme::SidebarWidth::Fixed(width)) => {
+            format!("{}, sidebar.width", px_text(width))
+        }
+        Some(_) => "the widest row's: sidebar.width a part of the window's, not drawn".to_owned(),
         None => "the widest row's: sidebar.width unstated".to_owned(),
     };
     let gap = match s.item_gap {
@@ -30570,8 +30573,9 @@ mod tests {
         fn hinted() -> native_theme::Result<native_theme::Theme> {
             let hinting = Some(native_theme::FontHinting::Full);
             let mut system = native_theme::SystemOverrides::default();
-            system.text_rendering =
-                Some(native_theme::TextRendering::new(None, hinting, None, None));
+            system.text_rendering = Some(native_theme::TextRendering::new(
+                None, hinting, None, None, None,
+            ));
             os_read_of(Preset::KdeBreeze, |_| {}).map(|read| read.with_system_overrides(system))
         }
         let mut state = started_with_os("the_theme_is_resolved_for_the_windows_scale", hinted);

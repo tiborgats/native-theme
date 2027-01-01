@@ -64,6 +64,109 @@ pub enum Timing {
     QuartOut,
 }
 
+impl Timing {
+    /// How far a motion of `duration_ms` along this curve has gone once
+    /// `part` of its time has passed: 0 at the start, 1 from the end on, and
+    /// past both in between where a Bézier or a spring overshoots. Only a
+    /// spring reads `duration_ms`. `None` where its numbers draw no curve: a
+    /// Bézier whose `x1` or `x2` lies outside `0.0..=1.0` (CSS Easing
+    /// Functions Level 1: no function of time), a spring whose mass or
+    /// stiffness is not positive or whose damping is negative, no steps, a
+    /// number that is not finite.
+    #[must_use]
+    pub fn eased(self, part: f64, duration_ms: f64) -> Option<f64> {
+        let t = part.clamp(0.0, 1.0);
+        let gone = match self {
+            Self::Linear => t,
+            Self::CubicBezier(x1, y1, x2, y2) => {
+                let points = [x1, y1, x2, y2];
+                let drawn = points.iter().all(|value| value.is_finite())
+                    && [x1, x2].iter().all(|x| (0.0..=1.0).contains(x));
+                return drawn.then(|| bezier(points.map(f64::from), t));
+            }
+            Self::Spring {
+                mass,
+                stiffness,
+                damping,
+            } => {
+                let drawn = [mass, stiffness, damping].iter().all(|v| v.is_finite())
+                    && mass > 0.0
+                    && stiffness > 0.0
+                    && damping >= 0.0;
+                let of = [mass, stiffness, damping].map(f64::from);
+                return drawn.then(|| {
+                    if t >= 1.0 {
+                        1.0
+                    } else {
+                        spring(of, t * duration_ms / 1000.0)
+                    }
+                });
+            }
+            Self::Steps(0) => return None,
+            Self::Steps(_) if t >= 1.0 => 1.0,
+            Self::Steps(steps) => (t * f64::from(steps)).floor() / f64::from(steps),
+            Self::SineInOut => (1.0 - (std::f64::consts::PI * t).cos()) / 2.0,
+            Self::ExpoOut if t >= 1.0 => 1.0,
+            Self::ExpoOut => 1.0 - 2f64.powf(-10.0 * t),
+            Self::QuadInOut if t < 0.5 => 2.0 * t * t,
+            Self::QuadInOut => 1.0 - (2.0 - 2.0 * t).powi(2) / 2.0,
+            Self::QuartOut => 1.0 - (1.0 - t).powi(4),
+        };
+        Some(gone)
+    }
+}
+
+/// The height of the Bézier curve through `(0, 0)`, `(x1, y1)`, `(x2, y2)`
+/// and `(1, 1)` where it stands at `x`, by halving the interval its
+/// parameter lies in: `x1` and `x2` in `0.0..=1.0`, so one parameter gives
+/// `x`.
+fn bezier([x1, y1, x2, y2]: [f64; 4], x: f64) -> f64 {
+    if x <= 0.0 || x >= 1.0 {
+        return x;
+    }
+    let along = |p1: f64, p2: f64, s: f64| {
+        let r = 1.0 - s;
+        3.0 * r * r * s * p1 + 3.0 * r * s * s * p2 + s * s * s
+    };
+    let (mut low, mut high) = (0.0, 1.0);
+    for _ in 0..40 {
+        let mid = (low + high) / 2.0;
+        if along(x1, x2, mid) < x {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    along(y1, y2, (low + high) / 2.0)
+}
+
+/// Where a damped spring let go one unit short of its rest, at no speed,
+/// stands `seconds` later, as a share of the way to its rest.
+fn spring([mass, stiffness, damping]: [f64; 3], seconds: f64) -> f64 {
+    let omega = (stiffness / mass).sqrt();
+    let zeta = damping / (2.0 * (stiffness * mass).sqrt());
+    let left = if zeta < 1.0 {
+        let damped = omega * (1.0 - zeta * zeta).sqrt();
+        (-zeta * omega * seconds).exp()
+            * ((damped * seconds).cos() + zeta * omega / damped * (damped * seconds).sin())
+    } else if zeta == 1.0 {
+        (-omega * seconds).exp() * (1.0 + omega * seconds)
+    } else {
+        let root = (zeta * zeta - 1.0).sqrt();
+        let (r1, r2) = (-omega * (zeta - root), -omega * (zeta + root));
+        (r2 * (r1 * seconds).exp() - r1 * (r2 * seconds).exp()) / (r2 - r1)
+    };
+    1.0 - left
+}
+
+/// The milliseconds of `elapsed` since the start of the round of `cycle_ms`
+/// it stands in; `None` for a round of no length, or whose length is not
+/// finite.
+pub(crate) fn within_cycle(elapsed: std::time::Duration, cycle_ms: f64) -> Option<f64> {
+    (cycle_ms.is_finite() && cycle_ms > 0.0)
+        .then(|| (elapsed.as_secs_f64() * 1000.0).rem_euclid(cycle_ms))
+}
+
 /// The text caret; its colour is [`ColorRoles::caret`].
 ///
 /// [`ColorRoles::caret`]: crate::ColorRoles::caret
@@ -80,14 +183,19 @@ pub struct CaretSpec {
     /// `blink_on_ms`; `Some(0)` is a steady caret that does not blink.
     pub blink_off_ms: Option<u32>,
     /// After how long it stops blinking, in milliseconds; at least 1 where
-    /// `Some`; `None` where it blinks indefinitely or this is unstated.
+    /// `Some`; `None` where it blinks indefinitely or this is unstated. It
+    /// counts from the focus, and again from what a field's
+    /// [`caret_typing`](crate::InputWidget::caret_typing) says puts the end
+    /// off.
     pub blink_timeout_ms: Option<u32>,
     /// How long each edge of a blink fades, linearly, in milliseconds, within
     /// the blink's two times: the caret fades out over the last `fade_ms` of
     /// `blink_on_ms` and in over the last `fade_ms` of `blink_off_ms`, a time
     /// shorter than that as a whole. `None` where unstated, `Some(0)` where
     /// the caret goes and comes at once. Read only where both times are
-    /// stated.
+    /// stated: elsewhere it has no effect. A theme file states the fade
+    /// ([`CaretPatch`](crate::CaretPatch)) but not the two times, which come
+    /// from the preset or the system.
     pub fade_ms: Option<u32>,
     /// The shape; `None` where unstated.
     pub shape: Option<CaretShape>,
@@ -207,34 +315,43 @@ pub struct UiTimings {
     pub tooltip_hide_per_char: Option<TooltipCharTime>,
     /// The window within which a further tooltip shows after
     /// [`tooltip_reshow_delay_ms`](Self::tooltip_reshow_delay_ms) in place of
-    /// [`tooltip_show_ms`](Self::tooltip_show_ms), counted from the moment
-    /// the last tooltip was shown, in milliseconds.
+    /// [`tooltip_show_ms`](Self::tooltip_show_ms), in milliseconds, counted
+    /// from the moment [`tooltip_reshow_from`](Self::tooltip_reshow_from)
+    /// names.
     pub tooltip_reshow_ms: Option<u32>,
+    /// From when [`tooltip_reshow_ms`](Self::tooltip_reshow_ms) counts, read
+    /// only where that is stated. `None` where no source states it: a
+    /// connector then counts from the moment the last tooltip was shown, as
+    /// [`TooltipReshowFrom::Shown`] does.
+    pub tooltip_reshow_from: Option<TooltipReshowFrom>,
     /// Within [`tooltip_reshow_ms`](Self::tooltip_reshow_ms), the delay
     /// after which a further tooltip shows, in milliseconds.
     pub tooltip_reshow_delay_ms: Option<u32>,
     /// How long a tooltip stays after the pointer has left its control, in
     /// milliseconds.
     pub tooltip_linger_ms: Option<u32>,
+    /// How long an open menu, and the list of a drop-down that is no text
+    /// field, stays after a click ran one of its items, in milliseconds: then
+    /// it goes by its exit transition. The item runs at the button's release,
+    /// not after the wait. Any other closing, and an open submenu, goes
+    /// without it. `None` where no source states it: at once.
+    pub menu_linger_ms: Option<u32>,
     /// The double-click interval, in milliseconds.
     pub double_click_ms: Option<u32>,
-    /// The distance a press must move to start a drag, in logical pixels;
-    /// `None` where no source states it (the toolkit's own distance and
-    /// rule).
+    /// The distance a press must move to start a drag, in logical pixels,
+    /// measured by [`drag_rule`](Self::drag_rule); `None` where no source
+    /// states it: a connector then keeps its toolkit's own distance and
+    /// rule.
     ///
-    /// kde-breeze states it, 10 without a reader (K83) and the KDE session's
-    /// setting with one. A stated distance, whichever preset or theme file
-    /// states it, starts a drag by KDE's rule, the only one a source read
-    /// states: when the Manhattan length |dx| + |dy| from the
-    /// press point is greater than this distance; a move of exactly this
-    /// length does not start one, and the path travelled does not count,
-    /// only where the pointer is (measured on KDE, K544, K565, K566: a move
-    /// of 1 px starts a drag at 0; at 10, (5, 5) does not and (6, 6) and
-    /// (5, 6) do), compared in logical pixels (K724, measured at scale 2: at
-    /// 10, device moves (21, 0), (11, 11) and (0, 21) start a drag, (20, 0)
-    /// and (10, 10) do not). No other preset states the distance; where it
-    /// is `None` a connector keeps its toolkit's own drag start.
+    /// kde-breeze states it, 10 without a reader (K83), and adwaita, 8
+    /// (gnome.md E25), each the session's setting with one; no other preset
+    /// states it.
     pub drag_threshold_px: Option<f32>,
+    /// How a press's move is measured against
+    /// [`drag_threshold_px`](Self::drag_threshold_px), read only where that
+    /// is stated. `None` where no source states it: a connector then takes
+    /// [`DragRule::Manhattan`] for a stated distance.
+    pub drag_rule: Option<DragRule>,
     /// How far the pointer may move between the two presses of a double
     /// click, on each axis, in logical pixels: a second press at most this
     /// far from the first horizontally and at most this far vertically,
@@ -242,12 +359,14 @@ pub struct UiTimings {
     /// one farther on either axis a click of its own (measured on KDE at the
     /// corner, K724: (5, 5) a double click, (5, 6) and (6, 1) not; at scale 2
     /// in logical pixels on both axes). `None` where no source states it: the
-    /// toolkit's own. Of the bundled presets only `kde-breeze` states it: Qt's
+    /// toolkit's own. Of the bundled presets two state it. `kde-breeze`: Qt's
     /// 5 px, measured on KDE, which none of the kdeglobals and `kcminputrc`
     /// keys tried changes; the KDE reader reads Qt's `QT_DBL_CLICK_DIST`,
     /// which does, as Qt reads it: at 0 only a second press on the same pixel
     /// is a double click, and a negative value acts as 0 (K725), so it is
-    /// stated 0.
+    /// stated 0. `windows-11`: 2 px, half of the rectangle round the first
+    /// press, 4 wide, whose width the Windows reader reads (`SM_CXDOUBLECLK`;
+    /// windows.md E131).
     pub double_click_distance_px: Option<f32>,
     /// The delay before an overlay scroll bar hides, in milliseconds.
     pub scrollbar_auto_hide_ms: Option<u32>,
@@ -291,10 +410,12 @@ pub struct UiTimings {
     /// Whether a mouse press on a control held however long still clicks at
     /// its release inside the control: `Some(true)` where it does, with no
     /// time limit; `None` where no source states it (the toolkit's own
-    /// limit). Of the bundled presets only `kde-breeze` states it: Qt's push
-    /// button, tool button and check box click once at every hold of 0.1, 1,
-    /// 3 and 10 s released inside (kde-more.md K759: 96 of 96 holds, real X
-    /// input, light and dark, scales 1 and 2).
+    /// limit). Of the bundled presets `adwaita` (gnome.md E25), `kde-breeze`
+    /// and the macOS presets state it: Qt's push button, tool button and check
+    /// box click once at every hold of 0.1, 1, 3 and 10 s released inside
+    /// (kde-more.md K759: 96 of 96 holds, real X input, light and dark, scales
+    /// 1 and 2), AppKit's push button and check box at the same holds
+    /// (measured/macos-rows.md F2I-6.1).
     pub long_press_clicks: Option<bool>,
     /// How a tab slides into its place while the tabs of a bar are dragged
     /// to a new order; `None` where no source states it (the toolkit's
@@ -349,6 +470,53 @@ impl UiTimings {
     }
 }
 
+/// How the pointer's move from a press is measured against
+/// [`UiTimings::drag_threshold_px`]. Both start the drag once the move is
+/// greater than the distance, not at a move of exactly the distance, and
+/// both measure where the pointer is, not the path it travelled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum DragRule {
+    /// The sum |dx| + |dy| is greater than the distance, KDE's rule
+    /// (measured, K544, K565, K566: a move of 1 px starts a drag at 0; at
+    /// 10, (5, 5) does not and (6, 6) and (5, 6) do), compared in logical
+    /// pixels (K724, measured at scale 2: at 10, device moves (21, 0),
+    /// (11, 11) and (0, 21) start a drag, (20, 0) and (10, 10) do not).
+    Manhattan,
+    /// |dx| or |dy| alone is greater than the distance, GNOME's and Windows'
+    /// rule (gnome.md E57, measured: at 8, (8, 8) starts none, (9, 0) and
+    /// (0, 9) do; windows.md E87).
+    PerAxis,
+}
+
+/// The moment from which the time in which the next tooltip comes sooner
+/// counts ([`UiTimings::tooltip_reshow_from`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum TooltipReshowFrom {
+    /// The moment the last tooltip was shown, KDE's (kde-more.md K98): the
+    /// time may be over while that tooltip still stands.
+    Shown,
+    /// The moment the last tooltip closed, GNOME's (gnome-rows.md GN-92.12,
+    /// measured: 500 ms, however long the tooltip had been shown) and WinUI's
+    /// (windows-rows.md W-17): it cannot run out while a tooltip stands, and
+    /// the time a tooltip stays after the pointer has left
+    /// ([`UiTimings::tooltip_linger_ms`]) comes before it.
+    Closed,
+}
+
 /// The time a tooltip stays longer for each character of a long text: it
 /// stays `tooltip_hide_ms + ms × (characters − after_chars)` where it has
 /// more than `after_chars`.
@@ -372,6 +540,42 @@ impl TooltipCharTime {
     #[must_use]
     pub fn new(ms: u32, after_chars: u32) -> Self {
         Self { ms, after_chars }
+    }
+}
+
+/// A panel that unrolls from the edge it opened at: a menu, a drop-down's
+/// list. A part of its height is cut off at the far end, the one away from
+/// what opened it, and the cut runs over a transition. The panel's width, its
+/// place, what it is hit by and what the keys do are the whole panel's from
+/// the first frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
+pub struct PanelUnroll {
+    /// The part of the panel's height, `0.0..=1.0`, that is cut off when the
+    /// panel begins to come, and at the end of an exit.
+    pub hidden: f32,
+    /// Whether the panel slides out from its opening edge, its far end first
+    /// (`true`), or stands still while the cut alone moves (`false`).
+    pub content_moves: bool,
+    /// The cut's way: from [`hidden`](Self::hidden) to nothing as the panel
+    /// comes, and back for an exit.
+    pub transition: Transition,
+}
+
+impl PanelUnroll {
+    /// An unrolling from `hidden` of the height cut off, over `transition`.
+    #[must_use]
+    pub fn new(hidden: f32, content_moves: bool, transition: Transition) -> Self {
+        Self {
+            hidden,
+            content_moves,
+            transition,
+        }
     }
 }
 
@@ -442,6 +646,61 @@ pub enum ThemeChangePolicy {
 mod tests {
     use super::*;
 
+    /// Each curve at its start, at the half and at its end, and past both ends; a spring by its
+    /// duration.
+    #[test]
+    fn each_timing_is_eased_by_its_curve() {
+        let spring = |damping| Timing::Spring {
+            mass: 1.0,
+            stiffness: 100.0,
+            damping,
+        };
+        for (timing, half) in [
+            (Timing::Linear, 0.5),
+            (Timing::CubicBezier(0.4, 0.0, 0.6, 1.0), 0.5),
+            (Timing::CubicBezier(0.0, 0.0, 0.0, 1.0), 0.889_882),
+            (spring(0.0), 0.716_338),
+            (spring(20.0), 0.959_572),
+            (spring(40.0), 0.717_829),
+            (Timing::Steps(4), 0.5),
+            (Timing::Steps(3), 1.0 / 3.0),
+            (Timing::SineInOut, 0.5),
+            (Timing::ExpoOut, 0.968_75),
+            (Timing::QuadInOut, 0.5),
+            (Timing::QuartOut, 0.9375),
+        ] {
+            let at = |part| timing.eased(part, 1000.0).unwrap_or(f64::NAN);
+            assert!((at(0.5) - half).abs() < 1e-5, "{timing:?} {}", at(0.5));
+            for (part, end) in [(-1.0, 0.0), (0.0, 0.0), (1.0, 1.0), (2.0, 1.0)] {
+                assert!((at(part) - end).abs() < 1e-9, "{timing:?} at {part}");
+            }
+        }
+    }
+
+    /// Numbers that draw no curve give none, at no time a made-up place.
+    #[test]
+    fn a_timing_that_draws_no_curve_is_not_eased() {
+        let spring = |mass, stiffness, damping| Timing::Spring {
+            mass,
+            stiffness,
+            damping,
+        };
+        for timing in [
+            Timing::CubicBezier(-0.1, 0.0, 0.5, 1.0),
+            Timing::CubicBezier(0.1, 0.0, 1.5, 1.0),
+            Timing::CubicBezier(0.1, f32::NAN, 0.5, 1.0),
+            spring(0.0, 1.0, 1.0),
+            spring(1.0, 0.0, 1.0),
+            spring(1.0, 1.0, -1.0),
+            spring(1.0, f32::INFINITY, 1.0),
+            Timing::Steps(0),
+        ] {
+            for part in [0.0, 0.5, 1.0] {
+                assert_eq!(timing.eased(part, 1000.0), None, "{timing:?}");
+            }
+        }
+    }
+
     #[test]
     fn caret_default_states_nothing() {
         let c = CaretSpec::default();
@@ -481,11 +740,14 @@ mod tests {
             tooltip_show_ms,
             tooltip_hide_ms,
             tooltip_reshow_ms,
+            tooltip_reshow_from,
             tooltip_reshow_delay_ms,
             tooltip_hide_per_char,
             tooltip_linger_ms,
+            menu_linger_ms,
             double_click_ms,
             drag_threshold_px,
+            drag_rule,
             double_click_distance_px,
             scrollbar_auto_hide_ms,
             menu_hover_open_ms,
@@ -500,6 +762,7 @@ mod tests {
         } = UiTimings::default();
         assert_eq!(long_press_clicks, None);
         assert_eq!(tab_slide, None);
+        assert_eq!(tooltip_reshow_from, None);
         assert_eq!(tooltip_hide_per_char, None);
         for ms in [
             tooltip_show_ms,
@@ -507,6 +770,7 @@ mod tests {
             tooltip_reshow_ms,
             tooltip_reshow_delay_ms,
             tooltip_linger_ms,
+            menu_linger_ms,
             double_click_ms,
             scrollbar_auto_hide_ms,
             menu_hover_open_ms,
@@ -520,6 +784,7 @@ mod tests {
             assert_eq!(ms, None);
         }
         assert_eq!(drag_threshold_px, None);
+        assert_eq!(drag_rule, None);
         assert_eq!(double_click_distance_px, None);
     }
 

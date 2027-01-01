@@ -55,12 +55,29 @@ pub struct FocusIndicator {
     /// `None` where it stays as long as `trigger` shows it, or no source
     /// states a time.
     pub timeout_ms: Option<u32>,
+    /// The transition along which the indicator comes when it is shown, a
+    /// [`transition`](PartStyle::transition) of the part's own aside; `None`
+    /// where no source states one: at once.
+    pub transition: Option<Transition>,
+    /// How the indicator vanishes when it is no longer shown: its opacity
+    /// from 1 to 0 over this transition; `None` where no source states it
+    /// (it is gone at once).
+    pub exit_transition: Option<Transition>,
+    /// How far outside its place the indicator begins to come: its edges
+    /// move there by the same share as its opacity grows along
+    /// [`transition`](Self::transition), and back out along
+    /// [`exit_transition`](Self::exit_transition), where that takes a time.
+    /// `None` where no source states it: it comes at its place.
+    pub travel: Option<FocusTravel>,
 }
 
 impl FocusIndicator {
     /// An indicator of these fields, its
-    /// [`offset_sides`](Self::offset_sides) and
-    /// [`timeout_ms`](Self::timeout_ms) unstated.
+    /// [`offset_sides`](Self::offset_sides),
+    /// [`timeout_ms`](Self::timeout_ms),
+    /// [`transition`](Self::transition),
+    /// [`exit_transition`](Self::exit_transition) and
+    /// [`travel`](Self::travel) unstated.
     #[must_use]
     pub fn new(
         kind: FocusKind,
@@ -79,7 +96,39 @@ impl FocusIndicator {
             corners,
             trigger,
             timeout_ms: None,
+            transition: None,
+            exit_transition: None,
+            travel: None,
         }
+    }
+}
+
+/// How far outside its place a [`FocusIndicator`] stands when it begins to
+/// come, its outer and its inner edge each by a length of its own, in logical
+/// pixels: at the share `s` of its way in, each edge is its length times
+/// `1 − s` outside its place. With `inner` above `outer` by the line's width
+/// the line comes in from nothing, as GNOME's; with `inner` 0 a broad wash
+/// shrinks onto the control, as macOS'.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
+pub struct FocusTravel {
+    /// How far outside its place the outer edge of
+    /// [`stroke`](FocusIndicator::stroke) begins.
+    pub outer: f32,
+    /// How far outside its place the inner edge begins.
+    pub inner: f32,
+}
+
+impl FocusTravel {
+    /// A way in from `outer` and `inner` outside.
+    #[must_use]
+    pub const fn new(outer: f32, inner: f32) -> Self {
+        Self { outer, inner }
     }
 }
 
@@ -270,7 +319,8 @@ impl RippleSpec {
 ///   [`fade_states`].
 /// - Mixed: a colour by the premultiplied colour mix in gamma-encoded sRGB,
 ///   Breeze's own (kde-more.md K199, measured: `KColorUtils::mix`
-///   premultiplied; `kde-breeze` is the one preset that states fades),
+///   premultiplied; `windows-11` states fades of a button's fill too, and how
+///   WinUI mixes the two colours was not measured),
 ///   [`Color::mix_weighted_srgb`] over the states and weights
 ///   [`fade_states`] gives (for two, [`Color::mix_srgb`]), never in linear
 ///   light or another colour space; a number linearly; a line per side, its width a number and its colour a colour; an end with
@@ -887,7 +937,11 @@ pub struct PartStyle {
     /// The transition between states. How a colour is mixed on the way is
     /// stated only for a part's fades ([`FlagFade`]'s premultiplied mix);
     /// under a transition alone a connector mixes as its toolkit animates
-    /// (the toolkit's own).
+    /// (the toolkit's own). A part the platform changes at once has a
+    /// transition of 0 ms. `None` is where no source states one: the
+    /// toolkit's own; only where [`stated`](Self::stated) has
+    /// [`PartStated::TRANSITION`] set does it say that there is none, which
+    /// is at once too.
     pub transition: Option<Transition>, // 28 B
     /// The fades that follow state flags, in order, drawn as [`FlagFade`]
     /// says; `transition` stays for a reader that draws no fades. Stated at
@@ -1337,7 +1391,11 @@ pub struct IconStyle {
     pub size: f32,
     /// The colour.
     pub color: Color,
-    /// The opacity, `0.0..=1.0`.
+    /// The opacity, `0.0..=1.0`. One a rule states for `DISABLED` is the
+    /// icon's whole fade: the widget's `disabled_opacity` does not fade it
+    /// again, as it does not a disabled colour of its own. The step buttons
+    /// of a number field alone are otherwise:
+    /// [`InputWidget::step_arrow`](crate::widgets::InputWidget::step_arrow).
     pub opacity: f32,
     /// The symbol weight.
     pub weight: u16, // SF Symbols / Material Symbols weight (400 default)

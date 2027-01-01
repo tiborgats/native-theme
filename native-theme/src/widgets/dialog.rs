@@ -5,11 +5,12 @@ use std::sync::Arc;
 use super::WidgetOrigin;
 use crate::geometry::{Edges, Stroke};
 use crate::layout::{
-    DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogButtonShares,
-    DialogDefaultButton, DialogPlacement, DialogTitlePlacement,
+    DialogAreaLinePlacement, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
+    DialogButtonShares, DialogDefaultButton, DialogPlacement, DialogTextAlign,
+    DialogTitlePlacement,
 };
 use crate::motion::{DialogEntranceStyle, Transition};
-use crate::style::{IconStyle, PartStyle, TextStyle};
+use crate::style::{IconStyle, PartStated, PartStyle, TextStyle};
 
 /// How a dialog answers the keyboard and the pointer
 /// ([`DialogWidget::interaction`]).
@@ -221,11 +222,30 @@ pub struct DialogWidget {
     /// How far the entrance moves the dialog, in logical pixels; `None` where
     /// no source states it.
     pub entrance_distance: Option<f32>,
+    /// The size a [`ScaleFade`](DialogEntranceStyle::ScaleFade) entrance
+    /// starts from, as a part of the dialog's full size, above zero; it grows
+    /// from there to 1 about the dialog's middle. `None` where no source
+    /// states it: the entrance fades alone.
+    pub entrance_scale: Option<f32>,
     /// The entrance's duration and curve; `None` where no source states it.
     pub entrance_transition: Option<Transition>,
+    /// The duration and curve of the entrance's fade, its opacity from 0 to
+    /// 1, where it runs apart from the growth or the move
+    /// [`entrance_transition`](Self::entrance_transition) times; both begin
+    /// together. `None` where no source states it: the fade runs along
+    /// `entrance_transition`, held at 1 where that passes it.
+    pub entrance_fade_transition: Option<Transition>,
     /// How the dialog leaves: its entrance run backwards over this
     /// transition; `None` where no source states it (it is gone at once).
     pub exit_transition: Option<Transition>,
+    /// How the scrim behind the dialog comes
+    /// ([`ColorRoles::scrim`](crate::ColorRoles::scrim)), from nothing to
+    /// whole, begun with the entrance; `None` where no source states it: with
+    /// the panel's opacity
+    /// ([`entrance_fade_transition`](Self::entrance_fade_transition), else
+    /// [`entrance_transition`](Self::entrance_transition)). It goes over
+    /// [`exit_transition`](Self::exit_transition) either way.
+    pub scrim_transition: Option<Transition>,
     /// The least distance between the panel and the window's edge, in
     /// logical pixels; `None` where no source states it.
     pub window_margin: Option<f32>,
@@ -240,10 +260,13 @@ pub struct DialogWidget {
     pub button_icons: Option<bool>,
     /// The padding of the header, which holds the title, in logical pixels.
     /// Where both it and [`footer_padding`](Self::footer_padding) are stated,
-    /// `panel.padding` is the content's alone, and above a footer its lower
-    /// side is not applied; where either is `None`, one `panel.padding` goes
-    /// round the whole dialog. Whether it counts from the panel's outer edge
-    /// or from its line's inner edge:
+    /// `panel.padding` is the content's alone, that of a dialog with a header
+    /// and a footer, each of its sides applied: its lower side and the
+    /// footer's upper one both stand between the content and the buttons. In
+    /// a dialog without one of the two areas the content ends the dialog
+    /// there ([`content_padding`](Self::content_padding)). Where either is
+    /// `None`, one `panel.padding` goes round the whole dialog. Whether it
+    /// counts from the panel's outer edge or from its line's inner edge:
     /// [`header_footer_from_outer_edge`](Self::header_footer_from_outer_edge).
     pub header_padding: Option<Edges>,
     /// The padding of the footer, which holds the button row, in logical
@@ -259,9 +282,22 @@ pub struct DialogWidget {
     /// `panel.padding`, counts from the line's inner edge either way. `None`
     /// where no source states it (from the line's inner edge).
     pub header_footer_from_outer_edge: Option<bool>,
-    /// The line under the header and above the footer, drawn only while the
-    /// content scrolls; `None` where no source states it.
+    /// The line between the content and the header or the footer, as wide as
+    /// the dialog, drawn where and while
+    /// [`area_line_placement`](Self::area_line_placement) says; `None` where
+    /// no source states it.
     pub area_line: Option<Stroke>,
+    /// Which lines [`area_line`](Self::area_line) stands for, read only where
+    /// that is stated; `None` where no source states it: a connector then
+    /// draws both, under the header and above the footer, while the content
+    /// scrolls, as [`DialogAreaLinePlacement::HeaderAndFooter`] does.
+    pub area_line_placement: Option<DialogAreaLinePlacement>,
+    /// How far above the footer's [`area_line`](Self::area_line) its colour
+    /// runs out into nothing, in logical pixels: a shade over the content, as
+    /// wide as the line, from the line's own colour at the line to none this
+    /// far above it, drawn whenever that line is. Read only where `area_line`
+    /// is stated; `None` where no source states it: the line alone.
+    pub area_line_shade: Option<f32>,
     /// Whether a dialog that can be dismissed has a close button in its
     /// title; `None` where no source states it (what the toolkit's own
     /// dialog does).
@@ -279,11 +315,27 @@ pub struct DialogWidget {
     /// (`false`); `None` where no source states it (the toolkit's own
     /// layout).
     pub button_row_stacks: Option<bool>,
-    /// How a button row kept in one row
-    /// ([`button_row_stacks`](Self::button_row_stacks) `false`) shares a
-    /// footer too narrow for its buttons; `None` where no source states it
-    /// (the toolkit's own sharing).
+    /// How the buttons that stand in one row share its width; `None` where no
+    /// source states it (the toolkit's own sharing).
     pub button_row_shares: Option<DialogButtonShares>,
+    /// The most buttons that stand side by side, at least one: more stand in
+    /// a column, each as wide as the row, the accepting button uppermost, the
+    /// rejecting one lowest and the others between them in the application's
+    /// order; `None` where no source states it (no count makes a column,
+    /// [`button_row_stacks`](Self::button_row_stacks) alone says).
+    pub button_row_max: Option<u32>,
+    /// The space between two buttons of such a column, in logical pixels,
+    /// one the row's width made too; `None` where no source states it
+    /// ([`button_gap`](Self::button_gap)).
+    pub button_stack_gap: Option<f32>,
+    /// The space before the button of the cancel role in such a column of
+    /// three or more, in logical pixels, in place of
+    /// [`button_stack_gap`](Self::button_stack_gap); `None` where no source
+    /// states it (that gap there too).
+    pub button_stack_cancel_gap: Option<f32>,
+    /// Where the title, the body text and the icon stand along the dialog;
+    /// `None` where no source states it (the toolkit's own).
+    pub text_align: Option<DialogTextAlign>,
     /// How the dialog answers the keyboard and the pointer: the keys that
     /// press its buttons, its first focus and Tab order, its scrim and the
     /// focus it gives back; `None` where no source states it (the toolkit's
@@ -304,6 +356,17 @@ pub struct DialogWidget {
     pub body: TextStyle,
     /// The icon beside the message.
     pub icon: IconStyle,
+    /// The row that holds the buttons, the whole footer: its `fill`, drawn
+    /// over the [`panel`](Self::panel)'s within the panel's line and
+    /// corners. Its padding is [`footer_padding`](Self::footer_padding) and
+    /// the line above it [`area_line`](Self::area_line), not this part's.
+    /// Where it states no fill, the panel's shows.
+    pub button_row: PartStyle,
+    /// A button of the button row where it differs from a button elsewhere:
+    /// each property it states replaces
+    /// [`ButtonWidget::body`](crate::ButtonWidget::body)'s in every state,
+    /// every other one stays the button's.
+    pub button: PartStyle,
 }
 
 impl DialogWidget {
@@ -331,8 +394,11 @@ impl DialogWidget {
             button_align: None,
             entrance,
             entrance_distance: None,
+            entrance_scale: None,
             entrance_transition: None,
+            entrance_fade_transition: None,
             exit_transition: None,
+            scrim_transition: None,
             window_margin: None,
             width_from_content: None,
             placement: None,
@@ -341,16 +407,24 @@ impl DialogWidget {
             footer_padding: None,
             header_footer_from_outer_edge: None,
             area_line: None,
+            area_line_placement: None,
+            area_line_shade: None,
             close_button: None,
             title_placement: None,
             title_close_gap: None,
             button_row_stacks: None,
             button_row_shares: None,
+            button_row_max: None,
+            button_stack_gap: None,
+            button_stack_cancel_gap: None,
+            text_align: None,
             interaction: None,
             panel,
             title,
             body,
             icon,
+            button_row: PartStyle::default(),
+            button: PartStyle::default(),
         }
     }
 
@@ -373,6 +447,42 @@ impl DialogWidget {
     #[must_use]
     pub fn is_native(&self) -> bool {
         self.origin == WidgetOrigin::Native
+    }
+
+    /// The stated sides of `panel.padding`, top, right, bottom and left, as
+    /// they go round the content of a dialog with or without a `header` and a
+    /// `footer`, in logical pixels from the panel's line.
+    ///
+    /// Where [`header_padding`](Self::header_padding) and
+    /// [`footer_padding`](Self::footer_padding) are both stated, they are the
+    /// content's own; in a dialog without a header the upper one is at least
+    /// the header's upper side, and without a footer the lower one at least
+    /// the footer's lower side, as the content then ends the dialog there.
+    /// Where either is `None`, they are the whole dialog's, whatever areas it
+    /// has.
+    #[must_use]
+    pub fn content_padding(&self, header: bool, footer: bool) -> [Option<f32>; 4] {
+        let Edges {
+            top,
+            right,
+            bottom,
+            left,
+        } = self.panel.padding;
+        let stated = |side, value| self.panel.stated.contains(side).then_some(value);
+        let (above, below) = match (self.header_padding, self.footer_padding) {
+            (Some(head), Some(foot)) => (
+                (!header).then_some(head.top),
+                (!footer).then_some(foot.bottom),
+            ),
+            _ => (None, None),
+        };
+        let least = |own: f32, end: Option<f32>| end.map_or(own, |end| own.max(end));
+        [
+            stated(PartStated::PADDING_TOP, least(top, above)),
+            stated(PartStated::PADDING_RIGHT, right),
+            stated(PartStated::PADDING_BOTTOM, least(bottom, below)),
+            stated(PartStated::PADDING_LEFT, left),
+        ]
     }
 
     /// Where an application's buttons stand in the button row, from `roles`,

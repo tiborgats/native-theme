@@ -28,8 +28,8 @@ pub(crate) enum VersionMatch {
     /// generation and the newest version its values were verified on.
     Exact,
     /// The running OS is newer than any version the preset was verified on:
-    /// the preset may carry an older look than the OS draws (macOS 27 under
-    /// `macos-tahoe`).
+    /// the preset may carry an older look than the OS draws (macOS 28 under
+    /// `macos-golden-gate`).
     PresetOlder,
     /// The running OS predates the preset's generation: the preset carries a
     /// newer look than the OS draws (Windows 10 under `windows-11`).
@@ -151,10 +151,12 @@ impl GenerationTable {
 /// end the accent highlight of a clicked button (M2a Step 7, plan D8), verified
 /// on 14.8.9 and 15.7.9 by the OS probe; `macos-tahoe`: Liquid Glass from 26
 /// (M2a Step 1's version map), verified on 26.6.2 (`docs/evidence/os-probe/
-/// 2026-10-11-run-38129819806`). Apple's generations change at a major version,
-/// so [`macos_generation`] compares majors. macOS 27 refines Liquid Glass and
-/// gets no row until a preset is verified on it (plan D4): it maps to
-/// `macos-tahoe`, reported as [`VersionMatch::PresetOlder`].
+/// 2026-10-11-run-38129819806`); `macos-golden-gate`: Liquid Glass as macOS 27
+/// draws it, verified on 27.0.1 (`docs/todo_v0.8.3_correct-values-facts/
+/// measured/macos-rows.md`, MAC-56 to MAC-59). Apple's generations change at a
+/// major version, so [`macos_generation`] compares majors. A later macOS gets
+/// no row until a preset is verified on it (plan D4): it maps to
+/// `macos-golden-gate`, reported as [`VersionMatch::PresetOlder`].
 ///
 /// Major version 16: early macOS 26 betas reported 16 to a binary built
 /// against the macOS 15 SDK ("When built against the 15 SDK or earlier, Tahoe
@@ -174,11 +176,18 @@ pub(crate) const MACOS_GENERATIONS: GenerationTable = GenerationTable {
         first: OsVersion::new(12, 0, 0),
         last_verified: OsVersion::new(15, 0, 0),
     },
-    newer: &[Generation {
-        preset: "macos-tahoe",
-        first: OsVersion::new(26, 0, 0),
-        last_verified: OsVersion::new(26, 0, 0),
-    }],
+    newer: &[
+        Generation {
+            preset: "macos-tahoe",
+            first: OsVersion::new(26, 0, 0),
+            last_verified: OsVersion::new(26, 0, 0),
+        },
+        Generation {
+            preset: "macos-golden-gate",
+            first: OsVersion::new(27, 0, 0),
+            last_verified: OsVersion::new(27, 0, 0),
+        },
+    ],
 };
 
 /// Windows. `windows-11`: the Fluent / WinUI 3 look from build 22000 (21H2;
@@ -328,10 +337,11 @@ mod generation_tests {
         assert_eq!(macos_preset_for_version(14), "macos-monterey");
         assert_eq!(macos_preset_for_version(15), "macos-monterey");
         assert_eq!(macos_preset_for_version(26), "macos-tahoe");
-        // macOS 27 until a macos-golden-gate preset exists (D4)
-        assert_eq!(macos_preset_for_version(27), "macos-tahoe");
+        assert_eq!(macos_preset_for_version(27), "macos-golden-gate");
+        // macOS 28 until a preset is verified on it (D4)
+        assert_eq!(macos_preset_for_version(28), "macos-golden-gate");
         assert_eq!(
-            macos_generation(OsVersion::new(27, 0, 1)).1,
+            macos_generation(OsVersion::new(28, 0, 1)).1,
             VersionMatch::PresetOlder
         );
         // 16: what early macOS 26 betas reported to a macOS 15 SDK build
@@ -363,6 +373,7 @@ mod generation_tests {
             OsVersion::new(14, 8, 9),
             OsVersion::new(15, 7, 9),
             OsVersion::new(26, 6, 2),
+            OsVersion::new(27, 0, 1),
         ] {
             assert_eq!(macos_generation(v).1, VersionMatch::Exact, "{v}");
         }
@@ -375,6 +386,11 @@ mod generation_tests {
                 },
                 VersionMatch::PresetNewer
             )
+        );
+        // 10.16, a number no macOS 10 had, is taken as 11 is
+        assert_eq!(
+            macos_generation(OsVersion::new(10, 16, 0)),
+            macos_generation(OsVersion::new(11, 0, 0))
         );
     }
 

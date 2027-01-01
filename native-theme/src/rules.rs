@@ -667,13 +667,6 @@ impl<M> RuleSelector<M> {
     }
 
     /// This selector, limited to `size`.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "called by the builders of presets with control sizes (plan, M1)"
-        )
-    )]
     pub(crate) fn size(mut self, size: ControlSize) -> Self {
         self.size = Some(size);
         self

@@ -4,6 +4,7 @@ use super::{
     IconRules, PartRules, TextRules, WidgetOrigin, unstated_icon, unstated_part, unstated_text,
 };
 use crate::layout::ArrowSide;
+use crate::marks::MarkShape;
 use crate::query::StyleQuery;
 use crate::style::{IconStyle, PartStyle, TextStyle};
 
@@ -21,16 +22,25 @@ pub struct ExpanderWidget {
     /// The space between the arrow and the header's text, in logical
     /// pixels; `None` where no source states it.
     pub arrow_gap: Option<f32>,
-    /// The indent of the content below the header, in logical pixels;
-    /// `None` where no source states it.
+    /// The indent of the content below the header, in logical pixels, read
+    /// where [`content`](Self::content) states no padding; `None` where no
+    /// source states it.
     pub content_indent: Option<f32>,
     /// Whether the expander draws its frame; `None` where no source states
     /// it.
     pub frame_enabled: Option<bool>,
+    /// The shape of the disclosure arrow, pointing down as
+    /// [`Marks::arrow`](crate::Marks::arrow) does, drawn in its place by
+    /// [`arrow`](Self::arrow)'s size, colour and stroke width, and turned as
+    /// that one is: a closed expander's and an open one's are the same shape.
+    /// `None` where no source states it: `Marks::arrow`.
+    pub arrow_shape: Option<MarkShape>,
     pub(crate) container: PartRules,
     pub(crate) header: PartRules,
     pub(crate) header_label: TextRules,
     pub(crate) arrow: IconRules,
+    pub(crate) arrow_button: PartRules,
+    pub(crate) content: PartRules,
 }
 
 /// The parts of an expander for one query.
@@ -45,6 +55,10 @@ pub struct ExpanderParts {
     pub header_label: TextStyle,
     /// The disclosure arrow.
     pub arrow: IconStyle,
+    /// The box round the disclosure arrow.
+    pub arrow_button: PartStyle,
+    /// The box of the open content.
+    pub content: PartStyle,
 }
 
 impl ExpanderWidget {
@@ -70,10 +84,13 @@ impl ExpanderWidget {
             arrow_gap,
             content_indent,
             frame_enabled,
+            arrow_shape: None,
             container,
             header,
             header_label,
             arrow,
+            arrow_button: unstated_part(),
+            content: unstated_part(),
         }
     }
 
@@ -123,6 +140,27 @@ impl ExpanderWidget {
         self.arrow.eval(&query.into())
     }
 
+    /// The style for `query` of the box round the arrow, asked with the
+    /// header's flags: its fill, line and corners, its size the `min_size`,
+    /// the arrow in its middle, its `margin` its distance from the header's
+    /// edge. [`arrow_gap`](ExpanderWidget::arrow_gap) then lies between the
+    /// box and the text. Where it states no size, the arrow stands alone, as
+    /// without this part.
+    #[must_use]
+    pub fn arrow_button(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.arrow_button.eval(&query.into())
+    }
+
+    /// The style for `query` of the open content's box, from the header's
+    /// foot to the [`container`](Self::container)'s edge, inside its line:
+    /// its fill and its padding. Its lower corners are the container's.
+    /// Where it states nothing, nothing is drawn there and the container's
+    /// fill shows.
+    #[must_use]
+    pub fn content(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.content.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<StyleQuery>) -> ExpanderParts {
@@ -132,6 +170,8 @@ impl ExpanderWidget {
             header: self.header.eval(&query),
             header_label: self.header_label.eval(&query),
             arrow: self.arrow.eval(&query),
+            arrow_button: self.arrow_button.eval(&query),
+            content: self.content.eval(&query),
         }
     }
 
@@ -143,6 +183,8 @@ impl ExpanderWidget {
             ("expander.header", self.header.dead_rules()),
             ("expander.header_label", self.header_label.dead_rules()),
             ("expander.arrow", self.arrow.dead_rules()),
+            ("expander.arrow_button", self.arrow_button.dead_rules()),
+            ("expander.content", self.content.dead_rules()),
         ]
     }
 }

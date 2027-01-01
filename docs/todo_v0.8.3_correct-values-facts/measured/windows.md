@@ -42,8 +42,8 @@ The rows E1 to E30 of [windows.md](../windows.md), section *Measured in December
 
 | id | item | state | evidence | what the spec has to say instead |
 |---|---|---|---|---|
-| O1 | §2.2 `marks.check`, `marks.mixed`, `marks.arrow`: the drawn shapes | OPEN, **visible** | W-7 and W-49 give colours and boxes; the glyph of a menu's check is E73E (W-4). No row gives the outline of the animated check, dash or chevron | F1 reads the animated icons' code, or takes the outline from kept captures. No new run needed |
-| O2 | The shadows' layers (C11, K4; R11) | OPEN, **visible** | W-37, W-57 hold the profiles, not a fit | A fit on the kept captures, before K4. No run |
+| O1 | §2.2 `marks.check`, `marks.mixed`, `marks.arrow`: the drawn shapes | ANSWERED: [fits.md](../fits.md) M5 to M8, M18 | W-7 and W-49 give colours and boxes; the glyph of a menu's check is E73E (W-4). No row gives the outline of the animated check, dash or chevron | F1 reads the animated icons' code, or takes the outline from kept captures. No new run needed |
+| O2 | The shadows' layers (C11, K4; R11) | ANSWERED: [fits.md](../fits.md) S5 to S8 | W-37, W-57 hold the profiles, not a fit | A fit on the kept captures, before K4. No run |
 | O3 | `spinner`: ring, room, U31's stroke 3 (preset 4) | OPEN, **visible** | goal.md G257 open; no W row measures it | U31 by source stands for the stroke. One capture for the ring and `spinner.room` |
 | O4 | `progress_bar` of unknown length | OPEN, **visible** | goal.md G218 unknown | F1, as written |
 | O5 | D23, U28, `splitter.grip`; the Toolkit's sizer and card at 8.3 | OPEN, **visible** | no W row; values by source at 8.2.251219 | F1, as written |
@@ -54,7 +54,7 @@ The rows E1 to E30 of [windows.md](../windows.md), section *Measured in December
 | O10 | `menu.section_label`; `group_box` in the Toolkit; `dialog.button_icons` | OPEN | goal.md G190 unknown; WinUI has no group box (rows.md, *What stays open after this work*), the Toolkit was not checked; no row says a dialog's buttons have no icon, and windows.md D30 is about the dialog's own icon | F1, as written |
 | O11 | `layout.overscroll`, `scroll_edge_fade`, touch at an inner area's end | OPEN | rows.md: not attempted | F1. The wheel is answered: A24 |
 | O12 | `colors.spelling_error` | OPEN, **visible** in text fields | rows.md: not attempted | F1 |
-| O13 | `typography.rendering` in the three toolkits; optical size there | OPEN, **visible** | WinUI: greyscale, gamma 1.8, contrast 0.5 (W-42). No capture of a toolkit's text was read. Default optical size is 10.5 in egui's and iced's lookup (W-95, W-96) | F1's "checks that" stays; the claim "holds in all three toolkits" is not verified |
+| O13 | `typography.rendering` in the three toolkits; optical size there | OPEN, **visible** | WinUI: greyscale, gamma 1.8, contrast 1, DirectWrite's greyscale one (W-42; 0.5 is ClearType's). No capture of a toolkit's text was read. Default optical size is 10.5 in egui's and iced's lookup (W-95, W-96) | F1's "checks that" stays; the claim "holds in all three toolkits" is not verified |
 | O14 | RW4's Chinese line drawn by each toolkit | OPEN, **visible** for those users | WinUI's own is read (W-61). W-94 to W-96 asked for Latin names only | One line per toolkit on the runner; the probes exist |
 | O15 | Another accent than #0078d4, on controls and title bars | OPEN | not settable on the image (W-71, W-93, W-97) | The derived shades stay by source |
 | O16 | Which events or messages report `AutoHideScrollBars`, hover time, double click, the title-bar switch | OPEN | W-100 did not change them | Section 4 says "its event watched" for V8: not verified. Try it in W4's test |

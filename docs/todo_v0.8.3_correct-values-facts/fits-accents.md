@@ -76,7 +76,9 @@ the filled part of a disabled slider. A left-out accent is missed by at most 2 b
 | `toolbar.button(CHECKED)`, `PRESSED` | #dfdfdf, #b9b9b9 | #414141, #676767 |
 | `checkbox.indicator(CHECKED\|DISABLED)`, `radio.indicator(CHECKED\|DISABLED)` (middle row) | #f2f2f280, #f3f3f380 | #ffffff21, #ffffff20 |
 
-The disabled slider's filled part takes none either (MAC-50.4).
+The disabled slider's filled part takes none either (MAC-50.4). In light the preset states #ffffff80 for the disabled box and circle
+that are on: the enabled #ffffff at half alpha, as MAC-CTL-2.1 reads it; the table's two light values are the fit over a column whose
+middle rows read #fbfbfb80 and whose ends are darker.
 
 ## 3. Tables
 
@@ -109,7 +111,7 @@ reaches 0 or 255, or where the column goes flat; where the first offset is above
 beyond it. In dark the top row of the button, and in the switch three rows at each end, are a lighter line or an inner shadow
 and are not part of the gradient.
 
-**G1**, light: `button.body(DEFAULT)`, `checkbox.indicator(CHECKED)`, `checkbox.indicator(INDETERMINATE)`, `radio.indicator(CHECKED)`, `combo_box.arrow_area`. Greatest difference 2.
+**G1**, light: `button.body(DEFAULT)`, `checkbox.indicator(CHECKED)`, `checkbox.indicator(INDETERMINATE)`, `radio.indicator(CHECKED)`, `combo_box.arrow_button`. Greatest difference 2.
 
 | accent | stops, top to bottom |
 |---|---|
@@ -161,7 +163,7 @@ and are not part of the gradient.
 | purple | 0.4: #931095, 1: #97219e |
 | pink | 0.3: #d74287, 1: #d95090 |
 
-**G5**, dark: `button.body(DEFAULT)`, `combo_box.arrow_area`. Greatest difference 2.
+**G5**, dark: `button.body(DEFAULT)`, `combo_box.arrow_button`. Greatest difference 2.
 
 | accent | stops, top to bottom |
 |---|---|

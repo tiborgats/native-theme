@@ -1012,6 +1012,7 @@ fn medium_and_full_hinting_lay_whole_lines_at_scale_1() -> TestResult {
                     Some(hinting),
                     None,
                     None,
+                    None,
                 )),
                 ..SystemOverrides::default()
             })
@@ -1857,6 +1858,43 @@ fn the_selected_tab_is_open_at_its_bottom() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md K1283 (read from K249's captures): an unselected first tab has its leading upper
+/// corner round at 5 and an unselected last one its trailing one, every other corner square, the
+/// pointer over it or not, and a selected end tab both upper ones, as every selected one.
+#[test]
+fn an_unselected_end_tab_is_round_at_the_bar_s_end() {
+    let corner = |left: f32, right: f32| CornerRadius::PerCorner {
+        top_left: left,
+        top_right: right,
+        bottom_right: 0.0,
+        bottom_left: 0.0,
+    };
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_direction(direction));
+        let tab = |state: WidgetState, position| {
+            theme
+                .tab
+                .tab(TabQuery::new(state).position(position))
+                .corners
+        };
+        let (first, last) = match direction {
+            Direction::Ltr => (corner(5.0, 0.0), corner(0.0, 5.0)),
+            Direction::Rtl => (corner(0.0, 5.0), corner(5.0, 0.0)),
+        };
+        for state in [WidgetState::NONE, WidgetState::HOVER, WidgetState::DISABLED] {
+            assert_eq!(tab(state, GroupPosition::First).radius, first, "{state:?}");
+            assert_eq!(tab(state, GroupPosition::Last).radius, last, "{state:?}");
+            let middle = tab(state, GroupPosition::Middle);
+            assert_eq!(middle, Corners::default(), "{state:?}");
+        }
+        let selected = tab(WidgetState::SELECTED, GroupPosition::Single);
+        for position in [GroupPosition::First, GroupPosition::Last] {
+            assert_eq!(tab(WidgetState::SELECTED, position), selected);
+        }
+    }
+}
+
 /// kde-more.md K152 (measured 2026-12-15, `kde-measure/lists-tables/`): a hovered header section,
 /// and one whose column (in the vertical header: whose row) holds a selected cell, is filled
 /// #d6ecf8 / #2d4655, its separator and bottom line #b2c5ce / #566a76; at rest #fcfcfc, the lines
@@ -2605,6 +2643,34 @@ fn with_ui_font(family: &str, px: f32) -> ResolvedTheme {
     })
 }
 
+/// kde-more.md K1302: the placeholder of a `QPlainTextEdit` stands where its text stands, every line
+/// of it: its baseline offset and its line gap are the text's own, at another UI font too, and a
+/// single-line field's placeholder states no gap.
+#[test]
+fn a_text_area_s_placeholder_stands_where_its_text_does() {
+    let none = WidgetState::NONE;
+    for theme in both_schemes() {
+        let placeholder = theme.text_area.placeholder(none);
+        assert_eq!(placeholder.centre_baseline, Some(5.046875));
+        assert_eq!(placeholder.line_gap, Some(0.0));
+        assert_eq!(theme.input.placeholder(none).line_gap, None);
+    }
+    for (family, px) in [
+        (FONT_FAMILY, 12.0),
+        (FONT_FAMILY, 16.0),
+        (MONO_FAMILY, 13.0),
+    ] {
+        let theme = with_ui_font(family, px);
+        let [placeholder, text] = [
+            theme.text_area.placeholder(none),
+            theme.text_area.text(none),
+        ];
+        assert!(text.centre_baseline.is_some(), "{px}");
+        assert_eq!(placeholder.centre_baseline, text.centre_baseline, "{px}");
+        assert_eq!(placeholder.line_gap, text.line_gap, "{px}");
+    }
+}
+
 /// The text's box is a single-line field's under kde-breeze alone (K240):
 /// the multi-line field and the other presets state none.
 #[test]
@@ -2617,8 +2683,10 @@ fn only_the_single_line_field_states_its_text_s_box() {
         if *preset != Preset::KdeBreeze {
             let theme = Theme::preset(*preset).resolve(&ThemeContext::light());
             assert_eq!(theme.input.text_box_height, None, "{preset:?}");
-            let placeholder = theme.input.placeholder(WidgetState::NONE);
-            assert_eq!(placeholder.centre_baseline, None, "{preset:?}");
+            let baseline = theme.input.placeholder(WidgetState::NONE).centre_baseline;
+            // gnome-rows.md GN-91.1, windows-rows.md W-122, macos-rows.md MAC-60.6
+            let desktop = !matches!(preset, Preset::Ios13 | Preset::Material3);
+            assert_eq!(baseline.is_some(), desktop, "{preset:?}");
             assert_eq!(theme.text_area.text_box_height, None, "{preset:?}");
         }
     }
@@ -3351,17 +3419,18 @@ fn a_toolbar_button_is_34_round_a_22_px_icon_its_box_1_inside() {
     }
 }
 
-/// The tool bar states no corners: Breeze draws no frame round it
+/// The tool bar is square: Breeze draws no frame round it
 /// (platform-facts.md (§2.13), `border.corner_radius` none).
 #[test]
-fn the_toolbar_states_no_corners() {
+fn the_toolbar_is_square() {
     for theme in both_schemes() {
         let bar = theme.toolbar.bar(WidgetState::NONE);
         assert!(
-            !bar.stated.contains(PartStated::CORNERS),
+            bar.stated.contains(PartStated::CORNERS),
             "{:?}",
             theme.context.scheme
         );
+        assert_eq!(bar.corners, Corners::NONE, "{:?}", theme.context.scheme);
     }
 }
 
@@ -4204,6 +4273,37 @@ fn a_row_s_highlight_is_rounded_5_and_a_table_row_is_square() {
     }
 }
 
+/// Breeze's groove keeps 3 at each end for its arrows, and the handle, its
+/// shortest 20 all drawn, begins behind them (kde-more.md K300, K172):
+/// unstated, the handle would touch the ends of its view.
+#[test]
+fn the_scroll_handle_stays_clear_of_the_arrows_zones() {
+    for theme in both_schemes() {
+        let bar = &theme.scrollbar;
+        assert_eq!(bar.min_thumb_length, 20.0);
+        for state in [WidgetState::NONE, WidgetState::HOVER, WidgetState::DISABLED] {
+            for (orientation, sides, padding) in [
+                (
+                    Orientation::Vertical,
+                    PartStated::PADDING_TOP | PartStated::PADDING_BOTTOM,
+                    Edges::symmetric(3.0, 0.0),
+                ),
+                (
+                    Orientation::Horizontal,
+                    PartStated::PADDING_LEFT | PartStated::PADDING_RIGHT,
+                    Edges::symmetric(0.0, 3.0),
+                ),
+            ] {
+                let at: StyleQuery = StyleQuery::new(state).orientation(orientation);
+                let track = bar.track(at);
+                assert!(track.stated.contains(sides), "{orientation:?} {state:?}");
+                assert_eq!(track.padding, padding, "{orientation:?} {state:?}");
+                assert_eq!(bar.thumb(at).margin, Edges::all(0.0), "{state:?}");
+            }
+        }
+    }
+}
+
 /// `S3`, the handle in the view that has the focus:
 /// `docs/issues/0004_kde-leftovers-rationale.md` (S3) measures it #b1d9ef /
 /// #2a546b; in a view without the focus, 0.7.2's plain handle, #cbcdcd /
@@ -4663,8 +4763,8 @@ fn a_slider_handle_s_hover_outline_wins_over_its_focus_outline() {
 /// An open menu-bar title is filled over a hovered one.
 #[test]
 fn an_open_menu_bar_title_is_filled_over_a_hovered_one() {
-    let (c, colors, ..) = distinct_decorations();
-    let menu_bar = menu_bar(&c, &colors, true);
+    let (c, colors, typography, _) = distinct_decorations();
+    let menu_bar = menu_bar(&c, &colors, &typography.body, true);
     let fill = |state| solid(&menu_bar.item(state).fill);
     assert_eq!(fill(WidgetState::HOVER), Some(DECORATION_HOVER));
     assert_eq!(
@@ -5345,6 +5445,55 @@ fn right_to_left_is_left_to_right_mirrored() {
             assert_eq!(rtl.tab.bar(query), padded(ltr.tab.bar(query)), "{scheme:?}");
         }
         assert_ne!(rtl.tab, ltr.tab, "{scheme:?}");
+        // kde-more.md K341: a tab's close button keeps its room on the label's side.
+        let close = |theme: &ResolvedTheme| theme.tab.close_button(WidgetState::NONE).margin;
+        assert_ne!(close(&rtl), close(&ltr), "{scheme:?}");
+        assert_eq!(close(&rtl), physical_edges(close(&ltr), Direction::Rtl));
+        // kde-more.md K1283: an unselected end tab's round corner is at its bar's end: a tab's
+        // upper left corner right to left is its upper right one left to right, alone in its bar
+        // and selected too; nothing else of it differs.
+        for state in [
+            WidgetState::NONE,
+            WidgetState::HOVER,
+            WidgetState::SELECTED,
+            WidgetState::DISABLED,
+        ] {
+            for position in [
+                GroupPosition::Single,
+                GroupPosition::First,
+                GroupPosition::Middle,
+                GroupPosition::Last,
+            ] {
+                let query = TabQuery::new(state).position(position);
+                let tab = ltr.tab.tab(query);
+                let radius = match tab.corners.radius {
+                    CornerRadius::PerCorner {
+                        top_left,
+                        top_right,
+                        bottom_right,
+                        bottom_left,
+                    } => CornerRadius::PerCorner {
+                        top_left: top_right,
+                        top_right: top_left,
+                        bottom_right: bottom_left,
+                        bottom_left: bottom_right,
+                    },
+                    even => even,
+                };
+                let mirrored = PartStyle {
+                    corners: Corners {
+                        radius,
+                        ..tab.corners
+                    },
+                    ..tab
+                };
+                assert_eq!(
+                    rtl.tab.tab(query),
+                    mirrored,
+                    "{scheme:?} {state:?} {position:?}"
+                );
+            }
+        }
         // kde-more.md K972: the title bar lies in its own direction, which is the application's
         // where `decoration_direction` is none, so the icon's margin swaps as every per-side
         // value does.
@@ -5378,6 +5527,8 @@ fn right_to_left_is_left_to_right_mirrored() {
         rest.list.item_check = rtl.list.item_check.clone();
         rest.window.caption_button = rtl.window.caption_button.clone();
         rest.tab.bar = rtl.tab.bar.clone();
+        rest.tab.tab = rtl.tab.tab.clone();
+        rest.tab.close_button = rtl.tab.close_button.clone();
         rest.expander = rtl.expander.clone();
         rest.context = rtl.context.clone();
         rest.checkbox = rtl.checkbox.clone();
@@ -5677,8 +5828,8 @@ fn a_submenu_opens_where_the_session_places_it() {
 }
 
 /// Probe M (K593 to K595): a mnemonic's line shows while Alt is held where the reader reads
-/// no `MnemonicsMode` (breezerc absent) and as the reader reads it where it does; no other
-/// preset states it.
+/// no `MnemonicsMode` (breezerc absent) and as the reader reads it where it does; the other
+/// presets state their own platform's.
 #[test]
 fn a_mnemonic_s_line_follows_breeze_s_mode() {
     for (read, shown) in [
@@ -5705,7 +5856,17 @@ fn a_mnemonic_s_line_follows_breeze_s_mode() {
             .resolve(&ThemeContext::light())
             .typography
             .mnemonic_underline;
-        let want = (preset == Preset::KdeBreeze).then_some(MnemonicUnderline::WhileAltHeld);
+        let want = match preset {
+            // gnome.md E26
+            Preset::KdeBreeze | Preset::Adwaita => Some(MnemonicUnderline::WhileAltHeld),
+            // windows.md E24
+            Preset::Windows11 => Some(MnemonicUnderline::Never),
+            // docs/todo_v0.8.4_desktops-spec.md §2.1: no mnemonics
+            Preset::MacosMonterey | Preset::MacosTahoe | Preset::MacosGoldenGate => {
+                Some(MnemonicUnderline::NoMnemonics)
+            }
+            _ => None,
+        };
         assert_eq!(stated, want, "{preset:?}");
     }
 }
@@ -6547,6 +6708,23 @@ fn a_palette_replaces_the_settings_its_slots_name() {
     );
 }
 
+/// Under a palette the close button is lit from its `error`, in an active window and in another;
+/// kept, Breeze's own #da4453 stood beside the palette's red.
+#[test]
+fn a_palette_s_error_lights_the_close_button() {
+    let p = distinct_palette();
+    let (hover, pressed) = (WidgetState::HOVER, WidgetState::PRESSED);
+    for (active, lit) in [(true, close_hover_active(p.error)), (false, Some(p.error))] {
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_palette(p.clone())
+            .resolve(&ThemeContext::light().with_window_active(active));
+        let close = CaptionButtonKind::Close;
+        let fill = |state| solid(&theme.window.caption_button(close, state).fill);
+        assert_eq!(fill(hover), lit, "active: {active}");
+        assert_eq!(fill(pressed), close_pressed(p.error), "active: {active}");
+    }
+}
+
 /// S §3.3, backlog 5727 c: a palette's Button set is `surface_bg` with `foreground`, and the View
 /// and the Window set's alternate backgrounds are their background mixed 4 % towards
 /// `foreground` (a rule of the palette mapping, set on Breeze's own alternates); every colour
@@ -6691,14 +6869,43 @@ fn a_palette_states_its_roles_and_their_widgets() {
     assert_eq!(colors.text_selection.foreground, p.selection_fg);
     assert_eq!(colors.focus_ring, focus_ring_of(p.selection_bg));
     assert_eq!(colors.link, p.link);
+    assert_eq!(colors.link_visited, None);
+    assert_eq!(
+        theme.link.label(WidgetState::VISITED).color,
+        p.link,
+        "a visited link"
+    );
+    assert_eq!(theme.calendar.holiday, Some(p.error));
     assert_eq!(colors.caret, p.caret);
-    for (status, fill) in [
-        (colors.error, p.error),
-        (colors.warning, p.warning),
-        (colors.success, p.success),
-        (colors.info, p.info),
+    for (kind, status, fill, text) in [
+        (
+            StatusKind::Error,
+            colors.error,
+            p.error,
+            RequiredValue::DEFAULT_ERROR_FOREGROUND,
+        ),
+        (
+            StatusKind::Warning,
+            colors.warning,
+            p.warning,
+            RequiredValue::DEFAULT_WARNING_FOREGROUND,
+        ),
+        (
+            StatusKind::Success,
+            colors.success,
+            p.success,
+            RequiredValue::DEFAULT_SUCCESS_FOREGROUND,
+        ),
+        (
+            StatusKind::Information,
+            colors.info,
+            p.info,
+            RequiredValue::DEFAULT_INFORMATION_FOREGROUND,
+        ),
     ] {
         assert_eq!(status.fill, fill);
+        assert_eq!(status.foreground, p.text_on(fill, text), "{kind:?}");
+        assert!(theme.states(RequiredValue::StatusForeground(kind)));
         assert_eq!(status.origin, RoleOrigin::Custom);
     }
     let text = |style: TextStyle| style.color;
@@ -6839,6 +7046,8 @@ fn derivations_on_breeze_s_own_settings() {
         ("combo_arrow_disabled", |c| c.combo_arrow_disabled),
         ("spin_arrow", |c| c.spin_arrow),
         ("spin_arrow_disabled", |c| c.spin_arrow_disabled),
+        ("tree_line", |c| c.tree_line),
+        ("tree_line_disabled", |c| c.tree_line_disabled),
         ("list_alternate_row_disabled", |c| {
             c.list_alternate_row_disabled
         }),
@@ -7446,8 +7655,15 @@ fn a_spin_box_s_arrows_are_breeze_s() {
         ] {
             assert_eq!(arrow(state).color, hex(disabled), "{state:?}");
         }
-        assert_eq!(theme.input.step_column, Some([2.0, 20.0, 20.0]));
-        assert_eq!(theme.text_area.step_column, None);
+        assert_eq!(
+            theme.input.step_buttons,
+            Some(StepButtons::Column {
+                inset: 2.0,
+                width: 20.0,
+                height: 20.0,
+            })
+        );
+        assert_eq!(theme.text_area.step_buttons, None);
         assert!(
             theme
                 .text_area
@@ -7668,10 +7884,9 @@ fn the_focus_rings_the_indicator_and_the_handle() {
 fn breeze_s_marks_and_menu_checks() {
     for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
         let lines = |shape: &Option<MarkShape>| match shape {
-            Some(MarkShape::Lines { lines, round_ends }) => Some((
-                lines.iter().map(|l| l.to_vec()).collect::<Vec<_>>(),
-                *round_ends,
-            )),
+            Some(MarkShape::Lines { lines, round }) => {
+                Some((lines.iter().map(|l| l.to_vec()).collect::<Vec<_>>(), *round))
+            }
             _ => None,
         };
         assert_eq!(
@@ -7750,6 +7965,11 @@ fn kirigami_s_parts_take_kirigami_s_durations() {
         );
         assert_eq!(theme.dialog.entrance_distance, Some(36.0));
         assert_eq!(theme.timings.tooltip_reshow_delay_ms, Some(20));
+        // kde-more.md K98, K931
+        assert_eq!(
+            theme.timings.tooltip_reshow_from,
+            Some(TooltipReshowFrom::Shown)
+        );
         assert_eq!(theme.timings.tooltip_linger_ms, Some(300));
         assert_eq!(theme.timings.tooltip_hide_ms, Some(10_000));
         assert_eq!(
@@ -7819,10 +8039,14 @@ fn kirigami_s_dialog_has_its_header_and_footer() {
         let dialog = &theme.dialog;
         assert_eq!(dialog.header_padding, Some(Edges::new(8.0, 8.0, 9.0, 8.0)));
         assert_eq!(dialog.footer_padding, Some(Edges::all(8.0)));
-        assert_eq!(dialog.panel.padding, Edges::all(8.0));
+        assert_eq!(dialog.panel.padding, Edges::new(8.0, 8.0, 0.0, 8.0));
         assert_eq!(
             dialog.area_line,
             Some(Stroke::uniform(1.0, c.popover_border))
+        );
+        assert_eq!(
+            dialog.area_line_placement,
+            Some(DialogAreaLinePlacement::HeaderAndFooter)
         );
         assert_eq!(dialog.placement, Some(DialogPlacement::Centered));
         assert_eq!(dialog.button_icons, Some(true));
@@ -10047,14 +10271,15 @@ fn the_helper_text_is_the_window_s_inactive_text() {
 #[test]
 fn the_small_fields_are_kde_s() {
     for (theme, stripe) in both_schemes().iter().zip([0xbadc_efff, 0x294d_61ff]) {
-        assert_eq!(theme.toolbar.button_takes_focus, Some(false));
+        assert_eq!(theme.toolbar.button_focus, Some(ToolbarButtonFocus::Never));
         assert_eq!(theme.timings.menu_hover_close_ms, Some(300));
+        assert_eq!(theme.timings.drag_rule, Some(DragRule::Manhattan));
         assert_eq!(theme.combo_box.list_enter_reaches_parent, Some(true));
         assert_eq!(theme.list.grid_shown, Some(true));
         assert_eq!(theme.list.alternate_rows, Some(false));
         assert_eq!(theme.list.ascending_arrow_up, Some(true));
         assert_eq!(theme.tooltip.glides, Some(false));
-        assert_eq!(theme.sidebar.width, Some(300.0));
+        assert_eq!(theme.sidebar.width, Some(SidebarWidth::Fixed(300.0)));
         assert_eq!(theme.segmented_control.segment_gap, Some(-1.0));
         assert_eq!(
             theme.colors.spelling_error,
@@ -10270,10 +10495,10 @@ fn only_kde_breeze_states_a_tools_area() {
 
 /// The status bar states one side of a line, its top (kde.md B19), so a connector draws what is
 /// stated and cuts nothing itself; the tool bar states none (its line is the window's tools
-/// area's, kde-more.md K950). No row states their corners, so they are left unstated (not
-/// `Corners::NONE`): one straight side has none to round.
+/// area's, kde-more.md K950). No row states the status bar's corners, so they are left unstated
+/// (not `Corners::NONE`): one straight side has none to round.
 #[test]
-fn the_status_bar_states_one_side_and_the_bars_no_corners() -> TestResult {
+fn the_status_bar_states_one_side_and_no_corners() -> TestResult {
     for theme in both_schemes() {
         let Stroke::Complex(status) = &theme.status_bar.bar.stroke else {
             return Err("the status bar's line is not one side".into());
@@ -10291,14 +10516,9 @@ fn the_status_bar_states_one_side_and_the_bars_no_corners() -> TestResult {
             theme.status_bar.bar.corners, unstated,
             "the status bar's corners"
         );
-        assert_eq!(tool.corners, unstated, "the tool bar's corners");
         assert!(
             !theme.status_bar.bar.stated.contains(PartStated::CORNERS),
             "the status bar's corners are stated"
-        );
-        assert!(
-            !tool.stated.contains(PartStated::CORNERS),
-            "the tool bar's corners are stated"
         );
     }
     Ok(())
@@ -11450,6 +11670,8 @@ fn a_scheme_unlike_breeze_moves_every_derived_colour() {
         ("combo_arrow_disabled", |c| c.combo_arrow_disabled),
         ("spin_arrow", |c| c.spin_arrow),
         ("spin_arrow_disabled", |c| c.spin_arrow_disabled),
+        ("tree_line", |c| c.tree_line),
+        ("tree_line_disabled", |c| c.tree_line_disabled),
         ("list_alternate_row_disabled", |c| {
             c.list_alternate_row_disabled
         }),
@@ -12646,11 +12868,13 @@ fn the_calendar_is_kdatepicker_s() -> TestResult {
         let theme = Theme::preset(Preset::KdeBreeze)
             .resolve(&ThemeContext::light().with_contrast(contrast));
         assert_eq!(theme.calendar.holiday, None, "{contrast:?}");
-        // An application's own colours keep it, an accent alone does not (design run 15, Q5).
+        // An application's own colours keep a day of rest's, the palette's red, an accent alone
+        // does not (design run 15, Q5).
+        let p = distinct_palette();
         let own = Theme::preset(Preset::KdeBreeze)
-            .with_palette(distinct_palette())
+            .with_palette(p.clone())
             .resolve(&ThemeContext::light().with_contrast(contrast));
-        assert_eq!(own.calendar.holiday, Some(dark_red), "{contrast:?}");
+        assert_eq!(own.calendar.holiday, Some(p.error), "{contrast:?}");
         let accent = Theme::preset(Preset::KdeBreeze)
             .with_accent(hex(0x00e9_6432))
             .resolve(&ThemeContext::light().with_contrast(contrast));
@@ -13825,8 +14049,8 @@ fn rich_text_s_blocks_stand_one_margin_apart() {
 
 /// Probe Q36 (kde-more.md K803, K806 to K808): kde-breeze states that a read-only field draws no
 /// caret, that a line of both directions marks the caret with Qt's flag, that a text field keeps
-/// its caret solid while typed in and a text area shows it at each press; no other preset states
-/// them.
+/// its caret solid while typed in and a text area shows it at each press; of the other presets
+/// adwaita states two of them and macOS' the first, their own.
 #[test]
 fn the_caret_beyond_its_blink_is_qt_s() {
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
@@ -13845,10 +14069,26 @@ fn the_caret_beyond_its_blink_is_qt_s() {
     for &preset in Preset::ALL {
         if preset != Preset::KdeBreeze {
             let theme = Theme::preset(preset).resolve_current();
-            assert_eq!(theme.caret.shown_in_read_only, None, "{preset:?}");
+            // GNOME's: gnome-rows.md GN-34, GN-74
+            let gnome = preset == Preset::Adwaita;
+            let shown = match preset {
+                Preset::Adwaita => Some(true),
+                // macos-rows.md MAC-60.11
+                Preset::MacosMonterey | Preset::MacosTahoe | Preset::MacosGoldenGate => Some(false),
+                _ => None,
+            };
+            assert_eq!(theme.caret.shown_in_read_only, shown, "{preset:?}");
             assert_eq!(theme.caret.direction_mark, None, "{preset:?}");
-            assert_eq!(theme.input.caret_typing, None, "{preset:?}");
-            assert_eq!(theme.text_area.caret_typing, None, "{preset:?}");
+            assert_eq!(
+                theme.input.caret_typing,
+                gnome.then_some(CaretTyping::Unaffected),
+                "{preset:?}"
+            );
+            assert_eq!(
+                theme.text_area.caret_typing,
+                gnome.then_some(CaretTyping::RestartsAtKey),
+                "{preset:?}"
+            );
         }
     }
 }
@@ -16007,9 +16247,8 @@ fn k215_paths_are_the_recorded_ones() {
                 0.0,
                 1.5005,
                 1.001,
-                // its corners unstated: the round handle is not the corners' (8.4995 = 18 / 2
-                // − 0.5005)
-                None,
+                // the round handle's: 18 / 2 − 0.5005
+                Some(8.4995),
             ),
             frame(
                 "slider.track",
@@ -16096,7 +16335,7 @@ fn k215_paths_are_the_recorded_ones() {
                 }
             }
         }
-        // the round parts, their corners unstated: half the box's side less the inset is the
+        // the round parts, the radio's corners unstated: half the box's side less the inset is the
         // recorded circle's radius (FP: the radio 7.5, the slider's handle 8.4995)
         for (name, part, path_radius) in [
             ("radio.indicator", theme.radio.indicator(none), 7.5),
@@ -16544,8 +16783,10 @@ fn the_title_bar_s_icon_stands_as_k952_read() {
                 let shape = PartStated::from_bits_truncate(u32::MAX)
                     .difference(PartStated::MIN_SIZE | PartStated::MAX_SIZE)
                     .difference(PartStated::MARGIN_TOP | PartStated::MARGIN_RIGHT)
-                    .difference(PartStated::TRANSITION | PartStated::FADES);
+                    .difference(PartStated::TRANSITION | PartStated::FADES)
+                    .difference(PartStated::STROKE);
                 assert!((button.stated & shape).is_empty(), "{kind:?}");
+                assert_eq!(button.stroke, Stroke::None, "{kind:?}");
                 assert_eq!(
                     window.caption_icon(kind, WidgetState::NONE).stated,
                     IconStated::COLOR | IconStated::FADES,
@@ -18114,7 +18355,7 @@ fn another_title_font_lays_the_bar_by_its_m_height() {
     };
     let at_one = ThemeContext::light().with_display_scale(1.0);
     let rendering =
-        |antialiasing, hinting| Some(TextRendering::new(antialiasing, hinting, None, None));
+        |antialiasing, hinting| Some(TextRendering::new(antialiasing, hinting, None, None, None));
     let font_at = |points: f32, m_height: Option<u32>, text_rendering| SystemOverrides {
         title_bar_font: Some(noto(points)),
         kde_title_font_m_height: m_height,
@@ -18529,29 +18770,70 @@ fn the_title_bar_s_sizes_are_stated_in_q52_s_default_cases_alone() {
     );
 }
 
-/// K993 (probe Q44): a combo box's row theme icon is the list's item icon: unchanged at rest,
-/// current and hovered, greyed at half its alpha in a disabled row (the rule fits the theme
-/// icons; K993's pattern pixmap greys otherwise). It held before K993: the test confirms it.
+/// K993 (probe Q44) and K1282 (probe Q79): a combo box's row theme icon is unchanged at rest,
+/// current and hovered, and greyed at half its alpha in a disabled row, the pointer on it or not
+/// (the rule fits the theme icons; K993's pattern pixmap greys otherwise); the list's item icon is
+/// the same.
 #[test]
 fn a_combo_box_row_theme_icon_is_k993_s() {
-    for theme in both_schemes() {
+    for (theme, text) in both_schemes().iter().zip([0x25, 0xfc]) {
         let scheme = theme.context.scheme;
+        let icons = |state: WidgetState| {
+            [
+                theme.combo_box.item_icon(state),
+                theme.list.item_icon(state),
+            ]
+        };
         for state in [WidgetState::NONE, WidgetState::SELECTED, WidgetState::HOVER] {
-            let icon = theme.list.item_icon(state);
-            assert!(
-                !icon.stated.intersects(
-                    IconStated::OPACITY | IconStated::RENDERING_MODE | IconStated::COLOR
-                ),
-                "{scheme:?} {state:?}"
-            );
+            for icon in icons(state) {
+                let look = icon.stated.difference(IconStated::SIZE);
+                assert_eq!(look, IconStated::default(), "{scheme:?} {state:?}");
+            }
         }
-        let disabled = theme.list.item_icon(WidgetState::DISABLED);
-        assert_eq!(disabled.opacity, 0.5, "{scheme:?}");
-        assert_eq!(
-            disabled.rendering_mode,
-            IconRenderingMode::Grayscale,
-            "{scheme:?}"
-        );
+        for state in [
+            WidgetState::DISABLED,
+            WidgetState::DISABLED | WidgetState::HOVER,
+        ] {
+            for icon in icons(state) {
+                assert_eq!(icon.opacity, 0.5, "{scheme:?} {state:?}");
+                assert_eq!(
+                    icon.rendering_mode,
+                    IconRenderingMode::Grayscale,
+                    "{scheme:?} {state:?}"
+                );
+                let gray = Color::from_srgb8(text, text, text, 255);
+                assert_eq!(icon.color, gray, "{scheme:?}");
+            }
+        }
+    }
+}
+
+/// K1282 (probe Q79): in a combo box's list the text starts 6 after its row's icon, where a list's
+/// starts 7 after, and a row with a 16 px icon is 32 high, the first 33, a row without one 30 and
+/// 31.
+#[test]
+fn a_combo_box_row_with_an_icon_is_k1282_s() {
+    for theme in both_schemes() {
+        let combo_box = &theme.combo_box;
+        assert_eq!(combo_box.item_icon_text_gap, Some(6.0));
+        assert_eq!(theme.list.icon_text_gap, Some(7.0));
+        let line = theme.typography.body.line_height;
+        let content = combo_box
+            .item_icon_room
+            .zip(theme.list.icon_size)
+            .map(|(room, icon)| line.max(icon) + room);
+        let high = |padding: Option<Edges>, content: Option<f32>| {
+            padding
+                .zip(content)
+                .map(|(padding, content)| padding.top + content + padding.bottom)
+        };
+        for (padding, plain, with_icon) in [
+            (combo_box.row_padding, 30.0, 32.0),
+            (combo_box.first_row_padding, 31.0, 33.0),
+        ] {
+            assert_eq!(high(padding, Some(line)), Some(plain));
+            assert_eq!(high(padding, content), Some(with_icon));
+        }
     }
 }
 
@@ -21882,6 +22164,30 @@ fn a_disabled_menu_bar_title_under_the_pointer_is_a_disabled_one() {
                 assert_eq!(label.stated.contains(TextStated::COLOR), known, "{at}");
                 assert_eq!(label, disabled, "{at}");
             }
+            // The tool bar's disabled button, derived from the same pair (K224): where it is
+            // unknown no colour of its text or icon, the fade and the grey kept; enabled, the
+            // colours as ever
+            for (state, stated) in [
+                (WidgetState::DISABLED, known),
+                (WidgetState::NONE, true),
+                (WidgetState::HOVER, true),
+            ] {
+                let label = theme.toolbar.button_label(state);
+                let at = format!("{window} {active} {state:?}");
+                assert_eq!(label.stated.contains(TextStated::COLOR), stated, "{at}");
+            }
+            let icon = theme.toolbar.button_icon(WidgetState::DISABLED);
+            assert_eq!(icon.stated.contains(IconStated::COLOR), known, "{window}");
+            assert!(icon.stated.contains(IconStated::RENDERING_MODE), "{window}");
+            for lit in [WidgetState::HOVER, WidgetState::PRESSED] {
+                let state = WidgetState::DISABLED | lit;
+                assert_eq!(theme.toolbar.button_icon(state), icon, "{window} {lit:?}");
+                assert_eq!(
+                    theme.toolbar.button_label(state),
+                    theme.toolbar.button_label(WidgetState::DISABLED),
+                    "{window} {lit:?}"
+                );
+            }
         }
     }
 }
@@ -22643,6 +22949,22 @@ fn a_title_bar_colour_the_reader_does_not_read_is_not_stated() {
                 .window
                 .caption_icon(CaptionButtonKind::Minimize, state);
             assert!(!glyph.stated.contains(IconStated::COLOR), "{background}");
+            // A disabled button is not lit under the pointer: its glyph as at rest, though stated
+            // by a rule of its own, which `from_state` tells
+            let glyph = |state| {
+                active
+                    .window
+                    .caption_icon(CaptionButtonKind::Minimize, state)
+            };
+            assert_eq!(
+                glyph(WidgetState::DISABLED | state),
+                IconStyle {
+                    from_state: IconStated::COLOR | IconStated::FADES,
+                    ..glyph(WidgetState::NONE)
+                },
+                "{background}"
+            );
+            assert!(glyph(WidgetState::NONE).stated.contains(IconStated::COLOR));
         }
         assert_eq!(title(&active).color, hex(0x070809), "{background}");
         // Review 87, S1: the window's outline mixes the unknown bar: no line; the client's Header

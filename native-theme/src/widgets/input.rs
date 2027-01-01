@@ -50,6 +50,73 @@ pub enum CaretTyping {
     /// apart in 8 of 8 captures, and while a key is held 450 ms in 7 of 8).
     /// Not measured: `QPlainTextEdit` and Qt Quick's text areas.
     ShownAtPress,
+    /// A typed letter moves the caret and nothing else: the blink goes on,
+    /// its phase, its fades
+    /// ([`CaretSpec::fade_ms`](crate::CaretSpec::fade_ms)) and its end as
+    /// they were, so a hidden caret stays hidden; only after that end does a
+    /// letter start it again. An arrow key starts the blink again as
+    /// [`RestartsAtKey`](Self::RestartsAtKey) says. GTK's entry
+    /// (gnome-rows.md GN-34: a letter every 330 ms, the 1200 ms cycle going
+    /// on; GN-74: the fade's frames between letters every 300 ms; GN-86.7:
+    /// letters and arrows at nine places of the cycle). Not measured:
+    /// Backspace, Delete, a paste.
+    ///
+    /// A press of the pointer neither starts the blink again nor shows a
+    /// hidden caret, at another place and at the caret's own: the blink goes
+    /// on in its phase, and its end is put off to the whole time-out after
+    /// the press (GN-86.5: 72 presses, the entry and the text view; GN-86.6:
+    /// 10 s, [`CaretSpec::blink_timeout_ms`](crate::CaretSpec::blink_timeout_ms)).
+    /// After that end a press elsewhere starts the blink again; one at the
+    /// caret's own place does in the text view and not in the entry.
+    Unaffected,
+    /// Every key's press, a letter's and an arrow's, starts the blink again:
+    /// the caret is shown in full at once, its next fade comes a whole cycle
+    /// less one fade later, and the blink's end is put off to the whole
+    /// time-out after the key. So keys closer together than that keep the
+    /// caret shown. GTK's text view (gnome-rows.md GN-86.7: the fade 882 to
+    /// 904 ms after the key at a cycle of 1200 ms and fades of 300, the one
+    /// setting read, the end 10 s after it).
+    /// A press of the pointer acts as under
+    /// [`Unaffected`](Self::Unaffected). Not measured: Backspace, Delete, a
+    /// paste; that keys keep it shown follows from the rest and was not run.
+    RestartsAtKey,
+}
+
+/// How a number field's two step buttons stand at its trailing end, and their
+/// sizes in logical pixels ([`InputWidget::step_buttons`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case", deny_unknown_fields)
+)]
+pub enum StepButtons {
+    /// One above the other, the increment at the top, each button as wide as
+    /// the column and half its height, its arrow centred in it (KDE,
+    /// kde-more.md K161). The column is centred vertically in the field.
+    Column {
+        /// The column's distance from the field's trailing edge.
+        inset: f32,
+        /// The column's width.
+        width: f32,
+        /// The column's height, both buttons'.
+        height: f32,
+    },
+    /// Beside each other, touching, the decrement before the increment in the
+    /// reading direction, their glyphs a minus and a plus in place of the
+    /// arrows, each centred in its button (GNOME, gnome.md E22, gnome-rows.md
+    /// GN-39). Each button is [`InputWidget::step_button`]'s, whose line
+    /// between the two stands on the edge they share.
+    Row {
+        /// The row's distance from the field's trailing edge.
+        inset: f32,
+        /// One button's width.
+        button_width: f32,
+        /// One button's height.
+        button_height: f32,
+    },
 }
 
 /// How a text field, a text area and a number field answer the keyboard,
@@ -147,6 +214,85 @@ pub enum InputInteraction {
     /// than 1; the selection at other ways into the field (a click, the
     /// dialog's first focus, a mnemonic), in a text area or a spin box.
     QLineEdit,
+    /// GTK 4's `GtkEntry` and its `GtkSpinButton`, as libadwaita 1.10 runs
+    /// them (gnome-rows.md):
+    ///
+    /// * **The spin button's keys** (GN-23, GN-83.21, GN-89.28): Up and Down
+    ///   one step, Page Up and Page Down ten; Ctrl+Page Up and Ctrl+Page Down
+    ///   go to the range's largest and smallest value, and with any other
+    ///   modifier the four step nothing, nor do Home and End. Escape keeps the
+    ///   focus in the text.
+    /// * **After a step** (GN-89.27), by a key or a button, nothing is
+    ///   selected and the caret stands before the number.
+    /// * **Typed text** (GN-89.29) is read at Return, as the focus leaves and
+    ///   at a step, which steps from it; a text that is no number gives way to
+    ///   the value before. Tab into the field selects all, a click nothing.
+    /// * **Its wheel** (GN-83.21): one step a notch
+    ///   ([`InputWidget::wheel_steps`]), with Ctrl or Shift held too.
+    /// * **A press on a step button** (GN-23, GN-89.28) steps once at the
+    ///   press and gives the text the focus; a held one goes on after
+    ///   [`UiTimings::spin_repeat_delay_ms`](crate::UiTimings::spin_repeat_delay_ms),
+    ///   its steps growing with the time it is held. The middle button steps
+    ///   ten at the press, the secondary goes to the range's end at the
+    ///   release.
+    /// * **A read-only entry** with the focus shows its caret (GN-34).
+    ///
+    /// Not measured: Escape in an entry, a text view's keys.
+    GtkEntry,
+    /// AppKit's `NSTextField` and its `NSTextView`, on macOS 15 and 26
+    /// (macos-rows.md):
+    ///
+    /// * **Home and End** do not move the caret; with Shift they extend the
+    ///   selection to the start and the end, a text view's to the document's
+    ///   (F2I-1.1, F2I-1.3, F2I-2.1, F2I-2.3).
+    /// * **Command and Option** with Left and Right move to the line's ends
+    ///   and to the word's, with Shift extending the selection (F2I-1.2,
+    ///   F2I-1.4, F2I-2.2, F2I-2.3).
+    /// * **Up and Down** move a field's caret to the start and the end
+    ///   (F2I-1.5); in a text view they move a line, Up on the first line to
+    ///   its start (F2I-2.4).
+    /// * **Escape** changes nothing: the typed text, the caret and the focus
+    ///   stay (F2I-1.7, F2I-2.5).
+    ///
+    /// Not settled: Command+A, which selected nothing in a program without a
+    /// main menu (F2I-1.6, F2I-2.5).
+    NsTextField,
+    /// WinUI 3's `TextBox` and its `NumberBox`, as the source of WinUI 2.7.2
+    /// has them (windows.md):
+    ///
+    /// * **The number box's keys** (E62): Up and Down step by its small
+    ///   change, 1 by default, Page Up and Page Down by its large change, 10
+    ///   by default, at the press and again while held, with Ctrl too. What
+    ///   was typed is read first. A step stops at the range's ends, unless
+    ///   the application has it wrap.
+    /// * **After a step** (E63) the caret stands at the text's end, nothing
+    ///   selected.
+    /// * **Enter and Escape in a number box** (E64) act at the key's release
+    ///   and are taken: Enter reads the text, Escape brings back the value's
+    ///   text. Leaving the box reads the text too; what is no number is
+    ///   replaced by the value, and an empty text is no value.
+    /// * **The focus** (E64), by key or by pointer, selects a number box's
+    ///   whole text.
+    /// * **The step buttons** (E65): a click steps by the small change; a
+    ///   held button steps again after
+    ///   [`UiTimings::spin_repeat_delay_ms`](crate::UiTimings::spin_repeat_delay_ms)
+    ///   and then every
+    ///   [`UiTimings::spin_repeat_interval_ms`](crate::UiTimings::spin_repeat_interval_ms),
+    ///   not while the pointer is off it. At an end of the range its button
+    ///   is disabled.
+    /// * **The number box's wheel** (E66): one small change an event,
+    ///   whatever its size, and only while the box has the focus; else it
+    ///   scrolls what is round it. [`InputWidget::wheel_steps`], which steps
+    ///   without the focus, does not state it.
+    /// * **A text box's keys** (E67): Ctrl+C and Ctrl+Insert copy, Ctrl+X
+    ///   and Shift+Delete cut, Ctrl+V and Shift+Insert paste, Ctrl+A selects
+    ///   all, Ctrl+Z undoes and Ctrl+Y does again.
+    ///
+    /// Not read, as the system's own edit control does it, whose source is
+    /// not public: a text box's Escape (E67) and what Tab into a text box
+    /// selects (E68). Not read either: Shift with the number box's keys,
+    /// Ctrl with its buttons.
+    WinUiTextBox,
 }
 
 /// A single-line text field (`input`) or a multi-line one (`text_area`).
@@ -157,16 +303,18 @@ pub enum InputInteraction {
 pub struct InputWidget {
     /// Native or synthesized.
     pub origin: WidgetOrigin,
-    /// The opacity of the whole disabled field drawn as one group; `None`
-    /// where no source states it.
+    /// The opacity of the disabled field; `None` where no source states it. A
+    /// part for which the theme states a disabled colour of its own, other
+    /// than the enabled one, is drawn in that colour as stated and not faded
+    /// again; the opacity fades every other part, those drawn as one group. A
+    /// number field's step buttons are the exception to a stated opacity being
+    /// final ([`IconStyle::opacity`]): theirs is the button's own, and this
+    /// one comes over it ([`step_arrow`](Self::step_arrow)).
     pub disabled_opacity: Option<f32>,
-    /// A number field's step buttons in one column at the field's trailing
-    /// end, centred vertically, the increment above the decrement, each
-    /// button half the column's height: the column's distance from the
-    /// field's trailing edge, its width and its height, in logical pixels,
-    /// each button's arrow centred in it; `None` where no source states it
-    /// (the toolkit's own layout).
-    pub step_column: Option<[f32; 3]>,
+    /// How a number field's step buttons stand at the field's trailing end,
+    /// and their sizes; `None` where no source states it (the toolkit's own
+    /// layout).
+    pub step_buttons: Option<StepButtons>,
     /// The height of the box a single-line field's text stands in, in
     /// logical pixels. The box is centred in the field, its top rounded up to
     /// a whole logical pixel: in a field `H` high it is at
@@ -233,6 +381,7 @@ pub struct InputWidget {
     pub(crate) placeholder: TextRules<Option<InputVariant>>,
     pub(crate) helper_text: TextRules<Option<InputVariant>>,
     pub(crate) step_arrow: IconRules<Option<InputVariant>>,
+    pub(crate) step_button: PartRules<Option<InputVariant>>,
 }
 
 /// The parts of a text input for one query.
@@ -247,8 +396,10 @@ pub struct InputParts {
     pub placeholder: TextStyle,
     /// The helper text beside the field.
     pub helper_text: TextStyle,
-    /// The arrow of a number field's step button.
+    /// The arrow, or the minus or plus, of a number field's step button.
     pub step_arrow: IconStyle,
+    /// The box of a number field's step button.
+    pub step_button: PartStyle,
 }
 
 impl InputWidget {
@@ -264,7 +415,7 @@ impl InputWidget {
         Self {
             origin,
             disabled_opacity,
-            step_column: None,
+            step_buttons: None,
             text_box_height: None,
             wheel_steps: None,
             interaction: None,
@@ -276,6 +427,7 @@ impl InputWidget {
             placeholder,
             helper_text,
             step_arrow: unstated_icon(),
+            step_button: unstated_part(),
         }
     }
 
@@ -322,14 +474,35 @@ impl InputWidget {
         self.helper_text.eval(&query.into())
     }
 
-    /// The style for `query` of the arrow on one of a number field's step
-    /// buttons: `HOVER` and `PRESSED` with the pointer on that button, not
-    /// elsewhere on the field; `DISABLED` where the field is disabled or the
-    /// value is at the bound that button steps towards. Where it states no
-    /// colour, the arrow takes the field's text colour.
+    /// The style for `query` of the glyph on one of a number field's step
+    /// buttons, an arrow under [`StepButtons::Column`] and a minus or a plus
+    /// under [`StepButtons::Row`]: `HOVER` and `PRESSED` with the pointer on
+    /// that button, not elsewhere on the field; `DISABLED` where the field is
+    /// disabled or the value is at the bound that button steps towards. Where
+    /// it states no colour, the glyph takes the field's text colour.
+    ///
+    /// `DISABLED` is that button's own state: an opacity stated for it is how
+    /// the button looks at its bound in an enabled field, and in a disabled
+    /// field [`disabled_opacity`](Self::disabled_opacity) comes over it
+    /// (gnome-rows.md GN-89.31). A disabled colour of its own, other than the
+    /// enabled one, is final there too, drawn as stated in both (kde-more.md
+    /// K46).
     #[must_use]
     pub fn step_arrow(&self, query: impl Into<InputQuery>) -> IconStyle {
         self.step_arrow.eval(&query.into())
+    }
+
+    /// The style for `query` of the box of one of a number field's step
+    /// buttons, asked with the flags of its [`step_arrow`](Self::step_arrow):
+    /// its `fill`, and its line, whose start side from left to right is the
+    /// left one and mirrored from right to left. Its size is
+    /// [`step_buttons`](Self::step_buttons)'. A button whose box states
+    /// neither has its glyph alone, over the field. Its opacity is the fill's
+    /// and the line's, the glyph's own stands in `step_arrow`, and for
+    /// `DISABLED` the rule given there holds for both.
+    #[must_use]
+    pub fn step_button(&self, query: impl Into<InputQuery>) -> PartStyle {
+        self.step_button.eval(&query.into())
     }
 
     /// Every part's style for `query`.
@@ -342,6 +515,7 @@ impl InputWidget {
             placeholder: self.placeholder.eval(&query),
             helper_text: self.helper_text.eval(&query),
             step_arrow: self.step_arrow.eval(&query),
+            step_button: self.step_button.eval(&query),
         }
     }
 }
