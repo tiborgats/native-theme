@@ -30429,3 +30429,2176 @@ scheme = "dark"
 at = "combo_box.item_icon(SELECTED).color"
 value = "unstated"
 source = "kde-more.md K1282 and K993 (measured): every row but a disabled one, current and hovered too, draws QIcon's Normal pixmap, unchanged"
+
+# 0.8.4, unit G1: GNOME's colours and states (gnome.md parts 1 to 3 and *Measured in December 2026*,
+# measured/gnome.md)
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "colors.window.foreground"
+value = "#000006cc"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "colors.window.foreground"
+value = "#ffffff"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "colors.caret"
+value = "#000006cc"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "colors.caret"
+value = "#ffffff"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "colors.disabled_text"
+value = "#000006cc"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "colors.disabled_text"
+value = "#ffffff"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "typography.body.color"
+value = "#000006cc"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "typography.body.color"
+value = "#ffffff"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.label(NONE).color"
+value = "#000006cc"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.label(NONE).color"
+value = "#ffffff"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.label(HOVER).color"
+value = "#000006cc"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.label(HOVER).color"
+value = "#ffffff"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.label(PRESSED).color"
+value = "#000006cc"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.label(PRESSED).color"
+value = "#ffffff"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.label(CHECKED).color"
+value = "#000006cc"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.label(CHECKED).color"
+value = "#ffffff"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "input.text(NONE).color"
+value = "#000006cc"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "input.text(NONE).color"
+value = "#ffffff"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.item_label(HOVER).color"
+value = "#000006cc"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.item_label(HOVER).color"
+value = "#ffffff"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.item_label(HOVER).color"
+value = "#000006cc"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.item_label(HOVER).color"
+value = "#ffffff"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "popover.text.color"
+value = "#000006cc"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "popover.text.color"
+value = "#ffffff"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.item_label(NONE).color"
+value = "#000006cc"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.item_label(NONE).color"
+value = "#ffffff"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.tab_label(HOVER).color"
+value = "#000006cc"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.tab_label(HOVER).color"
+value = "#ffffff"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.tab_label(SELECTED).color"
+value = "#000006cc"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.tab_label(SELECTED).color"
+value = "#ffffff"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.title(normal).color"
+value = "#000006cc"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.title(normal).color"
+value = "#ffffff"
+source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME 1.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "colors.window.foreground_muted"
+value = "#00000670"
+source = "gnome.md 1.2: .dimmed { opacity: var(--dim-opacity) }, 55 % (_labels.scss:13-15, _colors.scss:319), of the text: 0.8 x 0.55 = 0.44, 0.55"
+
+[[entry]]
+row = "GNOME 1.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "colors.window.foreground_muted"
+value = "#ffffff8c"
+source = "gnome.md 1.2: .dimmed { opacity: var(--dim-opacity) }, 55 % (_labels.scss:13-15, _colors.scss:319), of the text: 0.8 x 0.55 = 0.44, 0.55"
+
+[[entry]]
+row = "GNOME 1.4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "link.label(HOVER).color"
+value = "#006adb"
+source = "gnome.md 1.4: HSL(from $link_color h calc(s * 1.1) calc(l * 1.1)) (_links.scss:11-13); measured/gnome-rows.md GN-59: a hovered link #006adb / #ccedff"
+
+[[entry]]
+row = "GNOME 1.4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "link.label(HOVER).color"
+value = "#ccedff"
+source = "gnome.md 1.4: HSL(from $link_color h calc(s * 1.1) calc(l * 1.1)) (_links.scss:11-13); measured/gnome-rows.md GN-59: a hovered link #006adb / #ccedff"
+
+[[entry]]
+row = "GNOME 1.4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "link.label(PRESSED|HOVER).color"
+value = "#006adb"
+source = "gnome.md 1.4: HSL(from $link_color h calc(s * 1.1) calc(l * 1.1)) (_links.scss:11-13); measured/gnome-rows.md GN-59: a hovered link #006adb / #ccedff; a pressed control keeps the pointer's state too (GN-84.9, flags ACTIVE and PRELIGHT), and no row names a pressed colour of its own"
+
+[[entry]]
+row = "GNOME 1.4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "link.label(PRESSED|HOVER).color"
+value = "#ccedff"
+source = "gnome.md 1.4: HSL(from $link_color h calc(s * 1.1) calc(l * 1.1)) (_links.scss:11-13); measured/gnome-rows.md GN-59: a hovered link #006adb / #ccedff; a pressed control keeps the pointer's state too (GN-84.9, flags ACTIVE and PRELIGHT), and no row names a pressed colour of its own"
+
+[[entry]]
+row = "GNOME 1.5"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "link.label(DISABLED).color"
+value = "#0000061f"
+source = "measured/gnome.md R6, which beats gnome.md 1.5: sheet linkbutton__disabled, both runs: rgba(0,0,6,0.4) / rgba(255,255,255,0.5) under opacity 0.3: 0.12, 0.15 of #000006, white (computed)"
+
+[[entry]]
+row = "GNOME 1.5"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "link.label(DISABLED).color"
+value = "#ffffff26"
+source = "measured/gnome.md R6, which beats gnome.md 1.5: sheet linkbutton__disabled, both runs: rgba(0,0,6,0.4) / rgba(255,255,255,0.5) under opacity 0.3: 0.12, 0.15 of #000006, white (computed)"
+
+[[entry]]
+row = "GNOME 1.8"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "colors.info.fill"
+value = "#3584e4"
+source = "gnome.md 1.8, its choice (a): _deprecated.scss:174 draws info in var(--accent-bg-color), no dark variant; accent_fg_color white (adw-style-manager.c:161)"
+
+[[entry]]
+row = "GNOME 1.8"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "colors.info.fill"
+value = "#3584e4"
+source = "gnome.md 1.8, its choice (a): _deprecated.scss:174 draws info in var(--accent-bg-color), no dark variant; accent_fg_color white (adw-style-manager.c:161)"
+
+[[entry]]
+row = "GNOME 1.8"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "colors.info.foreground"
+value = "#ffffff"
+source = "gnome.md 1.8, its choice (a): _deprecated.scss:174 draws info in var(--accent-bg-color), no dark variant; accent_fg_color white (adw-style-manager.c:161)"
+
+[[entry]]
+row = "GNOME 1.8"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "colors.info.foreground"
+value = "#ffffff"
+source = "gnome.md 1.8, its choice (a): _deprecated.scss:174 draws info in var(--accent-bg-color), no dark variant; accent_fg_color white (adw-style-manager.c:161)"
+
+[[entry]]
+row = "GNOME 1.10"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "colors.warning.foreground"
+value = "#000000cc"
+source = "gnome.md 1.10: warning_fg_color RGB(0 0 0 / 80%) (_colors.scss:20), which the dark block does not redefine"
+
+[[entry]]
+row = "GNOME 1.10"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "colors.warning.foreground"
+value = "#000000cc"
+source = "gnome.md 1.10: warning_fg_color RGB(0 0 0 / 80%) (_colors.scss:20), which the dark block does not redefine"
+
+[[entry]]
+row = "GNOME 1.16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "checkbox.indicator(NONE).fill"
+value = "none"
+source = "gnome.md 1.16: an unchecked indicator sets only box-shadow (_checks.scss:20-40); measured/gnome-rows.md GN-41: off a 2 px inset line alone"
+
+[[entry]]
+row = "GNOME 1.16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "checkbox.indicator(NONE).fill"
+value = "none"
+source = "gnome.md 1.16: an unchecked indicator sets only box-shadow (_checks.scss:20-40); measured/gnome-rows.md GN-41: off a 2 px inset line alone"
+
+[[entry]]
+row = "GNOME 1.16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "checkbox.indicator(HOVER).fill"
+value = "none"
+source = "gnome.md 1.16: an unchecked indicator sets only box-shadow (_checks.scss:20-40); measured/gnome-rows.md GN-41: off a 2 px inset line alone"
+
+[[entry]]
+row = "GNOME 1.16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "checkbox.indicator(HOVER).fill"
+value = "none"
+source = "gnome.md 1.16: an unchecked indicator sets only box-shadow (_checks.scss:20-40); measured/gnome-rows.md GN-41: off a 2 px inset line alone"
+
+[[entry]]
+row = "GNOME 1.16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "checkbox.indicator(DISABLED).fill"
+value = "none"
+source = "gnome.md 1.16: an unchecked indicator sets only box-shadow (_checks.scss:20-40); measured/gnome-rows.md GN-41: off a 2 px inset line alone"
+
+[[entry]]
+row = "GNOME 1.16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "checkbox.indicator(DISABLED).fill"
+value = "none"
+source = "gnome.md 1.16: an unchecked indicator sets only box-shadow (_checks.scss:20-40); measured/gnome-rows.md GN-41: off a 2 px inset line alone"
+
+[[entry]]
+row = "GNOME 1.17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "checkbox.indicator(NONE).stroke.color"
+value = "#0000061f"
+source = "gnome.md 1.17: inset 0 0 0 2px $trough_color, the text at 15 % (_checks.scss:27, _colors.scss:280); measured/gnome-rows.md GN-41"
+
+[[entry]]
+row = "GNOME 1.17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "checkbox.indicator(NONE).stroke.color"
+value = "#ffffff26"
+source = "gnome.md 1.17: inset 0 0 0 2px $trough_color, the text at 15 % (_checks.scss:27, _colors.scss:280); measured/gnome-rows.md GN-41"
+
+[[entry]]
+row = "GNOME 1.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "checkbox.indicator(NONE).stroke.width"
+value = 2.0
+source = "gnome.md 1.18: inset 0 0 0 2px (_checks.scss:27, :35); measured/gnome-rows.md GN-41: a 2 px inset line"
+
+[[entry]]
+row = "GNOME 1.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "checkbox.indicator(NONE).stroke.width"
+value = 2.0
+source = "gnome.md 1.18: inset 0 0 0 2px (_checks.scss:27, :35); measured/gnome-rows.md GN-41: a 2 px inset line"
+
+[[entry]]
+row = "GNOME 1.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "checkbox.indicator(HOVER).stroke.width"
+value = 2.0
+source = "gnome.md 1.18: inset 0 0 0 2px (_checks.scss:27, :35); measured/gnome-rows.md GN-41: a 2 px inset line"
+
+[[entry]]
+row = "GNOME 1.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "checkbox.indicator(HOVER).stroke.width"
+value = 2.0
+source = "gnome.md 1.18: inset 0 0 0 2px (_checks.scss:27, :35); measured/gnome-rows.md GN-41: a 2 px inset line"
+
+[[entry]]
+row = "GNOME 1.16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "radio.indicator(NONE).fill"
+value = "none"
+source = "gnome.md 1.16: an unchecked indicator sets only box-shadow (_checks.scss:20-40); measured/gnome-rows.md GN-41: off a 2 px inset line alone"
+
+[[entry]]
+row = "GNOME 1.16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "radio.indicator(NONE).fill"
+value = "none"
+source = "gnome.md 1.16: an unchecked indicator sets only box-shadow (_checks.scss:20-40); measured/gnome-rows.md GN-41: off a 2 px inset line alone"
+
+[[entry]]
+row = "GNOME 1.16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "radio.indicator(HOVER).fill"
+value = "none"
+source = "gnome.md 1.16: an unchecked indicator sets only box-shadow (_checks.scss:20-40); measured/gnome-rows.md GN-41: off a 2 px inset line alone"
+
+[[entry]]
+row = "GNOME 1.16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "radio.indicator(HOVER).fill"
+value = "none"
+source = "gnome.md 1.16: an unchecked indicator sets only box-shadow (_checks.scss:20-40); measured/gnome-rows.md GN-41: off a 2 px inset line alone"
+
+[[entry]]
+row = "GNOME 1.16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "radio.indicator(DISABLED).fill"
+value = "none"
+source = "gnome.md 1.16: an unchecked indicator sets only box-shadow (_checks.scss:20-40); measured/gnome-rows.md GN-41: off a 2 px inset line alone"
+
+[[entry]]
+row = "GNOME 1.16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "radio.indicator(DISABLED).fill"
+value = "none"
+source = "gnome.md 1.16: an unchecked indicator sets only box-shadow (_checks.scss:20-40); measured/gnome-rows.md GN-41: off a 2 px inset line alone"
+
+[[entry]]
+row = "GNOME 1.17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "radio.indicator(NONE).stroke.color"
+value = "#0000061f"
+source = "gnome.md 1.17: inset 0 0 0 2px $trough_color, the text at 15 % (_checks.scss:27, _colors.scss:280); measured/gnome-rows.md GN-41"
+
+[[entry]]
+row = "GNOME 1.17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "radio.indicator(NONE).stroke.color"
+value = "#ffffff26"
+source = "gnome.md 1.17: inset 0 0 0 2px $trough_color, the text at 15 % (_checks.scss:27, _colors.scss:280); measured/gnome-rows.md GN-41"
+
+[[entry]]
+row = "GNOME 1.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "radio.indicator(NONE).stroke.width"
+value = 2.0
+source = "gnome.md 1.18: inset 0 0 0 2px (_checks.scss:27, :35); measured/gnome-rows.md GN-41: a 2 px inset line"
+
+[[entry]]
+row = "GNOME 1.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "radio.indicator(NONE).stroke.width"
+value = 2.0
+source = "gnome.md 1.18: inset 0 0 0 2px (_checks.scss:27, :35); measured/gnome-rows.md GN-41: a 2 px inset line"
+
+[[entry]]
+row = "GNOME 1.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "radio.indicator(HOVER).stroke.width"
+value = 2.0
+source = "gnome.md 1.18: inset 0 0 0 2px (_checks.scss:27, :35); measured/gnome-rows.md GN-41: a 2 px inset line"
+
+[[entry]]
+row = "GNOME 1.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "radio.indicator(HOVER).stroke.width"
+value = 2.0
+source = "gnome.md 1.18: inset 0 0 0 2px (_checks.scss:27, :35); measured/gnome-rows.md GN-41: a 2 px inset line"
+
+[[entry]]
+row = "GNOME 1.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.thumb(NONE).fill"
+value = "#00000629"
+source = "gnome.md 1.19: currentColor 20 % (_scrolling.scss:19); measured/gnome-rows.md GN-45: fill fg 20 % at rest, 40 % hovered, 60 % pressed"
+
+[[entry]]
+row = "GNOME 1.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.thumb(NONE).fill"
+value = "#ffffff33"
+source = "gnome.md 1.19: currentColor 20 % (_scrolling.scss:19); measured/gnome-rows.md GN-45: fill fg 20 % at rest, 40 % hovered, 60 % pressed"
+
+[[entry]]
+row = "GNOME 1.20"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.thumb(PRESSED).fill"
+value = "#0000067a"
+source = "gnome.md 1.20: currentColor 60 % (_scrolling.scss:23); measured/gnome-rows.md GN-45: fill fg 20 % at rest, 40 % hovered, 60 % pressed"
+
+[[entry]]
+row = "GNOME 1.20"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.thumb(PRESSED).fill"
+value = "#ffffff99"
+source = "gnome.md 1.20: currentColor 60 % (_scrolling.scss:23); measured/gnome-rows.md GN-45: fill fg 20 % at rest, 40 % hovered, 60 % pressed"
+
+[[entry]]
+row = "GNOME 2.5"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.thumb(HOVER).fill"
+value = "#00000652"
+source = "gnome.md 2.5: currentColor 40 % (_scrolling.scss:21); measured/gnome-rows.md GN-45: fill fg 20 % at rest, 40 % hovered, 60 % pressed"
+
+[[entry]]
+row = "GNOME 2.5"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.thumb(HOVER).fill"
+value = "#ffffff66"
+source = "gnome.md 2.5: currentColor 40 % (_scrolling.scss:21); measured/gnome-rows.md GN-45: fill fg 20 % at rest, 40 % hovered, 60 % pressed"
+
+[[entry]]
+row = "GNOME 1.21"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "expander.header(HOVER).fill"
+value = "#00000606"
+source = "gnome.md 1.21: currentColor 3 % (_lists.scss:352-355, :524-526); measured/gnome-rows.md GN-54: the hovered header #00000606"
+
+[[entry]]
+row = "GNOME 1.21"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "expander.header(HOVER).fill"
+value = "#ffffff08"
+source = "gnome.md 1.21: currentColor 3 % (_lists.scss:352-355, :524-526); measured/gnome-rows.md GN-54: the hovered header #00000606"
+
+[[entry]]
+row = "GNOME 1.22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "expander.arrow(NONE).color"
+value = "#00000670"
+source = "gnome.md 1.22: image.expander-row-arrow extends .dimmed, the text at 55 % (_lists.scss:389-390)"
+
+[[entry]]
+row = "GNOME 1.22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "expander.arrow(NONE).color"
+value = "#ffffff8c"
+source = "gnome.md 1.22: image.expander-row-arrow extends .dimmed, the text at 55 % (_lists.scss:389-390)"
+
+[[entry]]
+row = "GNOME 1.22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "expander.arrow(OPEN).color"
+value = "#0461be"
+source = "gnome.md 1.22: :checked, opacity 1 and color var(--accent-color), the accent's standalone colour (_lists.scss:408-415)"
+
+[[entry]]
+row = "GNOME 1.22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "expander.arrow(OPEN).color"
+value = "#81d0ff"
+source = "gnome.md 1.22: :checked, opacity 1 and color var(--accent-color), the accent's standalone colour (_lists.scss:408-415)"
+
+[[entry]]
+row = "GNOME 1.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "separator.color"
+value = "#0000061f"
+source = "gnome.md 1.23: separator { background: $border_color } (_misc.scss:21-22, _colors.scss:263); gnome-black-box.md GN-46: separator__rest"
+
+[[entry]]
+row = "GNOME 1.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "separator.color"
+value = "#ffffff26"
+source = "gnome.md 1.23: separator { background: $border_color } (_misc.scss:21-22, _colors.scss:263); gnome-black-box.md GN-46: separator__rest"
+
+[[entry]]
+row = "GNOME 1.27"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.row(NONE; alternate=true).fill"
+value = "none"
+source = "gnome.md 1.27: no even, odd or nth-child rule; gnome-black-box.md GN-49: no row but the selected one has a fill"
+
+[[entry]]
+row = "GNOME 1.27"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.row(NONE; alternate=true).fill"
+value = "none"
+source = "gnome.md 1.27: no even, odd or nth-child rule; gnome-black-box.md GN-49: no row but the selected one has a fill"
+
+[[entry]]
+row = "GNOME 1.35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "input.placeholder(NONE).color"
+value = "#00000670"
+source = "gnome.md 1.35: > placeholder extends .dimmed, the text at 55 % (_entries.scss:20-22); measured/gnome-rows.md GN-39: the placeholder at opacity 0.55"
+
+[[entry]]
+row = "GNOME 1.35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "input.placeholder(NONE).color"
+value = "#ffffff8c"
+source = "gnome.md 1.35: > placeholder extends .dimmed, the text at 55 % (_entries.scss:20-22); measured/gnome-rows.md GN-39: the placeholder at opacity 0.55"
+
+[[entry]]
+row = "GNOME 1.35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "text_area.placeholder(NONE).color"
+value = "#00000670"
+source = "gnome.md 1.35: > placeholder extends .dimmed, the text at 55 % (_entries.scss:20-22); measured/gnome-rows.md GN-39: the placeholder at opacity 0.55"
+
+[[entry]]
+row = "GNOME 1.35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "text_area.placeholder(NONE).color"
+value = "#ffffff8c"
+source = "gnome.md 1.35: > placeholder extends .dimmed, the text at 55 % (_entries.scss:20-22); measured/gnome-rows.md GN-39: the placeholder at opacity 0.55"
+
+[[entry]]
+row = "GNOME 1.36"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "toolbar.button(CHECKED|HOVER).fill"
+value = "#0000061b"
+source = "gnome.md 1.36: $selected_hover_color 13 %, $selected_active_color 19 % (_buttons.scss:262-269, _colors.scss:271-272); measured/gnome-rows.md GN-51: checked hover 13 %, checked pressed 19 %"
+
+[[entry]]
+row = "GNOME 1.36"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "toolbar.button(CHECKED|HOVER).fill"
+value = "#ffffff21"
+source = "gnome.md 1.36: $selected_hover_color 13 %, $selected_active_color 19 % (_buttons.scss:262-269, _colors.scss:271-272); measured/gnome-rows.md GN-51: checked hover 13 %, checked pressed 19 %"
+
+[[entry]]
+row = "GNOME 1.36"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "toolbar.button(CHECKED|PRESSED).fill"
+value = "#00000627"
+source = "gnome.md 1.36: $selected_hover_color 13 %, $selected_active_color 19 % (_buttons.scss:262-269, _colors.scss:271-272); measured/gnome-rows.md GN-51: checked hover 13 %, checked pressed 19 %"
+
+[[entry]]
+row = "GNOME 1.36"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "toolbar.button(CHECKED|PRESSED).fill"
+value = "#ffffff30"
+source = "gnome.md 1.36: $selected_hover_color 13 %, $selected_active_color 19 % (_buttons.scss:262-269, _colors.scss:271-272); measured/gnome-rows.md GN-51: checked hover 13 %, checked pressed 19 %"
+
+[[entry]]
+row = "GNOME 2.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.tab(SELECTED).fill"
+value = "none"
+source = "gnome.md 2.2: a checked tab sets only box-shadow (_notebook.scss:19), :hover and :active apply to it too (:127); gnome-black-box.md GN-46"
+
+[[entry]]
+row = "GNOME 2.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.tab(SELECTED).fill"
+value = "none"
+source = "gnome.md 2.2: a checked tab sets only box-shadow (_notebook.scss:19), :hover and :active apply to it too (:127); gnome-black-box.md GN-46"
+
+[[entry]]
+row = "GNOME 2.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.tab(SELECTED|HOVER).fill"
+value = "#0000060e"
+source = "gnome.md 2.2: a checked tab sets only box-shadow (_notebook.scss:19), :hover and :active apply to it too (:127); gnome-black-box.md GN-46"
+
+[[entry]]
+row = "GNOME 2.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.tab(SELECTED|HOVER).fill"
+value = "#ffffff12"
+source = "gnome.md 2.2: a checked tab sets only box-shadow (_notebook.scss:19), :hover and :active apply to it too (:127); gnome-black-box.md GN-46"
+
+[[entry]]
+row = "GNOME 2.3"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.highlight(HOVER).fill"
+value = "#00000608"
+source = "gnome.md 2.3: $view_hover_color, the text at 4 % (_lists.scss:75-76, _colors.scss:274)"
+
+[[entry]]
+row = "GNOME 2.3"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.highlight(HOVER).fill"
+value = "#ffffff0a"
+source = "gnome.md 2.3: $view_hover_color, the text at 4 % (_lists.scss:75-76, _colors.scss:274)"
+
+[[entry]]
+row = "GNOME 2.4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.item(HOVER).fill"
+value = "#00000614"
+source = "gnome.md 2.4: $selected_color, the text at 10 % (_menus.scss:141-144, _colors.scss:270); measured/gnome-rows.md GN-47: highlighted fg 10 %"
+
+[[entry]]
+row = "GNOME 2.4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.item(HOVER).fill"
+value = "#ffffff1a"
+source = "gnome.md 2.4: $selected_color, the text at 10 % (_menus.scss:141-144, _colors.scss:270); measured/gnome-rows.md GN-47: highlighted fg 10 %"
+
+[[entry]]
+row = "GNOME 2.7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.item(HOVER).fill"
+value = "#0000060e"
+source = "gnome.md 2.7: $hover_color, the text at 7 % (_sidebars.scss:126-127); measured/gnome-rows.md GN-50: hover fg 7 %"
+
+[[entry]]
+row = "GNOME 2.7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.item(HOVER).fill"
+value = "#ffffff12"
+source = "gnome.md 2.7: $hover_color, the text at 7 % (_sidebars.scss:126-127); measured/gnome-rows.md GN-50: hover fg 7 %"
+
+[[entry]]
+row = "GNOME 2.9"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "colors.tooltip.background"
+value = "#000006cc"
+source = "gnome.md 2.9: background-color RGB(0 0 6 / 80%), both schemes (_tooltip.scss:5); measured/gnome-rows.md GN-22, GN-69: rgba(0,0,6,0.8), light and dark alike"
+
+[[entry]]
+row = "GNOME 2.9"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "colors.tooltip.background"
+value = "#000006cc"
+source = "gnome.md 2.9: background-color RGB(0 0 6 / 80%), both schemes (_tooltip.scss:5); measured/gnome-rows.md GN-22, GN-69: rgba(0,0,6,0.8), light and dark alike"
+
+[[entry]]
+row = "GNOME 2.9"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tooltip.panel.fill"
+value = "#000006cc"
+source = "gnome.md 2.9: background-color RGB(0 0 6 / 80%), both schemes (_tooltip.scss:5); measured/gnome-rows.md GN-22, GN-69: rgba(0,0,6,0.8), light and dark alike"
+
+[[entry]]
+row = "GNOME 2.9"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tooltip.panel.fill"
+value = "#000006cc"
+source = "gnome.md 2.9: background-color RGB(0 0 6 / 80%), both schemes (_tooltip.scss:5); measured/gnome-rows.md GN-22, GN-69: rgba(0,0,6,0.8), light and dark alike"
+
+[[entry]]
+row = "GNOME 3.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.label(NONE).weight"
+value = 700
+source = "gnome.md 3.1: font-weight: bold (_buttons.scss:24, _toggle-group.scss:30)"
+
+[[entry]]
+row = "GNOME 3.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.label(NONE).weight"
+value = 700
+source = "gnome.md 3.1: font-weight: bold (_buttons.scss:24, _toggle-group.scss:30)"
+
+[[entry]]
+row = "GNOME 3.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.label(NONE; variant=Primary).weight"
+value = 700
+source = "gnome.md 3.1: font-weight: bold (_buttons.scss:24, _toggle-group.scss:30)"
+
+[[entry]]
+row = "GNOME 3.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.label(NONE; variant=Primary).weight"
+value = 700
+source = "gnome.md 3.1: font-weight: bold (_buttons.scss:24, _toggle-group.scss:30)"
+
+[[entry]]
+row = "GNOME 3.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.label(NONE; variant=Flat).weight"
+value = 700
+source = "gnome.md 3.1: font-weight: bold (_buttons.scss:24, _toggle-group.scss:30)"
+
+[[entry]]
+row = "GNOME 3.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.label(NONE; variant=Flat).weight"
+value = 700
+source = "gnome.md 3.1: font-weight: bold (_buttons.scss:24, _toggle-group.scss:30)"
+
+[[entry]]
+row = "GNOME 3.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "segmented_control.label(NONE).weight"
+value = 700
+source = "gnome.md 3.1: font-weight: bold (_buttons.scss:24, _toggle-group.scss:30)"
+
+[[entry]]
+row = "GNOME 3.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "segmented_control.label(NONE).weight"
+value = 700
+source = "gnome.md 3.1: font-weight: bold (_buttons.scss:24, _toggle-group.scss:30)"
+
+[[entry]]
+row = "GNOME 3.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.label(NONE).weight"
+value = 700
+source = "gnome.md 3.1: font-weight: bold (_buttons.scss:24, _toggle-group.scss:30), the drop-down's text the button's; measured/gnome-rows.md GN-52: the drop-down's Bold 11 label"
+
+[[entry]]
+row = "GNOME 3.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.label(NONE).weight"
+value = 700
+source = "gnome.md 3.1: font-weight: bold (_buttons.scss:24, _toggle-group.scss:30), the drop-down's text the button's; measured/gnome-rows.md GN-52: the drop-down's Bold 11 label"
+
+[[entry]]
+row = "GNOME 3.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.panel.fill"
+value = "#fafafb"
+source = "gnome.md 3.2: var(--dialog-bg-color) (_message-dialog.scss:53-58, _colors.scss:128); measured/gnome-rows.md GN-56: #fafafb light"
+
+[[entry]]
+row = "GNOME 3.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.panel.fill"
+value = "#36363a"
+source = "gnome.md 3.2: var(--dialog-bg-color) (_message-dialog.scss:53-58, _colors.scss:128); measured/gnome-rows.md GN-56: #fafafb light"
+
+[[entry]]
+row = "GNOME 3.3"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.panel(NONE).fill"
+value = "#ffffff"
+source = "gnome.md 3.3: a menu is a popover (_popovers.scss:16, _colors.scss:70, :132); measured/gnome-rows.md GN-47"
+
+[[entry]]
+row = "GNOME 3.3"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.panel(NONE).fill"
+value = "#36363a"
+source = "gnome.md 3.3: a menu is a popover (_popovers.scss:16, _colors.scss:70, :132); measured/gnome-rows.md GN-47"
+
+[[entry]]
+row = "GNOME 3.4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.panel(NONE).padding.top"
+value = 6.0
+source = "gnome.md 3.4: _menus.scss:61-65, :146-148, :68-70; measured/gnome-rows.md GN-47: padding 6"
+
+[[entry]]
+row = "GNOME 3.4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.panel(NONE).padding.top"
+value = 6.0
+source = "gnome.md 3.4: _menus.scss:61-65, :146-148, :68-70; measured/gnome-rows.md GN-47: padding 6"
+
+[[entry]]
+row = "GNOME 3.4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.panel(NONE).padding.right"
+value = 6.0
+source = "gnome.md 3.4: _menus.scss:61-65, :146-148, :68-70; measured/gnome-rows.md GN-47: padding 6"
+
+[[entry]]
+row = "GNOME 3.4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.panel(NONE).padding.right"
+value = 6.0
+source = "gnome.md 3.4: _menus.scss:61-65, :146-148, :68-70; measured/gnome-rows.md GN-47: padding 6"
+
+[[entry]]
+row = "GNOME 3.4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.panel(NONE).padding.bottom"
+value = 6.0
+source = "gnome.md 3.4: _menus.scss:61-65, :146-148, :68-70; measured/gnome-rows.md GN-47: padding 6"
+
+[[entry]]
+row = "GNOME 3.4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.panel(NONE).padding.bottom"
+value = 6.0
+source = "gnome.md 3.4: _menus.scss:61-65, :146-148, :68-70; measured/gnome-rows.md GN-47: padding 6"
+
+[[entry]]
+row = "GNOME 3.4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.panel(NONE).padding.left"
+value = 6.0
+source = "gnome.md 3.4: _menus.scss:61-65, :146-148, :68-70; measured/gnome-rows.md GN-47: padding 6"
+
+[[entry]]
+row = "GNOME 3.4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.panel(NONE).padding.left"
+value = 6.0
+source = "gnome.md 3.4: _menus.scss:61-65, :146-148, :68-70; measured/gnome-rows.md GN-47: padding 6"
+
+[[entry]]
+row = "GNOME 3.4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.item(PRESSED).fill"
+value = "#00000627"
+source = "gnome.md 3.4: _menus.scss:61-65, :146-148, :68-70"
+
+[[entry]]
+row = "GNOME 3.4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.item(PRESSED).fill"
+value = "#ffffff30"
+source = "gnome.md 3.4: _menus.scss:61-65, :146-148, :68-70"
+
+[[entry]]
+row = "GNOME 3.4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.separator(NONE).fill"
+value = "#0000061f"
+source = "gnome.md 3.4: _menus.scss:61-65, :146-148, :68-70; measured/gnome-rows.md GN-47: 1 px fg 15 %"
+
+[[entry]]
+row = "GNOME 3.4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.separator(NONE).fill"
+value = "#ffffff26"
+source = "gnome.md 3.4: _menus.scss:61-65, :146-148, :68-70; measured/gnome-rows.md GN-47: 1 px fg 15 %"
+
+[[entry]]
+row = "GNOME 3.4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.separator(NONE).margin.top"
+value = 6.0
+source = "gnome.md 3.4: _menus.scss:61-65, :146-148, :68-70; measured/gnome-rows.md GN-47: 6 px above and below"
+
+[[entry]]
+row = "GNOME 3.4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.separator(NONE).margin.top"
+value = 6.0
+source = "gnome.md 3.4: _menus.scss:61-65, :146-148, :68-70; measured/gnome-rows.md GN-47: 6 px above and below"
+
+[[entry]]
+row = "GNOME 3.4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.separator(NONE).margin.bottom"
+value = 6.0
+source = "gnome.md 3.4: _menus.scss:61-65, :146-148, :68-70; measured/gnome-rows.md GN-47: 6 px above and below"
+
+[[entry]]
+row = "GNOME 3.4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.separator(NONE).margin.bottom"
+value = 6.0
+source = "gnome.md 3.4: _menus.scss:61-65, :146-148, :68-70; measured/gnome-rows.md GN-47: 6 px above and below"
+
+[[entry]]
+row = "GNOME 3.5"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.container(NONE).fill"
+value = "#ffffff"
+source = "gnome.md 3.5: background-color var(--view-bg-color) (_lists.scss:5-8)"
+
+[[entry]]
+row = "GNOME 3.5"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.container(NONE).fill"
+value = "#1d1d20"
+source = "gnome.md 3.5: background-color var(--view-bg-color) (_lists.scss:5-8)"
+
+[[entry]]
+row = "GNOME 3.8"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.track(NONE).fill"
+value = "#0000061f"
+source = "gnome.md 3.8: $trough_color, the text at 15 % (_scale.scss:4, _progress-bar.scss:27-28); measured/gnome-rows.md GN-43, GN-44"
+
+[[entry]]
+row = "GNOME 3.8"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.track(NONE).fill"
+value = "#ffffff26"
+source = "gnome.md 3.8: $trough_color, the text at 15 % (_scale.scss:4, _progress-bar.scss:27-28); measured/gnome-rows.md GN-43, GN-44"
+
+[[entry]]
+row = "GNOME 3.8"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.track(HOVER).fill"
+value = "#00000629"
+source = "gnome.md 3.8: a hovered slider's trough 20 % (_scale.scss:62-64); measured/gnome-rows.md GN-43: hover 20 %"
+
+[[entry]]
+row = "GNOME 3.8"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.track(HOVER).fill"
+value = "#ffffff33"
+source = "gnome.md 3.8: a hovered slider's trough 20 % (_scale.scss:62-64); measured/gnome-rows.md GN-43: hover 20 %"
+
+[[entry]]
+row = "GNOME 3.8"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "progress_bar.track(NONE).fill"
+value = "#0000061f"
+source = "gnome.md 3.8: $trough_color, the text at 15 % (_scale.scss:4, _progress-bar.scss:27-28); measured/gnome-rows.md GN-43, GN-44"
+
+[[entry]]
+row = "GNOME 3.8"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "progress_bar.track(NONE).fill"
+value = "#ffffff26"
+source = "gnome.md 3.8: $trough_color, the text at 15 % (_scale.scss:4, _progress-bar.scss:27-28); measured/gnome-rows.md GN-43, GN-44"
+
+[[entry]]
+row = "GNOME 3.11"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.track(NONE).fill"
+value = "none"
+source = "gnome.md 3.11: no fill at rest, with the pointer on the bar the trough at 10 % (_scrolling.scss:47-63); measured/gnome-rows.md GN-45: no trough fill"
+
+[[entry]]
+row = "GNOME 3.11"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.track(NONE).fill"
+value = "none"
+source = "gnome.md 3.11: no fill at rest, with the pointer on the bar the trough at 10 % (_scrolling.scss:47-63); measured/gnome-rows.md GN-45: no trough fill"
+
+[[entry]]
+row = "GNOME 3.11"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.track(HOVER).fill"
+value = "#00000614"
+source = "gnome.md 3.11: no fill at rest, with the pointer on the bar the trough at 10 % (_scrolling.scss:47-63); measured/gnome-rows.md GN-84.19: with the pointer at the bar a trough #00000614 appears"
+
+[[entry]]
+row = "GNOME 3.11"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.track(HOVER).fill"
+value = "#ffffff1a"
+source = "gnome.md 3.11: no fill at rest, with the pointer on the bar the trough at 10 % (_scrolling.scss:47-63); measured/gnome-rows.md GN-84.19: with the pointer at the bar a trough #00000614 appears"
+
+[[entry]]
+row = "GNOME 3.11"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.thumb(NONE).shadows"
+value = [{ color = "#ffffff99", offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, inset = false }]
+source = "gnome.md 3.11: the overlay handle's edge, 1 px white 60 % / RGB(0 0 12 / 95%) x 60 % (_scrolling.scss:76-77, _colors.scss:80, :142), 0.57 of 255 = 145; outside the handle, whose fill alone is 3 wide (GN-26, GN-84.19), so a layer with a spread and no blur (C11); by the style sheet alone (measured/gnome.md O13)"
+
+[[entry]]
+row = "GNOME 3.11"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.thumb(NONE).shadows"
+value = [{ color = "#00000c91", offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, inset = false }]
+source = "gnome.md 3.11: the overlay handle's edge, 1 px white 60 % / RGB(0 0 12 / 95%) x 60 % (_scrolling.scss:76-77, _colors.scss:80, :142), 0.57 of 255 = 145; outside the handle, whose fill alone is 3 wide (GN-26, GN-84.19), so a layer with a spread and no blur (C11); by the style sheet alone (measured/gnome.md O13)"
+
+[[entry]]
+row = "GNOME 3.12"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tooltip.panel.stroke.color"
+value = "#ffffff1a"
+source = "gnome.md 3.12: RGB(255 255 255 / 10%) (_tooltip.scss:7, _colors.scss:299); measured/gnome-rows.md GN-22, GN-69: a 1 px border rgba(255,255,255,0.1)"
+
+[[entry]]
+row = "GNOME 3.12"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tooltip.panel.stroke.color"
+value = "#ffffff1a"
+source = "gnome.md 3.12: RGB(255 255 255 / 10%) (_tooltip.scss:7, _colors.scss:299); measured/gnome-rows.md GN-22, GN-69: a 1 px border rgba(255,255,255,0.1)"
+
+[[entry]]
+row = "GNOME 3.14"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.title(normal).color"
+context = { window_active = false }
+value = "#00000666"
+source = "gnome.md 3.14: &:backdrop > windowhandle, opacity 0.5 (_header-bar.scss:41-47); measured/gnome.md R13 (GN-5, GN-66): the header bar's whole content at 0.5"
+
+[[entry]]
+row = "GNOME 3.14"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.title(normal).color"
+context = { window_active = false }
+value = "#ffffff80"
+source = "gnome.md 3.14: &:backdrop > windowhandle, opacity 0.5 (_header-bar.scss:41-47); measured/gnome.md R13 (GN-5, GN-66): the header bar's whole content at 0.5"
+
+[[entry]]
+row = "GNOME 3.15"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.header_label(NONE).color"
+value = "#00000652"
+source = "gnome.md 3.15: the text at 40 %, hovered 70 %, pressed 100 %, 82 % of the size, 700 (_column-view.scss:27-48, _labels.scss:64-67); measured/gnome-rows.md GN-49: #00000652"
+
+[[entry]]
+row = "GNOME 3.15"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.header_label(NONE).color"
+value = "#ffffff66"
+source = "gnome.md 3.15: the text at 40 %, hovered 70 %, pressed 100 %, 82 % of the size, 700 (_column-view.scss:27-48, _labels.scss:64-67); measured/gnome-rows.md GN-49: #00000652"
+
+[[entry]]
+row = "GNOME 3.15"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.header_label(HOVER).color"
+value = "#0000068f"
+source = "gnome.md 3.15: the text at 40 %, hovered 70 %, pressed 100 %, 82 % of the size, 700 (_column-view.scss:27-48, _labels.scss:64-67); 0.8 x 0.7 = 0.56, 0.7"
+
+[[entry]]
+row = "GNOME 3.15"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.header_label(HOVER).color"
+value = "#ffffffb3"
+source = "gnome.md 3.15: the text at 40 %, hovered 70 %, pressed 100 %, 82 % of the size, 700 (_column-view.scss:27-48, _labels.scss:64-67); 0.8 x 0.7 = 0.56, 0.7"
+
+[[entry]]
+row = "GNOME 3.15"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.header_label(PRESSED).color"
+value = "#000006cc"
+source = "gnome.md 3.15: the text at 40 %, hovered 70 %, pressed 100 %, 82 % of the size, 700 (_column-view.scss:27-48, _labels.scss:64-67)"
+
+[[entry]]
+row = "GNOME 3.15"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.header_label(PRESSED).color"
+value = "#ffffff"
+source = "gnome.md 3.15: the text at 40 %, hovered 70 %, pressed 100 %, 82 % of the size, 700 (_column-view.scss:27-48, _labels.scss:64-67)"
+
+[[entry]]
+row = "GNOME 3.15"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.header_label(NONE).weight"
+value = 700
+source = "gnome.md 3.15: the text at 40 %, hovered 70 %, pressed 100 %, 82 % of the size, 700 (_column-view.scss:27-48, _labels.scss:64-67)"
+
+[[entry]]
+row = "GNOME 3.15"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.header_label(NONE).weight"
+value = 700
+source = "gnome.md 3.15: the text at 40 %, hovered 70 %, pressed 100 %, 82 % of the size, 700 (_column-view.scss:27-48, _labels.scss:64-67)"
+
+[[entry]]
+row = "GNOME 3.15"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.header_label(NONE).defined_size.pt"
+value = 9.02
+source = "gnome.md 3.15: the text at 40 %, hovered 70 %, pressed 100 %, 82 % of the size, 700 (_column-view.scss:27-48, _labels.scss:64-67); measured/gnome-rows.md GN-49: Bold 9.02 pt"
+
+[[entry]]
+row = "GNOME 3.15"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.header_label(NONE).defined_size.pt"
+value = 9.02
+source = "gnome.md 3.15: the text at 40 %, hovered 70 %, pressed 100 %, 82 % of the size, 700 (_column-view.scss:27-48, _labels.scss:64-67); measured/gnome-rows.md GN-49: Bold 9.02 pt"
+
+[[entry]]
+row = "GNOME 3.16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "radio.indicator(PRESSED).fill"
+value = "#00000633"
+source = "gnome.md 3.16: $trough_active_color, one rule for both (_checks.scss:20-21, :42-44); measured/gnome-rows.md GN-41: pressed fill 25 %"
+
+[[entry]]
+row = "GNOME 3.16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "radio.indicator(PRESSED).fill"
+value = "#ffffff40"
+source = "gnome.md 3.16: $trough_active_color, one rule for both (_checks.scss:20-21, :42-44); measured/gnome-rows.md GN-41: pressed fill 25 %"
+
+[[entry]]
+row = "GNOME 3.16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "radio.indicator(PRESSED).stroke"
+value = "none"
+source = "gnome.md 3.16: a pressed one has no ring (_checks.scss:42-44)"
+
+[[entry]]
+row = "GNOME 3.16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "radio.indicator(PRESSED).stroke"
+value = "none"
+source = "gnome.md 3.16: a pressed one has no ring (_checks.scss:42-44)"
+
+[[entry]]
+row = "GNOME 3.17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "text_area.field(NONE).fill"
+value = "#ffffff"
+source = "gnome.md 3.17: a text view is a .view (gtktextview.c:1999, _views.scss:1-4, :20-45); measured/gnome-rows.md GN-40: #ffffff / #1d1d20, no frame or ring of its own when focused"
+
+[[entry]]
+row = "GNOME 3.17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "text_area.field(NONE).fill"
+value = "#1d1d20"
+source = "gnome.md 3.17: a text view is a .view (gtktextview.c:1999, _views.scss:1-4, :20-45); measured/gnome-rows.md GN-40: #ffffff / #1d1d20, no frame or ring of its own when focused"
+
+[[entry]]
+row = "GNOME 3.17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "text_area.field(NONE).corners"
+value = "none"
+source = "gnome.md 3.17: a text view is a .view (gtktextview.c:1999, _views.scss:1-4, :20-45); measured/gnome-rows.md GN-40: #ffffff / #1d1d20, no frame or ring of its own when focused"
+
+[[entry]]
+row = "GNOME 3.17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "text_area.field(NONE).corners"
+value = "none"
+source = "gnome.md 3.17: a text view is a .view (gtktextview.c:1999, _views.scss:1-4, :20-45); measured/gnome-rows.md GN-40: #ffffff / #1d1d20, no frame or ring of its own when focused"
+
+[[entry]]
+row = "GNOME 3.17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "text_area.field(FOCUSED).stroke"
+value = "none"
+source = "gnome.md 3.17: a text view is a .view (gtktextview.c:1999, _views.scss:1-4, :20-45); measured/gnome-rows.md GN-40: #ffffff / #1d1d20, no frame or ring of its own when focused"
+
+[[entry]]
+row = "GNOME 3.17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "text_area.field(FOCUSED).stroke"
+value = "none"
+source = "gnome.md 3.17: a text view is a .view (gtktextview.c:1999, _views.scss:1-4, :20-45); measured/gnome-rows.md GN-40: #ffffff / #1d1d20, no frame or ring of its own when focused"
+
+[[entry]]
+row = "GNOME 3.17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "text_area.field(FOCUSED).focus"
+value = "none"
+source = "gnome.md 3.17: a text view is a .view (gtktextview.c:1999, _views.scss:1-4, :20-45); measured/gnome-rows.md GN-40: #ffffff / #1d1d20, no frame or ring of its own when focused"
+
+[[entry]]
+row = "GNOME 3.17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "text_area.field(FOCUSED).focus"
+value = "none"
+source = "gnome.md 3.17: a text view is a .view (gtktextview.c:1999, _views.scss:1-4, :20-45); measured/gnome-rows.md GN-40: #ffffff / #1d1d20, no frame or ring of its own when focused"
+
+[[entry]]
+row = "GNOME 3.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.thumb(HOVER).fill"
+value = "#ffffff"
+source = "gnome.md 3.19: $slider_hover_color (_switch.scss:36-39)"
+
+[[entry]]
+row = "GNOME 3.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.thumb(HOVER).fill"
+value = "#ffffff"
+source = "gnome.md 3.19: $slider_hover_color (_switch.scss:36-39)"
+
+[[entry]]
+row = "GNOME 3.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.thumb(NONE).shadows"
+value = [{ color = "#00000633", offset_x = 0.0, offset_y = 2.0, blur = 4.0, spread = 0.0, inset = false }]
+source = "gnome.md 3.19: both thumbs 0 2px 4px RGB(0 0 6 / 20%) (_switch.scss:29); measured/gnome-rows.md GN-42: shadow #00000633 blur 4 down 2"
+
+[[entry]]
+row = "GNOME 3.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.thumb(NONE).shadows"
+value = [{ color = "#00000633", offset_x = 0.0, offset_y = 2.0, blur = 4.0, spread = 0.0, inset = false }]
+source = "gnome.md 3.19: both thumbs 0 2px 4px RGB(0 0 6 / 20%) (_switch.scss:29); measured/gnome-rows.md GN-42: shadow #00000633 blur 4 down 2"
+
+[[entry]]
+row = "GNOME 3.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.thumb(CHECKED).shadows"
+value = [{ color = "#00000633", offset_x = 0.0, offset_y = 2.0, blur = 4.0, spread = 0.0, inset = false }]
+source = "gnome.md 3.19: both thumbs 0 2px 4px RGB(0 0 6 / 20%) (_switch.scss:29); measured/gnome-rows.md GN-42: shadow #00000633 blur 4 down 2"
+
+[[entry]]
+row = "GNOME 3.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.thumb(CHECKED).shadows"
+value = [{ color = "#00000633", offset_x = 0.0, offset_y = 2.0, blur = 4.0, spread = 0.0, inset = false }]
+source = "gnome.md 3.19: both thumbs 0 2px 4px RGB(0 0 6 / 20%) (_switch.scss:29); measured/gnome-rows.md GN-42: shadow #00000633 blur 4 down 2"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.label(DISABLED; variant=Flat).color"
+value = "#0000067a"
+source = "gnome.md 3.23: $strong_disabled_opacity 30 % unless checked (_buttons.scss:272-274, _colors.scss:311), stated as the rationale's C2 decides: the button's one fade is 0.5, high contrast 0.4, so the flat button's disabled label and icon are 0.6, 0.75 of the text, together 0.3; measured/gnome.md 4d: 0.3 for a flat button, 0.5 for one with a fill"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.label(DISABLED; variant=Flat).color"
+value = "#ffffff99"
+source = "gnome.md 3.23: $strong_disabled_opacity 30 % unless checked (_buttons.scss:272-274, _colors.scss:311), stated as the rationale's C2 decides: the button's one fade is 0.5, high contrast 0.4, so the flat button's disabled label and icon are 0.6, 0.75 of the text, together 0.3; measured/gnome.md 4d: 0.3 for a flat button, 0.5 for one with a fill"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.label(DISABLED; variant=Flat).color"
+context = { contrast = "high" }
+value = "#00000699"
+source = "gnome.md 3.23: $strong_disabled_opacity 30 % unless checked (_buttons.scss:272-274, _colors.scss:311), stated as the rationale's C2 decides: the button's one fade is 0.5, high contrast 0.4, so the flat button's disabled label and icon are 0.6, 0.75 of the text, together 0.3; measured/gnome.md 4d: 0.3 for a flat button, 0.5 for one with a fill"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.label(DISABLED; variant=Flat).color"
+context = { contrast = "high" }
+value = "#ffffffbf"
+source = "gnome.md 3.23: $strong_disabled_opacity 30 % unless checked (_buttons.scss:272-274, _colors.scss:311), stated as the rationale's C2 decides: the button's one fade is 0.5, high contrast 0.4, so the flat button's disabled label and icon are 0.6, 0.75 of the text, together 0.3; measured/gnome.md 4d: 0.3 for a flat button, 0.5 for one with a fill"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.icon(DISABLED; variant=Flat).color"
+value = "#0000067a"
+source = "gnome.md 3.23: $strong_disabled_opacity 30 % unless checked (_buttons.scss:272-274, _colors.scss:311), stated as the rationale's C2 decides: the button's one fade is 0.5, high contrast 0.4, so the flat button's disabled label and icon are 0.6, 0.75 of the text, together 0.3; measured/gnome.md 4d: 0.3 for a flat button, 0.5 for one with a fill"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.icon(DISABLED; variant=Flat).color"
+value = "#ffffff99"
+source = "gnome.md 3.23: $strong_disabled_opacity 30 % unless checked (_buttons.scss:272-274, _colors.scss:311), stated as the rationale's C2 decides: the button's one fade is 0.5, high contrast 0.4, so the flat button's disabled label and icon are 0.6, 0.75 of the text, together 0.3; measured/gnome.md 4d: 0.3 for a flat button, 0.5 for one with a fill"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.icon(DISABLED; variant=Flat).color"
+context = { contrast = "high" }
+value = "#00000699"
+source = "gnome.md 3.23: $strong_disabled_opacity 30 % unless checked (_buttons.scss:272-274, _colors.scss:311), stated as the rationale's C2 decides: the button's one fade is 0.5, high contrast 0.4, so the flat button's disabled label and icon are 0.6, 0.75 of the text, together 0.3; measured/gnome.md 4d: 0.3 for a flat button, 0.5 for one with a fill"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.icon(DISABLED; variant=Flat).color"
+context = { contrast = "high" }
+value = "#ffffffbf"
+source = "gnome.md 3.23: $strong_disabled_opacity 30 % unless checked (_buttons.scss:272-274, _colors.scss:311), stated as the rationale's C2 decides: the button's one fade is 0.5, high contrast 0.4, so the flat button's disabled label and icon are 0.6, 0.75 of the text, together 0.3; measured/gnome.md 4d: 0.3 for a flat button, 0.5 for one with a fill"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.label(DISABLED|CHECKED; variant=Flat).color"
+value = "#000006cc"
+source = "gnome.md 3.23: $strong_disabled_opacity 30 % unless checked (_buttons.scss:272-274, _colors.scss:311), stated as the rationale's C2 decides: the button's one fade is 0.5, high contrast 0.4, so the flat button's disabled label and icon are 0.6, 0.75 of the text, together 0.3; measured/gnome.md 4d: 0.3 for a flat button, 0.5 for one with a fill"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.label(DISABLED|CHECKED; variant=Flat).color"
+value = "#ffffff"
+source = "gnome.md 3.23: $strong_disabled_opacity 30 % unless checked (_buttons.scss:272-274, _colors.scss:311), stated as the rationale's C2 decides: the button's one fade is 0.5, high contrast 0.4, so the flat button's disabled label and icon are 0.6, 0.75 of the text, together 0.3; measured/gnome.md 4d: 0.3 for a flat button, 0.5 for one with a fill"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "toolbar.button_label(DISABLED).color"
+value = "#0000063d"
+source = "gnome.md 3.23 as the rationale's C2 decides: a tool bar's button has no fade, so its disabled colour is the text at 0.3, checked at 0.5, high contrast 0.4; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled)"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "toolbar.button_label(DISABLED).color"
+value = "#ffffff4d"
+source = "gnome.md 3.23 as the rationale's C2 decides: a tool bar's button has no fade, so its disabled colour is the text at 0.3, checked at 0.5, high contrast 0.4; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled)"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "toolbar.button_label(DISABLED|CHECKED).color"
+value = "#00000666"
+source = "gnome.md 3.23 as the rationale's C2 decides: a tool bar's button has no fade, so its disabled colour is the text at 0.3, checked at 0.5, high contrast 0.4; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled)"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "toolbar.button_label(DISABLED|CHECKED).color"
+value = "#ffffff80"
+source = "gnome.md 3.23 as the rationale's C2 decides: a tool bar's button has no fade, so its disabled colour is the text at 0.3, checked at 0.5, high contrast 0.4; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled)"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "toolbar.button_label(DISABLED|CHECKED).color"
+context = { contrast = "high" }
+value = "#00000652"
+source = "gnome.md 3.23 as the rationale's C2 decides: a tool bar's button has no fade, so its disabled colour is the text at 0.3, checked at 0.5, high contrast 0.4; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled)"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "toolbar.button_label(DISABLED|CHECKED).color"
+context = { contrast = "high" }
+value = "#ffffff66"
+source = "gnome.md 3.23 as the rationale's C2 decides: a tool bar's button has no fade, so its disabled colour is the text at 0.3, checked at 0.5, high contrast 0.4; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled)"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "toolbar.button_icon(DISABLED).color"
+value = "#0000063d"
+source = "gnome.md 3.23 as the rationale's C2 decides: a tool bar's button has no fade, so its disabled colour is the text at 0.3, checked at 0.5, high contrast 0.4; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled)"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "toolbar.button_icon(DISABLED).color"
+value = "#ffffff4d"
+source = "gnome.md 3.23 as the rationale's C2 decides: a tool bar's button has no fade, so its disabled colour is the text at 0.3, checked at 0.5, high contrast 0.4; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled)"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "toolbar.button_icon(DISABLED|CHECKED).color"
+value = "#00000666"
+source = "gnome.md 3.23 as the rationale's C2 decides: a tool bar's button has no fade, so its disabled colour is the text at 0.3, checked at 0.5, high contrast 0.4; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled)"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "toolbar.button_icon(DISABLED|CHECKED).color"
+value = "#ffffff80"
+source = "gnome.md 3.23 as the rationale's C2 decides: a tool bar's button has no fade, so its disabled colour is the text at 0.3, checked at 0.5, high contrast 0.4; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled)"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "toolbar.button_icon(DISABLED|CHECKED).color"
+context = { contrast = "high" }
+value = "#00000652"
+source = "gnome.md 3.23 as the rationale's C2 decides: a tool bar's button has no fade, so its disabled colour is the text at 0.3, checked at 0.5, high contrast 0.4; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled)"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "toolbar.button_icon(DISABLED|CHECKED).color"
+context = { contrast = "high" }
+value = "#ffffff66"
+source = "gnome.md 3.23 as the rationale's C2 decides: a tool bar's button has no fade, so its disabled colour is the text at 0.3, checked at 0.5, high contrast 0.4; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled)"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "toolbar.button(DISABLED|CHECKED).fill"
+value = "#0000060a"
+source = "gnome.md 3.23 as the rationale's C2 decides: a tool bar's button has no fade, so its disabled colour is the text at 0.3, checked at 0.5, high contrast 0.4; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled); its fill, the text at 10 %, under the same 0.5 (GN-51)"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "toolbar.button(DISABLED|CHECKED).fill"
+value = "#ffffff0d"
+source = "gnome.md 3.23 as the rationale's C2 decides: a tool bar's button has no fade, so its disabled colour is the text at 0.3, checked at 0.5, high contrast 0.4; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled); its fill, the text at 10 %, under the same 0.5 (GN-51)"
+
+[[entry]]
+row = "GNOME E2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.body(HOVER; variant=Primary).fill"
+value = "#4990e7"
+source = "gnome.md E2: accent + #ffffff1a hovered, accent + #00000633 pressed (measured/gnome-rows.md GN-38: white 10 %, black 20 %), laid over the accent: computed"
+
+[[entry]]
+row = "GNOME E2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.body(HOVER; variant=Primary).fill"
+value = "#4990e7"
+source = "gnome.md E2: accent + #ffffff1a hovered, accent + #00000633 pressed (measured/gnome-rows.md GN-38: white 10 %, black 20 %), laid over the accent: computed"
+
+[[entry]]
+row = "GNOME E2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.body(PRESSED; variant=Primary).fill"
+value = "#2a6ab8"
+source = "gnome.md E2: accent + #ffffff1a hovered, accent + #00000633 pressed (measured/gnome-rows.md GN-38: white 10 %, black 20 %), laid over the accent: computed"
+
+[[entry]]
+row = "GNOME E2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.body(PRESSED; variant=Primary).fill"
+value = "#2a6ab8"
+source = "gnome.md E2: accent + #ffffff1a hovered, accent + #00000633 pressed (measured/gnome-rows.md GN-38: white 10 %, black 20 %), laid over the accent: computed"
+
+[[entry]]
+row = "GNOME E8"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "segmented_control.label(DISABLED).color"
+value = "#0000067a"
+source = "gnome.md E8: sheet toggle_group__disabled: labels 0.3, track and selected fill at half: the control's fade 0.5 and the labels at 0.6 of the text, together 0.3, as the rationale's C2 states the flat button's"
+
+[[entry]]
+row = "GNOME E8"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "segmented_control.label(DISABLED).color"
+value = "#ffffff99"
+source = "gnome.md E8: sheet toggle_group__disabled: labels 0.3, track and selected fill at half: the control's fade 0.5 and the labels at 0.6 of the text, together 0.3, as the rationale's C2 states the flat button's"
+
+[[entry]]
+row = "GNOME E8"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "segmented_control.label(DISABLED|SELECTED).color"
+value = "#0000067a"
+source = "gnome.md E8: sheet toggle_group__disabled: labels 0.3, track and selected fill at half: the control's fade 0.5 and the labels at 0.6 of the text, together 0.3, as the rationale's C2 states the flat button's"
+
+[[entry]]
+row = "GNOME E8"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "segmented_control.label(DISABLED|SELECTED).color"
+value = "#ffffff99"
+source = "gnome.md E8: sheet toggle_group__disabled: labels 0.3, track and selected fill at half: the control's fade 0.5 and the labels at 0.6 of the text, together 0.3, as the rationale's C2 states the flat button's"
+
+[[entry]]
+row = "GNOME E8"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "segmented_control.disabled_opacity"
+value = 0.5
+source = "gnome.md E8: sheet toggle_group__disabled: labels 0.3, track and selected fill at half: the control's fade 0.5 and the labels at 0.6 of the text, together 0.3, as the rationale's C2 states the flat button's"
+
+[[entry]]
+row = "GNOME E8"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "segmented_control.disabled_opacity"
+value = 0.5
+source = "gnome.md E8: sheet toggle_group__disabled: labels 0.3, track and selected fill at half: the control's fade 0.5 and the labels at 0.6 of the text, together 0.3, as the rationale's C2 states the flat button's"
+
+[[entry]]
+row = "GNOME E9"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.title_bar(normal).fill"
+value = "#fafafb"
+source = "gnome.md E9, decided in the 0.8.4 specification §3: a header bar in an AdwToolbarView has no fill of its own, the window's shows; measured/gnome-rows.md GN-20"
+
+[[entry]]
+row = "GNOME E9"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.title_bar(normal).fill"
+value = "#222226"
+source = "gnome.md E9, decided in the 0.8.4 specification §3: a header bar in an AdwToolbarView has no fill of its own, the window's shows; measured/gnome-rows.md GN-20"
+
+[[entry]]
+row = "GNOME E11"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.label(NONE; variant=Destructive).color"
+value = "#c30000"
+source = "gnome.md E11: measured/gnome-rows.md GN-38, sheet: text #c30000 / #ff938c, fill #c3000026, hovered 33, pressed 59 light; #ff938c26 dark at rest"
+
+[[entry]]
+row = "GNOME E11"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.label(NONE; variant=Destructive).color"
+value = "#ff938c"
+source = "gnome.md E11: measured/gnome-rows.md GN-38, sheet: text #c30000 / #ff938c, fill #c3000026, hovered 33, pressed 59 light; #ff938c26 dark at rest"
+
+[[entry]]
+row = "GNOME E11"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.body(NONE; variant=Destructive).fill"
+value = "#c3000026"
+source = "gnome.md E11: measured/gnome-rows.md GN-38, sheet: text #c30000 / #ff938c, fill #c3000026, hovered 33, pressed 59 light; #ff938c26 dark at rest"
+
+[[entry]]
+row = "GNOME E11"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.body(NONE; variant=Destructive).fill"
+value = "#ff938c26"
+source = "gnome.md E11: measured/gnome-rows.md GN-38, sheet: text #c30000 / #ff938c, fill #c3000026, hovered 33, pressed 59 light; #ff938c26 dark at rest"
+
+[[entry]]
+row = "GNOME E11"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.body(HOVER; variant=Destructive).fill"
+value = "#c3000033"
+source = "gnome.md E11: measured/gnome-rows.md GN-38, sheet: text #c30000 / #ff938c, fill #c3000026, hovered 33, pressed 59 light; #ff938c26 dark at rest; dark hovered computed: its text at the light one's 20 %"
+
+[[entry]]
+row = "GNOME E11"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.body(HOVER; variant=Destructive).fill"
+value = "#ff938c33"
+source = "gnome.md E11: measured/gnome-rows.md GN-38, sheet: text #c30000 / #ff938c, fill #c3000026, hovered 33, pressed 59 light; #ff938c26 dark at rest; dark hovered computed: its text at the light one's 20 %"
+
+[[entry]]
+row = "GNOME E11"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.body(PRESSED; variant=Destructive).fill"
+value = "#c3000059"
+source = "gnome.md E11: measured/gnome-rows.md GN-38, sheet: text #c30000 / #ff938c, fill #c3000026, hovered 33, pressed 59 light; #ff938c26 dark at rest; dark pressed computed: its text at the light one's 35 %"
+
+[[entry]]
+row = "GNOME E11"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.body(PRESSED; variant=Destructive).fill"
+value = "#ff938c59"
+source = "gnome.md E11: measured/gnome-rows.md GN-38, sheet: text #c30000 / #ff938c, fill #c3000026, hovered 33, pressed 59 light; #ff938c26 dark at rest; dark pressed computed: its text at the light one's 35 %"
+
+[[entry]]
+row = "GNOME E13"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "card.container(HOVER).fill"
+value = "#f7f7f7"
+source = "gnome.md E13: measured/gnome-rows.md GN-53, GN-83.14: hovered #00000608 / #ffffff0a, pressed #00000610 / #ffffff14 over the card's fill, #ffffff / #ffffff14: computed"
+
+[[entry]]
+row = "GNOME E13"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "card.container(HOVER).fill"
+value = "#ffffff1d"
+source = "gnome.md E13: measured/gnome-rows.md GN-53, GN-83.14: hovered #00000608 / #ffffff0a, pressed #00000610 / #ffffff14 over the card's fill, #ffffff / #ffffff14: computed"
+
+[[entry]]
+row = "GNOME E13"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "card.container(PRESSED).fill"
+value = "#efefef"
+source = "gnome.md E13: measured/gnome-rows.md GN-53, GN-83.14: hovered #00000608 / #ffffff0a, pressed #00000610 / #ffffff14 over the card's fill, #ffffff / #ffffff14: computed"
+
+[[entry]]
+row = "GNOME E13"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "card.container(PRESSED).fill"
+value = "#ffffff26"
+source = "gnome.md E13: measured/gnome-rows.md GN-53, GN-83.14: hovered #00000608 / #ffffff0a, pressed #00000610 / #ffffff14 over the card's fill, #ffffff / #ffffff14: computed"
+
+[[entry]]
+row = "GNOME E13"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "card.container(NONE).focus.offset"
+value = -1.0
+source = "gnome.md E13: the ring 1 px outside, radius 13 round 12, 2 px wide (measured/gnome-rows.md GN-15), so its inner edge 1 px inside"
+
+[[entry]]
+row = "GNOME E13"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "card.container(NONE).focus.offset"
+value = -1.0
+source = "gnome.md E13: the ring 1 px outside, radius 13 round 12, 2 px wide (measured/gnome-rows.md GN-15), so its inner edge 1 px inside"
+
+[[entry]]
+row = "GNOME E13"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "card.container(NONE).focus.stroke.width"
+value = 2.0
+source = "gnome.md E13: the ring 1 px outside, radius 13 round 12, 2 px wide (measured/gnome-rows.md GN-15), so its inner edge 1 px inside"
+
+[[entry]]
+row = "GNOME E13"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "card.container(NONE).focus.stroke.width"
+value = 2.0
+source = "gnome.md E13: the ring 1 px outside, radius 13 round 12, 2 px wide (measured/gnome-rows.md GN-15), so its inner edge 1 px inside"
+
+[[entry]]
+row = "GNOME E14"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu_bar.item(HOVER).fill"
+value = "#00000614"
+source = "gnome.md E14: measured/gnome-rows.md GN-83.14: #00000614 / #ffffff1a on the title's box, hovered with the pointer and open"
+
+[[entry]]
+row = "GNOME E14"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu_bar.item(HOVER).fill"
+value = "#ffffff1a"
+source = "gnome.md E14: measured/gnome-rows.md GN-83.14: #00000614 / #ffffff1a on the title's box, hovered with the pointer and open"
+
+[[entry]]
+row = "GNOME E14"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu_bar.item(OPEN).fill"
+value = "#00000614"
+source = "gnome.md E14: measured/gnome-rows.md GN-83.14: #00000614 / #ffffff1a on the title's box, hovered with the pointer and open"
+
+[[entry]]
+row = "GNOME E14"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu_bar.item(OPEN).fill"
+value = "#ffffff1a"
+source = "gnome.md E14: measured/gnome-rows.md GN-83.14: #00000614 / #ffffff1a on the title's box, hovered with the pointer and open"
