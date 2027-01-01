@@ -1501,8 +1501,9 @@ const SCROLLBAR_REST_GROOVE_WIDTH: f32 = 11.0;
 /// evenly, where the other parts slow down ([`STATE_TRANSITION`]).
 // `scrollbar.track`, `scrollbar.thumb` transition: gnome-rows.md GN-92.16 (measured on an overlay
 // bar, the pointer onto its groove, onto its handle and off): 200 ms, linear, no frame off it by
-// more than its 8 bits round off; STATE_TRANSITION's curve is off by 0.13 there. No recording of a
-// classic bar: one stylesheet, so the same
+// more than its 8 bits round off; STATE_TRANSITION's curve is off by 0.13 there. No delay, 0: the
+// start is fitted to the frames and not measured apart. No recording of a classic bar: one
+// stylesheet, so the same
 const SCROLLBAR_TRANSITION: Transition = Transition {
     duration_ms: 200,
     delay_ms: 0,
