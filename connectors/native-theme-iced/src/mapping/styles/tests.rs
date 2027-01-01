@@ -1324,10 +1324,11 @@ fn a_class_button_and_a_checked_toggle_with_no_disabled_opacity_halve_what_is_le
         r.button.disabled_opacity = None;
         let theme = to_theme(&r)?;
 
-        let role = &r.colors.error;
-        let style = super::button_danger(&r)?(&theme, Status::Disabled);
+        let own = iced_widget::button::success(&theme, Status::Active);
+        let text = super::super::status_text(&r, StatusKind::Success).unwrap_or(own.text_color);
+        let style = super::button_success(&r)?(&theme, Status::Disabled);
         let (fill, label, is_stated) =
-            disabled_without_opacity(&r, false, to_color(role.fill), to_color(role.foreground))?;
+            disabled_without_opacity(&r, false, to_color(r.colors.success.fill), text)?;
         assert_eq!(background_color(style.background), Some(fill), "{preset:?}");
         assert_eq!(style.text_color, label, "{preset:?}");
 
@@ -5217,7 +5218,9 @@ fn the_switch_draws_the_stated_outlines() -> TestResult {
 /// (spec §2, `from_state`;
 /// spec §10, rule 0): the model gives a role a fill and a label and no
 /// state of either, and the neutral button's hovered and pressed fill and
-/// label, which the patch states, are not theirs to borrow.
+/// label, which the patch states, are not theirs to borrow. A danger button
+/// whose theme states a destructive one is that one
+/// ([`a_stated_destructive_button_is_the_danger_button`]).
 #[test]
 fn a_class_button_takes_its_hovered_and_pressed_states_from_iced() -> TestResult {
     use iced_widget::button::{Status, Style};
@@ -5280,6 +5283,9 @@ fn a_class_button_takes_its_hovered_and_pressed_states_from_iced() -> TestResult
             ),
         ] {
             let (role, kind) = role;
+            if kind == StatusKind::Error && super::destructive_source(&r)?.is_some() {
+                continue;
+            }
             let own_rest = theirs(&theme, Status::Active);
             for status in [Status::Hovered, Status::Pressed] {
                 let (got, own) = (ours(&theme, status), theirs(&theme, status));
@@ -5312,9 +5318,69 @@ fn a_class_button_takes_its_hovered_and_pressed_states_from_iced() -> TestResult
     Ok(())
 }
 
+/// Under every preset that states a destructive button (adwaita's letters of
+/// #c30000 on 15 %, the macOS presets' red ones), the danger button is it at
+/// rest, under the pointer and pressed, its fill and its label, a fill it
+/// leaves unstated for a state iced's own change of the one at rest (macOS
+/// Tahoe's); under one that
+/// states none (kde-breeze) it is the error role's fill. Without the code
+/// every danger button is the role's, adwaita's solid #e01b24.
+#[test]
+fn a_stated_destructive_button_is_the_danger_button() -> TestResult {
+    use iced_widget::button::Status;
+    use native_theme::ButtonQuery;
+    for (preset, r) in every_preset() {
+        let theme = to_theme(&r)?;
+        let danger = super::button_danger(&r)?;
+        let stated = super::destructive_source(&r)?.is_some();
+        match preset {
+            Preset::Adwaita => assert!(stated),
+            Preset::KdeBreeze => assert!(!stated),
+            _ => {}
+        }
+        if !stated {
+            let drawn = background_color(danger(&theme, Status::Active).background);
+            assert_eq!(drawn, Some(to_color(r.colors.error.fill)), "{preset:?}");
+            continue;
+        }
+        for (status, state) in [
+            (Status::Active, WidgetState::NONE),
+            (Status::Hovered, WidgetState::HOVER),
+            (Status::Pressed, WidgetState::PRESSED),
+        ] {
+            let query = ButtonQuery::destructive().state(state);
+            let body = r.button.body(query);
+            let drawn = danger(&theme, status);
+            let expected = if status == Status::Hovered
+                && !body.from_state.contains(PartStated::FILL)
+            {
+                let palette = theme.palette();
+                let rest = fill(&r.button.body(ButtonQuery::destructive()), "fill")?;
+                iced_core::theme::palette::Danger::generate(rest, palette.background, palette.text)
+                    .strong
+                    .color
+            } else {
+                fill(&body, "fill")?
+            };
+            assert_eq!(
+                background_color(drawn.background),
+                Some(expected),
+                "{preset:?} {status:?}"
+            );
+            assert_eq!(
+                drawn.text_color,
+                text_color(&r.button.label(query), "label")?,
+                "{preset:?} {status:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// Over all presets, light and dark, the letters of a danger, warning or
 /// success button in each state are told from its fill as well as at rest,
-/// or as well as the text iced's own palette pairs with that fill.
+/// or as well as the text iced's own palette pairs with that fill; a stated
+/// destructive button's colours are the theme's.
 #[test]
 fn a_status_buttons_letters_are_read_in_every_state() -> TestResult {
     use iced_widget::button::{Status, Style};
@@ -5341,7 +5407,9 @@ fn a_status_buttons_letters_are_read_in_every_state() -> TestResult {
                 ("success", StatusKind::Success, &success),
                 ("warning", StatusKind::Warning, &warning),
             ] {
-                if super::super::status_text(&r, kind).is_some() {
+                let destructive =
+                    kind == StatusKind::Error && super::destructive_source(&r)?.is_some();
+                if destructive || super::super::status_text(&r, kind).is_some() {
                     continue;
                 }
                 let rest = contrast(&ours(&theme, Status::Active)).ok_or("no fill")?;

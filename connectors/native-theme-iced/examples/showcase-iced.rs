@@ -18830,6 +18830,14 @@ fn disabled_buttons_info(state: &State) -> String {
         next.button
             .body(ButtonQuery::primary().state(WidgetState::DISABLED)),
     );
+    // The push button's where the theme states no destructive one.
+    let destructive = (
+        "button.body(NONE; variant=Destructive)",
+        next.button.body(ButtonQuery::destructive()),
+        "button.body(DISABLED; variant=Destructive)",
+        next.button
+            .body(ButtonQuery::destructive().state(WidgetState::DISABLED)),
+    );
     let classes: [(&str, ButtonStyle, _, [&'static str; 3]); 3] = [
         (
             "styles::button_primary",
@@ -18846,7 +18854,7 @@ fn disabled_buttons_info(state: &State) -> String {
         (
             "styles::button_danger",
             boxed(native_theme_iced::styles::button_danger(next)),
-            &plain,
+            &destructive,
             ["danger bg", "danger text", "danger border"],
         ),
     ];

@@ -171,6 +171,9 @@ the groove in the role's own (`Secondary`'s under `adwaita`), which would
 leave the bar looking empty.
 `button_background` is iced's `button::background`, the flat button's
 look over the window's colour.
+`button_danger` is the theme's destructive button
+(`button.body(variant=Destructive)`) where it states one other than its push
+button, else a button in the error role's fill.
 
 | Closure shape | Functions | Passed to |
 |---|---|---|

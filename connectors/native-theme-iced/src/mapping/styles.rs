@@ -225,6 +225,72 @@ fn button_source(r: &ResolvedTheme) -> Mapped<ButtonSource> {
     })
 }
 
+/// What [`old::button_destructive_from`] reads: [`button_source`] with the
+/// destructive button's fills, labels and strokes (`variant=Destructive`)
+/// in place of the push button's and the primary one's; `None`
+/// where the theme states no destructive button of its own, its body and its
+/// label being the push button's at rest, under the pointer and pressed.
+fn destructive_source(r: &ResolvedTheme) -> Mapped<Option<ButtonSource>> {
+    let b = &r.button;
+    let at = |state: WidgetState| ButtonQuery::destructive().state(state);
+    let own = [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED]
+        .into_iter()
+        .any(|state| b.body(at(state)) != b.body(state) || b.label(at(state)) != b.label(state));
+    if !own {
+        return Ok(None);
+    }
+    let rest = b.body(at(WidgetState::NONE));
+    let hover = b.body(at(WidgetState::HOVER));
+    let pressed = b.body(at(WidgetState::PRESSED));
+    let disabled = b.body(at(WidgetState::DISABLED));
+    let background = fill_of(&rest, "button.body(NONE; variant=Destructive).fill")?;
+    let label = text_color_of(&b.label(at(WidgetState::NONE)));
+    Ok(Some(ButtonSource {
+        background,
+        primary_background: background,
+        primary_hover_background: state_layer(
+            &hover,
+            "button.body(HOVER; variant=Destructive).fill",
+        )?,
+        primary_active_background: state_layer(
+            &pressed,
+            "button.body(PRESSED; variant=Destructive).fill",
+        )?,
+        disabled_background: state_fill_of(
+            &disabled,
+            "button.body(DISABLED; variant=Destructive).fill",
+        )?,
+        label,
+        primary_label: label,
+        primary_hover_label: state_text_color(
+            &b.label(at(WidgetState::HOVER)),
+            "button.label(HOVER; variant=Destructive).color",
+        )?,
+        primary_active_label: state_text_color(
+            &b.label(at(WidgetState::PRESSED)),
+            "button.label(PRESSED; variant=Destructive).color",
+        )?,
+        disabled_label: state_text_color(
+            &b.label(at(WidgetState::DISABLED)),
+            "button.label(DISABLED; variant=Destructive).color",
+        )?,
+        border: part_outline!(rest, "button.body(NONE; variant=Destructive)")?,
+        hover_border_color: state_line(
+            &hover,
+            "button.body(HOVER; variant=Destructive).stroke.color",
+        )?,
+        pressed_border_color: state_line(
+            &pressed,
+            "button.body(PRESSED; variant=Destructive).stroke.color",
+        )?,
+        disabled_border_color: state_line(
+            &disabled,
+            "button.body(DISABLED; variant=Destructive).stroke.color",
+        )?,
+        ..button_source(r)?
+    }))
+}
+
 /// [`CheckedBorders`] of the 0.8.0 model: a checked push button's stroke at
 /// rest where a rule states `button.body(CHECKED)`'s; under the pointer and
 /// pressed the theme's answer for `CHECKED | HOVER` and `CHECKED | PRESSED`
@@ -721,7 +787,11 @@ pub fn button_default(
 /// The platform's own destructive button, for `button(..).style(..)`.
 ///
 /// Replaces `iced_widget::button::danger`, which paints the palette's `danger`
-/// family on a hardcoded `border::rounded(2)`. The idle fill is the error
+/// family on a hardcoded `border::rounded(2)`. Where the theme states a
+/// destructive button, a body or a label of `variant=Destructive` other than
+/// the push button's at rest, under the pointer or pressed, it is that one,
+/// each state's fill, label and stroke read as [`button_primary`] reads the
+/// primary button's. Where it states none, the idle fill is the error
 /// role's fill, the label its foreground where the theme states one
 /// (`RequiredValue::StatusForeground`), else the text iced pairs with the
 /// fill; see `class_button` for what the other states are and why.
@@ -737,12 +807,19 @@ pub fn button_danger(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
 > {
-    Ok(old::class_button(
+    let stated = destructive_source(r)?.map(|source| old::button_destructive_from(&source));
+    let of_the_role = old::class_button(
         &button_source(r)?,
         Some(to_color(r.colors.error.fill)),
         super::status_text(r, StatusKind::Error),
         iced_widget::button::danger,
-    ))
+    );
+    Ok(
+        move |theme: &Theme, status: iced_widget::button::Status| match &stated {
+            Some(stated) => stated(theme, status),
+            None => of_the_role(theme, status),
+        },
+    )
 }
 
 /// The platform's own confirming button, for `button(..).style(..)`.

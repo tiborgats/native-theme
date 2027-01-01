@@ -1140,23 +1140,36 @@ pub(crate) fn class_button(
 pub(crate) fn button_primary_from(
     b: &ButtonSource,
 ) -> impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<> {
+    stated_class_button(&b.primary(), iced_widget::button::primary)
+}
+
+/// A stated destructive button, its colours and strokes in `b`'s own
+/// fields and its primary ones, in place of iced's `button::danger`.
+pub(crate) fn button_destructive_from(
+    b: &ButtonSource,
+) -> impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<> {
+    stated_class_button(b, iced_widget::button::danger)
+}
+
+/// [`class_button`] of `b`'s primary fill and label, in place of iced's own
+/// `replaced`, with the fills and labels the theme states for it hovered and
+/// pressed.
+fn stated_class_button(
+    b: &ButtonSource,
+    replaced: fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style,
+) -> impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<> {
     use iced_widget::button::{Status, Style};
 
-    let b = &b.primary();
-    let class = class_button(
-        b,
-        b.primary_background,
-        b.primary_label,
-        iced_widget::button::primary,
-    );
+    let class = class_button(b, b.primary_background, b.primary_label, replaced);
 
     // Hovered and pressed, the fill and label the theme states for the
-    // primary button in that state, painted as given; where it states no
+    // button in that state, painted as given; where it states no
     // fill, iced's own: iced_widget 0.14.2 `button.rs` `primary` paints
     // `palette.primary.strong` hovered and the base pressed, and iced_core
     // 0.14.0 `theme/palette.rs` `Primary::generate` derives them from the
     // fill at rest (`strong = deviate(base, 0.1)`), so they are generated
     // from the stated fill at rest; the class's own where none is stated.
+    // `danger` and `Danger::generate` do the same.
     let generated = b.primary_background.map(|fill| {
         let primary =
             iced_core::theme::palette::Primary::generate(fill, b.window_background, b.window_text);
@@ -1187,7 +1200,7 @@ pub(crate) fn button_primary_from(
         Style {
             background: Some(Background::Color(background)),
             text_color,
-            border: source.border_at(theme, status, background, iced_widget::button::primary),
+            border: source.border_at(theme, status, background, replaced),
             ..style
         }
     }
