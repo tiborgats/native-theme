@@ -4,6 +4,9 @@ use native_theme_test_fixtures::shadow as reference;
 
 use super::*;
 
+mod platforms;
+pub(crate) use platforms::platform_cases;
+
 /// Review 39 S4: kde-breeze's scroll bar thumb under Breeze's frame pen,
 /// 8 wide with corners of 4.5005 and the pen's path 0.5005 in (probe FP:
 /// the pen 1.001), is laid with each corner cut on its own axis, as

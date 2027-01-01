@@ -91,6 +91,8 @@ mod shadow;
 #[cfg(feature = "spinner")]
 pub mod spinner;
 #[cfg(feature = "widgets")]
+mod switch_thumb;
+#[cfg(feature = "widgets")]
 mod tab_flares;
 #[cfg(feature = "widgets")]
 mod tab_indicator;
@@ -294,6 +296,8 @@ pub(crate) struct SwitchStyles<'a> {
     pub(crate) pointed: SwitchStyle<'a>,
     /// While a key holds it pressed.
     pub(crate) pressed: PressedStyle<'a>,
+    /// The shadows round its thumb.
+    pub(crate) thumb: switch_thumb::ThumbShadows,
 }
 
 /// The switch [`switch_over()`] draws: one widget, as iced's `Toggler` is
@@ -742,20 +746,28 @@ where
         } else {
             fill(renderer, quad(track, line), t.background);
         }
-        fill(
+        let thumb_line = iced_core::Border {
+            color: t.foreground_border_color,
+            width: t.foreground_border_width,
+            radius: iced_core::border::Radius::new(thumb.width / 2.0),
+        };
+        if !self.styles.thumb.paint(
             renderer,
-            iced_core::renderer::Quad {
-                bounds: thumb,
-                border: iced_core::Border {
-                    color: t.foreground_border_color,
-                    width: t.foreground_border_width,
-                    radius: iced_core::border::Radius::new(thumb.width / 2.0),
+            thumb,
+            (thumb_style.foreground, thumb_line),
+            (is_toggled, self.on_toggle.is_some()),
+        ) {
+            fill(
+                renderer,
+                iced_core::renderer::Quad {
+                    bounds: thumb,
+                    border: thumb_line,
+                    shadow: iced_widget::container::Style::default().shadow,
+                    snap: iced_widget::container::Style::default().snap,
                 },
-                shadow: iced_widget::container::Style::default().shadow,
-                snap: iced_widget::container::Style::default().snap,
-            },
-            thumb_style.foreground,
-        );
+                thumb_style.foreground,
+            );
+        }
         let rounded = |ring: Option<focus_ring::RingLook>| {
             ring.map(|ring| focus_ring::RingLook {
                 radius: radius.top_left,

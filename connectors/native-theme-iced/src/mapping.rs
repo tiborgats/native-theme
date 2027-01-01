@@ -1457,8 +1457,9 @@ where
     Message: Clone + 'a,
     Renderer: iced_core::Renderer + 'a,
 {
+    let look = switch_look(r);
     Ok(crate::switch_from(
-        (switch_look(r), switch_slide(r)),
+        (look, switch_slide(r)),
         crate::SwitchStyles {
             own: Box::new(styles::toggler_over(r, backdrop)?),
             focused: Box::new(styles::toggler_with(
@@ -1468,6 +1469,7 @@ where
             )?),
             pointed: Box::new(styles::toggler_with(r, backdrop, WidgetState::HOVER)?),
             pressed: Box::new(styles::toggler_pressed_over(r, backdrop)?),
+            thumb: crate::switch_thumb::ThumbShadows::of(r, look.thumb_diameter)?,
         },
         is_toggled,
         on_toggle,

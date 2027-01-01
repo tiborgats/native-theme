@@ -6,7 +6,9 @@ use iced_core::{Widget, image};
 use native_theme::{Color as ModelColor, Corners, RasterRule, StrokeAlign, StrokeSide};
 
 use super::*;
-use crate::shadow::tests::{Case, kde_cases, margin, physical, reference_of, sampled};
+use crate::shadow::tests::{
+    Case, kde_cases, margin, physical, platform_cases, reference_of, sampled,
+};
 use crate::widgets::{window_scale, window_scale_ruled};
 
 type El = Element<'static, (), Theme, iced::Renderer>;
@@ -230,6 +232,26 @@ fn shadows_meet_s4_at_each_scale() {
             }
         }
     }
+}
+
+/// The shadows of GNOME, Windows and macOS (fits.md S1 to S23) through a
+/// part's box at 1, 1.5 and 2, on each renderer: within one step of the
+/// formula outside the box, the inside untouched. No theme states them yet;
+/// a layer dropped on the way from the part to the renderer would miss.
+#[test]
+fn the_platforms_shadows_are_drawn_by_both_renderers() -> Result<(), String> {
+    for backend in both_renderers() {
+        let mut renderer = renderer_of(backend).ok_or_else(|| format!("no {backend} renderer"))?;
+        for case in platform_cases() {
+            for scale in [1.0_f32, 1.5, 2.0] {
+                let mut element = window_scale(Some(scale), boxed(&case));
+                let rgba = shot(&mut renderer, &mut element, canvas(&case), scale);
+                let found = check(&case, &rgba, f64::from(scale));
+                meets(&found, &format!("{} at {scale}, {backend}", case.name));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The most an unwrapped tree's shadow misses S §4 by at 1.25 and 2, in

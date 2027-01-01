@@ -635,6 +635,26 @@ pub(super) fn in_panel_corners(m: &MenuWidget, item: PartStyle) -> PartStyle {
     }
 }
 
+/// `menu.panel(NONE)`, its line, its corners and its shadows each
+/// `popover.panel`'s where the menu states none.
+pub(super) fn menu_panel(r: &ResolvedTheme) -> PartStyle {
+    let mut panel = r.menu.panel(WidgetState::NONE);
+    let popover = &r.popover.panel;
+    let taken = popover.stated.difference(panel.stated)
+        & (PartStated::STROKE | PartStated::CORNERS | PartStated::SHADOWS);
+    if taken.contains(PartStated::STROKE) {
+        panel.stroke = popover.stroke.clone();
+    }
+    if taken.contains(PartStated::CORNERS) {
+        panel.corners = popover.corners;
+    }
+    if taken.contains(PartStated::SHADOWS) {
+        panel.shadows = popover.shadows.clone();
+    }
+    panel.stated |= taken;
+    panel
+}
+
 /// The open list of `r`. Where the theme states `combo_box.list(NONE)`:
 /// that panel, as wide as the field; rows `combo_box.item(q)` alone, their
 /// text `combo_box.item_label(q)` alone, as the popup's rows are no list
@@ -643,8 +663,7 @@ pub(super) fn in_panel_corners(m: &MenuWidget, item: PartStyle) -> PartStyle {
 /// [`drop_down_rows_unmapped`]; its margin its room round the field
 /// ([`ListLook::room`]); the row padding `combo_box.row_padding`, else
 /// iced's `button::DEFAULT_PADDING`, also named. Where it does not:
-/// `menu.panel(NONE)`, its line, its corners and its shadows each
-/// `popover.panel`'s where the menu states none, as wide as its widest row; rows `menu.item(q)`, in
+/// [`menu_panel`], as wide as its widest row; rows `menu.item(q)`, in
 /// the corners of `menu.panel` alone where they state none
 /// ([`in_panel_corners`]), kept inside the list's, their text
 /// `menu.item_label(q)`, their height `menu.item(NONE)`'s
@@ -656,30 +675,7 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
     let c = &r.combo_box;
     let list = c.list(WidgetState::NONE);
     let stated = !list.stated.is_empty();
-    let panel = if stated {
-        list
-    } else {
-        let mut panel = r.menu.panel(WidgetState::NONE);
-        let popover = &r.popover.panel;
-        if !panel.stated.contains(PartStated::STROKE) && popover.stated.contains(PartStated::STROKE)
-        {
-            panel.stroke = popover.stroke.clone();
-            panel.stated |= PartStated::STROKE;
-        }
-        if !panel.stated.contains(PartStated::CORNERS)
-            && popover.stated.contains(PartStated::CORNERS)
-        {
-            panel.corners = popover.corners;
-            panel.stated |= PartStated::CORNERS;
-        }
-        if !panel.stated.contains(PartStated::SHADOWS)
-            && popover.stated.contains(PartStated::SHADOWS)
-        {
-            panel.shadows = popover.shadows.clone();
-            panel.stated |= PartStated::SHADOWS;
-        }
-        panel
-    };
+    let panel = if stated { list } else { menu_panel(r) };
     let home = if stated {
         "combo_box.list(NONE)"
     } else {

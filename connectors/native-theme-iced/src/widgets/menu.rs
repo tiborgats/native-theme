@@ -38,7 +38,7 @@ use super::checkbox::{
     Control, IndicatorFades, ToggleLook, draw_indicator, fade_needs_window, toggle_look,
 };
 use super::drop_down::bounding::{advance, natural_width, whole_advance};
-use super::drop_down::in_panel_corners;
+use super::drop_down::{in_panel_corners, menu_panel};
 use super::mark::{MarkPaint, Turn, Written};
 use super::marked::{Marks, Place, TextLook};
 #[cfg(test)]
@@ -576,7 +576,7 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
             &m.panel(WidgetState::NONE),
             "menu.panel(NONE).stroke_inset",
         )?,
-        panel_form: Form::of(&m.panel(WidgetState::NONE)),
+        panel_form: Form::of(&menu_panel(r)),
         source,
         submenu_offset: m.submenu_offset,
         rtl,

@@ -55,6 +55,22 @@ fn a_lists_row_and_its_panel_are_rounded_apart() -> TestResult {
     Ok(())
 }
 
+/// The panel a menu is drawn by, the open list's and the menu's own, has the
+/// popover's line, corners and shadows where the menu states none, and its
+/// own where it does. Taken from the menu's part alone it had none of them.
+#[test]
+fn a_menus_panel_takes_what_it_leaves_unstated() {
+    let r = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let (own, taken) = (r.menu.panel(WidgetState::NONE), menu_panel(&r));
+    let popover = &r.popover.panel;
+    assert!(!own.stated.contains(PartStated::CORNERS));
+    assert_eq!(taken.corners, popover.corners);
+    assert_eq!(taken.fill, own.fill);
+    let menu = MenuRule::new().panel(PartPatch::new().corners(Corners::uniform(9.0)));
+    let r = with_menu(Preset::Adwaita, menu);
+    assert_eq!(menu_panel(&r).corners, Corners::uniform(9.0));
+}
+
 /// A theme that states the list, kde-breeze's, keeps it as stated: a
 /// popover's corners do not reach it.
 #[test]
