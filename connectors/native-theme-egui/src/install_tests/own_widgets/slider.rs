@@ -179,14 +179,19 @@ fn a_slider_in_the_applications_own_style_is_moved_whole() -> TestResult {
 
 /// The focus ring of a `RangeSlider` goes round the handle that has the focus, where the handle is
 /// drawn. Were the slider's own place alone told lower, the ring would stand where egui laid the
-/// handle, some points above it.
+/// handle, some points above it. The slider shows no numbers and has one after it: egui lays its
+/// own rail between its numbers, in the middle of the first, where nothing is moved.
 #[test]
 fn a_range_sliders_ring_is_round_the_handle_it_draws() -> TestResult {
     let mut stage = Stage::of(&Theme::preset(Preset::Material3))?;
-    let (mut low, mut high) = (20.0_f64, 60.0_f64);
+    let (mut low, mut high, mut number) = (20.0_f64, 60.0_f64, 5.0_f64);
     let mut show = |ui: &mut Ui| {
         ui.native_scope(Role::Slider, RoleVariant::Normal, |ui| {
-            ui.add(egui::RangeSlider::new(&mut low, &mut high, 0.0..=100.0));
+            ui.horizontal(|ui| {
+                let slider = egui::RangeSlider::new(&mut low, &mut high, 0.0..=100.0);
+                ui.add(slider.show_value(false));
+                ui.add(egui::DragValue::new(&mut number));
+            });
             laid(ui)
         })
         .inner
@@ -199,8 +204,6 @@ fn a_range_sliders_ring_is_round_the_handle_it_draws() -> TestResult {
             egui::Modifiers::NONE,
         )]
     };
-    // past the first number
-    stage.pass(tab(), &mut show);
     for handle in ["low", "high"] {
         let (_, shapes) = stage.pass(tab(), &mut show);
         let focused = stage.ctx.memory(|m| m.focused());
