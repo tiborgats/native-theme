@@ -34,12 +34,24 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
     ),
     ("demo.rs", include_str!("../examples/showcase-gpui/demo.rs")),
     (
+        "demo/charts.rs",
+        include_str!("../examples/showcase-gpui/demo/charts.rs"),
+    ),
+    (
         "demo/data_kit.rs",
         include_str!("../examples/showcase-gpui/demo/data_kit.rs"),
     ),
     (
+        "demo/diff.rs",
+        include_str!("../examples/showcase-gpui/demo/diff.rs"),
+    ),
+    (
         "demo/dock_kit.rs",
         include_str!("../examples/showcase-gpui/demo/dock_kit.rs"),
+    ),
+    (
+        "demo/editor.rs",
+        include_str!("../examples/showcase-gpui/demo/editor.rs"),
     ),
     (
         "demo/inputs_kit.rs",
@@ -48,18 +60,6 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
     (
         "demo/layout_kit.rs",
         include_str!("../examples/showcase-gpui/demo/layout_kit.rs"),
-    ),
-    (
-        "demo_charts.rs",
-        include_str!("../examples/showcase-gpui/demo_charts.rs"),
-    ),
-    (
-        "demo_diff.rs",
-        include_str!("../examples/showcase-gpui/demo_diff.rs"),
-    ),
-    (
-        "demo_editor.rs",
-        include_str!("../examples/showcase-gpui/demo_editor.rs"),
     ),
     (
         "elements.rs",
@@ -1508,9 +1508,9 @@ fn is_public(code: &str, at: usize) -> bool {
 // as a function item (`.map(Tag::new)`), and a free function that returns a
 // widget (`h_resizable(`), which showcase-app spec §10.1 does not count as a constructor.
 
-/// The files whose helpers build the widgets and report them (showcase-app spec §5.3):
-/// `chrome.rs`, and `demo.rs` with the files that hold some of its samples.
-const HELPER_FILES: &[&str] = &["demo.rs", "chrome.rs", "demo_charts.rs", "demo_diff.rs"];
+/// The files whose helpers build the widgets and report them (showcase-app spec §5.3),
+/// beside those of [`HELPER_DIR`].
+const HELPER_FILES: &[&str] = &["demo.rs", "chrome.rs"];
 
 /// The directory of demo.rs's child modules, whose helpers build and report
 /// widgets as demo.rs's own do.

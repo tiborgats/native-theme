@@ -778,6 +778,41 @@ fn the_tables_bar_stands_beside_it_or_over_its_rows(cx: &mut TestAppContext) {
     }
 }
 
+/// The Data page's tables of selected cells and of selected rows stand in
+/// the theme's frame as its `DataTable` does, `list.container`'s line and
+/// padding round them, which their info claims in place of gpui-component's
+/// border. In gpui-component's own frame the table would begin where its box
+/// does.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_tables_that_select_several_stand_in_the_themes_frame(cx: &mut TestAppContext) {
+    use crate::demo::data_kit::{CELL_TABLE, ROWS_TABLE};
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Data);
+    draw(&mut cx);
+    let [top, _, _, left] = view_insets(&mut cx, &showcase);
+    assert!(top > px(0.) && left > px(0.), "the theme states no frame");
+    for (id, frame) in [
+        (CELL_TABLE, "data-cell-table-bars"),
+        (ROWS_TABLE, "data-rows-table-bars"),
+    ] {
+        let frame = bounds_of(&mut cx, frame);
+        let table = bounds_of(&mut cx, id);
+        assert_eq!(
+            (table.left() - left, table.top() - top),
+            (frame.left(), frame.top()),
+            "{id}: the table {table:?} in its box {frame:?}"
+        );
+        let info = settle_on(&mut cx, &showcase, id);
+        let claims = |field| info.as_ref().and_then(|info| claim_of(info, field));
+        assert!(
+            claims("list.container(NONE).stroke.color").is_some() && claims("border").is_none(),
+            "{id}: {info:?}"
+        );
+    }
+}
+
 /// The Data page's `DataTable` is in a `widgets::TableLayer` and without
 /// gpui-component's border: its header's separator is drawn over
 /// gpui-component's resize line at the first column's right edge, as the
@@ -13432,6 +13467,61 @@ fn the_rows_of_the_pick_list_are_each_as_tall_as_their_text(cx: &mut TestAppCont
     }
 }
 
+/// The two neighbouring rows the Data page's List of several rows starts
+/// with selected keep the corners kde-breeze states for a selected row, all
+/// four of each, and their info says they stand apart; where the theme
+/// shapes no selected row, it says the run is one block. Forwarding
+/// `selected_neighbors` under kde-breeze squares the corners that face each
+/// other.
+#[gpui::test]
+fn neighbouring_selected_rows_keep_the_themes_corners(cx: &mut TestAppContext) {
+    use crate::demo::{ListRowState, data_kit::PICK_LIST};
+    use native_theme::WidgetState;
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Data);
+    let corners = theme(&mut cx, &showcase)
+        .and_then(|r| crate::info::radius_of(&r.list.highlight(WidgetState::SELECTED)))
+        .filter(|radius| *radius > 0.0);
+    assert!(
+        corners.is_some(),
+        "kde-breeze no longer rounds a selected row, so this proves nothing"
+    );
+    let Some(corners) = corners else { return };
+    let active = read(&mut cx, &showcase, |_, cx| Theme::global(cx).list_active);
+    let scale = cx.update(|window, _| window.scale_factor());
+    let rows: Vec<_> = quads_inside(&mut cx, PICK_LIST)
+        .into_iter()
+        .filter(|q| q.background.as_solid() == Some(active))
+        .map(|q| q.corner_radii)
+        .collect();
+    assert_eq!(rows.len(), 2, "a fill for each selected row: {rows:?}");
+    for c in &rows {
+        for radius in [c.top_left, c.top_right, c.bottom_right, c.bottom_left] {
+            assert!(
+                (radius.0 - corners * scale).abs() < 0.01,
+                "a selected row's corner is not list.highlight(SELECTED)'s {corners}: {rows:?}"
+            );
+        }
+    }
+    let info = settle_on(&mut cx, &showcase, "data-pick-list-row-1");
+    let said = |info: &WidgetInfo| note_of(&info.instance, "selected neighbours").map(String::from);
+    assert!(
+        info.as_ref()
+            .and_then(said)
+            .is_some_and(|text| text.starts_with("each selected row stands apart")),
+        "{info:?}"
+    );
+    let plain = read(&mut cx, &showcase, |_, cx| {
+        let state = ListRowState::Selected;
+        crate::info::data_kit::pick_row(Theme::global(cx), "a", state, true, false, None)
+    });
+    assert!(
+        said(&plain).is_some_and(|text| text.contains("one block")),
+        "{plain:?}"
+    );
+}
+
 /// A List row and a Tree row under the pointer letter their label in
 /// `list.item_label(HOVER).color` (M9-008), and in
 /// `list.item_label(NONE)`'s colour at rest. The label is plain text, so it
@@ -14525,7 +14615,7 @@ fn the_diffs_decorated_line_is_painted_in_its_claim(cx: &mut TestAppContext) {
 /// did not parse would leave the Diff empty.
 #[test]
 fn the_second_diffs_annotations_stand_under_their_lines() {
-    use crate::demo_diff::{SPLIT_DIFF_PATH, SPLIT_DIFF_SAMPLE, annotations};
+    use crate::demo::diff::{SPLIT_DIFF_PATH, SPLIT_DIFF_SAMPLE, annotations};
 
     let files = gpui_component::diff::DiffFile::parse(SPLIT_DIFF_SAMPLE);
     let files = files.unwrap_or_default();
@@ -14950,11 +15040,15 @@ fn a_tab_dragged_past_another_takes_its_place(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_middle_click_closes_a_dock_tab_and_the_button_opens_it_again(cx: &mut TestAppContext) {
     use crate::demo::dock_kit::{CENTRE_PANELS, DOCK_RESTORE};
+    use gpui_component::dock::DockPlacement;
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     show(&mut cx, &showcase, Page::Layout);
     draw(&mut cx);
-    let centre =
-        |cx: &mut VisualTestContext| read(cx, &showcase, |this, cx| this.dock_kit.centre_names(cx));
+    let centre = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            this.dock_kit.names(DockPlacement::Center, cx)
+        })
+    };
     assert_eq!(centre(&mut cx), CENTRE_PANELS, "at the start");
     let third = bounds_of(&mut cx, "dock-tab-2").center();
     let none = Modifiers::default();
@@ -14972,6 +15066,55 @@ fn a_middle_click_closes_a_dock_tab_and_the_button_opens_it_again(cx: &mut TestA
     );
     click(&mut cx, DOCK_RESTORE);
     assert_eq!(centre(&mut cx), CENTRE_PANELS, "after {DOCK_RESTORE}");
+}
+
+/// A panel dragged from the centre into the bottom dock, and one dragged the
+/// other way, are each back in the region they started in, and there alone,
+/// after the button above the Layout page's DockArea. A button that fills
+/// the centre alone leaves the first in both and loses the second.
+#[gpui::test]
+fn the_button_puts_panels_dragged_between_regions_back_once(cx: &mut TestAppContext) {
+    use crate::demo::dock_kit::{
+        BOTTOM_PANELS, CENTRE_PANELS, DOCK_RESTORE, LEFT_PANEL, RIGHT_PANEL,
+    };
+    use gpui_component::dock::DockPlacement::{Bottom, Center, Left, Right};
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Layout);
+    draw(&mut cx);
+    let panels = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            [Center, Left, Right, Bottom].map(|region| this.dock_kit.names(region, cx))
+        })
+    };
+    let start = [
+        CENTRE_PANELS.to_vec(),
+        vec![LEFT_PANEL],
+        vec![RIGHT_PANEL],
+        BOTTOM_PANELS.to_vec(),
+    ];
+    assert_eq!(panels(&mut cx), start, "at the start");
+    cx.update(|window, cx| {
+        showcase.update(cx, |this, cx| {
+            this.dock_kit
+                .move_panel("Colours", [Center, Bottom], window, cx);
+            this.dock_kit
+                .move_panel("Terminal", [Bottom, Center], window, cx);
+        });
+    });
+    cx.run_until_parked();
+    draw(&mut cx);
+    let [centre, .., bottom] = panels(&mut cx);
+    assert!(
+        centre.contains(&"Terminal") && !centre.contains(&"Colours"),
+        "the centre after the drags: {centre:?}"
+    );
+    assert_eq!(
+        bottom,
+        ["Problems", "Colours"],
+        "the bottom dock after the drags"
+    );
+    click(&mut cx, DOCK_RESTORE);
+    assert_eq!(panels(&mut cx), start, "after {DOCK_RESTORE}");
 }
 
 /// The two switches above the Layout page's DockArea reach the area: one
@@ -15002,9 +15145,33 @@ fn the_dock_areas_switches_reach_the_area(cx: &mut TestAppContext) {
     );
 }
 
-/// The variant chosen above the Layout page's DockArea is the one its tab
-/// bars are drawn in, and the one its info names: an Underline tab is taller
-/// than a Tab one (tab/tab.rs, `TabVariant::height`). Without
+/// The Layout page's DockArea shows the overflow button after the tabs of
+/// its centre, whose nine panels' tabs are wider than it in a window as wide
+/// as the showcase's. With fewer panels the bar would have none.
+#[gpui::test]
+fn the_dock_area_shows_the_overflow_button(cx: &mut TestAppContext) {
+    use crate::demo::dock_kit::DOCK;
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Layout);
+    // The bar reads the overflow from its last layout and asks for one more
+    // frame, which a test delivers itself.
+    for _ in 0..3 {
+        draw(&mut cx);
+        cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.run_until_parked();
+    }
+    let dock = bounds_of(&mut cx, DOCK);
+    let button = bounds_of(&mut cx, "tab-bar-menu");
+    assert!(
+        dock.contains(&button.center()),
+        "the overflow button {button:?} is not in the DockArea {dock:?}"
+    );
+}
+
+/// The variant chosen by the Radios above the Layout page's DockArea is the
+/// one its tab bars are drawn in, and the one its info names: an Underline
+/// tab is taller than a Tab one (tab/tab.rs, `TabVariant::height`). Without
+/// the Radios' handler no click changes the variant, and without
 /// `DockSkin::set_tab_variant` the bar keeps the height of the first.
 #[gpui::test]
 fn the_dock_area_draws_its_tabs_in_the_chosen_variant(cx: &mut TestAppContext) {
@@ -15013,16 +15180,21 @@ fn the_dock_area_draws_its_tabs_in_the_chosen_variant(cx: &mut TestAppContext) {
     show(&mut cx, &showcase, Page::Layout);
     draw(&mut cx);
     let mut seen = Vec::new();
-    for wanted in ["Tab", "Underline"] {
-        let ix = VARIANTS.iter().position(|(label, _)| *label == wanted);
-        assert!(ix.is_some(), "no variant {wanted}");
-        let Some(ix) = ix else { return };
-        cx.update(|_, cx| {
-            showcase.update(cx, |this, cx| {
-                this.dock_kit.set_variant(ix, cx);
-                cx.notify();
+    for wanted in ["Underline", "Tab"] {
+        // Along the row of Radios, which carry no selector of their own, in
+        // steps shorter than the shortest, until the wanted one is chosen.
+        let row = bounds_of(&mut cx, "layout-dock-variant");
+        let mut x = row.left() + px(8.);
+        let mut chosen = false;
+        while !chosen && x < row.right() {
+            cx.simulate_click(point(x, row.center().y), Modifiers::default());
+            chosen = read(&mut cx, &showcase, |this, _| {
+                let chosen = VARIANTS.get(this.dock_kit.variant());
+                chosen.is_some_and(|(label, _)| *label == wanted)
             });
-        });
+            x += px(20.);
+        }
+        assert!(chosen, "no click in {row:?} chose {wanted}");
         cx.run_until_parked();
         draw(&mut cx);
         let info = settle_on(&mut cx, &showcase, DOCK);
@@ -15034,7 +15206,7 @@ fn the_dock_area_draws_its_tabs_in_the_chosen_variant(cx: &mut TestAppContext) {
         seen.push(bounds_of(&mut cx, "dock-tab-2").size.height);
     }
     assert!(
-        seen.first() < seen.last(),
+        seen.first() > seen.last(),
         "the tabs are as tall in both variants: {seen:?}"
     );
 }
@@ -16196,7 +16368,7 @@ fn the_scatter_charts_dots_are_its_claimed_colours(cx: &mut TestAppContext) {
             .filter(|q| q.background.as_solid() == Some(colour))
             .count()
     };
-    let points = crate::demo_charts::SCATTER_POINTS.len();
+    let points = crate::demo::charts::SCATTER_POINTS.len();
     assert_eq!(
         (filled(first), filled(second), dots.len()),
         (points, points, 2 * points),
@@ -16290,7 +16462,7 @@ fn the_radial_bars_and_the_price_lines_are_their_claimed_colours(cx: &mut TestAp
 /// another price, turns this red.
 #[test]
 fn the_price_lines_are_the_samples_averages() {
-    let days = crate::demo_charts::priced_days();
+    let days = crate::demo::charts::priced_days();
     let close_to = |got: Option<f64>, want: Option<f64>| match (got, want) {
         (Some(got), Some(want)) => (got - want).abs() < 1e-9,
         (None, None) => true,
@@ -18002,6 +18174,81 @@ fn the_tall_rows_are_each_as_tall_as_their_text(cx: &mut TestAppContext) {
     }
 }
 
+/// The Inputs page's Select and Combobox of tall rows take the drop-down's
+/// hover (`demo::combo_surface`): under kde-breeze light with
+/// `combo_box.field(HOVER)` patched to a fill and an edge of other colours of
+/// the theme, each is painted in neither with the pointer away and in both
+/// under it, and its info claims both. gpui-component's trigger sets no hover
+/// of its own, so without the surface the pointer changes nothing.
+#[gpui::test]
+fn the_tall_drop_downs_take_the_hover_fill_and_edge(cx: &mut TestAppContext) {
+    use crate::demo::inputs_kit::{TALL_COMBOBOX, TALL_SELECT};
+    use crate::info::{state_stroke_color_of, stroke_width_of};
+    use native_theme::{ComboBoxRule, Paint, PartPatch, Stroke, ThemePatch, WidgetState};
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    let r = install_patched_breeze(&mut cx, &showcase, Page::Inputs, |r| {
+        let width = stroke_width_of(&r.combo_box.field(WidgetState::NONE)).filter(|w| *w > 0.0)?;
+        Some(
+            ThemePatch::new().combo_box(
+                ComboBoxRule::new().states(WidgetState::HOVER).field(
+                    PartPatch::new()
+                        .fill(Paint::Solid(r.colors.window.border?))
+                        .stroke(Stroke::uniform(width, r.colors.window.foreground?)),
+                ),
+            ),
+        )
+    });
+    let Some(r) = r else { return };
+    let hovered = r.combo_box.field(WidgetState::HOVER);
+    let layer = drawn_state_fill(&hovered);
+    let edge = state_stroke_color_of(&hovered);
+    let rest = drawn_fill(&r.combo_box.field(WidgetState::NONE));
+    let filled = rest
+        .zip(layer)
+        .map(|(rest, layer)| native_theme_gpui::layer_over(rest, layer));
+    assert!(
+        filled.is_some() && filled != rest,
+        "the patched hover fill cannot be told from the one at rest: {rest:?} {filled:?}"
+    );
+    assert!(edge.is_some(), "the patched hover states no edge colour");
+    let Some(edge) = edge else { return };
+    for sample in [TALL_SELECT, TALL_COMBOBOX] {
+        hover(&mut cx, point(px(4.), px(4.)));
+        draw(&mut cx);
+        assert_eq!(painted_fill(&mut cx, sample), rest, "{sample}: at rest");
+        assert_eq!(
+            edges_inside(&mut cx, sample, edge),
+            0,
+            "{sample} at rest is edged in the hover colour"
+        );
+        let at = bounds_of(&mut cx, sample).center();
+        hover(&mut cx, at);
+        draw(&mut cx);
+        assert_eq!(
+            painted_fill(&mut cx, sample),
+            filled,
+            "{sample}: under the pointer"
+        );
+        assert_eq!(
+            edges_inside(&mut cx, sample, edge),
+            1,
+            "{sample} under the pointer is not edged in the hover colour"
+        );
+        let info = settle_on(&mut cx, &showcase, sample);
+        let claimed = |home| info.as_ref().and_then(|info| claim_of(info, home));
+        assert_eq!(
+            claimed("combo_box.field(HOVER).fill"),
+            layer,
+            "{sample}: {info:?}"
+        );
+        assert_eq!(
+            claimed("combo_box.field(HOVER).stroke.color"),
+            Some(edge),
+            "{sample}: {info:?}"
+        );
+    }
+}
+
 /// The Inputs page's searchable Select draws the part of a row that matches
 /// what is typed in `list_highlight_foreground`, the resting text colour
 /// under a native theme (the 0.8.0 theme's `colors.window.foreground`, 0.7.2's
@@ -19014,7 +19261,7 @@ fn the_editors_language_marks_every_place_of_a_local() {
     use lsp_types::DocumentHighlightKind;
     let text = Rope::from(crate::support::EDITOR_SAMPLE);
     let marked = |code: &str| -> Vec<(usize, usize, bool)> {
-        crate::demo_editor::highlights(&text, in_the_sample(code))
+        crate::demo::editor::highlights(&text, in_the_sample(code))
             .into_iter()
             .map(|mark| {
                 (
@@ -19058,7 +19305,7 @@ fn the_editors_language_marks_every_place_of_a_local() {
 /// a signature that fell behind the source would be shown as its own.
 #[test]
 fn the_editors_language_gives_applys_signature() {
-    use crate::demo_editor::{APPLY_PARAMETERS, APPLY_SIGNATURE, signature, signature_place};
+    use crate::demo::editor::{APPLY_PARAMETERS, APPLY_SIGNATURE, signature, signature_place};
     use gpui_component::input::Rope;
     let sample = crate::support::EDITOR_SAMPLE;
     let text = Rope::from(sample);
@@ -19097,7 +19344,7 @@ fn the_editors_language_gives_applys_signature() {
 /// refuses what is no name, and has no edits for a word no `let` declares.
 #[test]
 fn the_editors_language_renames_a_local_at_every_place() {
-    use crate::demo_editor::{NO_NAME, rename_edits};
+    use crate::demo::editor::{NO_NAME, rename_edits};
     use gpui_component::input::{Rope, RopeExt as _};
     let text = Rope::from(crate::support::EDITOR_SAMPLE);
     let edits = |code: &str, name: &str| {
@@ -19127,7 +19374,7 @@ fn the_editors_language_renames_a_local_at_every_place() {
 #[test]
 fn the_editors_crate_names_are_declared_as_it_says() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    for known in &crate::demo_editor::CRATE_NAMES {
+    for known in &crate::demo::editor::CRATE_NAMES {
         let source = match known.from {
             "native_theme" => "../../native-theme/src/preset.rs",
             "native_theme_gpui" => "src/mapping.rs",
@@ -19151,7 +19398,7 @@ fn the_editors_language_describes_the_name_under_the_pointer() {
     use gpui_component::input::{Rope, RopeExt as _};
     let text = Rope::from(crate::support::EDITOR_SAMPLE);
     let said = |at: usize| {
-        crate::demo_editor::hover(&text, at).map(|hover| {
+        crate::demo::editor::hover(&text, at).map(|hover| {
             let range = hover.range.map(|range| {
                 text.position_to_offset(&range.start)..text.position_to_offset(&range.end)
             });
@@ -19181,18 +19428,20 @@ fn the_editors_language_describes_the_name_under_the_pointer() {
 
 /// The code editor's language completes the word before the caret by the
 /// locals and the crates' names that start with it, each replacing the whole
-/// word, and `apply` as a snippet with its two arguments; a start no name
-/// has gets none.
+/// word, and `apply` as a snippet with its two arguments, or as its name
+/// alone in the call that has them; a start no name has gets none. The
+/// "Completions" button leaves the caret in a word that gets one, and moves
+/// it out of one that does not.
 #[test]
 fn the_editors_language_completes_the_word_at_the_caret() {
-    use crate::demo_editor::{completion_place, completions};
+    use crate::demo::editor::{completion_place, completions};
     use gpui_component::input::{Rope, RopeExt as _};
     use lsp_types::{CompletionTextEdit, InsertTextFormat};
     let sample = crate::support::EDITOR_SAMPLE;
-    let text = Rope::from(sample);
     // Each completion's label, the text it replaces, its own text and
     // whether that is a snippet.
-    let offered = |at: usize| -> Vec<(String, String, String, bool)> {
+    let offered_in = |sample: &str, at: usize| -> Vec<(String, String, String, bool)> {
+        let text = Rope::from(sample);
         completions(&text, at)
             .into_iter()
             .map(|item| {
@@ -19210,6 +19459,7 @@ fn the_editors_language_completes_the_word_at_the_caret() {
             })
             .collect()
     };
+    let offered = |at: usize| offered_in(sample, at);
     let whole = |label: &str| {
         (
             label.to_owned(),
@@ -19219,19 +19469,35 @@ fn the_editors_language_completes_the_word_at_the_caret() {
         )
     };
     assert_eq!(
-        completion_place(sample).map(offered),
+        completion_place(sample, 0).map(offered),
         Some(vec![whole("resolved"), whole("resolve_current")])
     );
+    let in_the_call = in_the_sample("apply(&") + "ap".len();
     assert_eq!(
-        offered(in_the_sample("apply(&") + "ap".len()),
+        offered(in_the_call),
         vec![(
             "apply".to_owned(),
             "apply".to_owned(),
+            "apply".to_owned(),
+            false
+        )]
+    );
+    assert_eq!(
+        offered_in("    ap\n", "    ap".len()),
+        vec![(
+            "apply".to_owned(),
+            "ap".to_owned(),
             "apply(${1:&resolved}, ${2:cx})?".to_owned(),
             true
         )]
     );
-    assert_eq!(offered(in_the_sample("install") + "ins".len()), Vec::new());
+    let in_install = in_the_sample("install") + "ins".len();
+    assert_eq!(offered(in_install), Vec::new());
+    assert_eq!(completion_place(sample, in_the_call), None);
+    assert_eq!(
+        completion_place(sample, in_install),
+        completion_place(sample, 0)
+    );
 }
 
 /// `EDITOR_SAMPLE` once the code action inlined `theme`.
@@ -19250,7 +19516,7 @@ fn the_sample_with_theme_inlined() -> String {
 /// the `let`, and the disabled one has none.
 #[test]
 fn the_editors_code_action_inlines_the_local_read_once() {
-    use crate::demo_editor::{code_actions, inline_edits};
+    use crate::demo::editor::{code_actions, inline_edits};
     let sample = crate::support::EDITOR_SAMPLE;
     let offered: Vec<_> = code_actions(sample)
         .into_iter()
@@ -19455,6 +19721,62 @@ fn the_completions_button_opens_the_completion_menu(cx: &mut TestAppContext) {
             this.editor_state.read(cx).value().to_string()
         }),
         crate::support::EDITOR_SAMPLE.replace("theme.resolve_current()", "theme.resolved()")
+    );
+}
+
+/// The completion menu opens at the caret as the letters of a name are typed
+/// and by the button under the code editor: in the sample's call of `apply`
+/// Enter puts the name alone, so the text stays as it was, and after `ap`
+/// typed on a place of its own it puts the call, both arguments written.
+/// Were the caret moved to `resolve_current` first, or no letter a trigger,
+/// neither menu would list `apply`; were the snippet put in the call, its
+/// arguments would stand there twice.
+#[gpui::test]
+fn the_completion_menu_opens_at_the_caret_in_a_word(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    show(&mut cx, &showcase, Page::Typography);
+    activate(&mut cx);
+    let sample = crate::support::EDITOR_SAMPLE;
+    let listed = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            let menu = this.editor_state.read(cx).completion_menu_state();
+            menu.open.then(|| {
+                let labels = menu.items.iter().map(|item| item.label.clone());
+                labels.collect::<Vec<_>>()
+            })
+        })
+    };
+    let text = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            this.editor_state.read(cx).value().to_string()
+        })
+    };
+    rest_the_caret(
+        &mut cx,
+        &showcase,
+        in_the_sample("apply(&resolved") + "ap".len(),
+    );
+    assert_eq!(listed(&mut cx), None, "before the button is pressed");
+    click(&mut cx, "typography-editor-completions");
+    draw(&mut cx);
+    assert_eq!(listed(&mut cx), Some(vec!["apply".to_owned()]));
+    press(&mut cx, "enter");
+    assert_eq!(listed(&mut cx), None, "Enter leaves the menu open");
+    assert_eq!(text(&mut cx), sample, "in the call");
+
+    let call = "apply(&resolved, cx)?;";
+    rest_the_caret(&mut cx, &showcase, in_the_sample(call) + call.len());
+    cx.simulate_input("ap");
+    cx.run_until_parked();
+    draw(&mut cx);
+    draw(&mut cx);
+    assert_eq!(listed(&mut cx), Some(vec!["apply".to_owned()]));
+    press(&mut cx, "enter");
+    assert_eq!(
+        text(&mut cx),
+        sample.replace(call, "apply(&resolved, cx)?;apply(&resolved, cx)?"),
+        "after the letters"
     );
 }
 
@@ -23908,7 +24230,8 @@ fn the_unstated_homes_fall_back_to_upstream_and_say_where(cx: &mut TestAppContex
         "the number field gpui-component draws does not say at which home or claims no upstream edge: {number:?}"
     );
     let home = "combo_box.field(NONE).corners";
-    let combo = unstated_combo_fill(WidgetInfo::new("Select"), &theme, false, home);
+    let needs = "which its look needs";
+    let combo = unstated_combo_fill(WidgetInfo::new("Select"), &theme, false, home, needs);
     assert!(
         note_of(&combo.config, "surface").is_some_and(|text| text.contains(home))
             && combo
@@ -36421,8 +36744,8 @@ fn a_disabled_fields_edge_swatch_is_its_faded_edge(cx: &mut TestAppContext) {
 /// page lays them out; a distance of another role is a named constant of
 /// the showcase's, with its comment and its info line (unstated-sizes spec §3.1).
 ///
-/// The gate reads `pages/`, `demo.rs`, the `demo_` files beside it and
-/// `demo/`, whose builders lay out much of the pages' content. A `_0` size sets none and passes. A distance inside
+/// The gate reads `pages/`, `demo.rs` and `demo/`, whose builders lay out
+/// much of the pages' content. A `_0` size sets none and passes. A distance inside
 /// a widget sample the showcase builds -- a cell's, a card's, a slide's
 /// padding -- is a named constant too, its info naming it; in `demo.rs` a
 /// call that is upstream's own value, kept so the sample shows upstream's
@@ -36442,15 +36765,15 @@ fn no_page_spaces_by_a_bare_rem_multiple() {
     let read: Vec<_> = sources
         .iter()
         .filter(|(path, _)| {
-            ["pages/", "demo/", "demo_"]
+            ["pages/", "demo/"]
                 .iter()
                 .any(|start| path.starts_with(start))
                 || path == "demo.rs"
         })
         .collect();
     assert!(
-        read.len() >= 12,
-        "the page files and demo.rs were not found: {:?}",
+        read.len() >= 12 && read.iter().any(|(path, _)| path.starts_with("demo/")),
+        "the page files, demo.rs and demo/ were not found: {:?}",
         read.iter().map(|(path, _)| path).collect::<Vec<_>>()
     );
     // The name of the last `fn` item that starts before `at`.

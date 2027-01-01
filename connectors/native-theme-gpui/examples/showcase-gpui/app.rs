@@ -52,8 +52,6 @@ use native_theme_gpui::{AccessibilityPreferences, ActiveNativeTheme as _};
 use native_theme_showcase_support::rows;
 
 use crate::chrome;
-use crate::demo_diff;
-use crate::demo_editor;
 use crate::elements;
 use crate::info::InfoRegistry;
 use crate::inspector::{Inspector, PanelLook};
@@ -671,12 +669,12 @@ pub(crate) struct Showcase {
     // Typography page
     /// The Typography page's code editor, with the inlay hints of
     /// `demo::SampleInlayHints` and the popovers and highlights of
-    /// `demo_editor::SampleLanguage`.
+    /// `demo::editor::SampleLanguage`.
     pub(crate) editor_state: Entity<EditorState>,
     /// The Typography page's `Diff`, over `DIFF_SAMPLE`.
     pub(crate) diff_state: Entity<DiffState>,
     /// The Typography page's second `Diff`, over
-    /// `demo_diff::SPLIT_DIFF_SAMPLE`, side by side.
+    /// `demo::diff::SPLIT_DIFF_SAMPLE`, side by side.
     pub(crate) split_diff_state: Entity<DiffState>,
 
     // Data page
@@ -2180,14 +2178,14 @@ impl Showcase {
                 .language("rust")
                 .default_value(EDITOR_SAMPLE);
             state.lsp_mut().inlay_hint_provider = Some(Rc::new(demo::SampleInlayHints));
-            demo_editor::install_providers(&mut state);
+            demo::editor::install_providers(&mut state);
             let focus = gpui::Focusable::focus_handle(&state, cx);
             state.set_scrollbar_renderer(demo::editor_scroll_bar(focus));
             state
         });
         let diff_state =
             cx.new(|cx| DiffState::new(DiffFile::parse(DIFF_SAMPLE).unwrap_or_default(), cx));
-        let split_diff_state = cx.new(demo_diff::split_diff_state);
+        let split_diff_state = cx.new(demo::diff::split_diff_state);
 
         // Set up application menus: `cx.set_menus` hands them to the
         // platform's own menu bar, which on macOS takes Apple's list

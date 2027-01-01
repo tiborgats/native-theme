@@ -103,7 +103,10 @@ use gpui_component::{
     stepper::{Stepper, StepperItem},
     switch::Switch,
     tab::{Tab, TabBar},
-    table::{DataTable, Table, TableBody, TableCell, TableHead, TableHeader, TableRow},
+    table::{
+        DataTable, Table, TableBody, TableCell, TableDelegate, TableHead, TableHeader, TableRow,
+        TableState,
+    },
     tag::{Tag, TagVariant},
     text::{TextView, TextViewStyle},
     time_field::{TimeField, TimeFieldState},
@@ -154,8 +157,11 @@ use crate::{
     STATUS_HOVERED, STATUS_MIDDLE, TREE_DEMO, probe,
 };
 
+pub(crate) mod charts;
 pub(crate) mod data_kit;
+pub(crate) mod diff;
 pub(crate) mod dock_kit;
+pub(crate) mod editor;
 pub(crate) mod inputs_kit;
 pub(crate) mod layout_kit;
 
@@ -6972,7 +6978,8 @@ pub(crate) fn radio_group(
                     .checked(selected == Some(ix))
                     .on_change(move |_, window, cx| on_click(&ix, window, cx))
             }))
-            .info(ui, id, group_info);
+            .info(ui, id, group_info)
+            .debug_selector(move || id.into());
     }
     let mut group_info = info::inputs::radio_group(cx.theme(), labels, selected);
     // One refinement, recorded once, for every Radio of the group.
@@ -6992,6 +6999,7 @@ pub(crate) fn radio_group(
         .selected_index(selected)
         .on_click(on_click)
         .info(ui, id, group_info)
+        .debug_selector(move || id.into())
 }
 
 /// A column of Radios reading `labels`, `gap` apart, each refined by
@@ -7438,7 +7446,6 @@ pub(crate) fn editable_select(
 
 /// What a drop-down trigger that is not disabled is drawn with under the
 /// installed 0.8.0 theme ([`combo_fill`], [`combo_surface`]).
-#[cfg(not(feature = "widgets"))]
 pub(crate) struct ComboLook {
     /// `geometry::combo_box_fill`'s fill, `combo_box.field(NONE).fill`.
     background: Hsla,
@@ -7460,7 +7467,6 @@ pub(crate) struct ComboLook {
     margin: [f32; 4],
 }
 
-#[cfg(not(feature = "widgets"))]
 impl ComboLook {
     /// The edge [`combo_surface`] draws under the trigger, which then has
     /// none of its own ([`combo_fill`]): at rest `combo_box.field(NONE)`'s,
@@ -7475,7 +7481,6 @@ impl ComboLook {
 
 /// The [`ComboLook`] `r` states, or the home it leaves without a value gpui
 /// can take, which the trigger then keeps upstream's fill and edge for.
-#[cfg(not(feature = "widgets"))]
 pub(crate) fn combo_look(r: &native_theme::ResolvedTheme) -> Result<ComboLook, &'static str> {
     // The builder sets an enabled trigger's fill alone, the one read below
     // (geometry::field_fill); it applies where the theme states every home
@@ -7519,7 +7524,6 @@ pub(crate) fn combo_look(r: &native_theme::ResolvedTheme) -> Result<ComboLook, &
 /// trigger paints `input_background()` and `input` first and refines itself
 /// with the caller's style after (select.rs, `Select::render`; combobox.rs,
 /// `Combobox::render`), so these land over them.
-#[cfg(not(feature = "widgets"))]
 fn combo_fill(cx: &App) -> Option<StyleRefinement> {
     // Upstream's own `transparent` token, which the trigger starts its edge
     // with (gpui-component select.rs:675).
@@ -7558,7 +7562,6 @@ fn combo_fill(cx: &App) -> Option<StyleRefinement> {
 /// stays over it, and an element that only has a group-hover style gets a
 /// `Normal` hitbox, which leaves the trigger's mouse handling as it is
 /// (gpui-pre 0.3.12 `window.rs:891-894`; `elements/div.rs:2460-2468`).
-#[cfg(not(feature = "widgets"))]
 ///
 /// The trigger takes no width of its own: its frame fills the surface less
 /// the margin, as a box of an automatic width fills its block. The surface
@@ -7612,7 +7615,6 @@ fn combo_surface(cx: &App, trigger: impl IntoElement) -> Div {
 
 /// The group [`combo_surface`] names its surface by, whose hover the edge
 /// drawn under the trigger listens to.
-#[cfg(not(feature = "widgets"))]
 const COMBO_HOVER_GROUP: &str = "showcase-combo-hover";
 
 /// The group a menu row names itself by, whose hover and press its outline
@@ -7851,6 +7853,83 @@ pub(crate) fn description_list(
         )
 }
 
+/// What the theme gives a `DataTable`: its Size
+/// (`native_theme_gpui::geometry::data_table_size`), its text's style
+/// (`geometry::table`) and, where the theme states one, its header row's
+/// height (`geometry::list_header_height`).
+struct TableLook {
+    size: Size,
+    style: Option<StyleRefinement>,
+    header: Option<Pixels>,
+}
+
+impl TableLook {
+    /// The installed theme's, each builder's geometry line added to
+    /// `table_info`.
+    fn of(cx: &App, table_info: &mut WidgetInfo) -> Self {
+        use native_theme_gpui::geometry;
+        let size = info::native_value(cx, geometry::data_table_size, "data_table_size", table_info);
+        let style = info::native_value(cx, geometry::table, "table", table_info);
+        let header = match value(cx, geometry::list_header_height) {
+            Some(Ok(Some(height))) => {
+                *table_info = std::mem::take(table_info).geometry("list_header_height");
+                Some(height)
+            }
+            Some(Err(unstated)) => {
+                *table_info = std::mem::take(table_info).unmapped("list_header_height", unstated);
+                None
+            }
+            Some(Ok(None)) | None => None,
+        };
+        Self {
+            size: size.unwrap_or_default(),
+            style,
+            header,
+        }
+    }
+
+    /// gpui-component's `DataTable` over `state` in this Size and with this
+    /// header height, striped where `support::data_table_stripes` says.
+    fn table<D: TableDelegate>(&self, cx: &App, state: &Entity<TableState<D>>) -> DataTable<D> {
+        DataTable::new(state)
+            .with_size(self.size)
+            .when_some(self.header, DataTable::header_row_height)
+            .stripe(crate::support::data_table_stripes(cx))
+    }
+}
+
+/// The connector's frame round `table`, a `DataTable` over `state` without
+/// gpui-component's line and focus ring, and its scroll bars, `height` tall:
+/// `widgets::ViewFrame`. The bars are on the table's own handles, in place
+/// of gpui-base's, which the table lays in a 16px box (table/state.rs,
+/// TableState): `widgets::ScrollBars`.
+#[cfg(feature = "widgets")]
+fn framed_table<D: TableDelegate>(
+    cx: &App,
+    id: &'static str,
+    state: &Entity<TableState<D>>,
+    height: Pixels,
+    table: impl IntoElement,
+) -> Stateful<Div> {
+    let focus = state.focus_handle(cx);
+    let state = state.read(cx);
+    let barred = widgets::ScrollBars::new(format!("{id}-scroll-bars"), table)
+        .vertical(&state.vertical_scroll_handle)
+        .horizontal(&state.horizontal_scroll_handle)
+        .of_view(&focus);
+    div()
+        .id(SharedString::from(format!("{id}-bars")))
+        .h(height)
+        .debug_selector(move || format!("{id}-bars"))
+        .child(
+            widgets::ViewFrame::new(SharedString::from(format!("{id}-view")))
+                .of_view(&focus)
+                .when_some(crate::support::page_ground(cx), widgets::ViewFrame::ground)
+                .size_full()
+                .child(div().flex_1().min_h_0().w_full().child(barred)),
+        )
+}
+
 /// The bordered `DataTable` over `state`, striped where
 /// `support::data_table_stripes` says, `height` tall, its header
 /// row `native_theme_gpui::geometry::list_header_height` tall where the theme states one
@@ -7877,56 +7956,20 @@ pub(crate) fn data_table(
         matches!(header, Some(Ok(Some(_)))),
         resolved(cx),
     );
-    let size = info::native_value(
-        cx,
-        native_theme_gpui::geometry::data_table_size,
-        "data_table_size",
-        &mut table_info,
-    );
-    let style = info::native_value(
-        cx,
-        native_theme_gpui::geometry::table,
-        "table",
-        &mut table_info,
-    );
-    let header = match header {
-        Some(Ok(Some(height))) => {
-            table_info = table_info.geometry("list_header_height");
-            Some(height)
-        }
-        Some(Err(unstated)) => {
-            table_info = table_info.unmapped("list_header_height", unstated);
-            None
-        }
-        Some(Ok(None)) | None => None,
-    };
-    let table = DataTable::new(state)
-        .with_size(size.unwrap_or_default())
-        .when_some(header, DataTable::header_row_height)
-        .stripe(crate::support::data_table_stripes(cx));
-    // The connector's frame round the table and its scroll bars, in place
-    // of gpui-component's line and focus ring: `widgets::ViewFrame`. The
-    // bars are on the table's own handles, in place of gpui-base's, which
-    // the table lays in a 16px box (table/state.rs, TableState):
-    // `widgets::ScrollBars`. The table is in one `widgets::TableLayer`, its
-    // header's separators over gpui-component's resize lines, in its place
-    // in the room (`widgets::TablePlace`): a box as wide as its columns, at
-    // the room's left left to right, the header's empty area beside it; the
-    // table keeps component's border where no frame holds it.
+    let look = TableLook::of(cx, &mut table_info);
+    let table = look.table(cx, state);
+    let style = look.style;
+    // The table is in one `widgets::TableLayer`, its header's separators
+    // over gpui-component's resize lines, in its place in the room
+    // (`widgets::TablePlace`): a box as wide as its columns, at the room's
+    // left left to right, the header's empty area beside it; the table keeps
+    // component's border where no frame holds it.
     #[cfg(feature = "widgets")]
     {
         use gpui_component::FocusableExt as _;
-        let (vertical, horizontal) = {
-            let state = state.read(cx);
-            (
-                state.vertical_scroll_handle.clone(),
-                state.horizontal_scroll_handle.clone(),
-            )
-        };
         let framed = info::data::framed_view(resolved(cx)).is_some();
-        let focus = state.focus_handle(cx);
         let table = table.focus_ring(!framed).scrollbar_visible(false, false);
-        let parts = widgets::TableParts::of(cx, size.unwrap_or_default()).header_row_height(header);
+        let parts = widgets::TableParts::of(cx, look.size).header_row_height(look.header);
         let ui = ui.clone();
         let placed = widgets::TablePlace::new(state, &parts, table, cx)
             .bordered(!framed)
@@ -7936,24 +7979,7 @@ pub(crate) fn data_table(
                     .debug_selector(move || id.into())
                     .into_any_element()
             });
-        let barred = widgets::ScrollBars::new(
-            format!("{id}-scroll-bars"),
-            widgets::TableLayer::new(placed),
-        )
-        .vertical(&vertical)
-        .horizontal(&horizontal)
-        .of_view(&focus);
-        div()
-            .id(SharedString::from(format!("{id}-bars")))
-            .h(height)
-            .debug_selector(move || format!("{id}-bars"))
-            .child(
-                widgets::ViewFrame::new(SharedString::from(format!("{id}-view")))
-                    .of_view(&focus)
-                    .when_some(crate::support::page_ground(cx), widgets::ViewFrame::ground)
-                    .size_full()
-                    .child(div().flex_1().min_h_0().w_full().child(barred)),
-            )
+        framed_table(cx, id, state, height, widgets::TableLayer::new(placed))
     }
     #[cfg(not(feature = "widgets"))]
     refined(
@@ -9012,6 +9038,16 @@ impl RowBox {
             })
             .when_some(self.corners.map(px), |item, corners| item.rounded(corners))
     }
+}
+
+/// Whether `r` states a shape of its own for a selected row's highlight,
+/// corners or a margin ([`RowBox`]): each row of a run of selected ones then
+/// stands apart, and `ListItem::selected_neighbors`, which draws the run as
+/// one block, would square the stated corners (list/list_item.rs,
+/// `RenderOnce for ListItem`).
+pub(crate) fn selected_row_shaped(r: &native_theme::ResolvedTheme) -> bool {
+    let row = RowBox::of(r, true);
+    row.corners.is_some() || row.margin.iter().any(Option::is_some)
 }
 
 #[cfg(feature = "widgets")]

@@ -154,6 +154,26 @@ fn centre(cx: &mut App) -> DockLayout {
     tabs(panels, cx)
 }
 
+/// Fill the centre and the three docks of `area` with the panels each starts
+/// with, new ones. The area knows a panel it holds only by its id
+/// (dock/dock_area.rs, `DockArea::set_center`), so all four are filled
+/// together: a panel dragged from one to another would else stay where it
+/// was dragged, beside the new one or lost with the region it left. A dock
+/// keeps its size, and stays folded.
+fn fill_regions(area: &Entity<DockArea>, window: &mut Window, cx: &mut App) {
+    let centre = centre(cx);
+    let left = tabs([panel(LEFT_PANEL, false, true, cx)], cx);
+    let right = tabs([panel(RIGHT_PANEL, false, true, cx)], cx);
+    let bottom = BOTTOM_PANELS.map(|name| panel(name, false, false, cx));
+    let bottom = tabs(bottom, cx);
+    area.update(cx, |area, cx| {
+        area.set_center(centre, window, cx);
+        area.set_dock(DockPlacement::Left, left, window, cx);
+        area.set_dock(DockPlacement::Right, right, window, cx);
+        area.set_dock(DockPlacement::Bottom, bottom, window, cx);
+    });
+}
+
 /// What the sample keeps: its `DockArea`, the gpui-component skin its
 /// settings are changed through, and what each setting is.
 pub(crate) struct DockKit {
@@ -181,17 +201,9 @@ impl DockKit {
         let (area, skin) = DockSkin::dock_area(DOCK_AREA, None, window, cx);
         let (spans_sides, close_buttons) = (true, true);
         skin.set_close_button_visible(close_buttons, cx);
-        let centre = centre(cx);
-        let left = tabs([panel(LEFT_PANEL, false, true, cx)], cx);
-        let right = tabs([panel(RIGHT_PANEL, false, true, cx)], cx);
-        let bottom = BOTTOM_PANELS.map(|name| panel(name, false, false, cx));
-        let bottom = tabs(bottom, cx);
+        fill_regions(&area, window, cx);
         area.update(cx, |area, cx| {
-            area.set_center(centre, window, cx);
-            area.set_dock(DockPlacement::Left, left, window, cx);
-            area.set_dock(DockPlacement::Right, right, window, cx);
-            area.set_dock(DockPlacement::Bottom, bottom, window, cx);
-            area.set_bottom_dock_spans_sides(spans_sides, cx);
+            area.set_bottom_dock_spans_sides(spans_sides, cx)
         });
         Self {
             area,
@@ -233,12 +245,6 @@ impl DockKit {
         self.skin.set_close_button_visible(visible, cx);
     }
 
-    /// Put the centre back as it was at the start, every panel open.
-    fn restore(area: &Entity<DockArea>, window: &mut Window, cx: &mut App) {
-        let centre = centre(cx);
-        area.update(cx, |area, cx| area.set_center(centre, window, cx));
-    }
-
     /// Whether the area itself has its bottom dock beneath the side docks,
     /// for a self-test.
     #[cfg(test)]
@@ -246,21 +252,43 @@ impl DockKit {
         self.area.read(cx).bottom_dock_spans_sides()
     }
 
-    /// The names of the centre's panels, for a self-test.
+    /// The names of the panels in `region`, for a self-test.
     #[cfg(test)]
-    pub(crate) fn centre_names(&self, cx: &App) -> Vec<String> {
-        use gpui_component::dock::{PanelInfo, PanelState};
-        fn names(state: &PanelState) -> Vec<String> {
-            match state.info {
-                PanelInfo::Panel(_) => vec![state.panel_name.clone()],
-                _ => state.children.iter().flat_map(names).collect(),
+    pub(crate) fn names(&self, region: DockPlacement, cx: &App) -> Vec<&'static str> {
+        let area = self.area.read(cx);
+        area.layout(region)
+            .into_iter()
+            .flat_map(|tree| tree.panels())
+            .filter_map(|id| area.panel(id))
+            .map(|panel| panel.panel_name(cx))
+            .collect()
+    }
+
+    /// Move the panel `name` from `from` to the end of `to`'s first tab
+    /// group, as a drag of its tab there does, for a self-test.
+    #[cfg(test)]
+    pub(crate) fn move_panel(
+        &self,
+        name: &str,
+        [from, to]: [DockPlacement; 2],
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.area.update(cx, |area, cx| {
+            let dragged = area.layout(from).and_then(|tree| {
+                tree.panels()
+                    .filter_map(|id| area.panel(id))
+                    .find(|panel| panel.panel_name(cx) == name)
+                    .cloned()
+            });
+            if let Some(dragged) = dragged {
+                area.add_panel_view(dragged, to, None, window, cx);
             }
-        }
-        names(&self.area.read(cx).dump(cx).center)
+        });
     }
 }
 
-/// The button above the sample that opens the centre's panels again.
+/// The button above the sample that puts every panel back where it started.
 pub(crate) fn restore_button(ui: &Entity<InfoRegistry>, cx: &App, kit: &DockKit) -> Stateful<Div> {
     let area = kit.area.clone();
     super::action_button(
@@ -268,8 +296,8 @@ pub(crate) fn restore_button(ui: &Entity<InfoRegistry>, cx: &App, kit: &DockKit)
         cx,
         DOCK_RESTORE,
         "Open every panel",
-        "puts the centre of the DockArea below back as it was at the start, the panels closed since open again",
-        move |_: &ClickEvent, window, cx| DockKit::restore(&area, window, cx),
+        "puts the panels of the DockArea below back where each was at the start, those closed or dragged elsewhere since too; a dock keeps its size, and stays folded",
+        move |_: &ClickEvent, window, cx| fill_regions(&area, window, cx),
     )
 }
 

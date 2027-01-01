@@ -7,17 +7,22 @@ use gpui::{
     Stateful, Window, div, prelude::*, px,
 };
 use gpui_component::{
-    ActiveTheme, IndexPath, Selectable, Sizable as _,
+    ActiveTheme, IndexPath, Selectable,
     list::{List, ListDelegate, ListItem, ListState},
-    table::{Column, DataTable, TableDelegate, TableState},
+    table::{Column, TableDelegate, TableState},
     tree::{Tree, TreeItem, TreeState},
     v_flex,
 };
 
-use super::{ListRowState, applies, framed_rows, kit_row, list_gutter, tree_row};
+#[cfg(feature = "widgets")]
+use super::framed_table;
+use super::{
+    ListRowState, TableLook, applies, framed_rows, kit_row, list_gutter, selected_row_shaped,
+    tree_row,
+};
 use crate::app::Showcase;
 use crate::info::{self, InfoExt, InfoRegistry, WidgetInfo};
-use crate::support::{data_table_stripes, refined, resolved, value};
+use crate::support::{data_table_stripes, refined, resolved};
 
 /// The ids and debug selectors of the samples, and the prefixes of their
 /// cells' (`{prefix}-{row}-{column}`) and rows' (`{prefix}-{row}`), which the
@@ -242,11 +247,13 @@ impl Selectable for PickRow {
 impl RenderOnce for PickRow {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let state = ListRowState::of(self.selected, self.right_clicked);
+        let shaped = resolved(cx).is_some_and(selected_row_shaped);
         let row_info = info::data_kit::pick_row(
             cx.theme(),
             self.title,
             state,
             applies(cx, native_theme_gpui::geometry::list_item),
+            shaped,
             list_gutter(cx),
         );
         let text = v_flex()
@@ -257,7 +264,7 @@ impl RenderOnce for PickRow {
         let [previous, next] = self.neighbours;
         own_height(kit_row(&self.ui, cx, id, row_info, text, state))
             .secondary_selected(self.right_clicked)
-            .selected_neighbors(previous, next)
+            .when(!shaped, |row| row.selected_neighbors(previous, next))
     }
 }
 
@@ -357,10 +364,10 @@ impl DataKit {
     }
 }
 
-/// gpui-component's own `DataTable` over `state`, reporting `table_info`:
-/// its rows sized by `geometry::data_table_size`, its text
-/// `geometry::table`'s and its header row as tall as
-/// `geometry::list_header_height` where the theme states one.
+/// gpui-component's own `DataTable` over `state`, reporting `table_info`, in
+/// the theme's Size, text and header height (`TableLook`), with the
+/// connector's frame and scroll bars round it (`framed_table`); without the
+/// `widgets` feature, gpui-component's.
 fn kit_table(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -368,38 +375,28 @@ fn kit_table(
     state: &Entity<TableState<PartTable>>,
     mut table_info: WidgetInfo,
 ) -> Stateful<Div> {
-    let size = info::native_value(
-        cx,
-        native_theme_gpui::geometry::data_table_size,
-        "data_table_size",
-        &mut table_info,
-    );
-    let style = info::native_value(
-        cx,
-        native_theme_gpui::geometry::table,
-        "table",
-        &mut table_info,
-    );
-    let header = match value(cx, native_theme_gpui::geometry::list_header_height) {
-        Some(Ok(Some(height))) => {
-            table_info = table_info.geometry("list_header_height");
-            Some(height)
-        }
-        Some(Err(unstated)) => {
-            table_info = table_info.unmapped("list_header_height", unstated);
-            None
-        }
-        Some(Ok(None)) | None => None,
-    };
-    let table = DataTable::new(state)
-        .with_size(size.unwrap_or_default())
-        .when_some(header, DataTable::header_row_height)
-        .stripe(data_table_stripes(cx))
-        .bordered(true)
-        .accessibility_label(label);
-    refined(table.info(ui, id, table_info), style.as_ref())
-        .h(TABLE_HEIGHT)
-        .debug_selector(move || id.into())
+    let look = TableLook::of(cx, &mut table_info);
+    let table = look.table(cx, state).accessibility_label(label);
+    #[cfg(feature = "widgets")]
+    {
+        use gpui_component::FocusableExt as _;
+        let framed = info::data::framed_view(resolved(cx)).is_some();
+        let table = table
+            .bordered(!framed)
+            .focus_ring(!framed)
+            .scrollbar_visible(false, false);
+        let table = refined(table.info(ui, id, table_info), look.style.as_ref())
+            .size_full()
+            .debug_selector(move || id.into());
+        framed_table(cx, id, state, TABLE_HEIGHT, table)
+    }
+    #[cfg(not(feature = "widgets"))]
+    refined(
+        table.bordered(true).info(ui, id, table_info),
+        look.style.as_ref(),
+    )
+    .h(TABLE_HEIGHT)
+    .debug_selector(move || id.into())
 }
 
 /// A table whose cells are selected, a range of them at a time
@@ -410,7 +407,7 @@ pub(crate) fn cell_table(ui: &Entity<InfoRegistry>, cx: &App, kit: &DataKit) -> 
         cx.theme(),
         [PART_COLUMNS.len(), PART_ROWS.len()],
         data_table_stripes(cx),
-        resolved(cx).is_some(),
+        resolved(cx),
     );
     let label = "Parts of the theme, by cell";
     kit_table(ui, cx, (CELL_TABLE, label), &kit.cell_table, table_info)
@@ -422,7 +419,7 @@ pub(crate) fn rows_table(ui: &Entity<InfoRegistry>, cx: &App, kit: &DataKit) -> 
         cx.theme(),
         [PART_COLUMNS.len(), PART_ROWS.len()],
         data_table_stripes(cx),
-        resolved(cx).is_some(),
+        resolved(cx),
     );
     let label = "Parts of the theme, by row";
     kit_table(ui, cx, (ROWS_TABLE, label), &kit.rows_table, table_info)

@@ -6,36 +6,30 @@ use native_theme::ResolvedTheme as NtTheme;
 
 use super::{
     WidgetInfo, claim,
-    data::{list_fill, list_item, scrollbar_room, tree},
+    data::{list_fill, list_item, scrollbar_room, table_bars, table_frame, tree},
 };
-use crate::demo::ListRowState;
+use crate::demo::{ListRowState, selected_row_shaped};
 
 /// What either of `demo::data_kit`'s `DataTable`s paints of `columns`
 /// columns and `rows` rows, whatever is selected in it; `striped` as
-/// `support::data_table_stripes` says, `styled` where a native theme gives
-/// it its Size and its text. Its geometry lines are recorded where the
-/// builders are applied.
+/// `support::data_table_stripes` says, its Size, its text, its frame and its
+/// scroll bars by the installed theme `native`. Its geometry lines are
+/// recorded where the builders are applied.
 fn kit_table(
     t: &Theme,
     [columns, rows]: [usize; 2],
     striped: bool,
-    styled: bool,
+    native: Option<&NtTheme>,
     variant: &'static str,
 ) -> WidgetInfo {
-    let info = WidgetInfo::new("DataTable")
-        .variant(variant)
-        .color(claim(
-            "frame",
-            "border",
-            t.border,
-            "gpui-component/table/data_table.rs:315",
-        ))
-        .color(claim(
-            "bg",
-            "table",
-            t.table,
-            "gpui-component/table/data_table.rs:311",
-        ))
+    let styled = native.is_some();
+    let (info, framed) = table_frame(WidgetInfo::new("DataTable").variant(variant), t, native);
+    let info = if framed {
+        info
+    } else {
+        info.config("border-radius", format!("radius: {}px", t.radius.as_f32()))
+    };
+    let info = table_bars(info, styled, framed)
         .color(claim(
             "header bg",
             "table_head",
@@ -60,8 +54,6 @@ fn kit_table(
             t.table_hover,
             "gpui-component/table/state.rs:4323",
         ))
-        .config("border-radius", format!("radius: {}px", t.radius.as_f32()))
-        .config("keyboard focus", "`ring` round the table while the last input was a key press (gpui-component/table/data_table.rs, DataTable)")
         .config("fill column", "the last one, by TableDelegate::fill_column: as wide as the others leave, never narrower than its min_width, until the user drags it to a width of its own; the table then draws no empty column after it (gpui-component/table/state.rs, apply_fill_columns)")
         .instance("rows", format!("{rows} rows of {columns} columns"));
     let info = if striped {
@@ -83,8 +75,13 @@ fn kit_table(
 
 /// gpui-component's own `DataTable` whose cells are selected, a range of
 /// them at a time (`demo::data_kit::cell_table`).
-pub fn cell_table(t: &Theme, size: [usize; 2], striped: bool, styled: bool) -> WidgetInfo {
-    kit_table(t, size, striped, styled, "cells selectable, a range at a time")
+pub fn cell_table(
+    t: &Theme,
+    size: [usize; 2],
+    striped: bool,
+    native: Option<&NtTheme>,
+) -> WidgetInfo {
+    kit_table(t, size, striped, native, "cells selectable, a range at a time")
         .color(claim(
             "selected cells",
             "table_active",
@@ -111,14 +108,19 @@ pub fn cell_table(t: &Theme, size: [usize; 2], striped: bool, styled: bool) -> W
         ))
         .config("selected cells' text", "the rows' own: the fill lies over the cell, translucent, and letters nothing (gpui-component/table/state.rs, render_cell_selection)")
         .not_themeable("row header width", "w_3, a literal (gpui-component/table/state.rs, render_row_header_cell); TableState::row_header(false) leaves the column out")
-        .instance("selection", "a drag over cells, a Shift+click and Shift with the arrow keys select a range, Ctrl+A every cell, Escape none; a click on a row's header, the narrow column at its start, selects the row (gpui-component/table/state.rs, TableState::multiple)")
-        .instance("copy", "Ctrl+C puts the selected cells' text on the clipboard, a tab between the cells and a line for each row, as TableDelegate::cell_text gives it (gpui-component/table/state.rs, action_copy)")
+        .instance("selection", "a drag over cells, a Shift+click and Shift with the arrow keys select a range, Ctrl+A (Cmd+A on macOS) every cell, Escape none; a click on a row's header, the narrow column at its start, selects the row (gpui-component/table/state.rs, TableState::multiple)")
+        .instance("copy", "Ctrl+C (Cmd+C on macOS) puts the selected cells' text on the clipboard, a tab between the cells and a line for each row, as TableDelegate::cell_text gives it (gpui-component/table/state.rs, action_copy)")
 }
 
 /// gpui-component's own `DataTable` with several rows selected
 /// (`demo::data_kit::rows_table`).
-pub fn rows_table(t: &Theme, size: [usize; 2], striped: bool, styled: bool) -> WidgetInfo {
-    kit_table(t, size, striped, styled, "several rows selectable")
+pub fn rows_table(
+    t: &Theme,
+    size: [usize; 2],
+    striped: bool,
+    native: Option<&NtTheme>,
+) -> WidgetInfo {
+    kit_table(t, size, striped, native, "several rows selectable")
         .color(claim(
             "selected rows",
             "table_active",
@@ -137,7 +139,7 @@ pub fn rows_table(t: &Theme, size: [usize; 2], striped: bool, styled: bool) -> W
             t.selection,
             "gpui-component/table/state.rs:4403",
         ))
-        .instance("selection", "a click selects one row, Ctrl+click adds or removes one, Shift+click and Shift with Up and Down select a range, Ctrl+A every row, Escape none (gpui-component/table/state.rs, TableState::multiple)")
+        .instance("selection", "a click selects one row, Ctrl+click (Cmd+click on macOS) adds or removes one, Shift+click and Shift with Up and Down select a range, Ctrl+A (Cmd+A on macOS) every row, Escape none (gpui-component/table/state.rs, TableState::multiple)")
 }
 
 /// The List of several selected rows, each as tall as its text, with the
@@ -146,17 +148,20 @@ pub fn rows_table(t: &Theme, size: [usize; 2], striped: bool, styled: bool) -> W
 pub fn pick_list(native: Option<&NtTheme>, rows: usize) -> WidgetInfo {
     list_fill(WidgetInfo::new("List").variant("several rows selectable"), native, false)
         .config("row height", "each row's own: ListDelegate::variable_item_height is true, so the List measures every row (gpui-component/list/delegate.rs, ListDelegate)")
-        .instance("selection", "a click selects one row, Ctrl+click adds or removes one, Shift+click and Shift with Up and Down select a range, Ctrl+A every row, Escape none (gpui-component/list/list.rs, ListState::multiple)")
+        .instance("selection", "a click selects one row, Ctrl+click (Cmd+click on macOS) adds or removes one, Shift+click and Shift with Up and Down select a range, Ctrl+A (Cmd+A on macOS) every row, Escape none (gpui-component/list/list.rs, ListState::multiple)")
         .instance("rows", format!("{rows}; each reports itself"))
 }
 
 /// A row of [`pick_list`] reading `label`, marked `state`, keeping `gutter`
-/// clear for the scrollbar; `styled` where it takes `geometry::list_item`.
+/// clear for the scrollbar; `styled` where it takes `geometry::list_item`,
+/// `shaped` where the theme shapes a selected row
+/// (`demo::selected_row_shaped`).
 pub fn pick_row(
     t: &Theme,
     label: &str,
     state: ListRowState,
     styled: bool,
+    shaped: bool,
     gutter: Option<gpui::Pixels>,
 ) -> WidgetInfo {
     let info = list_item(t, label, state, styled, scrollbar_room(styled, gutter));
@@ -165,13 +170,24 @@ pub fn pick_row(
     } else {
         info
     };
-    info.instance("selected neighbours", "a run of selected rows is drawn as one block: a row squares its corners where the row before or after it is selected too (gpui-component/list/list_item.rs, ListItem::render)")
+    info.instance("second line", "where a row has one, text_xs, a literal the showcase sets, in the row's colour (demo::data_kit::PickRow)")
+        .instance("selected neighbours", if shaped {
+        "each selected row stands apart, with the corners and the margin of list.highlight(SELECTED) the theme states: the showcase leaves out ListItem::selected_neighbors, which would square the corners that face each other (gpui-component/list/list_item.rs, ListItem::render)"
+    } else {
+        "a run of selected rows is drawn as one block: a row squares its corners where the row before or after it is selected too (gpui-component/list/list_item.rs, ListItem::render)"
+    })
 }
 
 /// The Tree of several selected rows (`demo::data_kit::pick_tree`); its rows
 /// report themselves (`data::tree_row`).
 pub fn pick_tree(native: Option<&NtTheme>) -> WidgetInfo {
-    tree(native)
+    let info = tree(native);
+    let info = if native.is_some_and(selected_row_shaped) {
+        info.not_themeable("selected neighbours", "the corners list.highlight(SELECTED) states are square where two selected rows meet: the Tree tells each row of its selected neighbours after its closure built the row, and the row squares the corners between them over the style it was given (gpui-component/tree.rs, RenderOnce for Tree; gpui-component/list/list_item.rs, ListItem::render)")
+    } else {
+        info
+    };
+    info
         .variant("several rows selectable")
-        .instance("selection", "a click selects one row and opens or closes a folder, Ctrl+click adds or removes one and opens nothing, Shift+click and Shift with Up and Down select a range, Ctrl+A every row, those in closed folders too (gpui-base/tree.rs, TreeState::multiple)")
+        .instance("selection", "a click selects one row and opens or closes a folder, Ctrl+click (Cmd+click on macOS) adds or removes one and opens nothing, Shift+click and Shift with Up and Down select a range, Ctrl+A (Cmd+A on macOS) every row, those in closed folders too (gpui-base/tree.rs, TreeState::multiple)")
 }
