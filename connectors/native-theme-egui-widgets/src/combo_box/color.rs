@@ -8,7 +8,7 @@ use native_theme_egui::native_theme::{
 };
 use native_theme_egui::{Note, ThemeAtlas, to_color32};
 
-use super::{Current, current_key, current_row, item_label, list_row};
+use super::{Current, current_key, current_row, item_label, laid_row, list_row};
 use crate::highlight::Highlight;
 use crate::{fade, reads, text};
 
@@ -180,9 +180,9 @@ fn plain_row(
     let Some(color) = color else {
         return list_row(ui, keyed, selected, words);
     };
-    let response = list_row(ui, keyed, selected, "");
+    let (response, row) = laid_row(ui, keyed, selected, "");
     let padding = ui.spacing().button_padding;
-    let room = response.rect.shrink2(padding);
+    let room = row.shrink2(padding);
     paint(ui, room, None, color);
     if !words.is_empty() {
         let key = current_key(ui.layer_id().id);
