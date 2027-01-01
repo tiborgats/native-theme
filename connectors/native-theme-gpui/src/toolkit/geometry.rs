@@ -826,11 +826,13 @@ pub(crate) fn input_height_from(
 /// The theme's values a field's fill is made of
 /// ([`crate::geometry::input_fill`],
 /// [`crate::geometry::combo_box_fill`]): the fill at rest, the
-/// disabled fill where the theme states one, the disabled text colour and
+/// disabled fill where the theme states one, the disabled line's colour
+/// where the toolkit's own is not to stand, the disabled text colour and
 /// opacity.
 pub(crate) struct FieldFill {
     pub(crate) rest: Hsla,
     pub(crate) disabled_fill: Option<Hsla>,
+    pub(crate) disabled_line: Option<Hsla>,
     pub(crate) disabled_text: Hsla,
     pub(crate) disabled_opacity: f32,
 }
@@ -839,10 +841,14 @@ pub(crate) struct FieldFill {
 /// [`crate::geometry::combo_box_fill`] of the fill `f`.
 pub(crate) fn field_fill(f: &FieldFill, disabled: bool) -> StyleRefinement {
     if disabled {
-        StyleRefinement::default()
+        let style = StyleRefinement::default()
             .bg(f.disabled_fill.unwrap_or(f.rest))
             .text_color(f.disabled_text)
-            .opacity(unit(f.disabled_opacity))
+            .opacity(unit(f.disabled_opacity));
+        match f.disabled_line {
+            Some(line) => style.border_color(line),
+            None => style,
+        }
     } else {
         StyleRefinement::default().bg(f.rest)
     }
@@ -1629,8 +1635,10 @@ mod tests {
 
     /// `input_fill` is `input.field(NONE).fill`, or for a disabled field
     /// `input.field(DISABLED).fill` where a rule states it (the enabled fill
-    /// where none does) and `input.text(DISABLED).color`, faded by
-    /// `input.disabled_opacity`; it carries nothing else.
+    /// where none does), `input.field(DISABLED).stroke.color` and
+    /// `input.text(DISABLED).color`, faded by `input.disabled_opacity`; it
+    /// carries nothing else. Without the line's colour a disabled `Input`
+    /// keeps upstream's, halved before the field's opacity fades it again.
     #[test]
     fn input_fill_is_the_platforms_in_either_state() -> Mapped<()> {
         let mut stated_disabled = 0usize;
@@ -1664,17 +1672,29 @@ mod tests {
                 )?),
                 "{at}: disabled text"
             );
+            let line = crate::line_of(
+                &i.field(WidgetState::DISABLED),
+                "input.field(DISABLED).stroke.color",
+            );
+            assert_eq!(
+                disabled.border_color,
+                line.map(|(_, line)| line)
+                    .or_else(|| r.colors.window.border.map(crate::hsla)),
+                "{at}: disabled line"
+            );
+            assert!(disabled.border_color.is_some(), "{at}: a line of its own");
             stated_disabled += usize::from(disabled_fill.is_some());
             let bare = StyleRefinement {
                 background: None,
                 opacity: None,
                 text: Default::default(),
+                border_color: None,
                 ..disabled
             };
             assert_eq!(
                 bare,
                 StyleRefinement::default(),
-                "{at}: only the fill, the text colour and the fade"
+                "{at}: only the fill, the line, the text colour and the fade"
             );
         }
         assert!(stated_disabled > 0, "no preset states a disabled fill");
@@ -2426,6 +2446,10 @@ mod tests {
                 out.border_color,
                 crate::state_stroke_color(&body, "button.body(DISABLED).stroke.color"),
                 "{at}: disabled edge"
+            );
+            assert!(
+                crate::geometry::button(&r)?.border_color.is_some(),
+                "{at}: without the edge at rest upstream's own, halved, is faded again"
             );
             stated_fill += usize::from(ruled.is_some());
             let bare = StyleRefinement {

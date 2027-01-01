@@ -938,12 +938,15 @@ builders! {
     /// after [`button`], to a Button built disabled, only.
     ///
     /// Colour, not geometry, carried because no `ThemeColor` field reaches
-    /// it: upstream paints a disabled Default button with `input_background()`
-    /// at half opacity and its label with `muted_foreground` at half opacity
-    /// (`src/button/button.rs:1445-1491`, the label at `:1456`), literals of
-    /// its own. Its disabled style replays the caller's refinement over its
-    /// own (`:909-915`), so the refinement's colours win there -- and at rest
-    /// too (`:828`), which is why an enabled Button must not take it.
+    /// it: upstream paints a disabled button in its variant's own fill, text
+    /// and border at half strength (gpui-component 1.2.0
+    /// `src/button/button.rs`, `ButtonVariant::disabled`), a literal of its
+    /// own. Its disabled style replays the caller's refinement over its
+    /// own, so the refinement's colours win there -- and at rest
+    /// too, which is why an enabled Button must not take it. A border
+    /// [`button`] gives no colour, its stroke at rest being one gpui cannot
+    /// draw as a single line, is upstream's halved one, which
+    /// `button.disabled_opacity` then fades again; every preset gives one.
     button_disabled -> StyleRefinement;
     /// The fill, text colour and pen of a toolbar Button that is on
     /// (`Button::selected(true)`), over
@@ -1203,10 +1206,11 @@ pub fn toolbar_button_rest(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     builders::toolbar_button_rest(r)
 }
 
-/// The fill of an `Input` root (`src/input/input.rs:847-858`, painted at
-/// `:947`, refined at `:958`), for a field built with `disabled`:
+/// The fill of an `Input` root (gpui-component 1.2.0 `src/input/input.rs`,
+/// `Input::render`), for a field built with `disabled`:
 /// `input.field(NONE).fill`, or disabled `input.field(DISABLED).fill` where
-/// a rule states it for `DISABLED`, else the fill at rest, and the text in
+/// a rule states it for `DISABLED`, else the fill at rest, the line in
+/// `input.field(DISABLED).stroke.color` and the text in
 /// `input.text(DISABLED).color`, the field faded by
 /// `input.disabled_opacity`. Apply it after [`input`].
 ///
@@ -1214,10 +1218,9 @@ pub fn toolbar_button_rest(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// text colour carry it (module doc): no `ThemeColor` field maps to it.
 /// Upstream fills an enabled field with `Theme::input_background`, which is
 /// the window's `background` in a light theme and `input` mixed with
-/// transparent in a dark one (`theme/mod.rs:514-520`), and a disabled one
-/// with `input` mixed with transparent at half opacity
-/// (`input/input.rs:208-211`, `:782-786`); the `input` token is the field's
-/// border, so neither fill can be the platform's. The fill is painted before
+/// transparent in a dark one (`theme/mod.rs`), and a disabled one with the
+/// same at half opacity; the `input` token is the field's border, so neither
+/// fill can be the platform's. The fill is painted before
 /// the caller's refinement, so the refinement's wins -- in either state,
 /// which is why the caller passes the state the field is built with: a field
 /// refined with the enabled fill would lose its disabled look. Disabled, the
@@ -1225,6 +1228,11 @@ pub fn toolbar_button_rest(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// disabled colours or by that opacity, and its data makes the other an
 /// identity (docs/platform-facts.md §2.1.6), so a platform that states no
 /// disabled fill gets the enabled fill, faded.
+///
+/// The disabled line is carried because upstream halves the `input` token's
+/// alpha itself, before the refinement: under a platform that dims by the
+/// opacity its line would be faded twice. Where the theme states no line gpui
+/// can draw it is the `input` token's own colour, whole.
 ///
 /// The disabled text colour replaces [`input`]'s `input.text(NONE).color` on
 /// the root, whose colour gpui-base paints the field's text in; it feeds
@@ -1238,8 +1246,8 @@ pub fn input_fill(r: &ResolvedTheme, disabled: bool) -> Mapped<StyleRefinement> 
     builders::input_fill(r, disabled)
 }
 
-/// The fill of a `Select` or `Combobox` trigger (`src/select.rs:568`,
-/// `src/combobox.rs:1036`, refined at `select.rs:576` and `combobox.rs:1044`),
+/// The fill of a `Select` or `Combobox` trigger (gpui-component 1.2.0
+/// `src/select.rs` and `src/combobox.rs`, before each refines its trigger),
 /// for a trigger built with `disabled`: `combo_box.field(NONE).fill`, or
 /// disabled `combo_box.field(DISABLED).fill` where a rule states it for
 /// `DISABLED` (the enabled fill where none does) and the text in
@@ -1247,24 +1255,18 @@ pub fn input_fill(r: &ResolvedTheme, disabled: bool) -> Mapped<StyleRefinement> 
 /// with an opaque fill as one ([`input_fill`]).
 /// Apply it after [`select`] or [`combobox`]; `widgets::DropDown` draws its own.
 ///
-/// Colour, carried for the reason [`input_fill`] is: upstream fills an
-/// enabled trigger with `Theme::input_background` and a disabled one with the
-/// `input` token mixed toward transparent (`input_style`,
-/// `src/input/input.rs:210-220`), and no `ThemeColor` field maps to the
-/// platform's combo box fill. Disabled, the fade replaces upstream's
-/// `opacity(0.5)` on the trigger (`select.rs:570`, `combobox.rs:1038`), both
-/// set before the refinement: a platform dims by its disabled colours or by
-/// that opacity, and its data makes the other an identity
-/// (docs/platform-facts.md §2.1.6).
+/// Colour, carried for the reason [`input_fill`] is: upstream fills a
+/// trigger, enabled or not, with `Theme::input_background`, and no
+/// `ThemeColor` field maps to the platform's combo box fill. Disabled, the
+/// fade replaces upstream's `opacity(0.5)` on the trigger, set before the
+/// refinement: a platform dims by its disabled colours or by that opacity,
+/// and its data makes the other an identity (docs/platform-facts.md §2.1.6).
+/// Upstream fades nothing but by that opacity, so the trigger's line, in the
+/// `input` token, is faded once without a colour of its own here.
 ///
-/// The disabled text colour reaches a `Combobox`'s selected text: its
-/// trigger takes `muted_foreground` from `input_style` before the refinement
-/// (`input/input.rs:212-216` → `combobox.rs:1037` → `:1044`), and the title
-/// elements set none (`combobox.rs:602-623`). It does not reach a `Select`'s
-/// title, which re-mutes itself when disabled (`select.rs:496-497`), nor the
-/// placeholder or the caret of either, which are `muted_foreground` on
-/// elements of their own (`select.rs:473`, `:621-624`; `combobox.rs:589`,
-/// `:685-689`).
+/// The disabled text colour reaches the selected text of both, whose title
+/// elements set none. It does not reach the placeholder or the caret, which
+/// are `muted_foreground` on elements of their own.
 pub fn combo_box_fill(r: &ResolvedTheme, disabled: bool) -> Mapped<StyleRefinement> {
     builders::combo_box_fill(r, disabled)
 }

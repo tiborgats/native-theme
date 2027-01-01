@@ -403,15 +403,19 @@ pub(crate) fn input_height(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// field fades by `input.disabled_opacity`, an opaque fill and the text on it
 /// as one ([`faded_field`]); the text is halved by gpui-base on top of that,
 /// as every disabled field's is (gpui-base `input/base/element.rs`,
-/// `TextElement::prepaint`).
+/// `TextElement::prepaint`). Its line is `input.field(DISABLED).stroke.color`,
+/// the one at rest where no rule states it for `DISABLED`, or the `input`
+/// token's `colors.window.border` where gpui cannot draw it: upstream's own
+/// is halved already, and the opacity would fade it again.
 pub(crate) fn input_fill(r: &ResolvedTheme, disabled: bool) -> Mapped<StyleRefinement> {
     let i = &r.input;
+    let off = i.field(WidgetState::DISABLED);
     let field = geometry::FieldFill {
         rest: fill(&i.field(WidgetState::NONE), "input.field(NONE).fill")?,
-        disabled_fill: state_fill_of(
-            &i.field(WidgetState::DISABLED),
-            "input.field(DISABLED).fill",
-        )?,
+        disabled_fill: state_fill_of(&off, "input.field(DISABLED).fill")?,
+        disabled_line: line_of(&off, "input.field(DISABLED).stroke.color")
+            .map(|(_, line)| line)
+            .or_else(|| r.colors.window.border.map(hsla)),
         disabled_text: text_color(&i.text(WidgetState::DISABLED), "input.text(DISABLED).color")?,
         disabled_opacity: stated(i.disabled_opacity, "input.disabled_opacity")?,
     };
@@ -464,7 +468,8 @@ pub(crate) fn combobox(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 
 /// [`super::geometry::combo_box_fill`]: `combo_box.disabled_background` as
 /// [`input_fill`] reads the input's, an opaque fill and the text on it
-/// faded as one too.
+/// faded as one too; upstream's line stands, in the `input` token, which the
+/// trigger's opacity alone fades.
 pub(crate) fn combo_box_fill(r: &ResolvedTheme, disabled: bool) -> Mapped<StyleRefinement> {
     let c = &r.combo_box;
     let field = geometry::FieldFill {
@@ -473,6 +478,7 @@ pub(crate) fn combo_box_fill(r: &ResolvedTheme, disabled: bool) -> Mapped<StyleR
             &c.field(WidgetState::DISABLED),
             "combo_box.field(DISABLED).fill",
         )?,
+        disabled_line: None,
         disabled_text: text_color(
             &c.label(WidgetState::DISABLED),
             "combo_box.label(DISABLED).color",

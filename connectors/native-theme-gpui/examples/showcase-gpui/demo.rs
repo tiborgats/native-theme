@@ -6085,7 +6085,7 @@ fn text_field(
 
 /// The "surface" line of a refined field `widgets::TextField` does not
 /// frame, though `geometry::input_fill` applies.
-const NO_INPUT_SURFACE: &str = "none: native_theme_gpui::widgets::TextField frames the field only with the widgets feature, where geometry::input applies and input.field states its fill, its stroke and its corners in a form gpui can take; the field takes geometry::input_fill's refinement over upstream's fill, after it (input/input.rs, Input::render), and keeps upstream's edge colour";
+const NO_INPUT_SURFACE: &str = "none: native_theme_gpui::widgets::TextField frames the field only with the widgets feature, where geometry::input applies and input.field states its fill, its stroke and its corners in a form gpui can take; the field takes geometry::input_fill's refinement over upstream's fill, after it (input/input.rs, Input::render), and enabled keeps upstream's edge colour, disabled taking the one the refinement carries";
 
 /// The "surface" line of a text area `widgets::TextField::area` does not
 /// frame under an installed 0.8.0 theme.
