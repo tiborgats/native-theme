@@ -156,6 +156,12 @@ impl StepArrows {
             .is_some_and(|boxes| boxes.draw(renderer, buttons, states, field, clip))
     }
 
+    /// The size `renderer` draws the signs at.
+    pub(crate) fn sign_size_in<Renderer: text::Renderer>(&self, renderer: &Renderer) -> Pixels {
+        self.sign_size
+            .map_or_else(|| renderer.default_size(), Pixels)
+    }
+
     /// Whether [`Self::draw`] draws the buttons' glyphs: the theme's arrows
     /// or the signs.
     pub(crate) fn has_glyphs(&self) -> bool {
@@ -201,9 +207,7 @@ impl StepArrows {
         clip: Rectangle,
     ) {
         if self.signs {
-            let size = self
-                .sign_size
-                .map_or_else(|| renderer.default_size(), Pixels);
+            let size = self.sign_size_in(renderer);
             let font = renderer.default_font();
             for (((sign, button), state), fades) in SIGNS.iter().zip(buttons).zip(states).zip(fades)
             {

@@ -135,29 +135,59 @@ fn no_stated_arrangement_is_the_column() -> TestResult {
     Ok(())
 }
 
-/// iced_aw's number input has its buttons in the same places.
+/// iced_aw's number input has its buttons in the same places, in the place
+/// the theme states and, where it states none, at the field's own padding,
+/// both ways. Without the reader a plus stands over a minus in iced_aw's own
+/// place there.
 #[cfg(feature = "iced_aw")]
 #[test]
 fn iced_aw_s_buttons_stand_beside_each_other_too() -> TestResult {
     use iced_aw::widget::NumberInput;
 
-    let [gap, width, _] = PLACE;
-    let r = in_a_row(Direction::Ltr, Some(PLACE));
-    let input = NumberInput::new(&5_i32, 0..=10, |_| ())
-        .padding(8.0)
-        .width(140.0);
-    let mut window = Window::new(crate::widgets::number_arrows(&r, input)?, SIZE)?;
-    let whole = Layout::new(&window.node);
-    let field = whole.children().next().ok_or("no field")?.bounds();
-    let steps = whole.children().nth(1).ok_or("no buttons")?;
-    let at: Vec<Rectangle> = steps.children().map(|button| button.bounds()).collect();
-    let end = field.x + field.width - gap;
-    let xs: Vec<f32> = at.iter().map(|button| button.x).collect();
-    assert_eq!(xs, [end - width, end - width - width]);
-    for button in at {
-        let pressed = window.event(press(), over(button));
-        assert_eq!(pressed.published, 1);
-        let _ = window.event(release(), over(button));
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        for place in [Some(PLACE), None] {
+            let what = format!("{direction:?}, {place:?}");
+            let r = in_a_row(direction, place);
+            let padding = crate::input_padding(&r)?;
+            let (gap, width) = match place {
+                Some([gap, width, _]) => (gap, width),
+                None => (
+                    if direction == Direction::Rtl {
+                        padding.left
+                    } else {
+                        padding.right
+                    },
+                    r.input.step_arrow(WidgetState::NONE).size,
+                ),
+            };
+            let input = NumberInput::new(&5_i32, 0..=10, |_| ())
+                .padding(8.0)
+                .width(140.0);
+            let mut window = Window::new(crate::widgets::number_arrows(&r, input)?, SIZE)?;
+            let whole = Layout::new(&window.node);
+            let field = whole.children().next().ok_or("no field")?.bounds();
+            let steps = whole.children().nth(1).ok_or("no buttons")?;
+            let at: Vec<Rectangle> = steps.children().map(|button| button.bounds()).collect();
+            assert_eq!(at.len(), 2, "{what}");
+            let xs = if direction == Direction::Rtl {
+                let start = field.x + gap;
+                [start, start + width]
+            } else {
+                let end = field.x + field.width - gap;
+                [end - width, end - width - width]
+            };
+            for (button, x) in at.into_iter().zip(xs) {
+                assert!(
+                    (button.x - x).abs() < 0.01
+                        && (button.width - width).abs() < 0.01
+                        && (button.center_y() - field.center_y()).abs() < 0.01,
+                    "{what}: {button:?} in {field:?}, not at {x}, {width} wide"
+                );
+                let pressed = window.event(press(), over(button));
+                assert_eq!(pressed.published, 1, "{what}");
+                let _ = window.event(release(), over(button));
+            }
+        }
     }
     Ok(())
 }

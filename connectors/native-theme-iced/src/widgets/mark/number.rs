@@ -11,15 +11,15 @@ use iced_aw::widget::NumberInput;
 use iced_core::layout::{self, Layout};
 use iced_core::widget::{Operation, Tree, tree};
 use iced_core::{
-    Clipboard, Color, Element, Event, Length, Point, Rectangle, Shell, Size, Theme, Vector, Widget,
-    keyboard, mouse, overlay, renderer, svg, text, window,
+    Clipboard, Color, Element, Event, Length, Pixels, Point, Rectangle, Shell, Size, Theme, Vector,
+    Widget, keyboard, mouse, overlay, renderer, svg, text, window,
 };
 use iced_widget::text_input;
-use native_theme::{ResolvedTheme, WidgetState};
+use native_theme::{Direction, ResolvedTheme, WidgetState};
 use num_traits::{Bounded, Num, NumAssignOps};
 
 use super::super::row::over_the_parts;
-use super::super::steps::{StepArrows, StepColors, StepColumn};
+use super::super::steps::{StepArrows, StepColors, StepColumn, is_row};
 use super::super::text_field::{FieldFades, field_state, field_status, state_mut, state_of};
 use crate::fade::Fades;
 
@@ -75,8 +75,13 @@ struct NumberArrows<'a, Message, Renderer> {
     input: Element<'a, Message, Theme, Renderer>,
     /// The arrows; iced_aw's letters stay where they hold no marks.
     arrows: StepArrows,
-    /// The step buttons' column; `None` where iced_aw's own layout stays.
+    /// The step buttons' column, where the theme states one.
     column: Option<StepColumn>,
+    /// The field's padding at its trailing edge, where the theme states
+    /// that the buttons stand beside each other and not where.
+    row_end: Option<f32>,
+    /// The context's direction is right to left.
+    rtl: bool,
     style: FieldStyle,
     fades: FieldFades,
     /// `input.interaction` `QLineEdit`: Escape is left to what is round
@@ -109,6 +114,17 @@ impl<Message, Renderer> NumberArrows<'_, Message, Renderer>
 where
     Renderer: text::Renderer + svg::Renderer,
 {
+    /// Where the step buttons stand: in the theme's column, else beside each
+    /// other at the field's padding, each as wide as its sign's size, where
+    /// it states that arrangement; `None` where iced_aw's own layout stays.
+    fn column(&self, renderer: &Renderer) -> Option<StepColumn> {
+        self.column.or_else(|| {
+            let after = self.row_end?;
+            let Pixels(width) = self.arrows.sign_size_in(renderer);
+            Some(StepColumn::in_field(after, width, self.rtl).beside(true))
+        })
+    }
+
     /// The bounds of the step buttons, the increase button's first.
     fn buttons(layout: Layout<'_>) -> Option<[Rectangle; 2]> {
         let mut buttons = layout.children().nth(1)?.children();
@@ -215,7 +231,7 @@ where
             return layout::Node::new(Size::ZERO);
         };
         let node = self.input.as_widget_mut().layout(child, renderer, limits);
-        match self.column {
+        match self.column(renderer) {
             Some(column) => in_column(column, node),
             None => node,
         }
@@ -399,8 +415,9 @@ where
 /// where the theme states one, a long number cut where it starts, else in
 /// iced_aw's own places; from right to left that column stands at the
 /// field's left. Where the theme states `input.step_buttons` `Row` they
-/// stand beside each other in that place, a minus and a plus on them, as
-/// [`crate::widgets::NumberField`]'s.
+/// stand beside each other in that place, where it states none at the
+/// field's padding ([`crate::input_padding`]), a minus and a plus on them,
+/// as [`crate::widgets::NumberField`]'s.
 ///
 /// [`crate::widgets::NumberField`] is the platform's number field whole.
 /// This is for an application that has iced_aw's: it steps by its own
@@ -444,6 +461,13 @@ where
 {
     let arrows = StepArrows::of(r)?;
     let column = StepColumn::of(r);
+    let rtl = r.context.direction == Direction::Rtl;
+    let row_end = if column.is_none() && is_row(r) {
+        let padding = crate::input_padding(r)?;
+        Some(if rtl { padding.left } else { padding.right })
+    } else {
+        None
+    };
     let style: FieldStyle = Rc::new(crate::styles::text_input(r)?);
     let fades = FieldFades::input(r);
     let faded = fades.faded();
@@ -469,6 +493,8 @@ where
         input: input.into(),
         arrows,
         column,
+        row_end,
+        rtl,
         style,
         fades,
         qt_escape: matches!(

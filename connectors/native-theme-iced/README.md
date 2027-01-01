@@ -370,7 +370,9 @@ let controls: Column<'_, Message> = column![
   field's text colour where the theme leaves it unstated; the buttons stand
   in `input.step_column`, at the field's left from right to left, where the
   theme states one, a long number cut where it starts, else where `iced_aw`
-  puts them. Where the theme states `input.interaction`, Escape is left to
+  puts them; where the theme states `input.step_buttons` `Row`, a minus and a
+  plus beside each other there, or at the field's padding where it states no
+  column. Where the theme states `input.interaction`, Escape is left to
   what is round it, as Qt's spin box leaves it (K270): the text, the number
   and the focus stay, and a `Dialog` round it closes at the first press,
   where `iced_aw`'s takes the key when it carries its text; elsewhere the
