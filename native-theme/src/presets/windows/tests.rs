@@ -3014,7 +3014,7 @@ fn the_focus_visual_is_two_rings_and_a_list_row_s_lies_inside_it() -> TestResult
             (theme.checkbox.container(WidgetState::NONE), 1.0, 5.0, 8.0),
             (theme.radio.container(WidgetState::NONE), 1.0, 5.0, 8.0),
             (theme.slider.container(WidgetState::NONE), -2.0, 5.0, 6.5),
-            (theme.switch.track(WidgetState::NONE), 6.0, 5.0, 8.0),
+            (theme.switch.container(WidgetState::NONE), 6.0, 5.0, 8.0),
             (theme.sidebar.item(WidgetState::NONE), 0.0, 2.0, 3.0),
         ] {
             let Some(control_ring) = part.focus.as_deref() else {
@@ -4092,7 +4092,7 @@ fn every_control_the_keys_reach_has_its_ring() {
         for (name, part) in [
             ("check box", theme.checkbox.container(REST)),
             ("radio button", theme.radio.container(REST)),
-            ("switch", theme.switch.track(REST)),
+            ("switch", theme.switch.container(REST)),
             ("slider", theme.slider.container(REST)),
             ("list", theme.list.row(ListQuery::new(REST))),
             ("sidebar", theme.sidebar.item(REST)),
@@ -4109,6 +4109,26 @@ fn every_control_the_keys_reach_has_its_ring() {
             ("expander", theme.expander.header(REST)),
         ] {
             assert!(!part.stated.contains(PartStated::FOCUS), "{name}");
+        }
+    }
+}
+
+/// The switch's ring goes round its track and its content alike (windows.md E134): the box of both
+/// states it, and the track states that it has none. On the track alone the ring left the On and
+/// Off text outside.
+#[test]
+fn winuis_switch_rings_its_content() {
+    for theme in both_schemes() {
+        for state in [REST, WidgetState::FOCUS_VISIBLE, WidgetState::CHECKED] {
+            let track = theme.switch.track(state);
+            assert!(track.stated.contains(PartStated::FOCUS), "{state:?}");
+            assert_eq!(track.focus, None, "{state:?}");
+            let ring = theme.switch.container(state).focus;
+            let ring = ring
+                .as_deref()
+                .map(|r| (r.offset, r.offset_sides, r.corners));
+            let want = (6.0, Some(5.0), Some(Corners::uniform(8.0)));
+            assert_eq!(ring, Some(want), "{state:?}");
         }
     }
 }

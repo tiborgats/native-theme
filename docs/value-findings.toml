@@ -69491,7 +69491,7 @@ row = "Windows E134"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
-at = "switch.track(NONE).focus.offset"
+at = "switch.container(NONE).focus.offset"
 value = 6.0
 source = "windows.md E134: FocusVisualMargin -7,-3,-7,-3 round an area 5 above and below the track, the outer ring 2 wide"
 
@@ -69500,7 +69500,7 @@ row = "Windows E134"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
-at = "switch.track(NONE).focus.offset"
+at = "switch.container(NONE).focus.offset"
 value = 6.0
 source = "windows.md E134: FocusVisualMargin -7,-3,-7,-3 round an area 5 above and below the track, the outer ring 2 wide"
 
@@ -69509,7 +69509,7 @@ row = "Windows E134"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
-at = "switch.track(NONE).focus.offset_sides"
+at = "switch.container(NONE).focus.offset_sides"
 value = 5.0
 source = "windows.md E134: FocusVisualMargin -7,-3,-7,-3 round an area 5 above and below the track, the outer ring 2 wide"
 
@@ -69518,7 +69518,7 @@ row = "Windows E134"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
-at = "switch.track(NONE).focus.offset_sides"
+at = "switch.container(NONE).focus.offset_sides"
 value = 5.0
 source = "windows.md E134: FocusVisualMargin -7,-3,-7,-3 round an area 5 above and below the track, the outer ring 2 wide"
 
@@ -69527,7 +69527,7 @@ row = "Windows E134"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
-at = "switch.track(NONE).focus.corners"
+at = "switch.container(NONE).focus.corners"
 value = 8.0
 source = "windows.md E134: 9 in the middle of the line, 8 at its inner edge"
 
@@ -69536,7 +69536,7 @@ row = "Windows E134"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
-at = "switch.track(NONE).focus.corners"
+at = "switch.container(NONE).focus.corners"
 value = 8.0
 source = "windows.md E134: 9 in the middle of the line, 8 at its inner edge"
 
@@ -92829,3 +92829,597 @@ scheme = "dark"
 at = "focus_ring.travel"
 value = { outer = 10.7, inner = 0.0 }
 source = "macos-rows.md MAC-60.41, worked out: 15.2 (1 - alpha)^2.69 at the states alpha 0.11 and 0.55, the nearest 10.74 (1 - alpha); MAC-16.2: the inner edge at the bezel"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.on_mark(NONE).min_size[0]"
+value = 2.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.on_mark(NONE).min_size[0]"
+value = 2.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.on_mark(NONE).min_size[1]"
+value = 12.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.on_mark(NONE).min_size[1]"
+value = 12.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.on_mark(NONE).corners"
+value = 1.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.on_mark(NONE).corners"
+value = 1.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.on_mark(NONE).margin.left"
+value = 12.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.on_mark(NONE).margin.left"
+value = 12.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.on_mark(NONE).fill"
+value = "#000006cc"
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.on_mark(NONE).fill"
+value = "#ffffff"
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.off_mark(NONE).min_size[0]"
+value = 10.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.off_mark(NONE).min_size[0]"
+value = 10.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.off_mark(NONE).min_size[1]"
+value = 10.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.off_mark(NONE).min_size[1]"
+value = 10.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.off_mark(NONE).corners"
+value = 5.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.off_mark(NONE).corners"
+value = 5.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.off_mark(NONE).margin.right"
+value = 8.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.off_mark(NONE).margin.right"
+value = 8.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.off_mark(NONE).stroke.width"
+value = 2.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.off_mark(NONE).stroke.width"
+value = 2.0
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.off_mark(NONE).stroke.color"
+value = "#000006cc"
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.off_mark(NONE).stroke.color"
+value = "#ffffff"
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.on_mark(CHECKED).fill"
+value = "#ffffff"
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.on_mark(CHECKED).fill"
+value = "#ffffff"
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.off_mark(CHECKED).stroke.color"
+value = "#ffffff"
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.off_mark(CHECKED).stroke.color"
+value = "#ffffff"
+source = "gnome-rows.md GN-84.22 (the places), GN-83.24 (sizes and colours)"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.on_mark(CHECKED).min_size[0]"
+value = 1.0
+source = "macos-rows.md MAC-53.2: on, a bar 1 x 6 at x 12 of the frame of 42, 2 beyond the track at each side; none when disabled"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.on_mark(CHECKED).min_size[0]"
+value = 1.0
+source = "macos-rows.md MAC-53.2: on, a bar 1 x 6 at x 12 of the frame of 42, 2 beyond the track at each side; none when disabled"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.on_mark(CHECKED).min_size[1]"
+value = 6.0
+source = "macos-rows.md MAC-53.2: on, a bar 1 x 6 at x 12 of the frame of 42, 2 beyond the track at each side; none when disabled"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.on_mark(CHECKED).min_size[1]"
+value = 6.0
+source = "macos-rows.md MAC-53.2: on, a bar 1 x 6 at x 12 of the frame of 42, 2 beyond the track at each side; none when disabled"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.on_mark(CHECKED).margin.left"
+value = 10.0
+source = "macos-rows.md MAC-53.2: on, a bar 1 x 6 at x 12 of the frame of 42, 2 beyond the track at each side; none when disabled"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.on_mark(CHECKED).margin.left"
+value = 10.0
+source = "macos-rows.md MAC-53.2: on, a bar 1 x 6 at x 12 of the frame of 42, 2 beyond the track at each side; none when disabled"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.on_mark(CHECKED).fill"
+value = "#ffffff"
+source = "macos-rows.md MAC-53.2: on, a bar 1 x 6 at x 12 of the frame of 42, 2 beyond the track at each side; none when disabled"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.on_mark(CHECKED).fill"
+value = "#ffffff"
+source = "macos-rows.md MAC-53.2: on, a bar 1 x 6 at x 12 of the frame of 42, 2 beyond the track at each side; none when disabled"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.on_mark(NONE).fill"
+value = "unstated"
+source = "macos-rows.md MAC-53.2: on, a bar 1 x 6 at x 12 of the frame of 42, 2 beyond the track at each side; none when disabled"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.on_mark(NONE).fill"
+value = "unstated"
+source = "macos-rows.md MAC-53.2: on, a bar 1 x 6 at x 12 of the frame of 42, 2 beyond the track at each side; none when disabled"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.on_mark(CHECKED|DISABLED).fill"
+value = "unstated"
+source = "macos-rows.md MAC-53.2: on, a bar 1 x 6 at x 12 of the frame of 42, 2 beyond the track at each side; none when disabled"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.on_mark(CHECKED|DISABLED).fill"
+value = "unstated"
+source = "macos-rows.md MAC-53.2: on, a bar 1 x 6 at x 12 of the frame of 42, 2 beyond the track at each side; none when disabled"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.on_mark(CHECKED).min_size[0]"
+value = 2.0
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.on_mark(CHECKED).min_size[0]"
+value = 2.0
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "switch.on_mark(CHECKED).min_size[0]"
+value = 2.0
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.on_mark(CHECKED).min_size[0]"
+value = 2.0
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.on_mark(CHECKED).min_size[1]"
+value = 8.0
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.on_mark(CHECKED).min_size[1]"
+value = 8.0
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "switch.on_mark(CHECKED).min_size[1]"
+value = 8.0
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.on_mark(CHECKED).min_size[1]"
+value = 8.0
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.on_mark(CHECKED).corners"
+value = 1.0
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.on_mark(CHECKED).corners"
+value = 1.0
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "switch.on_mark(CHECKED).corners"
+value = 1.0
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.on_mark(CHECKED).corners"
+value = 1.0
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.on_mark(CHECKED).margin.left"
+value = 11.0
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.on_mark(CHECKED).margin.left"
+value = 11.0
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "switch.on_mark(CHECKED).margin.left"
+value = 11.0
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.on_mark(CHECKED).margin.left"
+value = 11.0
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.on_mark(CHECKED).fill"
+value = "#fcfcfc"
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.on_mark(CHECKED).fill"
+value = "#fcfcfc"
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "switch.on_mark(CHECKED).fill"
+value = "#fcfcfc"
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.on_mark(CHECKED).fill"
+value = "#fcfcfc"
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.on_mark(CHECKED|DISABLED).fill"
+value = "#fcfcfc"
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.on_mark(CHECKED|DISABLED).fill"
+value = "#fcfcfc"
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "switch.on_mark(CHECKED|DISABLED).fill"
+value = "#fcfcfc"
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.on_mark(CHECKED|DISABLED).fill"
+value = "#fcfcfc"
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.on_mark(NONE).fill"
+value = "unstated"
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.on_mark(NONE).fill"
+value = "unstated"
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "switch.on_mark(NONE).fill"
+value = "unstated"
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"
+
+[[entry]]
+row = "macOS E46"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.on_mark(NONE).fill"
+value = "unstated"
+source = "macos-rows.md MAC-53.2, MAC-56.3: on, a bar 2 x 8 with soft ends at x 11, on a disabled switch too"

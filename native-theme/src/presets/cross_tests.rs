@@ -1,10 +1,13 @@
 //! What several presets state of one field, each against the row that gives it, and which presets
 //! state none of it.
 
+use crate::color::Color;
+use crate::geometry::{Corners, Edges, Stroke};
+use crate::paint::Paint;
 use crate::preset::{Preset, Theme};
-use crate::query::{ThemeContext, WidgetState};
+use crate::query::{Scheme, ThemeContext, WidgetState};
 use crate::reader::SystemOverrides;
-use crate::style::FocusTravel;
+use crate::style::{FocusTravel, PartStyle};
 use crate::widgets::{ButtonInteraction, ResolvedTheme, SliderInteraction};
 
 /// The macOS presets, oldest first.
@@ -73,6 +76,77 @@ fn rings_travel_in() {
         let field = theme.input.field(WidgetState::NONE).focus;
         if let Some(ring) = field {
             assert_eq!(ring.travel, want, "{preset:?}");
+        }
+    }
+}
+
+/// A switch's marks of one preset: its bar when on and its ring when off, each mark's size, corners
+/// and distance from its end of the track, and its paint for off, on and a disabled on switch.
+type Marks = [Option<([f32; 2], f32, Edges, [Option<Color>; 3])>; 2];
+
+/// What a switch draws to tell on and off without colour: GNOME's bar and ring in both states
+/// (gnome-rows.md GN-83.24, GN-84.22), macOS' bar in an on switch, a disabled one too from 26 on
+/// (macos-rows.md MAC-53.2, MAC-56.3). Without the marks the connectors drew their own, or none.
+#[test]
+fn the_switch_marks_are_stated() {
+    let states = [
+        WidgetState::NONE,
+        WidgetState::CHECKED,
+        WidgetState::CHECKED | WidgetState::DISABLED,
+    ];
+    let white = Color::from_srgb8(0xff, 0xff, 0xff, 0xff);
+    let bar = Color::from_srgb8(0xfc, 0xfc, 0xfc, 0xff);
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let text = match ctx.scheme {
+            Scheme::Light => Color::from_srgb8(0x00, 0x00, 0x06, 0xcc),
+            Scheme::Dark => white,
+        };
+        for &preset in Preset::ALL {
+            let theme = Theme::preset(preset).resolve(&ctx);
+            let left = |inset| Edges::new(0.0, 0.0, 0.0, inset);
+            let gnome = [Some(text), Some(white), Some(white)];
+            let want: Marks = match preset {
+                Preset::Adwaita => [
+                    Some(([2.0, 12.0], 1.0, left(12.0), gnome)),
+                    Some(([10.0, 10.0], 5.0, Edges::new(0.0, 8.0, 0.0, 0.0), gnome)),
+                ],
+                Preset::MacosMonterey => [
+                    Some(([1.0, 6.0], 0.0, left(10.0), [None, Some(white), None])),
+                    None,
+                ],
+                Preset::MacosTahoe | Preset::MacosGoldenGate => [
+                    Some(([2.0, 8.0], 1.0, left(11.0), [None, Some(bar), Some(bar)])),
+                    None,
+                ],
+                _ => [None, None],
+            };
+            let marks: [[PartStyle; 3]; 2] = [
+                states.map(|state| theme.switch.on_mark(state)),
+                states.map(|state| theme.switch.off_mark(state)),
+            ];
+            for (styles, want) in marks.iter().zip(want) {
+                for (index, style) in styles.iter().enumerate() {
+                    let paint = match (&style.fill, &style.stroke) {
+                        (Paint::Solid(color), Stroke::None) => Some(*color),
+                        (Paint::None, Stroke::Uniform { width, color, .. }) if *width == 2.0 => {
+                            Some(*color)
+                        }
+                        _ => None,
+                    };
+                    let Some((size, radius, margin, paints)) = want else {
+                        assert_eq!(style, &PartStyle::default(), "{preset:?}");
+                        continue;
+                    };
+                    assert_eq!(style.min_size, size.map(Some), "{preset:?}");
+                    assert_eq!(style.corners, Corners::uniform(radius), "{preset:?}");
+                    assert_eq!(style.margin, margin, "{preset:?}");
+                    assert_eq!(
+                        Some(paint),
+                        paints.get(index).copied(),
+                        "{preset:?} {index}"
+                    );
+                }
+            }
         }
     }
 }

@@ -3033,6 +3033,20 @@ struct CheckSize {
     radio_dot: f32,
 }
 
+/// The bar AppKit draws in an on switch where the user's setting
+/// differentiates without colour, as it was read on the regular size.
+#[derive(Clone, Copy)]
+struct SwitchBar {
+    size: [f32; 2],
+    corner_radius: f32,
+    /// Its distance from the track's start.
+    left: f32,
+    /// Its colour in both schemes.
+    color: u32,
+    /// Whether a disabled switch shows it.
+    when_disabled: bool,
+}
+
 /// One preset's constants that do not change with the scheme: its metrics,
 /// fonts and flags, each as the preset's TOML states it (the light and the
 /// dark variant state the same value); `None` where that preset's TOML
@@ -3248,6 +3262,8 @@ struct Generation {
     /// each other control size where both were read; the large one is the
     /// regular one where it is missing.
     switch_sizes: &'static [(ControlSize, [f32; 2], f32)],
+    /// The bar that tells an on switch without colour.
+    switch_on_mark: SwitchBar,
     /// The way of the switch's knob from one side to the other.
     switch_thumb_transition: Transition,
     /// The switch's track on its way to off and to on.
@@ -3716,6 +3732,16 @@ const MONTEREY: Generation = Generation {
         (ControlSize::Mini, [26.0, 15.0], 13.0),
         (ControlSize::Small, [32.0, 18.0], 16.0),
     ],
+    // `switch.on_mark`: measured/macos-rows.md MAC-53.2 (measured): 1 x 6 at x 12 of the switch's
+    // frame of 42, which reaches 2 beyond the track of 38 at each side, so 10 from the track's
+    // start; none on a disabled switch
+    switch_on_mark: SwitchBar {
+        size: [1.0, 6.0],
+        corner_radius: 0.0,
+        left: 10.0,
+        color: 0xffff_ffff,
+        when_disabled: false,
+    },
     // `switch.thumb.transition`, without a delay (measured, measured/macos-rows.md MAC-60.39)
     switch_thumb_transition: Transition {
         duration_ms: 311,
@@ -4242,6 +4268,15 @@ const TAHOE: Generation = Generation {
     // `switch.track` in the other control sizes: 36 x 16, 44 x 20 and 64 x 28 (macos.md E48,
     // measured/macos-rows.md MAC-RDS-1.9), not stated, as their knobs were not read
     switch_sizes: &[],
+    // `switch.on_mark`: measured/macos-rows.md MAC-53.2, MAC-56.3 (measured): 2 x 8 with soft ends,
+    // at x 11 of the switch's frame, which is the track; on a disabled switch too
+    switch_on_mark: SwitchBar {
+        size: [2.0, 8.0],
+        corner_radius: 1.0,
+        left: 11.0,
+        color: 0xfcfc_fcff,
+        when_disabled: true,
+    },
     // `switch.thumb.transition`: a spring without a delay that passes its rest and is set on it in
     // one frame, 278 to 294 ms after it began (measured, measured/macos-rows.md MAC-60.40)
     switch_thumb_transition: Transition {
@@ -8536,7 +8571,9 @@ fn switch(
             WidgetState::CHECKED | WidgetState::DISABLED,
         ],
     );
-    SwitchWidget::new(
+    let bar = g.switch_on_mark;
+    let shown = RuleSelector::on(WidgetState::CHECKED);
+    let mut switch = SwitchWidget::new(
         WidgetOrigin::Native,
         track,
         thumb,
@@ -8549,7 +8586,25 @@ fn switch(
         Some(state_glyphs),
         // `switch.disabled_opacity`: platform-facts.md (§2.21, §2.1.6)
         Some(roles.disabled_opacity),
-    )
+    );
+    // `switch.on_mark`: measured/macos-rows.md MAC-53.2, MAC-56.3 (measured). The ring of the switch
+    // that is off is not stated: the width of its line was not read (MAC-53.3).
+    switch.on_mark = RuleBuilder::new(PartStyle::default())
+        .base([
+            PartProp::MinSize(bar.size.map(Some)),
+            PartProp::Corners(Corners::uniform(bar.corner_radius)),
+            PartProp::Margin(Edges::new(0.0, 0.0, 0.0, bar.left)),
+        ])
+        .rule(
+            if bar.when_disabled {
+                shown
+            } else {
+                shown.except(WidgetState::DISABLED)
+            },
+            [fill(srgb8(bar.color))],
+        )
+        .build();
+    switch
 }
 
 /// The alert: its panel in the dialog's background where a palette states

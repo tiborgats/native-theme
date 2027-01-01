@@ -1785,3 +1785,27 @@ presets = ["kde-breeze"]
 properties = ["focus_ring.travel"]
 row = "kde-more.md K51"
 reason = "the frame is there at once, at its place: the painter that draws it uses no animation engine"
+
+[[reason]]
+presets = ["kde-breeze", "adwaita", "macos-*"]
+properties = ["switch.container"]
+row = "kde-more.md K1294; measured/gnome-rows.md GN-15; measured/macos-rows.md F2F-3.1, F2F-3.2"
+reason = "the focus is shown on the switch itself, which its track says; only WinUI's ring goes round the content too"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["switch.{on_mark,off_mark}"]
+row = "kde-more.md K867"
+reason = "the indicator holds the track, its fill and the handle alone"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["switch.{on_mark,off_mark}"]
+row = "windows.md E97"
+reason = "no marks: the switch's template holds track, line and knob alone"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["switch.off_mark"]
+row = "measured/macos-rows.md MAC-53.3"
+reason = "the ring of a switch that is off: the width of its line was not read, and without it the colour read is a lower bound alone"

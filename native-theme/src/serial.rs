@@ -1415,7 +1415,7 @@ ruled_widget! {
     SwitchWidget {
         origin, label_side, label_gap, label_gap_stretches, show_state_glyphs, disabled_opacity,
         thumb_inset, slide_fill;
-        track, thumb, label
+        track, thumb, label, container, on_mark, off_mark
     }
     SliderWidget {
         origin, tick_length, tick_length_above_only, disabled_opacity, interaction;

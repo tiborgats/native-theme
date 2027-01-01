@@ -297,6 +297,9 @@ fn query_controls(theme: &ResolvedTheme, state: WidgetState) {
     black_box(theme.switch.track(q));
     black_box(theme.switch.thumb(q));
     black_box(theme.switch.label(q));
+    black_box(theme.switch.container(q));
+    black_box(theme.switch.on_mark(q));
+    black_box(theme.switch.off_mark(q));
     black_box(theme.switch.parts(q));
     black_box(theme.combo_box.field(q));
     black_box(theme.combo_box.label(q));

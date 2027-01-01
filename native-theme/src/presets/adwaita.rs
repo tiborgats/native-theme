@@ -6130,7 +6130,7 @@ fn switch(
             ],
         )
         .build();
-    SwitchWidget::new(
+    let mut switch = SwitchWidget::new(
         WidgetOrigin::Native,
         track,
         thumb,
@@ -6144,7 +6144,38 @@ fn switch(
         state_glyphs,
         // `switch.disabled_opacity`: platform-facts.md (§2.21, §2.1.6)
         Some(roles.disabled_opacity),
-    )
+    );
+    // `switch.on_mark`: gnome-rows.md GN-83.24, GN-84.22 (measured): a line 2 x 12 with round ends,
+    // 12 from the track's start, in the text's colour on the off track
+    switch.on_mark = RuleBuilder::new(PartStyle::default())
+        .base([
+            PartProp::MinSize([Some(2.0), Some(12.0)]),
+            corners(1.0),
+            PartProp::Margin(Edges::new(0.0, 0.0, 0.0, 12.0)),
+            fill(c.window_foreground),
+        ])
+        .rule(
+            RuleSelector::on(WidgetState::CHECKED),
+            // `switch.on_mark` on: gnome-rows.md GN-83.24, GN-84.22 (measured): white on the accent
+            [fill(roles.accent.foreground)],
+        )
+        .build();
+    // `switch.off_mark`: gnome-rows.md GN-83.24, GN-84.22 (measured): a ring 10 x 10 of a line 2
+    // wide, 8 from the track's end, in the text's colour on the off track
+    switch.off_mark = RuleBuilder::new(PartStyle::default())
+        .base([
+            PartProp::MinSize([Some(10.0); 2]),
+            corners(5.0),
+            PartProp::Margin(Edges::new(0.0, 8.0, 0.0, 0.0)),
+            stroke(2.0, c.window_foreground),
+        ])
+        .rule(
+            RuleSelector::on(WidgetState::CHECKED),
+            // `switch.off_mark` on: gnome-rows.md GN-83.24, GN-84.22 (measured): white on the accent
+            [stroke(2.0, roles.accent.foreground)],
+        )
+        .build();
+    switch
 }
 
 /// The switch's label, `AdwSwitchRow`'s title: the row's text,

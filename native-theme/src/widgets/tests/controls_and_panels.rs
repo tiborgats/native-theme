@@ -16,7 +16,12 @@ fn switch_getters_evaluate_their_rule_sets() {
     let track = part_rules(RED, GREEN, BLUE, ());
     let thumb = part_rules(GREEN, BLUE, RED, ());
     let label = text_rules(BLUE, RED);
-    let switch = SwitchWidget::new(
+    let [container, on_mark, off_mark] = [
+        part_rules(BLUE, RED, GREEN, ()),
+        part_rules(RED, BLUE, GREEN, ()),
+        part_rules(BLUE, GREEN, RED, ()),
+    ];
+    let mut switch = SwitchWidget::new(
         WidgetOrigin::Native,
         track.clone(),
         thumb.clone(),
@@ -27,6 +32,15 @@ fn switch_getters_evaluate_their_rule_sets() {
         Some(true),
         Some(1.0),
     );
+    for state in states() {
+        let parts = switch.parts(state);
+        for unstated in [parts.container, parts.on_mark, parts.off_mark] {
+            assert_eq!(unstated, PartStyle::default());
+        }
+    }
+    switch.container = container.clone();
+    switch.on_mark = on_mark.clone();
+    switch.off_mark = off_mark.clone();
     assert!(switch.is_native());
     assert_eq!(switch.label_side, Some(LabelSide::Trailing));
     assert_eq!(switch.label_gap, Some(6.0));
@@ -38,12 +52,18 @@ fn switch_getters_evaluate_their_rule_sets() {
         assert_eq!(switch.track(query), track.eval(&query));
         assert_eq!(switch.thumb(query), thumb.eval(&query));
         assert_eq!(switch.label(query), label.eval(&query));
+        assert_eq!(switch.container(query), container.eval(&query));
+        assert_eq!(switch.on_mark(query), on_mark.eval(&query));
+        assert_eq!(switch.off_mark(query), off_mark.eval(&query));
         assert_eq!(
             switch.parts(query),
             SwitchParts {
                 track: switch.track(query),
                 thumb: switch.thumb(query),
                 label: switch.label(query),
+                container: switch.container(query),
+                on_mark: switch.on_mark(query),
+                off_mark: switch.off_mark(query),
             }
         );
     }

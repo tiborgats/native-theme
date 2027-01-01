@@ -3,7 +3,7 @@
 
 use super::*;
 
-use crate::patch::{ButtonPatch, SliderPatch};
+use crate::patch::{ButtonPatch, SliderPatch, SwitchRule};
 use crate::{ButtonInteraction, SliderInteraction};
 
 /// WinUI's, AppKit's and GTK's variant of a button's and a slider's interaction, by its name in a
@@ -32,6 +32,15 @@ fn a_platform_s_button_and_slider_are_read_back() -> TestResult {
         assert_eq!(theme.slider.interaction, Some(interaction));
     }
     Ok(())
+}
+
+parts_are_read_back! {
+    /// `switch.container`.
+    a_switch_s_container_is_read_back: switch.container, SwitchRule;
+    /// `switch.on_mark`.
+    a_switch_s_mark_for_on_is_read_back: switch.on_mark, SwitchRule;
+    /// `switch.off_mark`.
+    a_switch_s_mark_for_off_is_read_back: switch.off_mark, SwitchRule;
 }
 
 a_field_is_read_back! {

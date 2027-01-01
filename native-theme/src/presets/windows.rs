@@ -6466,14 +6466,8 @@ fn switch(
             corners(SWITCH_TRACK_RADIUS),
             PartProp::MinSize(size),
             PartProp::MaxSize(size),
-            // The system's focus ring goes round the track and the content alike: the track, the
-            // switch's one part, has it, at the ring's distances from the track (windows.md E134).
-            control_focus(
-                c,
-                roles,
-                SWITCH_FOCUS_RING_OFFSET,
-                CHECK_FOCUS_RING_CORNER_RADIUS,
-            ),
+            // No ring of its own, the ring being the whole control's (`container` below).
+            PartProp::Focus(None),
             // Each state's fill and outline fade over the other's. WinUI goes back to rest at once;
             // a part has one transition, which is at rest the fade from on to off (windows.md
             // E132).
@@ -6592,7 +6586,7 @@ fn switch(
             [fill(hc.gray_text.unwrap_or(c.accent_text_disabled))],
         )
         .build();
-    SwitchWidget::new(
+    let mut switch = SwitchWidget::new(
         WidgetOrigin::Native,
         track,
         thumb,
@@ -6608,7 +6602,18 @@ fn switch(
         Some(false),
         // 0.7.2: `switch.disabled_opacity` is `defaults.disabled_opacity` where unstated.
         Some(DISABLED_OPACITY),
-    )
+    );
+    // `switch.container`: windows.md E134: the system's focus ring goes round the track and the
+    // content alike, at the ring's distances from the track
+    switch.container = RuleBuilder::new(PartStyle::default())
+        .base([control_focus(
+            c,
+            roles,
+            SWITCH_FOCUS_RING_OFFSET,
+            CHECK_FOCUS_RING_CORNER_RADIUS,
+        )])
+        .build();
+    switch
 }
 
 /// The switch's On and Off content: the content presenters'

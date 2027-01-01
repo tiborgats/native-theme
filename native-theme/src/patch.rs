@@ -1339,7 +1339,14 @@ widget_patch! {
 
 widget_patch! {
     ruled switch: SwitchWidget, SwitchPatch, SwitchRule<()> {
-        parts { track: PartPatch, thumb: PartPatch, label: TextPatch }
+        parts {
+            track: PartPatch,
+            thumb: PartPatch,
+            label: TextPatch,
+            container: PartPatch,
+            on_mark: PartPatch,
+            off_mark: PartPatch,
+        }
         set {}
         opt {
             label_side: LabelSide => none,
