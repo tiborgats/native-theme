@@ -241,12 +241,13 @@ fn the_side_does_not_hang_on_the_last_passes() -> TestResult {
 }
 
 /// An arrow with a line of its own has it along its two free sides, inside them, and none at the
-/// panel; one whose fill is unstated has the panel's. Without the code neither is drawn.
+/// panel; one whose fill is unstated (material-3's) has the panel's. Without the code neither is
+/// drawn.
 #[test]
 fn the_arrows_own_line_and_the_panels_fill() -> TestResult {
     let patch = "[widgets.popover]\npanel.fill = \"#0000ff\"\narrow.min_size = [24.0, 12.0]\n\
         arrow.stroke = { width = 2.0, color = \"#ff0000\" }\n";
-    let ctx = installed_still(&patched_theme(Preset::Adwaita, patch));
+    let ctx = installed_still(&patched_theme(Preset::Material3, patch));
     let size = egui::vec2(120.0, 90.0);
     let (out, _, _) = popped(&ctx, egui::RectAlign::BOTTOM, size, true)?;
     let picture = Picture::of(&ctx, out.shapes);
@@ -303,15 +304,16 @@ fn a_translucent_arrow_does_not_lie_over_its_panel() -> TestResult {
     Ok(())
 }
 
-/// A fill of gradients alone, which egui cannot paint as one colour, is noted at its home.
-/// Without the code nothing says why there is no arrow.
+/// A fill of radial gradients alone, which has no one colour for egui to paint (a linear one has,
+/// halfway along it), is noted at its home. Without the code nothing says why there is no arrow.
 #[test]
 fn an_arrow_of_gradients_alone_is_noted() {
     use native_theme_egui::native_theme::{Color, GradientStop, Paint, PaintLayer};
     let stops = [(0.0, Color::BLACK), (1.0, Color::TRANSPARENT)]
         .map(|(offset, color)| GradientStop { offset, color });
-    let gradient = Paint::layers(vec![PaintLayer::LinearGradient {
-        angle_deg: 90.0,
+    let gradient = Paint::layers(vec![PaintLayer::RadialGradient {
+        center: [0.5, 0.5],
+        radius: 0.5,
         stops: std::sync::Arc::from(stops),
         blend: Default::default(),
     }]);

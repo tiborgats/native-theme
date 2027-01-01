@@ -85,9 +85,11 @@ pub(super) fn arc(
     round_line(ctx, rect, &points, pen)
 }
 
-/// The full ring under an arc of the same `pen` in the square `rect`.
+/// The full ring under an arc of the same `pen` in the square `rect`. egui lays a circle's line
+/// outside its radius, which is the ring's inner edge then.
 pub(super) fn ring(rect: egui::Rect, pen: egui::Stroke) -> egui::Shape {
-    egui::Shape::circle_stroke(rect.center(), radius(rect, pen.width), pen)
+    let inner = (0.5 * rect.width() - pen.width).max(0.0);
+    egui::Shape::circle_stroke(rect.center(), inner, pen)
 }
 
 /// The `wheel` in the square `rect`, turned by `turned` radians clockwise, each spoke at its

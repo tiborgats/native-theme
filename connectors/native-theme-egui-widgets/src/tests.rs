@@ -537,6 +537,13 @@ fn rects(out: &egui::FullOutput) -> Vec<egui::epaint::RectShape> {
         .collect()
 }
 
+/// `place` on whole pixels at a scale of 1, as a box of the theme's is drawn
+/// (`Outline::snapped`, egui's own `TessellationOptions::round_rects_to_pixels`).
+fn on_pixels(place: egui::Rect) -> egui::Rect {
+    use egui::emath::GuiRounding as _;
+    place.round_to_pixels(1.0)
+}
+
 /// Where `out` painted a picture inside `within`: each image, a textured rectangle.
 fn pictures_in(out: &egui::FullOutput, within: egui::Rect) -> Vec<egui::Rect> {
     flat(&out.shapes)
@@ -1269,16 +1276,23 @@ fn the_expander_is_laid_out_as_stated() -> TestResult {
 
     let adwaita = NtTheme::preset(Preset::Adwaita);
     assert_eq!(Layout::of(&light(&adwaita)).frame_enabled, Some(true));
-    let (out, header, _, _) = shown_expander(&installed(&adwaita));
+    let (out, header, body, _) = shown_expander(&installed(&adwaita));
     assert!(
         title_x(&out, "Details").is_some_and(|x| x < header.center().x),
         "a trailing arrow leaves the title at the row's start"
     );
-    assert!(
-        rects(&out)
-            .iter()
-            .any(|r| r.stroke.width > 0.0 && r.rect.contains_rect(header)),
-        "one frame round the header and the body"
+    let rest = native_theme_egui::native_theme::WidgetState::NONE;
+    let card = crate::expander::Look::of(&light(&adwaita), rest)
+        .fill
+        .ok_or("adwaita states no card fill")?;
+    let body = body.ok_or("the expander shows no open body")?;
+    let framed = |r: &egui::epaint::RectShape| {
+        r.fill == card && r.rect.contains_rect(header) && r.rect.contains_rect(body)
+    };
+    assert_eq!(
+        rects(&out).into_iter().filter(framed).count(),
+        1,
+        "one card round the header and the body"
     );
     Ok(())
 }
@@ -1423,13 +1437,17 @@ fn the_expander_header_is_mirrored_from_right_to_left() -> TestResult {
 /// Where the theme states no `expander.frame_enabled` the expander outlines nothing, resting
 /// or hovered, though it states an outline: no platform outlines a header alone, its body
 /// outside (ledger M9-178). material-3 states none of the four structure fields, so egui's own
-/// `CollapsingHeader` draws it; macos-tahoe states `arrow_side`, so this crate does.
+/// `CollapsingHeader` draws it; ios-13 states none either, and with `arrow_side` patched this
+/// crate does.
 #[test]
 fn an_expander_with_no_stated_frame_outlines_nothing() -> TestResult {
     use native_theme_egui::native_theme::WidgetState;
     use native_theme_egui::stroke_width_of;
-    for preset in [Preset::MacosTahoe, Preset::Material3] {
-        let theme = NtTheme::preset(preset);
+    let sided = "[widgets.expander]\narrow_side = \"leading\"\n";
+    for (preset, theme) in [
+        (Preset::Ios13, patched_theme(Preset::Ios13, sided)),
+        (Preset::Material3, NtTheme::preset(Preset::Material3)),
+    ] {
         let r = theme.resolve(&ThemeContext::dark());
         assert_eq!(r.expander.frame_enabled, None, "{preset:?}");
         assert!(
@@ -1566,12 +1584,12 @@ fn ring_round_a_focused_button(
 /// preset, or a body that recorded the expander's or the base style would pass. The button is
 /// focused by the program, with no key, so each theme's `focus_ring.trigger` is set to `None`,
 /// where the ring shows on any focus: the test is of the radius, not of when the ring shows.
-/// kde-breeze is not among them: its button states a ring of its own with its own corners (N4),
-/// so no caller's radius shows there.
+/// kde-breeze and adwaita are not among them: their buttons state a ring of their own (N4), so no
+/// caller's radius shows there.
 #[test]
 fn a_widget_focused_in_the_body_is_ringed_at_the_callers_radius() {
     let (mut expander_differs, mut role_differs) = (0, 0);
-    for preset in [Preset::Adwaita, Preset::Windows11, Preset::Material3] {
+    for preset in [Preset::Windows11, Preset::Material3, Preset::Ios13] {
         let theme = NtTheme::preset(preset).with_transform(|r| r.focus_ring.trigger = None);
         let colour = native_theme_egui::focus_ring_color(&light(&theme));
         let ring =
@@ -2076,10 +2094,10 @@ fn reduced_motion_holds_still() -> TestResult {
 }
 
 /// The painted arc: `spinner.diameter` across its outer edge at `spinner.stroke_width`, where the
-/// theme states it.
+/// theme states it and no arc of its own (ios-13).
 #[test]
 fn the_painted_arc_is_the_themes() -> TestResult {
-    let theme = arc_theme(Preset::Adwaita);
+    let theme = arc_theme(Preset::Ios13);
     let s = light(&theme).spinner;
     let ctx = installed(&theme);
     let (out, r) = response(&ctx, at(1.0), |ui| ui.add(Spinner::new()));
@@ -2106,7 +2124,7 @@ fn the_painted_arc_is_the_themes() -> TestResult {
 /// frame; moving, it sweeps as egui's own (`tests::spinner::the_arc_sweeps_as_eguis`).
 #[test]
 fn a_still_arc_keeps_the_widest_sweep() -> TestResult {
-    let ctx = installed_still(&arc_theme(Preset::Adwaita));
+    let ctx = installed_still(&arc_theme(Preset::Ios13));
     let span = |time: f64| -> Result<(usize, f32), String> {
         let (out, r) = response(&ctx, at(time), |ui| ui.add(Spinner::new()));
         let line = flat(&out.shapes)
@@ -2380,16 +2398,6 @@ fn a_disabled_slider_fades_as_one() -> TestResult {
     let rail = ground.blend(track);
     let fill = rail.blend(trailing);
     let knob = ground.lerp_to_gamma(ground.blend(thumb), 0.5);
-    // The knob's outline: the slider's `Disabled` cell's `inactive` stroke, over the fill.
-    let mut outline = egui::Stroke::NONE;
-    let _ = response(&ctx, at(0.0), |ui| {
-        ui.native_scope(Role::Slider, RoleVariant::Disabled, |ui| {
-            outline = ui.visuals().widgets.inactive.fg_stroke
-        })
-        .response
-    });
-    assert!(outline.width > 0.0);
-    let ring = ground.lerp_to_gamma(ground.blend(outline.color), 0.5);
     // Disabled by its own `.enabled(false)`, and under a disabled `Ui`, whose `disabled_alpha`
     // it is faded by.
     type Add = Box<dyn Fn(&mut egui::Ui) -> egui::Response>;
@@ -2410,6 +2418,34 @@ fn a_disabled_slider_fades_as_one() -> TestResult {
             .into_iter()
             .find(|c| c.fill == knob)
             .ok_or_else(|| format!("{knob:?} in {:#?}", circles(&out)))?;
+        assert_eq!(
+            disc.stroke,
+            egui::Stroke::NONE,
+            "adwaita's knob has no line"
+        );
+    }
+
+    // Where the theme says nothing of the knob's line (ios-13) it is egui's, the slider's
+    // `Disabled` cell's `inactive` stroke, faded with the slider.
+    {
+        let theme = NtTheme::preset(Preset::Ios13);
+        let r = light(&theme);
+        let sl = crate::slider::Look::of(&r);
+        assert_eq!(sl.thumb_border_color, None, "the case this covers");
+        let opacity = r.slider.disabled_opacity.ok_or("no opacity")?;
+        assert!(opacity < 1.0);
+        let ground = sl.background.ok_or("no window background")?;
+        let ctx = installed(&theme);
+        let mut outline = egui::Stroke::NONE;
+        let _ = response(&ctx, at(0.0), |ui| {
+            ui.native_scope(Role::Slider, RoleVariant::Disabled, |ui| {
+                outline = ui.visuals().widgets.inactive.fg_stroke
+            })
+            .response
+        });
+        assert!(outline.width > 0.0);
+        let ring = ground.lerp_to_gamma(ground.blend(outline.color), opacity);
+        let (disc, _) = slider_knob(&ctx, at(0.0), false)?;
         assert_eq!(disc.stroke, egui::Stroke::new(outline.width, ring));
     }
 
@@ -2743,13 +2779,13 @@ fn the_progress_bar_draws_its_lines_as_breeze() -> TestResult {
 }
 
 /// With no `desired_width`, the bar is the `Ui`'s available width, at least
-/// `progress_bar.track(NONE)`'s minimum width, where egui's own floor is 96: macos-monterey's
-/// is wider than a 50-point column, kde-breeze's not.
+/// `progress_bar.track(NONE)`'s minimum width, where egui's own floor is 96: adwaita's 150 is
+/// wider than a 50-point column, kde-breeze's not.
 #[test]
 fn the_progress_bar_is_at_least_its_min_width() -> TestResult {
     let column = 50.0;
     let mut wider = 0;
-    for preset in [Preset::MacosMonterey, Preset::KdeBreeze] {
+    for preset in [Preset::Adwaita, Preset::KdeBreeze] {
         let theme = NtTheme::preset(preset);
         let min = crate::progress_bar::Bar::of(&light(&theme))
             .min_width
@@ -3038,13 +3074,22 @@ fn a_stated_zero_width_draws_no_knob_outline() -> TestResult {
 
 /// S7: a disabled knob is outlined in the rest colour, faded as the slider is (here by a
 /// `slider.disabled_opacity` of 0.5 over the window), with the pointer on it and the focus
-/// requested: hover and focus are ignored.
+/// requested: hover and focus are ignored. The theme states no line of the disabled knob's own,
+/// as kde-breeze does, which would not be faded.
 #[test]
 fn a_disabled_knob_takes_the_rest_outline_faded() -> TestResult {
     use crate::slider::{Geometry, Look};
     let opacity = 0.5_f32;
-    let theme = NtTheme::preset(Preset::KdeBreeze)
-        .with_transform(move |r| r.slider.disabled_opacity = Some(opacity));
+    let theme = patched_theme(
+        Preset::Material3,
+        "[[widgets.slider.rules]]\nstates = []\n\
+         thumb.stroke = { width = 1.0, color = \"#334455\" }\n\n\
+         [[widgets.slider.rules]]\nstates = [\"hover\"]\n\
+         thumb.stroke = { width = 1.0, color = \"#f0a014\" }\n\n\
+         [[widgets.slider.rules]]\nstates = [\"focused\"]\n\
+         thumb.stroke = { width = 1.0, color = \"#14a0f0\" }\n",
+    )
+    .with_transform(move |r| r.slider.disabled_opacity = Some(opacity));
     let r = light(&theme);
     let (sl, g) = (Look::of(&r), Geometry::of(&r, 1.0).ok_or("no geometry")?);
     let rest = sl.thumb_border_color.ok_or("no rest outline")?;
@@ -3625,7 +3670,7 @@ fn the_windows_11_segments_lie_on_the_group_fill() -> TestResult {
         let (out, control) = response(&ctx, at(0.0), add);
         let all = rects(&out);
         // the group ends at the inner edge of its line, 1 wide and outside it
-        let inside = control.rect.shrink(1.0);
+        let inside = on_pixels(control.rect).shrink(1.0);
         let none = egui::Color32::TRANSPARENT;
         let frame: Vec<_> = all
             .iter()
@@ -3636,7 +3681,7 @@ fn the_windows_11_segments_lie_on_the_group_fill() -> TestResult {
         let parts = Parts::of(&control).ok_or("no parts")?;
         // what fills a segment from side to side, its margins and its line left out
         let fills_of = |name: &str| -> Result<Vec<egui::Color32>, String> {
-            let place = parts.get(name).ok_or(format!("no {name}"))?;
+            let place = on_pixels(parts.get(name).ok_or(format!("no {name}"))?);
             Ok(all
                 .iter()
                 .filter(|r| {
@@ -3683,7 +3728,7 @@ fn a_hovered_segment_lays_the_hover_over_the_group() -> TestResult {
         let (out, _) = response(&ctx, moved(week.center()), add);
         let fill = rects(&out)
             .into_iter()
-            .find(|s| s.rect == week)
+            .find(|s| on_pixels(s.rect) == on_pixels(week))
             .map(|s| s.fill)
             .ok_or("the segment is not painted")?;
         assert_eq!(fill, hover, "{preset:?}");
@@ -4018,7 +4063,7 @@ fn adwaitas_segmented_control_is_padded_and_its_segments_rounded() -> TestResult
         assert_eq!(control.rect.bottom() - segment.bottom(), 3.0, "segment_{i}");
         let painted = rects(&out)
             .into_iter()
-            .find(|s| s.rect == segment && s.fill != egui::Color32::TRANSPARENT)
+            .find(|s| s.rect == on_pixels(segment) && s.fill != egui::Color32::TRANSPARENT)
             .ok_or(format!("segment_{i} not painted"))?;
         assert_eq!(
             painted.corner_radius,
@@ -4120,10 +4165,10 @@ fn a_disabled_windows_11_segmented_control_fades_as_the_facts_compose() -> TestR
         });
         let all = rects(&out);
         let none = || format!("{scheme:?}: no frame in {all:#?}");
-        let line = all.iter().find(|s| s.rect == control.rect);
+        let line = all.iter().find(|s| s.rect == on_pixels(control.rect));
         let line = line.ok_or_else(none)?;
         // the group ends at the inner edge of its line, 1 wide and outside it
-        let inside = control.rect.shrink(1.0);
+        let inside = on_pixels(control.rect).shrink(1.0);
         let fill = all.iter().find(|s| s.rect == inside).ok_or_else(none)?;
         let rgb = |c: egui::Color32| [c.r(), c.g(), c.b()];
         assert_eq!(rgb(fill.fill), group, "{scheme:?}: the group");
@@ -4170,8 +4215,9 @@ fn layers_for(
 }
 
 /// adwaita's framed expander is filled with `expander.container(NONE).fill` and draws the
-/// layers of `expander.container(NONE).shadows` (`docs/platform-facts.md` §2.27) under its
-/// frame, as `native_theme_egui::shadow_shape` draws them for the frame's box, in both schemes.
+/// layers of `expander.container(NONE).shadows`, its edge of 1 px and its two shadows
+/// (gnome.md 3.21, `docs/platform-facts.md` §2.27), under its frame, as
+/// `native_theme_egui::shadow_shape` draws them for the frame's box, in both schemes.
 #[test]
 fn adwaitas_expander_is_filled_and_casts_both_shadows() -> TestResult {
     let theme = NtTheme::preset(Preset::Adwaita);
@@ -4187,7 +4233,7 @@ fn adwaitas_expander_is_filled_and_casts_both_shadows() -> TestResult {
             .expander
             .container(native_theme_egui::native_theme::WidgetState::NONE);
         let stated = container.shadows.as_deref().unwrap_or_default();
-        assert_eq!(stated.len(), 2, "{scheme:?}: {stated:?}");
+        assert_eq!(stated.len(), 3, "{scheme:?}: {stated:?}");
         let ctx = installed(&theme);
         ctx.set_theme(scheme);
         let mut header = None;
@@ -4566,9 +4612,9 @@ fn drop_down_and_body_size(r: &Resolved) -> (f32, f32) {
 /// text out in that width, which egui gives the content at least (`combo_box_dyn`,
 /// `egui-0.37.0/src/atomics/container_atom.rs`, `ContainerAtom::measure`). With the atlas, the
 /// text's part is the rectangle egui paints the text in, on kde-breeze, on material-3, whose
-/// drop-down font is not its Body font, and on macos-monterey, whose half-point field border
-/// leaves the frame's total margin (`Frame::total_margin`, which egui lays the content out by)
-/// off its padding.
+/// drop-down font is not its Body font, and on macos-monterey with a field line of half a point,
+/// which leaves the frame's total margin (`Frame::total_margin`, which egui lays the content out
+/// by) off its padding.
 #[test]
 fn a_truncated_drop_down_keeps_to_its_room() -> TestResult {
     const ROOM: f32 = 160.0;
@@ -4590,15 +4636,23 @@ fn a_truncated_drop_down_keeps_to_its_room() -> TestResult {
         label, body,
         "the case material-3 covers: a drop-down font that is not Body's"
     );
-    let border = crate::combo_box::Sides::of(&light(&NtTheme::preset(Preset::MacosMonterey)))
+    let lined = patched_theme(
+        Preset::MacosMonterey,
+        "[[widgets.combo_box.rules]]\nstates = []\n\
+         field.stroke = { width = 0.5, color = \"#808080\" }\n",
+    );
+    let border = crate::combo_box::Sides::of(&light(&lined))
         .and_then(|s| s.border)
-        .ok_or("macos-monterey states no field border")?;
+        .ok_or("the patched field has no border")?;
     assert!(
         border.fract() != 0.0,
-        "the case macos-monterey covers: a border off the whole point"
+        "the case the patch covers: a border off the whole point"
     );
-    for preset in [Preset::KdeBreeze, Preset::Material3, Preset::MacosMonterey] {
-        let theme = NtTheme::preset(preset);
+    for (preset, theme) in [
+        (Preset::KdeBreeze, NtTheme::preset(Preset::KdeBreeze)),
+        (Preset::Material3, NtTheme::preset(Preset::Material3)),
+        (Preset::MacosMonterey, lined),
+    ] {
         for (name, ctx) in [("installed", installed(&theme)), ("bare", bare())] {
             for case in [Case::Vertical, Case::Narrow, Case::Horizontal] {
                 for truncate in [false, true] {
