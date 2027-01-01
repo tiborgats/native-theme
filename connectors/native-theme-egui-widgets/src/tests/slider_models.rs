@@ -1,5 +1,5 @@
-//! A slider under `slider.interaction` `WinUiSlider` (windows.md E145), `NsSlider` (macos-rows.md
-//! F2I-9.1, MAC-48.2) and `GtkScale` (gnome-rows.md GN-92.6).
+//! A slider under `slider.interaction` `WinUiSlider` (windows.md E145) and `NsSlider` (macos-rows.md
+//! F2I-9.1, MAC-48.2).
 
 use super::*;
 use native_theme_egui::native_theme::Direction;
@@ -165,14 +165,4 @@ fn an_upright_app_kit_slider_keeps_the_focus_at_right() {
     let value = rig.key(egui::Key::ArrowRight);
     assert!((value - 110.0).abs() < 1e-9, "{value}");
     assert!(rig.ctx.memory(|m| m.has_focus(id)));
-}
-
-/// Right raises the value of GTK's scale, whose other keys were not measured: egui's own slider,
-/// as where the theme states no rule.
-#[test]
-fn a_gtk_scale_is_eguis_own() {
-    let mut scale = Rig::new(Preset::Adwaita, "gtk_scale", Direction::Ltr).focused();
-    let moved = scale.key(egui::Key::ArrowRight);
-    assert!(moved > 100.0, "{moved}");
-    assert_eq!(scale.key(egui::Key::PageUp), moved);
 }

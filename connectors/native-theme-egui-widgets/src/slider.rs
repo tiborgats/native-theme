@@ -20,6 +20,8 @@ use crate::indicator::{Outline, line_inset, under_line};
 use crate::parts::Parts;
 use crate::{keys, layers, motion, part_rings, reads, scope, small_parts, text};
 
+mod gtk;
+
 /// How far, in points, one arrow-key press or AccessKit increment moves the knob: egui's own
 /// slider step (`ui_point_per_step`, `egui/src/widgets/slider.rs:722`).
 const KEY_STEP: f32 = 1.0;
@@ -53,6 +55,14 @@ const WHEEL_SINGLE_STEPS: f64 = 3.0;
 /// The step of a WinUI `Slider` where the application sets none ([`Slider::single_step`]): its
 /// `SmallChange`, 1 (windows.md E145).
 pub const WIN_UI_SMALL_CHANGE: f64 = 1.0;
+
+/// The step of a `GtkScale` where the application sets none ([`Slider::single_step`]), 1, as GTK
+/// makes one of 0 to 100 by 1 (gnome-rows.md GN-93.1).
+pub const GTK_STEP: f64 = 1.0;
+
+/// The page of a `GtkScale` where the application sets none ([`Slider::page_step`]), 10, as GTK
+/// makes one of 0 to 100 by 1 (gnome-rows.md GN-93.1).
+pub const GTK_PAGE: f64 = 10.0;
 
 /// The share of its range one Left or Right moves an `NSSlider` by (macos-rows.md F2I-9.1).
 const APP_KIT_KEY_SHARE: f64 = 0.05;
@@ -272,11 +282,25 @@ impl Ticks {
 /// `NsSlider` (macOS, macos-rows.md F2I-9.1, MAC-48.2), Right and Left move it by 5 % of its range,
 /// Page Up goes to the greatest value and Page Down to the least.
 ///
+/// Where it states `GtkScale` (adwaita, gnome-rows.md GN-93.1 to GN-93.3), in the application's
+/// steps: with the focus, Right, Up and `+` one single step up, Left, Down and `-` one down, with
+/// Ctrl one page step, from right to left Left up and Right down; Page Up and Page Down one page
+/// step, with Ctrl towards the left and the right; Home the least value and End the greatest, with
+/// Ctrl neither; with Shift `+` alone. The wheel over the slider moves it one page step a notch,
+/// focused or not, giving no focus, and scrolls no view round it. A press of any button gives the
+/// focus, its ring shown where a key was the last thing pressed before. A left press beside the
+/// knob puts the knob under the pointer and drags it on, one on the knob drags it from where it was
+/// taken; with Shift, and a middle press, one page step towards the pointer, with Shift held
+/// another 750 ms later and then one every 250 ms; a right press lets the value creep towards the
+/// pointer while it is held. An upright slider's keys and wheel move the knob the way they move
+/// GTK's, whose least value is at the top. Not drawn: the slower drag of a knob held still for over
+/// a second, of which GN-93.3 measured no rule, and a touchpad's scrolling, which it did not.
+///
 /// Elsewhere, and in what those leave unsaid, interaction is egui's on a linear range: a drag sets
 /// the value from the pointer, giving no focus; while focused, the arrow keys along the rail move
-/// the knob one point per press and do not move focus, which is what a `GtkScale`'s Right does too
-/// (gnome-rows.md GN-92.6). AccessKit's `Increment` and `Decrement` act as in egui (under `QSlider`
-/// and `WinUiSlider` one single step each), `SetValue` as in egui. The value is kept inside the
+/// the knob one point per press and do not move focus. AccessKit's `Increment` and `Decrement` act
+/// as in egui (under `QSlider`, `WinUiSlider` and `GtkScale` one single step each), `SetValue` as
+/// in egui. The value is kept inside the
 /// range. Where the theme states `button.takes_tab` `false` Tab goes past the slider.
 ///
 /// Where the theme's `context.direction` is `Rtl` a horizontal slider is mirrored: the lowest
@@ -323,7 +347,7 @@ impl<'a> Slider<'a> {
     /// the slider as Qt's `QSlider`, as `QAbstractSlider::singleStep`; without the call, or with
     /// a step that is not finite and above 0, Qt's documented default, [`QT_SINGLE_STEP`]; and the
     /// value one arrow key moves by where it runs it as WinUI's `Slider`, as its `SmallChange`,
-    /// [`WIN_UI_SMALL_CHANGE`] without the call. Under no such rule egui's own steps stand.
+    /// [`WIN_UI_SMALL_CHANGE`] without the call, or as GTK's `GtkScale`, [`GTK_STEP`]. Under no such rule egui's own steps stand.
     pub fn single_step(mut self, step: f64) -> Self {
         self.single_step = Some(step);
         self
@@ -332,7 +356,9 @@ impl<'a> Slider<'a> {
     /// The value Page Up and Page Down, a press on the rail and a notch with Ctrl or Shift move
     /// by, where the theme runs the slider as Qt's `QSlider`, as `QAbstractSlider::pageStep`;
     /// without the call, or with a step that is not finite and above 0, Qt's documented
-    /// default, [`QT_PAGE_STEP`]. Under no such rule egui's own steps stand.
+    /// default, [`QT_PAGE_STEP`]; and the value the page keys, the other keys with Ctrl, a notch of
+    /// the wheel and a press with Shift move by where it runs it as GTK's `GtkScale`, [`GTK_PAGE`]
+    /// without the call. Under no such rule egui's own steps stand.
     pub fn page_step(mut self, step: f64) -> Self {
         self.page_step = Some(step);
         self
@@ -1384,22 +1410,7 @@ fn qt_wheel(
     value: f64,
     steps: QtSteps,
 ) -> f64 {
-    let taken = response.id.with("qt-wheel-taken");
-    if ui.data(|d| d.get_temp::<bool>(taken)).unwrap_or_default() {
-        let wheeled = ui.input(|i| {
-            i.events
-                .iter()
-                .any(|e| matches!(e, egui::Event::MouseWheel { .. }))
-        });
-        if wheeled && !response.hovered() {
-            ui.data_mut(|d| d.remove::<bool>(taken));
-        } else if ui.input(|i| i.is_scrolling()) {
-            ui.ctx()
-                .input_mut(|i| i.smooth_scroll_delta = egui::Vec2::ZERO);
-        } else {
-            ui.data_mut(|d| d.remove::<bool>(taken));
-        }
-    }
+    keep_wheel(ui, response);
     if !response.hovered() {
         return value;
     }
@@ -1431,13 +1442,44 @@ fn qt_wheel(
         (steps.single, steps.page),
         &track.range,
     );
-    ui.data_mut(|d| {
-        d.insert_temp(id, sum);
-        d.insert_temp(taken, true);
-    });
+    ui.data_mut(|d| d.insert_temp(id, sum));
+    take_wheel(ui, response);
+    value
+}
+
+/// Where a slider keeps that the scroll egui makes of a wheel's notch is its own.
+fn wheel_id(id: egui::Id) -> egui::Id {
+    id.with("slider-wheel-taken")
+}
+
+/// Takes the scroll of this pass's wheel from the view round the slider of `response`, and that of
+/// the passes egui spreads it over ([`keep_wheel`]).
+fn take_wheel(ui: &egui::Ui, response: &egui::Response) {
+    ui.data_mut(|d| d.insert_temp(wheel_id(response.id), true));
     ui.ctx()
         .input_mut(|i| i.smooth_scroll_delta = egui::Vec2::ZERO);
-    value
+}
+
+/// Takes what is left of a scroll the slider took ([`take_wheel`]), until it has run out or a wheel
+/// turns with the pointer off the slider.
+fn keep_wheel(ui: &egui::Ui, response: &egui::Response) {
+    let taken = wheel_id(response.id);
+    if !ui.data(|d| d.get_temp::<bool>(taken)).unwrap_or_default() {
+        return;
+    }
+    let wheeled = ui.input(|i| {
+        i.events
+            .iter()
+            .any(|e| matches!(e, egui::Event::MouseWheel { .. }))
+    });
+    if wheeled && !response.hovered() {
+        ui.data_mut(|d| d.remove::<bool>(taken));
+    } else if ui.input(|i| i.is_scrolling()) {
+        ui.ctx()
+            .input_mut(|i| i.smooth_scroll_delta = egui::Vec2::ZERO);
+    } else {
+        ui.data_mut(|d| d.remove::<bool>(taken));
+    }
 }
 
 /// `value` and the part of a single step left over, `sum`, after the wheel's `notches`, each
@@ -1678,15 +1720,16 @@ enum Model {
     WinUi(f64),
     /// AppKit's `NSSlider`, egui's own in what was not measured.
     AppKit,
-    /// egui's own, where the theme states no rule, and under `GtkScale`, of which no more was
-    /// measured than egui's does.
+    /// GTK's `GtkScale`, in this single step and this page step.
+    Gtk((f64, f64)),
+    /// egui's own, where the theme states no rule.
     Own,
 }
 
 impl Model {
     /// The model the theme installed in `ui` states, in the application's steps, else the
-    /// toolkit's documented defaults ([`QT_SINGLE_STEP`], [`QT_PAGE_STEP`],
-    /// [`WIN_UI_SMALL_CHANGE`]).
+    /// toolkit's own ([`QT_SINGLE_STEP`], [`QT_PAGE_STEP`], [`WIN_UI_SMALL_CHANGE`], [`GTK_STEP`],
+    /// [`GTK_PAGE`]).
     fn of(ui: &egui::Ui, single: Option<f64>, page: Option<f64>) -> Self {
         let stated = ThemeAtlas::from_ctx(ui.ctx())
             .and_then(|atlas| atlas.resolved(ui.ctx())?.slider.interaction);
@@ -1700,6 +1743,10 @@ impl Model {
                 Self::WinUi(usable(single).unwrap_or(WIN_UI_SMALL_CHANGE))
             }
             Some(SliderInteraction::NsSlider) => Self::AppKit,
+            Some(SliderInteraction::GtkScale) => Self::Gtk((
+                usable(single).unwrap_or(GTK_STEP),
+                usable(page).unwrap_or(GTK_PAGE),
+            )),
             _ => Self::Own,
         }
     }
@@ -1775,13 +1822,18 @@ fn slider_ui(
     let knob_radius = 0.5 * sizes.thumb;
     let track = Track::new(rect, &sizes, range, rtl(ui));
 
+    let across = p.axis.across(sizes.rail(rect)).center();
+    let knob = Grip {
+        centre: p.axis.pos(track.position_of(*value), across),
+        radius: knob_radius,
+    };
     match p.model {
+        Model::Gtk(steps) => {
+            *value = gtk::pointer(ui, &response, (&track, knob), *value, steps);
+            *value = gtk::keys(ui, &response, &track, *value, steps);
+            *value = gtk::wheel(ui, &response, &track, *value, steps.1);
+        }
         Model::Qt(steps) => {
-            let across = p.axis.across(sizes.rail(rect)).center();
-            let knob = Grip {
-                centre: p.axis.pos(track.position_of(*value), across),
-                radius: knob_radius,
-            };
             *value = qt_pointer(ui, &response, &track, knob, *value, steps);
             let by = (steps.single, Some(steps.page));
             *value = step_keys(ui, &response, &track, *value, by);
@@ -1836,6 +1888,7 @@ fn slider_ui(
                 ui.data(|d| d.get_temp::<Held>(response.id.with("qt-held"))),
                 Some(Held::Knob(_))
             ),
+            Model::Gtk(_) => gtk::holds_knob(ui, response.id),
             Model::WinUi(_) => response.dragged_by(egui::PointerButton::Primary),
             Model::AppKit | Model::Own => response.dragged(),
         };
