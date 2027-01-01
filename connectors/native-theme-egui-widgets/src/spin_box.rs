@@ -1085,6 +1085,26 @@ fn times(r: &ResolvedTheme) -> Option<(f64, f64)> {
     Some((seconds(delay), seconds(r.timings.spin_repeat_interval_ms?)))
 }
 
+/// The id of the arrow of the field `field`, the one `up` or the one down.
+fn arrow_id(field: egui::Id, up: bool) -> egui::Id {
+    field.with(if up { "up" } else { "down" })
+}
+
+/// Takes from the field `field` the drag of a press on one of its arrows. An arrow senses clicks
+/// alone, so that the field under it stays hovered (kde-more.md K194), and egui then gives the field
+/// the drag: the press would focus it under every model, and a move after it select its text. Asked
+/// once the field's frame is chosen, which a press in this pass leaves hovered, and before egui's
+/// `TextEdit` is added; nothing for a field with no arrows.
+pub(crate) fn spare_field(ctx: &egui::Context, field: egui::Id) {
+    let pressed = [true, false].into_iter().any(|up| {
+        ctx.read_response(arrow_id(field, up))
+            .is_some_and(|arrow| arrow.is_pointer_button_down_on())
+    });
+    if pressed {
+        ctx.stop_dragging();
+    }
+}
+
 /// The two arrows of the field `id`, its box first, in `column`, the one up first, each with
 /// whether the number stands at its end of the range, and what a press in this pass or the held
 /// one asks for, each [`Steps::one`].
@@ -1110,12 +1130,9 @@ fn arrows(
         )
     });
     let halves = halves.map(|(half, step, at)| {
-        let id = field.with(if step > 0.0 { "up" } else { "down" });
-        // the drags too, which egui gives the field under it else: a press on the arrow would focus
-        // it under every model and a move after it select its text
-        let sense = egui::Sense::CLICK | egui::Sense::DRAG;
+        let id = arrow_id(field, step > 0.0);
         let response = ui
-            .interact(half, id, sense)
+            .interact(half, id, egui::Sense::CLICK)
             .on_hover_cursor(egui::CursorIcon::Default);
         (response, step, at)
     });
@@ -1200,8 +1217,7 @@ fn arrows(
             let mut state = WidgetState::NONE;
             let down = held.filter(|held| held.up == up);
             let over = pointer.is_some_and(|pos| half.contains(pos));
-            // one dragged counts as hovered wherever the pointer is
-            if response.hovered() && !response.dragged() || down.is_some() && over {
+            if response.hovered() || down.is_some() && over {
                 state |= WidgetState::HOVER;
             }
             if let Some(held) = down {

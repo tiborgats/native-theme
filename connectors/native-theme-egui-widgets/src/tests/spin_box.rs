@@ -172,7 +172,8 @@ fn each_arrow_is_in_its_own_state() -> TestResult {
     Ok(())
 }
 
-/// The pointer on an arrow is on the field too, which keeps its hover line.
+/// The pointer on an arrow is on the field too, which keeps its hover line (kde-more.md K194).
+/// Were the arrow to sense drags, egui would take the field for not hovered under it.
 #[test]
 fn the_field_stays_hovered_under_an_arrow() -> TestResult {
     let mut number = Number::of(installed_still(&NtTheme::preset(Preset::KdeBreeze)), 5.0);

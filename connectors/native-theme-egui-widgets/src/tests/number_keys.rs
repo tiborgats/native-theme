@@ -315,6 +315,15 @@ fn a_press_on_an_arrow_gives_the_focus_by_the_model() -> TestResult {
         assert_eq!(number.value, 51.0, "{name}: released");
         let shown = (number.focused(), number.selected() > 0);
         assert_eq!(shown, (focus, selects), "{name}: the focus, a selection");
+        if !focus {
+            // held and moved over the number
+            let text = number.field.left_center() + egui::vec2(4.0, 0.0);
+            number.pass(vec![button(pos, true)]);
+            number.pass(vec![Event::PointerMoved(text)]);
+            number.pass(Vec::new());
+            let shown = (number.focused(), number.selected());
+            assert_eq!(shown, (false, 0), "{name}: moved off the arrow");
+        }
     }
     Ok(())
 }

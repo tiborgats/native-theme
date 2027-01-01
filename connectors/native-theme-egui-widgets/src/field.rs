@@ -158,6 +158,7 @@ impl Field {
                     ..filter
                 });
             }
+            spin_box::spare_field(ui.ctx(), self.id);
             let first = next_shape(ui);
             let out = edit.show(ui);
             let mut words = egui::Rect::from_min_size(out.galley_pos, out.galley.size());
