@@ -4896,17 +4896,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 
 Rows of docs/todo_v0.8.3_correct-values-facts/limits.md, in its sections of 2027-01-01.
 
-#### The macOS presets
-
-- [ ] [error 0.8.4] (limits L29) gpui README, Limits: Continuous corners are drawn as circles. macOS 26's and
-      iOS's corners have another curve than ours. Crate: gpui; size L; checked: macos.md 2, 49, ios.md 72, 73
-      (continuous). The quad is the renderer's, but a path of our own can draw the curve (not tried). The
-      rationale's C2 takes the circle that fits for macOS 49; release in the sorting: 0.8.4.
-      *2027-01-01 (0.8.4's close-out):* the three connectors draw the curve (unit P1, E1 and I1; test
-      `a_continuous_corner_is_a_path`), and `ios-13` states it. Left: no macOS preset states it, so the corners of
-      macOS 26 and 27 are still circles in every toolkit, where docs/todo_v0.8.4_desktops-spec.md §6 has them stated
-      once the connectors draw the curve; fits.md C1 to C7 has the radii.
-
 #### The three connectors
 
 - [ ] [toolkit] (limits, 2027-01-01: A setting no event reports can put the title bar back to the system's light or

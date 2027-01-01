@@ -16539,3 +16539,17 @@ folder's `prep/next-round-pending.md`, "Older defects moved to 0.8.4", and the l
   *Closed 2027-01-01, built; unit P2 of 0.8.4:* `widgets::TextField`'s area has the theme's own padding.
       gpui-component's own `Textarea` is the entry "gpui-component's own `Textarea` is padded by its size, not by
       the theme".
+
+### Closed items from Limits: what the 0.8.4 work leaves out (0.8.4's close-out, 2027-01-01)
+
+- [x] [error 0.8.4] (limits L29) gpui README, Limits: Continuous corners are drawn as circles. macOS 26's and
+      iOS's corners have another curve than ours. Crate: gpui; size L; checked: macos.md 2, 49, ios.md 72, 73
+      (continuous). The quad is the renderer's, but a path of our own can draw the curve (not tried). The
+      rationale's C2 takes the circle that fits for macOS 49; release in the sorting: 0.8.4.
+      *2027-01-01 (0.8.4's close-out):* the three connectors draw the curve (unit P1, E1 and I1; test
+      `a_continuous_corner_is_a_path`), and `ios-13` states it. Left: no macOS preset states it, so the corners of
+      macOS 26 and 27 are still circles in every toolkit, where docs/todo_v0.8.4_desktops-spec.md §6 has them stated
+      once the connectors draw the curve; fits.md C1 to C7 has the radii.
+  *Closed 2027-01-01, built (the core):* `macos-tahoe` and `macos-golden-gate` state the continuous curve on every
+      corner fitted as one: push and pop-up button, check box, window, menu, alert and its buttons, popover. Test:
+      `the_corners_fitted_as_continuous_are_so_on_26_and_27_alone`.

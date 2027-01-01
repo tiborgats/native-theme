@@ -100,6 +100,7 @@ There is a new preset, `macos-golden-gate`, the look of macOS 27, which the macO
 ### Fixed
 
 - **native-theme**: macOS: with Increase Contrast on, the system's colours are filed under that contrast, no longer under the normal one; the presets draw the lines, accents, selections and focus rings that macOS draws there, and the slider, the switch and disabled controls as macOS does.
+- **native-theme**: macos-tahoe and macos-golden-gate state the continuous curve of macOS' own corners, where they stated circles: push and pop-up buttons, check boxes, the window, menus, alerts and their buttons, popovers.
 - **native-theme**: macOS: what lies on a translucent track or under a translucent line is no longer darkened twice; a hovered segment has no line of its own on macOS 12 to 15; a pressed list row's label is white on the selection; an accent outside sRGB keeps its colour in the selection and the focus ring; the focus ring goes round the box, the circle or the knob; the scroll bar's handle stands where macOS draws it.
 - **native-theme**: GNOME: links, selection and focus follow all nine accents of the user; high contrast has libadwaita's lines and strengths; a suggested and a destructive button's text is stated under the pointer and pressed.
 - **native-theme**: Windows: the contrast themes reach each part with the system's own colours; the caret stops blinking as WinUI's does; the title bar and its buttons take the accent where the user switched it on.

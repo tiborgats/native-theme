@@ -426,8 +426,10 @@ Where a toolkit cannot come near by any of these, the trial is written down (C13
 
 **The curve.** The continuous corner is drawn with one function in a tested helper of the core (built with M1), from
 `CornerCurve::Continuous`, its radius and the box. It is fitted to the captures of macOS 26 we have (macOS 2, 49; F2W-6,
-MAC-RDS-2.1): within 1/255 at every pixel, or as near as the best of the tried formulas, with the difference stated. The
-presets state circles until all three connectors draw it, and the continuous radius then.
+MAC-RDS-2.1): within 1/255 at every pixel, or as near as the best of the tried formulas, with the difference stated. All
+three connectors draw it, so `macos-tahoe` and `macos-golden-gate` state the continuous radius on every corner fitted as
+one (fits C1, C2, C4 to C7): the push and the pop-up button, the check box, the window, the menu, the alert and its
+buttons, the popover. A corner that was not compared with the curve stays a circle.
 
 **GPUI Kit 1.2.0** (T1 to T11): [the survey](todo_v0.8.4_gpui-kit-1.2.0-survey.md) is the specification of the move, its
 three questions decided there.
