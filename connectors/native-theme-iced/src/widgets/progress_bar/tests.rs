@@ -240,6 +240,33 @@ fn a_share_is_held_to_the_bar() -> TestResult {
     Ok(())
 }
 
+/// A filled part is never shorter than the least width its fill states, at
+/// the value 0 too, from the side reading starts at (MAC-CTL-9.4): 6 of 200
+/// at 0 and at 1 % are what 3 % fills. Without the code the bar is empty at
+/// 0.
+#[test]
+fn a_fill_has_its_least_length_at_nothing() -> TestResult {
+    use native_theme::{PartPatch, ProgressBarRule, ThemePatch};
+    let least = PartPatch::new().min_size([Some(6.0), None]);
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let plain = native_theme::Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_direction(direction));
+        let mut r = plain.clone();
+        r.apply_patch(&ThemePatch::new().progress_bar(ProgressBarRule::new().fill(least.clone())));
+        let colour = fill(&progress_bar_look(&r, true)?.fill);
+        let of = |r: &ResolvedTheme, value| -> Result<Vec<u32>, crate::Unmapped> {
+            Ok(filled(&mut shown(r, Some(value))?, 0, colour))
+        };
+        let want = of(&plain, 0.03)?;
+        assert!(!want.is_empty() && of(&plain, 0.0)?.is_empty());
+        for value in [0.0, 0.01] {
+            assert_eq!(of(&r, value)?, want, "{direction:?}, {value}");
+        }
+        assert_eq!(of(&r, 0.3)?, of(&plain, 0.3)?);
+    }
+    Ok(())
+}
+
 /// Backlog 3606: a bar is at least `progress_bar.track`'s least width
 /// (`min_size[0]`) wide where the theme states one, also where it is given
 /// less, and as wide as it is given where it is given more.

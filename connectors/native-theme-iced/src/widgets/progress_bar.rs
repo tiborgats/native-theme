@@ -9,7 +9,9 @@ use iced_core::widget::{Operation, Tree, tree};
 use iced_core::{
     Clipboard, Element, Event, Length, Point, Rectangle, Shell, Size, Theme, Widget, mouse, window,
 };
-use native_theme::{Direction, MotionPreference, PartStated, ResolvedTheme, WidgetState};
+use native_theme::{
+    Direction, MotionPreference, PartStated, PartStyle, ResolvedTheme, WidgetState,
+};
 
 use super::row::{label_color, line_opacity, part_opacity};
 use super::scroll::asked;
@@ -49,6 +51,9 @@ pub(crate) struct ProgressBarLook {
     label_room: [f32; 2],
     /// How the filled part goes to a new value; `None` at once.
     motion: Option<Motion>,
+    /// The filled part's least length, `progress_bar.fill.min_size[0]`, also
+    /// at the value 0; none where unstated.
+    fill_least: f32,
     /// The bar's least width, where stated.
     min_width: Option<f32>,
     height: f32,
@@ -164,6 +169,7 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<Prog
         label: TextLine::new(r, &r.typography.over_body(Some(&label)), "").color_maybe(text),
         label_room: [bar.label_gap.or(r.layout.widget_gap), bar.label_end_inset]
             .map(|length| stated(length).unwrap_or_default()),
+        fill_least: least_length(&fill),
         min_width,
         height: height.unwrap_or(iced_widget::ProgressBar::<Theme>::DEFAULT_GIRTH),
         padding: padding_of(&track).map(Option::unwrap_or_default),
@@ -184,9 +190,19 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<Prog
     })
 }
 
+/// The least length of a filled part `fill`, its `min_size[0]`; 0, no least
+/// one, where it states none.
+fn least_length(fill: &PartStyle) -> f32 {
+    let [least, _] = fill.min_size;
+    least
+        .filter(|least| least.is_finite() && *least > 0.0)
+        .unwrap_or_default()
+}
+
 /// A progress bar of the theme's look, `progress_bar.track`'s least height
 /// high, iced's own where unstated, the part of it `value` gives filled from
-/// the side reading starts at. A new value is shown at once, or moved to
+/// the side reading starts at, never shorter than `progress_bar.fill`'s least
+/// width where the theme states one (macos-tahoe's, also at 0). A new value is shown at once, or moved to
 /// where the filled part states a `transition` and no `fades`. Where the
 /// theme states `progress_bar.short_fill` `BreezeCut` (kde-breeze, K924), a
 /// part shorter than it is high is the end of one as long as it is high,
@@ -198,8 +214,10 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<Prog
 /// A bar whose value is unknown (`None`) is filled whole, in the look of
 /// `WidgetState::INDETERMINATE`. Where the theme states
 /// `progress_bar.indeterminate_motion`, pieces of that look move in it, each
-/// as long and where `ProgressBarWidget::indeterminate_spans` has it, from
-/// the side reading starts at, in the groove `progress_bar.track` states for
+/// as long and where `ProgressBarWidget::indeterminate_spans` has it, one at
+/// an end of the bar never shorter than that state's fill's least width, so
+/// that a fill that rests at the ends (`progress_bar.indeterminate_rest_ms`)
+/// is seen there, from the side reading starts at, in the groove `progress_bar.track` states for
 /// `INDETERMINATE`; under `IndeterminateMotion::Segments` the groove is drawn
 /// only where that has a fill. Without it, where the theme states
 /// `progress_bar.indeterminate_stripes`, as Breeze draws it (K56): bands of
@@ -773,7 +791,7 @@ where
             }) if look.motion.is_some() => shown.look(*now).clamp(0.0, 1.0),
             _ => value,
         };
-        let width = value * room.width;
+        let width = (value * room.width).max(look.fill_least.min(room.width));
         if width > 0.0 {
             let filled = |width: f32| Rectangle {
                 x: if look.rtl {

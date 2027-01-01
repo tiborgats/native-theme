@@ -1589,12 +1589,15 @@ let controls: Column<'_, Message> = column![
   shorter than the bar is high is, where the theme states
   `progress_bar.short_fill` `BreezeCut` (kde-breeze, K924), the end of one
   that long cut at the value, else one part of its own length, as iced's
-  own bar draws it. A new value is shown by
+  own bar draws it, and never shorter than `progress_bar.fill`'s least width
+  where the theme states one, at the value 0 too. A new value is shown by
   `progress_bar.fill`'s transition, and the bar fills from the right under a
   right-to-left theme. In the bar of an unknown value (`None`) the fill moves
   as the theme states (`progress_bar.indeterminate_motion`: a block that slides, a fill
   that grows and shrinks, or pieces each in its own time), from the right
-  under a right-to-left theme; where it states none the bar is filled whole, in
+  under a right-to-left theme, resting at each end of the bar for
+  `progress_bar.indeterminate_rest_ms` as long as that least width; where it
+  states none the bar is filled whole, in
   the stripes the theme states (`progress_bar.indeterminate_stripes`), moving
   one pair in `progress_bar.indeterminate_period_ms` in reading direction a
   whole physical pixel at a time. They stand still, a fill that moves then

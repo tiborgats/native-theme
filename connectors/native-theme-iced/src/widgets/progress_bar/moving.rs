@@ -7,6 +7,7 @@ use native_theme::{
     IndeterminateMotion, MotionPreference, ProgressBarWidget, ResolvedTheme, WidgetState,
 };
 
+use super::least_length;
 use crate::Mapped;
 use crate::fade::note_undrawn;
 use crate::paint::{Look, paint_part, paint_part_at, rounded_or};
@@ -21,6 +22,9 @@ pub(super) struct Moving {
     /// The bar that states the motion, whose fill moves; `None` where it
     /// stands still.
     bar: Option<Box<ProgressBarWidget>>,
+    /// The least length of a piece at an end of the bar,
+    /// `progress_bar.fill(INDETERMINATE).min_size[0]`; none where unstated.
+    least: f32,
 }
 
 impl Moving {
@@ -29,8 +33,8 @@ impl Moving {
     /// where the theme states no motion. It stands still under less motion
     /// unless the theme states that it ignores it, where the period is
     /// unstated or 0, where it states a list of no piece, and where the curve
-    /// of a piece's way draws none, which
-    /// [`crate::widgets::transitions_unmapped`] names.
+    /// of a piece's way draws none or the rests at the ends leave it no time,
+    /// which [`crate::widgets::transitions_unmapped`] names.
     ///
     /// # Errors
     ///
@@ -60,6 +64,7 @@ impl Moving {
         Ok(Some(Self {
             groove: Some(groove).filter(|_| shown),
             bar: (timed && moves).then(|| Box::new(bar.clone())),
+            least: least_length(&bar.fill(state | flags)),
         }))
     }
 
@@ -87,8 +92,8 @@ impl Moving {
 
     /// Paints the fill `look` in `room`, the room in the groove, `elapsed`
     /// after it set off: its pieces, from the right where `rtl`, each a part
-    /// of its own length, within `viewport`; over the whole room where it
-    /// stands still.
+    /// of its own length, one at an end at least the fill's least, within
+    /// `viewport`; over the whole room where it stands still.
     pub(super) fn paint<Renderer: renderer::Renderer>(
         &self,
         renderer: &mut Renderer,
@@ -106,7 +111,8 @@ impl Moving {
             return;
         };
         let room = crate::scale::on_pixels(room);
-        for [start, end] in spans {
+        for span in spans {
+            let [start, end] = at_least(span, self.least / room.width);
             let span = if rtl {
                 [1.0 - end, 1.0 - start]
             } else {
@@ -132,6 +138,22 @@ impl Moving {
                 }
             }
         }
+    }
+}
+
+/// The piece `near` to `far` made `least` long from the end of the bar it
+/// stands at where it is shorter, all three parts of the bar's length; one
+/// at neither end as it is.
+fn at_least([near, far]: [f32; 2], least: f32) -> [f32; 2] {
+    let least = least.min(1.0);
+    if far - near >= least {
+        [near, far]
+    } else if near <= 0.0 {
+        [0.0, least]
+    } else if far >= 1.0 {
+        [1.0 - least, 1.0]
+    } else {
+        [near, far]
     }
 }
 

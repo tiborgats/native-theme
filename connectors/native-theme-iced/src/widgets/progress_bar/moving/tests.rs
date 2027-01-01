@@ -137,6 +137,43 @@ fn a_stated_fill_grows_and_shrinks() -> TestResult {
     Ok(())
 }
 
+/// Where the theme states a rest at the ends (MAC-49.1), a block runs out of
+/// the bar there and the fill's least length stays in sight while it rests,
+/// mirrored from right to left. Without the least length the rest shows no
+/// fill.
+#[test]
+fn a_block_rests_at_the_ends_as_its_least_length() -> TestResult {
+    let slide = || {
+        ProgressBarPatch::new()
+            .indeterminate_motion(IndeterminateMotion::Slide { length: 0.25 })
+            .indeterminate_rest_ms(250)
+    };
+    let least = PartPatch::new().min_size([Some(6.0), None]);
+    let least = ThemePatch::new().progress_bar(ProgressBarRule::new().fill(least));
+    let places = [
+        (0, (0, 6)),
+        (200, (0, 6)),
+        (625, (75, 125)),
+        (1_000, (194, 200)),
+        (1_200, (194, 200)),
+        (1_625, (75, 125)),
+    ];
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let context = ThemeContext::light().with_direction(direction);
+        let mut r = stated(slide(), blue(), &context);
+        r.apply_patch(&least);
+        let mut window = busy(&r)?;
+        for (ms, (start, end)) in places {
+            let want = match direction {
+                Direction::Rtl => (WIDTH as u32 - end, WIDTH as u32 - start),
+                _ => (start, end),
+            };
+            assert_eq!(pieces(&mut window, ms, BLUE), [want], "{direction:?}, {ms}");
+        }
+    }
+    Ok(())
+}
+
 /// Two pieces, each in its own time, the second setting off half a second
 /// after the first has gone.
 fn two() -> ProgressBarPatch {
