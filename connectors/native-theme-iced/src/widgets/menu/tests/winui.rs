@@ -8,6 +8,8 @@ use native_theme::{ListInteraction, MenuInteraction, MnemonicUnderline};
 use super::*;
 use crate::widgets::drop_down::tests::key_event;
 
+mod focus;
+
 /// kde-breeze with WinUI's menus and no mnemonics.
 fn ruled() -> ResolvedTheme {
     let mut r = in_mode(kde(), Some(MnemonicUnderline::Off));

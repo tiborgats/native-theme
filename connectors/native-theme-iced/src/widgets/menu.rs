@@ -3076,6 +3076,10 @@ struct Wait {
     /// Under `WinUiMenuFlyout`, the title that has the keyboard focus with
     /// no menu open (E55).
     at: Option<usize>,
+    /// Left or Right came to that title, which has no entries (E116), from
+    /// an open menu while another widget holds the focus: the title has the
+    /// keys until one it does not take gives them back.
+    lent: bool,
 }
 
 impl Wait {
@@ -3599,7 +3603,7 @@ where
         }
         if let (Some(held), Some(wait)) = (crate::scale::focus_held(), state_mut::<Wait>(tree)) {
             wait.others = held;
-            if held && wait.at.take().is_some() {
+            if held && !wait.lent && wait.at.take().is_some() {
                 shell.request_redraw();
             }
         }

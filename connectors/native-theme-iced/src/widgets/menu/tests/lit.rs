@@ -52,7 +52,7 @@ fn opened(
 }
 
 /// How many menus are open `after` ms after `start`, the pointer at `point`.
-fn menus(
+pub(super) fn menus(
     window: &mut Window<'_>,
     in_bar: bool,
     (start, after): (Instant, u64),

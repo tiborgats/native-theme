@@ -193,9 +193,9 @@ pub(super) fn act(
 
 /// The focused row where the submenus opened from the rows `was` are now
 /// those opened from `now`, the focus in the deepest at `current`: a submenu
-/// the pointer opened has its first row focused, its look not shown (E53);
-/// one it closed gives the focus back to the row it opened from, which no
-/// row reads. `entries` are the deepest menu's now.
+/// the pointer opened has its first row focused, one it closed gives the
+/// focus back to the row it opened from, and neither shows it, the pointer
+/// being the last input (E126). `entries` are the deepest menu's now.
 pub(super) fn refocused(
     (was, current): (&[usize], Option<usize>),
     now: &[usize],
@@ -206,12 +206,10 @@ pub(super) fn refocused(
         return current;
     }
     focused.held = None;
+    focused.shown = false;
     match was.get(now.len()).filter(|_| was.starts_with(now)) {
         Some(opener) => Some(*opener),
-        None => {
-            focused.shown = false;
-            first_current(entries)
-        }
+        None => first_current(entries),
     }
 }
 
@@ -313,7 +311,8 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
 
     /// Goes from the open title to the next on the screen's right, or its
     /// left, round at the ends, and opens its menu; one without entries
-    /// opens nothing and has the focus (E55).
+    /// opens nothing and has the focus (E55, E116), from which Left and Right
+    /// go on also where another widget held it ([`Wait::lent`]).
     pub(super) fn next_title(
         &mut self,
         right: bool,
@@ -329,7 +328,8 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         };
         if self.keys.get(next).is_some_and(Vec::is_empty) {
             self.close_all(layout, cursor, renderer, clipboard, shell);
-            self.wait.focus_title(next);
+            self.wait.at = Some(next);
+            self.wait.lent = self.wait.others;
         } else {
             self.wait.switch = Some(next);
             self.wait.keyed = None;
@@ -340,9 +340,11 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
 
 impl Wait {
     /// Gives the title at `title` the bar's keyboard focus, no menu open,
-    /// but where another widget holds the focus ([`Self::others`]).
+    /// but where another widget holds the focus ([`Self::others`]), which
+    /// has the keys again as the menu closes.
     pub(super) fn focus_title(&mut self, title: usize) {
         self.at = Some(title).filter(|_| !self.others);
+        self.lent = false;
     }
 }
 
@@ -452,7 +454,7 @@ impl<Message, Renderer: iced_core::Renderer> Titles<'_, Message, Renderer> {
             };
             (title, Focused::by_pointer())
         } else {
-            let Some(at) = wait.at.filter(|_| !wait.others) else {
+            let Some(at) = wait.at.filter(|_| !wait.others || wait.lent) else {
                 return false;
             };
             match on_title(event, at, self.keys.len()) {
@@ -464,14 +466,15 @@ impl<Message, Renderer: iced_core::Renderer> Titles<'_, Message, Renderer> {
                     return true;
                 }
                 None => {
-                    if matches!(
-                        event,
-                        Event::Keyboard(keyboard::Event::KeyPressed {
-                            key: keyboard::Key::Named(Named::Tab),
-                            ..
-                        })
-                    ) {
+                    let leaves = match event {
+                        Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) => {
+                            wait.lent || *key == keyboard::Key::Named(Named::Tab)
+                        }
+                        _ => false,
+                    };
+                    if leaves {
                         wait.at = None;
+                        wait.lent = false;
                         shell.request_redraw();
                     }
                     return false;
