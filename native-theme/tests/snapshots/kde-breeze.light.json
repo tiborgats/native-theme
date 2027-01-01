@@ -263,6 +263,7 @@
     "tooltip_reshow_from": "shown",
     "tooltip_reshow_delay_ms": 20,
     "tooltip_linger_ms": 300,
+    "menu_linger_ms": null,
     "double_click_ms": 400,
     "drag_threshold_px": 10.0,
     "drag_rule": "manhattan",
@@ -321,7 +322,8 @@
       "duration_ms": 0,
       "delay_ms": 0,
       "timing": "linear"
-    }
+    },
+    "travel": null
   },
   "caret": {
     "width": 1.0,
@@ -895,6 +897,7 @@
     "disabled_opacity": 1.0,
     "even_label_box": true,
     "interaction": "q_abstract_button",
+    "takes_tab": true,
     "body": {
       "exclusive": [
         [
@@ -950,7 +953,8 @@
           "trigger": "keyboard_only",
           "timeout_ms": null,
           "transition": null,
-          "exit_transition": null
+          "exit_transition": null,
+          "travel": null
         },
         "transition": {
           "duration_ms": 100,
@@ -1498,7 +1502,8 @@
           "trigger": "keyboard_only",
           "timeout_ms": null,
           "transition": null,
-          "exit_transition": null
+          "exit_transition": null,
+          "travel": null
         },
         "transition": {
           "duration_ms": 100,
@@ -1787,7 +1792,8 @@
           "trigger": "keyboard_only",
           "timeout_ms": null,
           "transition": null,
-          "exit_transition": null
+          "exit_transition": null,
+          "travel": null
         },
         "transition": {
           "duration_ms": 100,
@@ -1933,7 +1939,9 @@
     },
     "placeholder": {
       "base": {
-        "color": "#707d8a"
+        "color": "#707d8a",
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
@@ -1985,6 +1993,7 @@
     "checked_fill_alpha": 0.3,
     "hover_line_over": true,
     "check_reveal": "drawn_along",
+    "check_reveal_transition": null,
     "indicator": {
       "exclusive": [
         [
@@ -2022,7 +2031,8 @@
           "trigger": "keyboard_only",
           "timeout_ms": null,
           "transition": null,
-          "exit_transition": null
+          "exit_transition": null,
+          "travel": null
         },
         "transition": {
           "duration_ms": 100,
@@ -2276,7 +2286,8 @@
           "trigger": "always",
           "timeout_ms": null,
           "transition": null,
-          "exit_transition": null
+          "exit_transition": null,
+          "travel": null
         },
         "fades": [
           {
@@ -2344,7 +2355,8 @@
           "trigger": "keyboard_only",
           "timeout_ms": null,
           "transition": null,
-          "exit_transition": null
+          "exit_transition": null,
+          "travel": null
         },
         "transition": {
           "duration_ms": 100,
@@ -2549,7 +2561,8 @@
           "trigger": "always",
           "timeout_ms": null,
           "transition": null,
-          "exit_transition": null
+          "exit_transition": null,
+          "travel": null
         },
         "fades": [
           {
@@ -2856,6 +2869,15 @@
           }
         }
       ]
+    },
+    "container": {
+      "base": {}
+    },
+    "on_mark": {
+      "base": {}
+    },
+    "off_mark": {
+      "base": {}
     }
   },
   "slider": {
@@ -2993,7 +3015,8 @@
           "trigger": "keyboard_only",
           "timeout_ms": null,
           "transition": null,
-          "exit_transition": null
+          "exit_transition": null,
+          "travel": null
         },
         "transition": {
           "duration_ms": 100,
@@ -3176,6 +3199,7 @@
     "label_layout": "q_progress_bar",
     "short_fill": "breeze_cut",
     "indeterminate_motion": null,
+    "indeterminate_rest_ms": null,
     "track": {
       "base": {
         "fill": "#d2d3d5",
@@ -3303,6 +3327,8 @@
     "track_painted_width": null,
     "interaction": "q_scroll_bar",
     "reveal": null,
+    "reveal_transition": null,
+    "hide_transition": null,
     "track": {
       "base": {
         "fill": "#00000000"
@@ -3911,7 +3937,8 @@
               "trigger": "always",
               "timeout_ms": null,
               "transition": null,
-              "exit_transition": null
+              "exit_transition": null,
+              "travel": null
             }
           }
         },
@@ -4256,6 +4283,8 @@
       "delay_ms": 0,
       "timing": "quart_out"
     },
+    "unroll": null,
+    "submenu_unroll": null,
     "interaction": "q_menu",
     "label_centring": "odd_pixel_below",
     "shortcut_gap": 3.0,
@@ -4266,6 +4295,8 @@
     ],
     "check_shape": null,
     "submenu_arrow_shape": null,
+    "scroll_step_ms": 50,
+    "page_scroll": null,
     "panel": {
       "base": {
         "fill": "#f4f5f5",
@@ -4690,6 +4721,7 @@
     "grid_color_disabled": "#bbc0c5",
     "grid_line_after_last_column": true,
     "rows_end_at_last_column": true,
+    "striped_highlight_fills_row": null,
     "selected_edge_fills": [
       {
         "scale": 0.9,
@@ -8075,6 +8107,7 @@
     "menu_arrow_room": 20.0,
     "image_button_width": null,
     "text_button_as_push_button": null,
+    "text_button_stroke": null,
     "bar": {
       "base": {
         "fill": "none",
@@ -8554,6 +8587,8 @@
       "delay_ms": 0,
       "timing": "quart_out"
     },
+    "list_unroll": null,
+    "list_exit_unroll": null,
     "list_enter_reaches_parent": true,
     "edit_list_as_plain": true,
     "edit_focus": {
@@ -8569,7 +8604,8 @@
       "trigger": "keyboard_only",
       "timeout_ms": null,
       "transition": null,
-      "exit_transition": null
+      "exit_transition": null,
+      "travel": null
     },
     "edit_arrow_focus": null,
     "interaction": "q_combo_box",
@@ -8631,7 +8667,8 @@
           "trigger": "keyboard_only",
           "timeout_ms": null,
           "transition": null,
-          "exit_transition": null
+          "exit_transition": null,
+          "travel": null
         },
         "transition": {
           "duration_ms": 0,
@@ -8700,6 +8737,9 @@
           }
         }
       ]
+    },
+    "edit_field": {
+      "base": {}
     },
     "label": {
       "base": {
@@ -9413,7 +9453,8 @@
           "trigger": "keyboard_only",
           "timeout_ms": null,
           "transition": null,
-          "exit_transition": null
+          "exit_transition": null,
+          "travel": null
         }
       },
       "rules": [
@@ -9514,6 +9555,9 @@
       ]
     },
     "arrow_button": {
+      "base": {}
+    },
+    "content": {
       "base": {}
     }
   },
@@ -9673,6 +9717,7 @@
       "delay_ms": 0,
       "timing": "quad_in_out"
     },
+    "scrim_transition": null,
     "window_margin": 8.0,
     "width_from_content": true,
     "placement": "centered",
@@ -9695,6 +9740,7 @@
       "color": "#c2c5c9"
     },
     "area_line_placement": "header_and_footer",
+    "area_line_shade": null,
     "close_button": true,
     "title_placement": "rounded_half_up",
     "title_close_gap": 4.0,
@@ -9702,6 +9748,7 @@
     "button_row_shares": "equal_up_to_natural",
     "button_row_max": null,
     "button_stack_gap": null,
+    "button_stack_cancel_gap": null,
     "text_align": "start",
     "interaction": "kirigami_dialog",
     "panel": {
@@ -10002,6 +10049,7 @@
       "bottom": 10.0,
       "left": 1.0
     },
+    "title_placement": null,
     "container": {
       "base": {
         "fill": "#f4f5f5",
@@ -10222,6 +10270,9 @@
           }
         }
       ]
+    },
+    "symbol": {
+      "base": {}
     }
   },
   "tag": {
@@ -10769,6 +10820,7 @@
       "centre_baseline": 5.8203125,
       "line_gap": 0.0
     },
+    "weekday_label": {},
     "cell_min_height": 24.0,
     "cell_extra_width": 2.0,
     "highlight_margin": {
@@ -10779,6 +10831,7 @@
     },
     "refused_day_fill": "#f3f3f3",
     "refused_day_hover_fill": "#ffffff",
+    "refused_day_strike": null,
     "year_popup": {
       "fill": "#ffffff",
       "stroke": "none",

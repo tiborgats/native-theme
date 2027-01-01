@@ -2560,8 +2560,8 @@ fn the_new_keys_are_checked() -> TestResult {
             "widgets.dialog.header_padding.top",
         ),
         (
-            "[widgets.group_box]\ntitle_padding = { top = 0.0, right = 0.0, bottom = -1.0, left = 0.0 }",
-            "widgets.group_box.title_padding.bottom",
+            "[widgets.group_box]\ntitle_padding = { top = 0.0, right = 0.0, bottom = -1.0, left = -1.0 }",
+            "widgets.group_box.title_padding.left",
         ),
         (
             "[widgets.breadcrumb]\narrow_room = -16.0",

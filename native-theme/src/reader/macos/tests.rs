@@ -375,8 +375,8 @@ fn theme_of(settings: &MacosSettings) -> ResolvedTheme {
 /// Spec §5, "Settings that change nothing today": settings at their defaults
 /// give the preset but for its name, and each setting changes the rows the
 /// table names and no other: differentiate without colour the switch's marks,
-/// full keyboard access the toolbar button's focus, font smoothing the text
-/// rendering's, and the shapes of toolbar buttons the toolbar's button on
+/// full keyboard access the toolbar button's focus and a button's Tab stop
+/// (F2F-1.1), font smoothing the text rendering's, and the shapes of toolbar buttons the toolbar's button on
 /// macOS 15 alone (measured/macos-rows.md MAC-53.1, MAC-54.2, MAC-54.3,
 /// MAC-56.3, MAC-56.4). Reduced transparency's rows are the presets' own test,
 /// `the_panels_and_the_title_bar_have_two_looks`.
@@ -424,6 +424,8 @@ fn each_setting_changes_its_own_rows_alone() {
                 "{at}"
             );
             keyboard.toolbar.button_focus = Some(ToolbarButtonFocus::Never);
+            assert_eq!(keyboard.button.takes_tab, Some(true), "{at}");
+            keyboard.button.takes_tab = Some(false);
             assert_eq!(keyboard, default, "{at}");
 
             let mut smoothing = settings.clone();
