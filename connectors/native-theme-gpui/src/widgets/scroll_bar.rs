@@ -31,6 +31,9 @@ use super::{FrameLook, FrameParts, PartFrame, ThemeSource, WheelChain, finite, l
 use crate::toolkit::base_layer::{UPSTREAM_THUMB_WIDTH, UPSTREAM_TRACK_WIDTH};
 use crate::{Mapped, fill_of};
 
+mod across;
+use across::{Glide, Width};
+
 /// The debug selector of a vertical bar's track.
 const VERTICAL_TRACK: &str = "native-scroll-bar-vertical-track";
 /// The debug selector of a vertical bar's handle.
@@ -64,7 +67,12 @@ const CORNER: &str = "native-scroll-bar-corner";
 /// It goes from look to look by the fades the theme states for it
 /// (`PartStyle::stated_fades`), else over the look's `transition`. Each is
 /// as thick as its part's least size across the bar states, gpui-base's own
-/// widths where it states none, the handle centred.
+/// widths where it states none, the handle centred; where that differs by
+/// state (GNOME's floating bar widens under the pointer), it goes from
+/// width to width over the part's `transition`, at once where the theme
+/// states none or the application asks for less motion. The track is asked
+/// `HOVER` while the pointer is on the bar and `PRESSED` while the handle
+/// is held; one laid out by its parent keeps its box's width.
 ///
 /// A press on the handle holds it; a press on the track moves the handle's
 /// middle to the press, as gpui-base's bar does. Where the theme states
@@ -397,6 +405,8 @@ struct Memory {
     shown: Shown,
     /// A redraw is asked for when the bar is to hide.
     timer: bool,
+    /// The track's width and the handle's.
+    across: [Glide; 2],
 }
 
 /// Whether a bar shows, and its fade in or out from `from`, begun `at`.
@@ -503,16 +513,21 @@ impl Bar {
             on_thumb: true,
             ..on_bar
         };
-        for memory in [Memory::default(), on_bar, on_thumb] {
+        let held = Memory {
+            grab: Some(Pixels::ZERO),
+            ..on_thumb
+        };
+        for memory in [Memory::default(), on_bar, on_thumb, held] {
             self.parts(r, memory)?;
+            self.across(r, memory)?;
         }
         Ok(())
     }
 
-    /// The track and the handle `r` states for this bar, for a pointer
-    /// `memory` tells of.
-    fn parts(&self, r: &ResolvedTheme, memory: Memory) -> Mapped<(PartFrame, PartFrame)> {
-        let s = &r.scrollbar;
+    /// The states the track and the handle are asked in for a pointer
+    /// `memory` tells of: the track's, the handle's without the pointer on
+    /// it or a press, and which of these it is drawn in.
+    fn asked(&self, memory: Memory) -> (WidgetState, WidgetState, FrameLook) {
         let mut view = if self.focused {
             WidgetState::NONE
         } else {
@@ -548,9 +563,33 @@ impl Bar {
         } else {
             FrameLook::Rest
         };
+        (view | on_track, rest, look)
+    }
+
+    /// The widths `r` states for the track and the handle, for a pointer
+    /// `memory` tells of.
+    fn across(&self, r: &ResolvedTheme, memory: Memory) -> Mapped<[Width; 2]> {
+        let (track, rest, look) = self.asked(memory);
+        let (track, thumb) = match look {
+            FrameLook::Pressed if self.qt => (
+                track | WidgetState::PRESSED,
+                rest | WidgetState::HOVER | WidgetState::PRESSED,
+            ),
+            FrameLook::Pressed => (track | WidgetState::PRESSED, rest | WidgetState::PRESSED),
+            FrameLook::Hovered => (track, rest | WidgetState::HOVER),
+            FrameLook::Rest => (track, rest),
+        };
+        Width::of(r, self.axis, track, thumb)
+    }
+
+    /// The track and the handle `r` states for this bar, for a pointer
+    /// `memory` tells of.
+    fn parts(&self, r: &ResolvedTheme, memory: Memory) -> Mapped<(PartFrame, PartFrame)> {
+        let s = &r.scrollbar;
+        let (on_track, rest, look) = self.asked(memory);
         let axis = self.axis;
         let dim = Dim::of(r);
-        let track = dim.part(view | on_track, |state| s.track(query(state, axis)));
+        let track = dim.part(on_track, |state| s.track(query(state, axis)));
         let track = PartFrame::new(&track, "scrollbar.track")?;
         // Where the theme states neither, gpui-component's own colour and the
         // corners gpui-base's handle takes of the theme.
@@ -615,14 +654,13 @@ impl Element for Bar {
     ) -> Self::PrepaintState {
         let id = id?;
         let source = ThemeSource::of(cx)?;
-        let metrics = source.look(|r| Metrics::of(r, self.axis))?;
+        let mut metrics = source.look(|r| Metrics::of(r, self.axis))?;
         let memory = window.with_element_state(id, |memory: Option<Rc<Cell<Memory>>>, _| {
             let memory = memory.unwrap_or_default();
             (memory.clone(), memory)
         });
         let axis = self.axis;
         let rtl = LayoutDirection::global(cx).is_rtl();
-        let region = self.region(bounds, metrics.groove, rtl);
         let handle = self.handle.as_ref();
         let extent = extent(handle, axis);
         let mut bar = memory.get();
@@ -639,6 +677,18 @@ impl Element for Bar {
             handle.end_drag();
         }
         let now = Instant::now();
+        let mut asked = source.look(|r| self.across(r, bar))?;
+        if cx.reduce_motion() {
+            asked = asked.map(Width::at_once);
+        }
+        let ([groove, thumb], [grooves, thumbs]) = (asked, &mut bar.across);
+        let (groove, groove_moves) = grooves.sample(groove, now);
+        let (thumb, thumb_moves) = thumbs.sample(thumb, now);
+        (metrics.groove, metrics.thumb) = (groove, thumb);
+        if groove_moves || thumb_moves {
+            window.request_animation_frame();
+        }
+        let region = self.region(bounds, metrics.groove, rtl);
         let scrolled = px(-f32::from(at(handle.offset(), axis)));
         if bar.last.is_some_and(|last| last != scrolled) {
             bar.scrolled_at = Some(now);

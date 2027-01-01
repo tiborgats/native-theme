@@ -1,0 +1,168 @@
+//! How wide a bar and its handle are for what the pointer does, and their
+//! way from one width to the next.
+
+use std::time::Instant;
+
+use gpui::{Axis, Pixels, px};
+use native_theme::{PartStyle, ResolvedTheme, WidgetState};
+
+use super::super::frame::Motion;
+use super::super::{finite, length};
+use super::query;
+use crate::Mapped;
+use crate::toolkit::base_layer::{UPSTREAM_THUMB_WIDTH, UPSTREAM_TRACK_WIDTH};
+
+/// The width a part is stated across its bar, and the motion it goes there
+/// by; at once where that is `None`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Width {
+    to: Pixels,
+    motion: Option<Motion>,
+}
+
+impl Width {
+    /// The track's and the handle's widths `r` states for a bar along
+    /// `axis`, the track's in the state `track` and the handle's in
+    /// `thumb`: their least sizes across it, gpui-base's own where
+    /// unstated, each by its part's `transition`.
+    pub(super) fn of(
+        r: &ResolvedTheme,
+        axis: Axis,
+        track: WidgetState,
+        thumb: WidgetState,
+    ) -> Mapped<[Self; 2]> {
+        let s = &r.scrollbar;
+        let width = |part: PartStyle, upstream: f32, home: &'static str| -> Mapped<Self> {
+            let [width, height] = part.min_size;
+            let across = match axis {
+                Axis::Vertical => width,
+                Axis::Horizontal => height,
+            };
+            Ok(Self {
+                to: finite(length(across.unwrap_or(upstream)), home)?,
+                motion: Motion::drawn(part.transition),
+            })
+        };
+        Ok([
+            width(
+                s.track(query(track, axis)),
+                UPSTREAM_TRACK_WIDTH,
+                "scrollbar.track.min_size",
+            )?,
+            width(
+                s.thumb(query(thumb, axis)),
+                UPSTREAM_THUMB_WIDTH,
+                "scrollbar.thumb.min_size",
+            )?,
+        ])
+    }
+
+    /// This width, reached at once.
+    pub(super) fn at_once(self) -> Self {
+        Self {
+            motion: None,
+            ..self
+        }
+    }
+}
+
+/// A width as it was last asked for; none before the first frame.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Glide(Option<Way>);
+
+/// The way from one width to another, begun at a time over a motion, or
+/// already there.
+#[derive(Clone, Copy, Debug)]
+struct Way {
+    from: Pixels,
+    to: Pixels,
+    begun: Option<(Instant, Motion)>,
+}
+
+impl Way {
+    /// The width at `now`, and whether it is still on its way.
+    fn at(self, now: Instant) -> (Pixels, bool) {
+        let Some((since, motion)) = self.begun else {
+            return (self.to, false);
+        };
+        let passed = motion.passed(now.saturating_duration_since(since));
+        if passed >= 1. {
+            return (self.to, false);
+        }
+        let (from, to) = (f32::from(self.from), f32::from(self.to));
+        let width = from + (to - from) * motion.curve(passed);
+        (px(width.max(0.)), true)
+    }
+}
+
+impl Glide {
+    /// The width at `now` on the way to `asked`, from where it stands, and
+    /// whether it is still on its way; the first one asked for stands at
+    /// once.
+    pub(super) fn sample(&mut self, asked: Width, now: Instant) -> (Pixels, bool) {
+        let way = match self.0 {
+            Some(way) if way.to == asked.to => way,
+            Some(way) => Way {
+                from: way.at(now).0,
+                to: asked.to,
+                begun: asked.motion.map(|motion| (now, motion)),
+            },
+            None => Way {
+                from: asked.to,
+                to: asked.to,
+                begun: None,
+            },
+        };
+        self.0 = Some(way);
+        way.at(now)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use native_theme::{Timing, Transition};
+
+    use super::*;
+
+    fn width(to: f32, ms: u32) -> Width {
+        Width {
+            to: px(to),
+            motion: Motion::drawn(Some(Transition {
+                duration_ms: ms,
+                delay_ms: 0,
+                timing: Timing::Linear,
+            })),
+        }
+    }
+
+    /// The first width stands at once; a new one is half way at half its
+    /// time and there at its end, and one turned round goes back from where
+    /// it stands. Without the way the bar would jump under a theme that
+    /// states a motion.
+    #[test]
+    fn a_width_goes_to_the_next_over_its_motion() {
+        let start = Instant::now();
+        let after = |ms| start + Duration::from_millis(ms);
+        let mut glide = Glide::default();
+        assert_eq!(glide.sample(width(11., 200), start), (px(11.), false));
+        assert_eq!(glide.sample(width(23., 200), start), (px(11.), true));
+        assert_eq!(glide.sample(width(23., 200), after(100)), (px(17.), true));
+        assert_eq!(glide.sample(width(11., 200), after(100)), (px(17.), true));
+        assert_eq!(glide.sample(width(11., 200), after(200)), (px(14.), true));
+        assert_eq!(glide.sample(width(11., 200), after(300)), (px(11.), false));
+    }
+
+    /// Without a stated motion, and with one taken off for less motion, the
+    /// new width stands in the next frame.
+    #[test]
+    fn a_width_without_a_motion_is_there_at_once() {
+        let now = Instant::now();
+        for asked in [width(24., 0), width(24., 200).at_once()] {
+            let mut glide = Glide::default();
+            glide.sample(width(11., 0), now);
+            assert_eq!(glide.sample(asked, now), (px(24.), false));
+        }
+    }
+}
