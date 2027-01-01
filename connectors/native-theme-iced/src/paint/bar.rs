@@ -161,18 +161,6 @@ impl Bar {
             paint_part(renderer, bounds, &self.look);
         }
     }
-
-    /// Its corners' radii.
-    #[cfg(test)]
-    pub(crate) fn radii(&self) -> [f32; 4] {
-        self.look.radii()
-    }
-
-    /// Its fill.
-    #[cfg(test)]
-    pub(crate) fn fill(&self) -> Option<Color> {
-        self.look.fill()
-    }
 }
 
 /// `bounds` where it has an area.
