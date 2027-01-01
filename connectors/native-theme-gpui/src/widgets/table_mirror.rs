@@ -2428,11 +2428,28 @@ impl<S: TableSource> TableMirror<S> {
         }
     }
 
+    /// Whether the keys of the focused table are at row `row_ix`, `disabled`
+    /// or not: the current cell's row where the mirror moves one, else the
+    /// row component's table selected, or the selected cell's; with none
+    /// selected the first enabled one, which its keys choose first.
+    fn has_focus_at(&self, row_ix: usize, disabled: bool, cx: &App) -> bool {
+        if self.held.get() {
+            let current = self.current.get().get();
+            return current.is_some_and(|(row, _)| row == row_ix);
+        }
+        match self.followed.get() {
+            TableSelection::Row(row) | TableSelection::Cell(row, _) => row == row_ix,
+            TableSelection::Column(_) | TableSelection::None => {
+                !disabled && (0..row_ix).all(|row| self.source.row_disabled(row, cx))
+            }
+        }
+    }
+
     /// `row`, the element the source handed for row `row_ix`, `disabled` and
     /// `chosen` as given, with the focus ring the theme states for
-    /// `list.row` while the row holds the focused table's current cell:
-    /// round the element as high as the row, its lower line too, over its
-    /// cells.
+    /// `list.row` while the focused table's keys are at the row
+    /// ([`TableMirror::has_focus_at`]): round the element as high as the
+    /// row, its lower line too, over its cells.
     fn with_ring(
         &self,
         mut row: Stateful<Div>,
@@ -2451,9 +2468,7 @@ impl<S: TableSource> TableMirror<S> {
                 state |= flag;
             }
         }
-        let current = self.held.get()
-            && self.focused
-            && (self.current.get().get()).is_some_and(|(current, _)| current == row_ix);
+        let current = self.focused && self.has_focus_at(row_ix, disabled, cx);
         let id = ElementId::from((
             ElementId::from(("native-table", cx.entity_id())),
             format!("row-{row_ix}"),
