@@ -791,7 +791,7 @@ use native_theme_gpui::native_theme::{Scheme, Theme, detect, set_title_bar_schem
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 struct MyView {
-    scheme: Scheme,               // the scheme of the theme applied
+    scheme: Option<Scheme>,       // the applied theme's, `None` before one is
     unwatched: UnwatchedSettings, // read before that theme
     reading: Option<Task<()>>,
     _title_bar: [Subscription; 2],
@@ -810,7 +810,7 @@ impl MyView {
             }),
         ];
         let mut view = Self {
-            scheme: Scheme::Light,
+            scheme: None,
             unwatched: UnwatchedSettings::read(),
             reading: None,
             _title_bar,
@@ -825,16 +825,17 @@ impl MyView {
         if let Ok(theme) = Theme::from_system() {
             let resolved = theme.resolve_current();
             if apply(&resolved, cx).is_ok() {
-                self.scheme = resolved.context.scheme;
+                self.scheme = Some(resolved.context.scheme);
                 self.show_title_bar(window);
             }
         }
     }
 
     fn show_title_bar(&self, window: &Window) {
-        if let Ok(handle) = HasWindowHandle::window_handle(window)
+        if let Some(scheme) = self.scheme
+            && let Ok(handle) = HasWindowHandle::window_handle(window)
             && let RawWindowHandle::Win32(handle) = handle.as_raw()
-            && let Err(error) = set_title_bar_scheme(handle.hwnd, self.scheme)
+            && let Err(error) = set_title_bar_scheme(handle.hwnd, scheme)
         {
             eprintln!("{error}");
         }
