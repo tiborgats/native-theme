@@ -326,15 +326,22 @@ const WORD_ENDS: Duration = Duration::from_millis(1000);
 struct Sought {
     /// Its length in UTF-16 units.
     long: usize,
-    /// Its [`win_ui_search_key`].
+    /// Its [`win_ui_search_key`]; empty where the text begins with a space,
+    /// of either width, which the key leaves out and no title begins with:
+    /// a title's leading spaces alone are left out (windows.md E149).
     key: String,
 }
 
 impl Sought {
     fn of(text: &str) -> Self {
+        let key = if text.starts_with([' ', '\u{3000}']) {
+            String::new()
+        } else {
+            win_ui_search_key(text)
+        };
         Self {
             long: text.encode_utf16().count(),
-            key: win_ui_search_key(text),
+            key,
         }
     }
 }

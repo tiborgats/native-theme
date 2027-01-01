@@ -399,10 +399,11 @@ fn windowss_letters_find_an_accented_row(base: &mut TestAppContext) {
 
 /// E106, E149: a letter typed with an accent into the editable one is
 /// completed by the row that begins with the plain letter, in the row's own
-/// letters; one that begins no row stays as it is.
+/// letters; one that begins no row stays as it is, one after a space too,
+/// which is left out of the rows alone.
 #[gpui::test]
 fn windowss_editable_completes_past_accents(base: &mut TestAppContext) {
-    for (typed, shown) in [("ñ", "Nord"), ("ż", "ż")] {
+    for (typed, shown) in [("ñ", "Nord"), ("ż", "ż"), (" n", " n")] {
         let mut base = base.clone();
         let (cx, edited) = windowss_editable(&mut base);
         let input = edited.input();
