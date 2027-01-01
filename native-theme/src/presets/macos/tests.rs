@@ -1521,6 +1521,35 @@ fn the_toolbar_button_takes_its_measured_states() -> TestResult {
     Ok(())
 }
 
+/// A toolbar button keeps its measured room beside its title (MAC-60.59), in
+/// every state, and states none above and below it: round the title "Button",
+/// 41 wide, it is as wide as AppKit's (MAC-17.1, MAC-57.16).
+#[test]
+fn the_toolbar_button_keeps_its_room_beside_its_title() {
+    for (preset, scheme) in every_scheme() {
+        let theme = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
+        let width = match preset {
+            Preset::MacosMonterey => 55.0,
+            Preset::MacosTahoe => 57.0,
+            _ => 65.0,
+        };
+        for state in [
+            WidgetState::NONE,
+            WidgetState::PRESSED,
+            WidgetState::CHECKED,
+            WidgetState::DISABLED,
+        ] {
+            let button = theme.toolbar.button(state);
+            let room = button.padding;
+            assert_eq!(room.left, room.right, "{preset:?} {state:?}");
+            assert_eq!(room.left + 41.0 + room.right, width, "{preset:?} {state:?}");
+            let stated = button.stated;
+            assert!(stated.contains(PartStated::PADDING_LEFT | PartStated::PADDING_RIGHT));
+            assert!(!stated.intersects(PartStated::PADDING_TOP | PartStated::PADDING_BOTTOM));
+        }
+    }
+}
+
 /// `macos-monterey`'s checked toolbar button keeps its grey fills, label and
 /// icon under a custom accent the reader reads: under the red accent the
 /// on toggle reads as under the default one (os-probe run 45663039135,
@@ -1697,7 +1726,9 @@ fn the_scroll_handle_follows_the_scroller_s_style() {
 /// on 26 (MAC-60.45, MAC-60.46, MAC-CTL-10.1): unstated, a toolkit's own
 /// corners and the middle of the groove would stand; as a stroke, the line
 /// would take its pixel from the knob. From right to left the bar stands at
-/// the left, so the margin does.
+/// the left, so the margin does. At either end of the bar 1 of macOS 15's
+/// knob is not drawn, 18 of the shortest one's 20, and nothing of 26's is
+/// missing (MAC-CTL-10.3): unstated on 15, the knob would be drawn 2 too long.
 #[test]
 fn the_scroll_handle_is_a_pill_at_its_distance_from_the_edge() {
     for (preset, scheme) in every_scheme() {
@@ -1715,6 +1746,8 @@ fn the_scroll_handle_is_a_pill_at_its_distance_from_the_edge() {
             let bar = with_scrollers(preset, &ctx, overlay).scrollbar;
             let name = format!("{preset:?} {scheme:?} overlay {overlay} {direction:?}");
             let margin = if monterey && overlay { 2.0 } else { 3.0 };
+            let end = if monterey { 1.0 } else { 0.0 };
+            assert_eq!(bar.min_thumb_length, 20.0, "{name}");
             let line = match (monterey, overlay, light) {
                 (false, _, _) | (true, false, true) => None,
                 (true, true, true) => Some(srgb8(0xffff_ff25)),
@@ -1728,11 +1761,11 @@ fn the_scroll_handle_is_a_pill_at_its_distance_from_the_edge() {
                 let upright = bar.thumb(StyleQuery::from(state).orientation(Orientation::Vertical));
                 let flat = bar.thumb(StyleQuery::from(state).orientation(Orientation::Horizontal));
                 let (side, stated_side) = match direction {
-                    Direction::Ltr => (Edges::new(0.0, margin, 0.0, 0.0), PartStated::MARGIN_RIGHT),
-                    Direction::Rtl => (Edges::new(0.0, 0.0, 0.0, margin), PartStated::MARGIN_LEFT),
+                    Direction::Ltr => (Edges::new(end, margin, end, 0.0), PartStated::MARGIN_RIGHT),
+                    Direction::Rtl => (Edges::new(end, 0.0, end, margin), PartStated::MARGIN_LEFT),
                 };
                 assert_eq!(upright.margin, side, "{name} {state:?}");
-                assert_eq!(flat.margin, Edges::new(0.0, 0.0, margin, 0.0), "{name}");
+                assert_eq!(flat.margin, Edges::new(0.0, end, margin, end), "{name}");
                 assert_eq!(upright.corners, Corners::pill(), "{name}");
                 assert_eq!(upright.stroke, Stroke::None, "{name}");
                 assert!(
@@ -1742,10 +1775,17 @@ fn the_scroll_handle_is_a_pill_at_its_distance_from_the_edge() {
                     "{name} {state:?}"
                 );
                 assert!(flat.stated.contains(PartStated::MARGIN_BOTTOM), "{name}");
-                assert!(
-                    !upright.stated.contains(PartStated::MARGIN_BOTTOM),
-                    "{name}"
-                );
+                for (part, ends) in [
+                    (
+                        &upright,
+                        [PartStated::MARGIN_TOP, PartStated::MARGIN_BOTTOM],
+                    ),
+                    (&flat, [PartStated::MARGIN_LEFT, PartStated::MARGIN_RIGHT]),
+                ] {
+                    for side in ends {
+                        assert_eq!(part.stated.contains(side), monterey, "{name} {side:?}");
+                    }
+                }
                 // macOS 15's overlay knob was not read on its own at rest
                 let read = !(monterey && overlay && state == WidgetState::NONE);
                 assert_eq!(upright.stated.contains(PartStated::SHADOWS), read, "{name}");
@@ -2548,14 +2588,23 @@ fn the_menu_the_popover_and_the_switch_run_as_measured() {
                 switch.map(Some),
                 "{name}"
             );
-            // a press changes the track's colour in one frame, on and off
+            // a press changes the track's colour and the knob's in one frame, on and off
             for pressed in [WidgetState::PRESSED, on | WidgetState::PRESSED] {
                 assert_eq!(
-                    ms(theme.switch.track(pressed).transition),
-                    Some(0),
+                    [
+                        ms(theme.switch.track(pressed).transition),
+                        ms(theme.switch.thumb(pressed).transition)
+                    ],
+                    [Some(0); 2],
                     "{name}"
                 );
             }
+            // off, the knob goes back as it came
+            assert_eq!(
+                theme.switch.thumb(off).transition,
+                theme.switch.thumb(on).transition,
+                "{name}"
+            );
         }
     }
 }
@@ -3295,24 +3344,28 @@ fn a_palette_states_its_roles() {
         assert_eq!(colors.window.divider, Some(p.divider));
         assert_eq!(colors.accent.fill, p.accent);
         assert_eq!(colors.accent.foreground, p.accent_fg);
-        assert_eq!(
-            colors.selection,
-            SelectionColors::new(
-                p.selection_bg,
-                p.selection_fg,
-                Some(c.selection_inactive_background),
-                Some(c.selection_inactive_foreground)
-            )
-        );
-        assert_eq!(
-            colors.text_selection,
-            SelectionColors::new(
-                p.selection_bg,
-                p.selection_fg,
-                Some(c.text_selection_inactive_background),
-                Some(c.text_selection_inactive_foreground)
-            )
-        );
+        // Without the focus a selection is the view's background as far towards the text as AppKit's
+        // ([`a_palette_s_grooves_knobs_and_boxes_are_its_own`]), under the text.
+        let unfocused: u32 = match scheme {
+            Scheme::Light => 0xd7d1_ccff,
+            Scheme::Dark => 0xccc7_c1ff,
+        };
+        for selection in [colors.selection, colors.text_selection] {
+            let background = selection.unfocused_background;
+            assert!(
+                within(background, unfocused, 1),
+                "{preset:?} {scheme:?} {background:?}"
+            );
+            assert_eq!(
+                selection,
+                SelectionColors::new(
+                    p.selection_bg,
+                    p.selection_fg,
+                    background,
+                    Some(p.foreground)
+                )
+            );
+        }
         let ring: u32 = match scheme {
             Scheme::Light => 0x6d07_b17f,
             Scheme::Dark => 0xb241_fe7f,
@@ -3360,6 +3413,11 @@ fn a_palette_states_its_roles() {
         assert_eq!(colors.link_visited, None);
         assert_eq!(colors.osd, SurfaceColors::default());
         for (name, got, want) in accent_fills(preset, scheme, &theme, p.accent) {
+            // A fill without the accent is the palette's view's
+            // ([`a_palette_s_grooves_knobs_and_boxes_are_its_own`]).
+            if name == "check box, disabled" && c.checkbox_checked_disabled.is_some() {
+                continue;
+            }
             assert_eq!(got, want, "{preset:?} {scheme:?} {name}");
         }
         for (name, got) in on_accent(preset, scheme, &theme) {
@@ -3831,10 +3889,215 @@ fn a_palette_s_scroll_bar_lies_on_its_view_towards_its_text() {
     }
 }
 
+/// Under a palette the grooves, the knobs, the slider's ticks, the fills of a
+/// box that are not in the accent and the selections without the focus are the
+/// view's background as far towards the text as AppKit's, at AppKit's alphas,
+/// such a selection under the palette's text. Kept, AppKit's black and white
+/// layers and greys lay on a ground of another colour. Under Increase Contrast
+/// they stay as measured.
+#[test]
+fn a_palette_s_grooves_knobs_and_boxes_are_its_own() {
+    use WidgetState as S;
+    type Looks = Vec<(&'static str, Option<Color>)>;
+    let looks = |theme: &ResolvedTheme| -> Looks {
+        let (slider, switch, check) = (&theme.slider, &theme.switch, &theme.checkbox);
+        let colors = &theme.colors;
+        let off = |state| color_at(&check.indicator(state).fill, 1.0);
+        vec![
+            ("slider's groove", solid(&slider.track(S::NONE).fill)),
+            ("tick", solid(&slider.tick(S::NONE).fill)),
+            ("slider's knob", solid(&slider.thumb(S::NONE).fill)),
+            ("slider's knob held", solid(&slider.thumb(S::PRESSED).fill)),
+            (
+                "slider's filled part disabled",
+                solid(&slider.active_track(S::DISABLED).fill),
+            ),
+            (
+                "progress bar's groove",
+                solid(&theme.progress_bar.track(S::NONE).fill),
+            ),
+            ("switch off", solid(&switch.track(S::NONE).fill)),
+            ("switch off held", solid(&switch.track(S::PRESSED).fill)),
+            (
+                "switch off disabled",
+                solid(&switch.track(S::DISABLED).fill),
+            ),
+            ("switch's knob", solid(&switch.thumb(S::NONE).fill)),
+            ("switch's knob held", solid(&switch.thumb(S::PRESSED).fill)),
+            (
+                "switch's knob disabled",
+                solid(&switch.thumb(S::DISABLED).fill),
+            ),
+            ("box's top", color_at(&check.indicator(S::NONE).fill, 0.0)),
+            ("box's foot", off(S::NONE)),
+            ("box held", off(S::PRESSED)),
+            ("box disabled", off(S::DISABLED)),
+            ("selection", colors.selection.unfocused_background),
+            ("text selection", colors.text_selection.unfocused_background),
+        ]
+    };
+    // Where the generation draws a disabled control's parts in layers of their own.
+    let disabled = |theme: &ResolvedTheme| {
+        let on = S::DISABLED | S::CHECKED;
+        [
+            solid(&theme.slider.track(S::DISABLED).fill),
+            solid(&theme.slider.thumb(S::DISABLED).fill),
+            solid(&theme.checkbox.indicator(on).fill),
+            solid(&theme.radio.indicator(on).fill),
+            Some(theme.checkbox.checkmark(on).color),
+            solid(&theme.radio.dot(on).fill),
+        ]
+    };
+    for (preset, scheme) in every_scheme() {
+        let at = format!("{preset:?} {scheme:?}");
+        let p = distinct_palette(scheme);
+        // In the order of `looks`, each from AppKit's own colour, the view's #ffffff or #1e1e1e and
+        // the text's #000000d8 or #ffffffd8 to the palette's #faf5f0 and #201810.
+        let filled = match (preset, scheme) {
+            (Preset::MacosMonterey, _) => 0x0000_0000,
+            (Preset::MacosGoldenGate, Scheme::Light) => 0x2018_100f,
+            (Preset::MacosGoldenGate, Scheme::Dark) => 0x2018_100a,
+            (_, Scheme::Light) => 0x2018_1008,
+            (_, Scheme::Dark) => 0x2018_1007,
+        };
+        let want: [u32; 18] = match (preset, scheme) {
+            (Preset::MacosMonterey, Scheme::Light) => [
+                0x2018_100d,
+                0x2018_1026,
+                0xfaf5_f0ff,
+                0xebe6_e0ff,
+                filled,
+                0x2018_100d,
+                0x2018_101a,
+                0x2018_1029,
+                0x2018_1007,
+                0xfaf5_f0ff,
+                0xebe6_e0ff,
+                0xf1ec_e7ff,
+                0xfaf5_f0ff,
+                0xfaf5_f0ff,
+                0xede8_e3ff,
+                0xfaf5_f080,
+                0xd7d1_ccff,
+                0xd7d1_ccff,
+            ],
+            (Preset::MacosMonterey, Scheme::Dark) => [
+                0x2018_101a,
+                0x2018_1033,
+                0x2018_1080,
+                0x2018_109e,
+                filled,
+                0x2018_101a,
+                0x2018_101a,
+                0x2018_1029,
+                0x2018_1007,
+                0x332b_23ff,
+                0x2018_10ff,
+                0xa9a3_9dff,
+                0x2018_1021,
+                0x2018_1049,
+                0x2018_105c,
+                0x2018_1015,
+                0xccc7_c1ff,
+                0xccc7_c1ff,
+            ],
+            (_, Scheme::Light) => [
+                0x2018_1019,
+                0x2018_1042,
+                0xfaf5_f0ff,
+                0xfaf5_f0ff,
+                filled,
+                0x2018_100f,
+                0x2018_1019,
+                0x2018_1032,
+                0x2018_100d,
+                0xfaf5_f0ff,
+                0xfaf5_f0ff,
+                0xfaf5_f0ff,
+                0x2018_1019,
+                0x2018_1019,
+                0x2018_1030,
+                0x2018_100d,
+                0xd7d1_ccff,
+                0xd7d1_ccff,
+            ],
+            (_, Scheme::Dark) => [
+                0x2018_1019,
+                0x2018_103f,
+                0x2018_10d9,
+                0x2018_10d9,
+                filled,
+                0x2018_1014,
+                0x2018_1019,
+                0x2018_1031,
+                0x2018_100d,
+                0x2018_10d9,
+                0x2018_10d9,
+                0x2018_10d9,
+                0x2018_1019,
+                0x2018_1019,
+                0x2018_1030,
+                0x2018_100d,
+                0xccc7_c1ff,
+                0xccc7_c1ff,
+            ],
+        };
+        let recoloured = Theme::preset(preset).with_palette(p.clone());
+        let ctx = ThemeContext::default().with_scheme(scheme);
+        let theme = recoloured.resolve(&ctx);
+        for ((name, got), want) in looks(&theme).into_iter().zip(want) {
+            // Nothing is laid over the groove where the two were read as one: no colour shows.
+            let clear = want == 0 && got.is_some_and(|got| got.a == 0.0);
+            assert!(clear || within(got, want, 1), "{at} {name}: {got:?}");
+        }
+        let [groove, knob, boxed, circle, mark, dot] = disabled(&theme);
+        if preset == Preset::MacosMonterey {
+            let want = match scheme {
+                Scheme::Light => [0x2018_1007, 0xfaf5_f080, 0xfaf5_f080],
+                Scheme::Dark => [0x2018_100d, 0x2018_1020, 0x2018_1021],
+            };
+            for (got, want) in [groove, knob, boxed].into_iter().zip(want) {
+                assert!(within(got, want, 1), "{at} disabled: {got:?}");
+            }
+        }
+        if preset == Preset::MacosTahoe {
+            // The box is on the accent, its mark AppKit's.
+            let plain = disabled(&Theme::preset(preset).resolve(&ctx));
+            assert_eq!([mark, dot], [plain[4], plain[5]], "{at}");
+        } else {
+            let (fill, ink) = match (preset, scheme) {
+                (Preset::MacosMonterey, Scheme::Light) => (0xfaf5_f080, 0x2018_1040),
+                (Preset::MacosMonterey, Scheme::Dark) => (0x2018_1021, 0x2018_1040),
+                (_, Scheme::Light) => (0x2018_1013, 0x2018_1042),
+                (_, Scheme::Dark) => (0x2018_1013, 0x2018_103f),
+            };
+            for (got, want) in [(boxed, fill), (circle, fill), (mark, ink), (dot, ink)] {
+                assert!(within(got, want, 1), "{at} on and disabled: {got:?}");
+            }
+        }
+        let colors = &theme.colors;
+        for got in [
+            colors.selection.unfocused_foreground,
+            colors.text_selection.unfocused_foreground,
+        ] {
+            assert_eq!(got, Some(p.foreground), "{at}");
+        }
+
+        // Under Increase Contrast a knob without a colour of its own is the view's, as before.
+        let ctx = ctx.with_contrast(Contrast::Increased);
+        let kept = |theme: &ResolvedTheme| -> Looks {
+            let mut kept = looks(theme);
+            kept.retain(|(name, _)| !name.starts_with("slider's knob"));
+            kept
+        };
+        let plain = Theme::preset(preset).resolve(&ctx);
+        assert_eq!(kept(&recoloured.resolve(&ctx)), kept(&plain), "{at}");
+    }
+}
+
 /// The widgets the preset draws in a colour a slot replaces take the slot's
-/// colour; the check box's and the switch's fills, the grooves, the outlines
-/// of their own, the disabled text, the unfocused selection and the grid's
-/// lines keep the preset's.
+/// colour; the outlines of their own, the disabled text, the spinner, the
+/// shadow and the grid's lines keep the preset's.
 #[test]
 fn a_palette_recolours_what_it_states_and_nothing_else() {
     for (preset, scheme) in every_scheme() {
@@ -3942,20 +4205,11 @@ fn a_palette_recolours_what_it_states_and_nothing_else() {
         }
         let unchanged = |t: &ResolvedTheme| {
             [
-                solid(&t.checkbox.indicator(WidgetState::PRESSED).fill),
                 stroke_color(&t.radio.indicator(none).stroke),
-                solid(&t.switch.track(none).fill),
-                solid(&t.switch.track(WidgetState::DISABLED).fill),
-                solid(&t.switch.thumb(none).fill),
-                solid(&t.slider.track(none).fill),
-                solid(&t.progress_bar.track(none).fill),
-                solid(&t.slider.active_track(WidgetState::DISABLED).fill),
                 Some(t.list.grid_color),
                 Some(t.spinner.color),
                 Some(t.colors.disabled_text),
                 Some(t.colors.shadow),
-                t.colors.selection.unfocused_background,
-                t.colors.selection.unfocused_foreground,
             ]
         };
         assert_eq!(
@@ -4046,20 +4300,16 @@ fn an_explicit_accent_replaces_the_palette_s_accent_slots() {
             colors.text_selection.foreground,
             c.text_selection_foreground
         );
-        assert_eq!(
+        let unfocused = |theme: &ResolvedTheme| {
+            let colors = &theme.colors;
             [
                 colors.selection.unfocused_background,
                 colors.selection.unfocused_foreground,
                 colors.text_selection.unfocused_background,
                 colors.text_selection.unfocused_foreground,
-            ],
-            [
-                Some(c.selection_inactive_background),
-                Some(c.selection_inactive_foreground),
-                Some(c.text_selection_inactive_background),
-                Some(c.text_selection_inactive_foreground),
             ]
-        );
+        };
+        assert_eq!(unfocused(&theme), unfocused(&palette_only));
         assert_eq!(colors.caret, p.caret);
         assert_eq!(colors.link, p.link);
         assert_eq!(colors.info, palette_only.colors.info);
@@ -4068,6 +4318,11 @@ fn an_explicit_accent_replaces_the_palette_s_accent_slots() {
         assert_eq!(colors.tooltip, palette_only.colors.tooltip);
         assert_eq!(colors.error, palette_only.colors.error);
         for (name, got, want) in accent_fills(preset, scheme, &theme, accent) {
+            // A fill without the accent is the palette's view's
+            // ([`a_palette_s_grooves_knobs_and_boxes_are_its_own`]).
+            if name == "check box, disabled" && c.checkbox_checked_disabled.is_some() {
+                continue;
+            }
             assert_eq!(got, want, "{preset:?} {scheme:?} {name}");
         }
         assert_eq!(
@@ -6888,6 +7143,23 @@ fn a_line_lies_under_the_title_bar() {
             .resolve(&ThemeContext::default().with_scheme(scheme));
         let bar = under.window.title_bar(WindowState::default());
         assert_eq!(bar.stroke, line(p.border, align), "{preset:?} {scheme:?}");
+    }
+}
+
+/// An alternate row's fill is square (MAC-60.58), unlike the selection's:
+/// unstated, a toolkit would give the stripe corners of its own.
+#[test]
+fn a_stripe_s_ends_are_square() {
+    for (preset, theme) in every_theme() {
+        let row = theme
+            .list
+            .row(ListQuery::new(WidgetState::NONE).alternate(true));
+        assert!(
+            matches!(row.fill, Paint::Solid(fill) if fill.a > 0.0),
+            "{preset:?}"
+        );
+        assert!(row.stated.contains(PartStated::CORNERS), "{preset:?}");
+        assert_eq!(row.corners, Corners::NONE, "{preset:?}");
     }
 }
 

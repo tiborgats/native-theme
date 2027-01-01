@@ -2730,6 +2730,7 @@
       "base": {
         "fill": "none",
         "stroke": "none",
+        "corners": 4.0,
         "transition": {
           "duration_ms": 200,
           "delay_ms": 0,
@@ -2897,6 +2898,24 @@
           ],
           "track": {
             "fill": "#00000614"
+          }
+        },
+        {
+          "orientation": "vertical",
+          "track": {
+            "margin": {
+              "top": 9.0,
+              "bottom": 9.0
+            }
+          }
+        },
+        {
+          "orientation": "horizontal",
+          "track": {
+            "margin": {
+              "right": 9.0,
+              "left": 9.0
+            }
           }
         }
       ]
@@ -4742,7 +4761,80 @@
     "list_exit_transition": null,
     "list_enter_reaches_parent": null,
     "edit_list_as_plain": null,
-    "edit_focus": null,
+    "edit_focus": {
+      "kind": "ring",
+      "stroke": {
+        "width": 2.0,
+        "color": "#8939a480"
+      },
+      "inner_stroke": "none",
+      "offset": -2.0,
+      "offset_sides": null,
+      "corners": null,
+      "trigger": "always",
+      "timeout_ms": null,
+      "transition": {
+        "duration_ms": 200,
+        "delay_ms": 0,
+        "timing": {
+          "cubic_bezier": [
+            0.25,
+            0.46,
+            0.45,
+            0.94
+          ]
+        }
+      },
+      "exit_transition": {
+        "duration_ms": 200,
+        "delay_ms": 0,
+        "timing": {
+          "cubic_bezier": [
+            0.25,
+            0.46,
+            0.45,
+            0.94
+          ]
+        }
+      }
+    },
+    "edit_arrow_focus": {
+      "kind": "ring",
+      "stroke": {
+        "width": 2.0,
+        "color": "#8939a480"
+      },
+      "inner_stroke": "none",
+      "offset": -2.0,
+      "offset_sides": null,
+      "corners": null,
+      "trigger": "keyboard_only",
+      "timeout_ms": 3000,
+      "transition": {
+        "duration_ms": 200,
+        "delay_ms": 0,
+        "timing": {
+          "cubic_bezier": [
+            0.25,
+            0.46,
+            0.45,
+            0.94
+          ]
+        }
+      },
+      "exit_transition": {
+        "duration_ms": 200,
+        "delay_ms": 0,
+        "timing": {
+          "cubic_bezier": [
+            0.25,
+            0.46,
+            0.45,
+            0.94
+          ]
+        }
+      }
+    },
     "interaction": "gtk_drop_down",
     "chevron_shape": {
       "lines": [
@@ -5042,6 +5134,81 @@
     },
     "arrow_area": {
       "base": {}
+    },
+    "edit_arrow_area": {
+      "base": {
+        "fill": "none",
+        "stroke": "none",
+        "corners": {
+          "radius": {
+            "top_left": 0.0,
+            "top_right": 9.0,
+            "bottom_right": 9.0,
+            "bottom_left": 0.0
+          }
+        },
+        "margin": {
+          "top": 0.0,
+          "right": 0.0,
+          "bottom": 0.0,
+          "left": 0.0
+        },
+        "min_size": [
+          36.0,
+          "none"
+        ],
+        "max_size": [
+          36.0,
+          "none"
+        ],
+        "transition": {
+          "duration_ms": 200,
+          "delay_ms": 0,
+          "timing": {
+            "cubic_bezier": [
+              0.25,
+              0.46,
+              0.45,
+              0.94
+            ]
+          }
+        }
+      },
+      "rules": [
+        {
+          "states": [
+            "hover"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "edit_arrow_area": {
+            "fill": "#0000060b"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "edit_arrow_area": {
+            "fill": "#0000062c"
+          }
+        },
+        {
+          "states": [
+            "open"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "edit_arrow_area": {
+            "fill": "#0000062c"
+          }
+        }
+      ]
     },
     "item_icon": {
       "base": {}
@@ -5844,7 +6011,7 @@
     "origin": "native",
     "glides": false,
     "exit_transition": null,
-    "dismissal": null,
+    "dismissal": "gtk_tooltip",
     "panel": {
       "fill": "#000006cc",
       "stroke": {

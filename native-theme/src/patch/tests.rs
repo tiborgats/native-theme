@@ -1767,7 +1767,13 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().tooltip(TooltipPatch::new().glides(false)));
     widgets(WidgetPatchMap::new().tooltip(
         TooltipPatch::new().dismissal(crate::TooltipDismissal::QToolTip),
-    ))
+    ));
+    also: [
+        // windows-rows.md W-125, W-126
+        Windows11 => crate::TooltipDismissal::WinUiToolTip,
+        // gnome-rows.md GN-92.19 to GN-92.21
+        Adwaita => crate::TooltipDismissal::GtkTooltip,
+    ]
 }
 
 a_patch_states! {
@@ -1852,14 +1858,17 @@ a_patch_states! {
     ))
 }
 
-/// `combo_box.edit_focus` (K905): kde-breeze alone states it; a patch states it, the field's own
-/// focus alone states none, and a ring of no finite offset is refused, the base's kept.
+/// `combo_box.edit_focus` (K905, GN-92.28): kde-breeze and adwaita alone state it, adwaita alone an
+/// `edit_arrow_focus`; a patch states it, the field's own focus alone states none, and a ring of no
+/// finite offset is refused, the base's kept.
 #[test]
 fn a_patch_states_the_combo_box_edit_focus() {
     for &preset in Preset::ALL {
-        let theme = Theme::preset(preset).resolve_current();
-        let stated = theme.combo_box.edit_focus.is_some();
-        assert_eq!(stated, preset == Preset::KdeBreeze, "{preset:?}");
+        let combo_box = Theme::preset(preset).resolve_current().combo_box;
+        let adwaita = preset == Preset::Adwaita;
+        let stated = combo_box.edit_focus.is_some();
+        assert_eq!(stated, adwaita || preset == Preset::KdeBreeze, "{preset:?}");
+        assert_eq!(combo_box.edit_arrow_focus.is_some(), adwaita, "{preset:?}");
     }
     let ring = |offset| {
         FocusIndicator::new(
@@ -1871,27 +1880,27 @@ fn a_patch_states_the_combo_box_edit_focus() {
             None,
         )
     };
-    let adwaita = |patch: ThemePatch| {
-        Theme::preset(Preset::Adwaita)
+    let windows = |patch: ThemePatch| {
+        Theme::preset(Preset::Windows11)
             .with_patch(patch)
             .resolve_current()
             .combo_box
             .edit_focus
     };
-    assert_eq!(adwaita(ThemePatch::new()), None);
+    assert_eq!(windows(ThemePatch::new()), None);
     let field = PartPatch::new().focus(Some(Arc::new(ring(1.0))));
     assert_eq!(
-        adwaita(ThemePatch::new().combo_box(ComboBoxRule::new().field(field))),
+        windows(ThemePatch::new().combo_box(ComboBoxRule::new().field(field))),
         None
     );
     assert_eq!(
-        adwaita(widgets(
+        windows(widgets(
             WidgetPatchMap::new().combo_box(ComboBoxPatch::new().edit_focus(ring(1.0)))
         )),
         Some(ring(1.0))
     );
     assert_eq!(
-        adwaita(widgets(
+        windows(widgets(
             WidgetPatchMap::new().combo_box(ComboBoxPatch::new().edit_focus(ring(f32::NAN)))
         )),
         None
@@ -1899,7 +1908,7 @@ fn a_patch_states_the_combo_box_edit_focus() {
 }
 
 /// A patch of a combo box's `field` focus and of its list's margin states neither
-/// `combo_box.edit_focus` nor `edit_list_as_plain`: under adwaita, which leaves both `None`, the
+/// `combo_box.edit_focus` nor `edit_list_as_plain`: under windows-11, which leaves both `None`, the
 /// two datums stay unstated and the patched focus and margin stand on `field` and `list`, which
 /// an editable box takes under `None` (the datums' docs).
 #[test]
@@ -1913,7 +1922,7 @@ fn a_patch_of_the_field_s_focus_and_the_list_s_margin_states_neither_edit_datum(
         None,
     );
     let margin = Edges::all(-1.0);
-    let theme = Theme::preset(Preset::Adwaita)
+    let theme = Theme::preset(Preset::Windows11)
         .with_patch(
             ThemePatch::new().combo_box(
                 ComboBoxRule::new()

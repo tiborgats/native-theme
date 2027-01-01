@@ -274,7 +274,7 @@ use crate::platform::qt_tint::{qt_tint, tint_stored, tint_stored_wide, to_8bit};
 use crate::preset::{Preset, ResolveInputs};
 use crate::presets::helpers::{
     Motion, bottom_line, dialog_entrance, linear_font_px, motion, motion_tokens, physical_edges,
-    rest_color_rules, transition,
+    rest_color_rules, room_at_the_ends, transition,
 };
 use crate::query::{
     ButtonVariant, Contrast, Direction, GroupPosition, ListVariant, Orientation, Scheme,
@@ -3870,6 +3870,12 @@ const SCROLLBAR_THUMB_CORNERS: f32 = SCROLLBAR_THUMB_PATH_RADIUS + SCROLLBAR_HAN
 // `scrollbar.min_thumb_length`: kde.md U40: 20 (breezemetrics.h:99, breezestyle.cpp:833 at breeze
 // v6.8.2; measured 2026-11-13)
 const SCROLLBAR_MIN_THUMB_LENGTH: f32 = 20.0;
+
+/// The room at either end of the groove that the handle does not enter: the
+/// bar's arrows, which Breeze does not draw there.
+// `scrollbar.track.padding` at the bar's ends: kde-more.md K300 (the arrows are zones of 3 px at the
+// ends), K172 (the handle at the bar's first place: y 3 to 22) (measured)
+const SCROLLBAR_ARROW_LENGTH: f32 = 3.0;
 
 /// Whether the bar overlays the content.
 // `scrollbar.overlay_mode`: kde.md U41: `SH_ScrollBar_Transient` 0 (measured 2026-11-13)
@@ -11092,8 +11098,8 @@ fn scrollbar(c: &SchemeColors, direction: Direction, motion: KdeMotion) -> Scrol
     .rule(
         RuleSelector::on(WidgetState::DISABLED).orientation(Orientation::Horizontal),
         [horizontal_line(c.view_disabled_foreground)],
-    )
-    .build();
+    );
+    let track = room_at_the_ends(track, SCROLLBAR_ARROW_LENGTH).build();
     let pen = |color: Color| {
         PartProp::Stroke(Stroke::uniform_aligned(
             SCROLLBAR_HANDLE_PEN_WIDTH,

@@ -245,7 +245,8 @@ use crate::palette::Palette;
 use crate::platform::winui_text_scale::winui_font_px;
 use crate::preset::{Preset, ResolveInputs};
 use crate::presets::helpers::{
-    Motion, from_the_edge, motion, motion_tokens, physical_edges, rest_color_rules, transition,
+    Motion, from_the_edge, from_the_ends, motion, motion_tokens, physical_edges, rest_color_rules,
+    room_at_the_ends, transition,
 };
 use crate::query::{
     ButtonVariant, CalendarDay, Contrast, Direction, GroupPosition, MotionPreference, Orientation,
@@ -277,7 +278,7 @@ use crate::widgets::{
 };
 use crate::widgets::{
     ComboBoxInteraction, InputInteraction, ListInteraction, MenuInteraction, ScrollbarReveal,
-    SidebarInteraction,
+    SidebarInteraction, TooltipDismissal,
 };
 use crate::window::WindowChrome;
 
@@ -1538,7 +1539,8 @@ const COMBO_BOX_PRESSED_BAR_HEIGHT: f32 = 10.0;
 
 // `scrollbar.groove_width`: ScrollBarSize 12 (windows.md U19)
 const SCROLLBAR_GROOVE_WIDTH: f32 = 12.0;
-// `scrollbar.min_thumb_length`: ScrollBarVerticalThumbMinHeight 30 (windows.md D14)
+// `scrollbar.min_thumb_length`: ScrollBarVerticalThumbMinHeight 30, 24 of it drawn (windows.md
+// D14, windows-rows.md W-133)
 const SCROLLBAR_MIN_THUMB_LENGTH: f32 = 30.0;
 // `scrollbar.thumb_width`: the thumb with the pointer on the bar, and the indicator it is
 // otherwise (windows.md D15, E32, W-55)
@@ -1554,6 +1556,16 @@ const SCROLLBAR_GROOVE_CORNER_RADIUS: f32 = 6.0;
 // `scrollbar.thumb.margin`: 3 from the groove's outer edge, the indicator and the thumb (measured,
 // windows-rows.md W-55)
 const SCROLLBAR_THUMB_MARGIN: f32 = 3.0;
+// `scrollbar.track.margin`: 0, the groove reaches both ends of its view: HorizontalTrackRect and
+// VerticalTrackRect span the bar's five cells with a Margin of 0 (windows-rows.md W-133)
+const SCROLLBAR_GROOVE_END_MARGIN: f32 = 0.0;
+// `scrollbar.track.padding` at the bar's ends: an arrow's button as long as ScrollBarSize, 12,
+// which keeps its room at rest too (windows-rows.md W-133)
+const SCROLLBAR_ARROW_LENGTH: f32 = 12.0;
+// `scrollbar.thumb.margin` at the bar's ends: 3, where the thumb's transparent stroke lies outside
+// its fill (ScrollBarThumbStrokeThickness 6, half of it over the fill); the thumb's own, so a press
+// there is the thumb's (windows-rows.md W-133)
+const SCROLLBAR_THUMB_END_MARGIN: f32 = 3.0;
 // `scrollbar.overlay_mode`: AutoHideScrollBars, on by default: the bars lie over the content and
 // hide (windows.md D16; measured/windows.md A8)
 const SCROLLBAR_OVERLAY: bool = true;
@@ -2002,6 +2014,11 @@ const COMBO_BOX_LIST_EXIT: Transition = Transition {
 const COMBO_BOX_ARROW_SIZE: f32 = 12.0;
 // `combo_box.arrow_area_width`: windows.md U41
 const COMBO_BOX_ARROW_AREA_WIDTH: f32 = 38.0;
+// `combo_box.edit_arrow_area`: DropDownOverlay's Width, its CornerRadius
+// (ComboBoxDropDownButtonBackgroundCornerRadius) and its Margin (windows-rows.md W-129)
+const COMBO_BOX_EDIT_ARROW_AREA_WIDTH: f32 = 30.0;
+const COMBO_BOX_EDIT_ARROW_AREA_CORNER_RADIUS: f32 = 4.0;
+const COMBO_BOX_EDIT_ARROW_AREA_MARGIN: Edges = Edges::all(4.0);
 // `combo_box.border.padding.top`: windows.md U41
 const COMBO_BOX_PADDING_TOP: f32 = 5.0;
 // `combo_box.border.padding.right`: windows.md U41
@@ -4742,7 +4759,10 @@ fn across_in(
 /// contrast*), in the button text's outline (windows-rows.md W-123), which
 /// the groove has under high contrast alone. The handle has no outline and no
 /// shadow. The bar waits before it widens and before it narrows again
-/// (windows.md E132, E135). It overlays the content where `overlay`.
+/// (windows.md E132, E135). The groove reaches both ends of its view and keeps
+/// at each the room of the bar's arrow, which the model does not hold; the
+/// handle's transparent stroke is the handle's own (windows-rows.md W-133).
+/// It overlays the content where `overlay`.
 fn scrollbar(
     c: &SchemeColors,
     hc: &HighContrast,
@@ -4771,8 +4791,9 @@ fn scrollbar(
         hc.button_text.map(|_| pointer()),
         hc.button_text
             .map(|color| stroke(HIGH_CONTRAST_SCROLLBAR_GROOVE_BORDER_WIDTH, color)),
-    )
-    .build();
+    );
+    let track = from_the_ends(track, SCROLLBAR_GROOVE_END_MARGIN);
+    let track = room_at_the_ends(track, SCROLLBAR_ARROW_LENGTH).build();
     let thumb = across(
         RuleBuilder::new(PartStyle::default()).base([
             fill(c.strong_fill),
@@ -4789,6 +4810,7 @@ fn scrollbar(
         SCROLLBAR_THUMB_MARGIN,
         direction,
     );
+    let thumb = from_the_ends(thumb, SCROLLBAR_THUMB_END_MARGIN);
     let thumb = across_in(thumb, WidgetState::HOVER_WITHIN, SCROLLBAR_THUMB_WIDTH)
         .rule(pointer(), [along(SCROLLBAR_WIDENS)])
         .rule(
@@ -4856,6 +4878,9 @@ fn tooltip(
         ),
     );
     tooltip.glides = Some(TOOLTIP_GLIDES);
+    // `tooltip.dismissal`: windows-rows.md W-125, W-126: the service closes it at the press that
+    // captures the pointer, at Ctrl alone, as the control moves and as the focus leaves it
+    tooltip.dismissal = Some(TooltipDismissal::WinUiToolTip);
     tooltip
 }
 
@@ -5919,6 +5944,12 @@ fn tab(
     let close_button = RuleBuilder::new(PartStyle::default())
         .base([
             close_fill(SUBTLE_FILL_TRANSPARENT),
+            // `tab.close_button` stroke, shadows, focus: none: TabViewCloseButtonStyle draws no line
+            // but under high contrast, and no shadow; no key reaches the button (IsTabStop False on
+            // CloseButton), so no ring is drawn (windows-rows.md W-134)
+            PartProp::Stroke(Stroke::None),
+            PartProp::Shadows(None),
+            PartProp::Focus(None),
             corners(TAB_CLOSE_BUTTON_CORNER_RADIUS),
             PartProp::MinSize(TAB_CLOSE_BUTTON_SIZE),
             PartProp::MaxSize(TAB_CLOSE_BUTTON_SIZE),
@@ -6882,22 +6913,57 @@ fn combo_box(
         )
         .build();
     // ComboBoxDropDownGlyphForeground = TextFillColorSecondary (windows.md W-11), …FocusedPressed a
-    // colour of its own (windows.md E137).
-    let chevron = RuleBuilder::new(IconStyle::default())
-        .base([
-            IconProp::Size(COMBO_BOX_ARROW_SIZE),
-            IconProp::StrokeWidth(Some(ARROW_MARK_STROKE_WIDTH)),
-            IconProp::Color(muted),
-        ])
+    // colour of its own (windows.md E137). An editable box's glyph is the same one in the same
+    // brush, ComboBoxEditableDropDownGlyphForeground, pressed with the focus in its text too: it
+    // has no FocusedPressed (windows-rows.md W-128).
+    let glyph = || {
+        RuleBuilder::new(IconStyle::default())
+            .base([
+                IconProp::Size(COMBO_BOX_ARROW_SIZE),
+                IconProp::StrokeWidth(Some(ARROW_MARK_STROKE_WIDTH)),
+                IconProp::Color(muted),
+            ])
+            .rule(
+                RuleSelector::on(WidgetState::DISABLED),
+                [IconProp::Color(c.disabled_text)],
+            )
+    };
+    let edit_chevron = glyph().build();
+    let chevron = glyph()
         .rule(
             focused_pressed(),
             [IconProp::Color(
                 hc.button_text.unwrap_or(c.arrow_focused_pressed),
             )],
         )
+        .build();
+    // DropDownOverlay, an editable box's alone: clear at rest, ComboBoxDropDownBackgroundPointerOver
+    // = SubtleFillColorSecondary hovered, …PointerPressed = SubtleFillColorTertiary pressed and, with
+    // the focus in the text, ComboBoxFocusedDropDownBackgroundPointerPressed =
+    // ControlAltFillColorQuarternary, each set without a fade; under high contrast the window's
+    // colour hovered and the button face pressed (windows-rows.md W-129).
+    let overlay = |states| RuleSelector::on(states).except(WidgetState::DISABLED);
+    let edit_arrow_area = RuleBuilder::new(PartStyle::default())
+        .base([
+            PartProp::Fill(Paint::None),
+            PartProp::Stroke(Stroke::None),
+            corners(COMBO_BOX_EDIT_ARROW_AREA_CORNER_RADIUS),
+            PartProp::Margin(COMBO_BOX_EDIT_ARROW_AREA_MARGIN),
+            PartProp::MinSize([Some(COMBO_BOX_EDIT_ARROW_AREA_WIDTH), None]),
+            PartProp::MaxSize([Some(COMBO_BOX_EDIT_ARROW_AREA_WIDTH), None]),
+            PartProp::Transition(Some(AT_ONCE)),
+        ])
         .rule(
-            RuleSelector::on(WidgetState::DISABLED),
-            [IconProp::Color(c.disabled_text)],
+            overlay(WidgetState::HOVER),
+            [fill(hc.window.unwrap_or(c.subtle_fill))],
+        )
+        .rule(
+            overlay(WidgetState::PRESSED),
+            [fill(hc.button_face.unwrap_or(c.subtle_fill_pressed))],
+        )
+        .rule(
+            overlay(WidgetState::FOCUSED | WidgetState::PRESSED),
+            [fill(hc.button_face.unwrap_or(c.alt_fill_quarternary))],
         )
         .build();
     let list = RuleBuilder::new(PartStyle::default())
@@ -6947,9 +7013,6 @@ fn combo_box(
         c.disabled_text,
     )
     .build();
-    // ComboBoxEditableDropDownGlyphForeground is the plain box's brush, on the same glyph
-    // (windows.md E137).
-    let edit_chevron = chevron.clone();
     let mut combo_box = ComboBoxWidget::new(
         WidgetOrigin::Native,
         field,
@@ -6960,6 +7023,7 @@ fn combo_box(
         Some(roles.disabled_opacity),
     );
     combo_box.edit_chevron = edit_chevron;
+    combo_box.edit_arrow_area = edit_arrow_area;
     combo_box.placeholder = placeholder;
     combo_box.list = list;
     combo_box.item = item;

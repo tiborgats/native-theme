@@ -2986,6 +2986,21 @@
         },
         {
           "states": [
+            "pressed"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "thumb": {
+            "transition": {
+              "duration_ms": 0,
+              "delay_ms": 0,
+              "timing": "linear"
+            }
+          }
+        },
+        {
+          "states": [
             "disabled"
           ],
           "thumb": {
@@ -3391,6 +3406,24 @@
         "shadows": "none"
       },
       "rules": [
+        {
+          "orientation": "vertical",
+          "thumb": {
+            "margin": {
+              "top": 1.0,
+              "bottom": 1.0
+            }
+          }
+        },
+        {
+          "orientation": "horizontal",
+          "thumb": {
+            "margin": {
+              "right": 1.0,
+              "left": 1.0
+            }
+          }
+        },
         {
           "orientation": "vertical",
           "thumb": {
@@ -4030,6 +4063,7 @@
     },
     "row": {
       "base": {
+        "corners": "none",
         "padding": {
           "top": 4.0,
           "right": 18.0,
@@ -4406,6 +4440,10 @@
       "base": {
         "fill": "none",
         "corners": 5.0,
+        "padding": {
+          "right": 7.0,
+          "left": 7.0
+        },
         "min_size": [
           "none",
           22.0
@@ -4687,6 +4725,7 @@
     "list_enter_reaches_parent": null,
     "edit_list_as_plain": null,
     "edit_focus": null,
+    "edit_arrow_focus": null,
     "interaction": "ns_pop_up_button",
     "chevron_shape": {
       "lines": [
@@ -5127,6 +5166,9 @@
           }
         }
       ]
+    },
+    "edit_arrow_area": {
+      "base": {}
     },
     "item_icon": {
       "base": {
