@@ -3134,7 +3134,7 @@ fn area_ring_sources(
         if !part.stated.contains(PartStated::FOCUS) {
             return PartRingSource::Global;
         }
-        own_ring_source(&part, homes, (false, None), notes)
+        own_ring_source(r, &part, homes, (false, None), notes)
             .map_or(PartRingSource::None, PartRingSource::Ring)
     })
 }

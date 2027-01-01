@@ -255,11 +255,9 @@ pub(crate) fn arrow_area(
 
 /// Whether `part`'s fill is a linear gradient.
 fn graded(part: &PartStyle) -> bool {
-    let filled = PartStyle {
-        fill: part.fill.clone(),
-        stated: PartStated::FILL,
-        ..PartStyle::default()
-    };
+    let mut filled = PartStyle::default();
+    filled.fill = part.fill.clone();
+    filled.stated = PartStated::FILL;
     part.stated.contains(PartStated::FILL) && native_theme_egui::states_more(&filled)
 }
 

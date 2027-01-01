@@ -188,7 +188,7 @@ fn a_disabled_primary_button_has_its_own_outline() {
     let theme = NtTheme::preset(Preset::Windows11);
     let lines = |kind| {
         let ctx = installed(&theme);
-        let mut add = |ui: &mut egui::Ui| ui.add(Button::new("Button").kind(kind).enabled(false));
+        let add = |ui: &mut egui::Ui| ui.add(Button::new("Button").kind(kind).enabled(false));
         let _ = pass(&ctx, at(0.0), |ui| drop(add(ui)));
         let out = pass(&ctx, at(1.0), |ui| drop(add(ui)));
         flat(&out.shapes)

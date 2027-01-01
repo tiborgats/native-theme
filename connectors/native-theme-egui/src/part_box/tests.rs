@@ -66,13 +66,12 @@ fn assert_seen(shape: &Shape, (x, y): (f32, f32), want: [f32; 3], what: &str) {
 
 /// A part of `fill`, `line` and `corners`, all stated.
 fn part(fill: Paint, line: Line, corners: Corners) -> PartStyle {
-    PartStyle {
-        fill,
-        stroke: line,
-        corners,
-        stated: PartStated::FILL | PartStated::STROKE | PartStated::CORNERS,
-        ..PartStyle::default()
-    }
+    let mut part = PartStyle::default();
+    part.fill = fill;
+    part.stroke = line;
+    part.corners = corners;
+    part.stated = PartStated::FILL | PartStated::STROKE | PartStated::CORNERS;
+    part
 }
 
 fn round(radius: f32, curve: CornerCurve) -> Corners {
@@ -505,9 +504,7 @@ fn a_line_on_one_side_runs_out_round_the_corners() {
             assert_seen(&shape, at, [255.0; 3], "no line");
         }
     }
-    let square = PartStyle {
-        corners: Corners::NONE,
-        ..stated
-    };
+    let mut square = stated;
+    square.corners = Corners::NONE;
     assert!(round_sides(rect, &square, on()).is_none());
 }

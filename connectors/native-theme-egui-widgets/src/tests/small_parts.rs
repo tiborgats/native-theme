@@ -222,7 +222,8 @@ fn a_disabled_handles_dot_lies_on_the_handle() -> Result<(), String> {
                  thumb_dot.fill = \"#00000080\"\nthumb_dot.min_size = [6.0, 6.0]\n\
                  [[widgets.slider.rules]]\nstates = [\"disabled\"]\nthumb.fill = \"#ffffff\"\n";
     let add = |ui: &mut egui::Ui| {
-        let slider = Slider::new(&mut 0.5, 0.0..=1.0).enabled(false);
+        let mut value = 0.5;
+        let slider = Slider::new(&mut value, 0.0..=1.0).enabled(false);
         ui.add(slider.backdrop(egui::Color32::from_rgb(0, 200, 0)))
     };
     let (ctx, out, response) = third(patch, Direction::Ltr, add)?;
@@ -637,11 +638,9 @@ fn a_line_lies_between_two_tabs_but_not_beside_the_selected_one() -> Result<(), 
 #[test]
 fn a_small_part_is_as_wide_wherever_it_stands() -> Result<(), String> {
     use native_theme_egui::native_theme::{Color, Paint, PartStated, PartStyle};
-    let part = PartStyle {
-        fill: Paint::Solid(Color::BLACK),
-        stated: PartStated::FILL,
-        ..PartStyle::default()
-    };
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(Color::BLACK);
+    part.stated = PartStated::FILL;
     let ctx = installed(&NtTheme::preset(Preset::MacosTahoe));
     for (scale, width, pixels) in [
         (1.25_f32, 1.0_f32, 1.0_f32),
@@ -834,7 +833,8 @@ fn a_segments_separator_hides_beside_a_hovered_a_pressed_and_a_disabled_one() ->
         let ctx = installed(&patched_theme(Preset::MacosTahoe, &patch));
         let shown = |input: egui::RawInput| {
             response(&ctx, input, |ui| {
-                let control = SegmentedControl::new(&mut 0, ["A", "B", "C", "D"]);
+                let mut chosen = 0;
+                let control = SegmentedControl::new(&mut chosen, ["A", "B", "C", "D"]);
                 ui.add_enabled(enabled, control)
             })
         };

@@ -34,6 +34,8 @@ const MAX_POINTS: u8 = 128;
 /// The painted arc's stroke where the theme states none, egui's own (egui-0.38.0
 /// `src/widgets/spinner.rs`, `Spinner::paint_at`).
 const EGUI_STROKE: f32 = 3.0;
+/// The milliseconds in a second, as `spinner.period_ms` counts them.
+const MS_PER_SECOND: f64 = 1000.0;
 
 /// A loading indicator `spinner.diameter` across, in the middle of a square of `spinner.room`
 /// where the theme states one.
@@ -197,7 +199,7 @@ impl Look {
 fn turn(r: &NtResolvedTheme) -> Option<f64> {
     match r.spinner.period_ms {
         None => Some(1.0),
-        Some(ms) => (ms.is_finite() && ms > 0.0).then(|| f64::from(ms) / 1000.0),
+        Some(ms) => (ms.is_finite() && ms > 0.0).then(|| f64::from(ms) / MS_PER_SECOND),
     }
 }
 

@@ -3165,13 +3165,14 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 /// (`slider::QT_RAIL_REPEAT_INTERVAL`), a menu scroller's step interval
 /// (`menu::scroll::STEP_EVERY`, kde-more.md K1005), the spin box's ten steps
 /// (`spin_box::PAGE`), the reach from zero from which it reads group
-/// separators (`spin_box::numbers::GROUPED_FROM`), the hundredths a selected row's edge share is
+/// separators (`spin_box::numbers::GROUPED_FROM`), the milliseconds in a second
+/// (`spinner::MS_PER_SECOND`), the hundredths a selected row's edge share is
 /// matched to (`table::HUNDREDTHS`), the pieces a table's body row lays in shapes of their own
 /// (`table::ROW_PIECES`) and the bar's place among them (`table::BAR`), egui_extras' allowance for a column narrower than its cells used
 /// (`table::resize::MAX_SHRINKAGE_PER_FRAME`), the grid a button's and its icon's widths are put on
 /// (`text::ICON_GRID`), the steps Qt rounds a font's pixel size to (`text::PIXEL_SIZE_STEPS`, K251),
 /// the units of a pixel Qt's advances are in (`text::UNITS_PER_PIXEL`).
-const NAMED_LITERALS: [(&str, &str, &str); 28] = [
+const NAMED_LITERALS: [(&str, &str, &str); 29] = [
     ("combo_box.rs", "EMPTY_TEXT: f32", "7.0"),
     ("date_picker.rs", "MONTHS: usize", "12"),
     ("date_picker/grid.rs", "COLUMNS: usize", "7"),
@@ -3191,6 +3192,7 @@ const NAMED_LITERALS: [(&str, &str, &str); 28] = [
     ("small_parts.rs", "SIZES: usize", "2"),
     ("spin_box.rs", "PAGE: f64", "10.0"),
     ("spin_box/numbers.rs", "GROUPED_FROM: f64", "1000.0"),
+    ("spinner.rs", "MS_PER_SECOND: f64", "1000.0"),
     ("table.rs", "BAR: usize", "2"),
     ("table.rs", "HUNDREDTHS: f64", "100.0"),
     ("table.rs", "QT_SECTION_SIDES: f32", "12.0"),

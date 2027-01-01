@@ -486,7 +486,8 @@ fn add_box(
             ..own
         };
         let boxed = layers::Drawn::boxed(box_rect, &boxed);
-        let casting = indicator::casting(ui, &now, boxed, painted.ground);
+        let (ground, _) = painted.ground;
+        let casting = indicator::casting(ui, &now, boxed, ground);
         layers::paint_outer(ui, &now, casting);
         drawn.paint(ui.painter(), outline, &now, look);
         layers::paint_inner(ui, &now, casting);
