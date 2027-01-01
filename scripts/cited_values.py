@@ -1,7 +1,6 @@
 """Whether the sources a builder's citation names hold the value below it.
 
-Read by scripts/check_preset_citations.py, which loads it beside itself; it is
-no program of its own.
+Read by scripts/check_preset_citations.py; it is no program of its own.
 
 A citation's sources are
 
@@ -19,15 +18,18 @@ A citation's sources are
 
 The value is what the code beside the citation writes as a literal: a colour
 (`srgb8(0x…)`, `0x…` and `Color::new` of four numbers) or a number. A name in
-the code stands for a value cited where it is defined. Two literals are not
-looked for: zero, which a source says in words ("none", "no shadow"), and a 2
-that multiplies or divides (`2.0 * PADDING`, `height / 2.0`), which is the
+the code stands for a value cited where it is defined. A 2 that multiplies or
+divides (`2.0 * PADDING`, `height / 2.0`) is not looked for, which is the
 arithmetic of two sides and of halves.
 
 A colour is held where its `#rrggbb` stands, or its channels as `r, g, b`, and
 its alpha beside it: in the same `#rrggbbaa` or `#aarrggbb`, or as a number of
-the source, a share, a percentage or of 255. A number is held where it stands,
-or as a percentage of a share below 1, or as a font weight's word (`bold`).
+the source, a share, a percentage or of 255. An opaque colour is not held by a
+colour the source gives an alpha (`#3daee9 at alpha 0.2`), and where the
+citation's words name the colour they alone decide it. A number is held where
+it stands, or as a percentage of a share below 1, or as a font weight's word
+(`bold`); zero, and a colour of alpha zero, where a 0 or a word for it stands
+too (`ZERO`: "none", "square", "no shadow").
 """
 
 from __future__ import annotations
@@ -37,6 +39,8 @@ import re
 import tomllib
 from collections import defaultdict
 from pathlib import Path
+
+from fact_rows import alternatives
 
 # The words a source has for a font's weight.
 WEIGHTS: dict[float, tuple[str, ...]] = {
@@ -66,6 +70,20 @@ HEX = re.compile(r"\b0x([0-9a-fA-F_]+)")
 COLOR_NEW = re.compile(r"\bColor::new\(\s*([\d.]+),\s*([\d.]+),\s*([\d.]+),\s*([\d.]+),?\s*\)")
 IDENTIFIER = re.compile(r"\b[A-Za-z_]\w*")
 TWO_SIDES = re.compile(r"[*/]\s*2\.0(?:_f32)?(?![\d\w])|(?<![\w.])2\.0(?:_f32)?\s*\*")
+ZERO = re.compile(
+    r"\b(?:none|nothing|zero|square|transparent|flush|without|at once|instantly|immediately)\b"
+    r"|\bno (?:\w+ ){0,3}?(?:room|space|gap|inset|padding|margin|shadow|stroke|line|radius|corners?|fill|blur|offset"
+    r"|spread|fade|border|outline|motion|animation|transition)\b"
+    r"|(?<![\w#.-])0(?:\.0+)?(?![\w.]*\w)"
+)
+# What follows a colour that is given an alpha: `at alpha 0.2`, `(L) at 13/255`,
+# `) at 77`, `/ 5%`, `15 %`.
+ALPHA_AFTER = re.compile(
+    r"^[`*)\s]*(?:,\s*|\(\s*|/\s*)?(?:(?:\((?:l|d|light|dark)\)|in (?:light|dark))[,\s]*)*"
+    r"(?:(?:at|with|of)\s+)?(?:an?\s+)?"
+    r"(?:(?!full)(?:\w+ )?(?:alpha|opacity)\b|0?\.\d+\b|\d+/\d+\b|(?!100\b)\d{1,2}(?:\.\d+)?\s?%)"
+    r"|^\) at \d+\b"
+)
 LENGTH = re.compile(r";\s*\d+\]")
 LITERAL = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)(?:_?(?:f32|f64|u\d+|i\d+))?(?![\w.]*\w)")
 NUMBER = re.compile(r"(?<![\w#.])(\d+(?:\.\d+)?)")
@@ -80,7 +98,7 @@ class Color(str):
 
 
 def literals(code: str) -> list[Color | float]:
-    """The colours and numbers `code` writes, zero left out."""
+    """The colours and numbers `code` writes."""
     out: list[Color | float] = []
 
     def color(m: re.Match) -> str:
@@ -95,8 +113,17 @@ def literals(code: str) -> list[Color | float]:
     rest = HEX.sub(hexadecimal, COLOR_NEW.sub(color, code))
     rest = TWO_SIDES.sub(" ", LENGTH.sub("]", rest))
     rest = IDENTIFIER.sub("", rest)
-    out.extend(float(m.group(1)) for m in LITERAL.finditer(rest) if float(m.group(1)))
+    out.extend(float(m.group(1)) for m in LITERAL.finditer(rest))
     return out
+
+
+def places(text: str, rgb: str) -> list[str]:
+    """What follows each place a lower-case `text` names the colour `rgb` in
+    without an alpha of two digits."""
+    red, green, blue = (int(rgb[i : i + 2], 16) for i in (0, 2, 4))
+    forms = [rf"#{rgb}(?![0-9a-f])", rf"\b{red}[ ,]+{green}[ ,]+{blue}\b"]
+    forms += {"ffffff": [r"\bwhite\b"], "000000": [r"\bblack\b"]}.get(rgb, [])
+    return [text[m.end() : m.end() + 60] for form in forms for m in re.finditer(form, text)]
 
 
 def holds(text: str, value: Color | float) -> bool:
@@ -106,36 +133,34 @@ def holds(text: str, value: Color | float) -> bool:
     if not isinstance(value, Color):
         return (
             value in numbers
-            or (value < 1 and round(value * 100, 6) in numbers)
+            or (0 < value < 1 and round(value * 100, 6) in numbers)
             or any(re.search(rf"\b{word}\b", text) for word in WEIGHTS.get(value, ()))
+            or (value == 0 and ZERO.search(text) is not None)
         )
     rgb, alpha = value[:6], int(value[6:], 16)
     if f"#{value}" in text or f"#{value[6:]}{rgb}" in text:
         return True
-    red, green, blue = (int(rgb[i : i + 2], 16) for i in (0, 2, 4))
-    named = {"ffffff": "white", "000000": "black"}.get(rgb)
-    if not (
-        re.search(rf"#{rgb}(?![0-9a-f])", text)
-        or re.search(rf"\b{red}[ ,]+{green}[ ,]+{blue}\b", text)
-        or (named is not None and re.search(rf"\b{named}\b", text))
-    ):
-        return alpha == 0 and "transparent" in text
+    named = places(text, rgb)
     if alpha == 255:
+        return any(not ALPHA_AFTER.match(after) for after in named)
+    if alpha == 0 and ZERO.search(text):
         return True
     shares = (share for n in numbers for share in (n, n / 100, n / 255) if 0 < share <= 1)
-    return any(abs(share * 255 - alpha) <= 0.5001 for share in shares)
+    return bool(named) and any(abs(share * 255 - alpha) <= 0.5001 for share in shares)
 
 
-def alternatives(key: str) -> list[str]:
-    """A key with its braces written out."""
-    m = re.search(r"\{([^{}]*)\}", key)
-    if not m:
-        return [key]
-    return [
-        whole
-        for part in m.group(1).split(",")
-        for whole in alternatives(key[: m.start()] + part + key[m.end() :])
-    ]
+def names_colour(text: str, rgb: str) -> bool:
+    """Whether `text` names the colour `rgb`, at any alpha."""
+    text = text.lower()
+    return re.search(rf"#(?:[0-9a-f]{{2}})?{rgb}", text) is not None or bool(places(text, rgb))
+
+
+def standing(rows: str, words: str, value: Color | float) -> str | None:
+    """Where `value` stands: in a citation's `rows`, in its `words` alone, or
+    nowhere."""
+    if isinstance(value, Color) and value.endswith("ff") and names_colour(words, value[:6]) and not holds(words, value):
+        return None
+    return "row" if holds(rows, value) else "words" if holds(words, value) else None
 
 
 def properties(keys: str, words: str) -> set[str]:
@@ -250,7 +275,16 @@ class Sources:
         self.rows, self.facts, self.probes, self.platform = rows, facts, probes, platform
 
     literals = staticmethod(literals)
-    holds = staticmethod(holds)
+    standing = staticmethod(standing)
+
+    def names_row(self, words: str) -> bool:
+        """Whether a comment names a row of the fact files or a section of
+        docs/platform-facts.md."""
+        return bool(
+            self.rows.references(words)
+            or self.rows.bare(words)
+            or ("platform-facts.md" in words and SECTIONS.search(words))
+        )
 
     @staticmethod
     def names_no_colour(text: str) -> bool:

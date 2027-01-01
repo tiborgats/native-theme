@@ -414,3 +414,58 @@ presets = ["macos-tahoe"]
 pairs = ["sidebar.item_label"]
 colours = ["#ffffff on #0076fb", "#ffffff on #1c96ff"]
 question = "a pressed sidebar row: white on #0076fb and dark #1c96ff, which the preset cites from os-probe run 45231684209; no row of the fact files holds them. Give them a row"
+
+# ---------------------------------------------------------------------------
+# A text whose colour the preset does not state
+# ---------------------------------------------------------------------------
+
+[[open]]
+presets = ["kde-breeze"]
+pairs = [
+  "calendar.day_label",
+  "rich_text.table_header",
+  "sidebar.section_header",
+]
+colours = ["unstated"]
+question = "the preset states this text and not its colour, so each toolkit draws its own, on the ground the preset states. Which colour does the platform draw it in? Where it is the surface's text, that is to be stated"
+
+[[open]]
+presets = ["adwaita"]
+pairs = [
+  "breadcrumb.item_label",
+  "combo_box.placeholder",
+  "input.helper_text",
+  "tag.label",
+  "text_area.helper_text",
+]
+colours = ["unstated"]
+question = "the preset states this text and not its colour, so each toolkit draws its own, on the ground the preset states. Which colour does the platform draw it in? Where it is the surface's text, that is to be stated"
+
+[[open]]
+presets = ["windows-11"]
+pairs = [
+  "combo_box.placeholder",
+  "input.helper_text",
+  "progress_bar.label",
+  "tag.label",
+  "text_area.helper_text",
+]
+colours = ["unstated"]
+question = "the preset states this text and not its colour, so each toolkit draws its own, on the ground the preset states. Which colour does the platform draw it in? Where it is the surface's text, that is to be stated"
+
+[[open]]
+presets = ["macos-monterey", "macos-tahoe"]
+pairs = [
+  "calendar.day_label",
+  "combo_box.placeholder",
+  "group_box.title",
+  "input.helper_text",
+  "menu.shortcut",
+  "menu_bar.item_label",
+  "message.label",
+  "progress_bar.label",
+  "sidebar.section_header",
+  "text_area.helper_text",
+]
+colours = ["unstated"]
+question = "the preset states this text and not its colour, so each toolkit draws its own, on the ground the preset states. Which colour does the platform draw it in? Where it is the surface's text, that is to be stated"

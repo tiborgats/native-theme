@@ -809,3 +809,125 @@ question = "named by another preset, and no entry says why not here, though rows
 presets = ["macos-monterey"]
 properties = ["{dialog.entrance_scale,marks.arrow,combo_box.edit_chevron}"]
 question = "macos-tahoe states both: a sheet of 15 only fades, which its entrance says already, and the shape of 15's arrows is not fitted (only the pop-up button's is)"
+
+# ---------------------------------------------------------------------------
+# What a preset states in part: under a state alone, on one side, in one
+# dimension
+# ---------------------------------------------------------------------------
+
+[[open]]
+presets = ["kde-breeze"]
+properties = [
+  "badge.container.fill.rest",
+  "combo_box.item.corners.rest",
+  "combo_box.item.fill.rest",
+  "expander.header.fill.rest",
+  "list.highlight.corners.rest",
+  "list.row.min_size.rest",
+  "menu_bar.item_label.text.rest",
+  "message.container.fill.rest",
+  "message.container.stroke.rest",
+  "sidebar.item_icon.color.rest",
+  "tab.tab.corners.rest",
+  "toolbar.button.fill.rest",
+  "toolbar.button_icon.color.rest",
+]
+question = 'stated under a state or a variant alone, and nothing at rest, where a toolkit then keeps its own: has the part none at rest (then "none" is to be stated in its base) or a value of its own?'
+
+[[open]]
+presets = ["kde-breeze"]
+properties = [
+  "breadcrumb.item.padding.bottom",
+  "breadcrumb.item.padding.top",
+  "button.body.min_size.height",
+  "list.header_separator.min_size.height",
+  "toolbar.separator.min_size.height",
+  "window.caption_button.margin.bottom",
+]
+question = "stated in part: the side or the dimension named here is left out, and a toolkit keeps its own there. Is it 0, is it read, or has the platform no such measure (a width its content gives)?"
+
+[[open]]
+presets = ["kde-breeze"]
+properties = ["message.icon.color"]
+question = "docs/value-findings.toml says so of a disabled message's icon alone, for each kind: and at rest?"
+
+[[open]]
+presets = ["adwaita"]
+properties = [
+  "button.body.focus.rest",
+  "button.body.shadows.rest",
+  "calendar.day.fill.rest",
+  "calendar.day.stroke.rest",
+  "expander.header.fill.rest",
+  "segmented_control.segment.fill.rest",
+  "segmented_control.segment.shadows.rest",
+  "segmented_control.segment.stroke.rest",
+  "toolbar.button.fill.rest",
+  "toolbar.button_icon.color.rest",
+]
+question = 'stated under a state or a variant alone, and nothing at rest, where a toolkit then keeps its own: has the part none at rest (then "none" is to be stated in its base) or a value of its own?'
+
+[[open]]
+presets = ["adwaita"]
+properties = [
+  "badge.container.min_size.width",
+  "checkbox.container.min_size.width",
+  "group_box.container.padding.bottom",
+  "group_box.container.padding.top",
+  "radio.container.min_size.width",
+  "sidebar.item.padding.bottom",
+  "sidebar.item.padding.top",
+]
+question = "stated in part: the side or the dimension named here is left out, and a toolkit keeps its own there. Is it 0, is it read, or has the platform no such measure (a width its content gives)?"
+
+[[open]]
+presets = ["windows-11"]
+properties = [
+  "combo_box.item.fill.rest",
+  "message.container.fill.rest",
+  "segmented_control.segment.fill.rest",
+  "segmented_control.segment.stroke.rest",
+  "toolbar.button.fill.rest",
+  "toolbar.button.stroke.rest",
+]
+question = 'stated under a state or a variant alone, and nothing at rest, where a toolkit then keeps its own: has the part none at rest (then "none" is to be stated in its base) or a value of its own?'
+
+[[open]]
+presets = ["windows-11"]
+properties = [
+  "toolbar.button.min_size.width",
+]
+question = "stated in part: the side or the dimension named here is left out, and a toolkit keeps its own there. Is it 0, is it read, or has the platform no such measure (a width its content gives)?"
+
+[[open]]
+presets = ["macos-monterey", "macos-tahoe"]
+properties = [
+  "button.body.shadows.rest",
+  "checkbox.indicator.shadows.rest",
+  "combo_box.item.fill.rest",
+  "menu.shortcut.text.rest",
+  "radio.indicator.shadows.rest",
+  "scrollbar.thumb.fill.rest",
+  "segmented_control.segment.fill.rest",
+  "segmented_control.segment.shadows.rest",
+  "segmented_control.segment.stroke.rest",
+  "toolbar.button.stroke.rest",
+]
+question = 'stated under a state or a variant alone, and nothing at rest, where a toolkit then keeps its own: has the part none at rest (then "none" is to be stated in its base) or a value of its own?'
+
+[[open]]
+presets = ["macos-monterey", "macos-tahoe"]
+properties = [
+  "checkbox.container.min_size.width",
+  "combo_box.field.padding.right",
+  "radio.container.min_size.width",
+  "segmented_control.segment.padding.left",
+  "segmented_control.segment.padding.right",
+  "segmented_control.separator.min_size.width",
+  "toolbar.button.min_size.width",
+  "tooltip.panel.padding.left",
+  "tooltip.panel.padding.right",
+  "window.caption_button.margin.bottom",
+  "window.caption_button.margin.right",
+]
+question = "stated in part: the side or the dimension named here is left out, and a toolkit keeps its own there. Is it 0, is it read, or has the platform no such measure (a width its content gives)?"
