@@ -20995,7 +20995,7 @@ fn iced_toggler_info(state: &State) -> String {
 fn combo_box_info(state: &State) -> String {
     let next = state.shown();
     let c = &next.combo_box;
-    let input_radius_s = input_corners(state);
+    let radius_s = stated_rows::edit_corners(next).unwrap_or_else(|| input_corners(state));
     let none = WidgetState::NONE;
     let stated = !c.list(none).stated.is_empty();
     let (panel, panel_home) = if stated {
@@ -21104,7 +21104,7 @@ fn combo_box_info(state: &State) -> String {
         "ComboBox (searchable dropdown)",
         &colours,
         &[
-            ("border-radius", &input_radius_s),
+            ("border-radius", &radius_s),
             ("text", text.as_str()),
             ("arrow column", column.as_str()),
             ("list rows", rows.as_str()),

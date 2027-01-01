@@ -729,6 +729,9 @@ let controls: Column<'_, Message> = column![
   the focus and without curves where the two meet, and none shows while the
   list is open. A press gives the arrow its ring where a key was pressed last
   before it.
+  Its field is the text field's, but its corners are `combo_box.edit_field`'s
+  where the theme states them and else `combo_box.field`'s, which its rings
+  follow too.
   Its list stands where a drop-down's of the same size does where
   `combo_box.edit_list_as_plain` is true (kde-breeze, K909).
 - The list of `widgets::DropDown` and `widgets::ComboBox` fades in over

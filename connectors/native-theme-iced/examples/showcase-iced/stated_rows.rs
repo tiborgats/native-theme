@@ -138,6 +138,25 @@ pub fn dialog_row(r: &ResolvedTheme) -> String {
     format!("{look}; {shares}; {most}")
 }
 
+/// The corner radius of an editable combo box at rest and its home
+/// (`combo_box.edit_field`, else `combo_box.field`); `None` where neither
+/// states one, the box then having the text field's.
+pub fn edit_corners(r: &ResolvedTheme) -> Option<String> {
+    let c = &r.combo_box;
+    let none = WidgetState::NONE;
+    [
+        (c.edit_field(none), "combo_box.edit_field(NONE).corners"),
+        (c.field(none), "combo_box.field(NONE).corners"),
+    ]
+    .into_iter()
+    .find_map(|(part, home)| {
+        Some(format!(
+            "{}, {home}",
+            px(native_theme_iced::radius_of(&part)?)
+        ))
+    })
+}
+
 /// The side a text stands at, in words.
 fn side(align: Horizontal) -> &'static str {
     match align {

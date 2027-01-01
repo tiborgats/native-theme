@@ -12,6 +12,7 @@ use crate::widgets::text_field::tests::{
     TestResult, Timed, Window, assert_between, assert_focus_fades_from_the_hovered_line, kde, lined,
 };
 
+mod corners;
 mod place;
 mod rule;
 mod winui;
