@@ -228,7 +228,7 @@ steps = [
     "K251 replay ran (native-theme, Linux features)",
     "test (native-theme, Linux features, stem index)",
 ]
-why = "no leg of CI has every Linux feature at once, __reader-cases among them, and the runner has no installed Breeze or Adwaita theme and no Noto Sans of the measured release"
+why = "no leg of CI has every Linux feature at once, __reader-cases among them, and the runner has Adwaita's icon theme but not Breeze's, and no Noto Sans of the measured release"
 
 [[local]]
 steps = [
