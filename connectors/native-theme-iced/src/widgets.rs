@@ -125,7 +125,7 @@ pub(crate) use mnemonic::{
     Dispatch, deferred, defers, dispatch, dispatched, dispatching, forwarding,
 };
 pub use number_field::{FieldNumber, NumberField, NumberFieldFault};
-pub use popover::{Popover, popover};
+pub use popover::{AnchoredPopover, Popover, popover};
 pub use progress_bar::ProgressBar;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use progress_bar::progress_bar_look;

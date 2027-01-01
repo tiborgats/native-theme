@@ -419,7 +419,7 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
     let focus = match part_focus(r, &focused, RingHomes::TAB).filter(|_| enabled) {
         None => TabFocus::None,
         Some((f, homes)) => match f.kind {
-            FocusKind::Underline => crate::mapping::underline_look(f, &homes)?
+            FocusKind::Underline => crate::mapping::underline_look(r, f, &homes)?
                 .map_or(TabFocus::None, TabFocus::Underline),
             FocusKind::Ring => {
                 let ring = |flags: WidgetState| -> Mapped<Option<RingLook>> {
@@ -879,8 +879,10 @@ where
     /// them (`tab.layout` `GtkNotebook`): `left`, an icon pointing left, on
     /// the button at the left end and `right` on the one at the right end,
     /// in both directions of reading, so that each points to its own end;
-    /// the chosen icon set's `IconRole::NavBack` and `IconRole::NavForward`,
-    /// as a page menu's caret is its `IconRole::NavDown`. Each is drawn
+    /// the chosen icon set's `IconRole::ChevronStart` and
+    /// `IconRole::ChevronEnd` (GTK's `pan-start-symbolic` and
+    /// `pan-end-symbolic`, GN-77), as a page menu's caret is its
+    /// `IconRole::NavDown`. Each is drawn
     /// `tab.scroll_arrow`'s size square where stated, else at its own size,
     /// in the arrow's paint for the button's state as a [`Icon`] on a
     /// [`super::Button`] is in the button's. A button whose icon is `None`,
@@ -1265,7 +1267,7 @@ impl<Message, Renderer> TabBar<'_, Message, Renderer> {
                 let Some(label) = tab.children().next().map(|label| label.bounds()) else {
                     return Vec::new();
                 };
-                let shown = |flags| focus.shown_as(flags).underlines(&line).then_some(line);
+                let shown = |flags| focus.shown_as(flags).underlined([Some(line); 2]);
                 faded_focus(runs, fades, flags, shown)
                     .and_then(|(line, weight)| {
                         line.quad(text_box(label), layout.bounds(), crate::scale::current())
@@ -1918,6 +1920,7 @@ where
                 shell.request_redraw_at(next);
             }
         }
+        (state.focus).come_and_go(event, &[self.look().focus.stays()], shell);
         let shown = Shown {
             hovered: hit,
             pressed: state.pressed,

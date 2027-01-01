@@ -2603,6 +2603,7 @@ where
             self.pointer(state, over),
             state.focus_index(),
         );
+        (state.focus).come_and_go(event, &[rings_stay(self.look.rings)], shell);
         if let Event::Window(window::Event::RedrawRequested(_)) = event {
             state.drawn = Some(drawn);
         } else if state.drawn.is_some_and(|last| last != drawn) {

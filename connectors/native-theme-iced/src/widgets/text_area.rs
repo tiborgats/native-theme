@@ -626,7 +626,8 @@ impl Operation for Focusing {
 /// and in over the last of the time it hides, where the theme states that
 /// and both times. Where the theme states `text_area.caret_typing`, typing holds
 /// the caret as it states (kde-breeze's `ShownAtPress`, K807: a key's
-/// press shows it, the blink keeping its phase). [`Self::read_only`] keeps
+/// press shows it, the blink keeping its phase; `Unaffected`: keys leave the
+/// blink as it is, a press of the pointer starts it again). [`Self::read_only`] keeps
 /// the text from every edit, its caret not drawn where the theme states
 /// `caret.shown_in_read_only` `false` (K803). Where the theme states
 /// `caret.direction_mark` `QtFlag` (kde-breeze, K808), the caret in a line
@@ -1727,9 +1728,8 @@ where
             && was_focused
         {
             let now = Instant::now();
-            if state.typed.key(self.typing, key, now) {
-                state.changed = now;
-            }
+            let (blink, typed) = (self.look.blink, &mut state.typed);
+            state.changed = blink.key(state.changed, typed, self.typing, key, now);
             shell.request_redraw();
             matches!(key, keyboard::Event::KeyPressed { .. })
                 && !Typed::restarts_at_press(self.typing)

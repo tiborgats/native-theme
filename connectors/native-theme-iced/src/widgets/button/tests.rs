@@ -1778,6 +1778,53 @@ fn a_disabled_button_holds_no_focus() -> TestResult {
     Ok(())
 }
 
+/// A button disabled while it holds the focus loses it in the next frame,
+/// and its ring of 200 ms leaves from that frame on, each next one asked for.
+/// Taken in before the focus is dropped, the ring would be gone in that frame
+/// with no other asked for, and come back whole in a later one.
+#[test]
+fn a_ring_only_fades_on_a_button_that_is_disabled() -> TestResult {
+    let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.button.interaction = Some(native_theme::ButtonInteraction::QAbstractButton);
+    r.focus_ring.transition = Some(native_theme::Transition {
+        duration_ms: 200,
+        delay_ms: 0,
+        timing: native_theme::Timing::Linear,
+    });
+    let rings = button_look(&r, ButtonKind::Plain)?.rings;
+    let whole = rings.1.ok_or("no ring")?.color.a;
+    let alpha = |window: &Window<'_>| {
+        let focus = state_of::<State>(&window.tree)?.focus;
+        Some(focus.shown(rings.0, rings.1)?.color.a)
+    };
+    let mut window = Window::new(framed(labelled(&r, ButtonKind::Plain, true)?), SIZE)?;
+    let _ = window.event(
+        key_press(key::Named::Tab, false),
+        mouse::Cursor::Unavailable,
+    );
+    window.focus(ID);
+    let start = Instant::now() + Duration::from_secs(1);
+    let _ = window.redraw_at(start);
+    assert_eq!(alpha(&window), Some(whole));
+
+    window.rebuild(framed(labelled(&r, ButtonKind::Plain, false)?));
+    for (ms, part) in [(1000, 1.0), (1100, 0.5)] {
+        let asked = window.redraw_at(start + Duration::from_millis(ms)).asked;
+        let got = alpha(&window).ok_or(format!("no ring at {ms}"))?;
+        assert!((got - whole * part).abs() < 1e-3, "{got} at {ms}");
+        assert_eq!(
+            asked,
+            iced_core::window::RedrawRequest::NextFrame,
+            "at {ms}"
+        );
+    }
+    for ms in [1200, 5000] {
+        let _ = window.redraw_at(start + Duration::from_millis(ms));
+        assert_eq!(alpha(&window), None, "at {ms}");
+    }
+    Ok(())
+}
+
 /// A toolbar's button reads `toolbar.button_icon`, not `button.icon`.
 #[test]
 fn a_tool_buttons_icon_is_the_toolbars() -> TestResult {

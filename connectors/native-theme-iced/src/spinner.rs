@@ -1,5 +1,5 @@
-//! [`Spinner`]: the busy icon of the theme, the icon set's loading indicator,
-//! or an arc at the theme's stroke.
+//! [`Spinner`]: the busy icon of the theme, its wheel of spokes, the icon
+//! set's loading indicator, or an arc at the theme's stroke.
 
 use std::cell::Cell;
 use std::f32::consts::TAU;
@@ -15,7 +15,6 @@ use iced_core::{
     Clipboard, Color, Element, Event, Length, Point, Radians, Rectangle, Shell, Size, Theme, mouse,
     window,
 };
-use iced_widget::canvas::{self, Path, Stroke};
 use iced_widget::graphics::geometry;
 use native_theme::icons::{
     AnimatedIcon, IconData, IconSet, TransformAnimation, load_icon_indicator,
@@ -23,26 +22,22 @@ use native_theme::icons::{
 use native_theme::rasterize::rasterize_svg;
 
 use crate::fade::{Fade, Motion};
-use crate::icons::{
-    animated_frames_to_svg_handles_for, set_svg_handle, spin_rotation_radians, to_image_handle,
-};
+use crate::icons::{animated_frames_to_svg_handles_for, set_svg_handle, to_image_handle};
 use crate::widgets::{own_colors_at, state_mut, state_of};
 
-/// The painted arc's sweep, in degrees: the widest egui's `Spinner` draws
-/// (egui 0.36.2 `src/widgets/spinner.rs:48-49`, `240°` times the sine of the
-/// time), kept constant. A sweep of `240°` times the sine passes through
-/// nothing every π seconds, so a snapshot taken then shows no arc at all. The
-/// model states the arc's diameter, stroke width and colour, not its sweep.
-const SWEEP_DEGREES: f32 = 240.0;
+mod lines;
 
-/// The period of the arc and of the busy icon where the theme states none, in
-/// milliseconds: a turn a second, egui's `Spinner`'s speed (egui 0.36.2
+pub(crate) use lines::{ArcLook, Wheel};
+use lines::{Sweep, Turned};
+
+/// The period of the arc, the wheel and the busy icon where the theme states
+/// none: a turn a second, egui's `Spinner`'s speed (egui 0.36.2
 /// `src/widgets/spinner.rs:47-48`, the start angle `time * TAU`).
-const PERIOD_MS: NonZeroU32 = NonZeroU32::MIN.saturating_add(999);
+const PERIOD: Duration = Duration::from_secs(1);
 
 /// A loading indicator `spinner.diameter` across, centred in a square of
 /// `spinner.room` where the theme states one. `spinner.kind` says which of
-/// three it is.
+/// four it is.
 ///
 /// **The busy icon** (`SpinnerKind::Icon`): the icon of the role
 /// `IconRole::StatusBusy` of the icon set, and for a freedesktop set of the
@@ -50,6 +45,12 @@ const PERIOD_MS: NonZeroU32 = NonZeroU32::MIN.saturating_add(999);
 /// ([`role_icon_to_svg_handle`](crate::icons::role_icon_to_svg_handle)),
 /// turned once per `spinner.period_ms`, once a second where unstated. A set
 /// without the icon gets the arc.
+///
+/// **The wheel** (`SpinnerKind::Spokes`): the spokes `spinner.spokes` states,
+/// each a line with round ends inside its length, in `spinner.color` at its
+/// own opacity, the first at the top as it starts and each next one further
+/// counter-clockwise, turned clockwise once per `spinner.period_ms`, once a
+/// second where unstated.
 ///
 /// **The icon set's indicator**, where the theme states no kind. Where the
 /// icon set has an animated
@@ -76,8 +77,16 @@ const PERIOD_MS: NonZeroU32 = NonZeroU32::MIN.saturating_add(999);
 /// in `spinner.color` at `spinner.stroke_width`, rotating once per
 /// `spinner.period_ms` where the theme states it, else once a second (the
 /// widest sweep of egui's `Spinner` and its speed). Under reduced motion it
-/// stands still at angle 0. A period never changes the frame duration of an
-/// indicator made of frames.
+/// stands still at angle 0. Where the theme states `spinner.arc_motion` and a
+/// period, the arc grows, shrinks and turns as `SpinnerWidget::arc_ends` has
+/// it, and stands still where it is longest. Its ends are round where the
+/// theme states the kind `Arc` or that motion. Under it lies, where the theme
+/// states `spinner.ring_color`, the full ring of the same circle and stroke.
+///
+/// A period never changes the frame duration of an indicator made of frames.
+///
+/// Where the theme states `spinner.ignores_motion` `true`, each of them goes
+/// on under reduced motion ([`Spinner::is_moving`]).
 ///
 /// It **fades** in as `spinner.fade` states it from its first frame on, and
 /// out where [`Spinner::running`] stops it; at once where the theme states no
@@ -130,10 +139,13 @@ pub struct Spinner {
     room: f32,
     stroke_width: f32,
     color: Color,
-    /// The arc's period, in milliseconds.
-    period_ms: NonZeroU32,
+    arc: ArcLook,
+    /// The arc's and the wheel's period.
+    period: Duration,
     /// How it appears and vanishes; `None` at once.
     fade: Option<Motion>,
+    /// Whether it goes on under reduced motion.
+    ignores_motion: bool,
     running: bool,
 }
 
@@ -145,14 +157,16 @@ enum Drawn {
         frames: Arc<[Frame]>,
         frame_ms: NonZeroU32,
     },
-    /// One image turned once every `period_ms`.
-    Spin { frame: Frame, period_ms: NonZeroU32 },
+    /// One image turned once every `period`.
+    Spin { frame: Frame, period: Duration },
+    /// The wheel of spokes.
+    Wheel(Wheel),
     /// Neither an icon nor an indicator: the arc.
     Arc,
 }
 
 /// The kind of spinner the theme asks for (`spinner.kind`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Wanted {
     /// None stated: the icon set's animated indicator.
     Indicator,
@@ -160,6 +174,8 @@ pub(crate) enum Wanted {
     Icon,
     /// `SpinnerKind::Arc`.
     Arc,
+    /// `SpinnerKind::Spokes`.
+    Spokes(Wheel),
 }
 
 /// One image of an indicator, in the widget that draws it.
@@ -182,7 +198,7 @@ impl Frame {
 /// What a [`Spinner`] reads of a theme, every read in one place, so the
 /// contract's colour-leaf coverage test sees the widget's reads as it sees a
 /// style's.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Look {
     /// `spinner.kind`.
     pub(crate) wanted: Wanted,
@@ -193,15 +209,20 @@ pub(crate) struct Look {
     pub(crate) room: Option<f32>,
     /// `spinner.stroke_width`: the arc's stroke.
     pub(crate) stroke_width: f32,
-    /// `spinner.color`: the arc, and a Material or Lucide indicator's tint.
+    /// `spinner.color`: the arc, the wheel, and a Material or Lucide
+    /// indicator's tint.
     pub(crate) color: Color,
+    /// `spinner.ring_color`, `spinner.arc_motion`: the arc's.
+    pub(crate) arc: ArcLook,
     /// `colors.window.foreground`: a freedesktop indicator's `currentColor`.
     pub(crate) current_color: Color,
     /// `spinner.period_ms`: the period of what turns; where `None` an
-    /// indicator's own, a turn a second ([`PERIOD_MS`]) for the rest.
-    pub(crate) period_ms: Option<NonZeroU32>,
+    /// indicator's own, a turn a second ([`PERIOD`]) for the rest.
+    pub(crate) period: Option<Duration>,
     /// `spinner.fade`.
     pub(crate) fade: Option<Motion>,
+    /// `spinner.ignores_motion`, where stated `true`.
+    pub(crate) ignores_motion: bool,
 }
 
 impl Spinner {
@@ -218,13 +239,14 @@ impl Spinner {
             IconSet::Freedesktop => Some(look.current_color),
             _ => None,
         };
-        let period_ms = look.period_ms.unwrap_or(PERIOD_MS);
+        let period = look.period.unwrap_or(PERIOD);
         let drawn = match look.wanted {
             Wanted::Indicator => load_icon_indicator(icon_set, icon_theme)
-                .and_then(|anim| drawn(&anim, icon_set, color, look.period_ms)),
+                .and_then(|anim| drawn(&anim, icon_set, color, look.period)),
             Wanted::Icon => busy_icon(loaded_size(look.diameter))
                 .and_then(|icon| Frame::of(&icon, icon_set, None))
-                .map(|frame| Drawn::Spin { frame, period_ms }),
+                .map(|frame| Drawn::Spin { frame, period }),
+            Wanted::Spokes(wheel) => Some(Drawn::Wheel(wheel)),
             Wanted::Arc => None,
         };
         Self {
@@ -233,17 +255,38 @@ impl Spinner {
             room: look.room.unwrap_or(look.diameter),
             stroke_width: look.stroke_width,
             color: look.color,
-            period_ms,
+            arc: look.arc,
+            period,
             fade: look.fade,
+            ignores_motion: look.ignores_motion,
             running: true,
         }
     }
 
     /// Whether it draws the busy icon or the icon set's indicator; `false`
-    /// where it draws the arc.
+    /// where it draws the arc or the wheel of spokes.
     #[must_use]
     pub fn is_indicator(&self) -> bool {
-        !matches!(self.drawn, Drawn::Arc)
+        matches!(self.drawn, Drawn::Frames { .. } | Drawn::Spin { .. })
+    }
+
+    /// Whether the spinner [`Self::view`] makes with this `reduce_motion`
+    /// turns, and so needs a redraw while it shows: under reduced motion only
+    /// where the theme states that it goes on (`spinner.ignores_motion`), and
+    /// never one told that nothing runs ([`Self::running`]) that is gone at
+    /// once. One that fades out turns until it is gone, which the spinner,
+    /// made anew for each view, cannot tell: an application that follows this
+    /// stops its timer the delay and the duration of `spinner.fade` after it
+    /// has stopped the spinner.
+    #[must_use]
+    pub fn is_moving(&self, reduce_motion: bool) -> bool {
+        let shows = self.running || (self.fade.is_some() && !reduce_motion);
+        shows && self.turns(reduce_motion)
+    }
+
+    /// Whether what it draws turns while it shows.
+    fn turns(&self, reduce_motion: bool) -> bool {
+        !reduce_motion || self.ignores_motion
     }
 
     /// Whether it shows that something runs, as it does unless told: `false`
@@ -260,9 +303,10 @@ impl Spinner {
         Self { running, ..self }
     }
 
-    /// Render the spinner `elapsed` into its animation, or hold it still,
-    /// without its fade, when
-    /// `reduce_motion` is `true` (pass `resolved.context.motion != MotionPreference::Full`).
+    /// Render the spinner `elapsed` into its animation, without its fade when
+    /// `reduce_motion` is `true` (pass `resolved.context.motion != MotionPreference::Full`),
+    /// and then held still unless the theme states that it goes on
+    /// ([`Self::is_moving`]).
     #[must_use]
     pub fn view<'a, Message, Renderer>(
         &self,
@@ -281,33 +325,34 @@ impl Spinner {
 
     /// The element of [`Spinner::view`].
     fn shown(&self, elapsed: Duration, reduce_motion: bool) -> Shown {
+        let moving = self.turns(reduce_motion);
+        // Held still, all but the arc stand as they start.
+        let elapsed = if moving { elapsed } else { Duration::ZERO };
         let picture = match &self.drawn {
             Drawn::Frames { frames, frame_ms } => {
-                let index = if reduce_motion {
-                    0
-                } else {
-                    frame_index(elapsed, *frame_ms, frames.len())
-                };
+                let index = frame_index(elapsed, *frame_ms, frames.len());
                 frames.get(index).cloned().map(Picture::Still)
             }
-            Drawn::Spin { frame, .. } if reduce_motion => Some(Picture::Still(frame.clone())),
-            Drawn::Spin { frame, period_ms } => Some(Picture::Turned(
+            Drawn::Spin { frame, .. } if !moving => Some(Picture::Still(frame.clone())),
+            Drawn::Spin { frame, period } => Some(Picture::Turned(
                 frame.clone(),
-                spin_rotation_radians(elapsed, *period_ms),
+                Radians(turned(elapsed, *period)),
             )),
+            Drawn::Wheel(wheel) => Some(Picture::Wheel(Turned {
+                wheel: wheel.clone(),
+                color: self.color,
+                turned: turned(elapsed, self.period),
+            })),
             Drawn::Arc => None,
         };
         Shown {
             picture: picture.unwrap_or_else(|| {
-                Picture::Arc(Sweep {
-                    color: self.color,
-                    stroke_width: self.stroke_width,
-                    start: if reduce_motion {
-                        0.0
-                    } else {
-                        arc_start(elapsed, self.period_ms)
-                    },
-                })
+                let at = self.arc.at(
+                    (self.color, self.stroke_width),
+                    Some(elapsed).filter(|_| moving),
+                    turned(elapsed, self.period),
+                );
+                Picture::Arc(at)
             }),
             diameter: self.diameter,
             room: self.room,
@@ -333,6 +378,8 @@ enum Picture {
     Turned(Frame, Radians),
     /// The arc.
     Arc(Sweep),
+    /// The wheel of spokes.
+    Wheel(Turned),
 }
 
 /// The element [`Spinner::view`] returns: `picture`, `diameter` across,
@@ -427,9 +474,13 @@ impl Shown {
                     .opacity(opacity)
                     .into()
             }
-            Picture::Arc(sweep) => iced_widget::canvas(Sweep {
-                color: sweep.color.scale_alpha(opacity),
-                ..*sweep
+            Picture::Arc(sweep) => iced_widget::canvas(sweep.at_opacity(opacity))
+                .width(size)
+                .height(size)
+                .into(),
+            Picture::Wheel(wheel) => iced_widget::canvas(Turned {
+                color: wheel.color.scale_alpha(opacity),
+                ..wheel.clone()
             })
             .width(size)
             .height(size)
@@ -601,7 +652,7 @@ fn drawn(
     anim: &AnimatedIcon,
     set: IconSet,
     color: Option<Color>,
-    period: Option<NonZeroU32>,
+    period: Option<Duration>,
 ) -> Option<Drawn> {
     if anim.frame_list().is_some() {
         let frames = animated_frames_to_svg_handles_for(set, anim, color)?;
@@ -613,7 +664,7 @@ fn drawn(
     match (anim.icon(), anim.animation()) {
         (Some(icon), Some(&TransformAnimation::Spin { duration_ms })) => Some(Drawn::Spin {
             frame: Frame::of(icon, set, color)?,
-            period_ms: period.unwrap_or(duration_ms),
+            period: period.unwrap_or_else(|| Duration::from_millis(u64::from(duration_ms.get()))),
         }),
         _ => None,
     }
@@ -635,57 +686,13 @@ fn frame_index(elapsed: Duration, frame_ms: NonZeroU32, count: usize) -> usize {
         .unwrap_or(0)
 }
 
-/// The arc's start angle `elapsed` into its animation, in radians clockwise
-/// from the right: a turn every `period_ms` (see [`Spinner`]), the turns
-/// counted in f64, whose fraction keeps nanoseconds for years, where an f32
-/// of the whole time loses them as it grows.
-fn arc_start(elapsed: Duration, period_ms: NonZeroU32) -> f32 {
-    let turns = elapsed.as_secs_f64() * 1000.0 / f64::from(period_ms.get());
+/// How far round what turns is `elapsed` into its animation, in radians
+/// clockwise: a turn every `period`, above zero, the turns counted in f64,
+/// whose fraction keeps nanoseconds for years, where an f32 of the whole time
+/// loses them as it grows.
+fn turned(elapsed: Duration, period: Duration) -> f32 {
+    let turns = elapsed.as_secs_f64() / period.as_secs_f64();
     turns.fract() as f32 * TAU
-}
-
-/// The arc a [`Spinner`] draws where it has no icon and no indicator: `color`
-/// at `stroke_width`, centred on the circle half a stroke inside the canvas,
-/// from `start` (radians clockwise from the right) through
-/// [`SWEEP_DEGREES`].
-struct Sweep {
-    color: Color,
-    stroke_width: f32,
-    start: f32,
-}
-
-impl<Message, Renderer> canvas::Program<Message, Theme, Renderer> for Sweep
-where
-    Renderer: geometry::Renderer,
-{
-    type State = ();
-
-    fn draw(
-        &self,
-        _state: &Self::State,
-        renderer: &Renderer,
-        _theme: &Theme,
-        bounds: Rectangle,
-        _cursor: mouse::Cursor,
-    ) -> Vec<canvas::Geometry<Renderer>> {
-        let mut frame = canvas::Frame::new(renderer, bounds.size());
-        let radius = ((frame.width().min(frame.height()) - self.stroke_width) / 2.0).max(0.0);
-        let arc = Path::new(|path| {
-            path.arc(canvas::path::Arc {
-                center: frame.center(),
-                radius,
-                start_angle: Radians(self.start),
-                end_angle: Radians(self.start + SWEEP_DEGREES.to_radians()),
-            });
-        });
-        frame.stroke(
-            &arc,
-            Stroke::default()
-                .with_color(self.color)
-                .with_width(self.stroke_width),
-        );
-        vec![frame.into_geometry()]
-    }
 }
 
 #[cfg(test)]
@@ -731,7 +738,7 @@ mod tests {
     /// seconds, whose step at 1.2e6 s is 0.125 s.
     #[test]
     fn the_arc_turns_exactly_two_weeks_in() {
-        let start = arc_start(Duration::from_millis(1_209_600_050), PERIOD_MS);
+        let start = turned(Duration::from_millis(1_209_600_050), PERIOD);
         assert!(
             (start - 0.05 * TAU).abs() < 1e-4,
             "expected 0.05·TAU, got {start}"
@@ -745,19 +752,24 @@ mod tests {
     #[test]
     fn the_arc_turns_once_per_stated_period() -> TestResult {
         let at = Duration::from_millis(1_200 * 1_000 + 300);
-        let stated = NonZeroU32::new(1_200).unwrap();
-        let quarter = arc_start(at, stated);
+        let stated = Duration::from_millis(1_200);
+        let quarter = turned(at, stated);
         assert!((quarter - 0.25 * TAU).abs() < 1e-4, "got {quarter}");
-        let unstated = arc_start(at, PERIOD_MS);
+        let unstated = turned(at, PERIOD);
         assert!((unstated - 0.3 * TAU).abs() < 1e-4, "got {unstated}");
         let mut r = resolved(native_theme::Preset::KdeBreeze, false);
         r.spinner.period_ms = None;
-        assert_eq!(crate::spinner_look(&r)?.period_ms, None);
+        assert_eq!(crate::spinner_look(&r)?.period, None);
         let spinner = crate::spinner(&r, IconSet::SfSymbols, None)?;
-        assert_eq!(spinner.period_ms, PERIOD_MS);
+        assert_eq!(spinner.period, PERIOD);
         r.spinner.period_ms = Some(1_200.0);
         let spinner = crate::spinner(&r, IconSet::SfSymbols, None)?;
-        assert_eq!(spinner.period_ms, stated);
+        assert_eq!(spinner.period, stated);
+        r.spinner.period_ms = Some(0.0);
+        assert_eq!(
+            crate::spinner_look(&r).err(),
+            Some(crate::Unmapped("spinner.period_ms"))
+        );
         Ok(())
     }
 
@@ -771,10 +783,10 @@ mod tests {
             IconData::Svg(svg.as_bytes().to_vec().into()),
             TransformAnimation::Spin { duration_ms: own },
         );
-        let stated = NonZeroU32::new(2_000);
-        for (period, want) in [(None, own), (stated, stated.unwrap())] {
-            match drawn(&anim, IconSet::Freedesktop, None, period) {
-                Some(Drawn::Spin { period_ms, .. }) => assert_eq!(period_ms, want),
+        let stated = Duration::from_secs(2);
+        for (stated, want) in [(None, Duration::from_secs(1)), (Some(stated), stated)] {
+            match drawn(&anim, IconSet::Freedesktop, None, stated) {
+                Some(Drawn::Spin { period, .. }) => assert_eq!(period, want),
                 other => panic!("a turned image, drawn as {other:?}"),
             }
         }
@@ -1080,7 +1092,7 @@ mod tests {
         assert!(matches!(drawn(None)?, Drawn::Frames { .. }));
         assert!(matches!(
             drawn(Some(SpinnerKind::Icon))?,
-            Drawn::Spin { period_ms, .. } if period_ms.get() == 2_000
+            Drawn::Spin { period, .. } if period.as_millis() == 2_000
         ));
         assert!(matches!(drawn(Some(SpinnerKind::Arc))?, Drawn::Arc));
         Ok(())

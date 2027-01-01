@@ -4,6 +4,8 @@ use super::*;
 use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
 use crate::widgets::window_scale;
 
+mod fits;
+
 /// Four colours on 16 by 16: an opaque red, a yellow at a half and a blue at
 /// a quarter, each a quarter of the picture, and a green disc with its
 /// smoothed edge over all.

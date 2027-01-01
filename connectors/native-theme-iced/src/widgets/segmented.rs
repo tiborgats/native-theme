@@ -879,6 +879,9 @@ where
         let flags = self.flags(state, layout, cursor);
         let changed = state.focus != before;
         if let Some(state) = state_mut::<State>(tree) {
+            for focus in &mut state.focus {
+                focus.come_and_go(event, &stays, shell);
+            }
             if let Event::Window(window::Event::RedrawRequested(_)) = event {
                 state.shown = Some(flags);
             } else if changed || state.shown.as_ref().is_some_and(|shown| *shown != flags) {
@@ -1028,14 +1031,13 @@ where
             }
             (None, None) => {}
         }
-        let focused = state
-            .focus
-            .iter()
-            .position(|focus| focus.field && focus.window);
-        if let Some(i) = focused.filter(|_| self.enabled)
-            && let (Some(focus), Some(bounds), Some(radii)) =
-                (state.focus.get(i), segments.get(i), radii.get(i))
-        {
+        // The focused segment's ring, and one that leaves.
+        let focused = state.focus.iter().zip(&segments).zip(&radii);
+        for (i, ((focus, bounds), radii)) in focused.enumerate() {
+            let focus = Focus {
+                field: focus.field && self.enabled,
+                ..*focus
+            };
             let (look, key) = self
                 .look
                 .rings

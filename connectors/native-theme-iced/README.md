@@ -248,7 +248,8 @@ let controls: Column<'_, Message> = column![
   `switch.thumb`'s transition states, from where it stands when toggled
   back on the way; where the theme states `switch.slide_fill`
   `BreezeTrack` (K190) the checked fill reaches the thumb's far edge over
-  the unchecked one, else the track is the target state's at once, and
+  the unchecked one, else the track goes to its new fill and line by
+  `switch.track`'s transition, at once where it states none, and
   nothing else fades. From right to left off is the right end.
 - `widgets::Checkbox` (`Checked`) / `widgets::Radio` — a check box (off, on
   and mixed) and a radio button whose box or circle, mark or dot and label
@@ -536,12 +537,13 @@ let controls: Column<'_, Message> = column![
   Empty under every preset.
 - `widgets::transitions_unmapped` — the theme's transitions the widgets do
   not draw, by their names, for an application that reports what it can't
-  draw: one whose timing's parameters draw no curve, and, where the theme
+  draw: one whose timing's parameters draw no curve (a piece's of
+  `progress_bar.busy_motion` too), and, where the theme
   was resolved for full motion, one of a part the widgets draw without
   motion (Limits); under less motion a connector animates nothing, so that
   is no gap. Such a part changes at once and keeps its whole look. A part that states its `fades`, or that it has none,
   is drawn by them and its `transition` is not read: the popover, the
-  tooltip and the list come in, and a switch's thumb moves, at once, and a
+  tooltip and the list come in, and a switch's track and thumb change, at once, and a
   fade they state is named by `widgets::fades_unmapped`. A check box's or a
   radio button's check alone runs by its indicator's transition all the
   same.
@@ -550,7 +552,7 @@ let controls: Column<'_, Message> = column![
   that names a property its part does not mix (a part mixes its fill and its line; a
   check box's and a radio button's indicator and box, and a tab, their
   focus too; an icon its colour and its opacity), every one of a part drawn by its transition alone (the
-  popover's, the tooltip's and the list's panel, a switch's thumb, a
+  popover's, the tooltip's and the list's panel, a switch's track and thumb, a
   progress bar's fill) and, under full motion, of a part drawn without
   motion (Limits). What is named changes at once. Empty under every preset.
 - `widgets::group_box` — content under a title in `group_box.container`'s
@@ -579,7 +581,8 @@ let controls: Column<'_, Message> = column![
 - `focus_ring` / `focus_ring_with` / `focus_rings_with` — paints the theme's
   outer + optional inner focus ring around any `Focusable` widget (honouring
   `focus_ring.trigger` keyboard-only rules, `offset_sides` at the left and
-  right edges, and `timeout_ms`, after which it goes until the next key).
+  right edges, `timeout_ms`, after which it goes until the next key, and
+  `transition`, along which it comes and goes).
 - `tab_indicator` / `tab_indicator_line` & `tab_flares` — draws active tab
   indicators and WinUI 3 outward folder-tab bottom corners.
 - `widgets::TabBar` — a tab bar drawn as `tab.*` states it: the bar's fill,
@@ -616,7 +619,7 @@ let controls: Column<'_, Message> = column![
   under the tabs takes no room, the tabs standing over its row; tabs that
   do not fit take one scroll button at each end (`tab.scroll_button`,
   `tab.scroll_arrow`), the bar's full height, each arrow the icon
-  `scroll_arrows` gives (the chosen set's `NavBack` and `NavForward`; none
+  `scroll_arrows` gives (the chosen set's `ChevronStart` and `ChevronEnd`; none
   where none is given) pointing to its own end, and between them only
   whole tabs, widened to fill the room.
   Where it states `tab.interaction` `GtkNotebook` (adwaita, GN-81), a left
@@ -926,7 +929,9 @@ let controls: Column<'_, Message> = column![
   holds the caret as they state (kde-breeze: the field's blink starting
   again, shown, at each key's press, a repeat's too, and at each release, a
   modifier's press leaving its phase, K806, K954, K955; the area's shown at a
-  press, its blink keeping its phase, K807); elsewhere the
+  press, its blink keeping its phase, K807), or leaves it alone
+  (`Unaffected`: the blink goes on through the keys, a key putting off its
+  end, and a press of the pointer starts it again); elsewhere the
   blink starts again at each change of text, cursor or focus, as iced's.
   `TextArea::read_only` takes no edit (no key, paste, cut or input method
   changes its text) and draws no caret where the theme states
@@ -1190,10 +1195,14 @@ let controls: Column<'_, Message> = column![
   that long cut at the value, else one part of its own length, as iced's
   own bar draws it. A new value is shown by
   `progress_bar.fill`'s transition, and the bar fills from the right under a
-  right-to-left theme. The bar of an unknown value (`None`) is filled whole, in
+  right-to-left theme. In the bar of an unknown value (`None`) the fill moves
+  as the theme states (`progress_bar.busy_motion`: a block that slides, a fill
+  that grows and shrinks, or pieces each in its own time), from the right
+  under a right-to-left theme; where it states none the bar is filled whole, in
   the stripes the theme states (`progress_bar.indeterminate_stripes`), moving
   one pair in `progress_bar.indeterminate_period_ms` in reading direction a
-  whole physical pixel at a time. They stand still under reduced or no
+  whole physical pixel at a time. They stand still, a fill that moves then
+  filling the whole bar, under reduced or no
   motion unless the theme states they move whatever the motion is
   (`progress_bar.indeterminate_ignores_motion`, kde-breeze's). They stand
   still under every motion preference too where the period is unstated or
@@ -1206,7 +1215,19 @@ let controls: Column<'_, Message> = column![
   `popover.text`'s colour, fading in over the panel's transition and, where
   `Popover::open(false)` closes it, out over `popover.exit_transition`. While
   it fades out it takes no input; once gone it lays out as nothing. `popover`
-  is one always open. Where it stands is the application's.
+  is one always open. Where it stands is the application's;
+  `Popover::beside` names the side of its anchor it is on, and where the theme
+  states the size of `popover.arrow` the popover then points at the anchor with
+  it, a triangle in the panel's fill or its own.
+- `widgets::AnchoredPopover` — a control, the trigger, with a `Popover` over
+  the window beside it: `AnchoredPopover::new(&resolved, trigger, content,
+  Position::Bottom)?.open(open).on_dismiss(Message::Close)`. It stands on the
+  side named where the window has room there for the panel and the theme's
+  arrow, else on the other side, else on one across; it is moved along the
+  trigger to stay in the window, its arrow at the trigger's middle. Where no
+  side has the room it lies over the trigger as far as it must, without an
+  arrow. A press elsewhere, which reaches what lies there too, and Escape send
+  the message; the application closes the popover.
 - `widgets::Tooltip` — a control and the text that explains it, in
   `tooltip.panel`'s box and `tooltip.text`, wrapped inside the panel's
   greatest width, on the side `iced`'s `tooltip::Position` names. It keeps the
@@ -1229,7 +1250,8 @@ let controls: Column<'_, Message> = column![
   `dialog.width_from_content` says so, inside the panel's least and greatest
   size and `dialog.window_margin` from the window's edges; each area has its
   own padding, and `dialog.area_line` parts them while the content scrolls.
-  It comes in by `dialog.entrance` and leaves the same way back over
+  It comes in by `dialog.entrance`, a `ScaleFade` growing from
+  `dialog.entrance_scale` by its curve, and leaves the same way back over
   `dialog.exit_transition` (`Dialog::open(false)`). While it is there the
   window behind takes no input, and a focus the application sets as it
   opens it stays. Its keys and focus are the rule `dialog.interaction`
@@ -1646,6 +1668,10 @@ focus; where the platform shows its ring for keyboard focus only
 (`focus_ring.trigger`: KDE, Windows, Material), only after a key press; where
 the theme states how long it stays without a key (`focus_ring.timeout_ms`), it
 goes then and comes back with the next key, while a ring a click showed stays.
+Where the theme states how it comes and goes (`focus_ring.transition`, or the
+part's own ring's), the ring, or the line, of every widget here fades in and
+out along it, at once under less motion; a list's, a table's and a tab bar's
+goes with the row or the tab that takes the focus next, in one step.
 iced moves the focus by Tab only if the application does: send
 `iced::widget::operation::focus_next()` on Tab and `focus_previous()` on
 Shift+Tab, as the showcase does.
@@ -1780,11 +1806,16 @@ states one. `spinner.kind` says what it draws:
 
 - `Icon`: the icon set's icon of the role `StatusBusy`, in the theme's colours,
   turning;
-- `Arc`: an arc in `spinner.color`, turning;
+- `Arc`: an arc in `spinner.color` with round ends, turning, and growing and
+  shrinking as it turns where the theme states `spinner.arc_motion`;
+- `Spokes`: the wheel of spokes `spinner.spokes` states, in `spinner.color`,
+  turning;
 - unstated: the icon set's animated indicator.
 
 A set without the icon or the indicator (SF Symbols and Segoe have no
-indicator) gets the arc. What turns, turns once per `spinner.period_ms` where
+indicator) gets the arc. Under an arc lies, where the theme states
+`spinner.ring_color`, the full ring of its circle. What turns, turns once per
+`spinner.period_ms` where
 the theme states it, else once a second or, an indicator, at its set's pace. An
 SVG that turns is rasterised once and its pixels turned, at the window's scale
 where `window_scale` states it, raised to a whole one. iced's software renderer
@@ -1796,8 +1827,12 @@ It fades in over `spinner.fade` when it appears. `running(false)` fades it out
 and keeps its room empty; an application that leaves it out of its view takes
 it away at once.
 
+Under less motion it stands still, an arc that grows at its longest, and
+appears and goes at once; where the theme states `spinner.ignores_motion` it
+turns on. `Spinner::is_moving` says whether it needs the timer.
+
 `spinner` is `Unmapped` where the theme states no window text colour, a period
-of 0, or a kind or a fade the connector cannot draw. Build it once per theme
+of 0, or a kind or a wheel the connector cannot draw. Build it once per theme
 and icon set, and redraw on a timer while it shows:
 
 ```rust,no_run
@@ -1828,7 +1863,8 @@ set's frames.
 Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
 
 - **Missing widgets & chrome:** iced has no built-in popover, status bar,
-  tool bar or dialog: `widgets::Popover`, `widgets::Dialog`, `status_bar`,
+  tool bar or dialog: `widgets::Popover`, `widgets::AnchoredPopover`,
+  `widgets::Dialog`, `status_bar`,
   `tool_bar`, `card` and `dialog` draw the theme's box round any content. It
   has no custom window title-bar colour (only a light/dark window flag).
   `ThemeContext::decoration_direction` is not read: the window manager draws
@@ -1859,8 +1895,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   A context menu scrolls as QMenu does; its scrollers' arrows are
   `marks.arrow`, on K1005's chevrons, where `menu.scroller_arrow` states
   a pen, as kde-breeze does (K42's), and else the renderer's own chevron.
-- **A dialog's entrance:** a `ScaleFade` is drawn as a fade, as no theme
-  states the size it starts from.
+- **A dialog's entrance:** a `ScaleFade` is drawn as a fade where the theme
+  states no `dialog.entrance_scale`. A list opened in a dialog that still
+  grows opens where the dialog will stand, at its own size: iced lays an
+  overlay out at a translation alone.
 - **The caret after a dialog:** iced's focus puts a text input's caret at the
   text's end, and no operation of iced's reads where it was. So iced's own
   `text_input` that gets the focus back has its caret there; a
@@ -1878,6 +1916,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
 - **Menus come and go at once:** `iced_aw` 0.14.1 draws a menu's panel whole
   in the first frame and no more in the one that closes it, so
   `menu.panel`'s transition and `menu.exit_transition` are not drawn.
+- **The theme's motion tokens:** `motion_tokens` reach nothing: iced 0.14's
+  theme carries colours alone, and iced's own widgets change their looks at
+  once. This crate's widgets take each part's own transition.
 - **Parts drawn without motion:** a widget or a style here changes these
   parts' looks at once, and draws none of their `transition` and `fades`:
   a combo box's field, rows and arrow, a menu's panel, items, separators,
@@ -1889,7 +1930,7 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   icons, a check box's mark, a button's icon, a tool button's icon, a tab
   bar's bar, indicator, scroll buttons and scroll arrows, a slider's
   groove, fill and ticks, a scroll bar's and a progress bar's groove, a
-  switch's track, a splitter's handle, a card, a group box, a dialog's
+  switch's track whose fill follows the thumb (`switch.slide_fill`), a splitter's handle, a card, a group box, a dialog's
   panel, a link's box, a tool bar, a status bar, rich text's code blocks,
   bullets and quotes, a message's box (`styles::container_status`'s
   success, warning and danger), the window's frame and its tools area, and

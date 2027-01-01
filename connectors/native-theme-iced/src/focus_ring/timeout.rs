@@ -7,23 +7,42 @@
 use iced_core::time::{Duration, Instant};
 use iced_core::{Event, Shell, window};
 
+use super::turn::Indicator;
 use super::{Focus, RingLook, UnderlineLook, key_or_pointer};
+use crate::fade::Motion;
 
-/// The time-outs of one indicator, in ms: for a focus that followed no key,
+/// What one indicator takes of the clock.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Stay {
+    /// Its time-out, in ms.
+    pub(super) timeout_ms: Option<u32>,
+    /// How it comes and goes ([`super::turn`]).
+    pub(super) motion: Option<Motion>,
+}
+
+/// The [`Stay`]s of one indicator: for a focus that followed no key,
 /// none where the indicator shows for a key's alone, and for one that
 /// followed a key.
-pub(crate) type Stays = [Option<u32>; 2];
+pub(crate) type Stays = [Option<Stay>; 2];
 
 /// The [`Stays`] of a pair of rings: for any focus, and for a key's.
 pub(crate) fn rings_stay((pointer, key): (Option<RingLook>, Option<RingLook>)) -> Stays {
-    let pointer = pointer.filter(|ring| !ring.keyboard_only);
-    [pointer, key].map(|ring| ring.and_then(|ring| ring.timeout_ms))
+    stays(pointer, key)
 }
 
 /// The [`Stays`] of a pair of lines: for any focus, and for a key's.
 pub(crate) fn lines_stay([pointer, key]: [Option<UnderlineLook>; 2]) -> Stays {
-    let pointer = pointer.filter(|line| !line.keyboard_only);
-    [pointer, key].map(|line| line.and_then(|line| line.timeout_ms))
+    stays(pointer, key)
+}
+
+fn stays<I: Indicator>(pointer: Option<I>, key: Option<I>) -> Stays {
+    let pointer = pointer.filter(|own| !own.keyboard_only());
+    [pointer, key].map(|own| {
+        own.map(|own| Stay {
+            timeout_ms: own.timeout_ms(),
+            motion: own.motion(),
+        })
+    })
 }
 
 /// The time since the last key's press, as far as the time-outs need it.
@@ -81,7 +100,8 @@ impl Focus {
     /// the time-outs of `stays`, the indicators the widget shows the focus
     /// by, when the last key was pressed, the frame that shows an indicator
     /// again asked for at the press, and at each frame the next one at the
-    /// moment an indicator shown goes.
+    /// moment an indicator shown goes. How they come and go is taken in after
+    /// the widget's answer ([`Focus::come_and_go`]).
     pub(crate) fn see<Message>(
         &mut self,
         event: &Event,
@@ -92,7 +112,7 @@ impl Focus {
         if let Some(key) = key {
             self.key_last = key;
         }
-        let all = || stays.iter().flatten().copied().flatten();
+        let all = || (stays.iter().flatten().flatten()).filter_map(|stay| stay.timeout_ms);
         if all().next().is_none() {
             return;
         }
@@ -101,6 +121,7 @@ impl Focus {
             stays
                 .iter()
                 .filter_map(move |[pointer, key]| if by_key { *key } else { *pointer })
+                .filter_map(|stay| stay.timeout_ms)
                 .filter(move |_| held)
         };
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
@@ -117,10 +138,12 @@ impl Focus {
     }
 
     /// The focus [`Focus::of`] `state`, a part's flags in a widget that
-    /// holds this one, with the time since this one's last key.
+    /// holds this one, with the time since this one's last key and its
+    /// indicator's way in or out.
     pub(crate) fn shown_as(self, state: native_theme::WidgetState) -> Self {
         Self {
             quiet: self.quiet,
+            turn: self.turn,
             ..Self::of(state)
         }
     }
@@ -299,7 +322,9 @@ mod tests {
             offset: 0.0,
             keyboard_only: false,
             timeout_ms: Some(3000),
+            motion: None,
         };
+        let drawn = |focus: Focus| focus.underlined([Some(line); 2]).is_some();
         let flags = WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE;
         let stays = [lines_stay([Some(line); 2])];
         let mut focus = Focus::default();
@@ -307,10 +332,10 @@ mod tests {
         let mut shell = Shell::new(&mut messages);
         focus.see(&tab(), &stays, &mut shell);
         focus.focus();
-        assert!(focus.shown_as(flags).underlines(&line));
+        assert!(drawn(focus.shown_as(flags)));
         let late = Instant::now() + millis(3000);
         focus.see(&frame(late), &stays, &mut shell);
-        assert!(!focus.shown_as(flags).underlines(&line));
-        assert!(Focus::of(flags).underlines(&line), "with no clock");
+        assert!(!drawn(focus.shown_as(flags)));
+        assert!(drawn(Focus::of(flags)), "with no clock");
     }
 }
