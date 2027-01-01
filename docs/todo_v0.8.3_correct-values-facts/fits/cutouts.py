@@ -53,8 +53,10 @@ for system, panels in (("15", "51709888734"), ("26", "51712932105")):
 for look, short in (("aqua", "light"), ("darkAqua", "dark")):
     controls = f"{MAC}51618929382/os-probe-macos-15-controls/button-pass-controls/{look}/controls/normal-layer.png"
     CUTS.append((f"shadow-macos15-{short}-push", controls, (698, 109, 738, 145)))
-    CUTS.append((f"shadow-macos15-{short}-checkbox-off", controls, (14, 113, 30, 143)))
-    CUTS.append((f"shadow-macos15-{short}-segment", controls, (335, 166, 361, 202)))
+    if short == "dark":
+        CUTS.append(("shadow-macos15-dark-checkbox-off", controls, (14, 113, 30, 143)))
+    else:
+        CUTS.append(("shadow-macos15-light-segment", controls, (335, 166, 361, 202)))
 WINDOWS = "windows/runs/51651747874/winui-host-windows-11-arm/"
 for look, short in (("L", "light"), ("D", "dark")):
     for name, source in (("tooltip", "tooltip"), ("menu", "menu_flyout"), ("flyout", "flyout"), ("list", "combobox"),
@@ -70,6 +72,33 @@ for name, source in (("window-active", "L/adw_window__active"), ("window-inactiv
 CUTS.append(("shadow-gnome-menu", f"{SHEET}menu__open@popup0.png", (0, 0, "w-0", "h-0")))
 CUTS.append(("shadow-gnome-card", f"{SHEET}card__rest.png", (0, 0, "w-0", "h-0")))
 CUTS.append(("shadow-gnome-dialog", f"{PASS}L/adw_dialog_floating__open.png", (220, 170, 450, 470)))
+
+# The marks: the square each is drawn in. GNOME at scale 1, where its captures stand; macOS 15 at scale 1 too, its pictures
+# at scale 2 are the same artwork enlarged; macOS 26 at scale 2.
+DARK_SHEET = "gnome/probe/out/sheet/run1/dark_normal_t1/"
+ARM = f"{WINDOWS}L/run1/"
+CONTROLS_15 = f"{MAC}51618929382/os-probe-macos-15-controls/button-pass-controls/aqua/controls/normal-layer.png"
+READS_15 = f"{MAC}51618929382/os-probe-macos-15-reads/reads/controls/aqua-regular-"
+CUTS += [
+    ("mark-gnome-check", f"{SHEET}check_on__rest.png", (44, 44, 64, 64)),
+    ("mark-gnome-menu-check", f"{SHEET}menu__open@popup0.png", (38, 148, 58, 168)),
+    ("mark-gnome-arrow", f"{SHEET}gtk_expander__expanded.png", (38, 40, 58, 60)),
+    ("mark-gnome-row-arrow", f"{SHEET}expander_row__collapsed.png", (368, 57, 388, 77)),
+    ("mark-gnome-mixed", f"{DARK_SHEET}check_mixed__rest.png", (44, 44, 64, 64)),
+    ("mark-windows-check", f"{ARM}pw2-L-checkbox_checked_rest.png", (4, 10, 24, 30)),
+    ("mark-windows-mixed", f"{ARM}pw2-L-checkbox_indeterminate_rest.png", (4, 10, 24, 30)),
+    ("mark-windows-menu-check", f"{ARM}pw1-L-flyout.png", (62, 158, 78, 174)),
+    ("mark-windows-field-arrow", f"{ARM}pw3-L-white_combobox_field_rest.png", (136, 12, 152, 28)),
+    ("mark-windows-expander-arrow", f"{ARM}pw6-L-expander_rest.png", (270, 19, 288, 37)),
+    ("mark-macos15-check", CONTROLS_15, (182, 121, 196, 135)),
+    ("mark-macos15-mixed", f"{READS_15}checkbox_mixed-1x.png", (10, 10, 24, 24)),
+    ("mark-macos15-disclosure", f"{READS_15}disclosure-1x.png", (8, 8, 21, 21)),
+    ("mark-macos15-popup", f"{READS_15}popup-1x.png", (171, 11, 187, 27)),
+    ("mark-macos26-check", f"{READS}aqua-regular-checkbox_on-2x.png", (16, 16, 48, 48)),
+    ("mark-macos26-mixed", f"{READS}aqua-regular-checkbox_mixed-2x.png", (16, 16, 48, 48)),
+    ("mark-macos26-combo-arrow", f"{READS}aqua-regular-combobox-2x.png", (110, 28, 132, 50)),
+    ("mark-macos26-popup", f"{READS}aqua-regular-popup-2x.png", (312, 20, 332, 62)),
+]
 
 
 def at(value, size):

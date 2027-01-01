@@ -72,5 +72,38 @@ darker too, which is where the window, alert, sheet and menu rows have their gre
 | S23 | macOS 15, light selected segment | two layers: black at 0.15, blur 0, spread 1; black, blur 2.05, spread -1.46, down 1.04 | `fit_shadows_desktops.py`, `macos15-light-segment` | 3.1 (rms 0.5) of 80. The dark segment has a light line round it, not a shadow alone; not fitted | K4 |
 
 Not fitted: the toast's shadow of GNOME (its nodes were not read), GNOME's slider and switch thumbs (their nodes state them:
-gnome.md 3.13, 3.21), and macOS 26's controls (not looked at for a
-shadow here).
+gnome.md 3.13, 3.21), and macOS 26's controls (not looked at for a shadow here).
+
+## 3. Marks
+
+Points in the mark's square of one by one, whose side is given; the stroke's width in logical pixels. The greatest difference
+is in steps of 255 of the covered part of a pixel, over all pixels of the square, for the values as stated here. Pictures, not
+the platforms' artwork files, were read. GNOME, Windows and macOS 15 are read at scale 1 (GNOME's captures at scale 2 are the
+same pictures, and macOS 15's are its scale-1 artwork enlarged), macOS 26 at scale 2.
+
+**What the mitre costs.** The model draws a line's corners mitred. Every platform here draws them round, where it draws round
+ends. The column "with round corners" gives the same fit with that one change: it takes most of the difference away in GNOME
+and in macOS 26. The model does not draw it today.
+
+| fit | platform, part | value in the model's terms | script | greatest difference | with round corners | used by |
+|---|---|---|---|---|---|---|
+| M1 | GNOME, check mark (GN-17, GN-41), in the check box and in a menu | `marks.check`: `Lines` (0.25, 0.503), (0.451, 0.693), (0.752, 0.301), round ends; square = the box of 20; stroke 2 | `fit_marks.py`, `gnome-check`, `gnome-menu-check` | 22.6 (rms 4.3), all of it at the corner | (0.25, 0.501), (0.451, 0.699), (0.75, 0.301): 6.2 (rms 1.1) | K2, and the platform's preset |
+| M2 | GNOME, mixed mark | `marks.mixed`: `Boxes` [0.201, 0.4, 0.597, 0.2], corner radius 0.1 (half the height); the same square | `fit_marks.py`, `gnome-mixed` | 3.8 (rms 0.6) | - | K2, and the platform's preset |
+| M3 | GNOME, arrow of a row, a field and a menu | `marks.arrow`: `Lines` (0.187, 0.377), (0.5, 0.682), (0.813, 0.377), round ends; square 16; stroke 2 | `fit_marks.py`, `gnome-row-arrow` | 12.4 (rms 2.0), at the corner | (0.188, 0.376), (0.5, 0.687), (0.811, 0.376): 4.8 (rms 0.6) | K2, and the platform's preset |
+| M4 | GNOME, arrow of `GtkExpander`, narrower at the same stroke | (0.25, 0.377), (0.5, 0.62), (0.751, 0.377), round ends; square 16; stroke 2 | `fit_marks.py`, `gnome-arrow` | 13.0 (rms 1.9), at the corner | (0.251, 0.376), (0.5, 0.625), (0.749, 0.376): 3.1 (rms 0.5) | K2, and the platform's preset |
+| M5 | Windows, check mark of the check box (the glyph at 12, W-7) | `marks.check`: `Lines` (0.118, 0.559), (0.376, 0.8), (0.886, 0.301), round ends; square 12 in the middle of the box of 20; stroke 1.23 | `fit_marks.py`, `windows-check` | 22.2 (rms 3.5), at the corner | (0.12, 0.557), (0.376, 0.803), (0.885, 0.3): 12.5 (rms 2.1) | K2, and the platform's preset |
+| M6 | Windows, check mark of a menu item (E73E at 12, W-4), another glyph: thinner and smaller | (0.152, 0.523), (0.373, 0.753), (0.848, 0.276), round ends; square 12; stroke 0.57 | `fit_marks.py`, `windows-menu-check` | 6.4 (rms 0.8). The stroke is read against the brush of W-3, #e4000000 over the menu; the glyph is so thin that it covers no pixel wholly | the same within 0.3 | K2, and the platform's preset |
+| M7 | Windows, mixed mark | `marks.mixed`: `Boxes` [0.156, 0.448, 0.692, 0.104], corner radius 0.052 (half the height); square 12 | `fit_marks.py`, `windows-mixed` | 5.3 (rms 0.5) | - | K2, and the platform's preset |
+| M8 | Windows, arrow of a drop-down field and of an expander (E70D at 12) | `marks.arrow`: `Lines` (0.218, 0.366), (0.5, 0.642), (0.782, 0.366), square ends; square 12; stroke 1 | `fit_marks.py`, `windows-field-arrow`, `windows-expander-arrow` | field 7.2 (rms 1.3), stroke 0.96. The expander draws the same glyph on other pixels: (0.227, 0.369), (0.507, 0.636), (0.786, 0.369), stroke 1, leaves 20.1 (rms 2.6), at the corner | (0.213, 0.359), (0.5, 0.644), (0.787, 0.359), round ends: 4.5; expander 15.3 | K2, and the platform's preset |
+| M9 | macOS 15, check mark | `marks.check`: `Lines` (0.233, 0.56), (0.429, 0.787), (0.76, 0.291), round ends; square = the box of 14; stroke 2 | `fit_marks.py`, `macos15-check` | 20.9 (rms 6.0) | 18.6 | K2, and the platform's preset |
+| M10 | macOS 15, mixed mark (MAC-RDS-3) | `marks.mixed`: `Boxes` [0.157, 0.411, 0.695, 0.179], corner radius 0.089; the same square | `fit_marks.py`, `macos15-mixed` | 12.8 (rms 2.3). The artwork is 2.5 high with soft edges, not 2 with sharp ones | - | K2, and the platform's preset |
+| M11 | macOS 15 and 26, disclosure triangle (the two systems' pictures are the same bytes) | `expander.arrow`, pointing right: (0.452, 0.232), (0.709, 0.492), (0.45, 0.741), round ends; square 13; stroke 1.44 | `fit_marks.py`, `macos15-disclosure` | 15.8 (rms 3.5) | 14.5 | K2, and the platform's preset |
+| M12 | macOS 26, check mark | `marks.check`: `Lines` (0.245, 0.548), (0.431, 0.742), (0.741, 0.295), round ends; square = the box of 16; stroke 2 | `fit_marks.py`, `macos26-check` | **95.8** (rms 10.4), at the corner | (0.25, 0.545), (0.432, 0.755), (0.736, 0.293): 33.6 (rms 3.5) | K2, and the platform's preset |
+| M13 | macOS 26, mixed mark (MAC-10.1) | `marks.mixed`: `Boxes` [0.298, 0.438, 0.404, 0.125], corner radius 0.062 (half the height); the same square | `fit_marks.py`, `macos26-mixed` | 7.8 (rms 1.0). 6.5 wide, where the row reads 6 | - | K2, and the platform's preset |
+| M14 | macOS 26, arrow of a combo box | `marks.arrow`: (0.296, 0.396), (0.48, 0.573), (0.664, 0.396), round ends; square 16; stroke 1.5. The arrow stands 0.3 left of the square's middle and 0.25 above it; centred: (0.316, 0.412), (0.5, 0.588), (0.684, 0.412) | `fit_marks.py`, `macos26-combo-arrow` | 48.3 (rms 6.1), at the corner | (0.298, 0.394), (0.48, 0.579), (0.662, 0.394): 10.4 (rms 1.3) | K2, and the platform's preset |
+| M15 | macOS 15, double chevron of the pop-up button (macos.md 112) | `combo_box.chevron_shape`: `Lines` (0.327, 0.379), (0.501, 0.202), (0.676, 0.379) and (0.327, 0.624), (0.501, 0.802), (0.676, 0.624), square ends; square = the blue area of 16; stroke 1.48 | `fit_marks.py`, `macos15-popup` | 24.6 (rms 7.9) | 22.9 | K2, and the platform's preset |
+| M16 | macOS 26, double chevron of the pop-up button | (0.297, 0.44), (0.478, 0.272), (0.659, 0.44) and (0.297, 0.657), (0.478, 0.824), (0.659, 0.657), round ends; square of 16 in the middle of the button's height; stroke 1.44. The pair stands 0.77 below that middle | `fit_marks.py`, `macos26-popup` | 32.6 (rms 4.4), at the corners | (0.298, 0.441), (0.478, 0.268), (0.658, 0.441) and (0.298, 0.656), (0.478, 0.828), (0.658, 0.656): 12.0 (rms 1.5) | K2, and the platform's preset |
+| M17 | macOS 14, 15 and 26, spinner (macos.md 19, 79; the three systems' pictures are alike) | `spinner.spokes`: 8 spokes, `length` **0.308**, `width` **0.126** of the diameter (32 at the regular size: 9.8 and 4.0), round ends; `opacities` clockwise from the top, as alpha of black (light) and white (dark): **0.29, 0.03, 0.07, 0.1, 0.15, 0.16, 0.22, 0.24** | `fit_marks.py`, `macos*-spokes-*` | the opacities are read at each spoke's middle (74, 8, 18, 25, 37, 42, 56, 61 of 255) and are close to eighths of the strongest. The shape leaves 42 of 82 at one pixel of a spoke's round end (rms 2.7): the artwork's edge is soft | - | K2, M1 |
+
+Not fitted: the submenu arrows of Windows (glyph E974) and macOS, which are other shapes than their `marks.arrow`. GNOME's is the
+row's arrow turned (the same pixel values).

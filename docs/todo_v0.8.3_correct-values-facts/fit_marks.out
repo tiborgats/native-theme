@@ -1,0 +1,164 @@
+gnome-check
+    square ends, mitred corner: greatest 24.4, rms 5.1, width 1.97
+    round  ends, mitred corner: greatest 23.6, rms 4.1, width 2.01
+    round  ends, round  corner: greatest 3.6, rms 0.8, width 2.01
+  stated: square 20, width 2.01, round ends, [0.249, 0.503]  [0.451, 0.693]  [0.752, 0.301]; from the centre (-5.01, 0.05)  (-0.98, 3.87)  (5.04, -3.98)
+      greatest 22.5 at x 9, y 15 (seen 0); rms 4.3
+  with round corners: square 20, width 2.01, round ends, [0.25, 0.501]  [0.451, 0.699]  [0.75, 0.301]; from the centre (-4.99, 0.02)  (-0.98, 3.98)  (4.99, -3.98)
+      greatest 6.2 at x 15, y 6 (seen 207); rms 1.1
+gnome-menu-check
+    square ends, mitred corner: greatest 24.7, rms 3.6, width 1.98
+    round  ends, mitred corner: greatest 23.8, rms 2.9, width 2.01
+    round  ends, round  corner: greatest 3.8, rms 0.6, width 2.01
+  stated: square 20, width 2.01, round ends, [0.25, 0.503]  [0.451, 0.693]  [0.752, 0.301]; from the centre (-5.01, 0.06)  (-0.98, 3.87)  (5.04, -3.98)
+      greatest 22.6 at x 9, y 15 (seen -0); rms 3.0
+  with round corners: square 20, width 2.01, round ends, [0.251, 0.501]  [0.451, 0.699]  [0.75, 0.301]; from the centre (-4.99, 0.02)  (-0.98, 3.99)  (4.99, -3.98)
+      greatest 5.8 at x 15, y 6 (seen 208); rms 0.8
+gnome-arrow
+    square ends, mitred corner: greatest 16.4, rms 3.5, width 1.91
+    round  ends, mitred corner: greatest 12.6, rms 2.0, width 2.00
+    round  ends, round  corner: greatest 2.8, rms 0.5, width 2.01
+  stated: square 16, width 2.0, round ends, [0.25, 0.377]  [0.5, 0.62]  [0.751, 0.377]; from the centre (-4.00, -1.97)  (0.00, 1.91)  (4.01, -1.97)
+      greatest 13.0 at x 9, y 13 (seen -0); rms 1.9
+  with round corners: square 16, width 2.01, round ends, [0.251, 0.376]  [0.5, 0.625]  [0.749, 0.376]; from the centre (-3.98, -1.99)  (0.00, 1.99)  (3.99, -1.99)
+      greatest 3.1 at x 9, y 12 (seen 204); rms 0.5
+gnome-row-arrow
+    square ends, mitred corner: greatest 17.0, rms 3.3, width 1.92
+    round  ends, mitred corner: greatest 12.6, rms 2.0, width 2.00
+    round  ends, round  corner: greatest 3.9, rms 0.6, width 2.01
+  stated: square 16, width 2.0, round ends, [0.187, 0.377]  [0.5, 0.682]  [0.813, 0.377]; from the centre (-5.01, -1.97)  (-0.00, 2.92)  (5.01, -1.97)
+      greatest 12.4 at x 9, y 14 (seen -0); rms 2.0
+  with round corners: square 16, width 2.01, round ends, [0.188, 0.376]  [0.5, 0.687]  [0.811, 0.376]; from the centre (-4.99, -1.99)  (-0.01, 2.99)  (4.98, -1.99)
+      greatest 4.8 at x 4, y 8 (seen 203); rms 0.6
+windows-check
+    square ends, mitred corner: greatest 20.8, rms 3.6, width 1.23
+    round  ends, mitred corner: greatest 20.8, rms 3.5, width 1.23
+    round  ends, round  corner: greatest 12.1, rms 2.1, width 1.23
+  stated: square 12, width 1.23, round ends, [0.118, 0.559]  [0.376, 0.8]  [0.886, 0.301]; from the centre (-4.58, 0.71)  (-1.48, 3.60)  (4.64, -2.39)
+      greatest 22.2 at x 8, y 14 (seen 32); rms 3.5
+  with round corners: square 12, width 1.23, round ends, [0.12, 0.557]  [0.376, 0.803]  [0.885, 0.3]; from the centre (-4.56, 0.69)  (-1.49, 3.63)  (4.61, -2.40)
+      greatest 12.5 at x 8, y 14 (seen 32); rms 2.1
+windows-menu-check
+    square ends, mitred corner: greatest 5.0, rms 0.8, width 0.57
+    round  ends, mitred corner: greatest 5.0, rms 0.8, width 0.57
+    round  ends, round  corner: greatest 5.2, rms 0.9, width 0.57
+  stated: square 12, width 0.57, round ends, [0.152, 0.523]  [0.373, 0.753]  [0.848, 0.276]; from the centre (-4.18, 0.28)  (-1.52, 3.04)  (4.18, -2.69)
+      greatest 6.4 at x 6, y 10 (seen 152); rms 0.8
+  with round corners: square 12, width 0.57, round ends, [0.152, 0.524]  [0.374, 0.754]  [0.848, 0.275]; from the centre (-4.17, 0.28)  (-1.52, 3.05)  (4.18, -2.70)
+      greatest 6.1 at x 7, y 9 (seen 104); rms 0.9
+windows-field-arrow
+    square ends, mitred corner: greatest 7.4, rms 1.2, width 0.96
+    round  ends, mitred corner: greatest 7.5, rms 1.3, width 0.96
+    round  ends, round  corner: greatest 4.0, rms 0.7, width 0.96
+  stated: square 12, width 0.96, square ends, [0.218, 0.366]  [0.5, 0.642]  [0.782, 0.366]; from the centre (-3.38, -1.61)  (-0.00, 1.71)  (3.38, -1.61)
+      greatest 7.2 at x 7, y 9 (seen 215); rms 1.3
+  with round corners: square 12, width 0.96, round ends, [0.213, 0.359]  [0.5, 0.644]  [0.787, 0.359]; from the centre (-3.44, -1.69)  (-0.00, 1.73)  (3.44, -1.69)
+      greatest 4.5 at x 8, y 9 (seen 215); rms 0.8
+windows-expander-arrow
+    square ends, mitred corner: greatest 20.0, rms 2.5, width 1.00
+    round  ends, mitred corner: greatest 20.0, rms 2.6, width 1.00
+    round  ends, round  corner: greatest 14.7, rms 2.0, width 1.01
+  stated: square 12, width 1.0, square ends, [0.227, 0.369]  [0.507, 0.636]  [0.786, 0.369]; from the centre (-3.28, -1.58)  (0.08, 1.63)  (3.43, -1.58)
+      greatest 20.1 at x 9, y 11 (seen -0); rms 2.6
+  with round corners: square 12, width 1.01, round ends, [0.223, 0.362]  [0.507, 0.639]  [0.791, 0.362]; from the centre (-3.32, -1.66)  (0.08, 1.67)  (3.49, -1.66)
+      greatest 15.3 at x 9, y 11 (seen -0); rms 2.0
+macos15-check
+    square ends, mitred corner: greatest 25.0, rms 6.9, width 2.00
+    round  ends, mitred corner: greatest 18.7, rms 6.0, width 2.03
+    round  ends, round  corner: greatest 18.2, rms 5.7, width 2.03
+  stated: square 14, width 2.03, round ends, [0.233, 0.56]  [0.429, 0.787]  [0.76, 0.291]; from the centre (-3.73, 0.83)  (-0.99, 4.01)  (3.65, -2.93)
+      greatest 20.9 at x 4, y 7 (seen 102); rms 6.0
+  with round corners: square 14, width 2.03, round ends, [0.234, 0.56]  [0.43, 0.787]  [0.76, 0.291]; from the centre (-3.73, 0.84)  (-0.98, 4.02)  (3.64, -2.93)
+      greatest 18.6 at x 2, y 8 (seen 136); rms 5.7
+macos15-disclosure
+    square ends, mitred corner: greatest 15.7, rms 3.7, width 1.44
+    round  ends, mitred corner: greatest 15.3, rms 3.5, width 1.44
+    round  ends, round  corner: greatest 13.8, rms 3.0, width 1.46
+  stated: square 13, width 1.44, round ends, [0.452, 0.232]  [0.709, 0.492]  [0.45, 0.741]; from the centre (-0.62, -3.48)  (2.71, -0.10)  (-0.65, 3.13)
+      greatest 15.8 at x 6, y 8 (seen 239); rms 3.5
+  with round corners: square 13, width 1.46, round ends, [0.452, 0.234]  [0.713, 0.492]  [0.451, 0.739]; from the centre (-0.62, -3.46)  (2.77, -0.11)  (-0.64, 3.11)
+      greatest 14.5 at x 6, y 8 (seen 239); rms 3.0
+macos26-check
+    square ends, mitred corner: greatest 99.0, rms 11.6, width 1.97
+    round  ends, mitred corner: greatest 94.7, rms 10.3, width 2.01
+    round  ends, round  corner: greatest 32.9, rms 3.5, width 2.02
+  stated: square 16, width 2.01, round ends, [0.245, 0.548]  [0.431, 0.742]  [0.741, 0.295]; from the centre (-4.09, 0.77)  (-1.10, 3.88)  (3.86, -3.27)
+      greatest 95.8 at x 11, y 24 (seen 170); rms 10.4
+  with round corners: square 16, width 2.02, round ends, [0.25, 0.545]  [0.432, 0.755]  [0.736, 0.293]; from the centre (-4.00, 0.72)  (-1.09, 4.08)  (3.78, -3.31)
+      greatest 33.6 at x 14, y 19 (seen 101); rms 3.5
+macos26-combo-arrow
+    square ends, mitred corner: greatest 50.2, rms 7.3, width 1.49
+    round  ends, mitred corner: greatest 48.4, rms 6.1, width 1.51
+    round  ends, round  corner: greatest 10.6, rms 1.3, width 1.51
+  stated: square 16, width 1.51, round ends, [0.296, 0.396]  [0.48, 0.573]  [0.664, 0.396]; from the centre (-3.26, -1.67)  (-0.32, 1.17)  (2.63, -1.67)
+      greatest 48.3 at x 11, y 16 (seen -0); rms 6.1
+  with round corners: square 16, width 1.51, round ends, [0.298, 0.394]  [0.48, 0.579]  [0.662, 0.394]; from the centre (-3.24, -1.70)  (-0.32, 1.27)  (2.60, -1.70)
+      greatest 10.4 at x 11, y 15 (seen 241); rms 1.3
+gnome-mixed
+  centre (-0.00, -0.00), 11.94 x 4.00, corner radius 2.00
+  stated: square 20, box [0.201, 0.4, 0.597, 0.2], corner radius 0.1
+  greatest 3.8; rms 0.6
+windows-mixed
+  centre (0.02, 0.00), 8.30 x 1.25, corner radius 0.62
+  stated: square 12, box [0.156, 0.448, 0.692, 0.104], corner radius 0.052
+  greatest 5.3; rms 0.5
+macos15-mixed
+  centre (0.06, 0.01), 9.74 x 2.50, corner radius 1.25
+  stated: square 14, box [0.157, 0.411, 0.695, 0.179], corner radius 0.089
+  greatest 12.8; rms 2.3
+macos26-mixed
+  centre (0.00, -0.00), 6.46 x 2.00, corner radius 1.00
+  stated: square 16, box [0.298, 0.438, 0.404, 0.125], corner radius 0.062
+  greatest 7.8; rms 1.0
+macos15-popup
+    square ends, mitred corner: greatest 24.4, rms 7.9, width 1.48
+    round  ends, mitred corner: greatest 25.2, rms 7.5, width 1.49
+    round  ends, round  corner: greatest 22.8, rms 6.4, width 1.52
+  stated: square 16, width 1.48, square ends, [0.327, 0.379]  [0.501, 0.202]  [0.676, 0.379] and [0.327, 0.624]  [0.501, 0.802]  [0.676, 0.624]
+      greatest 24.6; rms 7.9
+  with round corners: square 16, width 1.52, round ends, [0.325, 0.382]  [0.502, 0.202]  [0.679, 0.382] and [0.325, 0.619]  [0.502, 0.805]  [0.679, 0.619]
+      greatest 22.9; rms 6.4
+macos26-popup
+    square ends, mitred corner: greatest 38.3, rms 6.4, width 1.39
+    round  ends, mitred corner: greatest 33.1, rms 4.3, width 1.44
+    round  ends, round  corner: greatest 9.1, rms 1.4, width 1.45
+  stated: square 16, width 1.44, round ends, [0.297, 0.44]  [0.478, 0.272]  [0.659, 0.44] and [0.297, 0.657]  [0.478, 0.824]  [0.659, 0.657]
+      greatest 32.6; rms 4.4
+  with round corners: square 16, width 1.45, round ends, [0.298, 0.441]  [0.478, 0.268]  [0.658, 0.441] and [0.298, 0.656]  [0.478, 0.828]  [0.658, 0.656]
+      greatest 12.0; rms 1.5
+macos14-spokes-light
+  colour [0]; outer diameter 31.94 pt; length 9.83 pt = 0.308; width 4.02 pt = 0.126; ends' radius 2.01 pt
+  alpha, clockwise from the top: 68.8, 7.5, 16.7, 25.1, 34.0, 42.5, 51.6, 59.5
+  as parts of the strongest:     1.00, 0.11, 0.24, 0.36, 0.49, 0.62, 0.75, 0.87
+  the capture at each spoke's middle: 74, 8, 18, 25, 37, 42, 56, 61
+  greatest 42.0 of 82 at x 45, y 17 (seen 21); rms 2.7
+macos14-spokes-dark
+  colour [255]; outer diameter 31.94 pt; length 9.83 pt = 0.308; width 4.02 pt = 0.126; ends' radius 2.01 pt
+  alpha, clockwise from the top: 68.8, 7.5, 16.7, 25.1, 34.0, 42.5, 51.6, 59.5
+  as parts of the strongest:     1.00, 0.11, 0.24, 0.36, 0.49, 0.62, 0.75, 0.87
+  the capture at each spoke's middle: 74, 8, 18, 25, 37, 42, 56, 61
+  greatest 42.0 of 82 at x 45, y 17 (seen 21); rms 2.7
+macos15-spokes-light
+  colour [0]; outer diameter 31.94 pt; length 9.83 pt = 0.308; width 4.02 pt = 0.126; ends' radius 2.01 pt
+  alpha, clockwise from the top: 68.8, 7.5, 16.7, 25.1, 34.0, 42.5, 51.6, 59.5
+  as parts of the strongest:     1.00, 0.11, 0.24, 0.36, 0.49, 0.62, 0.75, 0.87
+  the capture at each spoke's middle: 74, 8, 18, 25, 37, 42, 56, 61
+  greatest 42.0 of 82 at x 45, y 17 (seen 21); rms 2.7
+macos15-spokes-dark
+  colour [255]; outer diameter 31.94 pt; length 9.83 pt = 0.308; width 4.02 pt = 0.126; ends' radius 2.01 pt
+  alpha, clockwise from the top: 68.8, 7.5, 16.7, 25.1, 34.0, 42.5, 51.6, 59.5
+  as parts of the strongest:     1.00, 0.11, 0.24, 0.36, 0.49, 0.62, 0.75, 0.87
+  the capture at each spoke's middle: 74, 8, 18, 25, 37, 42, 56, 61
+  greatest 42.0 of 82 at x 45, y 17 (seen 21); rms 2.7
+macos26-spokes-light
+  colour [0]; outer diameter 31.94 pt; length 9.83 pt = 0.308; width 4.02 pt = 0.126; ends' radius 2.01 pt
+  alpha, clockwise from the top: 68.8, 7.5, 16.7, 25.1, 34.0, 42.5, 51.6, 59.5
+  as parts of the strongest:     1.00, 0.11, 0.24, 0.36, 0.49, 0.62, 0.75, 0.87
+  the capture at each spoke's middle: 74, 8, 18, 25, 37, 42, 56, 61
+  greatest 42.0 of 82 at x 45, y 17 (seen 21); rms 2.7
+macos26-spokes-dark
+  colour [255]; outer diameter 31.94 pt; length 9.83 pt = 0.308; width 4.02 pt = 0.126; ends' radius 2.01 pt
+  alpha, clockwise from the top: 68.8, 7.5, 16.7, 25.1, 34.0, 42.5, 51.6, 59.5
+  as parts of the strongest:     1.00, 0.11, 0.24, 0.36, 0.49, 0.62, 0.75, 0.87
+  the capture at each spoke's middle: 74, 8, 18, 25, 37, 42, 56, 61
+  greatest 42.0 of 82 at x 45, y 17 (seen 21); rms 2.7
