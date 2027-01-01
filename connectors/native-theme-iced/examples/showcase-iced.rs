@@ -24491,7 +24491,9 @@ impl ThemeSketch {
 /// under the tiny-skia one, while the clock of `iced_aw`'s time picker, which
 /// is cached, was there under wgpu. So the sketch is painted through a
 /// [`canvas::Cache`], as iced's `qr_code` is. Why the live one was missing is
-/// not known, and the cached sketch has not been seen under wgpu yet.
+/// not known: iced_wgpu 0.14.0 prepares, clips and draws both alike
+/// (`src/triangle.rs`), and the clock stood in an overlay, not on a scrolled
+/// page. The cached sketch has not been seen under wgpu yet.
 #[derive(Default)]
 struct PaintedSketch {
     cache: canvas::Cache,
@@ -47150,6 +47152,53 @@ mod tests {
             match merged_layers::moved_clips(&mut renderer, size) {
                 Ok(moved) if moved.is_empty() => {}
                 found => faults.push(format!("{preset} dark={dark}: {found:?}")),
+            }
+        }
+        assert!(faults.is_empty(), "{faults:#?}");
+    }
+
+    /// The Graphics page's Canvas was empty in the pictures, which wgpu drew:
+    /// under every preset, light and dark, no layer of the page is merged
+    /// under another layer's clip, which would cut what it holds away, and
+    /// the Canvas shows its dot in the accent, drawn by the renderer
+    /// `ICED_TEST_BACKEND` names.
+    #[test]
+    fn the_graphics_page_shows_its_canvas() {
+        let mut faults = Vec::new();
+        for (preset, dark) in every_preset_in_both_modes() {
+            let mut state = basic_installed(preset, dark);
+            state.active_tab = Tab::Graphics;
+            let mut renderer = match merged_layers::software() {
+                Ok(renderer) => renderer,
+                Err(error) => panic!("{error}"),
+            };
+            {
+                let mut ui = operable(&state, Default::default(), &mut renderer);
+                let _ = drawn(&mut ui, &mut renderer, &theme(&state));
+                let size = Size::new(WINDOW_SIZE.0, WINDOW_SIZE.1);
+                match merged_layers::moved_clips(&mut renderer, size) {
+                    Ok(moved) if moved.is_empty() => {}
+                    found => faults.push(format!("{preset} dark={dark}: {found:?}")),
+                }
+            }
+            let sketch = ThemeSketch::from_next(state.shown());
+            if sketch.dot_diameter.is_none() {
+                continue;
+            }
+            let accent = sketch.accent.into_rgba8();
+            let size = Size::new(WINDOW_SIZE.0, 2000.0);
+            let mut probed = None;
+            let (image, _, scale) = frame_after(&state, view(&state), size, |ui| {
+                probed = Some(probe_bounds(ui, probes::GRAPHICS_CANVAS));
+            });
+            let dot = probed.and_then(|canvas| {
+                let (x, y) = (canvas.center_x() * scale, canvas.center_y() * scale);
+                image.get_pixel_checked(x as u32, y as u32)
+            });
+            let shown =
+                dot.is_some_and(|dot| dot.0.iter().zip(accent).all(|(a, b)| a.abs_diff(b) <= 1));
+            if !shown {
+                faults.push(format!("{preset} dark={dark}: {dot:?}, not {accent:?}"));
             }
         }
         assert!(faults.is_empty(), "{faults:#?}");
