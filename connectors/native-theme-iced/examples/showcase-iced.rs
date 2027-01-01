@@ -2182,6 +2182,11 @@ struct State {
     /// The Selection page's combo box's rows and text ([`ComboRows`]).
     combo_rows: ComboRows<String>,
     combo_selected: Option<String>,
+    /// The row of the Selection page's drop-down with icons
+    /// ([`ACTION_ROWS`]).
+    action_selected: &'static str,
+    /// What is typed into the Selection page's search field.
+    match_query: String,
 
     // Range tab
     slider_value: f32,
@@ -2557,6 +2562,8 @@ impl State {
             colour_custom: None,
             combo_rows: ComboRows::new(languages),
             combo_selected: None,
+            action_selected: "Paste",
+            match_query: String::new(),
             slider_value: 65.0,
             slider_step: 25.0,
             vslider_value: 50.0,
@@ -3326,6 +3333,8 @@ enum Message {
     CustomColourChosen(Color),
     ComboBoxSelected(String),
     ComboBoxInput(String),
+    ActionSelected(&'static str),
+    MatchTyped(String),
 
     // Range tab
     SliderChanged(f32),
@@ -3758,6 +3767,8 @@ fn update_inner(state: &mut State, message: Message) {
             state.combo_selected = Some(v);
         }
         Message::ComboBoxInput(typed) => state.combo_rows.type_text(typed),
+        Message::ActionSelected(row) => state.action_selected = row,
+        Message::MatchTyped(typed) => state.match_query = typed,
         Message::SliderChanged(v) => state.slider_value = v,
         Message::StepSliderChanged(v) => state.slider_step = v,
         Message::VSliderChanged(v) => state.vslider_value = v,
@@ -7768,15 +7779,20 @@ fn side_panel(state: &State) -> Element<'_, Message> {
 /// bundled set's in the arrow's paint. `None` for one the set lacks or that
 /// is an image: that button draws no arrow.
 fn scroll_arrows(state: &State) -> [Option<native_theme_iced::widgets::Icon>; 2] {
-    use native_theme_iced::widgets::Icon;
     let system = state.chrome_icons.system;
-    state.chrome_icons.arrows.each_ref().map(|icon| {
-        let handle = native_theme_iced::icons::to_svg_handle(icon.as_ref()?, None)?;
-        Some(if system {
-            Icon::in_own_colors(handle)
-        } else {
-            Icon::in_text_color(handle)
-        })
+    (state.chrome_icons.arrows.each_ref()).map(|icon| widget_icon(icon.as_ref()?, system))
+}
+
+/// `icon` for one of the connector's widgets: an OS theme's (`system`) in
+/// its own colours, a bundled set's in the widget's paint; `None` for an
+/// image.
+fn widget_icon(icon: &IconData, system: bool) -> Option<native_theme_iced::widgets::Icon> {
+    use native_theme_iced::widgets::Icon;
+    let handle = native_theme_iced::icons::to_svg_handle(icon, None)?;
+    Some(if system {
+        Icon::in_own_colors(handle)
+    } else {
+        Icon::in_text_color(handle)
     })
 }
 
@@ -14124,7 +14140,8 @@ fn iced_route(state: &State, element: &ShowcaseElement, home: &str) -> String {
 /// `input.step_column`, up over down, as wide as their arrow. It is
 /// `marks.arrow` where `r` states it, at `input.step_arrow(NONE)`'s size and
 /// line, `combo_box.chevron(NONE)`'s where unstated, and the renderer's
-/// chevron otherwise.
+/// chevron otherwise. Where `input.step_buttons` is `Row` they stand beside
+/// each other, a minus and a plus on them.
 fn number_steps_line(r: &native_theme::ResolvedTheme) -> String {
     let own = r.input.step_arrow(WidgetState::NONE);
     let chevron = r.combo_box.chevron(WidgetState::NONE);
@@ -14133,6 +14150,19 @@ fn number_steps_line(r: &native_theme::ResolvedTheme) -> String {
     } else {
         "the field's text colour"
     };
+    if r.input.step_buttons == Some(native_theme::StepButtons::Row) {
+        let home = if own.stated.contains(IconStated::SIZE) {
+            "input.step_arrow(NONE)"
+        } else {
+            "input.text(NONE)"
+        };
+        return format!(
+            "step buttons: widgets::NumberField's places, beside each other \
+             (input.step_buttons), each as high as the field, as wide as its sign's size, \
+             beside the field's trailing padding; a minus and a plus at {home}'s size, in \
+             {colour}"
+        );
+    }
     let (arrow, home) = if own.stated.contains(IconStated::SIZE) {
         (own, "input.step_arrow(NONE)")
     } else {
@@ -14872,6 +14902,8 @@ enum UnlistedKey {
     PickList,
     ColourComboBox,
     ComboBox,
+    IconDropDown,
+    MatchedText,
     Slider,
     SteppedSlider,
     VerticalSlider,
@@ -14934,6 +14966,8 @@ fn unlisted_info(state: &State, key: UnlistedKey) -> String {
         UnlistedKey::PickList => pick_list_info(state),
         UnlistedKey::ColourComboBox => colour_combo_box_info(state),
         UnlistedKey::ComboBox => combo_box_info(state),
+        UnlistedKey::IconDropDown => icon_drop_down_info(state),
+        UnlistedKey::MatchedText => matched_text_info(state),
         UnlistedKey::Slider => slider_info(state),
         UnlistedKey::SteppedSlider => stepped_slider_info(state),
         UnlistedKey::VerticalSlider => vertical_slider_info(state),
@@ -20085,6 +20119,149 @@ fn colour_combo_box_info(state: &State) -> String {
     )
 }
 
+/// The rows of the Selection page's drop-down with icons, the showcase's
+/// own: actions whose icons the tool bar's buttons load.
+const ACTION_ROWS: [&str; 4] = ["Copy", "Paste", "Delete", "Edit"];
+
+/// The icon of `row`, one of [`ACTION_ROWS`], in the chosen icon set; `None`
+/// where the set lacks it or gives an image.
+fn action_icon(icons: &ChromeIcons, row: &str) -> Option<native_theme_iced::widgets::Icon> {
+    let icon = match row {
+        "Copy" => &icons.copy,
+        "Paste" => &icons.paste,
+        "Delete" => &icons.delete,
+        "Edit" => &icons.edit,
+        _ => return None,
+    };
+    widget_icon(icon.as_ref()?, icons.system)
+}
+
+/// The Widget Info of the Selection page's drop-down with icons.
+fn icon_drop_down_info(state: &State) -> String {
+    let next = state.shown();
+    let none = WidgetState::NONE;
+    let c = &next.combo_box;
+    let field = c.field(none);
+    let own = c.item_icon(none);
+    let list = next.list.item_icon(none);
+    let states = |icon: &native_theme::IconStyle, bit| icon.stated.contains(bit);
+    let colours: Vec<Paint> = [
+        toggle_paint(
+            "field",
+            "DropDown",
+            "field",
+            "combo_box.field(NONE).fill",
+            drawn_fill(&field),
+        ),
+        Some(toggle_edge(
+            "field line",
+            "DropDown",
+            "field",
+            "combo_box.field(NONE).stroke",
+            &field,
+            &stroke_zero(&field, "combo_box.field(NONE)"),
+        )),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let size = if states(&own, IconStated::SIZE) {
+        format!("{}, combo_box.item_icon(NONE).size", px_text(own.size))
+    } else if let Some(size) = next.list.icon_size {
+        format!("{}, list.icon_size", px_text(size))
+    } else if states(&list, IconStated::SIZE) {
+        format!("{}, list.item_icon(NONE).size", px_text(list.size))
+    } else {
+        "the svg's own: combo_box.item_icon(NONE).size and list.icon_size unstated".to_owned()
+    };
+    let gap = match (c.item_icon_text_gap, next.list.icon_text_gap) {
+        (Some(gap), _) => format!("{}, combo_box.item_icon_text_gap", px_text(gap)),
+        (None, Some(gap)) => format!("{}, list.icon_text_gap", px_text(gap)),
+        (None, None) => {
+            "none: combo_box.item_icon_text_gap and list.icon_text_gap unstated".to_owned()
+        }
+    };
+    let room = match c.item_icon_room {
+        Some(room) => format!(
+            "as high as the larger of the icon and the text's line, {} \
+             (combo_box.item_icon_room) and the row's padding",
+            px_text(room)
+        ),
+        None => "as high as the larger of the icon and the text's line, and the row's padding: \
+                 combo_box.item_icon_room unstated"
+            .to_owned(),
+    };
+    let paint = if state.chrome_icons.system {
+        "the OS icon theme's own colours"
+    } else if states(&own, IconStated::COLOR) {
+        "combo_box.item_icon(state).color"
+    } else if states(&list, IconStated::COLOR) {
+        "list.item_icon(state).color"
+    } else {
+        "the row's text colour: combo_box.item_icon(NONE).color and \
+         list.item_icon(NONE).color unstated"
+    };
+    widget_tooltip(
+        "Drop-down with icons (DropDown::row_icon)",
+        &colours,
+        &[
+            ("icon size", size.as_str()),
+            ("icon to text", gap.as_str()),
+            ("row with an icon", room.as_str()),
+            ("icon paint", paint),
+            ("field", "the chosen row's text alone, with no icon"),
+        ],
+        &[(
+            "an icon that is an image",
+            "not shown: widgets::Icon takes an svg, and SF Symbols and Segoe Fluent are \
+             given as pixels",
+        )],
+    )
+}
+
+/// The rows the Selection page's search finds, the showcase's own.
+const MATCH_ROWS: [&str; 5] = ["Adwaita", "Breeze", "Breeze Dark", "Papirus", "Yaru"];
+
+/// The Widget Info of the Selection page's search.
+fn matched_text_info(state: &State) -> String {
+    let next = state.shown();
+    let fill = next.colors.find_highlight.map(iced_colour);
+    let colours: Vec<Paint> = fill
+        .map(|fill| {
+            Paint::leaf(
+                "match fill",
+                "crate::widgets::match_highlighted (match), colors.find_highlight",
+                fill,
+            )
+        })
+        .into_iter()
+        .collect();
+    let text = themed_font_row("typography.body", &next.typography.body);
+    let unmarked = (
+        "match fill",
+        "none stated: the theme states no colors.find_highlight, so a match is not marked",
+    );
+    let rows = (
+        "search",
+        "the application's: the showcase keeps the rows that hold what is typed (combo_rows), \
+         and match_highlighted marks it in each, in either case",
+    );
+    let lines = if fill.is_some() {
+        vec![rows]
+    } else {
+        vec![unmarked, rows]
+    };
+    widget_tooltip(
+        "Search matches (match_highlighted)",
+        &colours,
+        &[
+            ("text", text.as_str()),
+            ("letters", "in the text's own colour"),
+        ],
+        &lines,
+    )
+}
+
 /// Why a menu's frame is 0 wide where it is ([`stroke_zero`]): its border
 /// is `menu.panel(NONE)`'s stroke where that states one, else
 /// `popover.panel`'s, as `native_theme_iced::styles::menu` and
@@ -20714,6 +20891,63 @@ fn view_selection(state: &State) -> Element<'_, Message> {
         .into(),
     );
 
+    let actions: Element<'_, Message> = match native_theme_iced::widgets::DropDown::new(
+        next,
+        &ACTION_ROWS,
+        Some(&state.action_selected),
+        Message::ActionSelected,
+    ) {
+        Ok(ours) => ours
+            .row_icon(|row| action_icon(&state.chrome_icons, row))
+            .themed_font(&combo_label, |ours, font| ours.font(font))
+            .into(),
+        Err(unmapped) => text(format!("The drop-down is not drawn: {unmapped}"))
+            .body(next)
+            .into(),
+    };
+    let action_list = hoverable(
+        UnlistedKey::IconDropDown,
+        column![
+            title("Drop-down with icons"),
+            actions,
+            caption(format!("Selected: {}", state.action_selected)),
+        ]
+        .spacing(gap.widget)
+        .into(),
+    );
+
+    // The rows that hold what is typed, each match in them marked.
+    let body = &typography.body;
+    let found = combo_rows(&MATCH_ROWS, &state.match_query)
+        .into_iter()
+        .map(|row| {
+            let marked: text::Rich<'_, std::convert::Infallible, Message> =
+                native_theme_iced::widgets::match_highlighted(next, row, &state.match_query);
+            marked
+                .size(body.size_px)
+                .line_height(iced::Pixels(line_box(typography, body)))
+                .themed_font(body, |marked, font| marked.font(font))
+                .into()
+        });
+    let search = hoverable(
+        UnlistedKey::MatchedText,
+        column![
+            title("Search matches: type to see the match"),
+            themed_text_field(
+                next,
+                "Search the icon themes…",
+                &state.match_query,
+                Some(Message::MatchTyped),
+                None,
+                false,
+                Length::Fixed(250.0),
+            ),
+            iced::widget::Column::with_children(found),
+        ]
+        .spacing(gap.widget)
+        .into(),
+    );
+
     // The rules between the groups `separator.thickness` thick, in
     // `native_theme_iced::styles::rule`'s colour.
     let thickness = next.separator.thickness;
@@ -20732,7 +20966,11 @@ fn view_selection(state: &State) -> Element<'_, Message> {
                 divider(),
                 colour_combo,
                 divider(),
-                combos
+                combos,
+                divider(),
+                action_list,
+                divider(),
+                search
             ]
             .spacing(gap.section)
             .width(Fill),
@@ -43670,6 +43908,14 @@ mod tests {
                 !stated,
                 "{preset}: {lines:?}"
             );
+            // Stated beside each other, the line says so.
+            let mut r = state.shown().clone();
+            r.input.step_buttons = Some(native_theme::StepButtons::Row);
+            let line = number_steps_line(&r);
+            assert!(
+                line.contains("beside each other") && !line.contains("one over the other"),
+                "{preset}: {line}"
+            );
         }
     }
 
@@ -53006,6 +53252,44 @@ mod tests {
             );
             cache = ui.into_cache();
         }
+    }
+
+    /// The Selection page shows `widgets::match_highlighted`: what is typed
+    /// into its search is marked in the rows that hold it, in
+    /// `colors.find_highlight`, which no pixel of the page has before.
+    #[test]
+    fn the_search_marks_its_matches() {
+        let mut state = page_state("kde-breeze", Tab::Selection);
+        let fill = state.shown().colors.find_highlight.map(iced_colour);
+        let Some([r, g, b, _]) = fill.map(Color::into_rgba8) else {
+            panic!("kde-breeze states no colors.find_highlight");
+        };
+        let marked = |state: &State| {
+            let (image, _, _) = frame_of(state, view(state), Size::new(WINDOW_SIZE.0, 2000.0));
+            (image.pixels())
+                .filter(|pixel| pixel.0.starts_with(&[r, g, b]))
+                .count()
+        };
+        assert_eq!(marked(&state), 0, "nothing typed");
+        let _ = update(&mut state, Message::MatchTyped("BREE".to_owned()));
+        assert!(marked(&state) > 0, "two rows hold it");
+        let _ = update(&mut state, Message::MatchTyped("no row".to_owned()));
+        assert_eq!(marked(&state), 0, "no row holds it");
+    }
+
+    /// Each row of the Selection page's drop-down with icons has one of a
+    /// bundled set, and a row chosen reaches the state.
+    #[test]
+    fn the_drop_down_s_rows_have_icons() {
+        let mut state = page_state("kde-breeze", Tab::Selection);
+        let r = state.shown().clone();
+        let icons = load_chrome_icons(&IconSetChoice::Material, &r, IconSet::Material, 1.0);
+        for row in ACTION_ROWS {
+            assert!(action_icon(&icons, row).is_some(), "{row}");
+            let _ = update(&mut state, Message::ActionSelected(row));
+            assert_eq!(state.action_selected, row);
+        }
+        assert!(action_icon(&icons, "Cut").is_none());
     }
 
     /// The "Custom…" colour row opens a picker and leaves the row chosen
