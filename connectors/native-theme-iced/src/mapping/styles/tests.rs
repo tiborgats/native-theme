@@ -330,7 +330,7 @@ fn a_disabled_checked_toolbar_button_takes_the_disabled_checked_stroke() -> Test
         );
         for (preset, r) in every_preset_with(&patch) {
             let theme = to_theme(&r)?;
-            let rest = super::toolbar_button(&r, true)?(&theme, Status::Disabled).border;
+            let rest = super::toolbar_button_undimmed(&r, true)?(&theme, Status::Disabled).border;
             assert_eq!(
                 (rest.width, rest.color),
                 (WIDTH, to_color(LABEL)),
@@ -411,6 +411,48 @@ fn a_disabled_toolbar_button_takes_the_disabled_stroke() -> TestResult {
     }
     // kde-more.md K122: Breeze's disabled tool button.
     assert_eq!(stating, [Preset::KdeBreeze]);
+    Ok(())
+}
+
+/// A disabled toolbar button, off or checked, the theme draws as the
+/// enabled one has its fill and its outline faded by
+/// `colors.disabled_opacity`; one with a disabled look of its own is drawn
+/// in it. Of the presets adwaita's checked one alone has a fill that is
+/// faded.
+#[test]
+fn a_disabled_toolbar_button_drawn_as_the_enabled_one_is_faded() -> TestResult {
+    use iced_widget::button::Status;
+    let mut faded = Vec::new();
+    for (preset, r) in every_preset() {
+        let theme = to_theme(&r)?;
+        for (checked, on) in [(false, WidgetState::NONE), (true, WidgetState::CHECKED)] {
+            let [enabled, off] = [on, on | WidgetState::DISABLED].map(|s| r.toolbar.button(s));
+            let opacity = if (enabled.fill, enabled.stroke) == (off.fill.clone(), off.stroke) {
+                r.colors.disabled_opacity
+            } else {
+                1.0
+            };
+            let style = super::toolbar_button(&r, checked)?(&theme, Status::Disabled);
+            let whole = super::toolbar_button_undimmed(&r, checked)?(&theme, Status::Disabled);
+            let fill = background_color(whole.background).ok_or("no fill")?;
+            let what = format!("{preset:?} checked {checked}");
+            assert_eq!(
+                background_color(style.background),
+                Some(fill.scale_alpha(opacity)),
+                "{what}"
+            );
+            assert_eq!(
+                style.border.color,
+                whole.border.color.scale_alpha(opacity),
+                "{what}"
+            );
+            assert_eq!(style.text_color, whole.text_color, "{what}");
+            if opacity < 1.0 && fill.a > 0.0 && !faded.contains(&(preset, checked)) {
+                faded.push((preset, checked));
+            }
+        }
+    }
+    assert_eq!(faded, [(Preset::Adwaita, true)]);
     Ok(())
 }
 
@@ -1886,8 +1928,8 @@ fn the_segmented_track_and_the_expander_frame_cast_their_first_outset_shadow() -
 
 /// A press the theme states no fill or stroke for is as `in_state` gives
 /// it, not the hovered look: the button's fill at rest (iced's secondary
-/// button does not change it pressed), no fill for a segment and an
-/// expander header, and the slider thumb's stroke at rest.
+/// button does not change it pressed) and an expander header's, no fill for
+/// a segment, and the slider thumb's stroke at rest.
 #[test]
 fn an_unstated_press_is_not_the_hovered_look() -> TestResult {
     use iced_widget::button::Status;
@@ -1949,8 +1991,8 @@ fn an_unstated_press_is_not_the_hovered_look() -> TestResult {
             "{preset:?}"
         );
         assert_eq!(
-            header(&theme, Status::Pressed).background,
-            None,
+            background_color(header(&theme, Status::Pressed).background),
+            Some(to_color(DISTINCT)),
             "{preset:?}"
         );
         let slider = super::slider(&r)?;
@@ -3135,6 +3177,167 @@ fn a_link_keeps_iceds_own_per_property() -> TestResult {
             text(&theme, Status::Disabled).text_color,
             "{preset:?} disabled label"
         );
+    }
+    Ok(())
+}
+
+/// The box a link's fill is drawn in has the corners the theme states for
+/// `link.container`, else those of a button of the link variant, in every
+/// status; the link keeps no stroke.
+#[test]
+fn a_links_box_is_rounded_as_the_theme_states_it() -> TestResult {
+    use iced_widget::button::Status;
+    const RADIUS: f32 = 7.0;
+    let patch = ThemePatch::new()
+        .link(LinkRule::new().container(PartPatch::new().corners(Corners::uniform(RADIUS))));
+    let themes = every_preset().into_iter().map(|theme| (theme, None));
+    let patched = every_preset_with(&patch)
+        .into_iter()
+        .map(|theme| (theme, Some(RADIUS)));
+    let mut borrowed = 0;
+    for ((preset, r), stated) in themes.chain(patched) {
+        let own = r.link.container(WidgetState::NONE);
+        if stated.is_none() && own.stated.contains(PartStated::CORNERS) {
+            continue;
+        }
+        let button = r.button.body(native_theme::ButtonQuery::link());
+        let Some(radius) = stated.or(crate::radius_of(&button)) else {
+            continue;
+        };
+        borrowed += usize::from(stated.is_none() && radius > 0.0);
+        let theme = to_theme(&r)?;
+        for visited in [false, true] {
+            for status in [Status::Active, Status::Hovered, Status::Pressed] {
+                let border = super::link(&r, visited)?(&theme, status).border;
+                assert_eq!(
+                    border.radius,
+                    iced_core::border::radius(radius),
+                    "{preset:?} {status:?}"
+                );
+                assert_eq!(border.width, 0.0, "{preset:?} {status:?}");
+            }
+        }
+    }
+    assert!(borrowed > 0, "no preset leaves the link's corners unstated");
+    Ok(())
+}
+
+/// A disabled field's and a disabled area's placeholder is told from the
+/// enabled one's in both style functions, as the theme tells a disabled
+/// label: where the theme states one colour for both, by its opacity, or in
+/// its disabled text's colour where the opacity dims nothing.
+#[test]
+fn a_disabled_placeholder_is_dimmed_in_both_styles() -> TestResult {
+    let mut dimmed = (0, 0);
+    for (preset, r) in every_preset() {
+        let theme = to_theme(&r)?;
+        let field = {
+            use iced_widget::text_input::Status;
+            let style = super::text_input(&r)?;
+            [Status::Active, Status::Disabled].map(|s| style(&theme, s).placeholder)
+        };
+        let area = {
+            use iced_widget::text_editor::Status;
+            let style = super::text_editor(&r)?;
+            [Status::Active, Status::Disabled].map(|s| style(&theme, s).placeholder)
+        };
+        let states = [WidgetState::NONE, WidgetState::DISABLED];
+        let opacity = r.colors.disabled_opacity;
+        for (what, [rest, off], [enabled, disabled]) in [
+            ("field", field, states.map(|s| r.input.placeholder(s))),
+            ("area", area, states.map(|s| r.text_area.placeholder(s))),
+        ] {
+            let color = super::super::text_color_of(&disabled).ok_or("no colour")?;
+            let want = if Some(color) != super::super::text_color_of(&enabled) {
+                color
+            } else if opacity < 1.0 {
+                dimmed.0 += 1;
+                rest.scale_alpha(opacity)
+            } else if disabled.from_state.contains(TextStated::COLOR) {
+                rest
+            } else {
+                dimmed.1 += 1;
+                to_color(r.colors.disabled_text)
+            };
+            assert_eq!(off, want, "{preset:?} {what}");
+        }
+    }
+    assert!(
+        dimmed.0 > 0 && dimmed.1 > 0,
+        "both ways covered: {dimmed:?}"
+    );
+    Ok(())
+}
+
+/// An expander header's stated fill is drawn in every status: at rest
+/// `expander.header(NONE)`'s, which a hovered and a pressed header keep
+/// where no rule states theirs; disabled `expander.header(DISABLED)`'s as
+/// stated, else the one at rest, faded.
+#[test]
+fn an_expander_header_is_filled_in_every_status() -> TestResult {
+    use iced_widget::button::Status;
+    let filled = |color| PartPatch::new().fill(Paint::Solid(color));
+    let at_rest = ThemePatch::new().expander(ExpanderRule::new().header(filled(DISTINCT)));
+    let off = at_rest.clone().expander(
+        ExpanderRule::new()
+            .states(WidgetState::DISABLED)
+            .header(filled(LABEL)),
+    );
+    for (patch, stated) in [(at_rest, None), (off, Some(to_color(LABEL)))] {
+        for (preset, r) in every_preset_with(&patch) {
+            let theme = to_theme(&r)?;
+            let style = super::expander(&r)?;
+            let rest = to_color(DISTINCT);
+            let disabled = match stated {
+                Some(fill) => fill,
+                None => rest.scale_alpha(r.colors.disabled_opacity),
+            };
+            for (status, fill) in [
+                (Status::Active, rest),
+                (Status::Hovered, rest),
+                (Status::Pressed, rest),
+                (Status::Disabled, disabled),
+            ] {
+                assert_eq!(
+                    background_color(style(&theme, status).background),
+                    Some(fill),
+                    "{preset:?} {status:?}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The rail of iced's own slider is rounded as the theme states its track,
+/// else half-round at the track's thickness, as iced's own 4 thick is.
+#[test]
+fn a_sliders_rail_has_the_tracks_corners_or_round_ends() -> TestResult {
+    use iced_widget::slider::Status;
+    const THICK: f32 = 9.0;
+    const RADIUS: f32 = 3.0;
+    let thick = PartPatch::new().min_size([Some(THICK), Some(THICK)]);
+    let cornered = thick.clone().corners(Corners::uniform(RADIUS));
+    for (track, radius) in [(thick, THICK / 2.0), (cornered, RADIUS)] {
+        let patch = ThemePatch::new().slider(SliderRule::new().track(track));
+        for (preset, r) in every_preset_with(&patch) {
+            let part = r.slider.track(WidgetState::NONE);
+            if radius != RADIUS && part.stated.contains(PartStated::CORNERS) {
+                continue;
+            }
+            let theme = to_theme(&r)?;
+            for rail in [
+                super::slider(&r)?(&theme, Status::Active).rail,
+                super::vertical_slider(&r)?(&theme, Status::Active).rail,
+            ] {
+                assert_eq!(rail.width, THICK, "{preset:?}");
+                assert_eq!(
+                    rail.border.radius,
+                    iced_core::border::radius(radius),
+                    "{preset:?}"
+                );
+            }
+        }
     }
     Ok(())
 }

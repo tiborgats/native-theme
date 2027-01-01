@@ -793,6 +793,8 @@ pub struct Checkbox<'a, Message, Renderer> {
     look: Arc<ToggleLook>,
     /// The letter its label marks ([`Self::mnemonic`]).
     mnemonic: Option<char>,
+    /// It is the title of a group box ([`Self::in_a_title`]).
+    titles_group: bool,
 }
 
 impl<'a, Message, Renderer> Checkbox<'a, Message, Renderer> {
@@ -820,6 +822,7 @@ impl<'a, Message, Renderer> Checkbox<'a, Message, Renderer> {
             id: None,
             look: Arc::new(look),
             mnemonic: None,
+            titles_group: false,
         })
     }
 
@@ -859,6 +862,17 @@ impl<'a, Message, Renderer> Checkbox<'a, Message, Renderer> {
         container.padding.top += padding.top;
         container.padding.bottom += padding.bottom;
         container.min_size.height = container.min_size.height.max(least.unwrap_or_default());
+        self
+    }
+
+    /// As the title of a group box that can be checked: no larger than the
+    /// box and the label, and its letter that of the group box, which it
+    /// toggles on its turn too where controls share it (kde-more.md K650).
+    pub(super) fn in_a_title(mut self) -> Self {
+        let container = &mut Arc::make_mut(&mut self.look).container;
+        container.padding = Padding::ZERO;
+        container.min_size = Size::ZERO;
+        self.titles_group = true;
         self
     }
 
@@ -996,6 +1010,8 @@ struct Toggle<'a, Message, Renderer> {
     look: Arc<ToggleLook>,
     /// The letter its label marks, which takes Alt and it across the window.
     mnemonic: Option<char>,
+    /// It is the title of a group box ([`Checkbox::in_a_title`]).
+    titles_group: bool,
 }
 
 /// The control's own state: pressed, its focus, the pointer's index at the
@@ -1170,6 +1186,7 @@ where
         let bounds = layout.bounds();
         if let Some(mark) = self.mnemonic {
             let kind = match self.control {
+                Control::Checkbox if self.titles_group => MnemonicControlKind::CheckableGroupBox,
                 Control::Checkbox => MnemonicControlKind::CheckBox,
                 Control::Radio => MnemonicControlKind::Radio {
                     checked: self.check > 0,
@@ -1652,6 +1669,7 @@ where
             id: checkbox.id,
             look: checkbox.look,
             mnemonic: checkbox.mnemonic,
+            titles_group: checkbox.titles_group,
         })
     }
 }
@@ -1672,6 +1690,7 @@ where
             id: radio.id,
             look: radio.look,
             mnemonic: radio.mnemonic,
+            titles_group: false,
         })
     }
 }

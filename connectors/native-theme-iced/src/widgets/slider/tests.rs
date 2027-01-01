@@ -1910,3 +1910,48 @@ fn a_theme_without_an_interaction_clears_the_sliders_focus() -> TestResult {
         |r| Ok(framed(slider(r, 5.0, &seen)?)),
     )
 }
+
+/// A groove whose corners the theme leaves unstated has half-round ends at
+/// any thickness, as iced's own rail 4 thick has: a groove 12 thick covers
+/// nothing of its corner's pixel, and its middle row starts at its edge.
+#[test]
+fn a_groove_with_no_stated_corners_has_round_ends() -> TestResult {
+    const GROOVE: f32 = 12.0;
+    let mut unstated = 0;
+    for preset in Preset::ALL {
+        let patch = ThemePatch::new().slider(
+            SliderRule::new()
+                .track(PartPatch::new().min_size([None, Some(GROOVE)]))
+                .active_track(PartPatch::new().min_size([None, Some(GROOVE)])),
+        );
+        let r = native_theme::Theme::preset(*preset)
+            .with_patch(patch)
+            .resolve(&ThemeContext::light());
+        let part = r.slider.track(StyleQuery::new(WidgetState::NONE));
+        if part.stated.contains(PartStated::CORNERS) {
+            continue;
+        }
+        unstated += 1;
+        let seen = Rc::new(Cell::new(10.0));
+        let mut window = Window::new(framed(slider(&r, 10.0, &seen)?), WIDE)?;
+        let b = bounds(&window).ok_or("no slider")?;
+        let shot = window.shot(1.0);
+        let middle = b.center_y() as u32;
+        let top = (b.center_y() - GROOVE / 2.0) as u32;
+        let drawn = |window: &Window<'_>, x: u32, y: u32| {
+            !near(window.pixel(&shot, 1.0, x, y), Color::WHITE, 4.0)
+        };
+        let left = (0..b.center_x() as u32)
+            .find(|&x| drawn(&window, x, middle))
+            .ok_or(format!("{preset:?}: no groove"))?;
+        let inside = left + GROOVE as u32;
+        assert!(drawn(&window, inside, top + 1), "{preset:?}: the top row");
+        assert!(!drawn(&window, left, top + 1), "{preset:?}: a square end");
+        assert!(!drawn(&window, left + 1, top), "{preset:?}: a square end");
+    }
+    assert!(
+        unstated > 0,
+        "no preset leaves the groove's corners unstated"
+    );
+    Ok(())
+}

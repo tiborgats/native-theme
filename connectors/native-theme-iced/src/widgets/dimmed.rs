@@ -785,7 +785,7 @@ fn a_mark_beside_a_disabled_label_is_disabled_too() -> TestResult {
             "expander's arrow",
             |r, x| r.expander.header_label(x),
             |r, x| r.expander.arrow(x),
-            |_, _| Vec::new(),
+            |r, x| vec![r.expander.header(x)],
             |r, on| {
                 let arrow = expander_arrow(r, false, false)?;
                 let style = crate::styles::expander(r)?;

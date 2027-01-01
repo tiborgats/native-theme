@@ -25,7 +25,7 @@ use crate::focus_ring::{Focus, RingLook, key_or_pointer};
 use crate::opacity::ink;
 use crate::paint::{Look, paint_part, rounded_or, thin_pen};
 use crate::scale::{device_scale, span};
-use crate::toolkit::styles::faded_as_one;
+use crate::toolkit::styles::{faded_as_one, rail_radius};
 use crate::{Mapped, RingHomes, fill_of, part_ring_look, to_color};
 
 /// A mark's thickness where the theme states no least size for
@@ -177,7 +177,7 @@ pub(crate) struct SliderLook {
 /// part's and the handle's look ([`Look::of`]: a per-side line
 /// meeting a rounded corner drawn as none; where the theme leaves the
 /// corners unstated a handle is round and the track and its filled part
-/// have those of iced's own rail, as `styles::slider` draws them) and the
+/// the half-round ends of iced's own rail, as `styles::slider` draws it) and the
 /// marks' fill, past the value and up to it (`CHECKED`); the handle's
 /// least size, iced's own handle's where unstated, and its space, that size
 /// with `slider.thumb`'s margin on both sides; the groove's least size
@@ -238,13 +238,10 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
         [tick.margin.top, tick.margin.bottom]
     };
     let thumb = |flags: WidgetState| rounded_or(s.thumb(q(flags)), radius);
-    let rail = |part: PartStyle, home: &'static str| {
-        Look::of(
-            &rounded_or(part, iced.rail.border.radius.top_left),
-            home,
-            None,
-        )
-    };
+    let groove = groove.unwrap_or(iced.rail.width);
+    let rail_radius = rail_radius(groove, &iced.rail);
+    let rail =
+        |part: PartStyle, home: &'static str| Look::of(&rounded_or(part, rail_radius), home, None);
     let parts = |flags: WidgetState| -> Mapped<PartsLook> {
         Ok(PartsLook {
             track: rail(s.track(q(flags)), "slider.track")?,
@@ -285,7 +282,7 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
         disabled: parts(WidgetState::DISABLED)?,
         handle,
         space,
-        groove: groove.unwrap_or(iced.rail.width),
+        groove,
         tick_length: s.tick_length,
         tick_length_above_only: s.tick_length_above_only.unwrap_or(s.tick_length),
         tick_thickness: thickness.unwrap_or(MARK_LINE),

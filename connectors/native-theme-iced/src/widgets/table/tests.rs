@@ -1497,12 +1497,44 @@ fn every_table_keeps_inside_its_frames_corners() -> TestResult {
     Ok(())
 }
 
+/// A table's row is as high as a list's of the same text where the theme
+/// states neither a row's height nor its padding above and below
+/// (material-3).
+#[test]
+fn a_tables_rows_are_as_high_as_a_lists_where_no_height_is_stated() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Material3).resolve(&ThemeContext::light());
+    let row = r.list.row(q(WidgetState::NONE));
+    assert_eq!(row.min_size[1], None, "material-3 states a row's height");
+    let rows = vec![crate::widgets::ListRow::new(label("Cell"))];
+    let list = crate::widgets::List::new(&r, rows, None, |_| ())?;
+    let list = Window::new(Element::from(list), SIZE)?;
+    let list_row = crate::widgets::rows::content(Layout::new(&list.node))
+        .and_then(|rows| rows.children().next())
+        .ok_or("no row")?
+        .bounds();
+    let (window, _) = table_of(&r, Spec::default())?;
+    let (_, _, rows) = nodes(&window);
+    let cell = rows.first().and_then(|row| row.first()).ok_or("no cell")?;
+    assert_eq!(cell.height, list_row.height);
+    Ok(())
+}
+
+/// ios-13, light, its table's rows with no padding, so that a row is lower
+/// than the two corners of 9.5 at its end need.
+fn ios_without_padding() -> ResolvedTheme {
+    let rule =
+        ListRule::new().row(native_theme::PartPatch::new().padding(native_theme::Edges::all(0.0)));
+    native_theme::Theme::preset(Preset::Ios13)
+        .with_patch(native_theme::ThemePatch::new().list(rule))
+        .resolve(&ThemeContext::light())
+}
+
 /// An ios-13 table's first header, 18 high under the frame's corner of 9.5,
 /// is filled in a layer of its own and shows its label over the fill: the
 /// label's middle rows past the corner's arc are not the fill alone.
 #[test]
 fn a_header_filled_in_a_layer_of_its_own_shows_its_label() -> TestResult {
-    let r = native_theme::Theme::preset(Preset::Ios13).resolve(&ThemeContext::light());
+    let r = ios_without_padding();
     let look = table_look(&r, true)?;
     let radius = (look.frame.looks.first())
         .map(crate::paint::Look::radius)
@@ -1592,7 +1624,7 @@ fn a_cell_filled_in_a_layer_of_its_own_shows_its_label() -> TestResult {
         Ok(())
     }
     // A line of 1 at each row's foot: rows of 18 and 1.
-    let mut r = native_theme::Theme::preset(Preset::Ios13).resolve(&ThemeContext::light());
+    let mut r = ios_without_padding();
     r.list.grid_width = Some(1.0);
     let look = table_look(&r, true)?;
     let radius = look.inner_radius;
@@ -5969,7 +6001,10 @@ fn a_header_without_a_look_of_its_own_is_laid_as_the_rows() -> TestResult {
             );
             let part = r.list.row(q(WidgetState::NONE));
             let [_, _, _, left] = crate::padding_of(&part);
-            let left = left.unwrap_or_default();
+            let left = match left {
+                Some(left) => left,
+                None => ICED_CELL_PADDING.left,
+            };
             assert_eq!(first.x, cell.x, "{what}");
             // a title the theme aligns to the centre stands in the middle of
             // the same room

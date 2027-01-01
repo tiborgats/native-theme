@@ -1127,6 +1127,92 @@ fn selected_text_in_two_colours() -> TestResult {
     Ok(())
 }
 
+/// The rows of the text box that differ between the shots `a` and `b` of
+/// `window` at `scale`: the first and the one past the last.
+fn rows_differing(
+    window: &Window<'_>,
+    (a, b): (&[u8], &[u8]),
+    scale: f32,
+    within: Rectangle,
+) -> Option<(u32, u32)> {
+    let (left, right) = (within.x * scale, (within.x + within.width) * scale);
+    let (top, bottom) = (within.y * scale, (within.y + within.height) * scale);
+    let differs = |y: u32| {
+        (left.floor() as u32..right.ceil() as u32)
+            .any(|x| window.pixel(a, scale, x, y) != window.pixel(b, scale, x, y))
+    };
+    let rows: Vec<u32> = (top.floor() as u32..bottom.ceil() as u32)
+        .filter(|&y| differs(y))
+        .collect();
+    Some((*rows.first()?, rows.last()? + 1))
+}
+
+/// A field as high as the theme states (`input.field`'s least height): its
+/// caret and its selection are as high as the text's own line (K73), in the
+/// middle of the text box, however high that is.
+#[test]
+fn caret_and_selection_are_as_high_as_the_texts_line() -> TestResult {
+    const TALL: Size = Size::new(200.0, 80.0);
+    let mut raised = Vec::new();
+    for preset in Preset::ALL {
+        let mut r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
+        r.caret.blink_on_ms = Some(500);
+        r.caret.blink_off_ms = Some(500);
+        let line = theme_text_line(&r).ok_or("no size")?;
+        let padding = crate::input_padding(&r)?;
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            let what = format!("{preset:?} at {scale}");
+            let field: El<'_> = TextField::new(&r, "", "  ")?
+                .in_theme_text(&r, padding)
+                .on_input(|_| ())
+                .id(ID)
+                .width(160.0)
+                .into();
+            let scaled = crate::widgets::window_scale(Some(scale), field);
+            let mut window = Window::new(scaled, TALL)?;
+            let text = Layout::new(&window.node)
+                .children()
+                .next()
+                .ok_or("no text box")?
+                .bounds();
+            window.focus(ID);
+            let now = Instant::now();
+            let _ = window.redraw_at(now + Duration::from_millis(1250));
+            let shown = window.shot(scale);
+            let _ = window.redraw_at(now + Duration::from_millis(1750));
+            let hidden = window.shot(scale);
+            let caret = rows_differing(&window, (&shown, &hidden), scale, text);
+            window.operate(&mut text_operation::select_all(widget::Id::new(ID)));
+            let _ = window.redraw_at(now + Duration::from_millis(1750));
+            let selected = window.shot(scale);
+            let selection = rows_differing(&window, (&selected, &hidden), scale, text);
+            for (part, rows) in [("caret", caret), ("selection", selection)] {
+                let (top, bottom) = rows.ok_or(format!("{what}: no {part}"))?;
+                let high = (bottom - top) as f32;
+                // A strip that starts inside a device row touches one more.
+                assert!(
+                    (high - line.min(text.height) * scale).abs() < 2.0,
+                    "{what}: the {part} {high} rows high, the line {line}, the box {}",
+                    text.height
+                );
+                let (above, below) = (
+                    top as f32 - text.y * scale,
+                    (text.y + text.height) * scale - bottom as f32,
+                );
+                assert!(
+                    (above - below).abs() <= 2.0,
+                    "{what}: the {part} {above} below the box's top, {below} above its foot"
+                );
+            }
+            if text.height > line + 2.0 && !raised.contains(preset) {
+                raised.push(*preset);
+            }
+        }
+    }
+    assert!(!raised.is_empty(), "no preset raises the line");
+    Ok(())
+}
+
 /// The caret by the clock's time: shown 250 ms after the field gained the
 /// focus, hidden at 750, shown again at 1250 (KDE's 500/500), in
 /// `colors.caret`.

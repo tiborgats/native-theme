@@ -414,6 +414,25 @@ fn a_group_boxs_letter_focuses_its_first_child() -> TestResult {
     Ok(())
 }
 
+/// K650: a group box that can be checked toggles and takes the focus on its
+/// turn where a push button shares its letter, which takes the focus alone.
+#[test]
+fn a_checkable_group_box_toggles_on_its_turn() -> TestResult {
+    let r = kde();
+    let title = |checked| {
+        crate::widgets::group_box_checkable(&r, "&Gamma", checked, Some(|_| ()), |_| {
+            iced_widget::text("-")
+        })
+    };
+    let mut window = window(vec![title(true)?, button(&r, "&Go", "go", true)?])?;
+    for (published, focused) in [(1, None), (0, Some("go")), (1, None)] {
+        let handled = window.event(alt("g"), mouse::Cursor::Unavailable);
+        assert_eq!(handled.published, published, "{focused:?}");
+        assert_eq!(window.focused(), focused.map(widget::Id::new));
+    }
+    Ok(())
+}
+
 /// K620, K658: a label's letter gives the focus to its buddy, laid before
 /// the label or after it; a disabled buddy, or one not in the window, takes
 /// nothing, the key taken; a label and a push button sharing a letter take

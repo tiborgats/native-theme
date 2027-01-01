@@ -1,9 +1,32 @@
+use std::cell::Cell;
+use std::rc::Rc;
+
+use iced_core::{keyboard, widget};
 use iced_widget::Space;
 use native_theme::{Edges, Preset, ThemeContext};
 
 use super::*;
-use crate::widgets::drop_down::tests::{near, not_static_noto_sans, over};
+use crate::widgets::drop_down::tests::{held_key, key_event, near, not_static_noto_sans, over};
 use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
+
+/// The title of the group box second in `window`'s column.
+fn title_of(window: &Window<'_>) -> Option<Rectangle> {
+    let boxed = Layout::new(&window.node).children().nth(1)?;
+    Some(boxed.children().nth(1)?.bounds())
+}
+
+/// The release of `key`.
+fn released(key: keyboard::Key) -> Event {
+    Event::Keyboard(keyboard::Event::KeyReleased {
+        modified_key: key.clone(),
+        physical_key: keyboard::key::Physical::Unidentified(
+            keyboard::key::NativeCode::Unidentified,
+        ),
+        location: keyboard::Location::Standard,
+        modifiers: keyboard::Modifiers::default(),
+        key,
+    })
+}
 
 /// The box of `group_box(r, title, ..)` round a content 100 x 18, the
 /// content's and the title's, laid out in a wide window.
@@ -31,6 +54,142 @@ fn group_box_vector_60() -> TestResult {
     assert_eq!(outer.height, 60.0);
     assert_eq!((content.x, content.y), (8.0, 34.0));
     assert_eq!((title.y, title.height), (6.0, 18.0));
+    Ok(())
+}
+
+/// A group box that can be checked, `checked`, of one check box named
+/// "inside", enabled where the content is, between two fields of its window.
+fn checkable(
+    r: &ResolvedTheme,
+    checked: bool,
+    asked: &Rc<Cell<Option<bool>>>,
+) -> Result<Window<'static>, Box<dyn std::error::Error>> {
+    let field = |id: &'static str| -> Mapped<El<'static>> {
+        Ok(crate::widgets::TextField::new(r, "", "")?
+            .id(widget::Id::new(id))
+            .width(80.0)
+            .on_input(|_| ())
+            .into())
+    };
+    let inside = |enabled: bool| -> Mapped<El<'static>> {
+        let label = iced_widget::text("Inside");
+        Ok(Checkbox::new(r, label, Checked::Off)?
+            .id(widget::Id::new("inside"))
+            .on_toggle_maybe(enabled.then_some(|_| ()))
+            .into())
+    };
+    let (on, off) = (inside(true)?, inside(false)?);
+    let asked = Rc::clone(asked);
+    let boxed = group_box_checkable(
+        r,
+        "&Checkable",
+        checked,
+        Some(move |to| asked.set(Some(to))),
+        |enabled| if enabled { on } else { off },
+    )?;
+    let column = iced_widget::Column::with_children(vec![field("before")?, boxed, field("after")?]);
+    let scaled = crate::widgets::window_scale(Some(1.0), column);
+    Ok(Window::new(scaled, Size::new(400.0, 200.0))?)
+}
+
+/// K1177: a checked box stands in the Tab order before its content and the
+/// content before what follows; an unchecked one stays in it, its content
+/// disabled and out of it.
+#[test]
+fn a_checkable_group_boxs_content_is_disabled_while_unchecked() -> TestResult {
+    let asked = Rc::new(Cell::new(None));
+    for (checked, stops) in [(true, 4), (false, 3)] {
+        let mut window = checkable(&kde(), checked, &asked)?;
+        let mut count = widget::operation::focusable::count();
+        window.operate(&mut widget::operation::black_box(&mut count));
+        let widget::operation::Outcome::Some(count) = Operation::finish(&count) else {
+            return Err("no count".into());
+        };
+        assert_eq!(count.total, stops, "checked: {checked}");
+        window.focus("before");
+        window.operate_chained(widget::operation::focusable::focus_next());
+        // The check box itself, which has no id.
+        assert_eq!(window.focused(), None, "checked: {checked}");
+        window.operate_chained(widget::operation::focusable::focus_next());
+        let next = if checked { "inside" } else { "after" };
+        assert_eq!(window.focused(), Some(widget::Id::new(next)));
+    }
+    Ok(())
+}
+
+/// A click on the title, Space on the focused box and Alt with the title's
+/// letter (K619) each publish the message, which asks for the other state;
+/// the letter gives the box the focus.
+#[test]
+fn a_checkable_group_box_toggles_by_its_title() -> TestResult {
+    let asked = Rc::new(Cell::new(None));
+    for checked in [true, false] {
+        let mut window = checkable(&kde(), checked, &asked)?;
+        assert_eq!(asked.take(), Some(!checked), "the message's state");
+        let title = title_of(&window).ok_or("no title")?;
+        let over = mouse::Cursor::Available(title.center());
+        let clicked: usize = [
+            mouse::Event::ButtonPressed(mouse::Button::Left),
+            mouse::Event::ButtonReleased(mouse::Button::Left),
+        ]
+        .into_iter()
+        .map(|event| window.event(Event::Mouse(event), over).published)
+        .sum();
+        assert_eq!(clicked, 1, "a click");
+        window.focus("after");
+        let alt = held_key(
+            keyboard::Key::Character("c".into()),
+            None,
+            false,
+            keyboard::Modifiers::ALT,
+        );
+        let handled = window.event(alt, mouse::Cursor::Unavailable);
+        assert!(handled.captured, "the letter is used up");
+        assert_eq!(handled.published, 1, "the letter");
+        let space = || keyboard::Key::Named(keyboard::key::Named::Space);
+        let spaced: usize = [key_event(space(), None, false), released(space())]
+            .into_iter()
+            .map(|event| window.event(event, mouse::Cursor::Unavailable).published)
+            .sum();
+        assert_eq!(spaced, 1, "Space on the box");
+    }
+    Ok(())
+}
+
+/// kde-breeze's checkable title: the check box and the letters, together
+/// centred, in the room a title without one has, 18 high and 6 below the
+/// box's top (K113); a disabled box's content and check box are disabled,
+/// and it takes no letter.
+#[test]
+fn a_checkable_title_stands_as_a_title_does() -> TestResult {
+    let r = kde();
+    let asked = Rc::new(Cell::new(None));
+    let window = checkable(&r, true, &asked)?;
+    let title = title_of(&window).ok_or("no title")?;
+    let boxed = Layout::new(&window.node)
+        .children()
+        .nth(1)
+        .ok_or("no group box")?;
+    let outer = boxed.bounds();
+    assert_eq!((title.y - outer.y, title.height), (6.0, 18.0));
+    assert!((title.center_x() - outer.center_x()).abs() <= 0.5);
+    let mut given = None;
+    let none: Option<fn(bool)> = None;
+    let off: El<'_> = group_box_checkable(&r, "&Off", true, none, |enabled| {
+        given = Some(enabled);
+        El::from(Space::new())
+    })?;
+    assert_eq!(given, Some(false));
+    let scaled = crate::widgets::window_scale(Some(1.0), off);
+    let mut window = Window::new(scaled, Size::new(400.0, 200.0))?;
+    let alt = held_key(
+        keyboard::Key::Character("o".into()),
+        None,
+        false,
+        keyboard::Modifiers::ALT,
+    );
+    let handled = window.event(alt, mouse::Cursor::Unavailable);
+    assert_eq!((handled.captured, handled.published), (false, 0));
     Ok(())
 }
 

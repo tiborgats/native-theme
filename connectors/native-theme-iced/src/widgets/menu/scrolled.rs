@@ -476,6 +476,8 @@ pub(super) struct ScrolledRows<'a, Message, Renderer> {
     pub(super) look: Rc<MenuLook>,
     pub(super) scrollers: Option<Rc<Scrollers>>,
     pub(super) spots: Spots,
+    /// How many menus lie above this one ([`super::Shared::depth`]).
+    pub(super) depth: usize,
     pub(super) scroll: Rc<RefCell<Scroll>>,
 }
 
@@ -767,7 +769,8 @@ where
             Ok(scroll) => scroll.boxes_at(bounds, self.look.inset),
             Err(_) => return,
         };
-        let shift = (self.spots.try_borrow().ok()).and_then(|r| r.moves.first().copied().flatten());
+        let shift = (self.spots.try_borrow().ok())
+            .and_then(|record| record.moves.get(self.depth).copied().flatten());
         let ground = match scrollers.fill {
             Some(fill) => Background::Color(fill),
             None => {

@@ -459,6 +459,15 @@ pub(crate) fn advance<P: text::Paragraph + 'static>(paragraph: &P) -> Option<u32
     line.face.qt_advance(line.size, line.glyphs)
 }
 
+/// [`advance`]'s 1/64 logical px in whole pixels, as Qt's integer
+/// `QFontMetrics::horizontalAdvance` rounds it: the nearest, an exact half
+/// up (kde-more.md K1053). `None` beyond 65535 pixels.
+#[cfg_attr(not(feature = "iced_aw"), allow(dead_code))]
+pub(crate) fn whole_advance(advance: u32) -> Option<f32> {
+    let whole = advance.checked_add(32)? / 64;
+    u16::try_from(whole).ok().map(f32::from)
+}
+
 /// The advance of a space in the face and size the text of `paragraph` is
 /// asked in, in logical pixels, whatever its text, as Qt takes the space
 /// from its font's own face (K258): the face cosmic-text puts first for

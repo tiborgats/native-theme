@@ -29,8 +29,7 @@ use crate::fade::{Fades, FlagRuns, MIXED, faded_look};
 use crate::focus_ring::{FocusRing, RingLook};
 use crate::opacity::{Faded as _, ink};
 use crate::paint::{Look, paint_part};
-use crate::styles::faint_label;
-use crate::toolkit::styles::Faint;
+use crate::styles::disabled_hint;
 use crate::widgets::button::line_align_of;
 use crate::{Mapped, RingHomes, Unmapped, part_ring_look, radius_of, text_color_of, to_color};
 
@@ -340,32 +339,6 @@ fn box_align(
     }
 }
 
-/// A disabled field's placeholder: the colour the theme states for it, and
-/// what dims it where that is the one at rest ([`faint_label`]).
-#[derive(Clone, Copy)]
-pub(crate) struct DisabledHint {
-    stated: Option<Color>,
-    faint: Option<Faint>,
-}
-
-impl DisabledHint {
-    /// The hint of a field of `r` whose placeholder's style by state is
-    /// `placeholder`.
-    pub(crate) fn of(r: &ResolvedTheme, placeholder: impl Fn(WidgetState) -> TextStyle) -> Self {
-        let off = WidgetState::DISABLED;
-        Self {
-            stated: text_color_of(&placeholder(off)),
-            faint: faint_label(r, placeholder),
-        }
-    }
-
-    /// The colour to draw it in, `rest` the one at rest.
-    pub(crate) fn over(self, rest: Color) -> Color {
-        let color = self.stated.unwrap_or(rest);
-        self.faint.map_or(color, |faint| faint.ink(color))
-    }
-}
-
 /// The message of a change of a field's text.
 type OnInput<'a, Message> = Rc<dyn Fn(String) -> Message + 'a>;
 
@@ -415,6 +388,7 @@ where
 /// `colors.text_selection.background` (the run drawn apart from the rest,
 /// so no dark edge of the unselected glyphs shows round the light ones), and
 /// the caret `caret.width` wide (iced's 1 where unstated) in `colors.caret`,
+/// both as high as the text's line, whatever the field's least height,
 /// blinking by `caret.blink_on_ms` and `blink_off_ms` (iced's 500 ms each
 /// where unstated) from the last change of text, cursor or focus, steady
 /// where `blink_off_ms` is 0, and shown for good once `blink_timeout_ms`
@@ -456,6 +430,10 @@ where
     font: Option<Renderer::Font>,
     size: Option<Pixels>,
     line_height: text::LineHeight,
+    /// The theme's line of a field's text ([`theme_text_line`]) as a part of
+    /// the text's size: as high as the caret and the selection are where the
+    /// line the field lays the text on is higher; that line where `None`.
+    own_line: Option<f32>,
     align_x: alignment::Horizontal,
     /// [`Self::on_input`]'s; a field without one is disabled.
     on_input: Option<OnInput<'a, Message>>,
@@ -464,7 +442,7 @@ where
     fades: FieldFades,
     /// Where the field's line lies at each state iced paints it at, and
     /// its centre's inset where the part states it.
-    aligns: [(LineAlign, Option<f32>); 5],
+    aligns: Box<[(LineAlign, Option<f32>); 5]>,
     look: TextLook,
     /// Where the text and the placeholder stand, where the theme says.
     place: Option<FieldText>,
@@ -493,23 +471,12 @@ where
     /// [`Unmapped`] where the theme states the field, its caret width or
     /// its focus ring in a form iced cannot draw.
     pub fn new(r: &ResolvedTheme, placeholder: &str, value: &str) -> Mapped<Self> {
-        let own = crate::styles::text_input(r)?;
-        let hint = DisabledHint::of(r, |state| r.input.placeholder(state));
-        let style: StyleFn<'a> = Rc::new(move |theme, status| {
-            let own = own(theme, status);
-            match status {
-                Status::Disabled => text_input::Style {
-                    placeholder: hint.over(own.placeholder),
-                    ..own
-                },
-                _ => own,
-            }
-        });
+        let style: StyleFn<'a> = Rc::new(crate::styles::text_input(r)?);
         let (ring, key_ring) = field_rings(r, |state| r.input.field(state), RingHomes::INPUT)?;
         let fades = FieldFades::input(r);
         Ok(Self {
             input: input_of_style(placeholder, value, &style),
-            aligns: box_aligns(r)?,
+            aligns: Box::new(box_aligns(r)?),
             placeholder: placeholder.to_owned(),
             value: Value::new(value),
             secure: false,
@@ -519,6 +486,7 @@ where
             font: None,
             size: None,
             line_height: text::LineHeight::default(),
+            own_line: theme_text_line(r).map(|line| line / r.input.text(WidgetState::NONE).size_px),
             align_x: alignment::Horizontal::Left,
             on_input: None,
             on_submit: None,
@@ -550,7 +518,7 @@ where
     }
 
     /// This field with its placeholder in `placeholder`'s colour by state,
-    /// dimmed in a disabled field ([`DisabledHint`]), where it states one at
+    /// dimmed in a disabled field ([`disabled_hint`]), where it states one at
     /// rest, in place of `input.placeholder`'s.
     pub(crate) fn placeholder_in(
         mut self,
@@ -558,7 +526,7 @@ where
         placeholder: impl Fn(WidgetState) -> TextStyle,
     ) -> Self {
         if let Some(rest) = text_color_of(&placeholder(WidgetState::NONE)) {
-            let hint = DisabledHint::of(r, placeholder);
+            let hint = disabled_hint(r, placeholder);
             let style = Rc::clone(&self.style);
             self.style = Rc::new(move |theme, status| text_input::Style {
                 placeholder: match status {
@@ -759,6 +727,22 @@ impl<Message, Renderer> TextField<'_, Message, Renderer>
 where
     Renderer: text::Renderer,
 {
+    /// The top and the height of the caret and the selection in the text box
+    /// `bounds`: the text's own line ([`Self::own_line`]), no higher than the
+    /// box, in its middle, its top on a whole device pixel of the room above
+    /// it.
+    fn text_rows(&self, renderer: &Renderer, bounds: Rectangle) -> (f32, f32) {
+        let size = self.size.unwrap_or_else(|| renderer.default_size()).0;
+        match self.own_line.map(|line| line * size) {
+            Some(own) if own > 0.0 && own < bounds.height => {
+                let scale = crate::scale::current();
+                let above = ((bounds.height - own) / 2.0 * scale).floor() / scale;
+                (bounds.y + above, own)
+            }
+            _ => (bounds.y, bounds.height),
+        }
+    }
+
     /// The text iced lays out and draws: the value, its secure form where
     /// the field hides it.
     fn shown(&self) -> Value {
@@ -1328,11 +1312,12 @@ where
         };
         let right = bounds.x + bounds.width;
         let column = |index| bounds.x + caret_and_scroll(raw, bounds.width, index).0 + shift;
+        let (rows_top, rows) = self.text_rows(renderer, bounds);
         let strip = |from: f32, to: f32| Rectangle {
             x: from,
-            y: bounds.y,
+            y: rows_top,
             width: to - from,
-            height: bounds.height,
+            height: rows,
         };
         let caret_shown = focused
             && state.window
@@ -1387,9 +1372,9 @@ where
                 };
                 let stem = Rectangle {
                     x: (bounds.x + from_start).floor(),
-                    y: bounds.y,
+                    y: rows_top,
                     width: self.look.caret_width,
-                    height: bounds.height,
+                    height: rows,
                 };
                 renderer.with_translation(Vector::new(shift, 0.0), |renderer| {
                     renderer.fill_quad(

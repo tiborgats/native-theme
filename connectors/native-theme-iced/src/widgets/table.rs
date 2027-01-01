@@ -52,6 +52,18 @@ use crate::paint::{Look, PenAt, paint_part, pen_drawn, thin_pen};
 use crate::scale::{device_scale, span};
 use crate::{Mapped, RingHomes, Unmapped, fill_of, part_ring_look, text_color_of};
 
+/// The padding of a cell and of a header on a side the theme leaves
+/// unstated: iced's own table's (`Table::new`, iced_widget 0.14.2
+/// `src/table.rs`, `padding_x` and `padding_y`), which it keeps in no
+/// constant. Up and down it is [`super::list::AW_ROW_PADDING`]'s 5, so a
+/// table's rows are as high as a list's.
+const ICED_CELL_PADDING: Padding = Padding {
+    top: 5.0,
+    right: 10.0,
+    bottom: 5.0,
+    left: 10.0,
+};
+
 /// The width of each line of a table's grid, none where that line is not
 /// drawn.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -493,7 +505,8 @@ pub(crate) struct TableLook {
     /// table's look, which draws a disabled row of an enabled table, asked
     /// with `DISABLED` too.
     pub(crate) focus: Vec<Option<RowLook>>,
-    /// `list.row(NONE)`'s padding, none on a side it leaves unstated.
+    /// `list.row(NONE)`'s padding, [`ICED_CELL_PADDING`] on a side it leaves
+    /// unstated.
     pub(crate) content: Padding,
     /// `list.row(NONE).min_size[1]`, where stated: a row's least height,
     /// its grid line included.
@@ -528,8 +541,8 @@ pub(crate) struct TableLook {
     /// The headers' fades, where the theme states them.
     header_fades: Option<FadedPart>,
     /// The room between a header's edge and its title: `list.header(NONE)`'s
-    /// padding, on a side it leaves unstated `list.row(NONE)`'s, else none,
-    /// plus its line on each side.
+    /// padding, on a side it leaves unstated `list.row(NONE)`'s, else
+    /// [`ICED_CELL_PADDING`], plus its line on each side.
     pub(crate) header_padding: Padding,
     /// The width of the header's bottom line, `separator.thickness` for
     /// [`Self::header_foot`].
@@ -765,7 +778,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         Some(_) => r.separator.thickness,
         None => line_bottom,
     };
-    let stated = crate::padding_with(&header, 0.0, Padding::ZERO);
+    let stated = crate::padding_with(&header, 0.0, ICED_CELL_PADDING);
     let arrows = match l.ascending_arrow_up {
         None => None,
         Some(up) => {
@@ -824,7 +837,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         inner_radius,
         cells,
         focus,
-        content: crate::padding_with(&row, 0.0, Padding::ZERO),
+        content: crate::padding_with(&row, 0.0, ICED_CELL_PADDING),
         min_height: row.min_size[1],
         grid: match (l.grid_shown, l.grid_width) {
             (Some(false), _) => Grid::default(),
@@ -1183,8 +1196,9 @@ where
 /// `list.header_separator(NONE).min_size[0]` wide where stated, else
 /// `separator.thickness`, stands on each header's last column but the
 /// last one's. Of what the theme does not state of a header, its padding is
-/// `list.row(NONE)`'s and, unless it states a padding, its least height too;
-/// its foot's line, `separator.thickness` wide, and the lines between two
+/// `list.row(NONE)`'s, and where that states none iced's own table's, 10 at
+/// the sides and 5 above and below, and, unless it states a padding, its
+/// least height the row's too; its foot's line, `separator.thickness` wide, and the lines between two
 /// titles are in the grid's colour where the theme does not hide the grid.
 /// A header is at least
 /// `list.header(NONE).min_size[1]` high where stated, else its title and
@@ -1200,7 +1214,8 @@ where
 /// theme states `list.interaction` (kde-breeze, K217), else every cell a
 /// press there selects, its row's or its column's); its
 /// content the caller's element in `list.item_label`'s colour, inside
-/// `list.row(NONE)`'s padding, centred down the cell. A row is at least
+/// `list.row(NONE)`'s padding (iced's own table's on a side it leaves
+/// unstated), centred down the cell. A row is at least
 /// `list.row(NONE).min_size[1]` high where stated, its grid line included.
 /// The grid, where `list.grid_shown` ([`Table::grid`] sets it), is each
 /// cell's last column and last row in `list.grid_color`, `list.grid_width`

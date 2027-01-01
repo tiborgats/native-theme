@@ -303,7 +303,7 @@ pub(crate) struct ButtonLook {
     arrow_off: Option<MarkPaint>,
     /// The opacity a disabled button's body is drawn at, unchecked and
     /// checked: 1 where its style function dims it, which a toolbar's
-    /// button's ([`crate::styles::toolbar_button`]) does not.
+    /// button's (`styles::toolbar_button_undimmed`) does not.
     body_dim: [f32; 2],
     /// The icon's size, where the theme states one.
     pub(crate) icon_size: Option<f32>,
@@ -1081,8 +1081,8 @@ impl<'a> Form<'a> {
                 boxed(crate::styles::button_flat(r, true))?,
             ),
             ButtonKind::Toolbar => (
-                boxed(crate::styles::toolbar_button(r, false))?,
-                boxed(crate::styles::toolbar_button(r, true))?,
+                boxed(crate::styles::toolbar_button_undimmed(r, false))?,
+                boxed(crate::styles::toolbar_button_undimmed(r, true))?,
             ),
             ButtonKind::Primary => (
                 boxed(crate::styles::button_primary(r))?,

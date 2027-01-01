@@ -99,6 +99,21 @@ fn faded_border(border: Border, opacity: f32) -> Border {
 
 pub(crate) use crate::LineAlign;
 
+/// A disabled button's `style` with its fill and its border [`faded`], its
+/// label as given.
+pub(crate) fn faded_body(
+    style: iced_widget::button::Style,
+    opacity: f32,
+) -> iced_widget::button::Style {
+    iced_widget::button::Style {
+        background: style
+            .background
+            .map(|fill| Background::Color(faded(painted(Some(fill)), opacity))),
+        border: faded_border(style.border, opacity),
+        ..style
+    }
+}
+
 /// A border's stroke colour as the theme states it, and where it lies; or
 /// no stroke, which the theme states as none (`drawn` false).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1206,6 +1221,9 @@ pub(crate) struct LinkSource {
     pub active_label: Option<Color>,
     pub disabled_label: Option<Color>,
     pub disabled_opacity: f32,
+    /// The corners of the box a fill is drawn in; `None`, iced's own text
+    /// button's, where the theme states none.
+    pub radius: Option<f32>,
 }
 
 /// [`crate::styles::button_link`] of what it reads.
@@ -1256,7 +1274,10 @@ pub(crate) fn button_link_from(
         Style {
             background,
             text_color,
-            border: iced.border,
+            border: Border {
+                radius: source.radius.map_or(iced.border.radius, Radius::new),
+                ..iced.border
+            },
             shadow: iced.shadow,
             snap: iced.snap,
         }
@@ -1280,6 +1301,7 @@ struct InputColors {
     disabled: (Color, Border, Color),
     /// `None` where the theme leaves it unstated, iced's own in the status.
     placeholder: Option<Color>,
+    disabled_placeholder: DisabledHint,
     selection: Color,
 }
 
@@ -1331,7 +1353,19 @@ impl InputColors {
                 ),
             ),
             placeholder: i.placeholder,
+            disabled_placeholder: i.disabled_placeholder,
             selection: i.selection,
+        }
+    }
+
+    /// The placeholder of a field that is `disabled` or not, `own` iced's
+    /// own in the status, where the theme leaves it unstated.
+    fn placeholder(&self, own: Color, disabled: bool) -> Color {
+        let rest = self.placeholder.unwrap_or(own);
+        if disabled {
+            self.disabled_placeholder.over(rest)
+        } else {
+            rest
         }
     }
 
@@ -1390,6 +1424,7 @@ pub(crate) struct InputSource {
     /// else the stroke at rest.
     pub disabled_border_color: Option<Line>,
     pub placeholder: Option<Color>,
+    pub disabled_placeholder: DisabledHint,
     pub selection: Color,
 }
 
@@ -1429,7 +1464,7 @@ pub(crate) fn text_input_from(
             background: Background::Color(background),
             border,
             icon: iced.icon,
-            placeholder: input.placeholder.unwrap_or(iced.placeholder),
+            placeholder: input.placeholder(iced.placeholder, matches!(status, Status::Disabled)),
             value,
             selection: input.selection,
         }
@@ -1465,7 +1500,7 @@ pub(crate) fn text_editor_from(
         Style {
             background: Background::Color(background),
             border,
-            placeholder: input.placeholder.unwrap_or(iced.placeholder),
+            placeholder: input.placeholder(iced.placeholder, matches!(status, Status::Disabled)),
             value,
             selection: input.selection,
         }
@@ -2147,6 +2182,9 @@ pub(crate) struct SliderSource {
     pub dragged_fill_color: Option<Color>,
     pub track_color: Option<Color>,
     pub track_height: Option<f32>,
+    /// The rail's corners; `None`, iced's own shape ([`rail_radius`]), where
+    /// the theme states none.
+    pub track_radius: Option<Radius>,
     pub thumb_color: Option<Color>,
     /// The thumb under the pointer, its hover layer over the thumb's fill;
     /// `None` where the theme states nothing for the hovered thumb, which
@@ -2167,6 +2205,14 @@ pub(crate) struct SliderSource {
     pub thumb_pressed_border_color: Option<Line>,
 }
 
+/// The corner radius that gives a slider's rail `width` thick the shape of
+/// `iced`, iced's own rail: its radius in proportion to the thickness,
+/// half-round ends on iced's 4 (iced_widget 0.14.2 `src/slider.rs`,
+/// `default`: 2).
+pub(crate) fn rail_radius(width: f32, iced: &iced_widget::slider::Rail) -> f32 {
+    iced.border.radius.top_left * (width / iced.width)
+}
+
 /// [`crate::styles::slider`] of what it reads. A rail height or a thumb diameter the
 /// theme leaves unstated is iced's own.
 pub(crate) fn slider_from(
@@ -2179,6 +2225,7 @@ pub(crate) fn slider_from(
     let dragged_filled = s.dragged_fill_color;
     let remaining = s.track_color;
     let rail_width = s.track_height;
+    let rail_corners = s.track_radius;
 
     let thumb = s.thumb_color;
     let hovered_thumb = s.hovered_thumb;
@@ -2248,14 +2295,19 @@ pub(crate) fn slider_from(
             rest_color,
             (rest.handle.border_color, iced.handle.border_color),
         );
+        let width = rail_width.unwrap_or(iced.rail.width);
         Style {
             rail: Rail {
                 backgrounds: (
                     filled,
                     remaining.map_or(iced.rail.backgrounds.1, Background::Color),
                 ),
-                width: rail_width.unwrap_or(iced.rail.width),
-                border: iced.rail.border,
+                width,
+                border: Border {
+                    radius: rail_corners
+                        .unwrap_or_else(|| Radius::new(rail_radius(width, &iced.rail))),
+                    ..iced.rail.border
+                },
             },
             handle: Handle {
                 shape: match handle_radius {
@@ -2864,11 +2916,34 @@ impl Faint {
     }
 }
 
+/// A disabled field's placeholder: the colour the theme states for it, and
+/// what dims it where that is the one at rest
+/// ([`crate::mapping::styles::disabled_hint`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct DisabledHint {
+    pub stated: Option<Color>,
+    pub faint: Option<Faint>,
+}
+
+impl DisabledHint {
+    /// The colour to draw it in, `rest` the one at rest.
+    pub(crate) fn over(self, rest: Color) -> Color {
+        let color = self.stated.unwrap_or(rest);
+        self.faint.map_or(color, |faint| faint.ink(color))
+    }
+}
+
 /// What the expander's styles read from the theme.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ExpanderSource {
+    /// The header's fill at rest; `None` where the theme states none, no
+    /// fill then.
+    pub header_background: Option<Color>,
+    /// A disabled header's fill, where the theme states one for the state;
+    /// `None`, the one at rest, where it does not.
+    pub disabled_background: Option<Color>,
     /// The header's fill under the pointer, painted as given; `None` where
-    /// the theme states none, no fill then.
+    /// the theme states none for the state, as [`in_state`] gives it then.
     pub hover_background: Option<Color>,
     /// The header's fill while pressed, painted as given; `None` where the
     /// theme states none, as [`in_state`] gives it then.
@@ -2879,8 +2954,9 @@ pub(crate) struct ExpanderSource {
     /// A disabled header's label: the theme's for it, else the one at rest
     /// told from it ([`Faint`]); `None` as `label` is.
     pub disabled_label: Option<Color>,
-    /// The opacity a disabled header's outline is faded by: the expander
-    /// states none of its own, so the theme's.
+    /// The opacity a disabled header's outline is faded by, and its fill
+    /// where that is the one at rest: the expander states none of its own,
+    /// so the theme's.
     pub disabled_opacity: f32,
     /// The frame's stroke, width and corners; each property the theme
     /// leaves unstated iced's own container's.
@@ -2900,10 +2976,20 @@ pub(crate) fn expander_from(
 ) -> impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<> {
     use iced_widget::button::{Status, Style};
 
-    let hovered = x.hover_background;
-    let pressed = x.pressed_background;
+    let [rest, hovered, pressed] = [
+        x.header_background,
+        x.hover_background,
+        x.pressed_background,
+    ]
+    .map(|fill| fill.map(Background::Color));
     let (label, disabled_label) = (x.label, x.disabled_label);
     let opacity = x.disabled_opacity;
+    // Dimmed once: a disabled fill other than at rest is drawn as stated.
+    let disabled = x
+        .disabled_background
+        .filter(|fill| Some(*fill) != x.header_background)
+        .or(x.header_background.map(|fill| faded(fill, opacity)))
+        .map(Background::Color);
 
     // The header draws no outline: a stated frame is `expander_frame`'s, a
     // stated absence of one is none, and where the theme states nothing no
@@ -2922,22 +3008,17 @@ pub(crate) fn expander_from(
         // `button::Style::default()`'s in every status (spec §10, rule 0).
         let disabled_label = disabled_label.unwrap_or(iced.text_color);
         let label = label.unwrap_or(iced.text_color);
+        // A hovered or pressed fill the theme states nothing for is as
+        // [`in_state`] gives it against iced's own for the header,
+        // `button::Style::default()` in every status: the one at rest.
+        let own = |fill: Option<Background>| {
+            in_state(fill.map(Some), rest, (iced.background, iced.background))
+        };
         let (background, text_color, border) = match status {
-            Status::Active => (None, label, border),
-            Status::Hovered => (hovered.map(Background::Color), label, border),
-            // A pressed fill the theme states nothing for is as
-            // [`in_state`] gives it against iced's own for the header,
-            // `button::Style::default()` in every status: no fill.
-            Status::Pressed => (
-                in_state(
-                    pressed.map(|fill| Some(Background::Color(fill))),
-                    None,
-                    (iced.background, iced.background),
-                ),
-                label,
-                border,
-            ),
-            Status::Disabled => (None, disabled_label, faded_border(border, opacity)),
+            Status::Active => (rest, label, border),
+            Status::Hovered => (own(hovered), label, border),
+            Status::Pressed => (own(pressed), label, border),
+            Status::Disabled => (disabled, disabled_label, faded_border(border, opacity)),
         };
         Style {
             background,

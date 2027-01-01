@@ -380,6 +380,42 @@ fn area_caret_is_as_wide_as_the_theme_states() -> TestResult {
     area_caret_at_times(&r, &[(250, true), (750, false)])
 }
 
+/// The area's caret fills whole device pixels across, wherever iced lays it
+/// between them: `caret.width` 1 is one column at 1, 1.25 and, its half
+/// rounded up, two at 1.5 and 2 (K804 at 1 and 2), each in `colors.caret`.
+#[test]
+fn area_caret_covers_whole_device_columns() -> TestResult {
+    let r = kde();
+    let caret = text_look(&r)?.caret.into_rgba8();
+    for text in ["", "i", "il", "ilt", "iltf", "iltfr"] {
+        let mut content = Content::with_text(text);
+        content.perform(Action::Move(Motion::End));
+        for (scale, columns) in [(1.0, 1), (1.25, 1), (1.5, 2), (2.0, 2)] {
+            let what = format!("{text:?} at {scale}");
+            let scaled = crate::widgets::window_scale(Some(scale), area(&r, &content)?);
+            let mut window = Window::new(scaled, SIZE)?;
+            window.focus(ID);
+            let now = Instant::now();
+            let _ = window.redraw_at(now + Duration::from_millis(1250));
+            let shown = window.shot(scale);
+            let _ = window.redraw_at(now + Duration::from_millis(1750));
+            let hidden = window.shot(scale);
+            let y = ((ICED_EDITOR_PADDING + 9.0) * scale) as u32;
+            let drawn: Vec<(u32, [u8; 3])> = (0..(SIZE.width * scale) as u32)
+                .filter_map(|x| {
+                    let [on, off] = [&shown, &hidden].map(|s| window.pixel(s, scale, x, y));
+                    (on != off).then_some((x, on?))
+                })
+                .collect();
+            assert_eq!(drawn.len(), columns, "{what}: {drawn:?}");
+            for (x, pixel) in drawn {
+                assert_eq!(pixel, [caret[0], caret[1], caret[2]], "{what}: column {x}");
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The caret the area shows: the cursor's byte, its stem's column and top
 /// row, and the other pixels the caret's blink changes, from that column
 /// and row.

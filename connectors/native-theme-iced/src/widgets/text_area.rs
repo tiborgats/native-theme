@@ -25,8 +25,7 @@ use super::caret_flag::{
     line_caret_flag, qt_wrap_press, visual_lines,
 };
 use super::text_field::{
-    DisabledHint, FieldFades, TextLook, field_rings, field_state, field_status, state_mut,
-    state_of, text_look,
+    FieldFades, TextLook, field_rings, field_state, field_status, state_mut, state_of, text_look,
 };
 use crate::fade::Fades;
 use crate::focus_ring::{FocusRing, RingLook};
@@ -43,6 +42,20 @@ const ICED_EDITOR_PADDING: f32 = 5.0;
 /// ms off (iced_widget 0.14.2 `src/text_editor.rs`, `Focus`,
 /// `is_cursor_visible`).
 const ICED_HIDDEN: Duration = Duration::from_millis(750);
+
+/// `stem`, a caret's bar, on whole device pixels across at the scale
+/// [`crate::window_scale`] states (1 where it states none): its left edge
+/// down to one, its width the nearest count of them, one at least (K804: 1
+/// device pixel at 1, 2 at 2). iced reports the caret at a fraction of a
+/// pixel, which would spread it over two columns.
+fn on_device_columns(stem: Rectangle) -> Rectangle {
+    let scale = crate::scale::current();
+    Rectangle {
+        x: (stem.x * scale).floor() / scale,
+        width: (stem.width * scale).round().max(1.0) / scale,
+        ..stem
+    }
+}
 
 /// The status iced's area is drawn in at `state`.
 fn editor_status(state: WidgetState) -> Status {
@@ -745,7 +758,6 @@ where
         let fades = FieldFades::text_area(r);
         let faded = fades.faded();
         let style = text_editor_from(&source);
-        let hint = DisabledHint::of(r, |state| r.text_area.placeholder(state));
         let shown_disabled = Rc::new(Cell::new(true));
         let disabled = Rc::clone(&shown_disabled);
         let fill = Rc::clone(&selection);
@@ -820,15 +832,11 @@ where
                 };
                 let own = style(theme, status);
                 let (background, border) = faded((own.background, own.border));
-                let placeholder = match status {
-                    Status::Disabled => hint.over(own.placeholder),
-                    _ => own.placeholder,
-                };
                 text_editor::Style {
                     background,
                     border,
                     value,
-                    placeholder: ink(placeholder),
+                    placeholder: ink(own.placeholder),
                     selection: ink(fill.get().unwrap_or(own.selection)),
                 }
             })
@@ -2043,10 +2051,10 @@ where
                 },
                 None => at,
             };
-            let stem = Rectangle {
+            let stem = on_device_columns(Rectangle {
                 width: self.look.caret_width,
                 ..at
-            };
+            });
             // Cut to the text box's rows, and across to the area's box: a
             // caret Qt stands at a wrapped line's full width lies in its
             // margin (K1093), here the padding.

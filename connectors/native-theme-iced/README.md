@@ -404,7 +404,7 @@ let controls: Column<'_, Message> = column![
   the current row, Return triggers it or opens its submenu, the arrows
   open and close submenus and move to the next title, Escape closes one
   menu. A `panel` in an application's own `MenuBar` takes no key: the
-  connector's bar leads them. `context` is a context menu of one level
+  connector's bar leads them. `context` is a context menu
   over an element, opened by the right button at the pointer (where the
   theme places popups as KDE, `layout.popup_placement` `GlobalRounded`,
   as KDE places it: to the pointer's right, or left right to left,
@@ -417,7 +417,11 @@ let controls: Column<'_, Message> = column![
   and panel a bar's menu's, its keys a bar's menu's and Escape closing
   it; its rows' letters are taken as `fonts::mnemonic_in_context_menu`
   has them, the window bar's titles passed as core asks, a letter no row
-  takes used up (K643). `Context::id` names its panel as drawn. Under
+  takes used up (K643). A row's submenu opens beside it as in `bar`'s
+  menus, by the pointer, a press and the keys, with the same waits; on the
+  row's other side where there is no room, and moved up into the window
+  (how KDE places and leads a context menu's submenu was not measured:
+  the values are its bar's menus'). `Context::id` names its panel as drawn. Under
   `list.interaction` `QtItemView` the right press that opens it reaches a
   `List` or `Table` under it first, which chooses the row under the
   pointer, as KDE's view does before it sends its context menu event
@@ -494,9 +498,8 @@ let controls: Column<'_, Message> = column![
   in a tie at the place of the widget that opens it, where that widget's
   operation hands its content (`iced_aw`'s `ContextMenu`), otherwise
   after the controls under it. Another toolkit's disabled widget
-  is passed over or focused as iced's operations meet it; a group box that
-  can be checked is not built; an application's own Alt shortcut never
-  joins a tie, iced keeping no list of them.
+  is passed over or focused as iced's operations meet it; an application's
+  own Alt shortcut never joins a tie, iced keeping no list of them.
 - `widgets::DropDown::swatches` — a colour combo box: each option with a
   colour is a box of it, in the field and in its row, where and as round as
   `combo_box.swatch` states. Its rows then take a list's highlight at rest,
@@ -557,6 +560,12 @@ let controls: Column<'_, Message> = column![
   group box (every bundled preset but kde-breeze) it is `iced_aw`'s
   `LabeledFrame` with the `iced_aw` feature, and the title over the content
   with no box without it.
+- `widgets::group_box_checkable` — a group box whose title is a check box of
+  the theme, in `group_box.title`'s letters, as Qt's checkable `QGroupBox`:
+  it asks for the other state by a click, Space, and Alt with its title's
+  letter, which toggles it on its turn too (K619, K650); the closure that
+  builds the content is told whether its controls are enabled, which they are
+  not while the box is unchecked (K1177).
 - `widgets::labeled_frame` / `widgets::slide_bar` (feature `iced_aw`) —
   `iced_aw`'s `LabeledFrame` with the group box's line and its width, its
   corners square (it draws the line as five thin quads, each rounded by no
@@ -2306,16 +2315,17 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   neither iced's nor `iced_aw`'s menu style has a shortcut, a disabled
   label, a separator or a bar title's colour: the rows of `widgets::menu`
   draw them, and under `DrawPath::Backdrop` (an application's own bar) the
-  open path's row is still `iced_aw`'s `path` quad. In `widgets::menu`, a menu
-  is as wide as its widest row: the room `menu.width_columns` gives the widest
-  shortcut beside the widest label (kde-breeze) is not added. In it, a
+  open path's row is still `iced_aw`'s `path` quad. In `widgets::menu` a menu is as
+  wide as `menu.width_columns`' rule makes it (kde-breeze, K897) only where
+  each of its labels and shortcuts can be measured as Qt does (one line in
+  one face of the family asked for, left to right), else as its widest row. In it, a
   submenu's panel lies `menu.submenu_offset`'s second number below the row
   that opened it, but no higher than its top padding and line above that
   row (`iced_aw` lays a submenu's first entry no higher than the row); a
   `panel` in an application's own bar that `iced_aw` cuts to a slice,
   taller than its window, is drawn without the panel's shadow (`bar` draws
   it, from the overlay's layout, which a `panel` alone cannot read); only
-  `bar` waits before it opens a submenu or closes one, a `panel` in an
+  `bar` and `context` wait before they open a submenu or close one, a `panel` in an
   application's own bar opens it at once and closes it as `iced_aw` does,
   which closes every menu once the pointer is 50 pixels off them (in `bar`
   only where the theme states no `timings.menu_hover_close_ms` or no

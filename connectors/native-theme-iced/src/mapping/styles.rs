@@ -79,9 +79,9 @@ use super::{
 };
 use crate::toolkit::styles::{
     self as old, ButtonSource, CheckFills, CheckboxSource, CheckedBorders, CheckedStates,
-    ExpanderSource, Faint, InputSource, Layer, Line, LinkSource, MenuSource, PartOutline,
-    PickListSource, ScrollbarSource, SegmentedSource, SliderSource, StateLine, SwitchEdges,
-    SwitchSource, ToolbarButtonSource, ToolbarLabels, ToolbarOutline,
+    DisabledHint, ExpanderSource, Faint, InputSource, Layer, Line, LinkSource, MenuSource,
+    PartOutline, PickListSource, ScrollbarSource, SegmentedSource, SliderSource, StateLine,
+    SwitchEdges, SwitchSource, ToolbarButtonSource, ToolbarLabels, ToolbarOutline,
 };
 pub use crate::toolkit::styles::{SegmentPosition, composite_over};
 
@@ -609,7 +609,10 @@ pub fn button_toggle(
 /// where a rule states the stroke for `DISABLED`, else the outline at rest;
 /// a disabled checked one's `toolbar.button(DISABLED | CHECKED)`'s where the
 /// theme states the stroke for `CHECKED` or for `DISABLED` by the spec's two
-/// queries, else the outline at rest.
+/// queries, else the outline at rest. A disabled button's fill and outline
+/// are faded by `colors.disabled_opacity` where the theme draws the disabled
+/// part as the enabled one, checked or not; else its disabled look is the
+/// dimmed one.
 ///
 /// # Errors
 ///
@@ -618,6 +621,36 @@ pub fn button_toggle(
 /// radius); a value at rest it leaves
 /// unstated is iced's own class's (spec §10, rule 0).
 pub fn toolbar_button(
+    r: &ResolvedTheme,
+    checked: bool,
+) -> Mapped<
+    impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
+> {
+    use iced_widget::button::Status;
+
+    let style = toolbar_button_undimmed(r, checked)?;
+    let on = if checked {
+        WidgetState::CHECKED
+    } else {
+        WidgetState::NONE
+    };
+    let [enabled, disabled] = [on, on | WidgetState::DISABLED].map(|state| {
+        let part = r.toolbar.button(state);
+        (part.fill, part.stroke, part.corners, part.shadows)
+    });
+    let opacity = (enabled == disabled).then_some(r.colors.disabled_opacity);
+    Ok(move |theme: &Theme, status| {
+        let drawn = style(theme, status);
+        match (status, opacity) {
+            (Status::Disabled, Some(opacity)) => old::faded_body(drawn, opacity),
+            _ => drawn,
+        }
+    })
+}
+
+/// [`toolbar_button`] with no opacity laid over a disabled button's body,
+/// which `widgets::Button` fades as one part.
+pub(crate) fn toolbar_button_undimmed(
     r: &ResolvedTheme,
     checked: bool,
 ) -> Mapped<
@@ -768,8 +801,11 @@ pub fn button_warning(
 ///
 /// Replaces `iced_widget::button::text`, which paints the window's own label
 /// and dims it to 80 % alpha on hover; the platform states its link colours
-/// instead. The link carries no border and no shadow geometry, so `border`,
-/// `shadow` and `snap` are iced's own for a text button.
+/// instead. The link carries no stroke and no shadow geometry, so the
+/// border's colour and width, `shadow` and `snap` are iced's own for a text
+/// button. The corners its fill is drawn in are `link.container(NONE)`'s,
+/// else those of a button of the link variant (`button.body(variant=Link)`),
+/// whose padding the link takes too.
 ///
 /// Disabled its label is `link.label(DISABLED)`'s, where that is the one at
 /// rest faded by the theme's
@@ -1128,8 +1164,9 @@ fn link_source(r: &ResolvedTheme, visited: bool) -> Mapped<LinkSource> {
             state_text_color(&l.label(WidgetState::PRESSED), "link.label(PRESSED).color")?,
         )
     };
+    let container = l.container(WidgetState::NONE);
     Ok(LinkSource {
-        background: fill_of(&l.container(WidgetState::NONE), "link.container(NONE).fill")?,
+        background: fill_of(&container, "link.container(NONE).fill")?,
         hover_background: state_layer(
             &l.container(WidgetState::HOVER),
             "link.container(HOVER).fill",
@@ -1143,6 +1180,13 @@ fn link_source(r: &ResolvedTheme, visited: bool) -> Mapped<LinkSource> {
         active_label,
         disabled_label: text_color_of(&l.label(WidgetState::DISABLED)),
         disabled_opacity: r.colors.disabled_opacity,
+        radius: match radius_or_iced(&container, "link.container(NONE).corners")? {
+            Some(radius) => Some(radius),
+            None => radius_or_iced(
+                &r.button.body(ButtonQuery::link()),
+                "button.body(variant=Link).corners",
+            )?,
+        },
     })
 }
 
@@ -1189,6 +1233,7 @@ macro_rules! input_source {
                 concat!($home, ".field(DISABLED).stroke.color"),
             )?,
             placeholder: text_color_of(&i.placeholder(WidgetState::NONE)),
+            disabled_placeholder: disabled_hint(r, |state| i.placeholder(state)),
             selection: to_color(r.colors.text_selection.background),
         })
     }};
@@ -1208,9 +1253,12 @@ macro_rules! input_source {
 /// recolours the border under the pointer and when focused), its width and
 /// corners the theme's at rest (spec §2, `from_state`); so is a disabled
 /// field's value no rule for `DISABLED` states (`input.text(DISABLED)`):
-/// `text_input::default` recolours it when disabled. The field draws no
-/// focus ring, an inset one included: [`super::focus_ring`] paints it over
-/// the field.
+/// `text_input::default` recolours it when disabled. A disabled field's
+/// placeholder is `input.placeholder(DISABLED)`'s, dimmed as a disabled
+/// label is where that is the one at rest: by `colors.disabled_opacity`, or
+/// drawn in `colors.disabled_text` where the opacity dims nothing. The field
+/// draws no focus ring, an inset one included: [`super::focus_ring`] paints
+/// it over the field.
 ///
 /// # Errors
 ///
@@ -1239,8 +1287,9 @@ fn text_input_source(r: &ResolvedTheme) -> Mapped<InputSource> {
 ///
 /// The text area's own colours and border,
 /// a hovered or focused stroke the theme states nothing for as
-/// [`text_input`]'s, against iced's own `text_editor::default`; no focus
-/// ring, as [`text_input`].
+/// [`text_input`]'s, against iced's own `text_editor::default`, a disabled
+/// area's placeholder (`text_area.placeholder`) dimmed as [`text_input`]'s;
+/// no focus ring, as [`text_input`].
 ///
 /// # Errors
 ///
@@ -1925,7 +1974,8 @@ fn thumb_edge(part: &PartStyle) -> Mapped<(Option<f32>, Option<Line>)> {
 /// slider, not the handle alone (`slider.rs:421-427`), and it has no
 /// focused status (`slider.rs:578-585`), so a focused thumb is not drawn.
 ///
-/// The rail's two fills and its height, the
+/// The rail's two fills, its height and its corners (`slider.track(NONE)`'s,
+/// the half-round ends of iced's own rail where the theme states none), the
 /// thumb's fill, diameter and strokes, each laid over the fill the thumb
 /// paints in that status; under the pointer and dragged, the thumb's own
 /// where the theme states it, else iced's handle fill and the stroke at
@@ -1933,8 +1983,8 @@ fn thumb_edge(part: &PartStyle) -> Mapped<(Option<f32>, Option<Line>)> {
 ///
 /// # Errors
 ///
-/// [`super::Unmapped`] where the theme states a fill or a stroke iced cannot
-/// take; a rail or thumb fill at rest it leaves unstated is iced's own
+/// [`super::Unmapped`] where the theme states a fill, a stroke or corners
+/// iced cannot take; a rail or thumb fill at rest it leaves unstated is iced's own
 /// slider's (spec §10, rule 0).
 pub fn slider(
     r: &ResolvedTheme,
@@ -1978,9 +2028,8 @@ fn slider_across(
 /// [`SliderSource`] of the 0.8.0 model, for a slider along `orientation`.
 fn slider_source(r: &ResolvedTheme, orientation: Orientation) -> Mapped<SliderSource> {
     let s = &r.slider;
-    let [width, height] = s
-        .track(StyleQuery::new(WidgetState::NONE).orientation(orientation))
-        .min_size;
+    let track = s.track(StyleQuery::new(WidgetState::NONE).orientation(orientation));
+    let [width, height] = track.min_size;
     let track_height = match orientation {
         Orientation::Vertical => width,
         Orientation::Horizontal => height,
@@ -2005,6 +2054,11 @@ fn slider_source(r: &ResolvedTheme, orientation: Orientation) -> Mapped<SliderSo
         )?,
         track_color: fill_of(&s.track(WidgetState::NONE), "slider.track(NONE).fill")?,
         track_height,
+        track_radius: track
+            .stated
+            .contains(PartStated::CORNERS)
+            .then(|| part_radii(&track, "slider.track(NONE).corners"))
+            .transpose()?,
         thumb_color: fill_of(&thumb, "slider.thumb(NONE).fill")?,
         hovered_thumb: state_layer(&hover, "slider.thumb(HOVER).fill")?.map(Layer::as_given),
         pressed_thumb: state_layer(&pressed, "slider.thumb(PRESSED).fill")?.map(Layer::as_given),
@@ -2353,6 +2407,18 @@ pub(crate) fn faint_label(
     }
 }
 
+/// The [`DisabledHint`] of a field of `r` whose placeholder's style by state
+/// is `placeholder`.
+pub(crate) fn disabled_hint(
+    r: &ResolvedTheme,
+    placeholder: impl Fn(WidgetState) -> TextStyle,
+) -> DisabledHint {
+    DisabledHint {
+        stated: text_color_of(&placeholder(WidgetState::DISABLED)),
+        faint: faint_label(r, placeholder),
+    }
+}
+
 /// The contrast with what it lies on under which `colors.disabled_text` can
 /// hardly be read, and the share of its contrast on the resting ground down
 /// to which it reads about as well as there: tolerances, no look of the
@@ -2399,6 +2465,12 @@ fn expander_source(r: &ResolvedTheme) -> Mapped<ExpanderSource> {
     let disabled_label = text_color_of(&label(WidgetState::DISABLED))
         .map(|color| faint_label(r, label).map_or(color, |faint| faint.ink(color)));
     Ok(ExpanderSource {
+        header_background: fill_of(&x.header(WidgetState::NONE), "expander.header(NONE).fill")?,
+        disabled_background: state_layer(
+            &x.header(WidgetState::DISABLED),
+            "expander.header(DISABLED).fill",
+        )?
+        .map(Layer::as_given),
         hover_background: state_layer(
             &x.header(WidgetState::HOVER),
             "expander.header(HOVER).fill",
@@ -2432,9 +2504,10 @@ fn expander_source(r: &ResolvedTheme) -> Mapped<ExpanderSource> {
 /// or neither, none the header alone (`docs/platform-facts.md` §2.27).
 /// `shadow` and `snap` come from `button::Style::default()`.
 ///
-/// A hovered or pressed header's fill where
-/// the theme states one for the state, else no fill. A disabled header's
-/// label is `expander.header_label(DISABLED)`'s; where that is the one at
+/// The header's fill is `expander.header(NONE)`'s, none where the theme
+/// states none; a hovered, pressed or disabled header's the one the theme
+/// states for the state, else the one at rest, which `colors.disabled_opacity`
+/// dims on a disabled header. A disabled header's label is `expander.header_label(DISABLED)`'s; where that is the one at
 /// rest it is dimmed by `colors.disabled_opacity`, and where the theme dims
 /// by no opacity it is `colors.disabled_text`.
 ///

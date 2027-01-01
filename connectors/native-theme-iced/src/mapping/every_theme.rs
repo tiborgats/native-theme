@@ -356,6 +356,13 @@ fn widget_failures(r: &ResolvedTheme, check: &mut impl FnMut(&str, Result<(), cr
             crate::widgets::group_box(r, state, title, content).map(drop),
         );
     }
+    for message in [None, Some(|_| ())] {
+        let content = |_| -> El<'_> { iced_widget::Space::new().into() };
+        check(
+            "widgets::group_box_checkable",
+            crate::widgets::group_box_checkable(r, "", true, message, content).map(drop),
+        );
+    }
     #[cfg(feature = "iced_aw")]
     {
         let space = || -> El<'_> { iced_widget::Space::new().into() };

@@ -105,7 +105,7 @@ pub(crate) use drop_down::drop_down_look;
 pub use drop_down::{DropDown, drop_down_rows_unmapped};
 #[cfg(feature = "iced_aw")]
 pub use frames::{labeled_frame, slide_bar};
-pub use group_box::{group_box, group_box_mnemonic};
+pub use group_box::{group_box, group_box_checkable, group_box_mnemonic};
 pub use list::List;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use list::{list_look, row_states as list_row_states};
