@@ -154,10 +154,10 @@
 //! spinner and a busy progress bar go on); no source the builder reads states a policy of GNOME's for `MotionPreference::Reduced`, which
 //! therefore changes nothing. The accessibility flags change nothing here.
 //!
-//! Sources: `adwaita.toml` of 0.7.2 (`src/presets/adwaita.toml`), each
-//! constant with the citation the TOML gives it (`docs/platform-facts.md` by
-//! section, the upstream file at its pinned version) or `(uncited)`; a value
-//! the TOML marks ❓ has no source, as its header says. An upstream file a
+//! Sources: each constant's citation names its own, a row of the fact files
+//! (`gnome.md`, `gnome-rows.md`), `docs/platform-facts.md` by section or the
+//! upstream file at its pinned version; a value the 0.7.2 TOML
+//! (`src/presets/adwaita.toml`) marks ❓ has no source. An upstream file a
 //! citation names without a version (`_buttons.scss:28-33`) is that of the
 //! versions the TOML's header names: libadwaita 1.10.0 (c9ab1186, GNOME 51),
 //! GTK 4.24.1 and gsettings-desktop-schemas 51.0. 0.7.2's inheritance rules
@@ -333,7 +333,7 @@ const LIGHT: SchemeColors = SchemeColors {
     // `defaults.disabled_text_color`: platform-facts.md (§2.1.3): the normal text colour;
     // libadwaita dims a disabled widget by opacity alone
     // `input.caret_color`: platform-facts.md (§2.4): caret-color currentColor, the entry's text
-    // colour, input.font.color (libadwaita 1.10.0 _entries.scss:11)
+    // colour, input.font.color (libadwaita 1.10.0 _entries.scss:11), #000006cc (gnome.md 1.1)
     window_foreground: srgb8(0x0000_06cc),
     // `defaults.muted_color`: gnome.md 1.2: .dimmed { opacity: var(--dim-opacity) }, 55 %
     // (_labels.scss:13-15, _colors.scss:319 at libadwaita 1.10.0), of the text: 0.8 × 0.55 = 0.44
@@ -360,7 +360,7 @@ const LIGHT: SchemeColors = SchemeColors {
     // the deprecated GtkInfoBar draws its info type from --accent-bg-color
     // (_deprecated.scss:174), the default accent #3584e4 (adw-accent-color.c:53-54)
     // `tab.active_indicator_color`: platform-facts.md (§2.11): a checked notebook tab is inset 0
-    // -4px var(--accent-bg-color) (_notebook.scss:19)
+    // -4px var(--accent-bg-color) (_notebook.scss:19), the default accent #3584e4
     accent: srgb8(0x3584_e4ff),
     // `defaults.accent_text_color`: platform-facts.md (§2.1.3): accent_fg_color white (libadwaita
     // 1.10.0 adw-style-manager.c:161)
@@ -415,7 +415,7 @@ const LIGHT: SchemeColors = SchemeColors {
     active_layer: srgb8(0x0000_0621),
     // `tab.hover_background`: a notebook tab hovered or pressed, `&:hover, &:active {
     // background-color: $hover_color }`, the text at 7 % (_notebook.scss:127-129,
-    // _colors.scss:268)
+    // _colors.scss:268), #0000060e as in gnome.md 2.7
     // `sidebar.hover_background`: gnome.md 2.7: $hover_color (_sidebars.scss:126-127);
     // gnome-rows.md GN-50 (measured): fg 7 %
     hover_layer: srgb8(0x0000_060e),
@@ -459,7 +459,7 @@ const LIGHT: SchemeColors = SchemeColors {
     // %) (_colors.scss:33), so rgb(0 0 6 / 12 %), 8-bit rounded; platform-facts.md (§2.17)
     // `hover_color`
     splitter_line: srgb8(0x0000_061f),
-    // `switch.thumb_background`: 0.7.2 adwaita.toml (uncited)
+    // `switch.thumb_background`: gnome.md 2.8
     switch_thumb: srgb8(0xffff_ffff),
     switch_thumb_off: None,
     // `tooltip.background_color`: gnome.md 2.9: RGB(0 0 6 / 80%) (_tooltip.scss:5 at libadwaita
@@ -494,7 +494,7 @@ const DARK: SchemeColors = SchemeColors {
     // `defaults.disabled_text_color`: platform-facts.md (§2.1.3): the normal text colour;
     // libadwaita dims a disabled widget by opacity alone
     // `input.caret_color`: platform-facts.md (§2.4): caret-color currentColor, the entry's text
-    // colour, input.font.color (libadwaita 1.10.0 _entries.scss:11)
+    // colour, input.font.color (libadwaita 1.10.0 _entries.scss:11), #ffffff (gnome.md 2.1)
     // `button.font.color`, `button.hover_text_color`, `button.active_text_color`,
     // `button.checked_text_color`: the plain button sets no colour (libadwaita 1.10.0
     // _buttons.scss:19-27), so its label takes the inherited `color` (GTK 4.24.1
@@ -535,7 +535,7 @@ const DARK: SchemeColors = SchemeColors {
     // `defaults.info_color`: gnome.md 1.8: the deprecated GtkInfoBar's info type is
     // --accent-bg-color, with no dark variant (_deprecated.scss:174 at libadwaita 1.10.0)
     // `tab.active_indicator_color`: platform-facts.md (§2.11): a checked notebook tab is inset 0
-    // -4px var(--accent-bg-color) (_notebook.scss:19)
+    // -4px var(--accent-bg-color) (_notebook.scss:19), the default accent #3584e4
     accent: srgb8(0x3584_e4ff),
     // `defaults.accent_text_color`: accent_fg_color white (libadwaita 1.10.0
     // adw-style-manager.c:161)
@@ -587,7 +587,7 @@ const DARK: SchemeColors = SchemeColors {
     active_layer: srgb8(0xffff_ff29),
     // `tab.hover_background`: a notebook tab hovered or pressed, `&:hover, &:active {
     // background-color: $hover_color }`, the text at 7 % (_notebook.scss:127-129,
-    // _colors.scss:268)
+    // _colors.scss:268), #ffffff12 as in gnome.md 2.7
     // `sidebar.hover_background`: gnome.md 2.7: $hover_color (_sidebars.scss:126-127);
     // gnome-rows.md GN-50 (measured): fg 7 %
     hover_layer: srgb8(0xffff_ff12),
@@ -613,7 +613,7 @@ const DARK: SchemeColors = SchemeColors {
     // 1.10.0 _toggle-group.scss:79-81, _colors.scss:245-248), where 0.7.2 stated it laid over the
     // window, opaque
     segment_selected: Color::new(1.0, 1.0, 1.0, 0.2),
-    // `segmented_control.active_text_color`: 0.7.2 adwaita.toml (uncited)
+    // `segmented_control.active_text_color`: gnome.md 2.6
     segment_selected_foreground: srgb8(0xffff_ffff),
     // `sidebar.background_color`: sidebar_bg_color #2e2e32 (libadwaita 1.10.0 _colors.scss:110)
     sidebar_background: srgb8(0x2e2e_32ff),
@@ -631,7 +631,7 @@ const DARK: SchemeColors = SchemeColors {
     // (libadwaita 1.10.0 _paned.scss:1-36), currentColor #ffffff (_colors.scss:96) at 15 %
     // (:263, :318); platform-facts.md (§2.17) `hover_color`
     splitter_line: srgb8(0xffff_ff26),
-    // `switch.thumb_background`: 0.7.2 adwaita.toml (uncited)
+    // `switch.thumb_background`: gnome.md 2.8
     switch_thumb: srgb8(0xffff_ffff),
     // `switch.unchecked_thumb_background`: platform-facts.md (§2.21): $slider_color, white 80% over
     // view_bg_color #1d1d20; checked is white
@@ -688,7 +688,7 @@ const TEXT_SELECTION_ALPHA: f32 = 0.3;
 const TEXT_SELECTION_UNFOCUSED_ALPHA: f32 = 0.1;
 
 /// A link's background, at rest and under the pointer: transparent.
-// `link.background_color`: 0.7.2 adwaita.toml (uncited)
+// `link.background_color`: gnome.md 2.11: none, transparent
 // `link.hover_background`: platform-facts.md (§2.28): GNOME hover_background **(none)**,
 // transparent as background_color
 const LINK_BACKGROUND: Color = srgb8(0x0000_0000);
@@ -729,8 +729,8 @@ const MONO_SIZE_PT: f32 = 11.0;
 const MONO_WEIGHT: u16 = 400;
 
 /// The line height, a multiple of the font size.
-// `defaults.line_height`: gnome.md 1.11, choice (a): Adwaita Sans's own box, which the CSS value
-// `normal` takes: (1984 + 494 + 0) / 2048 = 1.20996 (adwaita-fonts 51.0)
+// `defaults.line_height`: gnome.md 1.11, choice (a): Adwaita Sans's own box, which the CSS
+// value `normal` takes: (1984 + 494 + 0) / 2048 = 1.20996 (adwaita-fonts 51.0), rounded to 1.21
 const LINE_HEIGHT: f32 = 1.21;
 
 /// The monospace font's line height, a multiple of its size.
@@ -760,15 +760,15 @@ const TITLE1_WEIGHT: u16 = 800;
 const DISPLAY_WEIGHT: u16 = 800;
 
 /// The default corner radius.
-// `defaults.border.corner_radius`: 0.7.2 adwaita.toml (uncited)
+// `defaults.border.corner_radius`: gnome.md 2.12
 const CORNER_RADIUS: f32 = 9.0;
 
 /// The large corner radius.
-// `defaults.border.corner_radius_lg`: 0.7.2 adwaita.toml (uncited)
+// `defaults.border.corner_radius_lg`: gnome.md 2.12
 const CORNER_RADIUS_LG: f32 = 15.0;
 
 /// The default border width.
-// `defaults.border.line_width`: 0.7.2 adwaita.toml (uncited)
+// `defaults.border.line_width`: gnome.md 2.12
 const BORDER_WIDTH: f32 = 1.0;
 
 /// The border opacity.
@@ -785,7 +785,7 @@ const BORDER_OPACITY: f32 = 0.15;
 const BORDER_OPACITY_HIGH: f32 = 0.5;
 
 /// Whether surfaces cast shadows.
-// `defaults.border.shadow_enabled`: 0.7.2 adwaita.toml (uncited)
+// `defaults.border.shadow_enabled`: gnome.md 2.13
 const SHADOW_ENABLED: bool = true;
 
 /// The opacity of a disabled control.
@@ -829,7 +829,8 @@ const CHECKED_HOVER_LAYER_ALPHA: f32 = 0.1;
 /// what lies behind; currentColor is `window_fg_color`, RGB(0 0 6 / 80%) in
 /// light, so RGB(0 0 6 / 12%), white in dark, so RGB(255 255 255 / 15%)
 /// (_colors.scss:33, :96).
-// `switch.unchecked_background`: platform-facts.md (§2.21): Adwaita `$trough_color`
+// `switch.unchecked_background`: platform-facts.md (§2.21): Adwaita `$trough_color`, the text at
+// 15 %
 const TROUGH_ALPHA: f32 = 0.15;
 
 /// The alpha of the window text a hovered off switch's track is filled with:
@@ -914,14 +915,14 @@ const BUTTON_CHECKED_ALPHA: f32 = 0.3;
 /// with: `$button_checked_hover_color`, `color-mix(in srgb, currentColor
 /// 35%, transparent)`, on `&:checked { &:hover` (_buttons.scss:5, :47-48 at
 /// libadwaita 1.10.0; `docs/facts/gnome/button.toml` on `v0.8.0-rc1` at
-/// `78ee0efd`, row GN-1.24).
+/// `78ee0efd`).
 const BUTTON_CHECKED_HOVER_ALPHA: f32 = 0.35;
 
 /// The alpha of the window text a pressed checked push button is filled
 /// with: `$button_checked_active_color`, `color-mix(in srgb, currentColor
 /// 40%, transparent)`, on `&:checked { &.keyboard-activating, &:active`
 /// (_buttons.scss:6, :51-53 at libadwaita 1.10.0; `docs/facts/gnome/button.toml`
-/// on `v0.8.0-rc1` at `78ee0efd`, row GN-1.24).
+/// on `v0.8.0-rc1` at `78ee0efd`).
 const BUTTON_CHECKED_PRESSED_ALPHA: f32 = 0.4;
 
 /// The layer over a pressed checked or mixed check, radio or switch:
@@ -1274,7 +1275,7 @@ const BUTTON_MIN_WIDTH: f32 = 50.0;
 /// The push button's least height.
 // `button.min_height`: min-height 24px (libadwaita 1.10.0 _buttons.scss:20) plus the padding
 // above and below, 5 + 5 (_buttons.scss:22), which GTK adds to the CSS minimum (GTK 4.24.1
-// gtk/gtksizerequest.c:194-197, :297)
+// gtk/gtksizerequest.c:194-197, :297): 34, as platform-facts.md (§2.3) `min_height` has it
 const BUTTON_MIN_HEIGHT: f32 = 34.0;
 
 /// The push button's padding left and right.
@@ -1346,7 +1347,7 @@ const CHECKBOX_OUTLINE_WIDTH: f32 = 2.0;
 const CHECKBOX_PADDING_HORIZONTAL: f32 = 3.0;
 
 /// The indicator's padding above and below.
-// `checkbox.border.padding.top`, `checkbox.border.padding.bottom`: 0.7.2 adwaita.toml (uncited)
+// `checkbox.border.padding.top`, `checkbox.border.padding.bottom`: gnome.md 2.17
 const CHECKBOX_PADDING_VERTICAL: f32 = 3.0;
 
 /// The radio button's dot.
@@ -1468,7 +1469,7 @@ const SCROLLBAR_OVERLAY: bool = true;
 const TOOLTIP_PADDING_HORIZONTAL: f32 = 10.0;
 
 /// The tooltip's padding above and below.
-// `tooltip.border.padding.top`, `tooltip.border.padding.bottom`: 0.7.2 adwaita.toml (uncited)
+// `tooltip.border.padding.top`, `tooltip.border.padding.bottom`: gnome.md 2.21
 const TOOLTIP_PADDING_VERTICAL: f32 = 6.0;
 
 /// The width a tooltip's text wraps at, in digits of its font.
@@ -1483,7 +1484,7 @@ const TOOLTIP_MAX_DIGITS: f32 = 50.0;
 const FONT_DIGIT_WIDTH: f32 = 0.646;
 
 /// The text field's least height.
-// `input.min_height`: 0.7.2 adwaita.toml (uncited)
+// `input.min_height`: gnome.md 2.23
 const INPUT_MIN_HEIGHT: f32 = 34.0;
 
 /// The text field's padding left and right.
@@ -1492,7 +1493,7 @@ const INPUT_MIN_HEIGHT: f32 = 34.0;
 const INPUT_PADDING_HORIZONTAL: f32 = 9.0;
 
 /// The text field's padding above and below.
-// `input.border.padding.top`, `input.border.padding.bottom`: 0.7.2 adwaita.toml (uncited)
+// `input.border.padding.top`, `input.border.padding.bottom`: gnome.md 2.23
 const INPUT_PADDING_VERTICAL: f32 = 0.0;
 
 /// The width of each of a number field's two step buttons.
@@ -1515,11 +1516,11 @@ const INPUT_BORDER_WIDTH: f32 = 0.0;
 const TEXT_AREA_PADDING_HORIZONTAL: f32 = 0.0;
 
 /// The text area's padding above and below.
-// `text_area.border.padding.top`, `text_area.border.padding.bottom`: 0.7.2 adwaita.toml (uncited)
+// `text_area.border.padding.top`, `text_area.border.padding.bottom`: gnome.md 2.24
 const TEXT_AREA_PADDING_VERTICAL: f32 = 0.0;
 
 /// The link's decoration.
-// `link.underline_enabled`: 0.7.2 adwaita.toml (uncited)
+// `link.underline_enabled`: gnome.md 2.25
 const LINK_DECORATION: DecorationKind = DecorationKind::Underline;
 
 /// The slider's groove thickness.
@@ -1527,7 +1528,7 @@ const LINK_DECORATION: DecorationKind = DecorationKind::Underline;
 const SLIDER_TRACK_HEIGHT: f32 = 4.0;
 
 /// The slider's handle diameter.
-// `slider.thumb_diameter`: 0.7.2 adwaita.toml (uncited)
+// `slider.thumb_diameter`: gnome.md 2.26
 const SLIDER_THUMB_DIAMETER: f32 = 20.0;
 
 /// A tick mark's length.
@@ -1541,7 +1542,7 @@ const SLIDER_TICK_LENGTH: f32 = 6.0;
 const SLIDER_TICK_WIDTH: f32 = 1.0;
 
 /// The progress bar's groove thickness.
-// `progress_bar.track_height`: 0.7.2 adwaita.toml (uncited)
+// `progress_bar.track_height`: gnome.md 2.27
 const PROGRESS_BAR_TRACK_HEIGHT: f32 = 8.0;
 
 /// The progress bar's least length.
@@ -1560,7 +1561,7 @@ const PROGRESS_LABEL_DIVISOR: f32 = 1.2;
 
 /// The time of a busy bar's block there and back.
 // `progress_bar.indeterminate_period_ms`: gnome.md E62; gnome-rows.md GN-84.17 (measured): about
-// 130 px a second, 3.1 s at a bar 240 wide
+// 130 px a second, 3.1 s (3100 ms) at a bar 240 wide
 const PROGRESS_BAR_BUSY_PERIOD_MS: u32 = 3100;
 
 /// The length of a busy bar's block, as a part of the groove's.
@@ -1579,12 +1580,11 @@ const PROGRESS_BAR_BORDER_WIDTH: f32 = 0.0;
 const PROGRESS_BAR_PADDING_HORIZONTAL: f32 = 0.0;
 
 /// The progress bar's padding above and below.
-// `progress_bar.border.padding.top`, `progress_bar.border.padding.bottom`: 0.7.2 adwaita.toml
-// (uncited)
+// `progress_bar.border.padding.top`, `progress_bar.border.padding.bottom`: gnome.md 2.27
 const PROGRESS_BAR_PADDING_VERTICAL: f32 = 0.0;
 
 /// The splitter's divider width.
-// `splitter.divider_width`: 0.7.2 adwaita.toml (uncited)
+// `splitter.divider_width`: gnome.md 2.28
 const SPLITTER_DIVIDER_WIDTH: f32 = 1.0;
 
 /// The width over which a press drags the splitter's divider.
@@ -1593,11 +1593,11 @@ const SPLITTER_DIVIDER_WIDTH: f32 = 1.0;
 const SPLITTER_GRAB_WIDTH: f32 = 13.0;
 
 /// The spinner's diameter.
-// `spinner.diameter`: 0.7.2 adwaita.toml (uncited)
+// `spinner.diameter`: gnome.md 2.29
 const SPINNER_DIAMETER: f32 = 16.0;
 
 /// The spinner's least diameter.
-// `spinner.min_diameter`: 0.7.2 adwaita.toml (uncited)
+// `spinner.min_diameter`: gnome.md 1.34
 const SPINNER_MIN_DIAMETER: f32 = 16.0;
 
 /// The spinner's greatest diameter.
@@ -1665,11 +1665,12 @@ const MENU_ITEM_PADDING_HORIZONTAL: f32 = 12.0;
 /// Where a check mark's square stands in a menu item, and the room a menu with
 /// one adds before every label.
 // `menu.check_column`: gnome-rows.md GN-47 (measured): the mark's path at 12.9 from the item's edge,
-// 3.9 inside its square of 20 (GN-17), and labels at 34 in place of 12 (gnome.md E59)
+// 3.9 inside its square of 20 (GN-17), so the square at 9, and labels at 34 in place of 12
+// (gnome.md E59), so 22 more
 const MENU_CHECK_COLUMN: [f32; 2] = [9.0, 22.0];
 
 /// A menu item's padding above and below.
-// `menu.border.padding.top`, `menu.border.padding.bottom`: 0.7.2 adwaita.toml (uncited)
+// `menu.border.padding.top`, `menu.border.padding.bottom`: gnome.md 2.32
 const MENU_ITEM_PADDING_VERTICAL: f32 = 0.0;
 
 /// A tab's least width.
@@ -1776,7 +1777,7 @@ const TAB_PADDING_BOTTOM: f32 = 4.0;
 const TAB_INDICATOR_WIDTH: f32 = 4.0;
 
 /// The side of the tab the indicator lies along.
-// `tab.active_indicator_side`: 0.7.2 adwaita.toml (uncited)
+// `tab.active_indicator_side`: gnome.md 2.37
 const TAB_INDICATOR_SIDE: TabIndicatorSide = TabIndicatorSide::Bottom;
 
 /// The gap between toolbar items.
@@ -1863,7 +1864,7 @@ const SIDEBAR_PADDING_TOP: f32 = 6.0;
 const SIDEBAR_PADDING_HORIZONTAL: f32 = 6.0;
 
 /// The sidebar's padding below.
-// `sidebar.border.padding.bottom`: 0.7.2 adwaita.toml (uncited)
+// `sidebar.border.padding.bottom`: gnome.md 2.40
 const SIDEBAR_PADDING_BOTTOM: f32 = 4.0;
 
 /// The line at the sidebar's edge to the content.
@@ -1917,24 +1918,24 @@ const POPOVER_ARROW_SIZE: [f32; 2] = [24.0, 12.0];
 const POPOVER_PADDING_HORIZONTAL: f32 = 8.0;
 
 /// The popover's padding above and below.
-// `popover.border.padding.top`, `popover.border.padding.bottom`: 0.7.2 adwaita.toml (uncited)
+// `popover.border.padding.top`, `popover.border.padding.bottom`: gnome.md 2.41
 const POPOVER_PADDING_VERTICAL: f32 = 8.0;
 
 /// The switch's track width.
-// `switch.track_width`: 0.7.2 adwaita.toml (uncited)
+// `switch.track_width`: gnome.md 2.42
 const SWITCH_TRACK_WIDTH: f32 = 46.0;
 
 /// The switch's track height.
-// `switch.track_height`: 0.7.2 adwaita.toml (uncited)
+// `switch.track_height`: gnome.md 2.42
 const SWITCH_TRACK_HEIGHT: f32 = 26.0;
 
 /// The switch's track corner radius.
-// `switch.track_radius`: 0.7.2 adwaita.toml (uncited)
+// `switch.track_radius`: gnome.md 2.42
 const SWITCH_TRACK_RADIUS: f32 = 14.0;
 
 /// The switch's thumb diameter, on and off (0.7.2:
 /// `switch.unchecked_thumb_diameter` is `thumb_diameter` where unstated).
-// `switch.thumb_diameter`: 0.7.2 adwaita.toml (uncited)
+// `switch.thumb_diameter`: gnome.md 2.42
 const SWITCH_THUMB_DIAMETER: f32 = 20.0;
 
 /// The least gap between a switch row's title and its switch, which the
@@ -2000,11 +2001,11 @@ const DIALOG_RESPONSE_HEIGHT: f32 = 44.0;
 const DIALOG_RESPONSE_CORNER_RADIUS: f32 = 12.0;
 
 /// The gap between the dialog's buttons.
-// `dialog.button_gap`: 0.7.2 adwaita.toml (uncited)
+// `dialog.button_gap`: gnome.md 2.45
 const DIALOG_BUTTON_GAP: f32 = 12.0;
 
 /// The order of the dialog's buttons.
-// `dialog.button_order`: 0.7.2 adwaita.toml (uncited)
+// `dialog.button_order`: gnome.md 2.47
 const DIALOG_BUTTON_ORDER: DialogButtonOrder = DialogButtonOrder::PrimaryRight;
 
 /// The dialog's entrance.
@@ -2013,7 +2014,7 @@ const DIALOG_BUTTON_ORDER: DialogButtonOrder = DialogButtonOrder::PrimaryRight;
 const DIALOG_ENTRANCE: DialogEntranceStyle = DialogEntranceStyle::ScaleFade;
 
 /// The dialog's padding above.
-// `dialog.border.padding.top`: 0.7.2 adwaita.toml (uncited)
+// `dialog.border.padding.top`: gnome.md 2.48
 const DIALOG_PADDING_TOP: f32 = 32.0;
 
 /// The dialog's padding left and right.
@@ -2022,11 +2023,11 @@ const DIALOG_PADDING_TOP: f32 = 32.0;
 const DIALOG_PADDING_HORIZONTAL: f32 = 24.0;
 
 /// The dialog's padding below.
-// `dialog.border.padding.bottom`: 0.7.2 adwaita.toml (uncited)
+// `dialog.border.padding.bottom`: gnome.md 2.48
 const DIALOG_PADDING_BOTTOM: f32 = 24.0;
 
 /// The dialog's corner radius.
-// `dialog.border.corner_radius`: 0.7.2 adwaita.toml (uncited)
+// `dialog.border.corner_radius`: gnome.md 2.48
 const DIALOG_CORNER_RADIUS: f32 = 18.0;
 
 /// The dialog title's weight.
@@ -2035,7 +2036,7 @@ const DIALOG_CORNER_RADIUS: f32 = 18.0;
 const DIALOG_TITLE_WEIGHT: u16 = 800;
 
 /// The window title's weight.
-// `window.title_bar_font.weight`: 0.7.2 adwaita.toml (uncited)
+// `window.title_bar_font.weight`: gnome.md 2.49
 const WINDOW_TITLE_WEIGHT: u16 = 700;
 
 /// The title bar's least height.
@@ -2061,11 +2062,11 @@ const CAPTION_ICON_SIZE: f32 = 16.0;
 const COMBO_BOX_MIN_WIDTH: f32 = 36.0;
 
 /// The combo box's least height.
-// `combo_box.min_height`: 0.7.2 adwaita.toml (uncited)
+// `combo_box.min_height`: gnome.md 2.51
 const COMBO_BOX_MIN_HEIGHT: f32 = 34.0;
 
 /// The combo box's arrow size.
-// `combo_box.arrow_icon_size`: 0.7.2 adwaita.toml (uncited)
+// `combo_box.arrow_icon_size`: gnome.md 2.51
 const COMBO_BOX_ARROW_SIZE: f32 = 16.0;
 
 /// The combo box's outline width.
@@ -2079,7 +2080,7 @@ const COMBO_BOX_BORDER_WIDTH: f32 = 0.0;
 const COMBO_BOX_PADDING_HORIZONTAL: f32 = 10.0;
 
 /// The combo box's padding above and below.
-// `combo_box.border.padding.top`, `combo_box.border.padding.bottom`: 0.7.2 adwaita.toml (uncited)
+// `combo_box.border.padding.top`, `combo_box.border.padding.bottom`: gnome.md 2.51
 const COMBO_BOX_PADDING_VERTICAL: f32 = 5.0;
 
 /// The greatest height of the combo box's list, its padding counted.
@@ -2134,12 +2135,11 @@ const SEGMENT_GAP: f32 = 3.0;
 const SEGMENT_PADDING_HORIZONTAL: f32 = 8.0;
 
 /// A segment's padding above and below.
-// `segmented_control.border.padding.top`, `segmented_control.border.padding.bottom`: 0.7.2
-// adwaita.toml (uncited)
+// `segmented_control.border.padding.top`, `segmented_control.border.padding.bottom`: gnome.md 2.52
 const SEGMENT_PADDING_VERTICAL: f32 = 0.0;
 
 /// The card's corner radius.
-// `card.border.corner_radius`: 0.7.2 adwaita.toml (uncited)
+// `card.border.corner_radius`: gnome.md 2.53
 const CARD_CORNER_RADIUS: f32 = 12.0;
 
 /// The expander header's least height.
@@ -2148,7 +2148,7 @@ const CARD_CORNER_RADIUS: f32 = 12.0;
 const EXPANDER_HEADER_HEIGHT: f32 = 54.0;
 
 /// The expander's arrow size.
-// `expander.arrow_icon_size`: 0.7.2 adwaita.toml (uncited)
+// `expander.arrow_icon_size`: gnome.md 2.55
 const EXPANDER_ARROW_SIZE: f32 = 16.0;
 
 /// The group box's line.
@@ -2247,15 +2247,15 @@ const ARROW_STROKE_WIDTH: f32 = 2.0;
 const EXPANDER_ARROW_SIDE: ArrowSide = ArrowSide::Trailing;
 
 /// The gap between the expander's arrow and its title.
-// `expander.arrow_gap`: 0.7.2 adwaita.toml (uncited)
+// `expander.arrow_gap`: gnome.md 2.55
 const EXPANDER_ARROW_GAP: f32 = 9.0;
 
 /// The indent of the expander's content.
-// `expander.content_indent`: 0.7.2 adwaita.toml (uncited)
+// `expander.content_indent`: gnome.md 2.55
 const EXPANDER_CONTENT_INDENT: f32 = 0.0;
 
 /// Whether an expander draws its frame.
-// `expander.frame_enabled`: 0.7.2 adwaita.toml (uncited)
+// `expander.frame_enabled`: gnome.md 2.55
 const EXPANDER_FRAME_ENABLED: bool = true;
 
 /// The expander's corner radius.
@@ -2270,7 +2270,7 @@ const EXPANDER_CORNER_RADIUS: f32 = 12.0;
 const EXPANDER_PADDING_HORIZONTAL: f32 = 14.0;
 
 /// The expander header's padding above and below.
-// `expander.border.padding.top`, `expander.border.padding.bottom`: 0.7.2 adwaita.toml (uncited)
+// `expander.border.padding.top`, `expander.border.padding.bottom`: gnome.md 2.55
 const EXPANDER_PADDING_VERTICAL: f32 = 8.0;
 
 /// The state precedence of a part with rules for pressed and hover but none
@@ -3105,6 +3105,7 @@ fn stroke(width: f32, color: Color) -> PartProp {
 /// widget's `border.color` is `defaults.border.color` where unstated,
 /// `resolve_border_inheritance`).
 fn border(roles: &ColorRoles, width: f32) -> Option<PartProp> {
+    // `defaults.border.color`: platform-facts.md (§2.1.3)
     roles.window.border.map(|color| stroke(width, color))
 }
 
@@ -3184,6 +3185,7 @@ fn caret_width(line_height: f32) -> f32 {
 /// which the keyboard alone brings and which goes [`FOCUS_RING_TIMEOUT_MS`]
 /// after the last key, each along [`STATE_TRANSITION`].
 fn keyboard_ring(roles: &ColorRoles, offset: f32, motion: Motion) -> FocusIndicator {
+    // `defaults.focus_ring_color`: platform-facts.md (§2.1.5)
     let mut ring = FocusIndicator::new(
         FocusKind::Ring,
         Stroke::uniform(FOCUS_RING_WIDTH, roles.focus_ring),
@@ -3305,6 +3307,7 @@ fn button(
         .base([layer(BUTTON_ALPHA)])
         .base(outline())
         .base([
+            // `button.border.corner_radius`: platform-facts.md (§2.3, §2.1.6), gnome.md 2.12
             corners(layout.corner_radius),
             PartProp::Padding(c.beside_control_line(Edges::symmetric(
                 BUTTON_PADDING_VERTICAL,
@@ -3328,6 +3331,7 @@ fn button(
         )
         .rule(
             shape(ButtonShape::Square),
+            // `button.border.corner_radius`: platform-facts.md (§2.3, §2.1.6), gnome.md 2.12
             icon_button(Corners::uniform(layout.corner_radius)),
         )
         .rule(shape(ButtonShape::Circle), icon_button(Corners::pill()))
@@ -3371,6 +3375,7 @@ fn button(
         .rule(
             primary(WidgetState::NONE),
             [
+                // `button.primary_background`: platform-facts.md (§2.3)
                 fill(roles.accent.fill),
                 focus_ring(roles, PRIMARY_BUTTON_FOCUS_RING_OFFSET, motion),
             ],
@@ -3488,6 +3493,7 @@ fn button(
         )
         .rule(
             primary(WidgetState::NONE),
+            // `button.primary_text_color`: platform-facts.md (§2.3)
             [TextProp::Color(roles.accent.foreground)],
         )
         // The destructive action's text, the error's standalone colour (gnome.md E11;
@@ -3498,6 +3504,7 @@ fn button(
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
+            // `button.disabled_text_color`: platform-facts.md (§2.3, §2.1.3)
             [TextProp::Color(roles.disabled_text)],
         )
         // Disabled, the primary button's and the destructive one's label as at rest, stated for
@@ -3507,6 +3514,7 @@ fn button(
         // opacity 0.5".
         .rule(
             primary(WidgetState::DISABLED),
+            // `button.disabled_text_color` of a primary button: platform-facts.md (§2.3)
             [TextProp::Color(roles.accent.foreground)],
         )
         .rule(
@@ -3530,7 +3538,7 @@ fn button(
         label,
         icon,
         BUTTON_ICON_TEXT_GAP,
-        // 0.7.2: `button.disabled_opacity` is `defaults.disabled_opacity` where unstated.
+        // `button.disabled_opacity`: platform-facts.md (§2.3, §2.1.6)
         Some(roles.disabled_opacity),
     )
 }
@@ -3584,6 +3592,7 @@ fn indicator(c: &SchemeColors, roles: &ColorRoles) -> RuleBuilder<PartStyle, Par
         )
         .rule(
             RuleSelector::on(WidgetState::CHECKED),
+            // `checkbox.checked_background`: platform-facts.md (§2.5)
             [fill(roles.accent.fill), PartProp::Stroke(Stroke::None)],
         )
         .rule(
@@ -3626,11 +3635,14 @@ fn indicator(c: &SchemeColors, roles: &ColorRoles) -> RuleBuilder<PartStyle, Par
 /// background-image: … } &:active { … } }`, _checks.scss:52-59;
 /// `&:checked`, _switch.scss:41-46 at libadwaita 1.10.0).
 fn checked_layers(roles: &ColorRoles) -> [Color; 2] {
+    // `checkbox.checked_background`, `switch.checked_background` under the layer:
+    // platform-facts.md (§2.5, §2.21)
     [
         roles
             .accent
             .foreground
             .mul_alpha(CHECKED_HOVER_LAYER_ALPHA)
+            // `checkbox.checked_background`: platform-facts.md (§2.5)
             .composite_over(roles.accent.fill),
         CHECKED_PRESSED_LAYER.composite_over(roles.accent.fill),
     ]
@@ -3643,6 +3655,7 @@ fn check_label(roles: &ColorRoles, typography: &Typography) -> RuleSet<TextStyle
     RuleBuilder::new(label(&typography.body, None))
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
+            // `checkbox.disabled_text_color`: platform-facts.md (§2.5, §2.1.3)
             [TextProp::Color(roles.disabled_text)],
         )
         .build()
@@ -3684,6 +3697,7 @@ fn checkbox(
         .base([
             // The mark's square is the box (fits.md M1, M2).
             IconProp::Size(CHECKBOX_INDICATOR_SIZE),
+            // `checkbox.indicator_color`: platform-facts.md (§2.5)
             IconProp::Color(roles.accent.foreground),
             IconProp::StrokeWidth(Some(CHECK_MARK_STROKE_WIDTH)),
         ])
@@ -3693,6 +3707,7 @@ fn checkbox(
                 RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
                 RuleSelector::on(WidgetState::DISABLED),
             ],
+            // `checkbox.indicator_color`: platform-facts.md (§2.5)
             [IconProp::Color(roles.accent.foreground)],
         )
         .build();
@@ -3707,6 +3722,8 @@ fn checkbox(
         ])
         .rule(
             RuleSelector::on(WidgetState::INDETERMINATE),
+            // `checkbox.checked_background`: platform-facts.md (§2.5), a mixed box as a checked one
+            // (_checks.scss:52-54 at libadwaita 1.10.0)
             [fill(roles.accent.fill), PartProp::Stroke(Stroke::None)],
         )
         .rule(
@@ -3727,7 +3744,7 @@ fn checkbox(
         check_label(roles, typography),
         check_container(roles, CHECKBOX_CONTAINER_RADIUS, motion),
         CHECKBOX_LABEL_GAP,
-        // 0.7.2: `checkbox.disabled_opacity` is `defaults.disabled_opacity` where unstated.
+        // `checkbox.disabled_opacity`: platform-facts.md (§2.5, §2.1.6)
         Some(roles.disabled_opacity),
     )
 }
@@ -3747,6 +3764,7 @@ fn radio(
     // (_checks.scss:52-64, :76 at libadwaita 1.10.0).
     let dot = RuleBuilder::new(PartStyle::default())
         .base([
+            // `checkbox.indicator_color`: platform-facts.md (§2.5), a radio button's dot
             fill(roles.accent.foreground),
             PartProp::MinSize([Some(RADIO_DOT_SIZE); 2]),
             PartProp::MaxSize([Some(RADIO_DOT_SIZE); 2]),
@@ -3757,6 +3775,7 @@ fn radio(
                 RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
                 RuleSelector::on(WidgetState::DISABLED),
             ],
+            // `checkbox.indicator_color`: platform-facts.md (§2.5), a radio button's dot
             [fill(roles.accent.foreground)],
         )
         .build();
@@ -3767,7 +3786,7 @@ fn radio(
         check_label(roles, typography),
         check_container(roles, RADIO_CONTAINER_RADIUS, motion),
         CHECKBOX_LABEL_GAP,
-        // 0.7.2: `checkbox.disabled_opacity` is `defaults.disabled_opacity` where unstated.
+        // `checkbox.disabled_opacity` of a radio button: platform-facts.md (§2.5, §2.1.6)
         Some(roles.disabled_opacity),
     )
 }
@@ -3836,6 +3855,7 @@ fn list(c: &SchemeColors, roles: &ColorRoles, typography: &Typography, tinted: b
         )
         .rule(
             RuleSelector::on(WidgetState::SELECTED),
+            // `list.selection_background`: platform-facts.md (§2.15), gnome.md 1.6
             [fill(roles.selection.background)],
         )
         // Selected and hovered or pressed: gnome.md 3.7; a palette's selection, which its slot
@@ -3865,10 +3885,12 @@ fn list(c: &SchemeColors, roles: &ColorRoles, typography: &Typography, tinted: b
         )
         .rule(
             RuleSelector::on(WidgetState::SELECTED),
+            // `list.selection_text_color`: platform-facts.md (§2.15), gnome.md 1.6
             [TextProp::Color(roles.selection.foreground)],
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
+            // `list.disabled_text_color`: platform-facts.md (§2.15, §2.1.3)
             [TextProp::Color(roles.disabled_text)],
         )
         // Disabled, a selected row's label as enabled: platform-facts.md (§2.1.6),
@@ -4097,13 +4119,16 @@ fn tooltip(
     layout: &LayoutMetrics,
 ) -> TooltipWidget {
     let mut panel = PartStyle::default();
+    // `tooltip.background_color`: platform-facts.md (§2.7), gnome.md 2.9
     for prop in roles.tooltip.background.map(fill).into_iter().chain([
+        // `tooltip.border.corner_radius`: platform-facts.md (§2.7, §2.1.6), gnome.md 2.12
         corners(layout.corner_radius),
         PartProp::Padding(Edges::symmetric(
             TOOLTIP_PADDING_VERTICAL,
             TOOLTIP_PADDING_HORIZONTAL,
         )),
         PartProp::MaxSize([tooltip_max_width(&typography.body), None]),
+        // `tooltip.border.line_width`: platform-facts.md (§2.7, §2.1.6), gnome.md 2.12
         stroke(layout.border_width, c.tooltip_border),
         // `tooltip.border.shadow_enabled`: gnome.md 1.25: box-shadow: none (_tooltip.scss:15 at
         // libadwaita 1.10.0)
@@ -4114,6 +4139,7 @@ fn tooltip(
     let mut tooltip = TooltipWidget::new(
         WidgetOrigin::Native,
         panel,
+        // `tooltip.font.color`: platform-facts.md (§2.7), gnome.md 2.10
         label(&typography.body, roles.tooltip.foreground),
     );
     // `tooltip.glides`: gnome.md E65; gnome-rows.md GN-84.3 (measured): one goes, the next appears
@@ -4157,6 +4183,7 @@ fn window(
 ) -> WindowChrome {
     let mut frame = PartStyle::default();
     let mut frame_maximized = PartStyle::default();
+    // `window.background_color`: platform-facts.md (§2.2, §2.1.3)
     if let Some(prop) = roles.window.background.map(fill) {
         frame.apply(&prop);
         frame_maximized.apply(&prop);
@@ -4167,6 +4194,8 @@ fn window(
     } else {
         shadows(&outlined(WINDOW_INACTIVE_SHADOWS, outline))
     };
+    // `window.border.line_width`, `window.border.corner_radius`: platform-facts.md (§2.2, §2.1.6),
+    // gnome.md 2.12
     for prop in [
         stroke(layout.border_width, c.window_inner_line),
         corners(layout.corner_radius_lg),
@@ -4302,6 +4331,7 @@ fn input_field(
         ])
         .base(outline())
         .base([
+            // `input.border.corner_radius`: platform-facts.md (§2.4, §2.1.6), gnome.md 2.12
             corners(layout.corner_radius),
             // `input.border.shadow_enabled`: platform-facts.md §2.4 border.shadow_enabled: no shadow
             PartProp::Shadows(None),
@@ -4326,6 +4356,7 @@ fn input_field(
         // Under high contrast the line stays beside the ring (the sheet's `entry__focus`).
         .rule(
             RuleSelector::on(WidgetState::FOCUSED),
+            // `input.focus_border_color`: platform-facts.md (§2.4, §2.1.5)
             [contrast_line(c).unwrap_or_else(|| stroke(INPUT_BORDER_WIDTH, roles.focus_ring))],
         )
         .build()
@@ -4352,6 +4383,7 @@ fn text_field(
     field.step_column = Some([0.0, STEP_BUTTON_WIDTH, INPUT_MIN_HEIGHT]);
     // Under high contrast the lines at fg 50 % (gnome.md E29; the sheet's `spin__*`, measured).
     let line = layer_of(c.window_foreground, c.contrast.step_line);
+    // `input.disabled_opacity`: platform-facts.md (§2.4, §2.1.6)
     let disabled_line = layer_of(line, STRONG_DISABLED_OPACITY * roles.disabled_opacity);
     field.step_button = RuleBuilder::new(PartStyle::default())
         .base([
@@ -4430,6 +4462,7 @@ fn input(
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
+            // `input.disabled_text_color`: platform-facts.md (§2.4, §2.1.3)
             [TextProp::Color(roles.disabled_text)],
         )
         .build();
@@ -4445,7 +4478,7 @@ fn input(
         text,
         placeholder,
         RuleBuilder::new(TextStyle::default()).build(),
-        // 0.7.2: `input.disabled_opacity` is `defaults.disabled_opacity` where unstated.
+        // `input.disabled_opacity`: platform-facts.md (§2.4, §2.1.6)
         Some(roles.disabled_opacity),
     )
 }
@@ -4486,12 +4519,14 @@ fn link(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> LinkWi
         )
         .rule(
             RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
+            // `link.active_text_color`: platform-facts.md (§2.28), gnome.md 1.3
             [TextProp::Color(roles.link)],
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
             [TextProp::Color(layer_of(
                 c.window_foreground,
+                // `link.disabled_text_color`: platform-facts.md (§2.28, §2.1.6)
                 roles.disabled_opacity * STRONG_DISABLED_OPACITY,
             ))],
         )
@@ -4529,6 +4564,7 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget 
     // hover layer, the sheet's `scale__hover` and `scale__pressed` (measured), light and dark
     let [accent_hover, _] = checked_layers(roles);
     let active_track = RuleBuilder::new(PartStyle::default())
+        // `slider.fill_color`: platform-facts.md (§2.9)
         .base([fill(roles.accent.fill), corners(SLIDER_TRACK_HEIGHT / 2.0)])
         .rules(under_pointer, [fill(accent_hover)])
         .build();
@@ -4569,7 +4605,7 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget 
         thumb,
         tick,
         SLIDER_TICK_LENGTH,
-        // 0.7.2: `slider.disabled_opacity` is `defaults.disabled_opacity` where unstated.
+        // `slider.disabled_opacity`: platform-facts.md (§2.9, §2.1.6)
         Some(roles.disabled_opacity),
     )
 }
@@ -4606,6 +4642,7 @@ fn progress_bar(
         ])
         .build();
     let progress = RuleBuilder::new(PartStyle::default())
+        // `progress_bar.fill_color`: platform-facts.md (§2.10)
         .base([fill(roles.accent.fill), corners(PROGRESS_BAR_CORNER_RADIUS)])
         .build();
     let mut bar = ProgressBarWidget::new(WidgetOrigin::Native, track, progress, None);
@@ -4636,6 +4673,7 @@ fn separator(c: &SchemeColors, layout: &LayoutMetrics) -> SeparatorWidget {
     SeparatorWidget::new(
         WidgetOrigin::Native,
         c.frame,
+        // `separator.line_width`: platform-facts.md (§2.18, §2.1.6), gnome.md 2.12
         layout.border_width,
         None,
         None,
@@ -4766,6 +4804,7 @@ fn menu(
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
+            // `menu.disabled_text_color`: platform-facts.md (§2.6, §2.1.3)
             [TextProp::Color(roles.disabled_text)],
         )
         .build();
@@ -4887,6 +4926,7 @@ fn tab(
         Contrast::Normal | Contrast::Increased => (TAB_BAR_LINE_ALPHA, TAB_HOVER_LINE_ALPHA),
     };
     let bar = RuleBuilder::new(PartStyle::default())
+        // `tab.bar_background`: platform-facts.md (§2.11, §2.1.3)
         .base(roles.window.background.map(fill))
         // `tab.bar` padding above and below: gnome-black-box.md, "Read again from the dumps"
         // (GN-46): the tabs from the bar's top to its bottom
@@ -5070,13 +5110,14 @@ fn toolbar(
     motion: Motion,
 ) -> ToolbarWidget {
     let bar = RuleBuilder::new(PartStyle::default())
+        // `toolbar.background_color`: platform-facts.md (§2.13, §2.1.3)
         .base(roles.window.background.map(fill))
         .base(border(roles, TOOLBAR_BORDER_WIDTH))
         // `toolbar.bar` corners unstated: no black-box row gives the bar a radius (the GNOME
         // black-box row GN-51, gnome-black-box.md, states none); 0.7.2's default radius, 9, had no
         // source
         .base([
-            // `toolbar.border.shadow_enabled`: 0.7.2 adwaita.toml (uncited)
+            // `toolbar.border.shadow_enabled`: gnome.md 2.38
             PartProp::Shadows(None),
             PartProp::Padding(Edges::symmetric(
                 TOOLBAR_PADDING_VERTICAL,
@@ -5141,6 +5182,8 @@ fn toolbar(
             RuleSelector::on(WidgetState::CHECKED | WidgetState::DISABLED),
             [fill(layer_of(
                 c.window_foreground,
+                // `toolbar.button` checked and disabled: gnome.md 3.23; platform-facts.md (§2.1.6)
+                // `disabled_opacity`
                 TOOLBAR_BUTTON_CHECKED_ALPHA * roles.disabled_opacity,
             ))],
         )
@@ -5165,6 +5208,8 @@ fn toolbar(
                 )],
             ),
             c.control_line().map(|line| {
+                // `toolbar.button` checked and disabled: gnome.md 3.23; platform-facts.md (§2.1.6)
+                // `disabled_opacity`
                 let faded = layer_of(line, roles.disabled_opacity);
                 stroke(CONTROL_LINE_WIDTH, faded)
             }),
@@ -5174,6 +5219,8 @@ fn toolbar(
     // measured/gnome.md 4d, `toolbar__btn_disabled`, `toolbar__checked_disabled`). The model states
     // a tool bar no opacity of its own, so its colours are the faded ones.
     let disabled = strongly_disabled(c.window_foreground);
+    // `toolbar.button` checked and disabled: gnome.md 3.23; platform-facts.md (§2.1.6)
+    // `disabled_opacity`
     let checked_disabled = layer_of(c.window_foreground, roles.disabled_opacity);
     let button_icon = RuleBuilder::new(IconStyle::default())
         .base([IconProp::Size(ICON_TOOLBAR)])
@@ -5397,6 +5444,7 @@ fn popover_panel(c: &SchemeColors, layout: &LayoutMetrics) -> PartStyle {
     for prop in [
         fill(c.popover_background),
         PartProp::Stroke(Stroke::None),
+        // `popover.border.corner_radius`: platform-facts.md (§2.16, §2.1.6), gnome.md 2.12
         corners(layout.corner_radius_lg),
         shadows(&outlined(POPOVER_SHADOWS, c.control_line())),
         PartProp::Padding(Edges::symmetric(
@@ -5460,6 +5508,7 @@ fn switch(
         ])
         .rule(
             RuleSelector::on(WidgetState::CHECKED),
+            // `switch.checked_background`: platform-facts.md (§2.21)
             [fill(roles.accent.fill)],
         )
         .rule(
@@ -5535,7 +5584,7 @@ fn switch(
         Some(SWITCH_LABEL_GAP),
         Some(true),
         state_glyphs,
-        // 0.7.2: `switch.disabled_opacity` is `defaults.disabled_opacity` where unstated.
+        // `switch.disabled_opacity`: platform-facts.md (§2.21, §2.1.6)
         Some(roles.disabled_opacity),
     )
 }
@@ -5679,6 +5728,7 @@ fn combo_box(
         .base([layer(BUTTON_ALPHA)])
         .base(outline())
         .base([
+            // `combo_box.border.corner_radius`: platform-facts.md (§2.24, §2.1.6), gnome.md 2.12
             corners(layout.corner_radius),
             // `combo_box.border.shadow_enabled`: platform-facts.md §2.24 border.shadow_enabled: no
             // shadow
@@ -5713,6 +5763,7 @@ fn combo_box(
         .rules(selectors, color)
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
+            // `combo_box.disabled_text_color`: platform-facts.md (§2.24, §2.1.3)
             [TextProp::Color(roles.disabled_text)],
         )
         .build();
@@ -5730,7 +5781,7 @@ fn combo_box(
         label,
         chevron,
         None,
-        // 0.7.2: `combo_box.disabled_opacity` is `defaults.disabled_opacity` where unstated.
+        // `combo_box.disabled_opacity`: platform-facts.md (§2.24, §2.1.6)
         Some(roles.disabled_opacity),
     );
     // `combo_box.list`: gnome-rows.md GN-83.6 (measured): the popover's panel with 6 of padding
@@ -5795,6 +5846,7 @@ fn segmented_control(
             // drawn only under `prefers-contrast: more` (_toggle-group.scss:9-27 at libadwaita
             // 1.10.0; gnome.md 1.37), where 0.7.2 took the default border
             contrast_line(c).unwrap_or(PartProp::Stroke(Stroke::None)),
+            // `segmented_control.border.corner_radius`: platform-facts.md (§2.25, §2.1.6)
             corners(layout.corner_radius),
             // `segmented_control.border.shadow_enabled`: platform-facts.md §2.25
             // border.shadow_enabled: none
@@ -5809,7 +5861,9 @@ fn segmented_control(
                 Edges::symmetric(SEGMENT_PADDING_VERTICAL, SEGMENT_PADDING_HORIZONTAL),
                 direction,
             ))),
-            // Every toggle rounds all four corners to the group's radius less its padding,
+            // `segmented_control.segment` corners: platform-facts.md (§2.25),
+            // `border.corner_radius`: every toggle rounds all four corners to the group's radius
+            // less its padding,
             // `> toggle { border-radius: calc(#{$button_radius} - var(---group-padding)) }`
             // (_toggle-group.scss:29, :10 at libadwaita 1.10.0), `$button_radius: 9px`
             // (_common.scss:8), the track's corners: 9 − 3 = 6.
@@ -5923,8 +5977,7 @@ fn segmented_control(
         label,
         separator,
         SEGMENT_SEPARATOR_WIDTH,
-        // 0.7.2: `segmented_control.disabled_opacity` is `defaults.disabled_opacity` where
-        // unstated.
+        // `segmented_control.disabled_opacity`: platform-facts.md (§2.25, §2.1.6)
         Some(roles.disabled_opacity),
     );
     segmented.segment_gap = Some(SEGMENT_GAP);
@@ -5980,6 +6033,7 @@ fn expander(
     // row is a card (`@extend %card`, _lists.scss:520-521 at libadwaita 1.10.0), which fills
     // var(--card-bg-color) (§2.26 background_color; _misc.scss:203), the card's ([`card`]).
     let container = RuleBuilder::new(PartStyle::default())
+        // `card.background_color`: platform-facts.md (§2.26, §2.1.3)
         .base(c.card_background.or(roles.view.background).map(fill))
         // `expander.border`: gnome.md 3.21: the card's shadows, the first of them its edge, and no
         // border
@@ -6087,6 +6141,7 @@ fn message(c: &SchemeColors, typography: &Typography) -> MessageWidget {
 /// The badge, the view switcher's: fully round, in the accent, the same for
 /// each kind of status; its text small and bold.
 fn badge(roles: &ColorRoles, typography: &Typography) -> BadgeWidget {
+    // `badge.label`: gnome.md E67: white, the accent's own text
     let mut text = button_label(typography, roles.accent.foreground);
     text.size_px *= BADGE_FONT_FACTOR;
     text.defined_size = text
@@ -6096,6 +6151,7 @@ fn badge(roles: &ColorRoles, typography: &Typography) -> BadgeWidget {
         WidgetOrigin::Native,
         RuleBuilder::new(PartStyle::default())
             .base([
+                // `badge.container`: gnome.md E67: in the accent
                 fill(roles.accent.fill),
                 corners(BADGE_MIN_HEIGHT / 2.0),
                 PartProp::Padding(Edges::symmetric(0.0, BADGE_PADDING_HORIZONTAL)),
@@ -6149,6 +6205,7 @@ fn calendar(
             PartProp::MinSize(CALENDAR_DAY_SIZE),
             corners(CALENDAR_DAY_CORNER_RADIUS),
         ])
+        // `calendar.day` SELECTED: gnome.md E31: in the accent
         .rule(chosen, [fill(roles.accent.fill)])
         .rule(
             today,
@@ -6166,6 +6223,7 @@ fn calendar(
                 CALENDAR_OTHER_MONTH_OPACITY,
             ))],
         )
+        // `calendar.day_label` SELECTED: gnome.md E31; gnome-rows.md GN-61 (measured)
         .rule(chosen, [TextProp::Color(roles.accent.foreground)])
         .build();
     calendar

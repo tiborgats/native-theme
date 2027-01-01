@@ -206,11 +206,12 @@
 //! it carries `macos-monterey`'s value.
 //!
 //! Sources: `macos-monterey.toml` and `macos-tahoe.toml` of 0.7.2
-//! (`src/presets/`), each constant with the citation its TOML gives it
-//! (`docs/platform-facts.md` by section, the upstream source or the probe)
-//! or `(uncited)`; 0.7.2's inheritance rules (`src/resolve/inheritance.rs`,
-//! `src/resolve/validate.rs`, `src/resolve/validate_helpers.rs`) where 0.7.2
-//! fills a value the TOML does not state.
+//! (`src/presets/`), each constant with its citation: `docs/platform-facts.md`
+//! by section, a row of the fact files (`macos.md`, `macos-rows.md`,
+//! `fits.md`), the upstream source or the probe; 0.7.2's inheritance rules
+//! (`src/resolve/inheritance.rs`, `src/resolve/validate.rs`,
+//! `src/resolve/validate_helpers.rs`) where 0.7.2 fills a value the TOML does
+//! not state.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -709,9 +710,9 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     info: srgb8(0x007a_ffff),
     // `button.background_color`: platform-facts.md (§2.3): controlColor, probe
     button_background: srgb8(0xffff_ffff),
-    // `button.active_background`: `docs/facts/macos/button.toml` on `v0.8.0-rc1` at `78ee0efd`,
-    // `button.body.fill` states [pressed] (measured, os-probe run 41006842699, macOS 15,
-    // layers-key-push.toml `key.push.aqua.pressed.*-plain.fill`)
+    // `button.active_background`: platform-facts.md (§2.3); `docs/facts/macos/button.toml` on
+    // `v0.8.0-rc1` at `78ee0efd`, `button.body.fill` states [pressed] (measured, os-probe run
+    // 41006842699, macOS 15, layers-key-push.toml `key.push.aqua.pressed.*-plain.fill`)
     button_pressed: Some(srgb8(0xf0f0_f0ff)),
     // `button.disabled_background`: platform-facts.md (§2.3): the bezel at half its alpha, white at
     // 128/255 (measured, os-probe run 40348854007,
@@ -720,7 +721,8 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // `button.font.color`: platform-facts.md (§2.3): controlTextColor, probe; over the button's
     // fill #272727
     button_foreground: srgb8(0x0000_00d8),
-    // `button.active_text_color`: `docs/facts/macos/button.toml` on `v0.8.0-rc1` at `78ee0efd`,
+    // `button.active_text_color`: platform-facts.md (§2.3)
+    // `docs/facts/macos/button.toml` on `v0.8.0-rc1` at `78ee0efd`,
     // `button.label.text.fill` scheme:light states [pressed] (measured, os-probe run 41006842699,
     // macOS 15, layers-key-push.toml `key.push.aqua.pressed.regular-plain.label`), opaque over the
     // pressed fill #f0f0f0
@@ -795,7 +797,8 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // `input.caret_color`: platform-facts.md (§2.4): textInsertionPointColor, probe, the same in
     // darkAqua
     caret: srgb8(0x007a_ffff),
-    // `input.field(DISABLED).fill`: white at alpha 128/255 (measured, macos.md R13, E5,
+    // `input.field(DISABLED).fill`: white at alpha 128/255 (measured, macos.md E5,
+    // measured/macos.md R13,
     // measured/macos-rows.md MAC-CTL-4.1)
     input_disabled: Some(srgb8(0xffff_ff80)),
     // `input.font.color`: platform-facts.md (§2.4): textColor, probe
@@ -1184,9 +1187,9 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `button.background_color`: platform-facts.md (§2.3): controlColor, probe; over the window
     // background #656565
     button_background: srgb8(0xffff_ff3f),
-    // `button.active_background`: `docs/facts/macos/button.toml` on `v0.8.0-rc1` at `78ee0efd`,
-    // `button.body.fill` states [pressed] (measured, os-probe run 41006842699, macOS 15,
-    // layers-key-push.toml `key.push.darkAqua.pressed.*-plain.fill`)
+    // `button.active_background`: platform-facts.md (§2.3); `docs/facts/macos/button.toml` on
+    // `v0.8.0-rc1` at `78ee0efd`, `button.body.fill` states [pressed] (measured, os-probe run
+    // 41006842699, macOS 15, layers-key-push.toml `key.push.darkAqua.pressed.*-plain.fill`)
     button_pressed: Some(srgb8(0xffff_ff5c)),
     // `button.disabled_background`: platform-facts.md (§2.3): the bezel at half its alpha, white at
     // 32/255 (measured, os-probe run 40348854007,
@@ -1253,8 +1256,8 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     input_background: srgb8(0xffff_ff0d),
     // `input.caret_color`: platform-facts.md (§2.4): textInsertionPointColor, probe
     caret: srgb8(0x007a_ffff),
-    // `input.field(DISABLED).fill`: white at alpha 6/255 (measured, macos.md R13, E5,
-    // measured/macos-rows.md MAC-CTL-4.1)
+    // `input.field(DISABLED).fill`: white at alpha 6/255 (measured, macos.md E5,
+    // measured/macos.md R13, measured/macos-rows.md MAC-CTL-4.1)
     input_disabled: Some(srgb8(0xffff_ff06)),
     // `input.font.color`: platform-facts.md (§2.4): textColor, probe
     input_foreground: srgb8(0xffff_ffff),
@@ -1660,9 +1663,9 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // `button.background_color`: platform-facts.md (§2.3): drawn in secondarySystemFillColor's
     // value (measured; probe); over background_color #ebebeb
     button_background: srgb8(0x0000_0014),
-    // `button.active_background`: `docs/facts/macos/button.toml` on `v0.8.0-rc1` at `78ee0efd`,
-    // `button.body.fill` states [pressed] (measured, os-probe run 41006842699, macOS 26,
-    // layers-key-push.toml `key.push.aqua.pressed.regular-plain.fill`)
+    // `button.active_background`: platform-facts.md (§2.3); `docs/facts/macos/button.toml` on
+    // `v0.8.0-rc1` at `78ee0efd`, `button.body.fill` states [pressed] (measured, os-probe run
+    // 41006842699, macOS 26, layers-key-push.toml `key.push.aqua.pressed.regular-plain.fill`)
     button_pressed: Some(srgb8(0x0000_002a)),
     // `button.disabled_background`: platform-facts.md (§2.3): the bezel at half its alpha, black at
     // 10/255 (measured, os-probe run 40348854007, renders/aqua/push_button-regular-disabled@2x.png,
@@ -1725,7 +1728,8 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     input_background: srgb8(0xffff_ffff),
     // `input.caret_color`: platform-facts.md (§2.4): textInsertionPointColor, probe
     caret: srgb8(0x007a_ffff),
-    // `input.field(DISABLED).fill`: white at alpha 128/255 (measured, macos.md R13, E5,
+    // `input.field(DISABLED).fill`: white at alpha 128/255 (measured, macos.md E5,
+    // measured/macos.md R13,
     // measured/macos-rows.md MAC-CTL-4.3)
     input_disabled: Some(srgb8(0xffff_ff80)),
     // `input.font.color`: platform-facts.md (§2.4): textColor, probe
@@ -2086,9 +2090,9 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // `button.background_color`: platform-facts.md (§2.3): drawn in secondarySystemFillColor's
     // value (measured; probe); over background_color #303030
     button_background: srgb8(0xffff_ff14),
-    // `button.active_background`: `docs/facts/macos/button.toml` on `v0.8.0-rc1` at `78ee0efd`,
-    // `button.body.fill` states [pressed] (measured, os-probe run 41006842699, macOS 26,
-    // layers-key-push.toml `key.push.darkAqua.pressed.regular-plain.fill`)
+    // `button.active_background`: platform-facts.md (§2.3); `docs/facts/macos/button.toml` on
+    // `v0.8.0-rc1` at `78ee0efd`, `button.body.fill` states [pressed] (measured, os-probe run
+    // 41006842699, macOS 26, layers-key-push.toml `key.push.darkAqua.pressed.regular-plain.fill`)
     button_pressed: Some(srgb8(0xffff_ff2a)),
     // `button.disabled_background`: platform-facts.md (§2.3): the bezel at half its alpha, white at
     // 10/255 (measured, os-probe run 40348854007,
@@ -2700,7 +2704,8 @@ const MONTEREY: Generation = Generation {
     // `defaults.icon_sizes.toolbar`: a toolbar item's symbol fills 20 (measured, macos.md E6,
     // measured/macos-rows.md MAC-6.1)
     icon_toolbar: 20.0,
-    // `defaults.icon_sizes.small`: 0.7.2 macos-monterey.toml (uncited)
+    // `defaults.icon_sizes.small`: macos.md 55: no source gives a number of its own; 16, the least
+    // of a sidebar's 16 to 20 (platform-facts.md (§2.1.8))
     icon_small: 16.0,
     // `defaults.font.family`: platform-facts.md (§2.1.1), macos.md 51: the system font
     font_family: "SF Pro",
@@ -2921,7 +2926,7 @@ const MONTEREY: Generation = Generation {
     // NSToolTipManager 4; 4
     tooltip_padding_horizontal: Some(4.0),
     // `tooltip.max_width`: the text wraps at 247 (measured, measured/macos.md R12,
-    // measured/macos-rows.md MAC-42.1), with the padding of 4 on each side
+    // measured/macos-rows.md MAC-42.1), with the padding of 4 on each side 255
     tooltip_max_width: 255.0,
     // `tooltip.font.size`: platform-facts.md (§1.1.1) (§2.7): toolTipsFontOfSize: 11, probe
     tooltip_font_size_pt: 11.0,
@@ -3018,8 +3023,8 @@ const MONTEREY: Generation = Generation {
     toolbar_button_min_height: 22.0,
     // `toolbar.item_gap`: platform-facts.md (§2.13): AppKit 8
     toolbar_item_gap: Some(8.0),
-    // `toolbar.border.padding.top`, `toolbar.border.padding.bottom`: 0.7.2 macos-monterey.toml
-    // (uncited)
+    // `toolbar.border.padding.top`, `toolbar.border.padding.bottom`: platform-facts.md (§2.13): 0,
+    // the bar centres its items in its stated height (macos.md 86)
     toolbar_padding_vertical: Some(0.0),
     // `toolbar.border.padding.left`, `toolbar.border.padding.right`: platform-facts.md (§2.13):
     // NSToolbar 8 (measured); 0
@@ -3157,7 +3162,8 @@ const TAHOE: Generation = Generation {
     // `defaults.icon_sizes.toolbar`: a toolbar item's symbol fills 20 (measured, macos.md E6,
     // measured/macos-rows.md MAC-6.1)
     icon_toolbar: 20.0,
-    // `defaults.icon_sizes.small`: no macOS 26 source (platform-facts.md): macos-monterey's values
+    // `defaults.icon_sizes.small`: no macOS 26 source (platform-facts.md (§2.1.8)):
+    // macos-monterey's 16
     icon_small: 16.0,
     // `defaults.font.family`: platform-facts.md (§2.1.1): the system font, 13pt, weight trait 0
     // (probe)
@@ -3316,7 +3322,9 @@ const TAHOE: Generation = Generation {
     mixed_mark: [0.298, 0.438, 0.404, 0.125],
     mixed_mark_radius: 0.062,
     // `marks.arrow`: the combo box's arrow, fits.md M14, the points that fit with round corners,
-    // in the square of 7.34 its ink fills in place of the fit's 16
+    // in the square its ink fills in place of the fit's 16: (0.631 - 0.266) × 16 + the stroke's 1.5
+    // = 7.34; so x at 0.75 / 7.34 = 0.102, 0.501 and 0.898, y at 0.298 and 0.702, half of
+    // 0.185 × 16 to each side of the middle
     arrow_mark: Some([[0.102, 0.298], [0.501, 0.702], [0.898, 0.298]]),
     // `input.field.corners`: 6 (measured, macos.md 106)
     input_corner_radius: 6.0,
@@ -3540,7 +3548,8 @@ const TAHOE: Generation = Generation {
     combo_chevron_round: true,
     combo_chevron_stroke: 1.44,
     combo_arrow_square: None,
-    // `combo_box.edit_chevron`: fits.md M14, its ink's width and its stroke
+    // `combo_box.edit_chevron`: fits.md M14, its ink's width, (0.631 - 0.266) × 16 + 1.5 = 7.34,
+    // and its stroke
     combo_edit_chevron: Some([7.34, 1.5]),
     // `segmented_control.segment_height`: platform-facts.md (§2.25): intrinsicContentSize 24 high,
     // the alignment rect (probe)
@@ -4342,6 +4351,7 @@ fn lay_accent_text(c: &mut SchemeColors, text: Color) {
 /// The colour of a mark or a label on an accented control at rest: the
 /// scheme's own where it states one, else the accent's text.
 fn on_accent(c: &SchemeColors, roles: &ColorRoles) -> Color {
+    // `defaults.accent_text_color`: platform-facts.md (§2.1.3)
     c.on_accent.unwrap_or(roles.accent.foreground)
 }
 
@@ -4755,6 +4765,7 @@ fn button(
     let sized = RuleBuilder::new(PartStyle::default()).base([
         fill(c.button_background),
         stroke.clone(),
+        // `button.border.corner_radius`: platform-facts.md (§2.3, §2.1.6)
         corners(layout),
         PartProp::Padding(Edges::new(
             g.button_padding_top,
@@ -4937,6 +4948,7 @@ fn button(
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
+            // `button.disabled_text_color`: platform-facts.md (§2.3, §2.1.3)
             [TextProp::Color(roles.disabled_text)],
         )
         .rules(
@@ -4959,7 +4971,7 @@ fn button(
         label,
         RuleBuilder::new(IconStyle::default()).build(),
         g.button_icon_text_gap,
-        // 0.7.2: `button.disabled_opacity` is `defaults.disabled_opacity` where unstated.
+        // `button.disabled_opacity`: platform-facts.md (§2.3, §2.1.6)
         Some(roles.disabled_opacity),
     )
 }
@@ -4982,6 +4994,7 @@ fn indicator(
     edges: IndicatorEdges,
 ) -> RuleBuilder<PartStyle, PartProp> {
     let size = Some(g.checkbox_indicator_width);
+    // `checkbox.border.line_width`: platform-facts.md (§2.5, §2.1.6)
     let line = |edge: FieldEdge| edge.stroke(layout.border_width, StrokeAlign::Inside);
     let unchecked = PartProp::Fill(accents::gradient(c.checkbox_unchecked, None));
     // Hovered, the edge as at rest (os-probe run 45198750893, macOS 15 and 26,
@@ -5070,6 +5083,7 @@ struct IndicatorEdges {
 fn check_label(roles: &ColorRoles, typography: &Typography) -> RuleBuilder<TextStyle, TextProp> {
     RuleBuilder::new(label(&typography.body, None)).rule(
         RuleSelector::on(WidgetState::DISABLED),
+        // `checkbox.disabled_text_color`: platform-facts.md (§2.5, §2.1.3)
         [TextProp::Color(roles.disabled_text)],
     )
 }
@@ -5153,7 +5167,7 @@ fn checkbox(
         check_label(roles, typography).build(),
         check_row().build(),
         g.checkbox_label_gap,
-        // 0.7.2: `checkbox.disabled_opacity` is `defaults.disabled_opacity` where unstated.
+        // `checkbox.disabled_opacity`: platform-facts.md (§2.5, §2.1.6)
         Some(roles.disabled_opacity),
     )
 }
@@ -5221,7 +5235,7 @@ fn radio(
         check_label(roles, typography).build(),
         check_row().build(),
         g.checkbox_label_gap,
-        // 0.7.2: `checkbox.disabled_opacity` is `defaults.disabled_opacity` where unstated.
+        // `checkbox.disabled_opacity`: platform-facts.md (§2.5, §2.1.6)
         Some(roles.disabled_opacity),
     )
 }
@@ -5287,10 +5301,12 @@ fn list(
         )
         .rule(
             RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
+            // `list.selection_background`: platform-facts.md (§2.15, §2.1.3), the pressed row's too
             [fill(roles.selection.background)],
         )
         .rule(
             RuleSelector::on(WidgetState::SELECTED),
+            // `list.selection_background`: platform-facts.md (§2.15, §2.1.3)
             [fill(roles.selection.background)],
         )
         .rules(
@@ -5298,12 +5314,15 @@ fn list(
                 .selection
                 .unfocused_background
                 .map(|_| RuleSelector::on(unfocused_selected)),
+            // `defaults.selection_inactive_background`: platform-facts.md (§2.1.3)
             roles.selection.unfocused_background.map(fill),
         )
         .build();
+    // `list.item_text_color`: platform-facts.md (§2.15, §2.1.3)
     let item_label = RuleBuilder::new(label(&typography.body, roles.window.foreground))
         .rule(
             RuleSelector::on(WidgetState::SELECTED),
+            // `list.selection_text_color`: platform-facts.md (§2.15, §2.1.3)
             [TextProp::Color(roles.selection.foreground)],
         )
         .rules(
@@ -5311,10 +5330,12 @@ fn list(
                 .selection
                 .unfocused_foreground
                 .map(|_| RuleSelector::on(unfocused_selected)),
+            // `defaults.selection_inactive_text_color`: platform-facts.md (§2.1.3)
             roles.selection.unfocused_foreground.map(TextProp::Color),
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
+            // `list.disabled_text_color`: platform-facts.md (§2.15, §2.1.3)
             [TextProp::Color(roles.disabled_text)],
         )
         .build();
@@ -5559,6 +5580,7 @@ fn window(
     for prop in [
         fill(c.background),
         shadows(Some(shadow)),
+        // `window.border.corner_radius`: platform-facts.md (§2.2, §2.1.6)
         PartProp::Corners(Corners::uniform(layout.corner_radius_lg)),
     ]
     .into_iter()
@@ -5619,6 +5641,7 @@ fn window(
     .fold(caption_button, |rules, (kind, (color, edge))| {
         rules.rule(
             RuleSelector::on(WidgetState::NONE).matcher(Some(kind)),
+            // `defaults.border.line_width`: platform-facts.md (§2.1.6)
             [fill(color)]
                 .into_iter()
                 .chain(edge.map(|edge| outline(layout, edge))),
@@ -5682,7 +5705,9 @@ fn input(
     };
     // A text view's disabled look was not read.
     let disabled_fill = c.input_disabled.filter(|_| single_line);
+    // `input.border.line_width`: platform-facts.md (§2.4, §2.1.6)
     let edge = c.input_edge.stroke(layout.border_width, g.input_edge_align);
+    // `input.border.line_width`: platform-facts.md (§2.4, §2.1.6)
     let disabled_edge = c
         .input_disabled_edge
         .filter(|_| single_line)
@@ -5694,6 +5719,7 @@ fn input(
     let focus_ring = single_line.then(|| {
         FocusIndicator::new(
             FocusKind::Ring,
+            // `defaults.focus_ring_color`: platform-facts.md (§2.1.5)
             Stroke::uniform(g.input_focus_ring_width, roles.focus_ring),
             Stroke::None,
             g.input_focus_ring_offset,
@@ -5767,6 +5793,7 @@ fn input(
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
+            // `input.disabled_text_color`: platform-facts.md (§2.4, §2.1.3)
             [TextProp::Color(roles.disabled_text)],
         )
         .build();
@@ -5779,6 +5806,7 @@ fn input(
         text,
         placeholder,
         RuleBuilder::new(TextStyle::default()).build(),
+        // `input.disabled_opacity`: platform-facts.md (§2.4, §2.1.6)
         Some(roles.disabled_opacity),
     );
     // `input.interaction`, `text_area.interaction`: the keys of NSTextField and NSTextView
@@ -5797,6 +5825,7 @@ fn input(
 /// (`defaults.disabled_text_color`).
 fn link(g: &Generation, roles: &ColorRoles, typography: &Typography) -> LinkWidget {
     let container = RuleBuilder::new(PartStyle::default()).build();
+    // `link.font.color`: platform-facts.md (§2.28)
     let label = RuleBuilder::new(label(&typography.body, Some(roles.link)))
         .base(
             g.link_underline
@@ -5808,6 +5837,8 @@ fn link(g: &Generation, roles: &ColorRoles, typography: &Typography) -> LinkWidg
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
+            // `defaults.disabled_text_color`: platform-facts.md (§2.1.3); a link's own is not
+            // published (§2.28)
             [TextProp::Color(roles.disabled_text)],
         )
         .build();
@@ -5875,6 +5906,7 @@ fn slider(
     // `*.hovered.slider_knob` differs from the normal capture in 0 pixels), where 0.7.2
     // macos-monterey.toml states an uncited hover fill (#e0e0e0); pressed, the measured fill, else
     // as at rest.
+    // `slider.thumb_color`: platform-facts.md (§2.9, §2.1.3)
     let rest_thumb = c.slider_thumb.or(roles.view.background);
     let pressed_thumb = c.slider_thumb_pressed.or(rest_thumb);
     let thumb = square(
@@ -5912,7 +5944,7 @@ fn slider(
         thumb,
         tick,
         g.slider_tick_length,
-        // 0.7.2: `slider.disabled_opacity` is `defaults.disabled_opacity` where unstated.
+        // `slider.disabled_opacity`: platform-facts.md (§2.9, §2.1.6)
         Some(roles.disabled_opacity),
     )
 }
@@ -5993,6 +6025,7 @@ fn separator(c: &SchemeColors, layout: &LayoutMetrics) -> SeparatorWidget {
     SeparatorWidget::new(
         WidgetOrigin::Native,
         c.border,
+        // `separator.line_width`: platform-facts.md (§2.18, §2.1.6)
         layout.border_width,
         None,
         None,
@@ -6076,6 +6109,7 @@ fn menu(
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
+            // `menu.disabled_text_color`: platform-facts.md (§2.6, §2.1.3)
             [TextProp::Color(roles.disabled_text)],
         )
         .build();
@@ -6090,6 +6124,7 @@ fn menu(
                 RuleSelector::on(WidgetState::NONE).except(WidgetState::HOVER),
                 RuleSelector::on(WidgetState::DISABLED),
             ],
+            // `menu.disabled_text_color`: platform-facts.md (§2.6, §2.1.3)
             [TextProp::Color(roles.disabled_text)],
         )
         .build();
@@ -6204,9 +6239,12 @@ fn tab(c: &SchemeColors, g: &Generation, roles: &ColorRoles, typography: &Typogr
         )
         .rule(
             RuleSelector::on(WidgetState::SELECTED),
+            // `tab.active_background`: platform-facts.md (§2.11); under another accent its fill
             if g.tab_selected_on_accent {
                 Some(fill(c.tab_selected.unwrap_or(roles.accent.fill)))
             } else {
+                // `tab.active_background`: platform-facts.md (§2.11); the window's background where
+                // no fill was read
                 c.tab_selected_off_accent
                     .map(|(selected, _)| selected)
                     .or(roles.window.background)
@@ -6239,6 +6277,7 @@ fn tab(c: &SchemeColors, g: &Generation, roles: &ColorRoles, typography: &Typogr
             .rules(
                 g.tab_selected_on_accent
                     .then(|| RuleSelector::on(WidgetState::SELECTED)),
+                // `defaults.accent_text_color`: platform-facts.md (§2.1.3), on the accent's fill
                 [TextProp::Color(roles.accent.foreground)],
             )
             .rules(
@@ -6288,11 +6327,13 @@ fn sidebar(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Sid
         .rule(
             RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [fill(
+                // `sidebar.selection_background`: platform-facts.md (§2.12, §2.1.3)
                 c.sidebar_pressed.unwrap_or(roles.selection.background),
             )],
         )
         .rule(
             RuleSelector::on(WidgetState::SELECTED),
+            // `sidebar.selection_background`: platform-facts.md (§2.12, §2.1.3)
             [fill(roles.selection.background)],
         )
         .build();
@@ -6305,10 +6346,12 @@ fn sidebar(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Sid
         .rules(selectors, color)
         .rule(
             RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
+            // `sidebar.selection_text_color`: platform-facts.md (§2.12, §2.1.3), a pressed item's
             [TextProp::Color(roles.selection.foreground)],
         )
         .rule(
             RuleSelector::on(WidgetState::SELECTED),
+            // `sidebar.selection_text_color`: platform-facts.md (§2.12, §2.1.3)
             [TextProp::Color(roles.selection.foreground)],
         )
         .build();
@@ -6532,6 +6575,7 @@ fn popover(
 ) -> PopoverWidget {
     let mut panel = PartStyle::default();
     for prop in [
+        // `popover.background_color`: platform-facts.md (§2.16)
         fill(roles.popover.background.unwrap_or(c.popover_background)),
         shadows(Some(c.popover_shadow)),
         PartProp::Corners(Corners::uniform(g.popover_corner_radius)),
@@ -6685,7 +6729,7 @@ fn switch(
         Some(SWITCH_LABEL_GAP),
         Some(false),
         None,
-        // 0.7.2: `switch.disabled_opacity` is `defaults.disabled_opacity` where unstated.
+        // `switch.disabled_opacity`: platform-facts.md (§2.21, §2.1.6)
         Some(roles.disabled_opacity),
     )
 }
@@ -6711,6 +6755,7 @@ fn dialog(
 ) -> DialogWidget {
     let mut panel = PartStyle::default();
     for prop in [
+        // `dialog.background_color`: platform-facts.md (§2.22)
         fill(roles.dialog.background.unwrap_or(c.dialog_background)),
         shadows(Some(c.window_shadow)),
         PartProp::Corners(Corners::uniform(g.dialog_corner_radius)),
@@ -6733,6 +6778,7 @@ fn dialog(
         WidgetOrigin::Native,
         panel,
         resized(
+            // `defaults.text_color`: platform-facts.md (§2.1.3)
             label(&typography.body, roles.window.foreground),
             Some(FontSize::Pt(g.alert_title_size_pt)),
             g.alert_title_weight,
@@ -6825,6 +6871,7 @@ fn combo_box(
     let field = RuleBuilder::new(PartStyle::default()).base([
         fill(c.combo_background),
         stroke.clone(),
+        // `combo_box.border.corner_radius`: platform-facts.md (§2.24, §2.1.6)
         corners(layout),
         PartProp::PaddingSides(
             physical_edges(
@@ -6881,6 +6928,7 @@ fn combo_box(
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
+            // `combo_box.disabled_text_color`: platform-facts.md (§2.24, §2.1.3)
             [TextProp::Color(roles.disabled_text)],
         )
         .build();
@@ -6902,6 +6950,7 @@ fn combo_box(
         ])
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
+            // `combo_box.disabled_text_color`: platform-facts.md (§2.24, §2.1.3), the arrows' too
             [IconProp::Color(roles.disabled_text)],
         );
     if let Some(square) = g.combo_arrow_square {
@@ -6921,7 +6970,7 @@ fn combo_box(
         label,
         chevron,
         None,
-        // 0.7.2: `combo_box.disabled_opacity` is `defaults.disabled_opacity` where unstated.
+        // `combo_box.disabled_opacity`: platform-facts.md (§2.24, §2.1.6)
         Some(roles.disabled_opacity),
     );
     // `combo_box.interaction`: NSPopUpButton's keys (measured, measured/macos-rows.md F2I-5.1)
@@ -7029,6 +7078,7 @@ fn segmented_control(
     let segment_edge = c
         .segmented_rim
         .map_or(PartProp::Stroke(Stroke::None), |rim| {
+            // `segmented_control.border.line_width`: platform-facts.md (§2.25, §2.1.6)
             rim.stroke(layout.border_width, StrokeAlign::Inside)
         });
     let separator = RuleBuilder::new(PartStyle::default())
@@ -7041,6 +7091,7 @@ fn segmented_control(
         .base([
             fill(c.segmented_track),
             segment_edge.clone(),
+            // `segmented_control.border.corner_radius`: platform-facts.md (§2.25, §2.1.6)
             corners(layout),
         ])
         .base(no_shadow(g.segmented_shadow_enabled));
@@ -7124,6 +7175,8 @@ fn segmented_control(
         .rule(
             RuleSelector::on(WidgetState::SELECTED),
             [TextProp::Color(
+                // `segmented_control.active_text_color`: platform-facts.md (§2.25); else the
+                // accent's text, on the accent's fill (§2.1.3)
                 c.segmented_active_foreground
                     .unwrap_or(roles.accent.foreground),
             )],
@@ -7136,8 +7189,7 @@ fn segmented_control(
         segment_label,
         separator,
         g.segment_separator_width,
-        // 0.7.2: `segmented_control.disabled_opacity` is `defaults.disabled_opacity` where
-        // unstated.
+        // `segmented_control.disabled_opacity`: platform-facts.md (§2.25, §2.1.6)
         Some(roles.disabled_opacity),
     );
     control.segment_gap = Some(0.0);
@@ -7170,6 +7222,7 @@ fn box_frame(
         _ => Stroke::None,
     };
     RuleBuilder::new(PartStyle::default()).base([
+        // `card.background_color`: platform-facts.md (§2.26)
         fill(roles.card.background.unwrap_or(c.card_fill)),
         PartProp::Stroke(stroke),
         PartProp::Corners(Corners::uniform(g.card_corner_radius)),
@@ -7223,6 +7276,8 @@ fn breadcrumb(roles: &ColorRoles) -> BreadcrumbWidget {
         RuleBuilder::new(PartStyle::default()).build(),
         RuleBuilder::new(PartStyle::default()).build(),
         RuleBuilder::new(TextStyle::default())
+            // `defaults.muted_color`: platform-facts.md (§2.1.3), every item's (macos-rows.md
+            // MAC-CTL-7.1)
             .base(roles.window.foreground_muted.map(TextProp::Color))
             .build(),
         Some(BREADCRUMB_ARROW_ROOM),

@@ -12,7 +12,13 @@ its `measured/` among them. An id names
 - a table row whose first cell is the id, or starts with it (`| E29 |`,
   `| R3. §5 "the status …" |`);
 - a heading that starts with it (`### MAC-3: the focus ring`), and then
-  everything below it up to the next heading of its level, its rows included.
+  everything below it up to the next heading of its level, its rows included;
+- for an id with a word before its hyphen, a line that starts with it (`GN-85
+  is the run whose rows stand in …`).
+
+Of a row the cells of its `today` and `builder constant` columns are left out,
+which say what the preset stated when the row was written, unless the row finds
+them right.
 
 A reference is a document's name and the ids after it, joined by `, `, ` and `
 or ` to ` (`gnome.md E22`, `measured/macos-rows.md MAC-18.3 to 18.9` names two
@@ -25,6 +31,7 @@ id (`E29`, `R8`, `2.46`, `107`) is a row of the document named and of no other.
 
 from __future__ import annotations
 
+import itertools
 import re
 from collections import defaultdict
 from pathlib import Path
@@ -43,7 +50,9 @@ FACT_DIR = re.compile(r"^todo_v\d+\.\d+\.\d+_correct-values-facts$")
 ID = r"(?:[A-Z][A-Z0-9]*-)*[A-Z]{0,8}\d+(?:\.\d+)*[a-z]?"
 HEADING = re.compile(r"^(#+)\s+(.*)$")
 CELL_SPLIT = re.compile(r"(?<!\\)\|")
-ROW_ID = re.compile(rf"^({ID})(?:[. ]|$)")
+TODAY = re.compile(r"(?:value |the crate )?today$|builder constant")
+RIGHT = re.compile(r"(?:the same|RIGHT|FIXED ALREADY)\b")
+ROW_ID = re.compile(rf"^({ID})(?:[., ]|$)")
 HEADING_ID = re.compile(rf"^({ID})\b")
 DOCUMENT = re.compile(r"(?<![\w/.-])((?:measured/)?[a-z][a-z-]*\.md)")
 # An id after a document or another id, and no upstream file (`E1.scss`), no
@@ -57,12 +66,24 @@ class FactError(Exception):
     """Fact files that cannot be read."""
 
 
+def stated(cells: list[str], header: list[str]) -> str:
+    """A row without the cells of what the preset said on the day the row was
+    written (`today`, `builder constant`), which are no fact; with them where
+    its verdict finds them right, since its fact then reads "the same"."""
+    if any(RIGHT.match(cell.strip()) for cell in cells):
+        return "|".join(cells)
+    return "|".join(cell for cell, name in itertools.zip_longest(cells, header, fillvalue="") if not TODAY.match(name))
+
+
 def index(text: str) -> dict[str, str]:
     """Each id of a fact file with the text of its rows and headings."""
     found: dict[str, list[str]] = defaultdict(list)
+    header: list[str] | None = None
     open_headings: list[tuple[int, str]] = []
     for line in text.splitlines():
         m = HEADING.match(line)
+        if not line.startswith("|"):
+            header = None
         if m:
             level = len(m.group(1))
             open_headings = [h for h in open_headings if h[0] < level]
@@ -75,9 +96,14 @@ def index(text: str) -> dict[str, str]:
             continue
         if line.startswith("|"):
             cells = CELL_SPLIT.split(line)
+            if header is None:
+                header = [cell.strip() for cell in cells]
+            line = stated(cells, header)
             named = ROW_ID.match(re.sub(r"[`*]", "", cells[1]).strip()) if len(cells) > 1 else None
             if named:
                 found[named.group(1)].append(line)
+        elif (named := HEADING_ID.match(line)) and HYPHENED.match(named.group(1)):
+            found[named.group(1)].append(line)
         for _, above in open_headings:
             found[above].append(line)
     return {key: "\n".join(lines) for key, lines in found.items()}

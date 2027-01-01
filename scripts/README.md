@@ -1157,19 +1157,27 @@ is a citation, counted as `platform-facts.md` (by its sections, in parentheses
 or bare), `0.7.2 <file> (uncited)` or another source. Every
 `platform-facts.md` in a builder's comments must name existing sections and
 no line (a line number drifts with every edit above it), and a builder
-citation with no source, or a `(uncited)` in another form, fails. The
+citation with no source, or a `(uncited)` in another form, fails. In the
+builder of a corrected preset (`CORRECTED` in `fact_rows.py`) nothing is
+`(uncited)`, a shared default is cited where it is used, every fact row a
+comment names exists, and the value beside a citation stands in the sources
+it names or is worked out from them in its words (`cited_values.py`). The
 script's docstring states the whole rule. Prints the counts of every
-builder, its citations by kind, and exits 0 when it reads every builder, 2
-on an input it cannot read (not UTF-8, a facts file with no Chapter 2 rows,
-or a citation the rule refuses). `--self-test` runs the rule on a synthetic
-facts file and builder. `check_release.sh` (every mode) and `ci.yml`'s
-parity job run it and its self-test.
+builder, its citations by kind and, for a corrected one, how its values
+stand, and exits 0 when every builder meets the rules, 2 on a fault, each on
+a line of its own, or on an input it cannot read (not UTF-8, a facts file
+with no Chapter 2 rows). `--without-row` lists the values of a corrected
+builder whose citation names an upstream file alone, for a person to look up.
+`--self-test` runs the rules on a synthetic facts file and builder.
+`check_release.sh` (every mode) and `ci.yml`'s parity job run it and its
+self-test.
 
-Requires Python 3.
+Requires Python 3.11+ (for `tomllib`).
 
 ```sh
 python3 scripts/check_preset_citations.py
 python3 scripts/check_preset_citations.py --self-test
+python3 scripts/check_preset_citations.py --without-row adwaita.rs
 ```
 
 ## check_unstated_properties.py
@@ -1203,6 +1211,14 @@ No program of its own: `check_preset_citations.py`,
 `check_unstated_properties.py` and `check_contrast.py` load it. It names the
 corrected presets with their builders (`CORRECTED`, where a new preset joins
 those checks) and reads the rows of the fact files by document and id.
+
+## cited_values.py
+
+No program of its own: `check_preset_citations.py` loads it. It reads the
+literals beside a citation and says whether the sources the citation names
+hold them: fact rows, the cells of `docs/platform-facts.md` in the preset's
+column, the OS probe's readings and the citation's own words. `PLATFORM` names
+each corrected builder's column and probe images.
 
 ## update_icons.sh
 
