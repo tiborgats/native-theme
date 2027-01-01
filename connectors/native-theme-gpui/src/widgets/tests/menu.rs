@@ -8,6 +8,8 @@ use native_theme::{Direction, ResolvedTheme, WidgetState};
 
 use super::*;
 
+mod own_marks;
+
 gpui::actions!(native_menu_test, [Ping, Pong]);
 
 /// The menu shown in the window, once built.

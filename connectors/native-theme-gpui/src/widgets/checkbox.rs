@@ -1451,26 +1451,36 @@ fn theme_mark(
     state: native_theme::WidgetState,
     look: &CheckboxLook,
 ) -> Option<(MarkShape, Pixels, Pixels)> {
+    let shape = if mixed {
+        &r.marks.mixed
+    } else {
+        &r.marks.check
+    };
+    let shape = shape.as_ref().filter(|_| !round)?;
+    sized_mark(r, shape, state, look)
+}
+
+/// `shape` as a check box's mark at `state`, with its size and its stroke,
+/// as [`theme_mark`] says.
+fn sized_mark(
+    r: &native_theme::ResolvedTheme,
+    shape: &MarkShape,
+    state: native_theme::WidgetState,
+    look: &CheckboxLook,
+) -> Option<(MarkShape, Pixels, Pixels)> {
     use native_theme::IconStated;
     let check = r.checkbox.checkmark(state);
-    let shape = if mixed {
-        r.marks.mixed.clone()
+    let size = if check.stated.contains(IconStated::SIZE) {
+        length(check.size)?
     } else {
-        r.marks.check.clone()
+        look.mark_size
     };
-    shape.filter(|_| !round).and_then(|shape| {
-        let size = if check.stated.contains(IconStated::SIZE) {
-            length(check.size)?
-        } else {
-            look.mark_size
-        };
-        let stroke = match (&shape, check.stroke_width) {
-            (_, Some(width)) if check.stated.contains(IconStated::STROKE_WIDTH) => length(width)?,
-            (MarkShape::Lines { .. }, _) => look.mark_stroke?,
-            _ => px(0.),
-        };
-        Some((shape, size, stroke))
-    })
+    let stroke = match (shape, check.stroke_width) {
+        (_, Some(width)) if check.stated.contains(IconStated::STROKE_WIDTH) => length(width)?,
+        (MarkShape::Lines { .. }, _) => look.mark_stroke?,
+        _ => px(0.),
+    };
+    Some((shape.clone(), size, stroke))
 }
 
 /// A check box's or radio's mark in `look`: a radio's dot `dot_now` (its
@@ -1633,12 +1643,14 @@ fn look_box(look: &CheckboxLook, round: bool, still: Option<PartFrame>) -> gpui:
 /// A check box's (a radio's where `round`) indicator alone, checked or not,
 /// as another control shows it (a menu's checkable row, K40): its theme's
 /// box at `state`, `HOVER` for the look under the pointer, `DISABLED` for a
-/// disabled one, with its mark at once, and no pointer, focus or ring of its
-/// own. `None` where the theme states no look gpui can draw.
+/// disabled one, with its mark at once, a check box's of the `shape` the
+/// control has, and no pointer, focus or ring of its own. `None` where the
+/// theme states no look gpui can draw.
 pub(super) fn indicator_alone(
     r: &native_theme::ResolvedTheme,
     round: bool,
     checked: bool,
+    shape: Option<&MarkShape>,
     state: native_theme::WidgetState,
     cx: &App,
 ) -> Option<AnyElement> {
@@ -1655,7 +1667,9 @@ pub(super) fn indicator_alone(
     } else {
         state
     };
-    let themed = theme_mark(r, round, false, at, &look);
+    let themed = shape
+        .filter(|_| !round)
+        .and_then(|shape| sized_mark(r, shape, at, &look));
     let mark =
         checked.then(|| mark_element(&look, round, themed, false, |dot| (dot, 1.), (1., 1.), cx));
     let part = if round {
