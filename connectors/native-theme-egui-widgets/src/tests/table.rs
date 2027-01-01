@@ -2168,11 +2168,12 @@ fn a_sorted_title_has_an_arrow_under_every_theme() -> TestResult {
                             )),
                             _ => None,
                         },
-                        // the ground drawn over the frame's rounded corner, at the title's own
+                        // the ground drawn over the frame's rounded corner, which the title is the
+                        // frame's line away from
                         egui::Shape::Mesh(m)
                             if m.vertices
                                 .iter()
-                                .any(|v| v.pos.distance(title.left_top()) <= 1.0) =>
+                                .any(|v| v.pos.x <= title.left() && v.pos.y <= title.top()) =>
                         {
                             None
                         }
