@@ -1023,19 +1023,26 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   onto it, as each tab's focus handle is gpui-base's own (`tabs.rs`,
   `Tab::render`), and from the page Control with Tab never reaches a bar
   that does not hold the page.
-- **GNOME's and macOS's keys and presses:** where the theme states GNOME's
-  or macOS's `interaction`, a `SelectingList`, a `SelectingTree`, a
-  `Sidebar`, a `Menu`, a `DropDown`, an `EditableDropDown` and, GNOME's
-  alone, a number field answer the keys and the button as measured there
-  (gnome-rows.md GN-23, GN-27 to GN-29, GN-83, GN-84; macos-rows.md F2I,
-  MENUS). A key that was not measured does what it does where the theme
-  states nothing, and none goes round at an end. Under both a list's row is
-  chosen at the button's release, and whether a press gives the list the
-  focus is `list.takes_focus_at_press`; under macOS's a letter goes to the
-  first row that begins with what was typed, the typed beginning given up when no row has
-  it, since the time after which the platforms give it up was not measured.
-  Tables keep gpui-component's keys under both. No theme states Windows'
-  yet, as the model has no variant for it.
+- **GNOME's, macOS's and Windows' keys and presses:** where the theme states
+  GNOME's, macOS's or Windows' `interaction`, a `SelectingList`, a
+  `SelectingTree`, a `Sidebar`, a `Menu`, a `DropDown`, an
+  `EditableDropDown`, a number field (not macOS's) and a text field (macOS's
+  alone) answer the keys and the buttons as measured or read there
+  (gnome-rows.md GN-23, GN-27 to GN-29, GN-83, GN-84, GN-86; macos-rows.md
+  F2I, MENUS, MAC-57; windows.md E35 to E67, E103 to E109). A key of a
+  closed control that was not measured does what it does where the theme
+  states nothing; an open menu or list keeps it, an application's shortcut
+  alone going on. Only the keys of Windows' menus and GNOME's Tab in an open
+  list go round at an end. A list's row is chosen at the button's release
+  under GNOME's and Windows', at the press under macOS's, as on macOS 15 and
+  26; whether a press gives the list the focus is
+  `list.takes_focus_at_press`, under Windows' the release gives it. A letter
+  goes to the first row that begins with what was typed under macOS's, the
+  typed beginning given up when no row has it, since the time after which
+  the platform gives it up was not measured; under Windows' it chooses in a
+  drop-down alone, a new word after a second, and accents and width are told
+  apart there, which Windows does not do. Tables keep gpui-component's keys
+  under all three.
 - **A selected row's edge tints:** a selected alternate row of a striped
   `TableMirror` table tints the device row its edge cuts by
   `list.selected_edge_fill` (kde-breeze, K747 to K752) only where Qt and gpui

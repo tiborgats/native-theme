@@ -6,6 +6,8 @@ use std::time::Duration;
 use gpui::Hsla;
 use gpui::Pixels;
 use gpui_component::{Colorize as _, theme::Theme};
+#[cfg(feature = "widgets")]
+use native_theme::MenuInteraction;
 use native_theme::{ResolvedTheme as NtTheme, WidgetState, WindowState};
 #[cfg(not(feature = "widgets"))]
 use native_theme_gpui::state_text_color_of;
@@ -526,7 +528,12 @@ pub fn app_menus(t: &Theme, host: MenuHost, native: Option<&NtTheme>) -> WidgetI
         )
         .instance(
             "keyboard",
-            "as QMenu and QMenuBar under Breeze: Up and Down (Tab and Shift+Tab alike) move between the items over the separators, wrapping; Home and End go to the first and the last; Page Up and Page Down move by a view in a menu that scrolls; Enter runs the highlighted one, or highlights the first where none is; Space does nothing; Left and Right move to the neighbouring menu, or out of and into a submenu; Escape closes the menu and hands the focus back, the bar keeping no title current; one row is highlighted at a time, so an open submenu's is at rest while the pointer is on another (widgets/menu.rs, Menu, MenuBar)",
+            match native.and_then(|r| r.menu.interaction) {
+                Some(MenuInteraction::GtkPopoverMenu) => "as GtkPopoverMenu, the first item highlighted as it opens: Up and Down move between the items and stop at the ends, Enter runs the highlighted one, Right opens a submenu, Left closes it, Left and Right else move to the neighbouring menu, Escape closes the menu; an open menu keeps every other key but a shortcut (gnome-rows.md GN-27; widgets/menu.rs, Menu, MenuBar)",
+                Some(MenuInteraction::NsMenu) => "as NSMenu, no item highlighted as it opens: Down and Up move between the items and stop at the ends, a letter goes to the first item that begins with it, Enter runs the highlighted one, Right opens a submenu, Left closes it, Left and Right else move to the neighbouring menu, Escape closes the menu; an open menu keeps every other key but a shortcut (macos-rows.md F2I-11.1 to F2I-11.4; widgets/menu.rs, Menu, MenuBar)",
+                Some(MenuInteraction::WinUiMenuFlyout) => "as MenuFlyout and MenuBar: Up and Down move between the items, wrapping; Enter and Space run the focused one at their release and open a submenu at the press; Right opens a submenu, Left and Escape close one level, Left and Right else move to the neighbouring menu; a title with the focus opens its menu by Down, Enter and Space; an open menu keeps every other key but a shortcut (windows.md E50 to E55; widgets/menu.rs, Menu, MenuBar)",
+                _ => "as QMenu and QMenuBar under Breeze: Up and Down (Tab and Shift+Tab alike) move between the items over the separators, wrapping; Home and End go to the first and the last; Page Up and Page Down move by a view in a menu that scrolls; Enter runs the highlighted one, or highlights the first where none is; Space does nothing; Left and Right move to the neighbouring menu, or out of and into a submenu; Escape closes the menu and hands the focus back, the bar keeping no title current; one row is highlighted at a time, so an open submenu's is at rest while the pointer is on another (widgets/menu.rs, Menu, MenuBar)",
+            },
         )
         .not_themeable(
             "fill",
