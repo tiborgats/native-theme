@@ -215,7 +215,8 @@ cd "$(dirname "$0")/.."  # every path below is relative to the repository root
 source scripts/msrv_checks.sh
 
 # --list-steps prints its lines alone: whatever else the script would say is
-# dropped, and step_wanted writes to descriptor 3.
+# dropped, step_wanted writes to descriptor 3, and a preflight that stops the
+# listing says why on stderr (print_fail).
 if [[ $LIST_STEPS ]]; then
     exec 3>&1 1>/dev/null
 fi
@@ -289,7 +290,9 @@ print_warn() {
 
 print_fail() {
     local elapsed="${2:-}"
-    if [ -n "$elapsed" ]; then
+    if [[ $LIST_STEPS ]]; then
+        printf "${RED}${ICON_FAIL}${NC} %s\n" "$1" >&2
+    elif [ -n "$elapsed" ]; then
         printf "${RED}${ICON_FAIL}${NC} %-48s ${DIM}%s${NC}\n" "$1" "$elapsed"
     else
         printf "${RED}${ICON_FAIL}${NC} %s\n" "$1"
