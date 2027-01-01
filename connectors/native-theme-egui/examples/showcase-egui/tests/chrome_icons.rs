@@ -76,6 +76,96 @@ fn the_chromes_buttons_lay_an_icon_of_any_shape_in_its_square() {
     assert!(misses.is_empty(), "{misses:#?}");
 }
 
+/// The side-panel toggle's icon, where the theme states no colour for a flat button's icon, is
+/// loaded in the colour the toggle letters a label in (`chrome::toggle_label_colour`): under
+/// [`TEST_PRESET`], which states none, with the bundled Material set, the open toggle's picture
+/// is the one tinted in egui's selected button's text, on whose fill it stands, and the closed
+/// one's the one tinted in `button.label(NONE; variant=Flat).color`. Loaded in the status bar's
+/// text, both are another picture.
+#[test]
+fn the_side_toggles_icon_falls_back_to_its_label() -> Result<(), String> {
+    use native_theme_egui::icons::{IconKey, custom_icon_to_image};
+    const ID: &str = "chrome.status_bar.toggle.icon";
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        let mut harness = open_page(Page::Basic, theme);
+        harness.state_mut().settings.icon = IconSetChoice::Material;
+        harness.run_steps(SETTLE);
+        let selected = scope_style_under(
+            &harness,
+            native_theme_egui::Role::Button,
+            RoleVariant::Selected,
+            theme,
+        )?
+        .visuals
+        .selection
+        .stroke
+        .color;
+        let r = (harness.state().atlas.shown(&harness.ctx))
+            .cloned()
+            .ok_or("no 0.8.0 theme is installed")?;
+        let flat =
+            native_theme_egui::text_color_of(&r.button.label(native_theme::ButtonQuery::flat()))
+                .ok_or("no flat label colour is stated")?;
+        let size = r.icons.sizes.small.ok_or("no small icon size")?;
+        for (open, want) in [(true, selected), (false, flat)] {
+            assert_eq!(
+                crate::chrome::toggle_icon_colour(Some(&r), open, (false, false)),
+                None,
+                "{TEST_PRESET} {theme:?} states an icon colour, so this test proves nothing"
+            );
+            harness.state_mut().side_panel_visible = open;
+            harness.remove_cursor();
+            harness.run_steps(SETTLE);
+            let bar = scope_style_under(
+                &harness,
+                native_theme_egui::Role::StatusBar,
+                RoleVariant::Normal,
+                theme,
+            )?
+            .visuals
+            .text_color();
+            assert_ne!(
+                bar, want,
+                "{theme:?}, open {open}: the bar's text is the label's"
+            );
+            let (set, icon_theme) = harness.state().chosen_icons();
+            let mut key = IconKey::name("panel-left", set).size(size).tint(want);
+            if let Some(name) = icon_theme.as_deref() {
+                key = key.icon_theme(name);
+            }
+            let image =
+                custom_icon_to_image(&harness.ctx, &crate::demo::ChromeIcon::PanelLeft, &key)
+                    .ok_or("the set has no panel icon")?;
+            let side = (harness.ctx.pixels_per_point() * size).round() as u32;
+            let hint = egui::SizeHint::Size {
+                width: side,
+                height: side,
+                maintain_aspect_ratio: false,
+            };
+            let source = image.source(&harness.ctx).clone();
+            let loaded = match source.load(&harness.ctx, egui::TextureOptions::default(), hint) {
+                Ok(egui::load::TexturePoll::Ready { texture }) => texture.id,
+                other => return Err(format!("the icon is not loaded: {other:?}")),
+            };
+            let place = place_of(&harness, ID);
+            let painted: Vec<egui::TextureId> = (harness.output().shapes.iter())
+                .filter_map(|clipped| match &clipped.shape {
+                    egui::Shape::Rect(s) if place.expand(1.0).contains_rect(s.rect) => {
+                        s.brush.as_ref().map(|brush| brush.fill_texture_id)
+                    }
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(
+                painted,
+                [loaded],
+                "{theme:?}, open {open}: the icon is not loaded in {want:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// The theme error's card, where the theme states no message (`chrome::theme_error_banner`), lays
 /// its icon in the square of `icons.sizes.small`, as the message does
 /// (`the_messages_icon_keeps_its_shape_in_its_square`): under [`TEST_PRESET`], which states none,

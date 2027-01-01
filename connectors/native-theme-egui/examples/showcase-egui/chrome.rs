@@ -600,10 +600,10 @@ pub(crate) fn toggle_checked(r: Option<&native_theme::ResolvedTheme>) -> ToggleO
 /// text stroke, egui-0.37.0 `src/theme/default_style.rs`) and draws the image alike in every
 /// state (`Button::image_tint_follows_text_color` is off by default, `src/widgets/button.rs`),
 /// so the plain query's answer holds wherever it is stated, a colour stated at rest holding in
-/// every state no rule states one for (0.8.0 spec §10, rule 0). `None` where it states none, and
-/// the icon keeps the colour it loads in, never the label's. The Pages menu's caret, a flat
+/// every state no rule states one for (0.8.0 spec §10, rule 0). `None` where it states none: the
+/// toggle's icon then takes the label's ([`toggle_label_colour`]). The Pages menu's caret, a flat
 /// button's icon that is never checked, takes it closed, in the state of the menu button's previous
-/// response ([`page_tabs`]).
+/// response ([`page_tabs`]), and where it is `None` the text colour it loads in.
 pub(crate) fn toggle_icon_colour(
     r: Option<&native_theme::ResolvedTheme>,
     open: bool,
@@ -627,6 +627,69 @@ pub(crate) fn toggle_icon_colour(
     icon.stated
         .contains(IconStated::COLOR)
         .then(|| demo::icon_colour(&icon))
+}
+
+/// The colour the side-panel toggle, `open` or not, letters a label in, in the state
+/// `(hovered, pressed)` of its previous response, as the widgets crate's flat button does
+/// (`native_theme_egui_widgets::button::Button`): while on, the colour a rule of the installed
+/// 0.8.0 theme states for `CHECKED` in that state or at rest, else egui's selected button's, on
+/// whose fill the toggle then stands (material-3 states no checked flat button); while off,
+/// `button.label(<state>; variant=Flat).color`, else the scope's own for the state. The toggle's
+/// icon takes it where the theme states no icon colour ([`toggle_icon_colour`]), as the gpui and
+/// iced showcases' toggles draw theirs.
+pub(crate) fn toggle_label_colour(
+    ui: &egui::Ui,
+    open: bool,
+    (hovered, pressed): (bool, bool),
+) -> egui::Color32 {
+    use native_theme::ButtonQuery;
+    use native_theme_egui::{state_text_color_of, text_color_of};
+    let variant = if open {
+        RoleVariant::Selected
+    } else {
+        RoleVariant::Normal
+    };
+    let mut style = (**ui.style()).clone();
+    if let Some(modifier) = native_theme_egui::role_modifier(ui, Role::Button, variant) {
+        modifier.apply(&mut style);
+    }
+    let mut visuals = style.visuals;
+    let scheme = ui.ctx().theme();
+    let state = if pressed {
+        WidgetState::HOVER | WidgetState::PRESSED
+    } else if hovered {
+        WidgetState::HOVER
+    } else {
+        WidgetState::NONE
+    };
+    let stated = demo::value(ui, |r| {
+        let _ = native_theme_egui::flat_button(r, scheme, &mut visuals);
+        let label = |state, asked| {
+            let query = ButtonQuery::flat().with_state(state);
+            r.button.label(query.asking(asked))
+        };
+        if open {
+            let on = WidgetState::CHECKED;
+            let rest = state_text_color_of(&label(on, on));
+            let own = label(on | state, on);
+            let ruled = rest.is_some() || state_text_color_of(&own).is_some();
+            text_color_of(&own).filter(|_| ruled).or(rest)
+        } else if state == WidgetState::NONE {
+            text_color_of(&label(state, state))
+        } else {
+            None
+        }
+    })
+    .flatten();
+    stated.unwrap_or(if open {
+        visuals.selection.stroke.color
+    } else if pressed {
+        visuals.widgets.active.text_color()
+    } else if hovered {
+        visuals.widgets.hovered.text_color()
+    } else {
+        visuals.widgets.inactive.text_color()
+    })
 }
 
 /// The notes naming the checked colours and outline `r` states for the side-panel toggle while
@@ -1035,25 +1098,23 @@ pub(crate) fn status_bar(app: &mut App, ui: &mut egui::Ui) {
             // The toggle's icon, where the theme states its size and the set has it; without
             // one the toggle is its label, whose button egui sizes itself. It loads in the
             // colour the theme states for it ([`toggle_icon_colour`]) in the state of the
-            // toggle's previous response, else in the bar's text.
+            // toggle's previous response, else in the one it letters a label in there
+            // ([`toggle_label_colour`]).
             let toggle_key = egui::Id::unique(("chrome state", "chrome.status_bar.toggle"));
             let was = demo::previous_state(ui, toggle_key);
-            let shown = ui.visuals().override_text_color;
-            if let Some(colour) =
-                toggle_icon_colour(app.atlas.shown(ui.ctx()), app.side_panel_visible, was)
-            {
-                ui.visuals_mut().override_text_color = Some(colour);
-            }
-            let image = icon_size.and_then(|size| {
-                chrome_button_image(
-                    &mut app.icon_cache,
-                    ui,
-                    ChromeButtonIcon::Named(demo::ChromeIcon::PanelLeft),
-                    &chosen,
-                    size,
-                )
+            let colour = toggle_icon_colour(app.atlas.shown(ui.ctx()), app.side_panel_visible, was)
+                .unwrap_or_else(|| toggle_label_colour(ui, app.side_panel_visible, was));
+            let image = demo::loaded_in(ui, Some(colour), |ui| {
+                icon_size.and_then(|size| {
+                    chrome_button_image(
+                        &mut app.icon_cache,
+                        ui,
+                        ChromeButtonIcon::Named(demo::ChromeIcon::PanelLeft),
+                        &chosen,
+                        size,
+                    )
+                })
             });
-            ui.visuals_mut().override_text_color = shown;
             let line = ui.text_style_height(&egui::TextStyle::Body);
             let toggle = icon_size
                 .filter(|_| image.is_some())

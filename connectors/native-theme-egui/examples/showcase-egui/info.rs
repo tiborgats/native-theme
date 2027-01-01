@@ -910,11 +910,12 @@ pub(crate) const MENU_ICON_LABEL: &str = "not drawn: the caret loads in the flat
      colour of the button's state where stated (chrome::toggle_icon_colour), else in the text \
      colour of the Ui it is laid out in, visuals.text_color(), never in the flat button's label \
      (demo::role_image; chrome::page_tabs)";
-/// The route of the side-panel toggle's label colours on its icon, which loads in an icon
-/// colour or the bar's text, not in the toggle's label.
-pub(crate) const TOGGLE_ICON_LABEL: &str = "not drawn: the toggle's icon loads in the flat button's icon \
-     colour of the toggle's state where stated (chrome::toggle_icon_colour), else in the status \
-     bar's text, never in the toggle's label (chrome::status_bar)";
+/// The route of the side-panel toggle's label colours on its icon, which loads in the toggle's
+/// label where the theme states no icon colour.
+pub(crate) const TOGGLE_ICON_LABEL: &str = "egui: per call, the colour the toggle's icon loads in \
+     where the theme states no button.icon colour for the toggle's state: the closed toggle's \
+     label's, or the open one's where a rule states it for CHECKED, else egui's own selected \
+     button's (chrome::toggle_icon_colour, chrome::toggle_label_colour)";
 
 /// The route of Widget Info's Copy box's corners, which `info::widget_tab` takes from the push
 /// button.
@@ -1517,8 +1518,8 @@ pub(crate) const TOGGLE_ICON_PRESSED: &str = "egui: per call, the colour the tog
 /// The route of the closed toggle's icon colour.
 pub(crate) const TOGGLE_ICON_REST: &str = "egui: per call, the colour the toggle's icon loads in \
      while the side panel is closed, where stated, a colour stated at rest holding under the \
-     pointer and pressed, as egui changes an image in no state; else the colour it loads in \
-     (chrome::toggle_icon_colour)";
+     pointer and pressed, as egui changes an image in no state; else the toggle's label's \
+     (chrome::toggle_icon_colour, chrome::toggle_label_colour)";
 /// The route of the closed toggle's icon colour under the pointer.
 pub(crate) const TOGGLE_ICON_CLOSED_HOVER: &str = "egui: per call, the colour the toggle's icon \
      loads in under the pointer while the side panel is closed, in the state of its previous \
@@ -1533,9 +1534,8 @@ pub(crate) const TOGGLE_ICON_OPEN: &str = "egui: per call, the colour the toggle
      while the side panel is open, where stated, a colour stated at rest holding there too; \
      in the state of the toggle's previous response, under the pointer \
      button.icon(HOVER|CHECKED; variant=Flat).color and pressed \
-     button.icon(PRESSED|CHECKED; variant=Flat).color, where stated; else the colour it \
-     loads in \
-     (chrome::toggle_icon_colour)";
+     button.icon(PRESSED|CHECKED; variant=Flat).color, where stated; else the toggle's label's \
+     (chrome::toggle_icon_colour, chrome::toggle_label_colour)";
 
 /// The homes a page applies per call where `mapping.toml`'s row names a style field the
 /// connector writes, or none, by element id (a prefix, for the rows) and home: the List's frame,
@@ -1939,7 +1939,8 @@ const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
         "button.label(PRESSED).color",
         FLAT_PUSH_LABEL,
     ),
-    // The flat buttons' icons, which load in no colour of the flat button's label.
+    // The flat buttons' icons: the caret loads in no colour of the flat button's label, the
+    // toggle's in it where the theme states none for the icon.
     (
         "chrome.page_tabs.menu.icon",
         "button.label(NONE; variant=Flat).color",
