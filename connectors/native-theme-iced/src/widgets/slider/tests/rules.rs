@@ -1,5 +1,6 @@
-//! WinUI's, AppKit's and GTK's sliders, `slider.interaction` `WinUiSlider`,
-//! `NsSlider` and `GtkScale`, and `button.takes_tab`.
+//! WinUI's and AppKit's sliders, `slider.interaction` `WinUiSlider` and
+//! `NsSlider`, what GTK's ([`super::gtk`]) has in common with them, and
+//! `button.takes_tab`.
 
 use native_theme::SliderInteraction;
 
@@ -14,10 +15,9 @@ fn with(interaction: SliderInteraction) -> ResolvedTheme {
 
 /// The keys the focused slider of each takes, from 5 on a range of 0 to 10
 /// with a step of 2: WinUI's the arrows and the two ends, AppKit's Left and
-/// Right 5 % of the range and the ends by the page keys, GTK's Left and Right
-/// a step. A key that is not its own goes on and changes nothing. As Qt's,
-/// each step would be 1 and every key of the list taken; as iced's own no
-/// key would be.
+/// Right 5 % of the range and the ends by the page keys. A key that is not
+/// its own goes on and changes nothing. As Qt's, each step would be 1 and
+/// every key of the list taken; as iced's own no key would be.
 #[test]
 fn each_rule_has_its_keys() -> TestResult {
     use key::Named::{ArrowDown, ArrowLeft, ArrowRight, ArrowUp, End, Home, PageDown, PageUp};
@@ -41,20 +41,9 @@ fn each_rule_has_its_keys() -> TestResult {
         (PageUp, Some(10.0)),
         (PageDown, Some(0.0)),
     ];
-    let gtk = [
-        (ArrowRight, Some(7.0)),
-        (ArrowUp, None),
-        (ArrowLeft, Some(3.0)),
-        (ArrowDown, None),
-        (Home, None),
-        (End, None),
-        (PageUp, None),
-        (PageDown, None),
-    ];
     for (interaction, keys) in [
         (SliderInteraction::WinUiSlider, winui),
         (SliderInteraction::NsSlider, appkit),
-        (SliderInteraction::GtkScale, gtk),
     ] {
         let r = with(interaction);
         for (named, want) in keys {
@@ -108,7 +97,6 @@ fn a_press_moves_the_handle_to_the_pointer() -> TestResult {
     for (interaction, focuses) in [
         (SliderInteraction::WinUiSlider, true),
         (SliderInteraction::NsSlider, false),
-        (SliderInteraction::GtkScale, false),
     ] {
         let r = with(interaction);
         let seen = Rc::new(Cell::new(5.0));

@@ -19963,12 +19963,14 @@ fn slider_focus(r: &native_theme::ResolvedTheme) -> &'static str {
     use native_theme::SliderInteraction as Moves;
     let tab = r.button.takes_tab != Some(false);
     match r.slider.interaction {
-        Some(Moves::QSlider | Moves::WinUiSlider) if tab => "Tab and a press focus it",
-        Some(Moves::QSlider | Moves::WinUiSlider) => {
+        Some(Moves::QSlider | Moves::WinUiSlider | Moves::GtkScale) if tab => {
+            "Tab and a press focus it"
+        }
+        Some(Moves::QSlider | Moves::WinUiSlider | Moves::GtkScale) => {
             "a press focuses it and Tab does not (button.takes_tab)"
         }
-        Some(Moves::NsSlider | Moves::GtkScale) if tab => "Tab focuses it and a press does not",
-        Some(Moves::NsSlider | Moves::GtkScale) => {
+        Some(Moves::NsSlider) if tab => "Tab focuses it and a press does not",
+        Some(Moves::NsSlider) => {
             "neither a press nor Tab focuses it, as the theme states button.takes_tab false"
         }
         _ => "it takes no focus: the theme states no slider.interaction",
@@ -19991,7 +19993,9 @@ fn slider_keys(r: &native_theme::ResolvedTheme) -> &'static str {
              its least, as AppKit's NSSlider; Up and Down with the pointer over it, as iced's own"
         }
         Some(Moves::GtkScale) => {
-            "Left and Right by its step; Up and Down with the pointer over it, as iced's own"
+            "the arrows, + and - by its step, with Ctrl by its page step, Page Up and Page Down \
+             by its page step, Home and End to its ends, as GTK's GtkScale; the wheel over it by \
+             its page step, without the focus too"
         }
         _ => "Up and Down with the pointer over it, as iced's own",
     }

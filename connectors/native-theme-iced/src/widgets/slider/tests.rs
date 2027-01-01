@@ -12,6 +12,7 @@ use native_theme::{
 use super::*;
 use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, assert_between, kde};
 
+mod gtk;
 mod rules;
 
 const ID: &str = "slider";

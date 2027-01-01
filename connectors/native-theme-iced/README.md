@@ -1464,10 +1464,26 @@ let controls: Column<'_, Message> = column![
   Under `WinUiSlider` Tab and a left press focus it, the press putting the
   value at the pointer and holding it, the arrows move it by `single_step`
   (`step` where unset), Home and End to its ends, and the page keys and the
-  wheel nothing. Under `NsSlider` and `GtkScale` Tab alone focuses it, Left
-  and Right then move it, by 5 % of the range under `NsSlider`, where Page Up
-  and Page Down go to its ends, and by `step` under `GtkScale`; the rest is
-  iced's own.
+  wheel nothing. Under `NsSlider` Tab alone focuses it, Left and Right then
+  move it by 5 % of the range and Page Up and Page Down go to its ends; the
+  rest is iced's own. Under `GtkScale` (adwaita, GN-93.1 to GN-93.3) Tab and a
+  press of any of the three buttons focus it. The arrows, `+` and `-` move it
+  by `single_step` (`step` where unset), with Ctrl by `page_step` (ten steps
+  where unset), Page Up and Page Down by `page_step`, with Ctrl towards their
+  side, and Home and End go to its ends; from right to left Left raises the
+  value and Right lowers it; with Shift none of them does a thing but the `+`
+  typed with it. A key that changes nothing at an end is used up all the same.
+  Each step of the wheel over it moves it by `page_step`, without the focus
+  too, and a view round it does not scroll; the sideways wheel goes on. A left
+  press beside the handle puts the handle at the pointer, on no step, and holds
+  it, one on the handle holds it where it was taken; with Shift, or for the
+  middle button, a press beside it moves the value one page step towards the
+  pointer, with Shift again after 750 ms and then every 250 ms; the right
+  button held there creeps it, a twentieth of the step in each frame. A handle
+  held still for 1.2 s before it is dragged goes 13.5 px for the pointer's 60
+  (the one way measured; that every other is as much slower, and that it is so
+  from 1.2 s on and not sooner, is the connector's reading). A vertical one's
+  least value is at its top there.
   Elsewhere it is iced's own `slider`: no Tab stop, a left press puts the
   value at the pointer and holds it, giving no focus (with Ctrl it changes
   nothing, as iced's sets a default value), Up and Down with the pointer
@@ -2912,9 +2928,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   focus, and no Space, Select or Enter presses them; a tab bar chooses at
   a left press and binds no key and no wheel line. A dialog binds keys only
   under `dialog.interaction`, and `widgets::Slider` is iced's own slider
-  without `slider.interaction`, and, in what was not measured of them, under
-  `NsSlider` and `GtkScale`: the wheel, a press and a drag, Up and Down, and
-  under `GtkScale` the page keys, Home, End and the amount of a step.
+  without `slider.interaction`, and under `NsSlider` in what was not measured
+  of it: the wheel, a press and a drag, Up and Down. Under `GtkScale` a
+  touchpad's smooth scrolling, not measured, goes on to the view round it.
 - **A view's current row after its rows change:** without row keys a
   `widgets::List` or `widgets::Table` is told only its rows as they are
   now: its current row keeps its number where rows are added, removed,
