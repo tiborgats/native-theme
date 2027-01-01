@@ -3265,7 +3265,7 @@ fn strongly_disabled(text: Color) -> Color {
 /// accent's text and the destructive one's its own in every state, the
 /// disabled one too: GNOME's disabled widget keeps its colours, at the
 /// disabled opacity. A flat button that is disabled and not checked is
-/// fainter, its label and icon [`strongly_disabled`]. Of every variant, the
+/// fainter, its label [`strongly_disabled`], its icon at that opacity. Of every variant, the
 /// pill is higher and wider, the square and the circle an icon's. Under high
 /// contrast a line inside its edge, the destructive one's in its own colour,
 /// the flat one's but at rest, the primary one's never.
@@ -3554,10 +3554,16 @@ fn button(
             [TextProp::Color(flat_disabled)],
         )
         .build();
+    // The icon's 0.3 is its opacity, so that an icon in its own colours is as faint as one in the
+    // text's: the button's whole look fades (gnome.md 3.23). An opacity stated for `DISABLED` is
+    // the icon's own disabled look, which `button.disabled_opacity` does not fade again.
     let icon = RuleBuilder::new(IconStyle::default())
         .rule(
             flat(WidgetState::DISABLED).except(WidgetState::CHECKED),
-            [IconProp::Color(flat_disabled)],
+            [
+                IconProp::Color(c.window_foreground),
+                IconProp::Opacity(STRONG_DISABLED_OPACITY),
+            ],
         )
         .build();
     let mut button = ButtonWidget::new(
@@ -5261,7 +5267,8 @@ fn toolbar(
         .build();
     // Disabled, the button at 0.3 of its opacity, checked at the disabled opacity (gnome.md 3.23;
     // measured/gnome.md 4d, `toolbar__btn_disabled`, `toolbar__checked_disabled`). The model states
-    // a tool bar no opacity of its own, so its colours are the faded ones.
+    // a tool bar no opacity of its own, so its label's colours are the faded ones and its icon
+    // states the opacity, which dims an icon in its own colours too.
     let disabled = strongly_disabled(c.window_foreground);
     // `toolbar.button` checked and disabled: gnome.md 3.23; platform-facts.md (§2.1.6)
     // `disabled_opacity`
@@ -5270,11 +5277,16 @@ fn toolbar(
         .base([IconProp::Size(ICON_TOOLBAR)])
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
-            [IconProp::Color(disabled)],
+            [
+                IconProp::Color(c.window_foreground),
+                IconProp::Opacity(STRONG_DISABLED_OPACITY),
+            ],
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED | WidgetState::CHECKED),
-            [IconProp::Color(checked_disabled)],
+            // `toolbar.button` checked and disabled: gnome.md 3.23; platform-facts.md (§2.1.6)
+            // `disabled_opacity`
+            [IconProp::Opacity(roles.disabled_opacity)],
         )
         .build();
     // Hovered and pressed, the label as at rest: a raised button's :hover and :active

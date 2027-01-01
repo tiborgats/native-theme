@@ -51244,8 +51244,17 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "button.icon(DISABLED; variant=Flat).color"
-value = "#0000063d"
-source = "gnome.md 3.23: $strong_disabled_opacity 30 % unless checked (_buttons.scss:272-274, _colors.scss:311): the label and icon drawn at 0.3 of the text, a colour the widget's fade does not touch again; measured/gnome.md 4d, sheets button_flat__disabled of both contrasts: 0.3 for a flat button, 0.5 for one with a fill"
+value = "#000006cc"
+source = "gnome.md 3.23: $strong_disabled_opacity 30 % unless checked (_buttons.scss:272-274, _colors.scss:311), a fade of the whole button: the icon keeps the text's colour and states the opacity, which dims an icon in its own colours too and which the widget's fade does not touch again; measured/gnome.md 4d, sheets button_flat__disabled of both contrasts: 0.3 for a flat button, 0.5 for one with a fill"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.icon(DISABLED; variant=Flat).opacity"
+value = 0.3
+source = "gnome.md 3.23: $strong_disabled_opacity 30 % unless checked (_buttons.scss:272-274, _colors.scss:311), a fade of the whole button: the icon keeps the text's colour and states the opacity, which dims an icon in its own colours too and which the widget's fade does not touch again; measured/gnome.md 4d, sheets button_flat__disabled of both contrasts: 0.3 for a flat button, 0.5 for one with a fill"
 
 [[entry]]
 row = "GNOME 3.23"
@@ -51253,8 +51262,17 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "button.icon(DISABLED; variant=Flat).color"
-value = "#ffffff4d"
-source = "gnome.md 3.23: $strong_disabled_opacity 30 % unless checked (_buttons.scss:272-274, _colors.scss:311): the label and icon drawn at 0.3 of the text, a colour the widget's fade does not touch again; measured/gnome.md 4d, sheets button_flat__disabled of both contrasts: 0.3 for a flat button, 0.5 for one with a fill"
+value = "#ffffff"
+source = "gnome.md 3.23: $strong_disabled_opacity 30 % unless checked (_buttons.scss:272-274, _colors.scss:311), a fade of the whole button: the icon keeps the text's colour and states the opacity, which dims an icon in its own colours too and which the widget's fade does not touch again; measured/gnome.md 4d, sheets button_flat__disabled of both contrasts: 0.3 for a flat button, 0.5 for one with a fill"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.icon(DISABLED; variant=Flat).opacity"
+value = 0.3
+source = "gnome.md 3.23: $strong_disabled_opacity 30 % unless checked (_buttons.scss:272-274, _colors.scss:311), a fade of the whole button: the icon keeps the text's colour and states the opacity, which dims an icon in its own colours too and which the widget's fade does not touch again; measured/gnome.md 4d, sheets button_flat__disabled of both contrasts: 0.3 for a flat button, 0.5 for one with a fill"
 
 [[entry]]
 row = "GNOME 3.23"
@@ -51263,8 +51281,18 @@ preset = "adwaita"
 scheme = "light"
 at = "button.icon(DISABLED; variant=Flat).color"
 context = { contrast = "high" }
-value = "#0000063d"
-source = "gnome.md 3.23: $strong_disabled_opacity 30 % unless checked (_buttons.scss:272-274, _colors.scss:311): the label and icon drawn at 0.3 of the text, a colour the widget's fade does not touch again; measured/gnome.md 4d, sheets button_flat__disabled of both contrasts: 0.3 for a flat button, 0.5 for one with a fill"
+value = "#000006cc"
+source = "gnome.md 3.23: $strong_disabled_opacity 30 % unless checked (_buttons.scss:272-274, _colors.scss:311), a fade of the whole button: the icon keeps the text's colour and states the opacity, which dims an icon in its own colours too and which the widget's fade does not touch again; measured/gnome.md 4d, sheets button_flat__disabled of both contrasts: 0.3 for a flat button, 0.5 for one with a fill"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.icon(DISABLED; variant=Flat).opacity"
+context = { contrast = "high" }
+value = 0.3
+source = "gnome.md 3.23: $strong_disabled_opacity 30 % unless checked (_buttons.scss:272-274, _colors.scss:311), a fade of the whole button: the icon keeps the text's colour and states the opacity, which dims an icon in its own colours too and which the widget's fade does not touch again; measured/gnome.md 4d, sheets button_flat__disabled of both contrasts: 0.3 for a flat button, 0.5 for one with a fill"
 
 [[entry]]
 row = "GNOME 3.23"
@@ -51273,8 +51301,18 @@ preset = "adwaita"
 scheme = "dark"
 at = "button.icon(DISABLED; variant=Flat).color"
 context = { contrast = "high" }
-value = "#ffffff4d"
-source = "gnome.md 3.23: $strong_disabled_opacity 30 % unless checked (_buttons.scss:272-274, _colors.scss:311): the label and icon drawn at 0.3 of the text, a colour the widget's fade does not touch again; measured/gnome.md 4d, sheets button_flat__disabled of both contrasts: 0.3 for a flat button, 0.5 for one with a fill"
+value = "#ffffff"
+source = "gnome.md 3.23: $strong_disabled_opacity 30 % unless checked (_buttons.scss:272-274, _colors.scss:311), a fade of the whole button: the icon keeps the text's colour and states the opacity, which dims an icon in its own colours too and which the widget's fade does not touch again; measured/gnome.md 4d, sheets button_flat__disabled of both contrasts: 0.3 for a flat button, 0.5 for one with a fill"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.icon(DISABLED; variant=Flat).opacity"
+context = { contrast = "high" }
+value = 0.3
+source = "gnome.md 3.23: $strong_disabled_opacity 30 % unless checked (_buttons.scss:272-274, _colors.scss:311), a fade of the whole button: the icon keeps the text's colour and states the opacity, which dims an icon in its own colours too and which the widget's fade does not touch again; measured/gnome.md 4d, sheets button_flat__disabled of both contrasts: 0.3 for a flat button, 0.5 for one with a fill"
 
 [[entry]]
 row = "GNOME 3.23"
@@ -51356,8 +51394,17 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "toolbar.button_icon(DISABLED).color"
-value = "#0000063d"
-source = "gnome.md 3.23 as the rationale's C2 decides: a tool bar's button has no fade, so its disabled colour is the text at 0.3, checked at 0.5, high contrast 0.4; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled)"
+value = "#000006cc"
+source = "gnome.md 3.23: the button fades whole, at 0.3, checked at 0.5, high contrast 0.4: the icon keeps the text's colour and states the opacity, which dims an icon in its own colours too; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled)"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "toolbar.button_icon(DISABLED).opacity"
+value = 0.3
+source = "gnome.md 3.23: the button fades whole, at 0.3, checked at 0.5, high contrast 0.4: the icon keeps the text's colour and states the opacity, which dims an icon in its own colours too; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled)"
 
 [[entry]]
 row = "GNOME 3.23"
@@ -51365,8 +51412,17 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "toolbar.button_icon(DISABLED).color"
-value = "#ffffff4d"
-source = "gnome.md 3.23 as the rationale's C2 decides: a tool bar's button has no fade, so its disabled colour is the text at 0.3, checked at 0.5, high contrast 0.4; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled)"
+value = "#ffffff"
+source = "gnome.md 3.23: the button fades whole, at 0.3, checked at 0.5, high contrast 0.4: the icon keeps the text's colour and states the opacity, which dims an icon in its own colours too; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled)"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "toolbar.button_icon(DISABLED).opacity"
+value = 0.3
+source = "gnome.md 3.23: the button fades whole, at 0.3, checked at 0.5, high contrast 0.4: the icon keeps the text's colour and states the opacity, which dims an icon in its own colours too; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled)"
 
 [[entry]]
 row = "GNOME 3.23"
@@ -51374,8 +51430,17 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "toolbar.button_icon(DISABLED|CHECKED).color"
-value = "#00000666"
-source = "gnome.md 3.23 as the rationale's C2 decides: a tool bar's button has no fade, so its disabled colour is the text at 0.3, checked at 0.5, high contrast 0.4; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled)"
+value = "#000006cc"
+source = "gnome.md 3.23: the button fades whole, at 0.3, checked at 0.5, high contrast 0.4: the icon keeps the text's colour and states the opacity, which dims an icon in its own colours too; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled)"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "toolbar.button_icon(DISABLED|CHECKED).opacity"
+value = 0.5
+source = "gnome.md 3.23: the button fades whole, at 0.3, checked at 0.5, high contrast 0.4: the icon keeps the text's colour and states the opacity, which dims an icon in its own colours too; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled)"
 
 [[entry]]
 row = "GNOME 3.23"
@@ -51383,8 +51448,17 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "toolbar.button_icon(DISABLED|CHECKED).color"
-value = "#ffffff80"
-source = "gnome.md 3.23 as the rationale's C2 decides: a tool bar's button has no fade, so its disabled colour is the text at 0.3, checked at 0.5, high contrast 0.4; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled)"
+value = "#ffffff"
+source = "gnome.md 3.23: the button fades whole, at 0.3, checked at 0.5, high contrast 0.4: the icon keeps the text's colour and states the opacity, which dims an icon in its own colours too; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled)"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "toolbar.button_icon(DISABLED|CHECKED).opacity"
+value = 0.5
+source = "gnome.md 3.23: the button fades whole, at 0.3, checked at 0.5, high contrast 0.4: the icon keeps the text's colour and states the opacity, which dims an icon in its own colours too; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled)"
 
 [[entry]]
 row = "GNOME 3.23"
@@ -51393,8 +51467,18 @@ preset = "adwaita"
 scheme = "light"
 at = "toolbar.button_icon(DISABLED|CHECKED).color"
 context = { contrast = "high" }
-value = "#00000652"
-source = "gnome.md 3.23 as the rationale's C2 decides: a tool bar's button has no fade, so its disabled colour is the text at 0.3, checked at 0.5, high contrast 0.4; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled)"
+value = "#000006cc"
+source = "gnome.md 3.23: the button fades whole, at 0.3, checked at 0.5, high contrast 0.4: the icon keeps the text's colour and states the opacity, which dims an icon in its own colours too; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled)"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "toolbar.button_icon(DISABLED|CHECKED).opacity"
+context = { contrast = "high" }
+value = 0.4
+source = "gnome.md 3.23: the button fades whole, at 0.3, checked at 0.5, high contrast 0.4: the icon keeps the text's colour and states the opacity, which dims an icon in its own colours too; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled)"
 
 [[entry]]
 row = "GNOME 3.23"
@@ -51403,8 +51487,18 @@ preset = "adwaita"
 scheme = "dark"
 at = "toolbar.button_icon(DISABLED|CHECKED).color"
 context = { contrast = "high" }
-value = "#ffffff66"
-source = "gnome.md 3.23 as the rationale's C2 decides: a tool bar's button has no fade, so its disabled colour is the text at 0.3, checked at 0.5, high contrast 0.4; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled)"
+value = "#ffffff"
+source = "gnome.md 3.23: the button fades whole, at 0.3, checked at 0.5, high contrast 0.4: the icon keeps the text's colour and states the opacity, which dims an icon in its own colours too; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled)"
+
+[[entry]]
+row = "GNOME 3.23"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "toolbar.button_icon(DISABLED|CHECKED).opacity"
+context = { contrast = "high" }
+value = 0.4
+source = "gnome.md 3.23: the button fades whole, at 0.3, checked at 0.5, high contrast 0.4: the icon keeps the text's colour and states the opacity, which dims an icon in its own colours too; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled)"
 
 [[entry]]
 row = "GNOME 3.23"
