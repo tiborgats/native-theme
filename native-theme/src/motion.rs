@@ -180,7 +180,10 @@ pub struct CaretSpec {
     /// `blink_on_ms`; `Some(0)` is a steady caret that does not blink.
     pub blink_off_ms: Option<u32>,
     /// After how long it stops blinking, in milliseconds; at least 1 where
-    /// `Some`; `None` where it blinks indefinitely or this is unstated.
+    /// `Some`; `None` where it blinks indefinitely or this is unstated. It
+    /// counts from the focus, and again from what a field's
+    /// [`caret_typing`](crate::InputWidget::caret_typing) says puts the end
+    /// off.
     pub blink_timeout_ms: Option<u32>,
     /// How long each edge of a blink fades, linearly, in milliseconds, within
     /// the blink's two times: the caret fades out over the last `fade_ms` of

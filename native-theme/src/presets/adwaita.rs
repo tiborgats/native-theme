@@ -170,8 +170,8 @@ use crate::color::Color;
 use crate::geometry::{Corners, Edges, ShadowLayer, Stroke, StrokeAlign, StrokeSide};
 use crate::icons::{IconSizes, IconThemeSpec};
 use crate::layout::{
-    ArrowSide, ContextMenuDismissal, DialogButtonOrder, DialogPlacement, LabelSide, LayoutMetrics,
-    MenuCheckStyle, TabIndicatorSide, TitleAlign,
+    ArrowSide, ContextMenuDismissal, DialogButtonOrder, DialogButtonShares, DialogPlacement,
+    DialogTextAlign, LabelSide, LayoutMetrics, MenuCheckStyle, TabIndicatorSide, TitleAlign,
 };
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
@@ -186,8 +186,8 @@ use crate::presets::helpers::{
     rest_color_rules, transition,
 };
 use crate::query::{
-    ButtonShape, ButtonVariant, Contrast, Direction, InputVariant, ListVariant, Orientation,
-    Scheme, ThemeContext, WidgetState,
+    ButtonShape, ButtonVariant, CalendarDay, Contrast, Direction, InputVariant, ListVariant,
+    Orientation, Scheme, ThemeContext, WidgetState,
 };
 use crate::reader::{OsFont, SystemOverrides};
 use crate::required::{RequiredValue, Unstated};
@@ -205,8 +205,8 @@ use crate::style::{
 use crate::typography::{MnemonicUnderline, TextRendering, Typography};
 use crate::widgets::{
     ArcMotion, ArcTurns, BusyMotion, CaretTyping, ComboBoxInteraction, InputInteraction,
-    ListInteraction, MenuInteraction, ProgressLabelLayout, SidebarInteraction, SidebarWidth,
-    SpinnerKind, StepButtons,
+    ListInteraction, MenuInteraction, ProgressLabelLayout, RowCheckPlace, ScrollbarReveal,
+    SidebarInteraction, SidebarWidth, SpinnerKind, StepButtons,
 };
 use crate::widgets::{
     BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, RichTextWidget,
@@ -976,6 +976,12 @@ const SCROLLBAR_THUMB_PRESSED_ALPHA: f32 = 0.6;
 // libadwaita 1.10.0); gnome-rows.md GN-84.19 (measured): #00000614
 const SCROLLBAR_TRACK_HOVER_ALPHA: f32 = 0.1;
 
+/// The line round a tiled window, and its width.
+// `window.tiled.line`: gnome.md E16, E72; measured/gnome.md GN-67 (measured): rgba(0, 0, 6, 0.12),
+// an outset shadow with a spread of 1 and no blur, in light and dark
+const TILED_LINE_COLOR: Color = srgb8(0x0000_061f);
+const TILED_LINE_WIDTH: f32 = 1.0;
+
 /// The opacity of an inactive window's title.
 // `window.title` of an inactive window: gnome.md 3.14: `&:backdrop > windowhandle { opacity: 0.5
 // }` (_header-bar.scss:41-47 at libadwaita 1.10.0); measured/gnome.md R13 (GN-5, GN-66): the
@@ -1538,6 +1544,10 @@ const SPINNER_DIAMETER: f32 = 16.0;
 // `spinner.min_diameter`: 0.7.2 adwaita.toml (uncited)
 const SPINNER_MIN_DIAMETER: f32 = 16.0;
 
+/// The spinner's greatest diameter.
+// `spinner.max_diameter`: gnome-rows.md GN-83.8 (measured): 64 centred in a box of 128
+const SPINNER_MAX_DIAMETER: f32 = 64.0;
+
 /// The spinner's stroke width.
 // `spinner.stroke_width`: gnome.md E36; gnome-rows.md GN-83.8 (measured): 2 at 16
 const SPINNER_STROKE_WIDTH: f32 = 2.0;
@@ -1915,6 +1925,14 @@ const DIALOG_EXIT_TRANSITION: Transition = Transition {
     ..DIALOG_ENTRANCE_TRANSITION
 };
 
+/// A response's height in a dialog.
+// `dialog.button` least height: gnome.md E17; gnome-rows.md GN-56 (measured): 44
+const DIALOG_RESPONSE_HEIGHT: f32 = 44.0;
+
+/// A response's corner radius in a dialog.
+// `dialog.button` corners: gnome.md E17; gnome-rows.md GN-56 (measured): 12
+const DIALOG_RESPONSE_CORNER_RADIUS: f32 = 12.0;
+
 /// The gap between the dialog's buttons.
 // `dialog.button_gap`: 0.7.2 adwaita.toml (uncited)
 const DIALOG_BUTTON_GAP: f32 = 12.0;
@@ -1997,6 +2015,11 @@ const COMBO_BOX_PADDING_HORIZONTAL: f32 = 10.0;
 /// The combo box's padding above and below.
 // `combo_box.border.padding.top`, `combo_box.border.padding.bottom`: 0.7.2 adwaita.toml (uncited)
 const COMBO_BOX_PADDING_VERTICAL: f32 = 5.0;
+
+/// The greatest height of the combo box's list, its padding counted.
+// `combo_box.list` greatest height: gnome-rows.md GN-83.6 (measured): 400 at text scale 1, 1.5 and
+// 2, of which 10.8, 8.6 and 7.2 rows of 36, 45 and 54 show: 388, and the padding of 12
+const COMBO_BOX_LIST_MAX_HEIGHT: f32 = 400.0;
 
 /// A row of the combo box's list's least height.
 // `combo_box.item` least size: gnome-rows.md GN-28, GN-83.6 (measured): 36
@@ -2101,6 +2124,33 @@ const BADGE_PADDING_HORIZONTAL: f32 = 4.0;
 /// A badge's font size, as a part of the UI font's.
 // `badge.label` size: gnome.md E67; gnome-rows.md GN-60 (measured): 6.6 pt of 11
 const BADGE_FONT_FACTOR: f32 = 0.6;
+
+/// The alpha of a calendar's frame and of the line under today.
+// `calendar.container` stroke, `calendar.day` stroke: gnome.md E31; gnome-rows.md GN-61, GN-83.15
+// (measured): fg 15 %, #0000061f and #ffffff26
+const CALENDAR_LINE_ALPHA: f32 = 0.15;
+
+/// The width of a calendar's frame.
+// `calendar.container` stroke: gnome.md E31; gnome-rows.md GN-61 (measured): 1
+const CALENDAR_FRAME_WIDTH: f32 = 1.0;
+
+/// The box of a calendar's day.
+// `calendar.day` size: gnome.md E31; gnome-rows.md GN-61 (measured): the chosen day's fill 37 x 24;
+// GN-83.15: today's line 37 wide
+const CALENDAR_DAY_SIZE: [Option<f32>; 2] = [Some(37.0), Some(24.0)];
+
+/// A calendar's day's corner radius.
+// `calendar.day` corners: gnome.md E31; gnome-rows.md GN-61 (measured): 9
+const CALENDAR_DAY_CORNER_RADIUS: f32 = 9.0;
+
+/// The width of the line under today.
+// `calendar.day` of today, stroke: gnome-rows.md GN-83.15 (measured): 2 at the cell's bottom
+const CALENDAR_TODAY_LINE_WIDTH: f32 = 2.0;
+
+/// The opacity of another month's days.
+// `calendar.day_label` of another month: gnome.md E31; gnome-rows.md GN-61 (measured): fg 30 %,
+// #0000063d
+const CALENDAR_OTHER_MONTH_OPACITY: f32 = 0.3;
 
 /// The check's line, in its square of one by one.
 // `marks.check`: fits.md M1, with round corners (fitted to gnome-rows.md GN-17's and GN-41's
@@ -2507,7 +2557,11 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             motion,
         ),
         input: text_field(c, &colors, &typography, &layout, motion),
-        text_area: input(c, &colors, &typography, text_area_field(c)),
+        text_area: InputWidget {
+            // `text_area.caret_typing`: gnome-rows.md GN-86.7 (measured)
+            caret_typing: Some(CaretTyping::RestartsAtPress),
+            ..input(c, &colors, &typography, text_area_field(c))
+        },
         link: link(c, &colors, &typography),
         slider: slider(c, &colors, motion),
         progress_bar: progress_bar(c, &colors, &typography),
@@ -2555,7 +2609,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         tag: TagWidget::unstated(WidgetOrigin::Native),
         badge: badge(&colors, &typography),
         breadcrumb: BreadcrumbWidget::unstated(WidgetOrigin::Native),
-        calendar: calendar(c, &typography, &layout),
+        calendar: calendar(c, &colors, &typography, &layout),
         rich_text: rich_text(),
         custom_colors: BTreeMap::new(),
         custom_metrics: BTreeMap::new(),
@@ -3769,6 +3823,9 @@ fn scrollbar(c: &SchemeColors, overlay: bool, motion: Motion) -> ScrollbarWidget
         overlay,
     );
     scrollbar.track_painted_width = Some(SCROLLBAR_TROUGH_WIDTH);
+    // `scrollbar.reveal`: gnome-rows.md GN-84.19 (measured): a wheel notch and a motion into the
+    // list each show the bar
+    scrollbar.reveal = Some(ScrollbarReveal::ScrollOrPointer);
     scrollbar
 }
 
@@ -3931,8 +3988,15 @@ fn window(
         caption_icon,
     );
     // `window.tiled`, `window.fullscreen_title_bar`: gnome.md E16; measured/gnome.md GN-67
-    // (measured): no shadow and square; the header bar stays in full screen
-    window.tiled = Some(TiledFrame::new(false, true));
+    // (measured): no shadow and square, one line of #0000061f 1 wide round the frame, outside it,
+    // and none inside; the header bar stays in full screen
+    let mut tiled = TiledFrame::new(false, true);
+    tiled.line = Some(Stroke::uniform(TILED_LINE_WIDTH, TILED_LINE_COLOR));
+    tiled.line_inset = Some(-0.5 * TILED_LINE_WIDTH);
+    window.tiled = Some(tiled);
+    // `window.inactive_content_opacity`: measured/gnome.md R13; gnome-rows.md GN-5, GN-66
+    // (measured): the header bar's whole content at 0.5
+    window.inactive_content_opacity = Some(BACKDROP_OPACITY);
     window.fullscreen_title_bar = Some(true);
     // `window.title_place`: gnome-rows.md GN-20 (measured): the title centred
     window.title_place = Some(TitleAlign::Center);
@@ -4040,7 +4104,7 @@ fn text_field(
     field.wheel_steps = Some(true);
     // `input.interaction`: gnome.md E35 (measured): GTK's entry and spin button
     field.interaction = Some(InputInteraction::GtkEntry);
-    // `input.caret_typing`: gnome-rows.md GN-34, GN-74 (measured); measured/gnome.md R12
+    // `input.caret_typing`: gnome-rows.md GN-34, GN-74, GN-86.7 (measured); measured/gnome.md R12
     field.caret_typing = Some(CaretTyping::Unaffected);
     field
 }
@@ -4326,6 +4390,10 @@ fn spinner(c: &SchemeColors) -> SpinnerWidget {
         Some(SPINNER_PERIOD_MS),
     );
     spinner.kind = Some(SpinnerKind::Arc);
+    spinner.max_diameter = Some(SPINNER_MAX_DIAMETER);
+    // `spinner.stroke_scales`: gnome.md E36; gnome-rows.md GN-57 (measured): 2, 4 and 8 wide at
+    // 16, 32 and 64
+    spinner.stroke_scales = Some(true);
     spinner.ring_color = Some(ring);
     let [least, greatest] = SPINNER_ARC;
     let [grow_ms, shrink_ms, rest_ms] = SPINNER_ARC_TIMES_MS;
@@ -4427,6 +4495,9 @@ fn menu(
     // `menu.check_style`: gnome-rows.md GN-47 (measured): a check mark with no box, a radio item's
     // dot in its ring
     menu.check_style = Some(MenuCheckStyle::Mark);
+    // `menu.check`: fits.md M1 (fitted to gnome-rows.md GN-41's picture): the check box's path;
+    // its colour was not read
+    menu.check = RuleBuilder::new(check_icon()).build();
     menu.shortcut_gap = Some(MENU_SHORTCUT_GAP);
     // `menu.section_label`: gnome.md E59; gnome-rows.md GN-47 (measured): Bold 11 at 0.55
     menu.section_label = button_label(typography, dimmed);
@@ -5200,8 +5271,28 @@ fn dialog(
     dialog.placement = Some(DialogPlacement::Centered);
     // `dialog.button_icons`: measured/gnome.md; gnome-rows.md GN-56 (measured): none
     dialog.button_icons = Some(false);
+    // `dialog.button`, `dialog.button_row_shares`, `dialog.text_align`: gnome.md E17; gnome-rows.md
+    // GN-56 (measured): a response 44 high with corners of 12, the row shared evenly, heading and
+    // body centred
+    for prop in [
+        PartProp::MinSize([None, Some(DIALOG_RESPONSE_HEIGHT)]),
+        corners(DIALOG_RESPONSE_CORNER_RADIUS),
+    ] {
+        dialog.button.apply(&prop);
+    }
+    dialog.button_row_shares = Some(DialogButtonShares::Equal { least: 1 });
+    dialog.text_align = Some(DialogTextAlign::Center);
     dialog.title_close_gap = Some(DIALOG_TITLE_CLOSE_GAP);
     dialog
+}
+
+/// The size and the stroke of a check outside a check box, in a menu and in
+/// a drop-down's row: the box's own.
+fn check_icon() -> IconStyle {
+    let mut icon = IconStyle::default();
+    icon.apply(&IconProp::Size(CHECKBOX_INDICATOR_SIZE));
+    icon.apply(&IconProp::StrokeWidth(Some(CHECK_MARK_STROKE_WIDTH)));
+    icon
 }
 
 /// The combo box: `$button_color` with no outline, in the default border
@@ -5284,7 +5375,10 @@ fn combo_box(
     );
     // `combo_box.list`: gnome-rows.md GN-83.6 (measured): the popover's panel with 6 of padding
     combo_box.list = RuleBuilder::new(popover_panel(c, layout))
-        .base([PartProp::Padding(Edges::all(MENU_PANEL_PADDING))])
+        .base([
+            PartProp::Padding(Edges::all(MENU_PANEL_PADDING)),
+            PartProp::MaxSize([None, Some(COMBO_BOX_LIST_MAX_HEIGHT)]),
+        ])
         .build();
     // `combo_box.item`, `combo_box.item_label`: gnome-rows.md GN-28, GN-83.6 (measured): a row 36
     // high, corners 9, the pointer's filled with fg 10 %, the chosen one marked and not filled; the
@@ -5302,6 +5396,13 @@ fn combo_box(
         .build();
     combo_box.item_label =
         RuleBuilder::new(self::label(&typography.body, Some(c.window_foreground))).build();
+    // `combo_box.item_check`, `combo_box.item_check_place`: gnome-rows.md GN-83.6 (measured): the
+    // chosen row's check at the row's end, 12 x 10, the check box's path (GN-17), in the text's
+    // colour
+    combo_box.item_check = RuleBuilder::new(check_icon())
+        .base([IconProp::Color(c.window_foreground)])
+        .build();
+    combo_box.item_check_place = Some(RowCheckPlace::Trailing);
     combo_box.row_padding = Some(COMBO_BOX_ROW_PADDING);
     combo_box.chevron_shape = Some(arrow_mark(&BUTTON_ARROW_MARK_LINE));
     // `combo_box.interaction`: gnome.md E35 (measured): GTK's drop-down
@@ -5585,9 +5686,9 @@ fn group_box(c: &SchemeColors, typography: &Typography) -> GroupBoxWidget {
 }
 
 /// The message, `AdwBanner`: a bar of a least height, with neither line nor
-/// corners, the same for each kind of message; its text bold.
+/// corners, the same for each kind of message; its text bold and centred.
 fn message(c: &SchemeColors, typography: &Typography) -> MessageWidget {
-    MessageWidget::new(
+    let mut message = MessageWidget::new(
         WidgetOrigin::Native,
         RuleBuilder::new(PartStyle::default())
             .base([
@@ -5600,7 +5701,10 @@ fn message(c: &SchemeColors, typography: &Typography) -> MessageWidget {
         RuleBuilder::new(button_label(typography, c.window_foreground)).build(),
         RuleBuilder::new(IconStyle::default()).build(),
         None,
-    )
+    );
+    // `message.label_align`: gnome-rows.md GN-60 (measured): the title centred
+    message.label_align = Some(TitleAlign::Center);
+    message
 }
 
 /// The badge, the view switcher's: fully round, in the accent, the same for
@@ -5625,10 +5729,17 @@ fn badge(roles: &ColorRoles, typography: &Typography) -> BadgeWidget {
     )
 }
 
-/// The calendar: the month and the year in the UI font; no day of rest's
-/// colour; a date field's popup, which no widget of GTK's or libadwaita's
-/// has, as a calendar put in a popover.
-fn calendar(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> CalendarWidget {
+/// The calendar: in a frame on the view's background; the month and the year
+/// in the UI font; the chosen day on the accent, today over a line, another
+/// month's days fainter; no day of rest's colour; a date field's popup,
+/// which no widget of GTK's or libadwaita's has, as a calendar put in a
+/// popover.
+fn calendar(
+    c: &SchemeColors,
+    roles: &ColorRoles,
+    typography: &Typography,
+    layout: &LayoutMetrics,
+) -> CalendarWidget {
     let mut calendar = CalendarWidget::new(
         WidgetOrigin::Native,
         // `calendar.holiday`: gnome-rows.md GN-83.15 (measured): Saturdays and Sundays as weekdays
@@ -5641,6 +5752,45 @@ fn calendar(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -
     );
     // `calendar.popup`: gnome.md E60 (measured): the popover's panel, 8 of padding
     calendar.popup = popover_panel(c, layout);
+    // `calendar.container`: gnome.md E31; gnome-rows.md GN-61 (measured): a frame of fg 15 % on the
+    // view's background; in a popover a calendar has neither (E60)
+    let line = layer_of(c.window_foreground, CALENDAR_LINE_ALPHA);
+    for prop in [fill(c.view_background), stroke(CALENDAR_FRAME_WIDTH, line)] {
+        calendar.container.apply(&prop);
+    }
+    // `calendar.day`, `calendar.day_label`: gnome.md E31; gnome-rows.md GN-61, GN-83.15 (measured):
+    // the chosen day the accent in a box 37 x 24 with corners of 9, its number the accent's text;
+    // today no fill, a line of fg 15 % along the box's bottom, its number in the text's colour; a
+    // day of another month at 30 % of it. How a chosen today looks was not read.
+    let chosen = RuleSelector::on(WidgetState::SELECTED).except(WidgetState::DISABLED);
+    let today = RuleSelector::on(WidgetState::NONE)
+        .except(WidgetState::SELECTED)
+        .matcher(Some(CalendarDay::Today));
+    calendar.day = RuleBuilder::new(PartStyle::default())
+        .base([
+            PartProp::MinSize(CALENDAR_DAY_SIZE),
+            PartProp::MaxSize(CALENDAR_DAY_SIZE),
+            corners(CALENDAR_DAY_CORNER_RADIUS),
+        ])
+        .rule(chosen, [fill(roles.accent.fill)])
+        .rule(
+            today,
+            [
+                PartProp::Corners(Corners::NONE),
+                bottom_line(CALENDAR_TODAY_LINE_WIDTH, line),
+            ],
+        )
+        .build();
+    calendar.day_label = RuleBuilder::new(label(&typography.body, Some(c.window_foreground)))
+        .rule(
+            RuleSelector::on(WidgetState::NONE).matcher(Some(CalendarDay::OtherMonth)),
+            [TextProp::Color(layer_of(
+                c.window_foreground,
+                CALENDAR_OTHER_MONTH_OPACITY,
+            ))],
+        )
+        .rule(chosen, [TextProp::Color(roles.accent.foreground)])
+        .build();
     calendar
 }
 

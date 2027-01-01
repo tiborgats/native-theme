@@ -135,16 +135,43 @@ pub enum ComboBoxInteraction {
     QComboBox,
     /// GTK 4's `GtkDropDown`, as libadwaita 1.10 runs it (gnome-rows.md):
     ///
-    /// * **Closed** (GN-28, GN-83.6): Space, Return and the keypad's Enter
-    ///   open the list; Up, Down, Home, End, Page Down, Alt+Down and F4 do
-    ///   not and change nothing. The pointer opens it at the release, not
-    ///   at the press.
-    /// * **Open** (GN-28): the row under the pointer is hovered, the chosen
-    ///   row stays marked; Return chooses the row last under the pointer.
-    ///   The chosen row has a check mark and no fill, the focused row, the
-    ///   first after the opening, draws nothing more (GN-83.6).
+    /// * **Closed** (GN-28, GN-83.6, GN-86.1): Space, Return and the
+    ///   keypad's Enter open the list. Up and Down move the focus to the
+    ///   widget above and below, as Shift+Tab and Tab do; Home, End, Page
+    ///   Up, Page Down, Left, Right, Escape, Alt+Down, F4 and letters do
+    ///   nothing. No key changes the choice, and every key but the three
+    ///   that open goes on to the window. The pointer opens the list at the
+    ///   release, not at the press.
+    /// * **Open** (GN-28, GN-83.6, GN-86.2): the focus is on the first row,
+    ///   whichever is chosen, and the list stays at its top. The row under
+    ///   the pointer is hovered. The list has a marked row, the chosen one
+    ///   at first, drawn with the check mark and no fill; the focused row
+    ///   draws nothing more.
+    ///   * Up, Down, Left and Right on a focused row that is not the marked
+    ///     one mark it and do not move; on the marked row Up and Down go one
+    ///     on, and stop at either end. Home and End mark the first and the
+    ///     last row, Page Down goes 9 rows on, Space marks the focused row;
+    ///     the list stays open. Tab and Shift+Tab move the focus by a row
+    ///     without marking it, round both ends, and never leave the list. A
+    ///     letter does nothing.
+    ///   * Return and the keypad's Enter close the list and choose the
+    ///     marked row, not the focused one, and the row last under the
+    ///     pointer after a move of it. Escape closes the list and the choice
+    ///     stays; the mark is not put back: the next opening shows it where
+    ///     it was left, and Return then chooses that row. Both give the
+    ///     focus back to the button.
+    /// * **Open with a search field** (GN-86.3): the focus is in the field,
+    ///   where Escape, Return, Up, Page Up and Page Down do nothing; Down,
+    ///   Tab and Shift+Tab go to the first row without marking it, and from
+    ///   a row the keys are the list's above, Shift+Tab on the first and
+    ///   Tab on the last row going back to the field. The next opening has
+    ///   an empty field and every row.
+    /// * No key pressed while the list is open reaches the window or the
+    ///   dialog (GN-86.4): the first Escape closes the list alone, the next
+    ///   one the dialog; from the search field none closes either.
     ///
-    /// Not measured: the other keys of the open list, typed letters.
+    /// Not measured: Left and Right on the marked row, Page Up but on the
+    /// first row, where it does nothing.
     GtkDropDown,
     /// AppKit's `NSPopUpButton`, on macOS 15 and 26 (macos-rows.md
     /// F2I-5.1): Space, Down and Option+Down open the list; a letter on the

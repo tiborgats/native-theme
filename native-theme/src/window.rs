@@ -108,7 +108,8 @@ pub struct TiledFrame {
     pub squares_every_corner: bool,
     /// The frame's line in place of the normal frame's,
     /// [`Stroke::None`] where it has none there; `None` where no source
-    /// states it: the normal frame's line.
+    /// states it: the normal frame's line. A maximized or full-screen window
+    /// that is tiled too keeps the line of that state.
     pub line: Option<Stroke>,
     /// How far inside the frame's edge that line's centre lies, in logical
     /// pixels, as [`PartStyle::stroke_inset`] counts, and below zero for a
@@ -658,8 +659,10 @@ impl WindowChrome {
             if !tiled.is_some_and(|t| t.keeps_shadows) {
                 style.shadows = frame.inset_shadows.clone();
             }
-            if let Some((line, inset)) =
-                tiled.and_then(|t| t.line.as_ref().map(|line| (line, t.line_inset)))
+            let covers = state.maximized || state.fullscreen;
+            if let Some((line, inset)) = tiled
+                .filter(|_| !covers)
+                .and_then(|t| t.line.as_ref().map(|line| (line, t.line_inset)))
             {
                 style.stroke = line.clone();
                 style.stroke_inset = inset;
@@ -999,6 +1002,14 @@ mod tests {
                 inset.is_some()
             );
             assert_eq!(chrome.frame(WindowState::default()).stroke, normal);
+            let maximized = WindowState {
+                maximized: true,
+                ..tiled
+            };
+            assert_eq!(
+                chrome.frame(maximized).stroke,
+                chrome.frame_maximized.style.stroke
+            );
         }
     }
 
