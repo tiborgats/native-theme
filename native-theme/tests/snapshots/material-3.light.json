@@ -249,6 +249,7 @@
     "tooltip_hide_ms": null,
     "tooltip_hide_per_char": null,
     "tooltip_reshow_ms": null,
+    "tooltip_reshow_from": null,
     "tooltip_reshow_delay_ms": null,
     "tooltip_linger_ms": null,
     "double_click_ms": null,
@@ -286,7 +287,8 @@
     "corners": null,
     "trigger": "keyboard_only",
     "timeout_ms": null,
-    "transition": null
+    "transition": null,
+    "exit_transition": null
   },
   "caret": {
     "width": null,
@@ -2708,6 +2710,7 @@
   },
   "popover": {
     "origin": "native",
+    "entrance_scale": null,
     "exit_transition": null,
     "panel": {
       "fill": "#f3edf7",
@@ -2746,6 +2749,7 @@
     "entrance_distance": null,
     "entrance_scale": null,
     "entrance_transition": null,
+    "entrance_fade_transition": null,
     "exit_transition": null,
     "window_margin": null,
     "width_from_content": null,
@@ -2755,6 +2759,7 @@
     "footer_padding": null,
     "header_footer_from_outer_edge": null,
     "area_line": null,
+    "area_line_placement": null,
     "close_button": null,
     "title_placement": null,
     "title_close_gap": null,

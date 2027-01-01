@@ -9,7 +9,7 @@ use crate::motion::DragRule;
 use crate::patch::{
     CalendarPatch, CalendarRule, CaretPatch, CheckboxRule, ComboBoxPatch, ComboBoxRule,
     DialogPatch, ExpanderPatch, ExpanderRule, InputPatch, InputRule, ListPatch, ListRule,
-    MenuPatch, MenuRule, MessagePatch, ProgressBarPatch, RadioRule, ScrollbarPatch,
+    MenuPatch, MenuRule, MessagePatch, PopoverPatch, ProgressBarPatch, RadioRule, ScrollbarPatch,
     SegmentedControlRule, SidebarPatch, SidebarRule, SliderRule, SpinnerPatch, SplitterPatch,
     SplitterRule, TabRule, TimingsPatch, ToolbarPatch, WindowPatch,
 };
@@ -468,6 +468,11 @@ fn container_ring() -> FocusIndicator {
         delay_ms: 0,
         timing: Timing::CubicBezier(0.25, 0.5, 0.5, 1.0),
     });
+    ring.exit_transition = Some(Transition {
+        duration_ms: 0,
+        delay_ms: 0,
+        timing: Timing::Linear,
+    });
     ring
 }
 
@@ -475,7 +480,8 @@ const CONTAINER_RING: &str = "states = [\"focus_visible\"]\n\
      container.focus = { kind = \"ring\", stroke = { width = 2.0, color = \"#ff0000\" }, \
      inner_stroke = { width = 1.0, color = \"#00ff00\" }, offset = 1.0, offset_sides = 5.0, \
      corners = 4.0, timeout_ms = 3000, transition = { duration_ms = 200, delay_ms = 0, \
-     timing = { cubic_bezier = [0.25, 0.5, 0.5, 1.0] } } }\n";
+     timing = { cubic_bezier = [0.25, 0.5, 0.5, 1.0] } }, \
+     exit_transition = { duration_ms = 0, delay_ms = 0, timing = \"linear\" } }\n";
 
 /// A ring on a check box's and a radio button's container, its offset at the sides and its
 /// time-out: stated by the state rule alone, and only on the container.
@@ -571,6 +577,13 @@ fn an_indicator_s_new_fields_are_checked() -> TestResult {
         )))?,
         "widgets.radio.rules[0].container.focus.transition.timing"
     );
+    assert_eq!(
+        invalid(ThemePatch::from_toml(&focus(
+            ", exit_transition = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = \
+             [0.2, inf, 0.5, 1.0] } }"
+        )))?,
+        "widgets.radio.rules[0].container.focus.exit_transition.timing"
+    );
     for refused in [", timeout_ms = -1", ", timeout_ms = 2.5", ", timeout = 3"] {
         assert!(ThemePatch::from_toml(&focus(refused)).is_err(), "{refused}");
     }
@@ -644,6 +657,35 @@ a_field_is_read_back! {
         .widget_rules(WidgetPatchMap::new().dialog(DialogPatch::new().entrance_scale(0.9)));
     "[widgets.dialog]\nentrance_scale = 0.9\n";
     "[widgets.dialog]\nentrance_distance = 9.0\n"
+}
+
+a_field_is_read_back! {
+    /// `dialog.entrance_fade_transition`; the entrance's own transition states none.
+    a_dialog_s_fade_is_read_back:
+    dialog.entrance_fade_transition = Transition {
+        duration_ms: 133,
+        delay_ms: 0,
+        timing: Timing::Linear,
+    };
+    ThemePatch::new().widget_rules(WidgetPatchMap::new().dialog(
+        DialogPatch::new().entrance_fade_transition(Transition {
+            duration_ms: 133,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        }),
+    ));
+    "[widgets.dialog]\nentrance_fade_transition = { duration_ms = 133, delay_ms = 0, timing = \"linear\" }\n";
+    "[widgets.dialog]\nentrance_transition = { duration_ms = 133, delay_ms = 0, timing = \"linear\" }\n"
+}
+
+a_field_is_read_back! {
+    /// `popover.entrance_scale`, which may be 0; the exit's transition states none.
+    a_popover_s_entrance_scale_is_read_back:
+    popover.entrance_scale = 0.0;
+    ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().popover(PopoverPatch::new().entrance_scale(0.0)));
+    "[widgets.popover]\nentrance_scale = 0.0\n";
+    "[widgets.popover]\nexit_transition = { duration_ms = 133, delay_ms = 0, timing = \"linear\" }\n"
 }
 
 a_field_is_read_back! {
@@ -1263,6 +1305,8 @@ fn the_new_numbers_are_checked() -> TestResult {
         ("dialog.entrance_scale", "0.0"),
         ("dialog.entrance_scale", "-0.5"),
         ("dialog.entrance_scale", "inf"),
+        ("popover.entrance_scale", "-0.5"),
+        ("popover.entrance_scale", "nan"),
         ("splitter.grab_width", "-1.0"),
         ("splitter.grab_width", "nan"),
         ("scrollbar.track_painted_width", "-1.0"),

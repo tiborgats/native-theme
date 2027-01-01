@@ -8065,9 +8065,11 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         ),
         // 0.7.2's `defaults.focus_ring_*`: a ring.
         focus_ring: FocusIndicator {
-            // `focus_ring.transition`: kde-more.md K51: the 2 px frame comes and goes at once
-            // (breezestyle.cpp `drawFocusFrame` at breeze v6.8.4 uses no animation engine)
+            // `focus_ring.transition`, `focus_ring.exit_transition`: kde-more.md K51: the 2 px frame
+            // comes and goes at once (breezestyle.cpp `drawFocusFrame` at breeze v6.8.4 uses no
+            // animation engine)
             transition: Some(transition(NO_TRANSITION, motion.motion)),
+            exit_transition: Some(transition(NO_TRANSITION, motion.motion)),
             ..FocusIndicator::new(
                 FocusKind::Ring,
                 Stroke::uniform(FOCUS_RING_WIDTH, colors.focus_ring),
@@ -14610,6 +14612,9 @@ fn popover(
     // `popover.exit_transition`: kde-more.md K60: the popover's `exit`, opacity 1 to 0 in 200 ms,
     // ease-in-out quad, the same both ways (Popup.qml at qqc2-desktop-style v6.33.0)
     popover.exit_transition = Some(transition(KIRIGAMI_TRANSITION, motion.motion));
+    // `popover.entrance_scale`: kde-more.md K60: its opacity alone changes, both ways, so its size
+    // stays 1
+    popover.entrance_scale = Some(1.0);
     popover
 }
 
