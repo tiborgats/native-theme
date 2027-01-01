@@ -24,9 +24,9 @@ pub(super) fn list_box(key: Key, held: Modifiers, at: Option<usize>, rows: Rows<
         Key::Tab if ctrl => Did::Leaves(held.shift),
         Key::Tab => beside(held.shift, at, rows).map_or(Did::Leaves(held.shift), Did::Select),
         Key::Space if held.shift => Did::Nothing,
-        Key::Space if ctrl => at.map_or(Did::Nothing, Did::Turn),
+        Key::Space if ctrl => live(at, rows).map_or(Did::Nothing, Did::Turn),
         Key::Enter if ctrl || held.shift => Did::Nothing,
-        Key::Space | Key::Enter => at.map_or(Did::Nothing, activate),
+        Key::Space | Key::Enter => live(at, rows).map_or(Did::Nothing, activate),
         Key::ArrowLeft | Key::ArrowRight => Did::Nothing,
         _ if !moves(key) => Did::Passes,
         _ => match target(key, at, rows) {
@@ -54,11 +54,11 @@ pub(super) fn view(key: Key, held: Modifiers, at: Option<usize>, rows: Rows<'_>)
         Key::Tab if ctrl => Did::Leaves(held.shift),
         Key::Tab => beside(held.shift, at, rows).map_or(Did::Leaves(held.shift), Did::Focus),
         Key::A if ctrl && rows.several => Did::Whole(!held.shift),
-        Key::Space if rows.several && held.shift => at.map_or(Did::Nothing, Did::Add),
-        Key::Space if rows.several => at.map_or(Did::Nothing, Did::Turn),
-        Key::Space => at.map_or(Did::Nothing, Did::Select),
+        Key::Space if rows.several && held.shift => live(at, rows).map_or(Did::Nothing, Did::Add),
+        Key::Space if rows.several => live(at, rows).map_or(Did::Nothing, Did::Turn),
+        Key::Space => live(at, rows).map_or(Did::Nothing, Did::Select),
         Key::Enter if ctrl || held.shift => Did::Nothing,
-        Key::Enter => at.map_or(Did::Nothing, activate),
+        Key::Enter => live(at, rows).map_or(Did::Nothing, activate),
         Key::ArrowLeft | Key::ArrowRight => Did::Nothing,
         _ if !moves(key) => Did::Passes,
         _ => match target(key, at, rows) {
@@ -86,8 +86,8 @@ pub(super) fn side_bar(key: Key, held: Modifiers, at: Option<usize>, rows: Rows<
     let activate = |row| Did::Activate { row, select: true };
     match key {
         Key::Space if held.shift => Did::Nothing,
-        Key::Space => at.map_or(Did::Nothing, activate),
-        Key::Enter if !held.any() => at.map_or(Did::Nothing, activate),
+        Key::Space => live(at, rows).map_or(Did::Nothing, activate),
+        Key::Enter if !held.any() => live(at, rows).map_or(Did::Nothing, activate),
         Key::ArrowLeft | Key::ArrowRight => Did::Nothing,
         _ if !moves(key) => Did::Passes,
         _ => match target(key, at, rows) {
@@ -97,6 +97,12 @@ pub(super) fn side_bar(key: Key, held: Modifiers, at: Option<usize>, rows: Rows<
             Some(row) => Did::Select(row),
         },
     }
+}
+
+/// The row `at` where it is enabled: the application may have disabled it since it got the focus,
+/// and Space and Enter then do nothing on it (not measured).
+fn live(at: Option<usize>, rows: Rows<'_>) -> Option<usize> {
+    at.filter(|row| rows.live(*row))
 }
 
 /// Whether `key` goes to another row ([`target`]).
@@ -240,6 +246,31 @@ mod tests {
         ] {
             let did = walk.key(key, held, Some(4), rows(several));
             assert_eq!(did, want, "{walk:?}, {several}: {key:?} with {held:?}");
+        }
+    }
+
+    /// A row disabled since it got the focus is neither activated nor selected, added or turned
+    /// over by Space and Enter. Were it not asked for, a list would tell the application to open
+    /// it.
+    #[test]
+    fn space_and_enter_do_nothing_on_a_disabled_row() {
+        let (none, ctrl, shift) = (Modifiers::NONE, Modifiers::CTRL, Modifiers::SHIFT);
+        for (walk, several) in [
+            (Walk::Gtk, false),
+            (Walk::GtkView, false),
+            (Walk::GtkView, true),
+            (Walk::GtkPane, false),
+        ] {
+            for (key, held) in [
+                (Key::Space, none),
+                (Key::Space, ctrl),
+                (Key::Space, shift),
+                (Key::Enter, none),
+            ] {
+                let did = walk.key(key, held, Some(2), rows(several));
+                let case = format!("{walk:?}, {several}: {key:?} with {held:?}");
+                assert_eq!(did, Did::Nothing, "{case}");
+            }
         }
     }
 
