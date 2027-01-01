@@ -289,3 +289,37 @@ fn turning_back_restores_the_layout(cx: &mut TestAppContext) {
     turn(&mut cx, &showcase, LayoutDirection::Ltr);
     assert_eq!(layout(&mut cx), before, "turned back to left to right");
 }
+
+/// The side panel dragged wider from right to left, where it is the second
+/// panel and a drag to the left widens it, keeps its width turned back to
+/// left to right, under a theme whose splitter's line is as wide as the
+/// handle and under one whose line is wider (material-3). Without
+/// `demo::side_panel_strip`'s strip of each direction
+/// (`Showcase::start_body_afresh`) the panel comes back off by the
+/// difference of the two.
+#[gpui::test]
+fn a_side_panel_dragged_right_to_left_keeps_its_width(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    without_motion(&mut cx);
+    for preset in ["kde-breeze", "material-3"] {
+        use_preset(&mut cx, &showcase, preset);
+        turn(&mut cx, &showcase, LayoutDirection::Rtl);
+        let panel = bounds_of(&mut cx, CHROME_SIDE_PANEL);
+        // The handle's pixel is just before the second panel, here the side
+        // panel.
+        drag_handle(&mut cx, boundary(panel), panel.center().y, px(-40.));
+        let dragged = bounds_of(&mut cx, CHROME_SIDE_PANEL).size.width;
+        assert!(
+            (dragged - panel.size.width - px(40.)).abs() <= px(1.),
+            "{preset}: dragging the handle 40px left made the side panel {dragged:?} wide from \
+             {:?}",
+            panel.size.width
+        );
+        turn(&mut cx, &showcase, LayoutDirection::Ltr);
+        let back = bounds_of(&mut cx, CHROME_SIDE_PANEL).size.width;
+        assert!(
+            (back - dragged).abs() <= px(1.),
+            "{preset}: turned back, the side panel is {back:?} wide, not {dragged:?}"
+        );
+    }
+}
