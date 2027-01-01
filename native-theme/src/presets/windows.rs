@@ -632,6 +632,7 @@ const LIGHT: SchemeColors = SchemeColors {
     // `docs/facts/windows/roles.toml` there, row W3-15); CardStrokeColorDefault, the default
     // border, is the same #0F000000 (Common_themeresources_any.xaml:250)
     elevation_stroke: srgb8(0x0000_000f),
+    // `button.body`, `combo_box.field` the outline's edge: windows.md D50:
     // ControlElevationBorderBrush's edge, ControlStrokeColorSecondary #29000000, the stop at 0.33
     // of its 0 to 3 px extent, on the bottom: the light brush is flipped (ScaleTransform
     // ScaleY="-1" CenterY="0.5") (Common_themeresources_any.xaml:382-390, :244 at microsoft-ui-xaml
@@ -643,16 +644,17 @@ const LIGHT: SchemeColors = SchemeColors {
     // ScaleY="-1" CenterY="0.5") (TextBox_themeresources.xaml:155-163;
     // Common_themeresources_any.xaml:252 at microsoft-ui-xaml 8463f45; platform-facts.md (§2.4))
     text_elevation_edge: srgb8(0x0000_0072),
-    // the primary button's and a checked push or toolbar button's outline, at rest and hovered:
-    // AccentButtonBorderBrush, …PointerOver, ToggleButtonBorderBrushChecked,
-    // …CheckedPointerOver, AppBarToggleButtonBorderBrushChecked, …CheckedPointerOver =
-    // AccentControlElevationBorderBrush, a gradient whose three sides are
+    // `button.body`, `toolbar.button` stroke, the primary one's and a checked one's, at rest and
+    // hovered: windows.md D50; windows-rows.md W-25: AccentButtonBorderBrush, …PointerOver,
+    // ToggleButtonBorderBrushChecked, …CheckedPointerOver, AppBarToggleButtonBorderBrushChecked,
+    // …CheckedPointerOver = AccentControlElevationBorderBrush, a gradient whose three sides are
     // ControlStrokeColorOnAccentDefault #14FFFFFF (the fourth, `on_accent_edge`)
     // (Button_themeresources.xaml:111-112, ToggleButton_themeresources.xaml:151-152,
     // AppBarToggleButton_themeresources.xaml:160-161; Common_themeresources_any.xaml:397-405, :245
     // at microsoft-ui-xaml 8463f45; `docs/facts/windows/button.toml` and `roles.toml` on
     // `v0.8.0-rc1`, rows W1-020, W1-022, W1-100, W3-15)
     on_accent_stroke: srgb8(0xffff_ff14),
+    // `button.body`, `toolbar.button` the accent outline's edge: windows.md D50:
     // AccentControlElevationBorderBrush's edge, ControlStrokeColorOnAccentSecondary #66000000, the
     // stop at 0.33 of its 0 to 3 px extent, on the bottom: the brush is flipped (ScaleTransform
     // ScaleY="-1" CenterY="0.5") (Common_themeresources_any.xaml:397-405, :398-400, :246 at
@@ -718,9 +720,9 @@ const LIGHT: SchemeColors = SchemeColors {
     // `checkbox.disabled_background`: a disabled empty check box's and radio button's fill, the
     // same brush (windows.md D7, E31)
     alt_fill_disabled: srgb8(0xffff_ff00),
-    // a pressed checked box's mark, CheckBoxCheckGlyphForegroundCheckedPressed =
-    // TextOnAccentFillColorSecondary #B3FFFFFF (CheckBox_themeresources.xaml:247;
-    // Common_themeresources_any.xaml:217)
+    // `checkbox.checkmark`, `toolbar.button_label` CHECKED and PRESSED: windows-rows.md W-7, W-25:
+    // CheckBoxCheckGlyphForegroundCheckedPressed = TextOnAccentFillColorSecondary #B3FFFFFF
+    // (CheckBox_themeresources.xaml:247; Common_themeresources_any.xaml:217)
     accent_text_secondary: srgb8(0xffff_ffb3),
     // a disabled checked or mixed box's mark, CheckBoxCheckGlyphForegroundCheckedDisabled and
     // …IndeterminateDisabled = TextOnAccentFillColorDisabledBrush (CheckBox_themeresources.xaml:248,
@@ -740,9 +742,9 @@ const LIGHT: SchemeColors = SchemeColors {
     // `list.disabled_text_color`: a disabled item fades to ListViewItemDisabledThemeOpacity 0.3,
     // its text #E4000000 with it: 228 × 0.3 = 68.4 (windows.md D8, D9)
     list_disabled_text: srgb8(0x0000_0044),
-    // a pressed tab, TabViewItemHeaderBackgroundPressed = LayerOnMicaBaseAltFillColorDefault
-    // #B3FFFFFF (TabView_themeresources.xaml:10; TabView.xaml:327;
-    // Common_themeresources_any.xaml:268)
+    // `tab.tab` PRESSED: windows-rows.md W-13; windows.md E140:
+    // TabViewItemHeaderBackgroundPressed = LayerOnMicaBaseAltFillColorDefault #B3FFFFFF
+    // (TabView_themeresources.xaml:10; TabView.xaml:327; Common_themeresources_any.xaml:268)
     tab_pressed: srgb8(0xffff_ffb3),
     // `checkbox.hover_background`: CheckBoxCheckBackgroundFillUncheckedPointerOver =
     // ControlAltFillColorTertiaryBrush (CheckBox_themeresources.xaml:230), and the radio button's
@@ -1061,6 +1063,7 @@ const DARK: SchemeColors = SchemeColors {
     // `docs/facts/windows/roles.toml` there, row W3-15); not CardStrokeColorDefault #19000000, the
     // default border, which 0.7.2's `button.border.color` took
     elevation_stroke: srgb8(0xffff_ff12),
+    // `button.body`, `combo_box.field` the outline's edge: windows.md D50:
     // ControlElevationBorderBrush's edge, ControlStrokeColorSecondary #18FFFFFF, the stop at 0.33
     // of its 0 to 3 px extent, on the top: the dark brush has no RelativeTransform, it is not
     // flipped (Common_themeresources_any.xaml:186-191, :40 at microsoft-ui-xaml 8463f45;
@@ -1072,16 +1075,17 @@ const DARK: SchemeColors = SchemeColors {
     // ScaleY="-1" CenterY="0.5") (TextBox_themeresources.xaml:48-56;
     // Common_themeresources_any.xaml:48 at microsoft-ui-xaml 8463f45; platform-facts.md (§2.4))
     text_elevation_edge: srgb8(0xffff_ff8b),
-    // the primary button's and a checked push or toolbar button's outline, at rest and hovered:
-    // AccentButtonBorderBrush, …PointerOver, ToggleButtonBorderBrushChecked,
-    // …CheckedPointerOver, AppBarToggleButtonBorderBrushChecked, …CheckedPointerOver =
-    // AccentControlElevationBorderBrush, a gradient whose three sides are
+    // `button.body`, `toolbar.button` stroke, the primary one's and a checked one's, at rest and
+    // hovered: windows.md D50; windows-rows.md W-25: AccentButtonBorderBrush, …PointerOver,
+    // ToggleButtonBorderBrushChecked, …CheckedPointerOver, AppBarToggleButtonBorderBrushChecked,
+    // …CheckedPointerOver = AccentControlElevationBorderBrush, a gradient whose three sides are
     // ControlStrokeColorOnAccentDefault #14FFFFFF (the fourth, `on_accent_edge`)
     // (Button_themeresources.xaml:13-14, ToggleButton_themeresources.xaml:35-36,
     // AppBarToggleButton_themeresources.xaml:30-31; Common_themeresources_any.xaml:198-206, :41 at
     // microsoft-ui-xaml 8463f45; `docs/facts/windows/button.toml` and `roles.toml` on
     // `v0.8.0-rc1`, rows W1-020, W1-022, W1-100, W3-15)
     on_accent_stroke: srgb8(0xffff_ff14),
+    // `button.body`, `toolbar.button` the accent outline's edge: windows.md D50:
     // AccentControlElevationBorderBrush's edge, ControlStrokeColorOnAccentSecondary #23000000, the
     // stop at 0.33 of its 0 to 3 px extent, on the bottom: the brush is flipped (ScaleTransform
     // ScaleY="-1" CenterY="0.5") (Common_themeresources_any.xaml:198-206, :199-201, :42 at
@@ -1147,9 +1151,9 @@ const DARK: SchemeColors = SchemeColors {
     // `checkbox.disabled_background`: a disabled empty check box's and radio button's fill, the
     // same brush (windows.md D7, E31)
     alt_fill_disabled: srgb8(0xffff_ff00),
-    // a pressed checked box's mark, CheckBoxCheckGlyphForegroundCheckedPressed =
-    // TextOnAccentFillColorSecondary #80000000 (CheckBox_themeresources.xaml:71;
-    // Common_themeresources_any.xaml:13)
+    // `checkbox.checkmark`, `toolbar.button_label` CHECKED and PRESSED: windows-rows.md W-7, W-25:
+    // CheckBoxCheckGlyphForegroundCheckedPressed = TextOnAccentFillColorSecondary #80000000
+    // (CheckBox_themeresources.xaml:71; Common_themeresources_any.xaml:13)
     accent_text_secondary: srgb8(0x0000_0080),
     // a disabled checked or mixed box's mark, CheckBoxCheckGlyphForegroundCheckedDisabled and
     // …IndeterminateDisabled = TextOnAccentFillColorDisabledBrush (CheckBox_themeresources.xaml:72,
@@ -1169,9 +1173,9 @@ const DARK: SchemeColors = SchemeColors {
     // `list.disabled_text_color`: a disabled item fades to ListViewItemDisabledThemeOpacity 0.3,
     // its text #FFFFFF with it: 255 × 0.3 = 76.5 (windows.md D8, D9)
     list_disabled_text: srgb8(0xffff_ff4d),
-    // a pressed tab, TabViewItemHeaderBackgroundPressed = LayerOnMicaBaseAltFillColorDefault
-    // #733A3A3A (TabView_themeresources.xaml:88; TabView.xaml:327;
-    // Common_themeresources_any.xaml:64)
+    // `tab.tab` PRESSED: windows-rows.md W-13; windows.md E140:
+    // TabViewItemHeaderBackgroundPressed = LayerOnMicaBaseAltFillColorDefault #733A3A3A
+    // (TabView_themeresources.xaml:88; TabView.xaml:327; Common_themeresources_any.xaml:64)
     tab_pressed: srgb8(0x3a3a_3a73),
     // `checkbox.hover_background`: CheckBoxCheckBackgroundFillUncheckedPointerOver =
     // ControlAltFillColorTertiaryBrush (CheckBox_themeresources.xaml:54), and the radio button's
@@ -1349,12 +1353,14 @@ const SHADOW_ENABLED: bool = true;
 // `defaults.disabled_opacity`: platform-facts.md (§2.1.6): 1.0, WinUI 3 dims a disabled control by
 // its *Disabled brushes alone
 const DISABLED_OPACITY: f32 = 1.0;
-// AccentFillColorSecondaryBrush's opacity over AccentFillColorDefault's colour, SystemAccentColorDark1
-// in light and SystemAccentColorLight2 in dark (Common_themeresources_any.xaml:330, :329 and :126,
-// :125 at microsoft-ui-xaml 8463f45)
+// `button.body` `variant=Primary` HOVER: windows.md X11: the accent fill at 0.9,
+// AccentFillColorSecondaryBrush's opacity over AccentFillColorDefault's colour,
+// SystemAccentColorDark1 in light and SystemAccentColorLight2 in dark
+// (Common_themeresources_any.xaml:330, :329 and :126, :125 at microsoft-ui-xaml 8463f45)
 const ACCENT_FILL_SECONDARY_OPACITY: f32 = 0.9;
-// AccentFillColorTertiaryBrush's opacity over the same colour (Common_themeresources_any.xaml:331,
-// :127 at microsoft-ui-xaml 8463f45)
+// `button.body` `variant=Primary` PRESSED: windows.md X11: at 0.8, AccentFillColorTertiaryBrush's
+// opacity over the same colour (Common_themeresources_any.xaml:331, :127 at microsoft-ui-xaml
+// 8463f45)
 const ACCENT_FILL_TERTIARY_OPACITY: f32 = 0.8;
 // `defaults.focus_ring_width`: platform-facts.md (§2.1.5): focus_ring_width: the Fluent focus
 // visual's 2px outer (primary) ring
@@ -1896,8 +1902,9 @@ const TOOLBAR_CORNER_RADIUS: f32 = 0.0;
 // ControlCornerRadius reaches ContentRoot only open (CommandBar_themeresources.xaml:795, :842,
 // :559-560)
 const TOOLBAR_BORDER_WIDTH: f32 = 0.0;
-// a toolbar toggle's outline width: AppBarToggleButtonBorderThemeThickness = 1, the style's
-// BorderThickness (AppBarToggleButton_themeresources.xaml:200, :216 at microsoft-ui-xaml 2.5.1;
+// `toolbar.button` stroke width CHECKED: windows-rows.md W-40 (measured): toggle outline 1,
+// AppBarToggleButtonBorderThemeThickness, the style's BorderThickness
+// (AppBarToggleButton_themeresources.xaml:200, :216 at microsoft-ui-xaml 2.5.1;
 // `docs/facts/windows/button.toml` on `v0.8.0-rc1` at `78ee0efd`)
 const TOOLBAR_TOGGLE_BORDER_WIDTH: f32 = 1.0;
 // `toolbar.border.padding.top`, `toolbar.border.padding.bottom`: windows.md U35
@@ -2127,6 +2134,7 @@ const PRESSED_HOVER: &[&[WidgetState]] = &[&[WidgetState::PRESSED, WidgetState::
 /// The font DPI a point size converts at: 0.7.2's on every desktop but
 /// macOS (`ResolutionContext::from_system`, `src/resolve/context.rs`; spec
 /// §4, `Typography::font_dpi`).
+// `typography.font_dpi`: windows-rows.md W-41 (measured): window DPI 96 at scale 1
 const FONT_DPI: f32 = 96.0;
 
 /// The default border's opacity under high contrast: 1, the border being
@@ -2143,6 +2151,8 @@ const HIGH_CONTRAST_PROGRESS_BAR_BORDER_WIDTH: f32 = 1.0;
 
 /// The scrim's opacity over the window's colour under high contrast:
 /// `ContentDialogSmokeFill`'s in `HighContrast`.
+// `colors.scrim` under high contrast: `ContentDialogSmokeFill`, SystemColorWindowColor at Opacity
+// 0.8 (ContentDialog_themeresources.xaml at microsoft-ui-xaml 8463f45)
 const HIGH_CONTRAST_SCRIM_OPACITY: f32 = 0.8;
 
 /// The outline of a menu, a popover, a dialog, a message and an expander's
@@ -2159,6 +2169,9 @@ const HIGH_CONTRAST_SCROLLBAR_GROOVE_BORDER_WIDTH: f32 = 1.0;
 
 /// The slider's groove under high contrast: `SliderTrackThemeHeight` is 2 in
 /// `HighContrast` (windows.md, *High contrast*).
+// `slider.track` height under high contrast: windows.md's table "High contrast", slider track: 2 px
+// high; `SliderTrackThemeHeight` 2, 4 else (Slider_themeresources.xaml at microsoft-ui-xaml
+// 8463f45)
 const HIGH_CONTRAST_SLIDER_TRACK_HEIGHT: f32 = 2.0;
 
 /// The colour of `rgba`, 8-bit sRGB `0xRRGGBBAA`, each channel over 255 as
@@ -2198,6 +2211,7 @@ pub(crate) const CONTRAST_LEVELS: &[Contrast] = &[Contrast::Normal];
 /// scheme's own `TextOnAccentFillColorPrimary` ([`text_on_accent`]): the
 /// minimum of spec §11, item 5 (WCAG 2.2's for large text and user-interface
 /// components, SC 1.4.3 and 1.4.11).
+// No platform value: the crate's own least contrast, WCAG 2.2's 3:1.
 const MIN_TEXT_ON_ACCENT_CONTRAST: f32 = 3.0;
 
 /// The theme of `windows-11` for `ctx.scheme`, from the preset's constants
