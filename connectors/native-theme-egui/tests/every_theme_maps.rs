@@ -34,6 +34,7 @@ const EXPECTED: &[(&str, &str)] = &[
     ("TransparentFill", "checkbox.indicator(HOVER).fill"),
     ("TransparentFill", "checkbox.indicator(DISABLED).fill"),
     ("TransparentFill", "list.highlight(HOVER).fill"),
+    ("TransparentFill", "list.highlight(PRESSED).fill"),
     ("TransparentFill", "radio.indicator(NONE).fill"),
     ("TransparentFill", "radio.indicator(HOVER).fill"),
     ("TransparentFill", "radio.indicator(CHECKED).fill"),
@@ -111,6 +112,23 @@ const EXPECTED_PATCHED: &[(&str, &str)] = &[
     ("ValueSaturated", "tooltip.panel.shadows"),
 ];
 
+/// The pairs of parts [`patch`] leaves with one line, one radius and one fill of egui's and boxes
+/// of their own (`Note::FramePathShared`): a part patched with a line on one edge, whose egui
+/// outline stays the base style's, and one no patch reaches that states no outline of its own (a
+/// drop-down's row, and in ios-13 the group box) or is that base line (macos-monterey's group
+/// box).
+fn shared_patched(preset: Preset) -> &'static [(&'static str, &'static str)] {
+    const ROW: (&str, &str) = ("button.body", "combo_box.item");
+    const FIELD_ROW: (&str, &str) = ("combo_box.field", "combo_box.item");
+    const GROUP: (&str, &str) = ("list.container", "group_box.container");
+    match preset {
+        Preset::Ios13 => &[ROW, FIELD_ROW, GROUP],
+        Preset::Material3 => &[ROW],
+        Preset::MacosMonterey => &[GROUP],
+        _ => &[],
+    }
+}
+
 /// The panels' separator lines, each with the sides egui paints it on (top, right, bottom,
 /// left), the panel's edge that faces the content (E8): a line [`patch`] states on another
 /// side is the panel's note.
@@ -130,8 +148,9 @@ fn panel_lines_off(edge: usize) -> Vec<(&'static str, &'static str)> {
         .collect()
 }
 
-/// Whether `note` is in one of `allowed`, or one of the host's faces (a font note depends on the
-/// faces installed, not on the theme's mapping).
+/// Whether `note` is in one of `allowed`, a pair of parts (`Note::FramePathShared`) as the two, or
+/// one of the host's faces (a font note depends on the faces installed, not on the theme's
+/// mapping).
 fn expected(note: &Note, allowed: &[&[(&str, &str)]]) -> bool {
     let (kind, path) = match note {
         Note::FontFamilyUnavailable { .. }
@@ -142,6 +161,10 @@ fn expected(note: &Note, allowed: &[&[(&str, &str)]]) -> bool {
         Note::ValueSaturated { path, .. } => ("ValueSaturated", *path),
         Note::TransparentFill { path, .. } => ("TransparentFill", *path),
         Note::Unread { path, .. } => ("Unread", *path),
+        Note::FramePathShared {
+            parts: [one, other],
+            ..
+        } => (*one, *other),
         _ => return false,
     };
     allowed.iter().any(|list| list.contains(&(kind, path)))
@@ -309,21 +332,8 @@ fn every_preset_and_reader_case_maps() -> TestResult {
     }
     for (name, theme) in &cases {
         // a reader's case gives its preset's own notes
-        let preset = if name.starts_with("KDE: ") {
-            Preset::KdeBreeze
-        } else if name.starts_with("GNOME: ") {
-            Preset::Adwaita
-        } else if name.starts_with("macOS: ") {
-            Preset::MacosTahoe
-        } else {
-            Preset::Windows11
-        };
-        map_all(
-            name,
-            theme,
-            &[EXPECTED, known_notes::of(preset), case_notes(name)],
-            &mut faults,
-        );
+        let own = known_notes::of(theme.preset_id());
+        map_all(name, theme, &[EXPECTED, own, case_notes(name)], &mut faults);
     }
     assert!(faults.is_empty(), "{faults:#?}");
     Ok(())
@@ -345,6 +355,7 @@ fn every_preset_maps_with_lines_on_one_edge_and_shadows_of_two_layers() {
                     EXPECTED_PATCHED,
                     known_notes::of(preset),
                     &panel_lines_off(edge),
+                    shared_patched(preset),
                 ],
                 &mut faults,
             );
