@@ -1338,7 +1338,8 @@ type Place = (Option<&'static str>, Option<&'static str>, &'static str);
 /// The frames a carry of `part`, its lines drawn by the plugin or not, is written into
 /// (`style::compile_from`), each place named by `base` for the base style's frame (the window's
 /// shadow, `base[0]`, the popups', `base[1]`), by `base` in the `combo_box.list` scope for the
-/// open list's cell, and by `surface` for every surface frame of the part; a bar's frames
+/// open list's cell and in the `menu` scope for the menu's where the plugin draws its lines
+/// (`Carriers::carry_popup`), and by `surface` for every surface frame of the part; a bar's frames
 /// whether they draw their lines or not (`style::frames::lines_drawn` reads the bar's source).
 fn frames_of(
     (part, lines): (crate::shadow::carrier::Part, bool),
@@ -1350,7 +1351,8 @@ fn frames_of(
     match (part, lines) {
         (Part::Window, false) => at.push((None, None, base[0])),
         (Part::Menu | Part::Popover, false) => at.push((None, None, base[1])),
-        (Part::ComboBoxList, false) => at.push((Some("combo_box.list"), None, base[1])),
+        (Part::Menu, true) => at.push((Some("menu"), None, base[1])),
+        (Part::ComboBoxList, _) => at.push((Some("combo_box.list"), None, base[1])),
         _ => {}
     }
     let bar = matches!(part, Part::Toolbar | Part::StatusBar);

@@ -2564,8 +2564,7 @@ pub(crate) fn variant_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> Varian
 /// `<home>.stroke.width`, `<home>.corners`, `<home>.padding.<side>` and `<home>.shadows`. A
 /// stroke stated per side is the frame's sided lines: the install plugin draws them on the five
 /// surfaces' frames (`shadow::carrier::Surface::lines_drawn`) and on a bar's where it draws its
-/// stroke ([`bar_surface`]), and a popup's frame notes them
-/// where they are its own (`style::roles`, `popup_frame`).
+/// stroke ([`bar_surface`]), and on a popup's (`style::roles`, `popup_frame`).
 fn surface(part: &PartStyle, homes: [&'static str; 8], notes: &mut Vec<Note>) -> SurfaceSource {
     surface_noting(part, homes, (true, true), notes)
 }

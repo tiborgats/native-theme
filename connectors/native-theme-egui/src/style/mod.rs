@@ -119,8 +119,9 @@ pub(crate) fn compile_from(
     let window = (v.window_fill, v.window_stroke);
     let carried = (Part::Window, false);
     v.window_shadow = carriers.carry(&src.carriers, carried, v.window_shadow, window);
-    let popup = (src.carriers.popup_part(), false);
-    v.popup_shadow = carriers.carry(&src.carriers, popup, v.popup_shadow, window);
+    let popup = src.carriers.popup_part();
+    let popup_shadow = v.popup_shadow;
+    v.popup_shadow = carriers.carry(&src.carriers, (popup, false), popup_shadow, window);
     let base = Arc::new(base);
     let source = &src.cells;
     let cell_input = roles::CellInput {
@@ -143,12 +144,27 @@ pub(crate) fn compile_from(
         // the open list's own shadow where it states one and the base style's gate is open
         // (`roles::combo_box_list`)
         let list = src.carriers.part(Part::ComboBoxList);
-        if *role == Role::ComboBoxList
+        let own_shadow = *role == Role::ComboBoxList
             && list.is_some_and(|l| l.stated.contains(native_theme::PartStated::SHADOWS))
-            && !casts_none(base.visuals.popup_shadow)
-        {
-            let v = &mut normal.visuals;
-            let frame = (v.window_fill, v.window_stroke);
+            && !casts_none(base.visuals.popup_shadow);
+        // a popup whose frame leaves its sided lines to the plugin (`roles::popup_frame`)
+        let sided = match role {
+            Role::Menu if source.menu.frame.lines.is_some() => Some(Part::Menu),
+            Role::ComboBoxList if source.combo_box_list.frame.lines.is_some() => {
+                Some(Part::ComboBoxList)
+            }
+            _ => None,
+        };
+        let v = &mut normal.visuals;
+        let frame = (v.window_fill, v.window_stroke);
+        if let Some(part) = sided {
+            let (caster, shadow) = if own_shadow {
+                (part, v.popup_shadow)
+            } else {
+                (popup, popup_shadow)
+            };
+            v.popup_shadow = carriers.carry_popup(&src.carriers, (part, caster), shadow, frame);
+        } else if own_shadow {
             let list = (Part::ComboBoxList, false);
             v.popup_shadow = carriers.carry(&src.carriers, list, v.popup_shadow, frame);
         }

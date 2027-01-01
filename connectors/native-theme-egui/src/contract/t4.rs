@@ -509,14 +509,17 @@ fn outer_side_overflows(c: &Combination, home: &str, padding: f32) -> bool {
             .is_some_and(|margin| !(margin + padding).is_finite())
 }
 
-/// Whether `row`, at `home`, is the line width of a surface whose sides the install plugin draws,
-/// and a side's line beside its padding in the frame's margin is more than an `i8` holds
-/// (`style::frames::side_lines`, which reports it at that width's home).
+/// Whether `row`, at `home`, is the line width of a surface or of a popup's own panel whose sides
+/// the install plugin draws, and a side's line beside its padding in the frame's margin is more
+/// than an `i8` holds (`style::frames::hold_lines`, which reports it at that width's home).
 fn lines_saturate(home: &str, row: &Row, case: &[Combination; 2]) -> bool {
     use crate::shadow::carrier::{Part, sided};
     let drawn = row.sinks.iter().any(|s| {
         let surface = s.surface.as_deref().map(surface_by_key);
-        s.path == "stroke.width" && surface.is_some_and(Part::lines_drawn)
+        let popup =
+            s.when.is_none() && matches!(s.scope.as_deref(), Some("menu" | "combo_box.list"));
+        (s.path == "stroke.width" && surface.is_some_and(Part::lines_drawn))
+            || (s.path == "visuals.window_stroke.width" && popup)
     });
     let Some(part_home) = home.strip_suffix(".stroke.width").filter(|_| drawn) else {
         return false;

@@ -967,7 +967,9 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   `ui.native_separator_line(surface)` is false: a `Separator` in the bar draws
   the tool bar separator's line, and an application's `Panel` that does not
   ask `native_separator_line` draws that line under the bar too. On a window's, dialog's,
-  popover's, tooltip's, card's, group box's, toolbar's or status bar's frame
+  popover's, tooltip's, card's, group box's, toolbar's or status bar's frame,
+  and on a popup's in the style `role_modifier` gives for a menu or a drop-down's
+  open list (`Role::Menu`, `Role::ComboBoxList`),
   the install plugin draws each side's line, held in the frame's inner margin,
   and in a round corner from the one side's width to the other's, the colour
   changing halfway. Any other per-side stroke keeps egui's own and is reported as a `Note::Unmapped`; a box

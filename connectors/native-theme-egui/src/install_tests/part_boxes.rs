@@ -150,6 +150,105 @@ fn a_button_and_a_field_alike_but_for_a_side_are_each_drawn_as_stated() -> TestR
     Ok(())
 }
 
+/// egui's own popups, a `Popup` in the style of the menu's cell and in the open list's, whose
+/// panel states a line on its lower side alone round corners of 6, are drawn with it, egui
+/// stroking no outline and the margin holding the line; a list that states no stroke takes the
+/// menu's (the 0.8.3 spec's E3), one that states its own that, whatever the menu's. With egui's
+/// one outline kept, no popup holds either colour and the atlas notes the stroke unmapped.
+#[test]
+fn eguis_popups_are_drawn_with_each_sides_line() -> TestResult {
+    let lined = |widget: &str, part: &str, color: &str| {
+        let none = "{ width = 0.0, paint = \"none\" }";
+        let line = format!("{{ width = 2.0, paint = \"{color}\" }}");
+        format!(
+            "[[widgets.{widget}.rules]]\nstates = []\n\
+             {part}.corners = {{ radius = 6.0, curve = \"circular\" }}\n\
+             {part}.stroke = {{ top = {none}, right = {none}, bottom = {line}, left = {none}, align = \"inside\" }}\n"
+        )
+    };
+    let menu = lined("menu", "panel", "#00ff00");
+    let both = format!("{menu}{}", lined("combo_box", "list", "#ff00ff"));
+    let cases: [(&str, fn(&Shape) -> bool); 2] = [(&menu, green), (&both, magenta)];
+    for (patch, in_list) in cases {
+        let theme = patched(Preset::Windows11, patch)?;
+        let atlas = theme_atlas(&theme)?;
+        let r = theme.resolve(&native_theme::ThemeContext::light());
+        let padding = r.menu.panel(native_theme::WidgetState::NONE).padding.bottom;
+        for home in [
+            "menu.panel(NONE).stroke.width",
+            "combo_box.list(NONE).stroke.width",
+        ] {
+            let note = crate::Note::unmapped(home);
+            assert!(!atlas.notes().contains(&note), "{:?}", atlas.notes());
+        }
+        for (role, line) in [
+            (Role::Menu, green as fn(&Shape) -> bool),
+            (Role::ComboBoxList, in_list),
+        ] {
+            let ctx = egui::Context::default();
+            atlas.install(&ctx);
+            ctx.set_theme(egui::Theme::Light);
+            let (mut rect, mut below) = (Rect::NOTHING, 0.0);
+            let mut shapes = Vec::new();
+            // a second apart, so that the popup's fade has ended
+            for time in 0..12 {
+                let input = egui::RawInput {
+                    focused: true,
+                    ..super::at_time(f64::from(time))
+                };
+                let out = pass(&ctx, input, |ui| {
+                    let opener = ui.button("Open");
+                    let popup = egui::Popup::from_response(&opener).open(true);
+                    let Some(style) = crate::role_modifier(ui, role, RoleVariant::Normal) else {
+                        return;
+                    };
+                    let shown = popup.style(style).show(|ui| {
+                        assert_eq!(ui.visuals().window_stroke, egui::Stroke::NONE, "{role:?}");
+                        ui.allocate_space(vec2(80.0, 40.0)).1
+                    });
+                    if let Some(shown) = shown {
+                        rect = shown.response.rect;
+                        below = rect.bottom() - shown.inner.bottom();
+                    }
+                });
+                shapes = out.shapes.into_iter().map(|c| c.shape).collect();
+            }
+            assert_eq!(count(&shapes, rect, line), (1, 0), "{role:?}");
+            // windows-11's list states no padding of its own: the menu's panel's for both
+            assert!((below - (padding + 2.0)).abs() < 1.0, "{role:?}: {below}");
+        }
+    }
+    Ok(())
+}
+
+/// macos-golden-gate states the sides of its dark menu's and open list's panels apart: the atlas
+/// notes neither, and both cells leave the outline to the plugin. With egui's one outline they
+/// stroke it, noted.
+#[test]
+fn golden_gates_dark_popups_leave_their_sides_to_the_plugin() -> TestResult {
+    let atlas = theme_atlas(&Theme::preset(Preset::MacosGoldenGate))?;
+    for home in [
+        "menu.panel(NONE).stroke.width",
+        "combo_box.list(NONE).stroke.width",
+    ] {
+        let note = crate::Note::unmapped(home);
+        assert!(!atlas.notes().contains(&note), "{home}");
+    }
+    let dark = atlas.scheme_in(egui::Theme::Dark, true);
+    for role in [Role::Menu, Role::ComboBoxList] {
+        let style = dark.cell(role, RoleVariant::Normal);
+        assert_eq!(style.visuals.window_stroke, egui::Stroke::NONE, "{role:?}");
+        let drawn = dark
+            .carriers
+            .entries()
+            .iter()
+            .find(|(carrier, _)| *carrier == style.visuals.popup_shadow)
+            .and_then(|(_, entry)| entry.more.as_ref());
+        assert!(drawn.is_some_and(crate::part_box::uneven), "{role:?}");
+    }
+    Ok(())
+}
+
 /// A card whose theme states a line on its lower side alone round corners of 6 draws it, its
 /// frame stroking none, where egui's frame keeps its stock line and the atlas noted the
 /// stroke unmapped; and a card with continuous corners is drawn on them.

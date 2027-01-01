@@ -993,6 +993,51 @@ fn shadow_of(
     }
 }
 
+/// The shadow every popup of egui's casts by the base style, and the part it is: the menu's
+/// panel's where it states its shadows, else the popover's where that does, else egui's own
+/// geometry, under `layout.shadow_enabled` (`mapping::build::base_source`).
+fn popup_cast(c: &Combination) -> (crate::shadow::carrier::Part, Shadow) {
+    use crate::shadow::carrier::Part;
+    let r = &c.resolved;
+    let menu = r.menu.panel(native_theme::WidgetState::NONE);
+    let states = |p: &native_theme::PartStyle| p.stated.contains(PartStated::SHADOWS);
+    let (drop, part) = if states(&menu) {
+        (drop_layer(&menu), Part::Menu)
+    } else if states(&r.popover.panel) {
+        (drop_layer(&r.popover.panel), Part::Popover)
+    } else {
+        (None, Part::Menu)
+    };
+    let own = c.scheme.default_style().visuals.popup_shadow; // egui/src/memory/theme.rs:24-29
+    let colour = crate::to_color32(r.colors.shadow);
+    (part, shadow_of(own, colour, drop, r.layout.shadow_enabled))
+}
+
+/// The lines of the popup's frame of `scope`'s cell, `menu` or `combo_box.list`, top, right,
+/// bottom, left, where the first of the panels it falls back through that states a stroke states
+/// it side by side (`style::roles::popup_frame`): egui strokes none, and each line lies in the
+/// margin.
+fn popup_sides(c: &Combination, scope: &str) -> Result<Option<[Option<egui::Stroke>; 4]>, String> {
+    for panel in popup_panels(scope) {
+        if let Some(part) = part_of(c, &format!("{panel}.stroke.width"))?
+            && part.stated.contains(PartStated::STROKE)
+        {
+            return Ok(crate::shadow::carrier::sided(&part).then(|| crate::edge_strokes_of(&part)));
+        }
+    }
+    Ok(None)
+}
+
+/// The panels the popup's frame of `scope`'s cell takes each property from, the first that states
+/// it (the 0.8.3 spec's E3).
+fn popup_panels(scope: &str) -> &'static [&'static str] {
+    if scope == "menu" {
+        &["menu.panel(NONE)", "popover.panel"]
+    } else {
+        &["combo_box.list(NONE)", "menu.panel(NONE)", "popover.panel"]
+    }
+}
+
 /// The carrier a frame or style of `c`'s atlas holds where §6.14 casts `shadow` for `part` (the
 /// 0.8.3 spec, E10): `shadow` itself, and where it casts none, the part's transparent carrier in
 /// the compiled theme's number, the active window's 0 for light and 1 for dark
@@ -1996,16 +2041,7 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 );
                 carried(c, (Part::Window, false), shadow)
             } else {
-                let menu = r.menu.panel(S::NONE);
-                let states = |p: &native_theme::PartStyle| p.stated.contains(PartStated::SHADOWS);
-                let (drop, part) = if states(&menu) {
-                    (drop_layer(&menu), Part::Menu)
-                } else if states(&r.popover.panel) {
-                    (drop_layer(&r.popover.panel), Part::Popover)
-                } else {
-                    (None, Part::Menu)
-                };
-                let shadow = shadow_of(own.popup_shadow, colour, drop, r.layout.shadow_enabled);
+                let (part, shadow) = popup_cast(c);
                 carried(c, (part, false), shadow)
             };
             Some(shadow_field(shadow, p.rsplit('.').next().unwrap_or("")).ok_or("a shadow field")?)
@@ -2643,17 +2679,14 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         // E4, E3: a popup's frame (`style::roles::popup_frame`), each property the first of the
         // parts it falls back through that states it — the menu's panel, then the popover's;
         // the drop-down's list before both: the inset of its items a side per padding side
-        // (`i8`, §7.2), the line's colour and width, the corners
+        // (`i8`, §7.2), the line's colour and width, the corners; stated side by side, no line of
+        // egui's and each side's in the margin beside the inset
         (Some(scope @ ("menu" | "combo_box.list")), "normal", None, p)
             if p.starts_with("spacing.menu_margin.")
                 || p.starts_with("visuals.window_stroke.")
                 || p == "visuals.menu_corner_radius" =>
         {
-            let parts: &[&str] = if scope == "menu" {
-                &["menu.panel(NONE)", "popover.panel"]
-            } else {
-                &["combo_box.list(NONE)", "menu.panel(NONE)", "popover.panel"]
-            };
+            let sides = popup_sides(c, scope)?;
             let property = match p {
                 "visuals.window_stroke.color" => "stroke.color".to_owned(),
                 "visuals.window_stroke.width" => "stroke.width".to_owned(),
@@ -2661,28 +2694,51 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 _ => format!("padding.{}", p.rsplit('.').next().unwrap_or("")),
             };
             let mut first = Native::Null;
-            for part in parts {
+            for part in popup_panels(scope) {
                 first = at_home(c, &format!("{part}.{property}"))?;
                 if first != Native::Null {
                     break;
                 }
             }
-            match (first, p) {
-                (Native::Null, _) => None,
-                (Native::Color(x), _) => Some(c32(x)),
-                (Native::Number(v), "visuals.menu_corner_radius") => {
+            let line = sides.and_then(|[top, right, bottom, left]| match p.rsplit('.').next() {
+                Some("top") => top,
+                Some("right") => right,
+                Some("bottom") => bottom,
+                Some("left") => left,
+                _ => None,
+            });
+            match (first, p, line) {
+                (_, "visuals.window_stroke.width", _) if sides.is_some() => {
+                    Some(Val::F32(egui::Stroke::NONE.width))
+                }
+                (_, "visuals.window_stroke.color", _) if sides.is_some() => {
+                    Some(c32(egui::Stroke::NONE.color))
+                }
+                (first, _, Some(line)) => {
+                    let inset = match (first, inherited) {
+                        (Native::Number(v), _) => f32::from(convert::i8_from_f32_saturating(v)),
+                        (_, Val::F32(own)) => own,
+                        (other, _) => return Err(format!("`{p}` from {other:?}")),
+                    };
+                    Some(Val::F32(f32::from(convert::i8_from_f32_saturating(
+                        inset + line.width,
+                    ))))
+                }
+                (Native::Null, _, None) => None,
+                (Native::Color(x), _, None) => Some(c32(x)),
+                (Native::Number(v), "visuals.menu_corner_radius", None) => {
                     let Val::Radius(own) = inherited else {
                         return Err("a radius sink".to_owned());
                     };
                     Some(Val::Radius(convert::to_corner_radius(own, v)))
                 }
-                (Native::Number(v), "visuals.window_stroke.width") => {
+                (Native::Number(v), "visuals.window_stroke.width", None) => {
                     Some(Val::F32(convert::clamp_length(v)))
                 }
-                (Native::Number(v), _) => {
+                (Native::Number(v), _, None) => {
                     Some(Val::F32(f32::from(convert::i8_from_f32_saturating(v))))
                 }
-                (other, _) => return Err(format!("`{p}` from {other:?}")),
+                (other, _, None) => return Err(format!("`{p}` from {other:?}")),
             }
         }
         // ---- E3: the drop-down's list (`style::roles::combo_box_list`): its fill and its shadow
@@ -2693,21 +2749,43 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         (Some("combo_box.list"), "normal", None, "visuals.window_fill") => {
             colour_at(c, "combo_box.list(NONE).fill")?.map(c32)
         }
-        (Some("combo_box.list"), "normal", None, p) if p.starts_with("visuals.popup_shadow.") => {
+        // a popup whose lines the plugin draws side by side has a carrier of its own for the shadow
+        // it casts (`style::compile_from`, `Carriers::carry_popup`), which the menu's cell takes
+        // after the base style: `raised`'s later one
+        (Some(scope @ ("menu" | "combo_box.list")), "normal", None, p)
+            if p.starts_with("visuals.popup_shadow.") =>
+        {
+            use crate::shadow::carrier::Part;
+            let sided = popup_sides(c, scope)?.is_some();
             let list = r.combo_box.list(S::NONE);
             let base = c.styles().base.visuals.popup_shadow;
-            if crate::shadow::carrier::casts_none(base)
-                || !list.stated.contains(PartStated::SHADOWS)
-            {
-                None
+            let own_shadow = scope == "combo_box.list"
+                && !crate::shadow::carrier::casts_none(base)
+                && list.stated.contains(PartStated::SHADOWS);
+            let shadow = if own_shadow {
+                Some(shadow_of(
+                    base,
+                    base.color,
+                    drop_layer(&list),
+                    shadowed(&list),
+                ))
             } else {
-                let shadow = shadow_of(base, base.color, drop_layer(&list), shadowed(&list));
-                let part = crate::shadow::carrier::Part::ComboBoxList;
-                let shadow = carried(c, (part, false), shadow);
-                Some(
-                    shadow_field(shadow, p.rsplit('.').next().unwrap_or(""))
-                        .ok_or("a shadow field")?,
-                )
+                sided.then(|| popup_cast(c).1)
+            };
+            let part = if scope == "menu" {
+                Part::Menu
+            } else {
+                Part::ComboBoxList
+            };
+            match shadow {
+                Some(shadow) => Some(
+                    shadow_field(
+                        carried(c, (part, scope == "menu"), shadow),
+                        p.rsplit('.').next().unwrap_or(""),
+                    )
+                    .ok_or("a shadow field")?,
+                ),
+                None => None,
             }
         }
         (

@@ -8,7 +8,7 @@ use super::base::{
     opacity, radius, sanitised_size, stroke,
 };
 use super::cells::{CellSource, CheckboxCell, ComboBoxListCell, Outline, PanelEdge, RowLook, Text};
-use super::frames::SurfaceSource;
+use super::frames::{SurfaceSource, hold_lines};
 use super::push_note;
 use super::states::{
     BorderEntries, BorderSource, FillField, FillSource, Layer, OpenFrom, StateLine, StateSource,
@@ -509,7 +509,10 @@ fn menu(
 /// `Frame::popup` (egui-0.38.0/src/containers/popup.rs, `Popup::show`;
 /// src/containers/frame.rs, `Frame::popup`), from `frame`: the line's colour and width into
 /// `window_stroke`, the corners into `menu_corner_radius`, the padding into `menu_margin`;
-/// each where stated, the base style's otherwise. The fill and the shadow stay the base style's
+/// each where stated, the base style's otherwise. Where the line is stated side by side
+/// ([`SurfaceSource::lines`]), egui strokes none and the margin holds each side's line, as a
+/// surface's frame: the install plugin draws them by the popup's carrier
+/// (`shadow::carrier::Carriers::carry_popup`). The fill and the shadow stay the base style's
 /// `window_fill` and `popup_shadow`, which `menu.panel(NONE)` already writes.
 fn popup_frame(
     s: &mut egui::Style,
@@ -517,11 +520,6 @@ fn popup_frame(
     frame: &SurfaceSource,
     notes: &mut Vec<Note>,
 ) {
-    // a popup's frame draws no sided lines: the install plugin draws them on the surfaces'
-    // frames alone (the 0.8.3 spec, E10), so egui's outline stays, noted
-    if let Some((_, path)) = frame.lines {
-        crate::style::push_note(notes, Note::Unmapped { path });
-    }
     let v = &mut s.visuals;
     if let Some((w, path)) = frame.width {
         v.window_stroke.width = length(path, w, own.visuals.window_stroke.width, notes);
@@ -538,6 +536,10 @@ fn popup_frame(
         frame.padding.values,
         notes,
     );
+    if frame.lines.is_some() {
+        s.visuals.window_stroke = egui::Stroke::NONE;
+        hold_lines(&mut s.spacing.menu_margin, frame, notes);
+    }
 }
 
 /// E3: a menu bar's titles over the `Role::Menu` cell ([`ThemeAtlas::menu_bar_modifier`]).
