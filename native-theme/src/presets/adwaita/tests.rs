@@ -905,6 +905,61 @@ fn the_scroll_handle_stands_at_its_distance_from_the_edge() {
     }
 }
 
+/// The scroll bar's groove begins and ends 9 from the ends of its view, overlay and classic, in
+/// every state, upright and flat, and its ends are half circles of 4 (GN-92.30, measured). The
+/// handle runs to the groove's ends: it states no side along the bar. Without the margin both ran
+/// to the view's corners.
+#[test]
+fn the_scroll_groove_ends_before_its_view() {
+    use crate::style::PartStated;
+    for (ctx, overlay) in [
+        (ThemeContext::light(), true),
+        (ThemeContext::light(), false),
+        (ThemeContext::dark(), true),
+        (ThemeContext::dark(), false),
+    ] {
+        let theme = Theme::preset(Preset::Adwaita)
+            .with_system_overrides(SystemOverrides {
+                overlay_scrollbars: Some(overlay),
+                ..SystemOverrides::default()
+            })
+            .resolve(&ctx);
+        for (orientation, ends, margin) in [
+            (
+                Orientation::Vertical,
+                PartStated::MARGIN_TOP | PartStated::MARGIN_BOTTOM,
+                Edges::symmetric(9.0, 0.0),
+            ),
+            (
+                Orientation::Horizontal,
+                PartStated::MARGIN_LEFT | PartStated::MARGIN_RIGHT,
+                Edges::symmetric(0.0, 9.0),
+            ),
+        ] {
+            for state in [
+                WidgetState::NONE,
+                WidgetState::HOVER_WITHIN,
+                WidgetState::HOVER,
+                WidgetState::PRESSED,
+            ] {
+                let at = format!("overlay {overlay} {orientation:?} {state:?}");
+                let query: StyleQuery = StyleQuery::new(state).orientation(orientation);
+                let track = theme.scrollbar.track(query);
+                let sides = PartStated::MARGIN_TOP
+                    | PartStated::MARGIN_RIGHT
+                    | PartStated::MARGIN_BOTTOM
+                    | PartStated::MARGIN_LEFT;
+                assert_eq!(track.stated & sides, ends, "{at}");
+                assert_eq!(track.margin, margin, "{at}");
+                assert!(track.stated.contains(PartStated::CORNERS), "{at}");
+                assert_eq!(track.corners, Corners::uniform(4.0), "{at}");
+                let thumb = theme.scrollbar.thumb(query);
+                assert_eq!(thumb.stated & ends, PartStated::default(), "{at}");
+            }
+        }
+    }
+}
+
 /// A text area is the view's box, square, with no line and no ring of its own in any state
 /// (gnome.md 3.17; GN-40, measured), where the entry keeps its fill and its ring.
 #[test]

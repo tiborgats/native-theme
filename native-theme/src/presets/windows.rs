@@ -245,7 +245,8 @@ use crate::palette::Palette;
 use crate::platform::winui_text_scale::winui_font_px;
 use crate::preset::{Preset, ResolveInputs};
 use crate::presets::helpers::{
-    Motion, from_the_edge, motion, motion_tokens, physical_edges, rest_color_rules, transition,
+    Motion, from_the_edge, from_the_ends, motion, motion_tokens, physical_edges, rest_color_rules,
+    transition,
 };
 use crate::query::{
     ButtonVariant, CalendarDay, Contrast, Direction, GroupPosition, MotionPreference, Orientation,
@@ -1554,6 +1555,13 @@ const SCROLLBAR_GROOVE_CORNER_RADIUS: f32 = 6.0;
 // `scrollbar.thumb.margin`: 3 from the groove's outer edge, the indicator and the thumb (measured,
 // windows-rows.md W-55)
 const SCROLLBAR_THUMB_MARGIN: f32 = 3.0;
+// `scrollbar.track.margin`: 0, the groove reaches both ends of its view: HorizontalTrackRect and
+// VerticalTrackRect span the bar's five cells with a Margin of 0 (windows-rows.md W-133)
+const SCROLLBAR_GROOVE_END_MARGIN: f32 = 0.0;
+// `scrollbar.thumb.margin` at the bar's ends: an arrow's button as long as ScrollBarSize, 12, which
+// keeps its room at rest too, and the 3 of the thumb's own transparent stroke
+// (ScrollBarThumbStrokeThickness 6, half of it inside the thumb's fill): 15 (windows-rows.md W-133)
+const SCROLLBAR_THUMB_END_MARGIN: f32 = 15.0;
 // `scrollbar.overlay_mode`: AutoHideScrollBars, on by default: the bars lie over the content and
 // hide (windows.md D16; measured/windows.md A8)
 const SCROLLBAR_OVERLAY: bool = true;
@@ -4742,7 +4750,10 @@ fn across_in(
 /// contrast*), in the button text's outline (windows-rows.md W-123), which
 /// the groove has under high contrast alone. The handle has no outline and no
 /// shadow. The bar waits before it widens and before it narrows again
-/// (windows.md E132, E135). It overlays the content where `overlay`.
+/// (windows.md E132, E135). The groove reaches both ends of its view, and the
+/// handle stops before them, as long as the bar's arrows, which the model does
+/// not hold, and the handle's transparent stroke are (windows-rows.md W-133).
+/// It overlays the content where `overlay`.
 fn scrollbar(
     c: &SchemeColors,
     hc: &HighContrast,
@@ -4771,8 +4782,8 @@ fn scrollbar(
         hc.button_text.map(|_| pointer()),
         hc.button_text
             .map(|color| stroke(HIGH_CONTRAST_SCROLLBAR_GROOVE_BORDER_WIDTH, color)),
-    )
-    .build();
+    );
+    let track = from_the_ends(track, SCROLLBAR_GROOVE_END_MARGIN).build();
     let thumb = across(
         RuleBuilder::new(PartStyle::default()).base([
             fill(c.strong_fill),
@@ -4789,6 +4800,7 @@ fn scrollbar(
         SCROLLBAR_THUMB_MARGIN,
         direction,
     );
+    let thumb = from_the_ends(thumb, SCROLLBAR_THUMB_END_MARGIN);
     let thumb = across_in(thumb, WidgetState::HOVER_WITHIN, SCROLLBAR_THUMB_WIDTH)
         .rule(pointer(), [along(SCROLLBAR_WIDENS)])
         .rule(

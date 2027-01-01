@@ -90276,3 +90276,237 @@ scheme = "dark"
 at = "popover.entrance_scale"
 value = 1.0
 source = "kde-more.md K60: the opacity alone"
+
+[[entry]]
+row = "GNOME 2.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Vertical).margin.top"
+value = 9.0
+source = "measured/gnome-rows.md GN-92.30: 9 to 251 of 260"
+
+[[entry]]
+row = "GNOME 2.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Vertical).margin.top"
+value = 9.0
+source = "measured/gnome-rows.md GN-92.30: 9 to 251 of 260"
+
+[[entry]]
+row = "GNOME 2.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Vertical).margin.bottom"
+value = 9.0
+source = "measured/gnome-rows.md GN-92.30: 9 to 251 of 260"
+
+[[entry]]
+row = "GNOME 2.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Vertical).margin.bottom"
+value = 9.0
+source = "measured/gnome-rows.md GN-92.30: 9 to 251 of 260"
+
+[[entry]]
+row = "GNOME 2.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Horizontal).margin.left"
+value = 9.0
+source = "measured/gnome-rows.md GN-92.30: 9 to 291 of 300"
+
+[[entry]]
+row = "GNOME 2.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Horizontal).margin.left"
+value = 9.0
+source = "measured/gnome-rows.md GN-92.30: 9 to 291 of 300"
+
+[[entry]]
+row = "GNOME 2.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Horizontal).margin.right"
+value = 9.0
+source = "measured/gnome-rows.md GN-92.30: 9 to 291 of 300"
+
+[[entry]]
+row = "GNOME 2.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Horizontal).margin.right"
+value = 9.0
+source = "measured/gnome-rows.md GN-92.30: 9 to 291 of 300"
+
+[[entry]]
+row = "GNOME 2.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.track(NONE).corners"
+value = 4.0
+source = "measured/gnome-rows.md GN-92.30: half circles on the 8"
+
+[[entry]]
+row = "GNOME 2.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.track(NONE).corners"
+value = 4.0
+source = "measured/gnome-rows.md GN-92.30: half circles on the 8"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Vertical).margin.top"
+value = 0.0
+source = "measured/windows-rows.md W-133: VerticalTrackRect, Margin 0"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Vertical).margin.top"
+value = 0.0
+source = "measured/windows-rows.md W-133: VerticalTrackRect, Margin 0"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Vertical).margin.bottom"
+value = 0.0
+source = "measured/windows-rows.md W-133: VerticalTrackRect, Margin 0"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Vertical).margin.bottom"
+value = 0.0
+source = "measured/windows-rows.md W-133: VerticalTrackRect, Margin 0"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Horizontal).margin.left"
+value = 0.0
+source = "measured/windows-rows.md W-133: HorizontalTrackRect, Margin 0"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Horizontal).margin.left"
+value = 0.0
+source = "measured/windows-rows.md W-133: HorizontalTrackRect, Margin 0"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Horizontal).margin.right"
+value = 0.0
+source = "measured/windows-rows.md W-133: HorizontalTrackRect, Margin 0"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Horizontal).margin.right"
+value = 0.0
+source = "measured/windows-rows.md W-133: HorizontalTrackRect, Margin 0"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(NONE; orientation=Vertical).margin.top"
+value = 15.0
+source = "measured/windows-rows.md W-133: the arrow's 12 and the 3 of the thumb's stroke"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(NONE; orientation=Vertical).margin.top"
+value = 15.0
+source = "measured/windows-rows.md W-133: the arrow's 12 and the 3 of the thumb's stroke"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(NONE; orientation=Vertical).margin.bottom"
+value = 15.0
+source = "measured/windows-rows.md W-133: the arrow's 12 and the 3 of the thumb's stroke"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(NONE; orientation=Vertical).margin.bottom"
+value = 15.0
+source = "measured/windows-rows.md W-133: the arrow's 12 and the 3 of the thumb's stroke"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(NONE; orientation=Horizontal).margin.left"
+value = 15.0
+source = "measured/windows-rows.md W-133: the arrow's 12 and the 3 of the thumb's stroke"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(NONE; orientation=Horizontal).margin.left"
+value = 15.0
+source = "measured/windows-rows.md W-133: the arrow's 12 and the 3 of the thumb's stroke"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(NONE; orientation=Horizontal).margin.right"
+value = 15.0
+source = "measured/windows-rows.md W-133: the arrow's 12 and the 3 of the thumb's stroke"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(NONE; orientation=Horizontal).margin.right"
+value = 15.0
+source = "measured/windows-rows.md W-133: the arrow's 12 and the 3 of the thumb's stroke"

@@ -1,6 +1,6 @@
 //! The scaffold the platform builders share (spec §6, resolution step 2):
 //! the physical sides of a reading direction, the scroll handle's place in
-//! its groove, the linear text scale, and the motion preference with the
+//! its groove and the ends of both, the linear text scale, and the motion preference with the
 //! system's animation scale, and the rules of a state that keeps a text's
 //! resting colour.
 
@@ -87,6 +87,31 @@ pub(crate) fn from_the_edge(
             [PartProp::MarginSides(
                 Edges::new(0.0, 0.0, distance, 0.0),
                 EdgeFlags::BOTTOM,
+            )],
+        )
+}
+
+/// `builder` with the scroll bar's groove, or its handle, `distance` from
+/// what it runs in at either end of the bar, in every state
+/// ([`ScrollbarWidget`](crate::widgets::ScrollbarWidget)).
+pub(crate) fn from_the_ends(
+    builder: RuleBuilder<PartStyle, PartProp>,
+    distance: f32,
+) -> RuleBuilder<PartStyle, PartProp> {
+    let any = RuleSelector::on(WidgetState::NONE);
+    builder
+        .rule(
+            any.orientation(Orientation::Vertical),
+            [PartProp::MarginSides(
+                Edges::symmetric(distance, 0.0),
+                EdgeFlags::TOP | EdgeFlags::BOTTOM,
+            )],
+        )
+        .rule(
+            any.orientation(Orientation::Horizontal),
+            [PartProp::MarginSides(
+                Edges::symmetric(0.0, distance),
+                EdgeFlags::LEFT | EdgeFlags::RIGHT,
             )],
         )
 }

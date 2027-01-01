@@ -264,8 +264,8 @@ use crate::paint::Paint;
 use crate::palette::Palette;
 use crate::preset::{Preset, ResolveInputs};
 use crate::presets::helpers::{
-    Motion, bottom_line, dialog_entrance, from_the_edge, linear_font_px, motion, motion_tokens,
-    physical_edges, rest_color_rules, transition,
+    Motion, bottom_line, dialog_entrance, from_the_edge, from_the_ends, linear_font_px, motion,
+    motion_tokens, physical_edges, rest_color_rules, transition,
 };
 use crate::query::{
     ButtonVariant, Contrast, ControlSize, Direction, InputVariant, ListVariant, MotionPreference,
@@ -6786,21 +6786,7 @@ fn scrollbar(
     // `scrollbar.track.margin`, at both ends of the bar; a flat bar's as an upright one's, which
     // alone was read
     let track = match g.scrollbar_track_end_margin {
-        Some(end) => track
-            .rule(
-                any.orientation(Orientation::Vertical),
-                [PartProp::MarginSides(
-                    Edges::symmetric(end, 0.0),
-                    EdgeFlags::TOP | EdgeFlags::BOTTOM,
-                )],
-            )
-            .rule(
-                any.orientation(Orientation::Horizontal),
-                [PartProp::MarginSides(
-                    Edges::symmetric(0.0, end),
-                    EdgeFlags::LEFT | EdgeFlags::RIGHT,
-                )],
-            ),
+        Some(end) => from_the_ends(track, end),
         None => track,
     };
     let track = across(track, groove_width).build();

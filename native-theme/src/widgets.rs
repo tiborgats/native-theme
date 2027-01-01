@@ -719,10 +719,19 @@ pub enum ScrollbarReveal {
 /// `max_size` across the bar's axis; the thumb's likewise on `thumb`.
 ///
 /// The handle stands across the bar where its `margin` says: the distance
-/// between it and the groove's side at the edge of the view, of which that
-/// one side is stated ([`PartStated`](crate::PartStated)): the right one of
-/// an upright bar, the left one from right to left, and the bottom one of a
-/// flat bar. Where none is stated the handle is centred in the groove.
+/// between it and the groove's side at the edge of the view, of the two sides
+/// across the bar the one stated ([`PartStated`](crate::PartStated)): the
+/// right one of an upright bar, the left one from right to left, and the
+/// bottom one of a flat bar. Where neither is stated the handle is centred in
+/// the groove.
+///
+/// Along the bar the groove's own `margin` is the space between each end of
+/// the groove and the end of its view: top and bottom of an upright bar, left
+/// and right of a flat one. Where it is unstated the groove has the view's
+/// whole length. The handle runs within the groove, whether the groove is
+/// painted or not, and up to its ends; where the handle's `margin` states
+/// those sides too, it stops that far before them (WinUI's bar keeps the room
+/// of its arrows there, windows-rows.md W-133).
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct ScrollbarWidget {
