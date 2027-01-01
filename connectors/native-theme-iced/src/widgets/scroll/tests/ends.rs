@@ -99,6 +99,77 @@ fn nothing_of_the_groove_is_painted_at_its_ends() -> TestResult {
     Ok(())
 }
 
+/// A handle as long as its run has no way to go: in a view so low, or so
+/// narrow, that the least handle fills the groove between its margins, a
+/// press on the handle, beside it or on a margin at either end, and a drag
+/// from there, leave the content where it was scrolled to, in a bar beside
+/// the content and in macos-tahoe's over it. Without the code each of them
+/// shows the content's start.
+#[test]
+fn a_handle_with_no_way_to_go_moves_nothing() -> TestResult {
+    use iced_core::widget::operation::scrollable::scroll_to;
+    let beside = theme(Some(Edges::all(3.0)));
+    let mut over = native_theme::Theme::preset(Preset::MacosTahoe).resolve(&ThemeContext::light());
+    assert!(over.scrollbar.overlay_mode);
+    over.scrollbar.reveal = None;
+    for (what, r) in [("beside", &beside), ("over", &over)] {
+        let least = r.scrollbar.min_thumb_length + 6.0;
+        let along = [1.0, least / 2.0, least - 1.0];
+        for (direction, size, content) in [
+            (
+                Scroll::Vertical,
+                Size::new(200.0, least),
+                Size::new(100.0, 1000.0),
+            ),
+            (
+                Scroll::Horizontal,
+                Size::new(least, 200.0),
+                Size::new(1000.0, 100.0),
+            ),
+        ] {
+            let upright = direction == Scroll::Vertical;
+            let space = Space::new().width(content.width).height(content.height);
+            let area = scroll(r, WidgetState::NONE, direction, space)?
+                .width(size.width)
+                .height(size.height)
+                .id(ID);
+            let mut window = Window::new(area.into(), WINDOW)?;
+            let to = AbsoluteOffset {
+                x: (!upright).then_some(500.0),
+                y: upright.then_some(500.0),
+            };
+            window.operate(&mut scroll_to(widget::Id::new(ID), to));
+            let scrolled = offset(&mut window, ID).ok_or("no area")?;
+            assert_ne!(scrolled, Vector::ZERO);
+            for from in along {
+                // 1 in from the area's edge and 10, and a drag to its middle
+                // and far past it.
+                for across in [199.0, 190.0] {
+                    let point = |along: f32| {
+                        if upright {
+                            (across, along)
+                        } else {
+                            (along, across)
+                        }
+                    };
+                    let case = format!("{what}, {direction:?}, {from} along, {across} across");
+                    let (x, y) = point(from);
+                    let _ = redraw(&mut window, at(x, y));
+                    let _ = press(&mut window, x, y);
+                    assert_eq!(offset(&mut window, ID), Some(scrolled), "{case}: pressed");
+                    for to in [least / 2.0 + 2.0, 500.0] {
+                        let (x, y) = point(to);
+                        let _ = move_to(&mut window, x, y);
+                        assert_eq!(offset(&mut window, ID), Some(scrolled), "{case}: to {to}");
+                    }
+                    release(&mut window, x, y);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// A margin no groove can have is named, not drawn as another.
 #[test]
 fn a_margin_below_0_is_named() {

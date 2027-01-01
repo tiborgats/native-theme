@@ -699,8 +699,10 @@ fn scroll_look_with(
 /// floating bar's groove goes to its state's look by its transition. A press
 /// on the handle holds it where it was pressed, in a floating bar one beside
 /// it too, at any place across the bar; a press on the groove moves
-/// the handle's middle there and holds it; the wheel over a bar scrolls
-/// the area as over its content. Where `layout.scroll_chaining`
+/// the handle's middle there and holds it; a handle as long as its run has
+/// no way to go, and no press or drag of it moves the content; the wheel
+/// over a bar scrolls the area as over its content. Where
+/// `layout.scroll_chaining`
 /// is `Some(true)`, a notch of the wheel that moves nothing in the area
 /// goes on to the area round it at once; `Some(false)` keeps every notch
 /// over the area that scrolls the way the wheel moves; unstated, iced's
@@ -909,13 +911,10 @@ impl Bar {
     }
 
     /// The offset that puts the handle's start at `start`, held to the
-    /// content.
-    fn offset_at(&self, start: f32) -> f32 {
-        if self.travel > 0.0 {
-            (start / self.travel * self.reach).clamp(0.0, self.reach)
-        } else {
-            0.0
-        }
+    /// content; `None` where the handle is as long as its run, and so has no
+    /// way to go.
+    fn offset_at(&self, start: f32) -> Option<f32> {
+        (self.travel > 0.0).then(|| (start / self.travel * self.reach).clamp(0.0, self.reach))
     }
 }
 
@@ -940,13 +939,12 @@ struct Held {
 
 impl Held {
     /// The offset the pointer `along` the bar gives: the press's moved by
-    /// as much of the reach as `along` is of the travel from the press.
-    fn offset_at(&self, bar: &Bar, along: f32) -> f32 {
-        if bar.travel > 0.0 {
+    /// as much of the reach as `along` is of the travel from the press;
+    /// `None` where the handle has no way to go ([`Bar::offset_at`]).
+    fn offset_at(&self, bar: &Bar, along: f32) -> Option<f32> {
+        (bar.travel > 0.0).then(|| {
             (self.offset + (along - self.pressed) / bar.travel * bar.reach).clamp(0.0, bar.reach)
-        } else {
-            0.0
-        }
+        })
     }
 }
 
@@ -1502,7 +1500,8 @@ where
                         // A press on the handle holds it where it is, in a
                         // floating bar one beside it too, at any place
                         // across the bar; one on the rest of the groove
-                        // moves the handle's middle to the press.
+                        // moves the handle's middle to the press, but holds
+                        // a handle that has no way to go where it is.
                         let along = bar.along(point);
                         let on_handle =
                             bar.handle.contains(point) || (self.look.overlay && bar.in_line(along));
@@ -1512,16 +1511,24 @@ where
                             last: along,
                             offset,
                         };
-                        if on_handle {
-                            state.held = Some(held(bar.offset_at(bar.start())));
-                        } else {
-                            let offset = bar.offset_at(along - bar.length() / 2.0);
+                        let to = (!on_handle)
+                            .then(|| bar.offset_at(along - bar.length() / 2.0))
+                            .flatten();
+                        if let Some(offset) = to {
                             state.held = Some(held(offset));
                             if let Some(offset) =
                                 self.drag_to(child, inner, renderer, (bar, offset))
                             {
                                 state.offset = offset;
                             }
+                        } else {
+                            let shown = if bar.vertical {
+                                state.offset.y
+                            } else {
+                                state.offset.x
+                            };
+                            let offset = bar.offset_at(bar.start()).unwrap_or(shown);
+                            state.held = Some(held(offset));
                         }
                         shell.request_redraw();
                         ours = true;
@@ -1550,8 +1557,10 @@ where
                     {
                         let along = bar.along(*position);
                         held.last = along;
-                        let offset = held.offset_at(&bar, along);
-                        if let Some(offset) = self.drag_to(child, inner, renderer, (bar, offset)) {
+                        if let Some(offset) = held.offset_at(&bar, along)
+                            && let Some(offset) =
+                                self.drag_to(child, inner, renderer, (bar, offset))
+                        {
                             state.offset = offset;
                         }
                     }

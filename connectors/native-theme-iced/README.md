@@ -1454,7 +1454,8 @@ let controls: Column<'_, Message> = column![
   `NONE` where the area itself holds the keyboard focus (a list),
   `UNFOCUSED_VIEW` otherwise. A press on the handle holds it, in a floating
   bar one beside it too, at any place across the bar; a press on the
-  groove moves the handle's middle there and holds it; where
+  groove moves the handle's middle there and holds it; a handle as long as
+  its run has no way to go and moves nothing; where
   `layout.scroll_chaining` is `Some(true)` the wheel goes on to the area
   round it as soon as the inner one stops moving. `width`, `height`, `id`
   (for iced's `scroll_to` and `snap_to`) and `on_scroll` are the
