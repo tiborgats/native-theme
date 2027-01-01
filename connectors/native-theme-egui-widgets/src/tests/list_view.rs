@@ -82,7 +82,9 @@ impl Window {
             }
             if self.menus.get() {
                 for (_, row) in &out.rows {
-                    let _ = row.context_menu(|ui| ui.button("Open"));
+                    let _ = row.context_menu(|ui| {
+                        let _ = ui.button("Open");
+                    });
                 }
             }
             *self.out.borrow_mut() = out;
