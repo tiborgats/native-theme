@@ -517,17 +517,17 @@ fn a_tabs_letter_chooses_its_tab() -> TestResult {
     Ok(())
 }
 
-/// Review 42, S4: under a theme whose mnemonics take no keys (adwaita's
-/// `typography.mnemonic_underline`), a push button's Alt and letter is
-/// nothing to it: nothing published, the key not taken.
+/// Review 42, S4: under a theme whose mnemonics take no keys
+/// (`typography.mnemonic_underline` `Off`), a push button's Alt and letter
+/// is nothing to it: nothing published, the key not taken.
 #[test]
-fn under_adwaita_a_buttons_letter_is_not_taken() -> TestResult {
-    let r = native_theme::Theme::preset(native_theme::Preset::Adwaita)
+fn a_buttons_letter_is_not_taken_where_mnemonics_take_no_keys() -> TestResult {
+    let mut r = native_theme::Theme::preset(native_theme::Preset::Adwaita)
         .resolve(&native_theme::ThemeContext::light());
-    assert!(
-        !fonts::mnemonic_keys_active(r.typography.mnemonic_underline),
-        "adwaita's mnemonics take no keys: the test proves nothing"
-    );
+    r.typography.mnemonic_underline = Some(native_theme::MnemonicUnderline::Off);
+    assert!(!fonts::mnemonic_keys_active(
+        r.typography.mnemonic_underline
+    ));
     let mut window = window(vec![button(&r, "&Save", "save", true)?])?;
     let handled = window.event(alt("s"), mouse::Cursor::Unavailable);
     assert_eq!(handled.published, 0, "nothing published");

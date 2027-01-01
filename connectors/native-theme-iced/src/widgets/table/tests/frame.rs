@@ -5,15 +5,20 @@ use native_theme::{PartPatch, Stroke, ThemePatch};
 
 use super::*;
 
-/// A selected row's fill leaves the macOS presets' frame, half a logical
+/// A selected row's fill leaves a frame half a logical
 /// pixel wide, as it is without the row selected, at the left, the right and
 /// the bottom, at every scale stated and at 1 and 2 where none is. Without
 /// the room [`off_the_line`] gives it the fill lay over the line's pixel at
 /// the right and at the bottom at scale 1.
 #[test]
 fn a_selected_row_leaves_a_half_pixel_frame() -> TestResult {
+    let gray = native_theme::Color::rgb(0.5, 0.5, 0.5);
+    let framed = native_theme::PartPatch::new().stroke(native_theme::Stroke::uniform(0.5, gray));
+    let framed = native_theme::ThemePatch::new().list(ListRule::new().container(framed));
     for preset in [Preset::MacosTahoe, Preset::MacosMonterey] {
-        let r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
+        let r = native_theme::Theme::preset(preset)
+            .with_patch(framed.clone())
+            .resolve(&ThemeContext::light());
         let look = table_look(&r, true)?;
         assert_eq!(look.frame.rest().line_sides(), [0.5; 4], "{preset:?}");
         for (stated, scale) in [

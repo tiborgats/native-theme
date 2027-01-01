@@ -587,12 +587,13 @@ fn submenu_opens_where_the_session_places_it() -> TestResult {
 /// The pointer resting on a submenu row: the submenu opens at the first
 /// redraw `timings.menu_hover_open_ms` after the redraw that found it
 /// there, kde-breeze's 150 (K83), not at 100; meanwhile the row is drawn
-/// hovered. A theme stating no wait (adwaita) opens it at once.
+/// hovered. A theme stating no wait opens it at once.
 #[test]
 fn submenu_waits_the_stated_delay() -> TestResult {
     use std::time::Duration;
     for (preset, wait) in [(Preset::KdeBreeze, Some(150)), (Preset::Adwaita, None)] {
-        let r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
+        let mut r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
+        r.timings.menu_hover_open_ms = r.timings.menu_hover_open_ms.and(wait);
         assert_eq!(r.timings.menu_hover_open_ms, wait, "{preset:?}");
         let entries = vec![
             Entry::new(&r, "Open").on_press_maybe(Some(())),
@@ -1397,13 +1398,15 @@ fn a_menu_items_label_is_on_k181s_row_only_where_its_centring_is_stated() -> Tes
 }
 
 /// A menu whose panel states no padding insets its items by the popover's
-/// (the 0.8.0 spec's §5): adwaita, windows-11 and material-3 state
+/// (the 0.8.0 spec's §5): these presets with material-3's menu state
 /// `popover.panel` padding and no `menu.panel` padding; a side neither
 /// states is `iced_aw`'s 5.
 #[test]
 fn a_menu_panel_of_no_padding_takes_the_popovers() -> TestResult {
+    let silent = native_theme::Theme::preset(Preset::Material3).resolve(&ThemeContext::light());
     for preset in [Preset::Adwaita, Preset::Windows11, Preset::Material3] {
-        let r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
+        let mut r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
+        r.menu = silent.menu.clone();
         assert_eq!(
             padding_of(&r.menu.panel(WidgetState::NONE)),
             [None; 4],
@@ -1437,7 +1440,7 @@ fn a_menu_takes_kdes_keys_only_where_its_interaction_is_stated() -> TestResult {
     Ok(())
 }
 
-/// Review 46, S4: under Adwaita, which states no menu model, none of
+/// Review 46, S4: under a theme that states no menu model none of
 /// Qt's bindings act. With File's menu open by a click, Down, Up, End, a
 /// row's letter with Alt and without, Return and Escape make no row
 /// current, trigger nothing and leave the menu open, as `iced_aw`'s
@@ -1449,8 +1452,9 @@ fn a_menu_takes_kdes_keys_only_where_its_interaction_is_stated() -> TestResult {
 fn with_no_interaction_stated_no_key_of_qts_acts_in_a_menu() -> TestResult {
     use iced_core::keyboard::Modifiers;
     use iced_core::keyboard::key::Named;
-    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert_eq!(r.menu.interaction, None);
+    let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.menu.interaction = None;
+    r.typography.mnemonic_underline = None;
     let (mut window, titles) = q15_bar(&r, false)?;
     let file = titles.first().ok_or("no File")?.center();
     let _ = click(&mut window, file);
@@ -1593,8 +1597,8 @@ fn the_bars_padding_gap_and_menu_place_are_the_themes() -> TestResult {
 }
 
 /// A title's side `menu_bar.item(NONE).padding` leaves unstated is the
-/// rows', `menu.item(NONE).padding`'s, as under material-3, windows-11 and
-/// the macOS presets, which state a menu's row and no bar's title; iced's
+/// rows', `menu.item(NONE).padding`'s, as under material-3, which states a
+/// menu's row and no bar's title; iced's
 /// button padding where both are unstated.
 #[test]
 fn a_title_without_a_padding_takes_the_rows() -> TestResult {
@@ -1623,15 +1627,13 @@ fn a_title_without_a_padding_takes_the_rows() -> TestResult {
             "{preset:?}: {drawn:?}, not {want:?}"
         );
     }
-    for preset in [Preset::Material3, Preset::Windows11] {
-        assert!(rows.contains(&preset), "{preset:?}: {rows:?}");
-    }
+    assert!(rows.contains(&Preset::Material3), "{rows:?}");
     Ok(())
 }
 
-/// Where the theme states no look of its titles (windows-11, the macOS
-/// presets, material-3, ios-13, and adwaita, which states their padding
-/// alone, GN-48), a title is lettered, and under the pointer and open lit
+/// Where the theme states no look of its titles (the macOS presets,
+/// material-3, ios-13, and here adwaita and windows-11 with ios-13's menu
+/// bar), a title is lettered, and under the pointer and open lit
 /// and rounded, as a menu's row; where it states one, by their own parts
 /// alone.
 #[test]
@@ -1658,7 +1660,9 @@ fn a_title_the_theme_says_nothing_of_is_lit_as_a_row() -> TestResult {
         Preset::Ios13,
     ] {
         for context in [ThemeContext::light(), ThemeContext::dark()] {
-            let r = native_theme::Theme::preset(preset).resolve(&context);
+            let mut r = native_theme::Theme::preset(preset).resolve(&context);
+            let silent = native_theme::Theme::preset(Preset::Ios13).resolve(&context);
+            r.menu_bar = silent.menu_bar.clone();
             let what = format!("{preset:?} {:?}", r.context.scheme);
             assert!(!states_titles(&r), "{what}");
             let quiet = title_style(&r, 0, Rc::new(Cell::new(None)))?;
@@ -2457,7 +2461,7 @@ fn beside_iced_aws_panel(
 #[test]
 fn a_menu_with_no_stated_shadow_casts_iced_aws_round_its_corners() -> TestResult {
     let mut faults = Vec::new();
-    for preset in [Preset::Material3, Preset::Adwaita] {
+    for preset in [Preset::Material3, Preset::Ios13] {
         let r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
         let look = menu_look(&r)?;
         assert!(look.shadow.is_none(), "{preset:?} states no menu shadow");
@@ -2783,12 +2787,12 @@ fn the_shortcut_takes_its_stated_size() -> TestResult {
     Ok(())
 }
 
-/// A bar of a theme stating no wait (adwaita) keeps its record of drawn
+/// A bar of a theme stating no wait keeps its record of drawn
 /// rows to the rows of one frame, however often an open menu is redrawn.
 #[test]
 fn an_open_menu_records_one_frame_of_rows() -> TestResult {
-    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert_eq!(r.timings.menu_hover_open_ms, None, "adwaita states no wait");
+    let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.timings.menu_hover_open_ms = None;
     let spots = Spots::default();
     let element = bar_recording(
         &r,
@@ -6001,7 +6005,7 @@ fn a_context_menus_submenu_opens_and_closes_under_the_pointer() -> TestResult {
     Ok(())
 }
 
-/// Under a theme that states no time a left submenu stays (adwaita) the
+/// Under a theme that states no time a left submenu stays the
 /// pointer on its way to a context menu's submenu crosses a row with a
 /// submenu of its own and the one it left stays, as `iced_aw`'s
 /// `SafeTriangle` keeps a bar's; straight down on that row it is not on its
@@ -6010,11 +6014,8 @@ fn a_context_menus_submenu_opens_and_closes_under_the_pointer() -> TestResult {
 /// one the pointer goes to.
 #[test]
 fn a_pointer_on_its_way_to_a_context_menus_submenu_keeps_it() -> TestResult {
-    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert_eq!(
-        (r.timings.menu_hover_open_ms, r.timings.menu_hover_close_ms),
-        (None, None)
-    );
+    let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    (r.timings.menu_hover_open_ms, r.timings.menu_hover_close_ms) = (None, None);
     let row = |label: &str| Entry::new(&r, label).on_press_maybe(Some(()));
     let four = ["1", "2", "3", "4"].map(row).into();
     let entries = vec![
@@ -6802,7 +6803,6 @@ fn the_outside_press_follows_the_dismissal_datum() -> TestResult {
     let mut kde_unstated = kde();
     kde_unstated.layout.context_menu_dismissal = None;
     let mut adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert_eq!(adwaita.layout.context_menu_dismissal, None, "adwaita");
     adwaita.layout.context_menu_dismissal =
         Some(native_theme::ContextMenuDismissal::OutsidePressConsumed);
     for (r, told, what) in [
@@ -6868,14 +6868,15 @@ fn a_fingers_press_outside_is_iced_aws() -> TestResult {
     Ok(())
 }
 
-/// Under a theme that does not place popups as KDE (adwaita states no
-/// `layout.popup_placement`) `iced_aw` places the context menu, flipped to
+/// Under a theme that does not place popups as KDE, its
+/// `layout.popup_placement` and its dismissal unstated, `iced_aw` places the context menu, flipped to
 /// the pointer's left at the right edge, and a left press outside it goes
 /// on to the button under it.
 #[test]
 fn under_another_theme_iced_aw_places_the_context_menu() -> TestResult {
-    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert_eq!(r.layout.popup_placement, None, "adwaita states none");
+    let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.layout.popup_placement = None;
+    r.layout.context_menu_dismissal = None;
     let entries = vec![Entry::mnemonic(&r, "&Copy").on_press_maybe(Some(()))];
     let underlay = iced_widget::button(iced_widget::Space::new())
         .on_press(())

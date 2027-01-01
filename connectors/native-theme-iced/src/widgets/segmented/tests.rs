@@ -598,11 +598,11 @@ fn a_segments_fill_ends_at_its_lines_inner_edge() -> TestResult {
 }
 
 /// Without a gap the control is today's: the track's padding and line
-/// round the segments, the separators between them (adwaita).
+/// round the segments, the separators between them.
 #[test]
 fn without_a_gap_the_control_is_as_today() -> TestResult {
-    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert_eq!(r.segmented_control.segment_gap, None);
+    let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.segmented_control.segment_gap = None;
     let look = segmented_look(&r)?;
     let (window, _) = window_of(&r, 0, true)?;
     let s = segments(&window);
@@ -636,10 +636,11 @@ fn a_separator_below_a_pixel_is_not_covered() -> TestResult {
         .segmented_control(SegmentedControlRule::new().separator(PartPatch::new().fill(red)));
     let scale = 0.8_f32;
     for direction in [Direction::Ltr, Direction::Rtl] {
-        let r = native_theme::Theme::preset(Preset::Adwaita)
+        let mut r = native_theme::Theme::preset(Preset::Adwaita)
             .with_patch(patch.clone())
             .resolve(&ThemeContext::light().with_direction(direction));
-        assert_eq!(r.segmented_control.separator_width, 1.0);
+        r.segmented_control.segment_gap = None;
+        r.segmented_control.separator_width = 1.0;
         for selected in 0..LABELS.len() {
             for step in 0..8_u8 {
                 let left = 20.0 + f32::from(step) / 4.0;

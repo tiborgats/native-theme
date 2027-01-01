@@ -324,7 +324,7 @@ fn a_long_title_widens_the_box() -> TestResult {
 fn a_title_too_long_ends_inside_the_line() -> TestResult {
     let mut cases = vec![Preset::KdeBreeze];
     if cfg!(feature = "iced_aw") {
-        cases.push(Preset::Adwaita);
+        cases.push(Preset::Ios13);
     }
     for preset in cases {
         // In Noto Sans kde-breeze's shortened title leaves the box as wide
@@ -452,7 +452,7 @@ fn a_title_is_the_body_s_where_the_theme_states_none() -> TestResult {
         Ok(Window::new(element, Size::new(200.0, 100.0))?.shot(1.0))
     };
     let content = || Space::new().width(100.0).height(40.0);
-    for preset in [Preset::Adwaita, Preset::Material3] {
+    for preset in [Preset::Ios13, Preset::Material3] {
         let r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
         let state = WidgetState::NONE;
         let body = TextLine::new(&r, &r.typography.body, "Title");

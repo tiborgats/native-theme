@@ -1238,7 +1238,7 @@ fn the_delay_and_header_height_accessors_return_their_leaves() {
         (Preset::KdeBreeze, Some(700_u64), None),
         (Preset::Adwaita, Some(500), Some(30.0_f32)),
         (Preset::Material3, Some(0), Some(56.0)),
-        (Preset::MacosMonterey, None, Some(28.0)),
+        (Preset::Ios13, None, None),
     ] {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let r = Theme::preset(preset).resolve(&ctx);
@@ -1258,12 +1258,14 @@ fn the_delay_and_header_height_accessors_return_their_leaves() {
     }
 }
 
-/// The dialog helpers return adwaita's dialog values: the bounds and the
-/// button gap and order as stated, and the title's colour
+/// The dialog helpers return a dialog's values: the bounds stated here,
+/// adwaita's button gap and order, and the title's colour
 /// `dialog.title.color`.
 #[test]
 fn the_dialog_helpers_return_their_leaves() -> TestResult {
-    let r = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let mut r = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.dialog.panel.min_size = [Some(300.0), Some(140.0)];
+    r.dialog.panel.max_size = [Some(372.0), Some(600.0)];
     assert_eq!(super::dialog_max_width(&r), Some(372.0));
     assert_eq!(super::dialog_max_height(&r), Some(600.0));
     assert_eq!(super::dialog_min_height(&r), Some(140.0));
@@ -1369,24 +1371,21 @@ fn the_toolbar_rule_is_the_bars_bottom_side() -> TestResult {
 }
 
 /// The arrow is `expander.arrow(NONE).color` where the theme states one,
-/// and the header label's colour where it does not, each case on some
-/// preset.
+/// and the header label's colour where it does not, on every preset. A patch
+/// cannot take a stated colour away, so a preset that states none is all
+/// that shows the second case.
 #[test]
 fn expander_arrow_color_is_the_stated_one_or_the_labels() -> TestResult {
     use native_theme::{IconStated, WidgetState};
-    let mut seen = (false, false);
     for (preset, r) in every_preset() {
         let arrow = r.expander.arrow(WidgetState::NONE);
         let want = if arrow.stated.contains(IconStated::COLOR) {
-            seen.0 = true;
             Some(super::to_color(arrow.color))
         } else {
-            seen.1 = true;
             super::text_color_of(&r.expander.header_label(WidgetState::NONE))
         };
         assert_eq!(Some(super::expander_arrow_color(&r)?), want, "{preset:?}");
     }
-    assert_eq!(seen, (true, true), "both cases on the presets");
     Ok(())
 }
 

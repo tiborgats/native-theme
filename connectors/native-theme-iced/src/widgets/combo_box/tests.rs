@@ -105,17 +105,25 @@ fn an_edit_height_of_the_line_and_the_padding_holds_it() -> TestResult {
 
 /// `combo_box.field`'s margin is a drop-down's alone: an editable combo
 /// box, whose frame is its whole widget (K254), reads none of it and is
-/// built under a margin a drop-down reports.
+/// built under a margin a drop-down reports; where its list stands as a
+/// drop-down's (`combo_box.edit_list_as_plain`, K909) it reads the margin
+/// for the list and reports it too.
 #[test]
 fn an_editable_combo_box_reads_no_field_margin() -> TestResult {
     use native_theme::{Edges, PartPatch};
     let patch = ThemePatch::new()
         .combo_box(ComboBoxRule::new().field(PartPatch::new().margin(Edges::all(-1.0))));
-    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+    let mut r = native_theme::Theme::preset(Preset::KdeBreeze)
         .with_patch(patch)
         .resolve(&ThemeContext::light());
     let options = fruit();
     let (typed, picked) = (Picked::default(), Picked::default());
+    assert_eq!(r.combo_box.edit_list_as_plain, Some(true));
+    assert_eq!(
+        combo_box(&r, &options, "", &typed, &picked).err(),
+        Some(crate::Unmapped("combo_box.field(NONE).margin.top"))
+    );
+    r.combo_box.edit_list_as_plain = None;
     assert!(combo_box(&r, &options, "", &typed, &picked).is_ok());
     assert_eq!(drop_down_look(&r)?.margin, Padding::ZERO);
     let drop_down = super::super::DropDown::<'_, String, (), iced::Renderer>::new(
@@ -423,7 +431,7 @@ fn typing_opens_the_list_and_enter_takes_its_row() -> TestResult {
     Ok(())
 }
 
-/// Under no `combo_box.interaction` (adwaita) the open list moves as iced's
+/// Under no `combo_box.interaction` the open list moves as iced's
 /// own `ComboBox` moves its list's hovered option (iced_widget 0.14.2
 /// `src/combo_box.rs`, `update`): Down from no row to the first, Up on the
 /// first to the last and Down on the last to the first, a held key's
@@ -432,8 +440,8 @@ fn typing_opens_the_list_and_enter_takes_its_row() -> TestResult {
 #[test]
 fn with_no_interaction_stated_the_open_list_moves_as_iceds_combo_box() -> TestResult {
     use crate::widgets::drop_down::tests::held_key;
-    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert_eq!(r.combo_box.interaction, None);
+    let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.combo_box.interaction = None;
     let all = fruit();
     let (typed, picked) = (Picked::default(), Picked::default());
     let ours = combo_box(&r, &all, "", &typed, &picked)?;

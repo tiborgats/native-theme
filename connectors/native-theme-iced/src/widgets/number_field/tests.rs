@@ -1242,7 +1242,7 @@ fn a_theme_without_a_column_has_chevrons() -> TestResult {
 fn every_preset_has_a_number_field() -> TestResult {
     for preset in Preset::ALL {
         let r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
-        let qt = r.input.interaction.is_some();
+        let qt = r.input.interaction == Some(native_theme::InputInteraction::QLineEdit);
         let mut app = App::new(&r, 5, 0..=100, |field| field)?;
         app.window.focus(ID);
         let _ = app.at(0, NONE)?;
@@ -1277,8 +1277,8 @@ fn up_chevron(app: &mut App<i32>) -> TestResult {
 #[test]
 fn with_no_interaction_stated_an_edit_stands_where_from_str_reads_a_number_of_the_range()
 -> TestResult {
-    let r = adwaita();
-    assert_eq!(r.input.interaction, None);
+    let mut r = adwaita();
+    r.input.interaction = None;
     for (typed, shown, sent) in [
         ("42", "42", vec![4, 42]),
         ("4x", "4", vec![4]),

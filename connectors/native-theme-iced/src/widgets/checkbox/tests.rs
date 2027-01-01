@@ -763,14 +763,18 @@ fn disabled_radio_draws_disabled_parts() -> TestResult {
 
 /// A disabled check box's mark and a disabled radio button's dot take the
 /// disabled label's colour where the theme states the indicator's disabled
-/// fill and neither of them disabled (macos-monterey dark), as 0.8.2's
-/// check box drew its mark; a disabled mark the theme states stands
-/// (macos-monterey light), and an enabled one is the theme's.
+/// fill and neither of them disabled (macos-monterey dark, its mark stated
+/// for every state alike), as 0.8.2's check box drew its mark; a disabled
+/// mark the theme states stands (macos-monterey light), and an enabled one
+/// is the theme's.
 #[test]
 fn an_unstated_disabled_mark_takes_the_labels_colour() -> TestResult {
     let monterey = native_theme::Theme::preset(Preset::MacosMonterey);
-    let [light, dark] =
-        [ThemeContext::light(), ThemeContext::dark()].map(|context| monterey.resolve(&context));
+    let alike = native_theme::IconPatch::new().color(native_theme::Color::rgb(1.0, 1.0, 1.0));
+    let alike = native_theme::ThemePatch::new()
+        .checkbox(native_theme::CheckboxRule::new().checkmark(alike));
+    let light = monterey.clone().resolve(&ThemeContext::light());
+    let dark = monterey.with_patch(alike).resolve(&ThemeContext::dark());
     let off = WidgetState::DISABLED | WidgetState::CHECKED;
     let stated = to_color(light.checkbox.checkmark(off).color);
     let label = text_color_of(&dark.checkbox.label(off)).ok_or("no disabled label")?;

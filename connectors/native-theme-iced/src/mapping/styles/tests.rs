@@ -5892,10 +5892,14 @@ fn a_kde_breeze_button_hovers_and_presses_in_the_selection_border() -> TestResul
 
 /// The expander states no disabled opacity of its own, so a disabled header
 /// fades by the theme's `colors.disabled_opacity`, which adwaita states
-/// below 1: its label and its outline's colour, each alpha multiplied.
+/// below 1: its label and the colour of an outline stated here, each alpha
+/// multiplied.
 #[test]
 fn a_disabled_expander_header_fades_by_the_defaults_opacity() -> TestResult {
-    let r = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let outlined = PartPatch::new().stroke(Stroke::uniform(1.0, DISTINCT));
+    let r = Theme::preset(Preset::Adwaita)
+        .with_patch(ThemePatch::new().expander(ExpanderRule::new().container(outlined)))
+        .resolve(&ThemeContext::light());
     let opacity = r.colors.disabled_opacity;
     assert!(
         opacity < 1.0,

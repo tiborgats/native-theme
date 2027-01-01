@@ -2,8 +2,8 @@
 
 use super::*;
 
-/// The current row's fill leaves the line round the open list, under these
-/// presets the popover's, half a logical pixel wide, as it is with no row
+/// The current row's fill leaves the line round the open list, where the
+/// theme states no list the popover's, half a logical pixel wide, as it is with no row
 /// current: at the left, the right and the foot, at every scale stated and
 /// at 1 where none is. Without the room [`ListLook::inset`] gives it the
 /// fill lay over the line's pixel at the right and at the foot at scale 1.
@@ -11,8 +11,10 @@ use super::*;
 fn the_current_row_leaves_a_half_pixel_line() -> TestResult {
     let all = options(3);
     let none = mouse::Cursor::Unavailable;
+    let silent = native_theme::Theme::preset(Preset::Ios13).resolve(&ThemeContext::light());
     for preset in [Preset::MacosTahoe, Preset::MacosMonterey, Preset::Ios13] {
-        let r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
+        let mut r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
+        r.combo_box = silent.combo_box.clone();
         let look = drop_down_look(&r)?;
         assert!(!look.list.field_wide, "{preset:?} states its own list");
         assert_eq!(look.list.line, 0.5, "{preset:?}");

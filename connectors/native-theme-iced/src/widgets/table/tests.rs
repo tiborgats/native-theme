@@ -2781,17 +2781,14 @@ fn rows_and_grid_end_at_the_columns_both_ways() -> TestResult {
 
 /// `list.grid_line_after_last_column`: kde-breeze states it (K256), and the
 /// last column's cells have the grid's line at their far edge, as every
-/// other column's; where a theme leaves it unstated (adwaita), the lines
+/// other column's; where a theme leaves it unstated, the lines
 /// stand between two columns alone, as iced's own table's, the last
 /// column's far edge the row's fill, a striped row's the stripe; both ways.
 #[test]
 fn the_last_columns_far_line_is_the_themes() -> TestResult {
-    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
-        let r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
-        let stated = (preset == Preset::KdeBreeze).then_some(true);
-        assert_eq!(r.list.grid_line_after_last_column, stated, "{preset:?}");
-        assert_eq!(r.list.rows_end_at_last_column, stated, "{preset:?}");
-    }
+    let r = kde();
+    assert_eq!(r.list.grid_line_after_last_column, Some(true));
+    assert_eq!(r.list.rows_end_at_last_column, Some(true));
     for (direction, after_last) in [
         (Direction::Ltr, Some(true)),
         (Direction::Rtl, Some(true)),
@@ -6050,19 +6047,14 @@ fn a_disabled_tables_titles_are_dimmed_once() -> TestResult {
 }
 
 /// A header stands over its column where the theme states nothing for it
-/// (windows-11, the macOS presets, material-3): its title begins where the
+/// (material-3, ios-13): its title begins where the
 /// cells' text does, `list.row(NONE).padding` in, it is no lower than a row
 /// may be, and the grid's lines run on through it, one between two titles
 /// and one along its foot, in `list.grid_color`.
 #[test]
 fn a_header_without_a_look_of_its_own_is_laid_as_the_rows() -> TestResult {
     let mut padded = Vec::new();
-    for preset in [
-        Preset::Windows11,
-        Preset::MacosTahoe,
-        Preset::MacosMonterey,
-        Preset::Material3,
-    ] {
+    for preset in [Preset::Material3, Preset::Ios13] {
         for context in [ThemeContext::light(), ThemeContext::dark()] {
             let r = native_theme::Theme::preset(preset).resolve(&context);
             let what = format!("{preset:?} {:?}", r.context.scheme);
@@ -6106,7 +6098,7 @@ fn a_header_without_a_look_of_its_own_is_laid_as_the_rows() -> TestResult {
             if let Some(least) = part.min_size[1] {
                 assert!(first.height >= least, "{what}: {first:?} under {least}");
             }
-            // at 2, where a line of half a pixel, the macOS presets', is one
+            // at 2, where a line of half a pixel, ios-13's, is one
             const SCALE: f32 = 2.0;
             let shot = window.shot_under(SCALE, mouse::Cursor::Unavailable);
             let device = |x: f32, y: f32| {
@@ -6126,12 +6118,12 @@ fn a_header_without_a_look_of_its_own_is_laid_as_the_rows() -> TestResult {
             assert!(near(under, grid, 2.0), "{what}: {under:?} at the foot");
         }
     }
-    assert!(padded.contains(&Preset::Windows11), "{padded:?}");
+    assert!(padded.contains(&Preset::Material3), "{padded:?}");
     Ok(())
 }
 
 /// A theme that states neither whether a table's grid is shown nor its
-/// width (windows-11, the macOS presets, material-3) has a line between two
+/// width has a line between two
 /// columns, `separator.thickness` wide, and none under a row: the rows abut,
 /// each as tall as without a grid; `grid(true)` draws the lines under the
 /// rows too, as wide.
@@ -6145,9 +6137,9 @@ fn an_unstated_grid_is_the_line_between_two_columns() -> TestResult {
         Preset::Material3,
     ] {
         for context in [ThemeContext::light(), ThemeContext::dark()] {
-            let r = native_theme::Theme::preset(preset).resolve(&context);
+            let mut r = native_theme::Theme::preset(preset).resolve(&context);
             let what = format!("{preset:?} {:?}", r.context.scheme);
-            assert_eq!((r.list.grid_shown, r.list.grid_width), (None, None));
+            (r.list.grid_shown, r.list.grid_width) = (None, None);
             assert_eq!(
                 table_look(&r, true)?.grid_width,
                 r.separator.thickness,
@@ -6194,7 +6186,7 @@ fn an_unstated_grid_is_the_line_between_two_columns() -> TestResult {
     Ok(())
 }
 
-/// The macOS presets' lines, half a logical pixel wide, are one physical
+/// Lines half a logical pixel wide are one physical
 /// pixel each in their whole colour, in both directions, at every scale
 /// stated and at 2 where none is: the one between two columns in a selected
 /// row, whose cells' fills do not cover it, and the one at the header's
@@ -6203,8 +6195,7 @@ fn an_unstated_grid_is_the_line_between_two_columns() -> TestResult {
 fn a_half_pixel_line_is_one_pixel() -> TestResult {
     for direction in [Direction::Ltr, Direction::Rtl] {
         let context = ThemeContext::light().with_direction(direction);
-        let mut r = native_theme::Theme::preset(Preset::MacosMonterey).resolve(&context);
-        assert_eq!(r.separator.thickness, 0.5);
+        let mut r = half_pixel_lines(&context);
         r.list.grid_color = native_theme::Color::rgb(1.0, 0.0, 0.0);
         let spec = |scale, above| Spec {
             widths: vec![Length::Fixed(80.0), Length::Fixed(80.0)],
@@ -6259,11 +6250,21 @@ fn a_half_pixel_line_is_one_pixel() -> TestResult {
     Ok(())
 }
 
-/// In a table scrolled sideways the macOS presets' line between two columns
+/// macos-monterey with its lines half a logical pixel wide and a table's
+/// grid left unstated: a line between two columns alone.
+fn half_pixel_lines(context: &ThemeContext) -> ResolvedTheme {
+    let mut r = native_theme::Theme::preset(Preset::MacosMonterey).resolve(context);
+    r.separator.thickness = 0.5;
+    r.list.grid_shown = None;
+    r.list.grid_width = None;
+    r
+}
+
+/// In a table scrolled sideways a line of half a pixel between two columns
 /// stands on one window pixel in the header and in the rows.
 #[test]
 fn a_scrolled_half_pixel_line_is_one_line_with_the_headers() -> TestResult {
-    let mut r = native_theme::Theme::preset(Preset::MacosMonterey).resolve(&ThemeContext::light());
+    let mut r = half_pixel_lines(&ThemeContext::light());
     let red = native_theme::Color::rgb(1.0, 0.0, 0.0);
     r.list.grid_color = red;
     for scale in [0.8_f32, 1.25, 1.5] {

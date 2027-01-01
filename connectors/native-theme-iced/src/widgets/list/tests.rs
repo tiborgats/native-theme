@@ -822,7 +822,7 @@ fn a_list_with_no_interaction_stated_takes_left_presses_over_it_alone() -> TestR
     Ok(())
 }
 
-/// Under Adwaita, which states no item view model, presses on a row pair
+/// Under a theme that states no item view model presses on a row pair
 /// as iced_core 0.14.0's `mouse::click` kinds them, as iced_widget 0.14.2
 /// `mouse_area.rs` reads them: in a list told of no choice (each plain
 /// press chooses its row anew), a `Kind::Single` chooses the row, a
@@ -834,8 +834,12 @@ fn a_list_with_no_interaction_stated_takes_left_presses_over_it_alone() -> TestR
 /// finger's press pairs with a left button's.
 #[test]
 fn with_no_interaction_stated_presses_pair_as_iced_s_click_kinds() -> TestResult {
-    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert_eq!(r.list.interaction, None);
+    let silent = |context: &ThemeContext| {
+        let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(context);
+        r.list.interaction = None;
+        r
+    };
+    let r = silent(&ThemeContext::light());
     let left = mouse::Button::Left;
     let start = Instant::now() + Duration::from_secs(60);
     for (gap, want) in [
@@ -884,8 +888,7 @@ fn with_no_interaction_stated_presses_pair_as_iced_s_click_kinds() -> TestResult
 
     // With no fade asking for every frame, the list asks for the frame at
     // the interval's end once the press is drawn.
-    let still = native_theme::Theme::preset(Preset::Adwaita)
-        .resolve(&ThemeContext::light().with_motion(MotionPreference::None));
+    let still = silent(&ThemeContext::light().with_motion(MotionPreference::None));
     let (mut window, _) = rows_of(&still, 3, None, Length::Shrink)?;
     let _ = window.redraw_at(start);
     let _ = press_at(&mut window, one, left);
@@ -1116,19 +1119,24 @@ pub(crate) fn assert_kept_in_the_corners(
     Ok(())
 }
 
-/// adwaita's list frame under `Contrast::High` is the window text at 50 %,
-/// #00000666 light and #ffffff80 dark, kept translucent and drawn over the
-/// list's fill, as GN-46's high-contrast dumps draw a frame: #969699 over
+/// A list's frame stated as adwaita's line under `Contrast::High`, the window
+/// text at 50 %, #00000666 light and #ffffff80 dark, is kept translucent and
+/// drawn over the list's fill, as GN-46's high-contrast dumps draw a frame: #969699 over
 /// #fafafb light, #919193 over #222226 dark; the pane grid's line at rest
 /// is the splitter's translucent line too, handed to iced as stated.
 #[test]
-fn adwaitas_high_contrast_list_frame_is_drawn_translucent() -> TestResult {
+fn a_translucent_high_contrast_list_frame_is_drawn_translucent() -> TestResult {
     let high = |ctx: ThemeContext| ctx.with_contrast(native_theme::Contrast::High);
     for (ctx, line, drawn) in [
         (high(ThemeContext::light()), "#00000666", "#969699"),
         (high(ThemeContext::dark()), "#ffffff80", "#919193"),
     ] {
-        let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ctx);
+        let stroke = native_theme::Stroke::uniform(1.0, native_theme::Color::from_hex(line)?);
+        let frame = native_theme::PartPatch::new().stroke(stroke);
+        let frame = native_theme::ListRule::new().container(frame);
+        let r = native_theme::Theme::preset(Preset::Adwaita)
+            .with_patch(native_theme::ThemePatch::new().list(frame))
+            .resolve(&ctx);
         let hex = |value: &str| -> Result<Color, Box<dyn std::error::Error>> {
             Ok(crate::to_color(native_theme::Color::from_hex(value)?))
         };
@@ -3463,13 +3471,13 @@ fn first_label_at(r: &ResolvedTheme) -> Result<(f32, f32, f32), Box<dyn std::err
     Ok((label.x - row.x, label.y - row.y, row.height))
 }
 
-/// Where the theme states no padding of a row, macos-tahoe, its text starts
+/// Where the theme states no padding of a row, ios-13, its text starts
 /// 5 in from the row's edge, as `iced_aw` pads the rows of a list built
 /// without one (iced_aw 0.14.1 `src/widget/selection_list.rs`,
 /// `SelectionList::new`, `padding: 5.0.into()`), iced having no list.
 #[test]
 fn a_row_the_theme_does_not_pad_is_padded_as_iced_aws() -> TestResult {
-    let r = native_theme::Theme::preset(Preset::MacosTahoe).resolve(&ThemeContext::light());
+    let r = native_theme::Theme::preset(Preset::Ios13).resolve(&ThemeContext::light());
     let row = r.list.row(WidgetState::NONE);
     assert_eq!(crate::padding_of(&row), [None; 4], "the preset states it");
     let (left, top, height) = first_label_at(&r)?;

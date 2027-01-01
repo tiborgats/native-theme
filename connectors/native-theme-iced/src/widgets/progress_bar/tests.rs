@@ -350,15 +350,18 @@ fn a_bar_s_text_has_its_own_box_where_no_label_layout_is_stated() -> TestResult 
     Ok(())
 }
 
-/// Under every preset but kde-breeze, which states `progress_bar.label`,
-/// the value's text is lettered in the theme's body text, enabled or not.
+/// Under every preset that states no `progress_bar.label` (material-3
+/// among them) the value's text is lettered in the theme's body text,
+/// enabled or not, and in the label's under the others.
 #[test]
 fn a_bar_s_text_is_the_body_s_where_the_theme_states_none() -> TestResult {
     for preset in Preset::ALL {
         let r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
         let lettered = |style| TextLine::new(&r, style, "");
         let own = r.progress_bar.label(WidgetState::NONE);
-        let want = if *preset == Preset::KdeBreeze {
+        let stated = own.stated != native_theme::TextStated::default();
+        assert!(!stated || *preset != Preset::Material3, "{preset:?}");
+        let want = if stated {
             lettered(&own)
         } else {
             lettered(&r.typography.body)

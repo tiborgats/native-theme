@@ -222,13 +222,18 @@ fn a_wheel_that_cannot_be_drawn_is_reported() {
     }
 }
 
-/// A preset that states none of them draws the arc it drew before: 240
+/// A theme that states none of them draws the arc it drew before: 240
 /// degrees, flat at its ends, over no ring, from the right where it stands.
 #[test]
 fn a_silent_theme_keeps_its_arc() -> TestResult {
     for preset in Preset::ALL {
         for context in [ThemeContext::light(), ThemeContext::dark()] {
-            let r = Theme::preset(*preset).resolve(&context);
+            let mut r = Theme::preset(*preset).resolve(&context);
+            r.spinner.kind = None;
+            r.spinner.ring_color = None;
+            r.spinner.spokes = None;
+            r.spinner.arc_motion = None;
+            r.spinner.ignores_motion = None;
             let look = crate::spinner_look(&r)?;
             assert!(!look.ignores_motion, "{preset:?}");
             for (elapsed, turned) in [(None, 0.0), (Some(Duration::from_millis(250)), 1.5)] {

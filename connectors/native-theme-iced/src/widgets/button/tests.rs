@@ -793,7 +793,7 @@ fn an_icon_only_tool_button_takes_the_stated_least_size() -> TestResult {
 
 /// A tool button takes the push button's padding and corners,
 /// `button.body(NONE)`'s, on each side `toolbar.button(NONE)` states none
-/// (windows-11, the macOS presets, material-3): material-3's 24 px icon in
+/// (material-3 among the presets): material-3's 24 px icon in
 /// 24 a side is 72 wide, and [`crate::styles::toolbar_button`] rounds it as
 /// the push button.
 #[test]
@@ -832,9 +832,7 @@ fn a_tool_button_without_a_padding_takes_the_push_buttons() -> TestResult {
             }
         }
     }
-    for preset in [Preset::Windows11, Preset::MacosTahoe, Preset::Material3] {
-        assert!(unstated.contains(&preset), "{preset:?} states a padding");
-    }
+    assert!(unstated.contains(&Preset::Material3), "{unstated:?}");
     let r = native_theme::Theme::preset(Preset::Material3).resolve(&ThemeContext::light());
     let handle = svg::Handle::from_memory(SQUARE.as_bytes());
     let tool: Ours = Button::icon_only(&r, ButtonKind::Toolbar, Icon::in_text_color(handle))?;

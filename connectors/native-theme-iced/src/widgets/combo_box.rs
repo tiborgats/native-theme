@@ -104,7 +104,9 @@ where
     ///
     /// [`crate::Unmapped`] where the theme states the field, its caret, its
     /// ring, the list's panel, its rows or its scroll bars in a form iced
-    /// cannot draw, or a `combo_box.edit_height` that leaves inside the
+    /// cannot draw, where the list stands as a drop-down's
+    /// (`combo_box.edit_list_as_plain`) a margin of `combo_box.field` that
+    /// is no room, or a `combo_box.edit_height` that leaves inside the
     /// field's padding less than the text's own line, which would clip it.
     pub fn new(
         r: &ResolvedTheme,

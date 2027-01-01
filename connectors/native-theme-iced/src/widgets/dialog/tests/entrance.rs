@@ -245,7 +245,7 @@ fn a_stand_maps_the_pointer_back() {
 }
 
 /// A start scale no panel can have is reported; one under another entrance is
-/// not read, and no preset states one today.
+/// not read.
 #[test]
 fn a_start_scale_is_read_for_a_scale_fade_alone() -> TestResult {
     let mut r = growing(SPRING, &ThemeContext::light());
@@ -260,12 +260,5 @@ fn a_start_scale_is_read_for_a_scale_fade_alone() -> TestResult {
     }
     r.dialog.entrance = Some(DialogEntranceStyle::Fade);
     assert_eq!(Start::of(&r)?, None);
-    for preset in Preset::ALL {
-        let r = Model::preset(*preset).resolve(&ThemeContext::light());
-        assert!(
-            !matches!(Start::of(&r)?, Some(Start::Scale(_))),
-            "{preset:?}"
-        );
-    }
     Ok(())
 }

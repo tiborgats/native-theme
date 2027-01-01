@@ -1122,7 +1122,8 @@ mod tests {
         const NAME: &str =
             "spinner::tests::a_symbolic_freedesktop_indicator_is_drawn_in_the_text_colour";
         if crate::icon_fixture::in_child() {
-            let r = resolved(native_theme::Preset::Adwaita, true);
+            let mut r = resolved(native_theme::Preset::Adwaita, true);
+            r.spinner.kind = None;
             let spinner = crate::spinner(&r, IconSet::Freedesktop, Some("symbolic-only"))?;
             let Drawn::Spin {
                 frame: Frame::Svg(handle),
