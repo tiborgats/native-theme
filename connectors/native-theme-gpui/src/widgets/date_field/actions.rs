@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use gpui::{App, Div, ElementId, Entity, Window};
+use gpui::{App, Div, ElementId, Entity, ScrollHandle, Window};
 use jiff::Span;
 use jiff::civil::Date;
 
@@ -34,9 +34,11 @@ pub(super) fn dates(today: Date) -> [Option<Date>; ROWS] {
 /// A menu's separator and a menu's rows of the dates of `state`'s field, of
 /// the id `field`, without those the user may not choose: a choice takes the
 /// date and closes the popup. `None` where the theme states no such rows.
+/// `reveal` is [`laid_rows`]'s.
 pub(super) fn rows(
     state: &Entity<DateFieldState>,
     field: &ElementId,
+    reveal: Option<&ScrollHandle>,
     window: &mut Window,
     cx: &mut App,
 ) -> Option<Div> {
@@ -61,6 +63,7 @@ pub(super) fn rows(
     Some(laid_rows(
         &(field.clone(), "dates").into(),
         rows,
+        reveal,
         window,
         cx,
     ))

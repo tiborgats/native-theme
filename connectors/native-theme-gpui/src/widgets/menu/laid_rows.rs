@@ -6,13 +6,14 @@ use std::rc::Rc;
 
 use gpui::{
     App, Div, ElementId, FocusHandle, InteractiveElement as _, IntoElement as _, KeyDownEvent,
-    MouseButton, ParentElement as _, Role, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Window, div, prelude::FluentBuilder as _, rems,
+    MouseButton, ParentElement as _, Role, ScrollHandle, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, rems,
 };
-use gpui_base::LayoutDirection;
+use gpui_base::{ElementExt as _, LayoutDirection};
 
 use super::{KIT_ROW_GAP, MenuItem, RowParts, Skin, keys, row_state, separator};
 use crate::widgets::ThemeSource;
+use crate::widgets::scroll_bar::reveal_focused;
 
 type Choose = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -40,10 +41,12 @@ struct Kept<const N: usize> {
 /// them. One row alone is highlighted: the one the pointer moved onto or the
 /// one Tab gave the focus, whichever came last; a press gives none the focus.
 /// A click on a row chooses it, and Enter, while one of them has the focus,
-/// the highlighted one.
+/// the highlighted one. Where `reveal` is an area the rows lie in, it
+/// scrolls the row that has the focus into view.
 pub(in crate::widgets) fn laid_rows<const N: usize>(
     id: &ElementId,
     rows: [Option<LaidRow>; N],
+    reveal: Option<&ScrollHandle>,
     window: &mut Window,
     cx: &mut App,
 ) -> Div {
@@ -101,6 +104,7 @@ pub(in crate::widgets) fn laid_rows<const N: usize>(
         };
         let (moved, left, down, up) = (kept.clone(), kept.clone(), kept.clone(), kept.clone());
         let (clicked, keyed, acts) = (kept.clone(), kept.clone(), acts.clone());
+        let reveal = reveal.map(|area| (area.clone(), focus.clone()));
         drawn.push(
             div()
                 .id(("native-laid-row", ix))
@@ -160,6 +164,11 @@ pub(in crate::widgets) fn laid_rows<const N: usize>(
                     }
                 })
                 .child(look)
+                .when_some(reveal, |row, (area, focus)| {
+                    row.on_prepaint(move |bounds, window, cx| {
+                        reveal_focused(&area, &focus, bounds, window, cx);
+                    })
+                })
                 .into_any_element(),
         );
     }

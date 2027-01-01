@@ -43,6 +43,7 @@ use super::{
 use crate::{Mapped, Unmapped};
 
 mod actions;
+mod low;
 
 /// gpui-component's `gap_3` between the parts of its date picker's popup
 /// (`time/date_picker.rs`, `DatePicker`).
@@ -660,6 +661,7 @@ pub struct DateFieldState {
     focus: FocusHandle,
     grid: FocusHandle,
     inside: FocusHandle,
+    low: low::Low,
     control: Rc<Cell<Bounds<Pixels>>>,
     months: Entity<ButtonState>,
     /// The month's button's size, as last laid out.
@@ -712,6 +714,7 @@ impl DateFieldState {
             focus: cx.focus_handle(),
             grid: cx.focus_handle(),
             inside: cx.focus_handle(),
+            low: low::Low::new(cx),
             control: Rc::default(),
             months: cx.new(|_| ButtonState::default()),
             month_size: Rc::default(),
@@ -857,6 +860,7 @@ impl DateFieldState {
             return;
         }
         self.open = true;
+        self.low.from_top();
         self.popover = Some(GlobalState::register_deferred_popover(cx));
         self.enter(self.value, window, cx);
         self.grid.focus(window, cx);
@@ -1611,6 +1615,7 @@ impl CalendarLook {
 ///   `calendar.popup` states nothing ([`DateField::unmapped`]). A day pressed, Enter or Return on
 ///   the grid, or Enter after typing a date takes the date and closes it;
 ///   Escape or a press outside closes it and keeps the date there was.
+///   Where the window leaves it less than its height its content scrolls.
 /// * **Top row:** a year and a month back, the month, the year, a month and
 ///   a year forward. The arrows are the icon theme's `arrow-left-double`,
 ///   `arrow-left`, `arrow-right` and `arrow-right-double`; where it has none
@@ -1851,15 +1856,16 @@ fn calendar(
     let navigation = navigation(state, field, &look, window, cx).into_any_element();
     let grid = grid(state, &look, panel, window, cx).into_any_element();
     let bottom = bottom(state, look.gap, window, cx).into_any_element();
-    let dates = actions::rows(state, field, window, cx);
-    let inside = state.read(cx).inside.clone();
-    div()
+    let s = state.read(cx);
+    let inside = s.inside.clone();
+    let low = s.low.now(window, cx);
+    let dates = actions::rows(state, field, low.reveal.as_ref(), window, cx);
+    let content = div()
         .flex()
         .flex_col()
-        .child(navigation)
-        .child(grid)
-        .child(bottom)
-        .children(dates)
+        .children(low.parts([navigation, grid, bottom]))
+        .children(dates);
+    low.laid((field.clone(), "calendar-scroll"), content, cx)
         .focus_trap("calendar", &inside)
 }
 

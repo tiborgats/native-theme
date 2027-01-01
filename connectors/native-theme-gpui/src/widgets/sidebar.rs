@@ -904,7 +904,7 @@ fn page_items(view: f32, row: f32, gap: f32) -> usize {
 
 /// Scrolls `handle` by as much as brings `place` into its view, the panel's
 /// paddings `above` and `below` kept free.
-fn reveal(handle: &ScrollHandle, place: Bounds<Pixels>, [above, below]: [f32; 2]) {
+pub(super) fn reveal(handle: &ScrollHandle, place: Bounds<Pixels>, [above, below]: [f32; 2]) {
     let view = handle.bounds();
     let at = handle.offset();
     let (top, bottom) = (f32::from(place.top()), f32::from(place.bottom()));

@@ -1249,12 +1249,7 @@ impl Element for Watch {
             .iter()
             .any(|(handle, axis, shown)| (extent(handle.as_ref(), *axis) > Pixels::ZERO) != *shown);
         if changed {
-            let view = window.current_view();
-            window
-                .spawn(cx, async move |cx| {
-                    cx.update(|_, cx| cx.notify(view)).ok();
-                })
-                .detach();
+            again(window, cx);
         }
     }
 
@@ -1268,6 +1263,35 @@ impl Element for Watch {
         _: &mut Window,
         _: &mut App,
     ) {
+    }
+}
+
+/// Has the view that is being laid out drawn once more after this frame.
+pub(super) fn again(window: &mut Window, cx: &mut App) {
+    let view = window.current_view();
+    window
+        .spawn(cx, async move |cx| {
+            cx.update(|_, cx| cx.notify(view)).ok();
+        })
+        .detach();
+}
+
+/// Scrolls `handle`'s area by as much as brings what was just laid out at
+/// `bounds` into view, where `focus` is on it or in it.
+pub(super) fn reveal_focused(
+    handle: &ScrollHandle,
+    focus: &FocusHandle,
+    bounds: Bounds<Pixels>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    if !focus.contains_focused(window, cx) {
+        return;
+    }
+    let was = handle.offset();
+    super::sidebar::reveal(handle, bounds, [0.0; 2]);
+    if handle.offset() != was {
+        again(window, cx);
     }
 }
 
