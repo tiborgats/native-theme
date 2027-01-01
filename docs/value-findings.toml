@@ -38465,6 +38465,42 @@ at = "tooltip.panel.max_size[0]"
 value = 247.0
 source = "measured/macos.md R12; measured/macos-rows.md MAC-42.1: the text wraps at 247; the padding beside it is not stated"
 
+[[entry]]
+row = "macOS E5"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "input.field(DISABLED).stroke.left.paint"
+value = "#00000005"
+source = "measured/macos-rows.md MAC-CTL-4.1, its sides"
+
+[[entry]]
+row = "macOS E5"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "input.field(DISABLED).stroke.left.paint"
+value = "#ededed0e"
+source = "measured/macos-rows.md MAC-CTL-4.1, its sides"
+
+[[entry]]
+row = "macOS E5"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "input.field(DISABLED).stroke.right.paint"
+value = "#00000005"
+source = "measured/macos-rows.md MAC-CTL-4.1, its sides"
+
+[[entry]]
+row = "macOS E5"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "input.field(DISABLED).stroke.right.paint"
+value = "#ededed0e"
+source = "measured/macos-rows.md MAC-CTL-4.1, its sides"
+
 # native-theme 0.8.4, unit A1: the icon of a row of a combo box's open list (K1282, K993)
 
 [[entry]]

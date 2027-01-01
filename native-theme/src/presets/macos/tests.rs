@@ -119,6 +119,52 @@ fn the_token_s_tint_is_the_default_accent_s_alone() {
     }
 }
 
+/// The text field's line at rest and disabled, side by side as read
+/// (macos.md 103 to 105; macos-rows.md MAC-CTL-4.1, 4.3): without the
+/// disabled rule a disabled field keeps the rest line, twice as strong.
+#[test]
+fn the_text_field_s_line_halves_when_disabled() {
+    for (preset, scheme, rest, disabled) in [
+        (
+            Preset::MacosMonterey,
+            Scheme::Light,
+            [0x0000_0014, 0x0000_0014, 0x0000_003d],
+            [0x0000_0005, 0x0000_0005, 0x0000_001b],
+        ),
+        (
+            Preset::MacosMonterey,
+            Scheme::Dark,
+            [0xa0a0_a03b, 0xe6e6_e61e, 0xffff_ff42],
+            [0xa1a1_a11b, 0xeded_ed0e, 0xffff_ff1e],
+        ),
+        (
+            Preset::MacosTahoe,
+            Scheme::Light,
+            [0x0000_000c; 3],
+            [0x0000_000c; 3],
+        ),
+        (
+            Preset::MacosTahoe,
+            Scheme::Dark,
+            [0xffff_ff0b; 3],
+            [0xffff_ff0b; 3],
+        ),
+    ] {
+        let theme = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
+        let align = if preset == Preset::MacosTahoe {
+            StrokeAlign::Outside
+        } else {
+            StrokeAlign::Inside
+        };
+        for (state, colors) in [(WidgetState::NONE, rest), (WidgetState::DISABLED, disabled)] {
+            let [top, side, bottom] = colors.map(srgb8);
+            let line = FieldEdge { top, side, bottom }.stroke(1.0, align);
+            let field = theme.input.field(state);
+            assert_eq!(PartProp::Stroke(field.stroke), line, "{preset:?} {state:?}");
+        }
+    }
+}
+
 /// The segmented control's line and separators as read in each scheme
 /// (macos.md 95, 107, 108): unstated in dark, the line would be the
 /// separator colour's and the segments would run into each other.

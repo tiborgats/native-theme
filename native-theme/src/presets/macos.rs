@@ -935,7 +935,7 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
         bottom: srgb8(0x0000_003d),
     },
     // `input.field(DISABLED).stroke`: #00000005 along the top, #0000001b at the bottom (measured,
-    // measured/macos-rows.md MAC-CTL-4.1); the sides, not read, as the top, as at rest
+    // measured/macos-rows.md MAC-CTL-4.1), the sides as the top
     input_disabled_edge: Some(FieldEdge {
         top: srgb8(0x0000_0005),
         side: srgb8(0x0000_0005),
@@ -1365,12 +1365,11 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
         side: srgb8(0xe6e6_e61e),
         bottom: srgb8(0xffff_ff42),
     },
-    // `input.field(DISABLED).stroke`: #a1a1a11b along the top, #ffffff1e at the bottom (measured,
-    // measured/macos-rows.md MAC-CTL-4.1); the sides, not read, the rest ones at half their alpha,
-    // as that row reads the whole field
+    // `input.field(DISABLED).stroke`: #a1a1a11b along the top, #ededed0e at the sides, #ffffff1e at
+    // the bottom (measured, measured/macos-rows.md MAC-CTL-4.1)
     input_disabled_edge: Some(FieldEdge {
         top: srgb8(0xa1a1_a11b),
-        side: srgb8(0xe6e6_e60f),
+        side: srgb8(0xeded_ed0e),
         bottom: srgb8(0xffff_ff1e),
     }),
     // `text_area.field.fill`: textBackgroundColor (measured/macos-rows.md TEXT-1.3)
