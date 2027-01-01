@@ -130,6 +130,12 @@ mod under_dialog;
 /// showcase, in iced's logical pixels.
 const WINDOW_SIZE: (f32, f32) = (WINDOW_SIZE_PX.0 as f32, WINDOW_SIZE_PX.1 as f32);
 
+/// Whether the window's title bar is given the theme's scheme and an
+/// activation of the window reads the settings no event reports: both are
+/// Windows' alone, and elsewhere an activation tells the window's focus and
+/// nothing more. A self-test takes Windows' path on every host.
+const ON_WINDOWS: bool = cfg!(any(target_os = "windows", test));
+
 /// Tags a widget so the self-tests can find it, and does nothing otherwise.
 ///
 /// `iced_selector` sees only the widgets that implement `Widget::operate`, and
@@ -2392,7 +2398,7 @@ impl State {
         // Read before the theme, so that a change that comes between the two
         // reads shows at the next activation and is not lost.
         #[cfg(feature = "watch")]
-        let unwatched = watch_os_theme.then(UnwatchedSettings::read);
+        let unwatched = (ON_WINDOWS && watch_os_theme).then(UnwatchedSettings::read);
         let color_mode = AppColorMode::System;
         let (start_preset, os_accessibility, initial_error, fallback_choice, system) =
             match read_system() {
@@ -3485,7 +3491,7 @@ fn physical_content(size: iced::Size, scale: f32) -> capture::Content {
 fn update(state: &mut State, message: Message) -> iced::Task<Message> {
     let (was_dark, asked) = (state.is_dark, gives_title_bar(&message));
     let task = update_at(state, message, Instant::now());
-    if asked || state.is_dark != was_dark {
+    if ON_WINDOWS && (asked || state.is_dark != was_dark) {
         iced::Task::batch([task, state.show_title_bar()])
     } else {
         task
@@ -3648,7 +3654,7 @@ fn update_at(state: &mut State, message: Message, now: Instant) -> iced::Task<Me
         // Read on the executor's threads, so that a slow read does not hold
         // the window.
         #[cfg(feature = "watch")]
-        Message::WindowFocusChanged(true) if state.watch_os_theme => {
+        Message::WindowFocusChanged(true) if ON_WINDOWS && state.watch_os_theme => {
             update_inner(state, message);
             let (read, handle) = iced::Task::perform(
                 async { UnwatchedSettings::read() },
@@ -28185,7 +28191,9 @@ fn subscription(state: &State) -> Subscription<Message> {
     subs.push(iced::window::events().filter_map(window_message));
     // The system's change between light and dark, with which Windows' title
     // bar takes its scheme ([`gives_title_bar`]).
-    subs.push(iced::system::theme_changes().map(system_scheme_changed));
+    if ON_WINDOWS {
+        subs.push(iced::system::theme_changes().map(system_scheme_changed));
+    }
 
     // The OS theme's changes, in every colour mode, as the gpui showcase
     // follows them: under a picked Light or Dark the OS still owns the
