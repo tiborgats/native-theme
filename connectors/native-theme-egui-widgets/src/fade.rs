@@ -405,7 +405,7 @@ pub(crate) fn over(
 pub(crate) struct Faded {
     base: egui::Color32,
     fill: egui::Color32,
-    alpha: f32,
+    pub(crate) alpha: f32,
 }
 
 impl Faded {
