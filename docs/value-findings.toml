@@ -91145,3 +91145,561 @@ scheme = "dark"
 at = "popover.entrance_scale"
 value = 1.0
 source = "kde-more.md K60: the opacity alone"
+
+[[entry]]
+row = "GNOME 2.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Vertical).margin.top"
+value = 9.0
+source = "measured/gnome-rows.md GN-92.30: 9 to 251 of 260"
+
+[[entry]]
+row = "GNOME 2.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Vertical).margin.top"
+value = 9.0
+source = "measured/gnome-rows.md GN-92.30: 9 to 251 of 260"
+
+[[entry]]
+row = "GNOME 2.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Vertical).margin.bottom"
+value = 9.0
+source = "measured/gnome-rows.md GN-92.30: 9 to 251 of 260"
+
+[[entry]]
+row = "GNOME 2.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Vertical).margin.bottom"
+value = 9.0
+source = "measured/gnome-rows.md GN-92.30: 9 to 251 of 260"
+
+[[entry]]
+row = "GNOME 2.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Horizontal).margin.left"
+value = 9.0
+source = "measured/gnome-rows.md GN-92.30: 9 to 291 of 300"
+
+[[entry]]
+row = "GNOME 2.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Horizontal).margin.left"
+value = 9.0
+source = "measured/gnome-rows.md GN-92.30: 9 to 291 of 300"
+
+[[entry]]
+row = "GNOME 2.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Horizontal).margin.right"
+value = 9.0
+source = "measured/gnome-rows.md GN-92.30: 9 to 291 of 300"
+
+[[entry]]
+row = "GNOME 2.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Horizontal).margin.right"
+value = 9.0
+source = "measured/gnome-rows.md GN-92.30: 9 to 291 of 300"
+
+[[entry]]
+row = "GNOME 2.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.track(NONE).corners"
+value = 4.0
+source = "measured/gnome-rows.md GN-92.30: half circles on the 8"
+
+[[entry]]
+row = "GNOME 2.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.track(NONE).corners"
+value = 4.0
+source = "measured/gnome-rows.md GN-92.30: half circles on the 8"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Vertical).margin.top"
+value = 0.0
+source = "measured/windows-rows.md W-133: VerticalTrackRect, Margin 0"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Vertical).margin.top"
+value = 0.0
+source = "measured/windows-rows.md W-133: VerticalTrackRect, Margin 0"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Vertical).margin.bottom"
+value = 0.0
+source = "measured/windows-rows.md W-133: VerticalTrackRect, Margin 0"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Vertical).margin.bottom"
+value = 0.0
+source = "measured/windows-rows.md W-133: VerticalTrackRect, Margin 0"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Horizontal).margin.left"
+value = 0.0
+source = "measured/windows-rows.md W-133: HorizontalTrackRect, Margin 0"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Horizontal).margin.left"
+value = 0.0
+source = "measured/windows-rows.md W-133: HorizontalTrackRect, Margin 0"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Horizontal).margin.right"
+value = 0.0
+source = "measured/windows-rows.md W-133: HorizontalTrackRect, Margin 0"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Horizontal).margin.right"
+value = 0.0
+source = "measured/windows-rows.md W-133: HorizontalTrackRect, Margin 0"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(NONE; orientation=Vertical).margin.top"
+value = 3.0
+source = "measured/windows-rows.md W-133: the outer half of the thumb's transparent stroke of 6"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(NONE; orientation=Vertical).margin.top"
+value = 3.0
+source = "measured/windows-rows.md W-133: the outer half of the thumb's transparent stroke of 6"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(NONE; orientation=Vertical).margin.bottom"
+value = 3.0
+source = "measured/windows-rows.md W-133: the outer half of the thumb's transparent stroke of 6"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(NONE; orientation=Vertical).margin.bottom"
+value = 3.0
+source = "measured/windows-rows.md W-133: the outer half of the thumb's transparent stroke of 6"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(NONE; orientation=Horizontal).margin.left"
+value = 3.0
+source = "measured/windows-rows.md W-133: the outer half of the thumb's transparent stroke of 6"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(NONE; orientation=Horizontal).margin.left"
+value = 3.0
+source = "measured/windows-rows.md W-133: the outer half of the thumb's transparent stroke of 6"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(NONE; orientation=Horizontal).margin.right"
+value = 3.0
+source = "measured/windows-rows.md W-133: the outer half of the thumb's transparent stroke of 6"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(NONE; orientation=Horizontal).margin.right"
+value = 3.0
+source = "measured/windows-rows.md W-133: the outer half of the thumb's transparent stroke of 6"
+
+[[entry]]
+row = "Windows E25"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.close_button(NONE).stroke"
+value = "none"
+source = "measured/windows-rows.md W-134: no border in the template, thickness 0 in the newer one"
+
+[[entry]]
+row = "Windows E25"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.close_button(NONE).stroke"
+value = "none"
+source = "measured/windows-rows.md W-134: no border in the template, thickness 0 in the newer one"
+
+[[entry]]
+row = "Windows E25"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.close_button(NONE).shadows"
+value = "none"
+source = "measured/windows-rows.md W-134: neither template names one"
+
+[[entry]]
+row = "Windows E25"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.close_button(NONE).shadows"
+value = "none"
+source = "measured/windows-rows.md W-134: neither template names one"
+
+[[entry]]
+row = "Windows E25"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.close_button(NONE).focus"
+value = "none"
+source = "measured/windows-rows.md W-134: IsTabStop False"
+
+[[entry]]
+row = "Windows E25"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.close_button(NONE).focus"
+value = "none"
+source = "measured/windows-rows.md W-134: IsTabStop False"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "list.row(NONE).corners"
+value = "none"
+source = "measured/macos-rows.md MAC-60.58: square, from the table's edge"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "list.row(NONE).corners"
+value = "none"
+source = "measured/macos-rows.md MAC-60.58: square, from the table's edge"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "list.row(NONE).corners"
+value = "none"
+source = "measured/macos-rows.md MAC-60.58: square, from the table's edge"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "list.row(NONE).corners"
+value = "none"
+source = "measured/macos-rows.md MAC-60.58: square, from the table's edge"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "list.row(NONE).corners"
+value = "none"
+source = "measured/macos-rows.md MAC-60.58: square, from the table's edge"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.row(NONE).corners"
+value = "none"
+source = "measured/macos-rows.md MAC-60.58: square, from the table's edge"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Vertical).padding.top"
+value = 12.0
+source = "measured/windows-rows.md W-133: the arrow's button, ScrollBarSize"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Vertical).padding.top"
+value = 12.0
+source = "measured/windows-rows.md W-133: the arrow's button, ScrollBarSize"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Vertical).padding.bottom"
+value = 12.0
+source = "measured/windows-rows.md W-133: the arrow's button, ScrollBarSize"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Vertical).padding.bottom"
+value = 12.0
+source = "measured/windows-rows.md W-133: the arrow's button, ScrollBarSize"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Horizontal).padding.left"
+value = 12.0
+source = "measured/windows-rows.md W-133: the arrow's button, ScrollBarSize"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Horizontal).padding.left"
+value = 12.0
+source = "measured/windows-rows.md W-133: the arrow's button, ScrollBarSize"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Horizontal).padding.right"
+value = 12.0
+source = "measured/windows-rows.md W-133: the arrow's button, ScrollBarSize"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Horizontal).padding.right"
+value = 12.0
+source = "measured/windows-rows.md W-133: the arrow's button, ScrollBarSize"
+
+[[entry]]
+row = "KDE K300"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Vertical).padding.top"
+value = 3.0
+source = "kde-more.md K300, K172: the arrows' zones of 3 at the ends, the handle from y 3"
+
+[[entry]]
+row = "KDE K300"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Vertical).padding.top"
+value = 3.0
+source = "kde-more.md K300, K172: the arrows' zones of 3 at the ends, the handle from y 3"
+
+[[entry]]
+row = "KDE K300"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Vertical).padding.bottom"
+value = 3.0
+source = "kde-more.md K300, K172: the arrows' zones of 3 at the ends, the handle from y 3"
+
+[[entry]]
+row = "KDE K300"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Vertical).padding.bottom"
+value = 3.0
+source = "kde-more.md K300, K172: the arrows' zones of 3 at the ends, the handle from y 3"
+
+[[entry]]
+row = "KDE K300"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Horizontal).padding.left"
+value = 3.0
+source = "kde-more.md K300, K172: the arrows' zones of 3 at the ends, the handle from y 3"
+
+[[entry]]
+row = "KDE K300"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Horizontal).padding.left"
+value = 3.0
+source = "kde-more.md K300, K172: the arrows' zones of 3 at the ends, the handle from y 3"
+
+[[entry]]
+row = "KDE K300"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "scrollbar.track(NONE; orientation=Horizontal).padding.right"
+value = 3.0
+source = "kde-more.md K300, K172: the arrows' zones of 3 at the ends, the handle from y 3"
+
+[[entry]]
+row = "KDE K300"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "scrollbar.track(NONE; orientation=Horizontal).padding.right"
+value = 3.0
+source = "kde-more.md K300, K172: the arrows' zones of 3 at the ends, the handle from y 3"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "scrollbar.thumb(NONE; orientation=Vertical).margin.top"
+value = 1.0
+source = "measured/macos-rows.md MAC-CTL-10.3: 18 drawn of the knob's 20"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "scrollbar.thumb(NONE; orientation=Vertical).margin.top"
+value = 1.0
+source = "measured/macos-rows.md MAC-CTL-10.3: 18 drawn of the knob's 20"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "scrollbar.thumb(NONE; orientation=Vertical).margin.bottom"
+value = 1.0
+source = "measured/macos-rows.md MAC-CTL-10.3: 18 drawn of the knob's 20"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "scrollbar.thumb(NONE; orientation=Vertical).margin.bottom"
+value = 1.0
+source = "measured/macos-rows.md MAC-CTL-10.3: 18 drawn of the knob's 20"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "scrollbar.thumb(NONE; orientation=Horizontal).margin.left"
+value = 1.0
+source = "measured/macos-rows.md MAC-CTL-10.3: 18 drawn of the knob's 20"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "scrollbar.thumb(NONE; orientation=Horizontal).margin.left"
+value = 1.0
+source = "measured/macos-rows.md MAC-CTL-10.3: 18 drawn of the knob's 20"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "scrollbar.thumb(NONE; orientation=Horizontal).margin.right"
+value = 1.0
+source = "measured/macos-rows.md MAC-CTL-10.3: 18 drawn of the knob's 20"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "scrollbar.thumb(NONE; orientation=Horizontal).margin.right"
+value = 1.0
+source = "measured/macos-rows.md MAC-CTL-10.3: 18 drawn of the knob's 20"

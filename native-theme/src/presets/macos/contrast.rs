@@ -115,7 +115,7 @@ const fn glass_light(normal: SchemeColors) -> SchemeColors {
             srgb8(0x0000_00ff),
             Some(srgb8(0x0000_00c1)),
         )),
-        checkbox_unchecked: &[(0.0, 0x0000_0059)],
+        checkbox_unchecked: [srgb8(0x0000_0059); 2],
         checkbox_pressed: srgb8(0x0000_0059),
         checkbox_disabled: srgb8(0x0000_002d),
         // the groove, enabled and disabled (measured, measured/macos-rows.md MAC-60.26)
@@ -162,7 +162,7 @@ const fn glass_dark(normal: SchemeColors) -> SchemeColors {
             srgb8(0xffff_ffff),
             Some(srgb8(0xffff_ff7f)),
         )),
-        checkbox_unchecked: &[(0.0, 0xffff_ff4c)],
+        checkbox_unchecked: [srgb8(0xffff_ff4c); 2],
         checkbox_pressed: srgb8(0xffff_ff4c),
         checkbox_disabled: srgb8(0xffff_ff26),
         slider_track: srgb8(0xffff_ff4c),
@@ -393,7 +393,7 @@ pub(super) const MONTEREY_DARK: SchemeColors = {
         slider_track: srgb8(0xffff_ff80),
         slider_disabled_track: Some(srgb8(0xffff_ff40)),
         slider_disabled_fill: layer_above(srgb8(0xffff_ff40), srgb8(0xffff_ff40)),
-        checkbox_unchecked: &[(0.0, 0xffff_ff40)],
+        checkbox_unchecked: [srgb8(0xffff_ff40); 2],
         // the circle's was read as #ffffffb7
         checkbox_unchecked_border: FieldEdge::all(srgb8(0xffff_ffbc)),
         checkbox_disabled: srgb8(0xffff_ff20),

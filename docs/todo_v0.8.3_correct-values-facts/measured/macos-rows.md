@@ -2418,3 +2418,9 @@ motion, of 255 for a picture.
 
 **MAC-60.51 to MAC-60.57** were read on 2027-01-01 from the same finished runs; no new run. Where a row says it was read twice, a
 second reading with a script of its own, made before the first one's numbers were looked at, gave the same numbers.
+
+### The ends of an alternate row's fill (MAC-60.58; read 2027-01-01 by `date`, no new run)
+
+| # | goal | element | property | measured | not measured | source | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| MAC-60.58 | G24.11, A5 | table with alternate rows, 15, 26 and 27 | the ends of the stripe's fill | **square, from the table's own edge**: the stripe of row 3 (0-based) begins at the table's first column, x 200, in its first row of pixels as in its last, one colour in all 24 (L #f4f5f5, D #262626), and runs to the scroller without a break, the same on 15, 26 and 27. The table has the default style, the grid's lines and a header. **Its selected row, without the focus, is square and as wide too** (#dcdcdc from x 200 in its first row of pixels), where the table without stripes and grid draws it 10 in and round (macos.md 110) | stripes without the grid's lines; whether the stripes or the lines make the selection square; the right end beyond the scroller; stripes in a table set to the inset style | `controls_more/normal-layer.png`, light and dark, of runs 51618929382 (macos-15, macos-26 controls) and 53051111562 (xcode-27 controls), the set-up of MAC-CTL-11 | completes MAC-CTL-11.3 | `list.row.corners` none |

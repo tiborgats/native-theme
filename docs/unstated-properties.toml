@@ -471,6 +471,18 @@ row = "kde-more.md K218"
 reason = "the groove has no fill of its own, only a line on one straight edge: there is no corner to round"
 
 [[reason]]
+presets = ["adwaita", "macos-tahoe", "macos-golden-gate"]
+properties = ["scrollbar.thumb.margin.{left,top}"]
+row = "measured/gnome-rows.md GN-92.30; measured/macos-rows.md MAC-CTL-10.3, MAC-60.52"
+reason = "the handle runs to both ends of its groove; the sides stated are those at the edge of the view"
+
+[[reason]]
+presets = ["adwaita", "macos-monterey", "macos-tahoe", "macos-golden-gate"]
+properties = ["scrollbar.track.padding"]
+row = "measured/gnome-rows.md GN-92.30; measured/macos-rows.md MAC-CTL-10.3, MAC-60.51, MAC-60.52"
+reason = "the handle goes from one end of its groove to the other: nothing stands there that it keeps clear of"
+
+[[reason]]
 presets = ["kde-breeze", "macos-monterey"]
 properties = ["scrollbar.track.margin"]
 row = "kde-more.md K218; measured/macos-rows.md MAC-60.51"
@@ -1530,16 +1542,6 @@ properties = [
 question = "does the look change at once or over a time here? One recording of a click, a hover and a value for each. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
 
 [[open]]
-presets = ["adwaita", "windows-11"]
-properties = ["scrollbar.track.margin"]
-question = "how far from the ends of its view does the groove under the pointer begin and end? GN-84.19 gives GNOME's 282 long without its view's height, W-55 and W-79 read WinUI's across the bar alone. The dump asked for below (GNOME), one column of a captured bar (Windows) give it"
-
-[[open]]
-presets = ["adwaita"]
-properties = ["scrollbar.track.corners"]
-question = "the trough of 8 under the pointer (GN-84.19): has it the handle's corners of 4 or square ones? The kept render nodes hold no trough: one dump of an overlay bar with the pointer on it gives its rounded rectangle"
-
-[[open]]
 presets = ["macos-monterey"]
 properties = ["{menu.panel,combo_box.list,popover.panel,popover.arrow,dialog.panel}.stroke"]
 question = "the line inside the edge of an opaque panel, in dark and for the menu in light too. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
@@ -1690,16 +1692,6 @@ presets = ["kde-breeze", "adwaita"]
 properties = ["toolbar.separator.{corners,max_size}"]
 row = "kde-more.md K239; measured/gnome-rows.md GN-51"
 reason = "a line 1 wide, which its least size states: no corner to round and no other width"
-
-[[open]]
-presets = ["windows-11"]
-properties = ["tab.close_button.{focus,shadows,stroke}"]
-question = "the line under high contrast is read (W-110): has the button a line, a shadow or a ring of its own in the other schemes? To read: TabViewCloseButtonStyle in TabView.xaml"
-
-[[open]]
-presets = ["macos-*"]
-properties = ["list.row.corners"]
-question = "the stripe's colour is read (MAC-CTL-11.3): are the ends of an alternate row's fill round, as the selection's are? To measure: the kept render of the table with alternate rows"
 
 [[open]]
 presets = ["macos-*"]

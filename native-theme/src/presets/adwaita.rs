@@ -193,8 +193,8 @@ use crate::palette::Palette;
 use crate::platform::adw_standalone::adw_standalone;
 use crate::preset::{Preset, ResolveInputs};
 use crate::presets::helpers::{
-    Motion, bottom_line, dialog_entrance, from_the_edge, linear_font_px, motion, motion_tokens,
-    physical_edges, rest_color_rules, transition,
+    Motion, bottom_line, dialog_entrance, from_the_edge, from_the_ends, linear_font_px, motion,
+    motion_tokens, physical_edges, rest_color_rules, transition,
 };
 use crate::query::{
     ButtonShape, ButtonVariant, CalendarDay, Contrast, Direction, InputVariant, ListVariant,
@@ -1518,6 +1518,16 @@ const SCROLLBAR_TRANSITION: Transition = Transition {
 // `scrollbar.track_painted_width`: gnome.md 2.19; gnome-rows.md GN-84.19 (measured): the trough
 // under the pointer 8 wide
 const SCROLLBAR_TROUGH_WIDTH: f32 = 8.0;
+
+/// The corner radius of the groove's fill: its ends are half circles.
+// `scrollbar.track.corners`: gnome-rows.md GN-92.30 (measured): 4
+const SCROLLBAR_TROUGH_CORNER_RADIUS: f32 = 4.0;
+
+/// The space between each end of the groove and the end of its view, which
+/// the handle keeps too, where the groove is not painted as well.
+// `scrollbar.track.margin`: gnome-rows.md GN-92.30 (measured): 9, overlay and classic, at rest and
+// under the pointer, upright and flat
+const SCROLLBAR_TROUGH_END_MARGIN: f32 = 9.0;
 
 /// The handle's thickness, an overlay one's with the pointer on the bar.
 // `scrollbar.thumb_width`: gnome.md 2.20 (_scrolling.scss:2-3 at libadwaita 1.10.0); gnome-rows.md
@@ -4343,7 +4353,8 @@ fn across_on(
 /// pointer, as wide as the wide handle.
 ///
 /// The handle stands in the middle of the groove's width, overlay or classic,
-/// at rest and under the pointer.
+/// at rest and under the pointer, and runs to both ends of the groove, which
+/// are as far from the view's in each.
 fn scrollbar(
     c: &SchemeColors,
     overlay: bool,
@@ -4377,6 +4388,7 @@ fn scrollbar(
     let track = widened(
         RuleBuilder::new(PartStyle::default()).base([
             PartProp::Fill(Paint::None),
+            corners(SCROLLBAR_TROUGH_CORNER_RADIUS),
             // `scrollbar.track`, `scrollbar.thumb` stroke: gnome-rows.md GN-26, GN-84.19, GN-91.10
             // (measured): no line, an overlay bar's thumb's edge is the shadow below
             PartProp::Stroke(Stroke::None),
@@ -4393,8 +4405,8 @@ fn scrollbar(
         .into_iter()
         .filter(|_| overlay),
         [layer(SCROLLBAR_TRACK_HOVER_ALPHA)],
-    )
-    .build();
+    );
+    let track = from_the_ends(track, SCROLLBAR_TROUGH_END_MARGIN).build();
     // The overlay handle's 1 px edge lies outside its fill, which alone is the thickness
     // gnome-rows.md GN-26 and GN-84.19 measured: a layer with a spread and no blur.
     let edge = overlay.then(|| {
