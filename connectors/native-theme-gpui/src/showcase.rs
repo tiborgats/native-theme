@@ -34,6 +34,10 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
     ),
     ("demo.rs", include_str!("../examples/showcase-gpui/demo.rs")),
     (
+        "demo/inputs_kit.rs",
+        include_str!("../examples/showcase-gpui/demo/inputs_kit.rs"),
+    ),
+    (
         "elements.rs",
         include_str!("../examples/showcase-gpui/elements.rs"),
     ),
@@ -69,6 +73,10 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
     (
         "info/inputs.rs",
         include_str!("../examples/showcase-gpui/info/inputs.rs"),
+    ),
+    (
+        "info/inputs_kit.rs",
+        include_str!("../examples/showcase-gpui/info/inputs_kit.rs"),
     ),
     (
         "info/layout.rs",
@@ -1434,8 +1442,8 @@ fn is_public(code: &str, at: usize) -> bool {
 // Showcase spec §5.3 and §10.1. A widget the pointer can rest on and learn
 // nothing from is what per-instance Widget Info exists to end: each is built
 // by a `demo::` or `chrome::` helper that wraps it with `.info(`. Two rules
-// keep that so. Outside those two files no gpui-component widget is
-// constructed at all; and every public helper in them that constructs one
+// keep that so. Outside those two files and demo.rs's child modules no
+// gpui-component widget is constructed at all; and every public helper in them that constructs one
 // -- in its own body or in a private function of its file it calls, however
 // indirectly -- also calls `.info(` in one of those bodies. The inspector is the named exemption from the first
 // rule (showcase-app spec §4.4); the test module and the `info/` files, which build no
@@ -1463,6 +1471,15 @@ fn is_public(code: &str, at: usize) -> bool {
 /// The files whose helpers build the widgets and report them (showcase-app spec §5.3).
 const HELPER_FILES: &[&str] = &["demo.rs", "chrome.rs"];
 
+/// The directory of demo.rs's child modules, whose helpers build and report
+/// widgets as demo.rs's own do.
+const HELPER_DIR: &str = "demo/";
+
+/// Whether `file` holds helpers that build the widgets and report them.
+fn is_helper_file(file: &str) -> bool {
+    HELPER_FILES.contains(&file) || file.starts_with(HELPER_DIR)
+}
+
 /// The inspector, whose content is built without `.info()` so that the
 /// pointer can move into it without replacing what it shows (showcase-app spec §4.4): the
 /// one module the first rule exempts by name.
@@ -1488,7 +1505,7 @@ const NOT_WIDGET_CONSTRUCTORS: &[(&str, &str, &str)] = &[(
 /// Whether `file` is one the first rule of `every_widget_reports_itself`
 /// leaves out: a helper file, the inspector, the test module, or an info file.
 fn exempt_from_the_first_rule(file: &str) -> bool {
-    HELPER_FILES.contains(&file)
+    is_helper_file(file)
         || file == UNREPORTED_MODULE
         || file == TEST_MODULE
         || file.starts_with(INFO_DIR)
@@ -1719,7 +1736,7 @@ fn unreported_widgets(
         let code = blanked(raw);
         let starts = line_offsets(raw);
         let built = widget_constructions(&code, widgets);
-        if HELPER_FILES.contains(&file) {
+        if is_helper_file(file) {
             in_helpers += built.len();
             let items = fn_items(raw, &code);
             for item in items.iter().filter(|item| is_public(&code, item.at)) {

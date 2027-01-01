@@ -17213,6 +17213,46 @@ fn a_notifications_icon_is_centred_on_its_first_line(cx: &mut TestAppContext) {
     );
 }
 
+/// The rows of the Inputs page's Select and Combobox with
+/// `variable_item_height(true)` are each as tall as their text: the open
+/// list's first choice is one line, the second a title and a detail, the
+/// third a detail that wraps, each higher than the one before it and none
+/// over the next. Without the call every row has the first one's height, so
+/// the third is cut to one line and lies over what follows.
+#[gpui::test]
+fn the_tall_rows_are_each_as_tall_as_their_text(cx: &mut TestAppContext) {
+    use crate::demo::inputs_kit::{TALL_COMBOBOX, TALL_SELECT};
+    const CHOICES: [&str; 3] = ["tall-choice-0", "tall-choice-1", "tall-choice-2"];
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    show(&mut cx, &showcase, Page::Inputs);
+    for sample in [TALL_SELECT, TALL_COMBOBOX] {
+        assert!(
+            CHOICES
+                .into_iter()
+                .all(|row| cx.debug_bounds(row).is_none()),
+            "a list is open before {sample} is pressed"
+        );
+        click(&mut cx, sample);
+        draw(&mut cx);
+        draw(&mut cx);
+        let rows = CHOICES.map(|row| bounds_of(&mut cx, row));
+        for pair in rows.windows(2) {
+            if let [row, next] = pair {
+                assert!(
+                    next.size.height > row.size.height,
+                    "{sample}: a row of more text is not taller: {rows:?}"
+                );
+                assert!(
+                    next.top() >= row.bottom(),
+                    "{sample}: a row lies over the next: {rows:?}"
+                );
+            }
+        }
+        press(&mut cx, "escape");
+    }
+}
+
 /// The Inputs page's searchable Select draws the part of a row that matches
 /// what is typed in `list_highlight_foreground`, the resting text colour
 /// under a native theme (the 0.8.0 theme's `colors.window.foreground`, 0.7.2's
@@ -34982,8 +35022,8 @@ fn a_disabled_fields_edge_swatch_is_its_faded_edge(cx: &mut TestAppContext) {
 /// page lays them out; a distance of another role is a named constant of
 /// the showcase's, with its comment and its info line (unstated-sizes spec §3.1).
 ///
-/// The gate reads `pages/` and `demo.rs`, whose builders lay out much of
-/// the pages' content. A `_0` size sets none and passes. A distance inside
+/// The gate reads `pages/`, `demo.rs` and `demo/`, whose builders lay out
+/// much of the pages' content. A `_0` size sets none and passes. A distance inside
 /// a widget sample the showcase builds -- a cell's, a card's, a slide's
 /// padding -- is a named constant too, its info naming it; in `demo.rs` a
 /// call that is upstream's own value, kept so the sample shows upstream's
@@ -35002,7 +35042,9 @@ fn no_page_spaces_by_a_bare_rem_multiple() {
     let sources = showcase_sources();
     let read: Vec<_> = sources
         .iter()
-        .filter(|(path, _)| path.starts_with("pages/") || path == "demo.rs")
+        .filter(|(path, _)| {
+            path.starts_with("pages/") || path.starts_with("demo/") || path == "demo.rs"
+        })
         .collect();
     assert!(
         read.len() >= 12,

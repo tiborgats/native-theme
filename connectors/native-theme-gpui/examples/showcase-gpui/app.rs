@@ -631,6 +631,9 @@ pub(crate) struct Showcase {
     /// The Inputs page's spell-checked Input (`demo::SampleSpellChecker`).
     pub(crate) spelling_input_state: Entity<InputState>,
     pub(crate) calendar_state: Entity<gpui_component::calendar::CalendarState>,
+    /// The Inputs page's Select and Combobox with rows of their own heights
+    /// and its DatePicker of another time zone.
+    pub(crate) inputs_kit: demo::inputs_kit::InputsKit,
     pub(crate) checkbox_a: bool,
     pub(crate) checkbox_b: bool,
     pub(crate) checkbox_c: bool,
@@ -1996,6 +1999,7 @@ impl Showcase {
 
         // Calendar state
         let calendar_state = cx.new(|cx| gpui_component::calendar::CalendarState::new(window, cx));
+        let inputs_kit = demo::inputs_kit::InputsKit::new(window, cx);
 
         // What the inspector shows. Created before the Data page's states:
         // their delegates build rows that report themselves to it.
@@ -2323,6 +2327,7 @@ impl Showcase {
             list_input_suggestions,
             spelling_input_state,
             calendar_state,
+            inputs_kit,
             checkbox_a: true,
             checkbox_b: false,
             checkbox_c: false,

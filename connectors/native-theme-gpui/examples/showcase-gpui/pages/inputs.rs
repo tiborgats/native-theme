@@ -6,7 +6,7 @@ use gpui::{
 use gpui_component::{IconName, h_flex, v_flex};
 
 use crate::app::Showcase;
-use crate::demo::{self, InputField, InputGroupStates, WaveformKind};
+use crate::demo::{self, InputField, InputGroupStates, WaveformKind, inputs_kit};
 use crate::pages::page_root;
 use crate::support::{metric, with_gap};
 use crate::{
@@ -513,6 +513,53 @@ impl Showcase {
             )
             .child(demo::heading(ui, cx, "inputs-heading-calendar", "Calendar"))
             .child(demo::calendar(ui, cx, "inputs-calendar", &self.calendar_state).self_start())
+            .children(self.kit_samples(ui, cx))
+    }
+
+    /// The Select and the Combobox whose rows are each as tall as their
+    /// text, and the DatePicker of another time zone, with their headings.
+    fn kit_samples(
+        &self,
+        ui: &gpui::Entity<crate::info::InfoRegistry>,
+        cx: &Context<Self>,
+    ) -> Vec<gpui::AnyElement> {
+        let samples = vec![
+            demo::heading(
+                ui,
+                cx,
+                "inputs-heading-tall-select",
+                "Select, variable_item_height(true): each row as tall as its text",
+            )
+            .into_any_element(),
+            inputs_kit::tall_select(ui, cx, &self.inputs_kit)
+                .self_start()
+                .into_any_element(),
+            demo::heading(
+                ui,
+                cx,
+                "inputs-heading-tall-combobox",
+                "Combobox, several choices, variable_item_height(true)",
+            )
+            .into_any_element(),
+            inputs_kit::tall_combobox(ui, cx, &self.inputs_kit)
+                .self_start()
+                .into_any_element(),
+        ];
+        #[cfg(feature = "widgets")]
+        let samples = samples
+            .into_iter()
+            .chain([
+                demo::heading(
+                    ui,
+                    cx,
+                    "inputs-heading-zoned-date-picker",
+                    "DatePicker, time_zone: today is that of UTC+14",
+                )
+                .into_any_element(),
+                inputs_kit::zoned_date_picker(ui, cx, &self.inputs_kit).into_any_element(),
+            ])
+            .collect();
+        samples
     }
 
     /// The connector's editable combo box and a disabled drop-down, with

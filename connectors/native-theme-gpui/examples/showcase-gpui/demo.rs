@@ -154,6 +154,8 @@ use crate::{
     STATUS_HOVERED, STATUS_MIDDLE, TREE_DEMO, probe,
 };
 
+pub(crate) mod inputs_kit;
+
 /// The `Icon` `drawn` is: gpui-component's `icon` where the built-in set is
 /// chosen, the chosen set's SVG otherwise, and `None` where that set has
 /// none, or pixels alone, which an `Icon` cannot draw (icon.rs,
