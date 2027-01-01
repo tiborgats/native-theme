@@ -748,9 +748,9 @@ reason = "the handle is drawn 2 past its box on each side, a negative margin, wh
 
 [[reason]]
 presets = ["windows-11"]
-properties = ["checkbox.check_reveal", "radio.dot_reveal"]
+properties = ["radio.dot_reveal"]
 row = "windows.md E132"
-reason = "the field names the ways of Breeze alone: the check mark is an AnimatedIcon, which moves from state to state, and the radio button's dot grows by radio.dot's own transitions"
+reason = "the field names the ways of Breeze alone: the radio button's dot grows by radio.dot's own transitions"
 
 [[reason]]
 presets = ["windows-11"]
@@ -964,7 +964,7 @@ reason = "the preset's dialog is an alert, whose only buttons are its answers; t
 
 [[reason]]
 presets = ["adwaita"]
-properties = ["{checkbox.check_reveal,radio.dot_reveal}"]
+properties = ["checkbox.{check_reveal,check_reveal_transition}", "radio.dot_reveal"]
 row = "measured/gnome-rows.md GN-92.8; measured/gnome-rows.md GN-92.9; gnome.md E141"
 reason = "the mark and the dot are there at once and gone at once: nothing is revealed"
 
@@ -1422,7 +1422,7 @@ reason = "stated at rest by a rule that leaves out the looks on the accent, whos
 
 [[reason]]
 presets = ["macos-*"]
-properties = ["{checkbox.check_reveal,radio.dot_reveal}"]
+properties = ["checkbox.{check_reveal,check_reveal_transition}", "radio.dot_reveal"]
 row = "measured/macos-rows.md MAC-60.10"
 reason = "the mark is whole at once; the field has a form for each way of coming and none for that"
 
@@ -1857,3 +1857,9 @@ presets = ["kde-breeze", "adwaita", "macos-*"]
 properties = ["menu.{unroll,submenu_unroll}", "combo_box.{list_unroll,list_exit_unroll}"]
 row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
 reason = "no row of this platform names a panel that unrolls: it has its whole height at once"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["checkbox.check_reveal_transition"]
+row = "kde-more.md K178, K52"
+reason = "the mark is drawn by the indicator's fade, which is what none stated says"

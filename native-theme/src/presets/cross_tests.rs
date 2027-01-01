@@ -9,7 +9,7 @@ use crate::preset::{Preset, Theme};
 use crate::query::{MotionPreference, Scheme, ThemeContext, WidgetState};
 use crate::reader::SystemOverrides;
 use crate::style::{FocusTravel, PartStyle};
-use crate::widgets::{ButtonInteraction, ResolvedTheme, SliderInteraction};
+use crate::widgets::{ButtonInteraction, MarkReveal, ResolvedTheme, SliderInteraction};
 
 /// The macOS presets, oldest first.
 const MACOS: [Preset; 3] = [
@@ -261,6 +261,36 @@ fn winui_panels_unroll() {
     let reduced = ThemeContext::light().with_motion(MotionPreference::Reduced);
     let theme = Theme::preset(Preset::Windows11).resolve(&reduced);
     assert_eq!(unrolls(&theme), want([0; 4]));
+}
+
+/// WinUI draws the check mark along its line in a time of its own (windows.md E146), at once with
+/// the animations off; Breeze draws it by the box's fade (kde-more.md K178), and the other presets
+/// draw none along.
+#[test]
+fn winui_draws_its_check_along() {
+    let reveal = |theme: &ResolvedTheme| {
+        let checkbox = &theme.checkbox;
+        (checkbox.check_reveal, checkbox.check_reveal_transition)
+    };
+    let drawn = |duration_ms| {
+        let transition = Transition {
+            duration_ms,
+            delay_ms: 0,
+            timing: Timing::CubicBezier(0.55, 0.0, 0.0, 1.0),
+        };
+        (Some(MarkReveal::DrawnAlong), Some(transition))
+    };
+    for (preset, theme) in every_theme() {
+        let want = match preset {
+            Preset::Windows11 => drawn(317),
+            Preset::KdeBreeze => (Some(MarkReveal::DrawnAlong), None),
+            _ => (None, None),
+        };
+        assert_eq!(reveal(&theme), want, "{preset:?}");
+    }
+    let reduced = ThemeContext::light().with_motion(MotionPreference::Reduced);
+    let theme = Theme::preset(Preset::Windows11).resolve(&reduced);
+    assert_eq!(reveal(&theme), drawn(0));
 }
 
 /// Tab reaches macOS' controls with Full Keyboard Access on alone (macos-rows.md F2F-1.1, F2F-1.2),

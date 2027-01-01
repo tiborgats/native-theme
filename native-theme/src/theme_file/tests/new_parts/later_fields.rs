@@ -3,7 +3,7 @@
 
 use super::*;
 
-use crate::patch::{ButtonPatch, SliderPatch, SwitchRule};
+use crate::patch::{ButtonPatch, CheckboxPatch, SliderPatch, SwitchRule};
 use crate::{ButtonInteraction, PanelUnroll, SliderInteraction};
 
 /// WinUI's, AppKit's and GTK's variant of a button's and a slider's interaction, by its name in a
@@ -87,6 +87,26 @@ a_field_is_read_back! {
     ));
     "[widgets.dialog]\nscrim_transition = { duration_ms = 241, delay_ms = 0, timing = \"linear\" }\n";
     "[widgets.dialog]\nentrance_fade_transition = { duration_ms = 241, delay_ms = 0, timing = \"linear\" }\n"
+}
+
+a_field_is_read_back! {
+    /// `checkbox.check_reveal_transition`; the way the mark comes alone states none.
+    a_check_mark_s_time_is_read_back:
+    checkbox.check_reveal_transition = Transition {
+        duration_ms: 317,
+        delay_ms: 0,
+        timing: Timing::CubicBezier(0.55, 0.0, 0.0, 1.0),
+    };
+    ThemePatch::new().widget_rules(WidgetPatchMap::new().checkbox(
+        CheckboxPatch::new().check_reveal_transition(Transition {
+            duration_ms: 317,
+            delay_ms: 0,
+            timing: Timing::CubicBezier(0.55, 0.0, 0.0, 1.0),
+        }),
+    ));
+    "[widgets.checkbox]\ncheck_reveal_transition = \
+     { duration_ms = 317, delay_ms = 0, timing = { cubic_bezier = [0.55, 0.0, 0.0, 1.0] } }\n";
+    "[widgets.checkbox]\ncheck_reveal = \"drawn_along\"\n"
 }
 
 /// An unrolling of half the height, as the fields below state it.

@@ -271,8 +271,8 @@ use crate::widgets::{
     IndeterminateMotion, IndeterminateSegment, MessageWidget, RichTextWidget, TagWidget,
 };
 use crate::widgets::{
-    ButtonInteraction, ComboBoxInteraction, InputInteraction, ListInteraction, MenuInteraction,
-    ScrollbarReveal, SidebarInteraction, SliderInteraction, TooltipDismissal,
+    ButtonInteraction, ComboBoxInteraction, InputInteraction, ListInteraction, MarkReveal,
+    MenuInteraction, ScrollbarReveal, SidebarInteraction, SliderInteraction, TooltipDismissal,
 };
 use crate::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
@@ -1792,6 +1792,12 @@ const MOTION_STANDARD: Transition = Transition {
     delay_ms: 0,
     timing: CONTROL_EASING,
 };
+// `checkbox.check_reveal_transition`: windows.md E146: TrimEnd 0 to 1 in 317 ms on (0.55, 0, 0, 1)
+const CHECK_MARK_DRAWN: Transition = Transition {
+    duration_ms: 317,
+    delay_ms: 0,
+    timing: Timing::CubicBezier(0.55, 0.0, 0.0, 1.0),
+};
 // the menu leaves by its opacity alone (windows.md E74)
 const MENU_EXIT: Transition = Transition {
     duration_ms: 83,
@@ -2412,7 +2418,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             &layout,
             motion,
         ),
-        checkbox: checkbox(c, &hc, &colors, &typography, &layout),
+        checkbox: checkbox(c, &hc, &colors, &typography, &layout, motion),
         radio: radio(c, &hc, &colors, &typography, &layout, motion),
         scrollbar: scrollbar(
             c,
@@ -4161,6 +4167,7 @@ fn checkbox(
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
+    motion: Motion,
 ) -> CheckboxWidget {
     // Hovered, the mark as at rest: CheckBoxCheckGlyphForegroundCheckedPointerOver =
     // TextOnAccentFillColorPrimary, the rest brush (CheckBox_themeresources.xaml:246, :245 at
@@ -4344,7 +4351,7 @@ fn checkbox(
             ],
         )
         .build();
-    CheckboxWidget::new(
+    let mut checkbox = CheckboxWidget::new(
         WidgetOrigin::Native,
         indicator,
         checkmark,
@@ -4353,7 +4360,12 @@ fn checkbox(
         CHECKBOX_LABEL_GAP,
         // `checkbox.disabled_opacity`: platform-facts.md (§2.5, §2.1.6)
         Some(roles.disabled_opacity),
-    )
+    );
+    // `checkbox.check_reveal`: windows.md E146: AnimatedAcceptVisualSource's line is drawn from its
+    // start to its end
+    checkbox.check_reveal = Some(MarkReveal::DrawnAlong);
+    checkbox.check_reveal_transition = Some(transition(CHECK_MARK_DRAWN, motion));
+    checkbox
 }
 
 /// The radio button: [`indicator`] (0.7.2 states no corners for it), a dot

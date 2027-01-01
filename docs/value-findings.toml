@@ -93699,3 +93699,39 @@ scheme = "dark"
 at = "combo_box.list_exit_unroll"
 value = { hidden = 0.85, content_moves = false, transition = { duration_ms = 167, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } } }
 source = "windows.md E75: closes in 167 ms, the clip shrinks to 0.15 of the height"
+
+[[entry]]
+row = "Windows E134"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "checkbox.check_reveal"
+value = "drawn_along"
+source = "windows.md E146: TrimEnd 0 to 1, the line drawn from its start to its end"
+
+[[entry]]
+row = "Windows E134"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.check_reveal"
+value = "drawn_along"
+source = "windows.md E146: TrimEnd 0 to 1, the line drawn from its start to its end"
+
+[[entry]]
+row = "Windows E134"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "checkbox.check_reveal_transition"
+value = { duration_ms = 317, delay_ms = 0, timing = { cubic_bezier = [0.55, 0.0, 0.0, 1.0] } }
+source = "windows.md E146: from pressed to hovered, 317 ms, 19 frames of 60 a second"
+
+[[entry]]
+row = "Windows E134"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.check_reveal_transition"
+value = { duration_ms = 317, delay_ms = 0, timing = { cubic_bezier = [0.55, 0.0, 0.0, 1.0] } }
+source = "windows.md E146: from pressed to hovered, 317 ms, 19 frames of 60 a second"

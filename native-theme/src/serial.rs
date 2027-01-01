@@ -1405,7 +1405,8 @@ ruled_widget! {
         field, text, placeholder, helper_text, step_arrow, step_button
     }
     CheckboxWidget {
-        origin, label_gap, disabled_opacity, checked_fill_alpha, hover_line_over, check_reveal;
+        origin, label_gap, disabled_opacity, checked_fill_alpha, hover_line_over, check_reveal,
+        check_reveal_transition;
         indicator, checkmark, label, container
     }
     RadioWidget {

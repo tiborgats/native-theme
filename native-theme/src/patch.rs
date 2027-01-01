@@ -1323,6 +1323,7 @@ widget_patch! {
             checked_fill_alpha: f32 => unit,
             hover_line_over: bool => none,
             check_reveal: MarkReveal => none,
+            check_reveal_transition: Transition => transition,
         }
     }
 }

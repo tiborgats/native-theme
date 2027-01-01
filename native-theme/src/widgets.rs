@@ -395,6 +395,12 @@ pub enum MarkReveal {
     /// half tinted as [`indicator_passes`](crate::indicator_passes) lays it
     /// (K208). How the fill's fade runs is the indicator's fade's
     /// ([`FadeDrawn`](crate::FadeDrawn) says which way).
+    ///
+    /// Where
+    /// [`check_reveal_transition`](CheckboxWidget::check_reveal_transition)
+    /// is stated, WinUI's (windows.md E146), the mark is drawn along its
+    /// lines by that, at its whole opacity from the first moment, and the
+    /// partial mark is there at once; the box changes by its own transitions.
     DrawnAlong,
 }
 
@@ -431,6 +437,11 @@ pub struct CheckboxWidget {
     /// its first frame and gone at once, however long the box behind it
     /// fades; where that is unstated too, the mark comes as the toolkit's own.
     pub check_reveal: Option<MarkReveal>,
+    /// How long [`check_reveal`](Self::check_reveal) draws the mark, from
+    /// unchecked to checked alone, apart from the indicator's fade; the mark
+    /// goes with the fill. Read only where `check_reveal` is stated; `None`
+    /// where no source states it: the mark is drawn by the indicator's fade.
+    pub check_reveal_transition: Option<Transition>,
     pub(crate) indicator: PartRules,
     pub(crate) checkmark: IconRules,
     pub(crate) label: TextRules,
@@ -475,6 +486,7 @@ impl CheckboxWidget {
             checked_fill_alpha: None,
             hover_line_over: None,
             check_reveal: None,
+            check_reveal_transition: None,
             indicator,
             checkmark,
             label,

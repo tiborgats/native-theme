@@ -2304,7 +2304,9 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().checkbox(CheckboxPatch::new().hover_line_over(true)));
     widgets(WidgetPatchMap::new().checkbox(
         CheckboxPatch::new().check_reveal(crate::MarkReveal::DrawnAlong),
-    ))
+    ));
+    // windows.md E146
+    also: [Windows11 => crate::MarkReveal::DrawnAlong]
 }
 
 a_patch_states! {
