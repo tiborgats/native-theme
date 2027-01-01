@@ -14,7 +14,7 @@ use native_theme::{
 
 use super::disabled_icons::{ink, inked_in};
 use super::*;
-use crate::widgets::{DropDown, DropDownState, drop_down_rows_unmapped};
+use crate::widgets::{DropDown, DropDownState, EditableDropDown, drop_down_rows_unmapped};
 
 const MAGENTA: Color = Color::rgb(1.0, 0.0, 1.0);
 
@@ -142,6 +142,44 @@ fn a_rows_icon_is_k1282s(cx: &mut TestAppContext) {
         let text = bounds(cx, title);
         assert_eq!(f32::from(text.left() - icon.right()), 6.0, "{title}");
     }
+}
+
+/// K1282: the list of an editable combo box has its rows' icons as a plain
+/// one's: the row 32 high, the icon 16 wide, 3 from the row's edge and 6
+/// before the text. Without `EditableDropDown`'s `row_icon` its rows have
+/// none.
+#[gpui::test]
+fn an_editable_ones_rows_have_icons(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(|window, cx| {
+            let state = window.use_keyed_state("dd-state", cx, |window, cx| {
+                let items = SearchableVec::new(TITLES.map(Named).to_vec());
+                DropDownState::new(items, vec![IndexPath::default()], window, cx)
+            });
+            let input = window.use_keyed_state("dd-input", cx, |window, cx| {
+                gpui_component::input::InputState::new(window, cx)
+            });
+            let field = EditableDropDown::new(&state, &input)
+                .id("dd")
+                .row_icon(|item| (item.0 == "row-1").then(|| ink().into()));
+            div().w(px(200.)).child(field).into_any_element()
+        }),
+    );
+    settle(cx);
+    let arrow = bounds(cx, "dd-arrow");
+    cx.simulate_click(centre(arrow), Modifiers::default());
+    settle(cx);
+    let row = bounds(cx, "native-drop-row-0-1");
+    assert_eq!(f32::from(row.size.height), 32.0);
+    assert_eq!(height(cx, "native-drop-row-0-2"), 30.0, "one without");
+    let icon = bounds(cx, "native-drop-row-icon");
+    assert_eq!(f32::from(icon.size.width), 16.0);
+    assert_eq!(f32::from(icon.left() - row.left()), 3.0);
+    let text = bounds(cx, "row-1");
+    assert_eq!(f32::from(text.left() - icon.right()), 6.0);
 }
 
 /// The icon is painted in `combo_box.item_icon`'s colour where a theme

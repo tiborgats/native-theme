@@ -2284,6 +2284,7 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
 pub struct EditableDropDown<D: SearchableListDelegate> {
     state: Entity<DropDownState<D>>,
     input: Entity<InputState>,
+    icon: Option<RowIconOf<D>>,
     disabled: bool,
     on_change: Option<ChangeHandler<D>>,
     style: StyleRefinement,
@@ -2296,11 +2297,20 @@ impl<D: SearchableListDelegate> EditableDropDown<D> {
         Self {
             state: state.clone(),
             input: input.clone(),
+            icon: None,
             disabled: false,
             on_change: None,
             style: StyleRefinement::default(),
             id: None,
         }
+    }
+
+    /// The icon before an item's text in the open list, as
+    /// [`DropDown::row_icon`]'s; the field shows none.
+    #[must_use]
+    pub fn row_icon(mut self, icon: impl Fn(&D::Item) -> Option<ButtonIcon> + 'static) -> Self {
+        self.icon = Some(Rc::new(icon));
+        self
     }
 
     /// The field's id, which its parts' debug selectors start with (`{id}`,
@@ -2338,6 +2348,7 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
         let Self {
             state,
             input,
+            icon,
             disabled,
             on_change,
             style,
@@ -2361,6 +2372,7 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
                 let rows = list.delegate_mut();
                 rows.multiple = false;
                 rows.highlight = false;
+                rows.icon = icon;
             });
             s.watch(window, cx);
         });
