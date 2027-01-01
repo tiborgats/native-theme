@@ -263,6 +263,25 @@ fn a_container_may_state_no_ring() -> TestResult {
     Ok(())
 }
 
+/// A container stated to draw a line under its label, over an indicator that
+/// states no focus, draws the line alone: the theme's `focus_ring` does not
+/// go round the whole beside it.
+#[test]
+fn a_containers_line_has_no_ring_beside_it() -> TestResult {
+    let mut line = ring(None);
+    line.kind = FocusKind::Underline;
+    let r = ringed(Some(line), Direction::Ltr);
+    for which in [Control::Checkbox, Control::Radio] {
+        let look = toggle_look(&r, which)?;
+        for state in [WidgetState::FOCUSED, FOCUSED[2]] {
+            assert!(look.container.underline(state).is_some(), "{which:?}");
+        }
+        assert_eq!(look.container.rings, (None, None), "{which:?}");
+        assert_eq!(look.rings, (None, None), "{which:?}");
+    }
+    Ok(())
+}
+
 /// kde-breeze states a line on the containers and no time-out: no ring of
 /// the container's, and a settled focused control asks for no frame.
 #[test]

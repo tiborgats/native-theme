@@ -50,6 +50,8 @@ mod popover;
 mod progress_bar;
 #[cfg(feature = "markdown")]
 mod rich_text;
+#[cfg(test)]
+mod ring_timeout_tests;
 mod row;
 mod rows;
 mod scroll;

@@ -210,9 +210,14 @@ impl Typed {
 
     /// Whether the change a key's press made restarts the clock under
     /// `typing`: not under [`CaretTyping::ShownAtPress`], whose blink keeps
-    /// its own phase while keys come (K807).
+    /// its own phase while keys come (K807), nor under
+    /// [`CaretTyping::Unaffected`], whose caret a key only moves (GN-34,
+    /// GN-74).
     pub(crate) fn restarts_at_press(typing: Option<CaretTyping>) -> bool {
-        typing != Some(CaretTyping::ShownAtPress)
+        !matches!(
+            typing,
+            Some(CaretTyping::ShownAtPress | CaretTyping::Unaffected)
+        )
     }
 
     /// How long at `now` nothing has changed the caret, for its time-out:

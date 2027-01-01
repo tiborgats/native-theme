@@ -333,12 +333,17 @@ fn area_caret_shown(
 /// `text_area.caret_typing` `ShownAtPress` (kde-breeze, K807): a key's
 /// press 600 ms into the blink, in its hidden half, shows the caret, and
 /// the blink keeps its phase: shown at 700, hidden at 1050 (where a clock
-/// started again at the press would show it) and shown at 1550. Under no
-/// `caret_typing` the press's change starts the blink again: shown at
-/// 1050.
+/// started again at the press would show it) and shown at 1550. Under
+/// `Unaffected` (GN-34) the press shows nothing and the phase is kept:
+/// hidden at 700, shown at 1050, hidden at 1550. Under no `caret_typing`
+/// the press's change starts the blink again: shown at 1050.
 #[test]
 fn a_key_shows_the_areas_caret_and_its_blink_keeps_its_phase() -> TestResult {
-    for (typing, at_1050) in [(Some(CaretTyping::ShownAtPress), false), (None, true)] {
+    for (typing, at_700, at_1050, at_1550) in [
+        (Some(CaretTyping::ShownAtPress), true, false, Some(true)),
+        (Some(CaretTyping::Unaffected), false, true, Some(false)),
+        (None, true, true, None),
+    ] {
         let mut r = kde();
         r.text_area.caret_typing = typing;
         let content = Content::with_text("");
@@ -357,17 +362,14 @@ fn a_key_shows_the_areas_caret_and_its_blink_keeps_its_phase() -> TestResult {
         );
         let d = keyboard::Key::Character("d".into());
         let _ = window.event(key_event(d, Some("d"), false), mouse::Cursor::Unavailable);
-        assert!(
-            area_caret_shown(&mut window, &r, at(700))?,
-            "{typing:?}: at 700"
-        );
-        assert_eq!(
-            area_caret_shown(&mut window, &r, at(1050))?,
-            at_1050,
-            "{typing:?}: at 1050"
-        );
-        if typing.is_some() {
-            assert!(area_caret_shown(&mut window, &r, at(1550))?, "at 1550");
+        for (ms, want) in [(700, Some(at_700)), (1050, Some(at_1050)), (1550, at_1550)] {
+            if let Some(want) = want {
+                assert_eq!(
+                    area_caret_shown(&mut window, &r, at(ms))?,
+                    want,
+                    "{typing:?}: at {ms}"
+                );
+            }
         }
     }
     Ok(())

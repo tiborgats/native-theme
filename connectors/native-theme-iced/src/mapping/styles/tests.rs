@@ -2156,6 +2156,93 @@ fn a_segmented_control_with_no_disabled_opacity_is_drawn_as_stated() -> TestResu
     Ok(())
 }
 
+/// Under a disabled opacity of 0.5 a label the theme states for the disabled
+/// segmented control is drawn in exactly that colour, selected and not, and
+/// the track fades; one stated in the enabled one's colour fades with it.
+#[test]
+fn a_stated_disabled_segments_label_is_not_faded() -> TestResult {
+    use iced_widget::button::Status;
+    let rule = |states, color| {
+        SegmentedControlRule::new()
+            .states(states)
+            .label(TextPatch::new().color(color))
+    };
+    let position = crate::toolkit::styles::SegmentPosition::Only;
+    for off in [DISTINCT, LABEL] {
+        let patch = ThemePatch::new()
+            .segmented_control(rule(WidgetState::NONE, LABEL))
+            .segmented_control(rule(WidgetState::DISABLED, off));
+        for (preset, mut r) in every_preset_with(&patch) {
+            r.segmented_control.disabled_opacity = Some(0.5);
+            let theme = to_theme(&r)?;
+            let enabled = super::segmented_control(&r, false)?(&theme);
+            let track = super::segmented_control(&r, true)?(&theme);
+            assert_ne!(track.background, enabled.background, "{preset:?}");
+            let segments = [false, true].map(|selected| {
+                super::segment(&r, selected, position)
+                    .map(|style| Some(style(&theme, Status::Disabled).text_color))
+            });
+            let [unselected, selected] = segments;
+            for label in [track.text_color, unselected?, selected?] {
+                assert_eq!(
+                    label == Some(to_color(off)),
+                    off == DISTINCT,
+                    "{preset:?}: {label:?}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Under a disabled opacity of 0.5 a check box and a switch draw a part the
+/// theme states in a colour of its own for the disabled control exactly so,
+/// and fade each other one, over the stated one where it lies on that.
+#[test]
+fn a_stated_disabled_part_of_a_check_box_or_switch_is_not_faded() -> TestResult {
+    use crate::toolkit::styles::{composite_over, faded_as_one};
+    use iced_widget::{checkbox, toggler};
+    let off = WidgetState::DISABLED;
+    let fill = |color| PartPatch::new().fill(Paint::Solid(color));
+    let text = |color| TextPatch::new().color(color);
+    // Every state's look, then the disabled one's.
+    let patch = ThemePatch::new()
+        .checkbox(
+            CheckboxRule::new()
+                .indicator(every_state())
+                .label(text(LABEL)),
+        )
+        .checkbox(CheckboxRule::new().states(off).label(text(DISTINCT)))
+        .switch(SwitchRule::new().track(fill(LABEL)).thumb(fill(LABEL)))
+        .switch(SwitchRule::new().states(off).track(fill(DISTINCT)));
+    let stated = to_color(DISTINCT);
+    for (preset, mut r) in every_preset_with(&patch) {
+        r.checkbox.disabled_opacity = Some(0.5);
+        r.switch.disabled_opacity = Some(0.5);
+        let window = to_color(r.colors.window.background.ok_or("no window")?);
+        let theme = to_theme(&r)?;
+        for on in [false, true] {
+            let what = format!("{preset:?} {on}");
+            let status = checkbox::Status::Disabled { is_checked: on };
+            let style = super::checkbox(&r)?(&theme, status);
+            assert_eq!(style.text_color, Some(stated), "{what}");
+            let Background::Color(box_fill) = style.background else {
+                return Err("a gradient".into());
+            };
+            let faded = faded_as_one(window, window, stated, 0.5);
+            assert_eq!(box_fill, faded, "{what}: the box fades");
+
+            let status = toggler::Status::Disabled { is_toggled: on };
+            let style = super::toggler(&r)?(&theme, status);
+            assert_eq!(style.background, Background::Color(stated), "{what}");
+            let track = composite_over(stated, window);
+            let thumb = faded_as_one(track, track, to_color(LABEL), 0.5);
+            assert_eq!(style.foreground, Background::Color(thumb), "{what}");
+        }
+    }
+    Ok(())
+}
+
 /// D15: a disabled windows-11 segmented control's group and edge, faded as
 /// one by 0.55 over the window, are the values `docs/platform-facts.md`
 /// §2.25 (`disabled_opacity`) composes: the group #f0f0f0 / #1e1e1e and the

@@ -1456,6 +1456,68 @@ fn tab_into_a_list_rings_its_first_row() -> TestResult {
     Ok(())
 }
 
+/// Asserts that the focus a Tab gives the one widget of `window`, drawn at
+/// `scale`, leaves every pixel it changes in the box `current` as it is
+/// while the pointer rests at `beside`, a place of another row: a hovered
+/// row's line and fill lie over nothing of the focus frame. Each look is
+/// taken once its fades are over.
+pub(crate) fn assert_ring_kept_beside_a_hover(
+    window: &mut Window<'_>,
+    scale: f32,
+    (current, beside): (Rectangle, Point),
+    what: &str,
+) {
+    let settled = |window: &mut Window<'_>, cursor: mouse::Cursor| {
+        let now = Instant::now();
+        for seconds in [0, 60, 120] {
+            let _ = window.frame(now + Duration::from_secs(seconds), cursor);
+        }
+        window.shot_under(scale, cursor)
+    };
+    let away = mouse::Cursor::Unavailable;
+    let plain = settled(window, away);
+    tab_in(window);
+    let ringed = settled(window, away);
+    let hovered = settled(window, at(beside));
+    assert_ne!(ringed, hovered, "{what}: the hover shows");
+    let mut lined = 0;
+    for y in 0..(window.size.height * scale).round() as u32 {
+        for x in 0..(window.size.width * scale).round() as u32 {
+            let middle = Point::new((x as f32 + 0.5) / scale, (y as f32 + 0.5) / scale);
+            let pixel = |shot: &[u8]| window.pixel(shot, scale, x, y);
+            let with = pixel(&ringed);
+            if current.contains(middle) && with != pixel(&plain) {
+                lined += 1;
+                assert_eq!(pixel(&hovered), with, "{what}: ({x}, {y})");
+            }
+        }
+    }
+    assert!(lined > 0, "{what}: no focus frame");
+}
+
+/// Pending (526): a row hovered under the current one, whose box begins
+/// inside a device pixel at 1.25 and 1.5, lays nothing of its own line over
+/// the current row's focus frame.
+#[test]
+fn a_hovered_row_leaves_its_neighbours_focus_frame_whole() -> TestResult {
+    for r in [kde(), kde_dark(Direction::Ltr)] {
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            let rows = (0..3).map(|_| ListRow::new(label("Row")));
+            let list = List::new(&r, rows, None, |_| ())?.id(widget::Id::new(ID));
+            let element = crate::widgets::window_scale(Some(scale), list);
+            let mut window = Window::new(element, SIZE)?;
+            let (_, rows) = nodes(&window);
+            let [first, second, ..] = rows.as_slice() else {
+                return Err("no rows".into());
+            };
+            let places = (first.bounds(), second.bounds().center());
+            let what = format!("{:?} at {scale}", r.context.scheme);
+            assert_ring_kept_beside_a_hover(&mut window, scale, places, &what);
+        }
+    }
+    Ok(())
+}
+
 /// No rectangle on a selected current row, in a list whose focus a press
 /// under its rows gave (no row is current then, K271), or in a list
 /// without the focus or in a window without the OS's (K267); the focus the

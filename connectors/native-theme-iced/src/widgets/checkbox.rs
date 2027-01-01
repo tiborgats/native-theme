@@ -392,9 +392,9 @@ pub(crate) struct ContainerLook {
     /// The ring round it at `FOCUSED` and at `FOCUS_VISIBLE`, where it
     /// states one.
     pub(crate) rings: (Option<RingLook>, Option<RingLook>),
-    /// Whether at `FOCUSED` and at `FOCUS_VISIBLE` it states a focus that
-    /// is no line, its ring or none: the theme's `focus_ring` does not go
-    /// round the whole control then.
+    /// Whether at `FOCUSED` and at `FOCUS_VISIBLE` it states a focus, a
+    /// line, a ring or none: the theme's `focus_ring` does not go round the
+    /// whole control then.
     rings_itself: [bool; 2],
     /// Its fades, where the theme states them.
     fades: Option<FlagRuns>,
@@ -477,7 +477,7 @@ impl ContainerLook {
             min_size: Size::new(width, height),
             underlines: [pointer.line(), key.line()],
             rings: (pointer.ring(), key.ring()),
-            rings_itself: [pointer, key].map(|focus| matches!(focus, ContainerFocus::Ring(_))),
+            rings_itself: [pointer, key].map(|focus| !matches!(focus, ContainerFocus::Unstated)),
             fades: FlagRuns::of(
                 r,
                 rest.stated_fades(),

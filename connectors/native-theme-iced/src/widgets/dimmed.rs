@@ -638,7 +638,9 @@ fn a_label_and_the_opaque_fill_under_it_are_dimmed_as_one() -> TestResult {
                     let selected = if chosen { WidgetState::SELECTED } else { none };
                     let state = always | selected;
                     let color = |state| crate::text_color_of(&label(&r, state));
-                    if !segment && color(always | off) != color(always) {
+                    // A label stated for the disabled view is not dimmed.
+                    let rest = if segment { state } else { always };
+                    if color(rest | off) != color(rest) {
                         continue;
                     }
                     let Some(ground) = ground_of(&r, parts, state, opacity, true)? else {
@@ -1650,6 +1652,42 @@ fn a_stated_disabled_colour_is_final_beside_a_stated_opacity() -> TestResult {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// Under a disabled opacity of 0.5 the label a theme states for the disabled
+/// segmented control is drawn exactly so, selected and not, whether its
+/// segments draw boxes of their own (kde-breeze) or not.
+#[test]
+fn a_stated_disabled_segments_label_is_drawn_as_stated() -> TestResult {
+    let rule = native_theme::SegmentedControlRule::new()
+        .states(WidgetState::DISABLED)
+        .label(
+            native_theme::TextPatch::new()
+                .color(native_theme::Color::from_srgb8(0xd4, 0x22, 0x35, 0xff)),
+        );
+    let patch = native_theme::ThemePatch::new().segmented_control(rule);
+    let mut own = Vec::new();
+    for preset in Preset::ALL {
+        let mut r = native_theme::Theme::preset(*preset)
+            .with_patch(patch.clone())
+            .resolve(&ThemeContext::light());
+        r.segmented_control.disabled_opacity = Some(0.5);
+        own.push(r.segmented_control.segment_gap.is_some());
+        for chosen in [0, 1] {
+            let segments = vec![swatch(), swatch()];
+            let control = Segmented::new(&r, segments, chosen, |_| ())?.enabled(false);
+            let (label, _) = label_on_its_fill(&r, control.into())?;
+            assert!(
+                near(label, RED.map(f32::from)),
+                "{preset:?}, {chosen} chosen: {label:?}"
+            );
+        }
+    }
+    assert!(
+        own.contains(&true) && own.contains(&false),
+        "one form alone"
+    );
     Ok(())
 }
 

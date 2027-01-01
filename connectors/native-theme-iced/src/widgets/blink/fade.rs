@@ -65,7 +65,7 @@ impl Blink {
 #[cfg(test)]
 mod tests {
     use iced_core::window::RedrawRequest;
-    use native_theme::CaretSpec;
+    use native_theme::{CaretSpec, CaretTyping};
 
     use super::*;
 
@@ -151,6 +151,36 @@ mod tests {
             gnome.ask_redraw(start, Typed::default(), at(t), &mut shell);
             assert_eq!(shell.redraw_request(), want, "at {t}");
         }
+    }
+
+    /// A key under `CaretTyping::Unaffected` (GN-34, GN-74) leaves the clock
+    /// and the fades as they were: pressed while the caret fades, hides or
+    /// fades in, it is neither shown nor started again. Under `ShownAtPress`
+    /// the press at 700 would show it.
+    #[test]
+    fn an_unaffected_caret_fades_on_through_the_keys() {
+        use iced_core::keyboard;
+        let gnome = blink(Some(600), Some(600), Some(300), Some(10_000));
+        let typing = Some(CaretTyping::Unaffected);
+        let start = Instant::now();
+        let mut typed = Typed::default();
+        for (t, want) in [(450, 0.5), (700, 0.0), (1050, 0.5), (1250, 1.0)] {
+            let now = start + Duration::from_millis(t);
+            let key = keyboard::Key::Character("d".into());
+            let press = keyboard::Event::KeyPressed {
+                key: key.clone(),
+                modified_key: key,
+                physical_key: keyboard::key::Physical::Code(keyboard::key::Code::KeyD),
+                location: keyboard::Location::Standard,
+                modifiers: keyboard::Modifiers::empty(),
+                text: Some("d".into()),
+                repeat: false,
+            };
+            assert!(!typed.key(typing, &press, now), "at {t}: no restart");
+            let got = gnome.opacity_at(start, typed, now);
+            assert!((got - want).abs() < 1e-5, "at {t}: {got}, expected {want}");
+        }
+        assert!(!Typed::restarts_at_press(typing));
     }
 
     /// A time shorter than the fade fades as a whole: 200 on with 300 of

@@ -1432,7 +1432,9 @@ fn checkbox_source(r: &ResolvedTheme) -> Mapped<CheckboxSource> {
 /// A disabled box is faded as one widget over the window ([`checkbox_over`]
 /// takes another backdrop): its fill over the window, its border and mark
 /// over the fill, its label over the window, each then faded over the
-/// window (`docs/platform-facts.md` §2.1.6); it is stroked in what a rule
+/// window (`docs/platform-facts.md` §2.1.6), but for a box, a mark or a
+/// label the theme states in another colour than the enabled one's, which
+/// no opacity dims; it is stroked in what a rule
 /// for `DISABLED` states
 /// (`checkbox.indicator(DISABLED)`, `indicator(DISABLED|CHECKED)` checked),
 /// else in iced's own disabled border colour where iced's own box changes
@@ -1670,7 +1672,9 @@ fn switch_source_with(r: &ResolvedTheme, also: WidgetState) -> Mapped<SwitchSour
 /// A disabled switch is faded as one widget over the window
 /// ([`toggler_over`] takes another backdrop): the thumb over the track, the
 /// track over the window, each then faded over the window
-/// (`docs/platform-facts.md` §2.1.6, libadwaita's `filter: Opacity(..)`).
+/// (`docs/platform-facts.md` §2.1.6, libadwaita's `filter: Opacity(..)`);
+/// but a track or a thumb the theme states in another colour than the
+/// enabled one's is drawn as stated.
 ///
 /// `border_radius` is the track's radius, and it shapes the whole widget:
 /// iced paints the track and the thumb as two quads with the *same* radius
@@ -2206,11 +2210,14 @@ fn segmented_source(r: &ResolvedTheme) -> Mapped<SegmentedSource> {
     let faded = s.disabled_opacity.is_some_and(|opacity| opacity < 1.0);
     let disabled_labels = [WidgetState::NONE, WidgetState::SELECTED].map(|selected| {
         let label = |state| s.label(state | selected);
+        let [rest, off] = [WidgetState::NONE, WidgetState::DISABLED].map(label);
+        let off = text_color_of(&off);
+        if faded {
+            return off.filter(|off| Some(*off) != text_color_of(&rest));
+        }
         let keeps = keeps_chosen_label(r, selected, |q| [track.clone(), s.segment(q)]);
         let faint = faint_label(r, label).filter(|_| !keeps);
-        text_color_of(&label(WidgetState::DISABLED))
-            .filter(|_| !faded)
-            .map(|color| faint.map_or(color, |faint| faint.ink(color)))
+        off.map(|color| faint.map_or(color, |faint| faint.ink(color)))
     });
     Ok(SegmentedSource {
         window_background: to_color(stated(
@@ -2276,7 +2283,9 @@ fn segmented_source(r: &ResolvedTheme) -> Mapped<SegmentedSource> {
 /// (`docs/platform-facts.md` §2.1.6): the group fill, the outline, the
 /// separators ([`segment_separator`] with the same `disabled`), the segments
 /// and their labels ([`segment`], `Status::Disabled`), each composited over
-/// what it lies on and faded over the window. Where the opacity is 1 the
+/// what it lies on and faded over the window, but a label the theme states
+/// in another colour than the enabled one's is as stated. Where the opacity
+/// is 1 the
 /// colours are as stated, and a label the theme states no other colour for
 /// is in `colors.disabled_text`, but for the selected one where that could
 /// hardly be read on its fill. The flag must agree with the

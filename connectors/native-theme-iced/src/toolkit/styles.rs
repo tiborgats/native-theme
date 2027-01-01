@@ -89,6 +89,21 @@ pub(crate) fn faded_as_one(ground: Color, under: Color, color: Color, opacity: f
     composite_over(faded(composite_over(color, under), opacity), ground)
 }
 
+/// `color` of a part of a disabled control, `rest` its colour enabled:
+/// [`faded_as_one`] over `ground` where the two are the same; another is the
+/// one the theme states for the disabled part, which no opacity dims. Where
+/// the theme states no opacity, `color` as given.
+fn dimmed_as_one(
+    (ground, under): (Color, Color),
+    (color, rest): (Color, Color),
+    opacity: Option<f32>,
+) -> Color {
+    match opacity {
+        Some(opacity) if color == rest => faded_as_one(ground, under, color, opacity),
+        _ => color,
+    }
+}
+
 /// A border as a disabled widget shows it: its colour [`faded`].
 fn faded_border(border: Border, opacity: f32) -> Border {
     Border {
@@ -1652,11 +1667,6 @@ pub(crate) fn checkbox_from(
         };
         let own_style = iced_widget::checkbox::primary(theme, status);
         let mark = mark.unwrap_or(own_style.icon_color);
-        // A box the theme states no opacity for is drawn in the colours it
-        // states, not faded.
-        let fade = |under: Color, color: Color| {
-            opacity.map_or(color, |opacity| faded_as_one(ground, under, color, opacity))
-        };
         let (background, border_color, text_color, icon_color, width) = match status {
             Status::Active { is_checked } => {
                 let (fill, border, width) = fills.at(is_checked, false, border_width, || {
@@ -1693,7 +1703,9 @@ pub(crate) fn checkbox_from(
             // `background.strong` unchecked, `background.strong` for
             // `primary.base` checked). The box is then faded by
             // `checkbox.disabled_opacity` as one widget over the ground: the
-            // border and the mark on the fill.
+            // border and the mark on the fill; but a box, a mark and a label
+            // the theme states in another colour than the enabled one's are
+            // drawn as stated, and what lies on such a box is faded over it.
             Status::Disabled { is_checked } => {
                 let (stated_line, disabled, text) = if is_checked {
                     (
@@ -1707,11 +1719,14 @@ pub(crate) fn checkbox_from(
                 let (own_fill, own_rest, _) = own(Status::Active { is_checked });
                 let (_, own_disabled, _) = own(status);
                 let (at_rest, line) = fills.rest(is_checked, (own_fill, own_rest));
-                let (background, mark) = match disabled {
-                    Some(fill) => (fill, text.unwrap_or(own_style.icon_color)),
-                    None => (at_rest, mark),
+                let text = text.map(|off| (off, label.unwrap_or(off)));
+                // Each colour with the enabled one's: the mark that takes the
+                // disabled label's is stated where that is.
+                let (background, lettered) = match disabled {
+                    Some(fill) => (fill, text.unwrap_or((own_style.icon_color, mark))),
+                    None => (at_rest, (mark, mark)),
                 };
-                let mark = disabled_mark.filter(|_| is_checked).unwrap_or(mark);
+                let mark = (disabled_mark.filter(|_| is_checked)).map_or(lettered, |m| (m, mark));
                 let fill = composite_over(background, ground);
                 let rest = Outline {
                     line,
@@ -1719,12 +1734,19 @@ pub(crate) fn checkbox_from(
                     radius: own_rest.radius,
                 };
                 let border = rest.in_state(stated_line, background, (own_rest, own_disabled));
+                let own_box = background != at_rest
+                    || (stated_line.is_some() && border.color != rest.over(at_rest).color);
+                let on_box = if own_box { fill } else { ground };
+                let fade_box = |under: Color, color: Color| match opacity {
+                    Some(opacity) if !own_box => faded_as_one(ground, under, color, opacity),
+                    _ => color,
+                };
                 (
-                    fade(ground, background),
-                    fade(fill, border.color),
-                    text.map(|label| fade(ground, label))
+                    fade_box(ground, background),
+                    fade_box(fill, border.color),
+                    text.map(|text| dimmed_as_one((ground, ground), text, opacity))
                         .or(own_style.text_color),
-                    fade(fill, mark),
+                    dimmed_as_one((on_box, fill), mark, opacity),
                     border.width,
                 )
             }
@@ -1879,19 +1901,6 @@ pub(crate) fn toggler_from(
     let disabled_thumb = s.disabled_thumb_color;
     let disabled_unchecked_thumb = s.disabled_unchecked_thumb_color;
 
-    // A disabled switch is faded by `switch.disabled_opacity` as one widget
-    // over the ground: the thumb on its track (see `faded_as_one`). A switch
-    // the theme states no opacity for is drawn in the colours it states.
-    let fade = move |under: Color, color: Color| {
-        opacity.map_or(color, |opacity| faded_as_one(ground, under, color, opacity))
-    };
-    let disabled_as_one = move |track: Color, thumb: Color| {
-        (
-            fade(ground, track),
-            fade(composite_over(track, ground), thumb),
-        )
-    };
-
     // The outlines, where the theme states a colour and a width: the track's
     // per state over that state's fill, a disabled one faded as one with it
     // over the ground, and the thumb's over the thumb (docs/platform-facts.md
@@ -1904,13 +1913,25 @@ pub(crate) fn toggler_from(
         edge.map(|(width, line)| (line.width(width), line.drawn.then(|| line.over(fill))))
     };
     let (track_edges, thumb_edges) = (s.track_borders, s.thumb_borders);
-    let disabled_edge = move |edge: Option<(f32, Line)>, track: Color| {
-        over(edge, track).map(|(width, edge)| (width, edge.map(|e| fade(ground, e))))
-    };
-    let disabled_thumb_edge = move |edge: Option<(f32, Line)>, track: Color, thumb: Color| {
-        over(edge, thumb)
-            .map(|(width, edge)| (width, edge.map(|e| fade(composite_over(track, ground), e))))
-    };
+    // A disabled switch is faded by `switch.disabled_opacity` as one widget
+    // over the ground: the thumb on its track (see `faded_as_one`). A track
+    // or a thumb, its fill with its outline, which the theme states in
+    // another colour than the enabled one's is drawn as stated, and a switch
+    // the theme states no opacity for whole. A part on `under` is faded over
+    // `around`; with it, whether it is drawn as stated.
+    type Painted = (Color, Option<(f32, Line)>);
+    let disabled_part =
+        move |(around, under): (Color, Color), (fill, edge): Painted, rest: Painted| {
+            let ink = |edge: Option<(f32, Option<Color>)>| edge.and_then(|(_, color)| color);
+            let edge = over(edge, fill);
+            let stated = fill != rest.0 || ink(edge) != ink(over(rest.1, rest.0));
+            let fade = |color: Color| match opacity {
+                Some(opacity) if !stated => faded_as_one(around, under, color, opacity),
+                _ => color,
+            };
+            let edge = edge.map(|(width, color)| (width, color.map(fade)));
+            (fade(fill), edge, stated)
+        };
 
     let track_radius = s.track_radius.map(Radius::new);
     // Guarded so that a track with no height, or a thumb taller than its
@@ -1979,13 +2000,20 @@ pub(crate) fn toggler_from(
                     (disabled_unchecked, disabled_unchecked_thumb)
                 };
                 let (fill, thumb_fill) = (fill.unwrap_or(track), thumb_fill.unwrap_or(knob));
-                let (background, foreground) = disabled_as_one(fill, thumb_fill);
-                (
-                    background,
-                    foreground,
-                    disabled_edge(track_edge, fill),
-                    disabled_thumb_edge(thumb_edge, fill, thumb_fill),
-                )
+                let rest = Status::Active { is_toggled };
+                let (background, track_edge, track_stated) = disabled_part(
+                    (ground, ground),
+                    (fill, track_edge),
+                    (track, track_edges.at(rest)),
+                );
+                let under = composite_over(fill, ground);
+                let around = if track_stated { under } else { ground };
+                let (foreground, thumb_edge, _) = disabled_part(
+                    (around, under),
+                    (thumb_fill, thumb_edge),
+                    (knob, thumb_edges.at(rest)),
+                );
+                (background, foreground, track_edge, thumb_edge)
             }
         };
         let padding_ratio = if is_toggled {
@@ -2673,7 +2701,8 @@ pub(crate) struct SegmentedSource {
     /// where the theme states none, its colours then drawn as stated.
     pub disabled_opacity: Option<f32>,
     /// The labels of a disabled control that opacity does not fade, an
-    /// unselected segment's and the selected one's; `None` where it does.
+    /// unselected segment's and the selected one's: each the theme states in
+    /// another colour than the enabled one's; `None` where it does.
     pub disabled_labels: [Option<Color>; 2],
     /// The control's shadow as iced draws one; `None`, iced's own, where
     /// the theme states none.
