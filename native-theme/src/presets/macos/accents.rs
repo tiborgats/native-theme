@@ -1,6 +1,6 @@
 //! What AppKit paints from the accent, as fitted to the eight accents of
 //! System Settings (`docs/todo_v0.8.3_correct-values-facts/fits-accents.md`,
-//! from macos-rows.md MAC-50 and MAC-56): on macOS 26 and 27 mixes and lines, on macOS 12 to 15
+//! from macos-rows.md MAC-50 and MAC-56.2): on macOS 26 and 27 mixes and lines, on macOS 12 to 15
 //! tables, a gradient for most parts. An accent no table holds is painted as
 //! it is.
 
@@ -437,16 +437,11 @@ pub(super) fn monterey(accent: Color, scheme: Scheme, _: Contrast) -> AccentPain
             gradient(stops, Some(alpha))
         },
     );
-    // The default button's gradient, within 4 of 255 in its rows; graphite's white in dark is
-    // denser (macos-rows.md MAC-50.3, MAC-50.5, `popup_arrow_cell`).
-    let graphite = accent.to_srgb8() == srgb8(ACCENTS_DARK[0]).to_srgb8();
-    let arrow_square = if scheme == Scheme::Dark && graphite {
-        Paint::Solid(srgb8(0xffff_ffa0))
-    } else {
-        button.clone()
-    };
     AccentPaints {
-        arrow_square: Some(arrow_square),
+        // The default button's gradient, within 4 of 255 in its rows; graphite's white in dark
+        // too, which with the button's own #ffffff3f under it gives the #ffffffa0 read within 1
+        // (macos-rows.md MAC-50.3, MAC-50.5, `popup_arrow_cell`).
+        arrow_square: Some(button.clone()),
         toggle: button.clone(),
         toggle_pressed: button_pressed.clone(),
         toggle_disabled: Paint::Solid(srgb8(toggle_disabled)),
@@ -514,8 +509,10 @@ const FILLED_LIGHT: Table<u32> = [
     0xa21c_a6ff,
     0xeb51_99ff,
 ];
+// Graphite's is white at half alpha, as its button's (MAC-50.5): the #ffffff8d read holds the
+// groove's #ffffff1a under it.
 const FILLED_DARK: Table<u32> = [
-    0xffff_ff8d,
+    0xffff_ff80,
     0xee40_44ff,
     0xf473_00ff,
     0xeab0_04ff,

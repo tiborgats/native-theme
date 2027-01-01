@@ -18,7 +18,7 @@
 //! presets is the same in both.
 
 use super::translucent::{self, TranslucentLook, lit_ends, lit_top};
-use super::{ContrastEdges, FieldEdge, PanelRim, SchemeColors, srgb8};
+use super::{ContrastEdges, FieldEdge, PanelRim, SchemeColors, layer_above, srgb8};
 
 /// What the three presets share in light, laid over `normal`.
 const fn light(normal: SchemeColors) -> SchemeColors {
@@ -361,11 +361,13 @@ pub(super) const TAHOE_LIGHT: SchemeColors = {
         checkbox_disabled_border: FieldEdge::all(srgb8(0x0000_00f9)),
         // (measured, measured/macos-rows.md MAC-57.29)
         input_edge: FieldEdge::all(srgb8(0x0000_00a7)),
-        // (measured, measured/macos-rows.md MAC-57.30)
-        segment_separator: srgb8(0x0000_00b5),
-        // `slider.active_track(DISABLED).fill`: #979797 over the window's #ffffff (measured,
-        // measured/macos-rows.md MAC-58.51)
-        slider_disabled_fill: srgb8(0x0000_0068),
+        // #000000b5 with the track's #0000002c under it (measured, measured/macos-rows.md MAC-57.30,
+        // MAC-CTC-3.1)
+        segment_separator: layer_above(srgb8(0x0000_00b5), srgb8(0x0000_002c)),
+        // `slider.active_track(DISABLED).fill`: #979797 over the window's #ffffff, black at alpha
+        // 104/255 (measured, measured/macos-rows.md MAC-58.51) with the normal level's groove under
+        // it, whose own colour at this one was not read
+        slider_disabled_fill: layer_above(srgb8(0x0000_0068), srgb8(0x0000_0019)),
         // the selected tab and the token, both on the default accent (measured,
         // measured/macos-rows.md MAC-57.30, MAC-57.29)
         tab_selected: Some(srgb8(0x003b_caff)),
@@ -420,9 +422,9 @@ pub(super) const TAHOE_DARK: SchemeColors = {
         checkbox_unchecked_border: FieldEdge::all(srgb8(0xffff_ffec)),
         checkbox_disabled_border: FieldEdge::all(srgb8(0xffff_ffec)),
         input_edge: FieldEdge::all(srgb8(0xf2f2_f2af)),
-        segment_separator: srgb8(0xffff_ffb6),
+        segment_separator: layer_above(srgb8(0xffff_ffb6), srgb8(0xffff_ff2d)),
         // #6c6c6c over the window's #1b1b1b
-        slider_disabled_fill: srgb8(0xffff_ff5b),
+        slider_disabled_fill: layer_above(srgb8(0xffff_ff5b), srgb8(0xffff_ff19)),
         tab_selected: Some(srgb8(0x297f_ddff)),
         tag_fill: Some(srgb8(0x314c_62ff)),
         sidebar_pressed: None,
@@ -458,7 +460,8 @@ pub(super) const GOLDEN_GATE_LIGHT: SchemeColors = SchemeColors {
     input_edge: FieldEdge::all(srgb8(0x0000_0026)),
     // (measured, measured/macos-rows.md MAC-57.28)
     checkbox_checked_disabled: Some(srgb8(0x0000_003d)),
-    segment_pressed: srgb8(0x0000_008d),
+    // #0000008d with the track's #0000002c under it
+    segment_pressed: layer_above(srgb8(0x0000_008d), srgb8(0x0000_002c)),
     // (measured, measured/macos-rows.md MAC-57.30)
     segment_separator: srgb8(0x0000_00ff),
     tab_selected_off_accent: Some((srgb8(0xffff_ffeb), srgb8(0x0000_00ff))),
@@ -467,9 +470,9 @@ pub(super) const GOLDEN_GATE_LIGHT: SchemeColors = SchemeColors {
         side: srgb8(0x0000_0073),
         bottom: srgb8(0x0000_0000),
     }),
-    // `slider.active_track(DISABLED).fill`: #878787 over the window's #ffffff (measured,
-    // measured/macos-rows.md MAC-58.51)
-    slider_disabled_fill: srgb8(0x0000_0078),
+    // `slider.active_track(DISABLED).fill`: #878787 over the window's #ffffff, black at alpha
+    // 120/255 (measured, measured/macos-rows.md MAC-58.51) with the normal level's groove under it
+    slider_disabled_fill: layer_above(srgb8(0x0000_0078), srgb8(0x0000_0019)),
     // the token (measured, measured/macos-rows.md MAC-57.29)
     tag_fill: Some(srgb8(0xb2ce_fbe5)),
     // measured on the normal level's accent
@@ -505,7 +508,7 @@ pub(super) const GOLDEN_GATE_DARK: SchemeColors = SchemeColors {
     input_background: srgb8(0x0d0d_0df9),
     input_edge: FieldEdge::all(srgb8(0xffff_ff19)),
     checkbox_checked_disabled: Some(srgb8(0xffff_ff36)),
-    segment_pressed: srgb8(0xffff_ff85),
+    segment_pressed: layer_above(srgb8(0xffff_ff85), srgb8(0xffff_ff2d)),
     segment_separator: srgb8(0xffff_ffff),
     tab_selected_off_accent: Some((srgb8(0x4444_44c8), srgb8(0xffff_ffff))),
     tab_selected_edge: Some(FieldEdge {
@@ -514,7 +517,7 @@ pub(super) const GOLDEN_GATE_DARK: SchemeColors = SchemeColors {
         bottom: srgb8(0x0000_0000),
     }),
     // #767676 over the window's #1b1b1b
-    slider_disabled_fill: srgb8(0xffff_ff66),
+    slider_disabled_fill: layer_above(srgb8(0xffff_ff66), srgb8(0xffff_ff19)),
     tag_fill: Some(srgb8(0x2846_5fe5)),
     toolbar_checked_hover: None,
     // the line under the header, of whose two rows a line holds the first (measured,
