@@ -129,6 +129,63 @@ fn a_bar_draws_its_one_edge_beside_its_content() -> TestResult {
     Ok(())
 }
 
+/// The line between two items of a kde-breeze tool bar is
+/// `toolbar.separator`'s, 1 wide with 4 before it and 3 after, as high as
+/// the bar's row (K239), in its `DISABLED` fill in a disabled bar. The row
+/// had no line of the theme's to hold.
+#[test]
+fn a_tool_bars_separator_is_the_themes_line() -> TestResult {
+    let item = |side: f32| tool_item(Space::new().width(side).height(side));
+    for context in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = Model::preset(Preset::KdeBreeze).resolve(&context);
+        for (enabled, state) in [(true, WidgetState::NONE), (false, WidgetState::DISABLED)] {
+            let row = iced_widget::row![item(34.0), tool_separator(&r, enabled)?, item(20.0)];
+            let bar: El<'_> = tool_bar(&r, row)?;
+            let mut window = Window::new(bar, Size::new(140.0, 80.0))?;
+            let shot = window.shot(1.0);
+            let pixel = |x, y| window.pixel(&shot, 1.0, x, y);
+            let line = crate::mapping::fill(&r.toolbar.separator(state), "fill")?;
+            let [red, green, blue, _] = line.into_rgba8();
+            let (drawn, ground) = (Some([red, green, blue]), pixel(20, 20));
+            assert_ne!(drawn, ground, "a line to see");
+            // The bar's padding is 6: the line's room is 40 to 48.
+            for y in 6..40 {
+                assert_eq!(pixel(44, y), drawn, "{state:?}: row {y}");
+            }
+            for (x, y) in [(43, 20), (45, 20), (44, 5), (44, 40)] {
+                assert_eq!(pixel(x, y), ground, "{state:?}: {x}, {y}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A theme that states no line for its tool bar has its separator's there:
+/// windows-11, whose two states are one.
+#[test]
+fn an_unstated_tool_separator_is_the_themes_separator() -> TestResult {
+    let r = Model::preset(Preset::Windows11).resolve(&ThemeContext::light());
+    let part = r.toolbar.separator(WidgetState::NONE);
+    assert!(!part.stated.contains(native_theme::PartStated::FILL));
+    let row = iced_widget::row![
+        tool_item(Space::new().width(34.0).height(34.0)),
+        tool_separator(&r, true)?
+    ];
+    let element: El<'_> = tool_bar(&r, row)?;
+    let window = Window::new(element, Size::new(140.0, 80.0))?;
+    let mut node = Layout::new(&window.node);
+    while node.children().count() == 1 {
+        node = node.children().next().ok_or("no row")?;
+    }
+    let line = node.children().nth(1).ok_or("no line")?.bounds();
+    assert_eq!(line.size(), Size::new(r.separator.thickness, 34.0));
+    let line = tool::ToolLine::of(&r, true)?;
+    assert_eq!(line, tool::ToolLine::of(&r, false)?);
+    let color = crate::to_color(r.separator.color);
+    assert!(format!("{line:?}").contains(&format!("{color:?}")));
+    Ok(())
+}
+
 /// Each box maps under every bundled preset in both schemes, and lays its
 /// content out inside the part's padding inside its stroke, a bar's inside
 /// its one line.

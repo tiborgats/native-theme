@@ -339,6 +339,12 @@ fn widget_failures(r: &ResolvedTheme, check: &mut impl FnMut(&str, Result<(), cr
         "widgets::Dialog::new",
         crate::widgets::Dialog::new(r, base, content).map(drop),
     );
+    for enabled in [true, false] {
+        check(
+            "widgets::tool_separator",
+            crate::widgets::tool_separator::<(), ()>(r, enabled).map(drop),
+        );
+    }
     for accept in [true, false] {
         check(
             "widgets::dialog_button_icon",

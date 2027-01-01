@@ -11,7 +11,7 @@ use native_theme::{
 
 use super::super::fill_color;
 use super::super::ramp::Ramp;
-use super::{HELD, asking, disabled_default, flat, flat_checked};
+use super::{HELD, asking, disabled_default, flat, flat_checked, flat_disabled_checked};
 use crate::toolkit::styles::{self as old, ICED_DISABLED_BUTTON_ALPHA, SegmentedFade};
 
 /// A fill's gradient, where it is one, beside the colour a style gives in
@@ -206,12 +206,22 @@ impl ButtonShown {
         )
     }
 
-    /// A flat button's, `checked` or not; a disabled one's is the unchecked
-    /// one's, which has no fill.
+    /// A flat button's, `checked` or not; a disabled one has its own where a
+    /// rule states its fill for `DISABLED`, else none.
     pub(super) fn flat(r: &ResolvedTheme, checked: bool) -> Self {
         let b = &r.button;
+        let off = b.body(if checked {
+            flat_disabled_checked()
+        } else {
+            flat(WidgetState::DISABLED)
+        });
+        let off = if off.from_state.contains(PartStated::FILL) {
+            Shown::of(&off)
+        } else {
+            Shown::default()
+        };
         if !checked {
-            let shown = Self::new(|state| Shown::of(&b.body(flat(state))), Shown::default());
+            let shown = Self::new(|state| Shown::of(&b.body(flat(state))), off);
             return Self {
                 rest: Shown::default(),
                 ..shown
@@ -225,7 +235,7 @@ impl ButtonShown {
                     b.body(flat_checked(state)),
                 ]
             },
-            Shown::default(),
+            off,
         )
     }
 

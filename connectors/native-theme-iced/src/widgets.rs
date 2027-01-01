@@ -87,8 +87,11 @@ pub use crate::scale::{
     window_scale, window_scale_at, window_scale_changes, window_scale_ruled, window_scale_ruled_at,
 };
 pub use appear::{fades_unmapped, transitions_unmapped};
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) use boxes::ToolLine;
 pub use boxes::{
     card, close_button, dialog, dialog_header, dialog_middle, status_bar, tool_bar, tool_item,
+    tool_separator,
 };
 #[cfg(test)]
 pub(crate) use button::KINDS as BUTTON_KINDS;

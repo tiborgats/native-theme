@@ -635,6 +635,64 @@ fn expander_arrow_draws_its_colour_or_the_one_handed_down() -> TestResult {
     Ok(())
 }
 
+/// The arrow of an expander's header the pointer holds down is in
+/// `expander.arrow(PRESSED)`'s colour, closed and open: macOS states it
+/// twice as strong as the one at rest, which was drawn. kde-breeze states
+/// none, and its arrow keeps its own.
+#[test]
+fn a_pressed_headers_arrow_is_in_the_colour_of_pressed() -> TestResult {
+    use native_theme::{Preset, StyleQuery, ThemeContext};
+    // The darkest red drawn on the white window, the pointer on the header
+    // and holding it, or away.
+    let darkest = |r: &ResolvedTheme,
+                   expanded: bool,
+                   is_held: bool|
+     -> Result<i16, Box<dyn std::error::Error>> {
+        let arrow: El<'static> = expander_arrow(r, expanded, false)?;
+        let header = crate::widgets::Button::<(), iced::Renderer>::expander_header(
+            r,
+            |_: &Theme, _| iced_widget::button::Style::default(),
+            arrow,
+            iced_widget::Space::new(),
+            6.0,
+        )?
+        .expanded(expanded)
+        .on_press_maybe(Some(()));
+        let mut window = Window::new(header.into(), Size::new(160.0, 60.0))?;
+        let at = Layout::new(&window.node).bounds().center();
+        let cursor = if is_held {
+            mouse::Cursor::Available(at)
+        } else {
+            mouse::Cursor::Unavailable
+        };
+        if is_held {
+            let down = mouse::Event::ButtonPressed(mouse::Button::Left);
+            let _ = window.event(iced_core::Event::Mouse(down), cursor);
+        }
+        let _ = window.frame(iced_core::time::Instant::now(), cursor);
+        let shot = window.shot_under(4.0, cursor);
+        let reds = shot.chunks(4).filter_map(|p| p.first().copied());
+        Ok(i16::from(reds.min().ok_or("no pixel")?))
+    };
+    let held = WidgetState::PRESSED;
+    for (preset, is_stated) in [(Preset::MacosTahoe, true), (Preset::KdeBreeze, false)] {
+        let r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
+        for (expanded, open) in [(false, WidgetState::NONE), (true, WidgetState::OPEN)] {
+            let own = (r.expander).arrow(StyleQuery::new(held | open).asking(held));
+            assert_eq!(own.from_state.contains(IconStated::COLOR), is_stated);
+            let rest = darkest(&r, expanded, false)?;
+            let pressed = darkest(&r, expanded, true)?;
+            assert!(rest < 235, "{preset:?}, {expanded}: {rest}");
+            if is_stated {
+                assert!(pressed < rest - 30, "{expanded}: {rest}, {pressed}");
+            } else {
+                assert_eq!(pressed, rest, "{expanded}");
+            }
+        }
+    }
+    Ok(())
+}
+
 /// An open expander's arrow is in `expander.arrow(OPEN)`'s colour, hovered
 /// or not, and disabled in a header told it is open in that colour dimmed as
 /// its title is: on adwaita, which states it accent and a closed one's grey.

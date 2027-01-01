@@ -685,7 +685,10 @@ let controls: Column<'_, Message> = column![
   `widgets::List`, `widgets::CheckRow`, `widgets::SideBar`, `widgets::Table`
   (in the row's first cell) and the open list of `widgets::DropDown` and
   `widgets::ComboBox` (on the field's choice, wherever the keys are), at the
-  right from right to left.
+  right from right to left. That choice's row in the open list is in
+  `combo_box.item`'s fill and `combo_box.item_label`'s colour asked with
+  `SELECTED`, at rest, current and pressed, but under `QComboBox`, whose
+  current row is the one asked with it.
 - `widgets::drop_down_rows_unmapped` — where the theme states
   `combo_box.list`, the rows of that list are `combo_box.item` and
   `combo_box.item_label` alone, no list view's (K862); this names what
@@ -1349,7 +1352,9 @@ let controls: Column<'_, Message> = column![
   `QAbstractButton` it is a Tab stop and a press of any button toggles it and Space and Enter toggle
   it at the key's press, as KDE's `KCollapsibleGroupBox` was read to (not
   measured), elsewhere a left press alone and no key; ringed by `expander.header(FOCUSED)`'s focus where
-  the theme states one, else the theme's `focus_ring`. Where the theme states
+  the theme states one, else the theme's `focus_ring`; its
+  `widgets::expander_arrow` in `expander.arrow(PRESSED)`'s colour while it is
+  pressed, where a rule states one. Where the theme states
   a box round the arrow (`expander.arrow_button`), the arrow stands in its
   middle, the box drawn in the header's state at its margin from the edge.
 - `widgets::own_colors_icon` / `text_icon` — an SVG icon alone, in its own
@@ -1623,12 +1628,17 @@ let controls: Column<'_, Message> = column![
   Qt's tool bar gives its items one rect and places a tool button in it; its own height `Shrink`, so the rows round it need
   none; outside a `tool_bar`, the item as it is. The room above and below
   the item presses nothing. An item of the bar not wrapped in one does
-  not count to the row's height. A vertical rule between tool items
-  (`rule::vertical`) stands as high as the bar's row in any row of it,
+  not count to the row's height. A line between tool items
+  (`tool_separator`, or a `rule::vertical`) stands as high as the bar's row in any row of it,
   but in a row whose height the application sets to `Length::Shrink`:
   iced lays a rule there, or a row holding one, as high as the row's
   other items, none where it holds nothing else, so give a row holding
   the rule that height too.
+- `tool_separator(r, enabled)` — the line between two groups of items in a
+  tool bar's row, `toolbar.separator`'s in its fill, width and margin
+  (kde-breeze: 1 wide, 4 before it and 3 after, K239), asked with `DISABLED`
+  in a bar that is not enabled; `separator.color` and `separator.thickness`
+  where the theme states no fill or no width.
 - `close_button(r, on_press)` — a flat button showing the icon set's
   `WindowClose` icon, for a card's or a dialog's head; in a freedesktop theme
   that has both, `window-close-symbolic` at rest and `window-close` while it

@@ -1706,6 +1706,35 @@ fn the_expander_header_toggles_at_the_press_without_the_focus() -> TestResult {
     Ok(())
 }
 
+/// Where the theme states no Qt button the header toggles once, at the
+/// press, and is filled in `expander.header(PRESSED)` until the release,
+/// then hovered again: adwaita's, which stayed hovered while it was held.
+#[test]
+fn a_held_expander_header_is_drawn_pressed() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let mut window = Window::new(framed(expander(&r)?), SIZE)?;
+    let b = bounds(&window).ok_or("no header")?;
+    // Between the title and the header's far end.
+    let at = b.center();
+    let on = mouse::Cursor::Available(at);
+    let left = mouse::Button::Left;
+    let (hover, pressed) = (WidgetState::HOVER, WidgetState::PRESSED);
+    for (event, published, state) in [
+        (mouse::Event::CursorMoved { position: at }, 0, hover),
+        (mouse::Event::ButtonPressed(left), 1, pressed),
+        (mouse::Event::ButtonReleased(left), 0, hover),
+    ] {
+        let handled = window.event(Event::Mouse(event), on);
+        assert_eq!(handled.published, published, "{event:?}");
+        let _ = window.frame(Instant::now(), on);
+        let shot = window.shot_under(1.0, on);
+        let fill = crate::mapping::fill(&r.expander.header(state), "expander.header.fill")?;
+        let got = window.pixel(&shot, 1.0, at.x as u32, at.y as u32);
+        assert!(near(got, over(Color::WHITE, fill)), "{event:?}: {got:?}");
+    }
+    Ok(())
+}
+
 /// The expander's header toggles at a press of any button (kde-more.md
 /// K928).
 #[test]

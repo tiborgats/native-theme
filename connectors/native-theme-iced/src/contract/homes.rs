@@ -139,12 +139,6 @@ const UNREAD_HOMES: &[UnreadHomes] = &[
         why: "`widgets::TabBar` draws no close button (README, `widgets::TabBar`)",
     },
     UnreadHomes {
-        homes: &["toolbar.separator*"],
-        kind: "not read",
-        why: "`widgets::tool_bar` is the bar's box round the application's buttons, and the \
-             connector has no line to stand between two of them",
-    },
-    UnreadHomes {
         homes: &[
             "toolbar.handle*",
             "toolbar.extension_button*",
@@ -270,27 +264,6 @@ const UNREAD_HOMES: &[UnreadHomes] = &[
              the side bar read their own rows' colours",
     },
     // States the connector could draw and does not.
-    UnreadHomes {
-        homes: &["combo_box.item(SELECTED).*"],
-        kind: "not read",
-        why: "the open list of `widgets::DropDown` and `ComboBox` tells the chosen row by its \
-             mark and its bar: away from the pointer its row is filled as one at rest, which is \
-             wrong on windows-11; kde-breeze states so the current row, drawn as the hovered one",
-    },
-    UnreadHomes {
-        homes: &["expander.arrow(PRESSED).*"],
-        kind: "not read",
-        why: "`widgets::expander_arrow` is told whether it is hovered and open, not that its \
-             header is pressed",
-    },
-    UnreadHomes {
-        homes: &[
-            "button.body(DISABLED; variant=Flat).fill",
-            "button.body(DISABLED|CHECKED; variant=Flat).fill",
-        ],
-        kind: "not read",
-        why: "`styles::button_flat` draws a disabled flat button unchecked and with no fill",
-    },
     UnreadHomes {
         homes: &["button.body(NONE; variant=Flat).fill"],
         kind: "not read",
@@ -1595,7 +1568,7 @@ impl Reading {
             header.as_ref().map(|(focus, _, _)| focus),
         );
         x.accessor(
-            "crate::widgets::Button::expander_header (arrow, disabled)",
+            "crate::widgets::Button::expander_header (arrow, disabled and pressed)",
             header.as_ref().map(|(_, arrow, _)| arrow),
         );
         x.accessor(
@@ -1672,6 +1645,12 @@ impl Reading {
             x.accessor(
                 &format!("crate::widgets::{name}"),
                 crate::paint::Look::of(&part, home, text),
+            );
+        }
+        for (enabled, name) in [(true, "rest"), (false, "disabled")] {
+            x.accessor(
+                &format!("crate::widgets::tool_separator ({name})"),
+                crate::widgets::ToolLine::of(r, enabled),
             );
         }
         x.accessor(
@@ -1849,6 +1828,13 @@ impl Reading {
                 drop_down
                     .as_ref()
                     .map(|look| look.list.rows.get(row).cloned()),
+            );
+            x.accessor(
+                &format!("crate::widgets::DropDown, ComboBox (chosen row, {name})"),
+                drop_down.as_ref().map(|look| {
+                    let chosen = look.list.chosen.as_ref()?;
+                    chosen.get(row).cloned()
+                }),
             );
         }
         x.accessor(
