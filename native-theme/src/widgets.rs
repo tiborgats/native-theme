@@ -189,6 +189,25 @@ pub enum ButtonInteraction {
     /// Not measured: the interruption under Plasma's own window manager (the
     /// window made inactive by Qt alone, K973).
     QAbstractButton,
+    /// GTK 4's buttons (`GtkButton`, `GtkCheckButton`, `GtkSwitch`,
+    /// `GtkToggleButton`, `AdwToggleGroup`), as libadwaita 1.10 runs them
+    /// (gnome-rows.md):
+    ///
+    /// * **The keys** (GN-89.26): Space and Return act at the key's press on
+    ///   a button, a check box, a switch and a toggle, and the release does
+    ///   nothing; on the chosen radio button or toggle of a group they do
+    ///   nothing. In a group of radio buttons the arrows move the focus and
+    ///   choose; in a group of toggles Right and Left move the focus alone.
+    /// * **The pointer** (GN-89.25): the control changes at the primary
+    ///   button's release over it, however long it was held; let go outside,
+    ///   nothing changes, and dragged off and back it does. The other buttons
+    ///   do nothing. The press gives the focus to a button, a check box, a
+    ///   radio button and a toggle; a switch takes none.
+    /// * **A switch is dragged too** (GN-89.25): let go on its other half it
+    ///   changes, back where it was pressed it stays.
+    ///
+    /// Not measured: a held key's repeats, touch, an expander's header.
+    GtkButton,
 }
 
 /// A push button.
@@ -1155,20 +1174,48 @@ pub enum ListInteraction {
     /// empty-selecting table in light, unfocused or above scale 1.
     QtItemView,
     /// GTK 4's `GtkListBox` that selects one row, as libadwaita 1.10 runs it
-    /// (gnome-rows.md GN-29):
+    /// (gnome-rows.md GN-29, GN-89):
     ///
-    /// * **The keys that select**: Down and Up select the next and the
-    ///   previous row, Home and End the first and the last, Page Down and
-    ///   Page Up a row a page away; Shift+Down acts as Down, Left and Right
-    ///   do nothing.
-    /// * **The focus alone**: Ctrl+Down moves it and leaves the selection;
-    ///   Space then selects the focused row.
-    /// * **A click** selects its row at the release; while the button is
-    ///   held the row selected before stays so.
+    /// * **The keys that select** (GN-29, GN-89.1, GN-89.3): Down and Up
+    ///   select the next and the previous row, Home and End the first and the
+    ///   last, Page Down and Page Up a row a page away, with Shift as
+    ///   without; at an end nothing changes. Left, Right, Escape, a typed
+    ///   letter, the Menu key and Shift+F10 do nothing (GN-89.6).
+    /// * **The focus alone** (GN-89.2): each of them with Ctrl moves it and
+    ///   leaves the selection.
+    /// * **Space and Return** (GN-89.4, GN-89.5) select the focused row and
+    ///   activate it; Ctrl+Space turns it over, the selected row too.
+    /// * **Tab** (GN-89.7) goes to the next row and selects it, Shift+Tab to
+    ///   the one before; Ctrl+Tab leaves the list. Into the list it goes to
+    ///   the selected row, with none to the first, which is then selected.
+    /// * **A click** (GN-89.8, GN-89.9) selects its row and takes the focus at
+    ///   the release; while the button is held the row selected before stays
+    ///   so, and a press let go on another row, or dragged off and back,
+    ///   selects nothing. The other buttons select nothing and move no focus.
     ///
-    /// Not measured: several selected rows, typed letters, a tree's keys, and
-    /// a table, a `GtkColumnView`: this model is a list's alone, and a
-    /// connector leaves a table's keys as it does where none is stated.
+    /// A list that selects several rows, a table and a tree act as
+    /// `GtkListView` and `GtkColumnView`:
+    ///
+    /// * **A click** (GN-89.8) takes the focus at the press and selects at the
+    ///   release, where several can be selected the row alone, with Ctrl
+    ///   turning it over, with Shift the range from the anchor in place of the
+    ///   rest, with both that range beside it.
+    /// * **The keys** (GN-89.3 to GN-89.7): Shift selects the range from the
+    ///   anchor, Space turns the focused row over, or selects it where one
+    ///   can be selected, Return activates it and leaves the selection, Ctrl+A
+    ///   selects all and Ctrl+Shift+A none, and Tab moves the focus alone.
+    /// * **A tree** (GN-89.11, GN-89.12): plus, asterisk and Shift+Right open
+    ///   the row, minus and Shift+Left close it, Ctrl+Space turns it over;
+    ///   plain Left and Right do nothing, and right to left Shift+Left opens.
+    ///   Its arrow acts at the release and leaves the selection.
+    ///
+    /// Two things a connector does not take over (GN-89.9, GN-89.10): GTK's
+    /// list box selects a disabled row that the keys reach, which a connector
+    /// passes over, and forgets a press held longer than the system's
+    /// double-click time, which the model does not hold.
+    ///
+    /// Not measured: the letters of a list with a search, a tree's keys on a
+    /// `GtkColumnView`'s focused arrow.
     GtkListBox,
     /// AppKit's `NSTableView` and `NSOutlineView`, on macOS 15 and 26
     /// (macos-rows.md):

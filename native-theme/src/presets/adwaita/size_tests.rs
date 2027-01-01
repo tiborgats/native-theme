@@ -362,10 +362,7 @@ fn a_dialog_comes_and_goes_on_a_spring() {
     // Its responses are higher and rounder than a button, and its texts centred (E17, GN-56).
     assert_eq!(dialog.button.min_size, [None, Some(44.0)]);
     assert_eq!(dialog.button.corners, Corners::uniform(12.0));
-    assert_eq!(
-        dialog.button.stated,
-        PartStated::MIN_SIZE | PartStated::CORNERS
-    );
+    assert_eq!(dialog.button.stated, PartStated::CORNERS);
     assert_eq!(
         dialog.button_row_shares,
         Some(DialogButtonShares::Equal { least: 1 })
@@ -674,6 +671,11 @@ fn text_being_composed_is_plain() {
 #[test]
 fn the_widgets_answer_as_gtk_s() {
     let theme = light();
+    assert_eq!(
+        theme.button.interaction,
+        Some(ButtonInteraction::GtkButton),
+        "GN-89.25, GN-89.26"
+    );
     assert_eq!(theme.list.interaction, Some(ListInteraction::GtkListBox));
     assert_eq!(
         theme.sidebar.interaction,

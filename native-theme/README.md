@@ -11,10 +11,10 @@ widgets queried by state, variant, size, surface, position, or orientation.
 
 ## What it does
 
-`native-theme` builds any of **7 compiled platform presets** (`kde-breeze`,
-`adwaita`, `windows-11`, `macos-monterey`, `macos-tahoe`, `material-3`,
-`ios-13`), optionally recoloured with one of **15 bundled palettes**, reads the
-live OS theme from KDE Plasma, GNOME (`xdg-desktop-portal`), macOS, and
+`native-theme` builds any of **8 compiled platform presets** (`kde-breeze`,
+`adwaita`, `windows-11`, `macos-monterey`, `macos-tahoe`, `macos-golden-gate`,
+`material-3`, `ios-13`), optionally recoloured with one of **15 bundled
+palettes**, reads the live OS theme from KDE Plasma, GNOME (`xdg-desktop-portal`), macOS, and
 Windows, and resolves a `ResolvedTheme` for a given `ThemeContext` — reporting
 every value the theme states and nothing it does not.
 
@@ -94,7 +94,7 @@ No feature flags are required to build bundled presets or palettes; enable
   (which properties the theme defines) and `from_state` (which came from a
   state-specific rule). Unstated properties are never invented — connectors keep
   their toolkit's default there.
-- **`Preset`** — one of the 7 compiled platform presets (`Preset::ALL`,
+- **`Preset`** — one of the 8 compiled platform presets (`Preset::ALL`,
   `Preset::detect()`, `Preset::from_name("kde-breeze")`, `as_str`,
   `display_name`). `material-3` and `ios-13` have no OS reader:
   `Preset::detect()` gives them on Android and iOS, and elsewhere an
@@ -129,7 +129,7 @@ value.
 |---|---|---|---|
 | KDE Plasma | `kde` | `kdeglobals`, the colour scheme files, `kwinrc`'s window border size, `breezerc`'s animations and busy bars and fontconfig's hint style (plus portal accent when `portal` is enabled) | `kde-breeze` |
 | GNOME, Budgie | `portal` | XDG Desktop Portal settings and `gsettings` | `adwaita` |
-| macOS 11+ | `macos` | `NSColor` (light & dark appearances), `NSFont`, scroller style, accessibility options | `macos-monterey` (< 26; measured on 14 and 15), `macos-tahoe` (26+) |
+| macOS 11+ | `macos` | `NSColor` (light & dark appearances), `NSFont`, scroller style, accessibility options | `macos-monterey` (< 26; measured on 14 and 15), `macos-tahoe` (26), `macos-golden-gate` (27+) |
 | Windows | `windows` | `UISettings`, system metrics, the family of WinUI's text, caret blink time, two registry values | `windows-11` |
 
 Colour overrides from an OS reader apply only to the `(Scheme, Contrast)` they

@@ -317,7 +317,9 @@ pub struct ComboBoxWidget {
     pub disabled_opacity: Option<f32>,
     /// The padding of a row of the open list, from the row's outer edge to
     /// its text, in logical pixels; such a row has no margin. `None` where no
-    /// source states it (the list row's own padding).
+    /// source states it: the row takes the margin and the padding of
+    /// [`item`](Self::item) where the theme states them (on macOS and
+    /// Windows the menu item's), else the list row's own padding.
     pub row_padding: Option<Edges>,
     /// The padding of the open list's first row where it differs from
     /// [`row_padding`](Self::row_padding): the rows below it lie that much
@@ -585,8 +587,9 @@ impl ComboBoxWidget {
     /// A text list draws one highlighted row, the current one, which the
     /// pointer moves; the pointer's row that a key left is not drawn. Not a
     /// colour combo box's rows where [`swatch`](Self::swatch) is stated.
-    /// Its padding is [`row_padding`](Self::row_padding). Where it states
-    /// nothing, as where no source states it, a row looks as the list's own
+    /// Its padding is [`row_padding`](Self::row_padding), with no margin;
+    /// where that is `None`, the margin and the padding stated here. Where it
+    /// states nothing, as where no source states it, a row looks as the list's own
     /// row, [`ListWidget::row`](crate::ListWidget::row) and
     /// [`ListWidget::highlight`](crate::ListWidget::highlight). A row's icon,
     /// before its text, is [`item_icon`](Self::item_icon).

@@ -59,7 +59,9 @@
 //!   named `<file under the crate>::<fn>`: the file by its path from the
 //!   crate's folder, which must hold `fn <fn>(`
 //!   (`src/icons/types.rs::icon_name_freedesktop_status_busy`). A `test` of
-//!   another form, or one its file does not hold, cannot be resolved.
+//!   another form, or one its file does not hold, cannot be resolved. Such an
+//!   entry may leave out the preset, the scheme, the place, the value and the
+//!   source; any other entry must name each.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
@@ -106,18 +108,27 @@ struct Findings {
     not_taken: Vec<NotTaken>,
 }
 
-/// One final value of a preset.
+/// An absent text, as an entry another test holds may leave it.
+fn absent() -> toml::Value {
+    toml::Value::String(String::new())
+}
+
+/// One final value of a preset; an absent text is empty.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Entry {
     row: String,
     release: String,
+    #[serde(default)]
     preset: String,
+    #[serde(default)]
     scheme: String,
+    #[serde(default)]
     at: String,
+    #[serde(default = "absent")]
     value: toml::Value,
-    #[serde(rename = "source")]
-    _source: String,
+    #[serde(default)]
+    source: String,
     #[serde(default)]
     context: toml::Table,
     #[serde(default)]
@@ -1186,6 +1197,13 @@ fn check(entry: &Entry, themes: &mut Themes) -> Result<Outcome, String> {
             Ok(()) => Outcome::Held(test.clone()),
             Err(e) => Outcome::Unresolved(e),
         });
+    }
+    let texts = [&entry.preset, &entry.scheme, &entry.at, &entry.source];
+    if texts.into_iter().any(String::is_empty) || entry.value == absent() {
+        return Err(format!(
+            "{}: an entry without a test lacks its preset, scheme, place, value or source",
+            entry.row
+        ));
     }
     let fixture = entry.context.contains_key("reader_fixture");
     if fixture && !READER_BUILT {

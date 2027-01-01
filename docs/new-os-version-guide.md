@@ -7,9 +7,9 @@ GNOME release), these values may need updating.
 
 Every preset is a builder in compiled Rust, one module per platform in
 `native-theme/src/presets/`: `kde.rs` (`kde-breeze`), `adwaita.rs`,
-`windows.rs` (`windows-11`), `macos.rs` (`macos-monterey` and `macos-tahoe`),
-`material.rs` (`material-3`) and `ios.rs` (`ios-13`), with the scaffold they
-share in `helpers.rs`. A builder states each value with its source in a `//`
+`windows.rs` (`windows-11`), `macos.rs` (`macos-monterey`, `macos-tahoe` and
+`macos-golden-gate`), `material.rs` (`material-3`) and `ios.rs` (`ios-13`),
+with the scaffold they share in `helpers.rs`. A builder states each value with its source in a `//`
 comment above it, a `docs/platform-facts.md` row by its section
 (`platform-facts.md (§2.3)`), never a line number;
 `scripts/check_preset_citations.py` reads every citation.
@@ -34,7 +34,7 @@ first OS version:
 
 | Platform | The key names | Example |
 |---|---|---|
-| macOS | Apple's codename | `macos-monterey`, `macos-tahoe` |
+| macOS | Apple's codename | `macos-monterey`, `macos-tahoe`, `macos-golden-gate` |
 | Windows | Microsoft's version number | `windows-11` |
 | iOS | the iOS version number | `ios-13` (the flat look of iOS 13 to 18) |
 | Material | the design version | `material-3` |
@@ -63,15 +63,16 @@ A new preset is a variant of `Preset` (`native-theme/src/preset.rs`: `ALL`,
 registered in `native-theme/src/presets/mod.rs`, and its arms in
 `preset.rs`'s `build` (the builder's `resolve`) and `contrast_levels` (the
 builder's `CONTRAST_LEVELS`); the compiler asks for each match arm. It does
-not ask in two places, whose last arm answers for every preset they do not
-name:
+not ask in one place, whose last arm answers for every preset it does not
+name: `Theme::read_system` in `preset.rs`, which sends a preset to its
+platform's reader. Without an arm there, `Theme::from_system()` fails with
+`PlatformUnsupported`. The macOS reader finds its preset by the name the row
+of `MACOS_GENERATIONS` gives (`preset_of` in
+`native-theme/src/reader/macos.rs`).
 
-- `Theme::read_system` in `preset.rs`, which sends a preset to its platform's
-  reader: without an arm there, `Theme::from_system()` fails with
-  `PlatformUnsupported`.
-- `preset_of` in `native-theme/src/reader/macos.rs`, which turns the running
-  macOS version into a preset: without the new one, a Mac of that generation
-  gets `macos-monterey`.
+`scripts/check_known_errors.py` names the presets and their builders in two
+tables (`FILES`, `BUILDER_OF`), and `native-theme/tests/invariants.rs` in
+`PRESETS`; the READMEs of the repository and of the crates list them.
 
 Its snapshot tests and its reader fixtures come with it.
 
@@ -206,9 +207,10 @@ probe's API reads and renders (`tools/os-probe`)
 
 **Files to update:**
 
-- `native-theme/src/presets/macos.rs` -- the builder of both macOS presets:
-  `macos-monterey` (AppKit, macOS 12 to 15) and `macos-tahoe` (the Liquid
-  Glass generation, macOS 26); a new visual generation gets a preset of its
+- `native-theme/src/presets/macos.rs` -- the builder of the macOS presets:
+  `macos-monterey` (AppKit, macOS 12 to 15), `macos-tahoe` (the Liquid
+  Glass generation, macOS 26) and `macos-golden-gate` (macOS 27: Tahoe's
+  values but for those read otherwise on it); a new visual generation gets a preset of its
   own, named as [A new generation, a new preset](#a-new-generation-a-new-preset)
   says
 - `native-theme/src/detect/generation.rs` -- `MACOS_GENERATIONS`, the

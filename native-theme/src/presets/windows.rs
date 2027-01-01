@@ -244,7 +244,7 @@ use crate::style::{
     DecorationKind, FocusIndicator, FocusKind, FocusTrigger, FontSize, FontStyle, IconStyle,
     PartStyle, TextDecoration, TextStated, TextStyle,
 };
-use crate::typography::{MnemonicUnderline, TextRendering, Typography};
+use crate::typography::{Antialiasing, MnemonicUnderline, TextCoverage, TextRendering, Typography};
 use crate::widgets::{
     ArcMotion, ArcTurns, BadgeWidget, BreadcrumbWidget, BusyMotion, BusySegment, CalendarWidget,
     GroupBoxWidget, MessageWidget, RichTextWidget, TagWidget,
@@ -1357,6 +1357,16 @@ const OVERSCROLL: bool = false;
 const SCRIM: Color = srgb8(0x0000_004d);
 // Alt shows key tips and underlines no letter (windows.md E24, W-62)
 const MNEMONIC_UNDERLINE: MnemonicUnderline = MnemonicUnderline::Never;
+// `typography.rendering.antialiasing`: WinUI's text has no coloured pixel though ClearType is on
+// (measured, windows-rows.md W-42; the setting: W-31), so the reader reads no such setting;
+// ClearType switched off is not measured
+const TEXT_ANTIALIASING: Antialiasing = Antialiasing::Grayscale;
+// `typography.rendering.coverage`: DirectWrite's default gamma 1.8 and greyscale enhanced
+// contrast 1 (measured, windows-rows.md W-42)
+const TEXT_COVERAGE: TextCoverage = TextCoverage::DirectWrite {
+    gamma_level: 1800,
+    contrast_level: 100,
+};
 
 // `tooltip.show_delay`: platform-facts.md (§2.7): 2 × SPI_GETMOUSEHOVERTIME, 400 on the OS probe's
 // Windows images (ToolTipService_Partial.cpp:1731-1783)
@@ -2953,7 +2963,13 @@ fn typography(text: Color, system: Option<&SystemOverrides>, text_scale: f32) ->
         line_height_multiplier: LINE_HEIGHT,
         fallbacks: Arc::from([]),
         emoji_family: None,
-        rendering: TextRendering::default(),
+        rendering: TextRendering::new(
+            Some(TEXT_ANTIALIASING),
+            None,
+            None,
+            None,
+            Some(TEXT_COVERAGE),
+        ),
         composition_underline: None,
         mnemonic_underline: Some(MNEMONIC_UNDERLINE),
         font_dpi: units.dpi,
@@ -3197,6 +3213,10 @@ fn button(
     let neutral = elevation_border(c, hc, roles);
     let elevated = control_elevation(c, hc, layout.border_width);
     let primary_outline = hc.highlight;
+    let primary_stroke = primary_outline.map_or_else(
+        || accent_elevation(c, hc, layout.border_width),
+        |color| stroke(layout.border_width, color),
+    );
     let [
         rest_outline,
         hover_outline,
@@ -3349,24 +3369,24 @@ fn button(
         // `docs/todo_v0.7.1_model-completeness-spike-w-coverage.md` there, appendix).
         .rule(
             primary(WidgetState::NONE),
-            [
-                fill(c.accent_fill),
-                primary_outline.map_or_else(
-                    || accent_elevation(c, hc, layout.border_width),
-                    |color| stroke(layout.border_width, color),
-                ),
-            ],
+            [fill(c.accent_fill), primary_stroke.clone()],
         )
         // Hovered and pressed, AccentButtonBackgroundPointerOver = AccentFillColorSecondaryBrush and
         // AccentButtonBackgroundPressed = AccentFillColorTertiaryBrush, the accent's fill at
         // ACCENT_FILL_SECONDARY_OPACITY and ACCENT_FILL_TERTIARY_OPACITY (windows.md X11); under
         // high contrast SystemColorButtonTextColor and SystemColorButtonFaceColor (the
         // `HighContrast` dictionary of Button_themeresources.xaml at microsoft-ui-xaml 2.7.2).
+        // Hovered, the outline at rest, AccentButtonBorderBrushPointerOver (above), stated for the
+        // state (spec §2, `from_state`).
         .rule(
             primary(WidgetState::HOVER).except(WidgetState::DISABLED),
-            [fill(hc.button_text.unwrap_or(
-                c.accent_fill.mul_alpha(ACCENT_FILL_SECONDARY_OPACITY),
-            ))],
+            [
+                fill(
+                    hc.button_text
+                        .unwrap_or(c.accent_fill.mul_alpha(ACCENT_FILL_SECONDARY_OPACITY)),
+                ),
+                primary_stroke,
+            ],
         )
         .rule(
             primary(WidgetState::PRESSED).except(WidgetState::DISABLED),
@@ -3530,10 +3550,11 @@ fn button(
     // SystemColorButtonFaceColor; pressed, AccentButtonForegroundPressed =
     // TextOnAccentFillColorSecondary, under high contrast SystemColorHighlightColor
     // (Button_themeresources.xaml at microsoft-ui-xaml 2.7.2; windows.md X11).
-    .rules(
-        hc.button_face
-            .map(|_| primary(WidgetState::HOVER).except(WidgetState::DISABLED)),
-        hc.button_face.map(TextProp::Color),
+    .rule(
+        primary(WidgetState::HOVER).except(WidgetState::DISABLED),
+        [TextProp::Color(
+            hc.button_face.unwrap_or(roles.accent.foreground),
+        )],
     )
     .rule(
         primary(WidgetState::PRESSED).except(WidgetState::DISABLED),

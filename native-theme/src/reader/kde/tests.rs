@@ -2103,6 +2103,7 @@ fn font_rendering_as_plasma_writes_it() {
             hinting,
             subpixel_order,
             None,
+            None,
         ))
     };
     assert_eq!(
@@ -2179,7 +2180,7 @@ fn the_hint_style_is_fontconfigs() {
         overrides.text_rendering
     };
     let slight = "[General]\nXftHintStyle=hintslight\nfont=Inter,10,-1,5,400,0,0,0,0,0\n";
-    let hinting = |style| Some(TextRendering::new(None, Some(style), None, None));
+    let hinting = |style| Some(TextRendering::new(None, Some(style), None, None, None));
     let full = Some(FontHinting::Full);
     assert_eq!(laid(slight, "Inter", full), hinting(FontHinting::Full));
     assert_eq!(laid(slight, "Inter", None), hinting(FontHinting::Slight));
@@ -3674,19 +3675,26 @@ fn the_title_font_s_face_is_its_own_or_its_substitute_s_and_counted_emboldened_a
 }
 
 /// The builder lays the font rendering the reader read over the preset's,
-/// which states none.
+/// which states its coverage alone; no setting changes that one.
 #[test]
 fn the_theme_renders_text_as_the_fixture_says() {
+    let coverage = Some(crate::typography::TextCoverage::Linear);
     let snapshot = snapshot_from_kdeglobals(&parsed(FONT_RENDERING), None, None);
     let theme = crate::preset::Theme::preset(snapshot.preset)
         .with_system_overrides(snapshot.overrides.clone())
         .resolve(&snapshot.context);
     assert_eq!(
         Some(theme.typography.rendering),
-        snapshot.overrides.text_rendering
+        snapshot
+            .overrides
+            .text_rendering
+            .map(|read| TextRendering { coverage, ..read })
     );
     let preset = crate::preset::Theme::preset(Preset::KdeBreeze).resolve(&snapshot.context);
-    assert_eq!(preset.typography.rendering, TextRendering::default());
+    assert_eq!(
+        preset.typography.rendering,
+        TextRendering::new(None, None, None, None, coverage)
+    );
 }
 
 /// The colours of the file `content` for its scheme.

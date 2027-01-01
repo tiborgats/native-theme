@@ -1,6 +1,6 @@
 //! What AppKit paints from the accent, as fitted to the eight accents of
 //! System Settings (`docs/todo_v0.8.3_correct-values-facts/fits-accents.md`,
-//! from macos-rows.md MAC-50): on macOS 26 mixes and lines, on macOS 12 to 15
+//! from macos-rows.md MAC-50 and MAC-56): on macOS 26 and 27 mixes and lines, on macOS 12 to 15
 //! tables, a gradient for most parts. An accent no table holds is painted as
 //! it is.
 
@@ -155,6 +155,10 @@ const CHECKED_PRESSED_MIX: f32 = 0.12;
 const CHECKED_DISABLED_MIX: f32 = 0.04;
 const CHECKED_DISABLED_ALPHA: f32 = 0.44;
 
+/// The disabled toggle's alpha on macOS 27, whose box and circle hold no
+/// accent: b3 read in light and b4 in dark (macos-rows.md MAC-57.23).
+const CHECKED_DISABLED_ALPHA_27: f32 = 0.70;
+
 /// Each channel of `accent`, of 0 to 255, times `slope` plus `offset`.
 fn line(accent: Color, slope: f32, offset: f32) -> Color {
     let channel = |v: f32| {
@@ -256,6 +260,42 @@ pub(super) fn tahoe(accent: Color, scheme: Scheme) -> AccentPaints {
         progress: solid.clone(),
         toolbar: Some([solid, Paint::Solid(toolbar_pressed)]),
         menu_row: entry(menu_rows, accent, scheme).map_or(accent, srgb8),
+    }
+}
+
+/// macOS 27: macOS 26's but for the disabled parts, the checked toolbar
+/// button pressed and the menu's highlighted row (fits-accents.md, 2.2).
+pub(super) fn golden_gate(accent: Color, scheme: Scheme) -> AccentPaints {
+    let with = match scheme {
+        Scheme::Light => Color::BLACK,
+        Scheme::Dark => Color::WHITE,
+    };
+    let (switch_disabled, toolbar_pressed) = match scheme {
+        Scheme::Light => (
+            accent.mix_srgb(with, 0.051).with_alpha(180.0 / 255.0),
+            line(accent, 1.0, -20.0),
+        ),
+        Scheme::Dark => (
+            accent
+                .mix_srgb(srgb8(0xbdbd_bdff), 0.062)
+                .with_alpha(181.0 / 255.0),
+            line(accent, 1.0, 20.0),
+        ),
+    };
+    AccentPaints {
+        // macOS 26's mix at another alpha: #0075f5b3 and #0b80ffb4 on the default accent (measured,
+        // macos-rows.md MAC-57.23)
+        toggle_disabled: Paint::Solid(
+            accent
+                .mix_srgb(with, CHECKED_DISABLED_MIX)
+                .with_alpha(CHECKED_DISABLED_ALPHA_27),
+        ),
+        // no accent (macos-rows.md MAC-56.2, MAC-57.38)
+        check_disabled: None,
+        switch_disabled: Paint::Solid(switch_disabled),
+        toolbar: Some([Paint::Solid(accent), Paint::Solid(toolbar_pressed)]),
+        menu_row: accent,
+        ..tahoe(accent, scheme)
     }
 }
 
