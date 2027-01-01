@@ -506,30 +506,39 @@ fn doubled(colour: Hsla) -> Hsla {
     }
 }
 
-/// A disabled field's decorations, an application's and the selected text's,
-/// dimmed by `opacity`; their letters' colour at twice that, the one
-/// gpui-base halves. gpui lays a letters' colour below full alpha over the
-/// field's own (`TextStyle::highlight`), so where twice `opacity` is below
-/// it the text they cover fades out instead ([`dimming_fades`]); a colour
-/// the application gave translucent lies over the field's disabled one,
-/// which is dimmed already. `selected` is the selected text where its letters
-/// are not among them, in a colour of their own that takes no fade.
+/// An application's decorations, a disabled field's dimmed by `opacity`;
+/// their letters' colour at twice that, the one gpui-base halves. gpui lays
+/// a letters' colour below full alpha over the field's own
+/// (`TextStyle::highlight`), so where twice `opacity` is below it the text
+/// they cover fades out instead ([`dimming_fades`]); a colour the
+/// application gave translucent lies over the field's disabled one, which is
+/// dimmed already. `selected` is the selected text and the alpha its own
+/// letters, which lie over these, fade to.
 fn dimmed_decorations(
     mut decorations: Vec<TextDecoration>,
-    selected: Option<&std::ops::Range<usize>>,
-    opacity: f32,
+    selected: Option<(&std::ops::Range<usize>, f32)>,
+    opacity: Option<f32>,
 ) -> Vec<TextDecoration> {
-    let at = |colour: Hsla| colour.opacity(opacity);
-    let share = 2.0 * opacity;
-    let fades = if share < 1.0 {
-        dimming_fades(&decorations, selected, share)
+    // Twice it, as gpui-base halves a disabled field's letters.
+    let share = match opacity {
+        Some(opacity) => 2.0 * opacity,
+        None => 1.0,
+    };
+    let fading = share < 1.0 || selected.is_some_and(|(_, alpha)| alpha < 1.0);
+    let fades = if fading {
+        dimming_fades(&decorations, selected, share.min(1.0))
     } else {
         Vec::new()
     };
     for TextDecoration { style, .. } in &mut decorations {
-        if share < 1.0 {
+        if fading {
             style.fade_out = None;
-        } else if let Some(colour) = style.color.as_mut().filter(|colour| colour.a >= 1.0) {
+        }
+        let Some(opacity) = opacity else { continue };
+        let at = |colour: Hsla| colour.opacity(opacity);
+        if share >= 1.0
+            && let Some(colour) = style.color.as_mut().filter(|colour| colour.a >= 1.0)
+        {
             *colour = doubled(at(*colour));
         }
         style.background_color = style.background_color.map(at);
@@ -548,16 +557,17 @@ fn dimmed_decorations(
 /// where one of them letters it, on top of what the decorations fade it
 /// themselves, each stretch once: gpui joins the fades of two decorations
 /// over one text (`HighlightStyle::highlight`), which would dim it twice. The
-/// text `selected` covers fades only as the decorations do themselves.
+/// text `selected` covers fades to the alpha told with it instead, or only as
+/// the decorations do themselves where that is 1 or more.
 fn dimming_fades(
     decorations: &[TextDecoration],
-    selected: Option<&std::ops::Range<usize>>,
+    selected: Option<(&std::ops::Range<usize>, f32)>,
     share: f32,
 ) -> Vec<TextDecoration> {
     let mut ends: Vec<usize> = decorations
         .iter()
         .map(|decoration| &decoration.range)
-        .chain(selected)
+        .chain(selected.map(|(range, _)| range))
         .flat_map(|range| [range.start, range.end])
         .collect();
     ends.sort_unstable();
@@ -569,18 +579,25 @@ fn dimming_fades(
                 .iter()
                 .filter(|over| over.range.start <= start && over.range.end >= end)
                 .map(|over| over.style);
-            let chosen = selected.is_some_and(|range| range.start <= start && range.end >= end);
-            let lettered = !chosen
-                && over
-                    .clone()
-                    .any(|style| style.color.is_some_and(|colour| colour.a >= 1.0));
+            let chosen = selected
+                .filter(|(range, _)| range.start <= start && range.end >= end)
+                .map(|(_, alpha)| alpha);
+            let lettered = over
+                .clone()
+                .any(|style| style.color.is_some_and(|colour| colour.a >= 1.0));
             let own = over
                 .fold(HighlightStyle::default(), HighlightStyle::highlight)
                 .fade_out;
-            let faded = match (lettered, own) {
-                (true, Some(faded)) => 1.0 - (1.0 - faded) * share,
-                (true, None) => 1.0 - share,
-                (false, own) => own?,
+            // What is left of the text's colour, where anything but the
+            // decorations' own fades takes from it.
+            let left = match chosen {
+                Some(alpha) => Some(alpha).filter(|alpha| *alpha < 1.0),
+                None => Some(share).filter(|_| lettered),
+            };
+            let faded = match (left, own) {
+                (Some(left), Some(faded)) => 1.0 - (1.0 - faded) * left,
+                (Some(left), None) => 1.0 - left,
+                (None, own) => own?,
             };
             let style = HighlightStyle {
                 fade_out: Some(faded),
@@ -718,8 +735,7 @@ impl Kind {
 /// The colours the layer letters a field at `state` with, a disabled
 /// field's [`doubled`]: the text's and the placeholder's, each `None` where
 /// the theme states none, the selected text's, the caret's and a misspelled
-/// word's wave's where stated, the selected text's and the wave's before
-/// `dim`.
+/// word's wave's where stated, the wave's before `dim`.
 struct Letters {
     /// What dims a disabled field's selection and its waves, which no theme
     /// states a disabled look of.
@@ -729,7 +745,6 @@ struct Letters {
     row: Option<TextRow>,
     text: Option<Hsla>,
     placeholder: Option<Hsla>,
-    selected: Hsla,
     /// The selected text's as `dim` leaves it on the selection's fill
     /// ([`Kind::on_selection`]).
     selected_drawn: Hsla,
@@ -758,10 +773,6 @@ impl Letters {
             row,
             text: kind.ink(r, state).map(shown),
             placeholder: crate::text_color_of(&placeholder).map(shown),
-            selected: match dim {
-                Some(_) => selected,
-                None => shown(selected),
-            },
             selected_drawn: shown(kind.on_selection(r, state).faded_at(state, selected)),
             caret: crate::hsla(r.colors.caret),
             spelling: r.colors.spelling_error.map(crate::hsla),
@@ -770,37 +781,28 @@ impl Letters {
     }
 
     /// `own`, the application's decorations, and the one that letters the
-    /// selected text, `selected`, over them.
+    /// selected text, `selected`, over them. At full alpha its colour takes
+    /// the place of any under it (gpui's `Hsla::blend`), so a translucent
+    /// one is given opaque, and the text it covers fades out to its alpha.
     fn decorations(
         &self,
-        mut own: Vec<TextDecoration>,
+        own: Vec<TextDecoration>,
         selected: Option<std::ops::Range<usize>>,
     ) -> Vec<TextDecoration> {
-        let lettered = |colour| {
-            move |range| {
-                let style = HighlightStyle {
-                    color: Some(colour),
-                    ..HighlightStyle::default()
-                };
-                TextDecoration::new(range, style)
-            }
-        };
-        match self.dim {
-            // At full alpha its colour takes the place of any under it.
-            Some(opacity) if self.selected_drawn.a >= 1.0 => {
-                let mut own = dimmed_decorations(own, selected.as_ref(), opacity);
-                own.extend(selected.map(lettered(self.selected_drawn)));
-                own
-            }
-            Some(opacity) => {
-                own.extend(selected.map(lettered(self.selected)));
-                dimmed_decorations(own, None, opacity)
-            }
-            None => {
-                own.extend(selected.map(lettered(self.selected)));
-                own
-            }
-        }
+        let alpha = self.selected_drawn.a;
+        let chosen = selected.as_ref().map(|range| (range, alpha));
+        let mut all = dimmed_decorations(own, chosen, self.dim);
+        all.extend(selected.map(|range| {
+            let style = HighlightStyle {
+                color: Some(Hsla {
+                    a: alpha.max(1.0),
+                    ..self.selected_drawn
+                }),
+                ..HighlightStyle::default()
+            };
+            TextDecoration::new(range, style)
+        }));
+        all
     }
 
     /// gpui-component's editor style (`Input::render`) with these colours
