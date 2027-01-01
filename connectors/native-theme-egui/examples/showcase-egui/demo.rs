@@ -4215,8 +4215,11 @@ fn step_tab(ui: &egui::Ui, tab: &egui::Response, index: usize) -> Option<usize> 
 /// only, as both platforms that state a tab radius round it (Breeze `CornersTop`, WinUI
 /// `TopCornerRadiusFilterConverter`, §2.11), the model's one `tab.tab(SELECTED).corners` on
 /// each, an unselected tab only at the bar's outer ends where the tabs join, no gap between them
-/// ([`outer_ends`]). The selected tab carries the line the theme states for it ([`tab_indicator`]); the
-/// theme states no line under the row, so none is drawn there. Where the theme states
+/// ([`outer_ends`]). The selected tab carries the line the theme states for it ([`tab_indicator`]);
+/// between two tabs lies the line `tab.separator` states
+/// (`native_theme_egui_widgets::tab::separators`), and round a bar that stands alone and is laid
+/// in no stated way (`tab.layout` unstated) the one `tab.bar` states
+/// (`native_theme_egui_widgets::tab::bar_line`). Where the theme states
 /// `tab.active_outward_corner_radius` ([`TabLook::flare`]), the selected tab's bottom corners
 /// curve out into the bar, WinUI 3's folder tabs ([`tab_flares`]): its bottom edge is covered and
 /// a flare spreads its fill from each foot into the bar's bottom edge, its outline running on
@@ -4350,6 +4353,7 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                         d.remove::<egui::Rect>(selected_tab_id(bar.element));
                     });
                     let mut selected_tab = None;
+                    let mut laid = Vec::with_capacity(bar.tabs.len());
                     // of the bar's tabs only the one left last fades out
                     let among = ui.scope_id().with(bar.kind);
                     let mut held = false;
@@ -4512,7 +4516,10 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                         if r.clicked() {
                             picked = Some(*value);
                         }
+                        laid.push((r, selected));
                     }
+                    let neighbours = laid.iter().map(|(tab, selected)| (tab, *selected));
+                    native_theme_egui_widgets::tab::separators(ui, neighbours);
                     if let Some((index, tab)) = stop.filter(|_| one_stop && held) {
                         let to = if gtk_keys {
                             notebook_key(ui, &tab, (index, bar.tabs.len()), mirrored)
@@ -4631,6 +4638,15 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                 && let Some(line) = bar_alone_line(ui, out.response.rect, !off)
             {
                 ui.painter().set(slot, line);
+            }
+            // the line round a bar alone that is laid in no stated way, open under the selected
+            // tab and its flares
+            if bar.alone && layout.is_none() {
+                let selected = ui
+                    .ctx()
+                    .data(|d| d.get_temp::<egui::Rect>(selected_tab_id(bar.element)))
+                    .map(|tab| tab.expand2(egui::vec2(flare.unwrap_or_default(), 0.0)));
+                native_theme_egui_widgets::tab::bar_line(ui, out.response.rect, selected);
             }
             if let Some(open) = open_tab {
                 lay_open_tab(ui, open, out.response.rect, strip_fill);
