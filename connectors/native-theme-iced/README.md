@@ -1063,20 +1063,23 @@ let controls: Column<'_, Message> = column![
   `focus_next` and a press leave iced's caret at the end. Where
   `input.interaction` (a field) or `text_area.interaction` (an area)
   states `QLineEdit`, Ctrl+Insert copies, Shift+Insert pastes and
-  Shift+Delete cuts, as Qt's line edit and text edit do, and in the field
-  under `WinUiTextBox` too (E67);
+  Shift+Delete cuts, as Qt's line edit and text edit do, and under
+  `WinUiTextBox` too (E67);
   Shift+Delete with nothing selected deletes nothing, and a read-only
   area takes Ctrl+Insert alone (K1171).
   Where the
   theme states `input.interaction` (the field) and `text_area.interaction`
   (the area), `QLineEdit` (kde-breeze), both leave Escape to their parent,
-  as Qt's text fields do (elsewhere Escape is iced's own): the field keeps the focus,
-  its text, caret and selection, and a `Dialog` round it closes at the first
-  press, where iced's give up the focus. The field does so under `GtkEntry`
-  and `NsTextField` too, whose platforms keep the focus at Escape (GN-23,
-  F2I-1.7), and under `WinUiTextBox`, whose Escape was not read (E67), by the
-  connector's choice; under `NsTextField` Home and End move no caret
-  (F2I-1.1), and Up and Down move it to the text's start and end (F2I-1.5).
+  as Qt's text fields do (elsewhere Escape is iced's own): they keep the focus,
+  their text, caret and selection, and a `Dialog` round them closes at the
+  first press, where iced's give up the focus. They do so under `GtkEntry`
+  and `NsTextField` too, whose platforms keep the focus at Escape (GN-23 in
+  an entry, F2I-1.7, F2I-2.5), and under `WinUiTextBox`, whose Escape was not
+  read (E67), by the connector's choice, as in GTK's text view. Under
+  `NsTextField` Home and End move no caret (F2I-1.1, F2I-2.1); Up and Down
+  move the field's to the text's start and end (F2I-1.5), and in the area Up
+  on the first line moves it to the line's start (F2I-2.4), and Shift with
+  Home and End selects to the text's start and end (F2I-2.3).
   Their builders
   pass through to iced's; an application that gives the area a highlighter of
   its own uses iced's `TextEditor` in `styles::text_editor` instead.

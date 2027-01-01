@@ -17,13 +17,14 @@ use iced_core::{
 };
 use iced_widget::text_editor::{self, Content, Position, Status, TextEditor};
 use iced_widget::text_input;
-use native_theme::{CaretDirectionMark, CaretTyping, ResolvedTheme, WidgetState};
+use native_theme::{CaretDirectionMark, CaretTyping, InputInteraction, ResolvedTheme, WidgetState};
 
 use super::blink::Typed;
 use super::caret_flag::{
     LineFlag, WrapMove, caret_line, draw_flag, filled_bytes, first_highlighted, highlight_start,
     line_caret_flag, qt_wrap_press, visual_lines,
 };
+use super::text_field::keys::escape_goes_on;
 use super::text_field::{
     FieldFades, TextLook, field_rings, field_state, field_status, state_mut, state_of, text_look,
 };
@@ -32,6 +33,8 @@ use crate::focus_ring::{FocusRing, RingLook};
 use crate::opacity::ink;
 use crate::toolkit::styles::{InputSource, text_editor_from};
 use crate::{Mapped, RingHomes};
+
+mod keys;
 
 /// iced's own text editor padding, 5 on every side (iced_widget 0.14.2
 /// `src/text_editor.rs`, `TextEditor::new`).
@@ -679,11 +682,15 @@ impl Operation for Focusing {
 /// iced draws it), and no caret shows. The theme's focus ring is drawn round the area while it
 /// holds the focus, so it needs no ring round it.
 ///
-/// Escape is left to the area's parent, as Qt's text edits leave it: the
-/// area keeps the focus, its text, cursor and selection, and a
-/// [`super::Dialog`] round it closes at the first press. Enter, Return and
-/// Shift+Return start a line; Ctrl+Enter is left to the parent too, a
-/// dialog that it accepts.
+/// Where the theme states `text_area.interaction`, Escape is left to the
+/// area's parent, as Qt's text edits leave it: the area keeps the focus, its
+/// text, cursor and selection, and a [`super::Dialog`] round it closes at
+/// the first press. Enter, Return and Shift+Return start a line; under
+/// `QLineEdit` Ctrl+Enter is left to the parent too, a dialog that it
+/// accepts. Under `QLineEdit` and `WinUiTextBox` Ctrl+Insert, Shift+Insert
+/// and Shift+Delete copy, paste and cut; under `NsTextField` Home and End
+/// move no caret and with Shift select to the text's start and end, and Up
+/// on the first line goes to its start. Every other key is iced's.
 ///
 /// An application's own highlighter and these colours exclude each other:
 /// with its own, the area is iced's `TextEditor` in
@@ -712,6 +719,11 @@ where
     key_ring: Option<RingLook>,
     /// `text_area.caret_typing`; iced's own where `None`.
     typing: Option<CaretTyping>,
+    /// Whether Up on the text's first line goes to its start, as AppKit's
+    /// does ([`keys::bound`]), and whether the caret is on that line: set
+    /// while the editor takes the key.
+    up_to_start: bool,
+    on_first_line: Rc<Cell<bool>>,
     /// [`Self::read_only`]'s, which the key bindings read.
     read_only: Rc<Cell<bool>>,
     /// Whether a read-only area shows its caret: not where the theme states
@@ -778,45 +790,26 @@ where
         // Breeze 6.8.4, Qt 6.12.1). No binding takes the key, so iced
         // passes it on. iced's area also starts a line at Ctrl+Enter; Qt's
         // passes Ctrl+keypad Enter on, and a dialog takes Ctrl+Return before
-        // it, to press its default button (K585). Both only where the
-        // theme states `text_area.interaction` `QLineEdit`; else iced's own
-        // bindings.
-        let qt = matches!(
-            r.text_area.interaction,
-            Some(native_theme::InputInteraction::QLineEdit)
-        );
+        // it, to press its default button (K585). The first where the theme
+        // states a `text_area.interaction` ([`escape_goes_on`]), the second
+        // where that is `QLineEdit`; else iced's own bindings, and those of
+        // the other platforms ([`keys::bound`]).
+        let rule = r.text_area.interaction;
+        let qt = rule == Some(InputInteraction::QLineEdit);
         let read_only = Rc::new(Cell::new(false));
         let reads = Rc::clone(&read_only);
+        let on_first_line = Rc::new(Cell::new(false));
+        let first = Rc::clone(&on_first_line);
         let editor = TextEditor::new(content)
             .key_binding(move |press| {
                 let ctrl = press.modifiers.control();
-                // Ctrl+Insert, Shift+Insert and Shift+Delete copy, paste and
-                // cut as Ctrl+C, Ctrl+V and Ctrl+X, where the theme states
-                // `QLineEdit` (kde-more.md K1171); Shift+Delete with nothing
-                // selected deletes nothing, as iced's cut of no selection.
-                let focused = matches!(press.status, text_editor::Status::Focused { .. });
-                let clip = match (press.key.as_ref(), press.modifiers) {
-                    (
-                        keyboard::Key::Named(keyboard::key::Named::Insert),
-                        keyboard::Modifiers::CTRL,
-                    ) => Some(text_editor::Binding::Copy),
-                    (
-                        keyboard::Key::Named(keyboard::key::Named::Insert),
-                        keyboard::Modifiers::SHIFT,
-                    ) => Some(text_editor::Binding::Paste),
-                    (
-                        keyboard::Key::Named(keyboard::key::Named::Delete),
-                        keyboard::Modifiers::SHIFT,
-                    ) => Some(text_editor::Binding::Cut),
-                    _ => None,
-                };
-                if let Some(binding) = clip.filter(|_| qt && focused) {
+                if let Some(binding) = keys::bound(rule, &press, first.get()) {
                     return (!(reads.get() && edits(&binding))).then_some(binding);
                 }
                 text_editor::Binding::from_key_press(press).filter(|binding| {
                     !(reads.get() && edits(binding))
                         && match binding {
-                            text_editor::Binding::Unfocus => !qt,
+                            text_editor::Binding::Unfocus => !escape_goes_on(rule),
                             text_editor::Binding::Enter => !qt || !ctrl,
                             _ => true,
                         }
@@ -867,6 +860,8 @@ where
             ring,
             key_ring,
             typing: r.text_area.caret_typing,
+            up_to_start: rule == Some(InputInteraction::NsTextField),
+            on_first_line,
             read_only,
             caret_in_read_only: r.caret.shown_in_read_only != Some(false),
             font: None,
@@ -1202,6 +1197,26 @@ where
             caret.y - text_box.y - on as f32 * height,
             walk_cap(text_box, height)?,
         ))
+    }
+
+    /// Whether the caret, `caret` as iced last reported it, stands on the
+    /// first visual line of the text, with nothing selected.
+    fn is_on_first_line(
+        &self,
+        renderer: &Renderer,
+        text_box: Rectangle,
+        caret: Option<Rectangle>,
+    ) -> bool {
+        let cursor = self.content.cursor();
+        if cursor.position.line != 0 || cursor.selection.is_some_and(|at| at != cursor.position) {
+            return false;
+        }
+        let on = || {
+            let (_, paragraph) = self.laid_line(renderer, 0, text_box.width)?;
+            let runs = visual_lines(&paragraph)?;
+            caret_line(&runs, cursor.position.column, caret?.x - text_box.x)
+        };
+        on() == Some(0)
     }
 
     /// How high line `index` of the text stands, laid `width` wide as the
@@ -1774,6 +1789,21 @@ where
             return;
         }
         let text_box = layout.bounds().shrink(self.padding);
+        // After an action of the same batch the caret is not where the
+        // content holds it ([`State::moved`]): Up is iced's own then.
+        let up = matches!(
+            event,
+            Event::Keyboard(keyboard::Event::KeyPressed {
+                modified_key: keyboard::Key::Named(keyboard::key::Named::ArrowUp),
+                ..
+            })
+        );
+        self.on_first_line.set(
+            self.up_to_start
+                && up
+                && !state.moved
+                && self.is_on_first_line(renderer, text_box, state.caret_at),
+        );
         // End with a selection ([`Self::end_plan`]), and from a caret, the
         // caret of the last redraw request, which iced reports there alone
         // ([`Self::caret_end`]).

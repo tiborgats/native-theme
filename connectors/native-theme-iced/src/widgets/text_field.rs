@@ -33,7 +33,7 @@ use crate::styles::disabled_hint;
 use crate::widgets::button::line_align_of;
 use crate::{Mapped, RingHomes, Unmapped, part_ring_look, radius_of, text_color_of, to_color};
 
-mod keys;
+pub(crate) mod keys;
 
 /// iced's own caret width, 1 logical pixel (iced_widget 0.14.2
 /// `src/text_input.rs`, `draw`; `src/text_editor.rs`, `draw`): the width a

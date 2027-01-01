@@ -10,6 +10,8 @@ use crate::widgets::text_field::tests::{
     kde, lined,
 };
 
+mod keys;
+
 const SIZE: Size = Size::new(320.0, 120.0);
 const ID: &str = "area";
 
