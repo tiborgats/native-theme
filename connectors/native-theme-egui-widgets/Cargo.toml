@@ -55,8 +55,8 @@ native-theme-egui = { version = "0.8.3", path = "../native-theme-egui", default-
 egui_extras = { version = "0.38.0", default-features = false, optional = true }
 # The letters without their accents that a drop-down's typed letters are compared with under
 # WinUI's model (windows.md E57): Unicode's canonical decomposition and combining classes, which
-# neither std nor egui gives. An application on eframe has the crate in its graph already, by
-# egui-winit, webbrowser, url and idna.
+# neither std nor egui gives. An application on eframe with its default features has the
+# crate in its graph already: its `links` asks for webbrowser, which comes to it by url and idna.
 icu_normalizer = { version = "2.0", default-features = false, features = ["compiled_data"] }
 # `serde`: a table's kept column widths, saved where egui keeps its persisted data.
 serde = { workspace = true, optional = true }
