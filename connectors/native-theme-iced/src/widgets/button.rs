@@ -1528,9 +1528,9 @@ fn body_look(
     let look = look.state(checked, status);
     let mut border = drawn.border;
     let mut align = look.map_or(LineAlign::Inside, |look| look.align);
-    if state.contains(WidgetState::FOCUS_VISIBLE)
-        && let Some((line, width)) = look.and_then(|look| look.focus_line)
-    {
+    let focus_line = (look.and_then(|look| look.focus_line))
+        .filter(|_| state.contains(WidgetState::FOCUS_VISIBLE));
+    if let Some((line, width)) = focus_line {
         border.color = line.over(painted(drawn.background));
         border.width = line.width(width);
         align = line.align;
@@ -1540,8 +1540,12 @@ fn body_look(
     let body = Look::of_style(drawn.background, border, shadows, align)
         .with_inset(look.and_then(|look| look.inset))
         .at_opacity(opacity);
-    match look {
+    let body = match look {
         Some(look) => body.with_form(&look.form, fill),
+        None => body,
+    };
+    match focus_line {
+        Some((line, width)) => body.with_line_over_ramp(line, width),
         None => body,
     }
 }

@@ -21,6 +21,10 @@ pub(crate) struct Formed {
     /// borders do (CSS Backgrounds and Borders Module Level 3, §4.2 and
     /// §5.3).
     pub line: Option<(Shape, Shape, [[f64; 4]; 4])>,
+    /// The opacity the fill and the line are faded by as one, above 0, each
+    /// colour's alpha times it: the line hides as much of the fill under it
+    /// as its alpha before. `None` where each has its own colour.
+    pub as_one: Option<f64>,
 }
 
 /// What a fill is painted in.
@@ -151,6 +155,8 @@ impl Shade {
 struct Laid {
     fill: Option<(Pass, Shade)>,
     line: Option<(Pass, [[f64; 4]; 4])>,
+    /// [`Formed::as_one`].
+    as_one: Option<f64>,
 }
 
 /// `shape` less `hole` as a pass whose own colour is not read.
@@ -176,6 +182,7 @@ impl Laid {
         Self {
             fill: (self.fill.as_ref()).map(|(pass, shade)| (to(pass), shade.clone())),
             line: (self.line.as_ref()).map(|(pass, sides)| (to(pass), *sides)),
+            as_one: self.as_one,
         }
     }
 
@@ -199,7 +206,13 @@ impl Laid {
     /// Every number drawn, onto `key`, the right and bottom edges less
     /// `width` and `height`.
     fn push(&self, key: &mut Vec<u64>, width: f64, height: f64) {
-        key.push(u64::from(self.fill.is_some()) | u64::from(self.line.is_some()) << 1);
+        let held = [
+            self.fill.is_some(),
+            self.line.is_some(),
+            self.as_one.is_some(),
+        ];
+        key.extend(held.map(u64::from));
+        key.extend(self.as_one.map(f64::to_bits));
         if let Some((pass, shade)) = &self.fill {
             pass.push(key, width, height);
             shade.push(key);
@@ -232,7 +245,8 @@ impl Laid {
         let alone = covered.min(inner);
         let under = (covered - alone).min(band);
         let line = premultiplied(side);
-        let shown = alone + under * (1.0 - side[3]);
+        let hides = (self.as_one).map_or(side[3], |opacity| (side[3] / opacity).min(1.0));
+        let shown = alone + under * (1.0 - hides);
         let mut laid = [0.0; 4];
         for ((laid, line), fill) in laid.iter_mut().zip(line).zip(fill) {
             *laid = line * band + fill * shown;
@@ -309,7 +323,7 @@ fn side_at(pass: &Pass, sides: &[[f64; 4]; 4], x: f64, y: f64) -> [f64; 4] {
 /// for a gradient at a slant to the box's sides, most of whose pixels would
 /// each be a cell of its own: nothing is drawn.
 pub(crate) fn draw_formed(part: Formed, mut emit: impl FnMut(&Cells)) -> Result<(), TooLarge> {
-    let Formed { fill, line } = part;
+    let Formed { fill, line, as_one } = part;
     let whole = Laid {
         fill: fill
             .filter(|(shape, _)| !shape.is_empty())
@@ -320,6 +334,7 @@ pub(crate) fn draw_formed(part: Formed, mut emit: impl FnMut(&Cells)) -> Result<
                 sides,
             )
         }),
+        as_one,
     };
     let passes = whole.passes();
     let Some(first) = passes.first() else {

@@ -156,14 +156,34 @@ impl Form {
         }
     }
 
+    /// The opacity the style fades the line by as one with the gradient the
+    /// part is filled in, halfway along `fill` as the style fades it; `None`
+    /// where the part is filled in none (not `ramped`) or the line has its
+    /// own colour over it.
+    fn fades_as_one(&self, fill: Color, ramped: bool) -> Option<f32> {
+        let dim = self.dim.filter(|dim| dim.line && dim.ground.is_none())?;
+        (ramped && dim.opacity > 0.0 && self.fill != Some(fill)).then_some(dim.opacity)
+    }
+
     /// The line as stated, each side as the style fades it on a part it
-    /// fills in `fill`.
-    fn sides_on(&self, fill: Color) -> Option<Lines> {
-        let sides = self.sides.clone()?;
+    /// fills in `fill`, or in a gradient whose colour halfway along that is
+    /// where `ramped`; `None` where the line iced's border draws is all of
+    /// it. A translucent one over a gradient is not: the style composites it
+    /// over the one colour.
+    fn sides_on(&self, fill: Color, ramped: bool) -> Option<Lines> {
+        let sides = match (&self.sides, self.stand_in) {
+            (Some(sides), _) => sides.clone(),
+            (None, Some((line, width))) if ramped && line.color.a < 1.0 => Lines::Uniform {
+                width,
+                color: line.color,
+                align: line.align,
+            },
+            _ => return None,
+        };
         let Some(dim) = self.dim.filter(|dim| dim.line) else {
             return Some(sides);
         };
-        let as_stated = self.fill == Some(fill);
+        let as_stated = self.fill == Some(fill) || self.fades_as_one(fill, ramped).is_some();
         let (widths, colors, align) = sides_of(&sides);
         let side = |color: Color| {
             let side = Line {
@@ -239,7 +259,8 @@ impl Look {
     /// drawn for: its sides where the style's line is the one `form` has
     /// iced's border draw for them, over `fill`, the colour the style
     /// composited it over, each faded as the style fades a disabled part's
-    /// line; another line, a class's, stays the style's own.
+    /// line, and a translucent line over a gradient as the theme states it;
+    /// another line, a class's, stays the style's own.
     pub(crate) fn with_form(self, form: &Form, fill: Color) -> Self {
         let own = match (form.stand_in, &self.line) {
             (Some(line), Some(Lines::Uniform { width, color, .. })) => {
@@ -248,9 +269,29 @@ impl Look {
             (None, None) => true,
             _ => false,
         };
+        let ramped = self.ramp.is_some();
         Self {
-            sides: form.sides_on(fill).filter(|_| own),
+            sides: form.sides_on(fill, ramped).filter(|_| own),
+            as_one: form.fades_as_one(fill, ramped).filter(|_| own),
             continuous: form.continuous,
+            ..self
+        }
+    }
+
+    /// This look, a style function's answer handed `line`, `width` wide,
+    /// composited over its fill, with that line as stated where the fill is
+    /// a gradient and the line lets it through.
+    pub(crate) fn with_line_over_ramp(self, line: Line, width: f32) -> Self {
+        if self.ramp.is_none() || self.line.is_none() || line.color.a >= 1.0 {
+            return self;
+        }
+        Self {
+            sides: Some(Lines::Uniform {
+                width: line.width(width),
+                color: line.color,
+                align: line.align,
+            }),
+            as_one: None,
             ..self
         }
     }
@@ -295,8 +336,8 @@ impl Look {
         }
     }
 
-    /// The line as stated: each side's own where the line iced's border
-    /// draws is its stand-in.
+    /// The line as stated, where the line iced's border draws is its
+    /// stand-in.
     pub(super) fn whole_line(&self) -> Option<&Lines> {
         self.sides.as_ref().or(self.line.as_ref())
     }
@@ -438,12 +479,13 @@ pub(super) fn paint_formed<Renderer: iced_core::Renderer>(
             sides,
         )
     });
-    let whole = [Formed { fill, line }];
+    let as_one = look.as_one.map(f64::from);
+    let formed = |fill, line| Formed { fill, line, as_one };
+    let whole = [formed(fill, line)];
     let apart;
     let parts: &[Formed] = match &whole {
-        [Formed { fill, line }] if !inner.is_empty() => {
-            let (fill, line) = (fill.clone(), line.clone());
-            apart = [Formed { fill, line: None }, Formed { fill: None, line }];
+        [Formed { fill, line, .. }] if !inner.is_empty() => {
+            apart = [formed(fill.clone(), None), formed(None, line.clone())];
             &apart
         }
         whole => whole,
@@ -463,8 +505,7 @@ pub(super) fn paint_formed<Renderer: iced_core::Renderer>(
             return false;
         };
         by_iced = Some((ramp, shape.radii));
-        let line = part.line.clone();
-        if lay(Formed { fill: None, line }).is_err() {
+        if lay(formed(None, part.line.clone())).is_err() {
             return false;
         }
     }

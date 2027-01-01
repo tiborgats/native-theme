@@ -49,9 +49,13 @@ pub(crate) struct Look {
     /// The stroke; `None` where there is none to draw.
     line: Option<Lines>,
     /// The stroke as stated where `line` is not all of it: each side its
-    /// own, `line` the one iced's border draws for it, or none
-    /// ([`form`]).
+    /// own, or a translucent one over a gradient, `line` the one iced's
+    /// border draws for it, or none ([`form`]).
     sides: Option<Lines>,
+    /// The opacity a gradient and the line of `sides` over it are faded by
+    /// as one, each colour's alpha times it: the line hides as much of the
+    /// fill as its alpha as stated. `None` where each has its own colour.
+    as_one: Option<f32>,
     /// How far inside the edge the stroke's centre line lies
     /// (`PartStyle::stroke_inset`); `None`: half its width.
     inset: Option<f32>,
@@ -137,6 +141,7 @@ impl Look {
             radii,
             line,
             sides,
+            as_one: None,
             inset: stroke_inset_of(part, home)?,
             clip: clip_of(part, home)?,
             shadows: shadows_of(part, home)?,
@@ -279,6 +284,7 @@ impl Look {
             radii: [r.top_left, r.top_right, r.bottom_right, r.bottom_left],
             line,
             sides: None,
+            as_one: None,
             inset: None,
             clip: false,
             shadows,
@@ -393,12 +399,20 @@ impl Look {
         let ramp = Self::mixed_ramp(fill);
         let fill = mix_colors(&fills);
         let sides = self.mixed_sides(line);
+        let as_one = if line.iter().all(|(look, _)| look.as_one == self.as_one) {
+            self.as_one
+        } else {
+            // One in its own colour is at its full strength.
+            let each = line.iter().map(|(look, w)| (look.as_one, *w));
+            Some(each.map(|(o, w)| o.map_or(w, |o| o * w)).sum())
+        };
         let line = mix_lines(line, |look| look.line.as_ref()).unwrap_or_else(|| self.line.clone());
         Self {
             fill,
             ramp,
             line,
             sides,
+            as_one,
             ..self
         }
     }

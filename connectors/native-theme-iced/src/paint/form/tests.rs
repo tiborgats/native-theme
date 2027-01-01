@@ -65,8 +65,12 @@ struct Picture(Vec<Color>);
 
 impl Picture {
     fn of(part: &PartStyle) -> Result<Self, Box<dyn std::error::Error>> {
+        Self::of_look(&Look::of(part, "test", None)?)
+    }
+
+    fn of_look(look: &Look) -> Result<Self, Box<dyn std::error::Error>> {
         let mut canvas = vec![Color::TRANSPARENT; SIDE * SIDE];
-        for (quad, fill) in quads(&Look::of(part, "test", None)?) {
+        for (quad, fill) in quads(look) {
             let Background::Color(color) = fill else {
                 return Err("a gradient quad".into());
             };
@@ -199,6 +203,101 @@ fn a_gradient_is_each_rows_own_colour_on_both_renderers() -> TestResult {
         }
         let row = &drawn.row[10..50];
         assert!(row.windows(2).all(|two| two[0] == two[1]), "{backend}");
+    }
+    Ok(())
+}
+
+/// What a style function hands a part with a translucent line of 1 aligned
+/// `align` on a gradient from [`FILL`] down to black: the part, its gradient,
+/// its line and the border, the line composited over the colour halfway
+/// along.
+fn lined_on_a_gradient(
+    align: StrokeAlign,
+) -> Result<(PartStyle, Ramp, Line, Border), Box<dyn std::error::Error>> {
+    let mut part = lined([1.0; 4], [EDGE; 4], align);
+    let stops = [(0.0, FILL), (1.0, Model::BLACK)];
+    part.fill = Paint::layers(vec![PaintLayer::LinearGradient {
+        angle_deg: 180.0,
+        stops: Arc::from(stops.map(|(offset, color)| GradientStop { offset, color })),
+        blend: Default::default(),
+    }]);
+    let ramp = Ramp::of(&part.fill).ok_or("no gradient")?;
+    let line = Line {
+        color: to_color(EDGE),
+        align: match align {
+            StrokeAlign::Outside => LineAlign::Outside,
+            _ => LineAlign::Inside,
+        },
+        drawn: true,
+    };
+    let border = Border {
+        color: line.over(ramp.middle()),
+        width: 1.0,
+        radius: 4.0.into(),
+    };
+    Ok((part, ramp, line, border))
+}
+
+/// A translucent line over a gradient lies over each row's own colour, and
+/// one outside the fill over none, whether the style's line is the part's or
+/// the focus's. It was drawn composited over the gradient's middle colour, in
+/// the top and in the bottom row alike.
+#[test]
+fn a_translucent_line_lies_over_the_gradients_own_colours() -> TestResult {
+    for align in [StrokeAlign::Inside, StrokeAlign::Outside] {
+        let (part, ramp, line, border) = lined_on_a_gradient(align)?;
+        let middle = ramp.middle();
+        let look = || Look::of_style(Some(ramp.background()), border, Arc::from([]), line.align);
+        let inside = align == StrokeAlign::Inside;
+        for look in [
+            look().with_form(&Form::of(&part), middle),
+            look().with_line_over_ramp(line, 1.0),
+        ] {
+            let drawn = Picture::of_look(&look)?;
+            for row in [0, 23] {
+                let want = if inside {
+                    composite_over(line.color, ramp.at((row as f32 + 0.5) / 24.0))
+                } else {
+                    line.color
+                };
+                drawn.is((20, row), want);
+            }
+            // The fill's row 12 of 24, or its row 11 of the 22 inside the
+            // line.
+            let t = if inside { 12.5 / 24.0 } else { 11.5 / 22.0 };
+            drawn.is((20, 12), ramp.at(t));
+        }
+    }
+    Ok(())
+}
+
+/// A disabled part whose style fades the gradient and the line as the ones at
+/// rest shows, at the opacity, what the part at rest shows: the line over
+/// each row's own colour. It was the line over the middle colour, faded.
+#[test]
+fn a_faded_translucent_line_lies_over_the_gradients_own_colours() -> TestResult {
+    let opacity = 0.5;
+    let (part, ramp, line, border) = lined_on_a_gradient(StrokeAlign::Inside)?;
+    let shown = ramp.mapped(|color| faded(color, opacity));
+    let border = Border {
+        color: faded(border.color, opacity),
+        ..border
+    };
+    let rest = Form::of(&part);
+    let look = Look::of_style(Some(shown.background()), border, Arc::from([]), line.align)
+        .with_form(&rest.clone().dimmed(&rest, Some(opacity)), shown.middle());
+    let drawn = Picture::of_look(&look)?;
+    for row in [0, 12, 23] {
+        let fill = ramp.at((row as f32 + 0.5) / 24.0);
+        let whole = match row {
+            12 => fill,
+            _ => composite_over(line.color, fill),
+        };
+        let want = Color {
+            a: opacity,
+            ..whole
+        };
+        drawn.is((20, row), want);
     }
     Ok(())
 }

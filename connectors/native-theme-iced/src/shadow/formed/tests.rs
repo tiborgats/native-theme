@@ -134,6 +134,16 @@ fn filled(outer: &Shape, shade: &Shade) -> Formed {
     Formed {
         fill: Some((*outer, shade.clone())),
         line: Some((*outer, inside(outer), [line, line, foot, line])),
+        as_one: None,
+    }
+}
+
+/// `shape` filled in black of `alpha`, with no line.
+fn flat(shape: Shape, alpha: f64) -> Formed {
+    Formed {
+        fill: Some((shape, Shade::Flat([0.0, 0.0, 0.0, alpha]))),
+        line: None,
+        as_one: None,
     }
 }
 
@@ -145,6 +155,7 @@ fn assert_each_pixel_its_own(outer: &Shape, shade: &Shade, at: &str) -> TestResu
         Formed {
             fill: Some((fill, shade)),
             line: Some((edge, hole, sides)),
+            ..
         } => (
             (pass(shape_on_grid(&fill), None), shade),
             (
@@ -157,6 +168,7 @@ fn assert_each_pixel_its_own(outer: &Shape, shade: &Shade, at: &str) -> TestResu
     let laid = Laid {
         fill: Some(fill),
         line: Some(line),
+        as_one: None,
     };
     let alone = Canvas::of(210, |emit| {
         for (x, y) in (0..210).flat_map(|y| (0..210).map(move |x| (x, y))) {
@@ -268,10 +280,7 @@ fn small_boxes_are_drawn_whole() -> TestResult {
     for (width, height, radius) in [(80, 28, 14.0), (18, 18, 9.0), (80, 24, 12.0)] {
         let size = (f64::from(width), f64::from(height));
         let shape = boxed((0.0, 0.0), size, [radius; 4]);
-        let drawn = Canvas::of(80, |emit| {
-            let fill = Some((shape, Shade::Flat([0.0, 0.0, 0.0, 1.0])));
-            draw_formed(Formed { fill, line: None }, emit)
-        })?;
+        let drawn = Canvas::of(80, |emit| draw_formed(flat(shape, 1.0), emit))?;
         let size = format!("{width} by {height}");
         for y in 0..height {
             let mut before = 0;
@@ -321,10 +330,7 @@ fn a_push_buttons_end_is_the_captured_one() -> TestResult {
         [18, 20, 20],
     ];
     let shape = boxed((0.0, 0.0), (138.0, 56.0), [28.0; 4]);
-    let drawn = Canvas::of(138, |emit| {
-        let fill = Some((shape, Shade::Flat([0.0, 0.0, 0.0, 20.0 / 255.0])));
-        draw_formed(Formed { fill, line: None }, emit)
-    })?;
+    let drawn = Canvas::of(138, |emit| draw_formed(flat(shape, 20.0 / 255.0), emit))?;
     for (y, row) in (16..).zip(captured) {
         for (x, want) in (0..).zip(row) {
             let got = drawn.alpha(x, y)?;
