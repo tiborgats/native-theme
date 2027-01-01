@@ -33521,17 +33521,17 @@ fn a_theme_drawn_buttons_info_prints_its_look() {
     };
     // A line that can be seen: a width and a colour that is not transparent.
     let seen = |part: &PartStyle| edge(part).filter(|colour| colour.a > 0.0);
-    const BODY: Leaf = ("button.body", "native-theme-gpui/widgets/button.rs:313");
-    const LABEL: Leaf = ("button.label", "native-theme-gpui/widgets/button.rs:330");
-    const ICON: Leaf = ("button.icon", "native-theme-gpui/widgets/button.rs:347");
-    const TOOL_BODY: Leaf = ("toolbar.button", "native-theme-gpui/widgets/button.rs:311");
+    const BODY: Leaf = ("button.body", "native-theme-gpui/widgets/button.rs:347");
+    const LABEL: Leaf = ("button.label", "native-theme-gpui/widgets/button.rs:364");
+    const ICON: Leaf = ("button.icon", "native-theme-gpui/widgets/button.rs:381");
+    const TOOL_BODY: Leaf = ("toolbar.button", "native-theme-gpui/widgets/button.rs:345");
     const TOOL_LABEL: Leaf = (
         "toolbar.button_label",
-        "native-theme-gpui/widgets/button.rs:320",
+        "native-theme-gpui/widgets/button.rs:354",
     );
     const TOOL_ICON: Leaf = (
         "toolbar.button_icon",
-        "native-theme-gpui/widgets/button.rs:340",
+        "native-theme-gpui/widgets/button.rs:374",
     );
     const OWN_FLAT: Leaf = ("secondary_active", "native-theme-gpui/mapping.rs:994");
     const OWN_PUSH: Leaf = ("button_active", "native-theme-gpui/mapping.rs:1041");
@@ -33814,7 +33814,7 @@ fn a_theme_drawn_buttons_info_prints_its_look() {
 /// ring the controls draw -- one stroke above 0 wide, a finite offset and
 /// nothing `widgets::part_ring_unmapped` names. The global ring is claimed
 /// as `focus_ring.stroke`'s colour, read by `FocusRing::of`
-/// (native-theme-gpui/widgets/mod.rs:506); a ring of the part's own (0.8.0 spec
+/// (native-theme-gpui/widgets/mod.rs:394); a ring of the part's own (0.8.0 spec
 /// §2, `FocusIndicator`: `PartStyle.focus`) claims no global colour, and a
 /// focus ring line names it at its home (`RingHomes::stroke`); with no ring
 /// drawn, no ring is claimed.
@@ -33845,7 +33845,7 @@ fn ring_findings(
             (
                 crate::info::stated(color),
                 "focus_ring.stroke.color",
-                "native-theme-gpui/widgets/mod.rs:526",
+                "native-theme-gpui/widgets/mod.rs:527",
             )
         });
     let mut wrong = Vec::new();
